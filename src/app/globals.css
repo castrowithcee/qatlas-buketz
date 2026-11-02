@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+/* Theme tokens. Default follows the system; data-theme on <html> forces a choice. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #16181d;
+  --muted: #5b6270;
+  --accent: #2f5fd0;
+  --accent-fg: #ffffff;
+  --border: #d6d9e0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1115;
+    --fg: #eceef2;
+    --muted: #9aa1b0;
+    --accent: #7c9cf0;
+    --accent-fg: #0f1115;
+    --border: #2a2f3a;
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1115;
+  --fg: #eceef2;
+  --muted: #9aa1b0;
+  --accent: #7c9cf0;
+  --accent-fg: #0f1115;
+  --border: #2a2f3a;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-line: var(--border);
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* Minimum touch target size for interactive elements. */
+a,
+button,
+input,
+select,
+textarea,
+[role="button"] {
+  min-height: 44px;
+  min-width: 44px;
+}
