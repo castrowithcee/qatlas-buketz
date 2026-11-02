@@ -1,0 +1,29 @@
+# Local development. Copy to compose.override.yaml (not versioned); compose picks it up automatically.
+#   cp compose.override.example.yaml compose.override.yaml
+services:
+  app:
+    ports:
+      # Loopback only, 27010 was free on the dev host.
+      - "127.0.0.1:27010:3000"
+    environment:
+      # Local Mailpit (external network "mail", see /mnt/nvme/stacks/mailpit/compose.yaml)
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    networks:
+      - default
+      - mail
+
+    # Optional: hot reload with `next dev` and the source mounted. Uncomment, then
+    #   docker compose up -d --build app
+    # build:
+    #   target: dev
+    # command: ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
+    # volumes:
+    #   - ./:/app
+    #   - /app/node_modules
+    # healthcheck:
+    #   disable: true
+
+networks:
+  mail:
+    external: true
