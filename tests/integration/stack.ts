@@ -41,8 +41,13 @@ export async function waitFor<T>(
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const value = await read();
-    if (done(value) || Date.now() > deadline) return value;
+    try {
+      const value = await read();
+      if (done(value) || Date.now() > deadline) return value;
+    } catch (error) {
+      // A pooled keep-alive socket the server closed meanwhile fails once ("other side closed").
+      if (Date.now() > deadline) throw error;
+    }
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
 }
