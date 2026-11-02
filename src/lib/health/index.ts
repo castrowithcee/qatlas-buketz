@@ -1,6 +1,7 @@
 import { query } from "@/lib/db";
 import { hasRecentHeartbeat } from "@/lib/jobs";
 import { errorFields, log } from "@/lib/log";
+import { appVersion } from "./version";
 
 /** Worker beats every 10 s; three missed beats count as down. */
 export const WORKER_MAX_AGE_SECONDS = 30;
@@ -9,6 +10,7 @@ export type HealthReport = {
   status: "ok" | "error";
   db: "ok" | "error";
   worker: "ok" | "error";
+  version: string;
 };
 
 export async function checkHealth(): Promise<HealthReport> {
@@ -39,5 +41,6 @@ export async function checkHealth(): Promise<HealthReport> {
     status: db === "ok" && worker === "ok" ? "ok" : "error",
     db,
     worker,
+    version: appVersion(),
   };
 }

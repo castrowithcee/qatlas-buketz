@@ -1,0 +1,22 @@
+# CI only (used via COMPOSE_FILE in .github/workflows/ci.yml): publishes the app port, adds Mailpit
+# as the mail server the integration tests read from. Replaces compose.override.yaml, which is local.
+services:
+  app:
+    ports:
+      - "127.0.0.1:${CI_APP_PORT:-3000}:3000"
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+    depends_on:
+      mailpit:
+        condition: service_healthy
+
+  mailpit:
+    image: axllent/mailpit:v1.31.5
+    ports:
+      - "127.0.0.1:${CI_MAILPIT_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 12

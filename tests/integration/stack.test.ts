@@ -70,7 +70,12 @@ describe("compose stack", () => {
     );
     expect(running).toEqual({
       status: 200,
-      body: { status: "ok", db: "ok", worker: "ok" },
+      body: {
+        status: "ok",
+        db: "ok",
+        worker: "ok",
+        version: expect.any(String),
+      },
     });
 
     compose(["stop", "worker"]);
@@ -86,6 +91,7 @@ describe("compose stack", () => {
         status: "error",
         db: "ok",
         worker: "error",
+        version: expect.any(String),
       });
     } finally {
       compose(["start", "worker"]);

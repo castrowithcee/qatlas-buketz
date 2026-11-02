@@ -17,7 +17,10 @@ COPY . .
 RUN npm run build && npm run build:worker && npm run build:cli
 
 FROM base AS runtime
-ENV NODE_ENV=production \
+# Release version for /api/health; a build without the argument reports "dev". Not a secret.
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION \
+    NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \
     PORT=3000

@@ -28,7 +28,7 @@ Dienste: `db` (PostgreSQL), `migrate` (Flyway, läuft einmal und beendet sich), 
 
 ### Health und Logs
 
-`GET /api/health` liefert `{"status","db","worker"}` mit HTTP 200, oder 503, wenn die Datenbank nicht antwortet oder der Worker seit mehr als 30 s keinen Heartbeat geschrieben hat (der Worker schreibt alle 10 s; bei sauberem Stopp entfernt er ihn sofort). Der Container-Healthcheck von `app` prüft nur den Prozess (öffentliche Seite `/anmelden`), nicht diesen Endpunkt, damit ein gestoppter Worker die App nicht als ungesund markiert; der Worker prüft seine Datei `/tmp/worker-alive`. Logs sind JSON-Zeilen auf stdout (`time`, `level`, `message`, Felder), ohne Jobinhalte, Passwörter oder Verbindungsstrings; Jobfehler nennen nur Job-ID und Typ.
+`GET /api/health` liefert `{"status","db","worker","version"}` (`version` aus `APP_VERSION`, im Release-Image die Version des Tags, sonst `dev`) mit HTTP 200, oder 503, wenn die Datenbank nicht antwortet oder der Worker seit mehr als 30 s keinen Heartbeat geschrieben hat (der Worker schreibt alle 10 s; bei sauberem Stopp entfernt er ihn sofort). Der Container-Healthcheck von `app` prüft nur den Prozess (öffentliche Seite `/anmelden`), nicht diesen Endpunkt, damit ein gestoppter Worker die App nicht als ungesund markiert; der Worker prüft seine Datei `/tmp/worker-alive`. Logs sind JSON-Zeilen auf stdout (`time`, `level`, `message`, Felder), ohne Jobinhalte, Passwörter oder Verbindungsstrings; Jobfehler nennen nur Job-ID und Typ.
 
 ## Anmeldung und Zugriff
 
@@ -51,6 +51,13 @@ docker compose up -d --build --wait
 npm run test:integration
 # anderer Projektname oder Port: BUKETZ_COMPOSE_PROJECT=<name> BUKETZ_TEST_URL=http://127.0.0.1:<port> npm run test:integration
 ```
+
+## CI und Release
+
+- `.github/workflows/ci.yml` läuft bei jedem Push und Pull Request: Lint, Typecheck, Unit-Tests, Build von App, Worker und CLI, danach die Integrationstests gegen einen Compose-Stack aus `compose.yaml` und `compose.ci.yaml` (veröffentlichter App-Port, Mailpit als zusätzlicher Dienst; `PUBLIC_URL` kommt aus dem Workflow, die Werte aus `.env.example`).
+- `.github/workflows/release.yml` läuft bei einem Tag `v<semver>`. Der Tag muss zur `version` in `package.json` passen, sonst bricht der Lauf ab; ebenso, wenn die Version in der Registry schon existiert. Der Lauf baut einmal `ghcr.io/castrowithcee/buketz:<version>` (App und Worker, mit `APP_VERSION`) und `ghcr.io/castrowithcee/buketz-migrate:<version>` (Flyway mit den Migrationen) und gibt die Digests in der Job-Zusammenfassung aus. Es gibt kein `latest`; Betrieb pinnt die Version über `BUKETZ_VERSION`.
+- Ablauf: `version` in `package.json` erhöhen, committen, `git tag v<version>`, `git push origin main v<version>`.
+- Die Pakete bleiben privat (Sichtbarkeit nie auf öffentlich stellen); der Lauf nutzt nur `GITHUB_TOKEN`.
 
 ## Prüfbefehle
 

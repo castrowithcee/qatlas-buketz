@@ -1,0 +1,114 @@
+# A tag v<semver> builds both images once and pushes them privately to ghcr.io.
+# No deploy job: hosting is outside this repository.
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # No build metadata ("+"): it is not allowed in an image tag.
+          semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+          [[ "$TAG" =~ $semver ]] || { echo "Tag is not v<semver>: $TAG" >&2; exit 1; }
+          version="${TAG#v}"
+          package="$(node -p "require('./package.json').version")"
+          [ "$version" = "$package" ] || { echo "Tag $TAG does not match package.json version $package" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      APP_IMAGE: ghcr.io/${{ github.repository_owner }}/buketz
+      MIGRATE_IMAGE: ghcr.io/${{ github.repository_owner }}/buketz-migrate
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Refuse to overwrite an existing version
+        run: |
+          set -euo pipefail
+          for image in "$APP_IMAGE" "$MIGRATE_IMAGE"; do
+            if docker buildx imagetools inspect "$image:$VERSION" >/dev/null 2>&1; then
+              echo "$image:$VERSION already exists" >&2
+              exit 1
+            fi
+          done
+
+      # The source label links a new package to this repository, so it inherits the
+      # repository's (private) visibility. Nothing here changes visibility.
+      - name: Build and push the app image
+        id: app
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: runtime
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ env.APP_IMAGE }}:${{ env.VERSION }}
+          build-args: APP_VERSION=${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Build and push the migration image
+        id: migrate
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: db/Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ env.MIGRATE_IMAGE }}:${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Summary
+        env:
+          APP_DIGEST: ${{ steps.app.outputs.digest }}
+          MIGRATE_DIGEST: ${{ steps.migrate.outputs.digest }}
+        run: |
+          {
+            echo "## Images $VERSION"
+            echo
+            echo "- \`$APP_IMAGE:$VERSION\` \`$APP_DIGEST\`"
+            echo "- \`$MIGRATE_IMAGE:$VERSION\` \`$MIGRATE_DIGEST\`"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -32,7 +32,7 @@ services:
       retries: 12
 
   migrate:
-    image: ghcr.io/castrowithcee/buketz-migrate:${BUKETZ_TAG:-local}
+    image: ghcr.io/castrowithcee/buketz-migrate:${BUKETZ_VERSION:-local}
     build:
       context: .
       dockerfile: db/Dockerfile
@@ -50,7 +50,7 @@ services:
         condition: service_healthy
 
   app:
-    image: ghcr.io/castrowithcee/buketz:${BUKETZ_TAG:-local}
+    image: ghcr.io/castrowithcee/buketz:${BUKETZ_VERSION:-local}
     build:
       context: .
       target: runtime
@@ -83,7 +83,7 @@ services:
       start_period: 10s
 
   worker:
-    image: ghcr.io/castrowithcee/buketz:${BUKETZ_TAG:-local}
+    image: ghcr.io/castrowithcee/buketz:${BUKETZ_VERSION:-local}
     build:
       context: .
       target: runtime
