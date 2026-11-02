@@ -10,10 +10,22 @@ export const INVITATION_PREFIX = "/einladung/";
 /** POST target of the invitation form; the token travels in the body. */
 export const INVITATION_ACCEPT_PATH = "/einladung/annehmen";
 
+/** PWA install assets; the browser fetches them without a session (and without cookies for the manifest). */
+export const MANIFEST_PATH = "/manifest.webmanifest";
+export const APPLE_ICON_PATH = "/apple-icon";
+export const ICON_PATHS = {
+  small: "/icon/192",
+  large: "/icon/512",
+  maskable: "/icon/maskable",
+} as const;
+
 const PUBLIC_PAGES = new Set([
   SIGN_IN_PATH,
   FORGOT_PASSWORD_PATH,
   NEW_PASSWORD_PATH,
+  MANIFEST_PATH,
+  APPLE_ICON_PATH,
+  ...Object.values(ICON_PATHS),
 ]);
 
 export type PathKind = "public" | "page" | "api";
