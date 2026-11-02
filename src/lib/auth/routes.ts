@@ -5,8 +5,10 @@ export const FORGOT_PASSWORD_PATH = "/passwort-vergessen";
 export const NEW_PASSWORD_PATH = "/passwort-neu";
 export const TOTP_SETUP_PATH = "/konto/zwei-faktor";
 export const ADMIN_PATH = "/admin";
-/** Reserved for accepting invitations (/einladung/<token>). */
+/** Invitation links (/einladung/<token>); the path carries a one-time token. */
 export const INVITATION_PREFIX = "/einladung/";
+/** POST target of the invitation form; the token travels in the body. */
+export const INVITATION_ACCEPT_PATH = "/einladung/annehmen";
 
 const PUBLIC_PAGES = new Set([
   SIGN_IN_PATH,

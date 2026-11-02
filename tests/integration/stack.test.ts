@@ -16,7 +16,7 @@ describe("compose stack", () => {
       "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM public.flyway_schema_history WHERE success",
     );
     expect(versions.split(",")).toEqual(
-      expect.arrayContaining(["1", "2", "3"]),
+      expect.arrayContaining(["1", "2", "3", "4"]),
     );
     expect(
       psql("buketz_app", "SELECT to_regclass('app.job') IS NOT NULL"),
@@ -27,7 +27,12 @@ describe("compose stack", () => {
         "SELECT to_regclass('app.worker_heartbeat') IS NOT NULL",
       ),
     ).toBe("t");
-    for (const table of ["auth_user", "auth_session", "instance_admin"]) {
+    for (const table of [
+      "auth_user",
+      "auth_session",
+      "instance_admin",
+      "invitation",
+    ]) {
       expect(
         psql("buketz_app", `SELECT to_regclass('app.${table}') IS NOT NULL`),
       ).toBe("t");

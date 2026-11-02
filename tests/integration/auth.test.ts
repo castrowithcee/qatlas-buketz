@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { baseUrl, compose, psql, waitFor } from "./stack";
 
@@ -17,6 +17,15 @@ const secondPassword = randomBytes(18).toString("base64url");
 // Everything that must never show up in a log line.
 const secrets: string[] = [firstPassword, secondPassword];
 const mailIds: string[] = [];
+const invitees: string[] = [];
+const inviteePassword = randomBytes(18).toString("base64url");
+secrets.push(inviteePassword);
+
+function inviteeAddress(label: string): string {
+  const address = `${label}-${run}@buketz.test`;
+  invitees.push(address);
+  return address;
+}
 
 class Jar {
   private cookies = new Map<string, string>();
@@ -115,13 +124,13 @@ function totp(secret: string, time = Date.now()): string {
   return String(value % 1_000_000).padStart(6, "0");
 }
 
-/** Waits for the count-th mail to the test address and returns its link. */
-async function resetLink(count: number): Promise<string> {
+/** Waits for the count-th mail to an address and returns the newest one's text. */
+async function latestMail(to: string, count: number): Promise<string> {
   type Search = { messages: { ID: string }[] };
   const search = await waitFor(
     async () => {
       const response = await fetch(
-        `${mailpitUrl}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`,
+        `${mailpitUrl}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
       );
       return (await response.json()) as Search;
     },
@@ -130,17 +139,107 @@ async function resetLink(count: number): Promise<string> {
     500,
   );
   expect(search.messages.length).toBe(count);
+  for (const message of search.messages) {
+    if (!mailIds.includes(message.ID)) mailIds.push(message.ID);
+  }
   // Newest first.
-  const id = search.messages[0]!.ID;
-  if (!mailIds.includes(id)) mailIds.push(id);
   const message = (await (
-    await fetch(`${mailpitUrl}/api/v1/message/${id}`)
+    await fetch(`${mailpitUrl}/api/v1/message/${search.messages[0]!.ID}`)
   ).json()) as { Text: string };
-  const link = message.Text.match(/https?:\/\/\S+\/reset-password\/\S+/)?.[0];
+  return message.Text;
+}
+
+/** Waits for the count-th mail to the test address and returns its link. */
+async function resetLink(count: number): Promise<string> {
+  const text = await latestMail(email, count);
+  const link = text.match(/https?:\/\/\S+\/reset-password\/\S+/)?.[0];
   expect(link).toBeDefined();
   const token = new URL(link!).pathname.split("/").pop()!;
   secrets.push(token);
   return link!;
+}
+
+/** Waits for the count-th invitation mail to an address and returns the token of its link. */
+async function invitationToken(to: string, count: number): Promise<string> {
+  const text = await latestMail(to, count);
+  const link = text.match(/https?:\/\/\S+\/einladung\/\S+/)?.[0];
+  expect(link).toBeDefined();
+  expect(new URL(link!).origin).toBe(origin);
+  const token = new URL(link!).pathname.split("/").pop()!;
+  secrets.push(token);
+  return token;
+}
+
+const sha256 = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
+
+type ActionForm = [name: string, value: string][];
+
+/**
+ * The hidden fields of the invitation form on the admin page, i.e. the server action
+ * reference that a browser without JavaScript submits.
+ */
+async function inviteForm(jar: Jar): Promise<ActionForm> {
+  const response = await request("/admin", { jar });
+  expect(response.status).toBe(200);
+  const html = await response.text();
+  const form = html
+    .match(/<form[^>]*>[\s\S]*?<\/form>/g)
+    ?.find((candidate) => candidate.includes('name="email"'));
+  expect(form).toBeDefined();
+  const attribute = (input: string, name: string) =>
+    (input.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? "")
+      .replace(/&quot;/g, '"')
+      .replace(/&#x27;/g, "'")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&");
+  const fields = (form!.match(/<input[^>]*type="hidden"[^>]*>/g) ?? []).map(
+    (input): [string, string] => [
+      attribute(input, "name"),
+      attribute(input, "value"),
+    ],
+  );
+  expect(fields.length).toBeGreaterThan(0);
+  return fields;
+}
+
+/** Submits the invitation form like a browser without JavaScript. */
+function invite(
+  form: ActionForm,
+  address: string,
+  jar: Jar,
+  from: string = origin,
+): Promise<Response> {
+  const body = new FormData();
+  for (const [name, value] of form) body.append(name, value);
+  body.append("email", address);
+  body.append("name", "Test Person");
+  const cookie = jar.header();
+  return fetch(new URL("/admin", baseUrl), {
+    method: "POST",
+    headers: { Origin: from, ...(cookie ? { Cookie: cookie } : {}) },
+    body,
+    redirect: "manual",
+  });
+}
+
+function accept(token: string, password: string, from: string | null = origin) {
+  return post("/einladung/annehmen", { token, password }, undefined, from);
+}
+
+function openInvitations(address: string): string {
+  return psql(
+    "buketz_app",
+    `SELECT count(*) FROM invitation WHERE email = '${address}' AND accepted_at IS NULL`,
+  );
+}
+
+function accounts(address: string): string {
+  return psql(
+    "buketz_app",
+    `SELECT count(*) FROM auth_user WHERE email = '${address}'`,
+  );
 }
 
 function location(response: Response): URL {
@@ -187,7 +286,10 @@ beforeAll(() => {
 });
 
 afterAll(async () => {
-  psql("buketz_app", `DELETE FROM auth_user WHERE email = '${email}'`);
+  for (const address of [email, ...invitees]) {
+    psql("buketz_app", `DELETE FROM invitation WHERE email = '${address}'`);
+    psql("buketz_app", `DELETE FROM auth_user WHERE email = '${address}'`);
+  }
   // Lets the next run sign in right away instead of waiting for the windows to pass.
   psql("buketz_app", "DELETE FROM auth_rate_limit");
   if (mailIds.length > 0) {
@@ -379,6 +481,205 @@ describe("sign-in", () => {
     expect(verify.status).toBe(200);
     expect((await request("/admin", { jar })).status).toBe(200);
     adminJar = jar;
+  });
+
+  describe("invitations", () => {
+    const invited = inviteeAddress("invited");
+    let token = "";
+    const inviteeJar = new Jar();
+
+    it("lets an instance admin invite by mail, storing only a hash of the token", async () => {
+      const form = await inviteForm(adminJar);
+      const response = await invite(form, invited, adminJar);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain(`Einladung an ${invited}`);
+      expect(openInvitations(invited)).toBe("1");
+
+      token = await invitationToken(invited, 1);
+      expect(Buffer.from(token, "base64url")).toHaveLength(32);
+      expect(
+        psql(
+          "buketz_app",
+          `SELECT token_hash = '${sha256(token)}' AND expires_at > now() + interval '6 days'
+             FROM invitation WHERE email = '${invited}'`,
+        ),
+      ).toBe("t");
+      expect(
+        psql(
+          "postgres",
+          `SELECT count(*) FROM app.invitation WHERE token_hash LIKE '%${token}%'`,
+        ),
+      ).toBe("0");
+      // No account before the invitation is accepted.
+      expect(accounts(invited)).toBe("0");
+
+      const admin = await (await request("/admin", { jar: adminJar })).text();
+      expect(admin).toContain(invited);
+      expect(admin).not.toContain(token);
+
+      const page = await request(`/einladung/${token}`);
+      expect(page.status).toBe(200);
+      expect(page.headers.get("cache-control")).toContain("no-store");
+      expect(page.headers.get("referrer-policy")).toBe("no-referrer");
+      const html = await page.text();
+      expect(html).toContain("Konto aktivieren");
+      expect(html).toContain(invited);
+    });
+
+    it("accepts an invitation once, after which the account signs in", async () => {
+      expect((await accept(token, inviteePassword, foreignOrigin)).status).toBe(
+        403,
+      );
+      expect((await accept(token, inviteePassword, null)).status).toBe(403);
+      const weak = await accept(token, "short");
+      expect(weak.status).toBe(400);
+      expect(await weak.json()).toEqual({ error: "weak_password" });
+      expect(accounts(invited)).toBe("0");
+
+      const accepted = await accept(token, inviteePassword);
+      expect(accepted.status).toBe(200);
+      expect(accepted.headers.get("cache-control")).toContain("no-store");
+      expect(accepted.headers.getSetCookie()).toEqual([]);
+      expect(
+        psql(
+          "buketz_app",
+          `SELECT u.email_verified, a.password IS NOT NULL AND a.password <> '${inviteePassword}'
+             FROM auth_user u JOIN auth_account a ON a.user_id = u.id AND a.provider_id = 'credential'
+            WHERE u.email = '${invited}'`,
+        ),
+      ).toBe("t|t");
+      expect(openInvitations(invited)).toBe("0");
+
+      const again = await accept(token, inviteePassword);
+      expect(again.status).toBe(400);
+      expect(await again.json()).toEqual({ error: "invalid" });
+      const used = await request(`/einladung/${token}`);
+      expect(used.status).toBe(200);
+      expect(used.headers.get("cache-control")).toContain("no-store");
+      expect(await used.text()).toContain(
+        "ungültig, abgelaufen oder schon benutzt",
+      );
+
+      const signedIn = await post(
+        "/api/auth/sign-in/email",
+        { email: invited, password: inviteePassword },
+        inviteeJar,
+      );
+      expect(signedIn.status).toBe(200);
+      expect(await sessionUser(inviteeJar)).toBe(invited);
+      const home = await request("/", { jar: inviteeJar });
+      expect(home.status).toBe(200);
+      expect(await home.text()).not.toContain("Administration");
+      expect(accounts(invited)).toBe("1");
+    });
+
+    it("rejects inviting without an instance admin session with confirmed TOTP", async () => {
+      const form = await inviteForm(adminJar);
+      const refused = inviteeAddress("refused");
+
+      // Signed out: the proxy stops the request before the action runs.
+      const anonymous = await invite(form, refused, new Jar());
+      expect(anonymous.status).toBe(307);
+      expect(location(anonymous).pathname).toBe("/anmelden");
+      // Not an instance admin.
+      expect((await invite(form, refused, inviteeJar)).status).toBe(404);
+      // Foreign origin: Next.js refuses the action.
+      expect(
+        (await invite(form, refused, adminJar, foreignOrigin)).status,
+      ).toBeGreaterThanOrEqual(400);
+
+      // Instance admin whose second factor is no longer confirmed.
+      const adminTotp = `UPDATE auth_two_factor SET verified = %s
+                          WHERE user_id = (SELECT id FROM auth_user WHERE email = '${email}')`;
+      psql("buketz_app", adminTotp.replace("%s", "false"));
+      try {
+        const response = await invite(form, refused, adminJar);
+        expect(response.status).toBeGreaterThanOrEqual(300);
+      } finally {
+        psql("buketz_app", adminTotp.replace("%s", "true"));
+      }
+      expect(openInvitations(refused)).toBe("0");
+      expect((await request("/admin", { jar: adminJar })).status).toBe(200);
+
+      // The admin is told that the account exists; no second account and no mail.
+      const existing = await invite(form, invited, adminJar);
+      expect(await existing.text()).toContain("bereits ein Konto");
+      expect(openInvitations(invited)).toBe("0");
+      expect(accounts(invited)).toBe("1");
+      await latestMail(invited, 1);
+    });
+
+    it("replaces an open invitation and rejects replaced, expired and unknown links", async () => {
+      const form = await inviteForm(adminJar);
+      const address = inviteeAddress("expired");
+      expect((await invite(form, address, adminJar)).status).toBe(200);
+      const first = await invitationToken(address, 1);
+      const second = await invite(form, address, adminJar);
+      expect(await second.text()).toContain("frühere Einladung");
+      const current = await invitationToken(address, 2);
+      expect(openInvitations(address)).toBe("1");
+
+      expect(await (await accept(first, inviteePassword)).json()).toEqual({
+        error: "invalid",
+      });
+      expect(await (await request(`/einladung/${first}`)).text()).toContain(
+        "ungültig, abgelaufen oder schon benutzt",
+      );
+
+      psql(
+        "buketz_app",
+        `UPDATE invitation SET expires_at = now() - interval '1 minute' WHERE email = '${address}'`,
+      );
+      expect(await (await request(`/einladung/${current}`)).text()).toContain(
+        "ungültig, abgelaufen oder schon benutzt",
+      );
+      const expired = await accept(current, inviteePassword);
+      expect(expired.status).toBe(400);
+      expect(await expired.json()).toEqual({ error: "invalid" });
+
+      const unknown = await accept(
+        randomBytes(32).toString("base64url"),
+        inviteePassword,
+      );
+      expect(unknown.status).toBe(400);
+      expect(await unknown.json()).toEqual({ error: "invalid" });
+      expect(accounts(address)).toBe("0");
+    });
+
+    it("completes an existing account without a password instead of creating a second one", async () => {
+      const address = inviteeAddress("passwordless");
+      psql(
+        "buketz_app",
+        `INSERT INTO auth_user (name, email, email_verified) VALUES ('Ohne Passwort', '${address}', false)`,
+      );
+      const form = await inviteForm(adminJar);
+      const response = await invite(form, address, adminJar);
+      expect(await response.text()).toContain(`Einladung an ${address}`);
+      const invitation = await invitationToken(address, 1);
+      expect((await accept(invitation, inviteePassword)).status).toBe(200);
+      expect(
+        psql(
+          "buketz_app",
+          `SELECT count(DISTINCT u.id), bool_and(u.email_verified), count(a.password)
+             FROM auth_user u JOIN auth_account a ON a.user_id = u.id AND a.provider_id = 'credential'
+            WHERE u.email = '${address}'`,
+        ),
+      ).toBe("1|t|1");
+    });
+
+    it("limits repeated acceptance attempts", async () => {
+      let limited: Response | undefined;
+      for (let attempt = 0; attempt < 12 && !limited; attempt++) {
+        const response = await accept(
+          randomBytes(32).toString("base64url"),
+          inviteePassword,
+        );
+        if (response.status === 429) limited = response;
+        else expect(response.status).toBe(400);
+      }
+      expect(limited?.status).toBe(429);
+      expect(Number(limited?.headers.get("x-retry-after"))).toBeGreaterThan(0);
+    });
   });
 
   it("resets the password by mail and ends existing sessions", async () => {

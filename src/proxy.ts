@@ -1,5 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { classifyPath, SIGN_IN_PATH } from "@/lib/auth/routes";
+import {
+  classifyPath,
+  INVITATION_PREFIX,
+  SIGN_IN_PATH,
+} from "@/lib/auth/routes";
 import { getAuth } from "@/lib/auth/server";
 
 /**
@@ -8,7 +12,15 @@ import { getAuth } from "@/lib/auth/server";
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const kind = classifyPath(request.nextUrl.pathname);
-  if (kind === "public") return NextResponse.next();
+  if (kind === "public") {
+    const response = NextResponse.next();
+    if (request.nextUrl.pathname.startsWith(INVITATION_PREFIX)) {
+      // The path carries a one-time token: keep it out of caches and Referer headers.
+      response.headers.set("Cache-Control", "no-store");
+      response.headers.set("Referrer-Policy", "no-referrer");
+    }
+    return response;
+  }
 
   // The proxy is the one place that refreshes the session expiry, so it passes the cookie on.
   const { headers: authHeaders, response: session } =

@@ -1,5 +1,6 @@
 import { withTransaction } from "@/lib/db";
 import { readAuthEnv } from "./config";
+import { normalizeEmail } from "./email";
 import { NEW_PASSWORD_PATH } from "./routes";
 import type { Auth, PasswordMailText } from "./server";
 
@@ -22,8 +23,6 @@ export class BootstrapError extends Error {
 
 export type BootstrapResult = "created" | "resent";
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 /**
  * Creates the first instance admin without a password and sends a link to set one, so the
  * password never passes through a shell, and the mailbox is proven on the way. While that
@@ -33,8 +32,8 @@ export async function bootstrapInstanceAdmin(
   auth: Auth,
   input: { email: string; name: string },
 ): Promise<BootstrapResult> {
-  const email = input.email.trim().toLowerCase();
-  if (!EMAIL.test(email)) throw new BootstrapError("invalid_email");
+  const email = normalizeEmail(input.email);
+  if (!email) throw new BootstrapError("invalid_email");
 
   const result = await withTransaction(async (client) => {
     // Serializes concurrent runs so that "first admin" stays true.
