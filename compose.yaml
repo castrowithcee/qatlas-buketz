@@ -65,11 +65,42 @@ services:
       migrate:
         condition: service_completed_successfully
     healthcheck:
+      # Liveness of the app process only. /api/health also reports the worker and the database;
+      # using it here would flag the app as unhealthy whenever the worker stops, which is
+      # misleading for a service that still serves requests. That endpoint is for monitoring.
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/"]
       interval: 10s
       timeout: 5s
       retries: 6
       start_period: 10s
+
+  worker:
+    image: ghcr.io/castrowithcee/buketz:${BUKETZ_TAG:-local}
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    command: ["node", "worker.js"]
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: buketz_app
+      DB_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in .env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # The worker touches /tmp/worker-alive after each successful heartbeat (every 10 s).
+      test:
+        [
+          "CMD-SHELL",
+          "[ $$(( $$(date +%s) - $$(stat -c %Y /tmp/worker-alive) )) -lt 30 ]",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
 volumes:
   db-data:

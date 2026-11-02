@@ -1,0 +1,129 @@
+import { query } from "@/lib/db";
+
+export type Job = {
+  id: number;
+  type: string;
+  payload: unknown;
+  attempts: number;
+  maxAttempts: number;
+};
+
+export type EnqueueOptions = { runAt?: Date; maxAttempts?: number };
+
+/** A running job whose lock is older than this is treated as abandoned (worker crashed). */
+export const LOCK_TIMEOUT_SECONDS = 300;
+
+export async function enqueue(
+  type: string,
+  payload: unknown = {},
+  options: EnqueueOptions = {},
+): Promise<number> {
+  const result = await query<{ id: string }>(
+    `INSERT INTO job (type, payload, run_at, max_attempts)
+     VALUES ($1, $2::jsonb, COALESCE($3, now()), COALESCE($4, 5))
+     RETURNING id`,
+    [
+      type,
+      JSON.stringify(payload),
+      options.runAt ?? null,
+      options.maxAttempts ?? null,
+    ],
+  );
+  return Number(result.rows[0]!.id);
+}
+
+/**
+ * Claims the next due job. SKIP LOCKED lets several workers claim in parallel without
+ * waiting for or double-taking each other's rows. Abandoned running jobs are re-claimed
+ * while attempts remain.
+ */
+export async function claimNext(workerId: string): Promise<Job | null> {
+  // An abandoned job without attempts left would otherwise stay "running" forever.
+  await query(
+    `UPDATE job SET status = 'failed', finished_at = now(), locked_at = NULL, locked_by = NULL
+      WHERE status = 'running' AND attempts >= max_attempts
+        AND locked_at < now() - make_interval(secs => $1)`,
+    [LOCK_TIMEOUT_SECONDS],
+  );
+  const result = await query<{
+    id: string;
+    type: string;
+    payload: unknown;
+    attempts: number;
+    max_attempts: number;
+  }>(
+    `UPDATE job SET status = 'running', attempts = attempts + 1,
+                    locked_at = now(), locked_by = $1
+      WHERE id = (
+        SELECT id FROM job
+         WHERE attempts < max_attempts
+           AND ((status = 'queued' AND run_at <= now())
+             OR (status = 'running' AND locked_at < now() - make_interval(secs => $2)))
+         ORDER BY run_at, id
+         FOR UPDATE SKIP LOCKED
+         LIMIT 1)
+      RETURNING id, type, payload, attempts, max_attempts`,
+    [workerId, LOCK_TIMEOUT_SECONDS],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    id: Number(row.id),
+    type: row.type,
+    payload: row.payload,
+    attempts: row.attempts,
+    maxAttempts: row.max_attempts,
+  };
+}
+
+export async function complete(id: number): Promise<void> {
+  await query(
+    `UPDATE job SET status = 'done', finished_at = now(), locked_at = NULL, locked_by = NULL
+      WHERE id = $1`,
+    [id],
+  );
+}
+
+/** Retries with exponential backoff until max_attempts is used up, then marks the job failed. */
+export async function fail(job: Job): Promise<"retry" | "failed"> {
+  if (job.attempts >= job.maxAttempts) {
+    await query(
+      `UPDATE job SET status = 'failed', finished_at = now(), locked_at = NULL, locked_by = NULL
+        WHERE id = $1`,
+      [job.id],
+    );
+    return "failed";
+  }
+  const delaySeconds = Math.min(2 ** job.attempts * 5, 3600);
+  await query(
+    `UPDATE job SET status = 'queued', locked_at = NULL, locked_by = NULL,
+                    run_at = now() + make_interval(secs => $2)
+      WHERE id = $1`,
+    [job.id, delaySeconds],
+  );
+  return "retry";
+}
+
+export async function recordHeartbeat(workerId: string): Promise<void> {
+  await query(
+    `INSERT INTO worker_heartbeat (worker_id, beat_at) VALUES ($1, now())
+     ON CONFLICT (worker_id) DO UPDATE SET beat_at = now()`,
+    [workerId],
+  );
+}
+
+export async function removeHeartbeat(workerId: string): Promise<void> {
+  await query("DELETE FROM worker_heartbeat WHERE worker_id = $1", [workerId]);
+}
+
+/** True if any worker beat within maxAgeSeconds, judged by the database clock. */
+export async function hasRecentHeartbeat(
+  maxAgeSeconds: number,
+): Promise<boolean> {
+  const result = await query<{ alive: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM worker_heartbeat
+                     WHERE beat_at > now() - make_interval(secs => $1)) AS alive`,
+    [maxAgeSeconds],
+  );
+  return result.rows[0]!.alive;
+}

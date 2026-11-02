@@ -1,4 +1,4 @@
-# One image for app and worker (the worker overrides the command; its service arrives later).
+# One image for app and worker: the worker service overrides the command (node worker.js).
 FROM node:22.23.4-alpine AS base
 WORKDIR /app
 
@@ -14,7 +14,7 @@ CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
 FROM deps AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
-RUN npm run build
+RUN npm run build && npm run build:worker
 
 FROM base AS runtime
 ENV NODE_ENV=production \
@@ -24,6 +24,8 @@ ENV NODE_ENV=production \
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
+# Bundled worker (pg included), independent of the standalone file tracing.
+COPY --from=build --chown=node:node /app/dist/worker.js ./worker.js
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

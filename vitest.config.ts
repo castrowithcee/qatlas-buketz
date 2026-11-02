@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
+    // Needs a running compose stack, see vitest.integration.config.ts.
+    exclude: ["node_modules/**", "tests/integration/**"],
   },
 });
