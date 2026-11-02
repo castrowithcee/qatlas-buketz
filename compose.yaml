@@ -61,14 +61,22 @@ services:
       DB_NAME: ${POSTGRES_DB}
       DB_USER: buketz_app
       DB_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in .env}
+      PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL missing in .env}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET missing in .env}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:?MAIL_FROM missing in .env}
     depends_on:
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      # Liveness of the app process only. /api/health also reports the worker and the database;
-      # using it here would flag the app as unhealthy whenever the worker stops, which is
-      # misleading for a service that still serves requests. That endpoint is for monitoring.
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/"]
+      # Liveness of the app process only, on the public sign-in page (no session, no database).
+      # /api/health also reports the worker; using it here would flag the app as unhealthy
+      # whenever the worker stops. That endpoint is for monitoring.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/anmelden"]
       interval: 10s
       timeout: 5s
       retries: 6

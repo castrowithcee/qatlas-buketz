@@ -9,6 +9,8 @@ Mobile-first Projektmanagement-PWA mit benutzerdefinierten Feldern, Projektdatei
 - `src/lib/db/`: einzige Datenzugriffsschicht. Fachmodule greifen nur über sie auf die Datenbank zu; Clients nie direkt.
 - `db/migrations/`: Datenbankmigrationen.
 - `src/worker/`: Einstieg des Hintergrund-Workers.
+- `src/cli/`: Betriebsbefehle, wie der Worker per esbuild gebündelt und im Image ausführbar (`node create-admin.js`).
+- `src/proxy.ts`: erste Zugriffsschranke für alle Routen; öffentliche Pfade stehen in `src/lib/auth/routes.ts`, alles andere braucht eine Sitzung.
 - Tests liegen neben dem Code (`*.test.ts`) oder in `tests/`.
 
 ## Prüfbefehle

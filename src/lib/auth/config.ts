@@ -1,0 +1,40 @@
+/** Environment values and limits of the sign-in layer. Imported by client code too. */
+
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 128;
+
+export type AuthEnv = {
+  /** Public address of the instance, origin only (scheme, host, port). */
+  publicUrl: URL;
+  secret: string;
+};
+
+export function readAuthEnv(
+  env: Record<string, string | undefined> = process.env,
+): AuthEnv {
+  const raw = env.PUBLIC_URL;
+  if (!raw) throw new Error("Environment variable PUBLIC_URL is missing");
+  let publicUrl: URL;
+  try {
+    publicUrl = new URL(raw);
+  } catch {
+    throw new Error("Environment variable PUBLIC_URL is not a valid URL");
+  }
+  if (publicUrl.protocol !== "https:" && publicUrl.protocol !== "http:") {
+    throw new Error("Environment variable PUBLIC_URL must use http or https");
+  }
+  // Cookies, origin checks and mail links all derive from this one origin.
+  if (publicUrl.pathname !== "/" || publicUrl.search || publicUrl.hash) {
+    throw new Error("Environment variable PUBLIC_URL must not contain a path");
+  }
+  const secret = env.BETTER_AUTH_SECRET;
+  if (!secret) {
+    throw new Error("Environment variable BETTER_AUTH_SECRET is missing");
+  }
+  if (secret.length < 32) {
+    throw new Error(
+      "Environment variable BETTER_AUTH_SECRET must have at least 32 characters",
+    );
+  }
+  return { publicUrl, secret };
+}

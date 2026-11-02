@@ -1,0 +1,32 @@
+import { getInstanceAdminStatus } from "./instance-admin";
+import { getAuth } from "./server";
+
+export type Session = NonNullable<
+  Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>>
+>;
+
+/** Validates the session cookie against the database; null without a valid session. */
+export async function getSessionFor(headers: Headers): Promise<Session | null> {
+  // Refreshing the expiry is left to the proxy, which can pass the new cookie on.
+  return getAuth().api.getSession({ headers, query: { disableRefresh: true } });
+}
+
+export type InstanceAdminCheck =
+  | { ok: true; session: Session }
+  | { ok: false; reason: "unauthenticated" | "forbidden" | "totp_required" };
+
+/**
+ * The gate for every instance administration operation: a valid session of an instance
+ * admin whose TOTP is set up and confirmed. Since enabling TOTP ends all older sessions,
+ * every session that passes was opened with the second factor or while enabling it.
+ */
+export async function checkInstanceAdmin(
+  headers: Headers,
+): Promise<InstanceAdminCheck> {
+  const session = await getSessionFor(headers);
+  if (!session) return { ok: false, reason: "unauthenticated" };
+  const status = await getInstanceAdminStatus(session.user.id);
+  if (!status.admin) return { ok: false, reason: "forbidden" };
+  if (!status.totp) return { ok: false, reason: "totp_required" };
+  return { ok: true, session };
+}

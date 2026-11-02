@@ -42,7 +42,8 @@ export function readDbConfig(
 // Created on first use so that building the app does not need a database.
 let pool: Pool | undefined;
 
-function getPool(): Pool {
+/** The shared pool. Only for libraries that need a pg Pool themselves (Better Auth). */
+export function getPool(): Pool {
   pool ??= new Pool({ ...readDbConfig(), max: 10 });
   return pool;
 }

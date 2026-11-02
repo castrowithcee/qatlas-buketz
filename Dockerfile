@@ -14,7 +14,7 @@ CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
 FROM deps AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
-RUN npm run build && npm run build:worker
+RUN npm run build && npm run build:worker && npm run build:cli
 
 FROM base AS runtime
 ENV NODE_ENV=production \
@@ -26,6 +26,8 @@ COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
 # Bundled worker (pg included), independent of the standalone file tracing.
 COPY --from=build --chown=node:node /app/dist/worker.js ./worker.js
+# Bundled bootstrap command: docker compose exec app node create-admin.js --email <address>
+COPY --from=build --chown=node:node /app/dist/create-admin.js ./create-admin.js
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

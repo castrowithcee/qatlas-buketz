@@ -1,33 +1,5 @@
-import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-
-// Settings: BUKETZ_TEST_URL (published app port, default from compose.override.example.yaml)
-// and BUKETZ_COMPOSE_PROJECT (compose project name of the stack under test, optional).
-const baseUrl = process.env.BUKETZ_TEST_URL ?? "http://127.0.0.1:27010";
-const project = process.env.BUKETZ_COMPOSE_PROJECT;
-
-function compose(...args: string[]): string {
-  const prefix = project ? ["-p", project] : [];
-  return execFileSync("docker", ["compose", ...prefix, ...args], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-}
-
-// Runs inside the db container; passwords stay in its environment and never reach this process.
-function psql(role: "postgres" | "buketz_app", sql: string): string {
-  const password = role === "buketz_app" ? 'PGPASSWORD="$APP_PASSWORD" ' : "";
-  return compose(
-    "exec",
-    "-T",
-    "db",
-    "sh",
-    "-c",
-    `${password}psql -h 127.0.0.1 -U ${role} -d "$POSTGRES_DB" -tAq -c "$1"`,
-    "sh",
-    sql,
-  ).trim();
-}
+import { baseUrl, compose, psql, waitFor } from "./stack";
 
 async function health(): Promise<{
   status: number;
@@ -37,26 +9,15 @@ async function health(): Promise<{
   return { status: response.status, body: await response.json() };
 }
 
-async function waitFor<T>(
-  read: () => Promise<T>,
-  done: (value: T) => boolean,
-  timeoutMs: number,
-): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await read();
-    if (done(value) || Date.now() > deadline) return value;
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-  }
-}
-
 describe("compose stack", () => {
   it("has applied the migrations", () => {
     const versions = psql(
       "postgres",
       "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM public.flyway_schema_history WHERE success",
     );
-    expect(versions.split(",")).toEqual(expect.arrayContaining(["1", "2"]));
+    expect(versions.split(",")).toEqual(
+      expect.arrayContaining(["1", "2", "3"]),
+    );
     expect(
       psql("buketz_app", "SELECT to_regclass('app.job') IS NOT NULL"),
     ).toBe("t");
@@ -66,6 +27,11 @@ describe("compose stack", () => {
         "SELECT to_regclass('app.worker_heartbeat') IS NOT NULL",
       ),
     ).toBe("t");
+    for (const table of ["auth_user", "auth_session", "instance_admin"]) {
+      expect(
+        psql("buketz_app", `SELECT to_regclass('app.${table}') IS NOT NULL`),
+      ).toBe("t");
+    }
   });
 
   it("runs the app role without superuser and without BYPASSRLS", () => {
@@ -102,7 +68,7 @@ describe("compose stack", () => {
       body: { status: "ok", db: "ok", worker: "ok" },
     });
 
-    compose("stop", "worker");
+    compose(["stop", "worker"]);
     try {
       // The worker removes its heartbeat on a clean stop; a crash is covered by the 30 s age limit.
       const stopped = await waitFor(
@@ -117,7 +83,7 @@ describe("compose stack", () => {
         worker: "error",
       });
     } finally {
-      compose("start", "worker");
+      compose(["start", "worker"]);
     }
 
     const recovered = await waitFor(

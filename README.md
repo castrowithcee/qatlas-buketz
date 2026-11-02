@@ -16,20 +16,34 @@ npm run dev
 ## Start mit Compose
 
 ```
-cp .env.example .env
+cp .env.example .env                                      # außerhalb lokaler Entwicklung Passwörter und BETTER_AUTH_SECRET ersetzen
 cp compose.override.example.yaml compose.override.yaml   # lokal: App-Port 127.0.0.1:27010, Netz mail
 docker compose up -d --build --wait
+docker compose exec app node create-admin.js --email <Adresse>   # erster Instanz-Admin
 ```
+
+`PUBLIC_URL` muss die Adresse sein, unter der die App im Browser aufgerufen wird; Cookies, Mail-Links und die Origin-Prüfung hängen daran.
 
 Dienste: `db` (PostgreSQL), `migrate` (Flyway, läuft einmal und beendet sich), `app` und `worker` (gleiches Image, Kommando `node worker.js`, Jobqueue in PostgreSQL). App und Worker starten erst, wenn die Migrationen erfolgreich durch sind; ein weiterer Start wendet nichts erneut an. Die App verbindet sich mit der Rolle `buketz_app` (ohne `SUPERUSER`, ohne `BYPASSRLS`). Die Rollen entstehen beim ersten Start auf leerem Datenvolumen aus dem Skript `db-roles` in `compose.yaml`; ein späterer Passwortwechsel in `.env` wirkt erst nach `ALTER ROLE` bzw. erneutem Ausführen dieses Skripts (siehe dessen Kopf). Mit `docker compose down -v` wird auch das Datenvolumen gelöscht.
 
 ### Health und Logs
 
-`GET /api/health` liefert `{"status","db","worker"}` mit HTTP 200, oder 503, wenn die Datenbank nicht antwortet oder der Worker seit mehr als 30 s keinen Heartbeat geschrieben hat (der Worker schreibt alle 10 s; bei sauberem Stopp entfernt er ihn sofort). Der Container-Healthcheck von `app` prüft nur den Prozess (`/`), nicht diesen Endpunkt, damit ein gestoppter Worker die App nicht als ungesund markiert; der Worker prüft seine Datei `/tmp/worker-alive`. Logs sind JSON-Zeilen auf stdout (`time`, `level`, `message`, Felder), ohne Jobinhalte, Passwörter oder Verbindungsstrings; Jobfehler nennen nur Job-ID und Typ.
+`GET /api/health` liefert `{"status","db","worker"}` mit HTTP 200, oder 503, wenn die Datenbank nicht antwortet oder der Worker seit mehr als 30 s keinen Heartbeat geschrieben hat (der Worker schreibt alle 10 s; bei sauberem Stopp entfernt er ihn sofort). Der Container-Healthcheck von `app` prüft nur den Prozess (öffentliche Seite `/anmelden`), nicht diesen Endpunkt, damit ein gestoppter Worker die App nicht als ungesund markiert; der Worker prüft seine Datei `/tmp/worker-alive`. Logs sind JSON-Zeilen auf stdout (`time`, `level`, `message`, Felder), ohne Jobinhalte, Passwörter oder Verbindungsstrings; Jobfehler nennen nur Job-ID und Typ.
+
+## Anmeldung und Zugriff
+
+Better Auth mit Sitzungen in PostgreSQL (Tabellen `auth_*` aus den Migrationen; die Laufzeitrolle legt keine an). Konten entstehen nur über den Bootstrap-Befehl oder später per Einladung; der Registrierungsendpunkt ist abgeschaltet.
+
+- **Erster Instanz-Admin:** `create-admin.js` legt das Konto ohne Passwort an und schickt eine Mail mit einem einmaligen Link, über den der Admin sein Passwort festlegt. Das Passwort läuft so nie über Shell, Prozessliste oder Terminal. Gibt es schon einen Instanz-Admin, bricht der Befehl ab; hat dieser noch kein Passwort, schickt ein erneuter Aufruf mit seiner Adresse nur einen neuen Link.
+- **Zwei-Faktor:** Die Administration verlangt ein eingerichtetes und bestätigtes TOTP und leitet sonst zu `/konto/zwei-faktor`. Ein Instanz-Admin kann es nicht abschalten. Beim Einschalten enden alle älteren Sitzungen des Kontos; gemerkte Geräte gibt es nicht.
+- **Schutz:** Der Proxy (`src/proxy.ts`) prüft jede Anfrage außer Anmeldung, Passwort-Reset, `/einladung/*`, `/api/auth/*`, `/api/health` und Build-Assets gegen die Sitzung in der Datenbank: Seiten leiten zur Anmeldung, API-Routen antworten 401. Seiten und Fachoperationen prüfen zusätzlich selbst (`src/lib/auth/page.ts`, `src/lib/auth/access.ts`). Sitzungsabhängige Antworten tragen `Cache-Control: no-store`.
+- **CSRF:** Schreibende Aufrufe an `/api/auth/*` mit Cookie müssen den `Origin` von `PUBLIC_URL` tragen, sonst 403. Cookies sind `HttpOnly`, `SameSite=Lax` und bei `https` `Secure`. Server Actions prüfen `Origin` gegen den Host selbst (Next.js); eigene Route-Handler mit Cookie-Schreibzugriff müssen den Origin ebenso prüfen.
+- **Rate Limiting:** Anmeldung, Reset-Anforderung und Reset sind je Client-IP und Pfad begrenzt, gezählt in der Datenbank (gilt über mehrere App-Prozesse). Die IP kommt aus `X-Forwarded-For`, nur wenn der Kopf genau einen Eintrag hat; sonst teilen sich die Anfragen einen Zähler. Die App gehört deshalb hinter einen Proxy, der den Kopf selbst setzt.
+- Passwort-Reset-Links gelten eine Stunde und einmal; ein Reset beendet alle Sitzungen des Kontos. Tokens werden nur gehasht gespeichert und nie geloggt.
 
 ## Integrationstest
 
-Läuft gegen einen laufenden Compose-Stack mit veröffentlichtem App-Port (Override, Standard `127.0.0.1:27010`) und stoppt/startet dabei den Worker:
+Läuft gegen einen laufenden Compose-Stack mit veröffentlichtem App-Port (Override, Standard `127.0.0.1:27010`) und stoppt/startet dabei den Worker. Der Anmeldetest braucht einen Stack ohne Instanz-Admin, `PUBLIC_URL` gleich der Testadresse und Mailpit als SMTP-Server (`BUKETZ_MAILPIT_URL`, Standard `http://mailpit.localhost:27000`); sein Testkonto, seine Mails und die Rate-Limit-Zähler räumt er danach ab.
 
 ```
 docker compose up -d --build --wait

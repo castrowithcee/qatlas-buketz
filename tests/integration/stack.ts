@@ -1,0 +1,48 @@
+import { execFileSync } from "node:child_process";
+
+// Settings: BUKETZ_TEST_URL (published app port, default from compose.override.example.yaml;
+// must equal PUBLIC_URL of the stack) and BUKETZ_COMPOSE_PROJECT (compose project name of the
+// stack under test, optional).
+export const baseUrl = process.env.BUKETZ_TEST_URL ?? "http://127.0.0.1:27010";
+const project = process.env.BUKETZ_COMPOSE_PROJECT;
+
+export function compose(
+  args: string[],
+  options: { input?: string } = {},
+): string {
+  const prefix = project ? ["-p", project] : [];
+  return execFileSync("docker", ["compose", ...prefix, ...args], {
+    encoding: "utf8",
+    input: options.input,
+    stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+  });
+}
+
+// Runs inside the db container; passwords stay in its environment and never reach this process.
+export function psql(role: "postgres" | "buketz_app", sql: string): string {
+  const password = role === "buketz_app" ? 'PGPASSWORD="$APP_PASSWORD" ' : "";
+  return compose([
+    "exec",
+    "-T",
+    "db",
+    "sh",
+    "-c",
+    `${password}psql -h 127.0.0.1 -U ${role} -d "$POSTGRES_DB" -tAq -c "$1"`,
+    "sh",
+    sql,
+  ]).trim();
+}
+
+export async function waitFor<T>(
+  read: () => Promise<T>,
+  done: (value: T) => boolean,
+  timeoutMs: number,
+  intervalMs = 2000,
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await read();
+    if (done(value) || Date.now() > deadline) return value;
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+}
