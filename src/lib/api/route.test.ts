@@ -7,6 +7,8 @@ const authenticateRequest = vi.fn();
 vi.mock("./auth", () => ({ authenticateRequest }));
 vi.stubEnv("PUBLIC_URL", "http://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
+const consumeRateLimit = vi.fn();
+vi.mock("@/lib/rate-limit", () => ({ consumeRateLimit }));
 vi.mock("@/lib/log", () => ({ log: vi.fn(), errorFields: () => ({}) }));
 
 const { apiRoute } = await import("./route");
@@ -18,7 +20,11 @@ const token = { via: "token", actor: { accountId: ACCOUNT, tokenId: "t" } };
 const call = (handler: ReturnType<typeof apiRoute>, init: RequestInit = {}) =>
   handler(new Request("http://app.test/api/v1/x", init));
 
-beforeEach(() => authenticateRequest.mockReset());
+beforeEach(() => {
+  authenticateRequest.mockReset();
+  consumeRateLimit.mockReset();
+  consumeRateLimit.mockResolvedValue({ allowed: true, retryAfter: 1 });
+});
 
 describe("apiRoute", () => {
   it("answers 401 in the error format, without redirect, when nobody is authenticated", async () => {
@@ -79,6 +85,27 @@ describe("apiRoute", () => {
     expect((await call(route, { method: "GET" })).status).toBe(200);
     authenticateRequest.mockResolvedValue(token);
     expect((await call(route, { method: "POST" })).status).toBe(200);
+  });
+
+  it("limits per token, per account for cookie calls, with Retry-After", async () => {
+    const route = apiRoute({ access: "any" }, ok);
+    authenticateRequest.mockResolvedValue(token);
+    await call(route);
+    authenticateRequest.mockResolvedValue(session);
+    await call(route);
+    expect(consumeRateLimit.mock.calls.map(([key]) => key)).toEqual([
+      "t|/api/v1",
+      `${ACCOUNT}|/api/v1`,
+    ]);
+    expect(consumeRateLimit.mock.calls[0]![1].window).toBeLessThanOrEqual(900);
+
+    consumeRateLimit.mockResolvedValue({ allowed: false, retryAfter: 17 });
+    const handler = vi.fn(ok);
+    const response = await call(apiRoute({ access: "any" }, handler));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("17");
+    expect((await response.json()).error.code).toBe("rate_limited");
+    expect(handler).not.toHaveBeenCalled();
   });
 
   it("turns an ApiError into its status and hides other faults", async () => {

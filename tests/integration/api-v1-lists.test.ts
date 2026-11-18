@@ -1,0 +1,443 @@
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import Ajv2020 from "ajv/dist/2020";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApiTokenValue } from "@/lib/tokens/token";
+import { baseUrl, compose, psql, psqlSession } from "./stack";
+
+// The list pattern, GET /api/v1/workspaces, the OpenAPI description, the limit and the token page
+// of the app. Accounts, sessions, workspaces and tokens are created and removed with SQL, so the
+// stack stays free of test data and of an instance admin. The plain tokens exist only here.
+const origin = new URL(baseUrl).origin;
+const run = randomBytes(4).toString("hex");
+const SESSION_COOKIE = "buketz.session_token";
+
+const names = ["u", "ia", "other", "lim", "ui"] as const;
+type Name = (typeof names)[number];
+const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
+  Name,
+  string
+>;
+const email = (n: Name) => `${n}-lists-${run}@buketz.test`;
+const cookies = {} as Record<Name, string>;
+const tok = {
+  u: createApiTokenValue(),
+  ia: createApiTokenValue(),
+  other: createApiTokenValue(),
+  lim: createApiTokenValue(),
+  ui: createApiTokenValue(),
+};
+// Names equal after lower-casing, to exercise the tie-break by id.
+const uWorkspaces = [
+  `a-${run}`,
+  `A-${run}`,
+  `b-${run}`,
+  `C-${run}`,
+  `d-${run}`,
+];
+const otherWorkspace = `other-${run}`;
+const iaWorkspace = `ia-${run}`;
+const foreignWorkspace = `foreign-${run}`;
+
+function sign(token: string, secret: string): string {
+  const signature = createHmac("sha256", secret).update(token).digest("base64");
+  return `${SESSION_COOKIE}=${encodeURIComponent(`${token}.${signature}`)}`;
+}
+
+const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+const get = (path: string, headers: Record<string, string> = {}) =>
+  fetch(new URL(path, baseUrl), { headers, redirect: "manual" });
+
+type Entry = { id: string; name: string; canManageMembers?: boolean };
+type Page = { data: Entry[]; nextCursor: string | null };
+async function page(path: string, token = tok.u.token): Promise<Page> {
+  const response = await get(path, bearer(token));
+  expect(response.status, path).toBe(200);
+  return response.json();
+}
+
+let validator: Ajv2020;
+let doc: {
+  paths: Record<
+    string,
+    {
+      get: {
+        responses: { 200: { content: Record<string, { schema: object }> } };
+      };
+    }
+  >;
+  components: { schemas: { Error: object } };
+};
+function expectMatches(schema: object, value: unknown, label: string) {
+  const validate = validator.compile(schema);
+  expect(validate(value), `${label}: ${JSON.stringify(validate.errors)}`).toBe(
+    true,
+  );
+}
+const responseSchema = (path: string) =>
+  doc.paths[path]!.get.responses[200].content["application/json"]!.schema;
+
+beforeAll(async () => {
+  const secret = compose([
+    "exec",
+    "-T",
+    "app",
+    "printenv",
+    "BETTER_AUTH_SECRET",
+  ]).trim();
+  const q = (value: string) => `'${value}'`;
+  const users = names
+    .map((n) => `(${q(ids[n])}, ${q(`Konto ${n}`)}, ${q(email(n))}, true)`)
+    .join(",");
+  const sessions = names.map((n) => {
+    const token = randomBytes(24).toString("hex");
+    cookies[n] = sign(token, secret);
+    return `(${q(randomUUID())}, now() + interval '1 hour', ${q(token)}, now(), ${q(ids[n])})`;
+  });
+  const tokens = (["u", "ia", "other", "lim", "ui"] as const)
+    .map(
+      (n) =>
+        `(${q(ids[n])}, ${q(`lists ${run}`)}, ${q(tok[n].hash)}, ${q(tok[n].displayPrefix)})`,
+    )
+    .join(",");
+  const role = (key: string) =>
+    `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
+  const workspace = (name: string) =>
+    `INSERT INTO app.workspace (name) VALUES (${q(name)});`;
+  const member = (name: string, n: Name, key: string) =>
+    `INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+       SELECT id, ${q(ids[n])}, ${role(key)} FROM app.workspace WHERE name = ${q(name)};`;
+  const out = psqlSession(
+    "postgres",
+    `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ${users};
+INSERT INTO app.instance_admin (user_id) VALUES (${q(ids.ia)});
+INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
+INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ${tokens};
+${[...uWorkspaces, otherWorkspace, iaWorkspace, foreignWorkspace].map(workspace).join("\n")}
+${uWorkspaces.map((w, i) => member(w, "u", i === 0 ? "admin" : "member")).join("\n")}
+${member(otherWorkspace, "other", "admin")}
+${member(iaWorkspace, "ia", "admin")}
+${member(foreignWorkspace, "other", "admin")}`,
+  );
+  expect(out).not.toContain("ERROR");
+
+  validator = new Ajv2020({ strict: false, validateFormats: false });
+  const description = await get("/api/v1/openapi.json", bearer(tok.u.token));
+  expect(description.status).toBe(200);
+  doc = await description.json();
+});
+
+afterAll(() => {
+  const list = names.map((n) => `'${ids[n]}'`).join(",");
+  psqlSession(
+    "postgres",
+    `DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
+  (SELECT id::text FROM app.api_token WHERE user_id IN (${list}) UNION SELECT unnest(ARRAY[${list}]::text[]));
+DELETE FROM app.workspace WHERE name LIKE '%-${run}';
+DELETE FROM app.auth_user WHERE id IN (${list});`,
+  );
+});
+
+describe("GET /api/v1/workspaces", () => {
+  it("lists only the own workspaces, with the core fields only", async () => {
+    const result = await page("/api/v1/workspaces");
+    expect(result.data.map((w) => w.name).sort()).toEqual(
+      [...uWorkspaces].sort(),
+    );
+    for (const entry of result.data) {
+      expect(Object.keys(entry).sort()).toEqual(["id", "name"]);
+    }
+    expect(result.nextCursor).toBeNull();
+  });
+
+  it("does not show the workspaces of another account, not even to an instance admin", async () => {
+    const other = await page("/api/v1/workspaces", tok.other.token);
+    expect(other.data.map((w) => w.name).sort()).toEqual(
+      [foreignWorkspace, otherWorkspace].sort(),
+    );
+    const admin = await page("/api/v1/workspaces", tok.ia.token);
+    expect(admin.data.map((w) => w.name)).toEqual([iaWorkspace]);
+    const none = await page("/api/v1/workspaces", tok.ui.token);
+    expect(none.data).toEqual([]);
+  });
+
+  it("answers the same for a session cookie", async () => {
+    const response = await get("/api/v1/workspaces", { Cookie: cookies.u });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as Page).data).toHaveLength(5);
+  });
+
+  it("returns exactly the requested fields", async () => {
+    const only = await page("/api/v1/workspaces?fields=id");
+    for (const entry of only.data) expect(Object.keys(entry)).toEqual(["id"]);
+    const more = await page("/api/v1/workspaces?fields=name,canManageMembers");
+    for (const entry of more.data) {
+      expect(Object.keys(entry).sort()).toEqual(["canManageMembers", "name"]);
+      expect(entry.canManageMembers).toBe(entry.name === `a-${run}`);
+    }
+  });
+
+  it("answers 400 naming the parameter for an unknown field or a bad parameter", async () => {
+    for (const [query, field] of [
+      ["fields=id,bogus", "fields"],
+      ["limit=0", "limit"],
+      ["limit=101", "limit"],
+      ["cursor=garbage", "cursor"],
+      ["unknown=1", "unknown"],
+    ] as const) {
+      const response = await get(
+        `/api/v1/workspaces?${query}`,
+        bearer(tok.u.token),
+      );
+      expect(response.status, query).toBe(400);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      const body = await response.json();
+      expect(body.error.code).toBe("invalid_request");
+      expect(body.error.field).toBe(field);
+      expectMatches(doc.components.schemas.Error, body, query);
+    }
+  });
+
+  it("pages through all entries without gap and without duplicate", async () => {
+    const all = (await page("/api/v1/workspaces?limit=100")).data.map(
+      (w) => w.id,
+    );
+    expect(all).toHaveLength(5);
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const query: string = `limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+      const result = await page(`/api/v1/workspaces?${query}`);
+      expect(result.data.length).toBeLessThanOrEqual(2);
+      seen.push(...result.data.map((w) => w.id));
+      cursor = result.nextCursor;
+      pages += 1;
+    } while (cursor && pages < 10);
+    expect(pages).toBe(3);
+    expect(seen).toEqual(all);
+    expect(new Set(seen).size).toBe(5);
+  });
+
+  it("keeps the order when workspaces are added between pages", async () => {
+    const first = await page("/api/v1/workspaces?limit=2");
+    const added = `0-added-${run}`;
+    psqlSession(
+      "postgres",
+      `INSERT INTO app.workspace (name) VALUES ('${added}');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+  SELECT id, '${ids.u}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'member')
+  FROM app.workspace WHERE name = '${added}';`,
+    );
+    const second = await page(
+      `/api/v1/workspaces?limit=100&cursor=${encodeURIComponent(first.nextCursor!)}`,
+    );
+    const ids2 = [...first.data, ...second.data].map((w) => w.id);
+    expect(new Set(ids2).size).toBe(ids2.length);
+    expect(second.data.map((w) => w.name)).not.toContain(added);
+    psql("postgres", `DELETE FROM app.workspace WHERE name = '${added}'`);
+  });
+});
+
+describe("GET /api/v1/openapi.json", () => {
+  it("needs authentication like the rest", async () => {
+    const response = await get("/api/v1/openapi.json");
+    expect(response.status).toBe(401);
+    expect((await response.json()).error.code).toBe("unauthenticated");
+  });
+
+  it("describes both endpoints and matches their actual answers", async () => {
+    expect(Object.keys(doc.paths)).toEqual(
+      expect.arrayContaining(["/api/v1/me", "/api/v1/workspaces"]),
+    );
+    const me = await (await get("/api/v1/me", bearer(tok.u.token))).json();
+    expectMatches(responseSchema("/api/v1/me"), me, "me");
+    for (const query of [
+      "",
+      "?fields=id",
+      "?fields=id,name,canManageMembers&limit=2",
+      "?limit=1",
+    ]) {
+      const result = await page(`/api/v1/workspaces${query}`);
+      expectMatches(
+        responseSchema("/api/v1/workspaces"),
+        result,
+        `workspaces${query}`,
+      );
+    }
+    const unauthorized = await get("/api/v1/me");
+    expectMatches(
+      doc.components.schemas.Error,
+      await unauthorized.json(),
+      "401",
+    );
+  });
+});
+
+describe("limit per token", () => {
+  it("answers 429 with Retry-After over the limit, for that token only", async () => {
+    const statuses: number[] = [];
+    let limited: Response | undefined;
+    for (let batch = 0; batch < 7; batch++) {
+      const responses = await Promise.all(
+        Array.from({ length: 20 }, () =>
+          get("/api/v1/me", bearer(tok.lim.token)),
+        ),
+      );
+      for (const response of responses) {
+        statuses.push(response.status);
+        if (response.status === 429) limited ??= response;
+      }
+    }
+    expect(statuses.filter((s) => s === 200).length).toBe(120);
+    expect(statuses.filter((s) => s === 429).length).toBe(20);
+    expect(limited).toBeDefined();
+    const retryAfter = Number(limited!.headers.get("retry-after"));
+    expect(Number.isInteger(retryAfter)).toBe(true);
+    expect(retryAfter).toBeGreaterThanOrEqual(1);
+    expect(retryAfter).toBeLessThanOrEqual(60);
+    expect(limited!.headers.get("cache-control")).toBe("no-store");
+    const body = await limited!.json();
+    expect(body.error.code).toBe("rate_limited");
+    expectMatches(doc.components.schemas.Error, body, "429");
+
+    // Another token, also of another account, is not affected.
+    expect((await get("/api/v1/me", bearer(tok.other.token))).status).toBe(200);
+  });
+});
+
+describe("token page", () => {
+  const tokenCount = () =>
+    Number(
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.api_token WHERE user_id = '${ids.ui}'`,
+      ),
+    );
+
+  function attribute(input: string, name: string): string {
+    return (input.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? "")
+      .replace(/&quot;/g, '"')
+      .replace(/&#x27;/g, "'")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&");
+  }
+
+  /** The hidden inputs of the form that contains the marker, as a browser without JavaScript sends them. */
+  function hidden(html: string, marker: string): [string, string][] {
+    const form = html
+      .match(/<form[^>]*>[\s\S]*?<\/form>/g)
+      ?.find((candidate) => candidate.includes(marker));
+    expect(form, marker).toBeDefined();
+    return (form!.match(/<input[^>]*type="hidden"[^>]*>/g) ?? []).map(
+      (input): [string, string] => [
+        attribute(input, "name"),
+        attribute(input, "value"),
+      ],
+    );
+  }
+
+  function submit(
+    fields: [string, string][],
+    extra: [string, string][],
+    headers: Record<string, string>,
+  ): Promise<Response> {
+    const body = new FormData();
+    for (const [key, value] of [...fields, ...extra]) body.append(key, value);
+    return fetch(new URL("/konto/tokens", baseUrl), {
+      method: "POST",
+      headers: { Origin: origin, ...headers },
+      body,
+      redirect: "manual",
+    });
+  }
+
+  const pageHtml = async () =>
+    (await get("/konto/tokens", { Cookie: cookies.ui })).text();
+
+  it("needs a session", async () => {
+    const response = await get("/konto/tokens");
+    expect(response.status).toBeGreaterThanOrEqual(300);
+    expect(response.status).toBeLessThan(400);
+    expect(response.headers.get("location")).toContain("/anmelden");
+  });
+
+  it("refuses to create or revoke a token with a token, even with a cookie", async () => {
+    const html = await pageHtml();
+    const before = tokenCount();
+    const create = await submit(
+      hidden(html, 'name="name"'),
+      [["name", "by token"]],
+      { Cookie: cookies.ui, ...bearer(tok.ui.token) },
+    );
+    const text = await create.text();
+    expect(text).not.toMatch(/bkt_[A-Za-z0-9_-]{43}/);
+    expect(text).toContain("nicht mit einem Token");
+    expect(tokenCount()).toBe(before);
+
+    const tokenId = psql(
+      "postgres",
+      `SELECT id FROM app.api_token WHERE token_hash = '${tok.ui.hash}'`,
+    );
+    const revoke = await submit(hidden(html, `value="${tokenId}"`), [], {
+      Cookie: cookies.ui,
+      ...bearer(tok.ui.token),
+    });
+    expect(await revoke.text()).toContain("nicht mit einem Token");
+    expect((await get("/api/v1/me", bearer(tok.ui.token))).status).toBe(200);
+  });
+
+  it("creates a token, shows it once, works with it and revokes it", async () => {
+    const html = await pageHtml();
+    const created = await submit(
+      hidden(html, 'name="name"'),
+      [["name", `Agent ${run}`]],
+      { Cookie: cookies.ui },
+    );
+    expect(created.status).toBe(200);
+    // The same value occurs in the markup and in the framework payload of the response.
+    const shown = new Set(
+      (await created.text()).match(/bkt_[A-Za-z0-9_-]{43}/g),
+    );
+    expect(shown.size).toBe(1);
+    const token = [...shown][0]!;
+
+    const me = await get("/api/v1/me", bearer(token));
+    expect(me.status).toBe(200);
+    expect((await me.json()).id).toBe(ids.ui);
+
+    // Stored as hash and display prefix only.
+    const row = psql(
+      "postgres",
+      `SELECT name || '|' || prefix || '|' || (token_hash <> '${token}') FROM app.api_token WHERE user_id = '${ids.ui}' AND name = 'Agent ${run}'`,
+    );
+    expect(row).toBe(`Agent ${run}|${token.slice(0, 10)}|true`);
+    expect(
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.api_token WHERE row_to_json(api_token)::text LIKE '%${token}%'`,
+      ),
+    ).toBe("0");
+
+    // Later page views list it by prefix, never in full.
+    const listed = await pageHtml();
+    expect(listed).toContain(`Agent ${run}`);
+    expect(listed).toContain(token.slice(0, 10));
+    expect(listed).not.toContain(token);
+
+    const tokenId = psql(
+      "postgres",
+      `SELECT id FROM app.api_token WHERE user_id = '${ids.ui}' AND name = 'Agent ${run}'`,
+    );
+    const revoked = await submit(hidden(listed, `value="${tokenId}"`), [], {
+      Cookie: cookies.ui,
+    });
+    expect(await revoked.text()).toContain("widerrufen");
+    const after = await get("/api/v1/me", bearer(token));
+    expect(after.status).toBe(401);
+    expect((await after.json()).error.code).toBe("unauthenticated");
+
+    // The plain token never reached the app logs.
+    expect(compose(["logs", "--no-color", "app"])).not.toContain(token);
+  });
+});

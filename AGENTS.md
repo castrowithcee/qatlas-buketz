@@ -10,7 +10,7 @@ Mobile-first Projektmanagement-PWA mit benutzerdefinierten Feldern, Projektdatei
 - `db/migrations/`: Datenbankmigrationen.
 - `src/worker/`: Einstieg des Hintergrund-Workers.
 - `src/cli/`: Betriebsbefehle, wie der Worker per esbuild gebündelt und im Image ausführbar (`node create-admin.js`).
-- `src/proxy.ts`: erste Zugriffsschranke für alle Routen; öffentliche Pfade stehen in `src/lib/auth/routes.ts`, alles andere braucht eine Sitzung.
+- `src/proxy.ts`: erste Zugriffsschranke für alle Routen außer `/api/v1`; öffentliche Pfade stehen in `src/lib/auth/routes.ts`, alles andere braucht eine Sitzung. Unter `/api/v1` authentifiziert jeder Handler selbst über `apiRoute` (`src/lib/api/route.ts`).
 - Tests liegen neben dem Code (`*.test.ts`) oder in `tests/`.
 
 ## Prüfbefehle

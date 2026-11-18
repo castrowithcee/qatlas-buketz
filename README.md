@@ -40,10 +40,28 @@ Better Auth mit Sitzungen in PostgreSQL (Tabellen `auth_*` aus den Migrationen; 
 - **Rechte:** Rechte sind ein fester Katalog im Code (`src/lib/permissions/catalog.ts`), Rollen bündeln sie in der Datenbank (`app.role_permission`). Jede Prüfung fragt ein Recht über `hasWorkspacePermission` bzw. `app.has_workspace_permission`, nie einen Rollennamen. Die vorgegebenen Workspace-Rollen: Admin hat alle Rechte, Mitglied `projects.create`, Gast keines.
 - **Mitglieder:** Wer in einem Workspace das Recht `members.manage` und ein bestätigtes TOTP hat, verwaltet unter `/workspaces/<id>/mitglieder` die Mitglieder (die Startseite verlinkt die Seite nur dann): hinzufügen, Rolle ändern, entfernen. Ein bestehendes Konto (mit oder ohne Passwort) wird sofort Mitglied und bekommt eine Mail. Eine unbekannte Adresse erhält eine Einladung mit Workspace und Rolle (sieben Tage, einmal gültig, je Adresse und Workspace eine offene); die Mitgliedschaft entsteht bei der Annahme. Legt eine Annahme das Konto an, werden alle weiteren offenen, nicht abgelaufenen Workspace-Einladungen derselben Adresse zugleich zu Mitgliedschaften. Die letzte Person mit `members.manage` kann weder entfernt noch herabgestuft werden, auch nicht bei gleichzeitigen Anfragen (Sperre je Workspace). Ein entferntes Konto sieht den Workspace sofort nicht mehr.
 - **Zwei-Faktor:** Die Administration verlangt ein eingerichtetes und bestätigtes TOTP und leitet sonst zu `/konto/zwei-faktor`. Ein Instanz-Admin kann es nicht abschalten. Beim Einschalten enden alle älteren Sitzungen des Kontos; gemerkte Geräte gibt es nicht.
-- **Schutz:** Der Proxy (`src/proxy.ts`) prüft jede Anfrage außer Anmeldung, Passwort-Reset, `/einladung/*`, `/api/auth/*`, `/api/health` und Build-Assets gegen die Sitzung in der Datenbank: Seiten leiten zur Anmeldung, API-Routen antworten 401. Seiten und Fachoperationen prüfen zusätzlich selbst (`src/lib/auth/page.ts`, `src/lib/auth/access.ts`). Sitzungsabhängige Antworten und alles unter `/einladung/` tragen `Cache-Control: no-store`, Letzteres auch `Referrer-Policy: no-referrer`.
+- **Schutz:** Der Proxy (`src/proxy.ts`) prüft jede Anfrage außer Anmeldung, Passwort-Reset, `/einladung/*`, `/api/auth/*`, `/api/health`, `/api/v1/*` und Build-Assets gegen die Sitzung in der Datenbank: Seiten leiten zur Anmeldung, andere API-Routen antworten 401. `/api/v1/*` öffnet der Proxy nur, weil dort jeder Handler über `apiRoute` (`src/lib/api/route.ts`) selbst authentifiziert (Bearer-Token oder Sitzung, 401 im Fehlerformat). Seiten und Fachoperationen prüfen zusätzlich selbst (`src/lib/auth/page.ts`, `src/lib/auth/access.ts`). Sitzungsabhängige Antworten und alles unter `/einladung/` tragen `Cache-Control: no-store`, Letzteres auch `Referrer-Policy: no-referrer`.
 - **CSRF:** Schreibende Aufrufe an `/api/auth/*` mit Cookie müssen den `Origin` von `PUBLIC_URL` tragen, sonst 403. Cookies sind `HttpOnly`, `SameSite=Lax` und bei `https` `Secure`. Server Actions prüfen `Origin` gegen den Host selbst (Next.js); eigene Route-Handler mit Cookie-Schreibzugriff müssen den Origin ebenso prüfen. Die Annahme einer Einladung (`POST /einladung/annehmen`) verlangt ihn ebenfalls.
 - **Rate Limiting:** Anmeldung, Reset-Anforderung, Reset und Annahme einer Einladung sind je Client-IP und Pfad begrenzt, gezählt in der Datenbank (gilt über mehrere App-Prozesse). Die IP kommt aus `X-Forwarded-For`, nur wenn der Kopf genau einen Eintrag hat; sonst teilen sich die Anfragen einen Zähler. Die App gehört deshalb hinter einen Proxy, der den Kopf selbst setzt.
 - Passwort-Reset-Links gelten eine Stunde und einmal; ein Reset beendet alle Sitzungen des Kontos. Reset- und Einladungstokens werden nur gehasht gespeichert und nie geloggt.
+
+## API und Tokens
+
+Die versionierte REST-API liegt unter `/api/v1/`, ihre Beschreibung (OpenAPI 3.1, aus denselben Schemas wie die Eingabeprüfung) unter `GET /api/v1/openapi.json`.
+
+**Token erzeugen:** Angemeldet unter `/konto/tokens` (Link „API-Tokens“ auf der Startseite) einen Namen eingeben und „Token erzeugen“. Das Token (`bkt_…`) erscheint genau einmal, die App speichert nur Hash und die ersten Zeichen. Dort lassen sich Tokens auch auflisten (mit letzter Nutzung) und widerrufen, ein Widerruf wirkt beim nächsten Aufruf. Tokens, Konten, Mitgliedschaften und Rollen verwaltet nur ein angemeldeter Mensch, nie ein Token. Ein Token hat nie mehr Rechte als sein Konto.
+
+**Erster Aufruf:**
+
+```
+curl -H "Authorization: Bearer bkt_..." https://<PUBLIC_URL>/api/v1/me
+curl -H "Authorization: Bearer bkt_..." "https://<PUBLIC_URL>/api/v1/workspaces?limit=10&fields=id,name,canManageMembers"
+```
+
+- **Listen:** `limit` (1 bis 100, Standard 25), `cursor` (undurchsichtig, aus `nextCursor` der Vorseite) und `fields` (kommagetrennt; ohne Angabe nur die Kernfelder, unbekanntes Feld ergibt 400 mit `field`).
+- **Fehler:** `{"error":{"code","message","field","next"}}` für 400, 401, 403, 404, 409 und 429. Jede Antwort trägt `Cache-Control: no-store`.
+- **Grenze:** 120 Anfragen je 60 s und Token (bei Cookie je Konto), danach 429 mit `Retry-After` in Sekunden. Gezählt über `src/lib/rate-limit`.
+- **Neue Endpunkte:** Handler unter `src/app/api/v1/` bestehen nur aus `apiRoute(...)`, Parameter und Antwortfelder stehen zuerst in `src/lib/api/endpoints.ts`.
 
 ## Integrationstest
 

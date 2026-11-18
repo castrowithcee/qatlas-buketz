@@ -1,5 +1,7 @@
 import { readAuthEnv } from "@/lib/auth/config";
 import { errorFields, log } from "@/lib/log";
+import { consumeRateLimit } from "@/lib/rate-limit";
+import { API_RATE_LIMIT } from "./endpoints";
 import { authenticateRequest, type ApiAuth } from "./auth";
 import { API_BASE_HEADERS, ApiError, errorResponse, errors } from "./errors";
 
@@ -36,6 +38,14 @@ export function apiRoute(
     try {
       const auth = await authenticateRequest(request.headers);
       if (!auth) throw errors.unauthenticated();
+      // Per token, so one agent cannot use up what the others or the app need; cookie calls
+      // count per account. Ids are uuids and cannot collide with the client addresses Better
+      // Auth and the other limits use as key prefix.
+      const limit = await consumeRateLimit(
+        `${auth.actor.tokenId ?? auth.actor.accountId}|/api/v1`,
+        API_RATE_LIMIT,
+      );
+      if (!limit.allowed) throw errors.rateLimited(limit.retryAfter);
       if (options.access === "session" && auth.via !== "session") {
         throw errors.tokenNotAllowed();
       }

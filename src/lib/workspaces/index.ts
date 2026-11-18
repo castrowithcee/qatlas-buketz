@@ -4,7 +4,8 @@ import {
   type InstanceAdminCheck,
 } from "@/lib/auth/access";
 import { normalizeEmail } from "@/lib/auth/email";
-import { accountActor } from "@/lib/auth/actor";
+import { accountActor, type Actor } from "@/lib/auth/actor";
+import type { PoolClient } from "pg";
 import { withActingAccount } from "@/lib/db";
 import { normalizeWorkspaceName } from "./name";
 
@@ -67,6 +68,28 @@ export async function createWorkspace(
   );
 }
 
+type OwnWorkspaceRow = OwnWorkspace & { sortName: string };
+
+async function selectOwnWorkspaces(
+  client: PoolClient,
+  accountId: string,
+  after: WorkspacePageCursor | null,
+  limit: number | null,
+): Promise<OwnWorkspaceRow[]> {
+  const result = await client.query<OwnWorkspaceRow>(
+    `SELECT w.id, w.name, lower(w.name) AS "sortName",
+            app.has_workspace_permission(w.id, 'members.manage') AS "canManageMembers"
+       FROM workspace w
+      WHERE EXISTS (SELECT 1 FROM workspace_member m
+                     WHERE m.workspace_id = w.id AND m.user_id = $1)
+        AND ($2::text IS NULL OR (lower(w.name), w.id) > ($2::text, $3::uuid))
+      ORDER BY lower(w.name), w.id
+      LIMIT $4`,
+    [accountId, after?.name ?? null, after?.id ?? null, limit],
+  );
+  return result.rows;
+}
+
 /**
  * The workspaces the signed-in account is a member of. Filters by membership explicitly:
  * an instance admin may read every workspace row, but this list is not the administration.
@@ -78,16 +101,52 @@ export async function listOwnWorkspaces(
   if (!session) return [];
   const accountId = session.user.id;
   return withActingAccount(accountActor(accountId), async (client) => {
-    const result = await client.query<OwnWorkspace>(
-      `SELECT w.id, w.name,
-              app.has_workspace_permission(w.id, 'members.manage') AS "canManageMembers"
-         FROM workspace w
-        WHERE EXISTS (SELECT 1 FROM workspace_member m
-                       WHERE m.workspace_id = w.id AND m.user_id = $1)
-        ORDER BY lower(w.name), w.id`,
-      [accountId],
+    const rows = await selectOwnWorkspaces(client, accountId, null, null);
+    return rows.map(({ id, name, canManageMembers }) => ({
+      id,
+      name,
+      canManageMembers,
+    }));
+  });
+}
+
+/** Sort key of the last entry of a page: lower-cased name, then id. */
+export type WorkspacePageCursor = { name: string; id: string };
+
+export type WorkspacePage = {
+  items: OwnWorkspace[];
+  /** Where the next page starts; null on the last page. */
+  next: WorkspacePageCursor | null;
+};
+
+/**
+ * One page of the acting account's own workspaces (see listOwnWorkspaces for the filter), by
+ * keyset: sorted by lower(name), id, starting after the cursor. The ordering is total, so pages
+ * neither skip nor repeat entries.
+ */
+export function listWorkspacesPage(
+  actor: Actor,
+  input: { limit: number; after: WorkspacePageCursor | null },
+): Promise<WorkspacePage> {
+  return withActingAccount(actor, async (client) => {
+    // One extra row tells whether another page follows.
+    const rows = await selectOwnWorkspaces(
+      client,
+      actor.accountId,
+      input.after,
+      input.limit + 1,
     );
-    return result.rows;
+    const more = rows.length > input.limit;
+    const page = rows.slice(0, input.limit);
+    const last = page.at(-1);
+    return {
+      items: page.map(({ id, name, canManageMembers }) => ({
+        id,
+        name,
+        canManageMembers,
+      })),
+      next: more && last ? { name: last.sortName, id: last.id } : null,
+    };
   });
 }
 

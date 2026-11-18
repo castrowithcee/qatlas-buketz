@@ -90,8 +90,13 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix, revoked_at) VALUES
 
 afterAll(() => {
   const list = names.map((n) => `'${ids[n]}'`).join(",");
-  // Tokens go with their account.
-  psqlSession("postgres", `DELETE FROM app.auth_user WHERE id IN (${list});`);
+  // The request counters of the tokens and accounts used here, then the accounts (tokens go with them).
+  psqlSession(
+    "postgres",
+    `DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
+  (SELECT id::text FROM app.api_token WHERE user_id IN (${list}) UNION SELECT unnest(ARRAY[${list}]::text[]));
+DELETE FROM app.auth_user WHERE id IN (${list});`,
+  );
 });
 
 describe("GET /api/v1/me", () => {

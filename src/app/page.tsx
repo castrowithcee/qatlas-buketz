@@ -2,7 +2,11 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
 import { requireSession } from "@/lib/auth/page";
-import { ADMIN_PATH, workspaceMembersPath } from "@/lib/auth/routes";
+import {
+  ADMIN_PATH,
+  API_TOKENS_PATH,
+  workspaceMembersPath,
+} from "@/lib/auth/routes";
 import { PRODUCT_NAME } from "@/lib/projects";
 import { listOwnWorkspaces } from "@/lib/workspaces";
 import { SignOutButton } from "./_ui/sign-out-button";
@@ -51,6 +55,12 @@ export default async function HomePage() {
             Administration
           </Link>
         )}
+        <Link
+          href={API_TOKENS_PATH}
+          className="border-line rounded-md border px-4 py-2.5"
+        >
+          API-Tokens
+        </Link>
         <SignOutButton />
       </div>
     </main>
