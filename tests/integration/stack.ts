@@ -51,3 +51,23 @@ export async function waitFor<T>(
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
 }
+
+// Runs a multi-statement script in ONE database session (one connection), as the role, and returns
+// stdout and stderr together. Statement errors do not abort the script, so a test can see them.
+export function psqlSession(
+  role: "postgres" | "buketz_app",
+  sql: string,
+): string {
+  const password = role === "buketz_app" ? 'PGPASSWORD="$APP_PASSWORD" ' : "";
+  return compose(
+    [
+      "exec",
+      "-T",
+      "db",
+      "sh",
+      "-c",
+      `${password}psql -h 127.0.0.1 -U ${role} -d "$POSTGRES_DB" -tAq -f - 2>&1`,
+    ],
+    { input: sql },
+  ).trim();
+}

@@ -73,6 +73,30 @@ export async function withTransaction<T>(
   }
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Transaction setting that the row level security policies read (see V5__workspaces.sql). */
+export const ACTING_ACCOUNT_SETTING = "buketz.acting_account";
+
+/**
+ * Runs fn in one transaction for the acting account. Domain tables are only reached through
+ * this: the account is set transaction-locally, so it cannot leak to the next user of a pooled
+ * connection, and without it the policies show and allow nothing.
+ */
+export function withActingAccount<T>(
+  accountId: string,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  if (!UUID.test(accountId)) throw new Error("Invalid acting account id");
+  return withTransaction(async (client) => {
+    await client.query("SELECT set_config($1, $2, true)", [
+      ACTING_ACCOUNT_SETTING,
+      accountId,
+    ]);
+    return fn(client);
+  });
+}
+
 export async function closePool(): Promise<void> {
   const current = pool;
   pool = undefined;

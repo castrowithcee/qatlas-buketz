@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readDbConfig } from "@/lib/db";
 
 const base = {
@@ -27,5 +27,65 @@ describe("readDbConfig", () => {
 
   it("rejects an invalid port", () => {
     expect(() => readDbConfig({ ...base, DB_PORT: "abc" })).toThrow("DB_PORT");
+  });
+});
+
+describe("withActingAccount", () => {
+  const account = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
+
+  async function load() {
+    vi.resetModules();
+    const calls: [string, unknown[] | undefined][] = [];
+    const release = vi.fn();
+    vi.doMock("pg", () => ({
+      Pool: class {
+        connect = async () => ({
+          query: async (text: string, values?: unknown[]) => {
+            calls.push([text, values]);
+            if (text === "FAIL") throw new Error("boom");
+            return { rows: [] };
+          },
+          release,
+        });
+      },
+    }));
+    vi.stubEnv("DB_HOST", "db");
+    vi.stubEnv("DB_NAME", "buketz");
+    vi.stubEnv("DB_USER", "buketz_app");
+    vi.stubEnv("DB_PASSWORD", "secret");
+    return { db: await import("@/lib/db"), calls, release };
+  }
+
+  afterEach(() => {
+    vi.doUnmock("pg");
+    vi.unstubAllEnvs();
+  });
+
+  it("sets the account transaction-locally before running fn", async () => {
+    const { db, calls, release } = await load();
+    await db.withActingAccount(account, (client) => client.query("WORK"));
+    expect(calls).toEqual([
+      ["BEGIN", undefined],
+      ["SELECT set_config($1, $2, true)", ["buketz.acting_account", account]],
+      ["WORK", undefined],
+      ["COMMIT", undefined],
+    ]);
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("rolls back when fn throws", async () => {
+    const { db, calls } = await load();
+    await expect(
+      db.withActingAccount(account, (client) => client.query("FAIL")),
+    ).rejects.toThrow("boom");
+    expect(calls.at(-1)).toEqual(["ROLLBACK", undefined]);
+  });
+
+  it("rejects an id that is not a uuid before touching the database", async () => {
+    const { db, calls } = await load();
+    expect(() => db.withActingAccount("x'; --", async () => 1)).toThrow(
+      "acting account",
+    );
+    expect(calls).toEqual([]);
   });
 });
