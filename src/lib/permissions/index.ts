@@ -1,8 +1,23 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { isPermission, type Permission } from "./catalog";
+import {
+  isProjectPermission,
+  isWorkspacePermission,
+  type ProjectPermission,
+  type WorkspacePermission,
+} from "./catalog";
 
-export { PERMISSIONS, isPermission, type Permission } from "./catalog";
+export {
+  PERMISSIONS,
+  PROJECT_PERMISSIONS,
+  WORKSPACE_PERMISSIONS,
+  isPermission,
+  isProjectPermission,
+  isWorkspacePermission,
+  type Permission,
+  type ProjectPermission,
+  type WorkspacePermission,
+} from "./catalog";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -22,9 +37,9 @@ export type Queryable = {
 export async function clientHasWorkspacePermission(
   client: Queryable,
   workspaceId: string,
-  permission: Permission,
+  permission: WorkspacePermission,
 ): Promise<boolean> {
-  if (!isPermission(permission)) {
+  if (!isWorkspacePermission(permission)) {
     throw new Error("Unknown permission");
   }
   if (!UUID.test(workspaceId)) return false;
@@ -39,9 +54,41 @@ export async function clientHasWorkspacePermission(
 export function hasWorkspacePermission(
   actor: Actor,
   workspaceId: string,
-  permission: Permission,
+  permission: WorkspacePermission,
 ): Promise<boolean> {
   return withActingAccount(actor, (client) =>
     clientHasWorkspacePermission(client, workspaceId, permission),
+  );
+}
+
+/**
+ * Whether the acting account of the transaction holds the project permission through its project
+ * membership (which also needs a membership in the owning workspace). For use inside
+ * withActingAccount. An unknown project or a missing membership is simply false.
+ */
+export async function clientHasProjectPermission(
+  client: Queryable,
+  projectId: string,
+  permission: ProjectPermission,
+): Promise<boolean> {
+  if (!isProjectPermission(permission)) {
+    throw new Error("Unknown permission");
+  }
+  if (!UUID.test(projectId)) return false;
+  const result = await client.query(
+    "SELECT app.has_project_permission($1, $2) AS allowed",
+    [projectId, permission],
+  );
+  return result.rows[0]?.allowed === true;
+}
+
+/** Whether the actor's account holds the permission in the project (own transaction). */
+export function hasProjectPermission(
+  actor: Actor,
+  projectId: string,
+  permission: ProjectPermission,
+): Promise<boolean> {
+  return withActingAccount(actor, (client) =>
+    clientHasProjectPermission(client, projectId, permission),
   );
 }

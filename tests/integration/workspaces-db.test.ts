@@ -71,7 +71,7 @@ describe("row level security of workspaces", () => {
     expect(
       psql(
         "postgres",
-        "SELECT string_agg(key, ',' ORDER BY key) FROM app.role WHERE workspace_id IS NULL",
+        "SELECT string_agg(key, ',' ORDER BY key) FROM app.role WHERE workspace_id IS NULL AND level = 'workspace'",
       ),
     ).toBe("admin,guest,member");
   });
@@ -194,14 +194,14 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ids
       `INSERT INTO app.role (workspace_id, key, name) VALUES (NULL, 'super', 'Super');
 UPDATE app.role SET name = 'hacked' WHERE workspace_id IS NULL;
 INSERT INTO app.role (workspace_id, key, name) VALUES ('${ids.w1}', 'editor_${run}', 'Editor');
-SELECT 'roles=' || count(*) FROM app.role;`,
+SELECT 'roles=' || count(*) FROM app.role WHERE level = 'workspace';`,
     );
     expect(out).toContain("row-level security");
     expect(out).toContain("roles=4");
     expect(
       psql(
         "postgres",
-        "SELECT string_agg(name, ',' ORDER BY key) FROM app.role WHERE workspace_id IS NULL",
+        "SELECT string_agg(name, ',' ORDER BY key) FROM app.role WHERE workspace_id IS NULL AND level = 'workspace'",
       ),
     ).toBe("Admin,Gast,Mitglied");
 

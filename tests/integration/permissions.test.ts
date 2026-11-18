@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PERMISSIONS } from "@/lib/permissions/catalog";
+import { PERMISSIONS, WORKSPACE_PERMISSIONS } from "@/lib/permissions/catalog";
 import { baseUrl, psql, psqlSession } from "./stack";
 
 // Database level: the permission assignment, the policies that check permissions, and accepting
@@ -123,7 +123,7 @@ describe("permission assignment", () => {
       "postgres",
       `SELECT r.key || ':' || string_agg(rp.permission, ',' ORDER BY rp.permission)
          FROM app.role r JOIN app.role_permission rp ON rp.role_id = r.id
-        WHERE r.workspace_id IS NULL GROUP BY r.key ORDER BY r.key`,
+        WHERE r.workspace_id IS NULL AND r.level = 'workspace' GROUP BY r.key ORDER BY r.key`,
     ).split("\n");
     expect(rows).toEqual([
       "admin:members.manage,projects.create,workspace_catalog.manage",
@@ -132,12 +132,12 @@ describe("permission assignment", () => {
   });
 
   it("answers per account and workspace", () => {
-    for (const permission of PERMISSIONS) {
+    for (const permission of WORKSPACE_PERMISSIONS) {
       expect(can(ids.admin, ids.w1, permission)).toContain("can=true");
     }
     expect(can(ids.member, ids.w1, "projects.create")).toContain("can=true");
     expect(can(ids.member, ids.w1, "members.manage")).toContain("can=false");
-    for (const permission of PERMISSIONS) {
+    for (const permission of WORKSPACE_PERMISSIONS) {
       expect(can(ids.guest, ids.w1, permission)).toContain("can=false");
       expect(can(ids.x, ids.w1, permission)).toContain("can=false");
       // admin of another workspace, and the instance admin, hold nothing here

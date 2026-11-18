@@ -84,7 +84,7 @@ export async function listMembers(
     const roles = await client.query<WorkspaceRole>(
       `SELECT r.id, r.name
          FROM role r
-        WHERE r.workspace_id IS NULL OR r.workspace_id = $1
+        WHERE r.level = 'workspace' AND (r.workspace_id IS NULL OR r.workspace_id = $1)
         ORDER BY (SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id),
                  lower(r.name), r.id`,
       [workspaceId],
@@ -172,7 +172,7 @@ export async function addMember(
         return { status: "forbidden" as const };
       }
       const role = await client.query<{ name: string }>(
-        "SELECT name FROM role WHERE id = $1 AND (workspace_id IS NULL OR workspace_id = $2)",
+        "SELECT name FROM role WHERE id = $1 AND level = 'workspace' AND (workspace_id IS NULL OR workspace_id = $2)",
         [input.roleId, workspaceId],
       );
       if (!role.rows[0]) return { status: "invalid_role" as const };
@@ -340,7 +340,7 @@ async function changeMember(
       }
       if (roleId !== null) {
         const role = await client.query(
-          "SELECT 1 FROM role WHERE id = $1 AND (workspace_id IS NULL OR workspace_id = $2)",
+          "SELECT 1 FROM role WHERE id = $1 AND level = 'workspace' AND (workspace_id IS NULL OR workspace_id = $2)",
           [roleId, workspaceId],
         );
         if (role.rowCount === 0) return { status: "invalid_role" as const };

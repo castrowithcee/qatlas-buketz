@@ -1,6 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-import { PERMISSIONS, isPermission } from "./catalog";
-import { clientHasWorkspacePermission, type Queryable } from "./index";
+import {
+  PERMISSIONS,
+  PROJECT_PERMISSIONS,
+  WORKSPACE_PERMISSIONS,
+  isPermission,
+  isProjectPermission,
+  isWorkspacePermission,
+} from "./catalog";
+import {
+  clientHasProjectPermission,
+  clientHasWorkspacePermission,
+  type Queryable,
+} from "./index";
 
 const ws = "11111111-1111-4111-8111-111111111111";
 
@@ -19,7 +30,19 @@ describe("permission catalog", () => {
     }
   });
 
+  it("keeps workspace and project permissions apart", () => {
+    expect(PERMISSIONS).toEqual([
+      ...WORKSPACE_PERMISSIONS,
+      ...PROJECT_PERMISSIONS,
+    ]);
+    expect(isProjectPermission("project.manage")).toBe(true);
+    expect(isProjectPermission("members.manage")).toBe(false);
+    expect(isWorkspacePermission("project.view")).toBe(false);
+    expect(isWorkspacePermission("projects.create")).toBe(true);
+  });
+
   it("recognises only catalog keys", () => {
+    expect(isPermission("project.edit")).toBe(true);
     expect(isPermission("members.manage")).toBe(true);
     expect(isPermission("admin")).toBe(false);
     expect(isPermission("members.manage ")).toBe(false);
@@ -66,6 +89,52 @@ describe("clientHasWorkspacePermission", () => {
         client(true),
         ws,
         "admin" as unknown as "members.manage",
+      ),
+    ).rejects.toThrow("Unknown permission");
+  });
+});
+
+describe("clientHasProjectPermission", () => {
+  const project = "22222222-2222-4222-8222-222222222222";
+
+  it("passes project and permission to the database function", async () => {
+    const c = client(true);
+    expect(await clientHasProjectPermission(c, project, "project.view")).toBe(
+      true,
+    );
+    expect(c.query).toHaveBeenCalledWith(
+      expect.stringContaining("app.has_project_permission"),
+      [project, "project.view"],
+    );
+  });
+
+  it("is false when the database says no or returns nothing", async () => {
+    expect(
+      await clientHasProjectPermission(client(false), project, "project.edit"),
+    ).toBe(false);
+    expect(
+      await clientHasProjectPermission(
+        client(undefined),
+        project,
+        "project.edit",
+      ),
+    ).toBe(false);
+  });
+
+  it("is false for a malformed project id without asking the database", async () => {
+    const c = client(true);
+    expect(await clientHasProjectPermission(c, "nope", "project.view")).toBe(
+      false,
+    );
+    expect(c.query).not.toHaveBeenCalled();
+  });
+
+  it("rejects a workspace permission", async () => {
+    await expect(
+      clientHasProjectPermission(
+        client(true),
+        project,
+        "members.manage" as unknown as "project.view",
       ),
     ).rejects.toThrow("Unknown permission");
   });

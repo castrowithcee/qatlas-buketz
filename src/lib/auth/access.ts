@@ -1,5 +1,8 @@
 import { accountActor } from "./actor";
-import { hasWorkspacePermission, type Permission } from "@/lib/permissions";
+import {
+  hasWorkspacePermission,
+  type WorkspacePermission,
+} from "@/lib/permissions";
 import { getInstanceAdminStatus, hasConfirmedTotp } from "./instance-admin";
 import { getAuth } from "./server";
 
@@ -46,7 +49,7 @@ export type WorkspacePermissionCheck =
 export async function checkWorkspacePermission(
   headers: Headers,
   workspaceId: string,
-  permission: Permission,
+  permission: WorkspacePermission,
 ): Promise<WorkspacePermissionCheck> {
   const session = await getSessionFor(headers);
   if (!session) return { ok: false, reason: "unauthenticated" };

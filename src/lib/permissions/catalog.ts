@@ -2,18 +2,54 @@
  * The fixed catalog of permissions. Roles live in the database and bundle catalog keys
  * (table role_permission); every check asks for one of these keys, never for a role.
  * A new permission is added here and assigned to roles by a migration.
+ *
+ * Workspace permissions are held through a workspace membership, project permissions through a
+ * project membership. The two sets never mix: a workspace role carries only the first, a project
+ * role only the second.
  */
-export const PERMISSIONS = [
+export const WORKSPACE_PERMISSIONS = [
   "members.manage",
   "workspace_catalog.manage",
   "projects.create",
 ] as const;
 
-export type Permission = (typeof PERMISSIONS)[number];
+export const PROJECT_PERMISSIONS = [
+  "project.view",
+  "project.comment",
+  "project.edit",
+  "project.manage",
+] as const;
+
+export const PERMISSIONS = [
+  ...WORKSPACE_PERMISSIONS,
+  ...PROJECT_PERMISSIONS,
+] as const;
+
+export type WorkspacePermission = (typeof WORKSPACE_PERMISSIONS)[number];
+export type ProjectPermission = (typeof PROJECT_PERMISSIONS)[number];
+export type Permission = WorkspacePermission | ProjectPermission;
 
 export function isPermission(value: unknown): value is Permission {
   return (
     typeof value === "string" &&
     (PERMISSIONS as readonly string[]).includes(value)
+  );
+}
+
+export function isWorkspacePermission(
+  value: unknown,
+): value is WorkspacePermission {
+  return (
+    typeof value === "string" &&
+    (WORKSPACE_PERMISSIONS as readonly string[]).includes(value)
+  );
+}
+
+export function isProjectPermission(
+  value: unknown,
+): value is ProjectPermission {
+  return (
+    typeof value === "string" &&
+    (PROJECT_PERMISSIONS as readonly string[]).includes(value)
   );
 }

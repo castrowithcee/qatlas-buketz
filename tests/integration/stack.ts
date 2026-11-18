@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 
 // Settings: BUKETZ_TEST_URL (published app port, default from compose.override.example.yaml;
 // must equal PUBLIC_URL of the stack) and BUKETZ_COMPOSE_PROJECT (compose project name of the
@@ -70,4 +70,24 @@ export function psqlSession(
     ],
     { input: sql },
   ).trim();
+}
+
+// A long-lived psql session of the runtime role, for tests that run domain operations: the
+// statements of one transaction must share one connection. Same way into the container as psql().
+export function psqlConnection(): ChildProcess {
+  const prefix = project ? ["-p", project] : [];
+  return spawn(
+    "docker",
+    [
+      "compose",
+      ...prefix,
+      "exec",
+      "-T",
+      "db",
+      "sh",
+      "-c",
+      'PGPASSWORD="$APP_PASSWORD" psql -h 127.0.0.1 -U buketz_app -d "$POSTGRES_DB" -tAq 2>&1',
+    ],
+    { stdio: ["pipe", "pipe", "ignore"] },
+  );
 }
