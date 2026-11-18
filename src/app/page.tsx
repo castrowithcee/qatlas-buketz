@@ -1,17 +1,36 @@
+import { headers } from "next/headers";
 import Link from "next/link";
 import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
 import { requireSession } from "@/lib/auth/page";
 import { ADMIN_PATH } from "@/lib/auth/routes";
 import { PRODUCT_NAME } from "@/lib/projects";
+import { listOwnWorkspaces } from "@/lib/workspaces";
 import { SignOutButton } from "./_ui/sign-out-button";
 
 export default async function HomePage() {
   const session = await requireSession();
   const { admin } = await getInstanceAdminStatus(session.user.id);
+  const workspaces = await listOwnWorkspaces(await headers());
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-3 p-6">
       <h1 className="text-3xl font-semibold">{PRODUCT_NAME}</h1>
       <p className="text-muted">Angemeldet als {session.user.email}</p>
+      <section className="flex flex-col gap-2">
+        <h2 className="text-lg font-semibold">Deine Workspaces</h2>
+        {workspaces.length === 0 ? (
+          <p className="text-muted text-sm">
+            Du bist noch in keinem Workspace.
+          </p>
+        ) : (
+          <ul className="divide-line border-line divide-y rounded-md border">
+            {workspaces.map((workspace) => (
+              <li key={workspace.id} className="p-3 break-all">
+                {workspace.name}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <div className="flex gap-3">
         {admin && (
           <Link

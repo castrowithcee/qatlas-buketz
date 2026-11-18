@@ -7,6 +7,7 @@ import {
   INVITATION_DAYS,
   type CreateInvitationResult,
 } from "@/lib/invitations";
+import { createWorkspace, type CreateWorkspaceResult } from "@/lib/workspaces";
 
 export type InviteState = { tone: "info" | "error"; message: string } | null;
 
@@ -42,5 +43,39 @@ export async function inviteAccount(
     message:
       `Einladung an ${result.email} verschickt. Der Link gilt ${INVITATION_DAYS} Tage.` +
       (result.replaced ? " Eine frühere Einladung ist damit ungültig." : ""),
+  };
+}
+
+export type WorkspaceState = InviteState;
+
+const WORKSPACE_MESSAGES: Record<
+  Exclude<CreateWorkspaceResult["status"], "created">,
+  string
+> = {
+  unauthenticated: MESSAGES.unauthenticated,
+  forbidden: MESSAGES.forbidden,
+  totp_required: MESSAGES.totp_required,
+  invalid_name: "Der Name ist leer oder länger als 100 Zeichen.",
+  invalid_email: MESSAGES.invalid_email,
+  unknown_account:
+    "Zu dieser Adresse gibt es kein Konto. Lade die Person zuerst ein.",
+};
+
+export async function createWorkspaceAction(
+  _previous: WorkspaceState,
+  form: FormData,
+): Promise<WorkspaceState> {
+  // createWorkspace checks the instance admin itself, before reading any input.
+  const result = await createWorkspace(await headers(), {
+    name: String(form.get("workspaceName") ?? ""),
+    adminEmail: String(form.get("adminEmail") ?? ""),
+  });
+  if (result.status !== "created") {
+    return { tone: "error", message: WORKSPACE_MESSAGES[result.status] };
+  }
+  refresh();
+  return {
+    tone: "info",
+    message: `Workspace ${result.name} angelegt, Admin ist ${result.adminEmail}.`,
   };
 }
