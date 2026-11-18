@@ -20,6 +20,21 @@ describe("classifyPath", () => {
     }
   });
 
+  it("leaves /api/v1 to its handlers, and nothing that merely looks like it", () => {
+    for (const path of ["/api/v1", "/api/v1/", "/api/v1/me", "/api/v1/a/b"]) {
+      expect(classifyPath(path), path).toBe("api-v1");
+    }
+    for (const path of [
+      "/api/v10",
+      "/api/v1x/me",
+      "/api/v2/me",
+      "/api/V1/me",
+    ]) {
+      expect(classifyPath(path), path).toBe("api");
+    }
+    expect(classifyPath("/v1/api")).toBe("page");
+  });
+
   it("protects everything else, by default", () => {
     expect(classifyPath("/")).toBe("page");
     expect(classifyPath("/admin")).toBe("page");

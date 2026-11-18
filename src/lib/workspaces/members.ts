@@ -1,6 +1,7 @@
 import { checkWorkspacePermission } from "@/lib/auth/access";
 import { readAuthEnv } from "@/lib/auth/config";
 import { normalizeEmail } from "@/lib/auth/email";
+import { accountActor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { issueInvitation } from "@/lib/invitations";
 import { errorFields, log } from "@/lib/log";
@@ -57,7 +58,7 @@ export async function listMembers(
   if (!check.ok) return { status: check.reason };
   const accountId = check.session.user.id;
 
-  return withActingAccount(accountId, async (client) => {
+  return withActingAccount(accountActor(accountId), async (client) => {
     if (
       !(await clientHasWorkspacePermission(
         client,
@@ -158,44 +159,47 @@ export async function addMember(
   if (!email) return { status: "invalid_email" };
   if (!UUID.test(input.roleId)) return { status: "invalid_role" };
 
-  const outcome = await withActingAccount(actor, async (client) => {
-    if (
-      !(await clientHasWorkspacePermission(
-        client,
-        workspaceId,
-        "members.manage",
-      ))
-    ) {
-      return { status: "forbidden" as const };
-    }
-    const role = await client.query<{ name: string }>(
-      "SELECT name FROM role WHERE id = $1 AND (workspace_id IS NULL OR workspace_id = $2)",
-      [input.roleId, workspaceId],
-    );
-    if (!role.rows[0]) return { status: "invalid_role" as const };
-    const workspace = await client.query<{ name: string }>(
-      "SELECT name FROM workspace WHERE id = $1",
-      [workspaceId],
-    );
-    const workspaceName = workspace.rows[0]!.name;
-    const roleName = role.rows[0].name;
+  const outcome = await withActingAccount(
+    accountActor(actor),
+    async (client) => {
+      if (
+        !(await clientHasWorkspacePermission(
+          client,
+          workspaceId,
+          "members.manage",
+        ))
+      ) {
+        return { status: "forbidden" as const };
+      }
+      const role = await client.query<{ name: string }>(
+        "SELECT name FROM role WHERE id = $1 AND (workspace_id IS NULL OR workspace_id = $2)",
+        [input.roleId, workspaceId],
+      );
+      if (!role.rows[0]) return { status: "invalid_role" as const };
+      const workspace = await client.query<{ name: string }>(
+        "SELECT name FROM workspace WHERE id = $1",
+        [workspaceId],
+      );
+      const workspaceName = workspace.rows[0]!.name;
+      const roleName = role.rows[0].name;
 
-    // Accounts are global; only the account's existence is looked at here, nothing else of it.
-    const account = await client.query<{ id: string }>(
-      "SELECT id FROM auth_user WHERE email = $1",
-      [email],
-    );
-    const userId = account.rows[0]?.id;
-    if (!userId) return { status: "unknown" as const, workspaceName };
+      // Accounts are global; only the account's existence is looked at here, nothing else of it.
+      const account = await client.query<{ id: string }>(
+        "SELECT id FROM auth_user WHERE email = $1",
+        [email],
+      );
+      const userId = account.rows[0]?.id;
+      if (!userId) return { status: "unknown" as const, workspaceName };
 
-    const inserted = await client.query(
-      `INSERT INTO workspace_member (workspace_id, user_id, role_id)
+      const inserted = await client.query(
+        `INSERT INTO workspace_member (workspace_id, user_id, role_id)
        VALUES ($1, $2, $3) ON CONFLICT (workspace_id, user_id) DO NOTHING`,
-      [workspaceId, userId, input.roleId],
-    );
-    if (inserted.rowCount === 0) return { status: "already_member" as const };
-    return { status: "added" as const, workspaceName, roleName };
-  });
+        [workspaceId, userId, input.roleId],
+      );
+      if (inserted.rowCount === 0) return { status: "already_member" as const };
+      return { status: "added" as const, workspaceName, roleName };
+    },
+  );
 
   if (outcome.status === "added") {
     const url = readAuthEnv().publicUrl.href;
@@ -320,44 +324,47 @@ async function changeMember(
   if (!UUID.test(userId)) return { status: "unknown_member" };
   if (roleId !== null && !UUID.test(roleId)) return { status: "invalid_role" };
 
-  return withActingAccount(check.session.user.id, async (client) => {
-    await lockWorkspace(client, workspaceId);
-    // After the lock: a revocation that committed meanwhile is seen here.
-    if (
-      !(await clientHasWorkspacePermission(
-        client,
-        workspaceId,
-        "members.manage",
-      ))
-    ) {
-      return { status: "forbidden" as const };
-    }
-    if (roleId !== null) {
-      const role = await client.query(
-        "SELECT 1 FROM role WHERE id = $1 AND (workspace_id IS NULL OR workspace_id = $2)",
-        [roleId, workspaceId],
-      );
-      if (role.rowCount === 0) return { status: "invalid_role" as const };
-    }
-    const member = await client.query(
-      "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
-      [workspaceId, userId],
-    );
-    if (member.rowCount === 0) return { status: "unknown_member" as const };
-    if (await leavesNoManager(client, workspaceId, userId, roleId)) {
-      return { status: "last_admin" as const };
-    }
-    if (roleId === null) {
-      await client.query(
-        "DELETE FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
+  return withActingAccount(
+    accountActor(check.session.user.id),
+    async (client) => {
+      await lockWorkspace(client, workspaceId);
+      // After the lock: a revocation that committed meanwhile is seen here.
+      if (
+        !(await clientHasWorkspacePermission(
+          client,
+          workspaceId,
+          "members.manage",
+        ))
+      ) {
+        return { status: "forbidden" as const };
+      }
+      if (roleId !== null) {
+        const role = await client.query(
+          "SELECT 1 FROM role WHERE id = $1 AND (workspace_id IS NULL OR workspace_id = $2)",
+          [roleId, workspaceId],
+        );
+        if (role.rowCount === 0) return { status: "invalid_role" as const };
+      }
+      const member = await client.query(
+        "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
         [workspaceId, userId],
       );
-      return { status: "removed" as const };
-    }
-    await client.query(
-      "UPDATE workspace_member SET role_id = $3 WHERE workspace_id = $1 AND user_id = $2",
-      [workspaceId, userId, roleId],
-    );
-    return { status: "changed" as const };
-  });
+      if (member.rowCount === 0) return { status: "unknown_member" as const };
+      if (await leavesNoManager(client, workspaceId, userId, roleId)) {
+        return { status: "last_admin" as const };
+      }
+      if (roleId === null) {
+        await client.query(
+          "DELETE FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
+          [workspaceId, userId],
+        );
+        return { status: "removed" as const };
+      }
+      await client.query(
+        "UPDATE workspace_member SET role_id = $3 WHERE workspace_id = $1 AND user_id = $2",
+        [workspaceId, userId, roleId],
+      );
+      return { status: "changed" as const };
+    },
+  );
 }

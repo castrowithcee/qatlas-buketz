@@ -4,6 +4,7 @@ import {
   type InstanceAdminCheck,
 } from "@/lib/auth/access";
 import { normalizeEmail } from "@/lib/auth/email";
+import { accountActor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { normalizeWorkspaceName } from "./name";
 
@@ -41,26 +42,29 @@ export async function createWorkspace(
   const adminEmail = normalizeEmail(input.adminEmail);
   if (!adminEmail) return { status: "invalid_email" };
 
-  return withActingAccount(check.session.user.id, async (client) => {
-    const account = await client.query<{ id: string }>(
-      "SELECT id FROM auth_user WHERE email = $1",
-      [adminEmail],
-    );
-    const adminId = account.rows[0]?.id;
-    if (!adminId) return { status: "unknown_account" as const };
+  return withActingAccount(
+    accountActor(check.session.user.id),
+    async (client) => {
+      const account = await client.query<{ id: string }>(
+        "SELECT id FROM auth_user WHERE email = $1",
+        [adminEmail],
+      );
+      const adminId = account.rows[0]?.id;
+      if (!adminId) return { status: "unknown_account" as const };
 
-    const workspace = await client.query<{ id: string }>(
-      "INSERT INTO workspace (name) VALUES ($1) RETURNING id",
-      [name],
-    );
-    const id = workspace.rows[0]!.id;
-    await client.query(
-      `INSERT INTO workspace_member (workspace_id, user_id, role_id)
+      const workspace = await client.query<{ id: string }>(
+        "INSERT INTO workspace (name) VALUES ($1) RETURNING id",
+        [name],
+      );
+      const id = workspace.rows[0]!.id;
+      await client.query(
+        `INSERT INTO workspace_member (workspace_id, user_id, role_id)
        VALUES ($1, $2, (SELECT id FROM role WHERE workspace_id IS NULL AND key = 'admin'))`,
-      [id, adminId],
-    );
-    return { status: "created" as const, id, name, adminEmail };
-  });
+        [id, adminId],
+      );
+      return { status: "created" as const, id, name, adminEmail };
+    },
+  );
 }
 
 /**
@@ -73,7 +77,7 @@ export async function listOwnWorkspaces(
   const session = await getSessionFor(headers);
   if (!session) return [];
   const accountId = session.user.id;
-  return withActingAccount(accountId, async (client) => {
+  return withActingAccount(accountActor(accountId), async (client) => {
     const result = await client.query<OwnWorkspace>(
       `SELECT w.id, w.name,
               app.has_workspace_permission(w.id, 'members.manage') AS "canManageMembers"
@@ -96,10 +100,12 @@ export async function listAllWorkspaces(
 ): Promise<ListAllWorkspacesResult> {
   const check = await checkInstanceAdmin(headers);
   if (!check.ok) return { status: check.reason };
-  return withActingAccount(check.session.user.id, async (client) => {
-    // Only admin memberships are joined, also for workspaces the instance admin belongs to.
-    const result = await client.query<WorkspaceOverview>(
-      `SELECT w.id, w.name,
+  return withActingAccount(
+    accountActor(check.session.user.id),
+    async (client) => {
+      // Only admin memberships are joined, also for workspaces the instance admin belongs to.
+      const result = await client.query<WorkspaceOverview>(
+        `SELECT w.id, w.name,
               COALESCE(json_agg(json_build_object('name', u.name, 'email', u.email)
                                 ORDER BY u.email) FILTER (WHERE u.id IS NOT NULL), '[]') AS admins
          FROM workspace w
@@ -109,7 +115,8 @@ export async function listAllWorkspaces(
          LEFT JOIN auth_user u ON u.id = m.user_id
         GROUP BY w.id
         ORDER BY lower(w.name), w.id`,
-    );
-    return { status: "ok" as const, workspaces: result.rows };
-  });
+      );
+      return { status: "ok" as const, workspaces: result.rows };
+    },
+  );
 }

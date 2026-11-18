@@ -1,0 +1,165 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const ACCOUNT = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
+const authenticateRequest = vi.fn();
+vi.mock("./auth", () => ({ authenticateRequest }));
+vi.stubEnv("PUBLIC_URL", "http://app.test");
+vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
+vi.mock("@/lib/log", () => ({ log: vi.fn(), errorFields: () => ({}) }));
+
+const { apiRoute } = await import("./route");
+const { ApiError, errors, errorResponse } = await import("./errors");
+
+const ok = () => Response.json({ ok: true });
+const session = { via: "session", actor: { accountId: ACCOUNT } };
+const token = { via: "token", actor: { accountId: ACCOUNT, tokenId: "t" } };
+const call = (handler: ReturnType<typeof apiRoute>, init: RequestInit = {}) =>
+  handler(new Request("http://app.test/api/v1/x", init));
+
+beforeEach(() => authenticateRequest.mockReset());
+
+describe("apiRoute", () => {
+  it("answers 401 in the error format, without redirect, when nobody is authenticated", async () => {
+    authenticateRequest.mockResolvedValue(null);
+    const handler = vi.fn(ok);
+    const response = await call(apiRoute({ access: "any" }, handler));
+    expect(response.status).toBe(401);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("www-authenticate")).toBe("Bearer");
+    expect(response.headers.get("location")).toBeNull();
+    const { error } = await response.json();
+    expect(error).toEqual({
+      code: "unauthenticated",
+      message: expect.any(String),
+      next: expect.any(String),
+    });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("runs the handler for token and session and sets no-store", async () => {
+    for (const auth of [token, session]) {
+      authenticateRequest.mockResolvedValue(auth);
+      const response = await call(apiRoute({ access: "any" }, ok));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+  });
+
+  it("refuses a token on session-only routes", async () => {
+    authenticateRequest.mockResolvedValue(token);
+    const handler = vi.fn(ok);
+    const response = await call(apiRoute({ access: "session" }, handler));
+    expect(response.status).toBe(403);
+    expect((await response.json()).error.code).toBe("token_not_allowed");
+    expect(handler).not.toHaveBeenCalled();
+    authenticateRequest.mockResolvedValue(session);
+    expect((await call(apiRoute({ access: "session" }, ok))).status).toBe(200);
+  });
+
+  it("checks the Origin of cookie writes only", async () => {
+    const route = apiRoute({ access: "any" }, ok);
+    authenticateRequest.mockResolvedValue(session);
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      const bad = await call(route, { method });
+      expect(bad.status, method).toBe(403);
+      expect((await bad.json()).error.code).toBe("origin_mismatch");
+      const wrong = await call(route, {
+        method,
+        headers: { origin: "http://evil.test" },
+      });
+      expect(wrong.status, method).toBe(403);
+      const good = await call(route, {
+        method,
+        headers: { origin: "http://app.test" },
+      });
+      expect(good.status, method).toBe(200);
+    }
+    expect((await call(route, { method: "GET" })).status).toBe(200);
+    authenticateRequest.mockResolvedValue(token);
+    expect((await call(route, { method: "POST" })).status).toBe(200);
+  });
+
+  it("turns an ApiError into its status and hides other faults", async () => {
+    authenticateRequest.mockResolvedValue(session);
+    const response = await call(
+      apiRoute({ access: "any" }, () => {
+        throw errors.invalidRequest("bad", "fields");
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toMatchObject({
+      code: "invalid_request",
+      field: "fields",
+    });
+    const fault = await call(
+      apiRoute({ access: "any" }, () => {
+        throw new Error("secret connection detail");
+      }),
+    );
+    expect(fault.status).toBe(500);
+    expect(JSON.stringify(await fault.json())).not.toContain("secret");
+  });
+});
+
+describe("error format", () => {
+  it("covers 400, 401, 403, 404, 409 and 429 with code, message and next step", async () => {
+    const all = [
+      errors.invalidRequest("m", "f"),
+      errors.unauthenticated(),
+      errors.forbidden(),
+      errors.notFound(),
+      errors.conflict("m"),
+      errors.rateLimited(7.2),
+    ];
+    expect(all.map((e) => e.init.status)).toEqual([
+      400, 401, 403, 404, 409, 429,
+    ]);
+    for (const e of all) {
+      const response = errorResponse(e.init);
+      expect(response.status).toBe(e.init.status);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      const { error } = await response.json();
+      expect(error.code).toMatch(/^[a-z_]+$/);
+      expect(error.message).toBeTruthy();
+      expect(error.next).toBeTruthy();
+    }
+    expect(
+      errorResponse(errors.rateLimited(7.2).init).headers.get("retry-after"),
+    ).toBe("8");
+    expect(new ApiError(errors.notFound().init)).toBeInstanceOf(Error);
+  });
+});
+
+describe("routes under /api/v1", () => {
+  function routeFiles(dir: string): string[] {
+    return readdirSync(dir).flatMap((entry) => {
+      const path = join(dir, entry);
+      if (statSync(path).isDirectory()) return routeFiles(path);
+      return /^(route|page)\.[jt]sx?$/.test(entry) ? [path] : [];
+    });
+  }
+
+  it("authenticate through apiRoute only, with no handler of their own", () => {
+    const files = routeFiles(join(process.cwd(), "src/app/api/v1"));
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      expect(file, "only route handlers belong here").toMatch(/route\.ts$/);
+      const source = readFileSync(file, "utf8");
+      const exports = [
+        ...source.matchAll(
+          /^export\s+(?:async\s+)?(?:const|function)\s+(\w+)(.*)$/gm,
+        ),
+      ];
+      const methods = exports.filter(([, name]) => /^[A-Z]+$/.test(name!));
+      expect(methods.length, file).toBeGreaterThan(0);
+      for (const [line, name] of methods) {
+        expect(line, `${file} ${name}`).toMatch(/=\s*(apiRoute\(|\w+;?$)/);
+        expect(line, `${file} ${name}`).not.toMatch(/function/);
+      }
+      expect(source, file).toContain("apiRoute");
+      expect(source, file).not.toMatch(/export\s+\{/);
+    }
+  });
+});

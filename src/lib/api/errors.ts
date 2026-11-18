@@ -1,0 +1,118 @@
+/**
+ * The one error shape of /api/v1: { error: { code, message, field?, next } }. The code is stable
+ * and machine readable, message is for people, field names the offending input where there is one,
+ * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 429 (and 500 for faults).
+ */
+
+export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 500;
+
+export type ApiErrorBody = {
+  error: { code: string; message: string; field?: string; next: string };
+};
+
+export type ApiErrorInit = {
+  status: ApiErrorStatus;
+  code: string;
+  message: string;
+  next: string;
+  field?: string;
+  /** Seconds; sent as Retry-After. For 429. */
+  retryAfter?: number;
+};
+
+export class ApiError extends Error {
+  constructor(readonly init: ApiErrorInit) {
+    super(init.message);
+    this.name = "ApiError";
+  }
+}
+
+/** Headers every /api/v1 response carries, whatever its status. */
+export const API_BASE_HEADERS = { "Cache-Control": "no-store" } as const;
+
+export function errorResponse(init: ApiErrorInit): Response {
+  const body: ApiErrorBody = {
+    error: {
+      code: init.code,
+      message: init.message,
+      ...(init.field === undefined ? {} : { field: init.field }),
+      next: init.next,
+    },
+  };
+  const headers = new Headers(API_BASE_HEADERS);
+  if (init.status === 401) headers.set("WWW-Authenticate", "Bearer");
+  if (init.retryAfter !== undefined) {
+    headers.set("Retry-After", String(Math.max(1, Math.ceil(init.retryAfter))));
+  }
+  return Response.json(body, { status: init.status, headers });
+}
+
+/** Constructors for the usual cases, so that codes and next steps stay the same everywhere. */
+export const errors = {
+  invalidRequest: (message: string, field?: string, next?: string) =>
+    new ApiError({
+      status: 400,
+      code: "invalid_request",
+      message,
+      field,
+      next: next ?? "Correct the request and send it again.",
+    }),
+  unauthenticated: (message = "Authentication is required.") =>
+    new ApiError({
+      status: 401,
+      code: "unauthenticated",
+      message,
+      next: "Send a valid token as 'Authorization: Bearer <token>' or sign in.",
+    }),
+  forbidden: (message = "The account may not do this.") =>
+    new ApiError({
+      status: 403,
+      code: "forbidden",
+      message,
+      next: "Ask a workspace admin for the required permission.",
+    }),
+  tokenNotAllowed: () =>
+    new ApiError({
+      status: 403,
+      code: "token_not_allowed",
+      message: "This operation is not available with an API token.",
+      next: "Sign in as a person and do this in the app.",
+    }),
+  originMismatch: () =>
+    new ApiError({
+      status: 403,
+      code: "origin_mismatch",
+      message: "The request does not come from this application's origin.",
+      next: "Send write requests from the application itself or authenticate with a token.",
+    }),
+  notFound: (message = "The resource does not exist.") =>
+    new ApiError({
+      status: 404,
+      code: "not_found",
+      message,
+      next: "Check the path and the id, they may also be hidden from this account.",
+    }),
+  conflict: (message: string, field?: string) =>
+    new ApiError({
+      status: 409,
+      code: "conflict",
+      message,
+      field,
+      next: "Reload the resource and retry with its current state.",
+    }),
+  rateLimited: (retryAfter: number) =>
+    new ApiError({
+      status: 429,
+      code: "rate_limited",
+      message: "Too many requests.",
+      next: `Wait ${Math.max(1, Math.ceil(retryAfter))} seconds (see Retry-After) and retry.`,
+      retryAfter,
+    }),
+  internal: () =>
+    new ApiError({
+      status: 500,
+      code: "internal",
+      message: "The request could not be processed.",
+      next: "Retry later. If it persists, tell the operator.",
+    }),
+};

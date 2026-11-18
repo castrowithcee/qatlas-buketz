@@ -31,7 +31,13 @@ const PUBLIC_PAGES = new Set([
   ...Object.values(ICON_PATHS),
 ]);
 
-export type PathKind = "public" | "page" | "api";
+/**
+ * The versioned API. Its handlers authenticate themselves (Bearer token or session cookie, see
+ * src/lib/api/route.ts), so the proxy does not look for a session there.
+ */
+export const API_V1_PREFIX = "/api/v1/";
+
+export type PathKind = "public" | "page" | "api" | "api-v1";
 
 /**
  * Deny by default: a new route is protected unless it is added here. Static build assets
@@ -43,6 +49,9 @@ export function classifyPath(pathname: string): PathKind {
   if (pathname === "/api/health") return "public";
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
     return "public";
+  }
+  if (pathname === "/api/v1" || pathname.startsWith(API_V1_PREFIX)) {
+    return "api-v1";
   }
   if (pathname === "/api" || pathname.startsWith("/api/")) return "api";
   return "page";

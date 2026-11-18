@@ -1,3 +1,4 @@
+import type { Actor } from "@/lib/auth/actor";
 import {
   Pool,
   type PoolClient,
@@ -79,19 +80,22 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const ACTING_ACCOUNT_SETTING = "buketz.acting_account";
 
 /**
- * Runs fn in one transaction for the acting account. Domain tables are only reached through
- * this: the account is set transaction-locally, so it cannot leak to the next user of a pooled
- * connection, and without it the policies show and allow nothing.
+ * Runs fn in one transaction for the acting account of the actor. Domain tables are only reached
+ * through this: the account is set transaction-locally, so it cannot leak to the next user of a
+ * pooled connection, and without it the policies show and allow nothing.
  */
 export function withActingAccount<T>(
-  accountId: string,
+  actor: Actor,
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
-  if (!UUID.test(accountId)) throw new Error("Invalid acting account id");
+  if (!UUID.test(actor.accountId)) throw new Error("Invalid acting account id");
+  if (actor.tokenId !== undefined && !UUID.test(actor.tokenId)) {
+    throw new Error("Invalid acting token id");
+  }
   return withTransaction(async (client) => {
     await client.query("SELECT set_config($1, $2, true)", [
       ACTING_ACCOUNT_SETTING,
-      accountId,
+      actor.accountId,
     ]);
     return fn(client);
   });

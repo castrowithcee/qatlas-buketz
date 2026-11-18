@@ -1,3 +1,4 @@
+import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { isPermission, type Permission } from "./catalog";
 
@@ -34,13 +35,13 @@ export async function clientHasWorkspacePermission(
   return result.rows[0]?.allowed === true;
 }
 
-/** Whether the account holds the permission in the workspace (own transaction). */
+/** Whether the actor's account holds the permission in the workspace (own transaction). */
 export function hasWorkspacePermission(
-  accountId: string,
+  actor: Actor,
   workspaceId: string,
   permission: Permission,
 ): Promise<boolean> {
-  return withActingAccount(accountId, (client) =>
+  return withActingAccount(actor, (client) =>
     clientHasWorkspacePermission(client, workspaceId, permission),
   );
 }

@@ -7,7 +7,7 @@ import {
 import { getAuth } from "@/lib/auth/server";
 
 /**
- * First gate for every route: a session validated against the database, not just a cookie
+ * First gate for every route except /api/v1, whose handlers authenticate themselves: a session validated against the database, not just a cookie
  * that is present. Pages and operations check again on their own (see src/lib/auth/page.ts).
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
@@ -19,6 +19,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       response.headers.set("Cache-Control", "no-store");
       response.headers.set("Referrer-Policy", "no-referrer");
     }
+    return response;
+  }
+
+  if (kind === "api-v1") {
+    // Not a gate: a Bearer token is no cookie. Every handler there authenticates through
+    // apiRoute (src/lib/api/route.ts), which also answers 401 in the API error format.
+    const response = NextResponse.next();
+    response.headers.set("Cache-Control", "no-store");
     return response;
   }
 

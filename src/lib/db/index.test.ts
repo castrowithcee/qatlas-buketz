@@ -63,7 +63,9 @@ describe("withActingAccount", () => {
 
   it("sets the account transaction-locally before running fn", async () => {
     const { db, calls, release } = await load();
-    await db.withActingAccount(account, (client) => client.query("WORK"));
+    await db.withActingAccount({ accountId: account }, (client) =>
+      client.query("WORK"),
+    );
     expect(calls).toEqual([
       ["BEGIN", undefined],
       ["SELECT set_config($1, $2, true)", ["buketz.acting_account", account]],
@@ -76,16 +78,29 @@ describe("withActingAccount", () => {
   it("rolls back when fn throws", async () => {
     const { db, calls } = await load();
     await expect(
-      db.withActingAccount(account, (client) => client.query("FAIL")),
+      db.withActingAccount({ accountId: account }, (client) =>
+        client.query("FAIL"),
+      ),
     ).rejects.toThrow("boom");
     expect(calls.at(-1)).toEqual(["ROLLBACK", undefined]);
   });
 
   it("rejects an id that is not a uuid before touching the database", async () => {
     const { db, calls } = await load();
-    expect(() => db.withActingAccount("x'; --", async () => 1)).toThrow(
-      "acting account",
-    );
+    expect(() =>
+      db.withActingAccount({ accountId: "x'; --" }, async () => 1),
+    ).toThrow("acting account");
+    expect(calls).toEqual([]);
+  });
+
+  it("rejects a token id that is not a uuid", async () => {
+    const { db, calls } = await load();
+    expect(() =>
+      db.withActingAccount(
+        { accountId: account, tokenId: "nope" },
+        async () => 1,
+      ),
+    ).toThrow("acting token");
     expect(calls).toEqual([]);
   });
 });
