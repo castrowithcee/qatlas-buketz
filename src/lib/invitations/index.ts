@@ -21,22 +21,29 @@ export const INVITATION_EXPIRES_IN = 60 * 60 * 24 * 7;
 export const INVITATION_DAYS = INVITATION_EXPIRES_IN / (60 * 60 * 24);
 const NAME_MAX_LENGTH = 200;
 
-export function invitationMailText(url: string): Omit<Mail, "to"> {
+export function invitationMailText(
+  url: string,
+  workspaceName?: string,
+): Omit<Mail, "to"> {
   return {
     subject: "Buketz: Einladung",
     text:
-      "Du bist zu Buketz eingeladen. Über diesen Link legst du dein Passwort fest und aktivierst dein Konto:\n\n" +
+      (workspaceName
+        ? `Du bist zum Workspace „${workspaceName}“ in Buketz eingeladen.`
+        : "Du bist zu Buketz eingeladen.") +
+      " Über diesen Link legst du dein Passwort fest und aktivierst dein Konto:\n\n" +
       `${url}\n\n` +
       `Der Link gilt ${INVITATION_DAYS} Tage und nur einmal. Erwartest du keine Einladung, ignoriere diese Mail.`,
   };
 }
 
-export type CreateInvitationResult =
+export type IssueInvitationResult =
   | { status: "sent"; email: string; replaced: boolean }
-  | {
-      status: Exclude<InstanceAdminCheck, { ok: true }>["reason"];
-    }
   | { status: "invalid_email" | "account_exists" | "mail_failed" };
+
+export type CreateInvitationResult =
+  | IssueInvitationResult
+  | { status: Exclude<InstanceAdminCheck, { ok: true }>["reason"] };
 
 // An account counts as existing once it can sign in; one without a password is completed instead.
 const HAS_PASSWORD = `EXISTS (SELECT 1 FROM auth_user u JOIN auth_account a ON a.user_id = u.id
@@ -54,11 +61,34 @@ export async function createInvitation(
 ): Promise<CreateInvitationResult> {
   const check = await checkInstanceAdmin(headers);
   if (!check.ok) return { status: check.reason };
+  return issueInvitation(
+    { ...input, invitedBy: check.session.user.id },
+    deliver,
+  );
+}
+
+/**
+ * Stores and sends an invitation. Does NOT check who may invite: the caller has to have checked
+ * the right to do so (instance admin for an account, members.manage for the workspace). With
+ * `workspace` the invitation carries workspace and role, and accepting it creates the membership.
+ * There is one open invitation per address and workspace, and one for an invitation without
+ * workspace; a new one replaces the older of the same kind, so the older link stops working.
+ */
+export async function issueInvitation(
+  input: {
+    email: string;
+    name?: string;
+    invitedBy: string;
+    workspace?: { id: string; name: string; roleId: string };
+  },
+  deliver: (mail: Mail) => Promise<void> = sendMail,
+): Promise<IssueInvitationResult> {
   const email = normalizeEmail(input.email);
   if (!email) return { status: "invalid_email" };
   const name = (input.name ?? "").trim().slice(0, NAME_MAX_LENGTH) || null;
+  const workspace = input.workspace;
 
-  // The admin may learn that the account exists; nobody else sees this answer.
+  // The caller may learn that the account exists; nobody else sees this answer.
   const exists = await query<{ exists: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM auth_user u JOIN auth_account a ON a.user_id = u.id
                      WHERE u.email = $1 AND a.provider_id = 'credential'
@@ -68,22 +98,38 @@ export async function createInvitation(
   if (exists.rows[0]!.exists) return { status: "account_exists" };
 
   const { token, hash } = createInvitationToken();
+  const scope = workspace
+    ? "workspace_id = $6"
+    : "workspace_id IS NULL AND $6::uuid IS NULL";
   const created = await query<{ id: string; replaced: boolean }>(
-    `WITH previous AS (SELECT 1 FROM invitation WHERE email = $1 AND accepted_at IS NULL)
-     INSERT INTO invitation (email, name, token_hash, expires_at, invited_by)
-     VALUES ($1, $2, $3, now() + make_interval(secs => $4), $5)
-     ON CONFLICT (email) WHERE accepted_at IS NULL DO UPDATE
+    `WITH previous AS (SELECT 1 FROM invitation
+                        WHERE email = $1 AND accepted_at IS NULL AND ${scope})
+     INSERT INTO invitation (email, name, token_hash, expires_at, invited_by, workspace_id, role_id)
+     VALUES ($1, $2, $3, now() + make_interval(secs => $4), $5, $6, $7)
+     ON CONFLICT ${
+       workspace
+         ? "(email, workspace_id) WHERE accepted_at IS NULL AND workspace_id IS NOT NULL"
+         : "(email) WHERE accepted_at IS NULL AND workspace_id IS NULL"
+     } DO UPDATE
        SET name = EXCLUDED.name, token_hash = EXCLUDED.token_hash,
            expires_at = EXCLUDED.expires_at, invited_by = EXCLUDED.invited_by,
-           created_at = now()
+           role_id = EXCLUDED.role_id, created_at = now()
      RETURNING id, EXISTS (SELECT 1 FROM previous) AS replaced`,
-    [email, name, hash, INVITATION_EXPIRES_IN, check.session.user.id],
+    [
+      email,
+      name,
+      hash,
+      INVITATION_EXPIRES_IN,
+      input.invitedBy,
+      workspace?.id ?? null,
+      workspace?.roleId ?? null,
+    ],
   );
   const { id, replaced } = created.rows[0]!;
 
   const url = new URL(INVITATION_PREFIX + token, readAuthEnv().publicUrl).href;
   try {
-    await deliver({ to: email, ...invitationMailText(url) });
+    await deliver({ to: email, ...invitationMailText(url, workspace?.name) });
   } catch (error) {
     log("error", "invitation mail failed", {
       invitation: id,
@@ -108,7 +154,10 @@ export type OpenInvitation = {
   expired: boolean;
 };
 
-/** Invitations not accepted yet, newest first; never the token or its hash. */
+/**
+ * Open invitations without workspace (the instance admin's), newest first; never the token or
+ * its hash. Invitations into a workspace belong to that workspace's member management.
+ */
 export async function listOpenInvitations(
   headers: Headers,
 ): Promise<OpenInvitation[]> {
@@ -118,7 +167,7 @@ export async function listOpenInvitations(
     `SELECT id, email, name, created_at AS "createdAt", expires_at AS "expiresAt",
             expires_at <= now() AS expired
        FROM invitation
-      WHERE accepted_at IS NULL
+      WHERE accepted_at IS NULL AND workspace_id IS NULL
       ORDER BY created_at DESC
       LIMIT 200`,
   );
@@ -167,8 +216,9 @@ export async function acceptInvitation(
       id: string;
       email: string;
       name: string | null;
+      workspace_id: string | null;
     }>(
-      `SELECT id, email, name FROM invitation
+      `SELECT id, email, name, workspace_id FROM invitation
         WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > now()
           FOR UPDATE`,
       [hashInvitationToken(token)],
@@ -220,6 +270,15 @@ export async function acceptInvitation(
       [userId],
     );
     await client.query("DELETE FROM auth_session WHERE user_id = $1", [userId]);
+    if (invitation.workspace_id) {
+      // No session here, so the policies would refuse the insert. The function re-checks hash,
+      // expiry and address itself and never changes an existing membership.
+      await client.query("SELECT app.accept_workspace_invitation($1, $2, $3)", [
+        invitation.id,
+        hashInvitationToken(token),
+        userId,
+      ]);
+    }
     await client.query(
       "UPDATE invitation SET accepted_at = now() WHERE id = $1",
       [invitation.id],

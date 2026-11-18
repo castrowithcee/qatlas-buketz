@@ -16,7 +16,7 @@ describe("compose stack", () => {
       "SELECT string_agg(version, ',' ORDER BY installed_rank) FROM public.flyway_schema_history WHERE success",
     );
     expect(versions.split(",")).toEqual(
-      expect.arrayContaining(["1", "2", "3", "4", "5"]),
+      expect.arrayContaining(["1", "2", "3", "4", "5", "6"]),
     );
     expect(
       psql("buketz_app", "SELECT to_regclass('app.job') IS NOT NULL"),
