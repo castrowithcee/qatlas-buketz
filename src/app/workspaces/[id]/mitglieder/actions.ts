@@ -1,0 +1,119 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { headers } from "next/headers";
+import { INVITATION_DAYS } from "@/lib/invitations";
+import {
+  addMember,
+  changeMemberRole,
+  removeMember,
+  type AddMemberResult,
+  type ChangeMemberResult,
+} from "@/lib/workspaces/members";
+
+export type MemberState = { tone: "info" | "error"; message: string } | null;
+
+const DENIED = {
+  unauthenticated: "Deine Sitzung ist abgelaufen. Bitte melde dich neu an.",
+  forbidden: "Dafür fehlt dir die Berechtigung.",
+  totp_required:
+    "Für die Mitgliederverwaltung ist die Zwei-Faktor-Anmeldung Pflicht.",
+} as const;
+
+const ADD_MESSAGES: Record<
+  Exclude<AddMemberResult["status"], "added" | "invited">,
+  string
+> = {
+  ...DENIED,
+  invalid_email: "Die E-Mail-Adresse ist ungültig.",
+  invalid_role: "Diese Rolle gibt es in diesem Workspace nicht.",
+  already_member: "Die Person ist schon Mitglied.",
+  account_exists:
+    "Zu dieser Adresse gibt es bereits ein Konto. Versuche es erneut.",
+  mail_failed:
+    "Die Einladung konnte nicht verschickt werden. Prüfe die SMTP-Einstellungen und versuche es erneut.",
+};
+
+const CHANGE_MESSAGES: Record<
+  Exclude<ChangeMemberResult["status"], "changed" | "removed">,
+  string
+> = {
+  ...DENIED,
+  invalid_role: "Diese Rolle gibt es in diesem Workspace nicht.",
+  unknown_member: "Die Person ist kein Mitglied.",
+  last_admin:
+    "Die letzte Person mit dem Recht, Mitglieder zu verwalten, bleibt Mitglied und behält ihre Rolle.",
+};
+
+const field = (form: FormData, name: string) => String(form.get(name) ?? "");
+
+// The operations check the caller before they read anything else of the input.
+
+export async function addMemberAction(
+  _previous: MemberState,
+  form: FormData,
+): Promise<MemberState> {
+  const result = await addMember(await headers(), field(form, "workspaceId"), {
+    email: field(form, "email"),
+    roleId: field(form, "roleId"),
+    name: field(form, "name"),
+  });
+  if (result.status === "added") {
+    refresh();
+    return {
+      tone: "info",
+      message:
+        `${result.email} ist jetzt Mitglied.` +
+        (result.mailed
+          ? " Eine Mail ist unterwegs."
+          : " Die Mail konnte nicht verschickt werden."),
+    };
+  }
+  if (result.status === "invited") {
+    refresh();
+    return {
+      tone: "info",
+      message:
+        `Einladung an ${result.email} verschickt. Der Link gilt ${INVITATION_DAYS} Tage.` +
+        (result.replaced
+          ? " Eine frühere Einladung in diesen Workspace ist damit ungültig."
+          : ""),
+    };
+  }
+  return { tone: "error", message: ADD_MESSAGES[result.status] };
+}
+
+export async function changeRoleAction(
+  _previous: MemberState,
+  form: FormData,
+): Promise<MemberState> {
+  const result = await changeMemberRole(
+    await headers(),
+    field(form, "workspaceId"),
+    field(form, "userId"),
+    field(form, "roleId"),
+  );
+  if (result.status === "changed") {
+    refresh();
+    return { tone: "info", message: "Rolle geändert." };
+  }
+  if (result.status === "removed") return null;
+  return { tone: "error", message: CHANGE_MESSAGES[result.status] };
+}
+
+export async function removeMemberAction(
+  _previous: MemberState,
+  form: FormData,
+): Promise<MemberState> {
+  const result = await removeMember(
+    await headers(),
+    field(form, "workspaceId"),
+    field(form, "userId"),
+  );
+  if (result.status === "removed") {
+    refresh();
+    return { tone: "info", message: "Mitglied entfernt." };
+  }
+  if (result.status === "changed") return null;
+  return { tone: "error", message: CHANGE_MESSAGES[result.status] };
+}

@@ -283,6 +283,12 @@ export async function acceptInvitation(
       "UPDATE invitation SET accepted_at = now() WHERE id = $1",
       [invitation.id],
     );
+    // The address is an account now: its other open workspace invitations become memberships.
+    // The function acts only for an invitation accepted in this very transaction.
+    await client.query("SELECT app.accept_open_workspace_invitations($1, $2)", [
+      invitation.id,
+      userId,
+    ]);
     return "accepted";
   });
 }

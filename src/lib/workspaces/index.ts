@@ -15,6 +15,7 @@ import { normalizeWorkspaceName } from "./name";
 type Denied = Exclude<InstanceAdminCheck, { ok: true }>["reason"];
 
 export type WorkspaceSummary = { id: string; name: string };
+export type OwnWorkspace = WorkspaceSummary & { canManageMembers: boolean };
 export type WorkspaceOverview = WorkspaceSummary & {
   admins: { name: string; email: string }[];
 };
@@ -68,13 +69,15 @@ export async function createWorkspace(
  */
 export async function listOwnWorkspaces(
   headers: Headers,
-): Promise<WorkspaceSummary[]> {
+): Promise<OwnWorkspace[]> {
   const session = await getSessionFor(headers);
   if (!session) return [];
   const accountId = session.user.id;
   return withActingAccount(accountId, async (client) => {
-    const result = await client.query<WorkspaceSummary>(
-      `SELECT w.id, w.name FROM workspace w
+    const result = await client.query<OwnWorkspace>(
+      `SELECT w.id, w.name,
+              app.has_workspace_permission(w.id, 'members.manage') AS "canManageMembers"
+         FROM workspace w
         WHERE EXISTS (SELECT 1 FROM workspace_member m
                        WHERE m.workspace_id = w.id AND m.user_id = $1)
         ORDER BY lower(w.name), w.id`,

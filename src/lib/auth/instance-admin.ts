@@ -22,3 +22,14 @@ export async function getInstanceAdminStatus(
 export async function isInstanceAdmin(userId: string): Promise<boolean> {
   return (await getInstanceAdminStatus(userId)).admin;
 }
+
+/** TOTP is set up and was confirmed with a code; the condition for every administration. */
+export async function hasConfirmedTotp(userId: string): Promise<boolean> {
+  const result = await query<{ totp: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM auth_user u
+                      JOIN auth_two_factor t ON t.user_id = u.id
+                     WHERE u.id = $1 AND u.two_factor_enabled AND t.verified) AS totp`,
+    [userId],
+  );
+  return result.rows[0]!.totp;
+}

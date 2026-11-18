@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
 import { requireSession } from "@/lib/auth/page";
-import { ADMIN_PATH } from "@/lib/auth/routes";
+import { ADMIN_PATH, workspaceMembersPath } from "@/lib/auth/routes";
 import { PRODUCT_NAME } from "@/lib/projects";
 import { listOwnWorkspaces } from "@/lib/workspaces";
 import { SignOutButton } from "./_ui/sign-out-button";
@@ -24,8 +24,19 @@ export default async function HomePage() {
         ) : (
           <ul className="divide-line border-line divide-y rounded-md border">
             {workspaces.map((workspace) => (
-              <li key={workspace.id} className="p-3 break-all">
-                {workspace.name}
+              <li
+                key={workspace.id}
+                className="flex items-center justify-between gap-3 p-3"
+              >
+                <span className="break-all">{workspace.name}</span>
+                {workspace.canManageMembers && (
+                  <Link
+                    href={workspaceMembersPath(workspace.id)}
+                    className="text-sm underline"
+                  >
+                    Mitglieder
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

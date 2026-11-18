@@ -1,4 +1,5 @@
-import { getInstanceAdminStatus } from "./instance-admin";
+import { hasWorkspacePermission, type Permission } from "@/lib/permissions";
+import { getInstanceAdminStatus, hasConfirmedTotp } from "./instance-admin";
 import { getAuth } from "./server";
 
 export type Session = NonNullable<
@@ -28,5 +29,33 @@ export async function checkInstanceAdmin(
   const status = await getInstanceAdminStatus(session.user.id);
   if (!status.admin) return { ok: false, reason: "forbidden" };
   if (!status.totp) return { ok: false, reason: "totp_required" };
+  return { ok: true, session };
+}
+
+export type WorkspacePermissionCheck =
+  | { ok: true; session: Session }
+  | { ok: false; reason: "unauthenticated" | "forbidden" | "totp_required" };
+
+/**
+ * The gate for every administration operation of a workspace: a valid session whose account holds
+ * the permission in that workspace and has a confirmed TOTP. The permission comes first, so an
+ * account without it learns nothing about its TOTP state. Like checkInstanceAdmin, but through the
+ * permission catalog and without any instance admin condition.
+ */
+export async function checkWorkspacePermission(
+  headers: Headers,
+  workspaceId: string,
+  permission: Permission,
+): Promise<WorkspacePermissionCheck> {
+  const session = await getSessionFor(headers);
+  if (!session) return { ok: false, reason: "unauthenticated" };
+  if (
+    !(await hasWorkspacePermission(session.user.id, workspaceId, permission))
+  ) {
+    return { ok: false, reason: "forbidden" };
+  }
+  if (!(await hasConfirmedTotp(session.user.id))) {
+    return { ok: false, reason: "totp_required" };
+  }
   return { ok: true, session };
 }
