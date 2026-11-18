@@ -6,6 +6,7 @@ import {
   ADMIN_PATH,
   API_TOKENS_PATH,
   workspaceMembersPath,
+  workspaceProjectsPath,
 } from "@/lib/auth/routes";
 import { PRODUCT_NAME } from "@/lib/projects";
 import { listOwnWorkspaces } from "@/lib/workspaces";
@@ -33,14 +34,22 @@ export default async function HomePage() {
                 className="flex items-center justify-between gap-3 p-3"
               >
                 <span className="break-all">{workspace.name}</span>
-                {workspace.canManageMembers && (
+                <span className="flex gap-3">
                   <Link
-                    href={workspaceMembersPath(workspace.id)}
+                    href={workspaceProjectsPath(workspace.id)}
                     className="text-sm underline"
                   >
-                    Mitglieder
+                    Projekte
                   </Link>
-                )}
+                  {workspace.canManageMembers && (
+                    <Link
+                      href={workspaceMembersPath(workspace.id)}
+                      className="text-sm underline"
+                    >
+                      Mitglieder
+                    </Link>
+                  )}
+                </span>
               </li>
             ))}
           </ul>

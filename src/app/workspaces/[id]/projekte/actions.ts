@@ -1,0 +1,193 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { getSessionActor } from "@/lib/auth/access";
+import { projectPath, SIGN_IN_PATH } from "@/lib/auth/routes";
+import {
+  addProjectMember,
+  archiveProject,
+  changeProjectMemberRole,
+  createProject,
+  findAddCandidate,
+  removeProjectMember,
+  renameProject,
+  type AddCandidate,
+  type ProjectRole,
+} from "@/lib/projects";
+
+export type ProjectState = { tone: "info" | "error"; message: string } | null;
+export type PrepareState =
+  | ProjectState
+  | {
+      tone: "confirm";
+      message: string;
+      candidate: AddCandidate;
+      roles: ProjectRole[];
+    };
+
+const field = (form: FormData, name: string) => String(form.get(name) ?? "");
+
+const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";
+
+/** The acting account of the session; without one the visitor is sent to the sign-in. */
+async function actor() {
+  const current = await getSessionActor(await headers());
+  if (!current) redirect(SIGN_IN_PATH);
+  return current;
+}
+
+export async function createProjectAction(
+  _previous: ProjectState,
+  form: FormData,
+): Promise<ProjectState> {
+  const workspaceId = field(form, "workspaceId");
+  const result = await createProject(
+    await actor(),
+    workspaceId,
+    field(form, "name"),
+  );
+  if (result.status === "created") {
+    redirect(projectPath(workspaceId, result.project.id));
+  }
+  return {
+    tone: "error",
+    message:
+      result.status === "invalid_name"
+        ? "Der Name ist leer oder länger als 100 Zeichen."
+        : FORBIDDEN,
+  };
+}
+
+export async function renameProjectAction(
+  _previous: ProjectState,
+  form: FormData,
+): Promise<ProjectState> {
+  const result = await renameProject(
+    await actor(),
+    field(form, "projectId"),
+    field(form, "name"),
+  );
+  if (result.status === "renamed") {
+    refresh();
+    return { tone: "info", message: "Name geändert." };
+  }
+  return {
+    tone: "error",
+    message:
+      result.status === "invalid_name"
+        ? "Der Name ist leer oder länger als 100 Zeichen."
+        : FORBIDDEN,
+  };
+}
+
+export async function archiveProjectAction(
+  _previous: ProjectState,
+  form: FormData,
+): Promise<ProjectState> {
+  const result = await archiveProject(await actor(), field(form, "projectId"));
+  if (result.status === "archived") {
+    refresh();
+    return { tone: "info", message: "Projekt archiviert." };
+  }
+  return { tone: "error", message: FORBIDDEN };
+}
+
+const ADD_MESSAGES = {
+  forbidden: FORBIDDEN,
+  invalid_email: "Die E-Mail-Adresse ist ungültig.",
+  not_workspace_member:
+    "Dieses Konto ist kein Mitglied des Workspace und lässt sich deshalb nicht hinzufügen.",
+  already_member: "Die Person ist schon Projektmitglied.",
+  invalid_role: "Diese Rolle gibt es für Projekte nicht.",
+} as const;
+
+/** Step one of adding: shows who would get access, writes nothing. */
+export async function prepareMemberAction(
+  _previous: PrepareState,
+  form: FormData,
+): Promise<PrepareState> {
+  const result = await findAddCandidate(
+    await actor(),
+    field(form, "projectId"),
+    field(form, "email"),
+  );
+  if (result.status !== "ok") {
+    return { tone: "error", message: ADD_MESSAGES[result.status] };
+  }
+  const { candidate, roles } = result;
+  return {
+    tone: "confirm",
+    message:
+      `${candidate.name} <${candidate.email}> erhält Zugriff auf dieses Projekt.` +
+      (candidate.external
+        ? " Achtung: Das Konto ist ein Gast und damit extern."
+        : ""),
+    candidate,
+    roles,
+  };
+}
+
+/** Step two: the confirmed addition. */
+export async function addMemberAction(
+  _previous: ProjectState,
+  form: FormData,
+): Promise<ProjectState> {
+  const result = await addProjectMember(
+    await actor(),
+    field(form, "projectId"),
+    {
+      userId: field(form, "userId"),
+      roleId: field(form, "roleId"),
+    },
+  );
+  if (result.status === "added") {
+    refresh();
+    return { tone: "info", message: "Projektmitglied hinzugefügt." };
+  }
+  return { tone: "error", message: ADD_MESSAGES[result.status] };
+}
+
+const CHANGE_MESSAGES = {
+  forbidden: FORBIDDEN,
+  invalid_role: ADD_MESSAGES.invalid_role,
+  unknown_member: "Die Person ist kein Projektmitglied.",
+  last_manager:
+    "Die letzte Person, die das Projekt verwalten darf, bleibt Mitglied und behält ihre Rolle.",
+} as const;
+
+export async function changeRoleAction(
+  _previous: ProjectState,
+  form: FormData,
+): Promise<ProjectState> {
+  const result = await changeProjectMemberRole(
+    await actor(),
+    field(form, "projectId"),
+    field(form, "userId"),
+    field(form, "roleId"),
+  );
+  if (result.status === "changed") {
+    refresh();
+    return { tone: "info", message: "Rolle geändert." };
+  }
+  if (result.status === "removed") return null;
+  return { tone: "error", message: CHANGE_MESSAGES[result.status] };
+}
+
+export async function removeMemberAction(
+  _previous: ProjectState,
+  form: FormData,
+): Promise<ProjectState> {
+  const result = await removeProjectMember(
+    await actor(),
+    field(form, "projectId"),
+    field(form, "userId"),
+  );
+  if (result.status === "removed") {
+    refresh();
+    return { tone: "info", message: "Projektmitglied entfernt." };
+  }
+  if (result.status === "changed") return null;
+  return { tone: "error", message: CHANGE_MESSAGES[result.status] };
+}

@@ -67,3 +67,11 @@ export async function checkWorkspacePermission(
   }
   return { ok: true, session };
 }
+
+/** The actor of a valid session (the account), or null; for pages and server actions. */
+export async function getSessionActor(
+  headers: Headers,
+): Promise<ReturnType<typeof accountActor> | null> {
+  const session = await getSessionFor(headers);
+  return session ? accountActor(session.user.id) : null;
+}

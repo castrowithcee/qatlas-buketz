@@ -7,6 +7,7 @@ import {
 } from "@/lib/permissions";
 import { normalizeProjectName } from "./name";
 
+export * from "./members";
 export { normalizeProjectName, PROJECT_NAME_MAX_LENGTH } from "./name";
 
 export const PRODUCT_NAME = "Buketz";
@@ -170,4 +171,48 @@ export function archiveProject(
     [],
     "archived",
   );
+}
+
+export type WorkspaceProjects = {
+  workspaceName: string;
+  projects: Project[];
+  canCreate: boolean;
+};
+
+/**
+ * What the project list page of a workspace shows: the actor's own projects and whether they may
+ * create one. Null when the actor is no member of the workspace (the page then does not exist).
+ */
+export function getWorkspaceProjects(
+  actor: Actor,
+  workspaceId: string,
+): Promise<WorkspaceProjects | null> {
+  if (!UUID.test(workspaceId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    const workspace = await client.query<{ name: string }>(
+      `SELECT w.name FROM workspace w
+        WHERE w.id = $1 AND EXISTS (SELECT 1 FROM workspace_member m
+                                     WHERE m.workspace_id = w.id AND m.user_id = $2)`,
+      [workspaceId, actor.accountId],
+    );
+    if (!workspace.rows[0]) return null;
+    const projects = await client.query<Project>(
+      `SELECT ${PROJECT_COLUMNS}
+         FROM project p
+         JOIN project_member pm ON pm.project_id = p.id AND pm.user_id = $2
+         JOIN role r ON r.id = pm.role_id
+        WHERE p.workspace_id = $1
+        ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id`,
+      [workspaceId, actor.accountId],
+    );
+    return {
+      workspaceName: workspace.rows[0].name,
+      projects: projects.rows,
+      canCreate: await clientHasWorkspacePermission(
+        client,
+        workspaceId,
+        "projects.create",
+      ),
+    };
+  });
 }

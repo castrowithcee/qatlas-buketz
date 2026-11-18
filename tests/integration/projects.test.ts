@@ -365,30 +365,36 @@ describe("creating a project in the database", () => {
     ).toBe("0");
   });
 
-  it("lets a member with projects.create insert the project and be its first manager only", () => {
-    // wrong roles and wrong accounts for the first membership are refused
-    acting(ids.d, bare(ids.d, id, ws.w1));
-    expect(exists(id)).toBe("1");
-    const out = acting(
-      ids.d,
-      `${first(ids.a, id, ws.w1, "project_manager")}
-${first(ids.d, id, ws.w1, "project_viewer")}
-${first(ids.d, id, ws.w1, "project_editor")}`,
-    );
-    expect(out.match(/row-level security/g)).toHaveLength(3);
-    expect(
-      scalar(
-        `SELECT count(*) FROM app.project_member WHERE project_id = '${id}'`,
-      ),
-    ).toBe("0");
-    // as one transaction, it works, and the creator then sees the project
-    const ok = psqlSession(
+  // One transaction for the account d: the project row, then the given membership statements.
+  const together = (project: string, ...statements: string[]) =>
+    psqlSession(
       "buketz_app",
       `BEGIN;SELECT set_config('buketz.acting_account', '${ids.d}', true);
-${first(ids.d, id, ws.w1, "project_manager")}
-SELECT 'seen=' || count(*) FROM app.project WHERE id = '${id}';
+${bare(ids.d, project, ws.w1)}
+${statements.join("\n")}
+SELECT 'seen=' || count(*) FROM app.project WHERE id = '${project}';
 COMMIT;`,
     );
+
+  it("lets a member with projects.create insert the project and be its first manager only", () => {
+    // wrong accounts and roles for the first membership are refused, each in its own transaction
+    for (const statement of [
+      first(ids.a, id, ws.w1, "project_manager"),
+      first(ids.d, id, ws.w1, "project_viewer"),
+      first(ids.d, id, ws.w1, "project_editor"),
+    ]) {
+      const pid = randomUUID();
+      const out = together(pid, statement.replaceAll(id, pid));
+      expect(out).toContain("row-level security");
+      expect(
+        scalar(
+          `SELECT count(*) FROM app.project_member WHERE project_id = '${pid}'`,
+        ),
+      ).toBe("0");
+    }
+    // as one transaction with the project it works, and the creator then sees the project
+    const ok = together(id, first(ids.d, id, ws.w1, "project_manager"));
+    expect(ok).not.toContain("ERROR");
     expect(ok).toContain("seen=1");
     // a second first-member insert is no longer possible
     const again = acting(ids.d, first(ids.d, id, ws.w1, "project_manager"));
@@ -398,6 +404,24 @@ COMMIT;`,
         `SELECT count(*) FROM app.project_member WHERE project_id = '${id}'`,
       ),
     ).toBe("1");
+  });
+
+  it("does not let anyone take over a project without members, not even a former member", () => {
+    const pid = randomUUID();
+    admin(
+      `INSERT INTO app.project (id, workspace_id, name) VALUES ('${pid}', '${ws.w1}', 'orphan2 ${run}');
+INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES ('${pid}', '${ws.w1}', '${ids.a}', ${prRole("project_manager")});
+DELETE FROM app.project_member WHERE project_id = '${pid}';`,
+    );
+    for (const who of [ids.a, ids.d]) {
+      const out = acting(who, first(who, pid, ws.w1, "project_manager"));
+      expect(out, who).toContain("row-level security");
+    }
+    expect(
+      scalar(
+        `SELECT count(*) FROM app.project_member WHERE project_id = '${pid}'`,
+      ),
+    ).toBe("0");
   });
 
   it("refuses guests, other workspaces and an unknown account", () => {

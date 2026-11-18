@@ -9,6 +9,12 @@ export const API_TOKENS_PATH = "/konto/tokens";
 export function workspaceMembersPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/mitglieder`;
 }
+export function workspaceProjectsPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/projekte`;
+}
+export function projectPath(workspaceId: string, projectId: string): string {
+  return `/workspaces/${workspaceId}/projekte/${projectId}`;
+}
 /** Invitation links (/einladung/<token>); the path carries a one-time token. */
 export const INVITATION_PREFIX = "/einladung/";
 /** POST target of the invitation form; the token travels in the body. */

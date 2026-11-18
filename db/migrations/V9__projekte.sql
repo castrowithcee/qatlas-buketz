@@ -189,6 +189,14 @@ CREATE FUNCTION app.project_has_members(p uuid) RETURNS boolean
   SET search_path = pg_catalog, pg_temp
 AS $$ SELECT EXISTS (SELECT 1 FROM app.project_member WHERE project_id = p) $$;
 
+-- Whether the project row was inserted by the current transaction (its xmin is this
+-- transaction's id). The first-membership path below is open only for such a project, so nobody
+-- can take over a project whose members are gone, not even a former member who knows its id.
+CREATE FUNCTION app.project_is_new(p uuid) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$ SELECT EXISTS (SELECT 1 FROM app.project WHERE id = p AND xmin = pg_current_xact_id()::xid) $$;
+
 CREATE FUNCTION app.role_has_permission(role_uuid uuid, perm text) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -210,9 +218,10 @@ CREATE POLICY project_update ON app.project FOR UPDATE
   WITH CHECK (app.has_project_permission(id, 'project.manage'));
 
 -- project_member: members see the memberships of their project. project.manage manages them.
--- The only other way in is the first membership of a project that has none: by the account itself
--- with projects.create in the workspace, and only with a role that holds project.manage, so a
--- project never starts without a manager. The foreign keys still demand a workspace membership.
+-- The only other way in is the first membership of a project that has none and was created in this
+-- very transaction: by the account itself with projects.create in the workspace, and only with a
+-- role that holds project.manage, so a project never starts without a manager. The foreign keys
+-- still demand a workspace membership.
 CREATE POLICY project_member_select ON app.project_member FOR SELECT
   USING (app.has_project_permission(project_id, 'project.view'));
 CREATE POLICY project_member_insert ON app.project_member FOR INSERT
@@ -220,6 +229,7 @@ CREATE POLICY project_member_insert ON app.project_member FOR INSERT
     app.has_project_permission(project_id, 'project.manage')
     OR (
       user_id = app.acting_account()
+      AND app.project_is_new(project_id)
       AND NOT app.project_has_members(project_id)
       AND app.has_workspace_permission(workspace_id, 'projects.create')
       AND app.role_has_permission(role_id, 'project.manage')
