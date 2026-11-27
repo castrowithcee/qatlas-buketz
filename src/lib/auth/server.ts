@@ -4,6 +4,7 @@ import {
   createAuthMiddleware,
   getSessionFromCtx,
 } from "better-auth/api";
+import { symmetricDecrypt } from "better-auth/crypto";
 import { twoFactor } from "better-auth/plugins";
 import type { Pool } from "pg";
 import { getPool } from "@/lib/db";
@@ -14,7 +15,13 @@ import {
   PASSWORD_MIN_LENGTH,
   readAuthEnv,
 } from "./config";
+import { consumeAccountSignIn } from "./account-limit";
 import { isInstanceAdmin } from "./instance-admin";
+import {
+  claimTotpStep,
+  matchingTotpStep,
+  readEncryptedTotpSecret,
+} from "./totp-replay";
 
 /** Sliding: every day of use extends it, two weeks without use end it. */
 export const SESSION_EXPIRES_IN = 60 * 60 * 24 * 14;
@@ -44,6 +51,49 @@ function authLogger(level: LogLevel, message: string, ...args: unknown[]) {
   // Arguments may hold request data; only error names and codes are kept.
   const error = args.find((arg) => arg instanceof Error);
   log(level, `auth: ${message}`, error ? errorFields(error) : undefined);
+}
+
+type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+
+/** The account whose code is being verified: the session (set-up) or the sign-in challenge. */
+async function totpAccount(ctx: HookContext): Promise<string | undefined> {
+  const session = await getSessionFromCtx(ctx);
+  if (session) return session.user.id;
+  const cookie = ctx.context.createAuthCookie("two_factor");
+  const challenge = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+  if (!challenge) return undefined;
+  const pending = await ctx.context.internalAdapter.findVerificationValue(
+    challenge as string,
+  );
+  return pending?.value;
+}
+
+/**
+ * Lets a code through to Better Auth only if it is the first one accepted for its time step or a
+ * later one. A code that is not valid at all passes untouched, so Better Auth counts the failure.
+ */
+async function claimTotpCode(ctx: HookContext): Promise<void> {
+  const code = (ctx.body as { code?: unknown } | undefined)?.code;
+  if (typeof code !== "string") return;
+  const userId = await totpAccount(ctx);
+  if (!userId) return;
+  const stored = await readEncryptedTotpSecret(userId);
+  if (!stored) return;
+  const secret = await symmetricDecrypt({
+    key: ctx.context.secretConfig,
+    data: stored,
+  });
+  // Imported secrets ("base32:") are never created by this app.
+  const step = secret.startsWith("base32:")
+    ? null
+    : matchingTotpStep(secret, code);
+  if (step === null) return;
+  if (!(await claimTotpStep(userId, step))) {
+    throw new APIError("UNAUTHORIZED", {
+      message: "Invalid code",
+      code: "INVALID_CODE",
+    });
+  }
 }
 
 export function createAuth(deps: Partial<AuthDeps> = {}) {
@@ -159,6 +209,20 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
 
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/sign-in/email") {
+          const email = (ctx.body as { email?: unknown } | undefined)?.email;
+          if (typeof email === "string") {
+            const result = await consumeAccountSignIn(email);
+            if (!result.allowed) {
+              // Same answer as the limit per client address.
+              throw new APIError(
+                "TOO_MANY_REQUESTS",
+                { message: "Too many requests. Please try again later." },
+                { "X-Retry-After": String(result.retryAfter) },
+              );
+            }
+          }
+        }
         // A trusted device would skip the second factor on later sign-ins.
         if (
           ctx.path.startsWith("/two-factor/verify-") &&
@@ -176,6 +240,8 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
             });
           }
         }
+        // Last, so that a request rejected above does not use up its code.
+        if (ctx.path === "/two-factor/verify-totp") await claimTotpCode(ctx);
       }),
     },
 

@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "protection": {
+    "allow": [
+      {
+        "file": "src/lib/auth/account-limit.test.ts",
+        "rule": "email",
+        "hash": "83769968a345b736"
+      }
+    ]
+  }
+}

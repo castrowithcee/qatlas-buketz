@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { accountLimitKey } from "@/lib/auth/account-limit";
 import { baseUrl, compose, psql, waitFor } from "./stack";
 
 // Needs a stack without instance admin whose PUBLIC_URL equals BUKETZ_TEST_URL, and Mailpit
@@ -72,9 +73,12 @@ async function request(
     body?: unknown;
     jar?: Jar;
     origin?: string | null;
+    /** Client address as a trusted proxy would pass it on. */
+    ip?: string;
   } = {},
 ): Promise<Response> {
   const headers: Record<string, string> = {};
+  if (options.ip) headers["X-Forwarded-For"] = options.ip;
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   const sendOrigin = options.origin === undefined ? origin : options.origin;
   if (sendOrigin && options.method === "POST") headers.Origin = sendOrigin;
@@ -90,12 +94,24 @@ async function request(
   return response;
 }
 
-function post(path: string, body: unknown, jar?: Jar, from?: string | null) {
-  return request(path, { method: "POST", body, jar, origin: from });
+function post(
+  path: string,
+  body: unknown,
+  jar?: Jar,
+  from?: string | null,
+  ip?: string,
+) {
+  return request(path, { method: "POST", body, jar, origin: from, ip });
 }
 
-function signIn(password: string, jar = new Jar()) {
-  return post("/api/auth/sign-in/email", { email, password }, jar);
+function signIn(password: string, jar = new Jar(), ip?: string) {
+  return post(
+    "/api/auth/sign-in/email",
+    { email, password },
+    jar,
+    undefined,
+    ip,
+  );
 }
 
 async function sessionUser(jar: Jar): Promise<string | null> {
@@ -439,10 +455,20 @@ describe("sign-in", () => {
 
     const verify = await post(
       "/api/auth/two-factor/verify-totp",
-      { code: totp(totpSecret) },
+      { code: totp(totpSecret, Date.now() - 30_000) },
       jar,
     );
     expect(verify.status).toBe(200);
+    // The same code does not confirm anything a second time.
+    const replayed = await post(
+      "/api/auth/two-factor/verify-totp",
+      { code: totp(totpSecret, Date.now() - 30_000) },
+      jar,
+      undefined,
+      // Better Auth allows three TOTP verifications per address within ten seconds.
+      "198.51.100.10",
+    );
+    expect(replayed.status).toBe(401);
     const admin = await request("/admin", { jar });
     expect(admin.status).toBe(200);
     expect(await admin.text()).toContain("Administration");
@@ -481,6 +507,48 @@ describe("sign-in", () => {
     expect(verify.status).toBe(200);
     expect((await request("/admin", { jar })).status).toBe(200);
     adminJar = jar;
+  });
+
+  it("accepts a TOTP code once per account, also for concurrent requests", async () => {
+    // Steps used so far: the one before the current step (set-up) and the current one (above).
+    // From other addresses, so that the sign-ins stay out of the counter of the test address.
+    const verify = (jar: Jar, time: number, ip: string) =>
+      post(
+        "/api/auth/two-factor/verify-totp",
+        { code: totp(totpSecret, time) },
+        jar,
+        undefined,
+        ip,
+      );
+    const challenge = async (ip: string) => {
+      const jar = new Jar();
+      const response = await signIn(firstPassword, jar, ip);
+      expect((await response.json()).twoFactorRedirect).toBe(true);
+      return jar;
+    };
+
+    const first = await challenge("198.51.100.11");
+    for (const time of [Date.now(), Date.now() - 30_000]) {
+      const rejected = await verify(first, time, "198.51.100.11");
+      expect(rejected.status).toBe(401);
+      expect((await rejected.json()).code).toBe("INVALID_CODE");
+    }
+
+    // The next step is accepted, by exactly one of two simultaneous requests.
+    const second = await challenge("198.51.100.12");
+    const next = Date.now() + 30_000;
+    const [a, b] = await Promise.all([
+      verify(first, next, "198.51.100.11"),
+      verify(second, next, "198.51.100.12"),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 401]);
+    expect(
+      psql(
+        "buketz_app",
+        `SELECT t.last_used_step FROM auth_two_factor t
+           JOIN auth_user u ON u.id = t.user_id WHERE u.email = '${email}'`,
+      ),
+    ).toBe(String(Math.floor(next / 30_000)));
   });
 
   describe("invitations", () => {
@@ -726,6 +794,82 @@ describe("sign-in", () => {
     expect(Number(limited?.headers.get("x-retry-after"))).toBeGreaterThan(0);
     // The limit holds for the right password as well.
     expect((await signIn(secondPassword)).status).toBe(429);
+  });
+
+  it("limits password sign-ins per account across addresses, without telling whether it exists", async () => {
+    const invited = `invited-${run}@buketz.test`;
+    const unknown = `nobody-${run}@buketz.test`;
+    const attemptsFrom = (address: string, password: string, n: number) =>
+      post(
+        "/api/auth/sign-in/email",
+        { email: address, password },
+        undefined,
+        undefined,
+        `203.0.113.${n}`,
+      );
+    // Every attempt comes from another address, so only the account counter can stop them.
+    const exhaust = async (address: string) => {
+      let sent = 0;
+      let first: Response | undefined;
+      let limited: Response | undefined;
+      while (!limited && sent < 30) {
+        const response = await attemptsFrom(address, `wrong-${sent}`, ++sent);
+        if (response.status === 429) limited = response;
+        else {
+          expect(response.status).toBe(401);
+          first ??= response;
+        }
+      }
+      return { first: first!, limited: limited!, sent };
+    };
+
+    const known = await exhaust(invited);
+    const nobody = await exhaust(unknown);
+    expect(known.limited.status).toBe(429);
+    expect(Number(known.limited.headers.get("x-retry-after"))).toBeGreaterThan(
+      0,
+    );
+    // Unknown addresses are counted too, and answer like known ones, before and after the limit.
+    expect(nobody.limited.status).toBe(429);
+    expect(nobody.sent).toBeGreaterThanOrEqual(10);
+    expect(nobody.sent).toBeLessThanOrEqual(16);
+    expect(await nobody.first.text()).toBe(await known.first.text());
+    expect(await nobody.limited.text()).toBe(await known.limited.text());
+    expect(known.sent).toBeGreaterThanOrEqual(10);
+    expect(known.sent).toBeLessThanOrEqual(16);
+
+    // The right password from yet another address is rejected, a reset still works.
+    expect((await attemptsFrom(invited, inviteePassword, 200)).status).toBe(
+      429,
+    );
+    const reset = await post(
+      "/api/auth/request-password-reset",
+      { email: invited, redirectTo: `${origin}/passwort-neu` },
+      undefined,
+      undefined,
+      "203.0.113.201",
+    );
+    expect(reset.status).toBe(200);
+
+    // The window passed: the counter starts again.
+    psql(
+      "buketz_app",
+      `UPDATE auth_rate_limit SET last_request = last_request - 901000
+        WHERE key = '${accountLimitKey(invited)}'`,
+    );
+    expect((await attemptsFrom(invited, inviteePassword, 202)).status).toBe(
+      200,
+    );
+
+    // Only a hash of the address is stored.
+    expect(
+      psql(
+        "buketz_app",
+        `SELECT count(*) FROM auth_rate_limit WHERE key LIKE '%|/konto-anmeldung'
+            AND key LIKE '%${run}%'`,
+      ),
+    ).toBe("0");
+    secrets.push(invited, unknown);
   });
 
   it("keeps passwords, tokens and cookie values out of the logs", () => {
