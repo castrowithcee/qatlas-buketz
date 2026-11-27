@@ -22,7 +22,7 @@ docker compose up -d --build --wait
 docker compose exec app node create-admin.js --email <Adresse>   # erster Instanz-Admin
 ```
 
-`PUBLIC_URL` muss die Adresse sein, unter der die App im Browser aufgerufen wird; Cookies, Mail-Links und die Origin-Prüfung hängen daran.
+`PUBLIC_URL` muss die Adresse sein, unter der die App im Browser aufgerufen wird; Cookies, Mail-Links und die Origin-Prüfung hängen daran. Lokal ist das `http://127.0.0.1:27010` aus `.env.example`, zugleich die Standardadresse des Integrationstests; eine vorhandene `.env` mit anderer Adresse vor dem Integrationstest angleichen.
 
 Dienste: `db` (PostgreSQL), `migrate` (Flyway, läuft einmal und beendet sich), `app` und `worker` (gleiches Image, Kommando `node worker.js`, Jobqueue in PostgreSQL). App und Worker starten erst, wenn die Migrationen erfolgreich durch sind; ein weiterer Start wendet nichts erneut an. Die App verbindet sich mit der Rolle `buketz_app` (ohne `SUPERUSER`, ohne `BYPASSRLS`). Die Rollen entstehen beim ersten Start auf leerem Datenvolumen aus dem Skript `db-roles` in `compose.yaml`; ein späterer Passwortwechsel in `.env` wirkt erst nach `ALTER ROLE` bzw. erneutem Ausführen dieses Skripts (siehe dessen Kopf). Mit `docker compose down -v` wird auch das Datenvolumen gelöscht. Mit der Ortsdatei läuft die lokale Entwicklung als eigenes Compose-Projekt `buketz-dev`, getrennt von Stacks, die `compose.yaml` als Projekt `buketz` betreiben; `down -v` löscht dann nur das Volumen von `buketz-dev`.
 
