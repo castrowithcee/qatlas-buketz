@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "better-auth": "1.7.15",
-    "next": "16.4.4",
+    "next": "16.4.6",
     "nodemailer": "10.3.1",
     "pg": "8.23.1",
     "react": "19.3.1",
@@ -39,7 +39,7 @@
     "ajv": "8.18.0",
     "esbuild": "0.28.2",
     "eslint": "9.39.5",
-    "eslint-config-next": "16.4.4",
+    "eslint-config-next": "16.4.6",
     "postcss": "8.5.32",
     "prettier": "3.9.10",
     "prettier-plugin-tailwindcss": "0.8.1",
