@@ -1,5 +1,10 @@
 # Local development. Copy to compose.override.yaml (not versioned); compose picks it up automatically.
 #   cp compose.override.example.yaml compose.override.yaml
+
+# Own project name: compose.yaml sets "buketz", which stacks running a released compose.yaml on the
+# same host also use. Without it, up, the integration test and down -v here would hit those stacks.
+name: buketz-dev
+
 services:
   app:
     ports:
