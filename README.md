@@ -1,6 +1,6 @@
 # Buketz
 
-Mobile-first Projektmanagement-PWA mit benutzerdefinierten Feldern, Projektdateien und Projektchat.
+Projektmanagement-Werkzeug, in dem Menschen und ihre Agenten Aufgaben und Projektwissen gemeinsam führen.
 
 ## Voraussetzungen
 
@@ -92,4 +92,4 @@ npm run build
 
 ## Lizenz
 
-GNU AGPL 3.0 (nur Version 3), siehe `LICENSE`.
+Proprietär, alle Rechte vorbehalten. Nutzung, Vervielfältigung und Weitergabe nur mit schriftlicher Erlaubnis des Rechteinhabers, siehe `LICENSE`.

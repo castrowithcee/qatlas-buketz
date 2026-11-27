@@ -1,6 +1,6 @@
 # Buketz (App)
 
-Mobile-first Projektmanagement-PWA mit benutzerdefinierten Feldern, Projektdateien und Projektchat. Next.js (App Router), React, TypeScript strict, Tailwind. Lizenz: AGPL-3.0-only.
+Projektmanagement-Werkzeug, in dem Menschen und ihre Agenten Aufgaben und Projektwissen gemeinsam führen. Next.js (App Router), React, TypeScript strict, Tailwind. Proprietär, alle Rechte vorbehalten (`LICENSE`).
 
 ## Ordnerschnitt
 
