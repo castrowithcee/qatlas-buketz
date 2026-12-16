@@ -3,6 +3,7 @@ import { closePool } from "@/lib/db";
 import {
   claimNext,
   complete,
+  enqueueUnlessPending,
   fail,
   recordHeartbeat,
   removeHeartbeat,
@@ -13,6 +14,7 @@ import { writeFileSync } from "node:fs";
 
 const HEARTBEAT_INTERVAL_MS = 10_000;
 const POLL_INTERVAL_MS = 1_000;
+const CLEANUP_INTERVAL_MS = 3_600_000;
 // Read by the container healthcheck (compose.yaml): touched after each successful heartbeat.
 const ALIVE_FILE = "/tmp/worker-alive";
 
@@ -36,6 +38,14 @@ async function beat(): Promise<void> {
     writeFileSync(ALIVE_FILE, String(Date.now()));
   } catch (error) {
     log("error", "worker heartbeat failed", errorFields(error));
+  }
+}
+
+async function scheduleCleanup(): Promise<void> {
+  try {
+    await enqueueUnlessPending("idempotency.cleanup");
+  } catch (error) {
+    log("error", "worker scheduling failed", errorFields(error));
   }
 }
 
@@ -69,6 +79,12 @@ async function main(): Promise<void> {
   writeFileSync(ALIVE_FILE, String(Date.now()));
   const heartbeat = setInterval(() => void beat(), HEARTBEAT_INTERVAL_MS);
 
+  await scheduleCleanup();
+  const cleanup = setInterval(
+    () => void scheduleCleanup(),
+    CLEANUP_INTERVAL_MS,
+  );
+
   const stop = (signal: string) => {
     if (stopping) return;
     stopping = true;
@@ -88,6 +104,7 @@ async function main(): Promise<void> {
   }
 
   clearInterval(heartbeat);
+  clearInterval(cleanup);
   try {
     // Removed so that health turns red immediately instead of after the max age.
     await removeHeartbeat(workerId);

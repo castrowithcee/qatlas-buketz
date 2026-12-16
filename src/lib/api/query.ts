@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { errors } from "./errors";
+import { parseInput } from "./input";
 
 /**
  * Building blocks of every list endpoint: limit, opaque cursor and field projection. The zod
@@ -88,18 +89,7 @@ export function parseQuery<S extends z.ZodType>(
     }
     input[key] = value;
   }
-  const parsed = schema.safeParse(input);
-  if (parsed.success) return parsed.data;
-  const issue = parsed.error.issues[0]!;
-  if (issue.code === "unrecognized_keys") {
-    const key = issue.keys[0]!;
-    throw errors.invalidRequest(
-      `Unknown parameter '${key.slice(0, 50)}'.`,
-      key.slice(0, 50),
-    );
-  }
-  const field = issue.path.join(".");
-  throw errors.invalidRequest(`Invalid '${field}': ${issue.message}`, field);
+  return parseInput(schema, input, "parameter");
 }
 
 export function encodeCursor(payload: object): string {

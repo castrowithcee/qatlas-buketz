@@ -1,13 +1,20 @@
 /**
  * The one error shape of /api/v1: { error: { code, message, field?, next } }. The code is stable
  * and machine readable, message is for people, field names the offending input where there is one,
- * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 429 (and 500 for faults).
+ * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 422, 429 (and 500 for
+ * faults). A version conflict also carries currentVersion.
  */
 
-export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 500;
+export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500;
 
 export type ApiErrorBody = {
-  error: { code: string; message: string; field?: string; next: string };
+  error: {
+    code: string;
+    message: string;
+    field?: string;
+    next: string;
+    currentVersion?: number;
+  };
 };
 
 export type ApiErrorInit = {
@@ -16,6 +23,7 @@ export type ApiErrorInit = {
   message: string;
   next: string;
   field?: string;
+  currentVersion?: number;
   /** Seconds; sent as Retry-After. For 429. */
   retryAfter?: number;
 };
@@ -37,6 +45,9 @@ export function errorResponse(init: ApiErrorInit): Response {
       message: init.message,
       ...(init.field === undefined ? {} : { field: init.field }),
       next: init.next,
+      ...(init.currentVersion === undefined
+        ? {}
+        : { currentVersion: init.currentVersion }),
     },
   };
   const headers = new Headers(API_BASE_HEADERS);
@@ -99,6 +110,31 @@ export const errors = {
       message,
       field,
       next: "Reload the resource and retry with its current state.",
+    }),
+  versionConflict: (currentVersion: number) =>
+    new ApiError({
+      status: 409,
+      code: "version_conflict",
+      message: "The resource was changed in the meantime.",
+      field: "version",
+      next: "Reload the resource, reapply the change to its current version and send it with a new Idempotency-Key.",
+      currentVersion,
+    }),
+  idempotencyKeyRequired: () =>
+    new ApiError({
+      status: 400,
+      code: "idempotency_key_required",
+      message: "Write requests need an Idempotency-Key header.",
+      field: "Idempotency-Key",
+      next: "Send a new unique key per intended change and the same key when repeating it.",
+    }),
+  idempotencyKeyReused: () =>
+    new ApiError({
+      status: 422,
+      code: "idempotency_key_reused",
+      message: "This Idempotency-Key was already used for another request.",
+      field: "Idempotency-Key",
+      next: "Use a new key for a new request. Repeat a request unchanged.",
     }),
   rateLimited: (retryAfter: number) =>
     new ApiError({

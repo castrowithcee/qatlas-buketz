@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 // Unknown paths and methods under /api/v1: authenticated like everything else here, then a 404 in
 // the error format. Without this the framework would answer with an empty 404.
-const notFound = apiRoute({ access: "any" }, () => {
+const notFound = apiRoute({ access: "any", idempotent: false }, () => {
   throw errors.notFound("There is no such endpoint.");
 });
 

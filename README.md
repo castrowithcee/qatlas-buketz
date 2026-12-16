@@ -64,7 +64,9 @@ curl -H "Authorization: Bearer bkt_..." "https://<PUBLIC_URL>/api/v1/workspaces?
 ```
 
 - **Listen:** `limit` (1 bis 100, Standard 25), `cursor` (undurchsichtig, aus `nextCursor` der Vorseite) und `fields` (kommagetrennt; ohne Angabe nur die Kernfelder, unbekanntes Feld ergibt 400 mit `field`).
-- **Fehler:** `{"error":{"code","message","field","next"}}` für 400, 401, 403, 404, 409 und 429. Jede Antwort trägt `Cache-Control: no-store`.
+- **Fehler:** `{"error":{"code","message","field","next"}}` für 400, 401, 403, 404, 409, 422 und 429. Jede Antwort trägt `Cache-Control: no-store`.
+- **Schreiben:** Jeder schreibende Aufruf verlangt den Header `Idempotency-Key` (je beabsichtigter Änderung neu, bei Wiederholung gleich), sonst 400 `idempotency_key_required`. Dieselbe Anfrage mit demselben Schlüssel bekommt 24 Stunden lang dieselbe Antwort, auch eine Ablehnung, ohne erneute Ausführung. Eine andere Anfrage mit dem Schlüssel ergibt 422 `idempotency_key_reused`. 5xx, 401 und 429 werden nicht gespeichert.
+- **Version:** Änderbare Objekte tragen `version`. Ändern und Löschen verlangen die Version, auf der sie beruhen, als `version` im Body oder als `If-Match`. Ist sie veraltet, antwortet die API 409 `version_conflict` mit `currentVersion`.
 - **Grenze:** 120 Anfragen je 60 s und Token (bei Cookie je Konto), danach 429 mit `Retry-After` in Sekunden. Gezählt über `src/lib/rate-limit`.
 - **Neue Endpunkte:** Handler unter `src/app/api/v1/` bestehen nur aus `apiRoute(...)`, Methode, Parameter, Body und Antworten stehen zuerst in der Datei des Bereichs unter `src/lib/api/endpoints/`. Job-Handler liegen ebenso je Bereich unter `src/worker/handlers/`.
 

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Actor } from "@/lib/auth/actor";
 import {
   Pool,
@@ -79,6 +80,29 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Transaction setting that the row level security policies read (see V5__workspaces.sql). */
 export const ACTING_ACCOUNT_SETTING = "buketz.acting_account";
 
+type SharedTransaction = { actor: Actor; client: PoolClient; open: boolean };
+const sharedTransaction = new AsyncLocalStorage<SharedTransaction>();
+
+/**
+ * Like withActingAccount, but every withActingAccount of the same actor inside fn joins this
+ * transaction instead of opening its own. This is how a caller commits whole domain operations
+ * together with something of its own. The operations in fn must run one after the other. Only what
+ * goes through withActingAccount takes part, query() and withTransaction() do not.
+ */
+export function withSharedTransaction<T>(
+  actor: Actor,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  return withActingAccount(actor, async (client) => {
+    const shared = { actor, client, open: true };
+    try {
+      return await sharedTransaction.run(shared, () => fn(client));
+    } finally {
+      shared.open = false;
+    }
+  });
+}
+
 /**
  * Runs fn in one transaction for the acting account of the actor. Domain tables are only reached
  * through this: the account is set transaction-locally, so it cannot leak to the next user of a
@@ -91,6 +115,17 @@ export function withActingAccount<T>(
   if (!UUID.test(actor.accountId)) throw new Error("Invalid acting account id");
   if (actor.tokenId !== undefined && !UUID.test(actor.tokenId)) {
     throw new Error("Invalid acting token id");
+  }
+  const shared = sharedTransaction.getStore();
+  // Work that outlives the shared transaction must not touch its released connection.
+  if (shared?.open) {
+    if (
+      shared.actor.accountId !== actor.accountId ||
+      shared.actor.tokenId !== actor.tokenId
+    ) {
+      throw new Error("The shared transaction belongs to another actor");
+    }
+    return fn(shared.client);
   }
   return withTransaction(async (client) => {
     await client.query("SELECT set_config($1, $2, true)", [
