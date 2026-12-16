@@ -193,6 +193,7 @@ describe("create, read and change", () => {
       blockedBy: [],
       blocks: [],
       hiddenDependencies: { blockedBy: 0, blocks: 0 },
+      claim: null,
       version: 1,
       updatedOn: (task.updatedAt as string).slice(0, 10),
       createdBy: ids.editor,

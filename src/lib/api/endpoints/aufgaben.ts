@@ -69,6 +69,26 @@ const dependencyShape = {
       "Number of further tasks in both directions that the account does not see.",
   }),
 };
+const actorSchema = z
+  .object({
+    type: z.enum(["agent", "account"]),
+    tokenName: z
+      .string()
+      .nullable()
+      .meta({ description: "Name of the API token of the agent." }),
+    account: z
+      .object({ id: z.uuid(), name: z.string() })
+      .nullable()
+      .meta({ description: "null when the account is gone." }),
+  })
+  .meta({
+    description:
+      "Who acted. With type agent it was an agent with a token of the account, not the person. Show tokenName first then.",
+  });
+export const claimSchema = z.object({
+  claimant: actorSchema,
+  expiresAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+});
 const taskShape = {
   id: z.uuid(),
   title: z.string(),
@@ -92,6 +112,10 @@ const taskShape = {
   deadline: deadlineField,
   customFields: customFieldsSchema,
   ...dependencyShape,
+  claim: claimSchema.nullable().meta({
+    description:
+      "Who is working on the task and until when, null while nobody has claimed it.",
+  }),
   version: z.int().meta({ description: "Needed to change the task." }),
   updatedOn: z
     .string()
@@ -216,6 +240,13 @@ export const taskListQuerySchema = listQuery(
     .meta({
       description: "Only tasks that are blocked, or only those that are not.",
     }),
+  claimed: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional()
+    .meta({
+      description: "Only tasks with an active claim, or only those without.",
+    }),
   section: z
     .string()
     .transform((list) => list.split(","))
@@ -306,22 +337,6 @@ export const taskChangeSchema = z
     "Send at least one change besides 'version'.",
   );
 
-const actorSchema = z
-  .object({
-    type: z.enum(["agent", "account"]),
-    tokenName: z
-      .string()
-      .nullable()
-      .meta({ description: "Name of the API token of the agent." }),
-    account: z
-      .object({ id: z.uuid(), name: z.string() })
-      .nullable()
-      .meta({ description: "null when the account is gone." }),
-  })
-  .meta({
-    description:
-      "Who acted. With type agent it was an agent with a token of the account, not the person. Show tokenName first then.",
-  });
 const entryOrder = z
   .enum(["asc", "desc"])
   .default("asc")
@@ -363,7 +378,7 @@ const historyShape = {
   id: z.uuid(),
   field: z.string().meta({
     description:
-      "created (newValue is the title), deleted, restored, a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed. section and position tell a move as { project, section } or { project, position }.",
+      "created (newValue is the title), deleted, restored, a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed. section and position tell a move as { project, section } or { project, position }. claim tells with { expiresAt } that the task was claimed, the claim extended or, with null, released.",
   }),
   oldValue: z.unknown().meta({
     description:

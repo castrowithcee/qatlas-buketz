@@ -17,6 +17,7 @@ import {
   type Parameter,
 } from "@/lib/fields";
 import { clientHasProjectPermission } from "@/lib/permissions";
+import { CLAIM_SQL, IS_CLAIMED_SQL, type Claim } from "./claim";
 import { DEPENDENCY_SQL, type TaskDependencies } from "./dependencies";
 import { historyOf, recordHistory } from "./history";
 import { recordTask } from "./record";
@@ -33,9 +34,11 @@ import {
 } from "./rules";
 import { instant, micros } from "./sql";
 
+export * from "./claim";
 export * from "./comments";
 export * from "./dependencies";
 export { listHistory } from "./history";
+export { recordTaskEvent } from "./record";
 export * from "./rules";
 export * from "./sections";
 export * from "./trash";
@@ -63,6 +66,7 @@ export type Task = TaskDependencies & {
   planned: TaskDate | null;
   deadline: TaskDate | null;
   customFields: FieldValues;
+  claim: Claim | null;
   version: number;
   /** Calendar date of the last change in UTC. */
   updatedOn: string;
@@ -97,6 +101,7 @@ const FIELD_SQL: Record<TaskField, string> = {
   deadline: taskDate("deadline"),
   customFields: fieldValuesSql("task_id", "t.id"),
   ...DEPENDENCY_SQL,
+  claim: CLAIM_SQL,
   version: "t.version",
   updatedOn: "to_char(t.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
   createdBy: forEditors("t.created_by"),
@@ -159,6 +164,7 @@ export type TaskFilter = {
   /** Field id to the accepted values, null for the empty one. */
   customFields?: Record<string, unknown[]>;
   blocked?: boolean;
+  claimed?: boolean;
   /** null for the tasks without a section. */
   section?: (string | null)[];
 };
@@ -316,6 +322,7 @@ export function listTasksPage(
           }
           ${any("t.assignee_id", "uuid", filter.assignee)}
           ${filter.blocked === undefined ? "" : `AND ${DEPENDENCY_SQL.blocked} = ${parameter(filter.blocked)}`}
+          ${filter.claimed === undefined ? "" : `AND ${IS_CLAIMED_SQL} = ${parameter(filter.claimed)}`}
           ${
             filter.section
               ? `AND (tp.section_id = ANY (${parameter(filter.section.filter((id) => id !== null))}::uuid[])
