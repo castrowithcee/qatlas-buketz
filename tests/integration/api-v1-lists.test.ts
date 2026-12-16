@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { decode } from "@toon-format/toon";
 import Ajv2020 from "ajv/dist/2020";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
@@ -235,6 +236,70 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
     expect(new Set(ids2).size).toBe(ids2.length);
     expect(second.data.map((w) => w.name)).not.toContain(added);
     psql("postgres", `DELETE FROM app.workspace WHERE name = '${added}'`);
+  });
+});
+
+describe("TOON", () => {
+  it("carries the same data as JSON for every list, with fields and cursor", async () => {
+    const { data } = await page("/api/v1/workspaces?limit=1");
+    const projects = [randomUUID(), randomUUID(), randomUUID()];
+    const out = psqlSession(
+      "postgres",
+      projects
+        .map(
+          (id, i) =>
+            `INSERT INTO app.project (id, workspace_id, name) VALUES ('${id}', '${data[0]!.id}', 'P ${i}, ${run}');
+INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id)
+  SELECT '${id}', '${data[0]!.id}', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_viewer';`,
+        )
+        .join("\n"),
+    );
+    expect(out).not.toContain("ERROR");
+    const lists = Object.entries(doc.paths)
+      .filter(
+        ([, item]) =>
+          item.get && "text/toon" in item.get.responses[200].content,
+      )
+      .map(([path]) => path.replace("{workspaceId}", data[0]!.id));
+    expect(lists).toContain("/api/v1/workspaces");
+    for (const path of lists) {
+      for (const query of ["limit=2", "fields=name"]) {
+        const json = await page(`${path}?${query}`);
+        expect(json.data, path).not.toHaveLength(0);
+        const byFormat = await get(
+          `${path}?${query}&format=toon`,
+          bearer(tok.u.token),
+        );
+        expect(byFormat.status, path).toBe(200);
+        expect(byFormat.headers.get("content-type")).toContain("text/toon");
+        expect(byFormat.headers.get("cache-control")).toBe("no-store");
+        expect(decode(await byFormat.text())).toEqual(json);
+      }
+    }
+    const first = await page("/api/v1/workspaces?limit=2");
+    const next = `/api/v1/workspaces?limit=2&cursor=${encodeURIComponent(first.nextCursor!)}`;
+    const byAccept = await get(next, {
+      ...bearer(tok.u.token),
+      Accept: "text/toon",
+    });
+    expect(decode(await byAccept.text())).toEqual(await page(next));
+  });
+
+  it("answers 400 for an unknown format and keeps errors JSON", async () => {
+    for (const [query, field] of [
+      ["format=xml", "format"],
+      ["format=toon&limit=0", "limit"],
+    ] as const) {
+      const response = await get(`/api/v1/workspaces?${query}`, {
+        ...bearer(tok.u.token),
+        Accept: "text/toon",
+      });
+      expect(response.status, query).toBe(400);
+      expect(response.headers.get("content-type")).toContain(
+        "application/json",
+      );
+      expect((await response.json()).error.field).toBe(field);
+    }
   });
 });
 

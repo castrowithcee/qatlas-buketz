@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { API_RATE_LIMIT, errorSchema, type Endpoint } from "./contract";
 import { endpoints } from "./endpoints";
-import { DEFAULT_LIMIT, MAX_LIMIT } from "./query";
+import {
+  DEFAULT_LIMIT,
+  MAX_LIMIT,
+  TOON_MEDIA_TYPE,
+  formatParam,
+} from "./query";
 
 type Json = Record<string, unknown>;
 
@@ -64,14 +69,29 @@ const IF_MATCH_PARAMETER: Json = {
   schema: { type: "string" },
 };
 
+const TOON_CONTENT: Json = {
+  [TOON_MEDIA_TYPE]: {
+    schema: {
+      type: "string",
+      description: "The data of the application/json answer, encoded as TOON.",
+    },
+  },
+};
+
 // Numeric keys always come out in ascending order.
 function responses(endpoint: Endpoint): Json {
   const result: Json = {};
+  const toon = endpoint.query?.shape.format === formatParam;
   for (const [status, schema] of Object.entries(endpoint.responses)) {
     result[status] = {
       description: "Success",
       ...(schema
-        ? { content: { "application/json": { schema: jsonSchema(schema) } } }
+        ? {
+            content: {
+              "application/json": { schema: jsonSchema(schema) },
+              ...(toon ? TOON_CONTENT : {}),
+            },
+          }
         : {}),
     };
   }
@@ -130,7 +150,7 @@ export function buildOpenApiDocument(
         "Versioned REST API. The path prefix /api/v1 stays stable for this contract.",
         "Authenticate with 'Authorization: Bearer <token>' (token created by a person under /konto/tokens) or with the session cookie. A Bearer header decides alone, the cookie is then ignored. A token acts with the rights of its account and no more; managing tokens, accounts, memberships and roles is not possible with a token. A token may be restricted to workspaces, to single projects and to reading: anything outside behaves as if it did not exist, and a write with a read-only token answers 403 token_read_only. GET /api/v1/me shows the restriction.",
         `Limit: ${API_RATE_LIMIT.max} requests per ${API_RATE_LIMIT.window} seconds per token (per account for cookie calls). Beyond it the API answers 429 with a Retry-After header in seconds.`,
-        `Lists: limit (1 to ${MAX_LIMIT}, default ${DEFAULT_LIMIT}), cursor (opaque, from nextCursor) and fields (comma separated, core fields without it).`,
+        `Lists: limit (1 to ${MAX_LIMIT}, default ${DEFAULT_LIMIT}), cursor (opaque, from nextCursor) and fields (comma separated, core fields without it). format=toon or Accept: ${TOON_MEDIA_TYPE} returns the same data as TOON (Token-Oriented Object Notation), which is smaller than JSON. Errors stay JSON.`,
         "Writes: every POST, PUT, PATCH and DELETE needs an Idempotency-Key header. Repeating the same request with the same key within 24 hours returns the stored answer, refusals included, without executing again. Only a 5xx, a 429 or an authentication error is not stored, repeat those with the same key. The same key with another request answers 422 idempotency_key_reused.",
         "Versions: changeable resources carry an integer version. Changing or deleting one requires the version it is based on, as 'version' in the body or as If-Match. If it is outdated, the API changes nothing and answers 409 version_conflict with currentVersion.",
         "Every error has the shape of the Error schema. Every response carries Cache-Control: no-store.",

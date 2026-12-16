@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { versionField, type Endpoint } from "../contract";
-import { cursorParam, fieldsParam, limitParam } from "../query";
+import { listQuery } from "../query";
 
 export const accountSchema = z.object({
   id: z.uuid(),
@@ -65,11 +65,10 @@ export const workspaceCursorSchema = z.object({
   id: z.uuid(),
 });
 
-export const workspaceListQuerySchema = z.strictObject({
-  limit: limitParam,
-  cursor: cursorParam,
-  fields: fieldsParam(WORKSPACE_FIELDS, WORKSPACE_CORE_FIELDS),
-});
+export const workspaceListQuerySchema = listQuery(
+  WORKSPACE_FIELDS,
+  WORKSPACE_CORE_FIELDS,
+);
 
 export const workspaceListSchema = z.object({
   data: z.array(workspaceSchema),
@@ -99,11 +98,10 @@ export const projectSchema = z.object({
 
 export const projectCursorSchema = z.object({ name: z.string(), id: z.uuid() });
 
-export const projectListQuerySchema = z.strictObject({
-  limit: limitParam,
-  cursor: cursorParam,
-  fields: fieldsParam(PROJECT_FIELDS, PROJECT_CORE_FIELDS),
-});
+export const projectListQuerySchema = listQuery(
+  PROJECT_FIELDS,
+  PROJECT_CORE_FIELDS,
+);
 
 export const projectListSchema = z.object({
   data: z.array(projectSchema.partial()),

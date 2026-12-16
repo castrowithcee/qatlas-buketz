@@ -37,6 +37,7 @@ export const GET = apiRoute(
     });
     if (!page) throw errors.notFound();
     return listResponse(
+      request,
       page.items.map(({ roleName, ...rest }) =>
         project({ ...rest, role: roleName }, fields),
       ),

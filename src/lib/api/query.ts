@@ -1,9 +1,10 @@
+import { encode } from "@toon-format/toon";
 import { z } from "zod";
 import { errors } from "./errors";
 import { parseInput } from "./input";
 
 /**
- * Building blocks of every list endpoint: limit, opaque cursor and field projection. The zod
+ * Building blocks of every list endpoint: limit, opaque cursor, field projection and format. The zod
  * schemas built here validate the request and are also what /api/v1/openapi.json describes.
  */
 
@@ -51,6 +52,25 @@ export function fieldsParam(
     .meta({
       description: `Comma separated list of fields to return. Allowed: ${allowed.join(", ")}. Default: ${core.join(", ")}.`,
     });
+}
+
+export const TOON_MEDIA_TYPE = "text/toon";
+
+export const formatParam = z
+  .enum(["json", "toon"])
+  .optional()
+  .meta({
+    description: `Format of a successful answer, overrides the Accept header. toon (also with Accept: ${TOON_MEDIA_TYPE}) carries the same data in fewer characters. Default: json. Errors are always JSON.`,
+  });
+
+/** The query parameters every list accepts; a list with filters extends the schema. */
+export function listQuery(allowed: readonly string[], core: readonly string[]) {
+  return z.strictObject({
+    limit: limitParam,
+    cursor: cursorParam,
+    fields: fieldsParam(allowed, core),
+    format: formatParam,
+  });
 }
 
 /** The requested fields (already validated by fieldsParam), or the core fields. */
@@ -119,9 +139,34 @@ export function decodeCursor<S extends z.ZodType>(
   );
 }
 
+/** The quality the Accept header gives to exactly this media type, 0 when it does not name it. */
+function acceptQuality(accept: string, mediaType: string): number {
+  for (const entry of accept.toLowerCase().split(",")) {
+    const [type, ...parameters] = entry.split(";").map((part) => part.trim());
+    if (type !== mediaType) continue;
+    const q = parameters.find((parameter) => parameter.startsWith("q="));
+    return q === undefined ? 1 : Number(q.slice(2)) || 0;
+  }
+  return 0;
+}
+
+function wantsToon(request: Request): boolean {
+  const format = new URL(request.url).searchParams.get("format");
+  if (format !== null) return format === "toon";
+  const accept = request.headers.get("accept") ?? "";
+  const toon = acceptQuality(accept, TOON_MEDIA_TYPE);
+  return toon > 0 && toon >= acceptQuality(accept, "application/json");
+}
+
+/** The answer of a list in the format the request asks for, JSON unless it names TOON. */
 export function listResponse(
+  request: Request,
   data: unknown[],
   nextCursor: string | null,
 ): Response {
-  return Response.json({ data, nextCursor });
+  const body = { data, nextCursor };
+  if (!wantsToon(request)) return Response.json(body);
+  return new Response(encode(body), {
+    headers: { "Content-Type": `${TOON_MEDIA_TYPE}; charset=utf-8` },
+  });
 }

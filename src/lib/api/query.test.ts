@@ -1,8 +1,10 @@
+import { decode } from "@toon-format/toon";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./errors";
 import {
   decodeCursor,
   encodeCursor,
+  listResponse,
   parseQuery,
   project,
   selectFields,
@@ -48,6 +50,8 @@ describe("parseQuery", () => {
       ["?fields=id,secret", "fields"],
       ["?fields=", "fields"],
       ["?limit=1&limit=2", "limit"],
+      ["?format=xml", "format"],
+      ["?format=", "format"],
     ] as const) {
       const init = failure(() =>
         parseQuery(workspaceListQuerySchema, url(query)),
@@ -98,5 +102,89 @@ describe("cursor", () => {
       expect(init.status).toBe(400);
       expect(init.field).toBe("cursor");
     }
+  });
+});
+
+describe("listResponse", () => {
+  const answer = (
+    data: unknown[],
+    nextCursor: string | null,
+    { query = "", accept }: { query?: string; accept?: string } = {},
+  ) =>
+    listResponse(
+      new Request(url(query), accept ? { headers: { Accept: accept } } : {}),
+      data,
+      nextCursor,
+    );
+  const contentType = (response: Response) =>
+    response.headers.get("content-type")!;
+
+  it("answers TOON only on request, format before Accept", () => {
+    for (const [query, accept, toon] of [
+      ["", undefined, false],
+      ["", "*/*", false],
+      ["", "application/json", false],
+      ["", "text/toon", true],
+      ["", "Text/TOON; charset=utf-8", true],
+      ["", "text/toon, application/json", true],
+      ["", "application/json, text/toon;q=0.5", false],
+      ["", "text/toon;q=0", false],
+      ["?format=toon", undefined, true],
+      ["?format=toon", "application/json", true],
+      ["?format=json", "text/toon", false],
+    ] as const) {
+      expect(
+        contentType(answer([], null, { query, accept })),
+        `${query} ${accept}`,
+      ).toMatch(toon ? /^text\/toon; charset=utf-8$/ : /^application\/json/);
+    }
+  });
+
+  it("decodes to the same data as JSON", async () => {
+    const texts = [
+      "plain",
+      "",
+      " padded ",
+      "a,b|c\td",
+      'quote " and \\',
+      "line\nbreak: - [2]{x}:",
+      "true",
+      "null",
+      "042",
+      "1e3",
+      "Größe 日本 🎉",
+      "# x",
+    ];
+    for (const [data, cursor] of [
+      [[], null],
+      [texts.map((name, i) => ({ id: String(i), name })), "eyJhIjoxfQ"],
+      [[{ id: "1" }, { id: "2", name: "other fields" }], null],
+      [
+        [
+          { n: 1.5, big: 1e21, none: null, at: new Date(0), tags: ["a", "1"] },
+          { n: -0.001, big: 0, none: null, at: new Date(1), tags: [] },
+        ],
+        null,
+      ],
+      [[{ nested: { list: [{ a: 1, b: { c: "x" } }], empty: {} } }], null],
+    ] as const) {
+      const json = await answer([...data], cursor).json();
+      const toon = await answer([...data], cursor, {
+        query: "?format=toon",
+      }).text();
+      expect(decode(toon)).toEqual(json);
+    }
+  });
+
+  it("is smaller than JSON for 25 workspaces", async () => {
+    const data = Array.from({ length: 25 }, (_, i) => ({
+      id: `0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e${10 + i}`,
+      name: `Workspace ${i}`,
+    }));
+    const cursor = encodeCursor(data.at(-1)!);
+    const size = async (query: string) =>
+      (await answer(data, cursor, { query }).arrayBuffer()).byteLength;
+    const [json, toon] = [await size(""), await size("?format=toon")];
+    expect(toon).toBeLessThan(json * 0.8);
   });
 });

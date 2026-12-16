@@ -27,6 +27,7 @@ export const GET = apiRoute({ access: "any" }, async ({ request, auth }) => {
     after,
   });
   return listResponse(
+    request,
     page.items.map((workspace) => project(workspace, fields)),
     page.next ? encodeCursor(page.next) : null,
   );
