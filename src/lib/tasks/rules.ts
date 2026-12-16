@@ -1,0 +1,67 @@
+/** What a task may look like. Without database access, so client components can use it too. */
+
+/** From the lowest to the highest. */
+export const PRIORITIES = ["none", "low", "medium", "high", "urgent"] as const;
+export type Priority = (typeof PRIORITIES)[number];
+
+export const TASK_SORTS = [
+  "createdAt",
+  "updatedAt",
+  "priority",
+  "deadline",
+] as const;
+export type TaskSort = (typeof TASK_SORTS)[number];
+
+export const TITLE_MAX_LENGTH = 500;
+export const DESCRIPTION_MAX_LENGTH = 100_000;
+
+/** All day as a calendar date (YYYY-MM-DD), or an instant (ISO 8601) with its IANA time zone. */
+export type TaskDate = { date: string } | { at: string; timeZone: string };
+
+// PostgreSQL stores neither of them.
+const storable = (text: string) => !text.includes("\0") && text.isWellFormed();
+
+/** Trimmed title in one line; null when empty, too long or not storable. */
+export function normalizeTitle(input: string): string | null {
+  const title = input.trim().replace(/\s+/g, " ");
+  return title !== "" && title.length <= TITLE_MAX_LENGTH && storable(title)
+    ? title
+    : null;
+}
+
+export function isDescription(input: string): boolean {
+  return input.length <= DESCRIPTION_MAX_LENGTH && storable(input);
+}
+
+/** The date as it is stored, an instant in UTC; null when it is no valid date. */
+export function normalizeTaskDate(input: TaskDate): TaskDate | null {
+  if ("date" in input) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return null;
+    const iso = isoOrNull(`${input.date}T00:00:00Z`);
+    return iso?.slice(0, 10) === input.date ? { date: input.date } : null;
+  }
+  // Without an offset the instant would depend on the time zone of the server.
+  if (!/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:\d{2})$/.test(input.at)) return null;
+  const at = isoOrNull(input.at);
+  return at && isTimeZone(input.timeZone)
+    ? { at, timeZone: input.timeZone }
+    : null;
+}
+
+function isoOrNull(value: string): string | null {
+  const time = new Date(value);
+  if (Number.isNaN(time.getTime())) return null;
+  const year = time.getUTCFullYear();
+  return year >= 1 && year <= 9999 ? time.toISOString() : null;
+}
+
+function isTimeZone(name: string): boolean {
+  // Intl also takes offsets such as +01:00, which know no daylight saving time.
+  if (!/^[A-Za-z]/.test(name)) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
