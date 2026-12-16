@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { API_RATE_LIMIT, type Endpoint } from "./contract";
+import { endpoints } from "./endpoints";
 import { buildOpenApiDocument } from "./openapi";
+import { formatParam } from "./query";
 import { collectEndpoints } from "./registry";
 
 type Doc = {
@@ -67,6 +69,7 @@ describe("OpenAPI document", () => {
       ["limit", false],
       ["cursor", false],
       ["fields", false],
+      ["format", false],
     ]);
     const limit = parameters[0] as unknown as {
       schema: Record<string, unknown>;
@@ -77,6 +80,24 @@ describe("OpenAPI document", () => {
       maximum: 100,
       default: 25,
     });
+  });
+});
+
+describe("lists", () => {
+  it("all offer TOON, other endpoints do not", () => {
+    for (const { method, path, query, responses } of endpoints) {
+      const success = responses[200];
+      const isList =
+        success instanceof z.ZodObject && "nextCursor" in success.shape;
+      expect(query?.shape.format === formatParam, path).toBe(isList);
+      if (method !== "GET") continue;
+      const content = (
+        doc.paths[path]!.get.responses["200"] as { content: object }
+      ).content;
+      expect(Object.keys(content), path).toEqual(
+        isList ? ["application/json", "text/toon"] : ["application/json"],
+      );
+    }
   });
 });
 

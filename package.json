@@ -21,6 +21,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
+    "@toon-format/toon": "4.4.0",
     "better-auth": "1.7.15",
     "next": "16.4.6",
     "nodemailer": "10.3.1",
