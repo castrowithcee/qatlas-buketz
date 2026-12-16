@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { API_RATE_LIMIT, endpoints, errorSchema } from "./endpoints";
+import { API_RATE_LIMIT, errorSchema, type Endpoint } from "./contract";
+import { endpoints } from "./endpoints";
 import { DEFAULT_LIMIT, MAX_LIMIT } from "./query";
 
 type Json = Record<string, unknown>;
@@ -13,14 +14,16 @@ function jsonSchema(
   return result;
 }
 
-function parameters(query: z.ZodObject): Json[] {
-  return Object.entries(query.shape).map(([name, field]) => {
+function parameters(object: z.ZodObject, location: "path" | "query"): Json[] {
+  return Object.entries(object.shape).map(([name, field]) => {
     const schema = jsonSchema(field as z.ZodType, "input");
     const { description, ...rest } = schema;
     return {
       name,
-      in: "query",
-      required: !(field as z.ZodType).safeParse(undefined).success,
+      in: location,
+      required:
+        location === "path" ||
+        !(field as z.ZodType).safeParse(undefined).success,
       ...(description ? { description } : {}),
       schema: rest,
     };
@@ -34,30 +37,71 @@ const errorResponse = (description: string): Json => ({
   },
 });
 
-/** The OpenAPI 3.1 document, built from the same schemas the handlers validate with. */
-export function buildOpenApiDocument(): Json {
-  const paths: Json = {};
-  for (const endpoint of Object.values(endpoints)) {
-    paths[endpoint.path] = {
-      get: {
-        summary: endpoint.summary,
-        description: endpoint.description,
-        ...(endpoint.query ? { parameters: parameters(endpoint.query) } : {}),
-        responses: {
-          "200": {
-            description: "Success",
+const ERROR_RESPONSES = {
+  400: "BadRequest",
+  401: "Unauthenticated",
+  403: "Forbidden",
+  404: "NotFound",
+  409: "Conflict",
+  422: "Unprocessable",
+  429: "RateLimited",
+} as const;
+
+// Numeric keys always come out in ascending order.
+function responses(endpoint: Endpoint): Json {
+  const result: Json = {};
+  for (const [status, schema] of Object.entries(endpoint.responses)) {
+    result[status] = {
+      description: "Success",
+      ...(schema
+        ? { content: { "application/json": { schema: jsonSchema(schema) } } }
+        : {}),
+    };
+  }
+  const described = [400, 401, 403, 404, 429, ...(endpoint.errors ?? [])];
+  for (const [status, name] of Object.entries(ERROR_RESPONSES)) {
+    if (described.includes(Number(status))) {
+      result[status] = { $ref: `#/components/responses/${name}` };
+    }
+  }
+  return result;
+}
+
+function operation(endpoint: Endpoint): Json {
+  const { summary, description, params, query, body } = endpoint;
+  return {
+    summary,
+    description,
+    ...(params || query
+      ? {
+          parameters: [
+            ...(params ? parameters(params, "path") : []),
+            ...(query ? parameters(query, "query") : []),
+          ],
+        }
+      : {}),
+    ...(body
+      ? {
+          requestBody: {
+            required: true,
             content: {
-              "application/json": { schema: jsonSchema(endpoint.response) },
+              "application/json": { schema: jsonSchema(body, "input") },
             },
           },
-          "400": { $ref: "#/components/responses/BadRequest" },
-          "401": { $ref: "#/components/responses/Unauthenticated" },
-          "403": { $ref: "#/components/responses/Forbidden" },
-          "404": { $ref: "#/components/responses/NotFound" },
-          "429": { $ref: "#/components/responses/RateLimited" },
-        },
-      },
-    };
+        }
+      : {}),
+    responses: responses(endpoint),
+  };
+}
+
+/** The OpenAPI 3.1 document, built from the same schemas the handlers validate with. */
+export function buildOpenApiDocument(
+  described: readonly Endpoint[] = endpoints,
+): Json {
+  const paths: Record<string, Json> = {};
+  for (const endpoint of described) {
+    (paths[endpoint.path] ??= {})[endpoint.method.toLowerCase()] =
+      operation(endpoint);
   }
   return {
     openapi: "3.1.0",
@@ -97,6 +141,12 @@ export function buildOpenApiDocument(): Json {
         ),
         NotFound: errorResponse(
           "No such endpoint or resource (code not_found).",
+        ),
+        Conflict: errorResponse(
+          "The current state does not allow this (code conflict).",
+        ),
+        Unprocessable: errorResponse(
+          "Well-formed, but not processable as sent. The code names the reason.",
         ),
         RateLimited: {
           ...errorResponse("Too many requests (code rate_limited)."),

@@ -30,6 +30,14 @@ docker compose exec app node create-admin.js --email <Adresse>   # erster Instan
 
 Dienste: `db` (PostgreSQL), `migrate` (Flyway, läuft einmal und beendet sich), `app` und `worker` (gleiches Image, Kommando `node worker.js`, Jobqueue in PostgreSQL). App und Worker starten erst, wenn die Migrationen erfolgreich durch sind; ein weiterer Start wendet nichts erneut an. Die App verbindet sich mit der Rolle `buketz_app` (ohne `SUPERUSER`, ohne `BYPASSRLS`). Die Rollen entstehen beim ersten Start auf leerem Datenvolumen aus dem Skript `db-roles` in `compose.yaml`; ein späterer Passwortwechsel in `secrets.env` wirkt erst nach `ALTER ROLE` bzw. erneutem Ausführen dieses Skripts (siehe dessen Kopf). Mit `docker compose down -v` wird auch das Datenvolumen gelöscht. Mit der Ortsdatei läuft die lokale Entwicklung als eigenes Compose-Projekt `buketz-dev`, getrennt von Stacks, die `compose.yaml` als Projekt `buketz` betreiben; `down -v` löscht dann nur das Volumen von `buketz-dev`.
 
+### Migrationen
+
+Eine neue Migration heißt `db/migrations/V<YYYYMMDDHHMM>__<name>.sql`, mit dem UTC-Zeitpunkt ihrer Erstellung (`date -u +%Y%m%d%H%M`) und einem Namen aus Kleinbuchstaben, Ziffern und `_`. Bestehende Migrationen werden nie umbenannt.
+
+`npm test` weist falsche Namen, doppelte Versionen und jede neue Migration ab, deren Version nicht über allen Migrationen des letzten Release-Tags liegt. Der Test braucht die Tags im lokalen Klon (`git fetch --tags`). Liegt eine Migration nach einem Release darunter, bekommt sie vor dem Merge einen neuen Zeitpunkt.
+
+Die Ortsdatei für die Entwicklung erlaubt Flyway, später einsortierte Migrationen nachzuholen (`FLYWAY_OUT_OF_ORDER`), weil parallele Branches nicht in der Reihenfolge ihrer Zeitpunkte zusammenkommen. `compose.yaml` bleibt streng.
+
 ### Health und Logs
 
 `GET /api/health` liefert `{"status","db","worker","version"}` (`version` aus `APP_VERSION`, im Release-Image die Version des Tags, sonst `dev`) mit HTTP 200, oder 503, wenn die Datenbank nicht antwortet oder der Worker seit mehr als 30 s keinen Heartbeat geschrieben hat (der Worker schreibt alle 10 s; bei sauberem Stopp entfernt er ihn sofort). Der Container-Healthcheck von `app` prüft nur den Prozess (öffentliche Seite `/anmelden`), nicht diesen Endpunkt, damit ein gestoppter Worker die App nicht als ungesund markiert; der Worker prüft seine Datei `/tmp/worker-alive`. Logs sind JSON-Zeilen auf stdout (`time`, `level`, `message`, Felder), ohne Jobinhalte, Passwörter oder Verbindungsstrings; Jobfehler nennen nur Job-ID und Typ.
@@ -66,7 +74,7 @@ curl -H "Authorization: Bearer bkt_..." "https://<PUBLIC_URL>/api/v1/workspaces?
 - **Listen:** `limit` (1 bis 100, Standard 25), `cursor` (undurchsichtig, aus `nextCursor` der Vorseite) und `fields` (kommagetrennt; ohne Angabe nur die Kernfelder, unbekanntes Feld ergibt 400 mit `field`).
 - **Fehler:** `{"error":{"code","message","field","next"}}` für 400, 401, 403, 404, 409 und 429. Jede Antwort trägt `Cache-Control: no-store`.
 - **Grenze:** 120 Anfragen je 60 s und Token (bei Cookie je Konto), danach 429 mit `Retry-After` in Sekunden. Gezählt über `src/lib/rate-limit`.
-- **Neue Endpunkte:** Handler unter `src/app/api/v1/` bestehen nur aus `apiRoute(...)`, Parameter und Antwortfelder stehen zuerst in `src/lib/api/endpoints.ts`.
+- **Neue Endpunkte:** Handler unter `src/app/api/v1/` bestehen nur aus `apiRoute(...)`, Methode, Parameter, Body und Antworten stehen zuerst in der Datei des Bereichs unter `src/lib/api/endpoints/`. Job-Handler liegen ebenso je Bereich unter `src/worker/handlers/`.
 
 ## Integrationstest
 

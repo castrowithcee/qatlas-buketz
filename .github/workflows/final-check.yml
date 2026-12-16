@@ -46,6 +46,8 @@ jobs:
         if: steps.earlier.outputs.green == ''
         with:
           persist-credentials: false
+          # The migration check compares against the last release tag.
+          fetch-depth: 0
 
       - uses: ./.github/actions/full-check
         if: steps.earlier.outputs.green == ''

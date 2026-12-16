@@ -1,7 +1,7 @@
 import { readAuthEnv } from "@/lib/auth/config";
 import { errorFields, log } from "@/lib/log";
 import { consumeRateLimit } from "@/lib/rate-limit";
-import { API_RATE_LIMIT } from "./endpoints";
+import { API_RATE_LIMIT } from "./contract";
 import { authenticateRequest, type ApiAuth } from "./auth";
 import { API_BASE_HEADERS, ApiError, errorResponse, errors } from "./errors";
 
