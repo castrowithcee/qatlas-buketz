@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import {
   clientWorkspaceAdministrationDenied,
@@ -333,11 +334,10 @@ export async function changeCatalogEntry(
     }
     let position = before.position;
     if (change.after !== undefined) {
-      const moved = await positionAfter(
+      const moved = await positionBehind(
         client,
-        workspaceId,
-        catalog,
-        before,
+        { table, ownerColumn: "workspace_id", ownerId: workspaceId },
+        entryId,
         change.after,
       );
       if (moved === null) return { status: "invalid_after" as const };
@@ -401,30 +401,4 @@ async function clearDefaultDone(
     cleared.push((await selectEntry(client, workspaceId, "statuses", id))!);
   }
   return cleared;
-}
-
-/** The position directly behind an entry (null: at the front); null when there is no such entry. */
-async function positionAfter(
-  client: PoolClient,
-  workspaceId: string,
-  catalog: Catalog,
-  entry: EntryRow,
-  after: string | null,
-): Promise<string | null> {
-  const previous =
-    after !== null && UUID.test(after) && after !== entry.id
-      ? await selectEntry(client, workspaceId, catalog, after)
-      : null;
-  if (after !== null && !previous) return null;
-  // Halving a numeric by multiplying stays exact, so there is always room in between.
-  const result = await client.query<{ position: string }>(
-    `SELECT (CASE WHEN min(position) IS NULL THEN COALESCE($3::numeric, 0) + 1
-                  WHEN $3::numeric IS NULL THEN min(position) - 1
-                  ELSE (min(position) + $3::numeric) * 0.5 END)::text AS position
-       FROM ${DEFINITIONS[catalog].table}
-      WHERE workspace_id = $1 AND id <> $2
-        AND ($3::numeric IS NULL OR position > $3::numeric)`,
-    [workspaceId, entry.id, previous?.position ?? null],
-  );
-  return result.rows[0]!.position;
 }

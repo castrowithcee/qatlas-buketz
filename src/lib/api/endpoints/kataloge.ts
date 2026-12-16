@@ -115,11 +115,6 @@ export const catalogContracts = {
   }
 >;
 
-export const catalogCursorSchema = z.object({
-  position: z.string().regex(/^-?\d{1,400}(\.\d{1,400})?$/),
-  id: z.uuid(),
-});
-
 export const catalogEntryParamsSchema = workspaceParamsSchema.extend({
   entryId: z.uuid(),
 });

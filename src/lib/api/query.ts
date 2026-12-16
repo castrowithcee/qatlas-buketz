@@ -140,6 +140,12 @@ export function decodeCursor<S extends z.ZodType>(
   );
 }
 
+/** Cursor of a list in the order of a numeric position (src/lib/db/position.ts). */
+export const positionCursorSchema = z.object({
+  position: z.string().regex(/^-?\d{1,400}(\.\d{1,400})?$/),
+  id: z.uuid(),
+});
+
 /** The quality the Accept header gives to exactly this media type, 0 when it does not name it. */
 function acceptQuality(accept: string, mediaType: string): number {
   for (const entry of accept.toLowerCase().split(",")) {

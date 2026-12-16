@@ -1,7 +1,4 @@
-import {
-  catalogContracts,
-  catalogCursorSchema,
-} from "@/lib/api/endpoints/kataloge";
+import { catalogContracts } from "@/lib/api/endpoints/kataloge";
 import { workspaceParamsSchema } from "@/lib/api/endpoints/zugriff";
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput } from "@/lib/api/input";
@@ -11,6 +8,7 @@ import {
   listQuery,
   listResponse,
   parseQuery,
+  positionCursorSchema,
   project,
   selectFields,
 } from "@/lib/api/query";
@@ -42,7 +40,7 @@ export const GET = apiRoute(
     const page = await listCatalogPage(auth.actor, workspaceId, catalog, {
       limit: query.limit,
       after: query.cursor
-        ? decodeCursor(query.cursor, catalogCursorSchema)
+        ? decodeCursor(query.cursor, positionCursorSchema)
         : null,
     });
     if (!page) throw errors.notFound();
