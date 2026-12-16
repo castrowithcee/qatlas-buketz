@@ -16,15 +16,19 @@ npm run dev
 ## Start mit Compose
 
 ```
-cp .env.example .env                                      # außerhalb lokaler Entwicklung Passwörter und BETTER_AUTH_SECRET ersetzen
+cp .env.example .env                                      # Werte ohne Schutzbedarf
+scripts/create-secrets.sh                                # legt secrets.env mit zufälligen Werten an
+export COMPOSE_ENV_FILES=.env,secrets.env                # Compose lädt sonst nur .env
 cp compose.override.example.yaml compose.override.yaml   # lokal: App-Port 127.0.0.1:27010, Netz mail
 docker compose up -d --build --wait
 docker compose exec app node create-admin.js --email <Adresse>   # erster Instanz-Admin
 ```
 
+`compose.yaml` ist an jedem Ort gleich und veröffentlicht keinen Port. Werte stehen in `.env`, Secrets nur in `secrets.env`, Abweichendes wie Port oder Proxy-Netz in `compose.override.yaml`. Ohne Secrets startet der Stack nicht. `secrets.env` gehört ins Backup des Hosts.
+
 `PUBLIC_URL` muss die Adresse sein, unter der die App im Browser aufgerufen wird; Cookies, Mail-Links und die Origin-Prüfung hängen daran. Lokal ist das `http://127.0.0.1:27010` aus `.env.example`, zugleich die Standardadresse des Integrationstests; eine vorhandene `.env` mit anderer Adresse vor dem Integrationstest angleichen.
 
-Dienste: `db` (PostgreSQL), `migrate` (Flyway, läuft einmal und beendet sich), `app` und `worker` (gleiches Image, Kommando `node worker.js`, Jobqueue in PostgreSQL). App und Worker starten erst, wenn die Migrationen erfolgreich durch sind; ein weiterer Start wendet nichts erneut an. Die App verbindet sich mit der Rolle `buketz_app` (ohne `SUPERUSER`, ohne `BYPASSRLS`). Die Rollen entstehen beim ersten Start auf leerem Datenvolumen aus dem Skript `db-roles` in `compose.yaml`; ein späterer Passwortwechsel in `.env` wirkt erst nach `ALTER ROLE` bzw. erneutem Ausführen dieses Skripts (siehe dessen Kopf). Mit `docker compose down -v` wird auch das Datenvolumen gelöscht. Mit der Ortsdatei läuft die lokale Entwicklung als eigenes Compose-Projekt `buketz-dev`, getrennt von Stacks, die `compose.yaml` als Projekt `buketz` betreiben; `down -v` löscht dann nur das Volumen von `buketz-dev`.
+Dienste: `db` (PostgreSQL), `migrate` (Flyway, läuft einmal und beendet sich), `app` und `worker` (gleiches Image, Kommando `node worker.js`, Jobqueue in PostgreSQL). App und Worker starten erst, wenn die Migrationen erfolgreich durch sind; ein weiterer Start wendet nichts erneut an. Die App verbindet sich mit der Rolle `buketz_app` (ohne `SUPERUSER`, ohne `BYPASSRLS`). Die Rollen entstehen beim ersten Start auf leerem Datenvolumen aus dem Skript `db-roles` in `compose.yaml`; ein späterer Passwortwechsel in `secrets.env` wirkt erst nach `ALTER ROLE` bzw. erneutem Ausführen dieses Skripts (siehe dessen Kopf). Mit `docker compose down -v` wird auch das Datenvolumen gelöscht. Mit der Ortsdatei läuft die lokale Entwicklung als eigenes Compose-Projekt `buketz-dev`, getrennt von Stacks, die `compose.yaml` als Projekt `buketz` betreiben; `down -v` löscht dann nur das Volumen von `buketz-dev`.
 
 ### Health und Logs
 
@@ -74,14 +78,9 @@ npm run test:integration
 # anderer Projektname oder Port: BUKETZ_COMPOSE_PROJECT=<name> BUKETZ_TEST_URL=http://127.0.0.1:<port> npm run test:integration
 ```
 
-## CI und Release
-
-- `.github/workflows/ci.yml` läuft bei jedem Push und Pull Request: Lint, Typecheck, Unit-Tests, Build von App, Worker und CLI, danach die Integrationstests gegen einen Compose-Stack aus `compose.yaml` und `compose.ci.yaml` (veröffentlichter App-Port, Mailpit als zusätzlicher Dienst; `PUBLIC_URL` kommt aus dem Workflow, die Werte aus `.env.example`).
-- `.github/workflows/release.yml` läuft bei einem Tag `v<semver>`. Der Tag muss zur `version` in `package.json` passen, sonst bricht der Lauf ab; ebenso, wenn die Version in der Registry schon existiert. Der Lauf baut einmal `ghcr.io/castrowithcee/buketz:<version>` (App und Worker, mit `APP_VERSION`) und `ghcr.io/castrowithcee/buketz-migrate:<version>` (Flyway mit den Migrationen) und gibt die Digests in der Job-Zusammenfassung aus. Es gibt kein `latest`; Betrieb pinnt die Version über `BUKETZ_VERSION`.
-- Ablauf: `version` in `package.json` erhöhen, committen, `git tag v<version>`, `git push origin main v<version>`.
-- Die Pakete bleiben privat (Sichtbarkeit nie auf öffentlich stellen); der Lauf nutzt nur `GITHUB_TOKEN`.
-
 ## Prüfbefehle
+
+Lokal laufen nur die schnellen Prüfungen:
 
 ```
 npm run lint
@@ -89,6 +88,16 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+Die Integrationstests laufen im Pull Request.
+
+## CI und Release
+
+- `.github/workflows/pr-checks.yml` (Check `checks`) läuft bei jedem Pull Request auf `main` und ist Pflicht vor dem Merge: Lint, Typecheck, Unit-Tests, Build von App, Worker und CLI, danach die Integrationstests gegen einen Compose-Stack aus `compose.yaml` und `compose.ci.yaml` (veröffentlichter App-Port, Mailpit als zusätzlicher Dienst, Werte aus `.env.example`, zufällige Secrets).
+- `.github/workflows/final-check.yml` (Check `final-check`) führt dieselben Prüfungen am Stand von `main` aus und startet nur von Hand. Ein Commit mit grünem `final-check` wird nicht erneut geprüft. Beide nutzen `.github/actions/full-check`.
+- `.github/workflows/release.yml` startet nur von Hand, mit `version` (`v<semver>`, gleich der `version` in `package.json`), `commit` (leer: neuester Commit von `main` mit grünem `final-check`) und `dry_run` (Standard an). Der Lauf verweigert mit benanntem Grund, wenn der Commit nicht auf `main` liegt, `final-check` für ihn nicht grün ist, die Version nicht passt oder Tag oder Image schon existieren. Danach setzt er den Tag und baut `ghcr.io/castrowithcee/qatlas-buketz:<version>` (App und Worker, mit `APP_VERSION`) und `ghcr.io/castrowithcee/qatlas-buketz-migrate:<version>` (Flyway mit den Migrationen). Die Digests stehen in der Zusammenfassung des Laufs. Es gibt kein `latest`, Betrieb pinnt die Version über `BUKETZ_VERSION`.
+- Ablauf: `version` in `package.json` per Pull Request erhöhen, `final-check` auf `main` starten, Release als Probelauf starten, dann ohne `dry_run`. Einen Tag nie von Hand setzen. Bricht der Bau nach dem Tag ab, im selben Lauf „Re-run failed jobs“ wählen.
+- Die Pakete bleiben privat (Sichtbarkeit nie auf öffentlich stellen), der Lauf nutzt nur `GITHUB_TOKEN`.
 
 ## Lizenz
 

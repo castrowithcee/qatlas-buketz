@@ -1,0 +1,60 @@
+name: Full check
+description: Lint, typecheck, unit tests, builds and the integration tests against a compose stack.
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare the stack configuration
+      shell: bash
+      # Shell variables win over .env in compose, so PUBLIC_URL matches the published test port
+      # (the origin check compares against it) without editing the template.
+      run: |
+        cp .env.example .env
+        scripts/create-secrets.sh
+        {
+          echo "COMPOSE_ENV_FILES=.env,secrets.env"
+          echo "COMPOSE_FILE=compose.yaml:compose.ci.yaml"
+          echo "CI_APP_PORT=3000"
+          echo "CI_MAILPIT_PORT=8025"
+          echo "PUBLIC_URL=http://127.0.0.1:3000"
+          echo "BUKETZ_TEST_URL=http://127.0.0.1:3000"
+          echo "BUKETZ_MAILPIT_URL=http://127.0.0.1:8025"
+        } >> "$GITHUB_ENV"
+
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+
+    - run: npm ci
+      shell: bash
+    - run: npm run lint
+      shell: bash
+    - run: npm run typecheck
+      shell: bash
+    - run: npm test
+      shell: bash
+    - run: npm run build
+      shell: bash
+    - run: npm run build:worker
+      shell: bash
+    - run: npm run build:cli
+      shell: bash
+
+    - name: Start the stack
+      shell: bash
+      run: docker compose up -d --build --wait
+
+    - name: Integration tests
+      shell: bash
+      run: npm run test:integration
+
+    - name: Stack logs
+      if: failure()
+      shell: bash
+      run: docker compose logs --no-color
+
+    - name: Remove the stack
+      if: always()
+      shell: bash
+      run: docker compose down -v

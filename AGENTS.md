@@ -17,6 +17,8 @@ Projektmanagement-Werkzeug, in dem Menschen und ihre Agenten Aufgaben und Projek
 
 `npm run lint` (ESLint und Prettier-Prüfung), `npm run typecheck`, `npm test`, `npm run build`. Formatieren: `npm run format`.
 
+Lokal laufen nur diese schnellen Prüfungen. Die Integrationstests laufen im Pull Request im Check `checks`, ohne den nichts auf `main` landet. Versionen entstehen nur über den Workflow `Release`, nie über einen Tag von Hand (`README.md`, Abschnitt „CI und Release“).
+
 ## Konventionen
 
 - Code-Kommentare englisch und nur für ein nicht offensichtliches Warum.

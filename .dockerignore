@@ -5,6 +5,7 @@ coverage
 *.tsbuildinfo
 .env
 .env.*
+secrets.env*
 compose*.yaml
 Dockerfile
 .dockerignore
