@@ -491,6 +491,34 @@ export function listProjectFieldsPage(
   });
 }
 
+/** A field in a project with the options of its definition, inactive ones included. */
+export type ProjectFieldWithOptions = ProjectField & {
+  options: Pick<FieldOption, "id" | "name" | "active">[];
+};
+
+/** All fields that the tasks of a project or the project itself carry, in their order. */
+export function getProjectFields(
+  actor: Actor,
+  projectId: string,
+  target: FieldTarget,
+): Promise<ProjectFieldWithOptions[]> {
+  if (!UUID.test(projectId)) return Promise.resolve([]);
+  return withActingAccount(actor, async (client) => {
+    const result = await client.query<ProjectFieldWithOptions>(
+      `SELECT ${PROJECT_FIELD_COLUMNS},
+              (SELECT COALESCE(json_agg(json_build_object(
+                        'id', o.id, 'name', o.name, 'active', o.active)
+                      ORDER BY o.position, o.id), '[]'::json)
+                 FROM field_option o WHERE o.definition_id = f.id) AS options
+         FROM ${PROJECT_FIELD_TABLES}
+        WHERE b.project_id = $1 AND b.target = $2
+        ORDER BY b.position, b.id`,
+      [projectId, target],
+    );
+    return result.rows;
+  });
+}
+
 async function selectProjectField(
   client: PoolClient,
   projectId: string,

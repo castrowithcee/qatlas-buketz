@@ -212,6 +212,19 @@ export async function writeFieldValues(
   }
 }
 
+/** The accounts the values of an object name. */
+export async function valueAccounts(
+  client: Client,
+  owner: ValueOwner,
+): Promise<{ id: string; name: string }[]> {
+  const result = await client.query<{ id: string; name: string }>(
+    `SELECT DISTINCT u.id, u.name FROM field_value v JOIN auth_user u ON u.id = v.account_id
+      WHERE v.${owner.column} = $1`,
+    [owner.id],
+  );
+  return result.rows;
+}
+
 // Filter and order of the tasks of a project. Archived fields and inactive options count too,
 // because existing values refer to them.
 
