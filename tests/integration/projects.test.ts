@@ -2,11 +2,10 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { accountActor } from "@/lib/auth/actor";
 import {
-  archiveProject,
+  changeProject,
   createProject,
   getProject,
   listProjects,
-  renameProject,
 } from "@/lib/projects";
 import {
   PERMISSIONS,
@@ -466,6 +465,7 @@ describe("project operations", () => {
         workspaceId: ws.w1,
         name: "Alpha",
         archived: false,
+        version: 1,
         roleName: "Verwalter",
       },
     ]);
@@ -540,35 +540,55 @@ describe("project operations", () => {
   });
 
   it("renames and archives only for project.manage", async () => {
-    for (const who of ["b", "g", "c", "ad", "o", "ia"] as const) {
-      expect(await renameProject(actor(who), project, "Hacked"), who).toEqual({
-        status: "forbidden",
-      });
-      expect(await archiveProject(actor(who), project), who).toEqual({
-        status: "forbidden",
-      });
+    for (const [who, status] of [
+      ["b", "forbidden"],
+      ["g", "forbidden"],
+      ["c", "not_found"],
+      ["ad", "not_found"],
+      ["o", "not_found"],
+      ["ia", "not_found"],
+    ] as const) {
+      for (const change of [{ name: "Hacked" }, { archived: true }] as const) {
+        expect(
+          await changeProject(actor(who), project, { version: 1, ...change }),
+          who,
+        ).toEqual({ status });
+      }
     }
-    expect(await renameProject(actor("a"), project, " ")).toEqual({
-      status: "invalid_name",
-    });
+    expect(
+      await changeProject(actor("a"), project, { version: 1, name: " " }),
+    ).toEqual({ status: "invalid_name" });
     expect(
       scalar(
-        `SELECT name || ':' || (archived_at IS NULL) FROM app.project WHERE id = '${project}'`,
+        `SELECT name || ':' || (archived_at IS NULL) || ':' || version FROM app.project WHERE id = '${project}'`,
       ),
-    ).toBe("Alpha:true");
+    ).toBe("Alpha:true:1");
 
-    expect(await renameProject(actor("a"), project, "  Alpha  Neu ")).toEqual({
-      status: "renamed",
+    expect(
+      await changeProject(actor("a"), project, {
+        version: 1,
+        name: "  Alpha  Neu ",
+      }),
+    ).toMatchObject({
+      status: "changed",
+      project: { name: "Alpha Neu", version: 2 },
     });
-    expect(await archiveProject(actor("a"), project)).toEqual({
-      status: "archived",
-    });
-    expect(await archiveProject(actor("a"), project)).toEqual({
-      status: "archived",
-    });
+    expect(
+      await changeProject(actor("a"), project, { version: 1, archived: true }),
+    ).toEqual({ status: "version_conflict", currentVersion: 2 });
+    // archiving again changes nothing and keeps the version
+    for (const version of [2, 3]) {
+      expect(
+        await changeProject(actor("a"), project, { version, archived: true }),
+      ).toMatchObject({
+        status: "changed",
+        project: { archived: true, version: 3 },
+      });
+    }
     expect(await getProject(actor("a"), project)).toMatchObject({
       name: "Alpha Neu",
       archived: true,
+      version: 3,
     });
     expect((await getProject(actor("b"), project))?.archived).toBe(true);
   });
