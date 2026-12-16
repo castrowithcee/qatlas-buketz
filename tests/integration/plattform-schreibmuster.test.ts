@@ -233,6 +233,7 @@ describe("PATCH /api/v1/projects/{projectId}", () => {
       name: "Erster Name",
       archived: false,
       version: start + 1,
+      customFields: {},
       role: "Verwalter",
     });
     const second = await patch({ name: "Zweiter" }, undefined, {
