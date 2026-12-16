@@ -6,6 +6,11 @@
 name: buketz-dev
 
 services:
+  migrate:
+    environment:
+      # Parallel branches merge migrations out of order. Released stacks stay strict (compose.yaml).
+      FLYWAY_OUT_OF_ORDER: "true"
+
   app:
     ports:
       # Loopback only, 27010 was free on the dev host.
