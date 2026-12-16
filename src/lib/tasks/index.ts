@@ -17,7 +17,8 @@ import {
   type Parameter,
 } from "@/lib/fields";
 import { clientHasProjectPermission } from "@/lib/permissions";
-import { recordChange } from "@/lib/sync";
+import { DEPENDENCY_SQL, type TaskDependencies } from "./dependencies";
+import { recordTask } from "./record";
 import {
   DESCRIPTION_MAX_LENGTH,
   TITLE_MAX_LENGTH,
@@ -30,6 +31,7 @@ import {
   type TaskSort,
 } from "./rules";
 
+export * from "./dependencies";
 export * from "./rules";
 
 /**
@@ -40,7 +42,7 @@ export * from "./rules";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type Task = {
+export type Task = TaskDependencies & {
   id: string;
   title: string;
   /** Markdown, untrusted. */
@@ -89,6 +91,7 @@ const FIELD_SQL: Record<TaskField, string> = {
   planned: taskDate("planned"),
   deadline: taskDate("deadline"),
   customFields: fieldValuesSql("task_id", "t.id"),
+  ...DEPENDENCY_SQL,
   version: "t.version",
   updatedOn: "to_char(t.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
   createdBy: forEditors("t.created_by"),
@@ -135,6 +138,7 @@ export type TaskFilter = {
   assignee?: string[];
   /** Field id to the accepted values, null for the empty one. */
   customFields?: Record<string, unknown[]>;
+  blocked?: boolean;
 };
 
 /**
@@ -283,6 +287,7 @@ export function listTasksPage(
               : ""
           }
           ${any("t.assignee_id", "uuid", filter.assignee)}
+          ${filter.blocked === undefined ? "" : `AND ${DEPENDENCY_SQL.blocked} = ${parameter(filter.blocked)}`}
           ${checked.filters
             .map((entry) => `AND ${fieldFilterSql(entry, "t.id", parameter)}`)
             .join(" ")}
@@ -468,24 +473,6 @@ const distinct = (ids: string[]) => [
   ...new Set(ids.map((id) => id.toLowerCase())),
 ];
 
-async function record(
-  client: PoolClient,
-  workspaceId: string,
-  projectIds: string[],
-  task: Task,
-): Promise<void> {
-  for (const projectId of projectIds) {
-    await recordChange(client, {
-      workspaceId,
-      projectId,
-      objectType: "task",
-      objectId: task.id,
-      kind: "upsert",
-      version: task.version,
-    });
-  }
-}
-
 export type CreateTaskResult =
   | { status: "created"; task: Task }
   | { status: "not_found" | "forbidden" }
@@ -572,7 +559,7 @@ export async function createTask(
       fields.changes,
     );
     const task = (await selectTask(client, id)) as Task;
-    await record(client, workspaceId, [project_id], task);
+    await recordTask(client, workspaceId, [project_id], task);
     return { status: "created" as const, task };
   });
 }
@@ -666,7 +653,7 @@ export async function changeTask(
     }
     const task = (await selectTask(client, taskId)) as Task;
     if (task.version !== before.version) {
-      await record(client, workspaceId, projectIds, task);
+      await recordTask(client, workspaceId, projectIds, task);
     }
     return { status: "changed" as const, task };
   });
