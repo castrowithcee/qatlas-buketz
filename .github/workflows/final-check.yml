@@ -21,6 +21,13 @@ jobs:
       actions: read
       contents: read
     steps:
+      # A green check on a branch would count as evidence once that branch is merged.
+      - name: Refuse any branch but main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::final-check runs on main only, not on $GITHUB_REF"
+          exit 1
+
       # The job still succeeds when it skips: a skipped check would hide the green one from release.yml.
       - name: Look for an earlier green final check of this commit
         id: earlier

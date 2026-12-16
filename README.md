@@ -18,13 +18,13 @@ npm run dev
 ```
 cp .env.example .env                                      # Werte ohne Schutzbedarf
 scripts/create-secrets.sh                                # legt secrets.env mit zufälligen Werten an
-export COMPOSE_ENV_FILES=.env,secrets.env                # Compose lädt sonst nur .env
+export COMPOSE_ENV_FILES=.env,secrets.env                # in jeder neuen Shell, Compose lädt sonst nur .env
 cp compose.override.example.yaml compose.override.yaml   # lokal: App-Port 127.0.0.1:27010, Netz mail
 docker compose up -d --build --wait
 docker compose exec app node create-admin.js --email <Adresse>   # erster Instanz-Admin
 ```
 
-`compose.yaml` ist an jedem Ort gleich und veröffentlicht keinen Port. Werte stehen in `.env`, Secrets nur in `secrets.env`, Abweichendes wie Port oder Proxy-Netz in `compose.override.yaml`. Ohne Secrets startet der Stack nicht. `secrets.env` gehört ins Backup des Hosts.
+`compose.yaml` ist an jedem Ort gleich und veröffentlicht keinen Port. Werte stehen in `.env`, Secrets nur in `secrets.env`, Abweichendes wie Port oder Proxy-Netz in `compose.override.yaml`. Ohne Secrets startet der Stack nicht: Meldet Compose einen fehlenden Wert aus `secrets.env`, obwohl er dort steht, fehlt `COMPOSE_ENV_FILES` in der Shell. `secrets.env` gehört ins Backup des Hosts.
 
 `PUBLIC_URL` muss die Adresse sein, unter der die App im Browser aufgerufen wird; Cookies, Mail-Links und die Origin-Prüfung hängen daran. Lokal ist das `http://127.0.0.1:27010` aus `.env.example`, zugleich die Standardadresse des Integrationstests; eine vorhandene `.env` mit anderer Adresse vor dem Integrationstest angleichen.
 
@@ -73,6 +73,7 @@ curl -H "Authorization: Bearer bkt_..." "https://<PUBLIC_URL>/api/v1/workspaces?
 Läuft gegen einen laufenden Compose-Stack (lokal das Projekt `buketz-dev` aus der Ortsdatei) mit veröffentlichtem App-Port (Override, Standard `127.0.0.1:27010`) und stoppt/startet dabei den Worker. Der Anmeldetest braucht einen Stack ohne Instanz-Admin, `PUBLIC_URL` gleich der Testadresse und Mailpit als SMTP-Server (`BUKETZ_MAILPIT_URL`, Standard `http://mailpit.localhost:27000`); seine Testkonten, Einladungen, Mails und die Rate-Limit-Zähler räumt er danach ab.
 
 ```
+export COMPOSE_ENV_FILES=.env,secrets.env
 docker compose up -d --build --wait
 npm run test:integration
 # anderer Projektname oder Port: BUKETZ_COMPOSE_PROJECT=<name> BUKETZ_TEST_URL=http://127.0.0.1:<port> npm run test:integration

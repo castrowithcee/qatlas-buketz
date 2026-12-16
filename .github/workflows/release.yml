@@ -42,6 +42,13 @@ jobs:
     outputs:
       commit: ${{ steps.verify.outputs.commit }}
     steps:
+      # Another branch would bring its own version of the checks below.
+      - name: Refuse any branch but main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::start the release on main, not on $GITHUB_REF"
+          exit 1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -76,8 +83,14 @@ jobs:
           REPO: ${{ github.repository }}
           VERSION: ${{ inputs.version }}
           COMMIT: ${{ needs.verify.outputs.commit }}
-        # Fails when the tag appeared in the meantime, so a tag is never moved.
-        run: gh api "repos/$REPO/git/refs" -f ref="refs/tags/$VERSION" -f sha="$COMMIT" > /dev/null
+        # Never moves a tag. A tag already on this commit comes from an earlier attempt of this run whose
+        # answer got lost, because verify refuses any tag that existed before.
+        run: |
+          set -euo pipefail
+          if ! gh api "repos/$REPO/git/refs" -f ref="refs/tags/$VERSION" -f sha="$COMMIT" > /dev/null; then
+            existing="$(gh api "repos/$REPO/git/ref/tags/$VERSION" --jq .object.sha)"
+            [ "$existing" = "$COMMIT" ] || { echo "::error::tag $VERSION points to $existing"; exit 1; }
+          fi
 
   publish:
     needs: [verify, tag]
