@@ -42,6 +42,31 @@ const deadlineField = dateSchema.meta({
 
 const editorsOnly =
   "null unless the account may edit the task, because only then it may see who worked when.";
+const dependentTasks = z.array(
+  z.object({
+    id: z.uuid(),
+    title: z.string(),
+    statusCategory: z.enum(STATUS_CATEGORIES),
+  }),
+);
+const dependencyShape = {
+  blocked: z.boolean().meta({
+    description:
+      "Whether a task that blocks this one has a status of the category open, also when the account does not see that task.",
+  }),
+  blockedBy: dependentTasks.meta({
+    description:
+      "The tasks this one waits for, as far as the account sees them.",
+  }),
+  blocks: dependentTasks.meta({
+    description:
+      "The tasks that wait for this one, as far as the account sees them.",
+  }),
+  hiddenDependencies: z.object({ blockedBy: z.int(), blocks: z.int() }).meta({
+    description:
+      "Number of further tasks in both directions that the account does not see.",
+  }),
+};
 const taskShape = {
   id: z.uuid(),
   title: z.string(),
@@ -64,6 +89,7 @@ const taskShape = {
   planned: plannedField,
   deadline: deadlineField,
   customFields: customFieldsSchema,
+  ...dependencyShape,
   version: z.int().meta({ description: "Needed to change the task." }),
   updatedOn: z
     .string()
@@ -165,6 +191,13 @@ export const taskListQuerySchema = listQuery(
   label: anyOf(z.uuid(), "Only tasks with this label."),
   assignee: anyOf(z.uuid(), "Only tasks assigned to this account."),
   customFields: customFieldsFilter,
+  blocked: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional()
+    .meta({
+      description: "Only tasks that are blocked, or only those that are not.",
+    }),
   sort: sortParam,
   order: z
     .enum(["asc", "desc"])
@@ -218,6 +251,9 @@ export const taskCreationSchema = z.strictObject({
 });
 
 export const taskParamsSchema = z.object({ taskId: z.uuid() });
+export const dependencyParamsSchema = taskParamsSchema.extend({
+  blockerId: z.uuid(),
+});
 export const taskQuerySchema = z.strictObject({
   fields: fieldsParam(TASK_FIELD_NAMES, TASK_FIELD_NAMES),
 });
@@ -241,6 +277,9 @@ export const taskChangeSchema = z
 
 const TASKS = "/api/v1/projects/{projectId}/tasks";
 const TASK = "/api/v1/tasks/{taskId}";
+const DEPENDENCY = `${TASK}/blocked-by/{blockerId}`;
+const DEPENDENCY_RIGHTS =
+  "Needs the permission to edit the task and access to the blocking one. Returns the dependencies of the task. Both tasks keep their version, the changes of the workspace name them both.";
 
 export const aufgabenEndpoints: Endpoint[] = [
   {
@@ -289,5 +328,22 @@ export const aufgabenEndpoints: Endpoint[] = [
     body: taskChangeSchema,
     responses: { 200: taskSchema },
     versioned: true,
+  },
+  {
+    method: "PUT",
+    path: DEPENDENCY,
+    summary: "Make a task wait for another one",
+    description: `The task {taskId} is blocked by {blockerId}, a task of the same workspace. ${DEPENDENCY_RIGHTS} 409 when the task would wait for itself, also through other tasks.`,
+    params: dependencyParamsSchema,
+    responses: { 200: z.object(dependencyShape) },
+    errors: [409],
+  },
+  {
+    method: "DELETE",
+    path: DEPENDENCY,
+    summary: "End a dependency between tasks",
+    description: DEPENDENCY_RIGHTS,
+    params: dependencyParamsSchema,
+    responses: { 200: z.object(dependencyShape) },
   },
 ];
