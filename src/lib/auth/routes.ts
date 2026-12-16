@@ -18,6 +18,16 @@ export function workspaceCatalogsPath(workspaceId: string): string {
 export function projectPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projekte/${projectId}`;
 }
+export function newTaskPath(workspaceId: string, projectId: string): string {
+  return `${projectPath(workspaceId, projectId)}/aufgaben/neu`;
+}
+export function taskPath(
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+): string {
+  return `${projectPath(workspaceId, projectId)}/aufgaben/${taskId}`;
+}
 /** Invitation links (/einladung/<token>); the path carries a one-time token. */
 export const INVITATION_PREFIX = "/einladung/";
 /** POST target of the invitation form; the token travels in the body. */

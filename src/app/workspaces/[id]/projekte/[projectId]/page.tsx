@@ -5,7 +5,9 @@ import { headers } from "next/headers";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { workspaceProjectsPath } from "@/lib/auth/routes";
+import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { getProject, listProjectMembers } from "@/lib/projects";
+import { getTaskView, listTasksPage, type Task } from "@/lib/tasks";
 import { Shell } from "../../../../_ui/form";
 import {
   AddMemberForms,
@@ -14,13 +16,19 @@ import {
   RemoveMemberForm,
   RenameProjectForm,
 } from "./forms";
+import { TaskList } from "./aufgaben/task-list";
 
 export const metadata: Metadata = { title: "Projekt – Buketz" };
 
+const TASKS_PER_PAGE = 50;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 export default async function ProjectPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string; projectId: string }>;
+  searchParams: Promise<{ aufgaben?: string | string[] }>;
 }) {
   const { id, projectId } = await params;
   const session = await requireSession();
@@ -32,6 +40,23 @@ export default async function ProjectPage({
   if (result.status !== "ok") notFound();
   const { members, roles, canManage } = result;
 
+  // Newest first. The id of the last task is all that this order needs to continue.
+  const { aufgaben: after } = await searchParams;
+  const tasks = await listTasksPage(actor, projectId, {
+    filter: {},
+    sort: "createdAt",
+    descending: true,
+    limit: TASKS_PER_PAGE,
+    after:
+      typeof after === "string" && UUID.test(after)
+        ? { key: null, id: after }
+        : null,
+    fields: ["id", "title", "status", "statusCategory", "version", "blocked"],
+  });
+  const view = await getTaskView(actor, projectId, null);
+  const data = await getWorkspaceCatalogs(actor, id);
+  if (tasks.status !== "ok" || !view || !data) notFound();
+
   return (
     <Shell title={project.name}>
       <p className="text-muted text-sm">
@@ -39,10 +64,17 @@ export default async function ProjectPage({
         {project.archived ? ". Das Projekt ist archiviert." : ""}
       </p>
 
-      {/* Place of the later areas. */}
+      <TaskList
+        workspaceId={id}
+        projectId={projectId}
+        tasks={tasks.items as Task[]}
+        nextCursor={tasks.next?.id ?? null}
+        statuses={data.catalogs.statuses}
+        canEdit={view.canEdit}
+      />
+
+      {/* Place of the later area. */}
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Aufgaben</h2>
-        <p className="text-muted text-sm">Folgt.</p>
         <h2 className="text-lg font-semibold">Dokumente</h2>
         <p className="text-muted text-sm">Folgt.</p>
       </section>

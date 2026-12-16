@@ -33,6 +33,7 @@ import {
 
 export * from "./dependencies";
 export * from "./rules";
+export * from "./view";
 
 /**
  * Tasks. A task is one object of the workspace, its assignments make it part of projects: reading
@@ -104,7 +105,8 @@ export const TASK_FIELDS = Object.keys(FIELD_SQL) as TaskField[];
 const columns = (fields: readonly TaskField[]) =>
   fields.map((field) => `${FIELD_SQL[field]} AS "${field}"`).join(", ");
 
-async function selectTask(
+/** For the other files of this module; the pages and the API use getTask. */
+export async function selectTask(
   client: PoolClient,
   taskId: string,
   fields: readonly TaskField[] = TASK_FIELDS,
