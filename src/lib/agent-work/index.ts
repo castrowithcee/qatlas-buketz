@@ -9,6 +9,8 @@ import {
 } from "@/lib/tasks";
 import { CLAIM_DEFAULT_MINUTES } from "./rules";
 
+export * from "./next";
+
 /**
  * Claims: whoever works on a task claims it for a limited time, which excludes everybody else,
  * also another agent of the same account. A claim is no part of the version of the task. It ends
@@ -74,25 +76,34 @@ export function claimTask(
   taskId: string,
   minutes = CLAIM_DEFAULT_MINUTES,
 ): Promise<ClaimTaskResult> {
-  return withActingAccount(actor, async (client) => {
-    const task = await selectAccess(client, taskId);
-    if (!task) return { status: "not_found" as const };
-    if (!task.editable) return { status: "forbidden" as const };
-    await client.query(
-      `DELETE FROM task_claim c WHERE c.task_id = $1 AND NOT ${CLAIM_HOLDS}`,
-      [task.id],
-    );
-    // Of several at the same time the primary key lets one through, the others wait here for it.
-    const added = await client.query(
-      `INSERT INTO task_claim (task_id, workspace_id, expires_at)
+  return withActingAccount(actor, (client) =>
+    addClaim(client, taskId, minutes),
+  );
+}
+
+/** claimTask inside a transaction of the actor. */
+export async function addClaim(
+  client: PoolClient,
+  taskId: string,
+  minutes: number,
+): Promise<ClaimTaskResult> {
+  const task = await selectAccess(client, taskId);
+  if (!task) return { status: "not_found" as const };
+  if (!task.editable) return { status: "forbidden" as const };
+  await client.query(
+    `DELETE FROM task_claim c WHERE c.task_id = $1 AND NOT ${CLAIM_HOLDS}`,
+    [task.id],
+  );
+  // Of several at the same time the primary key lets one through, the others wait here for it.
+  const added = await client.query(
+    `INSERT INTO task_claim (task_id, workspace_id, expires_at)
        VALUES ($1, $2, now() + make_interval(mins => $3)) ON CONFLICT (task_id) DO NOTHING`,
-      [task.id, task.workspaceId, minutes],
-    );
-    const claim = await selectClaim(client, task.id);
-    if (!added.rowCount) return { status: "task_claimed" as const, claim };
-    await record(client, task, null, claim);
-    return { status: "claimed" as const, claim: claim! };
-  });
+    [task.id, task.workspaceId, minutes],
+  );
+  const claim = await selectClaim(client, task.id);
+  if (!added.rowCount) return { status: "task_claimed" as const, claim };
+  await record(client, task, null, claim);
+  return { status: "claimed" as const, claim: claim! };
 }
 
 /** The task with its claim, once the actor may change that claim. */
