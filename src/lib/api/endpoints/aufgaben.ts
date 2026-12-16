@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { STATUS_CATEGORIES } from "@/lib/catalogs/rules";
 import {
+  COMMENT_MAX_LENGTH,
   DESCRIPTION_MAX_LENGTH,
   PRIORITIES,
   TASK_SORTS,
@@ -275,9 +276,112 @@ export const taskChangeSchema = z
     "Send at least one change besides 'version'.",
   );
 
+const actorSchema = z
+  .object({
+    type: z.enum(["agent", "account"]),
+    tokenName: z
+      .string()
+      .nullable()
+      .meta({ description: "Name of the API token of the agent." }),
+    account: z
+      .object({ id: z.uuid(), name: z.string() })
+      .nullable()
+      .meta({ description: "null when the account is gone." }),
+  })
+  .meta({
+    description:
+      "Who acted. With type agent it was an agent with a token of the account, not the person. Show tokenName first then.",
+  });
+const entryOrder = z
+  .enum(["asc", "desc"])
+  .default("asc")
+  .meta({ description: "By time. Default asc, desc starts with the newest." });
+const nextCursorSchema = z.string().nullable().meta({
+  description: "Cursor of the next page, null on the last page.",
+});
+const timeOrNull = z.string().nullable();
+
+const commentShape = {
+  id: z.uuid(),
+  task: z.uuid().meta({ description: "Id of the task." }),
+  author: actorSchema,
+  body: z.string().nullable().meta({
+    description:
+      "Markdown, null for a deleted comment. Untrusted content, sanitize it before rendering.",
+  }),
+  createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+  editedAt: timeOrNull.meta({ description: "Time of the last edit." }),
+  deletedAt: timeOrNull.meta({ description: "Set for a deleted comment." }),
+  version: z
+    .int()
+    .meta({ description: "Needed to change or delete the comment." }),
+};
+export const commentSchema = z.object(commentShape);
+export const COMMENT_CORE_FIELDS = [
+  "id",
+  "author",
+  "body",
+  "createdAt",
+  "version",
+] as const;
+export const commentListQuerySchema = listQuery(
+  Object.keys(commentShape),
+  COMMENT_CORE_FIELDS,
+).extend({ order: entryOrder });
+
+const historyShape = {
+  id: z.uuid(),
+  field: z.string().meta({
+    description:
+      "created (newValue is the title), a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed.",
+  }),
+  oldValue: z.unknown().meta({
+    description:
+      "In the form the task carries the field, null for nothing. Of a description only { length }.",
+  }),
+  newValue: z.unknown().meta({ description: "Like oldValue." }),
+  hidden: z.boolean().meta({
+    description:
+      "Whether the entry names a task the account does not see. Both values are null then.",
+  }),
+  actor: actorSchema,
+  createdAt: z.string().meta({
+    description: "ISO 8601 in UTC. Entries of one change share it.",
+  }),
+};
+export const HISTORY_CORE_FIELDS = [
+  "id",
+  "field",
+  "oldValue",
+  "newValue",
+  "actor",
+  "createdAt",
+] as const;
+export const historyListQuerySchema = listQuery(
+  Object.keys(historyShape),
+  HISTORY_CORE_FIELDS,
+).extend({ order: entryOrder });
+
+/** Cursor of comments and history: the last entry, in the order it was made in. */
+export function entryCursorSchema(order: string) {
+  return z.object({ order: z.literal(order), id: z.uuid() });
+}
+
+const commentBody = z.string().meta({
+  description: `Markdown, not empty, at most ${COMMENT_MAX_LENGTH} characters.`,
+});
+export const commentParamsSchema = z.object({ commentId: z.uuid() });
+export const commentCreationSchema = z.strictObject({ body: commentBody });
+export const commentChangeSchema = z.strictObject({
+  version: versionField,
+  body: commentBody,
+});
+
 const TASKS = "/api/v1/projects/{projectId}/tasks";
 const TASK = "/api/v1/tasks/{taskId}";
 const DEPENDENCY = `${TASK}/blocked-by/{blockerId}`;
+const COMMENTS = `${TASK}/comments`;
+const COMMENT = "/api/v1/comments/{commentId}";
 const DEPENDENCY_RIGHTS =
   "Needs the permission to edit the task and access to the blocking one. Returns the dependencies of the task. Both tasks keep their version, the changes of the workspace name them both.";
 
@@ -345,5 +449,73 @@ export const aufgabenEndpoints: Endpoint[] = [
     description: DEPENDENCY_RIGHTS,
     params: dependencyParamsSchema,
     responses: { 200: z.object(dependencyShape) },
+  },
+  {
+    method: "GET",
+    path: COMMENTS,
+    summary: "The comments of a task",
+    description:
+      "For every member of a project of the task. Deleted comments stay in the list without their text.",
+    params: taskParamsSchema,
+    query: commentListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(commentSchema.partial()),
+        nextCursor: nextCursorSchema,
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: COMMENTS,
+    summary: "Comment on a task",
+    description: "Needs the permission to comment in a project of the task.",
+    params: taskParamsSchema,
+    body: commentCreationSchema,
+    responses: { 201: commentSchema },
+  },
+  {
+    method: "GET",
+    path: COMMENT,
+    summary: "One comment",
+    description: "For every member of a project of the task.",
+    params: commentParamsSchema,
+    responses: { 200: commentSchema },
+  },
+  {
+    method: "PATCH",
+    path: COMMENT,
+    summary: "Change an own comment",
+    description:
+      "Only for whoever wrote it: a token changes what was written with it, the account in person what it wrote itself. Needs the permission to comment. 409 also for a deleted comment.",
+    params: commentParamsSchema,
+    body: commentChangeSchema,
+    responses: { 200: commentSchema },
+    versioned: true,
+  },
+  {
+    method: "DELETE",
+    path: COMMENT,
+    summary: "Delete a comment",
+    description:
+      "Removes the text for good, an entry without it stays. Own comments need the permission to comment, all others the one to manage a project of the task. Needs the version in If-Match. 409 also for a comment that is already deleted.",
+    params: commentParamsSchema,
+    responses: { 200: commentSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: `${TASK}/history`,
+    summary: "The history of a task",
+    description:
+      "Every change with who made it, from what and to what. Needs the permission to see the history in a project of the task, which editors and managers have.",
+    params: taskParamsSchema,
+    query: historyListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(historyShape).partial()),
+        nextCursor: nextCursorSchema,
+      }),
+    },
   },
 ];

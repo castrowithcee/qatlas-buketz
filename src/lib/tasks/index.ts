@@ -18,6 +18,7 @@ import {
 } from "@/lib/fields";
 import { clientHasProjectPermission } from "@/lib/permissions";
 import { DEPENDENCY_SQL, type TaskDependencies } from "./dependencies";
+import { historyOf, recordHistory } from "./history";
 import { recordTask } from "./record";
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -30,8 +31,11 @@ import {
   type TaskOrder,
   type TaskSort,
 } from "./rules";
+import { instant } from "./sql";
 
+export * from "./comments";
 export * from "./dependencies";
+export { listHistory } from "./history";
 export * from "./rules";
 export * from "./view";
 
@@ -68,8 +72,6 @@ export type Task = TaskDependencies & {
 };
 export type TaskField = keyof Task;
 
-const instant = (column: string) =>
-  `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 const taskDate = (name: string) =>
   `CASE WHEN t.${name}_at IS NOT NULL
         THEN json_build_object('at', ${instant(`t.${name}_at`)}, 'timeZone', t.${name}_time_zone)
@@ -561,6 +563,9 @@ export async function createTask(
       fields.changes,
     );
     const task = (await selectTask(client, id)) as Task;
+    await recordHistory(client, { id, workspaceId }, [
+      { field: "created", oldValue: null, newValue: task.title },
+    ]);
     await recordTask(client, workspaceId, [project_id], task);
     return { status: "created" as const, task };
   });
@@ -655,6 +660,11 @@ export async function changeTask(
     }
     const task = (await selectTask(client, taskId)) as Task;
     if (task.version !== before.version) {
+      await recordHistory(
+        client,
+        { id: taskId, workspaceId },
+        historyOf(before, task),
+      );
       await recordTask(client, workspaceId, projectIds, task);
     }
     return { status: "changed" as const, task };

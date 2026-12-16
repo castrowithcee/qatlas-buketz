@@ -1,0 +1,152 @@
+import type { PoolClient } from "pg";
+import type { Actor } from "@/lib/auth/actor";
+import { withActingAccount } from "@/lib/db";
+import type { Task } from "./index";
+import { entryActor, instant, type EntryActor } from "./sql";
+
+/**
+ * The history of a task: what changed, from what to what, and who did it. Every operation that
+ * changes a task writes it in its transaction, and nobody changes an entry afterwards. Reading
+ * needs project.history in one of the projects of the task.
+ */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type HistoryChange = {
+  /** created, a field of the task, or customFields.<field id>. */
+  field: string;
+  /** In the form the task carries it, a description only as { length }. Null for nothing. */
+  oldValue: unknown;
+  newValue: unknown;
+};
+
+const PLAIN_FIELDS = [
+  "title",
+  "status",
+  "type",
+  "priority",
+  "labels",
+  "assignee",
+  "planned",
+  "deadline",
+] as const;
+
+type Tracked = Pick<
+  Task,
+  (typeof PLAIN_FIELDS)[number] | "description" | "customFields"
+>;
+
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/** What differs between two states of a task. */
+export function historyOf(before: Tracked, after: Tracked): HistoryChange[] {
+  const changes: HistoryChange[] = [];
+  const add = (field: string, oldValue: unknown, newValue: unknown) => {
+    if (!same(oldValue, newValue)) changes.push({ field, oldValue, newValue });
+  };
+  for (const field of PLAIN_FIELDS) add(field, before[field], after[field]);
+  if (before.description !== after.description) {
+    changes.push({
+      field: "description",
+      oldValue: { length: before.description.length },
+      newValue: { length: after.description.length },
+    });
+  }
+  const ids = new Set([
+    ...Object.keys(before.customFields),
+    ...Object.keys(after.customFields),
+  ]);
+  for (const id of [...ids].sort()) {
+    add(
+      `customFields.${id}`,
+      before.customFields[id] ?? null,
+      after.customFields[id] ?? null,
+    );
+  }
+  return changes;
+}
+
+/**
+ * Writes entries for the acting account and token. Call it before recordTask: it locks the task
+ * against deletion, and nothing may wait for a lock after recordChange.
+ */
+export async function recordHistory(
+  client: Pick<PoolClient, "query">,
+  task: { id: string; workspaceId: string },
+  changes: HistoryChange[],
+): Promise<void> {
+  if (changes.length === 0) return;
+  await client.query(
+    `INSERT INTO task_history (task_id, workspace_id, field, old_value, new_value)
+     SELECT $1::uuid, $2::uuid, c.entry ->> 'field',
+            NULLIF(c.entry -> 'oldValue', 'null'), NULLIF(c.entry -> 'newValue', 'null')
+       FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY AS c (entry, number)
+      ORDER BY c.number`,
+    [task.id, task.workspaceId, JSON.stringify(changes)],
+  );
+}
+
+export type HistoryEntry = HistoryChange & {
+  id: string;
+  actor: EntryActor;
+  createdAt: string;
+  /** Whether the entry names a task the actor does not see. Its values are null then. */
+  hidden: boolean;
+};
+
+export type ListHistoryResult =
+  | { status: "ok"; items: HistoryEntry[]; next: string | null }
+  | { status: "not_found" | "forbidden" | "invalid_cursor" };
+
+/** The history of a task, in the order it happened or backwards. after is the id of an entry. */
+export function listHistory(
+  actor: Actor,
+  taskId: string,
+  input: { descending: boolean; limit: number; after: string | null },
+): Promise<ListHistoryResult> {
+  if (!UUID.test(taskId)) return Promise.resolve({ status: "not_found" });
+  return withActingAccount(actor, async (client) => {
+    const access = await client.query<{ allowed: boolean }>(
+      `SELECT app.has_task_permission(id, 'project.history') AS allowed
+         FROM task WHERE id = $1`,
+      [taskId],
+    );
+    if (!access.rows[0]) return { status: "not_found" as const };
+    if (!access.rows[0].allowed) return { status: "forbidden" as const };
+    let last: string | null = null;
+    if (input.after !== null) {
+      const found = await client.query<{ seq: string }>(
+        "SELECT seq FROM task_history WHERE task_id = $1 AND id = $2",
+        [taskId, input.after],
+      );
+      if (!found.rows[0]) return { status: "invalid_cursor" as const };
+      last = found.rows[0].seq;
+    }
+    const [compare, direction] = input.descending
+      ? ["<", "DESC"]
+      : [">", "ASC"];
+    const result = await client.query<HistoryEntry>(
+      `SELECT h.id, h.field, ${entryActor("h")} AS actor,
+              CASE WHEN NOT v.hidden THEN h.old_value END AS "oldValue",
+              CASE WHEN NOT v.hidden THEN h.new_value END AS "newValue",
+              v.hidden, ${instant("h.created_at")} AS "createdAt"
+         FROM task_history h
+        CROSS JOIN LATERAL (
+          SELECT CASE WHEN h.field IN ('blockedBy', 'blocks')
+                 THEN NOT app.has_task_permission(
+                   (COALESCE(h.new_value, h.old_value) #>> '{}')::uuid, 'project.view')
+                 ELSE false END AS hidden) v
+        WHERE h.task_id = $1 AND ($2::bigint IS NULL OR h.seq ${compare} $2)
+        ORDER BY h.seq ${direction}
+        LIMIT $3`,
+      [taskId, last, input.limit + 1],
+    );
+    const items = result.rows.slice(0, input.limit);
+    return {
+      status: "ok" as const,
+      items,
+      next: result.rows.length > input.limit ? items.at(-1)!.id : null,
+    };
+  });
+}
