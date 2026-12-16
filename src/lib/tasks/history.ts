@@ -91,7 +91,7 @@ export type HistoryEntry = HistoryChange & {
   id: string;
   actor: EntryActor;
   createdAt: string;
-  /** Whether the entry names a task the actor does not see. Its values are null then. */
+  /** Whether the entry names a task or project the actor does not see. Its values are null then. */
   hidden: boolean;
 };
 
@@ -136,6 +136,9 @@ export function listHistory(
           SELECT CASE WHEN h.field IN ('blockedBy', 'blocks')
                  THEN NOT app.has_task_permission(
                    (COALESCE(h.new_value, h.old_value) #>> '{}')::uuid, 'project.view')
+                 WHEN h.field IN ('section', 'position')
+                 THEN NOT app.has_project_permission(
+                   (COALESCE(h.new_value, h.old_value) ->> 'project')::uuid, 'project.view')
                  ELSE false END AS hidden) v
         WHERE h.task_id = $1 AND ($2::bigint IS NULL OR h.seq ${compare} $2)
         ORDER BY h.seq ${direction}

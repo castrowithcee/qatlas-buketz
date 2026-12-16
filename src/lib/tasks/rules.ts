@@ -9,11 +9,13 @@ export const TASK_SORTS = [
   "updatedAt",
   "priority",
   "deadline",
+  "position",
 ] as const;
 export type TaskSort = (typeof TASK_SORTS)[number];
 /** A property of the task or a custom field. */
 export type TaskOrder = TaskSort | { fieldId: string };
 
+export const SECTION_NAME_MAX_LENGTH = 100;
 export const TITLE_MAX_LENGTH = 500;
 export const DESCRIPTION_MAX_LENGTH = 100_000;
 export const COMMENT_MAX_LENGTH = 50_000;
@@ -24,13 +26,17 @@ export type TaskDate = { date: string } | { at: string; timeZone: string };
 // PostgreSQL stores neither of them.
 const storable = (text: string) => !text.includes("\0") && text.isWellFormed();
 
-/** Trimmed title in one line; null when empty, too long or not storable. */
-export function normalizeTitle(input: string): string | null {
-  const title = input.trim().replace(/\s+/g, " ");
-  return title !== "" && title.length <= TITLE_MAX_LENGTH && storable(title)
-    ? title
+/** Trimmed text in one line; null when empty, too long or not storable. */
+function normalizeLine(input: string, maxLength: number): string | null {
+  const line = input.trim().replace(/\s+/g, " ");
+  return line !== "" && line.length <= maxLength && storable(line)
+    ? line
     : null;
 }
+export const normalizeTitle = (input: string) =>
+  normalizeLine(input, TITLE_MAX_LENGTH);
+export const normalizeSectionName = (input: string) =>
+  normalizeLine(input, SECTION_NAME_MAX_LENGTH);
 
 export function isDescription(input: string): boolean {
   return input.length <= DESCRIPTION_MAX_LENGTH && storable(input);

@@ -16,7 +16,7 @@ import {
   selectFields,
 } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
-import { createTask, listTasksPage, type TaskField } from "@/lib/tasks";
+import { createTask, listTasksPage, type ListField } from "@/lib/tasks";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +36,7 @@ export const GET = apiRoute(
       after: cursor
         ? decodeCursor(cursor, taskCursorSchema(sort, order))
         : null,
-      fields: selectFields(fields, TASK_CORE_FIELDS) as TaskField[],
+      fields: selectFields(fields, TASK_CORE_FIELDS) as ListField[],
     });
     switch (page.status) {
       case "not_found":
