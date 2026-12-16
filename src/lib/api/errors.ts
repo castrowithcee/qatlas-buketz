@@ -1,12 +1,12 @@
 /**
  * The one error shape of /api/v1: { error: { code, message, field?, next } }. The code is stable
  * and machine readable, message is for people, field names the offending input where there is one,
- * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 422, 429 (and 500 for
+ * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 413, 422, 429 (and 500 for
  * faults). A version conflict also carries currentVersion.
  */
 
 export type ApiErrorStatus =
-  400 | 401 | 403 | 404 | 409 | 410 | 422 | 429 | 500;
+  400 | 401 | 403 | 404 | 409 | 410 | 413 | 422 | 429 | 500;
 
 export type ApiErrorBody = {
   error: {
@@ -144,6 +144,8 @@ export const errors = {
       field: "after",
       next: "Call without 'after' for a new cursor, then reload all data and continue from there.",
     }),
+  tooLarge: (message: string, field: string, next: string) =>
+    new ApiError({ status: 413, code: "too_large", message, field, next }),
   idempotencyKeyRequired: () =>
     new ApiError({
       status: 400,

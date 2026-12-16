@@ -157,12 +157,17 @@ function acceptQuality(accept: string, mediaType: string): number {
   return 0;
 }
 
-function wantsToon(request: Request): boolean {
+/** Whether the request asks for this format instead of JSON: with format, otherwise with Accept. */
+export function wantsFormat(
+  request: Request,
+  name: string,
+  mediaType: string,
+): boolean {
   const format = new URL(request.url).searchParams.get("format");
-  if (format !== null) return format === "toon";
+  if (format !== null) return format === name;
   const accept = request.headers.get("accept") ?? "";
-  const toon = acceptQuality(accept, TOON_MEDIA_TYPE);
-  return toon > 0 && toon >= acceptQuality(accept, "application/json");
+  const quality = acceptQuality(accept, mediaType);
+  return quality > 0 && quality >= acceptQuality(accept, "application/json");
 }
 
 /** The answer of a list in the format the request asks for, JSON unless it names TOON. */
@@ -173,7 +178,8 @@ export function listResponse(
   more: Record<string, unknown> = {},
 ): Response {
   const body = { data, nextCursor, ...more };
-  if (!wantsToon(request)) return Response.json(body);
+  if (!wantsFormat(request, "toon", TOON_MEDIA_TYPE))
+    return Response.json(body);
   return new Response(encode(body), {
     headers: { "Content-Type": `${TOON_MEDIA_TYPE}; charset=utf-8` },
   });
