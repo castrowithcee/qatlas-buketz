@@ -17,6 +17,7 @@ export const PROJECT_PERMISSIONS = [
   "project.view",
   "project.comment",
   "project.edit",
+  "project.history",
   "project.manage",
 ] as const;
 

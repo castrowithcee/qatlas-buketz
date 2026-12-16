@@ -16,6 +16,7 @@ export type TaskOrder = TaskSort | { fieldId: string };
 
 export const TITLE_MAX_LENGTH = 500;
 export const DESCRIPTION_MAX_LENGTH = 100_000;
+export const COMMENT_MAX_LENGTH = 50_000;
 
 /** All day as a calendar date (YYYY-MM-DD), or an instant (ISO 8601) with its IANA time zone. */
 export type TaskDate = { date: string } | { at: string; timeZone: string };
@@ -33,6 +34,12 @@ export function normalizeTitle(input: string): string | null {
 
 export function isDescription(input: string): boolean {
   return input.length <= DESCRIPTION_MAX_LENGTH && storable(input);
+}
+
+export function isComment(input: string): boolean {
+  return (
+    input.trim() !== "" && input.length <= COMMENT_MAX_LENGTH && storable(input)
+  );
 }
 
 /** The date as it is stored, an instant in UTC; null when it is no valid date. */
