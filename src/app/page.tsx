@@ -5,6 +5,7 @@ import { requireSession } from "@/lib/auth/page";
 import {
   ADMIN_PATH,
   API_TOKENS_PATH,
+  workspaceCatalogsPath,
   workspaceMembersPath,
   workspaceProjectsPath,
 } from "@/lib/auth/routes";
@@ -31,7 +32,7 @@ export default async function HomePage() {
             {workspaces.map((workspace) => (
               <li
                 key={workspace.id}
-                className="flex items-center justify-between gap-3 p-3"
+                className="flex flex-wrap items-center justify-between gap-x-3 p-3"
               >
                 <span className="break-all">{workspace.name}</span>
                 <span className="flex gap-3">
@@ -40,6 +41,12 @@ export default async function HomePage() {
                     className="text-sm underline"
                   >
                     Projekte
+                  </Link>
+                  <Link
+                    href={workspaceCatalogsPath(workspace.id)}
+                    className="text-sm underline"
+                  >
+                    Kataloge
                   </Link>
                   {workspace.canManageMembers && (
                     <Link

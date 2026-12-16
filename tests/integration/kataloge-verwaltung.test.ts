@@ -1,10 +1,11 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, psql, psqlSession } from "./stack";
+import { baseUrl, compose, psql, psqlSession } from "./stack";
 
-// The catalogs of a workspace through the API. Everything is created and removed with
+// The catalogs of a workspace through the API and the page. Everything is created and removed with
 // SQL, so the stack stays free of test data.
+const origin = new URL(baseUrl).origin;
 const run = randomBytes(4).toString("hex");
 const names = [
   "admin", // admin with confirmed TOTP
@@ -24,6 +25,8 @@ const limited = {
   project: createApiTokenValue(), // the admin, for one project
   read: createApiTokenValue(), // the admin, reading only
 };
+const sessions = byName(() => randomBytes(24).toString("hex"));
+const cookies = {} as Record<Name, string>;
 const ws = { own: randomUUID(), other: randomUUID() };
 const project = randomUUID();
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
@@ -119,7 +122,28 @@ const state = () =>
       .join(" || ")}`,
   );
 
+function page(n: Name) {
+  return fetch(new URL(`/workspaces/${ws.own}/kataloge`, baseUrl), {
+    headers: { Cookie: cookies[n] },
+    redirect: "manual",
+  });
+}
+
 beforeAll(() => {
+  const secret = compose([
+    "exec",
+    "-T",
+    "app",
+    "printenv",
+    "BETTER_AUTH_SECRET",
+  ]).trim();
+  for (const n of names) {
+    const signature = createHmac("sha256", secret)
+      .update(sessions[n])
+      .digest("base64");
+    cookies[n] =
+      `buketz.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
+  }
   const member = (workspace: string, n: Name, key: string) =>
     `('${workspace}', '${ids[n]}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}'))`;
   const out = psqlSession(
@@ -128,6 +152,8 @@ beforeAll(() => {
   ${names.map((n) => `('${ids[n]}', '${n}', '${n.toLowerCase()}-kataloge-${run}@buketz.test', true, ${withTotp.includes(n)})`).join(",")};
 INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
   ${withTotp.map((n) => `('x', 'x', '${ids[n]}', true)`).join(",")};
+INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
+  ${names.map((n) => `('${randomUUID()}', now() + interval '1 hour', '${sessions[n]}', now(), '${ids[n]}')`).join(",")};
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.instance}');
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Kataloge 1 ${run}'), ('${ws.other}', 'Kataloge 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
@@ -460,5 +486,65 @@ describe("minimum stock of statuses", () => {
         .filter((s) => s.isDefaultDone)
         .map((s) => s.name),
     ).toEqual(["Fertig"]);
+  });
+});
+
+describe("the page", () => {
+  it("shows the catalogs to members and the forms to administrators", async () => {
+    const admin = await (await page("admin")).text();
+    for (const text of ["Aufgabentypen", "Fertig", "Deaktivieren", "Anlegen"]) {
+      expect(admin).toContain(text);
+    }
+    const member = await (await page("member")).text();
+    expect(member).toContain("Fertig");
+    expect(member).not.toContain("Anlegen");
+    const noTotp = await (await page("noTotp")).text();
+    expect(noTotp).toContain("/konto/zwei-faktor");
+    expect(noTotp).not.toContain("Anlegen");
+    for (const n of ["outsider", "instance"] as const) {
+      expect((await page(n)).status).toBe(404);
+    }
+    const home = await fetch(new URL("/", baseUrl), {
+      headers: { Cookie: cookies.member },
+    });
+    expect(await home.text()).toContain(`/workspaces/${ws.own}/kataloge`);
+  });
+
+  it("adds an entry, but not for an account without the right", async () => {
+    const html = await (await page("admin")).text();
+    const form = (html.match(/<form[^>]*>[\s\S]*?<\/form>/g) ?? []).find(
+      (candidate) =>
+        candidate.includes("Anlegen") && candidate.includes('value="labels"'),
+    )!;
+    const submit = async (n: Name, name: string) => {
+      const body = new FormData();
+      for (const input of form.match(/<input[^>]*type="hidden"[^>]*>/g) ?? []) {
+        const read = (attribute: string) =>
+          (input.match(new RegExp(`\\s${attribute}="([^"]*)"`))?.[1] ?? "")
+            .replace(/&quot;/g, '"')
+            .replace(/&amp;/g, "&");
+        body.append(read("name"), read("value"));
+      }
+      body.append("name", name);
+      body.append("color", "teal");
+      const response = await fetch(
+        new URL(`/workspaces/${ws.own}/kataloge`, baseUrl),
+        {
+          method: "POST",
+          headers: { Origin: origin, Cookie: cookies[n] },
+          body,
+          redirect: "manual",
+        },
+      );
+      return response.text();
+    };
+    await submit("member", "Fremd");
+    await submit("noTotp", "Fremd");
+    await submit("outsider", "Fremd");
+    await submit("admin", "Aus der Seite");
+    expect(await order("labels")).not.toContain("Fremd");
+    expect(await find("labels", "Aus der Seite")).toMatchObject({
+      color: "teal",
+    });
   });
 });
