@@ -11,6 +11,12 @@ const consumeRateLimit = vi.fn();
 vi.mock("@/lib/rate-limit", () => ({ consumeRateLimit }));
 vi.mock("@/lib/log", () => ({ log: vi.fn(), errorFields: () => ({}) }));
 
+const runIdempotent = vi.fn(
+  (_request: Request, _actor: object, execute: () => Promise<Response>) =>
+    execute(),
+);
+vi.mock("./idempotency", () => ({ runIdempotent }));
+
 const { apiRoute } = await import("./route");
 const { ApiError, errors, errorResponse } = await import("./errors");
 
@@ -92,6 +98,31 @@ describe("apiRoute", () => {
     expect((await call(route, { method: "POST" })).status).toBe(200);
   });
 
+  it("runs every write once per key unless the handler changes nothing", async () => {
+    authenticateRequest.mockResolvedValue(token);
+    runIdempotent.mockClear();
+    await call(apiRoute({ access: "any" }, ok), { method: "GET" });
+    await call(apiRoute({ access: "any", idempotent: false }, ok), {
+      method: "POST",
+    });
+    expect(runIdempotent).not.toHaveBeenCalled();
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      await call(apiRoute({ access: "any" }, ok), { method });
+    }
+    expect(runIdempotent).toHaveBeenCalledTimes(4);
+  });
+
+  it("hands the path parameters to the handler", async () => {
+    authenticateRequest.mockResolvedValue(token);
+    const route = apiRoute({ access: "any" }, ({ params }) =>
+      Response.json(params),
+    );
+    const response = await route(new Request("http://app.test/api/v1/x/7"), {
+      params: Promise.resolve({ id: "7" }),
+    });
+    expect(await response.json()).toEqual({ id: "7" });
+  });
+
   it("refuses every write with a read-only token, whatever the route allows", async () => {
     authenticateRequest.mockResolvedValue(readOnlyToken);
     const handler = vi.fn(ok);
@@ -151,17 +182,19 @@ describe("apiRoute", () => {
 });
 
 describe("error format", () => {
-  it("covers 400, 401, 403, 404, 409 and 429 with code, message and next step", async () => {
+  it("covers 400, 401, 403, 404, 409, 422 and 429 with code, message and next step", async () => {
     const all = [
       errors.invalidRequest("m", "f"),
       errors.unauthenticated(),
       errors.forbidden(),
       errors.notFound(),
       errors.conflict("m"),
+      errors.versionConflict(2),
+      errors.idempotencyKeyReused(),
       errors.rateLimited(7.2),
     ];
     expect(all.map((e) => e.init.status)).toEqual([
-      400, 401, 403, 404, 409, 429,
+      400, 401, 403, 404, 409, 409, 422, 429,
     ]);
     for (const e of all) {
       const response = errorResponse(e.init);

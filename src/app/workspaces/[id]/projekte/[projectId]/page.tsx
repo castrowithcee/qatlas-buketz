@@ -91,8 +91,17 @@ export default async function ProjectPage({
           </section>
           <section className="flex flex-col gap-4">
             <h2 className="text-lg font-semibold">Projekt verwalten</h2>
-            <RenameProjectForm projectId={projectId} name={project.name} />
-            {!project.archived && <ArchiveProjectForm projectId={projectId} />}
+            <RenameProjectForm
+              projectId={projectId}
+              version={project.version}
+              name={project.name}
+            />
+            {!project.archived && (
+              <ArchiveProjectForm
+                projectId={projectId}
+                version={project.version}
+              />
+            )}
           </section>
         </>
       )}

@@ -98,6 +98,41 @@ describe("withActingAccount", () => {
     expect(calls.at(-1)).toEqual(["ROLLBACK", undefined]);
   });
 
+  it("joins a shared transaction of the same actor and only while it is open", async () => {
+    const { db, calls } = await load();
+    const actor = { accountId: account };
+    let late: Promise<unknown> | undefined;
+    let finish = () => {};
+    await db.withSharedTransaction(actor, async () => {
+      await db.withActingAccount(actor, (client) => client.query("ONE"));
+      await db.withActingAccount(actor, (client) => client.query("TWO"));
+      expect(() =>
+        db.withActingAccount({ ...actor, tokenId: account }, async () => 1),
+      ).toThrow("another actor");
+      late = new Promise<void>((resolve) => (finish = resolve)).then(() =>
+        db.withActingAccount(actor, (client) => client.query("LATE")),
+      );
+    });
+    const work = () => calls.map(([text]) => text.split(" ")[0]);
+    expect(work()).toEqual(["BEGIN", "SELECT", "ONE", "TWO", "COMMIT"]);
+    finish();
+    await late;
+    expect(work().slice(5)).toEqual(["BEGIN", "SELECT", "LATE", "COMMIT"]);
+  });
+
+  it("rolls the joined work back with the shared transaction", async () => {
+    const { db, calls } = await load();
+    const actor = { accountId: account };
+    await expect(
+      db.withSharedTransaction(actor, async () => {
+        await db.withActingAccount(actor, (client) => client.query("ONE"));
+        throw new Error("later");
+      }),
+    ).rejects.toThrow("later");
+    expect(calls.map(([text]) => text)).not.toContain("COMMIT");
+    expect(calls.at(-1)).toEqual(["ROLLBACK", undefined]);
+  });
+
   it("rejects an id that is not a uuid before touching the database", async () => {
     const { db, calls } = await load();
     expect(() =>

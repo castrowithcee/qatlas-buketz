@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Endpoint } from "../contract";
+import { versionField, type Endpoint } from "../contract";
 import { cursorParam, fieldsParam, limitParam } from "../query";
 
 export const accountSchema = z.object({
@@ -78,6 +78,59 @@ export const workspaceListSchema = z.object({
   }),
 });
 
+export const PROJECT_FIELDS = [
+  "id",
+  "name",
+  "archived",
+  "version",
+  "role",
+] as const;
+export const PROJECT_CORE_FIELDS = ["id", "name"] as const;
+
+export const projectSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  archived: z.boolean(),
+  version: z.int().meta({ description: "Needed to change the project." }),
+  role: z.string().meta({
+    description: "Name of the project role the account holds, for display.",
+  }),
+});
+
+export const projectCursorSchema = z.object({ name: z.string(), id: z.uuid() });
+
+export const projectListQuerySchema = z.strictObject({
+  limit: limitParam,
+  cursor: cursorParam,
+  fields: fieldsParam(PROJECT_FIELDS, PROJECT_CORE_FIELDS),
+});
+
+export const projectListSchema = z.object({
+  data: z.array(projectSchema.partial()),
+  nextCursor: z.string().nullable().meta({
+    description: "Cursor of the next page, null on the last page.",
+  }),
+});
+
+export const workspaceParamsSchema = z.object({ workspaceId: z.uuid() });
+export const projectParamsSchema = z.object({ projectId: z.uuid() });
+
+export const projectChangeSchema = z
+  .strictObject({
+    version: versionField,
+    name: z.string().optional().meta({
+      description: "New name, 1 to 100 characters after trimming.",
+    }),
+    archived: z
+      .literal(true)
+      .optional()
+      .meta({ description: "true archives the project." }),
+  })
+  .refine(
+    ({ name, archived }) => name !== undefined || archived !== undefined,
+    "Send 'name' or 'archived'.",
+  );
+
 export const zugriffEndpoints: Endpoint[] = [
   {
     method: "GET",
@@ -95,5 +148,26 @@ export const zugriffEndpoints: Endpoint[] = [
       "Only workspaces the account is a member of, also for an instance admin. Sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
     query: workspaceListQuerySchema,
     responses: { 200: workspaceListSchema },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/projects",
+    summary: "The projects of the calling account in a workspace",
+    description:
+      "Only projects the account is a member of, also for a workspace admin, archived ones included. Sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
+    params: workspaceParamsSchema,
+    query: projectListQuerySchema,
+    responses: { 200: projectListSchema },
+  },
+  {
+    method: "PATCH",
+    path: "/api/v1/projects/{projectId}",
+    summary: "Rename or archive a project",
+    description:
+      "Needs the permission to manage the project. Returns the changed project with its new version.",
+    params: projectParamsSchema,
+    body: projectChangeSchema,
+    responses: { 200: projectSchema },
+    versioned: true,
   },
 ];

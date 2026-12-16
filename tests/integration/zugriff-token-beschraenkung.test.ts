@@ -3,11 +3,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { accountActor, type Actor } from "@/lib/auth/actor";
 import { hasWorkspacePermission } from "@/lib/permissions";
 import {
+  changeProject,
   createProject,
   getProject,
   getWorkspaceProjects,
   listProjects,
-  renameProject,
 } from "@/lib/projects";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { listWorkspacesPage } from "@/lib/workspaces";
@@ -193,8 +193,10 @@ describe("reach of a restricted token", () => {
     expect(await getProject(as("p1"), pr.p3)).toBeNull();
     expect(await getProject(as("w1"), pr.p3)).toBeNull();
     expect(await getWorkspaceProjects(as("w1"), ws.w2)).toBeNull();
-    expect(await renameProject(as("p1"), pr.p2, "x")).toEqual({
-      status: "forbidden",
+    expect(
+      await changeProject(as("p1"), pr.p2, { version: 1, name: "x" }),
+    ).toEqual({
+      status: "not_found",
     });
   });
 
@@ -247,18 +249,20 @@ describe("reach of a restricted token", () => {
 
 describe("read-only token", () => {
   it("is refused every write in the database, also where the account may write", async () => {
-    await expect(renameProject(as("ro"), pr.p1, "x")).rejects.toThrow(
-      "read-only transaction",
-    );
+    await expect(
+      changeProject(as("ro"), pr.p1, { version: 1, name: "x" }),
+    ).rejects.toThrow("read-only transaction");
     await expect(createProject(as("ro"), ws.w1, "x")).rejects.toThrow(
       "read-only transaction",
     );
-    await expect(renameProject(as("roP1"), pr.p1, "x")).rejects.toThrow(
-      "read-only transaction",
-    );
+    await expect(
+      changeProject(as("roP1"), pr.p1, { version: 1, name: "x" }),
+    ).rejects.toThrow("read-only transaction");
     expect((await getProject(as("ro"), pr.p1))?.name).toBe(`P1 ${run}`);
-    expect(await renameProject(as("free"), pr.p1, `P1 ${run}`)).toEqual({
-      status: "renamed",
+    expect(
+      await changeProject(as("free"), pr.p1, { version: 1, name: `P1 ${run}` }),
+    ).toMatchObject({
+      status: "changed",
     });
   });
 
@@ -497,8 +501,10 @@ describe("loss of access and revocation", () => {
       `UPDATE app.api_token SET revoked_at = now() WHERE id = '${tokens.free.id}'`,
     );
     expect(await workspaceIds(as("free"))).toEqual([]);
-    await expect(renameProject(as("free"), pr.p3, "x")).resolves.toEqual({
-      status: "forbidden",
+    await expect(
+      changeProject(as("free"), pr.p3, { version: 1, name: "x" }),
+    ).resolves.toEqual({
+      status: "not_found",
     });
   });
 });

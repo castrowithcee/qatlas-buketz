@@ -47,7 +47,9 @@ describe("OpenAPI document", () => {
     expect(doc.info.description).toContain(
       `${API_RATE_LIMIT.max} requests per ${API_RATE_LIMIT.window} seconds`,
     );
-    for (const path of Object.values(doc.paths)) {
+    for (const path of ["/api/v1/me", "/api/v1/workspaces"].map(
+      (name) => doc.paths[name]!,
+    )) {
       expect(Object.keys(path.get.responses)).toEqual([
         "200",
         "400",
@@ -87,7 +89,7 @@ const probe: Endpoint = {
   query: z.strictObject({ dry: z.string().optional() }),
   body: z.strictObject({ name: z.string().max(5), size: z.int().default(1) }),
   responses: { 201: z.object({ id: z.uuid() }) },
-  errors: [422, 409],
+  versioned: true,
 };
 const remove: Endpoint = {
   method: "DELETE",
@@ -118,6 +120,8 @@ describe("writing endpoints", () => {
         schema: { type: "string", format: "uuid" },
       },
       { name: "dry", in: "query", required: false },
+      { name: "Idempotency-Key", in: "header", required: true },
+      { name: "If-Match", in: "header", required: false },
     ]);
     expect(path.post!.requestBody).toMatchObject({
       required: true,

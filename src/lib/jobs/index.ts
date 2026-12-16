@@ -32,6 +32,15 @@ export async function enqueue(
   return Number(result.rows[0]!.id);
 }
 
+/** For recurring jobs: adds the job unless one of its type is already waiting or running. */
+export async function enqueueUnlessPending(type: string): Promise<void> {
+  await query(
+    `INSERT INTO job (type) SELECT $1::text
+      WHERE NOT EXISTS (SELECT 1 FROM job WHERE type = $1 AND status IN ('queued', 'running'))`,
+    [type],
+  );
+}
+
 /**
  * Claims the next due job. SKIP LOCKED lets several workers claim in parallel without
  * waiting for or double-taking each other's rows. Abandoned running jobs are re-claimed

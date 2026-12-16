@@ -7,13 +7,13 @@ import { getSessionActor } from "@/lib/auth/access";
 import { projectPath, SIGN_IN_PATH } from "@/lib/auth/routes";
 import {
   addProjectMember,
-  archiveProject,
+  changeProject,
   changeProjectMemberRole,
   createProject,
   findAddCandidate,
   removeProjectMember,
-  renameProject,
   type AddCandidate,
+  type ProjectChange,
   type ProjectRole,
 } from "@/lib/projects";
 
@@ -60,38 +60,48 @@ export async function createProjectAction(
   };
 }
 
+async function change(
+  form: FormData,
+  input: Omit<ProjectChange, "version">,
+  done: string,
+): Promise<ProjectState> {
+  const result = await changeProject(await actor(), field(form, "projectId"), {
+    ...input,
+    version: Number(field(form, "version")),
+  });
+  switch (result.status) {
+    case "changed":
+      refresh();
+      return { tone: "info", message: done };
+    case "version_conflict":
+      refresh();
+      return {
+        tone: "error",
+        message:
+          "Das Projekt wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
+      };
+    case "invalid_name":
+      return {
+        tone: "error",
+        message: "Der Name ist leer oder länger als 100 Zeichen.",
+      };
+    default:
+      return { tone: "error", message: FORBIDDEN };
+  }
+}
+
 export async function renameProjectAction(
   _previous: ProjectState,
   form: FormData,
 ): Promise<ProjectState> {
-  const result = await renameProject(
-    await actor(),
-    field(form, "projectId"),
-    field(form, "name"),
-  );
-  if (result.status === "renamed") {
-    refresh();
-    return { tone: "info", message: "Name geändert." };
-  }
-  return {
-    tone: "error",
-    message:
-      result.status === "invalid_name"
-        ? "Der Name ist leer oder länger als 100 Zeichen."
-        : FORBIDDEN,
-  };
+  return change(form, { name: field(form, "name") }, "Name geändert.");
 }
 
 export async function archiveProjectAction(
   _previous: ProjectState,
   form: FormData,
 ): Promise<ProjectState> {
-  const result = await archiveProject(await actor(), field(form, "projectId"));
-  if (result.status === "archived") {
-    refresh();
-    return { tone: "info", message: "Projekt archiviert." };
-  }
-  return { tone: "error", message: FORBIDDEN };
+  return change(form, { archived: true }, "Projekt archiviert.");
 }
 
 const ADD_MESSAGES = {

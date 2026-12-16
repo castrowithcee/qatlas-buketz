@@ -47,6 +47,23 @@ const ERROR_RESPONSES = {
   429: "RateLimited",
 } as const;
 
+const IDEMPOTENCY_PARAMETER: Json = {
+  name: "Idempotency-Key",
+  in: "header",
+  required: true,
+  description:
+    "Unique per intended change, the same when the request is repeated.",
+  schema: { type: "string", minLength: 1, maxLength: 200 },
+};
+const IF_MATCH_PARAMETER: Json = {
+  name: "If-Match",
+  in: "header",
+  required: false,
+  description:
+    "The version this change is based on, instead of 'version' in the body.",
+  schema: { type: "string" },
+};
+
 // Numeric keys always come out in ascending order.
 function responses(endpoint: Endpoint): Json {
   const result: Json = {};
@@ -59,6 +76,8 @@ function responses(endpoint: Endpoint): Json {
     };
   }
   const described = [400, 401, 403, 404, 429, ...(endpoint.errors ?? [])];
+  if (endpoint.method !== "GET") described.push(422);
+  if (endpoint.versioned) described.push(409);
   for (const [status, name] of Object.entries(ERROR_RESPONSES)) {
     if (described.includes(Number(status))) {
       result[status] = { $ref: `#/components/responses/${name}` };
@@ -69,17 +88,16 @@ function responses(endpoint: Endpoint): Json {
 
 function operation(endpoint: Endpoint): Json {
   const { summary, description, params, query, body } = endpoint;
+  const all = [
+    ...(params ? parameters(params, "path") : []),
+    ...(query ? parameters(query, "query") : []),
+    ...(endpoint.method === "GET" ? [] : [IDEMPOTENCY_PARAMETER]),
+    ...(endpoint.versioned ? [IF_MATCH_PARAMETER] : []),
+  ];
   return {
     summary,
     description,
-    ...(params || query
-      ? {
-          parameters: [
-            ...(params ? parameters(params, "path") : []),
-            ...(query ? parameters(query, "query") : []),
-          ],
-        }
-      : {}),
+    ...(all.length > 0 ? { parameters: all } : {}),
     ...(body
       ? {
           requestBody: {
@@ -113,6 +131,8 @@ export function buildOpenApiDocument(
         "Authenticate with 'Authorization: Bearer <token>' (token created by a person under /konto/tokens) or with the session cookie. A Bearer header decides alone, the cookie is then ignored. A token acts with the rights of its account and no more; managing tokens, accounts, memberships and roles is not possible with a token. A token may be restricted to workspaces, to single projects and to reading: anything outside behaves as if it did not exist, and a write with a read-only token answers 403 token_read_only. GET /api/v1/me shows the restriction.",
         `Limit: ${API_RATE_LIMIT.max} requests per ${API_RATE_LIMIT.window} seconds per token (per account for cookie calls). Beyond it the API answers 429 with a Retry-After header in seconds.`,
         `Lists: limit (1 to ${MAX_LIMIT}, default ${DEFAULT_LIMIT}), cursor (opaque, from nextCursor) and fields (comma separated, core fields without it).`,
+        "Writes: every POST, PUT, PATCH and DELETE needs an Idempotency-Key header. Repeating the same request with the same key within 24 hours returns the stored answer, refusals included, without executing again. Only a 5xx, a 429 or an authentication error is not stored, repeat those with the same key. The same key with another request answers 422 idempotency_key_reused.",
+        "Versions: changeable resources carry an integer version. Changing or deleting one requires the version it is based on, as 'version' in the body or as If-Match. If it is outdated, the API changes nothing and answers 409 version_conflict with currentVersion.",
         "Every error has the shape of the Error schema. Every response carries Cache-Control: no-store.",
       ].join("\n\n"),
     },
@@ -131,7 +151,7 @@ export function buildOpenApiDocument(
       schemas: { Error: jsonSchema(errorSchema) },
       responses: {
         BadRequest: errorResponse(
-          "Invalid request, 'field' names the parameter (code invalid_request).",
+          "Invalid request, 'field' names the parameter (codes invalid_request, idempotency_key_required).",
         ),
         Unauthenticated: errorResponse(
           "Missing, unknown or revoked token, or no session (code unauthenticated).",
@@ -143,10 +163,10 @@ export function buildOpenApiDocument(
           "No such endpoint or resource (code not_found).",
         ),
         Conflict: errorResponse(
-          "The current state does not allow this (code conflict).",
+          "The current state does not allow this (codes conflict, version_conflict with currentVersion).",
         ),
         Unprocessable: errorResponse(
-          "Well-formed, but not processable as sent. The code names the reason.",
+          "Well-formed, but not processable as sent (code idempotency_key_reused).",
         ),
         RateLimited: {
           ...errorResponse("Too many requests (code rate_limited)."),

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Actor } from "@/lib/auth/actor";
+import type { PoolClient } from "pg";
 import { withActingAccount } from "@/lib/db";
+import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import {
   clientHasProjectPermission,
   clientHasWorkspacePermission,
@@ -26,6 +28,7 @@ export type Project = {
   workspaceId: string;
   name: string;
   archived: boolean;
+  version: number;
   roleName: string;
 };
 
@@ -79,7 +82,7 @@ export async function createProject(
 }
 
 const PROJECT_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
-       p.archived_at IS NOT NULL AS archived, r.name AS "roleName"`;
+       p.archived_at IS NOT NULL AS archived, p.version, r.name AS "roleName"`;
 
 /**
  * The actor's own projects in a workspace (archived ones included, flagged). Empty for an
@@ -104,73 +107,152 @@ export function listProjects(
   });
 }
 
+/** Sort key of the last entry of a page: lower-cased name, then id. */
+export type ProjectPageCursor = { name: string; id: string };
+
+export type ProjectPage = {
+  items: Project[];
+  /** Where the next page starts; null on the last page. */
+  next: ProjectPageCursor | null;
+};
+
+/**
+ * One page of the actor's own projects in a workspace, archived ones included, sorted by
+ * lower(name), id. Null when the actor is no member of the workspace or its token does not reach it.
+ */
+export function listProjectsPage(
+  actor: Actor,
+  workspaceId: string,
+  input: { limit: number; after: ProjectPageCursor | null },
+): Promise<ProjectPage | null> {
+  if (!UUID.test(workspaceId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    const member = await client.query<{ allowed: boolean }>(
+      "SELECT app.is_workspace_member($1) AS allowed",
+      [workspaceId],
+    );
+    if (!member.rows[0]?.allowed) return null;
+    // One extra row tells whether another page follows.
+    const result = await client.query<Project & { sortName: string }>(
+      `SELECT ${PROJECT_COLUMNS}, lower(p.name) AS "sortName"
+         FROM project p
+         JOIN project_member pm ON pm.project_id = p.id AND pm.user_id = $2
+         JOIN role r ON r.id = pm.role_id
+        WHERE p.workspace_id = $1
+          AND ($3::text IS NULL OR (lower(p.name), p.id) > ($3::text, $4::uuid))
+        ORDER BY lower(p.name), p.id
+        LIMIT $5`,
+      [
+        workspaceId,
+        actor.accountId,
+        input.after?.name ?? null,
+        input.after?.id ?? null,
+        input.limit + 1,
+      ],
+    );
+    const rows = result.rows.slice(0, input.limit);
+    const last = rows.at(-1);
+    return {
+      items: rows.map(
+        ({ id, workspaceId, name, archived, version, roleName }) => ({
+          id,
+          workspaceId,
+          name,
+          archived,
+          version,
+          roleName,
+        }),
+      ),
+      next:
+        result.rows.length > input.limit && last
+          ? { name: last.sortName, id: last.id }
+          : null,
+    };
+  });
+}
+
+async function selectProject(
+  client: PoolClient,
+  actor: Actor,
+  projectId: string,
+): Promise<Project | null> {
+  const result = await client.query<Project>(
+    `SELECT ${PROJECT_COLUMNS}
+       FROM project p
+       JOIN project_member pm ON pm.project_id = p.id AND pm.user_id = $2
+       JOIN role r ON r.id = pm.role_id
+      WHERE p.id = $1`,
+    [projectId, actor.accountId],
+  );
+  return result.rows[0] ?? null;
+}
+
 /** One project by id; null when it does not exist or the actor is not a member. */
 export function getProject(
   actor: Actor,
   projectId: string,
 ): Promise<Project | null> {
   if (!UUID.test(projectId)) return Promise.resolve(null);
-  return withActingAccount(actor, async (client) => {
-    const result = await client.query<Project>(
-      `SELECT ${PROJECT_COLUMNS}
-         FROM project p
-         JOIN project_member pm ON pm.project_id = p.id AND pm.user_id = $2
-         JOIN role r ON r.id = pm.role_id
-        WHERE p.id = $1`,
-      [projectId, actor.accountId],
-    );
-    return result.rows[0] ?? null;
-  });
+  return withActingAccount(actor, (client) =>
+    selectProject(client, actor, projectId),
+  );
 }
 
-export type ChangeProjectResult =
-  { status: "renamed" | "archived" } | { status: "forbidden" | "invalid_name" };
+export type ProjectChange = {
+  /** The version the change is based on. */
+  version: number;
+  name?: string;
+  /** Archiving an archived project keeps its first archive time. */
+  archived?: true;
+};
 
-// project.manage is "structure and members"; renaming and archiving are structure.
-async function updateProject(
+export type ChangeProjectResult =
+  | { status: "changed"; project: Project }
+  | { status: "not_found" | "forbidden" | "invalid_name" }
+  | VersionConflict;
+
+/**
+ * Renames and/or archives. Needs project.manage, which is "structure and members"; to an account
+ * that is no member the project does not exist.
+ */
+export async function changeProject(
   actor: Actor,
   projectId: string,
-  set: string,
-  values: unknown[],
-  done: "renamed" | "archived",
+  change: ProjectChange,
 ): Promise<ChangeProjectResult> {
-  if (!UUID.test(projectId)) return { status: "forbidden" };
+  const name =
+    change.name === undefined ? undefined : normalizeProjectName(change.name);
+  if (name === null) return { status: "invalid_name" };
+  if (!UUID.test(projectId)) return { status: "not_found" };
   return withActingAccount(actor, async (client) => {
+    if (
+      !(await clientHasProjectPermission(client, projectId, "project.view"))
+    ) {
+      return { status: "not_found" as const };
+    }
     if (
       !(await clientHasProjectPermission(client, projectId, "project.manage"))
     ) {
       return { status: "forbidden" as const };
     }
-    await client.query(`UPDATE project SET ${set} WHERE id = $1`, [
+    const conflict = await lockVersion(
+      client,
+      "project",
       projectId,
-      ...values,
-    ]);
-    return { status: done };
+      change.version,
+    );
+    if (conflict) return conflict;
+    await client.query(
+      `UPDATE project
+          SET name = COALESCE($2::text, name),
+              archived_at = CASE WHEN $3::boolean THEN COALESCE(archived_at, now())
+                                 ELSE archived_at END
+        WHERE id = $1`,
+      [projectId, name ?? null, change.archived ?? false],
+    );
+    const project = await selectProject(client, actor, projectId);
+    return { status: "changed" as const, project: project! };
   });
-}
-
-export async function renameProject(
-  actor: Actor,
-  projectId: string,
-  rawName: string,
-): Promise<ChangeProjectResult> {
-  const name = normalizeProjectName(rawName);
-  if (!name) return { status: "invalid_name" };
-  return updateProject(actor, projectId, "name = $2", [name], "renamed");
-}
-
-/** Archives the project; archiving an archived project keeps its first archive time. */
-export function archiveProject(
-  actor: Actor,
-  projectId: string,
-): Promise<ChangeProjectResult> {
-  return updateProject(
-    actor,
-    projectId,
-    "archived_at = COALESCE(archived_at, now())",
-    [],
-    "archived",
-  );
 }
 
 export type WorkspaceProjects = {

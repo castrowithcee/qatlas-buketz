@@ -3,20 +3,26 @@ import { errorFields, log } from "@/lib/log";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { API_RATE_LIMIT } from "./contract";
 import { authenticateRequest, type ApiAuth } from "./auth";
+import { runIdempotent } from "./idempotency";
 import { API_BASE_HEADERS, ApiError, errorResponse, errors } from "./errors";
 
 /**
  * The only way to write a handler under /api/v1. The proxy lets these paths through without a
  * session so that Bearer tokens can arrive, which makes this wrapper the access check: it
  * authenticates before the handler runs, answers 401 in the error format instead of redirecting,
- * refuses writes with a read-only token, checks the Origin of cookie writes, and puts Cache-Control: no-store on every response.
+ * refuses writes with a read-only token, checks the Origin of cookie writes, runs a write once per
+ * Idempotency-Key, and puts Cache-Control: no-store on every response.
  * route.test.ts fails for a route file under /api/v1 that does not use it.
  */
 
 export type ApiContext = {
   request: Request;
   auth: ApiAuth;
+  /** Raw path parameters, to be validated with the params schema of the endpoint. */
+  params: RawParams;
 };
+
+type RawParams = Record<string, string | string[] | undefined>;
 
 export type ApiRouteOptions = {
   /**
@@ -24,6 +30,12 @@ export type ApiRouteOptions = {
    * with a Bearer header is refused with 403 even if it also carries a valid session cookie.
    */
   access: "any" | "session";
+  /**
+   * false only for a handler that never changes anything. Every other write method demands an
+   * Idempotency-Key, its changes must go through withActingAccount, and its answer is stored for
+   * 24 hours, so it must not contain a secret and keeps only status and JSON body on repetition.
+   */
+  idempotent?: false;
 };
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -33,8 +45,11 @@ export type ApiHandler = (context: ApiContext) => Promise<Response> | Response;
 export function apiRoute(
   options: ApiRouteOptions,
   handler: ApiHandler,
-): (request: Request) => Promise<Response> {
-  return async (request) => {
+): (
+  request: Request,
+  context?: { params: Promise<RawParams> },
+) => Promise<Response> {
+  return async (request, context) => {
     try {
       const auth = await authenticateRequest(request.headers);
       if (!auth) throw errors.unauthenticated();
@@ -60,7 +75,12 @@ export function apiRoute(
       ) {
         throw errors.originMismatch();
       }
-      const response = await handler({ request, auth });
+      const params = (await context?.params) ?? {};
+      const execute = () => handler({ request, auth, params });
+      const response =
+        writes && options.idempotent !== false
+          ? await runIdempotent(request, auth.actor, execute)
+          : await execute();
       for (const [name, value] of Object.entries(API_BASE_HEADERS)) {
         response.headers.set(name, value);
       }
