@@ -266,7 +266,11 @@ WITH added AS (
   RETURNING id, workspace_id, title, type_id)
 INSERT INTO app.document_version (document_id, workspace_id, number, title, type_id, content)
   SELECT id, workspace_id, 1, title, type_id, '' FROM added;
-COMMIT;`,
+COMMIT;
+WITH assigned AS (
+  INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES (gen_random_uuid(), '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
+INSERT INTO app.task (id, workspace_id, title, status_id)
+  SELECT task_id, '${data[0]!.id}', 'T', (SELECT id FROM app.task_status WHERE workspace_id = '${data[0]!.id}' LIMIT 1) FROM assigned;`,
     );
     expect(out).not.toContain("ERROR");
     const lists = Object.entries(doc.paths)
