@@ -87,7 +87,7 @@ curl -H "Authorization: Bearer bkt_..." "https://<PUBLIC_URL>/api/v1/workspaces?
 ```
 
 - **Listen:** `limit` (1 bis 100, Standard 25), `cursor` (undurchsichtig, aus `nextCursor` der Vorseite) und `fields` (kommagetrennt; ohne Angabe nur die Kernfelder, unbekanntes Feld ergibt 400 mit `field`). `format=toon` oder `Accept: text/toon` liefert dieselben Daten kompakter als TOON, Fehler bleiben JSON.
-- **Fehler:** `{"error":{"code","message","field","next"}}` für 400, 401, 403, 404, 409, 410, 422 und 429. Jede Antwort trägt `Cache-Control: no-store`.
+- **Fehler:** `{"error":{"code","message","field","next"}}` für 400, 401, 403, 404, 409, 410, 413, 422 und 429. Jede Antwort trägt `Cache-Control: no-store`.
 - **Änderungen verfolgen:** `GET /api/v1/workspaces/{workspaceId}/changes` liefert ohne `after` nur einen Cursor. Danach die Daten laden und mit `after=<nextCursor>` alle Änderungen seit diesem Stand abrufen, auch Löschungen und den Verlust des eigenen Zugriffs. Nach 30 Tagen ohne Abruf antwortet der Endpunkt mit 410 `cursor_expired`, dann neu beginnen.
 - **Schreiben:** Jeder schreibende Aufruf verlangt den Header `Idempotency-Key` (je beabsichtigter Änderung neu, bei Wiederholung gleich), sonst 400 `idempotency_key_required`. Dieselbe Anfrage mit demselben Schlüssel bekommt 24 Stunden lang dieselbe Antwort, auch eine Ablehnung, ohne erneute Ausführung. Eine andere Anfrage mit dem Schlüssel ergibt 422 `idempotency_key_reused`. 5xx, 401 und 429 werden nicht gespeichert.
 - **Version:** Änderbare Objekte tragen `version`. Ändern und Löschen verlangen die Version, auf der sie beruhen, als `version` im Body oder als `If-Match`. Ist sie veraltet, antwortet die API 409 `version_conflict` mit `currentVersion`.
