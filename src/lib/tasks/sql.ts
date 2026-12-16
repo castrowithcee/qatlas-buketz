@@ -8,6 +8,10 @@ export const instant = (column: string) =>
 export const micros = (value: string) =>
   `(extract(epoch FROM ${value}) * 1000000)::bigint`;
 
+/** When the deadline of the task t is over, an all-day one at the end of its day in UTC. */
+export const DEADLINE_END_SQL =
+  "COALESCE(t.deadline_at, (t.deadline_date + 1)::timestamp AT TIME ZONE 'UTC')";
+
 /**
  * Who made an entry. For an agent the type and the name of its token come first, so that its work
  * never reads as that of the account.

@@ -33,7 +33,7 @@ import {
   type TaskOrder,
   type TaskSort,
 } from "./rules";
-import { instant, micros } from "./sql";
+import { DEADLINE_END_SQL, instant, micros } from "./sql";
 
 export * from "./claim";
 export * from "./comments";
@@ -43,6 +43,7 @@ export { recordTaskEvent } from "./record";
 export * from "./projects";
 export * from "./rules";
 export * from "./sections";
+export { DEADLINE_END_SQL } from "./sql";
 export * from "./trash";
 export * from "./view";
 
@@ -132,7 +133,7 @@ const LIST_SQL: Record<ListField, string> = {
 const columns = (fields: readonly ListField[]) =>
   fields.map((field) => `${LIST_SQL[field]} AS "${field}"`).join(", ");
 
-/** For the other files of this module; the pages and the API use getTask. */
+/** For operations with a transaction of their own; the pages and the API use getTask. */
 export async function selectTask(
   client: PoolClient,
   taskId: string,
@@ -203,9 +204,8 @@ function sortKey(
     case "priority":
       return "array_position(enum_range(NULL::task_priority), t.priority)::bigint";
     case "deadline": {
-      const end = "(t.deadline_date + 1)::timestamp AT TIME ZONE 'UTC'";
       const last = descending ? "-9223372036854775808" : "9223372036854775807";
-      return `COALESCE(${micros(`COALESCE(t.deadline_at, ${end})`)}, '${last}'::bigint)`;
+      return `COALESCE(${micros(DEADLINE_END_SQL)}, '${last}'::bigint)`;
     }
   }
 }

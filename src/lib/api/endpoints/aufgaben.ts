@@ -169,7 +169,7 @@ const listedShape = {
 export const TASK_CORE_FIELDS = ["id", "title", "status", "version"] as const;
 
 /** Comma separated values, any of which may match. */
-function anyOf<T extends z.ZodType<unknown, string>>(
+export function anyOf<T extends z.ZodType<unknown, string>>(
   value: T,
   description: string,
 ) {
