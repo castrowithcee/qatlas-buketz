@@ -253,7 +253,8 @@ describe("TOON", () => {
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id)
   SELECT '${id}', '${data[0]!.id}', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_viewer';`,
         )
-        .join("\n"),
+        .join("\n") +
+        `INSERT INTO app.label (workspace_id, name, position, color) VALUES ('${data[0]!.id}', 'L', 1, 'red');`,
     );
     expect(out).not.toContain("ERROR");
     const lists = Object.entries(doc.paths)

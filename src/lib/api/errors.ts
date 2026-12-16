@@ -83,6 +83,14 @@ export const errors = {
       message,
       next: "Ask a workspace admin for the required permission.",
     }),
+  totpRequired: () =>
+    new ApiError({
+      status: 403,
+      code: "totp_required",
+      message:
+        "Administration needs an account with two-factor authentication.",
+      next: "Sign in as the account and set up two-factor authentication.",
+    }),
   tokenNotAllowed: () =>
     new ApiError({
       status: 403,
@@ -111,13 +119,13 @@ export const errors = {
       message,
       next: "Check the path and the id, they may also be hidden from this account.",
     }),
-  conflict: (message: string, field?: string) =>
+  conflict: (message: string, field?: string, next?: string) =>
     new ApiError({
       status: 409,
       code: "conflict",
       message,
       field,
-      next: "Reload the resource and retry with its current state.",
+      next: next ?? "Reload the resource and retry with its current state.",
     }),
   versionConflict: (currentVersion: number) =>
     new ApiError({

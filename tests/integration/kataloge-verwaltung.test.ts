@@ -1,0 +1,550 @@
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApiTokenValue } from "@/lib/tokens/token";
+import { baseUrl, compose, psql, psqlSession } from "./stack";
+
+// The catalogs of a workspace through the API and the page. Everything is created and removed with
+// SQL, so the stack stays free of test data.
+const origin = new URL(baseUrl).origin;
+const run = randomBytes(4).toString("hex");
+const names = [
+  "admin", // admin with confirmed TOTP
+  "noTotp", // admin without TOTP
+  "member",
+  "guest",
+  "outsider", // admin with confirmed TOTP of another workspace
+  "instance", // instance admin with confirmed TOTP, no membership
+] as const;
+type Name = (typeof names)[number];
+const withTotp: readonly Name[] = ["admin", "outsider", "instance"];
+const byName = <T>(make: (n: Name) => T) =>
+  Object.fromEntries(names.map((n) => [n, make(n)])) as Record<Name, T>;
+const ids = byName(() => randomUUID());
+const tokens = byName(() => createApiTokenValue());
+const limited = {
+  project: createApiTokenValue(), // the admin, for one project
+  read: createApiTokenValue(), // the admin, reading only
+};
+const sessions = byName(() => randomBytes(24).toString("hex"));
+const cookies = {} as Record<Name, string>;
+const ws = { own: randomUUID(), other: randomUUID() };
+const project = randomUUID();
+const userList = names.map((n) => `'${ids[n]}'`).join(",");
+
+type Entry = {
+  id: string;
+  name: string;
+  active: boolean;
+  version: number;
+  category?: string;
+  isDefaultDone?: boolean;
+  color?: string;
+};
+const CATALOGS = ["statuses", "task-types", "labels", "document-types"];
+const own = {
+  statuses: { category: "open" },
+  labels: { color: "blue" },
+} as Record<string, object>;
+const tables = {
+  statuses: "task_status",
+  "task-types": "task_type",
+  labels: "label",
+  "document-types": "document_type",
+} as Record<string, string>;
+
+const path = (catalog: string, workspace = ws.own) =>
+  `/api/v1/workspaces/${workspace}/catalogs/${catalog}`;
+const get = (url: string, token = tokens.admin.token) =>
+  fetch(new URL(url, baseUrl), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+const send = (
+  method: "POST" | "PATCH",
+  url: string,
+  body: object,
+  token = tokens.admin.token,
+  key: string = randomUUID(),
+) =>
+  fetch(new URL(url, baseUrl), {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      "Idempotency-Key": key,
+    },
+    body: JSON.stringify(body),
+  });
+async function add(catalog: string, name: string, more = own[catalog]) {
+  const response = await send("POST", path(catalog), { name, ...more });
+  expect(response.status).toBe(201);
+  return (await response.json()) as Entry;
+}
+const change = (catalog: string, entry: Entry, body: object) =>
+  send("PATCH", `${path(catalog)}/${entry.id}`, {
+    version: entry.version,
+    ...body,
+  });
+async function changed(catalog: string, entry: Entry, body: object) {
+  const response = await change(catalog, entry, body);
+  const answer = await response.json();
+  expect(response.status, JSON.stringify(answer)).toBe(200);
+  return answer as Entry;
+}
+async function refusal(response: Response, status: number, code: string) {
+  const body = await response.json();
+  expect(response.status, JSON.stringify(body)).toBe(status);
+  expect(body.error.code).toBe(code);
+  return body.error;
+}
+const ownFields = {
+  statuses: ",category,isDefaultDone",
+  labels: ",color",
+} as Record<string, string>;
+async function list(catalog: string): Promise<Entry[]> {
+  const fields = `id,name,active,version${ownFields[catalog] ?? ""}`;
+  const response = await get(`${path(catalog)}?limit=100&fields=${fields}`);
+  expect(response.status).toBe(200);
+  return (await response.json()).data;
+}
+const find = async (catalog: string, name: string) =>
+  (await list(catalog)).find((entry) => entry.name === name)!;
+const order = async (catalog: string) =>
+  (await list(catalog)).map(({ name }) => name);
+/** Everything in the catalogs of the workspace, to show that a refusal changed nothing. */
+const state = () =>
+  psql(
+    "postgres",
+    `SELECT ${Object.values(tables)
+      .map(
+        (table) =>
+          `(SELECT coalesce(string_agg(t::text, ';' ORDER BY id), '') FROM app.${table} t WHERE workspace_id = '${ws.own}')`,
+      )
+      .join(" || ")}`,
+  );
+
+function page(n: Name) {
+  return fetch(new URL(`/workspaces/${ws.own}/kataloge`, baseUrl), {
+    headers: { Cookie: cookies[n] },
+    redirect: "manual",
+  });
+}
+
+beforeAll(() => {
+  const secret = compose([
+    "exec",
+    "-T",
+    "app",
+    "printenv",
+    "BETTER_AUTH_SECRET",
+  ]).trim();
+  for (const n of names) {
+    const signature = createHmac("sha256", secret)
+      .update(sessions[n])
+      .digest("base64");
+    cookies[n] =
+      `buketz.session_token=${encodeURIComponent(`${sessions[n]}.${signature}`)}`;
+  }
+  const member = (workspace: string, n: Name, key: string) =>
+    `('${workspace}', '${ids[n]}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}'))`;
+  const out = psqlSession(
+    "postgres",
+    `INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n.toLowerCase()}-kataloge-${run}@buketz.test', true, ${withTotp.includes(n)})`).join(",")};
+INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
+  ${withTotp.map((n) => `('x', 'x', '${ids[n]}', true)`).join(",")};
+INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
+  ${names.map((n) => `('${randomUUID()}', now() + interval '1 hour', '${sessions[n]}', now(), '${ids[n]}')`).join(",")};
+INSERT INTO app.instance_admin (user_id) VALUES ('${ids.instance}');
+INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Kataloge 1 ${run}'), ('${ws.other}', 'Kataloge 2 ${run}');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
+  ${[
+    member(ws.own, "admin", "admin"),
+    member(ws.own, "noTotp", "admin"),
+    member(ws.own, "member", "member"),
+    member(ws.own, "guest", "guest"),
+    member(ws.other, "outsider", "admin"),
+  ].join(",")};
+INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${ws.own}', 'P');
+INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
+  ${names.map((n) => `('${ids[n]}', 'kataloge ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
+INSERT INTO app.api_token (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids) VALUES
+  ('${ids.admin}', 'p ${run}', '${limited.project.hash}', 'p', false, '{}', '{${project}}'),
+  ('${ids.admin}', 'r ${run}', '${limited.read.hash}', 'r', true, NULL, NULL);`,
+  );
+  expect(out).not.toContain("ERROR");
+});
+
+afterAll(() => {
+  psqlSession(
+    "postgres",
+    `DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
+  (SELECT id::text FROM app.api_token WHERE user_id IN (${userList}));
+DELETE FROM app.workspace WHERE id IN ('${ws.own}', '${ws.other}');
+DELETE FROM app.auth_user WHERE id IN (${userList});`,
+  );
+});
+
+describe("a new workspace", () => {
+  it("starts with the template, and a guest may read it", async () => {
+    const read = async (catalog: string) =>
+      (await (await get(path(catalog), tokens.guest.token)).json()).data.map(
+        (entry: Entry) => `${entry.name}:${entry.active}:${entry.category}`,
+      );
+    expect(await read("statuses")).toEqual([
+      "Offen:true:open",
+      "In Arbeit:true:open",
+      "Erledigt:true:done",
+      "Verworfen:true:discarded",
+    ]);
+    expect(await read("task-types")).toEqual([
+      "Aufgabe:true:undefined",
+      "Fehler:true:undefined",
+    ]);
+    expect(await read("labels")).toEqual([]);
+    expect(await read("document-types")).toEqual(["Notiz:true:undefined"]);
+    expect(
+      (await list("statuses"))
+        .filter((s) => s.isDefaultDone)
+        .map((s) => s.name),
+    ).toEqual(["Erledigt"]);
+  });
+});
+
+describe("access", () => {
+  it("lets only an administrator with TOTP write", async () => {
+    const before = state();
+    for (const catalog of CATALOGS) {
+      const create = (token: string) =>
+        send("POST", path(catalog), { name: "X", ...own[catalog] }, token);
+      for (const n of ["member", "guest"] as const) {
+        await refusal(await create(tokens[n].token), 403, "forbidden");
+      }
+      await refusal(await create(tokens.noTotp.token), 403, "totp_required");
+      await refusal(await create(limited.project.token), 403, "forbidden");
+      await refusal(await create(limited.read.token), 403, "token_read_only");
+      for (const n of ["outsider", "instance"] as const) {
+        await refusal(await create(tokens[n].token), 404, "not_found");
+        await refusal(
+          await get(path(catalog), tokens[n].token),
+          404,
+          "not_found",
+        );
+      }
+    }
+    const status = await find("statuses", "Offen");
+    for (const [n, code, error] of [
+      ["member", 403, "forbidden"],
+      ["noTotp", 403, "totp_required"],
+      ["outsider", 404, "not_found"],
+    ] as const) {
+      const url = `${path("statuses")}/${status.id}`;
+      const body = { version: 1, name: "Hacked" };
+      await refusal(
+        await send("PATCH", url, body, tokens[n].token),
+        code,
+        error,
+      );
+    }
+    // The entry of one workspace is not reachable through another one.
+    await refusal(
+      await send(
+        "PATCH",
+        `${path("statuses", ws.other)}/${status.id}`,
+        { version: 1, name: "Hacked" },
+        tokens.outsider.token,
+      ),
+      404,
+      "not_found",
+    );
+    expect(state()).toBe(before);
+    expect((await get(path("labels"), limited.project.token)).status).toBe(200);
+  });
+
+  it("holds in the database as well", () => {
+    const before = state();
+    const as = (n: Name) =>
+      psqlSession(
+        "buketz_app",
+        `BEGIN;
+SELECT set_config('buketz.acting_account', '${ids[n]}', true);
+${Object.values(tables)
+  .map(
+    (table) => `SELECT 'seen=' || count(*) FROM ${table};
+UPDATE ${table} SET name = 'Hacked' WHERE workspace_id = '${ws.own}';
+DELETE FROM ${table} WHERE workspace_id = '${ws.own}';`,
+  )
+  .join("\n")}
+INSERT INTO task_type (workspace_id, name, position) VALUES ('${ws.own}', 'Hacked', 9);
+COMMIT;`,
+      );
+    for (const n of ["member", "guest", "outsider", "instance"] as const) {
+      expect(as(n), n).toContain("row-level security");
+    }
+    expect(as("instance").match(/seen=\d+/g)).toEqual(Array(4).fill("seen=0"));
+    expect(state()).toBe(before);
+  });
+});
+
+describe("managing entries", () => {
+  it("adds, renames, deactivates and reactivates with a stable id", async () => {
+    for (const catalog of CATALOGS) {
+      const entry = await add(catalog, "  Neuer   Eintrag ");
+      expect(entry).toEqual({
+        id: entry.id,
+        name: "Neuer Eintrag",
+        active: true,
+        version: 1,
+        ...own[catalog],
+        ...(catalog === "statuses" ? { isDefaultDone: false } : {}),
+      });
+      expect((await order(catalog)).at(-1)).toBe("Neuer Eintrag");
+      const renamed = await changed(catalog, entry, {
+        name: "Umbenannt",
+        active: false,
+      });
+      expect(renamed).toEqual({
+        ...entry,
+        name: "Umbenannt",
+        active: false,
+        version: 2,
+      });
+      const back = await changed(catalog, renamed, { active: true });
+      expect(await find(catalog, "Umbenannt")).toEqual(back);
+      const error = await refusal(
+        await change(catalog, entry, { name: "Veraltet" }),
+        409,
+        "version_conflict",
+      );
+      expect(error.currentVersion).toBe(3);
+    }
+  });
+
+  it("recolors a label and pages with a cursor", async () => {
+    const label = await add("labels", "Rot", { color: "red" });
+    expect(await changed("labels", label, { color: "pink" })).toMatchObject({
+      color: "pink",
+      version: 2,
+    });
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const url: string = `${path("labels")}?limit=1${cursor ? `&cursor=${cursor}` : ""}`;
+      const { data, nextCursor } = await (await get(url)).json();
+      seen.push(...data.map((entry: Entry) => entry.name));
+      cursor = nextCursor;
+    } while (cursor && seen.length < 10);
+    expect(seen).toEqual(await order("labels"));
+  });
+
+  it("moves an entry without changing the others", async () => {
+    const [a, b, c] = [
+      await add("document-types", "A"),
+      await add("document-types", "B"),
+      await add("document-types", "C"),
+    ];
+    const rest = (await order("document-types")).slice(0, -3);
+    let moved = await changed("document-types", c, { after: a.id });
+    expect(await order("document-types")).toEqual([...rest, "A", "C", "B"]);
+    moved = await changed("document-types", moved, { after: null });
+    expect(await order("document-types")).toEqual(["C", ...rest, "A", "B"]);
+    await changed("document-types", moved, { after: b.id });
+    expect(await order("document-types")).toEqual([...rest, "A", "B", "C"]);
+    expect(await find("document-types", "B")).toEqual(b);
+    for (const after of [a.id, (await find("statuses", "Offen")).id]) {
+      const error = await refusal(
+        await change("document-types", a, { after }),
+        400,
+        "invalid_request",
+      );
+      expect(error.field).toBe("after");
+    }
+  });
+
+  it("refuses bad input", async () => {
+    const before = state();
+    for (const [catalog, body, field] of [
+      ["statuses", { name: "X" }, "category"],
+      ["statuses", { name: "X", category: "later" }, "category"],
+      ["statuses", { name: " ", category: "open" }, "name"],
+      ["labels", { name: "X" }, "color"],
+      ["labels", { name: "X", color: "#ff0000" }, "color"],
+      ["task-types", { name: "X", color: "red" }, "color"],
+      ["document-types", { name: "x".repeat(101) }, "name"],
+    ] as const) {
+      const error = await refusal(
+        await send("POST", path(catalog), body),
+        400,
+        "invalid_request",
+      );
+      expect(error.field, JSON.stringify(body)).toBe(field);
+    }
+    const type = await find("task-types", "Aufgabe");
+    await refusal(await change("task-types", type, {}), 400, "invalid_request");
+    const status = await find("statuses", "Offen");
+    const error = await refusal(
+      await change("statuses", status, { category: "done" }),
+      400,
+      "invalid_request",
+    );
+    expect(error.field).toBe("category");
+    await refusal(await get(path("colors")), 404, "not_found");
+    expect(state()).toBe(before);
+  });
+
+  it("adds once when the request is repeated", async () => {
+    const key = randomUUID();
+    const body = { name: "Einmal" };
+    const answers = await Promise.all(
+      [1, 2, 3].map(() =>
+        send("POST", path("task-types"), body, undefined, key),
+      ),
+    );
+    const texts = await Promise.all(answers.map((a) => a.text()));
+    expect(answers.map((a) => a.status)).toEqual([201, 201, 201]);
+    expect(new Set(texts).size).toBe(1);
+    expect(
+      (await order("task-types")).filter((name) => name === "Einmal"),
+    ).toHaveLength(1);
+  });
+
+  it("records every changed entry for the members", async () => {
+    const changes = `/api/v1/workspaces/${ws.own}/changes`;
+    const { nextCursor } = await (await get(changes)).json();
+    const done = await add("statuses", "Fertig", { category: "done" });
+    const previous = await find("statuses", "Erledigt");
+    const now = await changed("statuses", done, { isDefaultDone: true });
+    const { data } = await (
+      await get(`${changes}?after=${nextCursor}`, tokens.guest.token)
+    ).json();
+    const entry = (id: string, version: number) => ({
+      type: "task_status",
+      id,
+      projectId: null,
+      kind: "upsert",
+      version,
+    });
+    expect(data).toEqual([
+      entry(done.id, 1),
+      entry(previous.id, previous.version + 1),
+      entry(done.id, 2),
+    ]);
+    // Back to the template for the following tests.
+    await changed("statuses", await find("statuses", "Erledigt"), {
+      isDefaultDone: true,
+    });
+    await changed("statuses", await find("statuses", now.name), {
+      active: false,
+    });
+  });
+});
+
+describe("minimum stock of statuses", () => {
+  it("keeps the last active open status, also in parallel", async () => {
+    const open = (await list("statuses")).filter(
+      (status) => status.category === "open" && status.active,
+    );
+    expect(open.length).toBeGreaterThan(1);
+    const answers = await Promise.all(
+      open.map((status) => change("statuses", status, { active: false })),
+    );
+    const refused = answers.filter((answer) => answer.status !== 200);
+    expect(refused).toHaveLength(1);
+    const error = await refusal(refused[0]!, 409, "conflict");
+    expect(error.field).toBe("active");
+    expect(
+      (await list("statuses")).filter((s) => s.category === "open" && s.active),
+    ).toHaveLength(1);
+  });
+
+  it("keeps exactly one status for the checkbox", async () => {
+    const current = await find("statuses", "Erledigt");
+    await refusal(
+      await change("statuses", current, { active: false }),
+      409,
+      "conflict",
+    );
+    for (const name of ["Verworfen", "Offen", "Fertig"]) {
+      const error = await refusal(
+        await change("statuses", await find("statuses", name), {
+          isDefaultDone: true,
+        }),
+        400,
+        "invalid_request",
+      );
+      expect(error.field, name).toBe("isDefaultDone");
+    }
+    // Reactivating and taking over work in one step, afterwards the previous one can go.
+    await changed("statuses", await find("statuses", "Fertig"), {
+      active: true,
+      isDefaultDone: true,
+    });
+    await changed("statuses", await find("statuses", "Erledigt"), {
+      active: false,
+    });
+    expect(
+      (await list("statuses"))
+        .filter((s) => s.isDefaultDone)
+        .map((s) => s.name),
+    ).toEqual(["Fertig"]);
+  });
+});
+
+describe("the page", () => {
+  it("shows the catalogs to members and the forms to administrators", async () => {
+    const admin = await (await page("admin")).text();
+    for (const text of ["Aufgabentypen", "Fertig", "Deaktivieren", "Anlegen"]) {
+      expect(admin).toContain(text);
+    }
+    const member = await (await page("member")).text();
+    expect(member).toContain("Fertig");
+    expect(member).not.toContain("Anlegen");
+    const noTotp = await (await page("noTotp")).text();
+    expect(noTotp).toContain("/konto/zwei-faktor");
+    expect(noTotp).not.toContain("Anlegen");
+    for (const n of ["outsider", "instance"] as const) {
+      expect((await page(n)).status).toBe(404);
+    }
+    const home = await fetch(new URL("/", baseUrl), {
+      headers: { Cookie: cookies.member },
+    });
+    expect(await home.text()).toContain(`/workspaces/${ws.own}/kataloge`);
+  });
+
+  it("adds an entry, but not for an account without the right", async () => {
+    const html = await (await page("admin")).text();
+    const form = (html.match(/<form[^>]*>[\s\S]*?<\/form>/g) ?? []).find(
+      (candidate) =>
+        candidate.includes("Anlegen") && candidate.includes('value="labels"'),
+    )!;
+    const submit = async (n: Name, name: string) => {
+      const body = new FormData();
+      for (const input of form.match(/<input[^>]*type="hidden"[^>]*>/g) ?? []) {
+        const read = (attribute: string) =>
+          (input.match(new RegExp(`\\s${attribute}="([^"]*)"`))?.[1] ?? "")
+            .replace(/&quot;/g, '"')
+            .replace(/&amp;/g, "&");
+        body.append(read("name"), read("value"));
+      }
+      body.append("name", name);
+      body.append("color", "teal");
+      const response = await fetch(
+        new URL(`/workspaces/${ws.own}/kataloge`, baseUrl),
+        {
+          method: "POST",
+          headers: { Origin: origin, Cookie: cookies[n] },
+          body,
+          redirect: "manual",
+        },
+      );
+      return response.text();
+    };
+    await submit("member", "Fremd");
+    await submit("noTotp", "Fremd");
+    await submit("outsider", "Fremd");
+    await submit("admin", "Aus der Seite");
+    expect(await order("labels")).not.toContain("Fremd");
+    expect(await find("labels", "Aus der Seite")).toMatchObject({
+      color: "teal",
+    });
+  });
+});
