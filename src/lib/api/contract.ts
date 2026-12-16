@@ -42,5 +42,5 @@ export type Endpoint = {
   /** Changes or deletes against a version: describes If-Match and 409. */
   versioned?: true;
   /** Errors beyond those every endpoint describes: 400, 401, 403, 404, 429, for writes also 422. */
-  errors?: readonly (409 | 410 | 422)[];
+  errors?: readonly (409 | 410 | 413 | 422)[];
 };

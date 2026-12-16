@@ -49,6 +49,7 @@ const ERROR_RESPONSES = {
   404: "NotFound",
   409: "Conflict",
   410: "Gone",
+  413: "TooLarge",
   422: "Unprocessable",
   429: "RateLimited",
 } as const;
@@ -188,6 +189,9 @@ export function buildOpenApiDocument(
         ),
         Gone: errorResponse(
           "The cursor is too old to continue without a gap (code cursor_expired).",
+        ),
+        TooLarge: errorResponse(
+          "The content exceeds its limit (code too_large).",
         ),
         Unprocessable: errorResponse(
           "Well-formed, but not processable as sent (code idempotency_key_reused).",
