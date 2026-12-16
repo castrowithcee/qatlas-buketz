@@ -245,6 +245,7 @@ describe("TOON", () => {
     const { data } = await page("/api/v1/workspaces?limit=1");
     const projects = [randomUUID(), randomUUID(), randomUUID()];
     const field = randomUUID();
+    const task = randomUUID();
     const out = psqlSession(
       "postgres",
       projects
@@ -252,7 +253,7 @@ describe("TOON", () => {
           (id, i) =>
             `INSERT INTO app.project (id, workspace_id, name) VALUES ('${id}', '${data[0]!.id}', 'P ${i}, ${run}');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id)
-  SELECT '${id}', '${data[0]!.id}', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_viewer';`,
+  SELECT '${id}', '${data[0]!.id}', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_editor';`,
         )
         .join("\n") +
         `INSERT INTO app.label (workspace_id, name, position, color) VALUES ('${data[0]!.id}', 'L', 1, 'red');
@@ -268,9 +269,11 @@ INSERT INTO app.document_version (document_id, workspace_id, number, title, type
   SELECT id, workspace_id, 1, title, type_id, '' FROM added;
 COMMIT;
 WITH assigned AS (
-  INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES (gen_random_uuid(), '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
+  INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${task}', '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
 INSERT INTO app.task (id, workspace_id, title, status_id)
-  SELECT task_id, '${data[0]!.id}', 'T', (SELECT id FROM app.task_status WHERE workspace_id = '${data[0]!.id}' LIMIT 1) FROM assigned;`,
+  SELECT task_id, '${data[0]!.id}', 'T', (SELECT id FROM app.task_status WHERE workspace_id = '${data[0]!.id}' LIMIT 1) FROM assigned;
+INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${task}', '${data[0]!.id}', 'K');
+INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${task}', '${data[0]!.id}', 'created');`,
     );
     expect(out).not.toContain("ERROR");
     const lists = Object.entries(doc.paths)
@@ -282,7 +285,8 @@ INSERT INTO app.task (id, workspace_id, title, status_id)
         path
           .replace("{workspaceId}", data[0]!.id)
           .replace("{projectId}", projects[0]!)
-          .replace("{fieldId}", field),
+          .replace("{fieldId}", field)
+          .replace("{taskId}", task),
       );
     const start = encodeCursor({ workspaceId: data[0]!.id, seq: 0 });
     expect(lists).toContain("/api/v1/workspaces");

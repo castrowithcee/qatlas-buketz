@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import type { StatusCategory } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
+import { recordHistory } from "./history";
 import { recordTask } from "./record";
 
 /**
@@ -110,7 +111,20 @@ async function selectDependencies(
 }
 
 /** Records the change for both tasks, in the projects of each that the actor sees. */
-async function recordEnds(client: PoolClient, ends: End[]): Promise<void> {
+async function recordEnds(
+  client: PoolClient,
+  task: End,
+  blocker: End,
+  added: boolean,
+): Promise<void> {
+  const ends = [task, blocker];
+  const entry = (field: "blockedBy" | "blocks", other: End) => ({
+    field,
+    oldValue: added ? null : other.id,
+    newValue: added ? other.id : null,
+  });
+  await recordHistory(client, task, [entry("blockedBy", blocker)]);
+  await recordHistory(client, blocker, [entry("blocks", task)]);
   const projects = await client.query<{ taskId: string; projectId: string }>(
     `SELECT task_id AS "taskId", project_id AS "projectId" FROM task_project
       WHERE task_id = ANY ($1::uuid[]) ORDER BY project_id`,
@@ -163,7 +177,7 @@ export function addDependency(
       ],
     );
     const dependencies = await selectDependencies(client, task.id);
-    if (added.rowCount) await recordEnds(client, [task, blocker]);
+    if (added.rowCount) await recordEnds(client, task, blocker, true);
     return { status: "ok" as const, dependencies };
   });
 }
@@ -184,7 +198,7 @@ export function removeDependency(
     );
     if (!removed.rowCount) return { status: "blocker_not_found" as const };
     const dependencies = await selectDependencies(client, task.id);
-    await recordEnds(client, [task, blocker]);
+    await recordEnds(client, task, blocker, false);
     return { status: "ok" as const, dependencies };
   });
 }

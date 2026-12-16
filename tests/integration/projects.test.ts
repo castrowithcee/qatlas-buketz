@@ -131,11 +131,11 @@ describe("project roles and permissions", () => {
     ).split("\n");
     expect(rows).toEqual([
       "project_commenter:project.comment,project.view",
-      "project_editor:project.comment,project.edit,project.view",
-      "project_manager:project.comment,project.edit,project.manage,project.view",
+      "project_editor:project.comment,project.edit,project.history,project.view",
+      "project_manager:project.comment,project.edit,project.history,project.manage,project.view",
       "project_viewer:project.view",
     ]);
-    expect(PERMISSIONS).toHaveLength(7);
+    expect(PERMISSIONS).toHaveLength(8);
   });
 
   it("answers has_project_permission per account and never counts workspace rights", () => {
@@ -155,7 +155,11 @@ describe("project roles and permissions", () => {
     expect(can(ids.b, "project.comment")).toContain("can=false");
     expect(can(ids.g, "project.comment")).toContain("can=true");
     expect(can(ids.g, "project.edit")).toContain("can=false");
-    for (const permission of ["project.manage", "project.edit"]) {
+    for (const permission of [
+      "project.manage",
+      "project.edit",
+      "project.history",
+    ]) {
       expect(can(ids.b, permission)).toContain("can=false");
     }
     // a project role never counts as a workspace right, and vice versa
