@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ApiRoute } from "./route";
 
 /**
  * What every endpoint file under endpoints/ builds on. The zod schemas of an endpoint validate
@@ -41,6 +42,11 @@ export type Endpoint = {
   responses: Partial<Record<200 | 201, z.ZodType>> & { 204?: null };
   /** Changes or deletes against a version: describes If-Match and 409. */
   versioned?: true;
+  /**
+   * Makes a write available in POST /api/v1/batch: loads its route. Only for access "any" and
+   * operations that write through withActingAccount alone, because an atomic group undoes them.
+   */
+  batch?: () => Promise<ApiRoute>;
   /** Errors beyond those every endpoint describes: 400, 401, 403, 404, 429, for writes also 422. */
   errors?: readonly (409 | 410 | 413 | 422)[];
 };

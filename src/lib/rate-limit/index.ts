@@ -49,7 +49,7 @@ function ipv6Network64(ip: string): string {
 }
 
 /**
- * Counts one request in a fixed window and tells whether it stays within the rule. For these
+ * Counts a request, or several at once as cost, in a fixed window and tells whether it stays within the rule. For these
  * keys last_request holds the start of the window; Better Auth prunes rows whose value is older
  * than its longest window, which is at least as long as any rule used here.
  */
@@ -57,17 +57,18 @@ export async function consumeRateLimit(
   key: string,
   rule: RateLimitRule,
   now: number = Date.now(),
+  cost = 1,
 ): Promise<RateLimitResult> {
   const windowMs = rule.window * 1000;
   const result = await query<{ count: number; last_request: string }>(
-    `INSERT INTO auth_rate_limit (key, count, last_request) VALUES ($1, 1, $2)
+    `INSERT INTO auth_rate_limit (key, count, last_request) VALUES ($1, $4, $2)
      ON CONFLICT (key) DO UPDATE SET
        count = CASE WHEN auth_rate_limit.last_request <= $2 - $3
-                    THEN 1 ELSE auth_rate_limit.count + 1 END,
+                    THEN $4 ELSE auth_rate_limit.count + $4 END,
        last_request = CASE WHEN auth_rate_limit.last_request <= $2 - $3
                            THEN $2 ELSE auth_rate_limit.last_request END
      RETURNING count, last_request`,
-    [key, now, windowMs],
+    [key, now, windowMs, cost],
   );
   const row = result.rows[0]!;
   const start = Number(row.last_request);
