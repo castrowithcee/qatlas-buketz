@@ -50,6 +50,45 @@ services:
       db:
         condition: service_healthy
 
+  # One-shot commands, started only by name: docker compose run --rm backup | restore <file>
+  backup:
+    image: ghcr.io/castrowithcee/qatlas-buketz-migrate:${BUKETZ_VERSION:-local}
+    build:
+      context: .
+      dockerfile: db/Dockerfile
+    profiles: ["backup"]
+    restart: "no"
+    entrypoint: ["backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: buketz_migrator
+      PGPASSWORD: ${MIGRATOR_PASSWORD:?MIGRATOR_PASSWORD missing in secrets.env}
+      PGDATABASE: ${POSTGRES_DB}
+    volumes:
+      - ${BACKUP_PATH:-./backups}:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+  restore:
+    image: ghcr.io/castrowithcee/qatlas-buketz-migrate:${BUKETZ_VERSION:-local}
+    build:
+      context: .
+      dockerfile: db/Dockerfile
+    profiles: ["restore"]
+    restart: "no"
+    entrypoint: ["restore.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: buketz_migrator
+      PGPASSWORD: ${MIGRATOR_PASSWORD:?MIGRATOR_PASSWORD missing in secrets.env}
+      PGDATABASE: ${POSTGRES_DB}
+    volumes:
+      - ${BACKUP_PATH:-./backups}:/backups:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
   app:
     image: ghcr.io/castrowithcee/qatlas-buketz:${BUKETZ_VERSION:-local}
     build:
