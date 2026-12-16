@@ -166,6 +166,7 @@ jobs:
           push: ${{ !inputs.dry_run }}
           provenance: false
           tags: ${{ env.MIGRATE_IMAGE }}:${{ steps.pushed.outputs.version }}
+          build-args: APP_VERSION=${{ steps.pushed.outputs.version }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.pushed.outputs.version }}

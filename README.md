@@ -34,6 +34,21 @@ Dienste: `db` (PostgreSQL), `migrate` (Flyway, läuft einmal und beendet sich), 
 
 `GET /api/health` liefert `{"status","db","worker","version"}` (`version` aus `APP_VERSION`, im Release-Image die Version des Tags, sonst `dev`) mit HTTP 200, oder 503, wenn die Datenbank nicht antwortet oder der Worker seit mehr als 30 s keinen Heartbeat geschrieben hat (der Worker schreibt alle 10 s; bei sauberem Stopp entfernt er ihn sofort). Der Container-Healthcheck von `app` prüft nur den Prozess (öffentliche Seite `/anmelden`), nicht diesen Endpunkt, damit ein gestoppter Worker die App nicht als ungesund markiert; der Worker prüft seine Datei `/tmp/worker-alive`. Logs sind JSON-Zeilen auf stdout (`time`, `level`, `message`, Felder), ohne Jobinhalte, Passwörter oder Verbindungsstrings; Jobfehler nennen nur Job-ID und Typ.
 
+### Sicherung und Wiederherstellung
+
+```
+docker compose run --rm backup              # schreibt buketz-<Version>-<UTC-Zeitpunkt>.dump nach BACKUP_PATH
+docker compose up -d --wait db              # neues System: nur die Datenbank, noch keine Migrationen
+docker compose run --rm restore <Datei>     # Dateiname aus BACKUP_PATH, ohne Pfad
+docker compose up -d --wait                 # danach wie gewohnt, neuere Migrationen laufen nach
+```
+
+Die Sicherung ist ein konsistenter `pg_dump` der ganzen Datenbank samt Flyway-Historie und läuft im Betrieb. `BACKUP_PATH` steht in `.env` (Standard `./backups`). Beide Befehle nutzen das Migrations-Image und die Rolle `buketz_migrator`.
+
+Die Wiederherstellung läuft ganz oder gar nicht und überschreibt nie etwas. Sie verweigert, wenn die Datenbank nicht leer ist, auch nach bereits gelaufenen Migrationen, oder wenn die Sicherung aus einer neueren Version stammt oder Migrationen enthält, die das Image nicht kennt. Die Version liest sie aus dem Dateinamen, Dateien deshalb nicht umbenennen.
+
+Secrets sind nicht enthalten. Das neue System braucht dasselbe `BETTER_AUTH_SECRET` aus `secrets.env`, sonst sind die verschlüsselten TOTP-Geheimnisse und die Sitzungen unbrauchbar. Datenbankpasswörter dürfen neu sein. Die Datei enthält alle Inhalte sowie Passwort- und Token-Hashes und gehört an einen geschützten Ort.
+
 ## Anmeldung und Zugriff
 
 Better Auth mit Sitzungen in PostgreSQL (Tabellen `auth_*` aus den Migrationen; die Laufzeitrolle legt keine an). Konten entstehen nur über den Bootstrap-Befehl oder per Einladung; der Registrierungsendpunkt ist abgeschaltet.
