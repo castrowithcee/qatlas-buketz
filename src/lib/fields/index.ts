@@ -1,0 +1,738 @@
+import { randomUUID } from "node:crypto";
+import type { PoolClient } from "pg";
+import type { Actor } from "@/lib/auth/actor";
+import { normalizeEntryName, type Color } from "@/lib/catalogs";
+import { withActingAccount } from "@/lib/db";
+import { positionBehind } from "@/lib/db/position";
+import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import {
+  clientHasProjectPermission,
+  clientWorkspaceAdministrationDenied,
+  type AdministrationDenied,
+} from "@/lib/permissions";
+import { recordChange } from "@/lib/sync";
+import {
+  checkFieldValue,
+  type CheckedValue,
+  type FieldType,
+  type FieldValue,
+} from "./value";
+
+export * from "./value";
+
+/**
+ * Custom fields: definitions with their options, and their bindings to projects. A definition of
+ * the workspace is seen by its members and managed with workspace_catalog.manage and a confirmed
+ * TOTP. A definition of one project is seen by the members of that project and managed with
+ * project.manage there, as are all bindings of the project. Ids never change, definitions are
+ * archived and options deactivated instead of deleted.
+ */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type Field = {
+  id: string;
+  /** The only project that can use the field; null for a field of the workspace. */
+  projectId: string | null;
+  name: string;
+  type: FieldType;
+  archived: boolean;
+  version: number;
+};
+
+export type FieldOption = {
+  id: string;
+  name: string;
+  color: Color;
+  active: boolean;
+  version: number;
+};
+
+export const FIELD_TARGETS = ["task", "project"] as const;
+export type FieldTarget = (typeof FIELD_TARGETS)[number];
+
+/** A field in a project; name, type and archived are those of the definition. */
+export type ProjectField = {
+  id: string;
+  fieldId: string;
+  name: string;
+  type: FieldType;
+  archived: boolean;
+  target: FieldTarget;
+  required: boolean;
+  /**
+   * Valid when it was set. Check it again with checkProjectFieldValue when applying it: its option
+   * may be inactive or its account gone by then, and the field starts empty.
+   */
+  defaultValue: FieldValue;
+  version: number;
+};
+
+const FIELD_COLUMNS = `f.id, f.project_id AS "projectId", f.name, f.type, f.archived, f.version`;
+const OPTION_COLUMNS = `o.id, o.name, o.color, o.active, o.version`;
+const PROJECT_FIELD_COLUMNS = `b.id, b.definition_id AS "fieldId", f.name, f.type, f.archived, b.target,
+       b.required, b.default_value AS "defaultValue", b.version`;
+const PROJECT_FIELD_TABLES =
+  "project_field b JOIN field_definition f ON f.id = b.definition_id";
+
+/** One page of a list; next is the sort key of its last entry, null on the last page. */
+export type Page<T, Cursor> = { items: T[]; next: Cursor | null };
+export type NameCursor = { name: string; id: string };
+export type PositionCursor = { position: string; id: string };
+
+/** Cuts the extra row that tells whether another page follows, and the sort key off every row. */
+function toPage<T extends { id: string }>(
+  rows: (T & { sortKey: string })[],
+  limit: number,
+): { items: T[]; last: { sortKey: string; id: string } | null } {
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  return {
+    items: page.map((row) => {
+      const item: T & { sortKey?: string } = { ...row };
+      delete item.sortKey;
+      return item;
+    }),
+    last:
+      rows.length > limit && last
+        ? { sortKey: last.sortKey, id: last.id }
+        : null,
+  };
+}
+
+async function isWorkspaceMember(
+  client: PoolClient,
+  workspaceId: string,
+): Promise<boolean> {
+  if (!UUID.test(workspaceId)) return false;
+  const result = await client.query<{ allowed: boolean }>(
+    "SELECT app.is_workspace_member($1) AS allowed",
+    [workspaceId],
+  );
+  return result.rows[0]!.allowed;
+}
+
+async function selectField(
+  client: PoolClient,
+  workspaceId: string,
+  fieldId: string,
+): Promise<Field | null> {
+  if (!UUID.test(workspaceId) || !UUID.test(fieldId)) return null;
+  const result = await client.query<Field>(
+    `SELECT ${FIELD_COLUMNS} FROM field_definition f WHERE f.workspace_id = $1 AND f.id = $2`,
+    [workspaceId, fieldId],
+  );
+  return result.rows[0] ?? null;
+}
+
+/** Why the actor may not manage a definition of this scope that it sees. */
+async function managementDenied(
+  client: PoolClient,
+  actor: Actor,
+  workspaceId: string,
+  projectId: string | null,
+): Promise<AdministrationDenied | null> {
+  if (projectId === null) {
+    return clientWorkspaceAdministrationDenied(
+      client,
+      actor,
+      workspaceId,
+      "workspace_catalog.manage",
+    );
+  }
+  return (await clientHasProjectPermission(client, projectId, "project.manage"))
+    ? null
+    : "forbidden";
+}
+
+/** Serializes what is judged by other rows of the same list: order and duplicates. */
+async function lockList(client: PoolClient, key: string): Promise<void> {
+  await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+    key,
+  ]);
+}
+
+function record(
+  client: PoolClient,
+  objectType: "field_definition" | "field_option" | "project_field",
+  workspaceId: string,
+  projectId: string | null,
+  object: { id: string; version: number },
+): Promise<void> {
+  return recordChange(client, {
+    workspaceId,
+    projectId,
+    objectType,
+    objectId: object.id,
+    kind: "upsert",
+    version: object.version,
+  });
+}
+
+// Definitions
+
+/**
+ * The definitions the actor sees in a workspace, archived ones included, sorted by lower(name),
+ * id. Null when it is no member of the workspace.
+ */
+export function listFieldsPage(
+  actor: Actor,
+  workspaceId: string,
+  input: { limit: number; after: NameCursor | null },
+): Promise<Page<Field, NameCursor> | null> {
+  return withActingAccount(actor, async (client) => {
+    if (!(await isWorkspaceMember(client, workspaceId))) return null;
+    const result = await client.query<Field & { sortKey: string }>(
+      `SELECT ${FIELD_COLUMNS}, lower(f.name) AS "sortKey"
+         FROM field_definition f
+        WHERE f.workspace_id = $1
+          AND ($2::text IS NULL OR (lower(f.name), f.id) > ($2::text, $3::uuid))
+        ORDER BY lower(f.name), f.id
+        LIMIT $4`,
+      [
+        workspaceId,
+        input.after?.name ?? null,
+        input.after?.id ?? null,
+        input.limit + 1,
+      ],
+    );
+    const { items, last } = toPage<Field>(result.rows, input.limit);
+    return { items, next: last && { name: last.sortKey, id: last.id } };
+  });
+}
+
+export type CreateFieldResult =
+  | { status: "created"; field: Field }
+  | { status: AdministrationDenied | "invalid_name" | "invalid_project" };
+
+/** Creates a definition for the workspace or, with projectId, for one of its projects. */
+export async function createField(
+  actor: Actor,
+  workspaceId: string,
+  input: { name: string; type: FieldType; projectId: string | null },
+): Promise<CreateFieldResult> {
+  const name = normalizeEntryName(input.name);
+  if (!name) return { status: "invalid_name" };
+  return withActingAccount(actor, async (client) => {
+    if (!(await isWorkspaceMember(client, workspaceId))) {
+      return { status: "not_found" as const };
+    }
+    const { projectId } = input;
+    if (projectId !== null) {
+      const project = UUID.test(projectId)
+        ? await client.query(
+            "SELECT id FROM project WHERE id = $1 AND workspace_id = $2",
+            [projectId, workspaceId],
+          )
+        : null;
+      if (!project?.rows[0]) return { status: "invalid_project" as const };
+    }
+    const denied = await managementDenied(
+      client,
+      actor,
+      workspaceId,
+      projectId,
+    );
+    if (denied) return { status: denied };
+    const id = randomUUID();
+    await client.query(
+      "INSERT INTO field_definition (id, workspace_id, project_id, name, type) VALUES ($1, $2, $3, $4, $5)",
+      [id, workspaceId, projectId, name, input.type],
+    );
+    const field = (await selectField(client, workspaceId, id))!;
+    await record(client, "field_definition", workspaceId, projectId, field);
+    return { status: "created" as const, field };
+  });
+}
+
+export type ChangeFieldResult =
+  | { status: "changed"; field: Field }
+  | { status: AdministrationDenied | "invalid_name" | "type_change" }
+  | VersionConflict;
+
+/** Renames, archives or brings back. A type is only accepted when it is the current one. */
+export async function changeField(
+  actor: Actor,
+  workspaceId: string,
+  fieldId: string,
+  change: {
+    version: number;
+    name?: string;
+    archived?: boolean;
+    type?: FieldType;
+  },
+): Promise<ChangeFieldResult> {
+  const name =
+    change.name === undefined ? undefined : normalizeEntryName(change.name);
+  if (name === null) return { status: "invalid_name" };
+  return withActingAccount(actor, async (client) => {
+    const before = await selectField(client, workspaceId, fieldId);
+    if (!before) return { status: "not_found" as const };
+    const denied = await managementDenied(
+      client,
+      actor,
+      workspaceId,
+      before.projectId,
+    );
+    if (denied) return { status: denied };
+    if (change.type !== undefined && change.type !== before.type) {
+      return { status: "type_change" as const };
+    }
+    const conflict = await lockVersion(
+      client,
+      "field_definition",
+      fieldId,
+      change.version,
+    );
+    if (conflict) return conflict;
+    await client.query(
+      `UPDATE field_definition
+          SET name = COALESCE($2::text, name), archived = COALESCE($3::boolean, archived)
+        WHERE id = $1`,
+      [fieldId, name ?? null, change.archived ?? null],
+    );
+    const field = (await selectField(client, workspaceId, fieldId))!;
+    await record(
+      client,
+      "field_definition",
+      workspaceId,
+      field.projectId,
+      field,
+    );
+    return { status: "changed" as const, field };
+  });
+}
+
+// Options
+
+/** The options of a definition in their order, inactive ones included. Null without the field. */
+export function listOptionsPage(
+  actor: Actor,
+  workspaceId: string,
+  fieldId: string,
+  input: { limit: number; after: PositionCursor | null },
+): Promise<Page<FieldOption, PositionCursor> | null> {
+  return withActingAccount(actor, async (client) => {
+    if (!(await selectField(client, workspaceId, fieldId))) return null;
+    const result = await client.query<FieldOption & { sortKey: string }>(
+      `SELECT ${OPTION_COLUMNS}, o.position::text AS "sortKey"
+         FROM field_option o
+        WHERE o.definition_id = $1
+          AND ($2::numeric IS NULL OR (o.position, o.id) > ($2::numeric, $3::uuid))
+        ORDER BY o.position, o.id
+        LIMIT $4`,
+      [
+        fieldId,
+        input.after?.position ?? null,
+        input.after?.id ?? null,
+        input.limit + 1,
+      ],
+    );
+    const { items, last } = toPage<FieldOption>(result.rows, input.limit);
+    return { items, next: last && { position: last.sortKey, id: last.id } };
+  });
+}
+
+async function selectOption(
+  client: PoolClient,
+  fieldId: string,
+  optionId: string,
+): Promise<FieldOption | null> {
+  if (!UUID.test(optionId)) return null;
+  const result = await client.query<FieldOption>(
+    `SELECT ${OPTION_COLUMNS} FROM field_option o WHERE o.definition_id = $1 AND o.id = $2`,
+    [fieldId, optionId],
+  );
+  return result.rows[0] ?? null;
+}
+
+const hasOptions = (type: FieldType) =>
+  type === "single_select" || type === "multi_select";
+
+export type CreateOptionResult =
+  | { status: "created"; option: FieldOption }
+  | { status: AdministrationDenied | "invalid_name" | "no_options" };
+
+/** Adds an active option at the end. */
+export async function createOption(
+  actor: Actor,
+  workspaceId: string,
+  fieldId: string,
+  input: { name: string; color: Color },
+): Promise<CreateOptionResult> {
+  const name = normalizeEntryName(input.name);
+  if (!name) return { status: "invalid_name" };
+  return withActingAccount(actor, async (client) => {
+    const field = await selectField(client, workspaceId, fieldId);
+    if (!field) return { status: "not_found" as const };
+    const denied = await managementDenied(
+      client,
+      actor,
+      workspaceId,
+      field.projectId,
+    );
+    if (denied) return { status: denied };
+    if (!hasOptions(field.type)) return { status: "no_options" as const };
+    await lockList(client, `field_option:${field.id}`);
+    const id = randomUUID();
+    await client.query(
+      `INSERT INTO field_option (id, workspace_id, definition_id, name, color, position)
+       SELECT $1::uuid, $2::uuid, $3::uuid, $4::text, $5::text, COALESCE(max(position), 0) + 1
+         FROM field_option WHERE definition_id = $3`,
+      [id, workspaceId, field.id, name, input.color],
+    );
+    const option = (await selectOption(client, field.id, id))!;
+    await record(client, "field_option", workspaceId, field.projectId, option);
+    return { status: "created" as const, option };
+  });
+}
+
+export type ChangeOptionResult =
+  | { status: "changed"; option: FieldOption }
+  | { status: AdministrationDenied | "invalid_name" | "invalid_after" }
+  | VersionConflict;
+
+/** Renames, recolors, moves behind another option (null: to the front), (de)activates. */
+export async function changeOption(
+  actor: Actor,
+  workspaceId: string,
+  fieldId: string,
+  optionId: string,
+  change: {
+    version: number;
+    name?: string;
+    color?: Color;
+    active?: boolean;
+    after?: string | null;
+  },
+): Promise<ChangeOptionResult> {
+  const name =
+    change.name === undefined ? undefined : normalizeEntryName(change.name);
+  if (name === null) return { status: "invalid_name" };
+  return withActingAccount(actor, async (client) => {
+    const field = await selectField(client, workspaceId, fieldId);
+    if (!field || !(await selectOption(client, field.id, optionId))) {
+      return { status: "not_found" as const };
+    }
+    const denied = await managementDenied(
+      client,
+      actor,
+      workspaceId,
+      field.projectId,
+    );
+    if (denied) return { status: denied };
+    await lockList(client, `field_option:${field.id}`);
+    const conflict = await lockVersion(
+      client,
+      "field_option",
+      optionId,
+      change.version,
+    );
+    if (conflict) return conflict;
+    let position: string | null = null;
+    if (change.after !== undefined) {
+      position = await positionBehind(
+        client,
+        {
+          table: "field_option",
+          ownerColumn: "definition_id",
+          ownerId: field.id,
+        },
+        optionId,
+        change.after,
+      );
+      if (position === null) return { status: "invalid_after" as const };
+    }
+    await client.query(
+      `UPDATE field_option
+          SET name = COALESCE($2::text, name), color = COALESCE($3::text, color),
+              active = COALESCE($4::boolean, active), position = COALESCE($5::numeric, position)
+        WHERE id = $1`,
+      [
+        optionId,
+        name ?? null,
+        change.color ?? null,
+        change.active ?? null,
+        position,
+      ],
+    );
+    const option = (await selectOption(client, field.id, optionId))!;
+    await record(client, "field_option", workspaceId, field.projectId, option);
+    return { status: "changed" as const, option };
+  });
+}
+
+// Values
+
+/**
+ * Checks a value for a field against the options and accounts as they are now. For use inside the
+ * transaction that writes the value.
+ */
+export async function checkProjectFieldValue(
+  client: Pick<PoolClient, "query">,
+  workspaceId: string,
+  field: { id: string; type: FieldType },
+  raw: unknown,
+): Promise<CheckedValue> {
+  let optionIds: string[] = [];
+  let accountIds: string[] = [];
+  if (hasOptions(field.type)) {
+    const result = await client.query<{ id: string }>(
+      "SELECT id FROM field_option WHERE definition_id = $1 AND active",
+      [field.id],
+    );
+    optionIds = result.rows.map(({ id }) => id);
+  } else if (field.type === "person" && typeof raw === "string") {
+    const result = UUID.test(raw)
+      ? await client.query<{ id: string }>(
+          "SELECT user_id AS id FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
+          [workspaceId, raw],
+        )
+      : null;
+    accountIds = result?.rows.map(({ id }) => id) ?? [];
+  }
+  return checkFieldValue(field.type, raw, {
+    optionIds: new Set(optionIds),
+    accountIds: new Set(accountIds),
+  });
+}
+
+// Bindings
+
+/**
+ * The fields of a project in their order. Null when the actor does not see the project.
+ */
+export function listProjectFieldsPage(
+  actor: Actor,
+  projectId: string,
+  input: { limit: number; after: PositionCursor | null },
+): Promise<Page<ProjectField, PositionCursor> | null> {
+  return withActingAccount(actor, async (client) => {
+    if (
+      !(await clientHasProjectPermission(client, projectId, "project.view"))
+    ) {
+      return null;
+    }
+    const result = await client.query<ProjectField & { sortKey: string }>(
+      `SELECT ${PROJECT_FIELD_COLUMNS}, b.position::text AS "sortKey"
+         FROM ${PROJECT_FIELD_TABLES}
+        WHERE b.project_id = $1
+          AND ($2::numeric IS NULL OR (b.position, b.id) > ($2::numeric, $3::uuid))
+        ORDER BY b.position, b.id
+        LIMIT $4`,
+      [
+        projectId,
+        input.after?.position ?? null,
+        input.after?.id ?? null,
+        input.limit + 1,
+      ],
+    );
+    const { items, last } = toPage<ProjectField>(result.rows, input.limit);
+    return { items, next: last && { position: last.sortKey, id: last.id } };
+  });
+}
+
+async function selectProjectField(
+  client: PoolClient,
+  projectId: string,
+  bindingId: string,
+): Promise<ProjectField | null> {
+  if (!UUID.test(bindingId)) return null;
+  const result = await client.query<ProjectField>(
+    `SELECT ${PROJECT_FIELD_COLUMNS} FROM ${PROJECT_FIELD_TABLES}
+      WHERE b.project_id = $1 AND b.id = $2`,
+    [projectId, bindingId],
+  );
+  return result.rows[0] ?? null;
+}
+
+type ProjectDenied = "not_found" | "forbidden";
+
+/** The workspace of a project whose fields the actor may manage, or why it may not. */
+async function managedProject(
+  client: PoolClient,
+  projectId: string,
+): Promise<
+  { status: "ok"; id: string; workspaceId: string } | { status: ProjectDenied }
+> {
+  const result = UUID.test(projectId)
+    ? await client.query<{ id: string; workspaceId: string }>(
+        `SELECT id, workspace_id AS "workspaceId" FROM project WHERE id = $1`,
+        [projectId],
+      )
+    : null;
+  const project = result?.rows[0];
+  if (!project) return { status: "not_found" };
+  return (await clientHasProjectPermission(client, projectId, "project.manage"))
+    ? { status: "ok", ...project }
+    : { status: "forbidden" };
+}
+
+const defaultParameter = (value: FieldValue) =>
+  value === null ? null : JSON.stringify(value);
+
+export type BindFieldResult =
+  | { status: "created"; projectField: ProjectField }
+  | {
+      status:
+        | ProjectDenied
+        /** No such field for this project, or not visible to the actor. */
+        | "invalid_field"
+        | "archived"
+        | "already_bound";
+    }
+  | { status: "invalid_default"; message: string };
+
+/** Binds a field of the workspace or of this project, as the last one in the order. */
+export function bindField(
+  actor: Actor,
+  projectId: string,
+  input: {
+    fieldId: string;
+    target: FieldTarget;
+    required: boolean;
+    defaultValue: unknown;
+  },
+): Promise<BindFieldResult> {
+  return withActingAccount(actor, async (client) => {
+    const project = await managedProject(client, projectId);
+    if (project.status !== "ok") return project;
+    const { workspaceId } = project;
+    const field = await selectField(client, workspaceId, input.fieldId);
+    if (
+      !field ||
+      (field.projectId !== null && field.projectId !== project.id)
+    ) {
+      return { status: "invalid_field" as const };
+    }
+    if (field.archived) return { status: "archived" as const };
+    const checked = await checkProjectFieldValue(
+      client,
+      workspaceId,
+      field,
+      input.defaultValue,
+    );
+    if (!checked.ok) {
+      return { status: "invalid_default" as const, message: checked.message };
+    }
+    await lockList(client, `project_field:${project.id}`);
+    const bound = await client.query(
+      "SELECT id FROM project_field WHERE project_id = $1 AND definition_id = $2 AND target = $3",
+      [project.id, field.id, input.target],
+    );
+    if (bound.rows[0]) return { status: "already_bound" as const };
+    const id = randomUUID();
+    await client.query(
+      `INSERT INTO project_field
+         (id, workspace_id, project_id, definition_id, target, required, default_value, position)
+       SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::boolean, $7::jsonb,
+              COALESCE(max(position), 0) + 1
+         FROM project_field WHERE project_id = $3`,
+      [
+        id,
+        workspaceId,
+        project.id,
+        field.id,
+        input.target,
+        input.required,
+        defaultParameter(checked.value),
+      ],
+    );
+    const projectField = (await selectProjectField(client, project.id, id))!;
+    await record(
+      client,
+      "project_field",
+      workspaceId,
+      project.id,
+      projectField,
+    );
+    return { status: "created" as const, projectField };
+  });
+}
+
+export type ChangeProjectFieldResult =
+  | { status: "changed"; projectField: ProjectField }
+  | { status: ProjectDenied | "invalid_after" }
+  | { status: "invalid_default"; message: string }
+  | VersionConflict;
+
+/** Changes required, default value (null: none) and order (after null: to the front). */
+export function changeProjectField(
+  actor: Actor,
+  projectId: string,
+  bindingId: string,
+  change: {
+    version: number;
+    required?: boolean;
+    defaultValue?: unknown;
+    after?: string | null;
+  },
+): Promise<ChangeProjectFieldResult> {
+  return withActingAccount(actor, async (client) => {
+    const project = await managedProject(client, projectId);
+    if (project.status !== "ok") return project;
+    const { workspaceId } = project;
+    await lockList(client, `project_field:${project.id}`);
+    const before = await selectProjectField(client, project.id, bindingId);
+    if (!before) return { status: "not_found" as const };
+    const conflict = await lockVersion(
+      client,
+      "project_field",
+      bindingId,
+      change.version,
+    );
+    if (conflict) return conflict;
+    let defaultValue = before.defaultValue;
+    if (change.defaultValue !== undefined) {
+      const checked = await checkProjectFieldValue(
+        client,
+        workspaceId,
+        { id: before.fieldId, type: before.type },
+        change.defaultValue,
+      );
+      if (!checked.ok) {
+        return { status: "invalid_default" as const, message: checked.message };
+      }
+      defaultValue = checked.value;
+    }
+    let position: string | null = null;
+    if (change.after !== undefined) {
+      position = await positionBehind(
+        client,
+        {
+          table: "project_field",
+          ownerColumn: "project_id",
+          ownerId: project.id,
+        },
+        bindingId,
+        change.after,
+      );
+      if (position === null) return { status: "invalid_after" as const };
+    }
+    await client.query(
+      `UPDATE project_field
+          SET required = COALESCE($2::boolean, required), default_value = $3::jsonb,
+              position = COALESCE($4::numeric, position)
+        WHERE id = $1`,
+      [
+        bindingId,
+        change.required ?? null,
+        defaultParameter(defaultValue),
+        position,
+      ],
+    );
+    const projectField = (await selectProjectField(
+      client,
+      project.id,
+      bindingId,
+    ))!;
+    await record(
+      client,
+      "project_field",
+      workspaceId,
+      project.id,
+      projectField,
+    );
+    return { status: "changed" as const, projectField };
+  });
+}

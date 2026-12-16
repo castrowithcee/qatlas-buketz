@@ -244,6 +244,7 @@ describe("TOON", () => {
   it("carries the same data as JSON for every list, with fields and cursor", async () => {
     const { data } = await page("/api/v1/workspaces?limit=1");
     const projects = [randomUUID(), randomUUID(), randomUUID()];
+    const field = randomUUID();
     const out = psqlSession(
       "postgres",
       projects
@@ -254,7 +255,10 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id)
   SELECT '${id}', '${data[0]!.id}', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_viewer';`,
         )
         .join("\n") +
-        `INSERT INTO app.label (workspace_id, name, position, color) VALUES ('${data[0]!.id}', 'L', 1, 'red');`,
+        `INSERT INTO app.label (workspace_id, name, position, color) VALUES ('${data[0]!.id}', 'L', 1, 'red');
+INSERT INTO app.field_definition (id, workspace_id, name, type) VALUES ('${field}', '${data[0]!.id}', 'F', 'single_select');
+INSERT INTO app.field_option (workspace_id, definition_id, name, position, color) VALUES ('${data[0]!.id}', '${field}', 'O', 1, 'red');
+INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${field}', 'task', 1);`,
     );
     expect(out).not.toContain("ERROR");
     const lists = Object.entries(doc.paths)
@@ -262,7 +266,12 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id)
         ([, item]) =>
           item.get && "text/toon" in item.get.responses[200].content,
       )
-      .map(([path]) => path.replace("{workspaceId}", data[0]!.id));
+      .map(([path]) =>
+        path
+          .replace("{workspaceId}", data[0]!.id)
+          .replace("{projectId}", projects[0]!)
+          .replace("{fieldId}", field),
+      );
     const start = encodeCursor({ workspaceId: data[0]!.id, seq: 0 });
     expect(lists).toContain("/api/v1/workspaces");
     for (const path of lists) {
