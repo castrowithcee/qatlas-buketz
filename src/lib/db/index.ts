@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Actor } from "@/lib/auth/actor";
 import {
   Pool,
@@ -75,6 +76,29 @@ export async function withTransaction<T>(
   }
 }
 
+type SharedTransaction = { actor: Actor; client: PoolClient; open: boolean };
+const sharedTransaction = new AsyncLocalStorage<SharedTransaction>();
+
+/**
+ * Like withActingAccount, but every withActingAccount of the same actor inside fn joins this
+ * transaction instead of opening its own. This is how a caller commits whole domain operations
+ * together with something of its own. The operations in fn must run one after the other. Only what
+ * goes through withActingAccount takes part, query() and withTransaction() do not.
+ */
+export function withSharedTransaction<T>(
+  actor: Actor,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  return withActingAccount(actor, async (client) => {
+    const shared = { actor, client, open: true };
+    try {
+      return await sharedTransaction.run(shared, () => fn(client));
+    } finally {
+      shared.open = false;
+    }
+  });
+}
+
 /**
  * Runs fn in one transaction for the actor. Domain tables are only reached through this: account
  * and token are set transaction-locally, so they cannot leak to the next user of a pooled
@@ -85,6 +109,17 @@ export function withActingAccount<T>(
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
   const statements = actingStatements(actor);
+  const shared = sharedTransaction.getStore();
+  // Work that outlives the shared transaction must not touch its released connection.
+  if (shared?.open) {
+    if (
+      shared.actor.accountId !== actor.accountId ||
+      shared.actor.tokenId !== actor.tokenId
+    ) {
+      throw new Error("The shared transaction belongs to another actor");
+    }
+    return fn(shared.client);
+  }
   return withTransaction(async (client) => {
     for (const { text, values } of statements) await client.query(text, values);
     return fn(client);

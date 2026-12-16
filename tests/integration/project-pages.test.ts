@@ -552,8 +552,17 @@ describe("removing a member", () => {
       },
     );
     expect(await renamed.text()).toContain("Name geändert");
-    const archived = await act(
+    // the page from before the renaming carries an outdated version
+    const stale = await act(
       template(html, ">Archivieren<"),
+      cookies.owner,
+      path,
+      { projectId },
+    );
+    expect(await stale.text()).toContain("inzwischen geändert");
+    const fresh = await (await get(path, cookies.owner)).text();
+    const archived = await act(
+      template(fresh, ">Archivieren<"),
       cookies.owner,
       path,
       { projectId },

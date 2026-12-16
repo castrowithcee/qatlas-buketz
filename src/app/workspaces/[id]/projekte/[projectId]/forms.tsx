@@ -19,15 +19,18 @@ const smallButton =
 
 export function RenameProjectForm({
   projectId,
+  version,
   name,
 }: {
   projectId: string;
+  version: number;
   name: string;
 }) {
   const [state, action, pending] = useActionState(renameProjectAction, null);
   return (
     <form action={action} className="flex flex-col gap-2">
       <input type="hidden" name="projectId" value={projectId} />
+      <input type="hidden" name="version" value={version} />
       <Field
         label="Name"
         name="name"
@@ -43,11 +46,18 @@ export function RenameProjectForm({
   );
 }
 
-export function ArchiveProjectForm({ projectId }: { projectId: string }) {
+export function ArchiveProjectForm({
+  projectId,
+  version,
+}: {
+  projectId: string;
+  version: number;
+}) {
   const [state, action, pending] = useActionState(archiveProjectAction, null);
   return (
     <form action={action} className="flex flex-col gap-2">
       <input type="hidden" name="projectId" value={projectId} />
+      <input type="hidden" name="version" value={version} />
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
       <button type="submit" disabled={pending} className={smallButton}>
         Archivieren

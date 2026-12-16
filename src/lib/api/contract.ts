@@ -16,7 +16,16 @@ export const errorSchema = z.object({
       .optional()
       .meta({ description: "The offending parameter or field, if any." }),
     next: z.string().meta({ description: "The next permitted step." }),
+    currentVersion: z.int().optional().meta({
+      description: "The current version, only with code version_conflict.",
+    }),
   }),
+});
+
+/** The version a change is based on. Optional in the body because If-Match may carry it. */
+export const versionField = z.int().min(1).max(999_999_999).optional().meta({
+  description:
+    "The version this change is based on. Required here or in If-Match.",
 });
 
 export type Endpoint = {
@@ -30,6 +39,8 @@ export type Endpoint = {
   body?: z.ZodType;
   /** Success responses by status, null for one without a body. */
   responses: Partial<Record<200 | 201, z.ZodType>> & { 204?: null };
-  /** Errors beyond 400, 401, 403, 404 and 429, which every endpoint describes. */
+  /** Changes or deletes against a version: describes If-Match and 409. */
+  versioned?: true;
+  /** Errors beyond those every endpoint describes: 400, 401, 403, 404, 429, for writes also 422. */
   errors?: readonly (409 | 422)[];
 };
