@@ -3,10 +3,9 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount, withTransaction } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasProjectPermission } from "@/lib/permissions";
-import { selectNeighbours } from "./dependencies";
 import { recordHistory } from "./history";
 import { selectTask, type Task } from "./index";
-import { recordTask } from "./record";
+import { recordNeighbours, recordTask, recordTaskIn } from "./record";
 import { entryActor, instant, micros, type EntryActor } from "./sql";
 
 /**
@@ -139,8 +138,7 @@ export async function deleteTask(
     const conflict = await lockVersion(client, "task", found.id, version);
     if (conflict) return conflict;
 
-    // Both are out of reach once the task is deleted.
-    const neighbours = await selectNeighbours(client, found.id);
+    // Out of reach once the task is deleted.
     await recordHistory(client, found, [
       { field: "deleted", oldValue: null, newValue: null },
     ]);
@@ -155,11 +153,8 @@ export async function deleteTask(
       ),
     );
     const task = trashed.rows[0]!;
-    const projectIds = await selectProjectIds(client, found.id);
-    await recordTask(client, found.workspaceId, projectIds, task, "delete");
-    for (const other of neighbours) {
-      await recordTask(client, found.workspaceId, other.projectIds, other);
-    }
+    await recordTask(client, task, "delete");
+    await recordNeighbours(client, found.id);
     return { status: "deleted" as const, task };
   });
 }
@@ -193,17 +188,13 @@ export async function restoreTask(
       return { status: "ok" as const, ...found.rows[0] };
     });
     if (restored.status !== "ok") return restored;
-    const { id, workspaceId } = restored;
+    const { id } = restored;
     await recordHistory(client, restored, [
       { field: "restored", oldValue: null, newValue: null },
     ]);
     const task = (await selectTask(client, id)) as Task;
-    const projectIds = await selectProjectIds(client, id);
-    const neighbours = await selectNeighbours(client, id);
-    await recordTask(client, workspaceId, projectIds, task);
-    for (const other of neighbours) {
-      await recordTask(client, workspaceId, other.projectIds, other);
-    }
+    await recordTask(client, task);
+    await recordNeighbours(client, id);
     return { status: "restored" as const, task };
   });
 }
@@ -229,13 +220,10 @@ export async function purgeTrashedTasks(): Promise<void> {
       );
       if (!gone.rows[0]) return;
       const { workspaceId, version } = gone.rows[0];
-      await recordTask(
-        client,
-        workspaceId,
-        projectIds,
-        { id, version },
-        "delete",
-      );
+      const task = { id, version };
+      for (const projectId of projectIds) {
+        await recordTaskIn(client, workspaceId, projectId, task, "delete");
+      }
     });
   }
 }

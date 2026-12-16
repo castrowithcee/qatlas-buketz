@@ -471,6 +471,7 @@ describe("project operations", () => {
         archived: false,
         version: 1,
         customFields: {},
+        sharing: "editors",
         roleName: "Verwalter",
       },
     ]);

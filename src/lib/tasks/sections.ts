@@ -7,7 +7,7 @@ import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasProjectPermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
 import { recordHistory, type HistoryChange } from "./history";
-import { recordTask } from "./record";
+import { recordTaskIn } from "./record";
 import { normalizeSectionName } from "./rules";
 
 /**
@@ -41,7 +41,7 @@ async function editableProject(
  * Serializes whatever changes the order of a project or its sections: a position is judged by
  * other rows, and a section must not vanish while a task moves into it.
  */
-const lockOrder = (client: PoolClient, projectId: string) =>
+export const lockOrder = (client: PoolClient, projectId: string) =>
   client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
     `project_order:${projectId.toLowerCase()}`,
   ]);
@@ -248,7 +248,7 @@ export function removeSection(
       ]);
     }
     for (const task of tasks.rows) {
-      await recordTask(client, workspaceId, [projectId], task);
+      await recordTaskIn(client, workspaceId, projectId, task);
     }
     await recordSection(client, workspaceId, projectId, section, "delete");
     return { status: "removed" as const };
@@ -449,7 +449,7 @@ export function moveTask(
           : sectionEntry(moved.project, before.section, moved.section),
       ],
     );
-    await recordTask(client, moved.workspaceId, [moved.project], {
+    await recordTaskIn(client, moved.workspaceId, moved.project, {
       id: moved.task,
       version: moved.taskVersion,
     });

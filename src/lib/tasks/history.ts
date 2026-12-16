@@ -13,7 +13,7 @@ import { entryActor, instant, type EntryActor } from "./sql";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type HistoryChange = {
-  /** created, deleted, restored, claim, a field of the task, or customFields.<field id>. */
+  /** created, deleted, restored, claim, projects, a field of the task, or customFields.<field id>. */
   field: string;
   /** In the form the task carries it, a description only as { length }. Null for nothing. */
   oldValue: unknown;
@@ -139,6 +139,9 @@ export function listHistory(
                  WHEN h.field IN ('section', 'position')
                  THEN NOT app.has_project_permission(
                    (COALESCE(h.new_value, h.old_value) ->> 'project')::uuid, 'project.view')
+                 WHEN h.field = 'projects'
+                 THEN NOT app.has_project_permission(
+                   (COALESCE(h.new_value, h.old_value) #>> '{}')::uuid, 'project.view')
                  ELSE false END AS hidden) v
         WHERE h.task_id = $1 AND ($2::bigint IS NULL OR h.seq ${compare} $2)
         ORDER BY h.seq ${direction}

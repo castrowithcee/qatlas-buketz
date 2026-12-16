@@ -36,13 +36,15 @@ export const PATCH = apiRoute(
       case "version_conflict":
         throw errors.versionConflict(result.currentVersion);
     }
-    const { id, name, archived, customFields, roleName } = result.project;
+    const { id, name, archived, customFields, sharing, roleName } =
+      result.project;
     return Response.json({
       id,
       name,
       archived,
       version: result.project.version,
       customFields,
+      sharing,
       role: roleName,
     });
   },

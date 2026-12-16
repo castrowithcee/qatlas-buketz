@@ -193,6 +193,8 @@ describe("create, read and change", () => {
       blockedBy: [],
       blocks: [],
       hiddenDependencies: { blockedBy: 0, blocks: 0 },
+      projects: [{ id: projects[0], name: "A" }],
+      hiddenProjects: 0,
       claim: null,
       version: 1,
       updatedOn: (task.updatedAt as string).slice(0, 10),

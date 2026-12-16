@@ -6,10 +6,13 @@ import {
   addMemberAction,
   archiveProjectAction,
   changeRoleAction,
+  changeSharingAction,
   prepareMemberAction,
   removeMemberAction,
   renameProjectAction,
 } from "../actions";
+
+import type { ProjectSharing } from "@/lib/projects/sharing";
 
 type Role = { id: string; name: string };
 
@@ -61,6 +64,40 @@ export function ArchiveProjectForm({
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
       <button type="submit" disabled={pending} className={smallButton}>
         Archivieren
+      </button>
+    </form>
+  );
+}
+
+export function SharingForm({
+  projectId,
+  version,
+  sharing,
+}: {
+  projectId: string;
+  version: number;
+  sharing: ProjectSharing;
+}) {
+  const [state, action, pending] = useActionState(changeSharingAction, null);
+  return (
+    <form action={action} className="flex flex-col gap-2">
+      <input type="hidden" name="projectId" value={projectId} />
+      <input type="hidden" name="version" value={version} />
+      <label className="flex flex-col gap-1 text-sm">
+        <span>Wer Aufgaben mit anderen Projekten teilt</span>
+        <select
+          key={sharing}
+          name="sharing"
+          className={selectClass}
+          defaultValue={sharing}
+        >
+          <option value="editors">Alle, die Aufgaben bearbeiten</option>
+          <option value="managers">Nur Verwalter</option>
+        </select>
+      </label>
+      {state && <Notice tone={state.tone}>{state.message}</Notice>}
+      <button type="submit" disabled={pending} className={smallButton}>
+        Speichern
       </button>
     </form>
   );

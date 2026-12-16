@@ -15,6 +15,7 @@ import {
   ChangeRoleForm,
   RemoveMemberForm,
   RenameProjectForm,
+  SharingForm,
 } from "./forms";
 import { TaskList } from "./aufgaben/task-list";
 
@@ -128,6 +129,13 @@ export default async function ProjectPage({
               version={project.version}
               name={project.name}
             />
+            {project.sharing && (
+              <SharingForm
+                projectId={projectId}
+                version={project.version}
+                sharing={project.sharing}
+              />
+            )}
             {!project.archived && (
               <ArchiveProjectForm
                 projectId={projectId}

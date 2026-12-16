@@ -11,6 +11,7 @@ import {
   changeProjectMemberRole,
   createProject,
   findAddCandidate,
+  PROJECT_SHARING,
   removeProjectMember,
   type AddCandidate,
   type ProjectChange,
@@ -102,6 +103,17 @@ export async function archiveProjectAction(
   form: FormData,
 ): Promise<ProjectState> {
   return change(form, { archived: true }, "Projekt archiviert.");
+}
+
+export async function changeSharingAction(
+  _previous: ProjectState,
+  form: FormData,
+): Promise<ProjectState> {
+  const sharing = PROJECT_SHARING.find((v) => v === field(form, "sharing"));
+  if (!sharing) {
+    return { tone: "error", message: "Diese Einstellung gibt es nicht." };
+  }
+  return change(form, { sharing }, "Einstellung gespeichert.");
 }
 
 const ADD_MESSAGES = {

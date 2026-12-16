@@ -2,7 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
-import { recordChange } from "@/lib/sync";
+import { recordTaskPart } from "./record";
 import { COMMENT_MAX_LENGTH, isComment } from "./rules";
 import { entryActor, instant, type EntryActor } from "./sql";
 
@@ -94,28 +94,9 @@ export function listComments(
   });
 }
 
-/** Records a change for the projects of the task that the actor sees. Call it last. */
-async function recordComment(
-  client: PoolClient,
-  workspaceId: string,
-  comment: Comment,
-): Promise<void> {
-  const projects = await client.query<{ id: string }>(
-    "SELECT project_id AS id FROM task_project WHERE task_id = $1 ORDER BY project_id",
-    [comment.task],
-  );
-  for (const { id } of projects.rows) {
-    await recordChange(client, {
-      workspaceId,
-      projectId: id,
-      objectType: "task_comment",
-      objectId: comment.id,
-      // A deleted comment stays readable as such.
-      kind: "upsert",
-      version: comment.version,
-    });
-  }
-}
+/** Records a change. A deleted comment stays readable as such. Call it last. */
+const recordComment = (client: PoolClient, comment: Comment) =>
+  recordTaskPart(client, comment.task, "task_comment", comment);
 
 export type InvalidComment = {
   status: "invalid";
@@ -159,7 +140,7 @@ export async function addComment(
       [taskId, workspaceId, body],
     );
     const comment = (await selectComment(client, added.rows[0]!.id))!;
-    await recordComment(client, workspaceId, comment);
+    await recordComment(client, comment);
     return { status: "created" as const, comment };
   });
 }
@@ -232,7 +213,7 @@ export async function changeComment(
     );
     const comment = (await selectComment(client, commentId))!;
     if (changed.rowCount) {
-      await recordComment(client, access.workspaceId, comment);
+      await recordComment(client, comment);
     }
     return { status: "changed" as const, comment };
   });
@@ -266,7 +247,7 @@ export function deleteComment(
       [commentId],
     );
     const comment = (await selectComment(client, commentId))!;
-    await recordComment(client, access.workspaceId, comment);
+    await recordComment(client, comment);
     return { status: "deleted" as const, comment };
   });
 }

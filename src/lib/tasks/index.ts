@@ -20,6 +20,7 @@ import { clientHasProjectPermission } from "@/lib/permissions";
 import { CLAIM_SQL, IS_CLAIMED_SQL, type Claim } from "./claim";
 import { DEPENDENCY_SQL, type TaskDependencies } from "./dependencies";
 import { historyOf, recordHistory } from "./history";
+import { PROJECT_SQL, type TaskProjects } from "./projects";
 import { recordTask } from "./record";
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -39,6 +40,7 @@ export * from "./comments";
 export * from "./dependencies";
 export { listHistory } from "./history";
 export { recordTaskEvent } from "./record";
+export * from "./projects";
 export * from "./rules";
 export * from "./sections";
 export { DEADLINE_END_SQL } from "./sql";
@@ -53,30 +55,31 @@ export * from "./view";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type Task = TaskDependencies & {
-  id: string;
-  title: string;
-  /** Markdown, untrusted. */
-  description: string;
-  status: string;
-  statusCategory: StatusCategory;
-  type: string | null;
-  priority: Priority;
-  labels: string[];
-  assignee: string | null;
-  planned: TaskDate | null;
-  deadline: TaskDate | null;
-  customFields: FieldValues;
-  claim: Claim | null;
-  version: number;
-  /** Calendar date of the last change in UTC. */
-  updatedOn: string;
-  // Who worked when is only shown with project.edit, null without it.
-  createdBy: string | null;
-  createdByToken: string | null;
-  createdAt: string | null;
-  updatedAt: string | null;
-};
+export type Task = TaskDependencies &
+  TaskProjects & {
+    id: string;
+    title: string;
+    /** Markdown, untrusted. */
+    description: string;
+    status: string;
+    statusCategory: StatusCategory;
+    type: string | null;
+    priority: Priority;
+    labels: string[];
+    assignee: string | null;
+    planned: TaskDate | null;
+    deadline: TaskDate | null;
+    customFields: FieldValues;
+    claim: Claim | null;
+    version: number;
+    /** Calendar date of the last change in UTC. */
+    updatedOn: string;
+    // Who worked when is only shown with project.edit, null without it.
+    createdBy: string | null;
+    createdByToken: string | null;
+    createdAt: string | null;
+    updatedAt: string | null;
+  };
 export type TaskField = keyof Task;
 
 const taskDate = (name: string) =>
@@ -102,6 +105,7 @@ const FIELD_SQL: Record<TaskField, string> = {
   deadline: taskDate("deadline"),
   customFields: fieldValuesSql("task_id", "t.id"),
   ...DEPENDENCY_SQL,
+  ...PROJECT_SQL,
   claim: CLAIM_SQL,
   version: "t.version",
   updatedOn: "to_char(t.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
@@ -603,7 +607,7 @@ export async function createTask(
     await recordHistory(client, { id, workspaceId }, [
       { field: "created", oldValue: null, newValue: task.title },
     ]);
-    await recordTask(client, workspaceId, [project_id], task);
+    await recordTask(client, task);
     return { status: "created" as const, task };
   });
 }
@@ -702,7 +706,7 @@ export async function changeTask(
         { id: taskId, workspaceId },
         historyOf(before, task),
       );
-      await recordTask(client, workspaceId, projectIds, task);
+      await recordTask(client, task);
     }
     return { status: "changed" as const, task };
   });
