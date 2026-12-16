@@ -1,0 +1,29 @@
+import { errors } from "@/lib/api/errors";
+import { CATALOGS, type Catalog } from "@/lib/catalogs";
+import type { AdministrationDenied } from "@/lib/permissions";
+
+/** The catalog a path names. An unknown one is an unknown path. */
+export function requestedCatalog(raw: string | string[] | undefined): Catalog {
+  const catalog = CATALOGS.find((name) => name === raw);
+  if (!catalog) throw errors.notFound();
+  return catalog;
+}
+
+/** The refusals that adding and changing have in common. */
+export function throwRefusal(
+  status: AdministrationDenied | "invalid_name",
+): never {
+  switch (status) {
+    case "not_found":
+      throw errors.notFound();
+    case "forbidden":
+      throw errors.forbidden("The account may not manage the catalogs.");
+    case "totp_required":
+      throw errors.totpRequired();
+    case "invalid_name":
+      throw errors.invalidRequest(
+        "The name is empty or longer than 100 characters.",
+        "name",
+      );
+  }
+}

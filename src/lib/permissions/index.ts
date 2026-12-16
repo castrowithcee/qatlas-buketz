@@ -1,4 +1,6 @@
+import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import { hasConfirmedTotp } from "@/lib/auth/instance-admin";
 import { withActingAccount } from "@/lib/db";
 import {
   isProjectPermission,
@@ -59,6 +61,33 @@ export function hasWorkspacePermission(
   return withActingAccount(actor, (client) =>
     clientHasWorkspacePermission(client, workspaceId, permission),
   );
+}
+
+export type AdministrationDenied = "not_found" | "forbidden" | "totp_required";
+
+/**
+ * Why the actor may not administer the workspace with this permission, null when it may. For use
+ * inside withActingAccount, by operations that a token may run too. To an account that is no
+ * member the workspace does not exist.
+ */
+export async function clientWorkspaceAdministrationDenied(
+  client: Pick<PoolClient, "query">,
+  actor: Actor,
+  workspaceId: string,
+  permission: WorkspacePermission,
+): Promise<AdministrationDenied | null> {
+  if (!UUID.test(workspaceId)) return "not_found";
+  const member = await client.query<{ allowed: boolean }>(
+    "SELECT app.is_workspace_member($1) AS allowed",
+    [workspaceId],
+  );
+  if (!member.rows[0]?.allowed) return "not_found";
+  if (!(await clientHasWorkspacePermission(client, workspaceId, permission))) {
+    return "forbidden";
+  }
+  return (await hasConfirmedTotp(actor.accountId, client))
+    ? null
+    : "totp_required";
 }
 
 /**
