@@ -3,6 +3,7 @@ import {
   taskCreationSchema,
   taskCursorSchema,
   taskListQuerySchema,
+  taskOrder,
 } from "@/lib/api/endpoints/aufgaben";
 import { projectParamsSchema } from "@/lib/api/endpoints/zugriff";
 import { errors } from "@/lib/api/errors";
@@ -29,7 +30,7 @@ export const GET = apiRoute(
     );
     const page = await listTasksPage(auth.actor, projectId, {
       filter: filters,
-      sort,
+      sort: taskOrder(sort),
       descending: order === "desc",
       limit,
       after: cursor
@@ -40,6 +41,8 @@ export const GET = apiRoute(
     switch (page.status) {
       case "not_found":
         throw errors.notFound();
+      case "invalid":
+        throw errors.invalidRequest(page.message, page.field);
       case "invalid_cursor":
         throw errors.invalidRequest(
           "The cursor is not valid.",

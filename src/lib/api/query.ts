@@ -10,7 +10,7 @@ import { parseInput } from "./input";
 
 export const DEFAULT_LIMIT = 25;
 export const MAX_LIMIT = 100;
-const MAX_CURSOR_LENGTH = 512;
+const MAX_CURSOR_LENGTH = 1024;
 
 export const limitParam = z.coerce
   .number()

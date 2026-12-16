@@ -11,14 +11,11 @@ import {
   type AdministrationDenied,
 } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
-import {
-  checkFieldValue,
-  type CheckedValue,
-  type FieldType,
-  type FieldValue,
-} from "./value";
+import { hasOptions, type FieldType, type FieldValue } from "./value";
+import { checkProjectFieldValue } from "./values";
 
 export * from "./value";
+export * from "./values";
 
 /**
  * Custom fields: definitions with their options, and their bindings to projects. A definition of
@@ -346,9 +343,6 @@ async function selectOption(
   return result.rows[0] ?? null;
 }
 
-const hasOptions = (type: FieldType) =>
-  type === "single_select" || type === "multi_select";
-
 export type CreateOptionResult =
   | { status: "created"; option: FieldOption }
   | { status: AdministrationDenied | "invalid_name" | "no_options" };
@@ -459,41 +453,6 @@ export async function changeOption(
     const option = (await selectOption(client, field.id, optionId))!;
     await record(client, "field_option", workspaceId, field.projectId, option);
     return { status: "changed" as const, option };
-  });
-}
-
-// Values
-
-/**
- * Checks a value for a field against the options and accounts as they are now. For use inside the
- * transaction that writes the value.
- */
-export async function checkProjectFieldValue(
-  client: Pick<PoolClient, "query">,
-  workspaceId: string,
-  field: { id: string; type: FieldType },
-  raw: unknown,
-): Promise<CheckedValue> {
-  let optionIds: string[] = [];
-  let accountIds: string[] = [];
-  if (hasOptions(field.type)) {
-    const result = await client.query<{ id: string }>(
-      "SELECT id FROM field_option WHERE definition_id = $1 AND active",
-      [field.id],
-    );
-    optionIds = result.rows.map(({ id }) => id);
-  } else if (field.type === "person" && typeof raw === "string") {
-    const result = UUID.test(raw)
-      ? await client.query<{ id: string }>(
-          "SELECT user_id AS id FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
-          [workspaceId, raw],
-        )
-      : null;
-    accountIds = result?.rows.map(({ id }) => id) ?? [];
-  }
-  return checkFieldValue(field.type, raw, {
-    optionIds: new Set(optionIds),
-    accountIds: new Set(accountIds),
   });
 }
 

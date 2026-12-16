@@ -1,0 +1,367 @@
+import type { PoolClient } from "pg";
+import {
+  checkFieldValue,
+  hasOptions,
+  type CheckedValue,
+  type FieldType,
+  type FieldValue,
+} from "./value";
+
+/**
+ * Values of custom fields at tasks and projects. These are building blocks for the operations of
+ * the objects that carry the values: they check the permission, lock the object, count its version
+ * and record the change. Whoever sees the object sees all of its values.
+ */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Client = Pick<PoolClient, "query">;
+
+/** Values by field id. A field that is not listed is empty. */
+export type FieldValues = Record<string, FieldValue>;
+
+/** What carries the value; also the name of the column that refers to it. */
+export type ValueOwner = { column: "task_id" | "project_id"; id: string };
+
+const VALUE_COLUMN: Record<FieldType, string> = {
+  text: "text_value",
+  number: "number_value",
+  date: "date_value",
+  checkbox: "boolean_value",
+  single_select: "option_id",
+  multi_select: "option_ids",
+  person: "account_id",
+};
+
+/** SQL for the FieldValues of the object whose id is the given SQL expression. */
+export const fieldValuesSql = (column: ValueOwner["column"], id: string) =>
+  `(SELECT COALESCE(json_object_agg(v.definition_id, COALESCE(
+       ${Object.values(VALUE_COLUMN)
+         .map((name) => `to_json(v.${name})`)
+         .join(", ")}) ORDER BY v.definition_id), '{}'::json)
+      FROM field_value v WHERE v.${column} = ${id})`;
+
+/**
+ * Checks a value for a field against the options and accounts as they are now. For use inside the
+ * transaction that writes the value. What the current value refers to can stay, even if it can no
+ * longer be chosen.
+ */
+export async function checkProjectFieldValue(
+  client: Client,
+  workspaceId: string,
+  field: { id: string; type: FieldType },
+  raw: unknown,
+  current: FieldValue = null,
+): Promise<CheckedValue> {
+  const kept = [current].flat().filter((id) => typeof id === "string");
+  let optionIds: string[] = [];
+  let accountIds: string[] = [];
+  if (hasOptions(field.type)) {
+    const result = await client.query<{ id: string }>(
+      "SELECT id FROM field_option WHERE definition_id = $1 AND active",
+      [field.id],
+    );
+    optionIds = [...kept, ...result.rows.map(({ id }) => id)];
+  } else if (field.type === "person" && typeof raw === "string") {
+    const result = UUID.test(raw)
+      ? await client.query<{ id: string }>(
+          "SELECT user_id AS id FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
+          [workspaceId, raw],
+        )
+      : null;
+    accountIds = [...kept, ...(result?.rows.map(({ id }) => id) ?? [])];
+  }
+  return checkFieldValue(field.type, raw, {
+    optionIds: new Set(optionIds),
+    accountIds: new Set(accountIds),
+  });
+}
+
+type BoundField = {
+  id: string;
+  type: FieldType;
+  archived: boolean;
+  defaultValue: FieldValue;
+};
+
+/** The fields that tasks of these projects, or the project itself, carry. */
+async function boundFields(
+  client: Client,
+  projectIds: string[],
+  target: "task" | "project",
+): Promise<BoundField[]> {
+  const result = await client.query<BoundField>(
+    `SELECT f.id, f.type, f.archived, b.default_value AS "defaultValue"
+       FROM project_field b JOIN field_definition f ON f.id = b.definition_id
+      WHERE b.project_id = ANY ($1::uuid[]) AND b.target = $2
+      ORDER BY b.position, b.id`,
+    [projectIds, target],
+  );
+  return result.rows;
+}
+
+export type InvalidFieldValue = {
+  status: "invalid";
+  field: string;
+  message: string;
+};
+/** Values that differ from the current ones, checked. */
+export type CheckedFieldValues = {
+  field: { id: string; type: FieldType };
+  value: FieldValue;
+}[];
+
+const sameValue = (a: FieldValue, b: FieldValue) =>
+  Array.isArray(a) && Array.isArray(b)
+    ? a.length === b.length && a.every((id) => b.includes(id))
+    : a === b;
+
+/**
+ * Checks new values for fields bound to the projects, without writing anything. current are the
+ * values of the object. With applyDefaults fields that are not named get their default value, as
+ * long as it can still be chosen.
+ */
+export async function checkFieldValues(
+  client: Client,
+  input: {
+    workspaceId: string;
+    projectIds: string[];
+    target: "task" | "project";
+    values: Record<string, unknown> | undefined;
+    current: FieldValues;
+    applyDefaults?: boolean;
+  },
+): Promise<InvalidFieldValue | { status: "ok"; changes: CheckedFieldValues }> {
+  const values = Object.entries(input.values ?? {});
+  if (values.length === 0 && !input.applyDefaults) {
+    return { status: "ok", changes: [] };
+  }
+  const fields = await boundFields(client, input.projectIds, input.target);
+  const changes: CheckedFieldValues = [];
+  const named = new Set<string>();
+  for (const [key, raw] of values) {
+    const invalid = (message: string): InvalidFieldValue => ({
+      status: "invalid",
+      field: `customFields.${key}`,
+      message,
+    });
+    const field = fields.find(({ id }) => id === key.toLowerCase());
+    if (!field) {
+      return invalid(
+        input.target === "task"
+          ? "Not a field of the tasks in a project of this task."
+          : "Not a field of this project.",
+      );
+    }
+    if (named.has(field.id)) return invalid("The field is named twice.");
+    named.add(field.id);
+    const current = input.current[field.id] ?? null;
+    const checked = await checkProjectFieldValue(
+      client,
+      input.workspaceId,
+      field,
+      raw,
+      current,
+    );
+    if (!checked.ok) return invalid(checked.message);
+    if (sameValue(checked.value, current)) continue;
+    if (field.archived) {
+      return invalid("The field is archived, its value cannot change.");
+    }
+    changes.push({ field, value: checked.value });
+  }
+  if (input.applyDefaults) {
+    for (const field of fields) {
+      if (
+        named.has(field.id) ||
+        field.archived ||
+        field.defaultValue === null
+      ) {
+        continue;
+      }
+      const checked = await checkProjectFieldValue(
+        client,
+        input.workspaceId,
+        field,
+        field.defaultValue,
+      );
+      if (checked.ok) changes.push({ field, value: checked.value });
+    }
+  }
+  return { status: "ok", changes };
+}
+
+/** Writes checked values. The caller holds the lock of the object and counts its version. */
+export async function writeFieldValues(
+  client: Client,
+  workspaceId: string,
+  owner: ValueOwner,
+  changes: CheckedFieldValues,
+): Promise<void> {
+  for (const { field, value } of changes) {
+    await client.query(
+      `DELETE FROM field_value WHERE ${owner.column} = $1 AND definition_id = $2`,
+      [owner.id, field.id],
+    );
+    if (value === null) continue;
+    await client.query(
+      `INSERT INTO field_value (workspace_id, ${owner.column}, definition_id, type, ${VALUE_COLUMN[field.type]})
+       VALUES ($1, $2, $3, $4, $5)`,
+      [workspaceId, owner.id, field.id, field.type, value],
+    );
+  }
+}
+
+// Filter and order of the tasks of a project. Archived fields and inactive options count too,
+// because existing values refer to them.
+
+/** Adds a parameter to the statement and returns its placeholder. */
+export type Parameter = (value: unknown) => string;
+
+export type FieldFilter = { field: BoundField; values: FieldValue[] };
+
+/** Checks a filter: field id to the accepted values, null for the empty one. */
+export async function checkFieldFilter(
+  client: Client,
+  projectId: string,
+  filter: Record<string, unknown[]>,
+): Promise<InvalidFieldValue | { status: "ok"; filters: FieldFilter[] }> {
+  const entries = Object.entries(filter);
+  if (entries.length === 0) return { status: "ok", filters: [] };
+  const fields = await boundFields(client, [projectId], "task");
+  const filters: FieldFilter[] = [];
+  for (const [key, raw] of entries) {
+    const invalid = (message: string): InvalidFieldValue => ({
+      status: "invalid",
+      field: "customFields",
+      message: `'${key.slice(0, 50)}': ${message}`,
+    });
+    const field = fields.find(({ id }) => id === key.toLowerCase());
+    if (!field) return invalid("Not a field of the tasks in this project.");
+    let optionIds: string[] = [];
+    if (hasOptions(field.type)) {
+      const result = await client.query<{ id: string }>(
+        "SELECT id FROM field_option WHERE definition_id = $1",
+        [field.id],
+      );
+      optionIds = result.rows.map(({ id }) => id);
+    }
+    const values: FieldValue[] = [];
+    for (const entry of raw) {
+      // A multi_select is filtered by single options. An account that is gone only finds nothing.
+      const checked = checkFieldValue(
+        field.type === "multi_select" ? "single_select" : field.type,
+        entry,
+        {
+          optionIds: new Set(optionIds),
+          accountIds: new Set(
+            typeof entry === "string" && UUID.test(entry)
+              ? [entry.toLowerCase()]
+              : [],
+          ),
+        },
+      );
+      if (!checked.ok) return invalid(checked.message);
+      values.push(checked.value);
+    }
+    filters.push({ field, values });
+  }
+  return { status: "ok", filters };
+}
+
+const FILTER_TYPE: Record<FieldType, string> = {
+  text: "text",
+  number: "double precision",
+  date: "date",
+  checkbox: "boolean",
+  single_select: "uuid",
+  multi_select: "uuid",
+  person: "uuid",
+};
+
+/** SQL condition for a task that has one of the values of the filter. */
+export function fieldFilterSql(
+  { field, values }: FieldFilter,
+  taskId: string,
+  parameter: Parameter,
+): string {
+  const of = `SELECT 1 FROM field_value v WHERE v.task_id = ${taskId} AND v.definition_id = ${parameter(field.id)}::uuid`;
+  const filled = values.filter((value) => value !== null);
+  const column = `v.${VALUE_COLUMN[field.type]}`;
+  const list = `${parameter(filled)}::${FILTER_TYPE[field.type]}[]`;
+  const matches = `EXISTS (${of} AND ${
+    field.type === "multi_select"
+      ? `${column} && ${list}`
+      : `${column} = ANY (${list})`
+  })`;
+  return values.includes(null) ? `(${matches} OR NOT EXISTS (${of}))` : matches;
+}
+
+export type FieldSort = {
+  /** SQL of the sort key, NULL for an empty value. */
+  key: string;
+  type: "bigint" | "double precision" | "numeric" | "text";
+};
+
+/** Length of a text sort key. It travels in the cursor. */
+export const TEXT_KEY_LENGTH = 100;
+
+/**
+ * How the tasks of a project are ordered by a field: options by their order, several by the first
+ * of them, accounts by name, texts by their beginning. Null when the project has no such field.
+ */
+export async function fieldSort(
+  client: Client,
+  projectId: string,
+  fieldId: string,
+  taskId: string,
+  parameter: Parameter,
+): Promise<FieldSort | null> {
+  const field = (await boundFields(client, [projectId], "task")).find(
+    ({ id }) => id === fieldId.toLowerCase(),
+  );
+  if (!field) return null;
+  const select = (value: string, join = "") =>
+    `(SELECT ${value} FROM field_value v ${join}
+       WHERE v.task_id = ${taskId} AND v.definition_id = ${parameter(field.id)}::uuid)`;
+  switch (field.type) {
+    case "text":
+      return {
+        key: select(`left(lower(v.text_value), ${TEXT_KEY_LENGTH})`),
+        type: "text",
+      };
+    case "number":
+      return { key: select("v.number_value"), type: "double precision" };
+    case "date":
+      return {
+        key: select("(v.date_value - DATE '1970-01-01')::bigint"),
+        type: "bigint",
+      };
+    case "checkbox":
+      return {
+        key: select("v.boolean_value::integer::bigint"),
+        type: "bigint",
+      };
+    case "single_select":
+      return {
+        key: select("o.position", "JOIN field_option o ON o.id = v.option_id"),
+        type: "numeric",
+      };
+    case "multi_select":
+      return {
+        key: select(
+          "min(o.position)",
+          "JOIN field_option o ON o.id = ANY (v.option_ids)",
+        ),
+        type: "numeric",
+      };
+    case "person":
+      return {
+        key: select(
+          `left(lower(u.name), ${TEXT_KEY_LENGTH})`,
+          "JOIN auth_user u ON u.id = v.account_id",
+        ),
+        type: "text",
+      };
+  }
+}

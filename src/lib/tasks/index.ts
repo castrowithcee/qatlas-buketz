@@ -4,6 +4,18 @@ import type { Actor } from "@/lib/auth/actor";
 import type { StatusCategory } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import {
+  TEXT_KEY_LENGTH,
+  checkFieldFilter,
+  checkFieldValues,
+  fieldFilterSql,
+  fieldSort,
+  fieldValuesSql,
+  writeFieldValues,
+  type FieldSort,
+  type FieldValues,
+  type Parameter,
+} from "@/lib/fields";
 import { clientHasProjectPermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
 import {
@@ -14,6 +26,7 @@ import {
   normalizeTitle,
   type Priority,
   type TaskDate,
+  type TaskOrder,
   type TaskSort,
 } from "./rules";
 
@@ -40,6 +53,7 @@ export type Task = {
   assignee: string | null;
   planned: TaskDate | null;
   deadline: TaskDate | null;
+  customFields: FieldValues;
   version: number;
   /** Calendar date of the last change in UTC. */
   updatedOn: string;
@@ -74,6 +88,7 @@ const FIELD_SQL: Record<TaskField, string> = {
   assignee: "t.assignee_id",
   planned: taskDate("planned"),
   deadline: taskDate("deadline"),
+  customFields: fieldValuesSql("task_id", "t.id"),
   version: "t.version",
   updatedOn: "to_char(t.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
   createdBy: forEditors("t.created_by"),
@@ -118,17 +133,21 @@ export type TaskFilter = {
   type?: string[];
   label?: string[];
   assignee?: string[];
+  /** Field id to the accepted values, null for the empty one. */
+  customFields?: Record<string, unknown[]>;
 };
 
 /**
- * Where a page ended. key is the sort key of the last task, null for the order of creation: it
- * never changes and is looked up by the id, because readers may not learn the time.
+ * Where a page ended. key is the sort key of the last task, null when its custom field is empty.
+ * For the order of creation it is always null: the time never changes and is looked up by the id,
+ * because readers may not learn it.
  */
 export type TaskCursor = { key: string | null; id: string };
 
 export type ListTasksResult =
   | { status: "ok"; items: Partial<Task>[]; next: TaskCursor | null }
-  | { status: "not_found" | "invalid_cursor" };
+  | { status: "not_found" | "invalid_cursor" }
+  | InvalidTask;
 
 const micros = (value: string) =>
   `(extract(epoch FROM ${value}) * 1000000)::bigint`;
@@ -153,13 +172,25 @@ function sortKey(sort: TaskSort, descending: boolean, editor: boolean): string {
   }
 }
 
+const KEY_PATTERN: Record<FieldSort["type"], RegExp> = {
+  bigint: /^-?\d{1,18}$|^9223372036854775807$|^-9223372036854775808$/,
+  "double precision": /^-?\d{1,20}(\.\d{1,20})?(e[+-]\d{1,3})?$/,
+  numeric: /^-?\d{1,400}(\.\d{1,400})?$/,
+  text: new RegExp(`^[^\0]{0,${TEXT_KEY_LENGTH}}$`, "su"),
+};
+/** Whether the database can read the key of a cursor. */
+const isSortKey = (type: FieldSort["type"], key: string) =>
+  KEY_PATTERN[type].test(key) &&
+  key.isWellFormed() &&
+  (type !== "double precision" || Number.isFinite(Number(key)));
+
 /** The tasks of a project. A change of the order needs a new start without after. */
 export function listTasksPage(
   actor: Actor,
   projectId: string,
   input: {
     filter: TaskFilter;
-    sort: TaskSort;
+    sort: TaskOrder;
     descending: boolean;
     limit: number;
     after: TaskCursor | null;
@@ -172,51 +203,93 @@ export function listTasksPage(
     ) {
       return { status: "not_found" as const };
     }
-    const { filter, after, descending } = input;
-    let afterKey = after?.key ?? null;
-    if (after && input.sort === "createdAt") {
-      const last = await client.query<{ key: string }>(
-        `SELECT ${CREATED_KEY}::text AS key FROM task t WHERE t.id = $1`,
-        [after.id],
-      );
-      afterKey = last.rows[0]?.key ?? null;
-    }
-    if (after && afterKey === null)
-      return { status: "invalid_cursor" as const };
-    const key = sortKey(
-      input.sort,
-      descending,
-      await clientHasProjectPermission(client, projectId, "project.edit"),
+    const { filter, after, descending, sort } = input;
+    const values: unknown[] = [];
+    const parameter: Parameter = (value) => `$${values.push(value)}`;
+    const any = (column: string, type: string, accepted?: string[]) =>
+      accepted ? `AND ${column} = ANY (${parameter(accepted)}::${type}[])` : "";
+
+    const checked = await checkFieldFilter(
+      client,
+      projectId,
+      filter.customFields ?? {},
     );
+    if (checked.status === "invalid") return checked;
+
+    const order: FieldSort | null =
+      typeof sort === "object"
+        ? await fieldSort(client, projectId, sort.fieldId, "t.id", parameter)
+        : {
+            key: sortKey(
+              sort,
+              descending,
+              await clientHasProjectPermission(
+                client,
+                projectId,
+                "project.edit",
+              ),
+            ),
+            type: "bigint",
+          };
+    if (!order) {
+      return {
+        status: "invalid" as const,
+        field: "sort",
+        message: "Not a field of the tasks in this project.",
+      };
+    }
+
+    let behind = "";
+    if (after) {
+      let last = after.key;
+      if (sort === "createdAt") {
+        const found = await client.query<{ key: string }>(
+          `SELECT ${CREATED_KEY}::text AS key FROM task t WHERE t.id = $1`,
+          [after.id],
+        );
+        last = found.rows[0]?.key ?? null;
+      }
+      if (
+        last === null ? typeof sort !== "object" : !isSortKey(order.type, last)
+      ) {
+        return { status: "invalid_cursor" as const };
+      }
+      const compare = descending ? "<" : ">";
+      const id = `${parameter(after.id)}::uuid`;
+      // Empty keys come last in both directions.
+      behind =
+        last === null
+          ? `AND ${order.key} IS NULL AND t.id ${compare} ${id}`
+          : `AND (${order.key} IS NULL
+               OR (${order.key}, t.id) ${compare} (${parameter(last)}::${order.type}, ${id}))`;
+    }
+
     const direction = descending ? "DESC" : "ASC";
     // One extra row tells whether another page follows.
     const result = await client.query<{ json: Partial<Task> } & TaskCursor>(
-      `SELECT t.id, (${key})::text AS key,
+      `SELECT t.id, (${order.key})::text AS key,
               (SELECT row_to_json(f) FROM (SELECT ${columns(input.fields)}) f) AS json
          FROM task_project tp
          JOIN task t ON t.id = tp.task_id
          JOIN task_status s ON s.id = t.status_id
-        WHERE tp.project_id = $1
-          AND ($2::uuid[] IS NULL OR t.status_id = ANY ($2::uuid[]))
-          AND ($3::text[] IS NULL OR s.category = ANY ($3::text[]))
-          AND ($4::uuid[] IS NULL OR t.type_id = ANY ($4::uuid[]))
-          AND ($5::uuid[] IS NULL OR EXISTS (
-                SELECT 1 FROM task_label tl WHERE tl.task_id = t.id AND tl.label_id = ANY ($5::uuid[])))
-          AND ($6::uuid[] IS NULL OR t.assignee_id = ANY ($6::uuid[]))
-          AND ($7::bigint IS NULL OR (${key}, t.id) ${descending ? "<" : ">"} ($7::bigint, $8::uuid))
-        ORDER BY ${key} ${direction}, t.id ${direction}
-        LIMIT $9`,
-      [
-        projectId,
-        filter.status ?? null,
-        filter.statusCategory ?? null,
-        filter.type ?? null,
-        filter.label ?? null,
-        filter.assignee ?? null,
-        afterKey,
-        after?.id ?? null,
-        input.limit + 1,
-      ],
+        WHERE tp.project_id = ${parameter(projectId)}
+          ${any("t.status_id", "uuid", filter.status)}
+          ${any("s.category", "text", filter.statusCategory)}
+          ${any("t.type_id", "uuid", filter.type)}
+          ${
+            filter.label
+              ? `AND EXISTS (SELECT 1 FROM task_label tl
+                              WHERE tl.task_id = t.id ${any("tl.label_id", "uuid", filter.label)})`
+              : ""
+          }
+          ${any("t.assignee_id", "uuid", filter.assignee)}
+          ${checked.filters
+            .map((entry) => `AND ${fieldFilterSql(entry, "t.id", parameter)}`)
+            .join(" ")}
+          ${behind}
+        ORDER BY ${order.key} ${direction} NULLS LAST, t.id ${direction}
+        LIMIT ${parameter(input.limit + 1)}`,
+      values,
     );
     const page = result.rows.slice(0, input.limit);
     const last = page.at(-1);
@@ -225,7 +298,7 @@ export function listTasksPage(
       items: page.map(({ json }) => json),
       next:
         last && result.rows.length > input.limit
-          ? { key: input.sort === "createdAt" ? null : last.key, id: last.id }
+          ? { key: sort === "createdAt" ? null : last.key, id: last.id }
           : null,
     };
   });
@@ -245,7 +318,11 @@ type References = {
   assignee?: string | null;
 };
 /** Keys that are not set stay as they are. */
-export type TaskChange = Content & References;
+export type TaskChange = Content &
+  References & {
+    /** New values by field id, null empties a field. */
+    customFields?: Record<string, unknown>;
+  };
 
 export type InvalidTask = { status: "invalid"; field: string; message: string };
 
@@ -351,7 +428,7 @@ async function checkReferences(
 }
 
 /** Columns and values of the given content and references, labels aside. */
-function assignments(change: TaskChange): [string, unknown][] {
+function assignments(change: Content & References): [string, unknown][] {
   const set: [string, unknown][] = [];
   if (change.title !== undefined) set.push(["title", change.title]);
   if (change.description !== undefined)
@@ -414,7 +491,10 @@ export type CreateTaskResult =
   | { status: "not_found" | "forbidden" }
   | InvalidTask;
 
-/** Creates a task in one project. Without a status it gets the first active open one. */
+/**
+ * Creates a task in one project. Without a status it gets the first active open one, and fields
+ * that are not named get their default value.
+ */
 export async function createTask(
   actor: Actor,
   projectId: string,
@@ -444,6 +524,15 @@ export async function createTask(
       labels,
     });
     if (refused) return refused;
+    const fields = await checkFieldValues(client, {
+      workspaceId,
+      projectIds: [project_id],
+      target: "task",
+      values: input.customFields,
+      current: {},
+      applyDefaults: true,
+    });
+    if (fields.status === "invalid") return fields;
     let status = input.status;
     if (status === undefined) {
       const first = await client.query<{ id: string }>(
@@ -476,6 +565,12 @@ export async function createTask(
       row.map(([, value]) => value),
     );
     await addLabels(client, workspaceId, id, labels);
+    await writeFieldValues(
+      client,
+      workspaceId,
+      { column: "task_id", id },
+      fields.changes,
+    );
     const task = (await selectTask(client, id)) as Task;
     await record(client, workspaceId, [project_id], task);
     return { status: "created" as const, task };
@@ -531,6 +626,14 @@ export async function changeTask(
       labels: added,
     });
     if (refused) return refused;
+    const fields = await checkFieldValues(client, {
+      workspaceId,
+      projectIds,
+      target: "task",
+      values: change.customFields,
+      current: before.customFields,
+    });
+    if (fields.status === "invalid") return fields;
 
     if (removed && removed.length > 0) {
       await client.query(
@@ -539,9 +642,19 @@ export async function changeTask(
       );
     }
     await addLabels(client, workspaceId, taskId, added);
+    await writeFieldValues(
+      client,
+      workspaceId,
+      { column: "task_id", id: taskId },
+      fields.changes,
+    );
     const set = assignments({ ...content, status, type, assignee });
-    // Labels are part of the task: a new time makes the triggers count the change.
-    if (added.length > 0 || (removed && removed.length > 0)) {
+    // Labels and field values are part of the task: a new time makes the triggers count the change.
+    if (
+      added.length > 0 ||
+      (removed && removed.length > 0) ||
+      fields.changes.length > 0
+    ) {
       set.push(["updated_at", new Date()]);
     }
     if (set.length > 0) {

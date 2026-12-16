@@ -31,15 +31,18 @@ export const PATCH = apiRoute(
           "The name is empty or longer than 100 characters.",
           "name",
         );
+      case "invalid":
+        throw errors.invalidRequest(result.message, result.field);
       case "version_conflict":
         throw errors.versionConflict(result.currentVersion);
     }
-    const { id, name, archived, version: current, roleName } = result.project;
+    const { id, name, archived, customFields, roleName } = result.project;
     return Response.json({
       id,
       name,
       archived,
-      version: current,
+      version: result.project.version,
+      customFields,
       role: roleName,
     });
   },
