@@ -258,7 +258,15 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id)
         `INSERT INTO app.label (workspace_id, name, position, color) VALUES ('${data[0]!.id}', 'L', 1, 'red');
 INSERT INTO app.field_definition (id, workspace_id, name, type) VALUES ('${field}', '${data[0]!.id}', 'F', 'single_select');
 INSERT INTO app.field_option (workspace_id, definition_id, name, position, color) VALUES ('${data[0]!.id}', '${field}', 'O', 1, 'red');
-INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${field}', 'task', 1);`,
+INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${field}', 'task', 1);
+BEGIN;
+WITH added AS (
+  INSERT INTO app.document (workspace_id, project_id, title, type_id)
+    SELECT workspace_id, '${projects[0]}', 'D', id FROM app.document_type WHERE workspace_id = '${data[0]!.id}' LIMIT 1
+  RETURNING id, workspace_id, title, type_id)
+INSERT INTO app.document_version (document_id, workspace_id, number, title, type_id, content)
+  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+COMMIT;`,
     );
     expect(out).not.toContain("ERROR");
     const lists = Object.entries(doc.paths)
