@@ -9,6 +9,16 @@
   --accent: #2f5fd0;
   --accent-fg: #ffffff;
   --border: #d6d9e0;
+  --ground: #f3f5f8;
+  --surface: #ffffff;
+  --active: #e6e9ef;
+  --control: #8a92a1;
+  --positive: #1f6b43;
+  --positive-soft: #dcf3e6;
+  --negative: #a32330;
+  --negative-soft: #fdebec;
+  --notice: #7a4a08;
+  --notice-soft: #fbf0dc;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -19,6 +29,16 @@
     --accent: #7c9cf0;
     --accent-fg: #0f1115;
     --border: #2a2f3a;
+    --ground: #0f1115;
+    --surface: #181b21;
+    --active: #272b34;
+    --control: #6d7585;
+    --positive: #6fd3a0;
+    --positive-soft: #16302a;
+    --negative: #ff9aa2;
+    --negative-soft: #3a1c22;
+    --notice: #f0c375;
+    --notice-soft: #33290f;
   }
 }
 
@@ -34,6 +54,16 @@
   --accent: #7c9cf0;
   --accent-fg: #0f1115;
   --border: #2a2f3a;
+  --ground: #0f1115;
+  --surface: #181b21;
+  --active: #272b34;
+  --control: #6d7585;
+  --positive: #6fd3a0;
+  --positive-soft: #16302a;
+  --negative: #ff9aa2;
+  --negative-soft: #3a1c22;
+  --notice: #f0c375;
+  --notice-soft: #33290f;
 }
 
 @theme inline {
@@ -43,6 +73,16 @@
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
   --color-line: var(--border);
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-active: var(--active);
+  --color-control: var(--control);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-notice: var(--notice);
+  --color-notice-soft: var(--notice-soft);
 }
 
 body {
@@ -50,13 +90,21 @@ body {
   color: var(--fg);
 }
 
-/* Minimum touch target size for interactive elements. */
-a,
-button,
-input,
-select,
-textarea,
-[role="button"] {
-  min-height: 44px;
-  min-width: 44px;
+/* Minimum touch target size for interactive elements. In the base layer, so utilities can opt out
+   where a larger label carries the target. */
+@layer base {
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  [role="button"] {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
