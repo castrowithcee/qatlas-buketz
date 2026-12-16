@@ -363,7 +363,7 @@ const historyShape = {
   id: z.uuid(),
   field: z.string().meta({
     description:
-      "created (newValue is the title), a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed. section and position tell a move as { project, section } or { project, position }.",
+      "created (newValue is the title), deleted, restored, a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed. section and position tell a move as { project, section } or { project, position }.",
   }),
   oldValue: z.unknown().meta({
     description:
@@ -406,6 +406,25 @@ export const commentChangeSchema = z.strictObject({
   version: versionField,
   body: commentBody,
 });
+
+const trashedShape = {
+  id: z.uuid(),
+  title: z.string(),
+  deletedAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+  deletedBy: actorSchema,
+  restorableUntil: z.string().meta({
+    description: "ISO 8601 in UTC. After that the task is deleted for good.",
+  }),
+  version: z.int().meta({ description: "Needed to restore the task." }),
+};
+export const trashedTaskSchema = z.object(trashedShape);
+export const TRASH_FIELDS = Object.keys(trashedShape);
+export const trashListQuerySchema = listQuery(TRASH_FIELDS, TRASH_FIELDS);
+export const trashCursorSchema = z.object({
+  key: z.string().regex(/^\d{1,18}$/),
+  id: z.uuid(),
+});
+export const taskRestorationSchema = z.strictObject({ version: versionField });
 
 export const sectionSchema = z.object({
   id: z.uuid(),
@@ -531,6 +550,42 @@ export const aufgabenEndpoints: Endpoint[] = [
     versioned: true,
     batch: async () =>
       (await import("@/app/api/v1/tasks/[taskId]/route")).PATCH,
+  },
+  {
+    method: "DELETE",
+    path: TASK,
+    summary: "Move a task to the trash",
+    description:
+      "Deletes the task in all of its projects and needs the permission to edit in each of them. Needs the version in If-Match. Until restorableUntil it can be restored, meanwhile only the trash of its projects shows it.",
+    params: taskParamsSchema,
+    responses: { 200: trashedTaskSchema },
+    versioned: true,
+  },
+  {
+    method: "POST",
+    path: `${TASK}/restore`,
+    summary: "Restore a task from the trash",
+    description:
+      "Needs the permission to edit in a project of the task. Brings it back to all of its projects with its comments, history, values and dependencies. 404 for a task that is not in the trash.",
+    params: taskParamsSchema,
+    body: taskRestorationSchema,
+    responses: { 200: taskSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: "/api/v1/projects/{projectId}/trash/tasks",
+    summary: "The deleted tasks of a project",
+    description:
+      "Needs the permission to edit in the project. The last deleted task comes first. A task stays for 30 days.",
+    params: projectParamsSchema,
+    query: trashListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(trashedTaskSchema.partial()),
+        nextCursor: nextCursorSchema,
+      }),
+    },
   },
   {
     method: "PUT",

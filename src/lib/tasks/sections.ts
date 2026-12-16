@@ -344,10 +344,10 @@ async function standsBehind(
   after: string | null,
 ): Promise<boolean> {
   const result = await client.query<{ id: string }>(
-    `SELECT task_id AS id FROM task_project
-      WHERE project_id = $1 AND section_id IS NOT DISTINCT FROM $2::uuid
-        AND (position, task_id) < ($3::numeric, $4::uuid)
-      ORDER BY position DESC, task_id DESC LIMIT 1`,
+    `SELECT tp.task_id AS id FROM task_project tp JOIN task t ON t.id = tp.task_id
+      WHERE tp.project_id = $1 AND tp.section_id IS NOT DISTINCT FROM $2::uuid
+        AND (tp.position, tp.task_id) < ($3::numeric, $4::uuid)
+      ORDER BY tp.position DESC, tp.task_id DESC LIMIT 1`,
     [placement.project, placement.section, placement.position, placement.task],
   );
   return (result.rows[0]?.id ?? null) === after;

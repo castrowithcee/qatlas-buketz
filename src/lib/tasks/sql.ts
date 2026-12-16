@@ -4,6 +4,10 @@
 export const instant = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 
+/** An instant as bigint, as exact as the database keeps it. For the key of a cursor. */
+export const micros = (value: string) =>
+  `(extract(epoch FROM ${value}) * 1000000)::bigint`;
+
 /**
  * Who made an entry. For an agent the type and the name of its token come first, so that its work
  * never reads as that of the account.
@@ -16,10 +20,14 @@ export type EntryActor = {
   account: { id: string; name: string } | null;
 };
 
-/** SQL for the EntryActor of a row that app.stamp_actor filled. */
-export const entryActor = (row: string) =>
+/** SQL for the EntryActor of a row, by default from the columns that app.stamp_actor fills. */
+export const entryActor = (
+  row: string,
+  account = "created_by",
+  tokenName = "token_name",
+) =>
   `json_build_object(
-     'type', CASE WHEN ${row}.token_name IS NULL THEN 'account' ELSE 'agent' END,
-     'tokenName', ${row}.token_name,
+     'type', CASE WHEN ${row}.${tokenName} IS NULL THEN 'account' ELSE 'agent' END,
+     'tokenName', ${row}.${tokenName},
      'account', (SELECT json_build_object('id', u.id, 'name', u.name)
-                   FROM auth_user u WHERE u.id = ${row}.created_by))`;
+                   FROM auth_user u WHERE u.id = ${row}.${account}))`;

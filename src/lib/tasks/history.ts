@@ -13,7 +13,7 @@ import { entryActor, instant, type EntryActor } from "./sql";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type HistoryChange = {
-  /** created, a field of the task, or customFields.<field id>. */
+  /** created, deleted, restored, a field of the task, or customFields.<field id>. */
   field: string;
   /** In the form the task carries it, a description only as { length }. Null for nothing. */
   oldValue: unknown;

@@ -53,7 +53,9 @@ export function getTaskView(
       );
       if (!found.rows[0]) return null;
       canEdit = found.rows[0].editable;
-      task = (await selectTask(client, taskId)) as Task;
+      task = (await selectTask(client, taskId)) as Task | null;
+      // The assignment of a deleted task is still there.
+      if (!task) return null;
     }
     const members = await client.query<Person>(
       `SELECT u.id, u.name,

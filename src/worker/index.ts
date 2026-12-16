@@ -43,7 +43,11 @@ async function beat(): Promise<void> {
 
 async function scheduleCleanup(): Promise<void> {
   try {
-    for (const type of ["idempotency.cleanup", "changes.cleanup"]) {
+    for (const type of [
+      "idempotency.cleanup",
+      "changes.cleanup",
+      "tasks.purge",
+    ]) {
       await enqueueUnlessPending(type);
     }
   } catch (error) {
