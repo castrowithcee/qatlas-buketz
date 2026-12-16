@@ -76,7 +76,12 @@ export async function withTransaction<T>(
   }
 }
 
-type SharedTransaction = { actor: Actor; client: PoolClient; open: boolean };
+type SharedTransaction = {
+  actor: Actor;
+  client: PoolClient;
+  open: boolean;
+  atEnd: (() => Promise<void>)[];
+};
 const sharedTransaction = new AsyncLocalStorage<SharedTransaction>();
 
 /**
@@ -90,13 +95,34 @@ export function withSharedTransaction<T>(
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
   return withActingAccount(actor, async (client) => {
-    const shared = { actor, client, open: true };
+    const shared: SharedTransaction = {
+      actor,
+      client,
+      open: true,
+      atEnd: [],
+    };
     try {
-      return await sharedTransaction.run(shared, () => fn(client));
+      const result = await sharedTransaction.run(shared, () => fn(client));
+      for (const work of shared.atEnd) await work();
+      return result;
     } finally {
       shared.open = false;
     }
   });
+}
+
+/**
+ * Runs work of a transaction at its end, before the commit: at once, or after everything else when
+ * other operations may still follow in a shared transaction. For what takes a lock that nobody may
+ * hold while waiting for another one.
+ */
+export async function runAtEnd(
+  client: unknown,
+  work: () => Promise<void>,
+): Promise<void> {
+  const shared = sharedTransaction.getStore();
+  if (shared?.open && shared.client === client) shared.atEnd.push(work);
+  else await work();
 }
 
 /**
