@@ -1,7 +1,9 @@
 import { getSessionFor } from "@/lib/auth/access";
 import { accountActor, type Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
+import type { PoolClient } from "pg";
 import { normalizeTokenName } from "./name";
+import { resolveScope, type ScopeOption } from "./scope";
 import { createApiTokenValue, hashApiToken, isApiTokenFormat } from "./token";
 
 /**
@@ -11,19 +13,55 @@ import { createApiTokenValue, hashApiToken, isApiTokenFormat } from "./token";
  * is rejected even when a cookie comes along.
  */
 
+export type { ScopeOption } from "./scope";
+
 /** Active tokens per account; a bound against runaway creation, not a security limit. */
 export const MAX_ACTIVE_TOKENS = 50;
 /** last_used_at is refreshed at most this often, so that a busy client does not write per call. */
 const LAST_USED_GRANULARITY_SECONDS = 60;
 
+/**
+ * What a token is restricted to. The names are null for what the account no longer reaches; the
+ * restriction still holds then.
+ */
+export type TokenScope = {
+  workspaces: { id: string; name: string | null }[];
+  projects: {
+    id: string;
+    name: string | null;
+    workspaceId: string | null;
+    workspaceName: string | null;
+  }[];
+};
+
 export type ApiTokenSummary = {
   id: string;
   name: string;
+  readOnly: boolean;
+  /** Null: every workspace and project of the account. */
+  scope: TokenScope | null;
   prefix: string;
   createdAt: Date;
   lastUsedAt: Date | null;
   revokedAt: Date | null;
 };
+
+const SCOPE_COLUMNS = `t.read_only AS "readOnly",
+  CASE WHEN t.workspace_ids IS NOT NULL THEN json_build_object(
+    'workspaces', (
+      SELECT coalesce(json_agg(json_build_object('id', s.id, 'name', w.name)
+                               ORDER BY lower(w.name), s.id), '[]')
+        FROM unnest(t.workspace_ids) AS s(id) LEFT JOIN workspace w ON w.id = s.id),
+    'projects', (
+      SELECT coalesce(json_agg(json_build_object('id', s.id, 'name', p.name,
+                                                 'workspaceId', w.id, 'workspaceName', w.name)
+                               ORDER BY lower(p.name), s.id), '[]')
+        FROM unnest(t.project_ids) AS s(id)
+        LEFT JOIN project p ON p.id = s.id LEFT JOIN workspace w ON w.id = p.workspace_id)
+  ) END AS scope`;
+
+const SUMMARY_COLUMNS = `t.id, t.name, t.prefix, t.created_at AS "createdAt",
+  t.last_used_at AS "lastUsedAt", t.revoked_at AS "revokedAt", ${SCOPE_COLUMNS}`;
 
 type Denied = "unauthenticated" | "token_not_allowed";
 
@@ -43,14 +81,61 @@ async function humanAccount(
   return { ok: true, actor: accountActor(session.user.id) };
 }
 
+// Filters by membership: an instance admin may read every workspace row.
+async function selectScopeOptions(
+  client: PoolClient,
+  accountId: string,
+): Promise<ScopeOption[]> {
+  const result = await client.query<ScopeOption>(
+    `SELECT w.id, w.name, (
+              SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name,
+                                                         'archived', p.archived_at IS NOT NULL)
+                                       ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id), '[]')
+                FROM project p
+               WHERE p.workspace_id = w.id) AS projects
+       FROM workspace w
+      WHERE EXISTS (SELECT 1 FROM workspace_member m
+                     WHERE m.workspace_id = w.id AND m.user_id = $1)
+      ORDER BY lower(w.name), w.id`,
+    [accountId],
+  );
+  return result.rows;
+}
+
+export type ListScopeOptionsResult =
+  { status: "ok"; workspaces: ScopeOption[] } | { status: Denied };
+
+/** The workspaces and projects the signed-in account may restrict a token to: its own. */
+export async function listScopeOptions(
+  headers: Headers,
+): Promise<ListScopeOptionsResult> {
+  const who = await humanAccount(headers);
+  if (!who.ok) return { status: who.reason };
+  return withActingAccount(who.actor, async (client) => ({
+    status: "ok" as const,
+    workspaces: await selectScopeOptions(client, who.actor.accountId),
+  }));
+}
+
+export type CreateApiTokenInput = {
+  name: string;
+  readOnly: boolean;
+  /** Without any workspace and project the token is not restricted to some. */
+  workspaceIds: string[];
+  projectIds: string[];
+};
+
 export type CreateApiTokenResult =
   | { status: "created"; token: string; summary: ApiTokenSummary }
-  | { status: Denied | "invalid_name" | "limit_reached" };
+  | { status: Denied | "invalid_name" | "invalid_scope" | "limit_reached" };
 
-/** Creates a token for the signed-in account. The returned plain value is the only copy. */
+/**
+ * Creates a token for the signed-in account. The returned plain value is the only copy. The
+ * restriction is fixed from then on: a new token replaces one with the wrong restriction.
+ */
 export async function createApiToken(
   headers: Headers,
-  input: { name: string },
+  input: CreateApiTokenInput,
 ): Promise<CreateApiTokenResult> {
   const who = await humanAccount(headers);
   if (!who.ok) return { status: who.reason };
@@ -70,12 +155,25 @@ export async function createApiToken(
     if (Number(active.rows[0]!.count) >= MAX_ACTIVE_TOKENS) {
       return { status: "limit_reached" as const };
     }
+    const scope = resolveScope(
+      await selectScopeOptions(client, who.actor.accountId),
+      input,
+    );
+    if (!scope) return { status: "invalid_scope" as const };
     const inserted = await client.query<ApiTokenSummary>(
-      `INSERT INTO api_token (user_id, name, token_hash, prefix)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, name, prefix, created_at AS "createdAt",
-                 last_used_at AS "lastUsedAt", revoked_at AS "revokedAt"`,
-      [who.actor.accountId, name, value.hash, value.displayPrefix],
+      `INSERT INTO api_token AS t
+         (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING ${SUMMARY_COLUMNS}`,
+      [
+        who.actor.accountId,
+        name,
+        value.hash,
+        value.displayPrefix,
+        input.readOnly,
+        scope.workspaceIds,
+        scope.projectIds,
+      ],
     );
     return {
       status: "created" as const,
@@ -96,11 +194,10 @@ export async function listApiTokens(
   if (!who.ok) return { status: who.reason };
   return withActingAccount(who.actor, async (client) => {
     const result = await client.query<ApiTokenSummary>(
-      `SELECT id, name, prefix, created_at AS "createdAt",
-              last_used_at AS "lastUsedAt", revoked_at AS "revokedAt"
-         FROM api_token
-        WHERE user_id = $1
-        ORDER BY created_at DESC, id`,
+      `SELECT ${SUMMARY_COLUMNS}
+         FROM api_token t
+        WHERE t.user_id = $1
+        ORDER BY t.created_at DESC, t.id`,
       [who.actor.accountId],
     );
     return { status: "ok" as const, tokens: result.rows };
@@ -141,35 +238,65 @@ export async function revokeApiToken(
   });
 }
 
+export type ActingToken = {
+  id: string;
+  name: string;
+  readOnly: boolean;
+  scope: TokenScope | null;
+};
+
+/** The token the actor came in with, with its restriction; null for a session. */
+export async function getActingToken(
+  actor: Actor,
+): Promise<ActingToken | null> {
+  if (actor.tokenId === undefined) return null;
+  return withActingAccount(actor, async (client) => {
+    const result = await client.query<ActingToken>(
+      `SELECT t.id, t.name, ${SCOPE_COLUMNS} FROM api_token t WHERE t.id = $1`,
+      [actor.tokenId],
+    );
+    return result.rows[0] ?? null;
+  });
+}
+
 /**
- * The actor behind a presented token, or null for an unknown, malformed or revoked one. The
+ * The actor behind a presented token and whether it may only read, or null for an unknown, malformed or revoked one. The
  * lookup goes through the hash only; the plain token is never stored, logged or put in an error.
  * Revocation takes effect with the next call because nothing is cached.
  */
 export async function authenticateApiToken(
   presented: string,
-): Promise<Actor | null> {
+): Promise<{ actor: Actor; readOnly: boolean } | null> {
   if (!isApiTokenFormat(presented)) return null;
-  const found = await query<{ user_id: string; token_id: string }>(
-    "SELECT user_id, token_id FROM app.find_api_token($1)",
-    [hashApiToken(presented)],
-  );
+  const found = await query<{
+    user_id: string;
+    token_id: string;
+    read_only: boolean;
+  }>("SELECT user_id, token_id, read_only FROM app.find_api_token($1)", [
+    hashApiToken(presented),
+  ]);
   const row = found.rows[0];
   if (!row) return null;
-  const actor: Actor = { accountId: row.user_id, tokenId: row.token_id };
-  await touchLastUsed(actor);
-  return actor;
+  await touchLastUsed(row.user_id, row.token_id);
+  return {
+    actor: { accountId: row.user_id, tokenId: row.token_id },
+    readOnly: row.read_only,
+  };
 }
 
-async function touchLastUsed(actor: Actor): Promise<void> {
+async function touchLastUsed(
+  accountId: string,
+  tokenId: string,
+): Promise<void> {
   try {
-    await withActingAccount(actor, (client) =>
+    // As the account: a token changes no token, and a read-only one could not write at all.
+    await withActingAccount(accountActor(accountId), (client) =>
       client.query(
         `UPDATE api_token SET last_used_at = now()
           WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
             AND (last_used_at IS NULL
                  OR last_used_at < now() - make_interval(secs => $3))`,
-        [actor.tokenId, actor.accountId, LAST_USED_GRANULARITY_SECONDS],
+        [tokenId, accountId, LAST_USED_GRANULARITY_SECONDS],
       ),
     );
   } catch {

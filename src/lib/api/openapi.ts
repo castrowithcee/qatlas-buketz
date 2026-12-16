@@ -66,7 +66,7 @@ export function buildOpenApiDocument(): Json {
       version: "1.0.0",
       description: [
         "Versioned REST API. The path prefix /api/v1 stays stable for this contract.",
-        "Authenticate with 'Authorization: Bearer <token>' (token created by a person under /konto/tokens) or with the session cookie. A Bearer header decides alone, the cookie is then ignored. A token acts with the rights of its account and no more; managing tokens, accounts, memberships and roles is not possible with a token.",
+        "Authenticate with 'Authorization: Bearer <token>' (token created by a person under /konto/tokens) or with the session cookie. A Bearer header decides alone, the cookie is then ignored. A token acts with the rights of its account and no more; managing tokens, accounts, memberships and roles is not possible with a token. A token may be restricted to workspaces, to single projects and to reading: anything outside behaves as if it did not exist, and a write with a read-only token answers 403 token_read_only. GET /api/v1/me shows the restriction.",
         `Limit: ${API_RATE_LIMIT.max} requests per ${API_RATE_LIMIT.window} seconds per token (per account for cookie calls). Beyond it the API answers 429 with a Retry-After header in seconds.`,
         `Lists: limit (1 to ${MAX_LIMIT}, default ${DEFAULT_LIMIT}), cursor (opaque, from nextCursor) and fields (comma separated, core fields without it).`,
         "Every error has the shape of the Error schema. Every response carries Cache-Control: no-store.",
@@ -93,7 +93,7 @@ export function buildOpenApiDocument(): Json {
           "Missing, unknown or revoked token, or no session (code unauthenticated).",
         ),
         Forbidden: errorResponse(
-          "Not allowed (codes forbidden, token_not_allowed, origin_mismatch).",
+          "Not allowed (codes forbidden, token_not_allowed, token_read_only, origin_mismatch).",
         ),
         NotFound: errorResponse(
           "No such endpoint or resource (code not_found).",
