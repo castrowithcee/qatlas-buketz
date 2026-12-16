@@ -16,8 +16,10 @@ import {
 } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
 import { normalizeProjectName } from "./name";
+import type { ProjectSharing } from "./sharing";
 
 export * from "./members";
+export * from "./sharing";
 export { normalizeProjectName, PROJECT_NAME_MAX_LENGTH } from "./name";
 
 export const PRODUCT_NAME = "Buketz";
@@ -38,6 +40,8 @@ export type Project = {
   archived: boolean;
   /** Values of the fields of the project itself, not of its tasks. */
   customFields: FieldValues;
+  /** Who shares its tasks with other projects. Null unless the actor manages the project. */
+  sharing: ProjectSharing | null;
   version: number;
   roleName: string;
 };
@@ -108,6 +112,7 @@ function recordProject(
 
 const PROJECT_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
        p.archived_at IS NOT NULL AS archived, p.version,
+       CASE WHEN app.has_project_permission(p.id, 'project.manage') THEN p.sharing END AS sharing,
        ${fieldValuesSql("project_id", "p.id")} AS "customFields", r.name AS "roleName"`;
 
 /**
@@ -225,6 +230,7 @@ export type ProjectChange = {
   name?: string;
   /** Archiving an archived project keeps its first archive time. */
   archived?: true;
+  sharing?: ProjectSharing;
   /** New values by field id, null empties a field. */
   customFields?: Record<string, unknown>;
 };
@@ -236,7 +242,7 @@ export type ChangeProjectResult =
   | VersionConflict;
 
 /**
- * Renames, archives and sets the values of the fields of the project itself. Needs project.manage,
+ * Renames, archives, sets who shares the tasks and the values of the fields of the project itself. Needs project.manage,
  * which is "structure and members"; to an account that is no member the project does not exist.
  */
 export async function changeProject(
@@ -286,7 +292,8 @@ export async function changeProject(
           SET name = COALESCE($2::text, name),
               archived_at = CASE WHEN $3::boolean THEN COALESCE(archived_at, now())
                                  ELSE archived_at END,
-              version = version + $4::integer
+              version = version + $4::integer,
+              sharing = COALESCE($5::text, sharing)
         WHERE id = $1`,
       [
         projectId,
@@ -294,6 +301,7 @@ export async function changeProject(
         change.archived ?? false,
         // Values are part of the project. This only wakes the trigger, which sets the version.
         fields.changes.length > 0 ? 1 : 0,
+        change.sharing ?? null,
       ],
     );
     const project = await selectProject(client, actor, projectId);

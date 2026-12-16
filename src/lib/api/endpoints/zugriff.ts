@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PROJECT_SHARING } from "@/lib/projects/sharing";
 import { versionField, type Endpoint } from "../contract";
 import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
 import { listQuery } from "../query";
@@ -78,12 +79,17 @@ export const workspaceListSchema = z.object({
   }),
 });
 
+const sharingField = z.enum(PROJECT_SHARING);
+const SHARING =
+  "Who adds tasks of the project to other projects, other tasks to it, and takes them out: editors for everybody who may edit, managers only for those who manage it.";
+
 export const PROJECT_FIELDS = [
   "id",
   "name",
   "archived",
   "version",
   "customFields",
+  "sharing",
   "role",
 ] as const;
 export const PROJECT_CORE_FIELDS = ["id", "name"] as const;
@@ -94,6 +100,9 @@ export const projectSchema = z.object({
   archived: z.boolean(),
   version: z.int().meta({ description: "Needed to change the project." }),
   customFields: customFieldsSchema,
+  sharing: sharingField.nullable().meta({
+    description: `${SHARING} null unless the account may manage the project.`,
+  }),
   role: z.string().meta({
     description: "Name of the project role the account holds, for display.",
   }),
@@ -126,14 +135,16 @@ export const projectChangeSchema = z
       .literal(true)
       .optional()
       .meta({ description: "true archives the project." }),
+    sharing: sharingField.optional().meta({ description: SHARING }),
     customFields: customFieldsChangeSchema,
   })
   .refine(
-    ({ name, archived, customFields }) =>
+    ({ name, archived, sharing, customFields }) =>
       name !== undefined ||
       archived !== undefined ||
+      sharing !== undefined ||
       customFields !== undefined,
-    "Send 'name', 'archived' or 'customFields'.",
+    "Send 'name', 'archived', 'sharing' or 'customFields'.",
   );
 
 export const zugriffEndpoints: Endpoint[] = [
@@ -169,7 +180,7 @@ export const zugriffEndpoints: Endpoint[] = [
     path: "/api/v1/projects/{projectId}",
     summary: "Change a project",
     description:
-      "Renames, archives and sets the values of the custom fields added to the project with target project. Needs the permission to manage the project. Returns the changed project with its new version.",
+      "Renames, archives, sets who shares its tasks and the values of the custom fields added to the project with target project. Needs the permission to manage the project. Returns the changed project with its new version.",
     params: projectParamsSchema,
     body: projectChangeSchema,
     responses: { 200: projectSchema },

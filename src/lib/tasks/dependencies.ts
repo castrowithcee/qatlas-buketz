@@ -110,37 +110,13 @@ async function selectDependencies(
   return result.rows[0]!;
 }
 
-/** The tasks at the other end of every dependency, with the projects of each that the actor sees. */
-export async function selectNeighbours(
-  client: PoolClient,
-  taskId: string,
-): Promise<{ id: string; version: number; projectIds: string[] }[]> {
-  const result = await client.query<{
-    id: string;
-    version: number;
-    projectIds: string[];
-  }>(
-    `SELECT o.id, o.version,
-            (SELECT json_agg(tp.project_id ORDER BY tp.project_id)
-               FROM task_project tp WHERE tp.task_id = o.id) AS "projectIds"
-       FROM task o
-      WHERE o.id IN (SELECT blocker_id FROM task_dependency WHERE task_id = $1
-                     UNION ALL
-                     SELECT task_id FROM task_dependency WHERE blocker_id = $1)
-      ORDER BY o.id`,
-    [taskId],
-  );
-  return result.rows;
-}
-
-/** Records the change for both tasks, in the projects of each that the actor sees. */
+/** Records the change for both tasks. */
 async function recordEnds(
   client: PoolClient,
   task: End,
   blocker: End,
   added: boolean,
 ): Promise<void> {
-  const ends = [task, blocker];
   const entry = (field: "blockedBy" | "blocks", other: End) => ({
     field,
     oldValue: added ? null : other.id,
@@ -148,17 +124,8 @@ async function recordEnds(
   });
   await recordHistory(client, task, [entry("blockedBy", blocker)]);
   await recordHistory(client, blocker, [entry("blocks", task)]);
-  const projects = await client.query<{ taskId: string; projectId: string }>(
-    `SELECT task_id AS "taskId", project_id AS "projectId" FROM task_project
-      WHERE task_id = ANY ($1::uuid[]) ORDER BY project_id`,
-    [ends.map(({ id }) => id)],
-  );
-  for (const end of ends) {
-    const projectIds = projects.rows
-      .filter(({ taskId }) => taskId === end.id)
-      .map(({ projectId }) => projectId);
-    await recordTask(client, end.workspaceId, projectIds, end);
-  }
+  await recordTask(client, task);
+  await recordTask(client, blocker);
 }
 
 /**

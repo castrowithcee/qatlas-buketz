@@ -89,6 +89,14 @@ export const claimSchema = z.object({
   claimant: actorSchema,
   expiresAt: z.string().meta({ description: "ISO 8601 in UTC." }),
 });
+const projectsShape = {
+  projects: z.array(z.object({ id: z.uuid(), name: z.string() })).meta({
+    description: "The projects of the task that the account sees.",
+  }),
+  hiddenProjects: z.int().meta({
+    description: "How many other projects the task is in.",
+  }),
+};
 const taskShape = {
   id: z.uuid(),
   title: z.string(),
@@ -112,6 +120,7 @@ const taskShape = {
   deadline: deadlineField,
   customFields: customFieldsSchema,
   ...dependencyShape,
+  ...projectsShape,
   claim: claimSchema.nullable().meta({
     description:
       "Who is working on the task and until when, null while nobody has claimed it.",
@@ -378,7 +387,7 @@ const historyShape = {
   id: z.uuid(),
   field: z.string().meta({
     description:
-      "created (newValue is the title), deleted, restored, a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed. section and position tell a move as { project, section } or { project, position }. claim tells with { expiresAt } that the task was claimed, the claim extended or, with null, released.",
+      "created (newValue is the title), deleted, restored, a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed, projects one project. section and position tell a move as { project, section } or { project, position }. claim tells with { expiresAt } that the task was claimed, the claim extended or, with null, released.",
   }),
   oldValue: z.unknown().meta({
     description:
@@ -477,6 +486,34 @@ export const sectionChangeSchema = z
 export const placementParamsSchema = projectParamsSchema.extend({
   taskId: z.uuid(),
 });
+export const taskSharingSchema = z.strictObject({ version: versionField });
+export const sharingPreviewSchema = z.union([
+  z.object({
+    change: z.literal("add"),
+    newReaders: z
+      .array(
+        z.object({
+          id: z.uuid(),
+          name: z.string(),
+          role: z.string().meta({ description: "Role in the project." }),
+          external: z
+            .boolean()
+            .meta({ description: "A guest of the workspace." }),
+        }),
+      )
+      .meta({
+        description:
+          "Members of the project who do not see the task yet and would see all of it.",
+      }),
+  }),
+  z.object({
+    change: z.literal("remove"),
+    releasesAssignee: z.boolean().meta({
+      description:
+        "Whether the assignee may edit the task only through this project. It then belongs to nobody.",
+    }),
+  }),
+]);
 export const placementSchema = z.object({
   task: z.uuid(),
   project: z.uuid(),
@@ -507,6 +544,9 @@ const TASKS = "/api/v1/projects/{projectId}/tasks";
 const TASK = "/api/v1/tasks/{taskId}";
 const DEPENDENCY = `${TASK}/blocked-by/{blockerId}`;
 const PLACEMENT = `${TASKS}/{taskId}`;
+const TASK_PROJECT = `${TASK}/projects/{projectId}`;
+const SHARING_RIGHTS =
+  "Adding needs the permission to edit in this project and in one the task is in, removing only in this one. A project whose sharing is managers needs the permission to manage it instead.";
 const SECTIONS = "/api/v1/projects/{projectId}/sections";
 const SECTION = `${SECTIONS}/{sectionId}`;
 const COMMENTS = `${TASK}/comments`;
@@ -618,6 +658,37 @@ export const aufgabenEndpoints: Endpoint[] = [
     description: DEPENDENCY_RIGHTS,
     params: dependencyParamsSchema,
     responses: { 200: z.object(dependencyShape) },
+  },
+  {
+    method: "GET",
+    path: `${TASK_PROJECT}/preview`,
+    summary: "What sharing a task would do",
+    description: `For a project the task is not in: who would see it then. For one it is in: what removing it does. ${SHARING_RIGHTS} 409 for an archived project and for the last one of the task.`,
+    params: placementParamsSchema,
+    responses: { 200: sharingPreviewSchema },
+    errors: [409],
+  },
+  {
+    method: "PUT",
+    path: TASK_PROJECT,
+    summary: "Add a task to a further project",
+    description: `The project must belong to the same workspace and not be archived. Its members then see the whole task with its comments. ${SHARING_RIGHTS} Returns the task with its new version. A task that is in the project already stays as it is.`,
+    params: placementParamsSchema,
+    body: taskSharingSchema,
+    responses: { 200: taskSchema },
+    versioned: true,
+    batch: async () =>
+      (await import("@/app/api/v1/tasks/[taskId]/projects/[projectId]/route"))
+        .PUT,
+  },
+  {
+    method: "DELETE",
+    path: TASK_PROJECT,
+    summary: "Remove a task from a project",
+    description: `${SHARING_RIGHTS} Needs the version in If-Match. 409 for the last project of the task. An assignee who may edit the task only through this project is removed.`,
+    params: placementParamsSchema,
+    responses: { 204: null },
+    versioned: true,
   },
   {
     method: "GET",
