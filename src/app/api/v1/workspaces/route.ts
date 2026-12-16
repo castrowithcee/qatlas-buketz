@@ -2,7 +2,7 @@ import {
   WORKSPACE_CORE_FIELDS,
   workspaceCursorSchema,
   workspaceListQuerySchema,
-} from "@/lib/api/endpoints";
+} from "@/lib/api/endpoints/zugriff";
 import {
   decodeCursor,
   encodeCursor,

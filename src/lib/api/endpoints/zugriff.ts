@@ -1,25 +1,6 @@
 import { z } from "zod";
-import { cursorParam, fieldsParam, limitParam } from "./query";
-
-/**
- * The contract of /api/v1 in one place: the zod schemas below validate requests in the route
- * handlers and are turned into the description at /api/v1/openapi.json (openapi.ts). A handler
- * that needs a parameter or field adds it here first.
- */
-
-export const API_RATE_LIMIT = { window: 60, max: 120 } as const;
-
-export const errorSchema = z.object({
-  error: z.object({
-    code: z.string().meta({ description: "Stable, machine readable." }),
-    message: z.string().meta({ description: "For people." }),
-    field: z
-      .string()
-      .optional()
-      .meta({ description: "The offending parameter or field, if any." }),
-    next: z.string().meta({ description: "The next permitted step." }),
-  }),
-});
+import type { Endpoint } from "../contract";
+import { cursorParam, fieldsParam, limitParam } from "../query";
 
 export const accountSchema = z.object({
   id: z.uuid(),
@@ -58,33 +39,21 @@ export const workspaceListSchema = z.object({
   }),
 });
 
-export type Endpoint = {
-  path: string;
-  summary: string;
-  description: string;
-  query?: z.ZodObject;
-  response: z.ZodType;
-};
-
-export const endpoints: Record<"me" | "workspaces" | "openapi", Endpoint> = {
-  me: {
+export const zugriffEndpoints: Endpoint[] = [
+  {
+    method: "GET",
     path: "/api/v1/me",
     summary: "The calling account",
     description: "The account the token or session belongs to.",
-    response: accountSchema,
+    responses: { 200: accountSchema },
   },
-  workspaces: {
+  {
+    method: "GET",
     path: "/api/v1/workspaces",
     summary: "The workspaces of the calling account",
     description:
       "Only workspaces the account is a member of, also for an instance admin. Sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
     query: workspaceListQuerySchema,
-    response: workspaceListSchema,
+    responses: { 200: workspaceListSchema },
   },
-  openapi: {
-    path: "/api/v1/openapi.json",
-    summary: "This description",
-    description: "The OpenAPI document of this API.",
-    response: z.looseObject({}),
-  },
-};
+];
