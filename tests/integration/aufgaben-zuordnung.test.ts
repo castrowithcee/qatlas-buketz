@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, psql, psqlConnection, psqlSession, waitFor } from "./stack";
 
@@ -613,6 +613,17 @@ describe("the assignee", () => {
   const assigned = async (who: Name, project: Project = "a") =>
     create(project, { assignee: ids[who] });
 
+  // The tests take these memberships away.
+  beforeEach(() => {
+    psql(
+      "postgres",
+      `INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+       VALUES ('${ws.own}', '${ids.guest}', ${role("guest")}) ON CONFLICT DO NOTHING`,
+    );
+    setMember("a", "guest", "editor");
+    setMember("b", "guest", "editor");
+  });
+
   it("goes when the task leaves the only project that allows editing", async () => {
     const gone = await added(await assigned("left"));
     await removed(gone, "a");
@@ -650,21 +661,20 @@ describe("the assignee", () => {
       assignee: null,
       version: both.version + 1,
     });
-    expect(await since(start, "watcher", both.id)).toEqual([
+    // The order among projects is none to rely on.
+    expect((await since(start, "watcher", both.id)).sort()).toEqual([
       "upsert a 3",
       "upsert b 3",
     ]);
-    setMember("a", "guest", "editor");
-    setMember("b", "guest", "editor");
 
     // A change of role that keeps the right changes nothing.
+    setMember("a", "guest", "editor");
     const stays = await assigned("guest");
     setMember("a", "guest", "manager");
     expect(await read(stays)).toMatchObject({
       assignee: ids.guest,
       version: 1,
     });
-    setMember("a", "guest", "editor");
   });
 
   it("goes in every project when the membership in the workspace ends", async () => {
@@ -684,12 +694,6 @@ describe("the assignee", () => {
         task.projects.length,
       );
     }
-    psql(
-      "postgres",
-      `INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${ids.guest}', ${role("guest")})`,
-    );
-    setMember("a", "guest", "editor");
-    setMember("b", "guest", "editor");
   });
 
   it("is nobody when the right goes at the same moment", async () => {
@@ -717,6 +721,5 @@ SELECT 'deleted';\n`,
     session.stdin!.end("COMMIT;\n");
     expect((await ok(await assigning)).assignee).toBeNull();
     expect((await read(task)).assignee).toBeNull();
-    setMember("a", "guest", "editor");
   });
 });
