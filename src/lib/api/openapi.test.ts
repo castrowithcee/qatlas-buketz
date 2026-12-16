@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { API_RATE_LIMIT } from "./endpoints";
+import { z } from "zod";
+import { API_RATE_LIMIT, type Endpoint } from "./contract";
 import { buildOpenApiDocument } from "./openapi";
+import { collectEndpoints } from "./registry";
 
 type Doc = {
   openapi: string;
@@ -73,5 +75,115 @@ describe("OpenAPI document", () => {
       maximum: 100,
       default: 25,
     });
+  });
+});
+
+const probe: Endpoint = {
+  method: "POST",
+  path: "/api/v1/things/{thingId}/parts",
+  summary: "Probe",
+  description: "Only exists in this test.",
+  params: z.object({ thingId: z.uuid() }),
+  query: z.strictObject({ dry: z.string().optional() }),
+  body: z.strictObject({ name: z.string().max(5), size: z.int().default(1) }),
+  responses: { 201: z.object({ id: z.uuid() }) },
+  errors: [422, 409],
+};
+const remove: Endpoint = {
+  method: "DELETE",
+  path: probe.path,
+  summary: "Probe",
+  description: "Only exists in this test.",
+  params: probe.params,
+  responses: { 204: null },
+};
+
+describe("writing endpoints", () => {
+  const { paths, components } = buildOpenApiDocument([
+    probe,
+    remove,
+  ]) as unknown as {
+    paths: Record<string, Record<string, Record<string, unknown>>>;
+    components: { responses: object };
+  };
+  const path = paths[probe.path]!;
+
+  it("describes path parameters, body and status codes", () => {
+    expect(Object.keys(path)).toEqual(["post", "delete"]);
+    expect(path.post!.parameters).toMatchObject([
+      {
+        name: "thingId",
+        in: "path",
+        required: true,
+        schema: { type: "string", format: "uuid" },
+      },
+      { name: "dry", in: "query", required: false },
+    ]);
+    expect(path.post!.requestBody).toMatchObject({
+      required: true,
+      content: {
+        "application/json": {
+          schema: {
+            type: "object",
+            properties: {
+              name: { type: "string", maxLength: 5 },
+              size: { type: "integer", default: 1 },
+            },
+            required: ["name"],
+            additionalProperties: false,
+          },
+        },
+      },
+    });
+    const responses = path.post!.responses as Record<string, { $ref?: string }>;
+    expect(Object.keys(responses)).toEqual([
+      "201",
+      "400",
+      "401",
+      "403",
+      "404",
+      "409",
+      "422",
+      "429",
+    ]);
+    expect(responses["201"]).toHaveProperty(["content", "application/json"]);
+    for (const { $ref } of Object.values(responses)) {
+      if ($ref) {
+        expect(components.responses).toHaveProperty($ref.split("/").pop()!);
+      }
+    }
+  });
+
+  it("describes an answer without a body", () => {
+    expect(path.delete).not.toHaveProperty("requestBody");
+    expect((path.delete!.responses as Record<string, object>)["204"]).toEqual({
+      description: "Success",
+    });
+  });
+});
+
+describe("collectEndpoints", () => {
+  it("joins areas and allows several methods on one path", () => {
+    expect(collectEndpoints([[probe], [], [remove]])).toEqual([probe, remove]);
+  });
+
+  it("refuses the same method and path in two areas", () => {
+    expect(() => collectEndpoints([[probe], [probe]])).toThrow(
+      "Duplicate endpoint: POST",
+    );
+    const renamed = {
+      ...probe,
+      path: "/api/v1/things/{id}/parts",
+      params: z.object({ id: z.uuid() }),
+    };
+    expect(() => collectEndpoints([[probe], [renamed]])).toThrow(
+      "Duplicate endpoint: POST",
+    );
+  });
+
+  it("refuses path parameters without a schema", () => {
+    expect(() => collectEndpoints([[{ ...probe, params: undefined }]])).toThrow(
+      "Path parameters do not match",
+    );
   });
 });

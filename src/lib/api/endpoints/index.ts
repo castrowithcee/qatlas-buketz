@@ -1,0 +1,27 @@
+import { collectEndpoints } from "../registry";
+import { plattformEndpoints } from "./plattform";
+import { zugriffEndpoints } from "./zugriff";
+import { katalogeEndpoints } from "./kataloge";
+import { aufgabenEndpoints } from "./aufgaben";
+import { felderEndpoints } from "./felder";
+import { projektwissenEndpoints } from "./projektwissen";
+import { sucheEndpoints } from "./suche";
+import { agentenarbeitEndpoints } from "./agentenarbeit";
+import { syncEndpoints } from "./sync";
+import { uebernahmeEndpoints } from "./uebernahme";
+import { betriebEndpoints } from "./betrieb";
+
+/** Every area is registered already: a new endpoint only changes the file of its area. */
+export const endpoints = collectEndpoints([
+  plattformEndpoints,
+  zugriffEndpoints,
+  katalogeEndpoints,
+  aufgabenEndpoints,
+  felderEndpoints,
+  projektwissenEndpoints,
+  sucheEndpoints,
+  agentenarbeitEndpoints,
+  syncEndpoints,
+  uebernahmeEndpoints,
+  betriebEndpoints,
+]);
