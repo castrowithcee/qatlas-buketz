@@ -5,15 +5,30 @@ import { notFound } from "next/navigation";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { projectPath } from "@/lib/auth/routes";
-import type { DependentTask } from "@/lib/tasks";
+import type { Claim, DependentTask } from "@/lib/tasks";
 import { Shell } from "../../../../../../_ui/form";
 import { loadTaskForm } from "../data";
 import { SafeMarkdown } from "../markdown";
 import { TaskForm } from "../task-form";
 import { timeZones } from "../time-zones";
-import { displayValue } from "../values";
+import { DEFAULT_TIME_ZONE, displayValue } from "../values";
 
 export const metadata: Metadata = { title: "Aufgabe – Buketz" };
+
+const claimEnd = new Intl.DateTimeFormat("de-DE", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: DEFAULT_TIME_ZONE,
+});
+/** The agent first, so that its work does not read as that of the account. */
+function claimText({ claimant, expiresAt }: Claim): string {
+  const account = claimant.account?.name ?? "gelöschtes Konto";
+  const name =
+    claimant.type === "agent"
+      ? `Agent ${claimant.tokenName} (Konto ${account})`
+      : account;
+  return `Übernommen von ${name} bis ${claimEnd.format(new Date(expiresAt))}`;
+}
 
 export default async function TaskPage({
   params,
@@ -36,6 +51,11 @@ export default async function TaskPage({
     <Shell title={task.title}>
       {task.description !== "" && (
         <SafeMarkdown>{task.description}</SafeMarkdown>
+      )}
+      {task.claim && (
+        <p className="text-sm font-medium break-words">
+          {claimText(task.claim)}
+        </p>
       )}
       {task.blocked && <p className="text-sm font-medium">Blockiert</p>}
       <Dependencies

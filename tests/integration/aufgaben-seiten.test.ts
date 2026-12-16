@@ -276,8 +276,10 @@ describe("editing a task", () => {
       title: "Über die API",
       customFields: { [field.number]: 0, [field.checkbox]: null },
     });
+    await api("POST", `/tasks/${task.id}/claim`, {});
     const html = await page(path);
     expect(html).toContain("Über die API");
+    expect(html).toContain("Übernommen von Agent");
     const now = formOf(html, "Speichern");
     expect(now).toContainEqual([`field.${field.number}`, "0"]);
     expect(now).toContainEqual([`field.${field.checkbox}`, ""]);
