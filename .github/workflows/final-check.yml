@@ -1,0 +1,51 @@
+# The check "final-check" on a commit of main is the evidence release.yml asks for.
+name: Final check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Per commit, so a second start waits for the first and then finds it green.
+concurrency:
+  group: final-check-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  final-check:
+    name: final-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      # A green check on a branch would count as evidence once that branch is merged.
+      - name: Refuse any branch but main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::final-check runs on main only, not on $GITHUB_REF"
+          exit 1
+
+      # The job still succeeds when it skips: a skipped check would hide the green one from release.yml.
+      - name: Look for an earlier green final check of this commit
+        id: earlier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          green="$(gh run list --workflow final-check.yml --commit "$SHA" --status success --limit 1 \
+            --json url --jq '.[0].url // ""')"
+          echo "green=$green" >> "$GITHUB_OUTPUT"
+          if [ -n "$green" ]; then echo "Already green: $green" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.earlier.outputs.green == ''
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/full-check
+        if: steps.earlier.outputs.green == ''

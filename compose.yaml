@@ -1,4 +1,5 @@
-# Same everywhere. Values and secrets come from .env (template: .env.example);
+# Same everywhere. Values come from .env (template: .env.example), secrets from secrets.env (template:
+# secrets.env.example). Compose reads the second file only with COMPOSE_ENV_FILES=.env,secrets.env;
 # site-specific settings (ports, networks, dev mounts) go into compose.override.yaml
 # (template: compose.override.example.yaml).
 name: buketz
@@ -10,10 +11,10 @@ services:
     # No ports: the database is reachable inside the compose network only.
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD missing in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD missing in secrets.env}
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB missing in .env}
-      MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:?MIGRATOR_PASSWORD missing in .env}
-      APP_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in .env}
+      MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:?MIGRATOR_PASSWORD missing in secrets.env}
+      APP_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in secrets.env}
     volumes:
       - db-data:/var/lib/postgresql
     configs:
@@ -32,7 +33,7 @@ services:
       retries: 12
 
   migrate:
-    image: ghcr.io/castrowithcee/buketz-migrate:${BUKETZ_VERSION:-local}
+    image: ghcr.io/castrowithcee/qatlas-buketz-migrate:${BUKETZ_VERSION:-local}
     build:
       context: .
       dockerfile: db/Dockerfile
@@ -42,7 +43,7 @@ services:
     environment:
       FLYWAY_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
       FLYWAY_USER: buketz_migrator
-      FLYWAY_PASSWORD: ${MIGRATOR_PASSWORD:?MIGRATOR_PASSWORD missing in .env}
+      FLYWAY_PASSWORD: ${MIGRATOR_PASSWORD:?MIGRATOR_PASSWORD missing in secrets.env}
       FLYWAY_LOCATIONS: filesystem:/flyway/sql
       FLYWAY_CONNECT_RETRIES: "10"
     depends_on:
@@ -50,7 +51,7 @@ services:
         condition: service_healthy
 
   app:
-    image: ghcr.io/castrowithcee/buketz:${BUKETZ_VERSION:-local}
+    image: ghcr.io/castrowithcee/qatlas-buketz:${BUKETZ_VERSION:-local}
     build:
       context: .
       target: runtime
@@ -60,9 +61,9 @@ services:
       DB_PORT: "5432"
       DB_NAME: ${POSTGRES_DB}
       DB_USER: buketz_app
-      DB_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in .env}
+      DB_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in secrets.env}
       PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL missing in .env}
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET missing in .env}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET missing in secrets.env}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}
       SMTP_SECURE: ${SMTP_SECURE:-false}
@@ -83,7 +84,7 @@ services:
       start_period: 10s
 
   worker:
-    image: ghcr.io/castrowithcee/buketz:${BUKETZ_VERSION:-local}
+    image: ghcr.io/castrowithcee/qatlas-buketz:${BUKETZ_VERSION:-local}
     build:
       context: .
       target: runtime
@@ -94,7 +95,7 @@ services:
       DB_PORT: "5432"
       DB_NAME: ${POSTGRES_DB}
       DB_USER: buketz_app
-      DB_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in .env}
+      DB_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in secrets.env}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -113,7 +114,7 @@ services:
 volumes:
   db-data:
 
-# Inline so that a stack without source code (only compose.yaml and .env) still gets the roles.
+# Inline so that a stack without source code (only compose.yaml, .env and secrets.env) still gets the roles.
 configs:
   db-roles:
     content: |

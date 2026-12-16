@@ -1,11 +1,24 @@
-# A tag v<semver> builds both images once and pushes them privately to ghcr.io.
+# Tags a commit of main whose final check is green, then builds both images once and pushes them privately to
+# ghcr.io. A tag set with GITHUB_TOKEN starts no other workflow, so the same run has to build.
 # No deploy job: hosting is outside this repository.
-name: release
+name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version as in package.json with a leading v, for example v1.4.0 or v1.4.0-rc.1
+        required: true
+        type: string
+      commit:
+        description: Full commit SHA on main, empty for the newest commit with a green final check
+        required: false
+        type: string
+      dry_run:
+        description: Verify and build, but set no tag and push nothing
+        required: true
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -14,41 +27,87 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  APP_IMAGE: ghcr.io/${{ github.repository_owner }}/qatlas-buketz
+  MIGRATE_IMAGE: ghcr.io/${{ github.repository_owner }}/qatlas-buketz-migrate
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      checks: read
+      contents: read
+      packages: read
     outputs:
-      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.verify.outputs.commit }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Another branch would bring its own version of the checks below.
+      - name: Refuse any branch but main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::start the release on main, not on $GITHUB_REF"
+          exit 1
 
-      - id: version
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify version, commit and final check
+        id: verify
         env:
-          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+          IMAGES: ${{ env.APP_IMAGE }} ${{ env.MIGRATE_IMAGE }}
+        run: .github/scripts/verify-release.sh
+
+  tag:
+    needs: verify
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ needs.verify.outputs.commit }}
+        # Never moves a tag. A tag already on this commit comes from an earlier attempt of this run whose
+        # answer got lost, because verify refuses any tag that existed before.
         run: |
           set -euo pipefail
-          # No build metadata ("+"): it is not allowed in an image tag.
-          semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
-          [[ "$TAG" =~ $semver ]] || { echo "Tag is not v<semver>: $TAG" >&2; exit 1; }
-          version="${TAG#v}"
-          package="$(node -p "require('./package.json').version")"
-          [ "$version" = "$package" ] || { echo "Tag $TAG does not match package.json version $package" >&2; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if ! gh api "repos/$REPO/git/refs" -f ref="refs/tags/$VERSION" -f sha="$COMMIT" > /dev/null; then
+            existing="$(gh api "repos/$REPO/git/ref/tags/$VERSION" --jq .object.sha)"
+            [ "$existing" = "$COMMIT" ] || { echo "::error::tag $VERSION points to $existing"; exit 1; }
+          fi
 
   publish:
-    needs: verify
+    needs: [verify, tag]
+    # A dry run skips the tag job, which would skip this job as well without the explicit condition.
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (inputs.dry_run || needs.tag.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write
     env:
-      VERSION: ${{ needs.verify.outputs.version }}
-      APP_IMAGE: ghcr.io/${{ github.repository_owner }}/buketz
-      MIGRATE_IMAGE: ghcr.io/${{ github.repository_owner }}/buketz-migrate
+      COMMIT: ${{ needs.verify.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          persist-credentials: false
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -58,57 +117,75 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Refuse to overwrite an existing version
+      # "Re-run failed jobs" repeats this job after the tag is set. An image the first attempt already
+      # pushed from this commit stays as it is, any other image under this version stops the run.
+      - name: Find images of an earlier attempt
+        id: pushed
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          for image in "$APP_IMAGE" "$MIGRATE_IMAGE"; do
-            if docker buildx imagetools inspect "$image:$VERSION" >/dev/null 2>&1; then
-              echo "$image:$VERSION already exists" >&2
+          echo "version=${VERSION#v}" >> "$GITHUB_OUTPUT"
+          for name in APP_IMAGE MIGRATE_IMAGE; do
+            image="${!name}:${VERSION#v}"
+            if answer="$(docker buildx imagetools inspect "$image" --format '{{json .Image}}' 2>&1)"; then
+              revision="$(jq -r '.config.Labels["org.opencontainers.image.revision"] // ""' <<< "$answer")"
+              [ "$revision" = "$COMMIT" ] || { echo "::error::$image exists already, built from another commit"; exit 1; }
+              echo "$name=true" >> "$GITHUB_OUTPUT"
+            elif [[ "$answer" != *": not found"* ]]; then
+              echo "::error::cannot tell whether $image exists: $answer"
               exit 1
             fi
           done
 
       # The source label links a new package to this repository, so it inherits the
       # repository's (private) visibility. Nothing here changes visibility.
-      - name: Build and push the app image
-        id: app
+      - name: Build the app image
+        if: steps.pushed.outputs.APP_IMAGE != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           target: runtime
           platforms: linux/amd64
-          push: true
+          push: ${{ !inputs.dry_run }}
           provenance: false
-          tags: ${{ env.APP_IMAGE }}:${{ env.VERSION }}
-          build-args: APP_VERSION=${{ env.VERSION }}
+          tags: ${{ env.APP_IMAGE }}:${{ steps.pushed.outputs.version }}
+          build-args: APP_VERSION=${{ steps.pushed.outputs.version }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.version=${{ env.VERSION }}
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.pushed.outputs.version }}
+            org.opencontainers.image.revision=${{ env.COMMIT }}
 
-      - name: Build and push the migration image
-        id: migrate
+      - name: Build the migration image
+        if: steps.pushed.outputs.MIGRATE_IMAGE != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: db/Dockerfile
           platforms: linux/amd64
-          push: true
+          push: ${{ !inputs.dry_run }}
           provenance: false
-          tags: ${{ env.MIGRATE_IMAGE }}:${{ env.VERSION }}
+          tags: ${{ env.MIGRATE_IMAGE }}:${{ steps.pushed.outputs.version }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.version=${{ env.VERSION }}
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.pushed.outputs.version }}
+            org.opencontainers.image.revision=${{ env.COMMIT }}
 
       - name: Summary
         env:
-          APP_DIGEST: ${{ steps.app.outputs.digest }}
-          MIGRATE_DIGEST: ${{ steps.migrate.outputs.digest }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          VERSION: ${{ steps.pushed.outputs.version }}
         run: |
+          set -euo pipefail
           {
-            echo "## Images $VERSION"
-            echo
-            echo "- \`$APP_IMAGE:$VERSION\` \`$APP_DIGEST\`"
-            echo "- \`$MIGRATE_IMAGE:$VERSION\` \`$MIGRATE_DIGEST\`"
+            if [ "$DRY_RUN" = true ]; then
+              echo "Dry run: v$VERSION would go on \`$COMMIT\`. No tag set, nothing pushed."
+            else
+              echo "## Images $VERSION"
+              echo
+              for image in "$APP_IMAGE" "$MIGRATE_IMAGE"; do
+                digest="$(docker buildx imagetools inspect "$image:$VERSION" --format '{{.Manifest.Digest}}')"
+                echo "- \`$image:$VERSION\` \`$digest\`"
+              done
+            fi
           } >> "$GITHUB_STEP_SUMMARY"

@@ -12,5 +12,9 @@ export default defineConfig({
     testTimeout: 120_000,
     hookTimeout: 120_000,
     fileParallelism: false,
+    // The tests call docker compose, which reads only .env on its own.
+    env: {
+      COMPOSE_ENV_FILES: process.env.COMPOSE_ENV_FILES ?? ".env,secrets.env",
+    },
   },
 });

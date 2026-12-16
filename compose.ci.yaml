@@ -1,4 +1,4 @@
-# CI only (used via COMPOSE_FILE in .github/workflows/ci.yml): publishes the app port, adds Mailpit
+# CI only (used via COMPOSE_FILE in .github/actions/full-check): publishes the app port, adds Mailpit
 # as the mail server the integration tests read from. Replaces compose.override.yaml, which is local.
 services:
   app:

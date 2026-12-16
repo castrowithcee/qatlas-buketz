@@ -11,7 +11,7 @@ services:
       # Loopback only, 27010 was free on the dev host.
       - "127.0.0.1:27010:3000"
     environment:
-      # Local Mailpit (external network "mail", see /mnt/nvme/stacks/mailpit/compose.yaml)
+      # Local Mailpit, reachable as "mailpit" on the external network "mail"
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
     networks:
