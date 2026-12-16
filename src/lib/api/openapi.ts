@@ -48,6 +48,7 @@ const ERROR_RESPONSES = {
   403: "Forbidden",
   404: "NotFound",
   409: "Conflict",
+  410: "Gone",
   422: "Unprocessable",
   429: "RateLimited",
 } as const;
@@ -184,6 +185,9 @@ export function buildOpenApiDocument(
         ),
         Conflict: errorResponse(
           "The current state does not allow this (codes conflict, version_conflict with currentVersion).",
+        ),
+        Gone: errorResponse(
+          "The cursor is too old to continue without a gap (code cursor_expired).",
         ),
         Unprocessable: errorResponse(
           "Well-formed, but not processable as sent (code idempotency_key_reused).",

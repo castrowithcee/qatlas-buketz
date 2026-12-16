@@ -1,11 +1,12 @@
 /**
  * The one error shape of /api/v1: { error: { code, message, field?, next } }. The code is stable
  * and machine readable, message is for people, field names the offending input where there is one,
- * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 422, 429 (and 500 for
+ * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 422, 429 (and 500 for
  * faults). A version conflict also carries currentVersion.
  */
 
-export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500;
+export type ApiErrorStatus =
+  400 | 401 | 403 | 404 | 409 | 410 | 422 | 429 | 500;
 
 export type ApiErrorBody = {
   error: {
@@ -126,6 +127,14 @@ export const errors = {
       field: "version",
       next: "Reload the resource, reapply the change to its current version and send it with a new Idempotency-Key.",
       currentVersion,
+    }),
+  cursorExpired: () =>
+    new ApiError({
+      status: 410,
+      code: "cursor_expired",
+      message: "Changes after this cursor are no longer complete.",
+      field: "after",
+      next: "Call without 'after' for a new cursor, then reload all data and continue from there.",
     }),
   idempotencyKeyRequired: () =>
     new ApiError({

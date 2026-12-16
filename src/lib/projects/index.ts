@@ -7,6 +7,7 @@ import {
   clientHasProjectPermission,
   clientHasWorkspacePermission,
 } from "@/lib/permissions";
+import { recordChange } from "@/lib/sync";
 import { normalizeProjectName } from "./name";
 
 export * from "./members";
@@ -77,7 +78,22 @@ export async function createProject(
         LIMIT 1`,
       [id, workspaceId, actor.accountId],
     );
+    await recordProject(client, { id, workspaceId, version: 1 });
     return { status: "created" as const, project: { id, name } };
+  });
+}
+
+function recordProject(
+  client: PoolClient,
+  project: Pick<Project, "id" | "workspaceId" | "version">,
+): Promise<void> {
+  return recordChange(client, {
+    workspaceId: project.workspaceId,
+    projectId: project.id,
+    objectType: "project",
+    objectId: project.id,
+    kind: "upsert",
+    version: project.version,
   });
 }
 
@@ -251,6 +267,7 @@ export async function changeProject(
       [projectId, name ?? null, change.archived ?? false],
     );
     const project = await selectProject(client, actor, projectId);
+    await recordProject(client, project!);
     return { status: "changed" as const, project: project! };
   });
 }

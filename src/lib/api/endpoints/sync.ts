@@ -1,3 +1,74 @@
+import { z } from "zod";
 import type { Endpoint } from "../contract";
+import { listQuery } from "../query";
+import { workspaceParamsSchema } from "./zugriff";
 
-export const syncEndpoints: Endpoint[] = [];
+export const CHANGE_FIELDS = [
+  "type",
+  "id",
+  "projectId",
+  "kind",
+  "version",
+] as const;
+
+export const changeSchema = z.object({
+  type: z.string().meta({
+    description:
+      "Type of the object: workspace, workspace_member, project, project_member and others.",
+  }),
+  id: z.uuid().meta({
+    description: "Id of the object; for a membership the id of the account.",
+  }),
+  projectId: z.uuid().nullable().meta({
+    description: "The project the object belongs to, null outside a project.",
+  }),
+  kind: z.enum(["upsert", "delete", "access_lost", "access_gained"]).meta({
+    description:
+      "upsert: created or changed, read it again. delete: gone. access_lost: the calling account lost the project or workspace, drop everything of it. access_gained: it got access, load it.",
+  }),
+  version: z.int().nullable().meta({
+    description:
+      "Version after the change, null for objects without versions. Skip the entry when you hold this version or a newer one.",
+  }),
+});
+
+/** Binds a position to its workspace, a cursor of another one is refused. */
+export const changeCursorSchema = z.object({
+  workspaceId: z.uuid(),
+  seq: z.int().min(0),
+});
+
+const { cursor, ...listParams } = listQuery(CHANGE_FIELDS, CHANGE_FIELDS).shape;
+
+export const changeListQuerySchema = z.strictObject({
+  after: cursor.meta({
+    description:
+      "Opaque value of nextCursor from the previous call. Without it the answer has no entries, only the current cursor.",
+  }),
+  ...listParams,
+});
+
+export const changeListSchema = z.object({
+  data: z.array(changeSchema.partial()),
+  nextCursor: z.string().meta({
+    description:
+      "The 'after' of the next call, also when there is nothing new.",
+  }),
+  hasMore: z.boolean().meta({
+    description: "Whether more entries are waiting already.",
+  }),
+});
+
+export const syncEndpoints: Endpoint[] = [
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/changes",
+    summary: "The changes in a workspace since a cursor",
+    description:
+      "Gapless and in order, only what the account may see, plus the loss of its own access. To start, call it without 'after' to get a cursor, then load the data, then follow with 'after'. Entries are hints without content: read the named object for its state. Entries are kept for 30 days; an older cursor answers 410 cursor_expired, then start again. After losing the workspace the account still gets its access_lost entries with its last cursor, everything else answers 404.",
+    params: workspaceParamsSchema,
+    query: changeListQuerySchema,
+    responses: { 200: changeListSchema },
+    errors: [410],
+  },
+];
