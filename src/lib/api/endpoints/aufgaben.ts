@@ -4,6 +4,7 @@ import {
   COMMENT_MAX_LENGTH,
   DESCRIPTION_MAX_LENGTH,
   PRIORITIES,
+  SECTION_NAME_MAX_LENGTH,
   TASK_SORTS,
   TITLE_MAX_LENGTH,
   type TaskOrder,
@@ -116,6 +117,22 @@ const taskShape = {
 };
 export const taskSchema = z.object(taskShape);
 const TASK_FIELD_NAMES = Object.keys(taskShape);
+const placementShape = {
+  section: z.uuid().nullable().meta({
+    description: "Section of the task in the project, null for none.",
+  }),
+  position: z.string().meta({
+    description:
+      "Place of the task in the project, across all sections. A decimal number that only serves to compare.",
+  }),
+};
+const listedShape = {
+  ...taskShape,
+  ...placementShape,
+  placementVersion: z.int().meta({
+    description: "Needed to move the task within the project.",
+  }),
+};
 export const TASK_CORE_FIELDS = ["id", "title", "status", "version"] as const;
 
 /** Comma separated values, any of which may match. */
@@ -170,7 +187,7 @@ const sortParam = z
   .default("createdAt")
   .meta({
     description:
-      "Default createdAt. deadline counts an all-day deadline to the end of its day in UTC and puts tasks without one last in both directions. updatedAt has only the precision of a day for accounts that may not edit tasks in the project. customFields.<fieldId> sorts by a custom field, empty ones last in both directions: options by their order, accounts by name, texts by their first 100 characters.",
+      "Default createdAt. position is the order of the project, which is also the order within each section. deadline counts an all-day deadline to the end of its day in UTC and puts tasks without one last in both directions. updatedAt has only the precision of a day for accounts that may not edit tasks in the project. customFields.<fieldId> sorts by a custom field, empty ones last in both directions: options by their order, accounts by name, texts by their first 100 characters.",
   });
 
 /** What a checked sort parameter names. */
@@ -180,7 +197,7 @@ export function taskOrder(sort: string): TaskOrder {
 }
 
 export const taskListQuerySchema = listQuery(
-  TASK_FIELD_NAMES,
+  Object.keys(listedShape),
   TASK_CORE_FIELDS,
 ).extend({
   status: anyOf(z.uuid(), "Only tasks with this status."),
@@ -198,6 +215,19 @@ export const taskListQuerySchema = listQuery(
     .optional()
     .meta({
       description: "Only tasks that are blocked, or only those that are not.",
+    }),
+  section: z
+    .string()
+    .transform((list) => list.split(","))
+    .pipe(
+      z
+        .array(z.union([z.literal("none").transform(() => null), z.uuid()]))
+        .max(50),
+    )
+    .optional()
+    .meta({
+      description:
+        "Only tasks in this section of the project, none for those without one. Comma separated: any of them.",
     }),
   sort: sortParam,
   order: z
@@ -333,7 +363,7 @@ const historyShape = {
   id: z.uuid(),
   field: z.string().meta({
     description:
-      "created (newValue is the title), a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed.",
+      "created (newValue is the title), a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed. section and position tell a move as { project, section } or { project, position }.",
   }),
   oldValue: z.unknown().meta({
     description:
@@ -342,7 +372,7 @@ const historyShape = {
   newValue: z.unknown().meta({ description: "Like oldValue." }),
   hidden: z.boolean().meta({
     description:
-      "Whether the entry names a task the account does not see. Both values are null then.",
+      "Whether the entry names a task or a project the account does not see. Both values are null then.",
   }),
   actor: actorSchema,
   createdAt: z.string().meta({
@@ -377,9 +407,74 @@ export const commentChangeSchema = z.strictObject({
   body: commentBody,
 });
 
+export const sectionSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  version: z
+    .int()
+    .meta({ description: "Needed to change or remove the section." }),
+});
+export const SECTION_CORE_FIELDS = ["id", "name", "version"] as const;
+export const sectionListQuerySchema = listQuery(
+  SECTION_CORE_FIELDS,
+  SECTION_CORE_FIELDS,
+);
+const sectionName = z.string().meta({
+  description: `1 to ${SECTION_NAME_MAX_LENGTH} characters after trimming, in one line.`,
+});
+export const sectionParamsSchema = projectParamsSchema.extend({
+  sectionId: z.uuid(),
+});
+export const sectionCreationSchema = z.strictObject({ name: sectionName });
+export const sectionChangeSchema = z
+  .strictObject({
+    version: versionField,
+    name: sectionName.optional(),
+    after: z.uuid().nullable().optional().meta({
+      description:
+        "Moves the section directly behind this one, null moves it to the front.",
+    }),
+  })
+  .refine(
+    ({ name, after }) => name !== undefined || after !== undefined,
+    "Send at least one change besides 'version'.",
+  );
+
+export const placementParamsSchema = projectParamsSchema.extend({
+  taskId: z.uuid(),
+});
+export const placementSchema = z.object({
+  task: z.uuid(),
+  project: z.uuid(),
+  ...placementShape,
+  version: z.int().meta({
+    description:
+      "Version of the placement, not of the task. Lists carry it as placementVersion.",
+  }),
+});
+export const placementChangeSchema = z
+  .strictObject({
+    version: versionField,
+    section: z.uuid().nullable().optional().meta({
+      description:
+        "Section of the project, null for none. Without it the task stays in its section.",
+    }),
+    after: z.uuid().nullable().optional().meta({
+      description:
+        "Puts the task directly behind this one, which has to be in the same section, null puts it first. Without it a task goes to the end of a new section.",
+    }),
+  })
+  .refine(
+    ({ section, after }) => section !== undefined || after !== undefined,
+    "Send 'section' or 'after' besides 'version'.",
+  );
+
 const TASKS = "/api/v1/projects/{projectId}/tasks";
 const TASK = "/api/v1/tasks/{taskId}";
 const DEPENDENCY = `${TASK}/blocked-by/{blockerId}`;
+const PLACEMENT = `${TASKS}/{taskId}`;
+const SECTIONS = "/api/v1/projects/{projectId}/sections";
+const SECTION = `${SECTIONS}/{sectionId}`;
 const COMMENTS = `${TASK}/comments`;
 const COMMENT = "/api/v1/comments/{commentId}";
 const DEPENDENCY_RIGHTS =
@@ -396,7 +491,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     query: taskListQuerySchema,
     responses: {
       200: z.object({
-        data: z.array(taskSchema.partial()),
+        data: z.array(z.object(listedShape).partial()),
         nextCursor: z.string().nullable().meta({
           description: "Cursor of the next page, null on the last page.",
         }),
@@ -517,5 +612,68 @@ export const aufgabenEndpoints: Endpoint[] = [
         nextCursor: nextCursorSchema,
       }),
     },
+  },
+  {
+    method: "GET",
+    path: PLACEMENT,
+    summary: "The place of a task in a project",
+    description: "For every member of the project.",
+    params: placementParamsSchema,
+    responses: { 200: placementSchema },
+  },
+  {
+    method: "PATCH",
+    path: PLACEMENT,
+    summary: "Move a task within a project",
+    description:
+      "Needs the permission to edit in this project. Changes nothing about other tasks, other projects or the version of the task, but the changes of the workspace name the task.",
+    params: placementParamsSchema,
+    body: placementChangeSchema,
+    responses: { 200: placementSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: SECTIONS,
+    summary: "The sections of a project",
+    description: "For every member of the project, in their order.",
+    params: projectParamsSchema,
+    query: sectionListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(sectionSchema.partial()),
+        nextCursor: nextCursorSchema,
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: SECTIONS,
+    summary: "Add a section to a project",
+    description:
+      "Needs the permission to edit in the project. The section comes last.",
+    params: projectParamsSchema,
+    body: sectionCreationSchema,
+    responses: { 201: sectionSchema },
+  },
+  {
+    method: "PATCH",
+    path: SECTION,
+    summary: "Rename or move a section",
+    description: "Needs the permission to edit in the project.",
+    params: sectionParamsSchema,
+    body: sectionChangeSchema,
+    responses: { 200: sectionSchema },
+    versioned: true,
+  },
+  {
+    method: "DELETE",
+    path: SECTION,
+    summary: "Remove a section",
+    description:
+      "Needs the permission to edit in the project and the version in If-Match. The tasks of the section stay in the project without one.",
+    params: sectionParamsSchema,
+    responses: { 204: null },
+    versioned: true,
   },
 ];

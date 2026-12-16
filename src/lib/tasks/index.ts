@@ -37,6 +37,7 @@ export * from "./comments";
 export * from "./dependencies";
 export { listHistory } from "./history";
 export * from "./rules";
+export * from "./sections";
 export * from "./view";
 
 /**
@@ -104,8 +105,22 @@ const FIELD_SQL: Record<TaskField, string> = {
 };
 export const TASK_FIELDS = Object.keys(FIELD_SQL) as TaskField[];
 
-const columns = (fields: readonly TaskField[]) =>
-  fields.map((field) => `${FIELD_SQL[field]} AS "${field}"`).join(", ");
+/** What only a list tells, because it belongs to the place of the task in the project. */
+export type ListedTask = Task & {
+  section: string | null;
+  position: string;
+  placementVersion: number;
+};
+export type ListField = keyof ListedTask;
+const LIST_SQL: Record<ListField, string> = {
+  ...FIELD_SQL,
+  section: "tp.section_id",
+  position: "tp.position::text",
+  placementVersion: "tp.version",
+};
+
+const columns = (fields: readonly ListField[]) =>
+  fields.map((field) => `${LIST_SQL[field]} AS "${field}"`).join(", ");
 
 /** For the other files of this module; the pages and the API use getTask. */
 export async function selectTask(
@@ -143,6 +158,8 @@ export type TaskFilter = {
   /** Field id to the accepted values, null for the empty one. */
   customFields?: Record<string, unknown[]>;
   blocked?: boolean;
+  /** null for the tasks without a section. */
+  section?: (string | null)[];
 };
 
 /**
@@ -153,7 +170,7 @@ export type TaskFilter = {
 export type TaskCursor = { key: string | null; id: string };
 
 export type ListTasksResult =
-  | { status: "ok"; items: Partial<Task>[]; next: TaskCursor | null }
+  | { status: "ok"; items: Partial<ListedTask>[]; next: TaskCursor | null }
   | { status: "not_found" | "invalid_cursor" }
   | InvalidTask;
 
@@ -162,7 +179,11 @@ const micros = (value: string) =>
 const CREATED_KEY = micros("t.created_at");
 
 /** The sort key as bigint. Tasks without a deadline come last in both directions. */
-function sortKey(sort: TaskSort, descending: boolean, editor: boolean): string {
+function sortKey(
+  sort: Exclude<TaskSort, "position">,
+  descending: boolean,
+  editor: boolean,
+): string {
   switch (sort) {
     case "createdAt":
       return CREATED_KEY;
@@ -202,7 +223,7 @@ export function listTasksPage(
     descending: boolean;
     limit: number;
     after: TaskCursor | null;
-    fields: readonly TaskField[];
+    fields: readonly ListField[];
   },
 ): Promise<ListTasksResult> {
   return withActingAccount(actor, async (client) => {
@@ -227,18 +248,20 @@ export function listTasksPage(
     const order: FieldSort | null =
       typeof sort === "object"
         ? await fieldSort(client, projectId, sort.fieldId, "t.id", parameter)
-        : {
-            key: sortKey(
-              sort,
-              descending,
-              await clientHasProjectPermission(
-                client,
-                projectId,
-                "project.edit",
+        : sort === "position"
+          ? { key: "tp.position", type: "numeric" }
+          : {
+              key: sortKey(
+                sort,
+                descending,
+                await clientHasProjectPermission(
+                  client,
+                  projectId,
+                  "project.edit",
+                ),
               ),
-            ),
-            type: "bigint",
-          };
+              type: "bigint",
+            };
     if (!order) {
       return {
         status: "invalid" as const,
@@ -274,7 +297,9 @@ export function listTasksPage(
 
     const direction = descending ? "DESC" : "ASC";
     // One extra row tells whether another page follows.
-    const result = await client.query<{ json: Partial<Task> } & TaskCursor>(
+    const result = await client.query<
+      { json: Partial<ListedTask> } & TaskCursor
+    >(
       `SELECT t.id, (${order.key})::text AS key,
               (SELECT row_to_json(f) FROM (SELECT ${columns(input.fields)}) f) AS json
          FROM task_project tp
@@ -292,6 +317,12 @@ export function listTasksPage(
           }
           ${any("t.assignee_id", "uuid", filter.assignee)}
           ${filter.blocked === undefined ? "" : `AND ${DEPENDENCY_SQL.blocked} = ${parameter(filter.blocked)}`}
+          ${
+            filter.section
+              ? `AND (tp.section_id = ANY (${parameter(filter.section.filter((id) => id !== null))}::uuid[])
+                  ${filter.section.includes(null) ? "OR tp.section_id IS NULL" : ""})`
+              : ""
+          }
           ${checked.filters
             .map((entry) => `AND ${fieldFilterSql(entry, "t.id", parameter)}`)
             .join(" ")}
