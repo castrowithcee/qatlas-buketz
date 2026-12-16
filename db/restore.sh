@@ -37,5 +37,6 @@ objects="$(psql -XtAc "SELECT (SELECT count(*) FROM pg_class c JOIN pg_namespace
   + (SELECT count(*) FROM pg_namespace WHERE nspname = 'app')")"
 [ "$objects" = 0 ] || refuse "the database is not empty"
 
-pg_restore --single-transaction --dbname="$PGDATABASE" "$path"
+# DETAIL and CONTEXT of a failed COPY quote row contents, which must not reach the logs.
+pg_restore --single-transaction --dbname="$PGDATABASE" "$path" 2>&1 | sed -E '/^(DETAIL|CONTEXT):/d' >&2
 echo "restored: $file ($(stat -c %s "$path") bytes)"
