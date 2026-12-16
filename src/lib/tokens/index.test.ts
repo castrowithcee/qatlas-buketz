@@ -29,6 +29,30 @@ const tokens = await import("@/lib/tokens");
 const { createApiTokenValue, hashApiToken } =
   await import("@/lib/tokens/token");
 
+const WORKSPACE = "1d0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e12";
+const PROJECT = "2d0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e13";
+const input = (name: string) => ({
+  name,
+  readOnly: false,
+  workspaceIds: [] as string[],
+  projectIds: [] as string[],
+});
+const creating = (text: string) => {
+  if (text.includes("count(*)")) return { rows: [{ count: "0" }] };
+  if (text.includes("FROM workspace w\n      WHERE")) {
+    return {
+      rows: [
+        {
+          id: WORKSPACE,
+          name: "W",
+          projects: [{ id: PROJECT, name: "P", archived: false }],
+        },
+      ],
+    };
+  }
+  return { rows: [{ id: TOKEN_ID, name: "Agent", prefix: "bkt_abcdef" }] };
+};
+
 const signedIn = new Headers({ cookie: "x=1" });
 const withBearer = new Headers({
   cookie: "x=1",
@@ -46,7 +70,7 @@ beforeEach(() => {
 
 describe("token management is session only", () => {
   it("refuses a Bearer credential even with a valid session cookie", async () => {
-    expect(await tokens.createApiToken(withBearer, { name: "x" })).toEqual({
+    expect(await tokens.createApiToken(withBearer, input("x"))).toEqual({
       status: "token_not_allowed",
     });
     expect(await tokens.listApiTokens(withBearer)).toEqual({
@@ -61,7 +85,7 @@ describe("token management is session only", () => {
 
   it("refuses without a session", async () => {
     getSessionFor.mockResolvedValue(null);
-    expect(await tokens.createApiToken(new Headers(), { name: "x" })).toEqual({
+    expect(await tokens.createApiToken(new Headers(), input("x"))).toEqual({
       status: "unauthenticated",
     });
     expect(await tokens.listApiTokens(new Headers())).toEqual({
@@ -95,11 +119,8 @@ describe("token management is session only", () => {
 
 describe("createApiToken", () => {
   it("stores the hash and prefix, never the plain token, and returns it once", async () => {
-    respond = (text) =>
-      text.includes("count(*)")
-        ? { rows: [{ count: "0" }] }
-        : { rows: [{ id: TOKEN_ID, name: "Agent", prefix: "bkt_abcdef" }] };
-    const result = await tokens.createApiToken(signedIn, { name: " Agent " });
+    respond = creating;
+    const result = await tokens.createApiToken(signedIn, input(" Agent "));
     if (result.status !== "created") throw new Error("not created");
     const insert = calls.find((c) => c.text.includes("INSERT INTO api_token"))!;
     expect(insert.values).toEqual([
@@ -107,13 +128,38 @@ describe("createApiToken", () => {
       "Agent",
       hashApiToken(result.token),
       result.token.slice(0, 10),
+      false,
+      null,
+      null,
     ]);
     expect(JSON.stringify(calls)).not.toContain(result.token);
     expect(withActingAccount.mock.calls[0]![0]).toEqual({ accountId: ACCOUNT });
   });
 
+  it("stores the restriction and refuses one outside the own workspaces", async () => {
+    respond = creating;
+    const restricted = await tokens.createApiToken(signedIn, {
+      name: "Agent",
+      readOnly: true,
+      workspaceIds: [WORKSPACE],
+      projectIds: [PROJECT],
+    });
+    expect(restricted.status).toBe("created");
+    const insert = calls.find((c) => c.text.includes("INSERT INTO api_token"))!;
+    expect(insert.values.slice(4)).toEqual([true, [], [PROJECT]]);
+
+    calls.length = 0;
+    expect(
+      await tokens.createApiToken(signedIn, {
+        ...input("Agent"),
+        workspaceIds: [TOKEN_ID],
+      }),
+    ).toEqual({ status: "invalid_scope" });
+    expect(calls.some((c) => c.text.includes("INSERT"))).toBe(false);
+  });
+
   it("rejects an invalid name without touching the database", async () => {
-    expect(await tokens.createApiToken(signedIn, { name: " " })).toEqual({
+    expect(await tokens.createApiToken(signedIn, input(" "))).toEqual({
       status: "invalid_name",
     });
     expect(withActingAccount).not.toHaveBeenCalled();
@@ -121,7 +167,7 @@ describe("createApiToken", () => {
 
   it("stops at the limit of active tokens", async () => {
     respond = () => ({ rows: [{ count: String(tokens.MAX_ACTIVE_TOKENS) }] });
-    expect(await tokens.createApiToken(signedIn, { name: "x" })).toEqual({
+    expect(await tokens.createApiToken(signedIn, input("x"))).toEqual({
       status: "limit_reached",
     });
     expect(calls.some((c) => c.text.includes("INSERT"))).toBe(false);
@@ -156,21 +202,23 @@ describe("revokeApiToken", () => {
 });
 
 describe("authenticateApiToken", () => {
-  it("looks up by hash only and returns account and token", async () => {
+  it("looks up by hash only and returns account, token and read-only flag", async () => {
     const { token, hash } = createApiTokenValue();
     respond = (text) =>
       text.includes("find_api_token")
-        ? { rows: [{ user_id: ACCOUNT, token_id: TOKEN_ID }] }
+        ? { rows: [{ user_id: ACCOUNT, token_id: TOKEN_ID, read_only: true }] }
         : { rows: [] };
     expect(await tokens.authenticateApiToken(token)).toEqual({
-      accountId: ACCOUNT,
-      tokenId: TOKEN_ID,
+      actor: { accountId: ACCOUNT, tokenId: TOKEN_ID },
+      readOnly: true,
     });
     expect(query).toHaveBeenCalledWith(
       expect.stringContaining("find_api_token"),
       [hash],
     );
     expect(JSON.stringify(calls)).not.toContain(token);
+    // The last use is written as the account, a read-only token could not.
+    expect(withActingAccount.mock.calls[0]![0]).toEqual({ accountId: ACCOUNT });
   });
 
   it("answers null for an unknown token and rejects a bad format without a lookup", async () => {
@@ -185,15 +233,17 @@ describe("authenticateApiToken", () => {
   it("stays valid when the last-use bookkeeping fails", async () => {
     respond = (text) => {
       if (text.includes("find_api_token")) {
-        return { rows: [{ user_id: ACCOUNT, token_id: TOKEN_ID }] };
+        return {
+          rows: [{ user_id: ACCOUNT, token_id: TOKEN_ID, read_only: true }],
+        };
       }
       throw new Error("boom");
     };
     expect(
       await tokens.authenticateApiToken(createApiTokenValue().token),
     ).toEqual({
-      accountId: ACCOUNT,
-      tokenId: TOKEN_ID,
+      actor: { accountId: ACCOUNT, tokenId: TOKEN_ID },
+      readOnly: true,
     });
   });
 });

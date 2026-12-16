@@ -9,7 +9,7 @@ import { API_BASE_HEADERS, ApiError, errorResponse, errors } from "./errors";
  * The only way to write a handler under /api/v1. The proxy lets these paths through without a
  * session so that Bearer tokens can arrive, which makes this wrapper the access check: it
  * authenticates before the handler runs, answers 401 in the error format instead of redirecting,
- * checks the Origin of cookie writes, and puts Cache-Control: no-store on every response.
+ * refuses writes with a read-only token, checks the Origin of cookie writes, and puts Cache-Control: no-store on every response.
  * route.test.ts fails for a route file under /api/v1 that does not use it.
  */
 
@@ -46,12 +46,16 @@ export function apiRoute(
         API_RATE_LIMIT,
       );
       if (!limit.allowed) throw errors.rateLimited(limit.retryAfter);
+      const writes = WRITE_METHODS.has(request.method.toUpperCase());
+      if (writes && auth.via === "token" && auth.readOnly) {
+        throw errors.tokenReadOnly();
+      }
       if (options.access === "session" && auth.via !== "session") {
         throw errors.tokenNotAllowed();
       }
       if (
         auth.via === "session" &&
-        WRITE_METHODS.has(request.method.toUpperCase()) &&
+        writes &&
         request.headers.get("origin") !== readAuthEnv().publicUrl.origin
       ) {
         throw errors.originMismatch();

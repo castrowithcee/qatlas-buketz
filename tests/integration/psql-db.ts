@@ -1,14 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { ChildProcess } from "node:child_process";
 import type { Actor } from "@/lib/auth/actor";
+import { actingStatements } from "@/lib/db/acting";
 import { psqlConnection } from "./stack";
 
 // Stand-in for src/lib/db in operation-level tests: the stack publishes no database port, so the
 // domain operations run their queries through one psql session of buketz_app per transaction.
 // Row level security, triggers and the role are the real ones. Only what the operations use is
 // supported: SELECT statements return rows, other statements return none.
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function literal(value: unknown): string {
   if (value === null || value === undefined) return "NULL";
@@ -75,13 +74,13 @@ export async function withActingAccount<T>(
   actor: Actor,
   fn: (client: Session) => Promise<T>,
 ): Promise<T> {
-  if (!UUID.test(actor.accountId)) throw new Error("Invalid acting account id");
+  const statements = actingStatements(actor);
   const session = new Session();
   try {
     await session.run("BEGIN;");
-    await session.run(
-      `SELECT set_config('buketz.acting_account', ${literal(actor.accountId)}, true);`,
-    );
+    for (const { text, values } of statements) {
+      await session.query(text, values);
+    }
     try {
       const result = await fn(session);
       await session.run("COMMIT;");

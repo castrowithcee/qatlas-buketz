@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { requireSession } from "@/lib/auth/page";
-import { listApiTokens } from "@/lib/tokens";
+import { listApiTokens, listScopeOptions, type TokenScope } from "@/lib/tokens";
 import { Notice } from "../../_ui/form";
 import { CreateTokenForm, RevokeTokenForm } from "./token-forms";
 
@@ -16,21 +16,46 @@ const date = new Intl.DateTimeFormat("de-DE", {
 const when = (value: Date | null) =>
   value ? `${date.format(value)} UTC` : "nie";
 
+const GONE = "nicht mehr erreichbar";
+
+function scopeText(scope: TokenScope | null): string {
+  if (!scope) return "Alle Workspaces und Projekte";
+  return [
+    ...scope.workspaces.map((w) => `Workspace ${w.name ?? GONE}`),
+    ...scope.projects.map((p) =>
+      p.name === null
+        ? `Projekt ${GONE}`
+        : `Projekt ${p.name} (Workspace ${p.workspaceName ?? GONE})`,
+    ),
+  ].join(", ");
+}
+
 export default async function TokensPage() {
   await requireSession();
-  const result = await listApiTokens(await headers());
+  const requestHeaders = await headers();
+  const [result, options] = await Promise.all([
+    listApiTokens(requestHeaders),
+    listScopeOptions(requestHeaders),
+  ]);
   const tokens = result.status === "ok" ? result.tokens : [];
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-6 p-6">
       <h1 className="text-2xl font-semibold">API-Tokens</h1>
       <p className="text-muted text-sm">
         Ein Token gibt einem Agenten oder einer Integration Zugang zur API, mit
-        genau den Rechten deines Kontos. Du siehst es nur einmal, direkt nach
-        dem Erzeugen. Tokens kannst du nur hier und nur angemeldet verwalten.
+        höchstens den Rechten deines Kontos. Du siehst es nur einmal, direkt
+        nach dem Erzeugen. Tokens kannst du nur hier und nur angemeldet
+        verwalten.
       </p>
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Neues Token</h2>
-        <CreateTokenForm />
+        {options.status === "ok" ? (
+          <CreateTokenForm workspaces={options.workspaces} />
+        ) : (
+          <Notice tone="error">
+            Deine Workspaces konnten nicht geladen werden.
+          </Notice>
+        )}
       </section>
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Deine Tokens</h2>
@@ -49,6 +74,10 @@ export default async function TokensPage() {
                   <span className="font-medium break-all">{token.name}</span>
                   <span className="text-muted">
                     <code>{token.prefix}…</code>
+                  </span>
+                  <span className="break-words">
+                    {token.readOnly ? "Nur lesen" : "Lesen und schreiben"}:{" "}
+                    {scopeText(token.scope)}
                   </span>
                   <span className="text-muted">
                     Erzeugt {when(token.createdAt)}, zuletzt genutzt{" "}

@@ -78,6 +78,13 @@ export const errors = {
       message: "This operation is not available with an API token.",
       next: "Sign in as a person and do this in the app.",
     }),
+  tokenReadOnly: () =>
+    new ApiError({
+      status: 403,
+      code: "token_read_only",
+      message: "This API token may only read.",
+      next: "Use a token that is not limited to reading.",
+    }),
   originMismatch: () =>
     new ApiError({
       status: 403,
