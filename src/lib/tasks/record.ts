@@ -7,6 +7,7 @@ export async function recordTask(
   workspaceId: string,
   projectIds: string[],
   task: { id: string; version: number },
+  kind: "upsert" | "delete" = "upsert",
 ): Promise<void> {
   for (const projectId of projectIds) {
     await recordChange(client, {
@@ -14,7 +15,7 @@ export async function recordTask(
       projectId,
       objectType: "task",
       objectId: task.id,
-      kind: "upsert",
+      kind,
       version: task.version,
     });
   }

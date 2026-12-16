@@ -31,13 +31,14 @@ import {
   type TaskOrder,
   type TaskSort,
 } from "./rules";
-import { instant } from "./sql";
+import { instant, micros } from "./sql";
 
 export * from "./comments";
 export * from "./dependencies";
 export { listHistory } from "./history";
 export * from "./rules";
 export * from "./sections";
+export * from "./trash";
 export * from "./view";
 
 /**
@@ -174,8 +175,6 @@ export type ListTasksResult =
   | { status: "not_found" | "invalid_cursor" }
   | InvalidTask;
 
-const micros = (value: string) =>
-  `(extract(epoch FROM ${value}) * 1000000)::bigint`;
 const CREATED_KEY = micros("t.created_at");
 
 /** The sort key as bigint. Tasks without a deadline come last in both directions. */
@@ -274,8 +273,8 @@ export function listTasksPage(
     if (after) {
       let last = after.key;
       if (sort === "createdAt") {
-        const found = await client.query<{ key: string }>(
-          `SELECT ${CREATED_KEY}::text AS key FROM task t WHERE t.id = $1`,
+        const found = await client.query<{ key: string | null }>(
+          `SELECT ${micros("app.task_created_at($1)")}::text AS key`,
           [after.id],
         );
         last = found.rows[0]?.key ?? null;
