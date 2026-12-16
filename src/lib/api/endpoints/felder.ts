@@ -2,6 +2,7 @@ import { z } from "zod";
 import { COLORS } from "@/lib/catalogs/rules";
 import { FIELD_TYPES } from "@/lib/fields/value";
 import { versionField, type Endpoint } from "../contract";
+import { valueField } from "../custom-fields";
 import { listQuery } from "../query";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
@@ -19,10 +20,6 @@ const afterField = z.uuid().nullable().optional().meta({
   description:
     "Moves it directly behind the one with this id, null moves it to the front.",
 });
-const valueField = z
-  .union([z.string(), z.number(), z.boolean(), z.array(z.string())])
-  .nullable();
-
 const isChange = (change: object) =>
   Object.entries(change).some(
     ([key, value]) => key !== "version" && value !== undefined,

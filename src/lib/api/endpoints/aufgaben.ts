@@ -5,8 +5,11 @@ import {
   PRIORITIES,
   TASK_SORTS,
   TITLE_MAX_LENGTH,
+  type TaskOrder,
+  type TaskSort,
 } from "@/lib/tasks/rules";
 import { versionField, type Endpoint } from "../contract";
+import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
 import { fieldsParam, listQuery } from "../query";
 import { projectParamsSchema } from "./zugriff";
 
@@ -60,6 +63,7 @@ const taskShape = {
   assignee: z.uuid().nullable().meta({ description: "Account id." }),
   planned: plannedField,
   deadline: deadlineField,
+  customFields: customFieldsSchema,
   version: z.int().meta({ description: "Needed to change the task." }),
   updatedOn: z
     .string()
@@ -100,6 +104,54 @@ function anyOf<T extends z.ZodType<unknown, string>>(
     .meta({ description: `${description} Comma separated: any of them.` });
 }
 
+const filterValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+/** A JSON object in the query string, because the values keep their types there. */
+const customFieldsFilter = z
+  .string()
+  .transform((text, ctx) => {
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      ctx.addIssue({ code: "custom", message: "Expected a JSON object." });
+      return z.NEVER;
+    }
+  })
+  .pipe(
+    z.record(
+      z.uuid(),
+      z.union([
+        filterValue.transform((value) => [value]),
+        z.array(filterValue).min(1).max(50),
+      ]),
+    ),
+  )
+  .optional()
+  .meta({
+    description:
+      'Only tasks with these values: a JSON object of fieldId to a value or a list of values, any of which may match. null matches an empty field. Example: {"<fieldId>": ["<optionId>", null]}. A multi_select matches when it holds one of the named options.',
+  });
+
+const FIELD_SORT = /^customFields\.([0-9a-fA-F-]{36})$/;
+const sortParam = z
+  .union([
+    z.enum(TASK_SORTS),
+    z
+      .string()
+      .regex(FIELD_SORT)
+      .refine((value) => z.uuid().safeParse(value.split(".")[1]).success),
+  ])
+  .default("createdAt")
+  .meta({
+    description:
+      "Default createdAt. deadline counts an all-day deadline to the end of its day in UTC and puts tasks without one last in both directions. updatedAt has only the precision of a day for accounts that may not edit tasks in the project. customFields.<fieldId> sorts by a custom field, empty ones last in both directions: options by their order, accounts by name, texts by their first 100 characters.",
+  });
+
+/** What a checked sort parameter names. */
+export function taskOrder(sort: string): TaskOrder {
+  const fieldId = FIELD_SORT.exec(sort)?.[1];
+  return fieldId ? { fieldId } : (sort as TaskSort);
+}
+
 export const taskListQuerySchema = listQuery(
   TASK_FIELD_NAMES,
   TASK_CORE_FIELDS,
@@ -112,10 +164,8 @@ export const taskListQuerySchema = listQuery(
   type: anyOf(z.uuid(), "Only tasks of this type."),
   label: anyOf(z.uuid(), "Only tasks with this label."),
   assignee: anyOf(z.uuid(), "Only tasks assigned to this account."),
-  sort: z.enum(TASK_SORTS).default("createdAt").meta({
-    description:
-      "Default createdAt. deadline counts an all-day deadline to the end of its day in UTC and puts tasks without one last in both directions. updatedAt has only the precision of a day for accounts that may not edit tasks in the project.",
-  }),
+  customFields: customFieldsFilter,
+  sort: sortParam,
   order: z
     .enum(["asc", "desc"])
     .default("asc")
@@ -127,10 +177,7 @@ export function taskCursorSchema(sort: string, order: string) {
   return z.object({
     sort: z.literal(sort),
     order: z.literal(order),
-    key: z
-      .string()
-      .regex(/^-?\d{1,18}$|^9223372036854775807$|^-9223372036854775808$/)
-      .nullable(),
+    key: z.string().nullable(),
     id: z.uuid(),
   });
 }
@@ -159,6 +206,7 @@ const contentShape = {
   }),
   planned: plannedField.optional(),
   deadline: deadlineField.optional(),
+  customFields: customFieldsChangeSchema,
 };
 export const taskCreationSchema = z.strictObject({
   title: titleField,

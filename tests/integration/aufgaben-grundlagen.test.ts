@@ -188,6 +188,7 @@ describe("create, read and change", () => {
       assignee: null,
       planned: null,
       deadline: null,
+      customFields: {},
       version: 1,
       updatedOn: (task.updatedAt as string).slice(0, 10),
       createdBy: ids.editor,

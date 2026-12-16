@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { versionField, type Endpoint } from "../contract";
+import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
 import { listQuery } from "../query";
 
 export const accountSchema = z.object({
@@ -82,6 +83,7 @@ export const PROJECT_FIELDS = [
   "name",
   "archived",
   "version",
+  "customFields",
   "role",
 ] as const;
 export const PROJECT_CORE_FIELDS = ["id", "name"] as const;
@@ -91,6 +93,7 @@ export const projectSchema = z.object({
   name: z.string(),
   archived: z.boolean(),
   version: z.int().meta({ description: "Needed to change the project." }),
+  customFields: customFieldsSchema,
   role: z.string().meta({
     description: "Name of the project role the account holds, for display.",
   }),
@@ -123,10 +126,14 @@ export const projectChangeSchema = z
       .literal(true)
       .optional()
       .meta({ description: "true archives the project." }),
+    customFields: customFieldsChangeSchema,
   })
   .refine(
-    ({ name, archived }) => name !== undefined || archived !== undefined,
-    "Send 'name' or 'archived'.",
+    ({ name, archived, customFields }) =>
+      name !== undefined ||
+      archived !== undefined ||
+      customFields !== undefined,
+    "Send 'name', 'archived' or 'customFields'.",
   );
 
 export const zugriffEndpoints: Endpoint[] = [
@@ -160,9 +167,9 @@ export const zugriffEndpoints: Endpoint[] = [
   {
     method: "PATCH",
     path: "/api/v1/projects/{projectId}",
-    summary: "Rename or archive a project",
+    summary: "Change a project",
     description:
-      "Needs the permission to manage the project. Returns the changed project with its new version.",
+      "Renames, archives and sets the values of the custom fields added to the project with target project. Needs the permission to manage the project. Returns the changed project with its new version.",
     params: projectParamsSchema,
     body: projectChangeSchema,
     responses: { 200: projectSchema },

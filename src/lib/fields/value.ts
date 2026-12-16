@@ -14,6 +14,9 @@ export const FIELD_TYPES = [
 ] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 
+export const hasOptions = (type: FieldType) =>
+  type === "single_select" || type === "multi_select";
+
 /**
  * A checked value. Text, date (YYYY-MM-DD), option id and account id are strings, several options
  * an array of ids. Null is the empty value, which is neither 0 nor false.

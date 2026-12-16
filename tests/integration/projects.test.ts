@@ -466,6 +466,7 @@ describe("project operations", () => {
         name: "Alpha",
         archived: false,
         version: 1,
+        customFields: {},
         roleName: "Verwalter",
       },
     ]);

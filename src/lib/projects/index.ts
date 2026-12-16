@@ -4,6 +4,13 @@ import type { PoolClient } from "pg";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import {
+  checkFieldValues,
+  fieldValuesSql,
+  writeFieldValues,
+  type FieldValues,
+  type InvalidFieldValue,
+} from "@/lib/fields";
+import {
   clientHasProjectPermission,
   clientHasWorkspacePermission,
 } from "@/lib/permissions";
@@ -29,6 +36,8 @@ export type Project = {
   workspaceId: string;
   name: string;
   archived: boolean;
+  /** Values of the fields of the project itself, not of its tasks. */
+  customFields: FieldValues;
   version: number;
   roleName: string;
 };
@@ -98,7 +107,8 @@ function recordProject(
 }
 
 const PROJECT_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
-       p.archived_at IS NOT NULL AS archived, p.version, r.name AS "roleName"`;
+       p.archived_at IS NOT NULL AS archived, p.version,
+       ${fieldValuesSql("project_id", "p.id")} AS "customFields", r.name AS "roleName"`;
 
 /**
  * The actor's own projects in a workspace (archived ones included, flagged). Empty for an
@@ -169,16 +179,11 @@ export function listProjectsPage(
     const rows = result.rows.slice(0, input.limit);
     const last = rows.at(-1);
     return {
-      items: rows.map(
-        ({ id, workspaceId, name, archived, version, roleName }) => ({
-          id,
-          workspaceId,
-          name,
-          archived,
-          version,
-          roleName,
-        }),
-      ),
+      items: rows.map((row) => {
+        const item: Project & { sortName?: string } = { ...row };
+        delete item.sortName;
+        return item;
+      }),
       next:
         result.rows.length > input.limit && last
           ? { name: last.sortName, id: last.id }
@@ -220,16 +225,19 @@ export type ProjectChange = {
   name?: string;
   /** Archiving an archived project keeps its first archive time. */
   archived?: true;
+  /** New values by field id, null empties a field. */
+  customFields?: Record<string, unknown>;
 };
 
 export type ChangeProjectResult =
   | { status: "changed"; project: Project }
   | { status: "not_found" | "forbidden" | "invalid_name" }
+  | InvalidFieldValue
   | VersionConflict;
 
 /**
- * Renames and/or archives. Needs project.manage, which is "structure and members"; to an account
- * that is no member the project does not exist.
+ * Renames, archives and sets the values of the fields of the project itself. Needs project.manage,
+ * which is "structure and members"; to an account that is no member the project does not exist.
  */
 export async function changeProject(
   actor: Actor,
@@ -258,13 +266,35 @@ export async function changeProject(
       change.version,
     );
     if (conflict) return conflict;
+    const before = (await selectProject(client, actor, projectId))!;
+    const fields = await checkFieldValues(client, {
+      workspaceId: before.workspaceId,
+      projectIds: [projectId],
+      target: "project",
+      values: change.customFields,
+      current: before.customFields,
+    });
+    if (fields.status === "invalid") return fields;
+    await writeFieldValues(
+      client,
+      before.workspaceId,
+      { column: "project_id", id: projectId },
+      fields.changes,
+    );
     await client.query(
       `UPDATE project
           SET name = COALESCE($2::text, name),
               archived_at = CASE WHEN $3::boolean THEN COALESCE(archived_at, now())
-                                 ELSE archived_at END
+                                 ELSE archived_at END,
+              version = version + $4::integer
         WHERE id = $1`,
-      [projectId, name ?? null, change.archived ?? false],
+      [
+        projectId,
+        name ?? null,
+        change.archived ?? false,
+        // Values are part of the project. This only wakes the trigger, which sets the version.
+        fields.changes.length > 0 ? 1 : 0,
+      ],
     );
     const project = await selectProject(client, actor, projectId);
     await recordProject(client, project!);

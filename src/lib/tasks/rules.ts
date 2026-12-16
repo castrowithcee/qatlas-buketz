@@ -11,6 +11,8 @@ export const TASK_SORTS = [
   "deadline",
 ] as const;
 export type TaskSort = (typeof TASK_SORTS)[number];
+/** A property of the task or a custom field. */
+export type TaskOrder = TaskSort | { fieldId: string };
 
 export const TITLE_MAX_LENGTH = 500;
 export const DESCRIPTION_MAX_LENGTH = 100_000;
