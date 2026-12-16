@@ -20,17 +20,11 @@ const INPUT =
   "border-control bg-surface w-full rounded-md border px-3 text-base";
 
 export function FieldEditor() {
-  const { fields, catalog, tasks, saves, editFields, bindField } =
+  const { fields, catalog, tasks, saves, moveField, bindField } =
     usePrototype();
   const [editing, setEditing] = useState<ProjectField>();
   const usedIn = (field: ProjectField) =>
     tasks.filter((t) => !isEmptyValue(t.fields[field.id])).length;
-
-  function move(at: number, by: number) {
-    const next = [...fields];
-    next.splice(at + by, 0, ...next.splice(at, 1));
-    editFields(next, "order");
-  }
 
   return (
     <div className="@container flex flex-col gap-4">
@@ -86,14 +80,14 @@ export function FieldEditor() {
                 icon="arrowUp"
                 label={`${field.name} nach oben`}
                 disabled={at === 0}
-                onClick={() => move(at, -1)}
+                onClick={() => moveField(at, -1)}
               />
               <Button
                 look="quiet"
                 icon="arrowDown"
                 label={`${field.name} nach unten`}
                 disabled={at === fields.length - 1}
-                onClick={() => move(at, 1)}
+                onClick={() => moveField(at, 1)}
               />
               {saves[`field:${field.id}`]?.state === "failed" && (
                 <div className="w-full p-2">
@@ -162,7 +156,7 @@ function FieldSheet({
   used: number;
   onClose: () => void;
 }) {
-  const { fields, editFields, bindField, tasks } = usePrototype();
+  const { saveField, bindField, tasks } = usePrototype();
   const [draft, setDraft] = useState(field);
   const [option, setOption] = useState("");
   const isNew = field.id === "";
@@ -175,18 +169,12 @@ function FieldSheet({
   const missing = tasks.length - used;
 
   function save() {
-    const done: ProjectField = {
+    saveField({
       ...draft,
       id: isNew ? `feld-${crypto.randomUUID()}` : field.id,
       name: draft.name.trim(),
       options: hasOptions ? options : undefined,
-    };
-    editFields(
-      isNew
-        ? [...fields, done]
-        : fields.map((f) => (f.id === field.id ? done : f)),
-      done.id,
-    );
+    });
     onClose();
   }
 

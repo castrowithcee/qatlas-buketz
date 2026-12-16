@@ -19,11 +19,14 @@ import {
   petra,
   statusOf,
   TASKS,
+  TODAY,
+  type DocumentVersion,
   type ProjectDocument,
   type ProjectField,
   type Task,
 } from "./data";
 import { isEmptyValue } from "../_ui/custom-field";
+import { revertChange } from "./undo";
 
 export type Role = "manager" | "reader";
 type Save = { state: SaveState; undo: () => void };
@@ -75,6 +78,20 @@ function useStore() {
     );
   }
 
+  /** Saves a change; as long as the server has not confirmed the previous one, undoing goes back past both. */
+  function save(key: string, undo: () => void) {
+    const previous = saves[key];
+    send(
+      key,
+      previous && previous.state !== "confirmed"
+        ? () => {
+            undo();
+            previous.undo();
+          }
+        : undo,
+    );
+  }
+
   function forget(key: string) {
     setSaves((all) => {
       const rest = { ...all };
@@ -85,11 +102,12 @@ function useStore() {
 
   function editTask(id: string, change: Partial<Task>, part: string) {
     const before = tasks.find((t) => t.id === id)!;
-    const undo = Object.fromEntries(
-      Object.keys(change).map((name) => [name, before[name as keyof Task]]),
-    );
     patch(id, change);
-    send(`task:${id}:${part}`, () => patch(id, undo));
+    save(`task:${id}:${part}`, () =>
+      setTasks((all) =>
+        all.map((t) => (t.id === id ? revertChange(t, before, change) : t)),
+      ),
+    );
   }
 
   function missingFields(task: Task): ProjectField[] {
@@ -181,54 +199,72 @@ function useStore() {
         history: [
           { actor: anna, at: "gerade eben", text: "hat die Aufgabe angelegt" },
         ],
-        changed: "2026-12-16",
+        changed: TODAY,
       };
       setTasks((all) => [...all, task]);
-      send(`task:${id}:new`, () =>
+      save(`task:${id}:new`, () =>
         setTasks((all) => all.filter((t) => t.id !== id)),
       );
       return id;
     },
     saveDocument(id: string, text: string, note: string) {
-      const before = documents;
-      setDocuments((all) =>
-        all.map((d) =>
-          d.id === id
-            ? {
-                ...d,
-                changed: "2026-12-16",
-                versions: [
-                  ...d.versions,
-                  {
-                    number: d.versions.length + 1,
-                    actor: anna,
-                    at: "gerade eben",
-                    note,
-                    text,
-                  },
-                ],
-              }
-            : d,
+      const version = { actor: anna, at: "gerade eben", note, text, number: 0 };
+      const setVersions = (
+        change: (versions: DocumentVersion[]) => DocumentVersion[],
+      ) =>
+        setDocuments((all) =>
+          all.map((d) =>
+            d.id === id
+              ? {
+                  ...d,
+                  changed: TODAY,
+                  versions: change(d.versions).map((v, at) =>
+                    v.number === at + 1 ? v : { ...v, number: at + 1 },
+                  ),
+                }
+              : d,
+          ),
+        );
+      setVersions((versions) => [...versions, version]);
+      save(`document:${id}`, () =>
+        setVersions((versions) =>
+          versions.filter((v) => v.text !== text || v.note !== note),
         ),
       );
-      send(`document:${id}`, () => setDocuments(before));
     },
-    editFields(next: ProjectField[], part: string) {
-      const before = fields;
+    saveField(field: ProjectField) {
+      const before = fields.find((f) => f.id === field.id);
+      const replace = (by: ProjectField) =>
+        setFields((all) => all.map((f) => (f.id === field.id ? by : f)));
+      if (before) replace(field);
+      else setFields((all) => [...all, field]);
+      save(`field:${field.id}`, () =>
+        before
+          ? replace(before)
+          : setFields((all) => all.filter((f) => f.id !== field.id)),
+      );
+    },
+    moveField(at: number, by: number) {
+      const ids = fields.map((f) => f.id);
+      const next = [...fields];
+      next.splice(at + by, 0, ...next.splice(at, 1));
       setFields(next);
-      send(`field:${part}`, () => setFields(before));
+      const rank = (f: ProjectField) =>
+        ids.includes(f.id) ? ids.indexOf(f.id) : ids.length;
+      save("field:order", () =>
+        setFields((all) => [...all].sort((a, b) => rank(a) - rank(b))),
+      );
     },
     /** Moves a definition between the catalogue and the project; values stay. */
     bindField(field: ProjectField, bound: boolean) {
-      const before = { fields, catalog };
-      const without = (all: ProjectField[]) =>
-        all.filter((f) => f.id !== field.id);
-      setFields(bound ? [...without(fields), field] : without(fields));
-      setCatalog(bound ? without(catalog) : [...without(catalog), field]);
-      send(`field:${field.id}`, () => {
-        setFields(before.fields);
-        setCatalog(before.catalog);
-      });
+      const bind = (on: boolean) => {
+        const without = (all: ProjectField[]) =>
+          all.filter((f) => f.id !== field.id);
+        setFields((all) => (on ? [...without(all), field] : without(all)));
+        setCatalog((all) => (on ? without(all) : [...without(all), field]));
+      };
+      bind(bound);
+      save(`field:${field.id}`, () => bind(!bound));
     },
   };
 }

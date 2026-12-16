@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DOCUMENTS, FIELDS, STATUSES, TASKS } from "./data";
 import { diffLines } from "./diff";
 import { joinSections, splitSections } from "./sections";
+import { revertChange } from "./undo";
 
 describe("version comparison", () => {
   it("marks only the changed words of a changed line", () => {
@@ -33,6 +34,30 @@ describe("sections of a document", () => {
         expect(joinSections(splitSections(text))).toBe(text);
       }
     }
+  });
+});
+
+describe("undoing a change the server did not take", () => {
+  it("keeps what changed later in the same task", () => {
+    const before = TASKS.find((t) => t.id === "WS-4")!;
+    const comment = { ...before.comments[0]!, text: "erster" };
+    const change = {
+      fields: { ...before.fields, aufwand: 20 },
+      comments: [...before.comments, comment],
+    };
+    const later = { ...comment, text: "zweiter" };
+    const current = {
+      ...before,
+      title: "Neuer Titel",
+      fields: { ...change.fields, hinweis: "neu" },
+      comments: [...change.comments, later],
+    };
+    expect(revertChange(current, before, change)).toEqual({
+      ...before,
+      title: "Neuer Titel",
+      fields: { ...before.fields, hinweis: "neu" },
+      comments: [...before.comments, later],
+    });
   });
 });
 
