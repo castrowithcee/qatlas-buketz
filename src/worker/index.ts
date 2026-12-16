@@ -43,7 +43,9 @@ async function beat(): Promise<void> {
 
 async function scheduleCleanup(): Promise<void> {
   try {
-    await enqueueUnlessPending("idempotency.cleanup");
+    for (const type of ["idempotency.cleanup", "changes.cleanup"]) {
+      await enqueueUnlessPending(type);
+    }
   } catch (error) {
     log("error", "worker scheduling failed", errorFields(error));
   }

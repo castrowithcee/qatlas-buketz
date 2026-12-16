@@ -2,6 +2,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { decode } from "@toon-format/toon";
 import Ajv2020 from "ajv/dist/2020";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { encodeCursor } from "@/lib/api/query";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
@@ -261,9 +262,14 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id)
           item.get && "text/toon" in item.get.responses[200].content,
       )
       .map(([path]) => path.replace("{workspaceId}", data[0]!.id));
+    const start = encodeCursor({ workspaceId: data[0]!.id, seq: 0 });
     expect(lists).toContain("/api/v1/workspaces");
     for (const path of lists) {
-      for (const query of ["limit=2", "fields=name"]) {
+      for (const list of ["limit=2", "fields=id"]) {
+        // The changes have no entries without a position.
+        const query = path.endsWith("/changes")
+          ? `${list}&after=${start}`
+          : list;
         const json = await page(`${path}?${query}`);
         expect(json.data, path).not.toHaveLength(0);
         const byFormat = await get(

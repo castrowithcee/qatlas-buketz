@@ -123,6 +123,7 @@ export function encodeCursor(payload: object): string {
 export function decodeCursor<S extends z.ZodType>(
   cursor: string,
   schema: S,
+  parameter = "cursor",
 ): z.output<S> {
   try {
     const parsed = schema.safeParse(
@@ -134,8 +135,8 @@ export function decodeCursor<S extends z.ZodType>(
   }
   throw errors.invalidRequest(
     "The cursor is not valid.",
-    "cursor",
-    "Request the first page again without 'cursor'.",
+    parameter,
+    `Request the start again without '${parameter}'.`,
   );
 }
 
@@ -163,8 +164,9 @@ export function listResponse(
   request: Request,
   data: unknown[],
   nextCursor: string | null,
+  more: Record<string, unknown> = {},
 ): Response {
-  const body = { data, nextCursor };
+  const body = { data, nextCursor, ...more };
   if (!wantsToon(request)) return Response.json(body);
   return new Response(encode(body), {
     headers: { "Content-Type": `${TOON_MEDIA_TYPE}; charset=utf-8` },

@@ -7,7 +7,7 @@ import { psqlConnection } from "./stack";
 // Stand-in for src/lib/db in operation-level tests: the stack publishes no database port, so the
 // domain operations run their queries through one psql session of buketz_app per transaction.
 // Row level security, triggers and the role are the real ones. Only what the operations use is
-// supported: SELECT statements return rows, other statements return none.
+// supported: SELECT statements return rows, other statements only their number.
 
 function literal(value: unknown): string {
   if (value === null || value === undefined) return "NULL";
@@ -61,8 +61,8 @@ class Session {
       const rows = JSON.parse(out.trim()) as unknown[];
       return { rows, rowCount: rows.length };
     }
-    await this.run(`${sql};`);
-    return { rows: [], rowCount: 0 };
+    const out = await this.run(`${sql};\n\\echo :ROW_COUNT`);
+    return { rows: [], rowCount: Number(out.trim().split("\n").pop()) };
   }
 
   end(): void {
