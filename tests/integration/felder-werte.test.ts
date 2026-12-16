@@ -386,7 +386,7 @@ describe("filter and sort", () => {
       [field.date]: "2027-01-02",
       [field.checkbox]: true,
       [field.single_select]: option.b,
-      [field.multi_select]: [several.b, several.a],
+      [field.multi_select]: [several.b],
       [field.person]: ids.reader,
     });
     await create("zwei", {
@@ -395,7 +395,7 @@ describe("filter and sort", () => {
       [field.date]: "1969-12-31",
       [field.checkbox]: false,
       [field.single_select]: option.a,
-      [field.multi_select]: [several.b],
+      [field.multi_select]: [several.b, several.a],
       [field.person]: ids.editor,
     });
     await create("leer");
@@ -412,7 +412,7 @@ describe("filter and sort", () => {
       ["checkbox", [false, null], ["zwei", "leer"]],
       ["single_select", [option.a, option.b], ["eins", "zwei"]],
       ["single_select", option.old, []],
-      ["multi_select", several.a, ["eins"]],
+      ["multi_select", several.a, ["zwei"]],
       ["multi_select", [several.b], ["eins", "zwei"]],
       ["person", ids.reader, ["eins"]],
       ["person", randomUUID(), []],
