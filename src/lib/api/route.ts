@@ -34,33 +34,50 @@ export type ApiRouteOptions = {
    * false only for a handler that never changes anything. Every other write method demands an
    * Idempotency-Key, its changes must go through withActingAccount, and its answer is stored for
    * 24 hours, so it must not contain a secret and keeps only status and JSON body on repetition.
+   * "operations": a handler that runs each of its operations once itself, with runOnce.
    */
-  idempotent?: false;
+  idempotent?: false | "operations";
 };
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 export type ApiHandler = (context: ApiContext) => Promise<Response> | Response;
 
+export type ApiRoute = ((
+  request: Request,
+  context?: { params: Promise<RawParams> },
+) => Promise<Response>) & {
+  /** What is behind the route, for a batch that has done the checks in front of it already. */
+  inner: { options: ApiRouteOptions; handler: ApiHandler };
+};
+
+/**
+ * Counts requests against the limit, 429 beyond it. Per token, so one agent cannot use up what the
+ * others or the app need; cookie calls count per account. Ids are uuids and cannot collide with
+ * the client addresses Better Auth and the other limits use as key prefix.
+ */
+export async function countRequests(auth: ApiAuth, count = 1): Promise<void> {
+  const limit = await consumeRateLimit(
+    `${auth.actor.tokenId ?? auth.actor.accountId}|/api/v1`,
+    API_RATE_LIMIT,
+    Date.now(),
+    count,
+  );
+  if (!limit.allowed) throw errors.rateLimited(limit.retryAfter);
+}
+
 export function apiRoute(
   options: ApiRouteOptions,
   handler: ApiHandler,
-): (
-  request: Request,
-  context?: { params: Promise<RawParams> },
-) => Promise<Response> {
-  return async (request, context) => {
+): ApiRoute {
+  const route = async (
+    request: Request,
+    context?: { params: Promise<RawParams> },
+  ) => {
     try {
       const auth = await authenticateRequest(request.headers);
       if (!auth) throw errors.unauthenticated();
-      // Per token, so one agent cannot use up what the others or the app need; cookie calls
-      // count per account. Ids are uuids and cannot collide with the client addresses Better
-      // Auth and the other limits use as key prefix.
-      const limit = await consumeRateLimit(
-        `${auth.actor.tokenId ?? auth.actor.accountId}|/api/v1`,
-        API_RATE_LIMIT,
-      );
-      if (!limit.allowed) throw errors.rateLimited(limit.retryAfter);
+      await countRequests(auth);
       const writes = WRITE_METHODS.has(request.method.toUpperCase());
       if (writes && auth.via === "token" && auth.readOnly) {
         throw errors.tokenReadOnly();
@@ -78,7 +95,7 @@ export function apiRoute(
       const params = (await context?.params) ?? {};
       const execute = () => handler({ request, auth, params });
       const response =
-        writes && options.idempotent !== false
+        writes && options.idempotent === undefined
           ? await runIdempotent(request, auth.actor, execute)
           : await execute();
       for (const [name, value] of Object.entries(API_BASE_HEADERS)) {
@@ -92,4 +109,5 @@ export function apiRoute(
       return errorResponse(errors.internal().init);
     }
   };
+  return Object.assign(route, { inner: { options, handler } });
 }

@@ -506,6 +506,8 @@ export const aufgabenEndpoints: Endpoint[] = [
     params: projectParamsSchema,
     body: taskCreationSchema,
     responses: { 201: taskSchema },
+    batch: async () =>
+      (await import("@/app/api/v1/projects/[projectId]/tasks/route")).POST,
   },
   {
     method: "GET",
@@ -527,6 +529,8 @@ export const aufgabenEndpoints: Endpoint[] = [
     body: taskChangeSchema,
     responses: { 200: taskSchema },
     versioned: true,
+    batch: async () =>
+      (await import("@/app/api/v1/tasks/[taskId]/route")).PATCH,
   },
   {
     method: "PUT",

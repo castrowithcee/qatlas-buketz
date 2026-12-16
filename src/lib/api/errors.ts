@@ -39,8 +39,8 @@ export class ApiError extends Error {
 /** Headers every /api/v1 response carries, whatever its status. */
 export const API_BASE_HEADERS = { "Cache-Control": "no-store" } as const;
 
-export function errorResponse(init: ApiErrorInit): Response {
-  const body: ApiErrorBody = {
+export function errorBody(init: ApiErrorInit): ApiErrorBody {
+  return {
     error: {
       code: init.code,
       message: init.message,
@@ -51,12 +51,15 @@ export function errorResponse(init: ApiErrorInit): Response {
         : { currentVersion: init.currentVersion }),
     },
   };
+}
+
+export function errorResponse(init: ApiErrorInit): Response {
   const headers = new Headers(API_BASE_HEADERS);
   if (init.status === 401) headers.set("WWW-Authenticate", "Bearer");
   if (init.retryAfter !== undefined) {
     headers.set("Retry-After", String(Math.max(1, Math.ceil(init.retryAfter))));
   }
-  return Response.json(body, { status: init.status, headers });
+  return Response.json(errorBody(init), { status: init.status, headers });
 }
 
 /** Constructors for the usual cases, so that codes and next steps stay the same everywhere. */
@@ -126,6 +129,14 @@ export const errors = {
       message,
       field,
       next: next ?? "Reload the resource and retry with its current state.",
+    }),
+  groupRolledBack: () =>
+    new ApiError({
+      status: 409,
+      code: "group_rolled_back",
+      message:
+        "Not applied, because another operation of its atomic group failed.",
+      next: "Correct the failed operation and send the whole group again in a new batch.",
     }),
   versionConflict: (currentVersion: number) =>
     new ApiError({

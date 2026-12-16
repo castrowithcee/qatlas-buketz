@@ -120,6 +120,34 @@ describe("withActingAccount", () => {
     expect(work().slice(5)).toEqual(["BEGIN", "SELECT", "LATE", "COMMIT"]);
   });
 
+  it("keeps work for the end of a shared transaction, otherwise runs it at once", async () => {
+    const { db, calls } = await load();
+    const actor = { accountId: account };
+    const operation = (name: string) =>
+      db.withActingAccount(actor, async (client) => {
+        await db.runAtEnd(client, async () => {
+          await client.query(`END-${name}`);
+        });
+        await client.query(name);
+      });
+    const work = () => calls.splice(0).map(([text]) => text.split(" ")[0]);
+    await operation("ONE");
+    expect(work()).toEqual(["BEGIN", "SELECT", "END-ONE", "ONE", "COMMIT"]);
+    await db.withSharedTransaction(actor, async () => {
+      await operation("ONE");
+      await operation("TWO");
+    });
+    expect(work()).toEqual([
+      "BEGIN",
+      "SELECT",
+      "ONE",
+      "TWO",
+      "END-ONE",
+      "END-TWO",
+      "COMMIT",
+    ]);
+  });
+
   it("rolls the joined work back with the shared transaction", async () => {
     const { db, calls } = await load();
     const actor = { accountId: account };

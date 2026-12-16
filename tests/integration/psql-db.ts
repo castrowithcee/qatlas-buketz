@@ -93,3 +93,6 @@ export async function withActingAccount<T>(
     session.end();
   }
 }
+
+/** There are no shared transactions here, so the end is now. */
+export const runAtEnd = (_client: unknown, work: () => Promise<void>) => work();

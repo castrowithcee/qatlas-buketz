@@ -66,11 +66,8 @@ async function claim(
   return found.rows[0]!;
 }
 
-export async function runIdempotent(
-  request: Request,
-  actor: Actor,
-  execute: () => Promise<Response> | Response,
-): Promise<Response> {
+/** The Idempotency-Key of a request; throws when it is missing or malformed. */
+export function requestedKey(request: Request): string {
   const key = request.headers.get(IDEMPOTENCY_HEADER);
   if (key === null) throw errors.idempotencyKeyRequired();
   if (!KEY.test(key)) {
@@ -79,8 +76,35 @@ export async function runIdempotent(
       IDEMPOTENCY_HEADER,
     );
   }
-  const hash = await requestHash(request);
+  return key;
+}
 
+export async function runIdempotent(
+  request: Request,
+  actor: Actor,
+  execute: () => Promise<Response> | Response,
+): Promise<Response> {
+  const key = requestedKey(request);
+  return runOnce(actor, key, await requestHash(request), execute, (error) =>
+    isRefusal(error) ? errorResponse(error.init) : null,
+  );
+}
+
+/** Whether the error is an answer to keep, not a fault or a matter of the moment. */
+export const isRefusal = (error: unknown): error is ApiError =>
+  error instanceof ApiError && isFinal(error.init.status);
+
+/**
+ * Executes once per key and stores the answer. What execute throws undoes its changes; refusal
+ * turns the error into the answer to store, or into null to store nothing and throw it on.
+ */
+export async function runOnce(
+  actor: Actor,
+  key: string,
+  hash: string,
+  execute: () => Promise<Response> | Response,
+  refusal: (error: unknown) => Response | null,
+): Promise<Response> {
   const answer = async (run: () => Promise<Response> | Response) =>
     withSharedTransaction(actor, async (client) => {
       const stored = await claim(client, actor, key, hash);
@@ -101,10 +125,10 @@ export async function runIdempotent(
   try {
     return await answer(execute);
   } catch (error) {
-    if (!(error instanceof ApiError) || !isFinal(error.init.status))
-      throw error;
+    const refused = refusal(error);
+    if (!refused) throw error;
     // The refusal rolled back whatever the handler wrote. It is an answer like any other, so a
     // later repetition must not suddenly succeed.
-    return answer(() => errorResponse(error.init));
+    return answer(() => refused);
   }
 }

@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
-import { query, withActingAccount } from "@/lib/db";
+import { query, runAtEnd, withActingAccount } from "@/lib/db";
 
 /**
  * The changes of a workspace in a gapless sequence. Every domain operation that writes calls
@@ -22,21 +22,24 @@ export type RecordedChange = {
 
 /**
  * Records a change in the transaction that makes it. Call it last: it locks the sequence of the
- * workspace until commit, and waiting for another lock after that can end in a deadlock. The
- * actor must still be a member of the workspace.
+ * workspace until commit, and waiting for another lock after that can end in a deadlock. Where
+ * several operations share a transaction, the entries are written after all of them. The actor
+ * must still be a member of the workspace.
  */
 export async function recordChange(
   client: Pick<PoolClient, "query">,
   change: RecordedChange,
 ): Promise<void> {
-  await client.query("SELECT app.record_change($1, $2, $3, $4, $5, $6)", [
-    change.workspaceId,
-    change.projectId,
-    change.objectType,
-    change.objectId,
-    change.kind,
-    change.version,
-  ]);
+  await runAtEnd(client, async () => {
+    await client.query("SELECT app.record_change($1, $2, $3, $4, $5, $6)", [
+      change.workspaceId,
+      change.projectId,
+      change.objectType,
+      change.objectId,
+      change.kind,
+      change.version,
+    ]);
+  });
 }
 
 export type Change = {
