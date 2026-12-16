@@ -21,6 +21,11 @@ const byName = <T>(make: (n: Name) => T) =>
 const ids = byName(() => randomUUID());
 const tokens = byName(() => createApiTokenValue());
 const secondToken = createApiTokenValue();
+const limited = {
+  project: createApiTokenValue(), // the owner, for one other project
+  workspace: createApiTokenValue(), // the owner, for another workspace
+  read: createApiTokenValue(), // the owner, reading only
+};
 const ws = { own: randomUUID(), other: randomUUID() };
 const project = randomUUID();
 const more = [randomUUID(), randomUUID()];
@@ -82,6 +87,10 @@ beforeAll(() => {
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.instance}');
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${[...names.map((n) => token(n, tokens[n])), token("owner", secondToken)].join(",")};
+INSERT INTO app.api_token (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids) VALUES
+  ('${ids.owner}', 'p ${run}', '${limited.project.hash}', 'p', false, '{}', '{${more[0]}}'),
+  ('${ids.owner}', 'w ${run}', '${limited.workspace.hash}', 'w', false, '{${ws.other}}', '{}'),
+  ('${ids.owner}', 'r ${run}', '${limited.read.hash}', 'r', true, NULL, NULL);
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Schreiben 1 ${run}'), ('${ws.other}', 'Schreiben 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${[
@@ -177,6 +186,26 @@ describe("PATCH /api/v1/projects/{projectId}", () => {
       await refusal(await as(n), 404, "not_found");
     }
     expect(state()).toBe(before);
+  });
+
+  it("stays within the restriction of the token, as does the list", async () => {
+    const before = state();
+    const change = { version: 1, name: "Hacked" };
+    const as = (token: { token: string }) =>
+      patch(change, undefined, { token: token.token });
+    await refusal(await as(limited.project), 404, "not_found");
+    await refusal(await as(limited.workspace), 404, "not_found");
+    await refusal(await as(limited.read), 403, "token_read_only");
+    expect(state()).toBe(before);
+
+    const own = await (await get(listPath(), limited.project.token)).json();
+    expect(own.data.map((p: { id: string }) => p.id)).toEqual([more[0]]);
+    await refusal(
+      await get(listPath(), limited.workspace.token),
+      404,
+      "not_found",
+    );
+    expect((await get(listPath(), limited.read.token)).status).toBe(200);
   });
 
   it("refuses a bad request", async () => {

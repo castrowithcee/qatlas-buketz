@@ -75,6 +75,19 @@ describe("withActingAccount", () => {
     expect(release).toHaveBeenCalledOnce();
   });
 
+  it("adds the token and its read-only check before running fn", async () => {
+    const { db, calls } = await load();
+    await db.withActingAccount({ accountId: account, tokenId: account }, (c) =>
+      c.query("WORK"),
+    );
+    expect(calls.slice(1, 5)).toEqual([
+      ["SELECT set_config($1, $2, true)", ["buketz.acting_account", account]],
+      ["SELECT set_config($1, $2, true)", ["buketz.acting_token", account]],
+      [expect.stringContaining("acting_token_is_read_only()"), []],
+      ["WORK", undefined],
+    ]);
+  });
+
   it("rolls back when fn throws", async () => {
     const { db, calls } = await load();
     await expect(

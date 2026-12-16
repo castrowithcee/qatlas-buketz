@@ -62,7 +62,7 @@ Better Auth mit Sitzungen in PostgreSQL (Tabellen `auth_*` aus den Migrationen; 
 
 Die versionierte REST-API liegt unter `/api/v1/`, ihre Beschreibung (OpenAPI 3.1, aus denselben Schemas wie die Eingabeprüfung) unter `GET /api/v1/openapi.json`.
 
-**Token erzeugen:** Angemeldet unter `/konto/tokens` (Link „API-Tokens“ auf der Startseite) einen Namen eingeben und „Token erzeugen“. Das Token (`bkt_…`) erscheint genau einmal, die App speichert nur Hash und die ersten Zeichen. Dort lassen sich Tokens auch auflisten (mit letzter Nutzung) und widerrufen, ein Widerruf wirkt beim nächsten Aufruf. Tokens, Konten, Mitgliedschaften und Rollen verwaltet nur ein angemeldeter Mensch, nie ein Token. Ein Token hat nie mehr Rechte als sein Konto.
+**Token erzeugen:** Angemeldet unter `/konto/tokens` (Link „API-Tokens“ auf der Startseite) einen Namen eingeben, bei Bedarf „Nur lesen“ und einzelne Workspaces oder Projekte wählen und „Token erzeugen“. Das Token (`bkt_…`) erscheint genau einmal, die App speichert nur Hash und die ersten Zeichen. Dort lassen sich Tokens auch auflisten (mit letzter Nutzung) und widerrufen, ein Widerruf wirkt beim nächsten Aufruf. Tokens, Konten, Mitgliedschaften und Rollen verwaltet nur ein angemeldeter Mensch, nie ein Token. Ein Token hat nie mehr Rechte als sein Konto. Eine Beschränkung ist nach dem Erzeugen unveränderlich: Was außerhalb liegt, verhält sich wie nicht vorhanden, und ein Lese-Token erhält bei jedem schreibenden Aufruf 403 `token_read_only`. `GET /api/v1/me` zeigt sie unter `token`.
 
 **Erster Aufruf:**
 

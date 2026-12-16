@@ -22,7 +22,12 @@ const { ApiError, errors, errorResponse } = await import("./errors");
 
 const ok = () => Response.json({ ok: true });
 const session = { via: "session", actor: { accountId: ACCOUNT } };
-const token = { via: "token", actor: { accountId: ACCOUNT, tokenId: "t" } };
+const token = {
+  via: "token",
+  actor: { accountId: ACCOUNT, tokenId: "t" },
+  readOnly: false,
+};
+const readOnlyToken = { ...token, readOnly: true };
 const call = (handler: ReturnType<typeof apiRoute>, init: RequestInit = {}) =>
   handler(new Request("http://app.test/api/v1/x", init));
 
@@ -116,6 +121,21 @@ describe("apiRoute", () => {
       params: Promise.resolve({ id: "7" }),
     });
     expect(await response.json()).toEqual({ id: "7" });
+  });
+
+  it("refuses every write with a read-only token, whatever the route allows", async () => {
+    authenticateRequest.mockResolvedValue(readOnlyToken);
+    const handler = vi.fn(ok);
+    for (const access of ["any", "session"] as const) {
+      for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+        const response = await call(apiRoute({ access }, handler), { method });
+        expect(response.status, method).toBe(403);
+        expect((await response.json()).error.code).toBe("token_read_only");
+      }
+    }
+    expect(handler).not.toHaveBeenCalled();
+    const read = await call(apiRoute({ access: "any" }, handler));
+    expect(read.status).toBe(200);
   });
 
   it("limits per token, per account for cookie calls, with Retry-After", async () => {

@@ -8,6 +8,45 @@ export const accountSchema = z.object({
   email: z.string(),
 });
 
+const reachableName = z.string().nullable().meta({
+  description: "Null when the account no longer reaches it.",
+});
+
+export const meSchema = accountSchema.extend({
+  token: z
+    .object({
+      id: z.uuid(),
+      name: z.string(),
+      readOnly: z.boolean(),
+      scope: z
+        .object({
+          workspaces: z
+            .array(z.object({ id: z.uuid(), name: reachableName }))
+            .meta({ description: "Reachable with all their projects." }),
+          projects: z
+            .array(
+              z.object({
+                id: z.uuid(),
+                name: reachableName,
+                workspaceId: z.uuid().nullable(),
+                workspaceName: reachableName,
+              }),
+            )
+            .meta({
+              description:
+                "Single projects; their workspace is reachable only with these.",
+            }),
+        })
+        .nullable()
+        .meta({
+          description:
+            "Workspaces and projects the token is restricted to, null without such a restriction.",
+        }),
+    })
+    .nullable()
+    .meta({ description: "The calling token, null for a session." }),
+});
+
 export const WORKSPACE_FIELDS = ["id", "name", "canManageMembers"] as const;
 export const WORKSPACE_CORE_FIELDS = ["id", "name"] as const;
 
@@ -97,8 +136,9 @@ export const zugriffEndpoints: Endpoint[] = [
     method: "GET",
     path: "/api/v1/me",
     summary: "The calling account",
-    description: "The account the token or session belongs to.",
-    responses: { 200: accountSchema },
+    description:
+      "The account the token or session belongs to, and the restriction of the calling token.",
+    responses: { 200: meSchema },
   },
   {
     method: "GET",

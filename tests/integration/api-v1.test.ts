@@ -108,6 +108,12 @@ describe("GET /api/v1/me", () => {
       id: ids.a,
       name: "Konto a",
       email: email("a"),
+      token: {
+        id: expect.any(String),
+        name: `ok ${run}`,
+        readOnly: false,
+        scope: null,
+      },
     });
     const other = await api("/api/v1/me", bearer(values.b.token));
     expect((await other.json()).id).toBe(ids.b);
@@ -116,7 +122,7 @@ describe("GET /api/v1/me", () => {
   it("reads the own account with a session cookie", async () => {
     const response = await api("/api/v1/me", { Cookie: cookies.a });
     expect(response.status).toBe(200);
-    expect((await response.json()).id).toBe(ids.a);
+    expect(await response.json()).toMatchObject({ id: ids.a, token: null });
   });
 
   it("answers 401 in the error format for a revoked, unknown, malformed and missing token", async () => {

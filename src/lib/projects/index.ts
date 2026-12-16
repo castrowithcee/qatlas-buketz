@@ -118,7 +118,7 @@ export type ProjectPage = {
 
 /**
  * One page of the actor's own projects in a workspace, archived ones included, sorted by
- * lower(name), id. Null when the actor is no member of the workspace.
+ * lower(name), id. Null when the actor is no member of the workspace or its token does not reach it.
  */
 export function listProjectsPage(
   actor: Actor,
@@ -127,11 +127,11 @@ export function listProjectsPage(
 ): Promise<ProjectPage | null> {
   if (!UUID.test(workspaceId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
-    const member = await client.query(
-      "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
-      [workspaceId, actor.accountId],
+    const member = await client.query<{ allowed: boolean }>(
+      "SELECT app.is_workspace_member($1) AS allowed",
+      [workspaceId],
     );
-    if (!member.rows[0]) return null;
+    if (!member.rows[0]?.allowed) return null;
     // One extra row tells whether another page follows.
     const result = await client.query<Project & { sortName: string }>(
       `SELECT ${PROJECT_COLUMNS}, lower(p.name) AS "sortName"

@@ -6,6 +6,7 @@ import {
   type QueryResult,
   type QueryResultRow,
 } from "pg";
+import { actingStatements } from "./acting";
 
 /**
  * The only module allowed to talk to the database. It connects with the runtime role
@@ -75,11 +76,6 @@ export async function withTransaction<T>(
   }
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Transaction setting that the row level security policies read (see V5__workspaces.sql). */
-export const ACTING_ACCOUNT_SETTING = "buketz.acting_account";
-
 type SharedTransaction = { actor: Actor; client: PoolClient; open: boolean };
 const sharedTransaction = new AsyncLocalStorage<SharedTransaction>();
 
@@ -104,18 +100,15 @@ export function withSharedTransaction<T>(
 }
 
 /**
- * Runs fn in one transaction for the acting account of the actor. Domain tables are only reached
- * through this: the account is set transaction-locally, so it cannot leak to the next user of a
- * pooled connection, and without it the policies show and allow nothing.
+ * Runs fn in one transaction for the actor. Domain tables are only reached through this: account
+ * and token are set transaction-locally, so they cannot leak to the next user of a pooled
+ * connection, and without an account the policies show and allow nothing.
  */
 export function withActingAccount<T>(
   actor: Actor,
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
-  if (!UUID.test(actor.accountId)) throw new Error("Invalid acting account id");
-  if (actor.tokenId !== undefined && !UUID.test(actor.tokenId)) {
-    throw new Error("Invalid acting token id");
-  }
+  const statements = actingStatements(actor);
   const shared = sharedTransaction.getStore();
   // Work that outlives the shared transaction must not touch its released connection.
   if (shared?.open) {
@@ -128,10 +121,7 @@ export function withActingAccount<T>(
     return fn(shared.client);
   }
   return withTransaction(async (client) => {
-    await client.query("SELECT set_config($1, $2, true)", [
-      ACTING_ACCOUNT_SETTING,
-      actor.accountId,
-    ]);
+    for (const { text, values } of statements) await client.query(text, values);
     return fn(client);
   });
 }
