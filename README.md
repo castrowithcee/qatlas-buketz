@@ -74,7 +74,7 @@ curl -H "Authorization: Bearer bkt_..." "https://<PUBLIC_URL>/api/v1/workspaces?
 - **Listen:** `limit` (1 bis 100, Standard 25), `cursor` (undurchsichtig, aus `nextCursor` der Vorseite) und `fields` (kommagetrennt; ohne Angabe nur die Kernfelder, unbekanntes Feld ergibt 400 mit `field`).
 - **Fehler:** `{"error":{"code","message","field","next"}}` für 400, 401, 403, 404, 409 und 429. Jede Antwort trägt `Cache-Control: no-store`.
 - **Grenze:** 120 Anfragen je 60 s und Token (bei Cookie je Konto), danach 429 mit `Retry-After` in Sekunden. Gezählt über `src/lib/rate-limit`.
-- **Neue Endpunkte:** Handler unter `src/app/api/v1/` bestehen nur aus `apiRoute(...)`, Parameter und Antwortfelder stehen zuerst in `src/lib/api/endpoints.ts`.
+- **Neue Endpunkte:** Handler unter `src/app/api/v1/` bestehen nur aus `apiRoute(...)`, Methode, Parameter, Body und Antworten stehen zuerst in der Datei des Bereichs unter `src/lib/api/endpoints/`. Job-Handler liegen ebenso je Bereich unter `src/worker/handlers/`.
 
 ## Integrationstest
 

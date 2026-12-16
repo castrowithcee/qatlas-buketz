@@ -11,7 +11,7 @@ import {
   WORKSPACE_CORE_FIELDS,
   workspaceCursorSchema,
   workspaceListQuerySchema,
-} from "./endpoints";
+} from "./endpoints/zugriff";
 
 const url = (query: string) =>
   new URL(`http://app.test/api/v1/workspaces${query}`);
