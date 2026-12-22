@@ -283,6 +283,8 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
 INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUES ('${data[0]!.id}', '${projects[0]}', 'S', 1);
 INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${task}', '${data[0]!.id}', 'K');
 INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${task}', '${data[0]!.id}', 'created');
+INSERT INTO app.task_import (workspace_id, project_id, created_by, created_by_token, source, format_version, task_count, comment_count)
+  SELECT '${data[0]!.id}', '${projects[0]}', user_id, id, 'I', 1, 0, 0 FROM app.api_token WHERE token_hash = '${tok.u.hash}';
 WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES (gen_random_uuid(), '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
 INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)

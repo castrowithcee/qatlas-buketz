@@ -221,7 +221,7 @@ export function buildOpenApiDocument(
           "The content exceeds its limit (code too_large).",
         ),
         Unprocessable: errorResponse(
-          "Well-formed, but not processable as sent (code idempotency_key_reused).",
+          "Well-formed, but not processable as sent (codes idempotency_key_reused, unsupported_format_version).",
         ),
         RateLimited: {
           ...errorResponse("Too many requests (code rate_limited)."),
