@@ -7,6 +7,7 @@ import {
   HiddenInputs,
   type FieldFormState,
 } from "@/app/_ui/field-admin";
+import { useDraft } from "@/app/_ui/draft";
 import { FieldInput, type FieldChoice } from "@/app/_ui/field-input";
 import { Notice } from "@/app/_ui/form";
 import type { FieldTarget, FieldType, FieldValue } from "@/lib/fields";
@@ -23,40 +24,35 @@ type Choices = {
   people: { id: string; name: string }[];
 };
 
-/** The input of a value or default value; what was not accepted stays in it. */
+/** The input of a value or default value, filled anew after every answer. */
 function ValueInput({
   label,
   value,
-  entered,
   attempt = 0,
   type,
   options,
   people,
-}: Choices & {
-  label: string;
-  value: FieldValue;
-  entered?: string[];
-  attempt?: number;
-}) {
+}: Choices & { label: string; value: FieldValue; attempt?: number }) {
   return (
     <FieldInput
-      // React does not move the defaults of mounted inputs, so new ones take their place.
-      key={`${attempt}-${JSON.stringify(value)}`}
+      key={attempt}
       type={type}
       name="value"
       label={label}
-      value={
-        entered === undefined
-          ? value
-          : type === "multi_select"
-            ? entered
-            : (entered[0] ?? null)
-      }
+      value={value}
       options={options}
       people={people}
     />
   );
 }
+
+/** A value as the texts of its input. */
+const texts = (value: FieldValue) =>
+  value === null ? [] : [value].flat().map(String);
+
+/** What the texts of a refused input show again. */
+const enteredValue = (type: FieldType, entered: string[]): FieldValue =>
+  type === "multi_select" ? entered : entered[0] || null;
 
 export function ValueForm({
   projectId,
@@ -64,7 +60,9 @@ export function ValueForm({
   fieldId,
   name,
   value,
-  ...choices
+  type,
+  options,
+  people,
 }: Choices & {
   projectId: string;
   version: number;
@@ -73,22 +71,31 @@ export function ValueForm({
   value: FieldValue;
 }) {
   const [state, action, pending] = useActionState(saveValueAction, null);
+  // The options stay with the draft: a chosen one must not vanish from under the choice.
+  const latest = { version, value, options, people };
+  const entered = state?.entered?.value;
+  const { shown, form } = useDraft(latest, {
+    answer: state,
+    unsaved: entered && { ...latest, value: enteredValue(type, entered) },
+    fields: (next) => ({ value: texts(next.value) }),
+  });
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form {...form} action={action} className="flex flex-col gap-2">
       <HiddenInputs
         values={{
           projectId,
           fieldId,
-          type: choices.type,
-          version: String(version),
+          type,
+          version: String(shown.version),
         }}
       />
       <ValueInput
         label={`Wert: ${name}`}
-        value={value}
-        entered={state?.entered?.value}
+        value={shown.value}
         attempt={state?.attempt}
-        {...choices}
+        type={type}
+        options={shown.options}
+        people={shown.people}
       />
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
       <ActionButton
@@ -109,7 +116,9 @@ export function BindingForm({
   name,
   required,
   defaultValue,
-  ...choices
+  type,
+  options,
+  people,
 }: Choices & {
   projectId: string;
   bindingId: string;
@@ -119,30 +128,61 @@ export function BindingForm({
   defaultValue: FieldValue;
 }) {
   const [state, action, pending] = useActionState(changeBindingAction, null);
+  // `base` is what the server holds, `value` what the input shows.
+  const latest = {
+    version,
+    base: defaultValue,
+    value: defaultValue,
+    baseRequired: required,
+    required,
+    options,
+    people,
+  };
+  const entered = state?.entered;
+  const { shown, form } = useDraft(latest, {
+    answer: state,
+    // Only what was changed: the rest follows the current state.
+    unsaved:
+      entered?.value || entered?.required !== undefined
+        ? {
+            ...latest,
+            value: entered.value
+              ? enteredValue(type, entered.value)
+              : defaultValue,
+            required: entered.required ?? required,
+          }
+        : null,
+    fields: (next) => ({
+      required: next.required ? ["on"] : [],
+      value: texts(next.value),
+    }),
+  });
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form {...form} action={action} className="flex flex-col gap-2">
       <HiddenInputs
         values={{
           projectId,
           bindingId,
-          type: choices.type,
-          version: String(version),
-          base: JSON.stringify(defaultValue),
+          type,
+          version: String(shown.version),
+          base: JSON.stringify(shown.base),
+          baseRequired: String(shown.baseRequired),
         }}
       />
       <Check
-        key={`${state?.attempt ?? 0}-${required}`}
+        key={state?.attempt ?? 0}
         name="required"
-        defaultChecked={state?.entered?.required ?? required}
+        defaultChecked={shown.required}
       >
         Pflichtfeld
       </Check>
       <ValueInput
         label="Standardwert"
-        value={defaultValue}
-        entered={state?.entered?.value}
+        value={shown.value}
         attempt={state?.attempt}
-        {...choices}
+        type={type}
+        options={shown.options}
+        people={shown.people}
       />
       <p className="text-muted text-sm">
         Standardwerte wirken nur bei neuen Aufgaben.
@@ -228,9 +268,14 @@ export function AddFieldForm({
     addFieldAction,
     null,
   );
-  const none = fields.length === 0;
+  // An untouched choice follows the list, a made one keeps it: else it would silently jump.
+  const { shown, form } = useDraft(fields, {
+    answer: state,
+    fields: () => ({}),
+  });
+  const none = shown.length === 0;
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form {...form} action={action} className="flex flex-col gap-2">
       <HiddenInputs values={{ projectId, target }} />
       {none ? (
         <p className="text-muted text-sm">Kein weiteres Feld zur Wahl.</p>
@@ -240,7 +285,7 @@ export function AddFieldForm({
             key={state?.attempt ?? 0}
             label="Feld aus dem Katalog"
             name="fieldId"
-            options={fields}
+            options={shown}
           />
           <p className="text-muted text-sm">
             Ein hinzugefügtes Feld lässt sich nicht wieder entfernen.

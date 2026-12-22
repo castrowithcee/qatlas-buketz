@@ -14,6 +14,28 @@ const options = ["a", "b", "c"].map((id) => ({
 }));
 
 describe("FieldOptions", () => {
+  it("keeps a started option over a refresh, with its version", () => {
+    const list = (version: number, name: string) => (
+      <FieldOptions
+        fieldName="Feld"
+        options={[{ ...options[0]!, name, version }]}
+        hidden={{ fieldId: "f" }}
+        createAction={vi.fn<FieldFormAction>()}
+        changeAction={vi.fn<FieldFormAction>()}
+      />
+    );
+    const view = render(list(1, "alt"));
+    const row = view.container.querySelector("li")!;
+    const name = row.querySelector<HTMLInputElement>('[name="name"]')!;
+    const version = row.querySelector<HTMLInputElement>('[name="version"]')!;
+    view.rerender(list(2, "neu"));
+    expect([name.value, version.value]).toEqual(["neu", "2"]);
+
+    fireEvent.change(name, { target: { value: "meins" } });
+    view.rerender(list(3, "fremd"));
+    expect([name.value, version.value]).toEqual(["meins", "2"]);
+  });
+
   it.each([
     [0, 2, "c"], // down: behind the target
     [2, 0, ""], // to the front

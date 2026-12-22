@@ -13,6 +13,7 @@ import { FIELD_TYPES, type FieldType } from "@/lib/fields/value";
 import { Button } from "./button";
 import { Select } from "./choice";
 import { ColorDot, ColorSelect } from "./color";
+import { useDraft } from "./draft";
 import { FIELD_TYPE_LABELS } from "./field-type-labels";
 import { Field, Notice } from "./form";
 
@@ -24,7 +25,7 @@ export type FieldFormState = {
   /** Counts the answers, so that the inputs are filled anew after each. */
   attempt: number;
   /** What was entered and not accepted. */
-  form?: { name: string; color?: Color; type?: FieldType };
+  form?: { name?: string; color?: Color; type?: FieldType };
 } | null;
 
 export type FieldFormAction = (
@@ -116,20 +117,28 @@ export function ChangeFieldForm({
 }) {
   const [state, action, pending] = useActionState(changeAction, null);
   const hint = useId();
+  // `base` is what the server holds, `name` what the input shows.
+  const latest = { version: field.version, base: field.name, name: field.name };
+  const entered = state?.form?.name;
+  const { shown, form } = useDraft(latest, {
+    answer: state,
+    unsaved: entered === undefined ? null : { ...latest, name: entered },
+    fields: (next) => ({ name: [next.name] }),
+  });
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form {...form} action={action} className="flex flex-col gap-2">
       <HiddenInputs
         values={{
           ...hidden,
           fieldId: field.id,
-          version: String(field.version),
-          baseName: field.name,
+          version: String(shown.version),
+          baseName: shown.base,
         }}
       />
       <Field
         label="Name"
         name="name"
-        defaultValue={state?.form?.name ?? field.name}
+        defaultValue={shown.name}
         autoComplete="off"
         required
         maxLength={ENTRY_NAME_MAX_LENGTH}
@@ -292,7 +301,24 @@ function OptionForm({
   downAfter: string | undefined;
 }) {
   const [state, action, pending] = useActionState(changeAction, null);
-  const shown = state?.form ?? option;
+  const latest = {
+    version: option.version,
+    baseName: option.name,
+    baseColor: option.color,
+    name: option.name,
+    color: option.color,
+  };
+  const entered = state?.form;
+  const { shown, form } = useDraft(latest, {
+    answer: state,
+    // Only what was changed: the rest follows the current state.
+    unsaved: entered && {
+      ...latest,
+      name: entered.name ?? option.name,
+      color: entered.color ?? option.color,
+    },
+    fields: (next) => ({ name: [next.name], color: [next.color] }),
+  });
   const button = (
     intent: string,
     text: string,
@@ -311,14 +337,14 @@ function OptionForm({
     </ActionButton>
   );
   return (
-    <form action={action} className="flex min-w-0 flex-col gap-2">
+    <form {...form} action={action} className="flex min-w-0 flex-col gap-2">
       <HiddenInputs
         values={{
           ...hidden,
           optionId: option.id,
-          version: String(option.version),
-          baseName: option.name,
-          baseColor: option.color,
+          version: String(shown.version),
+          baseName: shown.baseName,
+          baseColor: shown.baseColor,
           upAfter: upAfter ?? "",
           downAfter: downAfter ?? "",
         }}
@@ -351,10 +377,7 @@ function OptionForm({
               required
               maxLength={ENTRY_NAME_MAX_LENGTH}
             />
-            <ColorSelect
-              key={`${option.version}-${state?.attempt ?? 0}`}
-              value={shown.color}
-            />
+            <ColorSelect key={state?.attempt ?? 0} value={shown.color} />
             <div className="flex flex-wrap gap-2">
               {button("save", "Speichern")}
               {option.active
