@@ -31,11 +31,13 @@ const { createApiTokenValue, hashApiToken } =
 
 const WORKSPACE = "1d0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e12";
 const PROJECT = "2d0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e13";
+const TEAMSPACE = "3d0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e14";
 const input = (name: string) => ({
   name,
   readOnly: false,
   workspaceIds: [] as string[],
   projectIds: [] as string[],
+  teamspaceIds: [] as string[],
 });
 const creating = (text: string) => {
   if (text.includes("count(*)")) return { rows: [{ count: "0" }] };
@@ -46,6 +48,7 @@ const creating = (text: string) => {
           id: WORKSPACE,
           name: "W",
           projects: [{ id: PROJECT, name: "P", archived: false }],
+          teamspaces: [{ id: TEAMSPACE, name: "T", archived: false }],
         },
       ],
     };
@@ -143,10 +146,11 @@ describe("createApiToken", () => {
       readOnly: true,
       workspaceIds: [WORKSPACE],
       projectIds: [PROJECT],
+      teamspaceIds: [TEAMSPACE],
     });
     expect(restricted.status).toBe("created");
     const insert = calls.find((c) => c.text.includes("INSERT INTO api_token"))!;
-    expect(insert.values.slice(4)).toEqual([true, [], [PROJECT]]);
+    expect(insert.values.slice(4)).toEqual([true, [], [PROJECT, TEAMSPACE]]);
 
     calls.length = 0;
     expect(

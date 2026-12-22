@@ -1,4 +1,8 @@
-import type { InputHTMLAttributes, ReactNode } from "react";
+import type {
+  InputHTMLAttributes,
+  ReactNode,
+  TextareaHTMLAttributes,
+} from "react";
 import { Button } from "./button";
 import { controlClass } from "./choice";
 import { Icon } from "./icons";
@@ -26,6 +30,18 @@ export function Field({
     <label className="flex min-w-0 flex-col gap-1 text-sm">
       <span className="break-words">{label}</span>
       <input className={controlClass} {...input} />
+    </label>
+  );
+}
+
+export function TextArea({
+  label,
+  ...textarea
+}: { label: string } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <label className="flex min-w-0 flex-col gap-1 text-sm">
+      <span className="break-words">{label}</span>
+      <textarea className={controlClass} rows={4} {...textarea} />
     </label>
   );
 }

@@ -3,14 +3,15 @@
  * (table role_permission); every check asks for one of these keys, never for a role.
  * A new permission is added here and assigned to roles by a migration.
  *
- * Workspace permissions are held through a workspace membership, project permissions through a
- * project membership. The two sets never mix: a workspace role carries only the first, a project
- * role only the second.
+ * Workspace permissions are held through a workspace membership, project permissions through the
+ * membership of a place, whatever its kind. The two sets never mix: a workspace role carries only
+ * the first, a role of a place only the second.
  */
 export const WORKSPACE_PERMISSIONS = [
   "members.manage",
   "workspace_catalog.manage",
   "projects.create",
+  "teamspaces.create",
 ] as const;
 
 export const PROJECT_PERMISSIONS = [

@@ -4,7 +4,12 @@ import { useActionState } from "react";
 import { Button } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
 import { useDraft } from "@/app/_ui/draft";
-import { Field, Notice, SubmitButton } from "@/app/_ui/form";
+import { Field, Notice } from "@/app/_ui/form";
+import {
+  AddPlaceMemberForms,
+  PlaceRoleForm,
+  RemovePlaceMemberForm,
+} from "@/app/_ui/place-member-forms";
 import {
   addMemberAction,
   archiveProjectAction,
@@ -16,8 +21,6 @@ import {
 } from "../../actions";
 
 import type { ProjectSharing } from "@/lib/projects/sharing";
-
-type Role = { id: string; name: string };
 
 export function RenameProjectForm({
   projectId,
@@ -107,94 +110,30 @@ export function SharingForm({
   );
 }
 
-/** Two steps: look the person up and show who gets access, then confirm with a role. */
 export function AddMemberForms({ projectId }: { projectId: string }) {
-  const [prepared, prepare, preparing] = useActionState(
-    prepareMemberAction,
-    null,
-  );
-  const [added, add, adding] = useActionState(addMemberAction, null);
-  const candidate = prepared?.tone === "confirm" ? prepared : null;
   return (
-    <div className="flex flex-col gap-4">
-      <form action={prepare} className="flex flex-col gap-4">
-        <input type="hidden" name="projectId" value={projectId} />
-        <Field
-          label="E-Mail eines Workspace-Mitglieds"
-          name="email"
-          type="email"
-          autoComplete="off"
-          required
-        />
-        {prepared && !candidate && (
-          <Notice tone={prepared.tone as "info" | "error"}>
-            {prepared.message}
-          </Notice>
-        )}
-        <SubmitButton busy={preparing}>Prüfen</SubmitButton>
-      </form>
-      {candidate && (
-        <form
-          action={add}
-          className="border-line rounded-box flex flex-col gap-4 border p-3"
-        >
-          <input type="hidden" name="projectId" value={projectId} />
-          <input
-            type="hidden"
-            name="userId"
-            value={candidate.candidate.userId}
-          />
-          <Notice>{candidate.message}</Notice>
-          <Select
-            label="Rolle im Projekt"
-            name="roleId"
-            options={candidate.roles}
-            defaultValue={candidate.candidate.defaultRoleId}
-          />
-          <SubmitButton busy={adding}>Zugriff bestätigen</SubmitButton>
-        </form>
-      )}
-      {added && <Notice tone={added.tone}>{added.message}</Notice>}
-    </div>
+    <AddPlaceMemberForms
+      place={{ projectId }}
+      roleLabel="Rolle im Projekt"
+      prepare={prepareMemberAction}
+      add={addMemberAction}
+    />
   );
 }
 
-export function ChangeRoleForm({
-  projectId,
-  userId,
-  roleId,
-  roles,
-}: {
+export function ChangeRoleForm(props: {
   projectId: string;
   userId: string;
   roleId: string;
-  roles: Role[];
+  roles: { id: string; name: string }[];
 }) {
-  const [state, action, pending] = useActionState(changeRoleAction, null);
-  const { shown, form } = useDraft(roleId, {
-    answer: state,
-    fields: (next) => ({ roleId: [next] }),
-  });
+  const { projectId, ...member } = props;
   return (
-    <form
-      {...form}
-      action={action}
-      className="flex flex-wrap items-center gap-2"
-    >
-      <input type="hidden" name="projectId" value={projectId} />
-      <input type="hidden" name="userId" value={userId} />
-      <Select
-        label="Rolle"
-        hideLabel
-        name="roleId"
-        options={roles}
-        defaultValue={shown}
-      />
-      <Button type="submit" disabled={pending} className="text-sm">
-        Ändern
-      </Button>
-      {state && <Notice tone={state.tone}>{state.message}</Notice>}
-    </form>
+    <PlaceRoleForm
+      place={{ projectId }}
+      {...member}
+      action={changeRoleAction}
+    />
   );
 }
 
@@ -205,15 +144,11 @@ export function RemoveMemberForm({
   projectId: string;
   userId: string;
 }) {
-  const [state, action, pending] = useActionState(removeMemberAction, null);
   return (
-    <form action={action} className="flex flex-col gap-1">
-      <input type="hidden" name="projectId" value={projectId} />
-      <input type="hidden" name="userId" value={userId} />
-      <Button type="submit" disabled={pending} className="self-start text-sm">
-        Entfernen
-      </Button>
-      {state && <Notice tone={state.tone}>{state.message}</Notice>}
-    </form>
+    <RemovePlaceMemberForm
+      place={{ projectId }}
+      userId={userId}
+      action={removeMemberAction}
+    />
   );
 }

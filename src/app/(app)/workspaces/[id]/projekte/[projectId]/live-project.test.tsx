@@ -116,6 +116,11 @@ describe("LiveProject", () => {
       change({ type: "document", projectId: null }),
       "c3",
     );
+    source().send(
+      "change",
+      change({ type: "teamspace", projectId: null, teamspaceId: "t" }),
+      "c3t",
+    );
     await wait(MAX_WAIT_MS);
     expect(router.refresh).not.toHaveBeenCalled();
     source().send(

@@ -21,6 +21,7 @@ type Change = {
   type: string;
   id: string;
   projectId: string | null;
+  teamspaceId?: string;
   kind: string;
 };
 
@@ -159,7 +160,9 @@ export function followChanges({
       received(event);
       if (
         change.projectId === projectId ||
-        (change.projectId === null && !ELSEWHERE.has(change.type))
+        (change.projectId === null &&
+          !change.teamspaceId &&
+          !ELSEWHERE.has(change.type))
       ) {
         request();
       }
