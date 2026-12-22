@@ -1,9 +1,17 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CONVERSIONS } from "@/lib/fields/conversion-rules";
 import { FIELD_TYPES, type FieldType } from "@/lib/fields/value";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, psql, psqlConnection, psqlSession, waitFor } from "./stack";
+import { formOf, postForm, type Entered } from "./forms";
+import {
+  baseUrl,
+  compose,
+  psql,
+  psqlConnection,
+  psqlSession,
+  waitFor,
+} from "./stack";
 
 // Converting a custom field to another type. Everything is created and removed with SQL, so the
 // stack stays free of test data.
@@ -1227,5 +1235,84 @@ SELECT app.convert_field('${field.id}', 'number', '[]');`,
         ),
       ).toBe("0");
     }
+  });
+});
+
+describe("the pages", () => {
+  // A session of the admin, whose preview must not name anything in project b.
+  let cookie = "";
+  beforeAll(() => {
+    const secret = compose([
+      "exec",
+      "-T",
+      "app",
+      "printenv",
+      "BETTER_AUTH_SECRET",
+    ]).trim();
+    const session = randomBytes(24).toString("hex");
+    const signature = createHmac("sha256", secret)
+      .update(session)
+      .digest("base64");
+    cookie = `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+    sql(
+      `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id)
+  VALUES ('${randomUUID()}', now() + interval '1 hour', '${session}', now(), '${ids.admin}');`,
+    );
+  });
+
+  const open = async (path: string) =>
+    (
+      await fetch(new URL(path, baseUrl), { headers: { Cookie: cookie } })
+    ).text();
+
+  it.each([
+    ["the catalog", false, `/workspaces/${ws.own}/felder`],
+    [
+      "the project settings",
+      true,
+      `/workspaces/${ws.own}/projekte/${projects.a}/einstellungen/felder`,
+    ],
+  ])("converts in %s after a confirmation", async (_, own, path) => {
+    const field = makeField("text", { own });
+    const good = makeTask(field, "5", { title: "Zahl" });
+    const bad = makeTask(field, "bald", { title: "Unsinn" });
+    // A field of project a alone has no values at tasks of project b.
+    if (!own) {
+      makeTask(field, `${SECRET} Wert`, {
+        place: "b",
+        title: `${SECRET} Aufgabe`,
+      });
+    }
+    const send = async (html: string, marker: string, entered: Entered) =>
+      (
+        await postForm(path, cookie, formOf(html, marker), {
+          to: "number",
+          ...entered,
+        })
+      ).text();
+
+    const before = stateOf(field);
+    const shown = await send(await open(path), "Vorschau ansehen: Feld", {
+      intent: "preview",
+    });
+    expect(shown).toContain("Alter Wert: ");
+    expect(shown).toContain("Unsinn");
+    expect(shown).not.toContain(SECRET);
+
+    const refused = await send(shown, "Umwandeln: Feld", {
+      intent: "convert",
+    });
+    expect(refused).toContain("Setze den Haken");
+    expect(refused).not.toContain(SECRET);
+    expect(stateOf(field)).toBe(before);
+
+    const done = await send(refused, "Umwandeln: Feld", {
+      intent: "convert",
+      emptied: own ? "1" : "2",
+    });
+    expect(done).toContain("Umgewandelt.");
+    expect(done).not.toContain(SECRET);
+    expect(await valueOf(good, field)).toBe(5);
+    expect(await valueOf(bad, field)).toBe(null);
   });
 });

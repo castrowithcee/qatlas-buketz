@@ -2,15 +2,21 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { FieldFormState } from "@/app/_ui/field-admin";
+import type { ConversionState } from "@/app/_ui/field-conversion";
 import { getSessionActor } from "@/lib/auth/access";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { COLORS } from "@/lib/catalogs";
 import {
   changeField,
   changeOption,
+  convertField,
   createOption,
+  FIELD_TYPES,
+  previewConversion,
   type ChangeFieldResult,
   type ChangeOptionResult,
+  type ConversionDenied,
+  type ConvertFieldResult,
   type CreateFieldResult,
   type CreateOptionResult,
 } from "@/lib/fields";
@@ -196,4 +202,125 @@ export async function changeOptionFromForm(
         }
       : undefined,
   );
+}
+
+const LOST_PAGE = 20;
+
+type ConversionRefusal =
+  | ConversionDenied
+  | Extract<ConvertFieldResult, { status: "outdated" | "unconfirmed" }>;
+
+export function conversionMessage(
+  refusal: ConversionRefusal,
+  forbidden: string,
+): string {
+  switch (refusal.status) {
+    case "outdated":
+      return "Seit der Vorschau hat sich etwas geändert, nichts wurde umgewandelt. Der Zieltyp bleibt gewählt. Wähle „Vorschau ansehen“, um die Vorschau neu zu laden.";
+    case "unconfirmed":
+      return "Nichts wurde geändert, weil Werte geleert würden. Setze den Haken mit ihrer Anzahl und wandle erneut um.";
+    case "hidden_options":
+      return "Eine neue Option trüge einen Wert, den du nicht sehen darfst. Bitte einen Owner des Workspace, das Feld umzuwandeln.";
+    case "archived":
+      return "Dieses Feld ist inzwischen archiviert. Hole es zurück und wandle es dann um.";
+    case "same_type":
+      return "Das Feld hat diesen Typ schon. Lade die Seite neu.";
+    case "not_convertible":
+      return refusal.targets.length === 0
+        ? "Dieses Feld lässt sich nicht umwandeln. Lege ein neues Feld an und archiviere dieses."
+        : "Diese Umwandlung gibt es nicht. Lade die Seite neu und wähle einen anderen Zieltyp.";
+    default:
+      return message(refusal.status, forbidden);
+  }
+}
+
+/** Previews, pages through the lost values or converts, as the pressed button says. */
+export async function convertFieldFromForm(
+  previous: ConversionState,
+  form: FormData,
+  forbidden: string,
+): Promise<ConversionState> {
+  const target = choice(form, "to", FIELD_TYPES);
+  const intent = form.get("intent");
+  const who = await actor();
+  const workspaceId = field(form, "workspaceId");
+  const fieldId = field(form, "fieldId");
+  const answered = {
+    attempt: (previous?.attempt ?? 0) + 1,
+    target,
+    tone: "info" as const,
+  };
+
+  if (intent === "convert") {
+    // The number the person ticked, never one read again.
+    const confirmed = form.has("emptied");
+    const result = await convertField(who, workspaceId, fieldId, {
+      type: target,
+      state: field(form, "state"),
+      emptied: confirmed ? Number(field(form, "emptied")) : undefined,
+    });
+    if (result.status === "converted") {
+      refresh();
+      return {
+        ...answered,
+        message: `Umgewandelt. Übernommen: ${result.converted}, geleert: ${result.emptied}.`,
+      };
+    }
+    const outdated = result.status === "outdated";
+    if (outdated || result.status === "same_type") refresh();
+    return {
+      ...answered,
+      tone: "error",
+      message: conversionMessage(result, forbidden),
+      shown: outdated ? undefined : previous?.shown,
+      confirmed,
+    };
+  }
+
+  const after =
+    intent === "next"
+      ? { name: field(form, "afterName"), id: field(form, "afterId") }
+      : null;
+  const result = await previewConversion(who, workspaceId, fieldId, {
+    type: target,
+    limit: LOST_PAGE,
+    after,
+  });
+  // The pages before showed another state, so confirming this one would lose values never shown.
+  if (
+    result.status === "ok" &&
+    after !== null &&
+    result.preview.state !== field(form, "state")
+  ) {
+    return {
+      ...answered,
+      tone: "error",
+      message: conversionMessage({ status: "outdated" }, forbidden),
+    };
+  }
+  if (result.status !== "ok") {
+    return {
+      ...answered,
+      tone: "error",
+      message: conversionMessage(result, forbidden),
+      shown:
+        intent === "next" || intent === "first" ? previous?.shown : undefined,
+    };
+  }
+  return {
+    ...answered,
+    message:
+      "Noch ist nichts geändert. Prüfe die Vorschau und bestätige die Umwandlung.",
+    shown: {
+      preview: result.preview,
+      items: result.items.map(({ target, id, name, text }) => ({
+        target,
+        id,
+        name,
+        text,
+      })),
+      next: result.next,
+      later: after !== null,
+    },
+  };
 }
