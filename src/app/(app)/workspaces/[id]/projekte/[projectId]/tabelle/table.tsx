@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
+import type { Person } from "@/lib/tasks";
 import { projectTablePath, taskPath } from "@/lib/auth/routes";
 import type { ListGroup } from "../aufgaben/list-data";
 import { ViewBar } from "../aufgaben/view-bar";
@@ -16,6 +17,7 @@ import {
 } from "../aufgaben/view-options";
 import { Cell, type TableTask } from "./cells";
 import { FieldsButton } from "./field-sheet";
+import { EditedCell, EditedRow, TableEditor } from "./table-editor";
 
 export type TableGroup = Omit<ListGroup, "tasks"> & { tasks: TableTask[] };
 
@@ -24,6 +26,7 @@ const PHONE_COLUMNS = 2;
 // A phone has to fit, so words may break anywhere there; wider screens scroll instead.
 const CELL =
   "px-2 py-2 text-left align-top break-words hyphens-auto max-md:wrap-anywhere";
+const ROW = "border-line border-b";
 /** By position beside the title. With large text a phone has room for one column only. */
 const onPhone = (index: number) =>
   index >= PHONE_COLUMNS
@@ -69,6 +72,7 @@ export function TaskTable({
   source,
   options,
   more,
+  members,
 }: {
   workspaceId: string;
   projectId: string;
@@ -77,11 +81,16 @@ export function TaskTable({
   options: ViewOptions;
   /** Group keys whose further pages are shown. */
   more: string[];
+  /** The people a task can name; null when the actor may not change tasks. */
+  members: Person[] | null;
 }) {
   const path = projectTablePath(workspaceId, projectId);
   const choices = columnChoices(source);
   const columns = (options.fields ?? defaultColumns(source)).flatMap(
     (id) => choices.find((choice) => choice.id === id) ?? [],
+  );
+  const archived = source.fields.flatMap((field) =>
+    field.archived ? `feld.${field.fieldId}` : [],
   );
   return (
     <section data-wide className="flex min-w-0 flex-col gap-2">
@@ -111,11 +120,11 @@ export function TaskTable({
           das sind.
         </p>
       )}
-      <div
-        role="region"
-        aria-label="Aufgabentabelle"
-        tabIndex={0}
-        className="border-line rounded-box @container relative min-w-0 overflow-x-auto border"
+      <TableEditor
+        workspaceId={workspaceId}
+        projectId={projectId}
+        source={source}
+        members={members}
       >
         <table className="w-full table-fixed border-collapse text-sm md:table-auto">
           <caption className="sr-only">Aufgaben des Projekts</caption>
@@ -183,28 +192,50 @@ export function TaskTable({
                   {`${group.name} (${group.count})`}
                 </WideRow>
               )}
-              {group.tasks.map((task) => (
-                <tr key={task.id} className="border-line border-b">
-                  <th scope="row" className={`${CELL} font-normal`}>
-                    <Link
-                      href={taskPath(workspaceId, projectId, task.id)}
-                      scroll={false}
-                      className="min-h-target flex items-center underline"
-                    >
-                      {task.title}
-                    </Link>
-                  </th>
-                  {columns.map(({ id }, index) => (
-                    <td key={id} className={`${CELL} ${onPhone(index)}`}>
-                      <div className="min-h-target flex items-center">
-                        <span>
-                          <Cell column={id} task={task} source={source} />
-                        </span>
-                      </div>
-                    </td>
-                  ))}
-                </tr>
-              ))}
+              {group.tasks.map((task) => {
+                const cells = (
+                  <>
+                    <th scope="row" className={`${CELL} font-normal`}>
+                      <Link
+                        href={taskPath(workspaceId, projectId, task.id)}
+                        scroll={false}
+                        data-cell={`${task.id}:titel`}
+                        className="min-h-target flex items-center underline"
+                      >
+                        {task.title}
+                      </Link>
+                    </th>
+                    {columns.map(({ id }, index) => {
+                      const value = (
+                        <Cell column={id} task={task} source={source} />
+                      );
+                      return (
+                        <td key={id} className={`${CELL} ${onPhone(index)}`}>
+                          {members && !archived.includes(id) ? (
+                            <EditedCell column={id}>{value}</EditedCell>
+                          ) : (
+                            <div
+                              data-cell={`${task.id}:${id}`}
+                              className="min-h-target flex items-center"
+                            >
+                              <span>{value}</span>
+                            </div>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </>
+                );
+                return members ? (
+                  <EditedRow key={task.id} task={task} className={ROW}>
+                    {cells}
+                  </EditedRow>
+                ) : (
+                  <tr key={task.id} className={ROW}>
+                    {cells}
+                  </tr>
+                );
+              })}
               {group.more && (
                 <WideRow columns={columns.length}>
                   <Link
@@ -220,7 +251,7 @@ export function TaskTable({
             </tbody>
           ))}
         </table>
-      </div>
+      </TableEditor>
     </section>
   );
 }

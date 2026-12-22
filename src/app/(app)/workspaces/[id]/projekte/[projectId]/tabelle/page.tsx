@@ -25,7 +25,7 @@ export default async function TablePage({
   const { actor } = await requireProject(id, projectId);
   const loaded = await loadViewSource(actor, id, projectId);
   if (!loaded) notFound();
-  const { source } = loaded;
+  const { source, quickAdd, members } = loaded;
   const query = toSearchParams(await searchParams);
   const options = readView(query, source);
   const more = query.getAll(MORE_PARAM);
@@ -55,6 +55,7 @@ export default async function TablePage({
         source={source}
         options={options}
         more={more}
+        members={quickAdd && members}
       />
     </>
   );

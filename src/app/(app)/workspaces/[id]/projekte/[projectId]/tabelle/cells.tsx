@@ -15,7 +15,7 @@ type Props = { task: TableTask; source: ViewSource };
 type Field = ViewSource["fields"][number];
 
 /** Set apart from the number 0 and from "Nein". */
-function Empty() {
+export function Empty() {
   return (
     <>
       <span aria-hidden="true" className="text-muted">

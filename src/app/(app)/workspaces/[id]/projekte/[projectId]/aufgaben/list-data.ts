@@ -7,6 +7,7 @@ import {
   listOutsidePeople,
   listSections,
   listTasksPage,
+  type Person,
   type Section,
   type SectionCursor,
   type Task,
@@ -63,6 +64,8 @@ export async function loadViewSource(
   source: ViewSource;
   /** Null when the actor may not add or change tasks. */
   quickAdd: QuickAddOptions | null;
+  /** The people a task can name. Those of the source include former and other members. */
+  members: Person[];
   /** The sections with their versions, in their order. */
   sections: Section[];
 } | null> {
@@ -97,7 +100,7 @@ export async function loadViewSource(
         fields,
       })
     : null;
-  return { source, quickAdd, sections };
+  return { source, quickAdd, members: view.people, sections };
 }
 
 /**
