@@ -177,25 +177,31 @@ async function run<T>(key: string, send: Send<T>) {
 const same = (a: unknown, b: unknown) =>
   a === b || JSON.stringify(a) === JSON.stringify(b);
 
-/**
- * One value that is saved on its own: what is entered stays until the server confirms it, across
- * failures, closing and reloading. Every place with the same key shares the state.
- */
-export function useSave<T>({
-  key,
-  value,
-  version,
-  send,
-  initial,
-}: {
+/** How many components show a key: the mark of a confirmed value goes with the last of them. */
+const shown = new Map<string, number>();
+
+type Saved<T> = {
   key: string;
   /** What the page was rendered with, and the version it belongs to. */
   value: T;
   version: number;
-  send: Send<T>;
+  /**
+   * `value` is what the person saw when they opened the input, not what the page shows now: it
+   * stays the basis of the change and says nothing about what is stored meanwhile.
+   */
+  pinned?: boolean;
   /** The outcome of a form that was sent before or without JavaScript. */
   initial?: SaveEntry<T>;
-}) {
+};
+
+/** What `useSave` knows of a value, for a place that shows it without changing it. */
+export function useSaved<T>({
+  key,
+  value,
+  version,
+  pinned = false,
+  initial,
+}: Saved<T>) {
   const [first] = useState(() => {
     if (initial && typeof window !== "undefined") keep(key, initial);
     return initial;
@@ -214,7 +220,10 @@ export function useSave<T>({
 
   // An answer that got lost: the refreshed page shows that the value was stored.
   const stored =
-    unsent !== undefined && !unsent.sending && same(unsent.value, confirmed);
+    !pinned &&
+    unsent !== undefined &&
+    !unsent.sending &&
+    same(unsent.value, confirmed);
   useEffect(() => {
     if (stored) {
       put(key, { value, base: value, state: "confirmed", version });
@@ -222,19 +231,16 @@ export function useSave<T>({
   }, [stored, key, value, version]);
 
   // The mark belongs to what was just done, not to the next time the value is shown.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    shown.set(key, (shown.get(key) ?? 0) + 1);
+    return () => {
+      const left = shown.get(key)! - 1;
+      shown.set(key, left);
+      if (left > 0) return;
+      shown.delete(key);
       if (!isUnsent(key) && entries.get(key)) put(key, undefined);
-    },
-    [key],
-  );
-
-  function start() {
-    const now = read<T>(key);
-    if (!now || now.state === "confirmed") return;
-    if (now.sending) put(key, { ...now, again: true });
-    else void run(key, send);
-  }
+    };
+  }, [key]);
 
   return {
     /** What the input shows. */
@@ -251,6 +257,27 @@ export function useSave<T>({
     /** The value of somebody else that stands against the entered one. */
     current: unsent?.current,
     base: unsent?.current ?? unsent?.base ?? confirmed,
+  };
+}
+
+/**
+ * One value that is saved on its own: what is entered stays until the server confirms it, across
+ * failures, closing and reloading. Every place with the same key shares the state.
+ */
+export function useSave<T>({ send, ...shows }: Saved<T> & { send: Send<T> }) {
+  const { key } = shows;
+  const saved = useSaved(shows);
+  const { confirmed } = saved;
+
+  function start() {
+    const now = read<T>(key);
+    if (!now || now.state === "confirmed") return;
+    if (now.sending) put(key, { ...now, again: true });
+    else void run(key, send);
+  }
+
+  return {
+    ...saved,
     edit(next: T) {
       const now = read<T>(key);
       const open = now && now.state !== "confirmed" ? now : undefined;
