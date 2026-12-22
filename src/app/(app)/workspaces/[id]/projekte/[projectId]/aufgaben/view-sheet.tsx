@@ -56,7 +56,8 @@ export function ViewButton({
                 look="primary"
                 onClick={() => {
                   setDraft(null);
-                  router.push(`${path}${viewQuery(draft)}`, { scroll: false });
+                  const next = { ...draft, view: options.view };
+                  router.push(`${path}${viewQuery(next)}`, { scroll: false });
                 }}
               >
                 Anwenden

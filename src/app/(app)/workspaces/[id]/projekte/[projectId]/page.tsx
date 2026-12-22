@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { projectPath } from "@/lib/auth/routes";
 import { loadTaskGroups, loadViewSource } from "./aufgaben/list-data";
 import { TaskList } from "./aufgaben/task-list";
+import { loadSavedViews } from "./aufgaben/saved-view-data";
+import { SavedViews } from "./aufgaben/saved-views";
 import { TaskViewNav } from "./aufgaben/task-view-nav";
 import {
   MORE_PARAM,
@@ -27,7 +29,14 @@ export default async function ProjectPage({
   if (!loaded) notFound();
   const { source, quickAdd, sections } = loaded;
   const query = toSearchParams(await searchParams);
-  const options = readView(query, source);
+  const saved = await loadSavedViews(
+    actor,
+    id,
+    projectId,
+    source,
+    readView(query, source),
+  );
+  const { options } = saved;
   const more = query.getAll(MORE_PARAM);
   const groups = await loadTaskGroups(actor, projectId, source, options, more);
   if (!groups) notFound();
@@ -39,6 +48,12 @@ export default async function ProjectPage({
         projectId={projectId}
         current={projectPath}
         query={viewQuery(options)}
+      />
+      <SavedViews
+        workspaceId={id}
+        projectId={projectId}
+        presentation="list"
+        {...saved}
       />
       <TaskList
         workspaceId={id}

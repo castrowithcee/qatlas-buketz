@@ -93,9 +93,9 @@ export const catalogContracts = {
     creation: creationSchema.extend({ color: colorField }),
     change: changeSchema({ color: colorField.optional() }),
   },
-  "document-types": {
-    title: "document types",
-    one: "document type",
+  "page-types": {
+    title: "page types",
+    one: "page type",
     entry: entrySchema,
     fields: [...ENTRY_FIELDS],
     coreFields: [...ENTRY_CORE_FIELDS],

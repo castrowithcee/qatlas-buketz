@@ -40,7 +40,7 @@ type Entry = {
   isDefaultDone?: boolean;
   color?: string;
 };
-const CATALOGS = ["statuses", "task-types", "labels", "document-types"];
+const CATALOGS = ["statuses", "task-types", "labels", "page-types"];
 const own = {
   statuses: { category: "open" },
   labels: { color: "blue" },
@@ -49,7 +49,7 @@ const tables = {
   statuses: "task_status",
   "task-types": "task_type",
   labels: "label",
-  "document-types": "document_type",
+  "page-types": "page_type",
 } as Record<string, string>;
 
 const path = (catalog: string, workspace = ws.own) =>
@@ -201,7 +201,7 @@ describe("a new workspace", () => {
       "Fehler:true:undefined",
     ]);
     expect(await read("labels")).toEqual([]);
-    expect(await read("document-types")).toEqual(["Notiz:true:undefined"]);
+    expect(await read("page-types")).toEqual(["Notiz:true:undefined"]);
     expect(
       (await list("statuses"))
         .filter((s) => s.isDefaultDone)
@@ -338,21 +338,21 @@ describe("managing entries", () => {
 
   it("moves an entry without changing the others", async () => {
     const [a, b, c] = [
-      await add("document-types", "A"),
-      await add("document-types", "B"),
-      await add("document-types", "C"),
+      await add("page-types", "A"),
+      await add("page-types", "B"),
+      await add("page-types", "C"),
     ];
-    const rest = (await order("document-types")).slice(0, -3);
-    let moved = await changed("document-types", c, { after: a.id });
-    expect(await order("document-types")).toEqual([...rest, "A", "C", "B"]);
-    moved = await changed("document-types", moved, { after: null });
-    expect(await order("document-types")).toEqual(["C", ...rest, "A", "B"]);
-    await changed("document-types", moved, { after: b.id });
-    expect(await order("document-types")).toEqual([...rest, "A", "B", "C"]);
-    expect(await find("document-types", "B")).toEqual(b);
+    const rest = (await order("page-types")).slice(0, -3);
+    let moved = await changed("page-types", c, { after: a.id });
+    expect(await order("page-types")).toEqual([...rest, "A", "C", "B"]);
+    moved = await changed("page-types", moved, { after: null });
+    expect(await order("page-types")).toEqual(["C", ...rest, "A", "B"]);
+    await changed("page-types", moved, { after: b.id });
+    expect(await order("page-types")).toEqual([...rest, "A", "B", "C"]);
+    expect(await find("page-types", "B")).toEqual(b);
     for (const after of [a.id, (await find("statuses", "Offen")).id]) {
       const error = await refusal(
-        await change("document-types", a, { after }),
+        await change("page-types", a, { after }),
         400,
         "invalid_request",
       );
@@ -369,7 +369,7 @@ describe("managing entries", () => {
       ["labels", { name: "X" }, "color"],
       ["labels", { name: "X", color: "#ff0000" }, "color"],
       ["task-types", { name: "X", color: "red" }, "color"],
-      ["document-types", { name: "x".repeat(101) }, "name"],
+      ["page-types", { name: "x".repeat(101) }, "name"],
     ] as const) {
       const error = await refusal(
         await send("POST", path(catalog), body),

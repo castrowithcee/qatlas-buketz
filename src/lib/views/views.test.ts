@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import type { ViewSource } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/view-options";
+import { resolveOptions } from "./content";
+import {
+  normalizeViewName,
+  OPTIONS_MAX_LENGTH,
+  viewOptionsSchema,
+} from "./rules";
+
+const FIELD = "11111111-1111-4111-8111-111111111111";
+const OPTION = "22222222-2222-4222-8222-222222222222";
+const source: ViewSource = {
+  me: "33333333-3333-4333-8333-333333333333",
+  statuses: [],
+  types: [],
+  labels: [],
+  sections: [],
+  people: [],
+  fields: [
+    {
+      fieldId: FIELD,
+      name: "F",
+      type: "single_select",
+      archived: true,
+      options: [{ id: OPTION, name: "O", color: "red", active: true }] as never,
+    },
+  ],
+};
+
+describe("saved view options", () => {
+  it("keeps everything the project offers, with 'ich' as 'ich'", () => {
+    const stored = viewOptionsSchema.parse({
+      group: `feld.${FIELD}`,
+      filters: { zustaendig: ["ich"], [`feld.${FIELD}`]: [OPTION] },
+      fields: ["status", `feld.${FIELD}`],
+    });
+    const { options, query, ignored } = resolveOptions(stored, source);
+    expect(ignored).toEqual([]);
+    expect(options).toEqual(stored);
+    expect(query).toContain("zustaendig=ich");
+  });
+
+  it("leaves out what no longer exists and names it", () => {
+    const gone = "44444444-4444-4444-8444-444444444444";
+    const stored = viewOptionsSchema.parse({
+      group: `feld.${gone}`,
+      sort: `feld.${gone}`,
+      filters: {
+        [`feld.${FIELD}`]: [OPTION, gone],
+        [`feld.${gone}`]: ["ja"],
+        constructor: ["x"],
+      },
+      fields: ["status", `feld.${gone}`],
+    });
+    const { options, ignored } = resolveOptions(stored, source);
+    expect(options.group).toBe("abschnitt");
+    expect(options.filters).toEqual({ [`feld.${FIELD}`]: [OPTION] });
+    expect(options.fields).toEqual(["status"]);
+    expect(ignored.map(({ key }) => key).sort()).toEqual(
+      [
+        "constructor",
+        "felder",
+        `feld.${FIELD}`,
+        `feld.${gone}`,
+        "gruppe",
+        "sortierung",
+      ].sort(),
+    );
+  });
+
+  it("limits shape and size", () => {
+    const tooLong = { filters: { status: ["x".repeat(501)] } };
+    const tooLarge = {
+      fields: Array(200).fill("x".repeat(60)),
+      filters: {
+        status: Array(OPTIONS_MAX_LENGTH / 400).fill("x".repeat(400)),
+      },
+    };
+    for (const options of [tooLong, tooLarge, { other: 1 }, { group: "a\0" }]) {
+      expect(viewOptionsSchema.safeParse(options).success).toBe(false);
+    }
+    expect(normalizeViewName("  Meine \n Sicht ")).toBe("Meine Sicht");
+    expect(normalizeViewName(" ")).toBeNull();
+    expect(normalizeViewName("x".repeat(101))).toBeNull();
+  });
+});
