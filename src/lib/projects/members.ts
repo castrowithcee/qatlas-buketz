@@ -2,13 +2,14 @@ import type { Actor } from "@/lib/auth/actor";
 import { normalizeEmail } from "@/lib/auth/email";
 import { withActingAccount } from "@/lib/db";
 import { clientHasProjectPermission } from "@/lib/permissions";
+import { isLastManagerError } from "./last-manager";
 
 /**
  * Project membership. Listing needs project.view, every change needs project.manage; both are
  * checked inside the transaction, where row level security enforces them again. Only accounts
  * that are members of the project's workspace can be added (the database enforces it with a
- * composite foreign key). Changes serialize per project because the last-manager check reads
- * other rows.
+ * composite foreign key). Changes serialize per project; the database keeps the last manager
+ * of a project, under the same lock.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -71,11 +72,11 @@ export function listProjectMembers(
               CASE WHEN $2::boolean THEN u.email ELSE '' END AS email,
               pm.role_id AS "roleId", r.name AS "roleName",
               ${EXTERNAL_SQL} AS external
-         FROM project_member pm
+         FROM place_member pm
          JOIN workspace_member wm ON wm.workspace_id = pm.workspace_id AND wm.user_id = pm.user_id
          JOIN auth_user u ON u.id = pm.user_id
          JOIN role r ON r.id = pm.role_id
-        WHERE pm.project_id = $1
+        WHERE pm.place_id = $1
         ORDER BY lower(u.name), lower(u.email), pm.user_id`,
       [projectId, canManage],
     );
@@ -140,8 +141,8 @@ export function findAddCandidate(
       Omit<AddCandidate, "defaultRoleId"> & { already: boolean }
     >(
       `SELECT u.id AS "userId", u.name, u.email, ${EXTERNAL_SQL} AS external,
-              EXISTS (SELECT 1 FROM project_member pm
-                       WHERE pm.project_id = $1 AND pm.user_id = u.id) AS already
+              EXISTS (SELECT 1 FROM place_member pm
+                       WHERE pm.place_id = $1 AND pm.user_id = u.id) AS already
          FROM workspace_member wm
          JOIN auth_user u ON u.id = wm.user_id
         WHERE wm.workspace_id = $2 AND u.email = $3`,
@@ -213,8 +214,8 @@ export function addProjectMember(
     if (member.rowCount === 0)
       return { status: "not_workspace_member" as const };
     const inserted = await client.query(
-      `INSERT INTO project_member (project_id, workspace_id, user_id, role_id)
-       VALUES ($1, $2, $3, $4) ON CONFLICT (project_id, user_id) DO NOTHING`,
+      `INSERT INTO place_member (place_id, workspace_id, user_id, role_id)
+       VALUES ($1, $2, $3, $4) ON CONFLICT (place_id, user_id) DO NOTHING`,
       [projectId, workspaceId, input.userId, input.roleId],
     );
     if (inserted.rowCount === 0) return { status: "already_member" as const };
@@ -234,39 +235,9 @@ async function lockProject(
   projectId: string,
 ): Promise<void> {
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-    `project-members:${projectId}`,
+    // Lower case, as the database builds the same key from the uuid.
+    `project-members:${projectId.toLowerCase()}`,
   ]);
-}
-
-type Query = {
-  query: <R>(text: string, values: unknown[]) => Promise<{ rows: R[] }>;
-};
-
-/**
- * Whether the project would be left without anyone holding project.manage. "Last manager" means
- * the last holder of that permission, not a role name.
- */
-async function leavesNoManager(
-  client: Query,
-  projectId: string,
-  userId: string,
-  newRoleId: string | null,
-): Promise<boolean> {
-  const others = await client.query<{ n: string }>(
-    `SELECT count(*) AS n
-       FROM project_member pm
-       JOIN role_permission rp ON rp.role_id = pm.role_id AND rp.permission = 'project.manage'
-      WHERE pm.project_id = $1 AND pm.user_id <> $2`,
-    [projectId, userId],
-  );
-  if (Number(others.rows[0]!.n) > 0) return false;
-  if (!newRoleId) return true;
-  const keeps = await client.query<{ ok: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM role_permission
-                     WHERE role_id = $1 AND permission = 'project.manage') AS ok`,
-    [newRoleId],
-  );
-  return !keeps.rows[0]!.ok;
 }
 
 export function changeProjectMemberRole(
@@ -294,7 +265,7 @@ async function changeMember(
   roleId: string | null,
 ): Promise<ChangeProjectMemberResult> {
   if (!UUID.test(projectId)) return { status: "forbidden" };
-  return withActingAccount(actor, async (client) => {
+  return withActingAccount<ChangeProjectMemberResult>(actor, async (client) => {
     await lockProject(client, projectId);
     // After the lock: a revocation that committed meanwhile is seen here.
     if (
@@ -316,24 +287,24 @@ async function changeMember(
       }
     }
     const member = await client.query(
-      "SELECT 1 FROM project_member WHERE project_id = $1 AND user_id = $2",
+      "SELECT 1 FROM place_member WHERE place_id = $1 AND user_id = $2",
       [projectId, userId],
     );
     if (member.rowCount === 0) return { status: "unknown_member" as const };
-    if (await leavesNoManager(client, projectId, userId, roleId)) {
-      return { status: "last_manager" as const };
-    }
     if (roleId === null) {
       await client.query(
-        "DELETE FROM project_member WHERE project_id = $1 AND user_id = $2",
+        "DELETE FROM place_member WHERE place_id = $1 AND user_id = $2",
         [projectId, userId],
       );
       return { status: "removed" as const };
     }
     await client.query(
-      "UPDATE project_member SET role_id = $3 WHERE project_id = $1 AND user_id = $2",
+      "UPDATE place_member SET role_id = $3 WHERE place_id = $1 AND user_id = $2",
       [projectId, userId, roleId],
     );
     return { status: "changed" as const };
+  }).catch((error: unknown) => {
+    if (isLastManagerError(error)) return { status: "last_manager" as const };
+    throw error;
   });
 }
