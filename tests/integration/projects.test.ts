@@ -546,7 +546,7 @@ describe("project operations", () => {
     ).resolves.toEqual([]);
   });
 
-  it("renames and archives only for project.manage", async () => {
+  it("renames and archives only for project.manage, sets values not without project.edit", async () => {
     for (const [who, status] of [
       ["b", "forbidden"],
       ["g", "forbidden"],
@@ -555,7 +555,11 @@ describe("project operations", () => {
       ["o", "not_found"],
       ["ia", "not_found"],
     ] as const) {
-      for (const change of [{ name: "Hacked" }, { archived: true }] as const) {
+      for (const change of [
+        { name: "Hacked" },
+        { archived: true },
+        { customFields: {} },
+      ] as const) {
         expect(
           await changeProject(actor(who), project, { version: 1, ...change }),
           who,

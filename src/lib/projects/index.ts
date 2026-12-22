@@ -232,8 +232,9 @@ export type ChangeProjectResult =
   | VersionConflict;
 
 /**
- * Renames, archives, sets who shares the tasks and the values of the fields of the project itself. Needs project.manage,
- * which is "structure and members"; to an account that is no member the project does not exist.
+ * Renames, archives, sets who shares the tasks and the values of the fields of the project itself.
+ * Values alone need project.edit, everything else project.manage, which is "structure and members".
+ * To an account that is no member the project does not exist.
  */
 export async function changeProject(
   actor: Actor,
@@ -244,6 +245,11 @@ export async function changeProject(
     change.name === undefined ? undefined : normalizeProjectName(change.name);
   if (name === null) return { status: "invalid_name" };
   if (!UUID.test(projectId)) return { status: "not_found" };
+  const valuesOnly =
+    change.customFields !== undefined &&
+    name === undefined &&
+    change.archived === undefined &&
+    change.sharing === undefined;
   return withActingAccount(actor, async (client) => {
     if (
       !(await clientHasProjectPermission(client, projectId, "project.view"))
@@ -251,7 +257,11 @@ export async function changeProject(
       return { status: "not_found" as const };
     }
     if (
-      !(await clientHasProjectPermission(client, projectId, "project.manage"))
+      !(await clientHasProjectPermission(
+        client,
+        projectId,
+        valuesOnly ? "project.edit" : "project.manage",
+      ))
     ) {
       return { status: "forbidden" as const };
     }
@@ -277,23 +287,28 @@ export async function changeProject(
       { column: "project_id", id: projectId },
       fields.changes,
     );
-    await client.query(
-      `UPDATE project
-          SET name = COALESCE($2::text, name),
-              archived_at = CASE WHEN $3::boolean THEN COALESCE(archived_at, now())
-                                 ELSE archived_at END,
-              version = version + $4::integer,
-              sharing = COALESCE($5::text, sharing)
-        WHERE id = $1`,
-      [
-        projectId,
-        name ?? null,
-        change.archived ?? false,
-        // Values are part of the project. This only wakes the trigger, which sets the version.
-        fields.changes.length > 0 ? 1 : 0,
-        change.sharing ?? null,
-      ],
-    );
+    if (!valuesOnly) {
+      await client.query(
+        `UPDATE project
+            SET name = COALESCE($2::text, name),
+                archived_at = CASE WHEN $3::boolean THEN COALESCE(archived_at, now())
+                                   ELSE archived_at END,
+                version = version + $4::integer,
+                sharing = COALESCE($5::text, sharing)
+          WHERE id = $1`,
+        [
+          projectId,
+          name ?? null,
+          change.archived ?? false,
+          // Values are part of the project. This only wakes the trigger, which sets the version.
+          fields.changes.length > 0 ? 1 : 0,
+          change.sharing ?? null,
+        ],
+      );
+    } else if (fields.changes.length > 0) {
+      // The policies let nobody without project.manage update the row itself.
+      await client.query("SELECT app.count_project_version($1)", [projectId]);
+    }
     const project = await selectProject(client, actor, projectId);
     await recordProject(client, project!);
     return { status: "changed" as const, project: project! };

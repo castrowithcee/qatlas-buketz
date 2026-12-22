@@ -252,6 +252,9 @@ describe("read-only token", () => {
     await expect(
       changeProject(as("ro"), pr.p1, { version: 1, name: "x" }),
     ).rejects.toThrow("read-only transaction");
+    await expect(
+      changeProject(as("ro"), pr.p1, { version: 1, customFields: {} }),
+    ).rejects.toThrow("read-only transaction");
     await expect(createProject(as("ro"), ws.w1, "x")).rejects.toThrow(
       "read-only transaction",
     );
