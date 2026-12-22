@@ -12,7 +12,7 @@ import {
 } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
 import { hasOptions, type FieldType, type FieldValue } from "./value";
-import { checkProjectFieldValue } from "./values";
+import { checkProjectFieldValue, valueAccounts } from "./values";
 
 export * from "./value";
 export * from "./values";
@@ -540,7 +540,10 @@ export function listProjectFieldsPage(
 
 /** A field in a project with the options of its definition, inactive ones included. */
 export type ProjectFieldWithOptions = ProjectField & {
-  options: Pick<FieldOption, "id" | "name" | "active">[];
+  /** Whether the definition belongs to this project alone. */
+  own: boolean;
+  definitionVersion: number;
+  options: FieldOption[];
 };
 
 /** All fields that the tasks of a project or the project itself carry, in their order. */
@@ -553,8 +556,10 @@ export function getProjectFields(
   return withActingAccount(actor, async (client) => {
     const result = await client.query<ProjectFieldWithOptions>(
       `SELECT ${PROJECT_FIELD_COLUMNS},
+              f.project_id IS NOT NULL AS own, f.version AS "definitionVersion",
               (SELECT COALESCE(json_agg(json_build_object(
-                        'id', o.id, 'name', o.name, 'active', o.active)
+                        'id', o.id, 'name', o.name, 'color', o.color,
+                        'active', o.active, 'version', o.version)
                       ORDER BY o.position, o.id), '[]'::json)
                  FROM field_option o WHERE o.definition_id = f.id) AS options
          FROM ${PROJECT_FIELD_TABLES}
@@ -563,6 +568,51 @@ export function getProjectFields(
       [projectId, target],
     );
     return result.rows;
+  });
+}
+
+/**
+ * The definitions that can be bound in a project: those of its workspace and its own, without
+ * archived ones. Empty when the actor does not see the project.
+ */
+export function listBindableFields(
+  actor: Actor,
+  projectId: string,
+): Promise<Field[]> {
+  if (!UUID.test(projectId)) return Promise.resolve([]);
+  return withActingAccount(actor, async (client) => {
+    const result = await client.query<Field>(
+      `SELECT ${FIELD_COLUMNS}
+         FROM project p
+         JOIN field_definition f ON f.workspace_id = p.workspace_id
+        WHERE p.id = $1 AND NOT f.archived
+          AND (f.project_id IS NULL OR f.project_id = p.id)
+        ORDER BY lower(f.name), f.id`,
+      [projectId],
+    );
+    return result.rows;
+  });
+}
+
+/** The accounts that the values and default values of a project's own fields name. */
+export function listProjectFieldAccounts(
+  actor: Actor,
+  projectId: string,
+): Promise<{ id: string; name: string }[]> {
+  if (!UUID.test(projectId)) return Promise.resolve([]);
+  return withActingAccount(actor, async (client) => {
+    const defaults = await client.query<{ id: string; name: string }>(
+      `SELECT DISTINCT u.id, u.name
+         FROM ${PROJECT_FIELD_TABLES}
+         JOIN auth_user u ON u.id::text = b.default_value #>> '{}'
+        WHERE b.project_id = $1 AND f.type = 'person'`,
+      [projectId],
+    );
+    const values = await valueAccounts(client, {
+      column: "project_id",
+      id: projectId,
+    });
+    return [...defaults.rows, ...values];
   });
 }
 

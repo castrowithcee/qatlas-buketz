@@ -4,18 +4,22 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppPage } from "@/app/_ui/app-page";
 import { ColorDot } from "@/app/_ui/color";
-import { CreateFieldForm, FieldOptions } from "@/app/_ui/field-admin";
+import {
+  ChangeFieldForm,
+  CreateFieldForm,
+  FieldOptions,
+} from "@/app/_ui/field-admin";
 import { FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { getWorkspaceFields, hasOptions } from "@/lib/fields";
 import {
+  changeFieldAction,
   changeOptionAction,
   createFieldAction,
   createOptionAction,
 } from "./actions";
-import { ChangeFieldForm } from "./field-form";
 
 export const metadata: Metadata = { title: "Felder – Buketz" };
 
@@ -61,7 +65,8 @@ export default async function FieldsPage({
                   </summary>
                   <div className="flex flex-col gap-4">
                     <ChangeFieldForm
-                      workspaceId={id}
+                      action={changeFieldAction}
+                      hidden={{ workspaceId: id }}
                       field={{
                         id: field.id,
                         name: field.name,

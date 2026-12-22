@@ -45,6 +45,7 @@ export function SaveMark({ state }: { state?: SaveState }) {
 export function SaveBar({
   save,
   editor = false,
+  submitLabel,
   onDiscard = save.discard,
   current,
   own,
@@ -63,6 +64,8 @@ export function SaveBar({
    * entered, and the mark stands outside, where it is still seen after closing.
    */
   editor?: boolean;
+  /** Names the submit button, which is then offered also before anything is entered. */
+  submitLabel?: string;
   onDiscard?: () => void;
   current?: ReactNode;
   own?: ReactNode;
@@ -99,21 +102,26 @@ export function SaveBar({
           </Side>
         </div>
       )}
-      {!conflict && (editor || (save.unsent && !save.sending)) && (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="submit"
-            look="primary"
-            disabled={save.sending}
-            onClick={keepFocus}
-          >
-            {save.state === "failed" ? "Erneut senden" : "Speichern"}
-          </Button>
-          <Button onClick={discard} disabled={save.sending}>
-            Abbrechen
-          </Button>
-        </div>
-      )}
+      {!conflict &&
+        (editor || submitLabel || (save.unsent && !save.sending)) && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="submit"
+              look="primary"
+              disabled={save.sending}
+              onClick={keepFocus}
+            >
+              {save.state === "failed"
+                ? "Erneut senden"
+                : (submitLabel ?? "Speichern")}
+            </Button>
+            {(!submitLabel || save.unsent) && (
+              <Button onClick={discard} disabled={save.sending}>
+                Abbrechen
+              </Button>
+            )}
+          </div>
+        )}
     </div>
   );
 }

@@ -120,6 +120,50 @@ AS $$
     FROM (SELECT array_agg(tp.project_id) AS ids FROM app.task_project tp WHERE tp.task_id = t) p
 $$;
 
+CREATE OR REPLACE FUNCTION app.count_open_subtasks(t uuid) RETURNS integer
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT CASE WHEN o.n > 0 AND app.has_task_permission(t, 'project.view') THEN o.n ELSE 0 END
+    FROM (SELECT count(*)::integer AS n
+            FROM app.task_parent h
+            JOIN app.task c ON c.id = h.task_id AND c.deleted_at IS NULL
+            JOIN app.task_status s ON s.id = c.status_id AND s.category = 'open'
+           WHERE h.parent_id = t) o
+$$;
+CREATE OR REPLACE FUNCTION app.count_hidden_subtasks(t uuid) RETURNS integer
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT CASE WHEN cardinality(c.ids) > 0 AND app.has_task_permission(t, 'project.view')
+              THEN (SELECT count(*)::integer FROM unnest(c.ids) id
+                     WHERE NOT app.has_task_permission(id, 'project.view')) ELSE 0 END
+    FROM (SELECT ARRAY(SELECT x.id FROM app.task_parent h
+                         JOIN app.task x ON x.id = h.task_id AND x.deleted_at IS NULL
+                        WHERE h.parent_id = t) AS ids) c
+$$;
+
+-- As before, with the set for the tasks below root, which can be many.
+CREATE OR REPLACE FUNCTION app.task_subtree(root uuid, most integer) RETURNS SETOF uuid
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH RECURSIVE below (id) AS (
+    SELECT root WHERE app.has_task_permission(root, 'project.view')
+    UNION ALL
+    SELECT c.id
+      FROM below
+      JOIN app.task_parent h ON h.parent_id = below.id
+      JOIN app.task c ON c.id = h.task_id AND c.deleted_at IS NULL
+  )
+  SELECT CASE WHEN EXISTS (
+           SELECT 1 FROM app.task_project tp
+            WHERE tp.task_id = below.id
+              AND (tp.project_id IN (SELECT app.places_with_permission('project.view'))) IS TRUE
+         ) THEN id END
+    FROM below WHERE id <> root LIMIT most
+$$;
+
 -- For the policy of app.task_project, which app.task asks in turn. Tells nothing to an account.
 CREATE FUNCTION app.is_expired_for_worker(t uuid) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER
