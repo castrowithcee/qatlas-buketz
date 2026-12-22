@@ -21,7 +21,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The migration check compares against the last release tag.
+          # The migration check compares against the last release tag, the repeated tests against main.
           fetch-depth: 0
 
       - uses: ./.github/actions/full-check
+        with:
+          # The checkout is the merge commit of the pull request, its first parent is the tip of main.
+          repeat-tests-since: HEAD^1
