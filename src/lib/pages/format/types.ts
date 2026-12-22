@@ -1,0 +1,151 @@
+/** Block format version 1 of pages, in the JSON shape of ProseMirror. An attribute with its default value is absent. */
+
+export const FORMAT_VERSION = 1;
+
+export const PALETTE = [
+  "gray",
+  "brown",
+  "orange",
+  "yellow",
+  "green",
+  "blue",
+  "purple",
+  "pink",
+  "red",
+] as const;
+export type PaletteColor = (typeof PALETTE)[number];
+
+export const CALLOUT_KINDS = ["note", "tip", "warning", "danger"] as const;
+export const REFERENCE_KINDS = [
+  "page",
+  "task",
+  "project",
+  "teamspace",
+  "file",
+] as const;
+export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
+
+/** The type under which reading Markdown returns an `::unsupported` directive. It is never stored. */
+export const PLACEHOLDER = "unsupported";
+
+/** A type this version does not know. It is kept as it is. */
+export interface UnknownNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: unknown[];
+  text?: string;
+  marks?: (Mark | UnknownMark)[];
+}
+export interface UnknownMark {
+  type: string;
+  attrs?: Record<string, unknown>;
+}
+
+export type Mark =
+  | { type: "bold" | "italic" | "strike" | "code" | "underline" }
+  | { type: "link"; attrs: { href: string; title?: string } }
+  | {
+      type: "color";
+      attrs: { text?: PaletteColor; background?: PaletteColor };
+    };
+
+interface Marked {
+  marks?: (Mark | UnknownMark)[];
+}
+export interface Text extends Marked {
+  type: "text";
+  text: string;
+}
+export type Inline =
+  | Text
+  | ({ type: "hardBreak" } & Marked)
+  | ({
+      type: "reference";
+      attrs: { kind: ReferenceKind; target: string };
+    } & Marked)
+  | ({ type: "weblink"; attrs: { href: string; title?: string } } & Marked)
+  | ({ type: "mention"; attrs: { account: string } } & Marked);
+
+interface Node<T extends string, A, C> {
+  type: T;
+  attrs: A;
+  content?: C[];
+}
+interface Leaf<T extends string, A> {
+  type: T;
+  attrs: A;
+}
+type Id = { id: string };
+type Style = {
+  color?: PaletteColor;
+  background?: PaletteColor;
+  align?: "center" | "right";
+};
+type InlineContent = Inline | UnknownNode;
+type BlockContent = Block | UnknownNode;
+
+export type ListItem = Node<"listItem", Id, BlockContent>;
+export type TaskItem = Node<"taskItem", Id & { checked?: true }, BlockContent>;
+export type TableCell = {
+  type: "tableHeader" | "tableCell";
+  attrs?: { align?: "left" | "center" | "right"; colwidth?: [number] };
+  content?: InlineContent[];
+};
+export type TableRow = Node<"tableRow", Id, TableCell | UnknownNode>;
+export type DetailsSummary = {
+  type: "detailsSummary";
+  content?: (Text | UnknownNode)[];
+};
+export type DetailsContent = {
+  type: "detailsContent";
+  content: BlockContent[];
+};
+export type Column = Node<"column", Id & { width?: number }, BlockContent>;
+
+export type Block =
+  | Node<"paragraph", Id & Style, InlineContent>
+  | Node<
+      "heading",
+      Id & Style & { level: 1 | 2 | 3 | 4 | 5 | 6 },
+      InlineContent
+    >
+  | Node<"bulletList", Id, ListItem | UnknownNode>
+  | Node<"orderedList", Id & { start?: number }, ListItem | UnknownNode>
+  | Node<"taskList", Id, TaskItem | UnknownNode>
+  | Node<"blockquote", Id, BlockContent>
+  | Node<"codeBlock", Id & { language?: string }, Text | UnknownNode>
+  | Node<"table", Id, TableRow | UnknownNode>
+  | Leaf<"horizontalRule", Id>
+  | Node<
+      "callout",
+      Id & { kind: (typeof CALLOUT_KINDS)[number]; icon?: string },
+      BlockContent
+    >
+  | Node<"details", Id, DetailsSummary | DetailsContent | UnknownNode>
+  | Node<"columns", Id, Column | UnknownNode>
+  | Leaf<
+      "image",
+      Id & {
+        file: string;
+        alt?: string;
+        caption?: string;
+        width?: number;
+        align?: "left" | "center" | "right";
+      }
+    >
+  | Leaf<"file", Id & { file: string }>
+  | Leaf<"database", Id & { database: string; view?: string }>
+  | Leaf<
+      "bookmark",
+      Id &
+        (
+          | { kind: ReferenceKind; target: string }
+          | { href: string; title?: string }
+        )
+    >;
+
+export interface Page {
+  formatVersion: number;
+  type: "doc";
+  content?: BlockContent[];
+}

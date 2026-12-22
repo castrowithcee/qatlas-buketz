@@ -41,6 +41,7 @@ export type ListTask = Pick<
   | "assignee"
   | "deadline"
   | "claim"
+  | "milestone"
   | "parent"
   | "hiddenParent"
   | "subtasks"
@@ -164,6 +165,7 @@ export async function loadTaskGroups(
         "assignee",
         "deadline",
         "claim",
+        "milestone",
         "parent",
         "hiddenParent",
         "subtasks",

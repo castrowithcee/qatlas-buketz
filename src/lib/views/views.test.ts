@@ -40,6 +40,15 @@ describe("saved view options", () => {
     expect(query).toContain("zustaendig=ich");
   });
 
+  it("keeps the filter for milestones", () => {
+    const stored = viewOptionsSchema.parse({
+      filters: { meilenstein: ["ja"] },
+    });
+    const { query, ignored } = resolveOptions(stored, source);
+    expect(ignored).toEqual([]);
+    expect(query).toBe("?meilenstein=ja");
+  });
+
   it("leaves out what no longer exists and names it", () => {
     const gone = "44444444-4444-4444-8444-444444444444";
     const stored = viewOptionsSchema.parse({

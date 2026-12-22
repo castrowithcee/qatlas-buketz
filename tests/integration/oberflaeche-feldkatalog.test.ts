@@ -216,7 +216,7 @@ DELETE FROM app.auth_user WHERE id IN (${userList});`,
 describe("the field page", () => {
   it("creates a field of every type and says that the type stays", async () => {
     expect(await page()).toContain(
-      "Der Typ lässt sich nach dem Anlegen nicht mehr ändern.",
+      "Den Typ änderst du später nur durch Umwandeln",
     );
     for (const type of TYPES) {
       const id = await createField(`Typ ${type}`, type);
