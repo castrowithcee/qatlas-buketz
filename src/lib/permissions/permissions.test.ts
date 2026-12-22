@@ -97,14 +97,14 @@ describe("clientHasWorkspacePermission", () => {
 describe("clientHasProjectPermission", () => {
   const project = "22222222-2222-4222-8222-222222222222";
 
-  it("passes project and permission to the database function", async () => {
+  it("asks for the permission in a place that is a project", async () => {
     const c = client(true);
     expect(await clientHasProjectPermission(c, project, "project.view")).toBe(
       true,
     );
     expect(c.query).toHaveBeenCalledWith(
-      expect.stringContaining("app.has_project_permission"),
-      [project, "project.view"],
+      expect.stringContaining("app.has_place_permission"),
+      [project, "project.view", "project"],
     );
   });
 

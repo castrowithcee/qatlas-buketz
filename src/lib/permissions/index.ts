@@ -90,25 +90,39 @@ export async function clientWorkspaceAdministrationDenied(
     : "totp_required";
 }
 
+/** What holds content and has members. The names are those of app.place. */
+export type PlaceKind = "project" | "teamspace";
+
 /**
- * Whether the acting account of the transaction holds the project permission through its project
- * membership (which also needs a membership in the owning workspace). For use inside
- * withActingAccount. An unknown project or a missing membership is simply false.
+ * Whether the acting account of the transaction holds the permission in the place (which also needs
+ * a membership in the owning workspace). For use inside withActingAccount. A place that is unknown,
+ * hidden or of another kind is simply false.
  */
-export async function clientHasProjectPermission(
+export async function clientHasPlacePermission(
   client: Queryable,
-  projectId: string,
+  kind: PlaceKind,
+  placeId: string,
   permission: ProjectPermission,
 ): Promise<boolean> {
   if (!isProjectPermission(permission)) {
     throw new Error("Unknown permission");
   }
-  if (!UUID.test(projectId)) return false;
+  if (!UUID.test(placeId)) return false;
   const result = await client.query(
-    "SELECT app.has_project_permission($1, $2) AS allowed",
-    [projectId, permission],
+    `SELECT app.has_place_permission($1, $2)
+        AND EXISTS (SELECT 1 FROM place WHERE id = $1 AND kind = $3) AS allowed`,
+    [placeId, permission, kind],
   );
   return result.rows[0]?.allowed === true;
+}
+
+/** The same for a project. */
+export function clientHasProjectPermission(
+  client: Queryable,
+  projectId: string,
+  permission: ProjectPermission,
+): Promise<boolean> {
+  return clientHasPlacePermission(client, "project", projectId, permission);
 }
 
 /** Whether the actor's account holds the permission in the project (own transaction). */
