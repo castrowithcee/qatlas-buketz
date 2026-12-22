@@ -1,9 +1,18 @@
 "use client";
 
-import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import { CheckButton } from "@/app/_ui/choice";
-import { Notice } from "@/app/_ui/form";
-import { setStatusAction } from "./actions";
+import { useStatusChange } from "./status-change";
+
+function Check({ title, done }: { title: string; done: boolean }) {
+  return (
+    <CheckButton
+      checked={done}
+      aria-label={`Erledigt: ${title}`}
+      disabled={useFormStatus().pending}
+    />
+  );
+}
 
 /** The checkbox of a task: a button that sends the other status, so it works everywhere. */
 export function TaskCheck({
@@ -19,22 +28,13 @@ export function TaskCheck({
   done: boolean;
   nextStatus: string;
 }) {
-  const [state, action, pending] = useActionState(setStatusAction, null);
+  const action = useStatusChange();
   return (
     <form action={action} className="contents">
       <input type="hidden" name="taskId" value={taskId} />
       <input type="hidden" name="version" value={version} />
       <input type="hidden" name="status" value={nextStatus} />
-      <CheckButton
-        checked={done}
-        aria-label={`Erledigt: ${title}`}
-        disabled={pending}
-      />
-      {state && (
-        <div className="order-last basis-full">
-          <Notice tone="error">{state.message}</Notice>
-        </div>
-      )}
+      <Check title={title} done={done} />
     </form>
   );
 }

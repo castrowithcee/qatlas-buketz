@@ -392,3 +392,58 @@ export const isEmpty = (control: Control, values: Values) =>
   (control.name === "priority" && values.priority?.[0] === "none");
 
 const germanDate = (date: string) => date.split("-").reverse().join(".");
+
+/** The deadline of a task in a view. Overdue as the filter counts it: open and its end is over. */
+export function deadlineText(
+  deadline: TaskDate,
+  category: string,
+  now = new Date(),
+): { text: string; overdue: boolean } {
+  let end: number;
+  let text: string;
+  if ("date" in deadline) {
+    // An all-day deadline ends with its day in UTC.
+    end = Date.parse(`${deadline.date}T00:00:00Z`) + 86_400_000;
+    text = germanDate(deadline.date);
+  } else {
+    end = Date.parse(deadline.at);
+    const { date, time } = toLocalTime(deadline.at, deadline.timeZone);
+    const zone =
+      deadline.timeZone === DEFAULT_TIME_ZONE ? "" : ` (${deadline.timeZone})`;
+    text = `${germanDate(date)}, ${time} Uhr${zone}`;
+  }
+  return { text, overdue: category === "open" && end < now.getTime() };
+}
+
+/** What adding a task by its title offers besides the title. */
+export type QuickAddOptions = {
+  assignees: Choice[];
+  priorities: Choice[];
+  /** Required fields without a default, so they have to be entered right away. */
+  required: Control[];
+};
+
+export function quickAddOf(
+  source: Omit<FormSource, "fields"> & {
+    fields: (ShownField & { required: boolean })[];
+  },
+): QuickAddOptions {
+  const controls = controlsOf(source);
+  const defaults = valuesOf(source, controls);
+  const choices = (name: string) =>
+    controls.find((control) => control.name === name)?.choices ?? [];
+  return {
+    assignees: choices("assignee"),
+    priorities: choices("priority"),
+    required: controls.filter(
+      ({ name, field, archived, choices }) =>
+        !archived &&
+        (defaults[name] ?? []).length === 0 &&
+        // Without anything to choose it could never be filled.
+        choices?.length !== 0 &&
+        source.fields.some(
+          ({ fieldId, required }) => required && fieldId === field?.id,
+        ),
+    ),
+  };
+}

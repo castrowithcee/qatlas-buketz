@@ -6,10 +6,12 @@ const PATHS = {
   check: "m3.5 8.5 3 3 6-7",
   chevron: "m4 6 4 4 4-4",
   close: "m4 4 8 8M12 4l-8 8",
+  drag: "M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01",
   edit: "M10.8 2.7 13.3 5.2 5.3 13.2l-3.1.6.6-3.1zM9.2 4.3l2.5 2.5",
   filter: "M2.5 4h11M4.5 8h7M6.5 12h3",
   projects: "M2 4.5h4l1.5 1.5H14v6.5H2z",
   more: "M3.5 8h.01M8 8h.01M12.5 8h.01",
+  move: "M5 13V3M2.5 5.5 5 3l2.5 2.5M11 3v10M8.5 10.5 11 13l2.5-2.5",
   save: "M8 2.5v7M5 6.5l3 3 3-3M3 13h10",
   warning: "M8 2.5 14 13H2zM8 6.5v3M8 11.2v.1",
 } as const;
@@ -30,7 +32,7 @@ export function Icon({
       className={`shrink-0 ${className}`}
       fill="none"
       stroke="currentColor"
-      strokeWidth={name === "more" ? 2.2 : 1.5}
+      strokeWidth={name === "more" || name === "drag" ? 2.2 : 1.5}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
