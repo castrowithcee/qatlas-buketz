@@ -46,6 +46,16 @@ describe("the targets of the move menu", () => {
   });
 });
 
+describe("the targets without an order", () => {
+  it("are only the other sections, at their end", () => {
+    const groups = [group("s1", ["a", "b"]), group("s2", ["d"], true)];
+    expect(moveChoices(groups, sections, "s1", "a", false)).toMatchObject([
+      { section: "s2", after: "end" },
+      { section: "ohne", after: "end" },
+    ]);
+  });
+});
+
 describe("reordering", () => {
   it("needs the sections in the ascending order of the project", () => {
     expect(movable(DEFAULT_VIEW)).toBe(true);

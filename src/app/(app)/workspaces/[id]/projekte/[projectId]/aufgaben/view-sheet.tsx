@@ -7,7 +7,6 @@ import { Segmented, Select } from "@/app/_ui/choice";
 import { FilterFields } from "@/app/_ui/filter";
 import { Sheet } from "@/app/_ui/sheet";
 import {
-  DEFAULT_VIEW,
   filterGroups,
   groupChoices,
   sortChoices,
@@ -17,18 +16,24 @@ import {
 } from "./view-options";
 
 /**
- * "Anzeige": grouping, sorting and filters of the list. The choice is collected in the sheet and
+ * "Anzeige": grouping, sorting and filters of a view. The choice is collected in the sheet and
  * written into the address at once.
  */
 export function ViewButton({
   path,
   source,
   options,
+  reset,
+  grouping,
 }: {
-  /** Address of the list without query. */
+  /** Address of the view without query. */
   path: string;
   source: ViewSource;
   options: ViewOptions;
+  /** The default display of the view. */
+  reset: ViewOptions;
+  /** Whether the view can be grouped. */
+  grouping: boolean;
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState<ViewOptions | null>(null);
@@ -44,7 +49,7 @@ export function ViewButton({
           onClose={() => setDraft(null)}
           footer={
             <>
-              <Button look="quiet" onClick={() => setDraft(DEFAULT_VIEW)}>
+              <Button look="quiet" onClick={() => setDraft(reset)}>
                 Zurücksetzen
               </Button>
               <Button
@@ -59,14 +64,16 @@ export function ViewButton({
             </>
           }
         >
-          <Select
-            label="Gruppierung"
-            options={groupChoices(source)}
-            value={draft.group}
-            onChange={(event) =>
-              setDraft({ ...draft, group: event.target.value })
-            }
-          />
+          {grouping && (
+            <Select
+              label="Gruppierung"
+              options={groupChoices(source)}
+              value={draft.group}
+              onChange={(event) =>
+                setDraft({ ...draft, group: event.target.value })
+              }
+            />
+          )}
           <Select
             label="Sortierung"
             options={sortChoices(source)}

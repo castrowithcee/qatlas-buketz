@@ -35,6 +35,8 @@ export type ViewOptions = {
   group: string;
   sort: string;
   descending: boolean;
+  /** What the columns of the board stand for, named like the groups of the list. */
+  columns: "status" | "abschnitt";
   /** Address parameter to its chosen values. */
   filters: FilterValue;
 };
@@ -43,6 +45,7 @@ export const DEFAULT_VIEW: ViewOptions = {
   group: "abschnitt",
   sort: "reihenfolge",
   descending: false,
+  columns: "status",
   filters: {},
 };
 
@@ -63,7 +66,13 @@ const FILTER_KEYS = [
   "blockiert",
   "inarbeit",
 ];
-const OWN_KEYS = ["gruppe", "sortierung", "richtung", ...FILTER_KEYS];
+const OWN_KEYS = [
+  "gruppe",
+  "spalten",
+  "sortierung",
+  "richtung",
+  ...FILTER_KEYS,
+];
 const isOwn = (key: string) =>
   OWN_KEYS.includes(key) || key.startsWith(FIELD_PREFIX);
 
@@ -250,6 +259,7 @@ export function readView(
     group: chosen("gruppe", groupChoices(source), DEFAULT_VIEW.group),
     sort: chosen("sortierung", sortChoices(source), DEFAULT_VIEW.sort),
     descending: params.get("richtung") === "ab",
+    columns: params.get("spalten") === "abschnitt" ? "abschnitt" : "status",
     filters,
   };
 }
@@ -268,6 +278,9 @@ export function viewQuery(
   if (options.group !== DEFAULT_VIEW.group) {
     query.append("gruppe", options.group);
   }
+  if (options.columns !== DEFAULT_VIEW.columns) {
+    query.append("spalten", options.columns);
+  }
   if (options.sort !== DEFAULT_VIEW.sort) {
     query.append("sortierung", options.sort);
   }
@@ -284,9 +297,15 @@ export function viewQuery(
   return text && `?${text}`;
 }
 
-/** The query that leads back to the default display. */
-export const resetQuery = (current?: URLSearchParams) =>
-  viewQuery(DEFAULT_VIEW, current);
+/** Address parameter that names a group once per further page of it. */
+export const MORE_PARAM = "mehr";
+
+/** The query that shows one more page of the group besides those in more. */
+export const moreQuery = (options: ViewOptions, more: string[], key: string) =>
+  viewQuery(
+    options,
+    new URLSearchParams([...more, key].map((one) => [MORE_PARAM, one])),
+  );
 
 export type ActiveFilter = {
   key: string;
@@ -556,5 +575,26 @@ export function viewGroups(
     if (!own || (retired && count === 0)) return [];
     const key = value === null ? NO_VALUE : String(value);
     return [{ key, name, value, filter: own, count }];
+  });
+}
+
+/**
+ * The active statuses whose tasks only the default display hides, each with the query that shows
+ * them.
+ */
+export function hiddenStatuses(
+  options: ViewOptions,
+  source: ViewSource,
+): { id: string; query: string }[] {
+  const shown = taskQuery(options, source).filter.statusCategory;
+  if (!shown) return [];
+  return source.statuses.flatMap(({ id, active, category }) => {
+    if (!active || !category || shown.includes(category)) return [];
+    const zeige = [
+      ...(options.filters.zeige ?? []),
+      category === "done" ? "erledigt" : "verworfen",
+    ];
+    const filters = { ...options.filters, zeige };
+    return [{ id, query: viewQuery({ ...options, filters }) }];
   });
 }

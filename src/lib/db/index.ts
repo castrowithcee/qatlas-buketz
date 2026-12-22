@@ -47,7 +47,13 @@ let pool: Pool | undefined;
 
 /** The shared pool. Only for libraries that need a pg Pool themselves (Better Auth). */
 export function getPool(): Pool {
-  pool ??= new Pool({ ...readDbConfig(), max: 10 });
+  pool ??= new Pool({
+    ...readDbConfig(),
+    max: 10,
+    // The policies make the planner expect far more work than there is, and compiling a query for it
+    // takes longer than running it.
+    options: "-c jit=off",
+  });
   return pool;
 }
 

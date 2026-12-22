@@ -21,7 +21,15 @@ afterEach(cleanup);
 
 describe("the display sheet", () => {
   it("writes the choice into the address", () => {
-    render(<ViewButton path="/p" source={source} options={DEFAULT_VIEW} />);
+    render(
+      <ViewButton
+        path="/p"
+        source={source}
+        options={DEFAULT_VIEW}
+        reset={DEFAULT_VIEW}
+        grouping
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Anzeige" }));
     fireEvent.change(screen.getByLabelText("Gruppierung"), {
       target: { value: "status" },

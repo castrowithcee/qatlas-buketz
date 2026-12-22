@@ -13,13 +13,14 @@ import { Icon } from "./icons";
  * Moving entries between lists with mouse, pen or finger. The markup says what takes part, so
  * server rendered rows work: a list is `data-drag-list="id"`, an entry in it `data-drag-item="id"`
  * and it is picked up at its `DragHandle`. `data-drag-more` marks a list that continues beyond
- * what is shown. It is never the only way: the page offers the same moves without dragging.
+ * what is shown, `data-drag-whole` one whose order is fixed, so that only the list is chosen. It is
+ * never the only way: the page offers the same moves without dragging.
  */
 
 export type Drop = {
   item: string;
   list: string;
-  /** The entry shown directly before it, null at the front. */
+  /** The entry shown directly before it, null at the front and in a list taken as a whole. */
   after: string | null;
 };
 
@@ -50,13 +51,25 @@ export function dropOf(
 
 /** Pointer travel before a press counts as dragging. */
 const THRESHOLD = 4;
-/** Distance to the window edge at which the page scrolls along. */
+/** Distance to the edge of the window or area at which it scrolls along. */
 const EDGE = 64;
+/** Pointer travel towards a side before the area scrolls there: a handle may lie at its edge. */
+const SIDEWAYS = 16;
 
-type Line = { left: number; top: number; width: number };
+/** A line between two entries, or with a height the outline of a whole list. */
+type Mark = { left: number; top: number; width: number; height?: number };
+type Found = { drop: Drop; mark: Mark };
 
-/** The drop below the pointer and the line that shows it. */
-function locate(area: HTMLElement, item: string, x: number, y: number) {
+/** The drop below the pointer and the mark that shows it. */
+function locate(
+  area: HTMLElement,
+  item: string,
+  x: number,
+  y: number,
+): Found | null {
+  // Lists scrolled out of the area lie below what is beside it.
+  const { left, right } = area.getBoundingClientRect();
+  if (x < left || x > right) return null;
   for (const element of area.querySelectorAll<HTMLElement>(
     "[data-drag-list]",
   )) {
@@ -67,6 +80,18 @@ function locate(area: HTMLElement, item: string, x: number, y: number) {
     const items = [
       ...element.querySelectorAll<HTMLElement>("[data-drag-item]"),
     ];
+    if (element.dataset.dragWhole !== undefined) {
+      if (items.some((one) => one.dataset.dragItem === item)) return null;
+      return {
+        drop: { item, list: element.dataset.dragList!, after: null },
+        mark: {
+          left: box.left,
+          top: box.top,
+          width: box.width,
+          height: box.height,
+        },
+      };
+    }
     const rects = items
       .filter((one) => one.dataset.dragItem !== item)
       .map((one) => one.getBoundingClientRect());
@@ -85,11 +110,12 @@ function locate(area: HTMLElement, item: string, x: number, y: number) {
     if (!drop) return null;
     const top =
       rects[drop.index]?.top ?? rects[drop.index - 1]?.bottom ?? box.top;
-    return { drop, line: { left: box.left, top, width: box.width } };
+    return { drop, mark: { left: box.left, top, width: box.width } };
   }
   return null;
 }
 
+/** The area scrolls sideways itself when its lists stand side by side. */
 export function DragArea({
   onDrop,
   children,
@@ -102,7 +128,7 @@ export function DragArea({
   const area = useRef<HTMLDivElement>(null);
   const stop = useRef<() => void>(undefined);
   const latest = useRef(onDrop);
-  const [line, setLine] = useState<Line | null>(null);
+  const [mark, setMark] = useState<Mark | null>(null);
   useEffect(() => {
     latest.current = onDrop;
   });
@@ -122,19 +148,24 @@ export function DragArea({
     let at = from;
     let dragging = false;
     let frame = 0;
-    let found: ReturnType<typeof locate> = null;
+    let found: Found | null = null;
 
     const update = () => {
       found = locate(area.current!, item, at.x, at.y);
-      setLine(found?.line ?? null);
+      setMark(found?.mark ?? null);
     };
-    // shortcut: scrolls the window only, a sideways scrolling board needs its container too.
     const scroll = () => {
       const by = at.y < EDGE ? -12 : at.y > window.innerHeight - EDGE ? 12 : 0;
-      if (by !== 0) {
-        window.scrollBy(0, by);
-        update();
-      }
+      const { left, right } = area.current!.getBoundingClientRect();
+      const aside =
+        at.x < left + EDGE && at.x < from.x - SIDEWAYS
+          ? -8
+          : at.x > right - EDGE && at.x > from.x + SIDEWAYS
+            ? 8
+            : 0;
+      if (by !== 0) window.scrollBy(0, by);
+      if (aside !== 0) area.current!.scrollBy(aside, 0);
+      if (by !== 0 || aside !== 0) update();
       frame = requestAnimationFrame(scroll);
     };
     const move = (next: PointerEvent) => {
@@ -144,6 +175,8 @@ export function DragArea({
         if (Math.hypot(at.x - from.x, at.y - from.y) < THRESHOLD) return;
         dragging = true;
         element.style.opacity = "0.5";
+        // Snapping would undo every small step.
+        area.current!.style.scrollSnapType = "none";
         frame = requestAnimationFrame(scroll);
       }
       update();
@@ -151,7 +184,8 @@ export function DragArea({
     const end = () => {
       cancelAnimationFrame(frame);
       element.style.opacity = "";
-      setLine(null);
+      area.current?.style.removeProperty("scroll-snap-type");
+      setMark(null);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
@@ -182,12 +216,16 @@ export function DragArea({
   return (
     <div ref={area} onPointerDown={start} className={className}>
       {children}
-      {line && (
+      {mark && (
         <div
           aria-hidden="true"
           data-drag-line
-          className="bg-accent pointer-events-none fixed z-20 h-1 -translate-y-1/2 rounded-full"
-          style={line}
+          className={`pointer-events-none fixed z-20 ${
+            mark.height === undefined
+              ? "bg-accent h-1 -translate-y-1/2 rounded-full"
+              : "border-accent rounded-box border-4"
+          }`}
+          style={mark}
         />
       )}
     </div>

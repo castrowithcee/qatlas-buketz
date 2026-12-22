@@ -101,7 +101,7 @@ export async function loadViewSource(
 
 /**
  * The groups that are shown, each with its first tasks. Every occurrence of a group key in `more`
- * adds one more page to that group.
+ * adds one more page to that group. Empty groups are left out, except for sections or with `empty`.
  */
 export async function loadTaskGroups(
   actor: Actor,
@@ -109,6 +109,7 @@ export async function loadTaskGroups(
   source: ViewSource,
   options: ViewOptions,
   more: string[],
+  empty = false,
 ): Promise<ListGroup[] | null> {
   const { filter, sort, descending } = taskQuery(options, source);
   const counted = await countTaskGroups(actor, projectId, {
@@ -116,10 +117,9 @@ export async function loadTaskGroups(
     groupBy: groupingOf(options, source),
   });
   if (counted.status !== "ok") return null;
-  // Empty sections stay visible, other empty groups do not.
   const groups = viewGroups(options, source, counted.groups).filter(
     ({ count, value }) =>
-      count > 0 || (options.group === "abschnitt" && value !== null),
+      empty || count > 0 || (options.group === "abschnitt" && value !== null),
   );
 
   const load = async (group: ViewGroup): Promise<ListGroup | null> => {
