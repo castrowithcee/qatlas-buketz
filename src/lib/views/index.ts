@@ -22,6 +22,8 @@ import {
  * the actor does not see answers like one that does not exist.
  */
 
+export { resolveOptions, type IgnoredPart };
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type SavedView = {

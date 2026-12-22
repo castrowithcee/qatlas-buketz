@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { projectTablePath } from "@/lib/auth/routes";
 import { loadTaskGroups, loadViewSource } from "../aufgaben/list-data";
+import { loadSavedViews } from "../aufgaben/saved-view-data";
+import { SavedViews } from "../aufgaben/saved-views";
 import { TaskViewNav } from "../aufgaben/task-view-nav";
 import {
   MORE_PARAM,
@@ -27,7 +29,14 @@ export default async function TablePage({
   if (!loaded) notFound();
   const { source, quickAdd, members } = loaded;
   const query = toSearchParams(await searchParams);
-  const options = readView(query, source);
+  const saved = await loadSavedViews(
+    actor,
+    id,
+    projectId,
+    source,
+    readView(query, source),
+  );
+  const { options } = saved;
   const more = query.getAll(MORE_PARAM);
   const groups = await loadTaskGroups(
     actor,
@@ -47,6 +56,12 @@ export default async function TablePage({
         projectId={projectId}
         current={projectTablePath}
         query={viewQuery(options)}
+      />
+      <SavedViews
+        workspaceId={id}
+        projectId={projectId}
+        presentation="table"
+        {...saved}
       />
       <TaskTable
         workspaceId={id}

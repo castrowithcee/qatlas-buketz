@@ -396,6 +396,41 @@ describe("shared views", () => {
   });
 });
 
+describe("the pages", () => {
+  const page = async (who: Name, query = "") =>
+    (
+      await fetch(
+        new URL(`/workspaces/${ws.own}/projekte/${projectId}${query}`, baseUrl),
+        { headers: { Cookie: cookies[who] } },
+      )
+    ).text();
+  const GONE = "Diese Ansicht ist nicht verfügbar.";
+  const menu = (name: string) => `Ansicht „${name}“ bearbeiten`;
+
+  it("offer personal views to their author and shared ones to all who see the project", async () => {
+    const mine = `Persönlich ${run}`;
+    const ours = `Geteilt ${run}`;
+    const personal = await create("editor", {}, mine);
+    const shared = await share("editor", await create("editor", {}, ours));
+    const own = await page("editor", `?ansicht=${shared.id}`);
+    expect(own).toContain(mine);
+    expect(own).toContain(menu(ours));
+    for (const who of ["reader", "manager"] as const) {
+      const html = await page(who, `?ansicht=${shared.id}`);
+      expect(html).toContain(ours);
+      expect(html).not.toContain(mine);
+      expect(html).not.toContain(GONE);
+      expect(html.includes(menu(ours))).toBe(who === "manager");
+    }
+    // A view of somebody else answers like one that never existed.
+    for (const id of [personal.id, randomUUID()]) {
+      const html = await page("reader", `?ansicht=${id}`);
+      expect(html).toContain(GONE);
+      expect(html).not.toContain(mine);
+    }
+  });
+});
+
 describe("content", () => {
   it("refuses what the project does not offer", async () => {
     for (const options of [
