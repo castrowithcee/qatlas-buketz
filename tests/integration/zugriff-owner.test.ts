@@ -250,12 +250,8 @@ describe("an owner without any membership in a place", () => {
       const version = Number(
         sql(`SELECT version FROM app.${table} WHERE id = '${id}'`),
       );
-      await ok(await api("PATCH", place, "owner", { archived: true, version }));
       await ok(
-        await api("PATCH", place, "owner", {
-          archived: false,
-          version: version + 1,
-        }),
+        await api("PATCH", place, "owner", { name: `Neu ${run}`, version }),
       );
     }
     for (const n of ["admin", "outsider", "instance"] as const) {
