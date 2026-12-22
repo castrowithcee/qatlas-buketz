@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import { query } from "@/lib/db";
 
 export type Job = {
@@ -8,7 +9,12 @@ export type Job = {
   maxAttempts: number;
 };
 
-export type EnqueueOptions = { runAt?: Date; maxAttempts?: number };
+export type EnqueueOptions = {
+  runAt?: Date;
+  maxAttempts?: number;
+  /** Adds the job in the transaction of this client, so that it exists only if that commits. */
+  client?: Pick<PoolClient, "query">;
+};
 
 /** A running job whose lock is older than this is treated as abandoned (worker crashed). */
 export const LOCK_TIMEOUT_SECONDS = 300;
@@ -18,17 +24,18 @@ export async function enqueue(
   payload: unknown = {},
   options: EnqueueOptions = {},
 ): Promise<number> {
-  const result = await query<{ id: string }>(
-    `INSERT INTO job (type, payload, run_at, max_attempts)
+  const statement = `INSERT INTO job (type, payload, run_at, max_attempts)
      VALUES ($1, $2::jsonb, COALESCE($3, now()), COALESCE($4, 5))
-     RETURNING id`,
-    [
-      type,
-      JSON.stringify(payload),
-      options.runAt ?? null,
-      options.maxAttempts ?? null,
-    ],
-  );
+     RETURNING id`;
+  const values = [
+    type,
+    JSON.stringify(payload),
+    options.runAt ?? null,
+    options.maxAttempts ?? null,
+  ];
+  const result = await (options.client
+    ? options.client.query<{ id: string }>(statement, values)
+    : query<{ id: string }>(statement, values));
   return Number(result.rows[0]!.id);
 }
 

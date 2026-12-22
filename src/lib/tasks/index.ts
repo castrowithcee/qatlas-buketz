@@ -174,6 +174,21 @@ export async function selectTask(
   return task;
 }
 
+/** The same for several tasks, in no order. Those the actor does not see are left out. */
+export async function selectTasks(
+  client: PoolClient,
+  taskIds: string[],
+  fields: readonly TaskField[],
+): Promise<Partial<Task>[]> {
+  const result = await client.query<Partial<Task>>(
+    `SELECT ${columns(fields)}
+       FROM task t JOIN task_status s ON s.id = t.status_id CROSS JOIN LATERAL ${RIGHTS_SQL}
+      WHERE t.id = ANY ($1::uuid[])`,
+    [taskIds],
+  );
+  return result.rows;
+}
+
 /** The named fields of a task; null when the actor sees it in none of its projects. */
 export function getTask(
   actor: Actor,
