@@ -3,9 +3,10 @@
 import { useActionState } from "react";
 import { controlClass, Select } from "@/app/_ui/choice";
 import { FieldInput } from "@/app/_ui/field-input";
+import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { saveTaskAction } from "./actions";
-import type { Control, Values } from "./values";
+import { inputNames, type Control, type Values } from "./values";
 
 const ZONES = "time-zones";
 
@@ -28,11 +29,33 @@ export function TaskForm({
   timeZones: string[];
 }) {
   const [state, action, pending] = useActionState(saveTaskAction, null);
-  const shown = state?.form ?? { values, base: values, version };
+  // The answer may arrive before the refreshed page does.
+  const answered =
+    state?.form && version !== undefined && state.form.version > version
+      ? state.form
+      : { values, base: values, version };
+  const { shown, form } = useDraft(
+    { controls, ...answered },
+    {
+      answer: state,
+      unsaved:
+        state?.tone === "error" && state.form
+          ? { controls, ...state.form }
+          : null,
+      // An input without a value has no entry in values.
+      fields: (next) => ({
+        ...Object.fromEntries(
+          next.controls.flatMap(inputNames).map((name) => [name, []]),
+        ),
+        ...next.values,
+      }),
+    },
+  );
   return (
     // React empties a form after its action. The key fills it with what the action returned.
     <form
       key={state?.attempt ?? 0}
+      {...form}
       action={action}
       className="flex flex-col gap-4"
     >
@@ -46,7 +69,7 @@ export function TaskForm({
           <option key={zone} value={zone} />
         ))}
       </datalist>
-      {controls
+      {shown.controls
         .filter(({ archived }) => !archived)
         .map((control) => (
           <ControlInput
