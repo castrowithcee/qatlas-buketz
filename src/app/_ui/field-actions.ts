@@ -54,7 +54,7 @@ export const MESSAGES: Record<Refusal, string> = {
   totp_required: "Richte zuerst die Zwei-Faktor-Anmeldung ein.",
   invalid_name: "Der Name ist leer oder länger als 100 Zeichen. Kürze ihn.",
   invalid_project: "Dieses Projekt gibt es nicht. Lade die Seite neu.",
-  type_change: "Der Typ eines Feldes ist fest. Lege ein neues Feld an.",
+  type_change: "Den Typ ändert nur die Umwandlung des Feldes.",
   no_options: "Dieses Feld hat keine Optionen. Lade die Seite neu.",
   invalid_after: "Dorthin lässt sich nicht verschieben. Lade die Seite neu.",
   version_conflict:

@@ -30,9 +30,9 @@ export const PATCH = apiRoute(
         throw errors.versionConflict(result.currentVersion);
       case "type_change":
         throw errors.conflict(
-          "The type of a field cannot be changed.",
+          "The type of a field only changes together with its values.",
           "type",
-          "Create a new field with the wanted type and archive this one.",
+          "Preview the conversion with GET on /conversion below this field, then run it with POST there.",
         );
       default:
         return throwFieldRefusal(result.status);
