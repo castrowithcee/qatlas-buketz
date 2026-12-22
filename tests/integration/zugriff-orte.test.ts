@@ -151,7 +151,7 @@ describe("tenant separation", () => {
     for (const [workspace, n] of [
       [ws.w1, "foreign"], // no member of the workspace of the place
       [ws.w2, "foreign"], // the place is not in that workspace
-      [ws.w2, "reader"], // neither
+      [ws.w2, "stranger"], // neither
     ] as const) {
       expect(
         admin(addMember(project, workspace, n, "project_viewer")),
