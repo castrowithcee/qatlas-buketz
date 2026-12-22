@@ -72,9 +72,12 @@ export function psqlSession(
   ).trim();
 }
 
-// A long-lived psql session of the runtime role, for tests that run domain operations: the
-// statements of one transaction must share one connection. Same way into the container as psql().
-export function psqlConnection(): ChildProcess {
+// A long-lived psql session, by default of the runtime role, for tests that run domain operations:
+// the statements of one transaction must share one connection. Same way into the container as psql().
+export function psqlConnection(
+  role: "postgres" | "buketz_app" = "buketz_app",
+): ChildProcess {
+  const password = role === "buketz_app" ? 'PGPASSWORD="$APP_PASSWORD" ' : "";
   const prefix = project ? ["-p", project] : [];
   return spawn(
     "docker",
@@ -86,7 +89,7 @@ export function psqlConnection(): ChildProcess {
       "db",
       "sh",
       "-c",
-      'PGPASSWORD="$APP_PASSWORD" psql -h 127.0.0.1 -U buketz_app -d "$POSTGRES_DB" -tAq 2>&1',
+      `${password}psql -h 127.0.0.1 -U ${role} -d "$POSTGRES_DB" -tAq 2>&1`,
     ],
     { stdio: ["pipe", "pipe", "ignore"] },
   );
