@@ -182,8 +182,18 @@ export async function changeOptionFromForm(
     previous,
     "error",
     message(result.status, forbidden),
+    // Only what was changed, so that the rest follows the current state.
     edited
-      ? { name: field(form, "name"), color: choice(form, "color", COLORS) }
+      ? {
+          name:
+            field(form, "name") === field(form, "baseName")
+              ? undefined
+              : field(form, "name"),
+          color:
+            field(form, "color") === field(form, "baseColor")
+              ? undefined
+              : choice(form, "color", COLORS),
+        }
       : undefined,
   );
 }

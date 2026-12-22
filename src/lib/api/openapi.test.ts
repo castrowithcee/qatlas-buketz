@@ -99,7 +99,9 @@ describe("lists", () => {
           ? ["application/json", "text/toon"]
           : success === "binary"
             ? ["application/octet-stream"]
-            : ["application/json"],
+            : success === "events"
+              ? ["text/event-stream"]
+              : ["application/json"],
       );
     }
   });

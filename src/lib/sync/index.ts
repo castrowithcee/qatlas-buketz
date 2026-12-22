@@ -58,12 +58,13 @@ export type Change = {
 export type ListChangesResult =
   | {
       status: "ok";
-      items: Change[];
+      items: (Change & { seq: number })[];
       /** Everything up to here is delivered or not visible to the actor. */
       seq: number;
       hasMore: boolean;
     }
-  | { status: "not_found" | "expired" };
+  | { status: "not_found" }
+  | { status: "expired" };
 
 /**
  * The changes after a position that the actor may see, or only the current position without one.
@@ -128,15 +129,8 @@ export function listChanges(
     const hasMore = entries.length > input.limit;
     return {
       status: "ok" as const,
-      items: page.map(
-        ({ type, id, projectId, teamspaceId, kind, version }) => ({
-          type,
-          id,
-          projectId,
-          ...(teamspaceId === null ? {} : { teamspaceId }),
-          kind,
-          version,
-        }),
+      items: page.map(({ teamspaceId, ...change }) =>
+        teamspaceId === null ? change : { ...change, teamspaceId },
       ),
       seq: member && !hasMore ? last : page.at(-1)!.seq,
       hasMore,
