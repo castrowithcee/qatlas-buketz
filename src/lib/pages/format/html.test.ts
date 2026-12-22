@@ -1,0 +1,497 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "vitest";
+import { examplePage } from "./example-page";
+import { pageToHtml, type HtmlOptions } from "./html";
+import { PAGE_HTML_HEADERS } from "./html-headers";
+import { createRandom, randomPage } from "./random-page";
+import { PALETTE } from "./types";
+
+// Noted here on purpose, independent of the schema in the module.
+const color = (v: string) => (PALETTE as readonly string[]).includes(v);
+const side = (v: string) => ["left", "center", "right"].includes(v);
+const number = (v: string) => /^\d{1,5}$/.test(v);
+const any = () => true;
+const word =
+  (...words: string[]) =>
+  (v: string) =>
+    words.includes(v);
+const address = (v: string) =>
+  /^(https?:\/\/|mailto:|tel:|\/(?!\/))/i.test(v) && !/[\s\\]/.test(v);
+const FILE = /^\/api\/v1\/files\/[A-Za-z0-9_-]{1,64}\/content$/;
+
+type Rules = Record<string, (value: string) => boolean>;
+const block = word(
+  "unknown",
+  "callout",
+  "columns",
+  "column",
+  "image",
+  "file",
+  "database",
+  "bookmark",
+  "tasks",
+);
+const styled: Rules = {
+  "data-block": block,
+  "data-color": color,
+  "data-background": color,
+  "data-align": side,
+};
+const heading: Rules = {
+  ...styled,
+  id: (v) => /^block-[a-z][a-z0-9]{11}$/.test(v),
+};
+const cell: Rules = { "data-align": side, "data-width": number };
+const ALLOWED: Record<string, Rules> = {
+  p: styled,
+  br: {},
+  strong: {},
+  em: {},
+  s: {},
+  u: {},
+  span: {
+    "data-block": block,
+    "data-kind": word(
+      "page",
+      "task",
+      "project",
+      "teamspace",
+      "file",
+      "mention",
+    ),
+    "data-color": color,
+    "data-background": color,
+  },
+  code: { "data-language": any },
+  a: { href: address, title: any, rel: word("noopener noreferrer") },
+  img: { src: (v) => FILE.test(v), alt: any, loading: word("lazy") },
+  ul: { "data-block": block },
+  ol: { start: (v) => /^\d{1,9}$/.test(v) },
+  li: { "data-checked": word("true", "false") },
+  blockquote: {},
+  pre: {},
+  table: {},
+  tbody: {},
+  tr: {},
+  th: cell,
+  td: cell,
+  hr: {},
+  aside: {
+    "data-block": block,
+    "data-kind": word("note", "tip", "warning", "danger"),
+  },
+  details: {},
+  summary: {},
+  div: { "data-block": block, "data-width": number },
+  figure: { "data-block": block, "data-align": side, "data-width": number },
+  figcaption: {},
+  h1: heading,
+  h2: heading,
+  h3: heading,
+  h4: heading,
+  h5: heading,
+  h6: heading,
+};
+
+function parse(html: string): HTMLElement {
+  const root = document.createElement("div");
+  // happy-dom, unlike the HTML standard, sees the end of a comment in plain text. Text is all this changes.
+  root.innerHTML = html.replace(/--(!?)>/g, "--$1&gt;");
+  return root;
+}
+
+/** Every element, attribute and comment of the parsed result that is not in the list. */
+function violations(root: Node): string[] {
+  const found: string[] = [];
+  const stack = [...root.childNodes];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node.nodeType === 3) continue;
+    if (node.nodeType !== 1) {
+      found.push(`node ${node.nodeType}`);
+      continue;
+    }
+    const element = node as Element;
+    const tag = element.tagName.toLowerCase();
+    const rules = Object.hasOwn(ALLOWED, tag) ? ALLOWED[tag] : undefined;
+    if (!rules) found.push(tag);
+    for (const { name, value } of Array.from(element.attributes)) {
+      if (!rules || !Object.hasOwn(rules, name) || !rules[name]!(value)) {
+        found.push(`${tag} ${name}=${value}`);
+      }
+    }
+    stack.push(...element.childNodes);
+  }
+  return found;
+}
+
+const squash = (value: string) => value.replace(/[\s\p{Cc}]+/gu, "");
+
+/** Text of the page and the values of the attributes a reader is meant to see. */
+function visible(root: HTMLElement): string {
+  const attributes = Array.from(root.querySelectorAll("[alt],[title]")).map(
+    (e) => `${e.getAttribute("alt")} ${e.getAttribute("title")}`,
+  );
+  return squash([root.textContent, ...attributes].join(" "));
+}
+
+/** Every string a reader should see, found apart from the module. */
+function texts(value: unknown, found: string[] = []): string[] {
+  if (Array.isArray(value)) for (const child of value) texts(child, found);
+  else if (typeof value === "object" && value !== null) {
+    for (const [key, child] of Object.entries(value)) {
+      const node = value as { type?: string };
+      if (key === "text" && node.type === "text") found.push(child as string);
+      else if (key === "caption" || key === "alt") found.push(child as string);
+      else if (key === "content" || key === "attrs") texts(child, found);
+    }
+  }
+  return found;
+}
+
+function render(page: unknown, options?: HtmlOptions) {
+  const html = pageToHtml(page, options);
+  const root = parse(html);
+  expect(violations(root)).toEqual([]);
+  return { html, root };
+}
+
+const doc = (...content: unknown[]) => ({
+  formatVersion: 1,
+  type: "doc",
+  content,
+});
+const paragraph = (...content: unknown[]) => ({
+  type: "paragraph",
+  attrs: { id: "aaaaaaaaaaaa" },
+  content,
+});
+const titles: HtmlOptions["titles"] = (kind, id) => `Titel ${kind} ${id}`;
+
+describe("pageToHtml", () => {
+  it("shows every block of the example page", () => {
+    const { root } = render(examplePage(), {
+      titles,
+      href: (kind, id) => `/o/${kind}/${id}`,
+    });
+    const shown = visible(root);
+    for (const value of texts(examplePage())) {
+      expect(shown).toContain(squash(value));
+    }
+    for (const value of ["sparkline", "Morgen", "Seite", "Post"]) {
+      expect(shown).toContain(value);
+    }
+    for (const selector of [
+      "h1[id^='block-'][data-color='blue'][data-align='center']",
+      "strong",
+      "ul ul",
+      "ol[start='3']",
+      "li[data-checked='true']",
+      "li[data-checked='false']",
+      "blockquote",
+      "pre code[data-language='md']",
+      "th[data-width='120']",
+      "hr",
+      "aside[data-kind='warning']",
+      "details > summary",
+      "div[data-block='column'][data-width='30']",
+      "figure img[loading='lazy'][alt='Bild'][src='/api/v1/files/file-2/content']",
+      "a[href='/api/v1/files/file-3/content']",
+      "a[href='/o/database/database-1']",
+      "a[href='/o/account/account-1']",
+      "a[href='https://example.org/a?b=1'][rel='noopener noreferrer']",
+      "div[data-block='unknown']",
+    ]) {
+      expect(root.querySelector(selector), selector).not.toBeNull();
+    }
+    expect(root.querySelector("input,button,form")).toBeNull();
+  });
+
+  it("tells nothing about targets without a title", () => {
+    const { html, root } = render(examplePage(), {
+      href: (kind, id) => `/o/${kind}/${id}`,
+    });
+    expect(root.querySelector("img")).toBeNull();
+    for (const id of [
+      "page-1",
+      "task-1",
+      "file-",
+      "database-1",
+      "account-1",
+      "page-2",
+    ]) {
+      expect(html).not.toContain(id);
+    }
+    expect(root.textContent).toContain("nicht verfügbar");
+    expect(root.textContent).toContain("Unterschrift");
+    expect(root.textContent).toContain("Bild");
+  });
+
+  it("checks the addresses of the callback", () => {
+    const { root } = render(examplePage(), {
+      titles,
+      href: () => "javascript:alert(1)",
+    });
+    expect(root.querySelector("a[href^='/api']")).not.toBeNull();
+  });
+
+  const SCRIPT = "<script>alert(1)</script>";
+  const BAD = [
+    "javascript:alert(1)",
+    "JaVaScRiPt:alert(1)",
+    "java\nscript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "vbscript:x",
+    "//evil.example.org/a.png",
+    "/\\evil.example.org",
+    " https://evil.example.org",
+    `https://example.org/"><script>`,
+  ];
+
+  it.each(BAD)("drops the address %j", (href) => {
+    const attrs = { href, title: SCRIPT, onerror: "x", style: "x" };
+    const { root } = render(
+      doc(
+        paragraph(
+          { type: "text", text: "a", marks: [{ type: "link", attrs }] },
+          { type: "weblink", attrs },
+          { type: "reference", attrs: { kind: "page", target: href } },
+          { type: "mention", attrs: { account: href } },
+        ),
+        { type: "bookmark", attrs },
+        { type: "image", attrs: { file: href, alt: SCRIPT, src: href } },
+        { type: "file", attrs: { file: href } },
+        { type: "database", attrs: { database: href } },
+      ),
+      { titles },
+    );
+    if (!href.startsWith("https://example.org/")) {
+      expect(root.querySelector("a,img")).toBeNull();
+    }
+    expect(root.textContent).toContain(SCRIPT);
+  });
+
+  it("drops what an attribute could smuggle in", () => {
+    const hostile = `"><img src=x onerror=alert(1)>`;
+    const attrs = JSON.parse(
+      `{"__proto__":{"onclick":"x"},"constructor":"x","onerror":"x","style":"color:red","class":"x"}`,
+    ) as Record<string, unknown>;
+    for (const name of [
+      "id",
+      "color",
+      "background",
+      "align",
+      "level",
+      "start",
+      "language",
+      "kind",
+      "icon",
+      "width",
+      "file",
+      "alt",
+      "caption",
+      "colwidth",
+      "checked",
+      "title",
+      "href",
+    ]) {
+      attrs[name] = hostile;
+    }
+    const types = [
+      "paragraph",
+      "heading",
+      "bulletList",
+      "orderedList",
+      "listItem",
+      "taskList",
+      "taskItem",
+      "blockquote",
+      "codeBlock",
+      "table",
+      "tableRow",
+      "tableCell",
+      "tableHeader",
+      "horizontalRule",
+      "callout",
+      "details",
+      "detailsSummary",
+      "detailsContent",
+      "columns",
+      "column",
+      "image",
+      "file",
+      "database",
+      "bookmark",
+      "reference",
+      "weblink",
+      "mention",
+      "hardBreak",
+      "text",
+      "__proto__",
+      "constructor",
+      "script",
+      "<script>",
+    ];
+    const nodes = types.map((type) => ({
+      type,
+      attrs,
+      text: SCRIPT,
+      marks: [
+        { type: "color", attrs },
+        { type: "link", attrs },
+        { type: "__proto__" },
+      ],
+      content: [{ type, attrs, text: "innen" }],
+    }));
+    for (const content of [nodes, [paragraph(...nodes)]]) {
+      const { root } = render(doc(...content), { titles });
+      expect(root.textContent).toContain(SCRIPT);
+      expect(root.textContent).toContain("innen");
+    }
+  });
+
+  it("shows unknown blocks with HTML in their text as text", () => {
+    const { root } = render(
+      doc({
+        type: "iframe",
+        attrs: { src: "https://evil.example.org" },
+        content: [{ type: "text", text: "<iframe src=x></iframe>" }],
+      }),
+    );
+    expect(root.textContent).toContain("iframe: <iframe src=x></iframe>");
+  });
+
+  it("takes anything at all", () => {
+    for (const page of [null, 1, "x", [], {}, { content: 1 }]) {
+      expect(() => render(page)).not.toThrow();
+    }
+    const { root } = render(
+      doc(
+        null,
+        1,
+        true,
+        "lose",
+        { content: "tief" },
+        {
+          type: "paragraph",
+          content: "Zeichenkette",
+        },
+        {
+          type: "table",
+          content: ["zelle", { type: "tableRow", content: {} }],
+        },
+        {
+          type: "horizontalRule",
+          content: [
+            paragraph({ type: "text", text: "unter\u0000strich\ud800" }),
+          ],
+        },
+        {
+          type: "heading",
+          attrs: { level: 9 },
+          content: [{ type: "text", text: "Kopf" }],
+        },
+      ),
+    );
+    for (const value of [
+      "lose",
+      "tief",
+      "Zeichenkette",
+      "zelle",
+      "strich",
+      "Kopf",
+    ]) {
+      expect(root.textContent).toContain(value);
+    }
+  });
+
+  it("gives each anchor once", () => {
+    const head = { type: "heading", attrs: { id: "aaaaaaaaaaaa", level: 2 } };
+    const { root } = render(doc(head, head));
+    expect(root.querySelectorAll("[id='block-aaaaaaaaaaaa']")).toHaveLength(1);
+  });
+
+  it.each([
+    "blockquote",
+    "listItem",
+    "bulletList",
+    "column",
+    "tableRow",
+    "paragraph",
+    "unknown",
+  ])("stands deeply nested %s", (type) => {
+    let node: unknown = { type: "text", text: "Boden" };
+    for (let i = 0; i < 100_000; i++) node = { type, content: [node] };
+    expect(render(doc(node)).root.textContent).toContain("Boden");
+  });
+
+  it("stands long lists", () => {
+    const many = Array.from({ length: 200_000 }, () => ({
+      type: "text",
+      text: "a",
+    }));
+    expect(
+      pageToHtml(doc({ type: "paragraph", content: many })).length,
+    ).toBeGreaterThan(200_000);
+    expect(pageToHtml(doc({ type: "x", content: many }))).toContain("aaa");
+  });
+
+  it("shows every text of random pages", () => {
+    for (let seed = 0; seed < 300; seed++) {
+      const page = randomPage(createRandom(seed));
+      const { root } = render(page, { titles });
+      const shown = visible(root);
+      for (const value of texts(page)) {
+        expect(shown, `seed ${seed}`).toContain(squash(value));
+      }
+    }
+  });
+
+  it("stands random pages with hostile values", () => {
+    const VALUES: unknown[] = [
+      null,
+      7,
+      -1,
+      1e21,
+      true,
+      "",
+      SCRIPT,
+      `" onload="x`,
+      "javascript:x",
+      [],
+      [SCRIPT],
+      {},
+      { type: "script" },
+      "</p><script>",
+    ];
+    for (let seed = 0; seed < 300; seed++) {
+      const random = createRandom(seed);
+      const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)]!;
+      const page = randomPage(random);
+      const stack: unknown[] = [page];
+      while (stack.length > 0) {
+        const value = stack.pop();
+        if (typeof value !== "object" || value === null) continue;
+        const object = value as Record<string, unknown>;
+        for (const key of Object.keys(object)) {
+          if (random() < 0.15) object[key] = pick(VALUES);
+          else stack.push(object[key]);
+        }
+        if (random() < 0.05)
+          object[pick(["onerror", "style", "text", "attrs", "marks"])] =
+            pick(VALUES);
+      }
+      expect(() => render(page, { titles }), `seed ${seed}`).not.toThrow();
+    }
+  });
+});
+
+describe("PAGE_HTML_HEADERS", () => {
+  it("sandboxes without scripts and forbids guessing", () => {
+    const policy = PAGE_HTML_HEADERS["Content-Security-Policy"];
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("sandbox");
+    expect(policy).not.toMatch(/allow-scripts|unsafe/);
+    expect(PAGE_HTML_HEADERS["X-Content-Type-Options"]).toBe("nosniff");
+  });
+});
