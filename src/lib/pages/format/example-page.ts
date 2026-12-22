@@ -67,6 +67,13 @@ export function examplePage(): Page {
             attrs: { href: "mailto:a@example.org", title: "Post" },
           },
           { type: "mention", attrs: { account: "account-1" } },
+        ],
+      },
+      {
+        type: "paragraph",
+        attrs: { id: id() },
+        content: [
+          text("Verlauf: "),
           { type: "sparkline", attrs: { values: [1, 2, 3] } },
         ],
       },

@@ -1,7 +1,8 @@
 /** Check of a page from untrusted input. Unknown blocks, inline objects and marks are no error. */
 
 import { idProblem, isBlockId } from "./ids";
-import { MAX_BLOCKS, MAX_DEPTH } from "./limits";
+import { hasUnknownInline } from "./canonical";
+import { MAX_BLOCKS, MAX_DEPTH, MAX_PARAGRAPH_SYNTAX } from "./limits";
 import {
   childPlace,
   isBlockAt,
@@ -11,7 +12,8 @@ import {
   type NodeSpec,
   type Place,
 } from "./schema";
-import { FORMAT_VERSION, type Page } from "./types";
+import { FORMAT_VERSION, type Inline, type Page } from "./types";
+import { countSyntax } from "./write-inline";
 
 /** `page` is the full schema, `text` the smaller one of descriptions and comments. */
 export type SchemaName = "page" | "text";
@@ -36,6 +38,8 @@ export type IssueCode =
   | "id_duplicate"
   | "too_many_blocks"
   | "too_deep"
+  /** More marks and objects in one text than Markdown could be read back with. */
+  | "paragraph_too_complex"
   | "data_too_deep"
   | "not_storable";
 
@@ -114,6 +118,7 @@ export function checkPage(
 
   const seen = new Set<string>();
   let blocks = 0;
+  const texts: Pick<Entry, "node" | "trail" | "blockId">[] = [];
   const stack: Entry[] = [];
   const pushChildren = (
     content: unknown[],
@@ -176,6 +181,12 @@ export function checkPage(
         checkNode(node, spec, trail, blockId, strict, report);
       }
     }
+    if (
+      place === "block" &&
+      (spec?.content === "inline" || spec?.content === "text")
+    ) {
+      texts.push({ node, trail, blockId });
+    }
     if (Array.isArray(node.content)) {
       pushChildren(
         node.content,
@@ -191,6 +202,20 @@ export function checkPage(
   }
 
   checkData(input, report);
+  // Counting relies on everything above.
+  if (issues.length === 0) {
+    for (const { node, trail, blockId } of texts) {
+      const { type, content } = node as { type: string; content?: unknown[] };
+      if (!content || hasUnknownInline(content)) continue;
+      const count = countSyntax(content as Inline[], {
+        place: type === "paragraph" ? "paragraph" : "line",
+        inCell: type === "tableHeader" || type === "tableCell",
+      });
+      if (count > MAX_PARAGRAPH_SYNTAX) {
+        report("paragraph_too_complex", trail, blockId, MAX_PARAGRAPH_SYNTAX);
+      }
+    }
+  }
   return issues.length > 0 ? failed() : { ok: true, page: input as never };
 }
 

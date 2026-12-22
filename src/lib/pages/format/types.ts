@@ -25,6 +25,9 @@ export const REFERENCE_KINDS = [
 ] as const;
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 
+/** The type under which reading Markdown returns an `::unsupported` directive. It is never stored. */
+export const PLACEHOLDER = "unsupported";
+
 /** A type this version does not know. It is kept as it is. */
 export interface UnknownNode {
   type: string;
