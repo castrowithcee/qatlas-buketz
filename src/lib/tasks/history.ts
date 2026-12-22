@@ -13,7 +13,7 @@ import { entryActor, instant, type EntryActor } from "./sql";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type HistoryChange = {
-  /** created, deleted, restored, claim, projects, parent, subtasks, a field of the task, or customFields.<field id>. */
+  /** created, deleted, restored, claim, projects, attachments, parent, subtasks, a field of the task, or customFields.<field id>. */
   field: string;
   /** In the form the task carries it, a description only as { length }. Null for nothing. */
   oldValue: unknown;
@@ -69,13 +69,19 @@ export function historyOf(before: Tracked, after: Tracked): HistoryChange[] {
 }
 
 /**
+ * An entry to write. With onlyIn it exists only for those who may read the history in that
+ * project of the task, others do not even learn that there is one.
+ */
+type NewEntry = HistoryChange & { onlyIn?: string };
+
+/**
  * Writes entries for the acting account and token. Call it before recordTask: it locks the task
  * against deletion, and nothing may wait for a lock after recordChange.
  */
 export async function recordHistory(
   client: Pick<PoolClient, "query">,
   task: { id: string; workspaceId: string },
-  changes: HistoryChange[],
+  changes: NewEntry[],
 ): Promise<void> {
   await recordHistories(
     client,
@@ -88,12 +94,12 @@ export async function recordHistory(
 export async function recordHistories(
   client: Pick<PoolClient, "query">,
   workspaceId: string,
-  changes: (HistoryChange & { taskId: string })[],
+  changes: (NewEntry & { taskId: string })[],
 ): Promise<void> {
   if (changes.length === 0) return;
   await client.query(
-    `INSERT INTO task_history (task_id, workspace_id, field, old_value, new_value)
-     SELECT (c.entry ->> 'taskId')::uuid, $1::uuid, c.entry ->> 'field',
+    `INSERT INTO task_history (task_id, workspace_id, project_id, field, old_value, new_value)
+     SELECT (c.entry ->> 'taskId')::uuid, $1::uuid, (c.entry ->> 'onlyIn')::uuid, c.entry ->> 'field',
             NULLIF(c.entry -> 'oldValue', 'null'), NULLIF(c.entry -> 'newValue', 'null')
        FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS c (entry, number)
       ORDER BY c.number`,

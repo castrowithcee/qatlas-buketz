@@ -15,6 +15,7 @@ import {
   type Parameter,
 } from "@/lib/fields";
 import { clientHasProjectPermission } from "@/lib/permissions";
+import { ATTACHMENT_SQL, type TaskAttachment } from "./attachments";
 import { CLAIM_SQL, type Claim } from "./claim";
 import { DEPENDENCY_SQL, type TaskDependencies } from "./dependencies";
 import { filteredTasksSql, type TaskFilter } from "./filter";
@@ -35,13 +36,14 @@ import {
 } from "./rules";
 import { DEADLINE_END_SQL, instant, micros } from "./sql";
 
+export * from "./attachments";
 export * from "./claim";
 export * from "./comments";
 export * from "./counts";
 export * from "./dependencies";
 export type { TaskFilter } from "./filter";
 export * from "./hierarchy";
-export { listHistory, type HistoryEntry } from "./history";
+export { listHistory, recordHistory, type HistoryEntry } from "./history";
 export * from "./history-names";
 export { recordTaskEvent } from "./record";
 export * from "./projects";
@@ -80,6 +82,7 @@ export type Task = TaskDependencies &
     deadline: TaskDate | null;
     customFields: FieldValues;
     claim: Claim | null;
+    attachments: TaskAttachment[];
     version: number;
     /** Calendar date of the last change in UTC. */
     updatedOn: string;
@@ -120,6 +123,7 @@ const FIELD_SQL: Record<TaskField, string> = {
   ...HIERARCHY_SQL,
   ...PROJECT_SQL,
   claim: CLAIM_SQL,
+  attachments: ATTACHMENT_SQL,
   version: "t.version",
   updatedOn: "to_char(t.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
   createdBy: forEditors("t.created_by"),

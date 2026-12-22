@@ -123,6 +123,13 @@ export function historyText(
       return added
         ? `hat die Aufgabe dem Projekt ${other} zugeordnet`
         : `hat die Aufgabe aus dem Projekt ${other} genommen`;
+    case "attachments": {
+      const file = record(newValue ?? oldValue).name;
+      const what = typeof file === "string" ? ` ${quoted(file)}` : "";
+      return added
+        ? `hat die Datei${what} angehängt`
+        : `hat den Anhang${what} gelöst`;
+    }
     case "blockedBy":
       return `hat ${added ? "eingetragen" : "entfernt"}, dass diese Aufgabe auf ${other} wartet`;
     case "blocks":

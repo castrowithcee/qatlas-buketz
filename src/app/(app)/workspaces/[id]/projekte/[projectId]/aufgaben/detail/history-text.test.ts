@@ -46,6 +46,18 @@ const cases: [string, unknown, unknown, string][] = [
   ["claim", { expiresAt: "2027-03-01T11:00:00.000Z" }, null, "beendet"],
   ["projects", null, id(5), "dem Projekt „Projekt A“ zugeordnet"],
   ["projects", id(5), null, "aus dem Projekt „Projekt A“ genommen"],
+  [
+    "attachments",
+    null,
+    { file: id(9), name: "Entwurf.png" },
+    "hat die Datei „Entwurf.png“ angehängt",
+  ],
+  [
+    "attachments",
+    { file: id(9), name: "Entwurf.png" },
+    null,
+    "hat den Anhang „Entwurf.png“ gelöst",
+  ],
   ["blockedBy", null, id(9), "auf (nicht mehr vorhanden) wartet"],
   ["blocks", id(9), null, "hat entfernt"],
   [

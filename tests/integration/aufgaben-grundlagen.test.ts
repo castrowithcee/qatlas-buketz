@@ -202,6 +202,7 @@ describe("create, read and change", () => {
       projects: [{ id: projects[0], name: "A" }],
       hiddenProjects: 0,
       claim: null,
+      attachments: [],
       version: 1,
       updatedOn: (task.updatedAt as string).slice(0, 10),
       createdBy: ids.editor,
