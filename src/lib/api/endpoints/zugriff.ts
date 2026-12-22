@@ -14,6 +14,15 @@ const reachableName = z.string().nullable().meta({
   description: "Null when the account no longer reaches it.",
 });
 
+const scopedPlaces = z.array(
+  z.object({
+    id: z.uuid(),
+    name: reachableName,
+    workspaceId: z.uuid().nullable(),
+    workspaceName: reachableName,
+  }),
+);
+
 export const meSchema = accountSchema.extend({
   token: z
     .object({
@@ -24,25 +33,22 @@ export const meSchema = accountSchema.extend({
         .object({
           workspaces: z
             .array(z.object({ id: z.uuid(), name: reachableName }))
-            .meta({ description: "Reachable with all their projects." }),
-          projects: z
-            .array(
-              z.object({
-                id: z.uuid(),
-                name: reachableName,
-                workspaceId: z.uuid().nullable(),
-                workspaceName: reachableName,
-              }),
-            )
             .meta({
-              description:
-                "Single projects; their workspace is reachable only with these.",
+              description: "Reachable with all their projects and teamspaces.",
             }),
+          projects: scopedPlaces.meta({
+            description:
+              "Single projects; their workspace is reachable only with these and the teamspaces. What the account no longer reaches is listed here, even if it was a teamspace.",
+          }),
+          teamspaces: scopedPlaces.meta({
+            description:
+              "Single teamspaces; their workspace is reachable only with these and the projects.",
+          }),
         })
         .nullable()
         .meta({
           description:
-            "Workspaces and projects the token is restricted to, null without such a restriction.",
+            "Workspaces, projects and teamspaces the token is restricted to, null without such a restriction.",
         }),
     })
     .nullable()

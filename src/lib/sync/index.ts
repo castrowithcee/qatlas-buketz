@@ -11,7 +11,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type RecordedChange = {
   workspaceId: string;
-  /** The project whose members see the entry; null shows it to every member of the workspace. */
+  /**
+   * The place whose members see the entry, a project or a teamspace; null shows it to every member
+   * of the workspace.
+   */
   projectId: string | null;
   objectType: string;
   objectId: string;
@@ -46,6 +49,8 @@ export type Change = {
   type: string;
   id: string;
   projectId: string | null;
+  /** Only on entries that belong to a teamspace. */
+  teamspaceId?: string;
   kind: "upsert" | "delete" | "access_lost" | "access_gained";
   version: number | null;
 };
@@ -73,23 +78,33 @@ export function listChanges(
   if (!UUID.test(workspaceId)) return Promise.resolve({ status: "not_found" });
   return withActingAccount(actor, async (client) => {
     // One statement and thereby one snapshot: the position, the cleanup mark and the entries
-    // must belong together. One extra entry tells whether more follow.
+    // must belong together. One extra entry tells whether more follow. A teamspace the actor lost is
+    // not visible any more, but its entry names the kind.
     const result = await client.query<{
       member: boolean;
       last: string;
       removed: string;
-      entries: (Change & { seq: number })[];
+      entries: (Omit<Change, "teamspaceId"> & {
+        seq: number;
+        teamspaceId: string | null;
+      })[];
     }>(
       `SELECT app.is_workspace_member($1) AS member,
               COALESCE((SELECT last_seq FROM change_head WHERE workspace_id = $1), 0)::text AS last,
               COALESCE((SELECT removed_through FROM change_head WHERE workspace_id = $1), 0)::text AS removed,
               (SELECT COALESCE(json_agg(row_to_json(e) ORDER BY e.seq), '[]'::json)
-                 FROM (SELECT seq, object_type AS type, object_id AS id,
-                              project_id AS "projectId", kind, version
-                         FROM change
-                        WHERE workspace_id = $1 AND seq > $2::bigint
-                        ORDER BY seq
-                        LIMIT $3) e) AS entries`,
+                 FROM (SELECT c.seq, c.object_type AS type, c.object_id AS id,
+                              CASE WHEN NOT k.teamspace THEN c.project_id END AS "projectId",
+                              CASE WHEN k.teamspace THEN c.project_id END AS "teamspaceId",
+                              c.kind, c.version
+                         FROM (SELECT * FROM change
+                                WHERE workspace_id = $1 AND seq > $2::bigint
+                                ORDER BY seq
+                                LIMIT $3) c
+                        CROSS JOIN LATERAL (
+                          SELECT c.object_type = 'teamspace' OR EXISTS (
+                            SELECT 1 FROM teamspace t WHERE t.id = c.project_id) AS teamspace) k
+                      ) e) AS entries`,
       [
         workspaceId,
         input.after ?? 0,
@@ -113,13 +128,16 @@ export function listChanges(
     const hasMore = entries.length > input.limit;
     return {
       status: "ok" as const,
-      items: page.map(({ type, id, projectId, kind, version }) => ({
-        type,
-        id,
-        projectId,
-        kind,
-        version,
-      })),
+      items: page.map(
+        ({ type, id, projectId, teamspaceId, kind, version }) => ({
+          type,
+          id,
+          projectId,
+          ...(teamspaceId === null ? {} : { teamspaceId }),
+          kind,
+          version,
+        }),
+      ),
       seq: member && !hasMore ? last : page.at(-1)!.seq,
       hasMore,
     };

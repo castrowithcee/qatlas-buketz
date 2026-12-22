@@ -26,19 +26,22 @@ const LAST_USED_GRANULARITY_SECONDS = 60;
  */
 export type TokenScope = {
   workspaces: { id: string; name: string | null }[];
-  projects: {
-    id: string;
-    name: string | null;
-    workspaceId: string | null;
-    workspaceName: string | null;
-  }[];
+  /** With every place the account no longer reaches, whatever its kind was. */
+  projects: ScopedPlace[];
+  teamspaces: ScopedPlace[];
+};
+type ScopedPlace = {
+  id: string;
+  name: string | null;
+  workspaceId: string | null;
+  workspaceName: string | null;
 };
 
 export type ApiTokenSummary = {
   id: string;
   name: string;
   readOnly: boolean;
-  /** Null: every workspace and project of the account. */
+  /** Null: everything the account reaches. */
   scope: TokenScope | null;
   prefix: string;
   createdAt: Date;
@@ -46,18 +49,24 @@ export type ApiTokenSummary = {
   revokedAt: Date | null;
 };
 
+// Without a visible place the kind is unknown too.
+const scopedPlaces = (kind: "project" | "teamspace", condition: string) => `(
+      SELECT coalesce(json_agg(json_build_object('id', s.id, 'name', p.name,
+                                                 'workspaceId', w.id, 'workspaceName', w.name)
+                               ORDER BY lower(p.name), s.id), '[]')
+        FROM unnest(t.project_ids) AS s(id)
+        LEFT JOIN place pl ON pl.id = s.id
+        LEFT JOIN ${kind} p ON p.id = s.id LEFT JOIN workspace w ON w.id = p.workspace_id
+       WHERE ${condition})`;
+
 const SCOPE_COLUMNS = `t.read_only AS "readOnly",
   CASE WHEN t.workspace_ids IS NOT NULL THEN json_build_object(
     'workspaces', (
       SELECT coalesce(json_agg(json_build_object('id', s.id, 'name', w.name)
                                ORDER BY lower(w.name), s.id), '[]')
         FROM unnest(t.workspace_ids) AS s(id) LEFT JOIN workspace w ON w.id = s.id),
-    'projects', (
-      SELECT coalesce(json_agg(json_build_object('id', s.id, 'name', p.name,
-                                                 'workspaceId', w.id, 'workspaceName', w.name)
-                               ORDER BY lower(p.name), s.id), '[]')
-        FROM unnest(t.project_ids) AS s(id)
-        LEFT JOIN project p ON p.id = s.id LEFT JOIN workspace w ON w.id = p.workspace_id)
+    'projects', ${scopedPlaces("project", "pl.kind IS NULL OR pl.kind = 'project'")},
+    'teamspaces', ${scopedPlaces("teamspace", "pl.kind = 'teamspace'")}
   ) END AS scope`;
 
 const SUMMARY_COLUMNS = `t.id, t.name, t.prefix, t.created_at AS "createdAt",
@@ -81,18 +90,21 @@ async function humanAccount(
   return { ok: true, actor: accountActor(session.user.id) };
 }
 
+const offeredPlaces = (kind: "project" | "teamspace") => `(
+              SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name,
+                                                         'archived', p.archived_at IS NOT NULL)
+                                       ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id), '[]')
+                FROM ${kind} p
+               WHERE p.workspace_id = w.id)`;
+
 // Filters by membership: an instance admin may read every workspace row.
 async function selectScopeOptions(
   client: PoolClient,
   accountId: string,
 ): Promise<ScopeOption[]> {
   const result = await client.query<ScopeOption>(
-    `SELECT w.id, w.name, (
-              SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name,
-                                                         'archived', p.archived_at IS NOT NULL)
-                                       ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id), '[]')
-                FROM project p
-               WHERE p.workspace_id = w.id) AS projects
+    `SELECT w.id, w.name, ${offeredPlaces("project")} AS projects,
+            ${offeredPlaces("teamspace")} AS teamspaces
        FROM workspace w
       WHERE EXISTS (SELECT 1 FROM workspace_member m
                      WHERE m.workspace_id = w.id AND m.user_id = $1)
@@ -105,7 +117,7 @@ async function selectScopeOptions(
 export type ListScopeOptionsResult =
   { status: "ok"; workspaces: ScopeOption[] } | { status: Denied };
 
-/** The workspaces and projects the signed-in account may restrict a token to: its own. */
+/** The workspaces, projects and teamspaces the signed-in account may restrict a token to: its own. */
 export async function listScopeOptions(
   headers: Headers,
 ): Promise<ListScopeOptionsResult> {
@@ -120,9 +132,10 @@ export async function listScopeOptions(
 export type CreateApiTokenInput = {
   name: string;
   readOnly: boolean;
-  /** Without any workspace and project the token is not restricted to some. */
+  /** Without any of these the token is not restricted to some. */
   workspaceIds: string[];
   projectIds: string[];
+  teamspaceIds: string[];
 };
 
 export type CreateApiTokenResult =
@@ -172,7 +185,7 @@ export async function createApiToken(
         value.displayPrefix,
         input.readOnly,
         scope.workspaceIds,
-        scope.projectIds,
+        scope.placeIds,
       ],
     );
     return {

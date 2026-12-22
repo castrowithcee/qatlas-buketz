@@ -55,6 +55,7 @@ export async function createTokenAction(
     readOnly: form.has("readOnly"),
     workspaceIds: form.getAll("workspace").map(String),
     projectIds: form.getAll("project").map(String),
+    teamspaceIds: [],
   });
   if (result.status !== "created") {
     return { tone: "error", message: CREATE_MESSAGES[result.status] };
