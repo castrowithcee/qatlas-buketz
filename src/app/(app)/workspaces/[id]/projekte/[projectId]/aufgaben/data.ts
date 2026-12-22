@@ -46,5 +46,6 @@ export async function loadTaskForm(
     controls,
     values: valuesOf(source, controls),
     quickAdd: quickAddOf(source),
+    statuses: source.statuses,
   };
 }

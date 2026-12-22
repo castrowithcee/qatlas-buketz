@@ -7,7 +7,8 @@ import { requireSession } from "@/lib/auth/page";
 import { TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { CATALOGS, getWorkspaceCatalogs, type Catalog } from "@/lib/catalogs";
 import { AppPage } from "@/app/_ui/app-page";
-import { ChangeEntryForm, ColorDot, CreateEntryForm } from "./entry-forms";
+import { ColorDot } from "@/app/_ui/color";
+import { ChangeEntryForm, CreateEntryForm } from "./entry-forms";
 import { CATEGORY_LABELS } from "./labels";
 
 export const metadata: Metadata = { title: "Kataloge – Buketz" };

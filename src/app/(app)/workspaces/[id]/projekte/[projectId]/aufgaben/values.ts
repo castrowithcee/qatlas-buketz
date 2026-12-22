@@ -7,7 +7,7 @@ import {
 } from "@/lib/tasks/rules";
 import { fromLocalTime, toLocalTime } from "@/lib/tasks/local-time";
 
-/** What the task form shows, what it sends and how that becomes a change of the task. */
+/** What the inputs of a task show, what they send and how that becomes a change of the task. */
 
 export const DEFAULT_TIME_ZONE = "Europe/Berlin";
 
@@ -189,6 +189,12 @@ const texts = (value: FieldValue): string[] =>
 export const inputNames = ({ name, kind }: Control) =>
   kind === "moment" ? [`${name}.date`, `${name}.time`, `${name}.zone`] : [name];
 
+/** Only the values of this control. */
+export const valuesOfControl = (control: Control, values: Values): Values =>
+  Object.fromEntries(
+    inputNames(control).map((name) => [name, values[name] ?? []]),
+  );
+
 function dateValues(name: string, date: TaskDate | null): Values {
   const local =
     date && "at" in date ? toLocalTime(date.at, date.timeZone) : null;
@@ -251,7 +257,7 @@ export function readValues(form: FormData, controls: Control[]): Values {
   return values;
 }
 
-/** The values the form was filled with, as it sends them back. */
+/** The values the inputs were filled with, as the form sends them back. */
 export function readBase(form: FormData): Values {
   try {
     const base: unknown = JSON.parse(String(form.get("base")));
@@ -387,6 +393,11 @@ export function displayValue(control: Control, values: Values): string | null {
         .join(", ")
     : all.join(", ");
 }
+
+/** Whether there is nothing to show for the control. */
+export const isEmpty = (control: Control, values: Values) =>
+  displayValue(control, values) === null ||
+  (control.name === "priority" && values.priority?.[0] === "none");
 
 const germanDate = (date: string) => date.split("-").reverse().join(".");
 

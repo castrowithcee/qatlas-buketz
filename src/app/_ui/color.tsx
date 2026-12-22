@@ -1,0 +1,47 @@
+import { COLORS, type Color } from "@/lib/catalogs/rules";
+import { Select } from "./choice";
+
+const COLOR_LABELS: Record<Color, string> = {
+  gray: "Grau",
+  red: "Rot",
+  orange: "Orange",
+  yellow: "Gelb",
+  green: "Grün",
+  teal: "Türkis",
+  blue: "Blau",
+  purple: "Violett",
+  pink: "Pink",
+};
+
+const COLOR_VALUES: Record<Color, string> = {
+  gray: "var(--label-gray)",
+  red: "var(--label-red)",
+  orange: "var(--label-orange)",
+  yellow: "var(--label-yellow)",
+  green: "var(--label-green)",
+  teal: "var(--label-teal)",
+  blue: "var(--label-blue)",
+  purple: "var(--label-purple)",
+  pink: "var(--label-pink)",
+};
+
+export function ColorSelect({ value }: { value?: Color }) {
+  return (
+    <Select
+      label="Farbe"
+      name="color"
+      defaultValue={value}
+      options={COLORS.map((id) => ({ id, name: COLOR_LABELS[id] }))}
+    />
+  );
+}
+
+export function ColorDot({ color }: { color: Color }) {
+  return (
+    <span
+      aria-hidden
+      className="inline-block size-3 shrink-0 rounded-full"
+      style={{ background: COLOR_VALUES[color] }}
+    />
+  );
+}
