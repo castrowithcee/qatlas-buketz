@@ -4,6 +4,7 @@ import { withActingAccount } from "@/lib/db";
 import {
   DEADLINE_END_SQL,
   DEPENDENCY_SQL,
+  HIERARCHY_SQL,
   IS_CLAIMED_SQL,
   selectTask,
   TASK_FIELDS,
@@ -22,8 +23,8 @@ export type NextTaskFilter = {
 };
 
 /**
- * The next task to work on: open, not blocked, not claimed and editable for the actor. A deleted
- * task is hidden by the policies.
+ * The next task to work on: open, not blocked, without open subtasks, not claimed and editable for
+ * the actor. A deleted task is hidden by the policies.
  */
 async function selectNext(
   client: PoolClient,
@@ -39,9 +40,9 @@ async function selectNext(
   );
   if (!places.rows[0]) return null;
   const assignees = filter.assignee?.filter((id) => id !== "none");
-  // Whether a task is blocked or claimed is asked last and in order, until one is neither. The outer
-  // query keeps the order of the subquery. An ORDER BY of its own would make the planner sort
-  // everything instead of ending early.
+  // Whether a task is blocked, claimed or has open subtasks is asked last and in order, until one is
+  // free. The outer query keeps the order of the subquery. An ORDER BY of its own would make the
+  // planner sort everything instead of ending early.
   const result = await client.query<{ id: string }>(
     `SELECT t.id
        FROM (SELECT t.id
@@ -58,6 +59,7 @@ async function selectNext(
               ORDER BY t.priority DESC, ${DEADLINE_END_SQL} ASC NULLS LAST, t.created_at, t.id
              OFFSET 0) t
       WHERE NOT ${DEPENDENCY_SQL.blocked}
+        AND ${HIERARCHY_SQL.openSubtasks} = 0
         AND NOT ${IS_CLAIMED_SQL}
       LIMIT 1`,
     [

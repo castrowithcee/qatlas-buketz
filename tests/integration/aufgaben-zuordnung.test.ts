@@ -100,7 +100,7 @@ const remove = (task: Task, project: Project, who: Who = "editor") =>
     "If-Match": String(task.version),
   });
 const removed = async (task: Task, project: Project, who?: Who) =>
-  expect((await remove(task, project, who)).status).toBe(204);
+  await ok(await remove(task, project, who));
 const preview = (task: Task, project: Project, who: Who = "editor") =>
   request("GET", `${link(task, project)}/preview`, who);
 /** The names of the projects in the database. */
@@ -513,7 +513,7 @@ describe("the projects of a task", () => {
         remove(task, "a"),
         remove(task, "b", "guest"),
       ]);
-      expect(answers.map(({ status }) => status).sort()).toEqual([204, 409]);
+      expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
       const left = await read(task);
       expect(left.projects).toHaveLength(1);
       await refusal(

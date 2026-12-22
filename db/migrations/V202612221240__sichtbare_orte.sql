@@ -208,6 +208,9 @@ ALTER POLICY task_comment_select ON app.task_comment
 ALTER POLICY task_dependency_select ON app.task_dependency
   USING (EXISTS (SELECT 1 FROM app.task t WHERE t.id = task_id AND t.deleted_at IS NULL)
          AND EXISTS (SELECT 1 FROM app.task t WHERE t.id = blocker_id AND t.deleted_at IS NULL));
+ALTER POLICY task_parent_select ON app.task_parent
+  USING (EXISTS (SELECT 1 FROM app.task t WHERE t.id = task_id AND t.deleted_at IS NULL)
+         AND EXISTS (SELECT 1 FROM app.task t WHERE t.id = parent_id AND t.deleted_at IS NULL));
 ALTER POLICY field_value_select ON app.field_value
   USING (CASE WHEN task_id IS NOT NULL
               THEN EXISTS (SELECT 1 FROM app.task t WHERE t.id = task_id AND t.deleted_at IS NULL)

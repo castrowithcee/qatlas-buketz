@@ -40,6 +40,7 @@ type Trashed = {
   deletedBy: unknown;
   restorableUntil: string;
   version: number;
+  subtree?: unknown;
 };
 type Page<T> = { data: T[]; nextCursor: string | null };
 
@@ -263,7 +264,9 @@ describe("deleting a task", () => {
       `delete ${task.id} ${projects[0]}`,
       `upsert ${waiting.id} ${projects[0]}`,
     ]);
-    expect((await trash()).data).toContainEqual(deleted);
+    const { subtree, ...entry } = deleted;
+    expect(subtree).toEqual({ affected: [], hidden: 0 });
+    expect((await trash()).data).toContainEqual(entry);
   });
 
   it("takes a task of two projects only with the permission in both", async () => {

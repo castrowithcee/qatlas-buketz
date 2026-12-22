@@ -199,6 +199,9 @@ INSERT INTO app.field_value (workspace_id, definition_id, type, project_id, numb
    WHERE p.id IN (${list(Object.values(places))});
 INSERT INTO app.task_dependency (task_id, blocker_id, workspace_id)
   VALUES ('${tasks.t2}', '${tasks.t1}', '${ws.w1}');
+-- The parent of t1 is in the trash.
+INSERT INTO app.task_parent (task_id, parent_id, workspace_id) VALUES
+  ('${tasks.t2}', '${tasks.t1}', '${ws.w1}'), ('${tasks.t1}', '${tasks.t5}', '${ws.w1}');
 -- A trigger names the acting account as the one who claims.
 SELECT set_config('buketz.acting_account', '${accounts.manager}', false);
 INSERT INTO app.task_claim (task_id, workspace_id, expires_at)
@@ -324,6 +327,10 @@ describe("what the policies show", () => {
     ),
     ["task_dependency", tasks.t2, "task", tasks.t2, "project.view"],
     ["task_dependency", tasks.t2, "task", tasks.t1, "project.view"],
+    ["task_parent", tasks.t2, "task", tasks.t2, "project.view"],
+    ["task_parent", tasks.t2, "task", tasks.t1, "project.view"],
+    ["task_parent", tasks.t1, "task", tasks.t1, "project.view"],
+    ["task_parent", tasks.t1, "task", tasks.t5, "project.view"],
     ...Object.values(places).flatMap((p) => [
       ...["place", "project", "document", "project_value"].map((table) => [
         table,
@@ -350,6 +357,7 @@ describe("what the policies show", () => {
   UNION ALL SELECT 'task_history', task_id::text FROM app.task_history WHERE task_id ${ownTasks}
   UNION ALL SELECT 'task_version', task_id::text FROM app.task_version WHERE task_id ${ownTasks}
   UNION ALL SELECT 'task_dependency', task_id::text FROM app.task_dependency WHERE task_id ${ownTasks}
+  UNION ALL SELECT 'task_parent', task_id::text FROM app.task_parent WHERE task_id ${ownTasks}
   UNION ALL SELECT 'task_project', concat_ws(' ', task_id, project_id) FROM app.task_project WHERE task_id ${ownTasks}
   UNION ALL SELECT 'change', concat_ws(' ', object_id, project_id) FROM app.change WHERE object_id ${ownTasks}
   UNION ALL SELECT 'place', id::text FROM app.place WHERE id ${ownPlaces}
