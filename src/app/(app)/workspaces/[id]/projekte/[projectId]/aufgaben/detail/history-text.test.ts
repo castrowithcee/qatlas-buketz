@@ -77,6 +77,18 @@ describe("historyText", () => {
     expect(sentence).not.toMatch(UUID);
   });
 
+  it.each<[string, unknown, unknown, string]>([
+    ["text to choice", "Heute", id(6), "von „Heute“ auf „Heute“"],
+    ["choice to text", id(6), "Heute", "von „Heute“ auf „Heute“"],
+    ["several choices", [id(6), id(4)], "a", "„Heute“, „Dringend-Etikett“ auf"],
+    ["an emptied value", "bald", null, "von „bald“ auf leer"],
+    ["a date", "2027-03-01", "2027-03-01", "von 01.03.2027 auf"],
+    ["yes to number", false, 0, "von Nein auf 0"],
+    ["a word objects know", "constructor", null, "von „constructor“ auf leer"],
+  ])("shows a converted field: %s", (_, from, to, expected) => {
+    expect(text(`customFields.${id(7)}`, from, to)).toContain(expected);
+  });
+
   it("names a hidden entry without its content", () => {
     expect(text("blockedBy", null, null, true)).toContain("Verborgener");
   });

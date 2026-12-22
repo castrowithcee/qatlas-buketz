@@ -331,7 +331,7 @@ describe("definitions and options", () => {
     );
     expect(error).toMatchObject({
       field: "type",
-      next: expect.stringContaining("new field"),
+      next: expect.stringContaining("/conversion"),
     });
     await refusal(
       await send("PATCH", url, { version: 1, name: "Alt" }, "admin"),

@@ -7,6 +7,8 @@ import { entryTime } from "./entry-time";
 
 const GONE = "(nicht mehr vorhanden)";
 const NONE = "leer";
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const SUBJECTS: Record<string, string> = {
   title: "den Titel",
@@ -66,19 +68,18 @@ export function historyText(
     const id = field.slice("customFields.".length);
     const type = fieldTypes[id];
     if (!type) return "hat ein nicht mehr vorhandenes Feld geändert";
+    // The value decides, not the type of the field: it may have been converted since.
     return change(name(id), (value) => {
-      switch (type) {
-        case "checkbox":
-          return value ? "Ja" : "Nein";
-        case "number":
-          return String(value).replace(".", ",");
-        case "date":
-          return String(value).split("-").reverse().join(".");
-        case "text":
-          return quoted(String(value));
-        default:
-          return list(value);
+      if (Array.isArray(value)) return list(value);
+      if (typeof value === "boolean") return value ? "Ja" : "Nein";
+      if (typeof value === "number") return String(value).replace(".", ",");
+      const text = String(value);
+      if (UUID.test(text) && (names[text] !== undefined || type !== "text")) {
+        return name(text);
       }
+      return DATE.test(text)
+        ? text.split("-").reverse().join(".")
+        : quoted(text);
     });
   }
 

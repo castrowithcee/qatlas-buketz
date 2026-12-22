@@ -7,11 +7,13 @@ import {
   CreateFieldForm,
   FieldOptions,
 } from "@/app/_ui/field-admin";
+import { ConvertFieldForm } from "@/app/_ui/field-conversion";
 import { FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
 import { formatFieldValue } from "@/app/_ui/field-value";
 import { projectSettingsPath } from "@/lib/auth/routes";
 import {
   getProjectFields,
+  getWorkspaceFields,
   hasOptions,
   listBindableFields,
   listProjectFieldAccounts,
@@ -24,6 +26,7 @@ import { requireProject } from "../../project";
 import {
   changeFieldAction,
   changeOptionAction,
+  convertFieldAction,
   createFieldAction,
   createOptionAction,
 } from "./actions";
@@ -52,6 +55,8 @@ type Context = {
   people: { id: string; name: string }[];
   canManage: boolean;
   canEdit: boolean;
+  /** May manage the fields of the workspace catalog. */
+  canManageShared: boolean;
 };
 
 export default async function ProjectFieldsPage({
@@ -61,10 +66,11 @@ export default async function ProjectFieldsPage({
 }) {
   const { id, projectId } = await params;
   const { actor, project } = await requireProject(id, projectId);
-  const [canManage, canEdit, bindable, view, accounts, ...lists] =
+  const [canManage, canEdit, catalog, bindable, view, accounts, ...lists] =
     await Promise.all([
       hasProjectPermission(actor, projectId, "project.manage"),
       hasProjectPermission(actor, projectId, "project.edit"),
+      getWorkspaceFields(actor, id),
       listBindableFields(actor, projectId),
       getTaskView(actor, projectId, null),
       listProjectFieldAccounts(actor, projectId),
@@ -86,6 +92,7 @@ export default async function ProjectFieldsPage({
     people,
     canManage,
     canEdit,
+    canManageShared: catalog?.denied === null,
   };
 
   return (
@@ -179,6 +186,7 @@ function BoundField({
   people,
   canManage,
   canEdit,
+  canManageShared,
   order,
 }: Context & {
   field: ProjectFieldWithOptions;
@@ -202,6 +210,8 @@ function BoundField({
       {target === "project" &&
         (canEdit && !field.archived ? (
           <ValueForm
+            // A converted field gets other inputs.
+            key={field.type}
             projectId={projectId}
             version={projectVersion}
             fieldId={field.fieldId}
@@ -246,6 +256,7 @@ function BoundField({
           <div className="flex flex-col gap-4">
             {!field.archived && (
               <BindingForm
+                key={field.type}
                 projectId={projectId}
                 bindingId={field.id}
                 version={field.version}
@@ -278,6 +289,13 @@ function BoundField({
             )}
           </div>
         </details>
+      )}
+      {!field.archived && (field.own ? canManage : canManageShared) && (
+        <ConvertFieldForm
+          action={convertFieldAction}
+          workspaceId={workspaceId}
+          field={{ id: field.fieldId, name: field.name, type: field.type }}
+        />
       )}
     </>
   );

@@ -7,11 +7,13 @@ import {
   changeFieldFromForm,
   changeOptionFromForm,
   choice,
+  convertFieldFromForm,
   createOptionFromForm,
   field,
   MESSAGES,
 } from "@/app/_ui/field-actions";
 import type { FieldFormState } from "@/app/_ui/field-admin";
+import type { ConversionState } from "@/app/_ui/field-conversion";
 import { readFieldValue } from "@/app/_ui/field-value";
 import {
   bindField,
@@ -267,4 +269,11 @@ export async function saveValueAction(
     invalid_name: FORBIDDEN,
   };
   return valueAnswer(previous, "error", messages[result.status], entered);
+}
+
+export async function convertFieldAction(
+  previous: ConversionState,
+  form: FormData,
+): Promise<ConversionState> {
+  return convertFieldFromForm(previous, form, FORBIDDEN);
 }

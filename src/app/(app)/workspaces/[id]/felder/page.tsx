@@ -9,6 +9,7 @@ import {
   CreateFieldForm,
   FieldOptions,
 } from "@/app/_ui/field-admin";
+import { ConvertFieldForm } from "@/app/_ui/field-conversion";
 import { FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
@@ -17,6 +18,7 @@ import { getWorkspaceFields, hasOptions } from "@/lib/fields";
 import {
   changeFieldAction,
   changeOptionAction,
+  convertFieldAction,
   createFieldAction,
   createOptionAction,
 } from "./actions";
@@ -102,6 +104,13 @@ export default async function FieldsPage({
                     ))}
                   </ul>
                 )
+              )}
+              {canManage && !field.archived && (
+                <ConvertFieldForm
+                  action={convertFieldAction}
+                  workspaceId={id}
+                  field={field}
+                />
               )}
             </li>
           ))}
