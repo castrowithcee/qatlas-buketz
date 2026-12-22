@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
+import { Button } from "../../../_ui/button";
+import { Select } from "../../../_ui/choice";
 import { Field, Notice, SubmitButton } from "../../../_ui/form";
 import {
   addMemberAction,
@@ -9,8 +11,6 @@ import {
 } from "./actions";
 
 type Role = { id: string; name: string };
-
-const selectClass = "border-line bg-bg rounded-md border px-3 py-2 text-base";
 
 export function AddMemberForm({
   workspaceId,
@@ -36,21 +36,13 @@ export function AddMemberForm({
         autoComplete="off"
         maxLength={200}
       />
-      <label className="flex flex-col gap-1 text-sm">
-        <span>Rolle</span>
-        {/* The first role has the fewest permissions and is therefore the default. */}
-        <select
-          name="roleId"
-          className={selectClass}
-          defaultValue={roles[0]?.id}
-        >
-          {roles.map((role) => (
-            <option key={role.id} value={role.id}>
-              {role.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      {/* The first role has the fewest permissions and is therefore the default. */}
+      <Select
+        label="Rolle"
+        name="roleId"
+        options={roles}
+        defaultValue={roles[0]?.id}
+      />
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
       <SubmitButton busy={pending}>Hinzufügen</SubmitButton>
     </form>
@@ -73,25 +65,16 @@ export function ChangeRoleForm({
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <input type="hidden" name="userId" value={userId} />
-      <select
+      <Select
+        label="Rolle"
+        hideLabel
         name="roleId"
-        aria-label="Rolle"
-        className={selectClass}
+        options={roles}
         defaultValue={roleId}
-      >
-        {roles.map((role) => (
-          <option key={role.id} value={role.id}>
-            {role.name}
-          </option>
-        ))}
-      </select>
-      <button
-        type="submit"
-        disabled={pending}
-        className="border-line rounded-md border px-3 py-2 text-sm disabled:opacity-60"
-      >
+      />
+      <Button type="submit" disabled={pending} className="text-sm">
         Ändern
-      </button>
+      </Button>
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
     </form>
   );
@@ -109,13 +92,9 @@ export function RemoveMemberForm({
     <form action={action} className="flex flex-col gap-1">
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <input type="hidden" name="userId" value={userId} />
-      <button
-        type="submit"
-        disabled={pending}
-        className="border-line self-start rounded-md border px-3 py-2 text-sm disabled:opacity-60"
-      >
+      <Button type="submit" disabled={pending} className="self-start text-sm">
         Entfernen
-      </button>
+      </Button>
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
     </form>
   );

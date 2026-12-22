@@ -1,0 +1,109 @@
+import type { FieldType, FieldValue } from "@/lib/fields";
+import { Check, controlClass, Select } from "./choice";
+
+export type FieldChoice = { id: string; name: string; active?: boolean };
+
+const EMPTY = "Kein Wert";
+
+/**
+ * Native input for one field value, filled with `value` (null or missing: empty). An empty input
+ * submits "" (several options: nothing), so it stays apart from 0 and "false".
+ */
+export function FieldInput({
+  type,
+  name,
+  label,
+  value = null,
+  options = [],
+  people = [],
+  required,
+  empty = EMPTY,
+  rows = 2,
+  maxLength,
+}: {
+  type: FieldType;
+  name: string;
+  label: string;
+  value?: FieldValue;
+  /** Single and multiple choice. Inactive ones are only offered while chosen. */
+  options?: FieldChoice[];
+  /** Person. */
+  people?: { id: string; name: string }[];
+  required?: boolean;
+  /** Label of the option that stands for no value. */
+  empty?: string;
+  /** Text. */
+  rows?: number;
+  maxLength?: number;
+}) {
+  const chosen = Array.isArray(value) ? value : [value];
+  const offered = options.filter(
+    (option) => option.active !== false || chosen.includes(option.id),
+  );
+  const text = value === null ? "" : String(value);
+
+  if (type === "multi_select") {
+    return (
+      <fieldset className="flex min-w-0 flex-col text-sm">
+        <legend className="break-words">{label}</legend>
+        {offered.length === 0 && <span className="text-muted">Keine.</span>}
+        {offered.map((option) => (
+          <Check
+            key={option.id}
+            name={name}
+            value={option.id}
+            defaultChecked={chosen.includes(option.id)}
+          >
+            {option.name}
+          </Check>
+        ))}
+      </fieldset>
+    );
+  }
+  if (type === "checkbox" || type === "single_select" || type === "person") {
+    return (
+      <Select
+        label={label}
+        name={name}
+        required={required}
+        defaultValue={text}
+        empty={empty}
+        options={
+          type === "person"
+            ? people
+            : type === "single_select"
+              ? offered
+              : [
+                  { id: "true", name: "Ja" },
+                  { id: "false", name: "Nein" },
+                ]
+        }
+      />
+    );
+  }
+  return (
+    <label className="flex min-w-0 flex-col gap-1 text-sm">
+      <span className="break-words">{label}</span>
+      {type === "text" ? (
+        <textarea
+          name={name}
+          required={required}
+          rows={rows}
+          maxLength={maxLength}
+          defaultValue={text}
+          className={controlClass}
+        />
+      ) : (
+        <input
+          name={name}
+          required={required}
+          type={type}
+          step={type === "number" ? "any" : undefined}
+          defaultValue={text}
+          autoComplete="off"
+          className={controlClass}
+        />
+      )}
+    </label>
+  );
+}

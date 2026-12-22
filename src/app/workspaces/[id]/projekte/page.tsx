@@ -6,6 +6,7 @@ import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { projectPath } from "@/lib/auth/routes";
 import { getWorkspaceProjects } from "@/lib/projects";
+import { buttonClass } from "../../../_ui/button";
 import { Shell } from "../../../_ui/form";
 import { CreateProjectForm } from "./project-forms";
 
@@ -32,7 +33,7 @@ export default async function ProjectsPage({
             Du bist noch in keinem Projekt dieses Workspace.
           </p>
         ) : (
-          <ul className="divide-line border-line divide-y rounded-md border">
+          <ul className="divide-line border-line rounded-box divide-y border">
             {data.projects.map((project) => (
               <li
                 key={project.id}
@@ -61,10 +62,7 @@ export default async function ProjectsPage({
         </section>
       )}
 
-      <Link
-        href="/"
-        className="border-line self-start rounded-md border px-4 py-2.5"
-      >
+      <Link href="/" className={`${buttonClass()} self-start`}>
         Start
       </Link>
     </Shell>
