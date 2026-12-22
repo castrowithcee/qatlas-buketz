@@ -81,7 +81,7 @@ export async function createProject(
     );
     // The creator gets the predefined project role that carries project.manage.
     await client.query(
-      `INSERT INTO project_member (project_id, workspace_id, user_id, role_id)
+      `INSERT INTO place_member (place_id, workspace_id, user_id, role_id)
        SELECT $1, $2, $3, r.id
          FROM role r
         WHERE r.workspace_id IS NULL AND r.level = 'project'
@@ -128,7 +128,7 @@ export function listProjects(
     const result = await client.query<Project>(
       `SELECT ${PROJECT_COLUMNS}
          FROM project p
-         JOIN project_member pm ON pm.project_id = p.id AND pm.user_id = $2
+         JOIN place_member pm ON pm.place_id = p.id AND pm.user_id = $2
          JOIN role r ON r.id = pm.role_id
         WHERE p.workspace_id = $1
         ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id`,
@@ -167,7 +167,7 @@ export function listProjectsPage(
     const result = await client.query<Project & { sortName: string }>(
       `SELECT ${PROJECT_COLUMNS}, lower(p.name) AS "sortName"
          FROM project p
-         JOIN project_member pm ON pm.project_id = p.id AND pm.user_id = $2
+         JOIN place_member pm ON pm.place_id = p.id AND pm.user_id = $2
          JOIN role r ON r.id = pm.role_id
         WHERE p.workspace_id = $1
           AND ($3::text IS NULL OR (lower(p.name), p.id) > ($3::text, $4::uuid))
@@ -205,7 +205,7 @@ async function selectProject(
   const result = await client.query<Project>(
     `SELECT ${PROJECT_COLUMNS}
        FROM project p
-       JOIN project_member pm ON pm.project_id = p.id AND pm.user_id = $2
+       JOIN place_member pm ON pm.place_id = p.id AND pm.user_id = $2
        JOIN role r ON r.id = pm.role_id
       WHERE p.id = $1`,
     [projectId, actor.accountId],
@@ -336,7 +336,7 @@ export function getWorkspaceProjects(
     const projects = await client.query<Project>(
       `SELECT ${PROJECT_COLUMNS}
          FROM project p
-         JOIN project_member pm ON pm.project_id = p.id AND pm.user_id = $2
+         JOIN place_member pm ON pm.place_id = p.id AND pm.user_id = $2
          JOIN role r ON r.id = pm.role_id
         WHERE p.workspace_id = $1
         ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id`,
