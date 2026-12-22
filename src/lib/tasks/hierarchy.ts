@@ -51,6 +51,51 @@ export const HIERARCHY_SQL: Record<keyof TaskHierarchy, string> = {
   openSubtasks: "app.count_open_subtasks(t.id)",
 };
 
+export type SubtaskNode = DependentTask & {
+  parentId: string;
+  /** A project of the task that the actor sees, the given one if the task is in it. */
+  projectId: string | null;
+  hiddenSubtasks: number;
+  openSubtasks: number;
+};
+
+/**
+ * Every task the actor sees below one of the given ones, on any level, read at once. A task below a
+ * hidden one is not reached.
+ */
+export function listSubtasksBelow(
+  actor: Actor,
+  projectId: string,
+  taskIds: string[],
+): Promise<SubtaskNode[]> {
+  if (taskIds.length === 0) return Promise.resolve([]);
+  return withActingAccount(actor, async (client) => {
+    // shortcut: whole trees at once, load per level when projects get trees of thousands.
+    const result = await client.query<SubtaskNode>(
+      `WITH RECURSIVE below (id) AS (
+         SELECT task_id FROM task_parent WHERE parent_id = ANY ($2::uuid[])
+         UNION
+         SELECT h.task_id FROM below b JOIN task_parent h ON h.parent_id = b.id
+       )
+       SELECT o.id, o.title, os.category AS "statusCategory", h.parent_id AS "parentId",
+              app.count_hidden_subtasks(o.id) AS "hiddenSubtasks",
+              app.count_open_subtasks(o.id) AS "openSubtasks",
+              (SELECT tp.project_id FROM task_project tp
+                WHERE tp.task_id = o.id
+                  AND app.has_project_permission(tp.project_id, 'project.view')
+                ORDER BY (tp.project_id = $1) DESC, tp.project_id
+                LIMIT 1) AS "projectId"
+         FROM below b
+         JOIN task_parent h ON h.task_id = b.id
+         JOIN task o ON o.id = b.id
+         JOIN task_status os ON os.id = o.status_id
+        ORDER BY o.created_at, o.id`,
+      [projectId, taskIds],
+    );
+    return result.rows;
+  });
+}
+
 /** Call it before any lock on a task. It holds until commit. */
 export const lockHierarchy = (client: PoolClient, workspaceId: string) =>
   client.query("SELECT app.lock_task_hierarchy($1)", [workspaceId]);

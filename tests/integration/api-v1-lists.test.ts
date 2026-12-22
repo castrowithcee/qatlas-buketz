@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { decode } from "@toon-format/toon";
 import Ajv2020 from "ajv/dist/2020";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { encodeCursor } from "@/lib/api/query";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
@@ -56,6 +56,17 @@ async function page(path: string, token = tok.u.token): Promise<Page> {
   expect(response.status, path).toBe(200);
   return response.json();
 }
+
+// One token asks for every list, more often than it may in a minute.
+const forgetRequests = () =>
+  psql(
+    "postgres",
+    `DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
+  (SELECT id::text FROM app.api_token WHERE user_id = '${ids.u}')`,
+  );
+beforeEach(() => {
+  forgetRequests();
+});
 
 let validator: Ajv2020;
 let doc: {
@@ -247,6 +258,7 @@ describe("TOON", () => {
     const field = randomUUID();
     const task = randomUUID();
     const teamspace = randomUUID();
+    const taskImport = randomUUID();
     const parentPage = randomUUID();
     const out = psqlSession(
       "postgres",
@@ -293,6 +305,10 @@ INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUE
 INSERT INTO app.saved_view (workspace_id, project_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${ids.u}', 'V', 'list', '{}', 1);
 INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${task}', '${data[0]!.id}', 'K');
 INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${task}', '${data[0]!.id}', 'created');
+INSERT INTO app.task_import (id, workspace_id, project_id, created_by, created_by_token, source, format_version, task_count, comment_count, status)
+  SELECT '${taskImport}', '${data[0]!.id}', '${projects[0]}', user_id, id, 'I', 1, 1, 0, 'previewed' FROM app.api_token WHERE token_hash = '${tok.u.hash}';
+INSERT INTO app.task_import_item (import_id, workspace_id, number, data, outcome, result)
+  VALUES ('${taskImport}', '${data[0]!.id}', 1, '{"id": "1", "title": "V", "status": "Offen"}', 'new', '{"taskId": null}');
 WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES (gen_random_uuid(), '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
 INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
@@ -310,13 +326,19 @@ INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
           .replace("{projectId}", projects[0]!)
           .replace("{teamspaceId}", teamspace)
           .replace("{fieldId}", field)
-          .replace("{taskId}", task),
+          .replace("{taskId}", task)
+          .replace("{importId}", taskImport),
       );
     const start = encodeCursor({ workspaceId: data[0]!.id, seq: 0 });
     expect(lists).toContain("/api/v1/workspaces");
     for (const path of lists) {
-      // Versions are told apart by their number.
-      const key = path.endsWith("/versions") ? "number" : "id";
+      forgetRequests();
+      // Versions are told apart by their number, mapped values by their name.
+      const key = path.endsWith("/versions")
+        ? "number"
+        : path.endsWith("/mapping")
+          ? "source"
+          : "id";
       for (const list of ["limit=2", `fields=${key}`]) {
         // The changes have no entries without a position.
         const query = path.endsWith("/changes")

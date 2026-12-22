@@ -10,6 +10,7 @@ import {
   type Person,
   type Section,
   type SectionCursor,
+  type SubtaskNode,
   type Task,
   type TaskField,
 } from "@/lib/tasks";
@@ -40,7 +41,18 @@ export type ListTask = Pick<
   | "assignee"
   | "deadline"
   | "claim"
-> & { placementVersion: number };
+  | "parent"
+  | "hiddenParent"
+  | "subtasks"
+  | "hiddenSubtasks"
+  | "openSubtasks"
+> & {
+  placementVersion: number;
+  /** The visible tasks below those of the list, where it folds them out. */
+  below?: SubtaskNode[];
+  /** Where the parent can be opened, for the board. */
+  parentProjectId?: string | null;
+};
 export type ListGroup = ViewGroup & { tasks: ListTask[]; more: boolean };
 
 export async function allSections(actor: Actor, projectId: string) {
@@ -152,6 +164,11 @@ export async function loadTaskGroups(
         "assignee",
         "deadline",
         "claim",
+        "parent",
+        "hiddenParent",
+        "subtasks",
+        "hiddenSubtasks",
+        "openSubtasks",
         "placementVersion",
         ...extra,
       ],
