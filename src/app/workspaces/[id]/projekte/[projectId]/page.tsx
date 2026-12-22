@@ -8,6 +8,7 @@ import { workspaceProjectsPath } from "@/lib/auth/routes";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { getProject, listProjectMembers } from "@/lib/projects";
 import { getTaskView, listTasksPage, type Task } from "@/lib/tasks";
+import { buttonClass } from "../../../../_ui/button";
 import { Shell } from "../../../../_ui/form";
 import {
   AddMemberForms,
@@ -82,7 +83,7 @@ export default async function ProjectPage({
 
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Projektmitglieder</h2>
-        <ul className="divide-line border-line divide-y rounded-md border">
+        <ul className="divide-line border-line rounded-box divide-y border">
           {members.map((member) => (
             <li key={member.userId} className="flex flex-col gap-2 p-3 text-sm">
               <span className="break-all">
@@ -148,7 +149,7 @@ export default async function ProjectPage({
 
       <Link
         href={workspaceProjectsPath(id)}
-        className="border-line self-start rounded-md border px-4 py-2.5"
+        className={`${buttonClass()} self-start`}
       >
         Projekte
       </Link>

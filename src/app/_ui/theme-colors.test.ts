@@ -1,0 +1,72 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { THEME_COLORS } from "./theme";
+
+const css = readFileSync(
+  fileURLToPath(new URL("../globals.css", import.meta.url)),
+  "utf8",
+);
+const tokens = new Map(
+  [
+    ...css.matchAll(
+      /--([a-z-]+): light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\);/g,
+    ),
+  ].map((match) => [match[1]!, { light: match[2]!, dark: match[3]! }]),
+);
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const c = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+function contrast(a: string, b: string): number {
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high! + 0.05) / (low! + 0.05);
+}
+
+const SURFACES = ["bg", "surface", "active"];
+const SOFT = ["positive-soft", "negative-soft", "notice-soft"];
+const pairs = (fronts: string[], backs: string[]) =>
+  fronts.flatMap((front) => backs.map((back) => [front, back] as const));
+
+const TEXT = [
+  ...pairs(
+    ["fg", "muted", "accent", "positive", "negative", "notice"],
+    SURFACES,
+  ),
+  ...pairs(["fg", "muted"], SOFT),
+  ...["positive", "negative", "notice"].map(
+    (tone) => [tone, `${tone}-soft`] as const,
+  ),
+  ["accent-fg", "accent"] as const,
+  ["bg", "fg"] as const,
+];
+// Outlines of controls and of the focus, and the colours of the status shapes.
+const SHAPES = pairs(
+  ["control", "accent", "negative", "positive", "fg", "muted"],
+  [...SURFACES, ...SOFT],
+);
+
+describe.each(["light", "dark"] as const)("colours in %s", (scheme) => {
+  const color = (name: string) => {
+    const token = tokens.get(name);
+    if (!token) throw new Error(`no token --${name} in globals.css`);
+    return token[scheme];
+  };
+
+  it.each(TEXT)("text --%s on --%s reaches 4.5:1", (front, back) => {
+    expect(contrast(color(front), color(back))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(SHAPES)("shape --%s on --%s reaches 3:1", (front, back) => {
+    expect(contrast(color(front), color(back))).toBeGreaterThanOrEqual(3);
+  });
+
+  it("gives the browser chrome the background", () => {
+    expect(THEME_COLORS[scheme]).toBe(color("bg"));
+  });
+});

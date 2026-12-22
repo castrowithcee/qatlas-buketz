@@ -1,12 +1,12 @@
 "use client";
 
 import { useActionState } from "react";
-import { Notice, SubmitButton } from "../../../../../_ui/form";
+import { controlClass, Select } from "../../../../../_ui/choice";
+import { FieldInput } from "../../../../../_ui/field-input";
+import { Field, Notice, SubmitButton } from "../../../../../_ui/form";
 import { saveTaskAction } from "./actions";
 import type { Control, Values } from "./values";
 
-const inputClass =
-  "border-line bg-bg w-full min-w-0 rounded-md border px-3 py-2 text-base";
 const ZONES = "time-zones";
 
 /** Creates a task, or changes the one with the id. Works without JavaScript too. */
@@ -82,44 +82,25 @@ function ControlInput({
 }) {
   const { name, label, kind, choices = [], required, maxLength } = control;
   const value = values[name]?.[0] ?? "";
-  if (kind === "choices") {
-    return (
-      <fieldset className="flex flex-col text-sm">
-        <legend>{label}</legend>
-        {choices.length === 0 && <span className="text-muted">Keine.</span>}
-        {choices.map((choice) => (
-          <label key={choice.id} className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              name={name}
-              value={choice.id}
-              defaultChecked={values[name]?.includes(choice.id)}
-            />
-            <span className="min-w-0 break-words">{choice.name}</span>
-          </label>
-        ))}
-      </fieldset>
-    );
-  }
   if (kind === "moment") {
     const part = (suffix: string) => values[`${name}.${suffix}`]?.[0] ?? "";
     return (
-      <fieldset className="flex flex-col gap-2 text-sm">
-        <legend className="mb-1">{label}</legend>
-        <div className="flex gap-2">
+      <fieldset className="flex min-w-0 flex-col gap-2 text-sm">
+        <legend className="mb-1 break-words">{label}</legend>
+        <div className="flex flex-wrap gap-2">
           <input
             type="date"
             name={`${name}.date`}
             aria-label={`${label}: Datum`}
             defaultValue={part("date")}
-            className={inputClass}
+            className={`${controlClass} flex-1 basis-32`}
           />
           <input
             type="time"
             name={`${name}.time`}
             aria-label={`${label}: Uhrzeit, leer für ganztägig`}
             defaultValue={part("time")}
-            className={inputClass}
+            className={`${controlClass} flex-1 basis-32`}
           />
         </div>
         <input
@@ -128,43 +109,52 @@ function ControlInput({
           defaultValue={part("zone")}
           list={ZONES}
           autoComplete="off"
-          className={inputClass}
+          className={controlClass}
         />
       </fieldset>
     );
   }
+  if (kind === "line") {
+    return (
+      <Field
+        label={label}
+        name={name}
+        defaultValue={value}
+        required={required}
+        maxLength={maxLength}
+        autoComplete="off"
+      />
+    );
+  }
+  // Without an empty entry.
+  if (kind === "choice" && required) {
+    return (
+      <Select
+        label={label}
+        name={name}
+        options={choices}
+        defaultValue={value}
+      />
+    );
+  }
+  const type =
+    control.field?.type ??
+    (kind === "choices"
+      ? "multi_select"
+      : kind === "choice"
+        ? "single_select"
+        : "text");
   return (
-    <label className="flex flex-col gap-1 text-sm">
-      <span className="break-words">{label}</span>
-      {kind === "choice" ? (
-        <select name={name} defaultValue={value} className={inputClass}>
-          {!required && <option value="">Leer</option>}
-          {choices.map((choice) => (
-            <option key={choice.id} value={choice.id}>
-              {choice.name}
-            </option>
-          ))}
-        </select>
-      ) : kind === "text" ? (
-        <textarea
-          name={name}
-          defaultValue={value}
-          rows={name === "description" ? 8 : 2}
-          maxLength={maxLength}
-          className={inputClass}
-        />
-      ) : (
-        <input
-          name={name}
-          type={kind === "number" ? "number" : kind === "day" ? "date" : "text"}
-          step={kind === "number" ? "any" : undefined}
-          defaultValue={value}
-          required={required}
-          maxLength={maxLength}
-          autoComplete="off"
-          className={inputClass}
-        />
-      )}
-    </label>
+    <FieldInput
+      type={type}
+      name={name}
+      label={label}
+      value={type === "multi_select" ? (values[name] ?? []) : value}
+      options={choices}
+      people={choices}
+      empty="Leer"
+      rows={name === "description" ? 8 : 2}
+      maxLength={maxLength}
+    />
   );
 }

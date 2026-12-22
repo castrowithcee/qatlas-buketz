@@ -1,32 +1,11 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { useActionState } from "react";
 import type { ScopeOption } from "@/lib/tokens";
+import { Button } from "../../_ui/button";
+import { Check } from "../../_ui/choice";
 import { Field, Notice, SubmitButton } from "../../_ui/form";
 import { createTokenAction, revokeTokenAction } from "./actions";
-
-function Checkbox({
-  name,
-  value,
-  children,
-}: {
-  name: string;
-  value?: string;
-  children: ReactNode;
-}) {
-  return (
-    <label className="flex min-h-11 items-center gap-3 text-sm">
-      <input
-        type="checkbox"
-        name={name}
-        value={value}
-        // The label is the touch target, not the box itself.
-        className="size-5 min-h-0! min-w-0! shrink-0"
-      />
-      <span className="min-w-0 break-words">{children}</span>
-    </label>
-  );
-}
 
 export function CreateTokenForm({ workspaces }: { workspaces: ScopeOption[] }) {
   const [state, action, pending] = useActionState(createTokenAction, null);
@@ -39,11 +18,11 @@ export function CreateTokenForm({ workspaces }: { workspaces: ScopeOption[] }) {
         maxLength={60}
         required
       />
-      <Checkbox name="readOnly" value="1">
+      <Check name="readOnly" value="1">
         Nur lesen
-      </Checkbox>
+      </Check>
       {workspaces.length > 0 && (
-        <fieldset className="border-line flex min-w-0 flex-col gap-1 rounded-md border p-3">
+        <fieldset className="border-line rounded-box flex min-w-0 flex-col gap-1 border p-3">
           <legend className="px-1 text-sm">Beschränken auf (optional)</legend>
           <p className="text-muted text-sm">
             Ohne Auswahl erreicht das Token alle deine Workspaces und Projekte.
@@ -52,20 +31,16 @@ export function CreateTokenForm({ workspaces }: { workspaces: ScopeOption[] }) {
           </p>
           {workspaces.map((workspace) => (
             <div key={workspace.id} className="flex flex-col">
-              <Checkbox name="workspace" value={workspace.id}>
+              <Check name="workspace" value={workspace.id}>
                 Workspace {workspace.name}
-              </Checkbox>
+              </Check>
               {workspace.projects.length > 0 && (
                 <div className="flex flex-col pl-8">
                   {workspace.projects.map((project) => (
-                    <Checkbox
-                      key={project.id}
-                      name="project"
-                      value={project.id}
-                    >
+                    <Check key={project.id} name="project" value={project.id}>
                       Projekt {project.name}
                       {project.archived && " (archiviert)"}
-                    </Checkbox>
+                    </Check>
                   ))}
                 </div>
               )}
@@ -78,7 +53,7 @@ export function CreateTokenForm({ workspaces }: { workspaces: ScopeOption[] }) {
         // Only here, in the response to the creating request: the server keeps no copy.
         <code
           data-testid="new-token"
-          className="border-line block rounded-md border p-3 text-sm break-all select-all"
+          className="border-line rounded-box block border p-3 text-sm break-all select-all"
         >
           {state.token}
         </code>
@@ -93,13 +68,9 @@ export function RevokeTokenForm({ tokenId }: { tokenId: string }) {
   return (
     <form action={action} className="flex flex-col items-end gap-1">
       <input type="hidden" name="tokenId" value={tokenId} />
-      <button
-        type="submit"
-        disabled={pending}
-        className="border-line rounded-md border px-3 py-1.5 text-sm disabled:opacity-60"
-      >
+      <Button type="submit" disabled={pending} className="text-sm">
         Widerrufen
-      </button>
+      </Button>
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
     </form>
   );

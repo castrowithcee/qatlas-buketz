@@ -5,7 +5,9 @@ import { notFound } from "next/navigation";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { projectPath } from "@/lib/auth/routes";
-import type { Claim, DependentTask } from "@/lib/tasks";
+import type { DependentTask } from "@/lib/tasks";
+import { Actor } from "../../../../../../_ui/actor";
+import { buttonClass } from "../../../../../../_ui/button";
 import { Shell } from "../../../../../../_ui/form";
 import { loadTaskForm } from "../data";
 import { SafeMarkdown } from "../markdown";
@@ -20,16 +22,6 @@ const claimEnd = new Intl.DateTimeFormat("de-DE", {
   timeStyle: "short",
   timeZone: DEFAULT_TIME_ZONE,
 });
-/** The agent first, so that its work does not read as that of the account. */
-function claimText({ claimant, expiresAt }: Claim): string {
-  const account = claimant.account?.name ?? "gelöschtes Konto";
-  const name =
-    claimant.type === "agent"
-      ? `Agent ${claimant.tokenName} (Konto ${account})`
-      : account;
-  return `Übernommen von ${name} bis ${claimEnd.format(new Date(expiresAt))}`;
-}
-
 export default async function TaskPage({
   params,
 }: {
@@ -53,8 +45,12 @@ export default async function TaskPage({
         <SafeMarkdown>{task.description}</SafeMarkdown>
       )}
       {task.claim && (
-        <p className="text-sm font-medium break-words">
-          {claimText(task.claim)}
+        <p className="text-sm font-medium">
+          <Actor
+            actor={task.claim.claimant}
+            prefix="Übernommen von "
+            suffix={` bis ${claimEnd.format(new Date(task.claim.expiresAt))}`}
+          />
         </p>
       )}
       {task.blocked && <p className="text-sm font-medium">Blockiert</p>}
@@ -96,7 +92,7 @@ export default async function TaskPage({
       )}
       <Link
         href={projectPath(id, projectId)}
-        className="border-line self-start rounded-md border px-4 py-2.5"
+        className={`${buttonClass()} self-start`}
       >
         {data.project.name}
       </Link>

@@ -18,15 +18,14 @@ export const COLOR_LABELS: Record<Color, string> = {
   pink: "Pink",
 };
 
-/** Mid tones that stand out on the light and the dark background. */
 export const COLOR_VALUES: Record<Color, string> = {
-  gray: "#7c8493",
-  red: "#dc4a4a",
-  orange: "#dd7a2b",
-  yellow: "#c99a12",
-  green: "#3f9b57",
-  teal: "#1f9a97",
-  blue: "#4a7fe0",
-  purple: "#9163d6",
-  pink: "#d2559b",
+  gray: "var(--label-gray)",
+  red: "var(--label-red)",
+  orange: "var(--label-orange)",
+  yellow: "var(--label-yellow)",
+  green: "var(--label-green)",
+  teal: "var(--label-teal)",
+  blue: "var(--label-blue)",
+  purple: "var(--label-purple)",
+  pink: "var(--label-pink)",
 };
