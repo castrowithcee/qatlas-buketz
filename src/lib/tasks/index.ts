@@ -41,7 +41,8 @@ export * from "./counts";
 export * from "./dependencies";
 export type { TaskFilter } from "./filter";
 export * from "./hierarchy";
-export { listHistory } from "./history";
+export { listHistory, type HistoryEntry } from "./history";
+export * from "./history-names";
 export { recordTaskEvent } from "./record";
 export * from "./projects";
 export * from "./rules";
@@ -71,6 +72,7 @@ export type Task = TaskDependencies &
     statusCategory: StatusCategory;
     type: string | null;
     priority: Priority;
+    milestone: boolean;
     labels: string[];
     assignee: string | null;
     planned: TaskDate | null;
@@ -104,6 +106,7 @@ const FIELD_SQL: Record<TaskField, string> = {
   statusCategory: "s.category",
   type: "t.type_id",
   priority: "t.priority",
+  milestone: "t.milestone",
   labels: `(SELECT COALESCE(json_agg(l.id ORDER BY l.position, l.id), '[]'::json)
               FROM task_label tl JOIN label l ON l.id = tl.label_id WHERE tl.task_id = t.id)`,
   assignee: "t.assignee_id",
@@ -324,6 +327,7 @@ type Content = {
   title?: string;
   description?: string;
   priority?: Priority;
+  milestone?: boolean;
   planned?: TaskDate | null;
   deadline?: TaskDate | null;
 };
@@ -370,6 +374,7 @@ function checkContent(input: Content): Content | InvalidTask {
     content.description = input.description;
   }
   if (input.priority !== undefined) content.priority = input.priority;
+  if (input.milestone !== undefined) content.milestone = input.milestone;
   for (const field of ["planned", "deadline"] as const) {
     const raw = input[field];
     if (raw === undefined) continue;
@@ -450,6 +455,7 @@ function assignments(change: Content & References): [string, unknown][] {
   if (change.description !== undefined)
     set.push(["description", change.description]);
   if (change.priority !== undefined) set.push(["priority", change.priority]);
+  if (change.milestone !== undefined) set.push(["milestone", change.milestone]);
   if (change.status !== undefined) set.push(["status_id", change.status]);
   if (change.type !== undefined) set.push(["type_id", change.type]);
   if (change.assignee !== undefined) set.push(["assignee_id", change.assignee]);

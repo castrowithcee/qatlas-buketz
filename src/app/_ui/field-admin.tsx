@@ -3,6 +3,7 @@
 import {
   startTransition,
   useActionState,
+  useId,
   useState,
   type ComponentProps,
   type ReactNode,
@@ -15,7 +16,7 @@ import { ColorDot, ColorSelect } from "./color";
 import { FIELD_TYPE_LABELS } from "./field-type-labels";
 import { Field, Notice } from "./form";
 
-/** Creating fields and keeping their options, for whatever server actions the page passes. */
+/** Creating, changing and keeping the options of fields, for whatever server actions the page passes. */
 
 export type FieldFormState = {
   tone: "info" | "error";
@@ -99,6 +100,69 @@ export function CreateFieldForm({
       <ActionButton look="primary" blocked={pending}>
         Feld anlegen
       </ActionButton>
+    </form>
+  );
+}
+
+/** Rename, archive and bring back one field. */
+export function ChangeFieldForm({
+  action: changeAction,
+  hidden,
+  field,
+}: {
+  action: FieldFormAction;
+  hidden: Hidden;
+  field: { id: string; name: string; archived: boolean; version: number };
+}) {
+  const [state, action, pending] = useActionState(changeAction, null);
+  const hint = useId();
+  return (
+    <form action={action} className="flex flex-col gap-2">
+      <HiddenInputs
+        values={{
+          ...hidden,
+          fieldId: field.id,
+          version: String(field.version),
+          baseName: field.name,
+        }}
+      />
+      <Field
+        label="Name"
+        name="name"
+        defaultValue={state?.form?.name ?? field.name}
+        autoComplete="off"
+        required
+        maxLength={ENTRY_NAME_MAX_LENGTH}
+      />
+      {!field.archived && (
+        <p id={hint} className="text-muted text-sm">
+          Beim Archivieren bleiben vorhandene Werte erhalten.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {/* First, so that Enter in the name field saves. */}
+        <ActionButton
+          name="intent"
+          value="save"
+          blocked={pending}
+          aria-label={`Speichern: ${field.name}`}
+          className="text-sm"
+        >
+          Speichern
+        </ActionButton>
+        <ActionButton
+          name="intent"
+          value={field.archived ? "restore" : "archive"}
+          blocked={pending}
+          aria-label={`${field.archived ? "Zurückholen" : "Archivieren"}: ${field.name}`}
+          aria-describedby={field.archived ? undefined : hint}
+          className="text-sm"
+          formNoValidate
+        >
+          {field.archived ? "Zurückholen" : "Archivieren"}
+        </ActionButton>
+      </div>
+      {state && <Notice tone={state.tone}>{state.message}</Notice>}
     </form>
   );
 }

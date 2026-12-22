@@ -105,6 +105,23 @@ export function useUnsentKeys(keys: string[]): string[] {
   return found === "" ? [] : found.split("\n");
 }
 
+/** The outcome of a form that the browser sent without JavaScript. */
+export function outcomeOf<T>(
+  answer:
+    | { status: "saved"; value: T; version: number }
+    | { status: "refused"; message: string; entered: T; current?: T }
+    | null,
+  base: T,
+): SaveEntry<T> | undefined {
+  if (!answer) return undefined;
+  if (answer.status === "saved") {
+    const { value, version } = answer;
+    return { value, base: value, state: "confirmed", version };
+  }
+  const { entered, message, current } = answer;
+  return { value: entered, base, state: "failed", message, current };
+}
+
 type Send<T> = (value: T, base: T) => Promise<SaveAnswer<T>>;
 
 /** The answer, also when the request fails or there is none. */

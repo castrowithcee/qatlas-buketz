@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { buttonClass } from "@/app/_ui/button";
+import { projectFieldsPath } from "@/lib/auth/routes";
 import { listProjectMembers } from "@/lib/projects";
 import { requireProject } from "../project";
 import {
@@ -26,6 +29,12 @@ export default async function ProjectSettingsPage({
 
   return (
     <>
+      <Link
+        href={projectFieldsPath(id, projectId)}
+        className={`${buttonClass()} self-start text-sm`}
+      >
+        Felder
+      </Link>
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Projektmitglieder</h2>
         <ul className="divide-line border-line rounded-box divide-y border">

@@ -9,7 +9,8 @@ import { baseUrl, psql, psqlSession } from "./stack";
 const run = randomBytes(4).toString("hex");
 const names = [
   "manager", // manages the project
-  "editor", // edits the project
+  "editor", // edits the project, only reads the sibling
+  "commenter", // comments in the project
   "reader", // reads the project
   "plain", // member of the workspace without the project
   "outsider", // admin of another workspace, manages a project there
@@ -21,7 +22,9 @@ const ids = byName(() => randomUUID());
 const tokens = byName(() => createApiTokenValue());
 const ws = { own: randomUUID(), other: randomUUID() };
 const project = randomUUID();
+const siblingProject = randomUUID(); // of the same workspace
 const foreignProject = randomUUID();
+const readOnly = createApiTokenValue(); // of the editor
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
 const types: FieldType[] = [
@@ -100,9 +103,9 @@ type Page = { data: Row[]; nextCursor: string | null };
 const state = () =>
   psql(
     "postgres",
-    `SELECT (SELECT coalesce(string_agg(v::text, ';' ORDER BY id), '') FROM app.field_value v WHERE workspace_id = '${ws.own}')
+    `SELECT (SELECT coalesce(string_agg(v::text, ';' ORDER BY id), '') FROM app.field_value v WHERE workspace_id IN ('${ws.own}', '${ws.other}'))
          || (SELECT coalesce(string_agg(id::text || version, ';' ORDER BY id), '') FROM app.task WHERE workspace_id = '${ws.own}')
-         || (SELECT version FROM app.project WHERE id = '${project}')`,
+         || (SELECT string_agg(p::text, ';' ORDER BY id) FROM app.project p WHERE workspace_id IN ('${ws.own}', '${ws.other}'))`,
   );
 const DEFAULTS = { [extra.defaulted]: 7 };
 
@@ -123,11 +126,13 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
     )
     .join(",")};
 INSERT INTO app.project (id, workspace_id, name) VALUES
-  ('${project}', '${ws.own}', 'A'), ('${foreignProject}', '${ws.other}', 'C');
+  ('${project}', '${ws.own}', 'A'), ('${siblingProject}', '${ws.own}', 'B'), ('${foreignProject}', '${ws.other}', 'C');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES
   ('${project}', '${ws.own}', '${ids.manager}', ${role("project_manager")}),
   ('${project}', '${ws.own}', '${ids.editor}', ${role("project_editor")}),
   ('${project}', '${ws.own}', '${ids.reader}', ${role("project_viewer")}),
+  ('${project}', '${ws.own}', '${ids.commenter}', ${role("project_commenter")}),
+  ('${siblingProject}', '${ws.own}', '${ids.editor}', ${role("project_viewer")}),
   ('${foreignProject}', '${ws.other}', '${ids.outsider}', ${role("project_manager")});
 INSERT INTO app.field_definition (id, workspace_id, name, type) VALUES
   ${types.map((type) => `('${field[type]}', '${ws.own}', '${type}', '${type}')`).join(",")},
@@ -148,21 +153,40 @@ INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, 
   ${types.map((type, index) => `('${ws.own}', '${project}', '${field[type]}', 'task', ${index}, NULL)`).join(",")},
   ('${ws.own}', '${project}', '${extra.archived}', 'task', 20, '"Standard"'),
   ('${ws.own}', '${project}', '${extra.project}', 'project', 21, NULL),
+  ('${ws.own}', '${siblingProject}', '${extra.project}', 'project', 1, NULL),
   ('${ws.own}', '${project}', '${extra.defaulted}', 'task', 22, '7'),
   ('${ws.own}', '${project}', '${extra.staleDefault}', 'task', 23, '"${extra.staleOption}"'),
   ('${ws.other}', '${foreignProject}', '${extra.foreign}', 'task', 1, NULL);
 UPDATE app.field_definition SET archived = true WHERE id = '${extra.archived}';
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
-  ${names.map((n) => `('${ids[n]}', 'werte ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};`,
+  ${names.map((n) => `('${ids[n]}', 'werte ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
+INSERT INTO app.api_token (user_id, name, token_hash, prefix, read_only) VALUES
+  ('${ids.editor}', 'werte lesen ${run}', '${readOnly.hash}', '${readOnly.displayPrefix}', true);
+INSERT INTO app.field_value (workspace_id, definition_id, type, project_id, number_value) VALUES
+  ('${ws.own}', '${extra.project}', 'number', '${siblingProject}', 5);
+INSERT INTO app.field_value (workspace_id, definition_id, type, project_id, text_value) VALUES
+  ('${ws.other}', '${extra.foreign}', 'text', '${foreignProject}', 'fremd');`,
   );
   expect(out).not.toContain("ERROR");
 });
 
+/** One transaction of the runtime role for the account, without the code of the app. */
+const as = (n: Name, sql: string) =>
+  psqlSession(
+    "buketz_app",
+    `BEGIN;
+SELECT set_config('buketz.acting_account', '${ids[n]}', true);
+${sql}
+COMMIT;`,
+  );
+
+const resetRateLimit = `DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
+  (SELECT id::text FROM app.api_token WHERE user_id IN (${userList}));`;
+
 afterAll(() => {
   const out = psqlSession(
     "postgres",
-    `DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
-  (SELECT id::text FROM app.api_token WHERE user_id IN (${userList}));
+    `${resetRateLimit}
 DELETE FROM app.workspace WHERE id IN ('${ws.own}', '${ws.other}');
 DELETE FROM app.auth_user WHERE id IN (${userList});
 SELECT 'left ' || count(*) FROM app.field_value WHERE workspace_id IN ('${ws.own}', '${ws.other}');`,
@@ -326,7 +350,7 @@ describe("values of a task", () => {
 });
 
 describe("values of a project", () => {
-  it("are set by managers and read by members", async () => {
+  it("are set with project.edit and read by members", async () => {
     const { data } = await ok<Page>(
       await get(
         `/api/v1/workspaces/${ws.own}/projects?fields=version,customFields`,
@@ -335,35 +359,146 @@ describe("values of a project", () => {
     );
     expect(data).toEqual([{ version: 1, customFields: {} }]);
     const body = { version: 1, customFields: { [extra.project]: 0 } };
+    for (const who of ["reader", "commenter"] as const) {
+      await refusal(await send("PATCH", PROJECT, body, who), 403, "forbidden");
+    }
     await refusal(
-      await send("PATCH", PROJECT, body, "editor"),
-      403,
-      "forbidden",
-    );
-    await refusal(
-      await send(
-        "PATCH",
-        PROJECT,
-        { version: 1, customFields: { [field.number]: 1 } },
-        "manager",
-      ),
+      await send("PATCH", PROJECT, {
+        version: 1,
+        customFields: { [field.number]: 1 },
+      }),
       400,
       "invalid_request",
     );
-    const changed = await ok(await send("PATCH", PROJECT, body, "manager"));
+    const changes = `/api/v1/workspaces/${ws.own}/changes`;
+    const { nextCursor } = await ok<Page>(await get(changes, "reader"));
+    const changed = await ok(await send("PATCH", PROJECT, body));
     expect(changed).toMatchObject({
+      name: "A",
       version: 2,
       customFields: { [extra.project]: 0 },
+      sharing: null,
+    });
+    const recorded = await ok<Page>(
+      await get(`${changes}?after=${nextCursor}`, "reader"),
+    );
+    expect(recorded.data).toMatchObject([
+      { type: "project", id: project, kind: "upsert", version: 2 },
+    ]);
+    await refusal(await send("PATCH", PROJECT, body), 409, "version_conflict");
+    // The same value again changes nothing.
+    expect(
+      await ok(await send("PATCH", PROJECT, { ...body, version: 2 })),
+    ).toEqual(changed);
+
+    const byManager = await ok(
+      await send(
+        "PATCH",
+        PROJECT,
+        { version: 2, customFields: { [extra.project]: 1 } },
+        "manager",
+      ),
+    );
+    expect(byManager).toMatchObject({
+      version: 3,
+      customFields: { [extra.project]: 1 },
     });
     const emptied = await ok(
       await send(
         "PATCH",
         PROJECT,
-        { version: 2, name: "A2", customFields: { [extra.project]: null } },
+        { version: 3, name: "A2", customFields: { [extra.project]: null } },
         "manager",
       ),
     );
-    expect(emptied).toMatchObject({ version: 3, name: "A2", customFields: {} });
+    expect(emptied).toMatchObject({ version: 4, name: "A2", customFields: {} });
+  });
+
+  it("are all of the project that an editor changes", async () => {
+    const { version } = await ok(
+      await send("PATCH", PROJECT, {
+        version: Number(
+          psql(
+            "postgres",
+            `SELECT version FROM app.project WHERE id = '${project}'`,
+          ),
+        ),
+        customFields: { [extra.project]: 8 },
+      }),
+    );
+    const before = state();
+    const customFields = { [extra.project]: 9 };
+    for (const change of [
+      { name: "Fremd" },
+      { archived: true },
+      { sharing: "managers" },
+      { name: "Fremd", customFields },
+      { archived: true, customFields },
+      { sharing: "managers", customFields },
+    ]) {
+      await refusal(
+        await send("PATCH", PROJECT, { version, ...change }),
+        403,
+        "forbidden",
+      );
+    }
+    await refusal(
+      await send("PATCH", `/api/v1/projects/${siblingProject}`, {
+        version: 1,
+        customFields,
+      }),
+      403,
+      "forbidden",
+    );
+    await refusal(
+      await send("PATCH", `/api/v1/projects/${foreignProject}`, {
+        version: 1,
+        customFields,
+      }),
+      404,
+      "not_found",
+    );
+    const response = await fetch(new URL(PROJECT, baseUrl), {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${readOnly.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ version, customFields }),
+    });
+    await refusal(response, 403, "token_read_only");
+    expect(state()).toBe(before);
+
+    // The database holds the same line.
+    for (const set of [
+      "name = 'Fremd'",
+      "archived_at = now()",
+      "version = version + 1",
+      "sharing = 'managers'",
+      "created_at = now()",
+    ]) {
+      expect(
+        as("editor", `UPDATE project SET ${set} WHERE id = '${project}';`),
+        set,
+      ).toContain("row-level security");
+    }
+    as("editor", `DELETE FROM project WHERE id = '${project}';`);
+    for (const [workspace, id, definition] of [
+      [ws.own, siblingProject, extra.unbound],
+      [ws.other, foreignProject, extra.foreign],
+    ]) {
+      as("editor", `DELETE FROM field_value WHERE project_id = '${id}';`);
+      as("editor", `UPDATE project SET name = 'Fremd' WHERE id = '${id}';`);
+      as("editor", `SELECT app.count_project_version('${id}');`);
+      expect(
+        as(
+          "editor",
+          `INSERT INTO field_value (workspace_id, definition_id, type, project_id, text_value)
+           VALUES ('${workspace}', '${definition}', 'text', '${id}', 'X');`,
+        ),
+      ).toContain("row-level security");
+    }
+    expect(state()).toBe(before);
   });
 });
 
@@ -380,6 +515,8 @@ describe("filter and sort", () => {
 
   beforeAll(async () => {
     psql("postgres", `DELETE FROM app.task WHERE workspace_id = '${ws.own}'`);
+    // All tests of this file together exceed the limit of the editor's token.
+    psql("postgres", resetRateLimit);
     await create("eins", {
       [field.text]: "b",
       [field.number]: 10,
@@ -520,32 +657,21 @@ describe("rights", () => {
     }
 
     // The database holds the same line.
-    const as = (n: Name, sql: string) =>
-      psqlSession(
-        "buketz_app",
-        `BEGIN;
-SELECT set_config('buketz.acting_account', '${ids[n]}', true);
-${sql}
-COMMIT;`,
-      );
     const insert = (column: "task_id" | "project_id", id: string) =>
       `INSERT INTO field_value (workspace_id, definition_id, type, ${column}, text_value) VALUES ('${ws.own}', '${extra.unbound}', 'text', '${id}', 'X');`;
+    const seen = `SELECT 'sees ' || count(*) FROM field_value WHERE workspace_id = '${ws.own}';`;
     for (const n of ["plain", "outsider"] as const) {
-      expect(
-        as(n, "SELECT 'sees ' || count(*) FROM field_value;"),
-        n,
-      ).toContain("sees 0");
+      expect(as(n, seen), n).toContain("sees 0");
     }
-    for (const n of ["reader", "plain", "outsider"] as const) {
-      as(n, "DELETE FROM field_value;");
+    for (const n of ["reader", "commenter", "plain", "outsider"] as const) {
+      as(n, `DELETE FROM field_value WHERE workspace_id = '${ws.own}';`);
       expect(as(n, insert("task_id", task.id)), n).toContain(
         "row-level security",
       );
-    }
-    for (const n of ["reader", "editor", "plain", "outsider"] as const) {
       expect(as(n, insert("project_id", project)), n).toContain(
         "row-level security",
       );
+      as(n, `SELECT app.count_project_version('${project}');`);
     }
     expect(state()).toBe(before);
   });

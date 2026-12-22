@@ -25,6 +25,7 @@ const PLAIN_FIELDS = [
   "status",
   "type",
   "priority",
+  "milestone",
   "labels",
   "assignee",
   "planned",
