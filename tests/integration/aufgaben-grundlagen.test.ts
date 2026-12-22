@@ -184,6 +184,7 @@ describe("create, read and change", () => {
       statusCategory: "open",
       type: null,
       priority: "none",
+      milestone: false,
       labels: [],
       assignee: null,
       planned: null,
