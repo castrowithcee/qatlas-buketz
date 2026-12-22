@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { deadlineText, quickAddOf } from "./values";
+
+describe("deadlineText", () => {
+  const now = new Date("2026-03-11T00:30:00Z");
+
+  it("is overdue once the day of an all-day deadline ends in UTC", () => {
+    expect(deadlineText({ date: "2026-03-10" }, "open", now)).toEqual({
+      text: "10.03.2026",
+      overdue: true,
+    });
+    expect(deadlineText({ date: "2026-03-11" }, "open", now).overdue).toBe(
+      false,
+    );
+  });
+
+  it("is never overdue for a finished task", () => {
+    expect(deadlineText({ date: "2020-01-01" }, "done", now).overdue).toBe(
+      false,
+    );
+  });
+
+  it("shows a time in its zone and names another zone than the default", () => {
+    const at = "2026-03-10T08:00:00.000Z";
+    expect(
+      deadlineText({ at, timeZone: "Europe/Berlin" }, "open", now).text,
+    ).toBe("10.03.2026, 09:00 Uhr");
+    expect(deadlineText({ at, timeZone: "UTC" }, "open", now).text).toBe(
+      "10.03.2026, 08:00 Uhr (UTC)",
+    );
+  });
+});
+
+describe("quickAddOf", () => {
+  const field = (fieldId: string, rest: object = {}) => ({
+    fieldId,
+    name: fieldId,
+    type: "text" as const,
+    archived: false,
+    defaultValue: null,
+    required: true,
+    options: [],
+    ...rest,
+  });
+  const source: Parameters<typeof quickAddOf>[0] = {
+    task: null,
+    statuses: [],
+    types: [],
+    labels: [],
+    people: [
+      { id: "a", name: "A", assignable: true },
+      { id: "b", name: "B", assignable: false },
+    ],
+    fields: [
+      field("asked"),
+      field("preset", { defaultValue: "x" }),
+      field("optional", { required: false }),
+      field("archived", { archived: true }),
+      field("empty", { type: "single_select" }),
+      // Its default can no longer be chosen.
+      field("gone", {
+        type: "single_select",
+        defaultValue: "old",
+        options: [{ id: "new", name: "New", active: true }],
+      }),
+    ],
+  };
+
+  it("asks for the required fields without a usable default", () => {
+    expect(quickAddOf(source).required.map(({ label }) => label)).toEqual([
+      "asked",
+      "gone",
+    ]);
+  });
+
+  it("offers only people who can be assigned", () => {
+    expect(quickAddOf(source).assignees.map(({ id }) => id)).toEqual(["a"]);
+  });
+});

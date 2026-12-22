@@ -7,6 +7,7 @@ export const CHANGE_FIELDS = [
   "type",
   "id",
   "projectId",
+  "teamspaceId",
   "kind",
   "version",
 ] as const;
@@ -14,7 +15,7 @@ export const CHANGE_FIELDS = [
 export const changeSchema = z.object({
   type: z.string().meta({
     description:
-      "Type of the object: workspace, workspace_member, project, project_member and others.",
+      "Type of the object: workspace, workspace_member, project, project_member, teamspace, teamspace_member and others.",
   }),
   id: z.uuid().meta({
     description: "Id of the object; for a membership the id of the account.",
@@ -22,9 +23,13 @@ export const changeSchema = z.object({
   projectId: z.uuid().nullable().meta({
     description: "The project the object belongs to, null outside a project.",
   }),
+  teamspaceId: z.uuid().optional().meta({
+    description:
+      "The teamspace the object belongs to. Only on entries of a teamspace.",
+  }),
   kind: z.enum(["upsert", "delete", "access_lost", "access_gained"]).meta({
     description:
-      "upsert: created or changed, read it again. delete: gone. access_lost: the calling account lost the project or workspace, drop everything of it. access_gained: it got access, load it.",
+      "upsert: created or changed, read it again. delete: gone. access_lost: the calling account lost the project, teamspace or workspace, drop everything of it. access_gained: it got access, load it.",
   }),
   version: z.int().nullable().meta({
     description:

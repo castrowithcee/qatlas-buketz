@@ -368,6 +368,7 @@ describe("the restriction itself", () => {
             workspaceName: `S1 ${run}`,
           },
         ],
+        teamspaces: [],
       },
     });
     expect((await me("roP1")).readOnly).toBe(true);
@@ -377,6 +378,7 @@ describe("the restriction itself", () => {
       projects: [
         { id: pr.p2, name: null, workspaceId: null, workspaceName: null },
       ],
+      teamspaces: [],
     });
   });
 

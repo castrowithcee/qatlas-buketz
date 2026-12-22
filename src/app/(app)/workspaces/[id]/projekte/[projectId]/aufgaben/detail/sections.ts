@@ -4,12 +4,14 @@ import { DependenciesSection } from "./dependencies-section";
 import { DescriptionSection } from "./description-section";
 import { DetailsSection } from "./details-section";
 import { HistorySection } from "./history-section";
+import { ProjectsSection } from "./projects-section";
 
 /** The sections of a task in their order. */
 export const TASK_SECTIONS: readonly TaskSection[] = [
   DescriptionSection,
   DetailsSection,
   DependenciesSection,
+  ProjectsSection,
   CommentsSection,
   HistorySection,
 ];

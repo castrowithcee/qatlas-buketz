@@ -1,56 +1,52 @@
-import type { DependentTask } from "@/lib/tasks";
+import { taskPath } from "@/lib/auth/routes";
+import { getTaskLinks, type DependentTask } from "@/lib/tasks";
 import type { TaskContext } from "./context";
+import { DependencyList, type Dependency } from "./dependency-list";
 
-export function DependenciesSection({ task }: TaskContext) {
+export async function DependenciesSection({
+  actor,
+  workspaceId,
+  projectId,
+  task,
+  canEdit,
+}: TaskContext) {
   const { blocked, blockedBy, blocks, hiddenDependencies: hidden } = task;
   if (
+    !canEdit &&
     !blocked &&
     blockedBy.length + blocks.length === 0 &&
     hidden.blockedBy + hidden.blocks === 0
   ) {
     return null;
   }
-  return (
-    <div className="flex flex-col gap-2">
-      {blocked && <p className="text-sm font-medium">Blockiert</p>}
-      <Dependencies
-        title="Wartet auf"
-        tasks={blockedBy}
-        hidden={hidden.blockedBy}
-      />
-      <Dependencies title="Blockiert" tasks={blocks} hidden={hidden.blocks} />
-    </div>
+  const links = await getTaskLinks(
+    actor,
+    projectId,
+    [...blockedBy, ...blocks].map(({ id }) => id),
   );
-}
-
-function Dependencies({
-  title,
-  tasks,
-  hidden,
-}: {
-  title: string;
-  tasks: DependentTask[];
-  hidden: number;
-}) {
-  if (tasks.length === 0 && hidden === 0) return null;
+  const entries = (
+    tasks: DependentTask[],
+    removable: (editable: boolean) => boolean,
+  ): Dependency[] =>
+    tasks.map((other) => {
+      const link = links.find(({ id }) => id === other.id);
+      return {
+        ...other,
+        href: link?.projectId
+          ? taskPath(workspaceId, link.projectId, other.id)
+          : null,
+        removable: canEdit && removable(link?.editable ?? false),
+      };
+    });
   return (
-    <section className="flex flex-col gap-1 text-sm">
-      <h3 className="text-muted">{title}</h3>
-      <ul className="list-disc pl-5">
-        {tasks.map((task) => (
-          <li key={task.id} className="break-words">
-            {task.title}
-            {task.statusCategory === "open" ? "" : " (abgeschlossen)"}
-          </li>
-        ))}
-        {hidden > 0 && (
-          <li>
-            {hidden === 1
-              ? "1 Aufgabe ohne Zugriff"
-              : `${hidden} Aufgaben ohne Zugriff`}
-          </li>
-        )}
-      </ul>
-    </section>
+    <DependencyList
+      target={{ workspaceId, projectId, taskId: task.id }}
+      blocked={blocked}
+      // Waiting is a matter of this task, blocking one of the other.
+      blockedBy={entries(blockedBy, () => true)}
+      blocks={entries(blocks, (editable) => editable)}
+      hidden={hidden}
+      canEdit={canEdit}
+    />
   );
 }

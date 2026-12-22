@@ -3,9 +3,13 @@ import {
   CONTENT_MAX_BYTES,
   DOCUMENT_TITLE_MAX_LENGTH,
 } from "@/lib/documents/rules";
+import {
+  TEAMSPACE_DESCRIPTION_MAX_LENGTH,
+  TEAMSPACE_NAME_MAX_LENGTH,
+} from "@/lib/teamspaces/rules";
 import { versionField, type Endpoint } from "../contract";
 import { fieldsParam, listQuery } from "../query";
-import { projectParamsSchema } from "./zugriff";
+import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
 export const MARKDOWN_MEDIA_TYPE = "text/markdown";
 
@@ -125,10 +129,199 @@ export const documentChangeSchema = z
     "Send at least one change besides 'version'.",
   );
 
+export const teamspaceSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  description: z
+    .string()
+    .meta({ description: "Plain text, empty without one." }),
+  archived: z.boolean(),
+  version: z.int().meta({ description: "Needed to change the teamspace." }),
+  role: z.string().nullable().meta({
+    description:
+      "Name of the role the account holds in the teamspace, for display. null when it sees it without being a member.",
+  }),
+});
+const TEAMSPACE_FIELDS = Object.keys(teamspaceSchema.shape);
+export const TEAMSPACE_CORE_FIELDS = ["id", "name"] as const;
+
+export const teamspaceListQuerySchema = listQuery(
+  TEAMSPACE_FIELDS,
+  TEAMSPACE_CORE_FIELDS,
+).extend({
+  archived: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional()
+    .meta({
+      description:
+        "true lists the archived teamspaces, and only them. Without it only those in use are listed.",
+    }),
+});
+/** The cursor of the teamspaces and of the members of one. */
+export const nameCursorSchema = z.object({ name: z.string(), id: z.uuid() });
+
+const teamspaceName = z.string().meta({
+  description: `1 to ${TEAMSPACE_NAME_MAX_LENGTH} characters after trimming, in one line.`,
+});
+const teamspaceDescription = z.string().meta({
+  description: `Plain text, at most ${TEAMSPACE_DESCRIPTION_MAX_LENGTH} characters after trimming.`,
+});
+export const teamspaceCreationSchema = z.strictObject({
+  name: teamspaceName,
+  description: teamspaceDescription.default(""),
+});
+export const teamspaceParamsSchema = z.object({ teamspaceId: z.uuid() });
+export const teamspaceChangeSchema = z
+  .strictObject({
+    version: versionField,
+    name: teamspaceName.optional(),
+    description: teamspaceDescription.optional(),
+    archived: z.boolean().optional().meta({
+      description: "true archives the teamspace, false brings it back.",
+    }),
+  })
+  .refine(
+    ({ name, description, archived }) =>
+      name !== undefined || description !== undefined || archived !== undefined,
+    "Send 'name', 'description' or 'archived'.",
+  );
+
+const roleIdField = z
+  .uuid()
+  .meta({ description: "One of the roles in the list of the members." });
+export const teamspaceMemberSchema = z.object({
+  id: z.uuid().meta({ description: "Id of the account." }),
+  name: z.string(),
+  email: z.string().nullable().meta({
+    description:
+      "null unless a signed-in person who manages the teamspace asks, always null for a token.",
+  }),
+  roleId: z.uuid(),
+  role: z.string().meta({ description: "Name of the role, for display." }),
+  external: z
+    .boolean()
+    .meta({ description: "Whether the account is a guest of the workspace." }),
+});
+const TEAMSPACE_MEMBER_FIELDS = Object.keys(teamspaceMemberSchema.shape);
+export const TEAMSPACE_MEMBER_CORE_FIELDS = ["id", "name", "role"] as const;
+export const teamspaceMemberListQuerySchema = listQuery(
+  TEAMSPACE_MEMBER_FIELDS,
+  TEAMSPACE_MEMBER_CORE_FIELDS,
+);
+export const teamspaceMemberCreationSchema = z.strictObject({
+  accountId: z.uuid().meta({ description: "A member of the workspace." }),
+  roleId: roleIdField,
+});
+export const teamspaceMemberParamsSchema = teamspaceParamsSchema.extend({
+  accountId: z.uuid(),
+});
+export const teamspaceMemberChangeSchema = z.strictObject({
+  roleId: roleIdField,
+});
+
+const nextCursor = z.string().nullable().meta({
+  description: "Cursor of the next page, null on the last page.",
+});
+const TEAMSPACES = "/api/v1/workspaces/{workspaceId}/teamspaces";
+const TEAMSPACE = "/api/v1/teamspaces/{teamspaceId}";
+const TEAMSPACE_MEMBERS = `${TEAMSPACE}/members`;
+const TEAMSPACE_MEMBER = `${TEAMSPACE_MEMBERS}/{accountId}`;
+const BY_A_PERSON =
+  "Needs the permission to manage the teamspace and a session, a token answers 403 token_not_allowed.";
+
 const DOCUMENTS = "/api/v1/projects/{projectId}/documents";
 const DOCUMENT = "/api/v1/documents/{documentId}";
 
 export const projektwissenEndpoints: Endpoint[] = [
+  {
+    method: "GET",
+    path: TEAMSPACES,
+    summary: "The teamspaces in a workspace",
+    description:
+      "Teamspaces are places for knowledge that belongs to no project. Only those the account may see, sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
+    params: workspaceParamsSchema,
+    query: teamspaceListQuerySchema,
+    responses: {
+      200: z.object({ data: z.array(teamspaceSchema.partial()), nextCursor }),
+    },
+  },
+  {
+    method: "POST",
+    path: TEAMSPACES,
+    summary: "Create a teamspace",
+    description:
+      "Needs the permission to create teamspaces in the workspace. The account becomes its manager.",
+    params: workspaceParamsSchema,
+    body: teamspaceCreationSchema,
+    responses: { 201: teamspaceSchema },
+  },
+  {
+    method: "GET",
+    path: TEAMSPACE,
+    summary: "One teamspace",
+    description: "Archived or not, for everybody who may see it.",
+    params: teamspaceParamsSchema,
+    responses: { 200: teamspaceSchema },
+  },
+  {
+    method: "PATCH",
+    path: TEAMSPACE,
+    summary: "Change a teamspace",
+    description:
+      "Renames, describes, archives or brings back. Needs the permission to manage the teamspace. Returns it with its new version.",
+    params: teamspaceParamsSchema,
+    body: teamspaceChangeSchema,
+    responses: { 200: teamspaceSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: TEAMSPACE_MEMBERS,
+    summary: "The members of a teamspace",
+    description:
+      "For everybody who may see it, sorted by name, paged with limit and cursor. Every page also carries the roles a member can have.",
+    params: teamspaceParamsSchema,
+    query: teamspaceMemberListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(teamspaceMemberSchema.partial()),
+        nextCursor,
+        roles: z
+          .array(z.object({ id: z.uuid(), name: z.string() }))
+          .meta({ description: "The one with the fewest permissions first." }),
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: TEAMSPACE_MEMBERS,
+    summary: "Add a member to a teamspace",
+    description: BY_A_PERSON,
+    params: teamspaceParamsSchema,
+    body: teamspaceMemberCreationSchema,
+    responses: { 204: null },
+    errors: [409],
+  },
+  {
+    method: "PATCH",
+    path: TEAMSPACE_MEMBER,
+    summary: "Change the role of a member of a teamspace",
+    description: `${BY_A_PERSON} The last member who may manage the teamspace keeps the role, otherwise 409.`,
+    params: teamspaceMemberParamsSchema,
+    body: teamspaceMemberChangeSchema,
+    responses: { 204: null },
+    errors: [409],
+  },
+  {
+    method: "DELETE",
+    path: TEAMSPACE_MEMBER,
+    summary: "Remove a member from a teamspace",
+    description: `${BY_A_PERSON} The last member who may manage the teamspace stays, otherwise 409.`,
+    params: teamspaceMemberParamsSchema,
+    responses: { 204: null },
+    errors: [409],
+  },
   {
     method: "GET",
     path: DOCUMENTS,
@@ -140,9 +333,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     responses: {
       200: z.object({
         data: z.array(documentSummarySchema.partial()),
-        nextCursor: z.string().nullable().meta({
-          description: "Cursor of the next page, null on the last page.",
-        }),
+        nextCursor,
       }),
     },
   },

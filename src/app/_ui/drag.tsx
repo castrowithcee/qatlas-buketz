@@ -1,0 +1,211 @@
+"use client";
+
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+import { Icon } from "./icons";
+
+/**
+ * Moving entries between lists with mouse, pen or finger. The markup says what takes part, so
+ * server rendered rows work: a list is `data-drag-list="id"`, an entry in it `data-drag-item="id"`
+ * and it is picked up at its `DragHandle`. `data-drag-more` marks a list that continues beyond
+ * what is shown. It is never the only way: the page offers the same moves without dragging.
+ */
+
+export type Drop = {
+  item: string;
+  list: string;
+  /** The entry shown directly before it, null at the front. */
+  after: string | null;
+};
+
+/** How many of the entries, given by their vertical middle, stand before the pointer. */
+export const dropIndex = (middles: number[], y: number) =>
+  middles.filter((middle) => middle < y).length;
+
+/** Where the entry lands; null when that is where it already is. */
+export function dropOf(
+  list: { id: string; items: string[]; more: boolean },
+  item: string,
+  index: number,
+): (Drop & { index: number }) | null {
+  const others = list.items.filter((one) => one !== item);
+  const own = list.items.indexOf(item);
+  // Behind the last shown entry of a longer list, a newcomer would drop out of sight.
+  const last =
+    own < 0 && list.more ? Math.max(0, others.length - 1) : others.length;
+  const at = Math.min(index, last);
+  if (at === own) return null;
+  return {
+    item,
+    list: list.id,
+    after: at === 0 ? null : others[at - 1]!,
+    index: at,
+  };
+}
+
+/** Pointer travel before a press counts as dragging. */
+const THRESHOLD = 4;
+/** Distance to the window edge at which the page scrolls along. */
+const EDGE = 64;
+
+type Line = { left: number; top: number; width: number };
+
+/** The drop below the pointer and the line that shows it. */
+function locate(area: HTMLElement, item: string, x: number, y: number) {
+  for (const element of area.querySelectorAll<HTMLElement>(
+    "[data-drag-list]",
+  )) {
+    const box = element.getBoundingClientRect();
+    if (box.height === 0) continue;
+    if (x < box.left || x > box.right || y < box.top || y > box.bottom)
+      continue;
+    const items = [
+      ...element.querySelectorAll<HTMLElement>("[data-drag-item]"),
+    ];
+    const rects = items
+      .filter((one) => one.dataset.dragItem !== item)
+      .map((one) => one.getBoundingClientRect());
+    const drop = dropOf(
+      {
+        id: element.dataset.dragList!,
+        items: items.map((one) => one.dataset.dragItem!),
+        more: element.dataset.dragMore !== undefined,
+      },
+      item,
+      dropIndex(
+        rects.map((rect) => rect.top + rect.height / 2),
+        y,
+      ),
+    );
+    if (!drop) return null;
+    const top =
+      rects[drop.index]?.top ?? rects[drop.index - 1]?.bottom ?? box.top;
+    return { drop, line: { left: box.left, top, width: box.width } };
+  }
+  return null;
+}
+
+export function DragArea({
+  onDrop,
+  children,
+  className,
+}: {
+  onDrop: (drop: Drop) => void;
+  children: ReactNode;
+  className?: string;
+}) {
+  const area = useRef<HTMLDivElement>(null);
+  const stop = useRef<() => void>(undefined);
+  const latest = useRef(onDrop);
+  const [line, setLine] = useState<Line | null>(null);
+  useEffect(() => {
+    latest.current = onDrop;
+  });
+  useEffect(() => () => stop.current?.(), []);
+
+  function start(event: ReactPointerEvent) {
+    const target = event.target as Element;
+    const element = target
+      .closest("[data-drag-handle]")
+      ?.closest<HTMLElement>("[data-drag-item]");
+    if (!element || event.button !== 0) return;
+    // Keeps the mouse from selecting text on the way.
+    event.preventDefault();
+    stop.current?.();
+    const item = element.dataset.dragItem!;
+    const from = { x: event.clientX, y: event.clientY };
+    let at = from;
+    let dragging = false;
+    let frame = 0;
+    let found: ReturnType<typeof locate> = null;
+
+    const update = () => {
+      found = locate(area.current!, item, at.x, at.y);
+      setLine(found?.line ?? null);
+    };
+    // shortcut: scrolls the window only, a sideways scrolling board needs its container too.
+    const scroll = () => {
+      const by = at.y < EDGE ? -12 : at.y > window.innerHeight - EDGE ? 12 : 0;
+      if (by !== 0) {
+        window.scrollBy(0, by);
+        update();
+      }
+      frame = requestAnimationFrame(scroll);
+    };
+    const move = (next: PointerEvent) => {
+      if (next.pointerId !== event.pointerId) return;
+      at = { x: next.clientX, y: next.clientY };
+      if (!dragging) {
+        if (Math.hypot(at.x - from.x, at.y - from.y) < THRESHOLD) return;
+        dragging = true;
+        element.style.opacity = "0.5";
+        frame = requestAnimationFrame(scroll);
+      }
+      update();
+    };
+    const end = () => {
+      cancelAnimationFrame(frame);
+      element.style.opacity = "";
+      setLine(null);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", key);
+      stop.current = undefined;
+    };
+    const up = (next: PointerEvent) => {
+      if (next.pointerId !== event.pointerId) return;
+      end();
+      if (dragging && found) {
+        const { list, after } = found.drop;
+        latest.current({ item, list, after });
+      }
+    };
+    const cancel = (next: PointerEvent) => {
+      if (next.pointerId === event.pointerId) end();
+    };
+    const key = (next: KeyboardEvent) => {
+      if (next.key === "Escape") end();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", key);
+    stop.current = end;
+  }
+
+  return (
+    <div ref={area} onPointerDown={start} className={className}>
+      {children}
+      {line && (
+        <div
+          aria-hidden="true"
+          data-drag-line
+          className="bg-accent pointer-events-none fixed z-20 h-1 -translate-y-1/2 rounded-full"
+          style={line}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Where an entry is picked up. Only here a finger drags instead of scrolling. Hidden from keyboard
+ * and screen reader, which cannot use it.
+ */
+export function DragHandle() {
+  return (
+    <span
+      data-drag-handle
+      aria-hidden="true"
+      className="min-h-target min-w-target text-muted flex shrink-0 cursor-grab touch-none items-center justify-center select-none"
+    >
+      <Icon name="drag" />
+    </span>
+  );
+}
