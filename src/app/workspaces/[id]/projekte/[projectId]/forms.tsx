@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
+import { Button } from "../../../../_ui/button";
+import { Select } from "../../../../_ui/choice";
 import { Field, Notice, SubmitButton } from "../../../../_ui/form";
 import {
   addMemberAction,
@@ -15,10 +17,6 @@ import {
 import type { ProjectSharing } from "@/lib/projects/sharing";
 
 type Role = { id: string; name: string };
-
-const selectClass = "border-line bg-bg rounded-md border px-3 py-2 text-base";
-const smallButton =
-  "border-line rounded-md border px-3 py-2 text-sm disabled:opacity-60";
 
 export function RenameProjectForm({
   projectId,
@@ -42,9 +40,9 @@ export function RenameProjectForm({
         maxLength={100}
       />
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
-      <button type="submit" disabled={pending} className={smallButton}>
+      <Button type="submit" disabled={pending} className="text-sm">
         Umbenennen
-      </button>
+      </Button>
     </form>
   );
 }
@@ -62,9 +60,9 @@ export function ArchiveProjectForm({
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="version" value={version} />
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
-      <button type="submit" disabled={pending} className={smallButton}>
+      <Button type="submit" disabled={pending} className="text-sm">
         Archivieren
-      </button>
+      </Button>
     </form>
   );
 }
@@ -83,22 +81,20 @@ export function SharingForm({
     <form action={action} className="flex flex-col gap-2">
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="version" value={version} />
-      <label className="flex flex-col gap-1 text-sm">
-        <span>Wer Aufgaben mit anderen Projekten teilt</span>
-        <select
-          key={sharing}
-          name="sharing"
-          className={selectClass}
-          defaultValue={sharing}
-        >
-          <option value="editors">Alle, die Aufgaben bearbeiten</option>
-          <option value="managers">Nur Verwalter</option>
-        </select>
-      </label>
+      <Select
+        key={sharing}
+        label="Wer Aufgaben mit anderen Projekten teilt"
+        name="sharing"
+        defaultValue={sharing}
+        options={[
+          { id: "editors", name: "Alle, die Aufgaben bearbeiten" },
+          { id: "managers", name: "Nur Verwalter" },
+        ]}
+      />
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
-      <button type="submit" disabled={pending} className={smallButton}>
+      <Button type="submit" disabled={pending} className="text-sm">
         Speichern
-      </button>
+      </Button>
     </form>
   );
 }
@@ -132,7 +128,7 @@ export function AddMemberForms({ projectId }: { projectId: string }) {
       {candidate && (
         <form
           action={add}
-          className="border-line flex flex-col gap-4 rounded-md border p-3"
+          className="border-line rounded-box flex flex-col gap-4 border p-3"
         >
           <input type="hidden" name="projectId" value={projectId} />
           <input
@@ -141,20 +137,12 @@ export function AddMemberForms({ projectId }: { projectId: string }) {
             value={candidate.candidate.userId}
           />
           <Notice>{candidate.message}</Notice>
-          <label className="flex flex-col gap-1 text-sm">
-            <span>Rolle im Projekt</span>
-            <select
-              name="roleId"
-              className={selectClass}
-              defaultValue={candidate.candidate.defaultRoleId}
-            >
-              {candidate.roles.map((role) => (
-                <option key={role.id} value={role.id}>
-                  {role.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label="Rolle im Projekt"
+            name="roleId"
+            options={candidate.roles}
+            defaultValue={candidate.candidate.defaultRoleId}
+          />
           <SubmitButton busy={adding}>Zugriff bestätigen</SubmitButton>
         </form>
       )}
@@ -179,21 +167,16 @@ export function ChangeRoleForm({
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="userId" value={userId} />
-      <select
+      <Select
+        label="Rolle"
+        hideLabel
         name="roleId"
-        aria-label="Rolle"
-        className={selectClass}
+        options={roles}
         defaultValue={roleId}
-      >
-        {roles.map((role) => (
-          <option key={role.id} value={role.id}>
-            {role.name}
-          </option>
-        ))}
-      </select>
-      <button type="submit" disabled={pending} className={smallButton}>
+      />
+      <Button type="submit" disabled={pending} className="text-sm">
         Ändern
-      </button>
+      </Button>
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
     </form>
   );
@@ -211,13 +194,9 @@ export function RemoveMemberForm({
     <form action={action} className="flex flex-col gap-1">
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="userId" value={userId} />
-      <button
-        type="submit"
-        disabled={pending}
-        className={`${smallButton} self-start`}
-      >
+      <Button type="submit" disabled={pending} className="self-start text-sm">
         Entfernen
-      </button>
+      </Button>
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
     </form>
   );

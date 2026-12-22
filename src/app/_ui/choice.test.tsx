@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Check, Segmented, Select } from "./choice";
+import { Check, CheckButton, Segmented, Select } from "./choice";
 
 describe("choice", () => {
   it("renders native named form elements with their value", () => {
@@ -30,5 +30,16 @@ describe("choice", () => {
     expect(html).toMatch(
       /type="radio"[^>]*name="view"[^>]*checked=""[^>]*value="list"/,
     );
+  });
+
+  it("names a hidden label and submits from a check button", () => {
+    const html = renderToStaticMarkup(
+      <>
+        <Select label="Rolle" hideLabel name="r" options={[]} />
+        <CheckButton checked aria-label="Erledigt" />
+      </>,
+    );
+    expect(html).toContain('<span class="sr-only">Rolle</span>');
+    expect(html).toMatch(/type="submit" role="checkbox" aria-checked="true"/);
   });
 });

@@ -30,6 +30,17 @@
   --negative-soft: light-dark(#fdebec, #3a1c22);
   --notice: light-dark(#7a4a08, #f0c375);
   --notice-soft: light-dark(#fbf0dc, #33290f);
+
+  /* Label colours: mid tones that stand out on the light and the dark background. */
+  --label-gray: #7c8493;
+  --label-red: #dc4a4a;
+  --label-orange: #dd7a2b;
+  --label-yellow: #c99a12;
+  --label-green: #3f9b57;
+  --label-teal: #1f9a97;
+  --label-blue: #4a7fe0;
+  --label-purple: #9163d6;
+  --label-pink: #d2559b;
 }
 
 :root[data-theme="light"] {

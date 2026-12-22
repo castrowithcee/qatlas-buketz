@@ -12,7 +12,16 @@ export function actorLabel({ type, tokenName, account }: ActorRef): string {
 }
 
 /** A person is a circle with initials, an agent a filled square with a robot. */
-export function Actor({ actor }: { actor: ActorRef }) {
+export function Actor({
+  actor,
+  prefix = "",
+  suffix = "",
+}: {
+  actor: ActorRef;
+  /** Words around the name, rendered with it as one text. */
+  prefix?: string;
+  suffix?: string;
+}) {
   const agent = actor.type === "agent";
   return (
     <span className="inline-flex max-w-full items-center gap-2">
@@ -31,7 +40,9 @@ export function Actor({ actor }: { actor: ActorRef }) {
             .join("")
         )}
       </span>
-      <span className="min-w-0 break-words">{actorLabel(actor)}</span>
+      <span className="min-w-0 break-words">
+        {`${prefix}${actorLabel(actor)}${suffix}`}
+      </span>
     </span>
   );
 }

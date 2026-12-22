@@ -12,7 +12,7 @@ export function Shell({
 }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 p-6">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      <h1 className="text-2xl font-semibold break-words">{title}</h1>
       {children}
     </main>
   );
@@ -23,8 +23,8 @@ export function Field({
   ...input
 }: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <label className="flex flex-col gap-1 text-sm">
-      <span>{label}</span>
+    <label className="flex min-w-0 flex-col gap-1 text-sm">
+      <span className="break-words">{label}</span>
       <input className={controlClass} {...input} />
     </label>
   );

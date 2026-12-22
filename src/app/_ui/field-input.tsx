@@ -17,6 +17,9 @@ export function FieldInput({
   options = [],
   people = [],
   required,
+  empty = EMPTY,
+  rows = 2,
+  maxLength,
 }: {
   type: FieldType;
   name: string;
@@ -27,6 +30,11 @@ export function FieldInput({
   /** Person. */
   people?: { id: string; name: string }[];
   required?: boolean;
+  /** Label of the option that stands for no value. */
+  empty?: string;
+  /** Text. */
+  rows?: number;
+  maxLength?: number;
 }) {
   const chosen = Array.isArray(value) ? value : [value];
   const offered = options.filter(
@@ -59,7 +67,7 @@ export function FieldInput({
         name={name}
         required={required}
         defaultValue={text}
-        empty={EMPTY}
+        empty={empty}
         options={
           type === "person"
             ? people
@@ -80,7 +88,8 @@ export function FieldInput({
         <textarea
           name={name}
           required={required}
-          rows={2}
+          rows={rows}
+          maxLength={maxLength}
           defaultValue={text}
           className={controlClass}
         />
@@ -91,6 +100,7 @@ export function FieldInput({
           type={type}
           step={type === "number" ? "any" : undefined}
           defaultValue={text}
+          autoComplete="off"
           className={controlClass}
         />
       )}

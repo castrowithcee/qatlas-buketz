@@ -9,26 +9,20 @@ import {
   type Catalog,
   type Color,
 } from "@/lib/catalogs/rules";
+import { Button } from "../../../_ui/button";
+import { Select } from "../../../_ui/choice";
 import { Field, Notice, SubmitButton } from "../../../_ui/form";
 import { changeEntryAction, createEntryAction } from "./actions";
 import { CATEGORY_LABELS, COLOR_LABELS, COLOR_VALUES } from "./labels";
 
-const selectClass = "border-line bg-bg rounded-md border px-3 py-2 text-base";
-const smallButton =
-  "border-line rounded-md border px-3 py-2 text-sm disabled:opacity-60";
-
 function ColorSelect({ value }: { value?: Color }) {
   return (
-    <label className="flex flex-col gap-1 text-sm">
-      <span>Farbe</span>
-      <select name="color" className={selectClass} defaultValue={value}>
-        {COLORS.map((color) => (
-          <option key={color} value={color}>
-            {COLOR_LABELS[color]}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select
+      label="Farbe"
+      name="color"
+      defaultValue={value}
+      options={COLORS.map((id) => ({ id, name: COLOR_LABELS[id] }))}
+    />
   );
 }
 
@@ -52,16 +46,14 @@ export function CreateEntryForm({
         maxLength={ENTRY_NAME_MAX_LENGTH}
       />
       {catalog === "statuses" && (
-        <label className="flex flex-col gap-1 text-sm">
-          <span>Kategorie (bleibt danach fest)</span>
-          <select name="category" className={selectClass}>
-            {STATUS_CATEGORIES.map((category) => (
-              <option key={category} value={category}>
-                {CATEGORY_LABELS[category]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label="Kategorie (bleibt danach fest)"
+          name="category"
+          options={STATUS_CATEGORIES.map((id) => ({
+            id,
+            name: CATEGORY_LABELS[id],
+          }))}
+        />
       )}
       {catalog === "labels" && <ColorSelect />}
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
@@ -86,17 +78,17 @@ export function ChangeEntryForm({
 }) {
   const [state, action, pending] = useActionState(changeEntryAction, null);
   const button = (intent: string, text: string, label = text) => (
-    <button
+    <Button
       type="submit"
       name="intent"
       value={intent}
       disabled={pending}
       aria-label={`${label}: ${entry.name}`}
-      className={smallButton}
+      className="text-sm"
       formNoValidate
     >
       {text}
-    </button>
+    </Button>
   );
   return (
     <form action={action} className="flex flex-col gap-2">

@@ -1,8 +1,10 @@
 import type {
+  ButtonHTMLAttributes,
   InputHTMLAttributes,
   ReactNode,
   SelectHTMLAttributes,
 } from "react";
+import { Icon } from "./icons";
 
 /** Look of text inputs, textareas and selects. */
 export const controlClass =
@@ -13,15 +15,18 @@ export function Select({
   label,
   options,
   empty,
+  hideLabel,
   ...select
 }: {
   label: string;
   options: { id: string; name: string }[];
   empty?: string;
+  /** For a select in a row whose context already says what it chooses. */
+  hideLabel?: boolean;
 } & SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <label className="flex min-w-0 flex-col gap-1 text-sm">
-      <span className="break-words">{label}</span>
+      <span className={hideLabel ? "sr-only" : "break-words"}>{label}</span>
       <select className={controlClass} {...select}>
         {empty !== undefined && <option value="">{empty}</option>}
         {options.map((option) => (
@@ -51,6 +56,29 @@ export function Check({
       />
       <span className="min-w-0 break-words">{children}</span>
     </label>
+  );
+}
+
+/** A checkbox that is a submit button, so that ticking it works without JavaScript. */
+export function CheckButton({
+  checked,
+  ...button
+}: { checked: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="submit"
+      role="checkbox"
+      aria-checked={checked}
+      className="flex shrink-0 items-center justify-center disabled:opacity-60"
+      {...button}
+    >
+      <span
+        aria-hidden="true"
+        className={`border-fg flex size-5 items-center justify-center rounded border ${checked ? "bg-accent text-accent-fg" : ""}`}
+      >
+        {checked && <Icon name="check" />}
+      </span>
+    </button>
   );
 }
 

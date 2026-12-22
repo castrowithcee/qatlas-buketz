@@ -11,6 +11,7 @@ import {
 } from "@/lib/auth/routes";
 import { PRODUCT_NAME } from "@/lib/projects";
 import { listOwnWorkspaces } from "@/lib/workspaces";
+import { buttonClass } from "./_ui/button";
 import { SignOutButton } from "./_ui/sign-out-button";
 import { THEME_COOKIE, themeOf } from "./_ui/theme";
 import { ThemeSwitch } from "./_ui/theme-switch";
@@ -31,30 +32,30 @@ export default async function HomePage() {
             Du bist noch in keinem Workspace.
           </p>
         ) : (
-          <ul className="divide-line border-line divide-y rounded-md border">
+          <ul className="divide-line border-line rounded-box divide-y border">
             {workspaces.map((workspace) => (
               <li
                 key={workspace.id}
                 className="flex flex-wrap items-center justify-between gap-x-3 p-3"
               >
-                <span className="break-all">{workspace.name}</span>
-                <span className="flex gap-3">
+                <span className="min-w-0 break-all">{workspace.name}</span>
+                <span className="flex flex-wrap gap-x-3">
                   <Link
                     href={workspaceProjectsPath(workspace.id)}
-                    className="text-sm underline"
+                    className="inline-flex items-center text-sm underline"
                   >
                     Projekte
                   </Link>
                   <Link
                     href={workspaceCatalogsPath(workspace.id)}
-                    className="text-sm underline"
+                    className="inline-flex items-center text-sm underline"
                   >
                     Kataloge
                   </Link>
                   {workspace.canManageMembers && (
                     <Link
                       href={workspaceMembersPath(workspace.id)}
-                      className="text-sm underline"
+                      className="inline-flex items-center text-sm underline"
                     >
                       Mitglieder
                     </Link>
@@ -68,17 +69,11 @@ export default async function HomePage() {
       <ThemeSwitch initial={theme} />
       <div className="flex flex-wrap gap-3">
         {admin && (
-          <Link
-            href={ADMIN_PATH}
-            className="border-line rounded-md border px-4 py-2.5"
-          >
+          <Link href={ADMIN_PATH} className={buttonClass()}>
             Administration
           </Link>
         )}
-        <Link
-          href={API_TOKENS_PATH}
-          className="border-line rounded-md border px-4 py-2.5"
-        >
+        <Link href={API_TOKENS_PATH} className={buttonClass()}>
           API-Tokens
         </Link>
         <SignOutButton />
