@@ -29,7 +29,7 @@ export type Control = {
   field?: { id: string; type: FieldType };
 };
 
-const PRIORITY_LABELS: Record<Priority, string> = {
+export const PRIORITY_LABELS: Record<Priority, string> = {
   none: "Keine",
   low: "Niedrig",
   medium: "Mittel",
@@ -69,7 +69,7 @@ export type FormSource = {
 };
 
 /** The active entries, and those that are chosen already. */
-function choicesOf(entries: Entry[], chosen: FieldValue): Choice[] {
+export function choicesOf(entries: Entry[], chosen: FieldValue): Choice[] {
   const ids = [chosen].flat();
   return entries
     .filter(({ id, active }) => active || ids.includes(id))
