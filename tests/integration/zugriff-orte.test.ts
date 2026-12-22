@@ -2,11 +2,19 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { accountActor } from "@/lib/auth/actor";
 import { PROJECT_PERMISSIONS } from "@/lib/permissions/catalog";
-import { createProject } from "@/lib/projects";
-import { psql, psqlSession } from "./stack";
+import { createProject, removeProjectMember } from "@/lib/projects";
+import { removeMember } from "@/lib/workspaces/members";
+import { psql, psqlConnection, psqlSession, waitFor } from "./stack";
 
 // The operations run against the runtime role through psql-db.ts.
 vi.mock("@/lib/db", async () => import("./psql-db"));
+// Session and TOTP, which the workspace operations check first, are not the subject here.
+vi.mock("@/lib/auth/access", () => ({
+  checkWorkspacePermission: (headers: Headers) => ({
+    ok: true,
+    session: { user: { id: headers.get("x-account") } },
+  }),
+}));
 
 // The place behind a project: identity, tenant separation and rights in the database. Accounts and
 // workspaces are created and removed with SQL.
@@ -275,5 +283,168 @@ describe("rights in a place", () => {
     for (const place of [project, other, abroad]) {
       expect(may("manager", place, tokens.elsewhere)).toEqual([]);
     }
+  });
+});
+
+describe("the last manager of a place", () => {
+  const kept = "the last manager of a place stays";
+  const names = ["first", "second", "viewer", "boss"] as const;
+  type Name = (typeof names)[number];
+  const who = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
+    Name,
+    string
+  >;
+  const home = randomUUID();
+  let place = "";
+
+  const join = (p: string, n: Name, key: string) =>
+    `INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id) VALUES ('${p}', '${home}', '${who[n]}', ${role(key)});`;
+  const leave = (p: string, n: Name) =>
+    `DELETE FROM app.place_member WHERE place_id = '${p}' AND user_id = '${who[n]}';`;
+  const demote = (p: string, n: Name) =>
+    `UPDATE app.place_member SET role_id = ${role("project_editor")} WHERE place_id = '${p}' AND user_id = '${who[n]}';`;
+  const leaveWorkspace = (n: Name) =>
+    `DELETE FROM app.workspace_member WHERE workspace_id = '${home}' AND user_id = '${who[n]}';`;
+  const deleteAccount = (n: Name) =>
+    `DELETE FROM app.auth_user WHERE id = '${who[n]}';`;
+  const managers = (p: string) =>
+    scalar(
+      `SELECT string_agg(u.name, ',' ORDER BY u.name) FROM app.place_member m
+         JOIN app.auth_user u ON u.id = m.user_id
+         JOIN app.role_permission rp ON rp.role_id = m.role_id AND rp.permission = 'project.manage'
+        WHERE m.place_id = '${p}'`,
+    );
+
+  beforeAll(() => {
+    const out = admin(
+      `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
+  ${names.map((n) => `('${who[n]}', '${n}', '${n}-manager-${run}@buketz.test', true)`).join(",")};
+INSERT INTO app.workspace (id, name) VALUES ('${home}', 'Verwalter ${run}');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
+  ${names.map((n) => `('${home}', '${who[n]}', ${role(n === "boss" ? "admin" : "member")})`).join(",")};`,
+    );
+    expect(out).not.toContain("ERROR");
+  });
+
+  afterAll(() => {
+    const out = admin(
+      `DELETE FROM app.workspace WHERE id = '${home}';
+DELETE FROM app.auth_user WHERE id IN (${names.map((n) => `'${who[n]}'`).join(",")});`,
+    );
+    expect(out).not.toContain("ERROR");
+  });
+
+  /** A project of the workspace with `first` as manager and `viewer` as viewer. */
+  function project() {
+    const id = randomUUID();
+    const out = admin(
+      `INSERT INTO app.project (id, workspace_id, name) VALUES ('${id}', '${home}', 'V ${run}');
+${join(id, "first", "project_manager")}
+${join(id, "viewer", "project_viewer")}`,
+    );
+    expect(out).not.toContain("ERROR");
+    return id;
+  }
+
+  it("stays on every way out", () => {
+    place = project();
+    for (const statement of [
+      leave(place, "first"),
+      demote(place, "first"),
+      leaveWorkspace("first"),
+      deleteAccount("first"),
+    ]) {
+      expect(admin(statement), statement).toContain(kept);
+      expect(managers(place), statement).toBe("first");
+    }
+  });
+
+  it("lets everybody else go, also where no manager is left from before", () => {
+    expect(admin(leave(place, "viewer"))).not.toContain("ERROR");
+    const bare = randomUUID();
+    const out = admin(
+      `INSERT INTO app.project (id, workspace_id, name) VALUES ('${bare}', '${home}', 'Ohne ${run}');
+${join(bare, "viewer", "project_viewer")}
+${leave(bare, "viewer")}`,
+    );
+    expect(out).not.toContain("ERROR");
+  });
+
+  it("changes hands", () => {
+    // One statement that swaps the roles.
+    admin(join(place, "second", "project_editor"));
+    expect(
+      admin(
+        `UPDATE app.place_member SET role_id = CASE WHEN user_id = '${who.first}' THEN ${role("project_editor")} ELSE ${role("project_manager")} END
+  WHERE place_id = '${place}';`,
+      ),
+    ).not.toContain("ERROR");
+    expect(managers(place)).toBe("second");
+    // A second manager, then the first one goes.
+    const out = admin(
+      `UPDATE app.place_member SET role_id = ${role("project_manager")} WHERE place_id = '${place}' AND user_id = '${who.first}';
+${leave(place, "second")}`,
+    );
+    expect(out).not.toContain("ERROR");
+    expect(managers(place)).toBe("first");
+  });
+
+  it("is told apart by the operations of project and workspace", async () => {
+    expect(
+      await removeProjectMember(accountActor(who.first), place, who.first),
+    ).toEqual({ status: "last_manager" });
+    expect(
+      await removeMember(
+        new Headers({ "x-account": who.boss }),
+        home,
+        who.first,
+      ),
+    ).toEqual({ status: "last_project_manager" });
+    expect(managers(place)).toBe("first");
+  });
+
+  it("holds against two changes at the same moment", async () => {
+    const id = project();
+    admin(join(id, "second", "project_manager"));
+    const open = (account: Name, statement: string) => {
+      const session = psqlConnection();
+      const state = { session, output: "" };
+      session.stdout!.on("data", (chunk) => (state.output += String(chunk)));
+      session.stdin!.write(
+        `BEGIN; SELECT set_config('buketz.acting_account', '${who[account]}', true);
+${statement}
+\\echo ran\n`,
+      );
+      return state;
+    };
+    const ran = (state: { output: string }) =>
+      waitFor(
+        async () => state.output,
+        (text) => text.includes("ran"),
+        10_000,
+        50,
+      );
+    const one = open("first", leave(id, "first"));
+    await ran(one);
+    const two = open("boss", leaveWorkspace("second"));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    expect(two.output).not.toContain("ran");
+    one.session.stdin!.end("COMMIT;\n");
+    expect(await ran(two)).toContain(kept);
+    two.session.stdin!.end("COMMIT;\n");
+    expect(managers(id)).toBe("second");
+  });
+
+  it("goes with the project and with the workspace", () => {
+    const id = project();
+    expect(admin(`DELETE FROM app.project WHERE id = '${id}';`)).not.toContain(
+      "ERROR",
+    );
+    expect(
+      admin(`DELETE FROM app.workspace WHERE id = '${home}';`),
+    ).not.toContain("ERROR");
+    expect(
+      scalar(`SELECT count(*) FROM app.place WHERE workspace_id = '${home}'`),
+    ).toBe("0");
   });
 });
