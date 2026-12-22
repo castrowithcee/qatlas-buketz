@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DragHandle } from "@/app/_ui/drag";
+import { MilestoneMark } from "@/app/_ui/milestone";
 import { Status } from "@/app/_ui/status";
 import { taskPath } from "@/lib/auth/routes";
 import { MoveMenu } from "../aufgaben/arrange";
@@ -42,7 +43,10 @@ export function TaskCard({
         href={taskPath(workspaceId, projectId, task.id)}
         className="flex min-w-0 flex-col justify-center gap-1 px-3 py-2"
       >
-        <span className="font-medium break-words">{task.title}</span>
+        <span className="font-medium break-words">
+          {task.milestone && <MilestoneMark />}
+          {task.title}
+        </span>
         <span className="text-muted flex flex-wrap items-center gap-x-3 gap-y-1">
           {/* A column by status says it already. */}
           {!canEdit && columns !== "status" && (

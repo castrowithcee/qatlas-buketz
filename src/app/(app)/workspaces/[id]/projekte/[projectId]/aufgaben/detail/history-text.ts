@@ -105,6 +105,10 @@ export function historyText(
             "unbekannt",
         ),
       );
+    case "milestone":
+      return newValue
+        ? "hat die Aufgabe als Meilenstein gekennzeichnet"
+        : "hat die Kennzeichnung als Meilenstein entfernt";
     case "planned":
     case "deadline":
       return change(SUBJECTS[field]!, date);

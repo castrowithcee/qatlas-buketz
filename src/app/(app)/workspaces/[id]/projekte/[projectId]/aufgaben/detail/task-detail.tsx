@@ -1,4 +1,5 @@
 import { Actor } from "@/app/_ui/actor";
+import { MilestoneMark } from "@/app/_ui/milestone";
 import { DEFAULT_TIME_ZONE } from "../values";
 import type { TaskContext } from "./context";
 import { editedTask } from "./edited-task";
@@ -40,6 +41,7 @@ export function TaskDetail(context: TaskContext) {
               )}
             />
           )}
+          {task.milestone && <MilestoneMark />}
           {title ? (
             <TitleEditor task={editedTask(context, [title])} control={title} />
           ) : (

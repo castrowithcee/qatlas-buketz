@@ -40,6 +40,7 @@ export type ListTask = Pick<
   | "assignee"
   | "deadline"
   | "claim"
+  | "milestone"
 > & { placementVersion: number };
 export type ListGroup = ViewGroup & { tasks: ListTask[]; more: boolean };
 
@@ -152,6 +153,7 @@ export async function loadTaskGroups(
         "assignee",
         "deadline",
         "claim",
+        "milestone",
         "placementVersion",
         ...extra,
       ],
