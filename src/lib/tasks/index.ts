@@ -46,6 +46,7 @@ export { recordTaskEvent } from "./record";
 export * from "./projects";
 export * from "./rules";
 export * from "./sections";
+export type { Subtree, SubtreeRefusal } from "./subtree";
 export { DEADLINE_END_SQL } from "./sql";
 export * from "./trash";
 export * from "./versions";

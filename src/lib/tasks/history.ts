@@ -76,14 +76,27 @@ export async function recordHistory(
   task: { id: string; workspaceId: string },
   changes: HistoryChange[],
 ): Promise<void> {
+  await recordHistories(
+    client,
+    task.workspaceId,
+    changes.map((change) => ({ ...change, taskId: task.id })),
+  );
+}
+
+/** recordHistory for several tasks of a workspace. */
+export async function recordHistories(
+  client: Pick<PoolClient, "query">,
+  workspaceId: string,
+  changes: (HistoryChange & { taskId: string })[],
+): Promise<void> {
   if (changes.length === 0) return;
   await client.query(
     `INSERT INTO task_history (task_id, workspace_id, field, old_value, new_value)
-     SELECT $1::uuid, $2::uuid, c.entry ->> 'field',
+     SELECT (c.entry ->> 'taskId')::uuid, $1::uuid, c.entry ->> 'field',
             NULLIF(c.entry -> 'oldValue', 'null'), NULLIF(c.entry -> 'newValue', 'null')
-       FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY AS c (entry, number)
+       FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS c (entry, number)
       ORDER BY c.number`,
-    [task.id, task.workspaceId, JSON.stringify(changes)],
+    [workspaceId, JSON.stringify(changes)],
   );
 }
 

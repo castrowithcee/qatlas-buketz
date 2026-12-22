@@ -1,9 +1,11 @@
 import {
   placementParamsSchema,
+  taskRemovalQuerySchema,
   taskSharingSchema,
 } from "@/lib/api/endpoints/aufgaben";
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
+import { parseQuery } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
 import { addTaskToProject, removeTaskFromProject } from "@/lib/tasks";
 import { refuse } from "../refusal";
@@ -18,14 +20,17 @@ export const PUT = apiRoute(
       params,
       "parameter",
     );
-    const { version } = await parseBody(taskSharingSchema, request);
+    const { version, scope } = await parseBody(taskSharingSchema, request);
     const result = await addTaskToProject(
       auth.actor,
       taskId,
       projectId,
       requestedVersion(request, version),
+      scope,
     );
-    if (result.status === "ok") return Response.json(result.task);
+    if (result.status === "ok") {
+      return Response.json({ ...result.task, subtree: result.subtree });
+    }
     if (result.status === "version_conflict") {
       throw errors.versionConflict(result.currentVersion);
     }
@@ -41,13 +46,17 @@ export const DELETE = apiRoute(
       params,
       "parameter",
     );
+    const { scope } = parseQuery(taskRemovalQuerySchema, new URL(request.url));
     const result = await removeTaskFromProject(
       auth.actor,
       taskId,
       projectId,
       requestedVersion(request),
+      scope,
     );
-    if (result.status === "removed") return new Response(null, { status: 204 });
+    if (result.status === "removed") {
+      return Response.json({ subtree: result.subtree });
+    }
     if (result.status === "version_conflict") {
       throw errors.versionConflict(result.currentVersion);
     }

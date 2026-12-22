@@ -51,7 +51,7 @@ export const HIERARCHY_SQL: Record<keyof TaskHierarchy, string> = {
 };
 
 /** Call it before any lock on a task. It holds until commit. */
-const lockHierarchy = (client: PoolClient, workspaceId: string) =>
+export const lockHierarchy = (client: PoolClient, workspaceId: string) =>
   client.query("SELECT app.lock_task_hierarchy($1)", [workspaceId]);
 
 /** The task that is to get a subtask, locked against being deleted or leaving a project. */
