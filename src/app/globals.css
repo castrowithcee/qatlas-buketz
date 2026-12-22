@@ -94,6 +94,13 @@ body {
     min-width: 2.75rem;
   }
 
+  /* The sticky bottom navigation must not hide a focused element. */
+  @media (max-width: 47.99rem) {
+    html:has([data-app-nav]) {
+      scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+    }
+  }
+
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;

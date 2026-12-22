@@ -1,6 +1,11 @@
 name: Full check
 description: Lint, typecheck, unit tests, builds and the integration tests against a compose stack.
 
+inputs:
+  repeat-tests-since:
+    description: Commit since which new and changed tests run several times, empty to skip that
+    default: ""
+
 runs:
   using: composite
   steps:
@@ -48,6 +53,13 @@ runs:
     - name: Integration tests
       shell: bash
       run: npm run test:integration
+
+    - name: Repeat new and changed tests
+      if: inputs.repeat-tests-since != ''
+      shell: bash
+      env:
+        BASE: ${{ inputs.repeat-tests-since }}
+      run: .github/scripts/repeat-changed-tests.sh "$BASE"
 
     - name: Stack logs
       if: failure()
