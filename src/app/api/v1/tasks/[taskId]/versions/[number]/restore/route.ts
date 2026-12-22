@@ -6,6 +6,7 @@ import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
 import { restoreVersion } from "@/lib/tasks";
+import { refuseIncomplete } from "../../../../incomplete-refusal";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,8 @@ export const POST = apiRoute(
         );
       case "invalid":
         throw errors.invalidRequest(result.message, result.field);
+      case "incomplete":
+        return refuseIncomplete(result);
       case "version_conflict":
         throw errors.versionConflict(result.currentVersion);
     }

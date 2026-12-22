@@ -201,6 +201,8 @@ describe("create, read and change", () => {
       openSubtasks: 0,
       projects: [{ id: projects[0], name: "A" }],
       hiddenProjects: 0,
+      incomplete: false,
+      missingFields: [],
       claim: null,
       attachments: [],
       version: 1,

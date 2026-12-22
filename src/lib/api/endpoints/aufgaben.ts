@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { STATUS_CATEGORIES } from "@/lib/catalogs/rules";
+import { FIELD_TYPES } from "@/lib/fields/value";
 import {
   COMMENT_MAX_LENGTH,
   DESCRIPTION_MAX_LENGTH,
@@ -169,6 +170,41 @@ const projectsShape = {
     description: "How many other projects the task is in.",
   }),
 };
+const requirementShape = {
+  incomplete: z.boolean().meta({
+    description:
+      "Whether a required custom field is empty. The task cannot get a status of the category done then. Independent of the current status: a task that was done before stays done.",
+  }),
+  missingFields: z
+    .array(
+      z.object({
+        id: z.uuid().meta({ description: "The key in customFields." }),
+        name: z.string(),
+        type: z.enum(FIELD_TYPES),
+        options: z
+          .array(
+            z.object({ id: z.uuid(), name: z.string(), active: z.boolean() }),
+          )
+          .nullable()
+          .meta({
+            description:
+              "Only active ones can be chosen. null for a type without options.",
+          }),
+        projects: z.array(z.object({ id: z.uuid(), name: z.string() })).meta({
+          description:
+            "The projects of the task that require the field, as far as the account sees them.",
+        }),
+        hiddenProject: z.boolean().meta({
+          description:
+            "Whether a further project requires it that the account does not see.",
+        }),
+      }),
+    )
+    .meta({
+      description:
+        "The required fields that are empty. Whoever may edit the task can set them with customFields, also when only a project it does not see requires them.",
+    }),
+};
 const taskShape = {
   id: z.uuid(),
   title: z.string(),
@@ -195,6 +231,7 @@ const taskShape = {
   ...dependencyShape,
   ...hierarchyShape,
   ...projectsShape,
+  ...requirementShape,
   claim: claimSchema.nullable().meta({
     description:
       "Who is working on the task and until when, null while nobody has claimed it.",
@@ -368,6 +405,14 @@ const taskFilterShape = {
     .optional()
     .meta({
       description: "Only milestones, or only tasks that are none.",
+    }),
+  incomplete: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional()
+    .meta({
+      description:
+        "Only tasks with an empty required field, or only those without. Combine it with statusCategory to leave out those that are done already.",
     }),
   section: anyOf(
     orNone,
@@ -793,6 +838,9 @@ const COMMENT = "/api/v1/comments/{commentId}";
 const DEPENDENCY_RIGHTS =
   "Needs the permission to edit the task and access to the blocking one. Returns the dependencies of the task. Both tasks keep their version, the changes of the workspace name them both.";
 
+const DONE_RULE =
+  "409 required_fields_missing when a status of the category done is set while a field that a project of the task requires is empty after the change. Other categories are not affected.";
+
 export const aufgabenEndpoints: Endpoint[] = [
   {
     method: "GET",
@@ -837,10 +885,11 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "POST",
     path: TASKS,
     summary: "Create a task in a project",
-    description: "Needs the permission to edit in the project.",
+    description: `Needs the permission to edit in the project. ${DONE_RULE}`,
     params: projectParamsSchema,
     body: taskCreationSchema,
     responses: { 201: taskSchema },
+    errors: [409],
     batch: async () =>
       (await import("@/app/api/v1/projects/[projectId]/tasks/route")).POST,
   },
@@ -858,8 +907,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "PATCH",
     path: TASK,
     summary: "Change a task",
-    description:
-      "Needs the permission to edit in a project of the task. What is not sent stays. A status, type or label that became inactive can stay, but not be chosen anew. Returns the task with its new version, which stays the same when nothing changed. A task with open subtasks can be done: openSubtasks in the answer tells how many there are, and they keep their status.",
+    description: `Needs the permission to edit in a project of the task. What is not sent stays. A status, type or label that became inactive can stay, but not be chosen anew. Returns the task with its new version, which stays the same when nothing changed. ${DONE_RULE} A task with open subtasks can be done: openSubtasks in the answer tells how many there are, and they keep their status.`,
     params: taskParamsSchema,
     body: taskChangeSchema,
     responses: { 200: taskSchema },
@@ -916,11 +964,11 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "POST",
     path: `${TASK}/subtasks`,
     summary: "Create a task below another one",
-    description:
-      "Needs the permission to edit the task {taskId}. The new task comes into those of its projects in which the account may edit. The version of {taskId} stays.",
+    description: `Needs the permission to edit the task {taskId}. The new task comes into those of its projects in which the account may edit. A field starts empty when they have different default values for it. The version of {taskId} stays. ${DONE_RULE}`,
     params: taskParamsSchema,
     body: taskCreationSchema,
     responses: { 201: taskSchema },
+    errors: [409],
     batch: async () =>
       (await import("@/app/api/v1/tasks/[taskId]/subtasks/route")).POST,
   },
