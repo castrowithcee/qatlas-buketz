@@ -26,10 +26,16 @@ export default async function ProjectLayout({
   return (
     <LiveProject key={projectId} workspaceId={id} projectId={projectId}>
       <AppPage title={project.name}>
-        <p className="text-muted text-sm">
-          Deine Rolle: {project.roleName}
-          {project.archived ? ". Das Projekt ist archiviert." : ""}
-        </p>
+        {(project.roleName || project.archived) && (
+          <p className="text-muted text-sm">
+            {[
+              project.roleName && `Deine Rolle: ${project.roleName}`,
+              project.archived && "Das Projekt ist archiviert.",
+            ]
+              .filter(Boolean)
+              .join(". ")}
+          </p>
+        )}
         <ProjectSwitcher
           projectId={projectId}
           workspaces={workspaces.map(({ id, name, projects }) => ({

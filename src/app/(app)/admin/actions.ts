@@ -70,7 +70,7 @@ export async function createWorkspaceAction(
   // createWorkspace checks the instance admin itself, before reading any input.
   const result = await createWorkspace(await headers(), {
     name: String(form.get("workspaceName") ?? ""),
-    adminEmail: String(form.get("adminEmail") ?? ""),
+    ownerEmail: String(form.get("ownerEmail") ?? ""),
   });
   if (result.status !== "created") {
     return { tone: "error", message: WORKSPACE_MESSAGES[result.status] };
@@ -78,6 +78,6 @@ export async function createWorkspaceAction(
   refresh();
   return {
     tone: "info",
-    message: `Workspace ${result.name} angelegt, Admin ist ${result.adminEmail}.`,
+    message: `Workspace ${result.name} angelegt, Owner ist ${result.ownerEmail}.`,
   };
 }

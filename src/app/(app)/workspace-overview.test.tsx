@@ -22,7 +22,7 @@ describe("WorkspaceOverview", () => {
 
   it("explains the missing project and offers only what is allowed", () => {
     render(<WorkspaceOverview workspaces={[workspace]} />);
-    expect(screen.getByText(/in keinem Projekt/)).toBeTruthy();
+    expect(screen.getByText(/noch keine Projekte/)).toBeTruthy();
     expect(link("Kataloge")).toBeTruthy();
     expect(link("Felder")?.getAttribute("href")).toBe("/workspaces/w/felder");
     expect(link("Projekt anlegen")).toBeNull();

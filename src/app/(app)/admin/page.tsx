@@ -50,7 +50,8 @@ export default async function AdminPage() {
               <li key={workspace.id} className="flex flex-col p-3 text-sm">
                 <span className="font-medium break-all">{workspace.name}</span>
                 <span className="text-muted break-all">
-                  Admin: {workspace.admins.map((a) => a.email).join(", ")}
+                  Owner:{" "}
+                  {workspace.owners.map((owner) => owner.email).join(", ")}
                 </span>
               </li>
             ))}

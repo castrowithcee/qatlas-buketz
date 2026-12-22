@@ -23,6 +23,9 @@ const names = [
   "solo", // only admin of w3, TOTP
   "aa", // admin of w4, TOTP
   "bb", // admin of w4, TOTP
+  "owner", // owner of w5, TOTP
+  "owner2", // owner of w5, TOTP
+  "deputy", // admin of w5, TOTP
 ] as const;
 type Name = (typeof names)[number];
 const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
@@ -35,6 +38,7 @@ const ws = {
   w2: randomUUID(),
   w3: randomUUID(),
   w4: randomUUID(),
+  w5: randomUUID(),
 };
 const wsName = (key: keyof typeof ws) => `Mitglieder ${key} ${run}`;
 const customRoleW2 = randomUUID();
@@ -221,7 +225,8 @@ ${totp}
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
 INSERT INTO app.workspace (id, name) VALUES
   (${q(ws.w1)}, ${q(wsName("w1"))}), (${q(ws.w2)}, ${q(wsName("w2"))}),
-  (${q(ws.w3)}, ${q(wsName("w3"))}), (${q(ws.w4)}, ${q(wsName("w4"))});
+  (${q(ws.w3)}, ${q(wsName("w3"))}), (${q(ws.w4)}, ${q(wsName("w4"))}),
+  (${q(ws.w5)}, ${q(wsName("w5"))});
 INSERT INTO app.role (id, workspace_id, key, name) VALUES (${q(customRoleW2)}, ${q(ws.w2)}, 'custom', 'Custom');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${[
@@ -234,6 +239,9 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
     member(ws.w3, "solo", "admin"),
     member(ws.w4, "aa", "admin"),
     member(ws.w4, "bb", "admin"),
+    member(ws.w5, "owner", "owner"),
+    member(ws.w5, "owner2", "owner"),
+    member(ws.w5, "deputy", "admin"),
   ].join(",")};`,
   );
   expect(out).not.toContain("ERROR");
@@ -550,6 +558,108 @@ describe("changing roles and removing members", () => {
         `INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
          SELECT '${ws.w4}', u.id, (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'admin')
            FROM app.auth_user u WHERE u.id IN ('${ids.aa}', '${ids.bb}')
+         ON CONFLICT DO NOTHING`,
+      );
+    }
+  });
+});
+
+describe("owners", () => {
+  const operate = async (
+    who: Name,
+    kind: Kind,
+    fields: Record<string, string>,
+  ) => (await act(tmpl[kind], cookies[who], ws.w5, fields)).text();
+
+  it("are out of reach of an admin", async () => {
+    const before = members(ws.w5);
+    const html = await (await get(path(ws.w5), cookies.deputy)).text();
+    expect(html).toContain(email("owner"));
+    expect(html).not.toContain(`value="${role("owner")}"`);
+    const mine = await (await get(path(ws.w5), cookies.owner)).text();
+    expect(mine).toContain(`value="${role("owner")}"`);
+
+    for (const userId of [ids.owner, ids.owner2]) {
+      expect(
+        await operate("deputy", "role", { userId, roleId: role("member") }),
+      ).toContain("nur ein Owner");
+      expect(await operate("deputy", "remove", { userId })).toContain(
+        "nur ein Owner",
+      );
+    }
+    expect(
+      await operate("deputy", "role", {
+        userId: ids.deputy,
+        roleId: role("owner"),
+      }),
+    ).toContain("die du selbst nicht hast");
+    expect(
+      await operate("deputy", "add", {
+        email: email("target"),
+        roleId: role("owner"),
+      }),
+    ).toContain("die du selbst nicht hast");
+    expect(
+      await operate("deputy", "add", {
+        email: email("ownerless"),
+        roleId: role("owner"),
+      }),
+    ).toContain("die du selbst nicht hast");
+    expect(members(ws.w5)).toBe(before);
+    expect(
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.invitation WHERE workspace_id = '${ws.w5}'`,
+      ),
+    ).toBe("0");
+  });
+
+  it("invite further owners, and an admin cannot replace that invitation", async () => {
+    const address = email("newowner");
+    expect(
+      await operate("owner", "add", { email: address, roleId: role("owner") }),
+    ).toContain(`Einladung an ${address}`);
+    expect(
+      await operate("deputy", "add", {
+        email: address,
+        roleId: role("member"),
+      }),
+    ).toContain("ändert nur ein Owner");
+    const token = await invitationToken(address, 1);
+    expect((await accept(token)).status).toBe(200);
+    expect(members(ws.w5)).toContain(`${address}:owner`);
+    psql(
+      "postgres",
+      `DELETE FROM app.workspace_member WHERE workspace_id = '${ws.w5}' AND user_id = (SELECT id FROM app.auth_user WHERE email = '${address}')`,
+    );
+  });
+
+  it("appoint and dismiss each other, but the last one stays", async () => {
+    const change = (userId: string, key: string) =>
+      operate("owner", "role", { userId, roleId: role(key) });
+    expect(await change(ids.deputy, "owner")).toContain("Rolle geändert");
+    expect(await change(ids.deputy, "admin")).toContain("Rolle geändert");
+    expect(await change(ids.owner2, "admin")).toContain("Rolle geändert");
+    expect(await change(ids.owner, "admin")).toContain("letzte aktive Owner");
+    expect(await operate("owner", "remove", { userId: ids.owner })).toContain(
+      "letzte aktive Owner",
+    );
+    expect(roleOf(ws.w5, "owner")).toBe("owner");
+    expect(await change(ids.owner2, "owner")).toContain("Rolle geändert");
+  });
+
+  it("keep one when two remove each other at once", async () => {
+    for (let i = 0; i < 3; i += 1) {
+      await Promise.all([
+        operate("owner", "remove", { userId: ids.owner2 }),
+        operate("owner2", "remove", { userId: ids.owner }),
+      ]);
+      expect(members(ws.w5).match(/:owner/g)).toHaveLength(1);
+      psql(
+        "postgres",
+        `INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+         SELECT '${ws.w5}', u.id, '${role("owner")}'
+           FROM app.auth_user u WHERE u.id IN ('${ids.owner}', '${ids.owner2}')
          ON CONFLICT DO NOTHING`,
       );
     }

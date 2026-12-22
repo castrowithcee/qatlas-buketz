@@ -436,16 +436,15 @@ async function checkReferences(
   if (assignee) {
     const editor = UUID.test(assignee)
       ? await client.query(
-          `SELECT m.user_id FROM place_member m
-             JOIN role_permission p ON p.role_id = m.role_id AND p.permission = 'project.edit'
-            WHERE m.user_id = $1 AND m.place_id = ANY ($2::uuid[])`,
+          `SELECT 1 FROM unnest($2::uuid[]) AS p (id)
+            WHERE $1::uuid IN (SELECT app.accounts_with_permission(p.id, 'project.edit'))`,
           [assignee, projectIds],
         )
       : null;
     if (!editor?.rows[0]) {
       return invalid(
         "assignee",
-        "Only a member who may edit tasks in a project of this task.",
+        "Only an account that may edit tasks in a project of this task.",
       );
     }
   }

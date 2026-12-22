@@ -10,7 +10,16 @@ const origin = new URL(baseUrl).origin;
 const run = randomBytes(4).toString("hex");
 const SESSION_COOKIE = "buketz.session_token";
 
-const names = ["ia", "ia2", "plain", "m1", "m2", "other", "target"] as const;
+const names = [
+  "ia",
+  "ia2",
+  "plain",
+  "m1",
+  "m2",
+  "m3",
+  "other",
+  "target",
+] as const;
 type Name = (typeof names)[number];
 const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
   Name,
@@ -60,12 +69,12 @@ function createWorkspace(
   fields: [string, string][],
   cookie: string,
   name: string,
-  adminEmail: string,
+  ownerEmail: string,
 ): Promise<Response> {
   const body = new FormData();
   for (const [key, value] of fields) body.append(key, value);
   body.append("workspaceName", name);
-  body.append("adminEmail", adminEmail);
+  body.append("ownerEmail", ownerEmail);
   return fetch(new URL("/admin", baseUrl), {
     method: "POST",
     headers: { Origin: origin, Cookie: cookie },
@@ -100,6 +109,7 @@ beforeAll(() => {
   const wsOther = randomUUID();
   const ws = randomUUID();
   const admin = `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'admin')`;
+  const owner = `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'owner')`;
   const member = `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'member')`;
   const out = psqlSession(
     "postgres",
@@ -110,8 +120,8 @@ INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
 INSERT INTO app.workspace (id, name) VALUES (${quoted(ws)}, ${quoted(wsName)}), (${quoted(wsOther)}, ${quoted(otherWsName)});
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
-  (${quoted(ws)}, ${quoted(ids.m1)}, ${admin}), (${quoted(ws)}, ${quoted(ids.m2)}, ${member}),
-  (${quoted(wsOther)}, ${quoted(ids.other)}, ${admin});`,
+  (${quoted(ws)}, ${quoted(ids.m1)}, ${owner}), (${quoted(ws)}, ${quoted(ids.m2)}, ${member}),
+  (${quoted(ws)}, ${quoted(ids.m3)}, ${admin}), (${quoted(wsOther)}, ${quoted(ids.other)}, ${owner});`,
   );
   expect(out).not.toContain("ERROR");
 });
@@ -126,8 +136,8 @@ DELETE FROM app.auth_user WHERE id IN (${list});`,
 });
 
 describe("workspaces through the app", () => {
-  it("lists a workspace for both of its members", async () => {
-    for (const n of ["m1", "m2"] as const) {
+  it("lists a workspace for its members", async () => {
+    for (const n of ["m1", "m2", "m3"] as const) {
       const page = await get("/", cookies[n]);
       expect(page.status, n).toBe(200);
       const html = await page.text();
@@ -151,8 +161,9 @@ describe("workspaces through the app", () => {
     expect(html).toContain(wsName);
     expect(html).toContain(otherWsName);
     expect(html).toContain(email("m1"));
-    // Names and admins only: a plain member of a workspace is not shown.
+    // Names and owners only: nobody else in a workspace is shown.
     expect(html).not.toContain(email("m2"));
+    expect(html).not.toContain(email("m3"));
 
     expect((await get("/admin", cookies.plain)).status).toBe(404);
     const noTotp = await get("/admin", cookies.ia2);
@@ -162,13 +173,13 @@ describe("workspaces through the app", () => {
     );
   });
 
-  it("creates a workspace with its first admin only for an instance admin with TOTP", async () => {
+  it("creates a workspace with its first owner only for an instance admin with TOTP", async () => {
     const fields = await hiddenFields(
       await (await get("/admin", cookies.ia)).text(),
     );
 
     // The same action reference, called by accounts that must not be allowed to.
-    for (const n of ["plain", "m1", "ia2"] as const) {
+    for (const n of ["plain", "m1", "m3", "ia2"] as const) {
       await createWorkspace(fields, cookies[n], newWsName, email("target"));
       expect(count(`name = '${newWsName}'`), n).toBe("0");
     }
@@ -187,7 +198,7 @@ describe("workspaces through the app", () => {
            JOIN app.role r ON r.id = m.role_id
           WHERE w.name = '${newWsName}' AND m.user_id = '${ids.target}'`,
       ),
-    ).toBe("admin");
+    ).toBe("owner");
     expect(
       psql(
         "postgres",

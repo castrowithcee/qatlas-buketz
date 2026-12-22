@@ -4,14 +4,16 @@
  * A new permission is added here and assigned to roles by a migration.
  *
  * Workspace permissions are held through a workspace membership, project permissions through the
- * membership of a place, whatever its kind. The two sets never mix: a workspace role carries only
- * the first, a role of a place only the second.
+ * membership of a place, whatever its kind, or through places.manage. The two sets never mix: a
+ * workspace role carries only the first, a role of a place only the second.
  */
 export const WORKSPACE_PERMISSIONS = [
   "members.manage",
   "workspace_catalog.manage",
   "projects.create",
   "teamspaces.create",
+  // What makes an owner: the rights of a manager in every place of the workspace.
+  "places.manage",
 ] as const;
 
 export const PROJECT_PERMISSIONS = [
