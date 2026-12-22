@@ -1,0 +1,265 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Button } from "@/app/_ui/button";
+import { controlClass } from "@/app/_ui/choice";
+import { Notice } from "@/app/_ui/form";
+import type { DependentTask } from "@/lib/tasks";
+import type { CommentTarget } from "../comment-actions";
+import { searchTasksAction, type SearchAnswer } from "../dependency-actions";
+import { StatusChangeProvider } from "../status-change";
+import {
+  addSubtaskAction,
+  changeParentAction,
+  type AddSubtaskAnswer,
+  type ParentAnswer,
+} from "../subtask-actions";
+import {
+  openPartsNote,
+  subtaskProgress,
+  type SubtaskCounts,
+} from "../subtask-info";
+import { TaskCheck } from "../task-check";
+import { Hidden, NO_ANSWER, useSend } from "./use-send";
+
+export type SubtaskEntry = DependentTask & {
+  href: string | null;
+  /** Present while the account may tick it off. */
+  check: { projectId: string; version: number; nextStatus: string } | null;
+};
+
+const lostAdd = (form: FormData): AddSubtaskAnswer => ({
+  status: "refused",
+  title: String(form.get("title") ?? ""),
+  message: NO_ANSWER,
+});
+const lostParent = (): ParentAnswer => ({
+  status: "refused",
+  message: NO_ANSWER,
+});
+const lostSearch = (form: FormData): SearchAnswer => ({
+  status: "refused",
+  query: String(form.get("query") ?? ""),
+  message: NO_ANSWER,
+});
+
+export function SubtaskList({
+  target,
+  version,
+  done,
+  counts,
+  entries,
+  parentId,
+  hasParent,
+  canEdit,
+}: {
+  target: CommentTarget;
+  version: number;
+  done: boolean;
+  counts: SubtaskCounts;
+  entries: SubtaskEntry[];
+  parentId: string | null;
+  hasParent: boolean;
+  canEdit: boolean;
+}) {
+  const add = useSend<AddSubtaskAnswer>(addSubtaskAction, lostAdd);
+  const move = useSend<ParentAnswer>(changeParentAction, lostParent);
+  const search = useSend<SearchAnswer>(searchTasksAction, lostSearch);
+  const [typed, setTyped] = useState<string | null>(null);
+  const [seen, setSeen] = useState(add.answer);
+  if (add.answer !== seen) {
+    setSeen(add.answer);
+    if (add.answer?.status === "added") setTyped("");
+  }
+  // Without JavaScript the page is new after each form, so the text comes back with the answer.
+  const title =
+    typed ?? (add.answer?.status === "refused" ? add.answer.title : "");
+  const [wanted, setWanted] = useState<string | null>(null);
+  const query = wanted ?? search.answer?.query ?? "";
+  const found = search.answer?.status === "found" ? search.answer : null;
+  const hits =
+    found?.hits.filter(({ id, editable }) => editable && id !== parentId) ?? [];
+  const progress = subtaskProgress(counts);
+  const hidden = counts.hiddenSubtasks;
+
+  const parentForm = (
+    intent: "set" | "remove",
+    fields: Record<string, string>,
+    control: string,
+    label: string,
+    name?: string,
+  ) => (
+    <form {...move.form} data-control={control}>
+      <Hidden
+        fields={{ ...target, ...fields, intent, version: String(version) }}
+      />
+      <Button type="submit" disabled={move.busy} aria-label={name}>
+        {label}
+      </Button>
+    </form>
+  );
+
+  return (
+    <section className="flex flex-col gap-2 text-sm">
+      <h3 className="text-lg font-semibold">Unteraufgaben</h3>
+      {progress && <p className="text-muted">{progress} abgeschlossen</p>}
+      {done && counts.openSubtasks > 0 && (
+        <Notice>{openPartsNote(counts.openSubtasks)}</Notice>
+      )}
+      {progress && (
+        <ul aria-label="Unteraufgaben" className="flex flex-col gap-1">
+          {entries.map((entry) => {
+            const closed = entry.statusCategory !== "open";
+            const row = (
+              <div className="flex flex-wrap items-center gap-x-2">
+                {entry.check && (
+                  <TaskCheck
+                    taskId={entry.id}
+                    version={entry.check.version}
+                    title={entry.title}
+                    done={entry.statusCategory === "done"}
+                    nextStatus={entry.check.nextStatus}
+                  />
+                )}
+                <span className="min-w-0 flex-1 basis-40 break-words">
+                  {entry.href ? (
+                    <Link
+                      href={entry.href}
+                      className="min-h-target inline-flex items-center underline"
+                    >
+                      {entry.title}
+                    </Link>
+                  ) : (
+                    entry.title
+                  )}
+                  {closed ? " (abgeschlossen)" : ""}
+                </span>
+              </div>
+            );
+            return (
+              <li key={entry.id}>
+                {entry.check ? (
+                  <StatusChangeProvider projectId={entry.check.projectId}>
+                    {row}
+                  </StatusChangeProvider>
+                ) : (
+                  row
+                )}
+              </li>
+            );
+          })}
+          {hidden > 0 && (
+            <li>
+              {hidden === 1
+                ? "1 Unteraufgabe ohne Zugriff"
+                : `${hidden} Unteraufgaben ohne Zugriff`}
+            </li>
+          )}
+        </ul>
+      )}
+      {canEdit && (
+        <>
+          <form
+            {...add.form}
+            data-control="subtask-add"
+            className="flex flex-wrap items-end gap-2"
+          >
+            <Hidden fields={target} />
+            <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+              <span>Neue Unteraufgabe</span>
+              <input
+                name="title"
+                required
+                autoComplete="off"
+                readOnly={add.busy}
+                className={controlClass}
+                value={title}
+                onChange={({ target: { value } }) => setTyped(value)}
+              />
+            </label>
+            <Button type="submit" disabled={add.busy}>
+              Anlegen
+            </Button>
+          </form>
+          <div aria-live="polite">
+            {add.answer?.status === "refused" && (
+              <Notice tone="error">{add.answer.message}</Notice>
+            )}
+            {add.answer?.status === "added" && (
+              <Notice>„{add.answer.title}“ angelegt.</Notice>
+            )}
+          </div>
+          {move.answer?.status === "refused" && (
+            <Notice tone="error">{move.answer.message}</Notice>
+          )}
+          {hasParent &&
+            parentForm("remove", {}, "parent-remove", "Von Hauptaufgabe lösen")}
+          <details open={search.answer !== null || undefined}>
+            <summary className="min-h-target flex cursor-pointer items-center underline">
+              Unter eine andere Aufgabe hängen
+            </summary>
+            <div className="flex flex-col gap-2">
+              <form
+                {...search.form}
+                data-control="parent-search"
+                className="flex flex-wrap items-end gap-2"
+              >
+                <Hidden fields={target} />
+                <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+                  <span>Hauptaufgabe über den Titel suchen</span>
+                  <input
+                    type="search"
+                    name="query"
+                    required
+                    className={controlClass}
+                    value={query}
+                    onChange={({ target: { value } }) => {
+                      setWanted(value);
+                      move.reset();
+                    }}
+                  />
+                </label>
+                <Button type="submit" disabled={search.busy}>
+                  Suchen
+                </Button>
+              </form>
+              {search.answer?.status === "refused" && (
+                <Notice tone="error">{search.answer.message}</Notice>
+              )}
+              {found && hits.length === 0 && (
+                <Notice>Keine passende Aufgabe in diesem Projekt.</Notice>
+              )}
+              {hits.length > 0 && (
+                <ul aria-label="Mögliche Hauptaufgaben">
+                  {hits.map((hit) => (
+                    <li
+                      key={hit.id}
+                      className="flex flex-wrap items-center gap-2"
+                    >
+                      <span className="min-w-0 flex-1 basis-40 break-words">
+                        {hit.title}
+                      </span>
+                      {parentForm(
+                        "set",
+                        { parentId: hit.id },
+                        `parent-set-${hit.id}`,
+                        "Darunter hängen",
+                        `Unter „${hit.title}“ hängen`,
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {found?.more && (
+                <Notice>
+                  Es gibt weitere Treffer. Gib mehr vom Titel ein.
+                </Notice>
+              )}
+            </div>
+          </details>
+        </>
+      )}
+    </section>
+  );
+}

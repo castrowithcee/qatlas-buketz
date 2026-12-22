@@ -11,6 +11,7 @@ import { changeTask, createTask, getPlacement, moveTask } from "@/lib/tasks";
 import { loadTaskForm, sessionActor } from "./data";
 import { incompleteMessage } from "./incomplete";
 import { allSections } from "./list-data";
+import { openPartsNote } from "./subtask-info";
 import {
   changedControls,
   readBase,
@@ -211,6 +212,8 @@ export type StatusState = {
   /** What was asked for. */
   taskId: string;
   status: string;
+  /** The message has to be shown although all went well. */
+  notice?: boolean;
 } | null;
 
 /** Sets the status of a task of the project. */
@@ -236,8 +239,16 @@ export async function setStatusAction(
     : { status: "not_found" as const };
   if (result.status !== "forbidden") refresh();
   switch (result.status) {
-    case "changed":
-      return answer(true, "Status geändert.");
+    case "changed": {
+      const { statusCategory, openSubtasks } = result.task;
+      if (statusCategory !== "done" || openSubtasks === 0) {
+        return answer(true, "Status geändert.");
+      }
+      return {
+        ...answer(true, `Status geändert. ${openPartsNote(openSubtasks)}`)!,
+        notice: true,
+      };
+    }
     case "version_conflict":
       return answer(
         false,
