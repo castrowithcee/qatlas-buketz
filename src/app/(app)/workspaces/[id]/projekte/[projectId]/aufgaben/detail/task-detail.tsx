@@ -3,6 +3,7 @@ import { MilestoneMark } from "@/app/_ui/milestone";
 import { DEFAULT_TIME_ZONE } from "../values";
 import type { TaskContext } from "./context";
 import { editedTask } from "./edited-task";
+import { ParentLine } from "./parent-line";
 import { TASK_SECTIONS } from "./sections";
 import { StatusCheck } from "./status-check";
 import { TaskMenu } from "./task-menu";
@@ -25,6 +26,7 @@ export function TaskDetail(context: TaskContext) {
     // The key resets what is open when another task takes the place of this one.
     <article key={task.id} className="flex min-w-0 flex-col gap-4">
       <header className="flex flex-col gap-2">
+        <ParentLine {...context} />
         <div className="flex flex-wrap items-center gap-x-2">
           {status && (
             <StatusCheck

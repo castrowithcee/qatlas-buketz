@@ -53,9 +53,9 @@ export function StatusChangeProvider({
   const [state, action, pending] = useActionState(setStatusAction, null);
   return (
     <Context value={{ state, action, pending, projectId }}>
-      {state && !state.ok && (
+      {state && (!state.ok || state.notice) && (
         <div className="sticky top-0 z-10">
-          <Notice tone="error">{state.message}</Notice>
+          <Notice tone={state.ok ? "info" : "error"}>{state.message}</Notice>
         </div>
       )}
       {children}
