@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Button } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
+import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import {
   addMemberAction,
@@ -61,8 +62,16 @@ export function ChangeRoleForm({
   roles: Role[];
 }) {
   const [state, action, pending] = useActionState(changeRoleAction, null);
+  const { shown, form } = useDraft(roleId, {
+    answer: state,
+    fields: (next) => ({ roleId: [next] }),
+  });
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2">
+    <form
+      {...form}
+      action={action}
+      className="flex flex-wrap items-center gap-2"
+    >
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <input type="hidden" name="userId" value={userId} />
       <Select
@@ -70,7 +79,7 @@ export function ChangeRoleForm({
         hideLabel
         name="roleId"
         options={roles}
-        defaultValue={roleId}
+        defaultValue={shown}
       />
       <Button type="submit" disabled={pending} className="text-sm">
         Ändern
