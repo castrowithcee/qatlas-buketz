@@ -1,6 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { valueAccounts } from "@/lib/fields";
+import { projectTaskAccounts, valueAccounts } from "@/lib/fields";
 import { clientHasProjectPermission } from "@/lib/permissions";
 import { selectTask, type Task } from "./index";
 
@@ -84,5 +84,42 @@ export function getTaskView(
       add(await valueAccounts(client, { column: "task_id", id: task.id }));
     }
     return { task, canEdit, people };
+  });
+}
+
+/**
+ * Everybody the tasks of a project name without being a member of it, by name: people of another
+ * project of the task and former members. Null when the actor does not see the project.
+ */
+export function listOutsidePeople(
+  actor: Actor,
+  projectId: string,
+): Promise<{ id: string; name: string }[] | null> {
+  return withActingAccount(actor, async (client) => {
+    if (
+      !(await clientHasProjectPermission(client, projectId, "project.view"))
+    ) {
+      return null;
+    }
+    const assignees = await client.query<{ id: string; name: string }>(
+      `SELECT DISTINCT u.id, u.name
+         FROM task_project tp
+         JOIN task t ON t.id = tp.task_id
+         JOIN auth_user u ON u.id = t.assignee_id
+        WHERE tp.project_id = $1`,
+      [projectId],
+    );
+    const members = await client.query<{ id: string }>(
+      `SELECT user_id AS id FROM place_member WHERE place_id = $1`,
+      [projectId],
+    );
+    const known = new Set(members.rows.map(({ id }) => id));
+    const named = [
+      ...assignees.rows,
+      ...(await projectTaskAccounts(client, projectId)),
+    ];
+    return [...new Map(named.map((person) => [person.id, person])).values()]
+      .filter(({ id }) => !known.has(id))
+      .sort((a, b) => a.name.localeCompare(b.name, "de"));
   });
 }

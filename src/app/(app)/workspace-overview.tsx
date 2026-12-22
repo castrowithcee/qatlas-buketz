@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   projectPath,
   workspaceCatalogsPath,
+  workspaceFieldsPath,
   workspaceMembersPath,
   workspaceProjectsPath,
 } from "@/lib/auth/routes";
@@ -49,6 +50,9 @@ export function WorkspaceOverview({
             className={linkClass}
           >
             Kataloge
+          </Link>
+          <Link href={workspaceFieldsPath(workspace.id)} className={linkClass}>
+            Felder
           </Link>
           {workspace.canManageMembers && (
             <Link
