@@ -14,6 +14,7 @@ import {
   clientHasProjectPermission,
   clientHasWorkspacePermission,
 } from "@/lib/permissions";
+import { addFirstManager } from "@/lib/places";
 import { recordChange } from "@/lib/sync";
 import { normalizeProjectName } from "./name";
 import type { ProjectSharing } from "./sharing";
@@ -79,18 +80,7 @@ export async function createProject(
       "INSERT INTO project (id, workspace_id, name) VALUES ($1, $2, $3)",
       [id, workspaceId, name],
     );
-    // The creator gets the predefined project role that carries project.manage.
-    await client.query(
-      `INSERT INTO place_member (place_id, workspace_id, user_id, role_id)
-       SELECT $1, $2, $3, r.id
-         FROM role r
-        WHERE r.workspace_id IS NULL AND r.level = 'project'
-          AND EXISTS (SELECT 1 FROM role_permission rp
-                       WHERE rp.role_id = r.id AND rp.permission = 'project.manage')
-        ORDER BY (SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id)
-        LIMIT 1`,
-      [id, workspaceId, actor.accountId],
-    );
+    await addFirstManager(client, "project", { id, workspaceId }, actor);
     await recordProject(client, { id, workspaceId, version: 1 });
     return { status: "created" as const, project: { id, name } };
   });

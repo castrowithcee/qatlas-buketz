@@ -304,7 +304,7 @@ beforeAll(() => {
 afterAll(async () => {
   for (const address of [email, ...invitees]) {
     psql("buketz_app", `DELETE FROM invitation WHERE email = '${address}'`);
-    psql("buketz_app", `DELETE FROM auth_user WHERE email = '${address}'`);
+    psql("postgres", `DELETE FROM app.auth_user WHERE email = '${address}'`);
   }
   // Lets the next run sign in right away instead of waiting for the windows to pass.
   psql("buketz_app", "DELETE FROM auth_rate_limit");
@@ -782,6 +782,81 @@ describe("sign-in", () => {
     const signedIn = await signIn(secondPassword);
     expect(signedIn.status).toBe(200);
     expect((await signedIn.json()).twoFactorRedirect).toBe(true);
+  });
+
+  it("answers a locked account like a wrong password and mails it nothing", async () => {
+    const address = `invited-${run}@buketz.test`;
+    // An own rate limit budget, so that the limits tested below start fresh.
+    const ip = "203.0.113.77";
+    const jar = new Jar();
+    const enter = (password: string, into = new Jar()) =>
+      post(
+        "/api/auth/sign-in/email",
+        { email: address, password },
+        into,
+        undefined,
+        ip,
+      );
+    const lock = (value: string) =>
+      psql(
+        "postgres",
+        `UPDATE app.auth_user SET locked_at = ${value} WHERE email = '${address}'`,
+      );
+    const lastSignIn = () =>
+      psql(
+        "postgres",
+        `SELECT last_sign_in_at > now() - interval '1 minute' FROM app.auth_user WHERE email = '${address}'`,
+      );
+    expect((await enter(inviteePassword, jar)).status).toBe(200);
+    expect((await request("/", { jar })).status).toBe(200);
+    psql(
+      "postgres",
+      `UPDATE app.auth_user SET last_sign_in_at = NULL WHERE email = '${address}'`,
+    );
+    const mails = async () => {
+      const response = await fetch(
+        `${mailpitUrl}/api/v1/search?query=${encodeURIComponent(`to:"${address}"`)}`,
+      );
+      return ((await response.json()) as { messages: unknown[] }).messages
+        .length;
+    };
+    const mailed = await mails();
+
+    lock("now()");
+    try {
+      const wrong = await enter(`wrong-${inviteePassword}`);
+      const locked = await enter(inviteePassword);
+      expect(wrong.status).toBe(401);
+      expect(locked.status).toBe(wrong.status);
+      expect(await locked.json()).toEqual(await wrong.json());
+      expect(
+        locked.headers
+          .getSetCookie()
+          .filter((line) => line.startsWith(`${SESSION_COOKIE}=`)),
+      ).toEqual([]);
+      expect(lastSignIn()).toBe("");
+      // The lock alone closes a session that is still there.
+      expect((await request("/", { jar })).status).toBe(307);
+
+      const reset = (to: string) =>
+        post(
+          "/api/auth/request-password-reset",
+          { email: to, redirectTo: `${origin}/passwort-neu` },
+          undefined,
+          undefined,
+          ip,
+        );
+      const asked = await reset(address);
+      const unknown = await reset(`nobody-${run}@buketz.test`);
+      expect(asked.status).toBe(200);
+      expect(await asked.json()).toEqual(await unknown.json());
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      expect(await mails()).toBe(mailed);
+    } finally {
+      lock("NULL");
+    }
+    expect((await enter(inviteePassword)).status).toBe(200);
+    expect(lastSignIn()).toBe("t");
   });
 
   it("limits repeated failed sign-ins", async () => {

@@ -16,8 +16,9 @@ const workspaces: NavWorkspace[] = [
       { id: "p", name: "Offen", archived: false },
       { id: "a", name: "Alt", archived: true },
     ],
+    teamspaces: [{ id: "t", name: "Handbuch" }],
   },
-  { id: "x", name: "Leer", projects: [] },
+  { id: "x", name: "Leer", projects: [], teamspaces: [] },
 ];
 
 function show(pathname: string, list = workspaces) {
@@ -48,6 +49,13 @@ describe("AppFrame", () => {
     expect(currentOf(show("/").getByRole("link", { name: "Projekte" }))).toBe(
       "page",
     );
+  });
+
+  it("gives the teamspace pages to the knowledge entry and the teamspace", () => {
+    const nav = show("/workspaces/w/wissen/t/mitglieder");
+    expect(currentOf(nav.getByRole("link", { name: "Wissen" }))).toBe("true");
+    expect(currentOf(nav.getByRole("link", { name: "Handbuch" }))).toBe("true");
+    expect(currentOf(nav.getByRole("link", { name: "Projekte" }))).toBeNull();
   });
 
   it("lists an archived project only while it is open", () => {

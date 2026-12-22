@@ -1,0 +1,304 @@
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { formOf, postForm, type Entered } from "./forms";
+import { baseUrl, compose, psql, psqlSession } from "./stack";
+
+// The teamspace pages with their server actions and the token page, used the way a browser
+// without JavaScript uses them. Everything belongs to this run and is removed with SQL.
+const run = randomBytes(4).toString("hex");
+const names = [
+  "manager", // member, manager of the main teamspace
+  "reader", // member, viewer of the main teamspace
+  "plain", // member without a role in any teamspace
+  "stranger", // account without any workspace
+  "outsider", // admin of another workspace
+] as const;
+type Name = (typeof names)[number];
+const byName = <T>(make: (n: Name) => T) =>
+  Object.fromEntries(names.map((n) => [n, make(n)])) as Record<Name, T>;
+const ids = byName(() => randomUUID());
+const cookies = {} as Record<Name, string>;
+const ws = { own: randomUUID(), other: randomUUID() };
+const main = randomUUID();
+const mainName = `Handbuch ${run}`;
+
+const sql = (query: string) => psql("postgres", query);
+const role = (key: string) =>
+  `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
+const email = (n: Name) => `${n}-ui-teamspaces-${run}@buketz.test`;
+
+const list = (workspace = ws.own, query = "") =>
+  `/workspaces/${workspace}/wissen${query}`;
+const page = (id: string = main, part = "", workspace = ws.own) =>
+  `/workspaces/${workspace}/wissen/${id}${part}`;
+const get = (path: string, who: Name) =>
+  fetch(new URL(path, baseUrl), {
+    headers: { Cookie: cookies[who] },
+    redirect: "manual",
+  });
+async function html(path: string, who: Name = "manager"): Promise<string> {
+  const response = await get(path, who);
+  expect(response.status, `${who} ${path}`).toBe(200);
+  return response.text();
+}
+
+/** The fields of the form that holds all markers. */
+function form(source: string, ...markers: string[]) {
+  const found = source
+    .match(/<form[^>]*>[\s\S]*?<\/form>/g)
+    ?.find((candidate) => markers.every((m) => candidate.includes(m)));
+  expect(found, `form with ${markers.join(", ")}`).toBeDefined();
+  return formOf(found!, markers[0]!);
+}
+async function send(
+  path: string,
+  fields: ReturnType<typeof form>,
+  entered: Entered = {},
+  who: Name = "manager",
+) {
+  const response = await postForm(path, cookies[who], fields, entered);
+  return {
+    status: response.status,
+    location: response.headers.get("location"),
+    html: await response.text(),
+  };
+}
+
+/** The teamspace with its members, to show that a refusal changed nothing. */
+const state = () =>
+  sql(
+    `SELECT t::text || (SELECT string_agg(m::text, ';' ORDER BY user_id) FROM app.place_member m WHERE place_id = t.id)
+       FROM app.teamspace t WHERE id = '${main}'`,
+  );
+const memberRole = (n: Name) =>
+  sql(
+    `SELECT r.key FROM app.place_member m JOIN app.role r ON r.id = m.role_id
+      WHERE m.place_id = '${main}' AND m.user_id = '${ids[n]}'`,
+  );
+
+beforeAll(() => {
+  const secret = compose([
+    "exec",
+    "-T",
+    "app",
+    "printenv",
+    "BETTER_AUTH_SECRET",
+  ]).trim();
+  const sessions = names.map((n) => {
+    const token = randomBytes(24).toString("hex");
+    const signature = createHmac("sha256", secret)
+      .update(token)
+      .digest("base64");
+    cookies[n] =
+      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+    return `('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[n]}')`;
+  });
+  const member = (workspace: string, n: Name, key: string) =>
+    `('${workspace}', '${ids[n]}', ${role(key)})`;
+  const out = psqlSession(
+    "postgres",
+    `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
+  ${names.map((n) => `('${ids[n]}', '${n}', '${email(n)}', true)`).join(",")};
+INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
+INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Wissen 1 ${run}'), ('${ws.other}', 'Wissen 2 ${run}');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
+  ${[
+    member(ws.own, "manager", "member"),
+    member(ws.own, "reader", "member"),
+    member(ws.own, "plain", "member"),
+    member(ws.other, "outsider", "admin"),
+  ].join(",")};
+INSERT INTO app.teamspace (id, workspace_id, name, description) VALUES ('${main}', '${ws.own}', '${mainName}', 'Alte Beschreibung');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ('${main}', '${ws.own}', 'teamspace', '${ids.manager}', ${role("project_manager")}),
+  ('${main}', '${ws.own}', 'teamspace', '${ids.reader}', ${role("project_viewer")});`,
+  );
+  expect(out).not.toContain("ERROR");
+});
+
+afterAll(() => {
+  const accounts = names.map((n) => `'${ids[n]}'`).join(",");
+  psqlSession(
+    "postgres",
+    `DELETE FROM app.workspace WHERE id IN ('${ws.own}', '${ws.other}');
+DELETE FROM app.auth_user WHERE id IN (${accounts});`,
+  );
+});
+
+describe("the teamspace pages", () => {
+  it("lists, creates, and shows the empty state", async () => {
+    const start = await html(list());
+    expect(start).toContain(mainName);
+    const created = await send(list(), form(start, 'name="workspaceId"'), {
+      name: `Neu ${run}`,
+      description: "Zeile eins\r\nZeile zwei",
+    });
+    expect(created.status).toBe(303);
+    const id = created.location!.split("/").at(-1)!;
+    expect(
+      sql(`SELECT description FROM app.teamspace WHERE id = '${id}'`),
+    ).toBe("Zeile eins\nZeile zwei");
+    expect(await html(page(id))).toContain("Noch keine Seiten");
+
+    const refused = await send(list(), form(start, 'name="workspaceId"'), {
+      name: " ",
+      description: "bleibt stehen",
+    });
+    expect(refused.html).toContain("Der Name ist leer");
+    expect(refused.html).toContain("bleibt stehen");
+  });
+
+  it("changes, reports a conflict, archives and brings back", async () => {
+    const settings = page(main, "/einstellungen");
+    const first = form(await html(settings), 'name="description"');
+    const saved = await send(settings, first, { description: "Neu gefasst" });
+    expect(saved.html).toContain("Gespeichert.");
+
+    const conflict = await send(settings, first, {
+      description: "Meine Eingabe",
+    });
+    expect(conflict.html).toContain("Der Teamspace wurde inzwischen geändert.");
+    expect(conflict.html).toContain("Neu gefasst");
+    expect(conflict.html).toContain(">Meine Eingabe</textarea>");
+
+    const archive = form(await html(settings), 'name="archived"');
+    expect((await send(settings, archive)).html).toContain(
+      "Teamspace archiviert.",
+    );
+    expect(await html(list())).not.toContain(mainName);
+    expect(await html(list(ws.own, "?ansicht=archiv"))).toContain(mainName);
+    const restore = form(await html(settings), 'name="archived"');
+    expect((await send(settings, restore)).html).toContain(
+      "Teamspace zurückgeholt.",
+    );
+    expect(await html(list())).toContain(mainName);
+  });
+
+  it("adds after a confirmation, changes, removes, and keeps the last manager", async () => {
+    const members = page(main, "/mitglieder");
+    const prepared = await send(
+      members,
+      form(await html(members), 'name="email"'),
+      { email: email("plain") },
+    );
+    expect(prepared.html).toContain("erhält Zugriff auf diesen Teamspace.");
+    expect(memberRole("plain")).toBe("");
+    const added = await send(
+      members,
+      form(prepared.html, "Zugriff bestätigen"),
+    );
+    expect(added.html).toContain("Mitglied hinzugefügt.");
+    expect(memberRole("plain")).toBe("project_editor");
+
+    const plain = `value="${ids.plain}"`;
+    const viewer = sql(`SELECT ${role("project_viewer")}`);
+    const changed = await send(
+      members,
+      form(await html(members), plain, 'name="roleId"'),
+      { roleId: viewer },
+    );
+    expect(changed.html).toContain("Rolle geändert.");
+    expect(memberRole("plain")).toBe("project_viewer");
+
+    const remove = () => html(members).then((h) => form(h, plain, "Entfernen"));
+    await send(members, await remove());
+    expect(memberRole("plain")).toBe("");
+
+    const own = form(
+      await html(members),
+      `value="${ids.manager}"`,
+      "Entfernen",
+    );
+    const last = await send(members, own);
+    expect(last.html).toContain("Die letzte Person");
+    expect(memberRole("manager")).toBe("project_manager");
+  });
+});
+
+describe("access", () => {
+  it("shows a reader everything read only and refuses its posts", async () => {
+    const settings = page(main, "/einstellungen");
+    const members = page(main, "/mitglieder");
+    for (const path of [page(), settings, members]) {
+      const seen = await html(path, "reader");
+      expect(seen).toContain(mainName);
+      expect(seen).not.toContain('name="teamspaceId"');
+      expect(seen).not.toContain(email("manager"));
+    }
+
+    const managed = await html(members);
+    const attempts: [string, ReturnType<typeof form>, Entered][] = [
+      [settings, form(await html(settings), 'name="description"'), {}],
+      [settings, form(await html(settings), 'name="archived"'), {}],
+      [members, form(managed, 'name="email"'), { email: email("plain") }],
+      [members, form(managed, `value="${ids.manager}"`, "Entfernen"), {}],
+    ];
+    const before = state();
+    for (const who of ["reader", "plain", "stranger", "outsider"] as const) {
+      for (const [path, fields, entered] of attempts) {
+        const { html: answer } = await send(path, fields, entered, who);
+        expect(answer, who).not.toContain("erhält Zugriff");
+      }
+    }
+    expect(state()).toBe(before);
+  });
+
+  it("tells nothing to an account without a role", async () => {
+    for (const who of ["plain", "stranger", "outsider"] as const) {
+      for (const path of [
+        page(),
+        page(main, "/einstellungen"),
+        page(main, "/mitglieder"),
+        page(randomUUID()),
+        page(main, "", ws.other),
+      ]) {
+        const response = await get(path, who);
+        expect(response.status, `${who} ${path}`).toBe(404);
+        expect(await response.text()).not.toContain(mainName);
+      }
+    }
+    // The sidebar names it on every page to those who see it, and to nobody else.
+    expect(await html("/konto", "reader")).toContain(mainName);
+    expect(await html("/konto", "plain")).not.toContain(mainName);
+    const listed = await html(list(), "plain");
+    expect(listed).not.toContain(mainName);
+    expect(listed).toContain("für dich noch keine Teamspaces");
+    for (const who of ["stranger", "outsider"] as const) {
+      expect((await get(list(), who)).status, who).toBe(404);
+    }
+  });
+});
+
+describe("the token page", () => {
+  it("restricts a token to a teamspace and says so", async () => {
+    const tokens = "/konto/tokens";
+    const before = await html(tokens);
+    expect(before).toContain(`value="${main}"`);
+    const created = await send(tokens, form(before, 'name="readOnly"'), {
+      name: `Nur ${run}`,
+      teamspace: [main],
+    });
+    expect(created.html).toContain("Kopiere es jetzt");
+    expect(
+      sql(
+        `SELECT array_to_string(project_ids, ',') FROM app.api_token WHERE user_id = '${ids.manager}'`,
+      ),
+    ).toBe(main);
+    const after = (await html(tokens)).replaceAll("<!-- -->", "");
+    expect(after).toContain(
+      `Teamspace ${mainName} (Workspace Wissen 1 ${run})`,
+    );
+    expect(after).not.toContain("Alle Workspaces, Projekte und Teamspaces");
+
+    // What the account does not see is neither offered nor accepted.
+    const own = await html(tokens, "plain");
+    expect(own).not.toContain(mainName);
+    const forged = await send(
+      tokens,
+      form(own, 'name="readOnly"'),
+      { name: "x", teamspace: [main] },
+      "plain",
+    );
+    expect(forged.html).toContain("nicht mehr gehörst");
+  });
+});

@@ -10,10 +10,11 @@ export default async function AppLayout({
   const workspaces = await ownWorkspaces();
   return (
     <AppFrame
-      workspaces={workspaces.map(({ id, name, projects }) => ({
+      workspaces={workspaces.map(({ id, name, projects, teamspaces }) => ({
         id,
         name,
         projects,
+        teamspaces,
       }))}
     >
       {children}

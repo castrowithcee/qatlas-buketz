@@ -1,4 +1,5 @@
-import { betterAuth } from "better-auth";
+import { randomBytes } from "node:crypto";
+import { BASE_ERROR_CODES, betterAuth } from "better-auth";
 import {
   APIError,
   createAuthMiddleware,
@@ -16,7 +17,9 @@ import {
   readAuthEnv,
 } from "./config";
 import { consumeAccountSignIn } from "./account-limit";
+import { isAccountOpen, recordSignIn } from "./account-state";
 import { isInstanceAdmin } from "./instance-admin";
+import { NEW_PASSWORD_PATH } from "./routes";
 import {
   claimTotpStep,
   matchingTotpStep,
@@ -36,6 +39,14 @@ export const resetMailText: PasswordMailText = (url) => ({
     "Über diesen Link legst du ein neues Passwort für dein Buketz-Konto fest:\n\n" +
     `${url}\n\n` +
     "Der Link gilt eine Stunde und nur einmal. Hast du das nicht angefordert, ignoriere diese Mail.",
+});
+
+const adminResetMailText: PasswordMailText = (url) => ({
+  subject: "Buketz: Dein Passwort wurde zurückgesetzt",
+  text:
+    "Ein Instanz-Admin hat das Passwort deines Buketz-Kontos zurückgesetzt. Das bisherige gilt nicht mehr, und alle Sitzungen sind beendet. Über diesen Link legst du ein neues fest:\n\n" +
+    `${url}\n\n` +
+    "Der Link gilt eine Stunde und nur einmal. Danach forderst du auf der Anmeldeseite über „Passwort vergessen“ einen neuen an.",
 });
 
 export type AuthDeps = {
@@ -126,6 +137,7 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
       resetPasswordTokenExpiresIn: RESET_TOKEN_EXPIRES_IN,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
+        if (!(await isAccountOpen(user.id))) return;
         await deliver({ to: user.email, ...mailText(url) });
       },
     },
@@ -144,6 +156,25 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
       updateAge: SESSION_UPDATE_AGE,
       // A cookie cache would keep a revoked session usable until the cache expires.
       cookieCache: { enabled: false },
+    },
+
+    databaseHooks: {
+      session: {
+        create: {
+          // Every way in ends here. The same answer as for a wrong password, after the same work.
+          before: async (session) => {
+            if (!(await isAccountOpen(session.userId))) {
+              throw APIError.from(
+                "UNAUTHORIZED",
+                BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD,
+              );
+            }
+          },
+          // With a second factor the password opens a session as well, which Better Auth takes back.
+          after: async (session, ctx) =>
+            recordSignIn(session.userId, ctx?.path === "/sign-in/email"),
+        },
+      },
     },
 
     user: {
@@ -273,4 +304,35 @@ let instance: Auth | undefined;
 export function getAuth(): Auth {
   instance ??= createAuth();
   return instance;
+}
+
+/** The hash of a password nobody knows. */
+export async function unusablePasswordHash(): Promise<string> {
+  const { password } = await getAuth().$context;
+  return password.hash(randomBytes(32).toString("base64url"));
+}
+
+/**
+ * Mails a link to set a new password after an instance admin reset the old one. Tells whether the
+ * mail went out.
+ */
+export async function sendPasswordResetByAdmin(
+  email: string,
+): Promise<boolean> {
+  let sent = false;
+  const auth = createAuth({
+    deliverInBackground: false,
+    passwordMailText: adminResetMailText,
+    sendMail: async (mail) => {
+      await sendMail(mail);
+      sent = true;
+    },
+  });
+  await auth.api.requestPasswordReset({
+    body: {
+      email,
+      redirectTo: new URL(NEW_PASSWORD_PATH, readAuthEnv().publicUrl).href,
+    },
+  });
+  return sent;
 }
