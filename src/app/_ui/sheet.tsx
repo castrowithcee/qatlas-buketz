@@ -28,6 +28,7 @@ export function Sheet({
   onClose,
   footer,
   side = false,
+  wide: large = false,
   children,
 }: {
   title: string;
@@ -35,6 +36,8 @@ export function Sheet({
   /** null: no footer. */
   footer?: ReactNode;
   side?: boolean;
+  /** A dialog that shows content, such as a preview, instead of a few inputs. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -82,7 +85,7 @@ export function Sheet({
       className={`bg-surface text-fg flex-col overflow-hidden open:flex ${
         panel
           ? "border-line fixed inset-y-0 right-0 left-auto z-30 m-0 h-dvh max-h-none w-(--panel-width) max-w-full border-l pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)]"
-          : "rounded-t-sheet backdrop:bg-scrim sm:rounded-sheet mt-auto mb-0 max-h-[88dvh] w-full max-w-none sm:m-auto sm:max-w-md"
+          : `rounded-t-sheet backdrop:bg-scrim sm:rounded-sheet mt-auto mb-0 max-h-[88dvh] w-full max-w-none sm:m-auto ${large ? "sm:max-w-3xl" : "sm:max-w-md"}`
       }`}
     >
       <header className="border-line flex items-center justify-between gap-2 border-b py-1 pr-1 pl-4">
