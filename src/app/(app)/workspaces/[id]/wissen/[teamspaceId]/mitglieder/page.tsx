@@ -27,12 +27,12 @@ export default async function TeamspaceMembersPage({
           selfId={session.user.id}
           controls={
             canManage
-              ? (member) => (
+              ? (member, ownRoleId) => (
                   <>
                     <ChangeRoleForm
                       teamspaceId={teamspaceId}
                       userId={member.userId}
-                      roleId={member.roleId}
+                      roleId={ownRoleId}
                       roles={roles}
                     />
                     <RemoveMemberForm

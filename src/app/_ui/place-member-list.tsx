@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import type { PlaceMember } from "@/lib/places";
 
-/** The members of a place. Without `controls` the role is only shown. */
+/**
+ * The members of a place. `controls` change the membership of its own, so without them, or for one
+ * who is here only through a group, the role is only shown.
+ */
 export function PlaceMemberList({
   members,
   selfId,
@@ -9,7 +12,7 @@ export function PlaceMemberList({
 }: {
   members: PlaceMember[];
   selfId: string;
-  controls?: (member: PlaceMember) => ReactNode;
+  controls?: (member: PlaceMember, ownRoleId: string) => ReactNode;
 }) {
   return (
     <ul className="divide-line border-line rounded-box divide-y border">
@@ -21,8 +24,8 @@ export function PlaceMemberList({
             {member.userId === selfId ? " (du)" : ""}
             {member.external ? " (extern, Gast)" : ""}
           </span>
-          {controls ? (
-            controls(member)
+          {controls && member.ownRoleId !== null ? (
+            controls(member, member.ownRoleId)
           ) : (
             <span className="text-muted">{member.roleName}</span>
           )}

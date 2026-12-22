@@ -53,12 +53,12 @@ export default async function ProjectSettingsPage({
           selfId={session.user.id}
           controls={
             canManage
-              ? (member) => (
+              ? (member, ownRoleId) => (
                   <>
                     <ChangeRoleForm
                       projectId={projectId}
                       userId={member.userId}
-                      roleId={member.roleId}
+                      roleId={ownRoleId}
                       roles={roles}
                     />
                     <RemoveMemberForm
