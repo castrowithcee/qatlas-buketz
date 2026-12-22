@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { CONTENT_MAX_BYTES, PAGE_TITLE_MAX_LENGTH } from "@/lib/pages/rules";
+import {
+  CONTENT_MAX_BYTES,
+  PAGE_MOVE_MAX_PAGES,
+  PAGE_TITLE_MAX_LENGTH,
+} from "@/lib/pages/rules";
 import {
   TEAMSPACE_DESCRIPTION_MAX_LENGTH,
   TEAMSPACE_NAME_MAX_LENGTH,
@@ -134,6 +138,60 @@ export const pageContentSchema = z.strictObject({
   content: contentField,
 });
 
+export const pagePositionSchema = z.strictObject({
+  version: versionField,
+  parentId: z.uuid().nullable().meta({
+    description:
+      "The page of the same place it shall be a subpage of, null for the top level.",
+  }),
+  after: z.uuid().nullable().optional().meta({
+    description:
+      "The page of that level it shall stand behind, null for the front. Without it the page goes to the end of a new level and stays where it is in its own.",
+  }),
+});
+
+const targetShape = {
+  projectId: z.uuid().optional().meta({ description: "The target project." }),
+  teamspaceId: z
+    .uuid()
+    .optional()
+    .meta({ description: "The target teamspace." }),
+};
+const oneTarget = ({
+  projectId,
+  teamspaceId,
+}: {
+  projectId?: string;
+  teamspaceId?: string;
+}) => (projectId === undefined) !== (teamspaceId === undefined);
+const ONE_TARGET = "Send either 'projectId' or 'teamspaceId'.";
+export const pagePlaceSchema = z
+  .strictObject({ version: versionField, ...targetShape })
+  .refine(oneTarget, ONE_TARGET);
+export const pagePlacePreviewQuerySchema = z
+  .strictObject(targetShape)
+  .refine(oneTarget, ONE_TARGET);
+export const pagePlacePreviewSchema = z.object({
+  pages: z
+    .int()
+    .meta({ description: "Number of pages that move, subpages included." }),
+  newReaders: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        name: z.string(),
+        role: z.string().meta({ description: "Role in the target place." }),
+        external: z
+          .boolean()
+          .meta({ description: "A guest of the workspace." }),
+      }),
+    )
+    .meta({
+      description:
+        "Members of the target who do not see the current place and would see the pages.",
+    }),
+});
+
 export const teamspaceSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -239,6 +297,8 @@ const PROJECT_PAGES = "/api/v1/projects/{projectId}/pages";
 const TEAMSPACE_PAGES = `${TEAMSPACE}/pages`;
 const PAGE = "/api/v1/pages/{pageId}";
 const PAGE_CONTENT = `${PAGE}/content`;
+const PAGE_PLACE = `${PAGE}/place`;
+const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once.`;
 
 /** The list and the creation, the same for each kind of place. */
 function placePages(
@@ -398,6 +458,41 @@ export const projektwissenEndpoints: Endpoint[] = [
     versioned: true,
     batch: async () =>
       (await import("@/app/api/v1/pages/[pageId]/route")).PATCH,
+  },
+  {
+    method: "PUT",
+    path: `${PAGE}/position`,
+    summary: "Move a page inside its place",
+    description:
+      "Changes the parent, the position in the level or both, subpages come along. Needs the permission to edit in the place. It adds no version. 409 when the parent is the page itself or below it. Returns the page without its content.",
+    params: pageParamsSchema,
+    body: pagePositionSchema,
+    responses: { 200: pageSchema },
+    versioned: true,
+    batch: async () =>
+      (await import("@/app/api/v1/pages/[pageId]/position/route")).PUT,
+  },
+  {
+    method: "GET",
+    path: `${PAGE_PLACE}/preview`,
+    summary: "What moving a page to another place would do",
+    description: `How many pages move and who gets access to them. Changes nothing and is refused like the move. ${PLACE_MOVE}`,
+    params: pageParamsSchema,
+    query: pagePlacePreviewQuerySchema,
+    responses: { 200: pagePlacePreviewSchema },
+    errors: [409],
+  },
+  {
+    method: "PUT",
+    path: PAGE_PLACE,
+    summary: "Move a page to another place",
+    description: `Moves it with all subpages and versions to the end of the top pages of a project or teamspace of the same workspace, all or nothing. ${PLACE_MOVE} It adds no version. In its own place nothing changes. Returns the page without its content.`,
+    params: pageParamsSchema,
+    body: pagePlaceSchema,
+    responses: { 200: pageSchema },
+    versioned: true,
+    batch: async () =>
+      (await import("@/app/api/v1/pages/[pageId]/place/route")).PUT,
   },
   {
     method: "GET",

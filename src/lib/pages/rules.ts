@@ -3,6 +3,8 @@
 export const PAGE_TITLE_MAX_LENGTH = 200;
 /** In bytes as UTF-8. */
 export const CONTENT_MAX_BYTES = 1_000_000;
+/** A page and everything below it, moved to another place in one transaction. */
+export const PAGE_MOVE_MAX_PAGES = 2_000;
 
 /** Trimmed title in one line; null when empty, too long or with characters no title has. */
 export function normalizePageTitle(input: string): string | null {

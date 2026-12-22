@@ -102,6 +102,38 @@ async function insertVersion(
   );
 }
 
+/** Takes the lock of the tree the page is in; does nothing for a page the actor does not see. */
+export async function lockTreeOf(
+  client: PoolClient,
+  pageId: string,
+): Promise<void> {
+  await client.query(
+    "SELECT app.lock_page_tree(workspace_id) FROM page WHERE id = $1",
+    [pageId],
+  );
+}
+
+/** Records that something around the page changed, such as whether it has subpages. */
+export async function recordPage(
+  client: PoolClient,
+  workspaceId: string,
+  placeId: string,
+  pageId: string,
+): Promise<void> {
+  const { rows } = await client.query<{ version: number }>(
+    "SELECT version FROM page WHERE id = $1",
+    [pageId],
+  );
+  await recordChange(client, {
+    workspaceId,
+    projectId: placeId,
+    objectType: "page",
+    objectId: pageId.toLowerCase(),
+    kind: "upsert",
+    version: rows[0]!.version,
+  });
+}
+
 /** Records the change and returns the page as it is now. */
 async function finish(
   client: PoolClient,
@@ -195,6 +227,9 @@ export async function createPage(
       type: input.type,
       content: input.content,
     });
+    if (parentId !== null) {
+      await recordPage(client, workspaceId, place.id, parentId);
+    }
     return {
       status: "created" as const,
       page: await finish(client, workspaceId, place.id, id),
@@ -221,6 +256,8 @@ export async function changePage(
   if (checked.status !== "ok") return checked;
   if (!UUID.test(pageId)) return { status: "not_found" };
   return withActingAccount(actor, async (client) => {
+    // Before the row lock, so that the page does not change its place underneath.
+    await lockTreeOf(client, pageId);
     const access = await client.query<{
       workspaceId: string;
       placeId: string;

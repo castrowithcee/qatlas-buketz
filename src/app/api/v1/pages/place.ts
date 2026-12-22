@@ -57,3 +57,15 @@ export async function createPlacePage(
   if (result.status !== "created") return throwPageRefusal(result);
   return Response.json(result.page, { status: 201 });
 }
+
+/** The place named by a body or query that holds exactly one of the two ids. */
+export const targetPlace = ({
+  projectId,
+  teamspaceId,
+}: {
+  projectId?: string;
+  teamspaceId?: string;
+}): PagePlace =>
+  projectId
+    ? { kind: "project", id: projectId }
+    : { kind: "teamspace", id: teamspaceId! };

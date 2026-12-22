@@ -1,5 +1,10 @@
 import { errors } from "@/lib/api/errors";
-import { CONTENT_MAX_BYTES, type PageRefusal } from "@/lib/pages";
+import {
+  CONTENT_MAX_BYTES,
+  PAGE_MOVE_MAX_PAGES,
+  type PageRefusal,
+  type PlaceMoveRefusal,
+} from "@/lib/pages";
 
 /** The refusals that creating and changing a page have in common. */
 export function throwPageRefusal(
@@ -24,5 +29,22 @@ export function throwPageRefusal(
         "content",
         "Split the content into several pages.",
       );
+  }
+}
+
+export function throwPlaceMoveRefusal(refusal: PlaceMoveRefusal): never {
+  switch (refusal.status) {
+    case "place_not_found":
+      throw errors.notFound("There is no such place.");
+    case "place_forbidden":
+      throw errors.forbidden("The account may not edit in the target place.");
+    case "too_many_pages":
+      throw errors.conflict(
+        `Nothing was changed. More than ${PAGE_MOVE_MAX_PAGES} pages would move at once.`,
+        "pageId",
+        "Move the subpages in several steps.",
+      );
+    default:
+      return throwPageRefusal(refusal);
   }
 }
