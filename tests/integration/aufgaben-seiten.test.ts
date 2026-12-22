@@ -351,19 +351,18 @@ describe("editing a task", () => {
 
   it("finishes and reopens with the checkbox", async () => {
     const task = await create({ title: "Haken" });
-    const form = formOf(await page(projectPath), "Erledigt: Haken");
-    await submit(projectPath, form);
+    // Done tasks only show when asked for.
+    const shown = `${projectPath}?zeige=erledigt`;
+    const form = formOf(await page(shown), "Erledigt: Haken");
+    await submit(shown, form);
     expect(await read(task.id)).toMatchObject({
       statusCategory: "done",
       version: 2,
     });
     // Based on the version before.
-    const outdated = await submit(projectPath, form);
+    const outdated = await submit(shown, form);
     expect(await outdated.text()).toContain("inzwischen geändert");
-    await submit(
-      projectPath,
-      formOf(await page(projectPath), "Erledigt: Haken"),
-    );
+    await submit(shown, formOf(await page(shown), "Erledigt: Haken"));
     expect(await read(task.id)).toMatchObject({
       statusCategory: "open",
       version: 3,

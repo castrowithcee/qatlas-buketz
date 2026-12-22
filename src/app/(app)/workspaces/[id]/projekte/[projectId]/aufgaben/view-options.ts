@@ -115,13 +115,6 @@ export const sortChoices = (source: ViewSource): Choice[] => [
   })),
 ];
 
-export type ViewFilterGroup = FilterGroup & {
-  /** Only one value applies. */
-  single?: boolean;
-  /** Also takes typed values besides its options. */
-  input?: "text" | "number" | "date";
-};
-
 const NOBODY_CHOICE = { id: NOBODY, name: "Niemand" };
 const ME_CHOICE = { id: ME, name: "Ich" };
 const YES_NO = [
@@ -129,7 +122,7 @@ const YES_NO = [
   { id: "nein", name: "Nein" },
 ];
 
-function fieldFilterGroup(source: ViewSource, field: Field): ViewFilterGroup {
+function fieldFilterGroup(source: ViewSource, field: Field): FilterGroup {
   const empty = { id: emptyToken(field.type), name: "Ohne Wert" };
   const group = { id: fieldKey(field), name: fieldName(field) };
   switch (field.type) {
@@ -150,7 +143,7 @@ function fieldFilterGroup(source: ViewSource, field: Field): ViewFilterGroup {
   }
 }
 
-export function filterGroups(source: ViewSource): ViewFilterGroup[] {
+export function filterGroups(source: ViewSource): FilterGroup[] {
   return [
     { id: "status", name: "Status", options: named(source.statuses) },
     {
@@ -203,7 +196,7 @@ export function filterGroups(source: ViewSource): ViewFilterGroup[] {
 /** The value as it is written in the address; null when it cannot be chosen. */
 function readValue(
   source: ViewSource,
-  group: ViewFilterGroup,
+  group: FilterGroup,
   raw: string,
 ): string | null {
   const known = group.options.find(
