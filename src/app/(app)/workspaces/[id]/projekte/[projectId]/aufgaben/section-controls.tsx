@@ -167,7 +167,9 @@ export function SectionMenu({ id, name, version, up, down }: SectionPlace) {
 /** Adds a section by its name. Works without JavaScript too. */
 export function NewSection() {
   const { state, action, pending, projectId } = useArrange();
-  const answer = state?.intent === "create-section" ? state : null;
+  // Kept while other changes answer: the key below would fall back and drop a name being typed.
+  const [answer, setAnswer] = useState<typeof state>(null);
+  if (state?.intent === "create-section" && state !== answer) setAnswer(state);
   return (
     <details open={answer?.ok === false || undefined}>
       <summary className="min-h-target flex cursor-pointer items-center text-sm underline">
