@@ -45,7 +45,7 @@ export function FieldInput({
   if (type === "multi_select") {
     return (
       <fieldset className="flex min-w-0 flex-col text-sm">
-        <legend className="break-words">{label}</legend>
+        <legend className="max-w-full wrap-anywhere">{label}</legend>
         {offered.length === 0 && <span className="text-muted">Keine.</span>}
         {offered.map((option) => (
           <Check

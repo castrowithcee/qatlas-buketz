@@ -1,3 +1,4 @@
+import { readFieldValue } from "@/app/_ui/field-value";
 import type { FieldType, FieldValue } from "@/lib/fields/value";
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -318,16 +319,7 @@ export function toChange(
     if (field) {
       change.customFields = {
         ...change.customFields,
-        [field.id]:
-          field.type === "multi_select"
-            ? all
-            : one === null
-              ? null
-              : field.type === "number"
-                ? Number(one)
-                : field.type === "checkbox"
-                  ? one === "true"
-                  : one,
+        [field.id]: readFieldValue(field.type, all),
       };
       continue;
     }
