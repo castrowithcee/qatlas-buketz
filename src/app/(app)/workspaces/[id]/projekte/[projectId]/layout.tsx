@@ -2,6 +2,7 @@ import { AppPage } from "@/app/_ui/app-page";
 import { TabNav } from "@/app/_ui/tab-nav";
 import { ownWorkspaces } from "../../../../own-workspaces";
 import { PROJECT_AREAS } from "./areas";
+import { LiveProject } from "./live-project";
 import { requireProject } from "./project";
 import { ProjectSwitcher } from "./project-switcher";
 
@@ -18,27 +19,29 @@ export default async function ProjectLayout({
   const workspaces = await ownWorkspaces();
 
   return (
-    <AppPage title={project.name}>
-      <p className="text-muted text-sm">
-        Deine Rolle: {project.roleName}
-        {project.archived ? ". Das Projekt ist archiviert." : ""}
-      </p>
-      <ProjectSwitcher
-        projectId={projectId}
-        workspaces={workspaces.map(({ id, name, projects }) => ({
-          id,
-          name,
-          projects,
-        }))}
-      />
-      <TabNav
-        label="Projektbereiche"
-        items={PROJECT_AREAS.map(({ title, path }) => ({
-          title,
-          href: path(id, projectId),
-        }))}
-      />
-      {children}
-    </AppPage>
+    <LiveProject key={projectId} workspaceId={id} projectId={projectId}>
+      <AppPage title={project.name}>
+        <p className="text-muted text-sm">
+          Deine Rolle: {project.roleName}
+          {project.archived ? ". Das Projekt ist archiviert." : ""}
+        </p>
+        <ProjectSwitcher
+          projectId={projectId}
+          workspaces={workspaces.map(({ id, name, projects }) => ({
+            id,
+            name,
+            projects,
+          }))}
+        />
+        <TabNav
+          label="Projektbereiche"
+          items={PROJECT_AREAS.map(({ title, path }) => ({
+            title,
+            href: path(id, projectId),
+          }))}
+        />
+        {children}
+      </AppPage>
+    </LiveProject>
   );
 }
