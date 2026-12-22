@@ -51,6 +51,7 @@ type Context = {
   values: Record<string, ProjectFieldWithOptions["defaultValue"]>;
   people: { id: string; name: string }[];
   canManage: boolean;
+  canEdit: boolean;
 };
 
 export default async function ProjectFieldsPage({
@@ -60,13 +61,17 @@ export default async function ProjectFieldsPage({
 }) {
   const { id, projectId } = await params;
   const { actor, project } = await requireProject(id, projectId);
-  const [canManage, bindable, view, accounts, ...lists] = await Promise.all([
-    hasProjectPermission(actor, projectId, "project.manage"),
-    listBindableFields(actor, projectId),
-    getTaskView(actor, projectId, null),
-    listProjectFieldAccounts(actor, projectId),
-    ...SECTIONS.map(({ target }) => getProjectFields(actor, projectId, target)),
-  ]);
+  const [canManage, canEdit, bindable, view, accounts, ...lists] =
+    await Promise.all([
+      hasProjectPermission(actor, projectId, "project.manage"),
+      hasProjectPermission(actor, projectId, "project.edit"),
+      listBindableFields(actor, projectId),
+      getTaskView(actor, projectId, null),
+      listProjectFieldAccounts(actor, projectId),
+      ...SECTIONS.map(({ target }) =>
+        getProjectFields(actor, projectId, target),
+      ),
+    ]);
   const people = [...(view?.people ?? [])];
   for (const account of accounts) {
     if (!people.some((person) => person.id === account.id)) {
@@ -80,6 +85,7 @@ export default async function ProjectFieldsPage({
     values: project.customFields,
     people,
     canManage,
+    canEdit,
   };
 
   return (
@@ -172,6 +178,7 @@ function BoundField({
   values,
   people,
   canManage,
+  canEdit,
   order,
 }: Context & {
   field: ProjectFieldWithOptions;
@@ -193,7 +200,7 @@ function BoundField({
         {field.archived && ", archiviert"}
       </p>
       {target === "project" &&
-        (canManage && !field.archived ? (
+        (canEdit && !field.archived ? (
           <ValueForm
             projectId={projectId}
             version={projectVersion}

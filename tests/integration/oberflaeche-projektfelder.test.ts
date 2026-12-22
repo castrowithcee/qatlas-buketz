@@ -102,8 +102,12 @@ async function submit(
   });
   return { status: response.status, html: await response.text() };
 }
-async function accepted(form: Form, entered: Form): Promise<string> {
-  const { status, html } = await submit(form, entered);
+async function accepted(
+  form: Form,
+  entered: Form,
+  who: Name = "manager",
+): Promise<string> {
+  const { status, html } = await submit(form, entered, who);
   expect(status).toBe(200);
   expect(html).not.toContain('role="alert"');
   return html;
@@ -377,7 +381,7 @@ describe("the field settings of a project", () => {
 });
 
 describe("access", () => {
-  it("lets editors and viewers only look, and nobody else at all", async () => {
+  it("lets editors change values only, viewers look, and nobody else at all", async () => {
     const text = binding(catalog.text, "task");
     const html = await page();
     const attempts: [Form, Form][] = [
@@ -393,13 +397,18 @@ describe("access", () => {
       const seen = await page(who);
       expect(seen, who).toContain(`Notiz ${run}`);
       expect(seen, who).toContain("Projektwert");
-      for (const name of ["bindingId", "target", "fieldId"]) {
+      for (const name of ["bindingId", "target", "workspaceId"]) {
         expect(seen, who).not.toContain(`name="${name}"`);
       }
-      for (const [form, entered] of attempts) {
+      // The last attempt is a value, which an editor may change.
+      for (const [form, entered] of attempts.slice(
+        0,
+        who === "editor" ? -1 : undefined,
+      )) {
         await submit(form, entered, who);
       }
     }
+    expect(await page("viewer")).not.toContain('name="fieldId"');
     for (const who of ["member", "outsider"] as const) {
       expect((await get(path(), who)).status, who).toBe(404);
       for (const [form, entered] of attempts) {
@@ -429,5 +438,11 @@ describe("access", () => {
     // The same forms do change something in the right hands.
     await accepted(...attempts[4]!);
     expect(value(catalog.text)).toBe("Fremd");
+    await accepted(
+      valueForm(await page("editor"), catalog.text),
+      { value: "Vom Bearbeiter" },
+      "editor",
+    );
+    expect(value(catalog.text)).toBe("Vom Bearbeiter");
   });
 });
