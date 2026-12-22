@@ -94,6 +94,14 @@ export const errors = {
         "Administration needs an account with two-factor authentication.",
       next: "Sign in as the account and set up two-factor authentication.",
     }),
+  // Must tell nothing about the places, their names or number.
+  groupNotAssignable: () =>
+    new ApiError({
+      status: 403,
+      code: "group_not_assignable",
+      message: "The group gives rights that the account may not give.",
+      next: "Ask an owner of the workspace to add the member.",
+    }),
   tokenNotAllowed: () =>
     new ApiError({
       status: 403,

@@ -206,7 +206,7 @@ export function buildOpenApiDocument(
           "Missing, unknown or revoked token, or no session (code unauthenticated).",
         ),
         Forbidden: errorResponse(
-          "Not allowed (codes forbidden, token_not_allowed, token_read_only, origin_mismatch).",
+          "Not allowed (codes forbidden, token_not_allowed, token_read_only, origin_mismatch, group_not_assignable).",
         ),
         NotFound: errorResponse(
           "No such endpoint or resource (code not_found).",

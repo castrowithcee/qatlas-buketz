@@ -41,8 +41,19 @@ export const GET = apiRoute(
     if (!page) throw errors.notFound();
     return listResponse(
       request,
-      page.items.map(({ userId, roleName, ...rest }) =>
-        project({ id: userId, ...rest, role: roleName }, fields),
+      page.items.map(({ userId, roleName, groups, ...rest }) =>
+        project(
+          {
+            id: userId,
+            ...rest,
+            role: roleName,
+            groups: groups.map(({ roleName, ...group }) => ({
+              ...group,
+              role: roleName,
+            })),
+          },
+          fields,
+        ),
       ),
       page.next ? encodeCursor(page.next) : null,
       { roles: page.roles },
