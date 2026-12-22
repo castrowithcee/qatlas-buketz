@@ -1,0 +1,374 @@
+import type { PoolClient } from "pg";
+import type { Actor } from "@/lib/auth/actor";
+import { runAtEnd, withActingAccount } from "@/lib/db";
+import { positionBehind } from "@/lib/db/position";
+import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { clientHasPlacePermission } from "@/lib/permissions";
+import { listPlaceMembers } from "@/lib/places/members";
+import { recordChange } from "@/lib/sync";
+import {
+  PAGE_FIELDS,
+  UUID,
+  isPageOf,
+  selectPage,
+  type Page,
+  type PagePlace,
+} from "./read";
+import { PAGE_MOVE_MAX_PAGES } from "./rules";
+import { lockTreeOf, recordPage } from "./write";
+
+/**
+ * Moving a page, inside its place or with everything below it to another place of the workspace.
+ * Neither adds a version: title, type and content stay. Both name the version they are based on and
+ * say where the page shall be, so an outdated picture of the tree ends there or in a refusal.
+ */
+
+type Source = {
+  workspaceId: string;
+  placeId: string;
+  kind: PagePlace["kind"];
+  parentId: string | null;
+  position: string;
+};
+
+type AccessRefusal = { status: "not_found" | "forbidden" };
+
+/** The page as it is under the lock of its tree, if the actor may edit it. */
+async function selectSource(
+  client: PoolClient,
+  pageId: string,
+): Promise<({ status: "ok" } & Source) | AccessRefusal> {
+  const { rows } = await client.query<Source>(
+    `SELECT p.workspace_id AS "workspaceId", p.place_id AS "placeId", pl.kind,
+            p.parent_id AS "parentId", p.position::text AS position
+       FROM page p JOIN place pl ON pl.id = p.place_id WHERE p.id = $1`,
+    [pageId],
+  );
+  const source = rows[0];
+  if (!source) return { status: "not_found" };
+  const editable = await clientHasPlacePermission(
+    client,
+    source.kind,
+    source.placeId,
+    "project.edit",
+  );
+  return editable ? { status: "ok", ...source } : { status: "forbidden" };
+}
+
+export type MovePageResult =
+  | { status: "moved"; page: Page }
+  | AccessRefusal
+  | {
+      status:
+        | "unknown_parent"
+        /** The parent is the page itself or below it. */
+        | "cycle"
+        | "invalid_after";
+    }
+  | VersionConflict;
+
+/**
+ * Puts a page under another page of its place (null: the top level) and to a position there: behind
+ * the page named by after, at the front with null. Without after it goes to the end of a new level
+ * and stays where it is in its own.
+ */
+export function movePage(
+  actor: Actor,
+  pageId: string,
+  input: { version: number; parentId: string | null; after?: string | null },
+): Promise<MovePageResult> {
+  if (!UUID.test(pageId)) return Promise.resolve({ status: "not_found" });
+  const id = pageId.toLowerCase();
+  const parentId = input.parentId?.toLowerCase() ?? null;
+  return withActingAccount(actor, async (client) => {
+    await lockTreeOf(client, id);
+    const source = await selectSource(client, id);
+    if (source.status !== "ok") return source;
+    const conflict = await lockVersion(client, "page", id, input.version);
+    if (conflict) return conflict;
+    if (parentId !== null) {
+      if (!(await isPageOf(client, source.placeId, parentId))) {
+        return { status: "unknown_parent" as const };
+      }
+      const above = await client.query(
+        `WITH RECURSIVE above (id) AS (
+           SELECT $1::uuid
+           UNION
+           SELECT p.parent_id FROM above a JOIN page p ON p.id = a.id WHERE p.parent_id IS NOT NULL
+         )
+         SELECT 1 FROM above WHERE id = $2`,
+        [parentId, id],
+      );
+      if (above.rows.length > 0) return { status: "cycle" as const };
+    }
+    const order =
+      parentId === null
+        ? {
+            table: "page",
+            ownerColumn: "place_id",
+            ownerId: source.placeId,
+            condition: "parent_id IS NULL",
+          }
+        : { table: "page", ownerColumn: "parent_id", ownerId: parentId };
+    const reparented = parentId !== source.parentId;
+    let position: string | null = source.position;
+    if (input.after !== undefined) {
+      position = await positionBehind(
+        client,
+        order,
+        id,
+        input.after?.toLowerCase() ?? null,
+      );
+      if (position === null) return { status: "invalid_after" as const };
+    } else if (reparented) {
+      position = await endOfLevel(client, source.placeId, parentId);
+    }
+    if (reparented || position !== source.position) {
+      await client.query(
+        "UPDATE page SET parent_id = $2, position = $3::numeric WHERE id = $1",
+        [id, parentId, position],
+      );
+      // The parents too: whether they have subpages may have changed.
+      const affected = reparented ? [id, source.parentId, parentId] : [id];
+      const { rows } = await client.query<{ id: string; version: number }>(
+        "SELECT id, version FROM page WHERE id = ANY ($1::uuid[])",
+        [affected.filter((page) => page !== null)],
+      );
+      for (const page of rows) {
+        await recordChange(client, {
+          workspaceId: source.workspaceId,
+          projectId: source.placeId,
+          objectType: "page",
+          objectId: page.id,
+          kind: "upsert",
+          version: page.version,
+        });
+      }
+    }
+    return {
+      status: "moved" as const,
+      page: (await selectPage(client, id, PAGE_FIELDS)) as Page,
+    };
+  });
+}
+
+async function endOfLevel(
+  client: PoolClient,
+  placeId: string,
+  parentId: string | null,
+): Promise<string> {
+  const level =
+    parentId === null
+      ? "place_id = $1 AND parent_id IS NULL"
+      : "parent_id = $1";
+  const { rows } = await client.query<{ position: string }>(
+    `SELECT (COALESCE(max(position), 0) + 1)::text AS position FROM page WHERE ${level}`,
+    [parentId ?? placeId],
+  );
+  return rows[0]!.position;
+}
+
+export type PlaceMoveRefusal =
+  | AccessRefusal
+  /** No place of this workspace that the actor sees. */
+  | { status: "place_not_found" }
+  | { status: "place_forbidden" }
+  | { status: "archived" }
+  | { status: "too_many_pages" };
+
+type Transfer = {
+  status: "ok";
+  source: Source;
+  /** The page and everything below it; empty when it lies in the target already. */
+  ids: string[];
+  pages: number;
+  archived: boolean;
+};
+
+/** What moving to the place would take along, or why it may not happen. Writes and locks nothing. */
+async function selectTransfer(
+  client: PoolClient,
+  pageId: string,
+  target: PagePlace,
+): Promise<Transfer | PlaceMoveRefusal> {
+  const source = await selectSource(client, pageId);
+  if (source.status !== "ok") return source;
+  const may = (permission: "project.view" | "project.edit") =>
+    clientHasPlacePermission(client, target.kind, target.id, permission);
+  if (!(await may("project.view"))) return { status: "place_not_found" };
+  const place = await client.query<{ archived: boolean }>(
+    `SELECT COALESCE((SELECT archived_at IS NOT NULL FROM project WHERE id = $1),
+                     (SELECT archived_at IS NOT NULL FROM teamspace WHERE id = $1)) AS archived
+       FROM place WHERE id = $1 AND workspace_id = $2`,
+    [target.id, source.workspaceId],
+  );
+  if (!place.rows[0]) return { status: "place_not_found" };
+  if (!(await may("project.edit"))) return { status: "place_forbidden" };
+  const { rows } = await client.query<{ id: string }>(
+    `WITH RECURSIVE below (id) AS (
+       SELECT $1::uuid
+       UNION ALL
+       SELECT c.id FROM below b JOIN page c ON c.parent_id = b.id
+     )
+     SELECT id FROM below LIMIT $2`,
+    [pageId, PAGE_MOVE_MAX_PAGES + 1],
+  );
+  if (rows.length > PAGE_MOVE_MAX_PAGES) return { status: "too_many_pages" };
+  const stays = source.placeId === target.id.toLowerCase();
+  return {
+    status: "ok",
+    source,
+    ids: stays ? [] : rows.map(({ id }) => id),
+    pages: rows.length,
+    archived: !stays && place.rows[0].archived,
+  };
+}
+
+export type PageMovePreview =
+  | {
+      status: "ok";
+      /** The page and everything below it. */
+      pages: number;
+      /** Who sees the target but not the place the page is in now. */
+      newReaders: {
+        id: string;
+        name: string;
+        roleName: string;
+        /** Guest of the workspace. Display only. */
+        external: boolean;
+      }[];
+    }
+  | PlaceMoveRefusal;
+
+/** What moving the page to the place would do. Refused like the move, changes nothing. */
+export async function previewPageMove(
+  actor: Actor,
+  pageId: string,
+  target: PagePlace,
+): Promise<PageMovePreview> {
+  if (!UUID.test(pageId)) return { status: "not_found" };
+  const result = await withActingAccount(actor, async (client) => {
+    const transfer = await selectTransfer(client, pageId, target);
+    if (transfer.status !== "ok") return transfer;
+    if (transfer.archived) return { status: "archived" as const };
+    if (transfer.ids.length === 0) {
+      return { status: "ok" as const, pages: transfer.pages, readers: [] };
+    }
+    // Owners see every place, so they are never new.
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT app.accounts_with_permission($1, 'project.view') AS id
+       EXCEPT SELECT app.accounts_with_permission($2, 'project.view')`,
+      [target.id, transfer.source.placeId],
+    );
+    return {
+      status: "ok" as const,
+      pages: transfer.pages,
+      readers: rows.map(({ id }) => id),
+    };
+  });
+  if (result.status !== "ok") return result;
+  const { pages, readers } = result;
+  if (readers.length === 0) return { status: "ok", pages, newReaders: [] };
+  const list = await listPlaceMembers(target.kind, actor, target.id);
+  if (list.status !== "ok") return { status: "place_not_found" };
+  return {
+    status: "ok",
+    pages,
+    newReaders: list.members
+      .filter(({ userId }) => readers.includes(userId))
+      .map(({ userId, name, roleName, external }) => ({
+        id: userId,
+        name,
+        roleName,
+        external,
+      })),
+  };
+}
+
+export type MovePageToPlaceResult =
+  { status: "moved"; page: Page } | PlaceMoveRefusal | VersionConflict;
+
+/**
+ * Moves a page with everything below it and all versions to the end of the top level of another
+ * place, all or nothing. Needs project.edit in both places. In its own place nothing changes.
+ */
+export function movePageToPlace(
+  actor: Actor,
+  pageId: string,
+  target: PagePlace,
+  version: number,
+): Promise<MovePageToPlaceResult> {
+  if (!UUID.test(pageId)) return Promise.resolve({ status: "not_found" });
+  const id = pageId.toLowerCase();
+  return withActingAccount(actor, async (client) => {
+    await lockTreeOf(client, id);
+    const transfer = await selectTransfer(client, id, target);
+    if (transfer.status !== "ok") return transfer;
+    const conflict = await lockVersion(client, "page", id, version);
+    if (conflict) return conflict;
+    const { source, ids } = transfer;
+    if (ids.length > 0) {
+      const open = await client.query<{ open: boolean }>(
+        "SELECT app.place_is_open($1) AS open",
+        [target.id],
+      );
+      if (!open.rows[0]!.open) return { status: "archived" as const };
+      const position = await endOfLevel(client, target.id, null);
+      // One statement: parent and subpages are compared when all rows have their new place.
+      const moved = await client.query<{ id: string; version: number }>(
+        `UPDATE page SET place_id = $2,
+                         parent_id = CASE WHEN id = $3 THEN NULL ELSE parent_id END,
+                         position = CASE WHEN id = $3 THEN $4::numeric ELSE position END
+          WHERE id = ANY ($1::uuid[])
+          RETURNING id, version`,
+        [ids, target.id, id, position],
+      );
+      if (moved.rows.length !== ids.length) {
+        throw new Error("Not every page of the subtree was moved");
+      }
+      await recordMove(client, source, target.id, moved.rows);
+    }
+    return {
+      status: "moved" as const,
+      page: (await selectPage(client, id, PAGE_FIELDS)) as Page,
+    };
+  });
+}
+
+/**
+ * Deleted at the old place and new at the other, so its members learn nothing about where the pages
+ * went. Call it last.
+ */
+async function recordMove(
+  client: PoolClient,
+  source: Source,
+  targetId: string,
+  pages: { id: string; version: number }[],
+): Promise<void> {
+  if (source.parentId !== null) {
+    await recordPage(
+      client,
+      source.workspaceId,
+      source.placeId,
+      source.parentId,
+    );
+  }
+  await runAtEnd(client, async () => {
+    for (const [placeId, kind] of [
+      [source.placeId, "delete"],
+      [targetId, "upsert"],
+    ]) {
+      await client.query(
+        `SELECT app.record_change($1, $2, 'page', t.id, $3, t.version)
+           FROM unnest($4::uuid[], $5::integer[]) AS t (id, version)`,
+        [
+          source.workspaceId,
+          placeId,
+          kind,
+          pages.map(({ id }) => id),
+          pages.map(({ version }) => version),
+        ],
+      );
+    }
+  });
+}

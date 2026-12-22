@@ -511,19 +511,19 @@ describe("reading", () => {
       "/sections",
       "/fields",
       "/files",
-      "/documents",
+      "/pages",
       "/trash/tasks",
     ]) {
       await refusal(await call("GET", of(rest), as), 404, "not_found");
     }
     const type = sql(
-      `SELECT id FROM app.document_type WHERE workspace_id = '${ws.own}' LIMIT 1`,
+      `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' LIMIT 1`,
     );
     for (const [method, rest, body] of [
       ["PATCH", "", { version: 1, name: "x" }],
       ["POST", "/tasks", { title: "x" }],
       ["POST", "/sections", { name: "x" }],
-      ["POST", "/documents", { title: "x", type }],
+      ["POST", "/pages", { title: "x", type }],
     ] as const) {
       await refusal(await call(method, of(rest), as, body), 404, "not_found");
     }
@@ -901,7 +901,7 @@ describe("tokens", () => {
     expect(await reads(as, membersPath(main))).toBe(200);
     expect(await reads(as, path(second))).toBe(404);
     expect(await reads(as, membersPath(second))).toBe(404);
-    expect(await reads(as, `/projects/${project}/documents`)).toBe(404);
+    expect(await reads(as, `/projects/${project}/pages`)).toBe(404);
     expect(await reads(as, `/projects/${project}/tasks`)).toBe(404);
     expect(
       await ok(await call("GET", `/workspaces/${ws.own}/projects`, as)),
