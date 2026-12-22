@@ -14,4 +14,5 @@ const held = (columns: string) =>
 export const CLAIM_SQL = `(${held(
   `json_build_object('claimant', ${entryActor("c")}, 'expiresAt', ${instant("c.expires_at")})`,
 )})`;
-export const IS_CLAIMED_SQL = `EXISTS (${held("1")})`;
+// OFFSET 0 keeps it a lookup per task instead of a join with all claims.
+export const IS_CLAIMED_SQL = `EXISTS (${held("1")} OFFSET 0)`;

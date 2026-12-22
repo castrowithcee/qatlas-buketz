@@ -30,28 +30,38 @@ async function selectNext(
   actor: Actor,
   filter: NextTaskFilter,
 ): Promise<string | null> {
+  // Asked on its own, because the planner needs to know how many places there are: with a few it
+  // starts from their tasks, with many it walks along task_next_idx.
+  const places = await client.query<{ id: string }>(
+    `SELECT id FROM app.places_with_permission('project.edit') AS id
+      WHERE $1::uuid[] IS NULL OR id = ANY ($1)`,
+    [filter.project ?? null],
+  );
+  if (!places.rows[0]) return null;
   const assignees = filter.assignee?.filter((id) => id !== "none");
+  // Whether a task is blocked or claimed is asked last and in order, until one is neither. The outer
+  // query keeps the order of the subquery. An ORDER BY of its own would make the planner sort
+  // everything instead of ending early.
   const result = await client.query<{ id: string }>(
-    `WITH editable AS MATERIALIZED (
-       SELECT id FROM project
-        WHERE app.has_project_permission(id, 'project.edit')
-          AND ($1::uuid[] IS NULL OR id = ANY ($1))
-     )
-     SELECT t.id
-       FROM task t JOIN task_status s ON s.id = t.status_id
-      WHERE s.category = 'open'
-        AND EXISTS (SELECT 1 FROM task_project tp JOIN editable e ON e.id = tp.project_id
-                     WHERE tp.task_id = t.id)
-        AND ($2::uuid[] IS NULL OR t.type_id = ANY ($2))
-        AND ($3::uuid[] IS NULL OR EXISTS (
-              SELECT 1 FROM task_label tl WHERE tl.task_id = t.id AND tl.label_id = ANY ($3)))
-        AND ($4::uuid[] IS NULL OR t.assignee_id = ANY ($4) OR ($5 AND t.assignee_id IS NULL))
-        AND NOT ${DEPENDENCY_SQL.blocked}
+    `SELECT t.id
+       FROM (SELECT t.id
+               FROM task t
+              WHERE t.status_id = ANY (ARRAY(
+                      SELECT s.id FROM task_status s WHERE s.category = 'open'))
+                AND t.deleted_at IS NULL
+                AND EXISTS (SELECT 1 FROM task_project tp
+                             WHERE tp.task_id = t.id AND tp.project_id = ANY ($1::uuid[]))
+                AND ($2::uuid[] IS NULL OR t.type_id = ANY ($2))
+                AND ($3::uuid[] IS NULL OR EXISTS (
+                      SELECT 1 FROM task_label tl WHERE tl.task_id = t.id AND tl.label_id = ANY ($3)))
+                AND ($4::uuid[] IS NULL OR t.assignee_id = ANY ($4) OR ($5 AND t.assignee_id IS NULL))
+              ORDER BY t.priority DESC, ${DEADLINE_END_SQL} ASC NULLS LAST, t.created_at, t.id
+             OFFSET 0) t
+      WHERE NOT ${DEPENDENCY_SQL.blocked}
         AND NOT ${IS_CLAIMED_SQL}
-      ORDER BY t.priority DESC, ${DEADLINE_END_SQL} ASC NULLS LAST, t.created_at, t.id
       LIMIT 1`,
     [
-      filter.project ?? null,
+      places.rows.map(({ id }) => id),
       filter.type ?? null,
       filter.label ?? null,
       assignees?.map((id) => (id === "me" ? actor.accountId : id)) ?? null,
