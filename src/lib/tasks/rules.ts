@@ -15,6 +15,16 @@ export type TaskSort = (typeof TASK_SORTS)[number];
 /** A property of the task or a custom field. */
 export type TaskOrder = TaskSort | { fieldId: string };
 
+/** What the tasks of a project can be counted by, besides a custom field. */
+export const TASK_GROUPS = [
+  "section",
+  "status",
+  "assignee",
+  "priority",
+  "type",
+] as const;
+export type TaskGrouping = (typeof TASK_GROUPS)[number] | { fieldId: string };
+
 export const SECTION_NAME_MAX_LENGTH = 100;
 export const TITLE_MAX_LENGTH = 500;
 export const DESCRIPTION_MAX_LENGTH = 100_000;

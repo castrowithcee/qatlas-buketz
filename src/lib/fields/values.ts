@@ -310,6 +310,31 @@ export function fieldFilterSql(
   return values.includes(null) ? `(${matches} OR NOT EXISTS (${of}))` : matches;
 }
 
+const GROUP_TYPES: readonly FieldType[] = [
+  "single_select",
+  "person",
+  "checkbox",
+];
+
+/**
+ * SQL of the value of a task to group by, as jsonb and NULL for an empty one. Null when the project
+ * has no such field or its type does not form groups.
+ */
+export async function fieldGroupSql(
+  client: Client,
+  projectId: string,
+  fieldId: string,
+  taskId: string,
+  parameter: Parameter,
+): Promise<string | null> {
+  const field = (await boundFields(client, [projectId], "task")).find(
+    ({ id }) => id === fieldId.toLowerCase(),
+  );
+  if (!field || !GROUP_TYPES.includes(field.type)) return null;
+  return `(SELECT to_jsonb(v.${VALUE_COLUMN[field.type]}) FROM field_value v
+      WHERE v.task_id = ${taskId} AND v.definition_id = ${parameter(field.id)}::uuid)`;
+}
+
 export type FieldSort = {
   /** SQL of the sort key, NULL for an empty value. */
   key: string;
