@@ -47,20 +47,22 @@ export function valueFormOf(html: string, control: string): Fields {
 
 export type Entered = Record<string, string | string[]>;
 
-/** Sends a form with some inputs replaced by what a person enters. */
-export function postForm(
+/** The fields with some inputs replaced by what a person enters. */
+const filled = (fields: Fields, entered: Entered): Fields => [
+  ...fields.filter(([name]) => !(name in entered)),
+  ...Object.entries(entered).flatMap(([name, value]) =>
+    [value].flat().map((entry): [string, string] => [name, entry]),
+  ),
+];
+
+function post(
   pathname: string,
   cookie: string,
-  fields: Fields,
-  entered: Entered = {},
+  body: Fields,
+  headers: Record<string, string> = {},
 ): Promise<Response> {
-  const body = new FormData();
-  for (const [name, value] of fields) {
-    if (!(name in entered)) body.append(name, value);
-  }
-  for (const [name, value] of Object.entries(entered)) {
-    for (const entry of [value].flat()) body.append(name, entry);
-  }
+  const form = new FormData();
+  for (const [name, value] of body) form.append(name, value);
   return fetch(new URL(pathname, baseUrl), {
     method: "POST",
     // No keep-alive, see oberflaeche-konten.test.ts.
@@ -68,8 +70,42 @@ export function postForm(
       Origin: new URL(baseUrl).origin,
       Cookie: cookie,
       Connection: "close",
+      ...headers,
     },
-    body,
+    body: form,
     redirect: "manual",
   });
+}
+
+/** Sends a form with some inputs replaced by what a person enters. */
+export const postForm = (
+  pathname: string,
+  cookie: string,
+  fields: Fields,
+  entered: Entered = {},
+) => post(pathname, cookie, filled(fields, entered));
+
+/**
+ * Calls the action of the form, whose first argument is its previous state, like the scripts of a
+ * page do. The answer holds what the action returned.
+ */
+export async function callAction(
+  pathname: string,
+  cookie: string,
+  fields: Fields,
+  entered: Entered = {},
+): Promise<string> {
+  const reference = fields.find(([name]) => /^\$ACTION_\d+:0$/.test(name))![1];
+  const { id } = JSON.parse(reference) as { id: string };
+  const body = filled(
+    fields.filter(([name]) => !name.startsWith("$ACTION_")),
+    entered,
+  ).map(([name, value]): [string, string] => [`_1_${name}`, value]);
+  const response = await post(
+    pathname,
+    cookie,
+    [...body, ["0", '[null,"$K1"]']],
+    { "Next-Action": id, Accept: "text/x-component" },
+  );
+  return response.text();
 }

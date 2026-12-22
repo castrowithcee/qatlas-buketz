@@ -7,9 +7,11 @@ import {
   listOutsidePeople,
   listSections,
   listTasksPage,
+  type Person,
   type Section,
   type SectionCursor,
   type Task,
+  type TaskField,
 } from "@/lib/tasks";
 import {
   groupingOf,
@@ -62,6 +64,8 @@ export async function loadViewSource(
   source: ViewSource;
   /** Null when the actor may not add or change tasks. */
   quickAdd: QuickAddOptions | null;
+  /** The people a task can name. Those of the source include former and other members. */
+  members: Person[];
   /** The sections with their versions, in their order. */
   sections: Section[];
 } | null> {
@@ -96,7 +100,7 @@ export async function loadViewSource(
         fields,
       })
     : null;
-  return { source, quickAdd, sections };
+  return { source, quickAdd, members: view.people, sections };
 }
 
 /**
@@ -110,6 +114,8 @@ export async function loadTaskGroups(
   options: ViewOptions,
   more: string[],
   empty = false,
+  /** Further fields a view shows. */
+  extra: readonly TaskField[] = [],
 ): Promise<ListGroup[] | null> {
   const { filter, sort, descending } = taskQuery(options, source);
   const counted = await countTaskGroups(actor, projectId, {
@@ -147,6 +153,7 @@ export async function loadTaskGroups(
         "deadline",
         "claim",
         "placementVersion",
+        ...extra,
       ],
     });
     return result.status === "ok"

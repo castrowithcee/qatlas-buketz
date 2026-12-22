@@ -39,6 +39,8 @@ export type ViewOptions = {
   columns: "status" | "abschnitt";
   /** Address parameter to its chosen values. */
   filters: FilterValue;
+  /** Columns of the table beside the title, in their order; null for the default. */
+  fields: string[] | null;
 };
 
 export const DEFAULT_VIEW: ViewOptions = {
@@ -47,6 +49,7 @@ export const DEFAULT_VIEW: ViewOptions = {
   descending: false,
   columns: "status",
   filters: {},
+  fields: null,
 };
 
 const FIELD_PREFIX = "feld.";
@@ -67,6 +70,7 @@ const FILTER_KEYS = [
   "inarbeit",
 ];
 const OWN_KEYS = [
+  "felder",
   "gruppe",
   "spalten",
   "sortierung",
@@ -123,6 +127,54 @@ export const sortChoices = (source: ViewSource): Choice[] => [
     name: fieldName(field),
   })),
 ];
+
+const BUILT_IN_COLUMNS = {
+  status: "Status",
+  zustaendig: "Zuständige Person",
+  prioritaet: "Priorität",
+  typ: "Typ",
+  etikett: "Etiketten",
+  termin: "Termin",
+  deadline: "Deadline",
+};
+
+/** What the table can show beside the title. */
+export const columnChoices = (source: ViewSource): Choice[] => [
+  ...Object.entries(BUILT_IN_COLUMNS).map(([id, name]) => ({ id, name })),
+  ...source.fields.map((field) => ({
+    id: fieldKey(field),
+    name: fieldName(field),
+  })),
+];
+
+export const defaultColumns = (source: ViewSource): string[] => [
+  ...Object.keys(BUILT_IN_COLUMNS),
+  ...source.fields.filter(({ archived }) => !archived).map(fieldKey),
+];
+
+/** The chosen columns as they are kept: null when they are the default. */
+export function chosenColumns(
+  source: ViewSource,
+  ids: string[],
+): string[] | null {
+  return ids.join() === defaultColumns(source).join() ? null : ids;
+}
+
+/** The sorting that the heading of a column stands for, null when it cannot be sorted by. */
+export const sortOfColumn = (source: ViewSource, column: string) =>
+  sortChoices(source).some(({ id }) => id === column) ? column : null;
+
+/** An empty "felder=" is the title alone; only invalid ids are as good as none. */
+function readColumns(
+  params: URLSearchParams,
+  source: ViewSource,
+): string[] | null {
+  const raw = params.getAll("felder");
+  const known = columnChoices(source).map(({ id }) => id);
+  const ids = [...new Set(raw.filter((id) => known.includes(id)))];
+  if (ids.length === 0 && !(raw.length === 1 && raw[0] === "")) return null;
+  return chosenColumns(source, ids);
+}
 
 const NOBODY_CHOICE = { id: NOBODY, name: "Niemand" };
 const ME_CHOICE = { id: ME, name: "Ich" };
@@ -261,6 +313,7 @@ export function readView(
     descending: params.get("richtung") === "ab",
     columns: params.get("spalten") === "abschnitt" ? "abschnitt" : "status",
     filters,
+    fields: readColumns(params, source),
   };
 }
 
@@ -285,6 +338,11 @@ export function viewQuery(
     query.append("sortierung", options.sort);
   }
   if (options.descending) query.append("richtung", "ab");
+  if (options.fields) {
+    for (const id of options.fields.length > 0 ? options.fields : [""]) {
+      query.append("felder", id);
+    }
+  }
   const fields = Object.keys(options.filters)
     .filter((key) => key.startsWith(FIELD_PREFIX))
     .sort();

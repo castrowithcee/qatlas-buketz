@@ -32,6 +32,12 @@ export function projectBoardPath(
 ): string {
   return `${projectPath(workspaceId, projectId)}/board`;
 }
+export function projectTablePath(
+  workspaceId: string,
+  projectId: string,
+): string {
+  return `${projectPath(workspaceId, projectId)}/tabelle`;
+}
 export function projectDocumentsPath(
   workspaceId: string,
   projectId: string,

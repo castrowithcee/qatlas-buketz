@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dropUnsent, useSave, type SaveAnswer } from "./use-save";
+import { dropUnsent, useSave, useSaved, type SaveAnswer } from "./use-save";
 
 afterEach(() => {
   cleanup();
@@ -98,5 +98,36 @@ describe("useSave", () => {
     act(() => result.current.edit("x"));
     act(() => result.current.edit("von jemand anderem"));
     expect(result.current.unsent).toBe(false);
+  });
+
+  it("keeps the mark until the last place that shows it is gone, and a pinned basis", async () => {
+    const send = vi.fn(async (value: string) => ({
+      status: "saved" as const,
+      value,
+      version: 3,
+    }));
+    const place = renderHook(() =>
+      useSaved({ key: "account:text", value: "fremd", version: 2 }),
+    );
+    const input = renderHook(() =>
+      useSave({
+        key: "account:text",
+        value: "alt",
+        version: 1,
+        pinned: true,
+        send,
+      }),
+    );
+    act(() => input.result.current.edit("neu"));
+    expect(place.result.current.value).toBe("neu");
+    await act(async () => input.result.current.save());
+    expect(send).toHaveBeenCalledWith("neu", "alt");
+    input.unmount();
+    expect(place.result.current).toMatchObject({
+      value: "neu",
+      state: "confirmed",
+    });
+    place.unmount();
+    expect(show(send).result.current.state).toBeUndefined();
   });
 });
