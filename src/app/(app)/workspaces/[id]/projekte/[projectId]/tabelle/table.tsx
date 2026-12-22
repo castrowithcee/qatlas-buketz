@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
+import { MilestoneMark } from "@/app/_ui/milestone";
 import type { Person } from "@/lib/tasks";
 import { projectTablePath, taskPath } from "@/lib/auth/routes";
 import type { ListGroup } from "../aufgaben/list-data";
@@ -202,6 +203,7 @@ export function TaskTable({
                         data-cell={`${task.id}:titel`}
                         className="min-h-target flex items-center underline"
                       >
+                        {task.milestone && <MilestoneMark />}
                         {task.title}
                       </Link>
                     </th>

@@ -1,10 +1,20 @@
 import { z } from "zod";
 import { COLORS } from "@/lib/catalogs/rules";
+import {
+  canConvert,
+  PREVIEW_OPTION_NAMES,
+} from "@/lib/fields/conversion-rules";
 import { FIELD_TYPES } from "@/lib/fields/value";
 import { versionField, type Endpoint } from "../contract";
 import { valueField } from "../custom-fields";
 import { listQuery } from "../query";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
+
+export const CONVERSION_NOTICE_CODES = [
+  "projects_without_history",
+  "trashed_options_become_visible",
+] as const;
+export type ConversionNotice = (typeof CONVERSION_NOTICE_CODES)[number];
 
 const nameField = z
   .string()
@@ -84,7 +94,7 @@ export const fieldChangeSchema = z
     archived: z.boolean().optional(),
     type: typeField.optional().meta({
       description:
-        "The type cannot change: any other than the current one answers 409.",
+        "Does not change here: any other than the current one answers 409. Use /conversion below the field.",
     }),
   })
   .refine(isChange, NO_CHANGE);
@@ -196,6 +206,139 @@ export const projectFieldChangeSchema = z
   })
   .refine(isChange, NO_CHANGE);
 
+export const LOST_VALUE_FIELDS = [
+  "target",
+  "id",
+  "name",
+  "value",
+  "text",
+] as const;
+const lostValueSchema = z.object({
+  target: z
+    .enum(["task", "project"])
+    .meta({ description: "What has the value." }),
+  id: z.uuid().meta({ description: "Id of the task or project." }),
+  name: z.string().meta({ description: "Title of the task or name." }),
+  value: valueField.meta({ description: "The value that would be emptied." }),
+  text: z.string().meta({ description: "The value as people read it." }),
+});
+export const conversionQuerySchema = listQuery(
+  LOST_VALUE_FIELDS,
+  LOST_VALUE_FIELDS,
+).extend({
+  type: typeField.meta({ description: "The type to convert the field to." }),
+});
+const countField = (description: string) =>
+  z.int().min(0).meta({ description });
+const previewOptions = (description: string) =>
+  z
+    .object({
+      total: countField("All of them."),
+      unnamed: countField("Part of total that names leaves out."),
+      names: z.array(z.string()).meta({
+        description: `The first ${PREVIEW_OPTION_NAMES} of the others.`,
+      }),
+    })
+    .meta({ description });
+export const conversionPreviewSchema = listSchema(lostValueSchema).extend({
+  type: typeField.meta({ description: "The new type." }),
+  state: z.string().meta({
+    description:
+      "Opaque. The conversion demands it. Changes with every value, option, use and default value of the field and with the field itself.",
+  }),
+  values: z.object({
+    total: countField("All values of the field, at tasks and projects."),
+    converted: countField("Those that are taken over."),
+    notConvertible: countField(
+      "Those that would be emptied, hidden ones included. The conversion demands this number.",
+    ),
+    hidden: countField(
+      "Part of total: at tasks in the trash and at tasks and projects the account does not see.",
+    ),
+    hiddenNotConvertible: countField(
+      "Part of notConvertible that data does not list, for the same reason.",
+    ),
+  }),
+  newOptions: previewOptions(
+    "Options that would be created. unnamed ones come only from values at tasks in the trash.",
+  ),
+  reactivatedOptions: previewOptions(
+    "Inactive options of an earlier type that would be chosen again. unnamed ones come only from values that are hidden here.",
+  ),
+  deactivatedOptions: countField(
+    "Options that cannot be chosen anymore. They stay readable in the history.",
+  ),
+  defaults: z
+    .object({
+      total: countField("All default values of the field."),
+      notConvertible: countField("Those that would be removed."),
+      hidden: countField("Part of total in projects the account does not see."),
+      hiddenNotConvertible: countField("Part of both."),
+      items: z.array(
+        z.object({
+          projectFieldId: z.uuid(),
+          projectId: z.uuid(),
+          projectName: z.string(),
+          target: z.enum(["task", "project"]),
+          text: z.string(),
+          newText: z.string().nullable().meta({
+            description: "null: not convertible, the default is removed.",
+          }),
+        }),
+      ),
+    })
+    .meta({ description: "items lists all that are not hidden." }),
+  notices: z
+    .array(
+      z.object({
+        code: z.enum(CONVERSION_NOTICE_CODES),
+        message: z.string(),
+      }),
+    )
+    .meta({ description: "Consequences to tell before converting." }),
+});
+export const conversionSchema = z.strictObject({
+  type: typeField,
+  state: z
+    .string()
+    .min(1)
+    .max(200)
+    .meta({ description: "state of the preview with this type." }),
+  emptied: z.int().min(0).optional().meta({
+    description:
+      "Confirms the loss: values.notConvertible of the preview, hidden ones included. Can be left out when that is 0.",
+  }),
+});
+export const convertedSchema = z.object({
+  field: fieldSchema,
+  converted: countField("Values that were taken over."),
+  emptied: countField("Values that were emptied."),
+});
+
+const pairs = (possible: boolean) =>
+  FIELD_TYPES.map((from) => ({
+    from,
+    to: FIELD_TYPES.filter(
+      (to) => to !== from && canConvert(from, to) === possible,
+    ),
+  }))
+    .filter(({ to }) => to.length > 0)
+    .map(({ from, to }) => `${from} to ${to.join(", ")}`)
+    .join("; ");
+/** How a value becomes one of another type (src/lib/fields/conversion-rules.ts). */
+const CONVERSION_RULES = [
+  `Possible: ${pairs(true)}. Refused with 409: ${pairs(false)}.`,
+  "A value counts by its text: a number as 1.5, a date as YYYY-MM-DD, true as Ja and false as Nein, an option by name, several options as their names with comma and space in between.",
+  "To number: digits with an optional minus and one point or comma for the fraction, at most 15 digits. Not with a leading zero (a code) and not like 1.234 or 1,234, which can also mean a thousand; 0.125 is clear.",
+  "To date: YYYY-MM-DD or D.M.YYYY.",
+  "To checkbox: ja, yes, true or nein, no, false in any case.",
+  "To single_select and multi_select: one option with the text as its name, spaces collapsed, at most 100 characters. A list is not split. An option of the field with this name is used and reactivated if need be, otherwise one is created, equal texts share it.",
+  "A field of accounts converts to nothing and nothing to it, because names of accounts are not unique. Create a new field instead.",
+  "409 conversion_hidden_options, in the preview already, when an option would have to be created after a value the account cannot reach: an owner of the workspace can convert the field.",
+  "Between single_select and multi_select the options stay. From multi_select to anything but text only values with exactly one option are taken over.",
+  "Empty stays empty and differs from 0 and false.",
+].join(" ");
+
 const FIELDS = "/api/v1/workspaces/{workspaceId}/fields";
 const OPTIONS = `${FIELDS}/{fieldId}/options`;
 const PROJECT_FIELDS = "/api/v1/projects/{projectId}/fields";
@@ -226,7 +369,7 @@ export const felderEndpoints: Endpoint[] = [
     method: "PATCH",
     path: `${FIELDS}/{fieldId}`,
     summary: "Rename or archive a custom field",
-    description: `${MANAGE} Fields cannot be deleted and keep their type. Returns the changed field with its new version.`,
+    description: `${MANAGE} Fields cannot be deleted. Their type only changes with /conversion below the field. Returns the changed field with its new version.`,
     params: fieldParamsSchema,
     body: fieldChangeSchema,
     responses: { 200: fieldSchema },
@@ -234,10 +377,30 @@ export const felderEndpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: `${FIELDS}/{fieldId}/conversion`,
+    summary: "Preview the conversion of a custom field to another type",
+    description: `Changes nothing. ${MANAGE} data lists the values that cannot be converted at tasks and projects the account sees, sorted by name, paged with limit and cursor. The other members are the same on every page. Values at projects have no history: only this preview names them. ${CONVERSION_RULES}`,
+    params: fieldParamsSchema,
+    query: conversionQuerySchema,
+    responses: { 200: conversionPreviewSchema },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: `${FIELDS}/{fieldId}/conversion`,
+    summary: "Convert a custom field to another type",
+    description: `${MANAGE} Converts the field with all of its values and default values, all or nothing, also at tasks in the trash and at tasks and projects the account does not see. The rules are those of the preview. The field keeps its id, its use in projects stays required and in order. The history of each task keeps the former value. Versions of the field and of each task and project with a value go up. 409 conversion_outdated when anything changed since the preview, 409 conversion_unconfirmed when values would be emptied and 'emptied' does not name their number. Not for an archived field and not part of a batch.`,
+    params: fieldParamsSchema,
+    body: conversionSchema,
+    responses: { 200: convertedSchema },
+    errors: [409],
+  },
+  {
+    method: "GET",
     path: OPTIONS,
     summary: "The options of a custom field",
     description:
-      "In their order, inactive ones included, paged with limit and cursor. Empty for a field whose type has no options. Without fields version is left out.",
+      "In their order, inactive ones included, paged with limit and cursor. A field whose type has no options has none, or inactive ones of an earlier type that keep the history readable. Without fields version is left out.",
     params: fieldParamsSchema,
     query: optionListQuerySchema,
     responses: { 200: listSchema(optionSchema) },
@@ -256,7 +419,7 @@ export const felderEndpoints: Endpoint[] = [
     method: "PATCH",
     path: `${OPTIONS}/{optionId}`,
     summary: "Change an option of a custom field",
-    description: `Renames, recolors, moves, deactivates or reactivates. ${MANAGE} Options cannot be deleted. Returns the changed option with its new version.`,
+    description: `Renames, recolors, moves, deactivates or reactivates. ${MANAGE} Options cannot be deleted. 409 while the type of the field has no options. Returns the changed option with its new version.`,
     params: optionParamsSchema,
     body: optionChangeSchema,
     responses: { 200: optionSchema },

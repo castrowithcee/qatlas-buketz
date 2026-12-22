@@ -256,6 +256,7 @@ describe("TOON", () => {
     const { data } = await page("/api/v1/workspaces?limit=1");
     const projects = [randomUUID(), randomUUID(), randomUUID()];
     const field = randomUUID();
+    const own = randomUUID(); // a text of the first project, converted in the preview
     const task = randomUUID();
     const teamspace = randomUUID();
     const taskImport = randomUUID();
@@ -267,7 +268,7 @@ describe("TOON", () => {
           (id, i) =>
             `INSERT INTO app.project (id, workspace_id, name) VALUES ('${id}', '${data[0]!.id}', 'P ${i}, ${run}');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id)
-  SELECT '${id}', '${data[0]!.id}', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_editor';`,
+  SELECT '${id}', '${data[0]!.id}', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = '${i === 0 ? "project_manager" : "project_editor"}';`,
         )
         .join("\n") +
         `INSERT INTO app.label (workspace_id, name, position, color) VALUES ('${data[0]!.id}', 'L', 1, 'red');
@@ -290,6 +291,8 @@ WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${task}', '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
 INSERT INTO app.task (id, workspace_id, title, status_id)
   SELECT task_id, '${data[0]!.id}', 'T', (SELECT id FROM app.task_status WHERE workspace_id = '${data[0]!.id}' LIMIT 1) FROM assigned;
+INSERT INTO app.field_definition (id, workspace_id, project_id, name, type) VALUES ('${own}', '${data[0]!.id}', '${projects[0]}', 'E', 'text');
+INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, text_value) VALUES ('${data[0]!.id}', '${task}', '${own}', 'text', 'x');
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${data[0]!.id}', 'W, ${run}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${teamspace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
@@ -326,7 +329,7 @@ INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
           .replace("{workspaceId}", data[0]!.id)
           .replace("{projectId}", projects[0]!)
           .replace("{teamspaceId}", teamspace)
-          .replace("{fieldId}", field)
+          .replace("{fieldId}", path.endsWith("/conversion") ? own : field)
           .replace("{taskId}", task)
           .replace("{importId}", taskImport),
       );
@@ -344,7 +347,9 @@ INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
         // The changes have no entries without a position.
         const query = path.endsWith("/changes")
           ? `${list}&after=${start}`
-          : list;
+          : path.endsWith("/conversion")
+            ? `${list}&type=number`
+            : list;
         const json = await page(`${path}?${query}`);
         expect(json.data, path).not.toHaveLength(0);
         const byFormat = await get(

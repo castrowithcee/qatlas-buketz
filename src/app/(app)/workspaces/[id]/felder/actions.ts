@@ -7,11 +7,13 @@ import {
   changeFieldFromForm,
   changeOptionFromForm,
   choice,
+  convertFieldFromForm,
   createOptionFromForm,
   field,
   message,
 } from "@/app/_ui/field-actions";
 import type { FieldFormState } from "@/app/_ui/field-admin";
+import type { ConversionState } from "@/app/_ui/field-conversion";
 import { createField, FIELD_TYPES } from "@/lib/fields";
 
 const FORBIDDEN =
@@ -60,4 +62,11 @@ export async function changeOptionAction(
   form: FormData,
 ): Promise<FieldFormState> {
   return changeOptionFromForm(previous, form, FORBIDDEN);
+}
+
+export async function convertFieldAction(
+  previous: ConversionState,
+  form: FormData,
+): Promise<ConversionState> {
+  return convertFieldFromForm(previous, form, FORBIDDEN);
 }

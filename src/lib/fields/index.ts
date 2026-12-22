@@ -10,10 +10,24 @@ import {
   clientWorkspaceAdministrationDenied,
   type AdministrationDenied,
 } from "@/lib/permissions";
-import { recordChange } from "@/lib/sync";
+import {
+  FIELD_COLUMNS,
+  managementDenied,
+  record,
+  selectField,
+  UUID,
+  type Field,
+} from "./definitions";
 import { hasOptions, type FieldType, type FieldValue } from "./value";
-import { checkProjectFieldValue, valueAccounts } from "./values";
+import {
+  checkProjectFieldValue,
+  holdFieldTypes,
+  valueAccounts,
+} from "./values";
 
+export * from "./conversion";
+export { canConvert, CONVERSIONS } from "./conversion-rules";
+export type { Field } from "./definitions";
 export * from "./required";
 export * from "./value";
 export * from "./values";
@@ -25,18 +39,6 @@ export * from "./values";
  * project.manage there, as are all bindings of the project. Ids never change, definitions are
  * archived and options deactivated instead of deleted.
  */
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export type Field = {
-  id: string;
-  /** The only project that can use the field; null for a field of the workspace. */
-  projectId: string | null;
-  name: string;
-  type: FieldType;
-  archived: boolean;
-  version: number;
-};
 
 export type FieldOption = {
   id: string;
@@ -66,7 +68,6 @@ export type ProjectField = {
   version: number;
 };
 
-const FIELD_COLUMNS = `f.id, f.project_id AS "projectId", f.name, f.type, f.archived, f.version`;
 const OPTION_COLUMNS = `o.id, o.name, o.color, o.active, o.version`;
 const PROJECT_FIELD_COLUMNS = `b.id, b.definition_id AS "fieldId", f.name, f.type, f.archived, b.target,
        b.required, b.default_value AS "defaultValue", b.version`;
@@ -110,61 +111,11 @@ async function isWorkspaceMember(
   return result.rows[0]!.allowed;
 }
 
-async function selectField(
-  client: PoolClient,
-  workspaceId: string,
-  fieldId: string,
-): Promise<Field | null> {
-  if (!UUID.test(workspaceId) || !UUID.test(fieldId)) return null;
-  const result = await client.query<Field>(
-    `SELECT ${FIELD_COLUMNS} FROM field_definition f WHERE f.workspace_id = $1 AND f.id = $2`,
-    [workspaceId, fieldId],
-  );
-  return result.rows[0] ?? null;
-}
-
-/** Why the actor may not manage a definition of this scope that it sees. */
-async function managementDenied(
-  client: PoolClient,
-  actor: Actor,
-  workspaceId: string,
-  projectId: string | null,
-): Promise<AdministrationDenied | null> {
-  if (projectId === null) {
-    return clientWorkspaceAdministrationDenied(
-      client,
-      actor,
-      workspaceId,
-      "workspace_catalog.manage",
-    );
-  }
-  return (await clientHasProjectPermission(client, projectId, "project.manage"))
-    ? null
-    : "forbidden";
-}
-
 /** Serializes what is judged by other rows of the same list: order and duplicates. */
 async function lockList(client: PoolClient, key: string): Promise<void> {
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
     key,
   ]);
-}
-
-function record(
-  client: PoolClient,
-  objectType: "field_definition" | "field_option" | "project_field",
-  workspaceId: string,
-  projectId: string | null,
-  object: { id: string; version: number },
-): Promise<void> {
-  return recordChange(client, {
-    workspaceId,
-    projectId,
-    objectType,
-    objectId: object.id,
-    kind: "upsert",
-    version: object.version,
-  });
 }
 
 // Definitions
@@ -295,7 +246,10 @@ export type ChangeFieldResult =
   | { status: AdministrationDenied | "invalid_name" | "type_change" }
   | VersionConflict;
 
-/** Renames, archives or brings back. A type is only accepted when it is the current one. */
+/**
+ * Renames, archives or brings back. A type is only accepted when it is the current one, another one
+ * needs convertField.
+ */
 export async function changeField(
   actor: Actor,
   workspaceId: string,
@@ -405,6 +359,7 @@ export async function createOption(
   const name = normalizeEntryName(input.name);
   if (!name) return { status: "invalid_name" };
   return withActingAccount(actor, async (client) => {
+    await holdFieldTypes(client, [fieldId]);
     const field = await selectField(client, workspaceId, fieldId);
     if (!field) return { status: "not_found" as const };
     const denied = await managementDenied(
@@ -431,7 +386,10 @@ export async function createOption(
 
 export type ChangeOptionResult =
   | { status: "changed"; option: FieldOption }
-  | { status: AdministrationDenied | "invalid_name" | "invalid_after" }
+  | {
+      status:
+        AdministrationDenied | "invalid_name" | "no_options" | "invalid_after";
+    }
   | VersionConflict;
 
 /** Renames, recolors, moves behind another option (null: to the front), (de)activates. */
@@ -452,6 +410,7 @@ export async function changeOption(
     change.name === undefined ? undefined : normalizeEntryName(change.name);
   if (name === null) return { status: "invalid_name" };
   return withActingAccount(actor, async (client) => {
+    await holdFieldTypes(client, [fieldId]);
     const field = await selectField(client, workspaceId, fieldId);
     if (!field || !(await selectOption(client, field.id, optionId))) {
       return { status: "not_found" as const };
@@ -463,6 +422,8 @@ export async function changeOption(
       field.projectId,
     );
     if (denied) return { status: denied };
+    // Those of a former type only keep the history readable.
+    if (!hasOptions(field.type)) return { status: "no_options" as const };
     await lockList(client, `field_option:${field.id}`);
     const conflict = await lockVersion(
       client,
@@ -683,6 +644,7 @@ export function bindField(
     const project = await managedProject(client, projectId);
     if (project.status !== "ok") return project;
     const { workspaceId } = project;
+    await holdFieldTypes(client, [input.fieldId]);
     const field = await selectField(client, workspaceId, input.fieldId);
     if (
       !field ||
@@ -758,8 +720,9 @@ export function changeProjectField(
     if (project.status !== "ok") return project;
     const { workspaceId } = project;
     await lockList(client, `project_field:${project.id}`);
-    const before = await selectProjectField(client, project.id, bindingId);
-    if (!before) return { status: "not_found" as const };
+    const bound = await selectProjectField(client, project.id, bindingId);
+    if (!bound) return { status: "not_found" as const };
+    await holdFieldTypes(client, [bound.fieldId]);
     const conflict = await lockVersion(
       client,
       "project_field",
@@ -767,6 +730,7 @@ export function changeProjectField(
       change.version,
     );
     if (conflict) return conflict;
+    const before = (await selectProjectField(client, project.id, bindingId))!;
     let defaultValue = before.defaultValue;
     if (change.defaultValue !== undefined) {
       const checked = await checkProjectFieldValue(

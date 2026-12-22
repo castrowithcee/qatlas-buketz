@@ -95,7 +95,8 @@ export function CreateFieldForm({
         }))}
       />
       <p className="text-muted text-sm">
-        Der Typ lässt sich nach dem Anlegen nicht mehr ändern.
+        Den Typ änderst du später nur durch Umwandeln, ein Personenfeld gar
+        nicht.
       </p>
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
       <ActionButton look="primary" blocked={pending}>

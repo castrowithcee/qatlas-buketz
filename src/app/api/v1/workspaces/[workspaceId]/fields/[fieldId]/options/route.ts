@@ -59,13 +59,6 @@ export const POST = apiRoute(
     if (result.status === "created") {
       return Response.json(result.option, { status: 201 });
     }
-    if (result.status === "no_options") {
-      throw errors.conflict(
-        "The type of this field has no options.",
-        undefined,
-        "Use a field of the type single_select or multi_select.",
-      );
-    }
     return throwFieldRefusal(result.status);
   },
 );

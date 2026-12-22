@@ -43,6 +43,19 @@ export const fieldValuesSql = (column: ValueOwner["column"], id: string) =>
       FROM field_value v WHERE v.${column} = ${id})`;
 
 /**
+ * Keeps the types of these fields until the end of the transaction. Call it before reading the type
+ * that something about to be written is judged by, or convertField can change it in between.
+ */
+export async function holdFieldTypes(
+  client: Client,
+  fieldIds: string[],
+): Promise<void> {
+  const ids = fieldIds.filter((id) => UUID.test(id));
+  if (ids.length === 0) return;
+  await client.query("SELECT app.hold_field_types($1::uuid[])", [ids]);
+}
+
+/**
  * Checks a value for a field against the options and accounts as they are now. For use inside the
  * transaction that writes the value. What the current value refers to can stay, even if it can no
  * longer be chosen.
@@ -160,6 +173,15 @@ export async function checkFieldValues(
   if (Object.keys(input.values ?? {}).length === 0 && !input.applyDefaults) {
     return { status: "ok", changes: [] };
   }
+  const preset = input.applyDefaults
+    ? await boundFields(client, input.projectIds, input.target)
+    : [];
+  await holdFieldTypes(client, [
+    ...Object.keys(input.values ?? {}),
+    ...preset
+      .filter(({ defaultValue }) => defaultValue !== null)
+      .map(({ id }) => id),
+  ]);
   const bound = await boundFields(client, input.projectIds, input.target);
   if (taskId === undefined) return checkAgainst(client, input, bound);
   return withRequiredFields(client, [taskId], async () =>

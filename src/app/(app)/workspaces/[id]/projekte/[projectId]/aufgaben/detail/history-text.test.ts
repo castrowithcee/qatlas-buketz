@@ -27,6 +27,8 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-/i;
 const cases: [string, unknown, unknown, string][] = [
   ["created", null, "Neu", "hat die Aufgabe „Neu“ angelegt"],
   ["deleted", null, null, "hat die Aufgabe in den Papierkorb gelegt"],
+  ["milestone", false, true, "als Meilenstein gekennzeichnet"],
+  ["milestone", true, false, "Kennzeichnung als Meilenstein entfernt"],
   ["restored", null, null, "hat die Aufgabe wiederhergestellt"],
   ["title", "a", "b", "den Titel von „a“ auf „b“"],
   ["status", id(1), id(2), "von „Offen“ auf „Erledigt“"],
@@ -75,6 +77,18 @@ describe("historyText", () => {
     const sentence = text(field, from, to);
     expect(sentence).toContain(expected);
     expect(sentence).not.toMatch(UUID);
+  });
+
+  it.each<[string, unknown, unknown, string]>([
+    ["text to choice", "Heute", id(6), "von „Heute“ auf „Heute“"],
+    ["choice to text", id(6), "Heute", "von „Heute“ auf „Heute“"],
+    ["several choices", [id(6), id(4)], "a", "„Heute“, „Dringend-Etikett“ auf"],
+    ["an emptied value", "bald", null, "von „bald“ auf leer"],
+    ["a date", "2027-03-01", "2027-03-01", "von 01.03.2027 auf"],
+    ["yes to number", false, 0, "von Nein auf 0"],
+    ["a word objects know", "constructor", null, "von „constructor“ auf leer"],
+  ])("shows a converted field: %s", (_, from, to, expected) => {
+    expect(text(`customFields.${id(7)}`, from, to)).toContain(expected);
   });
 
   it("names a hidden entry without its content", () => {
