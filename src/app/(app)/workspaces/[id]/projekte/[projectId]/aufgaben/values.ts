@@ -45,6 +45,7 @@ type ShownTask = {
   status: string;
   type: string | null;
   priority: Priority;
+  milestone: boolean;
   labels: string[];
   assignee: string | null;
   planned: TaskDate | null;
@@ -118,6 +119,16 @@ export function controlsOf(source: FormSource): Control[] {
         id,
         name,
       })),
+    },
+    {
+      name: "milestone",
+      label: "Meilenstein",
+      kind: "choice",
+      required: true,
+      choices: [
+        { id: "false", name: "Nein" },
+        { id: "true", name: "Ja" },
+      ],
     },
     {
       name: "labels",
@@ -222,6 +233,7 @@ export function valuesOf(source: FormSource, controls: Control[]): Values {
     status: texts(task?.status ?? first?.id ?? null),
     type: texts(task?.type ?? null),
     priority: [task?.priority ?? "none"],
+    milestone: [String(task?.milestone ?? false)],
     labels: task?.labels ?? [],
     assignee: texts(task?.assignee ?? null),
     ...dateValues("planned", task?.planned ?? null),
@@ -305,6 +317,7 @@ export type FormChange = {
   status?: string;
   type?: string | null;
   priority?: Priority;
+  milestone?: boolean;
   labels?: string[];
   assignee?: string | null;
   planned?: TaskDate | null;
@@ -337,6 +350,9 @@ export function toChange(
         break;
       case "priority":
         change.priority = (one ?? "none") as Priority;
+        break;
+      case "milestone":
+        change.milestone = one === "true";
         break;
       case "type":
       case "assignee":
