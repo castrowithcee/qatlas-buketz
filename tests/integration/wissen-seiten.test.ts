@@ -705,7 +705,7 @@ VALUES ('${page.id}', '${ws.own}', 3, 'X', '${type.plan}', '', '${ids[by]}');`;
 
 describe("the migration of the documents", () => {
   const database = `seiten_${run}`;
-  const migration = "V202612222024__seiten.sql";
+  const migration = "V202612222107__seiten.sql";
   const directory = join(process.cwd(), "db/migrations");
   const versionOf = (file: string) => Number(/^V(\d+)__/.exec(file)![1]);
   const inContainer = (command: string, input?: string) =>
