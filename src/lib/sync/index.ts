@@ -45,6 +45,36 @@ export async function recordChange(
   });
 }
 
+/**
+ * The same for a saved view. onlyFor names the author of a personal view: nobody else gets the
+ * entry. Null is for a shared view, and for the deletion others see when the sharing ends.
+ */
+export async function recordViewChange(
+  client: Pick<PoolClient, "query">,
+  change: {
+    workspaceId: string;
+    projectId: string;
+    viewId: string;
+    kind: "upsert" | "delete";
+    version: number | null;
+    onlyFor: string | null;
+  },
+): Promise<void> {
+  await runAtEnd(client, async () => {
+    await client.query(
+      "SELECT app.record_view_change($1, $2, $3, $4, $5, $6)",
+      [
+        change.workspaceId,
+        change.projectId,
+        change.viewId,
+        change.kind,
+        change.version,
+        change.onlyFor,
+      ],
+    );
+  });
+}
+
 export type Change = {
   type: string;
   id: string;

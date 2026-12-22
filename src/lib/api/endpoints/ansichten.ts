@@ -1,0 +1,147 @@
+import { z } from "zod";
+import {
+  PRESENTATIONS,
+  VIEW_NAME_MAX_LENGTH,
+  viewOptionsSchema,
+} from "@/lib/views/rules";
+import { versionField, type Endpoint } from "../contract";
+import { listQuery } from "../query";
+import { projectParamsSchema } from "./zugriff";
+
+const presentation = z.enum(PRESENTATIONS);
+const options = viewOptionsSchema.meta({
+  description:
+    'Display options of the tasks as in the address of the app: group, sort, descending, columns of the board, filters (parameter to values, "ich" means whoever opens the view) and the columns of the table (fields). Custom fields are named feld.<fieldId>. Left out parts are the default.',
+});
+const name = z.string().meta({
+  description: `1 to ${VIEW_NAME_MAX_LENGTH} characters after trimming, in one line.`,
+});
+
+const viewSchema = z.object({
+  id: z.uuid(),
+  projectId: z.uuid(),
+  name: z.string(),
+  shared: z.boolean(),
+  own: z.boolean().meta({ description: "Created by this account." }),
+  canChange: z.boolean(),
+  presentation,
+  options,
+  version: z
+    .int()
+    .meta({ description: "Needed to change or remove the view." }),
+});
+const resolvedViewSchema = viewSchema.extend({
+  resolved: z.object({
+    options,
+    query: z.string().meta({
+      description: "Query of the address that shows the view in the app.",
+    }),
+    ignored: z.array(z.object({ key: z.string(), value: z.string() })).meta({
+      description:
+        "Parts of the view the project no longer offers to this account. They are left out of resolved.",
+    }),
+  }),
+});
+
+export const VIEW_CORE_FIELDS = ["id", "name", "shared", "version"] as const;
+const VIEW_FIELDS = [
+  ...VIEW_CORE_FIELDS,
+  "projectId",
+  "own",
+  "canChange",
+  "presentation",
+  "options",
+] as const;
+export const viewListQuerySchema = listQuery(VIEW_FIELDS, VIEW_CORE_FIELDS);
+
+export const viewParamsSchema = projectParamsSchema.extend({
+  viewId: z.uuid(),
+});
+export const viewCreationSchema = z.strictObject({
+  name,
+  presentation,
+  options,
+});
+export const viewChangeSchema = z
+  .strictObject({
+    version: versionField,
+    name: name.optional(),
+    presentation: presentation.optional(),
+    options: options.optional(),
+    after: z.uuid().nullable().optional().meta({
+      description:
+        "Moves the view directly behind this one, null moves it to the front.",
+    }),
+    shared: z.boolean().optional().meta({
+      description:
+        "Shares the view with everybody who sees the project, or takes that back.",
+    }),
+  })
+  .refine(
+    (change) =>
+      Object.entries(change).some(
+        ([key, value]) => key !== "version" && value !== undefined,
+      ),
+    "Send at least one change besides 'version'.",
+  );
+
+const VIEWS = "/api/v1/projects/{projectId}/views";
+const VIEW = `${VIEWS}/{viewId}`;
+const CHANGE_RIGHTS =
+  "A personal view is only its author's, a shared one is changed by its author and by whoever may manage the project.";
+
+export const ansichtenEndpoints: Endpoint[] = [
+  {
+    method: "GET",
+    path: VIEWS,
+    summary: "The saved views of a project",
+    description:
+      "The personal views of this account and the shared ones, in their order.",
+    params: projectParamsSchema,
+    query: viewListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(viewSchema.partial()),
+        nextCursor: z.string().nullable(),
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: VIEWS,
+    summary: "Save a view",
+    description:
+      "For everybody who sees the project. The view is personal and comes last.",
+    params: projectParamsSchema,
+    body: viewCreationSchema,
+    responses: { 201: viewSchema },
+  },
+  {
+    method: "GET",
+    path: VIEW,
+    summary: "A saved view as it opens for this account",
+    description:
+      "The stored view and, in resolved, the parts of it that still apply.",
+    params: viewParamsSchema,
+    responses: { 200: resolvedViewSchema },
+  },
+  {
+    method: "PATCH",
+    path: VIEW,
+    summary: "Rename, change, move, share or unshare a view",
+    description: `${CHANGE_RIGHTS} Sharing also needs the permission to edit in the project. A view that somebody else stops sharing is personal to its author again.`,
+    params: viewParamsSchema,
+    body: viewChangeSchema,
+    responses: { 200: viewSchema },
+    versioned: true,
+  },
+  {
+    method: "DELETE",
+    path: VIEW,
+    summary: "Delete a view",
+    description: `${CHANGE_RIGHTS} Needs the version in If-Match.`,
+    params: viewParamsSchema,
+    responses: { 204: null },
+    versioned: true,
+  },
+];

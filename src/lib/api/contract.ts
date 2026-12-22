@@ -39,8 +39,15 @@ export type Endpoint = {
   query?: z.ZodObject;
   /** "binary": the content of a file as it is, whatever its type. */
   body?: z.ZodType | "binary";
-  /** Success responses by status, null for one without a body. "events": text/event-stream. */
-  responses: Partial<Record<200 | 201, z.ZodType | "binary" | "events">> & {
+  /** The body may also be Markdown text as it is, besides the JSON of body. */
+  markdownBody?: true;
+  /**
+   * Success responses by status, null for one without a body. "events": text/event-stream,
+   * "markdown": text/markdown.
+   */
+  responses: Partial<
+    Record<200 | 201, z.ZodType | "binary" | "events" | "markdown">
+  > & {
     204?: null;
   };
   /** Changes or deletes against a version: describes If-Match and 409. */

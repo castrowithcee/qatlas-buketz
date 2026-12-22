@@ -111,11 +111,7 @@ describe("LiveProject", () => {
   it("takes changes of the project and of the workspace, no others", async () => {
     await open();
     source().send("change", change({ projectId: "other" }), "c2");
-    source().send(
-      "change",
-      change({ type: "document", projectId: null }),
-      "c3",
-    );
+    source().send("change", change({ type: "page", projectId: null }), "c3");
     source().send(
       "change",
       change({ type: "teamspace", projectId: null, teamspaceId: "t" }),

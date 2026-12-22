@@ -248,6 +248,7 @@ describe("TOON", () => {
     const own = randomUUID(); // a text of the first project, converted in the preview
     const task = randomUUID();
     const teamspace = randomUUID();
+    const parentPage = randomUUID();
     const out = psqlSession(
       "postgres",
       projects
@@ -264,10 +265,10 @@ INSERT INTO app.field_option (workspace_id, definition_id, name, position, color
 INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${field}', 'task', 1);
 BEGIN;
 WITH added AS (
-  INSERT INTO app.document (workspace_id, project_id, title, type_id)
-    SELECT workspace_id, '${projects[0]}', 'D', id FROM app.document_type WHERE workspace_id = '${data[0]!.id}' LIMIT 1
+  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
+    SELECT '${parentPage}', workspace_id, '${projects[0]}', 1, 'D', id FROM app.page_type WHERE workspace_id = '${data[0]!.id}' LIMIT 1
   RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.document_version (document_id, workspace_id, number, title, type_id, content)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
   SELECT id, workspace_id, 1, title, type_id, '' FROM added;
 WITH added AS (
   INSERT INTO app.file (workspace_id, project_id, name) VALUES ('${data[0]!.id}', '${projects[0]}', 'A.txt') RETURNING id, workspace_id, name)
@@ -283,7 +284,16 @@ INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, text_va
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${data[0]!.id}', 'W, ${run}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${teamspace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
+BEGIN;
+WITH added AS (
+  INSERT INTO app.page (workspace_id, place_id, position, title, type_id)
+    SELECT workspace_id, '${teamspace}', 1, 'D', id FROM app.page_type WHERE workspace_id = '${data[0]!.id}' LIMIT 1
+  RETURNING id, workspace_id, title, type_id)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
+  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+COMMIT;
 INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUES ('${data[0]!.id}', '${projects[0]}', 'S', 1);
+INSERT INTO app.saved_view (workspace_id, project_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${ids.u}', 'V', 'list', '{}', 1);
 INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${task}', '${data[0]!.id}', 'K');
 INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${task}', '${data[0]!.id}', 'created');
 WITH assigned AS (
