@@ -3,15 +3,34 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount, withTransaction } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasProjectPermission } from "@/lib/permissions";
-import { recordHistory } from "./history";
+import { selectEnd } from "./end";
+import { lockHierarchy } from "./hierarchy";
+import { recordHistories } from "./history";
 import { selectTask, type Task } from "./index";
-import { recordNeighbours, recordTask, recordTaskIn } from "./record";
+import {
+  recordDeletedTasks,
+  recordNeighbours,
+  recordTaskIn,
+  recordTasks,
+} from "./record";
 import { entryActor, instant, micros, type EntryActor } from "./sql";
+import {
+  expectAll,
+  lockTasks,
+  selectDependentTasks,
+  selectSubtree,
+  splitHidden,
+  type Subtree,
+  type SubtreeRefusal,
+} from "./subtree";
 
 /**
  * The trash for tasks. The database hides a deleted task from everybody and everything, only the
  * operations here reach it, and only with project.edit. After 30 days (app.trash_until) the worker
  * deletes it for good.
+ *
+ * Deleting takes everything below the task along, and restoring brings back what one deletion
+ * took. What had been deleted before stays in the trash.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,11 +54,15 @@ export type TrashedTask = {
   deletedAt: string;
   deletedBy: EntryActor;
   restorableUntil: string;
+  /** The task whose deletion took this one along. Null when the actor may not restore that one. */
+  deletedWith: string | null;
   version: number;
 };
 const COLUMNS = `t.id, t.title, ${instant("t.deleted_at")} AS "deletedAt",
   ${entryActor("t", "deleted_by", "deleted_token_name")} AS "deletedBy",
-  ${instant("app.trash_until(t.deleted_at)")} AS "restorableUntil", t.version`;
+  ${instant("app.trash_until(t.deleted_at)")} AS "restorableUntil",
+  CASE WHEN t.deleted_with <> t.id AND app.has_task_trash_permission(t.deleted_with)
+       THEN t.deleted_with END AS "deletedWith", t.version`;
 
 /** The time of the deletion in microseconds and the id of the last task of a page. */
 export type TrashCursor = { key: string; id: string };
@@ -100,8 +123,7 @@ async function selectProjectIds(
   return result.rows.map(({ id }) => id);
 }
 
-export type DeleteTaskResult =
-  | { status: "deleted"; task: TrashedTask }
+type DeletionRefusal =
   | {
       status:
         | "not_found"
@@ -109,63 +131,130 @@ export type DeleteTaskResult =
         /** The task also belongs to a project in which the actor may not edit. */
         | "other_projects";
     }
+  | SubtreeRefusal;
+
+/** What deleting the task would take, or why the actor may not do it. */
+async function selectDeletion(
+  client: PoolClient,
+  taskId: string,
+): Promise<
+  | { status: "ok"; id: string; workspaceId: string; below: string[] }
+  | DeletionRefusal
+> {
+  const task = await selectEnd(client, taskId);
+  if (!task) return { status: "not_found" };
+  if (!task.editable) return { status: "forbidden" };
+  const below = await selectSubtree(client, task.id);
+  const { rows } = await client.query<{ id: string }>(
+    "SELECT id FROM task WHERE id = ANY ($1::uuid[]) AND NOT app.may_delete_task(id)",
+    [[task.id, ...(below.status === "ok" ? below.ids : [])]],
+  );
+  const refused = rows.map(({ id }) => id);
+  if (refused.includes(task.id)) return { status: "other_projects" };
+  if (below.status !== "ok") return below;
+  if (refused.length + below.hidden > 0) {
+    return {
+      status: "subtasks_forbidden",
+      tasks: await selectDependentTasks(client, refused),
+      hidden: below.hidden,
+    };
+  }
+  const { id, workspaceId } = task;
+  return { status: "ok", id, workspaceId, below: below.ids };
+}
+
+/**
+ * How many tasks below would go into the trash with the task. Needs the same permissions as
+ * deleting it and changes nothing.
+ */
+export function previewDeletion(
+  actor: Actor,
+  taskId: string,
+): Promise<{ status: "ok"; subtasks: number } | DeletionRefusal> {
+  return withActingAccount(actor, async (client) => {
+    const found = await selectDeletion(client, taskId);
+    if (found.status !== "ok") return found;
+    return { status: "ok" as const, subtasks: found.below.length };
+  });
+}
+
+export type DeleteTaskResult =
+  | { status: "deleted"; task: TrashedTask; subtree: Subtree }
+  | DeletionRefusal
   | VersionConflict;
 
-/** Puts a task into the trash, for all of its projects. Needs project.edit in each of them. */
-export async function deleteTask(
+/**
+ * Puts a task with everything below it into the trash, for all of their projects. Needs
+ * project.edit in each of them.
+ */
+export function deleteTask(
   actor: Actor,
   taskId: string,
   version: number,
 ): Promise<DeleteTaskResult> {
-  if (!UUID.test(taskId)) return { status: "not_found" };
   return withActingAccount(actor, async (client) => {
-    const access = await client.query<{
-      id: string;
-      workspaceId: string;
-      editable: boolean;
-      deletable: boolean;
-    }>(
-      `SELECT t.id, t.workspace_id AS "workspaceId",
-              app.has_task_permission(t.id, 'project.edit') AS editable,
-              app.may_delete_task(t.id) AS deletable
-         FROM task t WHERE t.id = $1`,
-      [taskId],
-    );
-    const found = access.rows[0];
-    if (!found) return { status: "not_found" as const };
-    if (!found.editable) return { status: "forbidden" as const };
-    if (!found.deletable) return { status: "other_projects" as const };
-    const conflict = await lockVersion(client, "task", found.id, version);
+    const before = await selectEnd(client, taskId);
+    if (!before) return { status: "not_found" as const };
+    if (!before.editable) return { status: "forbidden" as const };
+    await lockHierarchy(client, before.workspaceId);
+    const found = await selectDeletion(client, taskId);
+    if (found.status !== "ok") return found;
+    const { id, workspaceId, below } = found;
+    const deleted = [id, ...below];
+    await lockTasks(client, deleted);
+    const conflict = await lockVersion(client, "task", id, version);
     if (conflict) return conflict;
 
-    // Out of reach once the task is deleted.
-    await recordHistory(client, found, [
-      { field: "deleted", oldValue: null, newValue: null },
-    ]);
-    await client.query(
-      "UPDATE task SET deleted_at = clock_timestamp() WHERE id = $1",
-      [found.id],
+    // Out of reach once the tasks are deleted.
+    const affected = await selectDependentTasks(client, below);
+    await recordHistories(
+      client,
+      workspaceId,
+      deleted.map((taskId) => ({
+        taskId,
+        field: "deleted",
+        oldValue: null,
+        newValue: null,
+      })),
+    );
+    // One time for all of them, so that they also leave the trash together.
+    expectAll(
+      await client.query(
+        `UPDATE task SET deleted_at = (SELECT clock_timestamp()), deleted_with = $2
+          WHERE id = ANY ($1::uuid[])`,
+        [deleted, id],
+      ),
+      deleted,
     );
     const trashed = await withTrash(client, () =>
       client.query<TrashedTask>(
-        `SELECT ${COLUMNS} FROM task t WHERE t.id = $1`,
-        [found.id],
+        `SELECT ${COLUMNS} FROM task t WHERE t.id = ANY ($1::uuid[]) ORDER BY t.id`,
+        [deleted],
       ),
     );
-    const task = trashed.rows[0]!;
-    await recordTask(client, task, "delete");
-    await recordNeighbours(client, found.id);
-    return { status: "deleted" as const, task };
+    await recordDeletedTasks(client, trashed.rows);
+    await recordNeighbours(client, deleted);
+    return {
+      status: "deleted" as const,
+      task: trashed.rows.find((task) => task.id === id)!,
+      subtree: { affected, hidden: 0 },
+    };
   });
 }
 
 export type RestoreTaskResult =
-  | { status: "restored"; task: Task }
+  | { status: "restored"; task: Task; subtree: Subtree }
   /** Also for a task that is not in the trash, or no longer. */
   | { status: "not_found" }
+  | SubtreeRefusal
   | VersionConflict;
 
-/** Takes a task out of the trash, with everything that belongs to it and for all its projects. */
+/**
+ * Takes a task out of the trash, with everything that belongs to it and for all its projects, and
+ * with it the tasks below that were deleted together with it. Needs project.edit in a project of
+ * each. A task that another one took along can come back alone: it has no parent then until that
+ * one is restored as well.
+ */
 export async function restoreTask(
   actor: Actor,
   taskId: string,
@@ -174,28 +263,62 @@ export async function restoreTask(
   if (!UUID.test(taskId)) return { status: "not_found" };
   return withActingAccount(actor, async (client) => {
     const restored = await withTrash(client, async () => {
-      const found = await client.query<{ id: string; workspaceId: string }>(
-        `SELECT id, workspace_id AS "workspaceId" FROM task
-          WHERE id = $1 AND deleted_at IS NOT NULL`,
-        [taskId],
+      const select = async () =>
+        (
+          await client.query<{ id: string; workspaceId: string }>(
+            `SELECT id, workspace_id AS "workspaceId" FROM task
+              WHERE id = $1 AND deleted_at IS NOT NULL`,
+            [taskId],
+          )
+        ).rows[0];
+      const before = await select();
+      if (!before) return { status: "not_found" as const };
+      await lockHierarchy(client, before.workspaceId);
+      // Somebody else may have restored it in the meantime.
+      const found = await select();
+      if (!found) return { status: "not_found" as const };
+      const together = await client.query<{ id: string | null }>(
+        "SELECT id FROM app.tasks_deleted_with($1) AS id",
+        [found.id],
       );
-      if (!found.rows[0]) return { status: "not_found" as const };
-      const conflict = await lockVersion(client, "task", taskId, version);
+      const { ids, hidden } = splitHidden(together.rows);
+      if (hidden > 0) {
+        return { status: "subtasks_forbidden" as const, tasks: [], hidden };
+      }
+      const all = [found.id, ...ids];
+      await lockTasks(client, all);
+      const conflict = await lockVersion(client, "task", found.id, version);
       if (conflict) return conflict;
-      await client.query("UPDATE task SET deleted_at = NULL WHERE id = $1", [
-        taskId,
-      ]);
-      return { status: "ok" as const, ...found.rows[0] };
+      expectAll(
+        await client.query(
+          "UPDATE task SET deleted_at = NULL, deleted_with = NULL WHERE id = ANY ($1::uuid[])",
+          [all],
+        ),
+        all,
+      );
+      return { status: "ok" as const, ...found, ids, all };
     });
     if (restored.status !== "ok") return restored;
-    const { id } = restored;
-    await recordHistory(client, restored, [
-      { field: "restored", oldValue: null, newValue: null },
-    ]);
+    const { id, ids, all, workspaceId } = restored;
+    await recordHistories(
+      client,
+      workspaceId,
+      all.map((taskId) => ({
+        taskId,
+        field: "restored",
+        oldValue: null,
+        newValue: null,
+      })),
+    );
     const task = (await selectTask(client, id)) as Task;
-    await recordTask(client, task);
-    await recordNeighbours(client, id);
-    return { status: "restored" as const, task };
+    const affected = await selectDependentTasks(client, ids);
+    await recordTasks(client, all);
+    await recordNeighbours(client, all);
+    return {
+      status: "restored" as const,
+      task,
+      subtree: { affected, hidden: 0 },
+    };
   });
 }
 

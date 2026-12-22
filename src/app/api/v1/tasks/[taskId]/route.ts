@@ -3,7 +3,7 @@ import {
   taskParamsSchema,
   taskQuerySchema,
 } from "@/lib/api/endpoints/aufgaben";
-import { ApiError, errors } from "@/lib/api/errors";
+import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { parseQuery, selectFields } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
@@ -14,6 +14,7 @@ import {
   getTask,
   type TaskField,
 } from "@/lib/tasks";
+import { refuseDeletion } from "./deletion-refusal";
 
 export const dynamic = "force-dynamic";
 
@@ -67,21 +68,11 @@ export const DELETE = apiRoute(
     );
     switch (result.status) {
       case "deleted":
-        return Response.json(result.task);
-      case "not_found":
-        throw errors.notFound();
-      case "forbidden":
-        throw errors.forbidden("The account may not delete this task.");
-      case "other_projects":
-        throw new ApiError({
-          status: 403,
-          code: "forbidden",
-          message:
-            "The task also belongs to a project in which the account may not edit.",
-          next: "Remove the assignment of the task to your project instead of deleting it.",
-        });
+        return Response.json({ ...result.task, subtree: result.subtree });
       case "version_conflict":
         throw errors.versionConflict(result.currentVersion);
+      default:
+        return refuseDeletion(result);
     }
   },
 );

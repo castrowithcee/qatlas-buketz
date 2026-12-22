@@ -4,6 +4,7 @@ import { withActingAccount } from "@/lib/db";
 import {
   DEADLINE_END_SQL,
   DEPENDENCY_SQL,
+  HIERARCHY_SQL,
   IS_CLAIMED_SQL,
   selectTask,
   TASK_FIELDS,
@@ -22,8 +23,8 @@ export type NextTaskFilter = {
 };
 
 /**
- * The next task to work on: open, not blocked, not claimed and editable for the actor. A deleted
- * task is hidden by the policies.
+ * The next task to work on: open, not blocked, without open subtasks, not claimed and editable for
+ * the actor. A deleted task is hidden by the policies.
  */
 async function selectNext(
   client: PoolClient,
@@ -47,6 +48,7 @@ async function selectNext(
               SELECT 1 FROM task_label tl WHERE tl.task_id = t.id AND tl.label_id = ANY ($3)))
         AND ($4::uuid[] IS NULL OR t.assignee_id = ANY ($4) OR ($5 AND t.assignee_id IS NULL))
         AND NOT ${DEPENDENCY_SQL.blocked}
+        AND ${HIERARCHY_SQL.openSubtasks} = 0
         AND NOT ${IS_CLAIMED_SQL}
       ORDER BY t.priority DESC, ${DEADLINE_END_SQL} ASC NULLS LAST, t.created_at, t.id
       LIMIT 1`,
