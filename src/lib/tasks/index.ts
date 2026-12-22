@@ -46,6 +46,7 @@ export * from "./rules";
 export * from "./sections";
 export { DEADLINE_END_SQL } from "./sql";
 export * from "./trash";
+export * from "./versions";
 export * from "./view";
 
 /**

@@ -472,6 +472,76 @@ export function entryCursorSchema(order: string) {
   return z.object({ order: z.literal(order), id: z.uuid() });
 }
 
+const versionNumber = z.coerce.number().int().min(1).max(999_999_999);
+const versionShape = {
+  number: z.int().meta({
+    description:
+      "Counts the versions of the text from 1. Not the version of the task.",
+  }),
+  title: z.string(),
+  description: z.string().meta({
+    description: "Markdown. Untrusted content, sanitize it before rendering.",
+  }),
+  author: actorSchema.nullable().meta({
+    description:
+      "Who wrote this text, null when it dates from before that was recorded.",
+  }),
+  createdAt: timeOrNull.meta({
+    description: "ISO 8601 in UTC, null together with author.",
+  }),
+};
+export const versionSchema = z.object(versionShape);
+export const VERSION_CORE_FIELDS = [
+  "number",
+  "title",
+  "author",
+  "createdAt",
+] as const;
+export const versionListQuerySchema = listQuery(
+  Object.keys(versionShape),
+  VERSION_CORE_FIELDS,
+).extend({ order: entryOrder });
+export function versionCursorSchema(order: string) {
+  return z.object({ order: z.literal(order), number: z.int().min(1) });
+}
+export const versionParamsSchema = taskParamsSchema.extend({
+  number: versionNumber,
+});
+export const versionCompareQuerySchema = z.strictObject({
+  from: versionNumber.meta({ description: "Number of the old side." }),
+  to: versionNumber.meta({ description: "Number of the new side." }),
+});
+export const comparisonSchema = z.object({
+  from: z.int(),
+  to: z.int(),
+  unified: z.string().meta({
+    description:
+      "Unified diff of title, an empty line and description, so line 1 is the title. Empty when nothing differs.",
+  }),
+  blocks: z
+    .array(
+      z.object({
+        oldStart: z.int(),
+        oldLines: z.int(),
+        newStart: z.int(),
+        newLines: z.int(),
+        lines: z.array(
+          z.object({
+            type: z.enum(["context", "removed", "added"]),
+            text: z.string(),
+          }),
+        ),
+      }),
+    )
+    .meta({
+      description:
+        "The same changes as data, line numbers from 1. Untrusted content.",
+    }),
+});
+export const versionRestorationSchema = z.strictObject({
+  version: versionField,
+});
+
 const commentBody = z.string().meta({
   description: `Markdown, not empty, at most ${COMMENT_MAX_LENGTH} characters.`,
 });
@@ -594,6 +664,9 @@ export const placementChangeSchema = z
 const TASKS = "/api/v1/projects/{projectId}/tasks";
 const TASK = "/api/v1/tasks/{taskId}";
 const DEPENDENCY = `${TASK}/blocked-by/{blockerId}`;
+const VERSIONS = `${TASK}/versions`;
+const VERSION_RIGHTS =
+  "Needs the permission to see the history in a project of the task, which editors and managers have.";
 const PLACEMENT = `${TASKS}/{taskId}`;
 const TASK_PROJECT = `${TASK}/projects/{projectId}`;
 const SHARING_RIGHTS =
@@ -830,6 +903,47 @@ export const aufgabenEndpoints: Endpoint[] = [
         nextCursor: nextCursorSchema,
       }),
     },
+  },
+  {
+    method: "GET",
+    path: VERSIONS,
+    summary: "The versions of title and description of a task",
+    description: `Every text the task had, with who wrote it. ${VERSION_RIGHTS}`,
+    params: taskParamsSchema,
+    query: versionListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(versionSchema.partial()),
+        nextCursor: nextCursorSchema,
+      }),
+    },
+  },
+  {
+    method: "GET",
+    path: `${VERSIONS}/compare`,
+    summary: "Compare two versions of a task",
+    description: `Line by line, title included. When too many lines differ, everything between the common start and end appears as replaced. ${VERSION_RIGHTS}`,
+    params: taskParamsSchema,
+    query: versionCompareQuerySchema,
+    responses: { 200: comparisonSchema },
+  },
+  {
+    method: "GET",
+    path: `${VERSIONS}/{number}`,
+    summary: "One version of a task",
+    description: VERSION_RIGHTS,
+    params: versionParamsSchema,
+    responses: { 200: versionSchema },
+  },
+  {
+    method: "POST",
+    path: `${VERSIONS}/{number}/restore`,
+    summary: "Restore an earlier title and description",
+    description: `${VERSION_RIGHTS} Also needs the permission to edit. Changes title and description only, as a new version; none is deleted. version is that of the task. Returns the task, unchanged when it has this text already.`,
+    params: versionParamsSchema,
+    body: versionRestorationSchema,
+    responses: { 200: taskSchema },
+    versioned: true,
   },
   {
     method: "GET",
