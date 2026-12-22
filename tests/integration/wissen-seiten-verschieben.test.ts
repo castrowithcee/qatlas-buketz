@@ -99,12 +99,13 @@ const move = (page: Doc, target: Target, who?: Who) =>
 const preview = (page: Doc, target: Target, who?: Who) =>
   get(`${pageUrl(page.id)}/place/preview?${new URLSearchParams(target)}`, who);
 const sql = (text: string) => psql("postgres", text);
+/** Hashed, the amounts are more than the output of a process may hold. */
 const state = () =>
   sql(
     `SELECT ${["page", "page_version"]
       .map(
         (table) =>
-          `(SELECT coalesce(string_agg(t::text, ';' ORDER BY t::text), '') FROM app.${table} t WHERE workspace_id = '${ws.own}')`,
+          `(SELECT md5(coalesce(string_agg(t::text, ';' ORDER BY t::text), '')) FROM app.${table} t WHERE workspace_id = '${ws.own}')`,
       )
       .join(" || ")}`,
   );
