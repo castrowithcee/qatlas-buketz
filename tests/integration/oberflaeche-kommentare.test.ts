@@ -212,7 +212,7 @@ describe("the history on the page of a task", () => {
     psql(
       "postgres",
       `INSERT INTO app.task_history (task_id, workspace_id, field, new_value)
-       VALUES ('${tasks[0]}', '${ws}', 'parent', '"${randomUUID()}"')`,
+       VALUES ('${tasks[0]}', '${ws}', 'neueArt', '"${randomUUID()}"')`,
     );
     const text = history(await open("editor"));
     expect(text).toContain(`„Wichtig ${run}“`);

@@ -63,7 +63,11 @@ const cases: [string, unknown, unknown, string][] = [
   [`customFields.${id(7)}`, 1.5, 2, "„Aufwand“ von 1,5 auf 2"],
   [`customFields.${id(8)}`, null, id(9), "auf (nicht mehr vorhanden)"],
   [`customFields.${id(9)}`, null, id(3), "nicht mehr vorhandenes Feld"],
-  ["parent", null, id(9), "hat etwas an der Aufgabe geändert"],
+  ["parent", null, id(1), "hat die Aufgabe „Offen“ untergeordnet"],
+  ["parent", id(9), null, "übergeordneten Aufgabe (nicht mehr vorhanden)"],
+  ["subtasks", null, id(1), "Unteraufgabe „Offen“ hinzugefügt"],
+  ["subtasks", id(1), null, "Unteraufgabe „Offen“ entfernt"],
+  ["neueArt", null, id(9), "hat etwas an der Aufgabe geändert"],
 ];
 
 describe("historyText", () => {

@@ -1,5 +1,5 @@
 import type { HistoryEntry, HistoryNames } from "@/lib/tasks";
-import { displayValue } from "../values";
+import { displayValue, PRIORITY_LABELS } from "../values";
 import { toLocalTime } from "@/lib/tasks/local-time";
 import { entryTime } from "./entry-time";
 
@@ -7,14 +7,6 @@ import { entryTime } from "./entry-time";
 
 const GONE = "(nicht mehr vorhanden)";
 const NONE = "leer";
-
-const PRIORITIES: Record<string, string> = {
-  none: "Keine",
-  low: "Niedrig",
-  medium: "Mittel",
-  high: "Hoch",
-  urgent: "Dringend",
-};
 
 const SUBJECTS: Record<string, string> = {
   title: "den Titel",
@@ -108,7 +100,10 @@ export function historyText(
       return change(SUBJECTS[field]!, list);
     case "priority":
       return change(SUBJECTS[field]!, (value) =>
-        quoted(PRIORITIES[String(value)] ?? "unbekannt"),
+        quoted(
+          (PRIORITY_LABELS as Record<string, string>)[String(value)] ??
+            "unbekannt",
+        ),
       );
     case "planned":
     case "deadline":
@@ -132,6 +127,12 @@ export function historyText(
       return `hat ${added ? "eingetragen" : "entfernt"}, dass diese Aufgabe auf ${other} wartet`;
     case "blocks":
       return `hat ${added ? "eingetragen" : "entfernt"}, dass diese Aufgabe ${other} blockiert`;
+    case "parent":
+      return added
+        ? `hat die Aufgabe ${other} untergeordnet`
+        : `hat die Aufgabe aus der übergeordneten Aufgabe ${other} gelöst`;
+    case "subtasks":
+      return `hat die Unteraufgabe ${other} ${added ? "hinzugefügt" : "entfernt"}`;
     case "section": {
       const from = record(oldValue);
       const to = record(newValue);
