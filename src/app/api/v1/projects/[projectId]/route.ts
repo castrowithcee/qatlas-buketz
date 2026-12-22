@@ -25,7 +25,9 @@ export const PATCH = apiRoute(
       case "not_found":
         throw errors.notFound();
       case "forbidden":
-        throw errors.forbidden("The account may not manage this project.");
+        throw errors.forbidden(
+          "The account may not make this change to the project.",
+        );
       case "invalid_name":
         throw errors.invalidRequest(
           "The name is empty or longer than 100 characters.",
