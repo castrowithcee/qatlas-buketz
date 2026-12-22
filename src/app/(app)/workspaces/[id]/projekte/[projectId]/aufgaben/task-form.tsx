@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { controlClass, Select } from "@/app/_ui/choice";
 import { FieldInput } from "@/app/_ui/field-input";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
@@ -28,7 +28,10 @@ export function TaskForm({
   timeZones: string[];
 }) {
   const [state, action, pending] = useActionState(saveTaskAction, null);
-  const shown = state?.form ?? { values, base: values, version };
+  // What the inputs started with. A newer version from the server must not move the base under
+  // them, or an input still showing the old value would count as changed and be written back.
+  const [initial] = useState(() => ({ values, base: values, version }));
+  const shown = state?.form ?? initial;
   return (
     // React empties a form after its action. The key fills it with what the action returned.
     <form
