@@ -61,7 +61,7 @@ const limited = {
   elsewhere: createApiTokenValue(),
   read: createApiTokenValue(),
 };
-let documentType = "";
+let pageType = "";
 
 const list = (values: string[]) => values.map((v) => `'${v}'`).join(",");
 const sql = (text: string) => psql("postgres", text);
@@ -161,8 +161,8 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix, read_only, workspa
     limitedRow("elsewhere", false, `ARRAY['${ws.other}']::uuid[], '{}'`),
     limitedRow("read", true, `ARRAY['${ws.own}']::uuid[], '{}'`),
   ].join(",")};`);
-  documentType = sql(
-    `SELECT id FROM app.document_type WHERE workspace_id = '${ws.own}' AND active ORDER BY position LIMIT 1`,
+  pageType = sql(
+    `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' AND active ORDER BY position LIMIT 1`,
   );
 });
 
@@ -225,7 +225,7 @@ describe("an owner without any membership in a place", () => {
     expect(JSON.stringify(members)).not.toContain(ids.owner);
   });
 
-  it("reads and edits tasks and documents and manages the places", async () => {
+  it("reads and edits tasks and pages and manages the places", async () => {
     const task = await create(alone, "Aufgabe");
     const path = `/tasks/${task.id}`;
     expect(await ok(await api("GET", path, "owner"))).toMatchObject({
@@ -237,14 +237,14 @@ describe("an owner without any membership in a place", () => {
         version: task.version,
       }),
     );
-    const document = await ok(
-      await api("POST", `/projects/${alone}/documents`, "owner", {
-        title: "Dokument",
-        type: documentType,
+    const page = await ok(
+      await api("POST", `/projects/${alone}/pages`, "owner", {
+        title: "Seite",
+        type: pageType,
       }),
       201,
     );
-    await ok(await api("GET", `/documents/${document.id}`, "owner"));
+    await ok(await api("GET", `/pages/${page.id}`, "owner"));
     for (const [place, table, id] of [
       [`/projects/${alone}`, "project", alone],
       [`/teamspaces/${teamspace}`, "teamspace", teamspace],
@@ -259,7 +259,7 @@ describe("an owner without any membership in a place", () => {
     for (const n of ["admin", "outsider", "instance"] as const) {
       for (const hidden of [
         path,
-        `/documents/${document.id}`,
+        `/pages/${page.id}`,
         tasksOf(alone),
         `/teamspaces/${teamspace}`,
       ]) {
