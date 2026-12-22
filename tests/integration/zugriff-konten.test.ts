@@ -275,6 +275,7 @@ const accept = (token: string) =>
   fetch(new URL("/einladung/annehmen", baseUrl), {
     method: "POST",
     headers: {
+      Connection: "close",
       "Content-Type": "application/json",
       Origin: new URL(baseUrl).origin,
       "X-Forwarded-For": clientAddress,
