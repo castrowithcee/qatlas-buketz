@@ -5,15 +5,18 @@ import { query, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasProjectPermission } from "@/lib/permissions";
 import type { TaskImportFile } from "./format";
-import type { ImportStatus } from "./rules";
+import type { ImportStatus, PreviewOutcome } from "./rules";
 
+export * from "./assign";
 export * from "./format";
+export type { InvalidMapping, MappingDecision, MappingEntry } from "./mapping";
+export * from "./preview";
 export * from "./rules";
 
 /**
  * Imports of tasks into a project. An import belongs to the actor that uploaded it, the account in
  * person or one of its tokens, and is only reached with project.edit in its project. To everybody
- * else it does not exist. Uploading writes no task, and because nobody else sees an import, it is
+ * else it does not exist. Nothing here writes a task, and because nobody else sees an import, it is
  * not recorded as a change of the workspace either.
  */
 
@@ -24,6 +27,8 @@ export type ImportState = {
   id: string;
   projectId: string;
   status: ImportStatus;
+  /** Why it failed, null otherwise. */
+  errorCode: string | null;
   taskCount: number;
   commentCount: number;
   version: number;
@@ -31,7 +36,16 @@ export type ImportState = {
   /** When it is deleted unless it is executed before. */
   expiresAt: string | null;
 };
-export type TaskImport = ImportState & { source: string };
+/** Totals of a preview: tasks by outcome, comments, values that cannot be mapped, and errors. */
+export type ImportSummary = Record<
+  PreviewOutcome | "newComments" | "importedComments" | "unmapped" | "errors",
+  number
+>;
+export type TaskImport = ImportState & {
+  source: string;
+  /** Null while there is no complete preview for the current mapping. */
+  summary: ImportSummary | null;
+};
 export type ImportField = keyof TaskImport;
 
 const instant = (column: string) =>
@@ -40,6 +54,7 @@ const STATE_SQL: Record<keyof ImportState, string> = {
   id: "i.id",
   projectId: "i.project_id",
   status: "i.status",
+  errorCode: "i.error_code",
   taskCount: "i.task_count",
   commentCount: "i.comment_count",
   version: "i.version",
@@ -49,11 +64,40 @@ const STATE_SQL: Record<keyof ImportState, string> = {
 const FIELD_SQL: Record<ImportField, string> = {
   ...STATE_SQL,
   source: "i.source",
+  summary: "i.summary",
 };
 const columns = (sql: Record<string, string>) =>
   Object.entries(sql)
     .map(([field, value]) => `${value} AS "${field}"`)
     .join(", ");
+
+/** For operations with a transaction of their own. The import has to be visible. */
+export async function selectImportState(
+  client: PoolClient,
+  importId: string,
+): Promise<ImportState> {
+  const { rows } = await client.query<ImportState>(
+    `SELECT ${columns(STATE_SQL)} FROM task_import i WHERE i.id = $1`,
+    [importId],
+  );
+  return rows[0]!;
+}
+
+/** Locks the import for a change based on the version, or tells why it cannot be changed. */
+export async function lockImport(
+  client: PoolClient,
+  importId: string,
+  version: number,
+): Promise<{ status: "not_found" } | VersionConflict | null> {
+  // The policy shows only what the actor may change.
+  const { rows } = await client.query(
+    "SELECT 1 FROM task_import WHERE id = $1",
+    [importId],
+  );
+  return rows[0]
+    ? lockVersion(client, "task_import", importId, version)
+    : { status: "not_found" };
+}
 
 type ProjectRefusal = { status: "not_found" | "forbidden" };
 
@@ -107,11 +151,10 @@ export function createImport(
         WHERE i.id = $1`,
       [id, JSON.stringify(file.tasks)],
     );
-    const created = await client.query<ImportState>(
-      `SELECT ${columns(STATE_SQL)} FROM task_import i WHERE i.id = $1`,
-      [id],
-    );
-    return { status: "created" as const, import: created.rows[0]! };
+    return {
+      status: "created" as const,
+      import: await selectImportState(client, id),
+    };
   });
 }
 
@@ -186,19 +229,8 @@ export async function discardImport(
 ): Promise<DiscardImportResult> {
   if (!UUID.test(importId)) return { status: "not_found" };
   return withActingAccount(actor, async (client) => {
-    // The policy shows only what the actor may discard.
-    const { rows } = await client.query(
-      "SELECT 1 FROM task_import WHERE id = $1",
-      [importId],
-    );
-    if (!rows[0]) return { status: "not_found" as const };
-    const conflict = await lockVersion(
-      client,
-      "task_import",
-      importId,
-      version,
-    );
-    if (conflict) return conflict;
+    const refused = await lockImport(client, importId, version);
+    if (refused) return refused;
     await client.query("DELETE FROM task_import WHERE id = $1", [importId]);
     return { status: "discarded" as const };
   });

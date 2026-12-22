@@ -22,8 +22,9 @@ const byName = <T>(make: (n: Name) => T) =>
 const ids = byName(() => randomUUID());
 const newToken = () => ({ id: randomUUID(), ...createApiTokenValue() });
 const tokens = byName(newToken);
-// All three of the editor.
+// All four of the editor.
 const second = newToken();
+const planner = newToken(); // for mapping and preview, which ask often
 const limited = newToken(); // for the second project
 const readOnly = newToken();
 let cookie = ""; // session of the editor
@@ -41,7 +42,7 @@ const headersOf = (who: Who): Record<string, string> =>
         Authorization: `Bearer ${typeof who === "string" ? tokens[who].token : who.token}`,
       };
 const send = (
-  method: "GET" | "POST" | "DELETE",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   url: string,
   who: Who = "editor",
   body?: string,
@@ -187,6 +188,7 @@ INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, read_only, wor
   ${[
     ...names.map((n) => [ids[n], tokens[n], "false, NULL, NULL"] as const),
     [ids.editor, second, "false, NULL, NULL"] as const,
+    [ids.editor, planner, "false, NULL, NULL"] as const,
     [ids.editor, limited, `false, '{}', '{${projects[1]}}'`] as const,
     [ids.editor, readOnly, "true, NULL, NULL"] as const,
   ]
@@ -221,6 +223,7 @@ describe("uploading", () => {
       id: created.id,
       projectId: projects[0],
       status: "uploaded",
+      errorCode: null,
       taskCount: 2,
       commentCount: 1,
       version: 1,
@@ -233,6 +236,7 @@ describe("uploading", () => {
     expect(await ok(await send("GET", path(created.id)))).toEqual({
       ...created,
       source: "github:acme/website",
+      summary: null,
     });
     expect(
       JSON.parse(
@@ -692,5 +696,823 @@ describe("the origin of tasks and comments", () => {
         `SELECT project_id FROM app.task_origin WHERE task_id = '${task.id}'`,
       ),
     ).toBe(projects[1]);
+  });
+});
+
+// What the source below names and what there is in Buketz.
+const catalog = {
+  open: randomUUID(),
+  inactive: randomUUID(),
+  web: randomUUID(),
+  size: randomUUID(), // single_select
+  small: randomUUID(),
+  large: randomUUID(),
+  channel: randomUUID(), // multi_select
+  print: randomUUID(),
+  effort: randomUUID(), // number
+  checked: randomUUID(), // checkbox
+  reviewer: randomUUID(), // person
+  archived: randomUUID(),
+  ofProject: randomUUID(), // carried by the project itself, not by its tasks
+  elsewhere: randomUUID(), // only in the second project
+};
+const hiddenProject = randomUUID();
+const hiddenTitle = `Verborgen ${run}`;
+const task = Object.fromEntries(
+  [
+    "same",
+    "different",
+    "trashed",
+    "waiting",
+    "waited",
+    "child",
+    "stranger",
+    "middle",
+    "above",
+  ].map((name) => [name, randomUUID()]),
+) as Record<string, string>;
+const SOURCE = "github:acme/app";
+
+function createCatalog() {
+  const field = (id: string, name: string, type: string, more = "false") =>
+    `('${id}', '${ws.own}', '${name}', '${type}', ${more})`;
+  const bound = (id: string, project: string, target = "task") =>
+    `('${ws.own}', '${project}', '${id}', '${target}', 1)`;
+  const insertTask = (id: string, project: string, title: string) =>
+    `WITH assigned AS (
+  INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${id}', '${project}', '${ws.own}') RETURNING task_id)
+INSERT INTO app.task (id, workspace_id, title, status_id)
+  SELECT task_id, '${ws.own}', '${title}', '${catalog.open}' FROM assigned;`;
+  const origin = (id: string, of: string, comment = "NULL") =>
+    `INSERT INTO app.task_origin (workspace_id, project_id, source, origin_id, task_id, comment_id)
+  VALUES ('${ws.own}', '${projects[0]}', '${SOURCE}', '${of}', '${id}', ${comment});`;
+  const out = psqlSession(
+    "postgres",
+    `INSERT INTO app.task_status (id, workspace_id, name, position, category, active) VALUES
+  ('${catalog.open}', '${ws.own}', 'Todo', 10, 'open', true),
+  ('${catalog.inactive}', '${ws.own}', 'Alt', 11, 'open', false);
+INSERT INTO app.label (id, workspace_id, name, position, color) VALUES ('${catalog.web}', '${ws.own}', 'Web', 1, 'red');
+INSERT INTO app.field_definition (id, workspace_id, name, type, archived) VALUES
+  ${[
+    field(catalog.size, "Größe", "single_select"),
+    field(catalog.channel, "Kanal", "multi_select"),
+    field(catalog.effort, "Aufwand", "number"),
+    field(catalog.checked, "Geprüft", "checkbox"),
+    field(catalog.reviewer, "Prüfer", "person"),
+    field(catalog.archived, "Archiv", "text", "true"),
+    field(catalog.ofProject, "Budget", "number"),
+    field(catalog.elsewhere, "Anderswo", "text"),
+  ].join(",")};
+INSERT INTO app.field_option (id, workspace_id, definition_id, name, position, color) VALUES
+  ('${catalog.small}', '${ws.own}', '${catalog.size}', 'Klein', 1, 'red'),
+  ('${catalog.large}', '${ws.own}', '${catalog.size}', 'Groß', 2, 'red'),
+  ('${catalog.print}', '${ws.own}', '${catalog.channel}', 'Print', 1, 'red');
+INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES
+  ${[
+    ...[
+      catalog.size,
+      catalog.channel,
+      catalog.effort,
+      catalog.checked,
+      catalog.reviewer,
+      catalog.archived,
+    ].map((id) => bound(id, projects[0])),
+    bound(catalog.ofProject, projects[0], "project"),
+    bound(catalog.elsewhere, projects[1]),
+  ].join(",")};
+INSERT INTO app.project (id, workspace_id, name) VALUES ('${hiddenProject}', '${ws.own}', '${hiddenTitle}');
+${["same", "different", "trashed", "waiting", "waited", "child"]
+  .map((name) => insertTask(task[name]!, projects[0], `Titel ${name}`))
+  .join("\n")}
+${insertTask(task.stranger!, projects[0], "Von Hand")}
+${insertTask(task.middle!, hiddenProject, hiddenTitle)}
+${insertTask(task.above!, hiddenProject, hiddenTitle)}
+${["same", "different", "trashed", "waiting", "waited", "child"].map((name) => origin(task[name]!, name)).join("\n")}
+INSERT INTO app.task_label (task_id, label_id, workspace_id) VALUES ('${task.same}', '${catalog.web}', '${ws.own}');
+UPDATE app.task SET assignee_id = '${ids.colleague}', description = 'Text', planned_date = '2026-01-02',
+  deadline_at = '2026-01-03T10:00:00Z', deadline_time_zone = 'Europe/Berlin' WHERE id = '${task.same}';
+INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, number_value) VALUES
+  ('${ws.own}', '${catalog.effort}', 'number', '${task.same}', 0),
+  ('${ws.own}', '${catalog.effort}', 'number', '${task.different}', 0);
+INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, option_ids) VALUES
+  ('${ws.own}', '${catalog.channel}', 'multi_select', '${task.same}', '{${catalog.print}}');
+INSERT INTO app.task_dependency (task_id, blocker_id, workspace_id) VALUES
+  ('${task.same}', '${task.stranger}', '${ws.own}'), ('${task.different}', '${task.stranger}', '${ws.own}'),
+  ('${task.waiting}', '${task.middle}', '${ws.own}'), ('${task.middle}', '${task.waited}', '${ws.own}');
+INSERT INTO app.task_parent (task_id, parent_id, workspace_id) VALUES ('${task.child}', '${task.above}', '${ws.own}');
+INSERT INTO app.task_comment (id, task_id, workspace_id, body) VALUES ('${task.same}', '${task.same}', '${ws.own}', 'K');
+${origin(task.same!, "c1", `'${task.same}'`)}
+UPDATE app.task SET deleted_at = now() WHERE id = '${task.trashed}';`,
+  );
+  expect(out).not.toContain("ERROR");
+}
+
+type Entry = {
+  kind: string;
+  field?: string | null;
+  source: string;
+  target: string | null;
+  decided?: boolean;
+};
+type Item = {
+  number: number;
+  id: string;
+  title: string;
+  outcome: string;
+  taskId: string | null;
+  changes: { field: string; oldValue: unknown; newValue: unknown }[];
+  unmapped: {
+    field: string;
+    name: string | null;
+    value: unknown;
+    reason: string;
+    message: string | null;
+  }[];
+  errors: { code: string; field: string; references: string[] }[];
+  comments: { id: string; outcome: string }[];
+};
+const start = (tasks: object[], who: Who = planner) =>
+  upload(who, projects[0], { formatVersion: 1, source: SOURCE, tasks });
+const mapping = async (id: string, query = "?limit=100", who: Who = planner) =>
+  ok<{ data: Entry[]; nextCursor: string | null; version: number }>(
+    await send("GET", `${path(id)}/mapping${query}`, who),
+  );
+const map = (
+  of: { id: string; version: number },
+  entries: Entry[],
+  who: Who = planner,
+  headers: Record<string, string> = {},
+) =>
+  send(
+    "PATCH",
+    `${path(of.id)}/mapping`,
+    who,
+    JSON.stringify({ version: of.version, entries }),
+    headers,
+  );
+const request = (
+  of: { id: string; version: number },
+  who: Who = planner,
+  headers: Record<string, string> = {},
+) =>
+  send("POST", `${path(of.id)}/preview`, who, undefined, {
+    "If-Match": `"${of.version}"`,
+    ...headers,
+  });
+const PREVIEW_FIELDS =
+  "number,id,title,outcome,taskId,changes,unmapped,errors,comments";
+const preview = (id: string, query = "", who: Who = planner) =>
+  send(
+    "GET",
+    `${path(id)}/preview?limit=100&fields=${PREVIEW_FIELDS}${query}`,
+    who,
+  );
+type Previewed = Import & { summary: Record<string, number> | null };
+const statusOf = (id: string) =>
+  sql(
+    `SELECT status || ' ' || version FROM app.task_import WHERE id = '${id}'`,
+  );
+/** Requests the preview and waits until the worker is done with it. */
+async function previewed(of: { id: string; version: number }) {
+  const requested = await ok<Import>(await request(of));
+  expect(requested.status).toBe("previewing");
+  await waitFor(
+    async () => statusOf(of.id),
+    (status) => !status.startsWith("previewing"),
+    60_000,
+    300,
+  );
+  const state = await ok<Previewed>(await send("GET", path(of.id), planner));
+  expect(state.status).toBe("previewed");
+  return state;
+}
+const itemsOf = async (id: string, query = "") =>
+  (await ok<{ data: Item[] }>(await preview(id, query))).data;
+/** Runs a job of the worker for an import as it was at the version. */
+async function runJob(importId: string, version: number, tokenId: string) {
+  const payload = JSON.stringify({
+    actor: { accountId: ids.editor, tokenId },
+    importId,
+    version,
+  });
+  const job = psql(
+    "buketz_app",
+    `INSERT INTO job (type, payload) VALUES ('imports.preview', '${payload}') RETURNING id`,
+  );
+  return waitFor(
+    async () =>
+      sql(`SELECT status || ' ' || attempts FROM app.job WHERE id = ${job}`),
+    (status) => !/queued|running/.test(status),
+    30_000,
+    300,
+  );
+}
+/** Everything a preview must leave as it is. */
+const written = () =>
+  [
+    "task",
+    "task_project",
+    "task_label",
+    "task_parent",
+    "task_dependency",
+    "task_comment",
+    "task_history",
+    "task_origin",
+    "field_value",
+    "change",
+  ]
+    .map((table) =>
+      sql(
+        `SELECT md5(COALESCE(string_agg(x::text, ',' ORDER BY x::text), '')) FROM app.${table} x WHERE workspace_id = '${ws.own}'`,
+      ),
+    )
+    .join(" ");
+
+describe("the mapping", () => {
+  const tasks = [
+    {
+      id: "m1",
+      title: SECRET,
+      status: "todo",
+      type: "Epic",
+      labels: ["web", "Neu"],
+      assignee: "colleague",
+      customFields: [
+        { name: "größe", value: "Klein" },
+        { name: "Aufwand", value: 3 },
+        { name: "Archiv", value: "x" },
+        { name: "Budget", value: 1 },
+      ],
+    },
+    { id: "m2", title: "B", status: "Alt", assignee: "reader" },
+  ];
+  beforeAll(createCatalog);
+
+  it("suggests what has the same name and can be chosen in the project", async () => {
+    const own = await start(tasks);
+    const all = await mapping(own.id);
+    expect(all).toEqual({
+      data: [
+        ["status", null, "Alt", null],
+        ["status", null, "todo", catalog.open],
+        ["type", null, "Epic", null],
+        ["label", null, "Neu", null],
+        ["label", null, "web", catalog.web],
+        ["field", null, "Archiv", null],
+        ["field", null, "Aufwand", catalog.effort],
+        ["field", null, "Budget", null],
+        ["field", null, "größe", catalog.size],
+        ["option", "größe", "Klein", catalog.small],
+        ["person", null, "colleague", ids.colleague],
+        ["person", null, "reader", null],
+      ].map(([kind, field, source, target]) => ({
+        kind,
+        field,
+        source,
+        target,
+        decided: false,
+      })),
+      nextCursor: null,
+      version: 1,
+    });
+    const paged: Entry[] = [];
+    let cursor = "";
+    do {
+      const page = await mapping(own.id, `?limit=5${cursor}`);
+      paged.push(...page.data);
+      cursor = page.nextCursor
+        ? `&cursor=${encodeURIComponent(page.nextCursor)}`
+        : "";
+    } while (cursor);
+    expect(paged).toEqual(all.data);
+  });
+
+  it("takes decisions against its version and stores nothing of the source elsewhere", async () => {
+    const own = await start(tasks);
+    const key = randomUUID();
+    const changed = await ok<Import>(
+      await map(
+        own,
+        [
+          { kind: "status", source: "todo", target: null },
+          { kind: "type", source: "Epic", target: await typeId() },
+          {
+            kind: "option",
+            field: "größe",
+            source: "Klein",
+            target: catalog.large.toUpperCase(),
+          },
+        ],
+        planner,
+        { "Idempotency-Key": key },
+      ),
+    );
+    expect(changed).toMatchObject({ status: "uploaded", version: 2 });
+    expect(storedAnswer(key)).not.toMatch(/Epic|Klein|größe|acme|Vertraulich/);
+    const { data } = await mapping(own.id);
+    expect(
+      data
+        .filter(({ decided }) => decided)
+        .map(({ source, target }) => [source, target]),
+    ).toEqual([
+      ["todo", null],
+      ["Epic", await typeId()],
+      ["Klein", catalog.large],
+    ]);
+    const conflict = await refusal(
+      await map(own, [{ kind: "label", source: "Neu", target: null }]),
+      409,
+      "version_conflict",
+    );
+    expect(conflict.currentVersion).toBe(2);
+  });
+  const typeId = async () =>
+    sql(
+      `SELECT id FROM app.task_type WHERE workspace_id = '${ws.own}' AND name = 'Aufgabe'`,
+    );
+
+  it("refuses every target that cannot be chosen in the same words", async () => {
+    const own = await start(tasks);
+    const foreignStatus = sql(
+      `SELECT id FROM app.task_status WHERE workspace_id = '${ws.other}' LIMIT 1`,
+    );
+    for (const [entry, wrong] of [
+      [
+        { kind: "status", source: "todo" },
+        [catalog.inactive, foreignStatus, catalog.web],
+      ],
+      [
+        { kind: "field", source: "größe" },
+        [catalog.archived, catalog.ofProject, catalog.elsewhere],
+      ],
+      [
+        { kind: "option", field: "größe", source: "Klein" },
+        [catalog.print, catalog.size],
+      ],
+      [
+        { kind: "person", source: "reader" },
+        [ids.reader, ids.commenter, ids.member, ids.outsider],
+      ],
+    ] as const) {
+      const messages = new Set<string>();
+      for (const target of [randomUUID(), ...wrong]) {
+        const error = await refusal(
+          await map(own, [{ ...entry, target }]),
+          400,
+          "invalid_request",
+        );
+        expect(error.field).toBe("entries.0.target");
+        messages.add(error.message);
+      }
+      expect(messages.size, entry.kind).toBe(1);
+    }
+    const unknown = await refusal(
+      await map(own, [{ kind: "label", source: SECRET, target: null }]),
+      400,
+      "invalid_request",
+    );
+    expect(unknown.field).toBe("entries.0.source");
+    expect(JSON.stringify(unknown)).not.toContain(SECRET);
+    expect(statusOf(own.id)).toBe("uploaded 1");
+  });
+
+  it("and the preview are only for whoever uploaded the import", async () => {
+    const own = await start(tasks);
+    const unknown = { id: randomUUID() as string, version: 1 };
+    const calls = [
+      (of: typeof unknown, who: Who) =>
+        send("GET", `${path(of.id)}/mapping`, who),
+      (of: typeof unknown, who: Who) =>
+        map(of, [{ kind: "type", source: "Epic", target: null }], who),
+      (of: typeof unknown, who: Who) => request(of, who),
+      (of: typeof unknown, who: Who) => preview(of.id, "", who),
+    ];
+    for (const call of calls) {
+      const expected = await (await call(unknown, planner)).json();
+      for (const who of [
+        "person",
+        limited,
+        "colleague",
+        "commenter",
+        "reader",
+        "owner",
+        "member",
+        "outsider",
+      ] as const) {
+        const hidden = await call(own, who);
+        expect(hidden.status).toBe(404);
+        expect(await hidden.json()).toEqual(expected);
+      }
+    }
+    await refusal(await request(own, readOnly), 403, "token_read_only");
+    expect(statusOf(own.id)).toBe("uploaded 1");
+  });
+});
+
+describe("the preview", () => {
+  const byId = (items: Item[]) =>
+    Object.fromEntries(items.map((item) => [item.id, item]));
+
+  it("tells every outcome and writes nothing", async () => {
+    const own = await start([
+      {
+        id: "neu",
+        title: "Neu",
+        status: "Todo",
+        priority: "none",
+        parent: "same",
+        blockedBy: ["different"],
+        customFields: [
+          { name: "Aufwand", value: 0 },
+          { name: "Geprüft", value: false },
+          { name: "Größe", value: null },
+          { name: "Prüfer", value: "colleague" },
+        ],
+        comments: [
+          {
+            id: "c2",
+            author: "Mia",
+            createdAt: "2026-01-02T10:00:00Z",
+            body: "K",
+          },
+        ],
+      },
+      {
+        id: "same",
+        title: "Titel same",
+        description: "Text",
+        status: "Todo",
+        type: null,
+        labels: ["Web"],
+        assignee: "colleague",
+        planned: { date: "2026-01-02" },
+        deadline: {
+          at: "2026-01-03T11:00:00+01:00",
+          timeZone: "Europe/Berlin",
+        },
+        milestone: false,
+        parent: null,
+        customFields: [
+          { name: "Aufwand", value: 0 },
+          { name: "Kanal", value: ["Print"] },
+          { name: "Geprüft", value: null },
+        ],
+        comments: ["c1", "c3"].map((id) => ({
+          id,
+          author: "Mia",
+          createdAt: "2026-01-02T10:00:00Z",
+          body: "K",
+        })),
+      },
+      {
+        id: "different",
+        title: "Anders",
+        priority: "high",
+        labels: ["Web", "Fremd"],
+        assignee: "Unbekannt",
+        blockedBy: [],
+        customFields: [
+          { name: "Aufwand", value: null },
+          { name: "Geprüft", value: "ja" },
+          { name: "Kanal", value: ["Print", "Funk"] },
+          { name: "Größe", value: "Riesig" },
+        ],
+      },
+      { id: "trashed", title: "Anders", status: "Nie" },
+      { id: "child", title: "Titel child", parent: null },
+    ]);
+    const before = written();
+    const state = await previewed(own);
+    expect(written()).toBe(before);
+    expect(state.summary).toEqual({
+      new: 1,
+      same: 1,
+      different: 2,
+      trashed: 1,
+      invalid: 0,
+      newComments: 2,
+      importedComments: 1,
+      unmapped: 6,
+      errors: 0,
+    });
+
+    const raw = await (await preview(own.id)).text();
+    for (const hidden of [hiddenTitle, hiddenProject, task.above!]) {
+      expect(raw).not.toContain(hidden);
+    }
+    const list = await itemsOf(own.id);
+    expect(list.map(({ number }) => number)).toEqual([1, 2, 3, 4, 5]);
+    const items = byId(list);
+    const refer = (originId: string | null, taskId: string | null) => ({
+      originId,
+      taskId,
+      hidden: false,
+    });
+    const lost = (
+      field: string,
+      name: string | null,
+      value: unknown,
+      message: string | null = null,
+    ) => ({
+      field,
+      name,
+      value,
+      reason: message ? "invalid_value" : "not_mapped",
+      message,
+    });
+    expect(items.neu).toEqual({
+      number: 1,
+      id: "neu",
+      title: "Neu",
+      outcome: "new",
+      taskId: null,
+      changes: [
+        ["title", "Neu"],
+        ["status", catalog.open],
+        [`customFields.${catalog.effort}`, 0],
+        [`customFields.${catalog.checked}`, false],
+        [`customFields.${catalog.reviewer}`, ids.colleague],
+        ["parent", refer("same", task.same!)],
+        ["blockedBy", [refer("different", task.different!)]],
+      ].map(([field, newValue]) => ({ field, oldValue: null, newValue })),
+      unmapped: [],
+      errors: [],
+      comments: [{ id: "c2", outcome: "new" }],
+    });
+    // It waits for another task in Buketz, which the source does not mention.
+    expect(items.same).toMatchObject({
+      outcome: "same",
+      taskId: task.same,
+      changes: [],
+      comments: [
+        { id: "c1", outcome: "imported" },
+        { id: "c3", outcome: "new" },
+      ],
+    });
+    expect(items.different).toMatchObject({
+      outcome: "different",
+      changes: [
+        { field: "title", oldValue: "Titel different", newValue: "Anders" },
+        { field: "priority", oldValue: "none", newValue: "high" },
+        { field: "labels", oldValue: [], newValue: [catalog.web] },
+        {
+          field: `customFields.${catalog.effort}`,
+          oldValue: 0,
+          newValue: null,
+        },
+        {
+          field: `customFields.${catalog.channel}`,
+          oldValue: null,
+          newValue: [catalog.print],
+        },
+        {
+          field: "blockedBy",
+          oldValue: [refer(null, task.stranger!)],
+          newValue: [],
+        },
+      ],
+      unmapped: [
+        lost("assignee", null, "Unbekannt"),
+        lost("labels", null, "Fremd"),
+        lost("customFields", "Geprüft", "ja", "Expected true or false."),
+        lost("customFields", "Kanal", "Funk"),
+        lost("customFields", "Größe", "Riesig"),
+      ],
+    });
+    expect(items.trashed).toMatchObject({
+      outcome: "trashed",
+      taskId: task.trashed,
+      changes: [],
+      unmapped: [lost("status", null, "Nie")],
+    });
+    // Only that there is one.
+    expect(items.child).toMatchObject({
+      outcome: "different",
+      changes: [
+        {
+          field: "parent",
+          oldValue: { originId: null, taskId: null, hidden: true },
+          newValue: null,
+        },
+      ],
+    });
+    expect(
+      (await itemsOf(own.id, "&outcome=different")).map(({ id }) => id),
+    ).toEqual(["different", "child"]);
+  });
+
+  it("reports cycles and missing references, also through what is hidden", async () => {
+    const own = await start([
+      { id: "a", title: "A", parent: "b", blockedBy: ["a"] },
+      { id: "b", title: "B", parent: "a", blockedBy: ["fehlt", "trashed"] },
+      { id: "c", title: "C", parent: "fehlt", blockedBy: ["same"] },
+      // waiting waits for a hidden task, and that one for this.
+      { id: "waited", title: "Titel waited", blockedBy: ["waiting"] },
+      { id: "d", title: "D", blockedBy: ["waiting"] },
+    ]);
+    const state = await previewed(own);
+    expect(state.summary).toMatchObject({ new: 1, invalid: 4, errors: 6 });
+    const items = await itemsOf(own.id);
+    expect(items.map(({ id, errors }) => [id, errors])).toEqual([
+      [
+        "a",
+        [
+          { code: "cycle", field: "parent", references: ["b"] },
+          { code: "cycle", field: "blockedBy", references: ["a"] },
+        ],
+      ],
+      [
+        "b",
+        [
+          { code: "cycle", field: "parent", references: ["a"] },
+          {
+            code: "missing_reference",
+            field: "blockedBy",
+            references: ["fehlt"],
+          },
+        ],
+      ],
+      [
+        "c",
+        [{ code: "missing_reference", field: "parent", references: ["fehlt"] }],
+      ],
+      [
+        "waited",
+        [{ code: "cycle", field: "blockedBy", references: ["waiting"] }],
+      ],
+      ["d", []],
+    ]);
+    expect(items[1]!.unmapped).toEqual([
+      {
+        field: "blockedBy",
+        name: null,
+        value: "trashed",
+        reason: "trashed",
+        message: null,
+      },
+    ]);
+    const raw = JSON.stringify(items);
+    for (const hidden of [hiddenTitle, hiddenProject, task.middle!]) {
+      expect(raw).not.toContain(hidden);
+    }
+  });
+
+  it("follows the mapping and does not count once that changes", async () => {
+    const own = await start([
+      { id: "x", title: "X", status: "Todo", labels: ["Fremd"] },
+    ]);
+    await refusal(await preview(own.id), 409, "conflict");
+    const mapped = await ok<Import>(
+      await map(own, [
+        { kind: "status", source: "Todo", target: null },
+        { kind: "label", source: "Fremd", target: catalog.web },
+      ]),
+    );
+    const key = randomUUID();
+    await ok(await request(mapped, planner, { "Idempotency-Key": key }));
+    // The repetition adds no second job.
+    await ok(await request(mapped, planner, { "Idempotency-Key": key }));
+    expect(
+      sql(
+        `SELECT count(*) FROM app.job WHERE type = 'imports.preview' AND payload->>'importId' = '${own.id}'`,
+      ),
+    ).toBe("1");
+    await waitFor(
+      async () => statusOf(own.id),
+      (status) => status === "previewed 4",
+      60_000,
+      300,
+    );
+    const [item] = await itemsOf(own.id);
+    expect(item).toMatchObject({
+      changes: [
+        { field: "title", newValue: "X" },
+        { field: "labels", newValue: [catalog.web] },
+      ],
+      unmapped: [{ field: "status", value: "Todo", reason: "not_mapped" }],
+    });
+    await refusal(await request(mapped), 409, "version_conflict");
+
+    const again = await ok<Import>(
+      await map({ id: own.id, version: 4 }, [
+        { kind: "status", source: "Todo", target: catalog.open },
+      ]),
+    );
+    expect(again).toMatchObject({ status: "uploaded", version: 5 });
+    expect(
+      (await ok<Previewed>(await send("GET", path(own.id), planner))).summary,
+    ).toBeNull();
+    await refusal(await preview(own.id), 409, "conflict");
+  });
+
+  it("loses against a newer mapping and can be requested again when it got stuck", async () => {
+    const own = await start([{ id: "x", title: "X" }]);
+    // As if the mapping changed after the preview of version 1 had started.
+    expect(await runJob(own.id, 1, planner.id)).toBe("done 1");
+    expect(statusOf(own.id)).toBe("uploaded 1");
+    sql(
+      `UPDATE app.task_import SET status = 'previewing' WHERE id = '${own.id}'`,
+    );
+    expect(await runJob(own.id, 1, planner.id)).toBe("done 1");
+    expect(statusOf(own.id)).toBe("previewing 2");
+    expect(
+      sql(
+        `SELECT count(outcome) FROM app.task_import_item WHERE import_id = '${own.id}'`,
+      ),
+    ).toBe("0");
+    expect((await previewed({ id: own.id, version: 2 })).summary?.new).toBe(1);
+  });
+
+  it("ends silently without the token, the permission or the import", async () => {
+    const own = await start([{ id: "x", title: "X" }], second);
+    sql(
+      `UPDATE app.task_import SET status = 'previewing' WHERE id = '${own.id}'`,
+    );
+    const setRole = (key: string) =>
+      sql(
+        `UPDATE app.place_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')
+          WHERE place_id = '${projects[0]}' AND user_id = '${ids.editor}'`,
+      );
+    // Another token of the account.
+    expect(await runJob(own.id, 2, planner.id)).toBe("done 1");
+    setRole("project_commenter");
+    expect(await runJob(own.id, 2, second.id)).toBe("done 1");
+    setRole("project_editor");
+    sql(
+      `UPDATE app.api_token SET revoked_at = now() WHERE id = '${second.id}'`,
+    );
+    expect(await runJob(own.id, 2, second.id)).toBe("done 1");
+    expect(statusOf(own.id)).toBe("previewing 2");
+    expect(await runJob(randomUUID(), 1, planner.id)).toBe("done 1");
+  });
+
+  it("says when it could not be made and can be requested again", async () => {
+    const own = await start([{ id: "x", title: "X" }]);
+    const setLabels = (value: string) =>
+      sql(
+        `UPDATE app.task_import_item SET data = data || '{"labels": ${value}}' WHERE import_id = '${own.id}'`,
+      );
+    setLabels("5");
+    const requested = await ok<Import>(await request(own));
+    const job = `type = 'imports.preview' AND payload->>'importId' = '${own.id}'`;
+    await waitFor(
+      async () => {
+        // Without the pause between the attempts.
+        sql(
+          `UPDATE app.job SET run_at = now() WHERE status = 'queued' AND ${job}`,
+        );
+        return sql(`SELECT status FROM app.job WHERE ${job}`);
+      },
+      (status) => status === "failed",
+      60_000,
+      300,
+    );
+    sql(`DELETE FROM app.job WHERE ${job}`);
+    const state = await ok<Previewed>(await send("GET", path(own.id), planner));
+    expect(state).toMatchObject({
+      status: "failed",
+      errorCode: "internal",
+      summary: null,
+      version: requested.version + 1,
+    });
+    setLabels("[]");
+    expect((await previewed(state)).summary?.new).toBe(1);
+  });
+
+  it("goes through a large import in parts", async () => {
+    const own = await start(
+      Array.from({ length: 450 }, (_, i) => ({
+        id: `g${i}`,
+        title: `G ${i}`,
+        blockedBy: i > 0 ? [`g${i - 1}`] : [],
+        comments: [
+          {
+            id: `g${i}`,
+            author: "Mia",
+            createdAt: "2026-01-02T10:00:00Z",
+            body: "K",
+          },
+        ],
+      })),
+    );
+    expect((await previewed(own)).summary).toMatchObject({
+      new: 450,
+      newComments: 450,
+      errors: 0,
+    });
+    const first = await ok<{ data: object[]; nextCursor: string }>(
+      await send("GET", `${path(own.id)}/preview?limit=1`, planner),
+    );
+    expect(first.data).toEqual([
+      { number: 1, id: "g0", title: "G 0", outcome: "new", taskId: null },
+    ]);
+    const second = await ok<{ data: { number: number }[] }>(
+      await send(
+        "GET",
+        `${path(own.id)}/preview?limit=1&cursor=${encodeURIComponent(first.nextCursor)}`,
+        planner,
+      ),
+    );
+    expect(second.data[0]!.number).toBe(2);
   });
 });

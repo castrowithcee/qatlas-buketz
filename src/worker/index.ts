@@ -64,7 +64,7 @@ async function processNext(): Promise<boolean> {
   try {
     const handler = handlers[job.type];
     if (!handler) throw new Error("no handler registered");
-    await handler(job.payload);
+    await handler(job.payload, job.attempts >= job.maxAttempts);
     await complete(job.id);
   } catch (error) {
     const outcome = await fail(job);

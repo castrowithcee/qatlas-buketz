@@ -18,9 +18,10 @@ CREATE TABLE app.task_import (
   status           text        NOT NULL DEFAULT 'uploaded' CHECK (status IN (
     'uploaded', 'previewing', 'previewed', 'executing', 'executed', 'failed')),
   error_code       text,
-  -- What the values of the source are in Buketz, NULL until it is set.
+  -- What was decided about the values of the source (src/lib/import/mapping.ts), NULL until then. A
+  -- value without a decision goes to what has the same name.
   mapping          jsonb,
-  -- Totals of the preview over all tasks.
+  -- Totals of the preview over all tasks, only while the preview is complete and counts.
   summary          jsonb,
   task_count       integer     NOT NULL,
   comment_count    integer     NOT NULL,
@@ -48,7 +49,7 @@ CREATE TABLE app.task_import_item (
   number       integer NOT NULL,
   -- The task as uploaded, checked against the format (src/lib/import/format.ts).
   data         jsonb   NOT NULL,
-  -- The preview of this task, NULL until it is made.
+  -- The preview of this task, NULL until it is made. It only counts while the import is previewed.
   outcome      text CHECK (outcome IN ('new', 'same', 'different', 'trashed', 'invalid')),
   -- What differs, which values cannot be mapped and what is wrong.
   result       jsonb,
@@ -133,3 +134,44 @@ CREATE POLICY task_origin_insert ON app.task_origin FOR INSERT
       OR EXISTS (SELECT 1 FROM app.task_comment c
                   WHERE c.id = comment_id AND c.task_id = task_origin.task_id))
   );
+
+-- The dependencies or parents that can be followed from the given tasks, for the search for cycles
+-- of an import. Definer: the way may lead through hidden and deleted tasks. Whatever is not one of
+-- the given tasks, or is not visible itself, comes as a number without meaning outside the result.
+-- hidden: whether the acting account does not see the next task.
+CREATE FUNCTION app.task_links_from(tasks uuid[], dependencies boolean)
+  RETURNS TABLE (task text, next text, hidden boolean)
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH RECURSIVE given (id) AS MATERIALIZED (
+    SELECT t.id FROM app.task t
+     WHERE t.id = ANY (tasks) AND t.deleted_at IS NULL AND EXISTS (
+       SELECT 1 FROM app.task_project tp
+        WHERE tp.task_id = t.id
+          AND (tp.project_id IN (SELECT app.places_with_permission('project.view'))) IS TRUE)
+  ), reached (id) AS (
+    SELECT id FROM given
+    UNION
+    SELECT l.id FROM reached r CROSS JOIN LATERAL (
+      SELECT d.blocker_id AS id FROM app.task_dependency d WHERE dependencies AND d.task_id = r.id
+      UNION ALL
+      SELECT h.parent_id FROM app.task_parent h WHERE NOT dependencies AND h.task_id = r.id) l
+  ), node AS MATERIALIZED (
+    SELECT r.id, COALESCE(g.id::text, (row_number() OVER (ORDER BY r.id))::text) AS name,
+           NOT EXISTS (
+             SELECT 1 FROM app.task t JOIN app.task_project tp ON tp.task_id = t.id
+              WHERE t.id = r.id AND t.deleted_at IS NULL
+                AND (tp.project_id IN (SELECT app.places_with_permission('project.view'))) IS TRUE
+           ) AS hidden
+      FROM reached r LEFT JOIN given g ON g.id = r.id
+  ), link (task_id, next_id) AS (
+    SELECT d.task_id, d.blocker_id FROM app.task_dependency d JOIN node n ON n.id = d.task_id
+     WHERE dependencies
+    UNION ALL
+    SELECT h.task_id, h.parent_id FROM app.task_parent h JOIN node n ON n.id = h.task_id
+     WHERE NOT dependencies
+  )
+  SELECT a.name, b.name, b.hidden
+    FROM link l JOIN node a ON a.id = l.task_id JOIN node b ON b.id = l.next_id
+$$;
