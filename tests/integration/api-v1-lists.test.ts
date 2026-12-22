@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { decode } from "@toon-format/toon";
 import Ajv2020 from "ajv/dist/2020";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { encodeCursor } from "@/lib/api/query";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
@@ -56,6 +56,17 @@ async function page(path: string, token = tok.u.token): Promise<Page> {
   expect(response.status, path).toBe(200);
   return response.json();
 }
+
+// One token asks for every list, more often than it may in a minute.
+const forgetRequests = () =>
+  psql(
+    "postgres",
+    `DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
+  (SELECT id::text FROM app.api_token WHERE user_id = '${ids.u}')`,
+  );
+beforeEach(() => {
+  forgetRequests();
+});
 
 let validator: Ajv2020;
 let doc: {
@@ -321,6 +332,7 @@ INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
     const start = encodeCursor({ workspaceId: data[0]!.id, seq: 0 });
     expect(lists).toContain("/api/v1/workspaces");
     for (const path of lists) {
+      forgetRequests();
       // Versions are told apart by their number, mapped values by their name.
       const key = path.endsWith("/versions")
         ? "number"
