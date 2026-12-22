@@ -110,10 +110,13 @@ INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${id}'
 COMMIT;`;
 
 const as = (who: Person) => new Headers({ "x-account": who.id });
+// No keep-alive: the synchronous psql calls block for so long that the server closes a waiting
+// connection, which the next fetch would still take.
 const api = (path: string, headers: Record<string, string>, method = "GET") =>
   fetch(new URL(path, baseUrl), {
     method,
     headers: {
+      Connection: "close",
       ...headers,
       ...(method === "GET"
         ? {}
