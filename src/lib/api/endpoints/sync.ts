@@ -48,6 +48,13 @@ export const changeListQuerySchema = z.strictObject({
   ...listParams,
 });
 
+export const changeStreamQuerySchema = z.strictObject({
+  after: cursor.meta({
+    description:
+      "Where to continue: nextCursor of the changes call or the id of the last event. Without it the stream starts now. The header Last-Event-ID goes first, browsers send it when they reconnect.",
+  }),
+});
+
 export const changeListSchema = z.object({
   data: z.array(changeSchema.partial()),
   nextCursor: z.string().meta({
@@ -70,5 +77,18 @@ export const syncEndpoints: Endpoint[] = [
     query: changeListQuerySchema,
     responses: { 200: changeListSchema },
     errors: [410],
+  },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/changes/stream",
+    summary: "The changes in a workspace as they happen",
+    description: [
+      "Server-Sent Events with the same entries as the changes call, in order and without a gap. The id of an event is a cursor, continue with it as 'after' or Last-Event-ID. Only opening counts against the limit.",
+      "Events: 'change' carries one entry as data. 'cursor' has no data, its id is the current cursor; it comes at the start and whenever nothing was sent for 20 seconds, so a silence much longer than that means the connection is dead. 'expired' means that entries after the given cursor are gone: reload all data, the stream goes on from the id of this event. 'end' is the last event, do not reconnect: its data is {reason}, with access_lost when the account lost the workspace and unauthenticated when it signed out, the session expired or the token was revoked.",
+      "Rights are checked whenever something is sent. Losing a project arrives as a change of kind access_lost, after it nothing of that project follows. A stream that closes without 'end' may be opened again.",
+    ].join(" "),
+    params: workspaceParamsSchema,
+    query: changeStreamQuerySchema,
+    responses: { 200: "events" },
   },
 ];

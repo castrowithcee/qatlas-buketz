@@ -74,6 +74,9 @@ const IF_MATCH_PARAMETER: Json = {
 // OpenAPI 3.1 describes raw bytes by a media type without a schema.
 const BINARY_CONTENT: Json = { "application/octet-stream": {} };
 
+// OpenAPI 3.1 cannot describe single events, the description of the endpoint does.
+const EVENTS_CONTENT: Json = { "text/event-stream": {} };
+
 const TOON_CONTENT: Json = {
   [TOON_MEDIA_TYPE]: {
     schema: {
@@ -95,10 +98,12 @@ function responses(endpoint: Endpoint): Json {
             content:
               schema === "binary"
                 ? BINARY_CONTENT
-                : {
-                    "application/json": { schema: jsonSchema(schema) },
-                    ...(toon ? TOON_CONTENT : {}),
-                  },
+                : schema === "events"
+                  ? EVENTS_CONTENT
+                  : {
+                      "application/json": { schema: jsonSchema(schema) },
+                      ...(toon ? TOON_CONTENT : {}),
+                    },
           }
         : {}),
     };
