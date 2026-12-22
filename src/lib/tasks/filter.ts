@@ -25,6 +25,8 @@ export type TaskFilter = {
   blocked?: boolean;
   claimed?: boolean;
   milestone?: boolean;
+  /** Whether a required field is empty, also one that only a hidden project requires. */
+  incomplete?: boolean;
   section?: (string | null)[];
   /** null matches a task without a parent. A hidden parent is one, but its id finds nothing. */
   parent?: (string | null)[];
@@ -105,6 +107,7 @@ export async function filteredTasksSql(
           ${filter.blocked === undefined ? "" : `AND ${DEPENDENCY_SQL.blocked} = ${parameter(filter.blocked)}`}
           ${filter.claimed === undefined ? "" : `AND ${IS_CLAIMED_SQL} = ${parameter(filter.claimed)}`}
           ${filter.milestone === undefined ? "" : `AND t.milestone = ${parameter(filter.milestone)}`}
+          ${filter.incomplete === undefined ? "" : `AND (t.id IN (SELECT app.incomplete_tasks(${parameter(projectId)}))) = ${parameter(filter.incomplete)}`}
           ${anyOrNone("tp.section_id", filter.section)}
           ${filter.parent ? parents(filter.parent) : ""}
           ${checked.filters

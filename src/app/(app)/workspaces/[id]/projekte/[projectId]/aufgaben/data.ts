@@ -4,7 +4,7 @@ import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
-import { getProjectFields } from "@/lib/fields";
+import { getProjectFields, getRequiredFields } from "@/lib/fields";
 import { getTaskView } from "@/lib/tasks";
 import { readProject } from "../project";
 import { controlsOf, quickAddOf, valuesOf } from "./values";
@@ -31,13 +31,28 @@ export async function loadTaskForm(
   const view = await getTaskView(actor, projectId, taskId);
   const data = view && (await getWorkspaceCatalogs(actor, workspaceId));
   if (!view || !data) return null;
+  const fields = await getProjectFields(actor, projectId, "task");
+  // What only its other projects require has to be filled in as well before the task is done.
+  const further = view.task
+    ? (await getRequiredFields(actor, view.task.id))
+        .filter(({ id }) => !fields.some(({ fieldId }) => fieldId === id))
+        .map(({ id, name, type, options }) => ({
+          fieldId: id,
+          name,
+          type,
+          options: options ?? [],
+          archived: false,
+          required: true,
+          defaultValue: null,
+        }))
+    : [];
   const source = {
     task: view.task,
     statuses: data.catalogs.statuses,
     types: data.catalogs["task-types"],
     labels: data.catalogs.labels,
     people: view.people,
-    fields: await getProjectFields(actor, projectId, "task"),
+    fields: [...fields, ...further],
   };
   const controls = controlsOf(source);
   return {

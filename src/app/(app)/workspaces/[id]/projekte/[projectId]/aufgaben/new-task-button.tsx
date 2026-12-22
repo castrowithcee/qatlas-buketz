@@ -12,7 +12,10 @@ import { QuickAdd } from "./quick-add";
  * leads to the full form.
  */
 export function NewTaskButton(
-  props: Omit<ComponentProps<typeof QuickAdd>, "section" | "autoFocus">,
+  props: Omit<
+    ComponentProps<typeof QuickAdd>,
+    "section" | "autoFocus" | "onOpenTask"
+  >,
 ) {
   const [open, setOpen] = useState(false);
   return (
@@ -32,7 +35,7 @@ export function NewTaskButton(
       </Link>
       {open && (
         <Sheet title="Neue Aufgabe" onClose={() => setOpen(false)}>
-          <QuickAdd {...props} autoFocus />
+          <QuickAdd {...props} autoFocus onOpenTask={() => setOpen(false)} />
         </Sheet>
       )}
     </div>

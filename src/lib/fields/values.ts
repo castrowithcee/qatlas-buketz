@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { withRequiredFields } from "./required";
 import {
   checkFieldValue,
   hasOptions,
@@ -100,6 +101,23 @@ async function boundFields(
   return result.rows;
 }
 
+/**
+ * The fields the projects of a task require, also those the actor does not see. Only inside
+ * withRequiredFields. Without default values: those are for new tasks.
+ */
+async function requiredFields(
+  client: Client,
+  taskId: string,
+): Promise<BoundField[]> {
+  const result = await client.query<BoundField>(
+    `SELECT DISTINCT f.id, f.type, f.archived, NULL AS "defaultValue"
+       FROM app.required_task_fields(ARRAY[$1::uuid]) r
+       JOIN field_definition f ON f.id = r.field_id`,
+    [taskId],
+  );
+  return result.rows;
+}
+
 export type InvalidFieldValue = {
   status: "invalid";
   field: string;
@@ -116,27 +134,48 @@ const sameValue = (a: FieldValue, b: FieldValue) =>
     ? a.length === b.length && a.every((id) => b.includes(id))
     : a === b;
 
+type CheckInput = {
+  workspaceId: string;
+  projectIds: string[];
+  target: "task" | "project";
+  /** An existing task: then the fields its hidden projects require can be set as well. */
+  taskId?: string;
+  values: Record<string, unknown> | undefined;
+  current: FieldValues;
+  applyDefaults?: boolean;
+};
+type CheckResult =
+  InvalidFieldValue | { status: "ok"; changes: CheckedFieldValues };
+
 /**
  * Checks new values for fields bound to the projects, without writing anything. current are the
  * values of the object. With applyDefaults fields that are not named get their default value, as
- * long as it can still be chosen.
+ * long as it can still be chosen and no other project has another one.
  */
 export async function checkFieldValues(
   client: Client,
-  input: {
-    workspaceId: string;
-    projectIds: string[];
-    target: "task" | "project";
-    values: Record<string, unknown> | undefined;
-    current: FieldValues;
-    applyDefaults?: boolean;
-  },
-): Promise<InvalidFieldValue | { status: "ok"; changes: CheckedFieldValues }> {
-  const values = Object.entries(input.values ?? {});
-  if (values.length === 0 && !input.applyDefaults) {
+  input: CheckInput,
+): Promise<CheckResult> {
+  const { taskId } = input;
+  if (Object.keys(input.values ?? {}).length === 0 && !input.applyDefaults) {
     return { status: "ok", changes: [] };
   }
-  const fields = await boundFields(client, input.projectIds, input.target);
+  const bound = await boundFields(client, input.projectIds, input.target);
+  if (taskId === undefined) return checkAgainst(client, input, bound);
+  return withRequiredFields(client, [taskId], async () =>
+    checkAgainst(client, input, [
+      ...bound,
+      ...(await requiredFields(client, taskId)),
+    ]),
+  );
+}
+
+async function checkAgainst(
+  client: Client,
+  input: CheckInput,
+  fields: BoundField[],
+): Promise<CheckResult> {
+  const values = Object.entries(input.values ?? {});
   const changes: CheckedFieldValues = [];
   const named = new Set<string>();
   for (const [key, raw] of values) {
@@ -171,11 +210,15 @@ export async function checkFieldValues(
     changes.push({ field, value: checked.value });
   }
   if (input.applyDefaults) {
-    for (const field of fields) {
+    const defaults = fields.filter(
+      ({ id, archived, defaultValue }) =>
+        !named.has(id) && !archived && defaultValue !== null,
+    );
+    for (const field of defaults) {
+      const all = defaults.filter(({ id }) => id === field.id);
       if (
-        named.has(field.id) ||
-        field.archived ||
-        field.defaultValue === null
+        all[0] !== field ||
+        !all.every((o) => sameValue(o.defaultValue, field.defaultValue))
       ) {
         continue;
       }

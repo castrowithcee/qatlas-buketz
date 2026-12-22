@@ -9,6 +9,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { taskPath } from "@/lib/auth/routes";
 import { changeTask, createTask, getPlacement, moveTask } from "@/lib/tasks";
 import { loadTaskForm, sessionActor } from "./data";
+import { incompleteMessage } from "./incomplete";
 import { allSections } from "./list-data";
 import {
   changedControls,
@@ -32,6 +33,10 @@ const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";
 const GONE = "Die Aufgabe gibt es hier nicht mehr.";
+const FILL_IN =
+  "Fülle sie in der Aufgabe aus und setze den Status dann erneut.";
+const FILL_IN_FIRST =
+  "Fülle sie aus oder lege die Aufgabe mit einem offenen Status an.";
 const ASK = "Wende dich an jemanden, der das Projekt verwaltet.";
 
 /** The domain operations name the field in the words of the API. */
@@ -81,6 +86,8 @@ export async function createTaskAction(
       redirect(taskPath(workspaceId, projectId, result.task.id));
     case "invalid":
       return failure(invalidMessage(controls, result.field), entered);
+    case "incomplete":
+      return failure(incompleteMessage(result.missing, FILL_IN_FIRST), entered);
     default:
       return failure(FORBIDDEN, entered);
   }
@@ -184,6 +191,8 @@ export async function saveValueAction(
         continue;
       case "invalid":
         return correct(result.field);
+      case "incomplete":
+        return refused(incompleteMessage(result.missing, FILL_IN), entered);
       case "forbidden":
         return refused(`${FORBIDDEN} ${KEEP}.`, entered);
       case "not_found":
@@ -239,6 +248,8 @@ export async function setStatusAction(
         false,
         "Dieser Status ist nicht mehr wählbar. Wähle einen anderen.",
       );
+    case "incomplete":
+      return answer(false, incompleteMessage(result.missing, FILL_IN));
     case "forbidden":
       return answer(false, `${FORBIDDEN} ${ASK}`);
     case "not_found":
@@ -340,6 +351,9 @@ export async function quickAddAction(
     title: read.change.title ?? "",
   });
   if (result.status === "invalid") return failure(correct(result.field));
+  if (result.status === "incomplete") {
+    return failure(incompleteMessage(result.missing, FILL_IN_FIRST));
+  }
   if (result.status !== "created") {
     return failure(`${FORBIDDEN} ${KEEP}. ${ASK}`);
   }
