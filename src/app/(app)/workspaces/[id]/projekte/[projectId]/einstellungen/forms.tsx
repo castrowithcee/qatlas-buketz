@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Button } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
+import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice } from "@/app/_ui/form";
 import {
   AddPlaceMemberForms,
@@ -31,14 +32,18 @@ export function RenameProjectForm({
   name: string;
 }) {
   const [state, action, pending] = useActionState(renameProjectAction, null);
+  const { shown, form } = useDraft(
+    { version, name },
+    { answer: state, fields: (next) => ({ name: [next.name] }) },
+  );
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form {...form} action={action} className="flex flex-col gap-2">
       <input type="hidden" name="projectId" value={projectId} />
-      <input type="hidden" name="version" value={version} />
+      <input type="hidden" name="version" value={shown.version} />
       <Field
         label="Name"
         name="name"
-        defaultValue={name}
+        defaultValue={shown.name}
         required
         maxLength={100}
       />
@@ -80,15 +85,18 @@ export function SharingForm({
   sharing: ProjectSharing;
 }) {
   const [state, action, pending] = useActionState(changeSharingAction, null);
+  const { shown, form } = useDraft(
+    { version, sharing },
+    { answer: state, fields: (next) => ({ sharing: [next.sharing] }) },
+  );
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form {...form} action={action} className="flex flex-col gap-2">
       <input type="hidden" name="projectId" value={projectId} />
-      <input type="hidden" name="version" value={version} />
+      <input type="hidden" name="version" value={shown.version} />
       <Select
-        key={sharing}
         label="Wer Aufgaben mit anderen Projekten teilt"
         name="sharing"
-        defaultValue={sharing}
+        defaultValue={shown.sharing}
         options={[
           { id: "editors", name: "Alle, die Aufgaben bearbeiten" },
           { id: "managers", name: "Nur Verwalter" },
