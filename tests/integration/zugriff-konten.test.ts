@@ -586,6 +586,7 @@ COMMIT;`);
       "auth_user",
       "idempotency_key",
       "invitation",
+      "search_entry",
       "task",
       "task_comment",
       "task_history",
