@@ -1,8 +1,10 @@
-/** Without database access. The execution adds its own ones, the database knows them already. */
+/** Without database access. */
 export const IMPORT_STATUSES = [
   "uploaded",
   "previewing",
   "previewed",
+  "executing",
+  "executed",
   "failed",
 ] as const;
 export type ImportStatus = (typeof IMPORT_STATUSES)[number];
@@ -33,3 +35,33 @@ export const UNMAPPED_REASONS = [
   "invalid_value",
   "trashed",
 ] as const;
+
+/** What became of a task when the import was executed. */
+export const EXECUTION_RESULTS = [
+  "created",
+  "unchanged",
+  "trashed",
+  "rejected",
+] as const;
+export type ExecutionResult = (typeof EXECUTION_RESULTS)[number];
+
+/** Why the execution did not take over a task or a part of it. */
+export const PROBLEM_CODES = [
+  "missing_reference",
+  "cycle",
+  "trashed",
+  "invalid_value",
+  "incomplete",
+  "conflict",
+  "forbidden",
+  "stale_preview",
+] as const;
+export type ProblemCode = (typeof PROBLEM_CODES)[number];
+export type Problem = {
+  code: ProblemCode;
+  /** A field of the task, customFields.<field id> or comments. Null for the whole task. */
+  field: string | null;
+  message: string | null;
+  /** Ids in the source. */
+  references: string[];
+};

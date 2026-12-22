@@ -5,9 +5,11 @@ import {
   importFormatSchema,
 } from "@/lib/import/format";
 import {
+  EXECUTION_RESULTS,
   IMPORT_STATUSES,
   MAPPING_KINDS,
   PREVIEW_OUTCOMES,
+  PROBLEM_CODES,
   UNMAPPED_REASONS,
 } from "@/lib/import/rules";
 import { versionField, type Endpoint } from "../contract";
@@ -19,10 +21,11 @@ const stateShape = {
   projectId: z.uuid(),
   status: z.enum(IMPORT_STATUSES).meta({
     description:
-      "uploaded: has no preview for its current mapping. previewing: the preview is being made. previewed: the preview is complete. failed: the preview could not be made. A preview that is not complete after minutes can be requested again.",
+      "uploaded: has no preview for its current mapping. previewing: the preview is being made. previewed: the preview is complete. executing: the tasks are being created, execution tells how far. executed: done, also when it left out something. failed: the preview could not be made or, when summary is not null, its execution stopped. A preview or an execution that makes no progress for minutes can be requested again.",
   }),
   errorCode: z.string().nullable().meta({
-    description: "Why it failed, null otherwise. internal: request it again.",
+    description:
+      "Why it failed, null otherwise. internal: request the preview or the execution again.",
   }),
   taskCount: z.int().meta({ description: "Number of uploaded tasks." }),
   commentCount: z.int().meta({ description: "Number of uploaded comments." }),
@@ -33,7 +36,7 @@ const stateShape = {
   createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
   expiresAt: z.string().nullable().meta({
     description:
-      "ISO 8601 in UTC. An import that is not executed by then is deleted with everything uploaded.",
+      "ISO 8601 in UTC, null once it is executed. An import that is not executed by then is deleted with everything uploaded. Requesting the execution extends it.",
   }),
 };
 /** The answer to a write. It is stored for repetitions, so it carries nothing that was uploaded. */
@@ -59,6 +62,24 @@ export const importSchema = z.object({
     .meta({
       description:
         "Totals of the preview: tasks by outcome, comments, values that cannot be mapped, and errors. null while there is no complete preview for the current mapping.",
+    }),
+  execution: z
+    .object({
+      remaining: z.int().meta({
+        description:
+          "Number of tasks that are not complete yet, 0 once it is executed.",
+      }),
+      created: z.int(),
+      unchanged: z.int(),
+      trashed: z.int(),
+      rejected: z.int(),
+      newComments: z.int(),
+      problems: z.int(),
+    })
+    .nullable()
+    .meta({
+      description:
+        "How far the execution is: tasks by result, comments that were added, and problems. null until the preview is executed and after a new preview or mapping.",
     }),
 });
 export const IMPORT_FIELDS = Object.keys(importSchema.shape);
@@ -223,6 +244,56 @@ export const previewListQuerySchema = listQuery(
     description: "Only tasks with this outcome.",
   }),
 });
+const executionItemShape = {
+  number: previewItemShape.number,
+  id: previewItemShape.id,
+  title: previewItemShape.title,
+  result: z.enum(EXECUTION_RESULTS).nullable().meta({
+    description:
+      "null: still to come. created: a new task. unchanged: it was there already and stays as it is, also where the source differs. trashed: imported before and in the trash, nothing was changed. rejected: not created, see problems.",
+  }),
+  taskId: z.uuid().nullable().meta({
+    description: "The task, null for a rejected one.",
+  }),
+  newComments: z.int().meta({ description: "Number of comments added." }),
+  problems: z
+    .array(
+      z.object({
+        code: z.enum(PROBLEM_CODES).meta({
+          description:
+            "missing_reference: the other task was not created or left the project. cycle: the tasks would wait for or lie below each other. trashed: the task, or the one it refers to, is in the trash. invalid_value: the value cannot be chosen any more, see message. incomplete: a required field is empty and the status is done. conflict: somebody changed the task meanwhile, and that stays. forbidden: the account may not do this at the task. stale_preview: the task is no longer what the preview saw, make a new one.",
+        }),
+        field: z.string().nullable().meta({
+          description:
+            "A field of the task, customFields.<fieldId> or comments. null for the whole task.",
+        }),
+        message: z.string().nullable(),
+        references: z.array(z.string()).meta({
+          description: "The ids in the source that cause it.",
+        }),
+      }),
+    )
+    .meta({
+      description:
+        "Why the task was rejected, or what a created or unchanged one lacks.",
+    }),
+};
+export const EXECUTION_CORE_FIELDS = [
+  "number",
+  "id",
+  "result",
+  "taskId",
+  "problems",
+] as const;
+export const executionListQuerySchema = listQuery(
+  Object.keys(executionItemShape),
+  EXECUTION_CORE_FIELDS,
+).extend({
+  result: z.enum(EXECUTION_RESULTS).optional().meta({
+    description: "Only tasks with this result.",
+  }),
+});
+/** Cursor of the preview and the execution. */
 export const previewCursorSchema = z.object({ number: z.int().min(1) });
 
 const pageShape = {
@@ -279,7 +350,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
     method: "DELETE",
     path: IMPORT,
     summary: "Discard an import",
-    description: `Deletes it with everything uploaded. ${ownOnly}`,
+    description: `Deletes it with everything uploaded. That ends its execution, and what was created until then stays. ${ownOnly}`,
     params: importParamsSchema,
     responses: { 204: null },
     versioned: true,
@@ -302,7 +373,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
     method: "PATCH",
     path: `${IMPORT}/mapping`,
     summary: "Set the mapping of an import",
-    description: `Decides about the named values. A field takes the values of one field of the source, everything else can take several. When a field is mapped to another one, earlier decisions about its options end. A preview no longer counts afterwards, also one that is being made. ${ownOnly}`,
+    description: `Decides about the named values. A field takes the values of one field of the source, everything else can take several. When a field is mapped to another one, earlier decisions about its options end. A preview no longer counts afterwards, also one that is being made. 409 while the import is being executed. ${ownOnly}`,
     params: importParamsSchema,
     body: mappingChangeSchema,
     responses: { 200: importStateSchema },
@@ -312,7 +383,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
     method: "POST",
     path: `${IMPORT}/preview`,
     summary: "Request the preview of an import",
-    description: `The preview is made in the background with the rights of whoever requests it here, and changes no task. The status of the import tells when it is complete. ${ownOnly}`,
+    description: `The preview is made in the background with the rights of whoever requests it here, and changes no task. The status of the import tells when it is complete. 409 while the import is being executed. ${ownOnly}`,
     params: importParamsSchema,
     responses: { 200: importStateSchema },
     versioned: true,
@@ -327,6 +398,30 @@ export const uebernahmeEndpoints: Endpoint[] = [
     responses: {
       200: z.object({
         data: z.array(z.object(previewItemShape).partial()),
+        ...pageShape,
+      }),
+    },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: `${IMPORT}/execution`,
+    summary: "Execute the preview of an import",
+    description: `Needs a complete preview, and its version. The tasks are written in the background with the rights that whoever requests it here has at that time. Creates the new tasks with everything the preview names, connects them with each other and with those already there, and adds new comments under the name and time of the source. A task that is there already keeps everything it has, also where the source differs, and nothing in the trash is changed. What cannot be taken over is kept as a problem of its task and does not stop the others. The status and execution of the import tell how far it is. Request it again with the current version when it failed or makes no progress: it goes on where it stopped and creates nothing twice. A new mapping or preview after a failure gives up the rest instead: what was created then counts as present, and links it still lacks only show as differences. ${ownOnly}`,
+    params: importParamsSchema,
+    responses: { 200: importStateSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: `${IMPORT}/execution`,
+    summary: "What became of the tasks of an import",
+    description: `In the order of the upload, also while the import is being executed. Answers 409 when the current preview was not executed. ${ownOnly}`,
+    params: importParamsSchema,
+    query: executionListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(executionItemShape).partial()),
         ...pageShape,
       }),
     },

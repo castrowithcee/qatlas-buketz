@@ -1,4 +1,3 @@
-import type { ActorRef } from "@/app/_ui/actor";
 import type { Actor } from "@/lib/auth/actor";
 import { getCommentRights, listComments, type Comment } from "@/lib/tasks";
 import { entryTime } from "./entry-time";
@@ -7,7 +6,7 @@ export const COMMENT_PAGE = 20;
 
 export type CommentItem = {
   id: string;
-  author: ActorRef;
+  author: Comment["author"];
   /** Markdown, untrusted. Null once deleted. */
   body: string | null;
   time: string;
@@ -28,7 +27,9 @@ export function commentItem(
   comment: Comment,
 ): CommentItem {
   const { id, author, body, createdAt, editedAt, deletedAt, version } = comment;
-  const own = author.account?.id === actor.accountId;
+  // An imported comment is nobody's own, whoever imported it.
+  const by = author.type === "import" ? null : author;
+  const own = by?.account?.id === actor.accountId;
   return {
     id,
     author,
@@ -38,7 +39,7 @@ export function commentItem(
     edited: editedAt !== null,
     version,
     editable:
-      deletedAt === null && rights.comment && own && author.tokenName === null,
+      deletedAt === null && rights.comment && own && by?.tokenName === null,
     deletable: deletedAt === null && (rights.manage || (rights.comment && own)),
   };
 }

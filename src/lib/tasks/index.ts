@@ -525,12 +525,16 @@ const distinct = (ids: string[]) => [
   ...new Set(ids.map((id) => id.toLowerCase())),
 ];
 
-/** Writes a new task into these projects. The caller has checked project.edit in each of them. */
+/**
+ * Writes a new task into these projects. The caller has checked project.edit in each of them. Without
+ * defaults a field that is not named stays empty.
+ */
 export async function insertTask(
   client: PoolClient,
   actor: Actor,
   place: { workspaceId: string; projectIds: string[]; parentId?: string },
   input: TaskChange & { title: string },
+  { applyDefaults } = { applyDefaults: true },
 ): Promise<{ status: "created"; task: Task } | InvalidTask | IncompleteTask> {
   const content = checkContent(input);
   if ("status" in content) return content;
@@ -549,7 +553,7 @@ export async function insertTask(
     target: "task",
     values: input.customFields,
     current: {},
-    applyDefaults: true,
+    applyDefaults,
   });
   if (fields.status === "invalid") return fields;
   let status = input.status;
