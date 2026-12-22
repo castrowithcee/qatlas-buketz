@@ -11,7 +11,8 @@ import type { SaveState } from "./save-state";
 
 export type SaveAnswer<T> =
   /** The value as the server holds it, and the version of the object it is part of. */
-  | { status: "saved"; value: T; version: number }
+  /** `notice`: an effect of the change that the person has to learn. */
+  | { status: "saved"; value: T; version: number; notice?: string }
   /** With `current` somebody else changed the same value: the person has to choose. */
   | { status: "refused"; message: string; current?: T };
 
@@ -27,6 +28,7 @@ export type SaveEntry<T> = {
   again?: boolean;
   /** Of a confirmed value. */
   version?: number;
+  notice?: string;
 };
 
 const PREFIX = "buketz.unsent:";
@@ -166,6 +168,7 @@ async function run<T>(key: string, send: Send<T>) {
         base: answer.value,
         state: "confirmed",
         version: answer.version,
+        notice: answer.notice,
       });
       return;
     }
@@ -253,6 +256,7 @@ export function useSaved<T>({
         : entry?.state,
     unsent: unsent !== undefined,
     sending: unsent?.sending === true,
+    notice: entry?.state === "confirmed" ? entry.notice : undefined,
     message: unsent?.message,
     /** The value of somebody else that stands against the entered one. */
     current: unsent?.current,
