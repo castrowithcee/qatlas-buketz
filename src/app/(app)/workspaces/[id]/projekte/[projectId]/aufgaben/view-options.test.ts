@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   activeFilters,
+  columnChoices,
+  defaultColumns,
+  sortOfColumn,
   DEFAULT_VIEW,
   groupChoices,
   groupingOf,
@@ -259,5 +262,41 @@ describe("sort and grouping", () => {
     for (const { id: group } of groupChoices(source)) {
       expect(groups(`gruppe=${group}`).length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("columns of the table", () => {
+  it("reads choice and order, and ignores what does not exist", () => {
+    expect(read("").fields).toBeNull();
+    expect(
+      read(`felder=deadline&felder=${f(51)}&felder=x&felder=deadline`).fields,
+    ).toEqual(["deadline", f(51)]);
+    expect(read("felder=x&felder=titel").fields).toBeNull();
+    expect(read("felder=").fields).toEqual([]);
+    const all = defaultColumns(source);
+    expect(read(all.map((id) => `felder=${id}`).join("&")).fields).toBeNull();
+  });
+
+  it("writes them in their order and keeps them beside the filters", () => {
+    const query = `?felder=${f(54)}&felder=status&prioritaet=high`;
+    expect(viewQuery(read(query.slice(1)))).toBe(query);
+    expect(viewQuery(read("felder="))).toBe("?felder=");
+    expect(activeFilters(read(query.slice(1)), source)[0]!.query).toBe(
+      `?felder=${f(54)}&felder=status`,
+    );
+  });
+
+  it("offers archived fields but does not show them by default", () => {
+    expect(columnChoices(source).map(({ id }) => id)).toContain(f(54));
+    expect(defaultColumns(source)).not.toContain(f(54));
+    expect(columnChoices(source).find(({ id }) => id === f(54))?.name).toBe(
+      "single_select (archiviert)",
+    );
+  });
+
+  it("sorts only what the display options can sort by", () => {
+    expect(sortOfColumn(source, "prioritaet")).toBe("prioritaet");
+    expect(sortOfColumn(source, f(56))).toBe(f(56));
+    expect(sortOfColumn(source, "status")).toBeNull();
   });
 });

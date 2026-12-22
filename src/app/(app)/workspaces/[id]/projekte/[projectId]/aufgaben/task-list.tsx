@@ -78,7 +78,11 @@ export function TaskList({
         path={path}
         source={source}
         options={options}
-        reset={{ ...DEFAULT_VIEW, columns: options.columns }}
+        reset={{
+          ...DEFAULT_VIEW,
+          columns: options.columns,
+          fields: options.fields,
+        }}
         grouping
         empty={groups.every(({ count }) => count === 0)}
       />

@@ -83,7 +83,12 @@ export function Board({
         path={path}
         source={source}
         options={options}
-        reset={{ ...DEFAULT_VIEW, columns, group: options.group }}
+        reset={{
+          ...DEFAULT_VIEW,
+          columns,
+          group: options.group,
+          fields: options.fields,
+        }}
         grouping={false}
         empty={lanes.every(({ group }) => !group?.count)}
       >
