@@ -1,0 +1,42 @@
+import { z } from "zod";
+
+/**
+ * What a saved view may look like. The meaning of the options is that of the display options of the
+ * tasks (aufgaben/view-options.ts), here only their shape and size. Without database access.
+ */
+
+export const PRESENTATIONS = ["list", "board", "table"] as const;
+export type Presentation = (typeof PRESENTATIONS)[number];
+
+export const VIEW_NAME_MAX_LENGTH = 100;
+/** Of the options as JSON. */
+export const OPTIONS_MAX_LENGTH = 16_000;
+
+// PostgreSQL stores neither of them.
+const storable = (text: string) => !text.includes("\0") && text.isWellFormed();
+const text = (max: number) => z.string().max(max).refine(storable);
+
+/** Trimmed text in one line; null when empty, too long or not storable. */
+export function normalizeViewName(input: string): string | null {
+  const name = input.trim().replace(/\s+/g, " ");
+  return name !== "" && name.length <= VIEW_NAME_MAX_LENGTH && storable(name)
+    ? name
+    : null;
+}
+
+export const viewOptionsSchema = z
+  .strictObject({
+    group: text(60).default("abschnitt"),
+    sort: text(60).default("reihenfolge"),
+    descending: z.boolean().default(false),
+    columns: z.enum(["status", "abschnitt"]).default("status"),
+    filters: z
+      .record(text(60), z.array(text(500)).min(1).max(200))
+      .refine((filters) => Object.keys(filters).length <= 100)
+      .default({}),
+    fields: z.array(text(60)).max(200).nullable().default(null),
+  })
+  .refine((options) => JSON.stringify(options).length <= OPTIONS_MAX_LENGTH, {
+    message: `At most ${OPTIONS_MAX_LENGTH} characters as JSON.`,
+  });
+export type StoredViewOptions = z.output<typeof viewOptionsSchema>;

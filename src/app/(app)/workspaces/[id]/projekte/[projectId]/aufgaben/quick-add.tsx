@@ -21,6 +21,7 @@ export function QuickAdd({
   sections,
   status,
   autoFocus,
+  onOpenTask,
 }: {
   workspaceId: string;
   projectId: string;
@@ -33,6 +34,8 @@ export function QuickAdd({
   status?: string;
   /** Takes the focus when the surrounding sheet opens. */
   autoFocus?: boolean;
+  /** Closes the surrounding sheet, which would otherwise cover the opened task. */
+  onOpenTask?: () => void;
 }) {
   const [state, action, pending] = useActionState(quickAddAction, null);
   const values = state?.values ?? {};
@@ -124,6 +127,10 @@ export function QuickAdd({
           {state.taskId && (
             <Link
               href={taskPath(workspaceId, projectId, state.taskId)}
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+                onOpenTask?.();
+              }}
               className="underline"
             >
               Aufgabe öffnen

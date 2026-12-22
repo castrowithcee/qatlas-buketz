@@ -46,9 +46,15 @@ export function AddTaskProvider({
               status={place.status}
               sections={sections}
               autoFocus
+              onOpenTask={() => setPlace(null)}
             />
           ) : (
-            <QuickAdd {...quickAdd} section={place.section} autoFocus />
+            <QuickAdd
+              {...quickAdd}
+              section={place.section}
+              autoFocus
+              onOpenTask={() => setPlace(null)}
+            />
           )}
         </Sheet>
       )}

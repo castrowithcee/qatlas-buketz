@@ -159,7 +159,10 @@ export const projectFieldSchema = z.object({
     description:
       "Whether the tasks of the project carry the field or the project itself.",
   }),
-  required: z.boolean(),
+  required: z.boolean().meta({
+    description:
+      "For target task: a task of the project cannot be done while the field is empty. Tasks that are done already stay done.",
+  }),
   defaultValue: valueField.meta({
     description: `${defaultDescription} Skipped when it is no longer valid, for example because its option is inactive.`,
   }),

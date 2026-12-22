@@ -17,6 +17,7 @@ import {
 } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
 import { createTask, listTasksPage, type ListField } from "@/lib/tasks";
+import { refuseIncomplete } from "../../../tasks/incomplete-refusal";
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +74,8 @@ export const POST = apiRoute(
         throw errors.forbidden("The account may not edit in this project.");
       case "invalid":
         throw errors.invalidRequest(result.message, result.field);
+      case "incomplete":
+        return refuseIncomplete(result);
     }
   },
 );

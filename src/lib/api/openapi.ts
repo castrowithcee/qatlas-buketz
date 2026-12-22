@@ -77,6 +77,10 @@ const BINARY_CONTENT: Json = { "application/octet-stream": {} };
 // OpenAPI 3.1 cannot describe single events, the description of the endpoint does.
 const EVENTS_CONTENT: Json = { "text/event-stream": {} };
 
+const MARKDOWN_CONTENT: Json = {
+  "text/markdown": { schema: { type: "string" } },
+};
+
 const TOON_CONTENT: Json = {
   [TOON_MEDIA_TYPE]: {
     schema: {
@@ -100,10 +104,12 @@ function responses(endpoint: Endpoint): Json {
                 ? BINARY_CONTENT
                 : schema === "events"
                   ? EVENTS_CONTENT
-                  : {
-                      "application/json": { schema: jsonSchema(schema) },
-                      ...(toon ? TOON_CONTENT : {}),
-                    },
+                  : schema === "markdown"
+                    ? MARKDOWN_CONTENT
+                    : {
+                        "application/json": { schema: jsonSchema(schema) },
+                        ...(toon ? TOON_CONTENT : {}),
+                      },
           }
         : {}),
     };
@@ -152,6 +158,7 @@ function operation(endpoint: Endpoint): Json {
                 ? BINARY_CONTENT
                 : {
                     "application/json": { schema: jsonSchema(body, "input") },
+                    ...(endpoint.markdownBody ? MARKDOWN_CONTENT : {}),
                   },
           },
         }
@@ -221,7 +228,7 @@ export function buildOpenApiDocument(
           "The content exceeds its limit (code too_large).",
         ),
         Unprocessable: errorResponse(
-          "Well-formed, but not processable as sent (code idempotency_key_reused).",
+          "Well-formed, but not processable as sent (codes idempotency_key_reused, unsupported_format_version).",
         ),
         RateLimited: {
           ...errorResponse("Too many requests (code rate_limited)."),
