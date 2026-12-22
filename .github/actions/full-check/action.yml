@@ -1,5 +1,5 @@
 name: Full check
-description: Lint, typecheck, unit tests, builds and the integration tests against a compose stack.
+description: Lint, typecheck, unit tests, builds, integration and browser tests against a compose stack.
 
 inputs:
   repeat-tests-since:
@@ -61,6 +61,14 @@ runs:
     - name: Integration tests
       shell: bash
       run: npm run test:integration
+
+    - name: Install browsers
+      shell: bash
+      run: npx playwright install --with-deps chromium webkit
+
+    - name: Browser tests
+      shell: bash
+      run: npm run test:browser
 
     - name: Repeat new and changed tests
       if: inputs.repeat-tests-since != ''

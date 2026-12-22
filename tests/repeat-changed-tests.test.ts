@@ -24,10 +24,13 @@ function write(path: string, content = "") {
   writeFileSync(join(repo, path), content);
 }
 
-// The stub logs its arguments and then runs the given shell line in place of vitest.
+// The stubs log their arguments and then run the given shell line in place of the test runners.
 function repeat(stub: string, env: Record<string, string> = {}) {
-  write("node_modules/.bin/vitest", `#!/bin/sh\necho "$@" >> calls\n${stub}\n`);
-  chmodSync(join(repo, "node_modules/.bin/vitest"), 0o755);
+  for (const runner of ["vitest", "playwright"]) {
+    const path = `node_modules/.bin/${runner}`;
+    write(path, `#!/bin/sh\necho "$@" >> calls\n${stub}\n`);
+    chmodSync(join(repo, path), 0o755);
+  }
   write("calls");
   const { status, stdout } = spawnSync(script, ["HEAD^1"], {
     cwd: repo,
@@ -66,6 +69,18 @@ it("runs new and changed tests five times with their own configuration", () => {
       "run --config vitest.config.ts src/changed.test.ts",
       "run --config vitest.integration.config.ts tests/integration/new.test.ts",
     ]),
+  );
+});
+
+it("runs changed browser tests five times with Playwright, the file as a literal pattern", () => {
+  write("tests/browser/a+(b).spec.ts");
+  write("tests/browser/fixtures.ts");
+  git("add", "tests");
+  git("commit", "-m", "browser tests");
+  const { status, calls } = repeat("exit 0");
+  expect(status).toBe(0);
+  expect(calls).toEqual(
+    Array(5).fill("test tests/browser/a\\+\\(b\\)\\.spec\\.ts$"),
   );
 });
 

@@ -11,13 +11,13 @@ Projektmanagement-Werkzeug, in dem Menschen und ihre Agenten Aufgaben und Projek
 - `src/worker/`: Einstieg des Hintergrund-Workers.
 - `src/cli/`: Betriebsbefehle, wie der Worker per esbuild gebündelt und im Image ausführbar (`node create-admin.js`).
 - `src/proxy.ts`: erste Zugriffsschranke für alle Routen außer `/api/v1`; öffentliche Pfade stehen in `src/lib/auth/routes.ts`, alles andere braucht eine Sitzung. Unter `/api/v1` authentifiziert jeder Handler selbst über `apiRoute` (`src/lib/api/route.ts`).
-- Tests liegen neben dem Code (`*.test.ts`) oder in `tests/`.
+- Tests liegen neben dem Code (`*.test.ts`) oder in `tests/`, Browsertests mit Playwright in `tests/browser/` (`*.spec.ts`).
 
 ## Prüfbefehle
 
 `npm run lint` (ESLint und Prettier-Prüfung), `npm run typecheck`, `npm test`, `npm run build`. Formatieren: `npm run format`.
 
-Lokal laufen nur diese schnellen Prüfungen. Die Integrationstests laufen im Pull Request im Check `checks`, ohne den nichts auf `main` landet. Versionen entstehen nur über den Workflow `Release`, nie über einen Tag von Hand.
+Lokal laufen nur diese schnellen Prüfungen, dazu bei Bedarf einzelne Browsertests gegen einen eigenen Stack: `BUKETZ_TEST_URL=<PUBLIC_URL> BUKETZ_COMPOSE_PROJECT=<name> npm run test:browser -- --project=chromium <datei>`. Integrations- und Browsertests laufen im Pull Request im Check `checks`, ohne den nichts auf `main` landet. Versionen entstehen nur über den Workflow `Release`, nie über einen Tag von Hand.
 
 ## Konventionen
 

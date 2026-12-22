@@ -10,6 +10,8 @@ export default defineConfig([
     "dist/**",
     "node_modules/**",
     "coverage/**",
+    "test-results/**",
+    "playwright-report/**",
     "next-env.d.ts",
   ]),
 ]);

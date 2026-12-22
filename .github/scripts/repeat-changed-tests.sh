@@ -12,7 +12,8 @@ deadline=$((SECONDS + ${REPEAT_MAX_SECONDS:-600}))
 list="$(mktemp)"
 trap 'rm -f "$list"' EXIT
 git diff -z --name-only --no-renames --diff-filter=AM "$1" HEAD -- \
-  ':(glob)src/**/*.test.ts' ':(glob)tests/**/*.test.ts' > "$list"
+  ':(glob)src/**/*.test.ts' ':(glob)tests/**/*.test.ts' \
+  ':(glob)tests/browser/**/*.spec.ts' > "$list"
 mapfile -d '' -t files < "$list"
 
 if [ "${#files[@]}" -eq 0 ]; then
@@ -34,12 +35,18 @@ for ((run = 1; run <= runs; run++)); do
     left=$((deadline - SECONDS))
     [ "$left" -gt 0 ] || break 2
 
-    config=vitest.config.ts
-    [[ "$file" != tests/integration/* ]] || config=vitest.integration.config.ts
+    if [[ "$file" == *.spec.ts ]]; then
+      # Playwright reads a file argument as a regular expression. Each run covers every browser.
+      command=(playwright test "$(sed 's/[][\.*^$+?(){}|]/\\&/g' <<< "$file")\$")
+    else
+      config=vitest.config.ts
+      [[ "$file" != tests/integration/* ]] || config=vitest.integration.config.ts
+      command=(vitest run --config "$config" "$file")
+    fi
 
     echo "Run $run of $runs: $file"
     status=0
-    timeout --kill-after=10 "$left" node_modules/.bin/vitest run --config "$config" "$file" || status=$?
+    timeout --kill-after=10 "$left" "node_modules/.bin/${command[0]}" "${command[@]:1}" || status=$?
     if [ "$status" -eq 0 ]; then
       green[$file]=$run
     elif [ "$SECONDS" -ge "$deadline" ] && [[ "$status" =~ ^(124|137)$ ]]; then
