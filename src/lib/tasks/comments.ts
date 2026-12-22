@@ -41,6 +41,23 @@ async function selectComment(
   return result.rows[0] ?? null;
 }
 
+/** What the actor may do with the comments of a task; null when it does not see the task. */
+export function getCommentRights(
+  actor: Actor,
+  taskId: string,
+): Promise<{ comment: boolean; manage: boolean } | null> {
+  if (!UUID.test(taskId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    const result = await client.query<{ comment: boolean; manage: boolean }>(
+      `SELECT app.has_task_permission(id, 'project.comment') AS comment,
+              app.has_task_permission(id, 'project.manage') AS manage
+         FROM task WHERE id = $1`,
+      [taskId],
+    );
+    return result.rows[0] ?? null;
+  });
+}
+
 /** Null when the actor does not see the task of the comment. */
 export function getComment(
   actor: Actor,
