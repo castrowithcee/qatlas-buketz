@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { HOME_PATH, projectPath } from "@/lib/auth/routes";
+import {
+  HOME_PATH,
+  KNOWLEDGE_PATH,
+  projectPath,
+  teamspacePath,
+} from "@/lib/auth/routes";
 import { Icon } from "./icons";
 import { NAV_ENTRIES } from "./nav-entries";
 
@@ -11,6 +16,8 @@ export type NavWorkspace = {
   id: string;
   name: string;
   projects: { id: string; name: string; archived: boolean }[];
+  /** Those in use, as far as the account may see them. */
+  teamspaces: { id: string; name: string }[];
 };
 
 const CONTENT_ID = "inhalt";
@@ -18,11 +25,49 @@ const CONTENT_ID = "inhalt";
 const within = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);
 
-/** "page" on the address itself, "true" below it. The start page also owns the workspace pages. */
+// The teamspaces of a workspace belong to the knowledge entry, not to the start page.
+const KNOWLEDGE_PAGES = /^\/workspaces\/[^/]+\/wissen(\/|$)/;
+
+/** "page" on the address itself, "true" below it. */
+function currentPlace(pathname: string, href: string) {
+  if (pathname === href) return "page";
+  return within(pathname, href) ? "true" : undefined;
+}
+
+/** The same for the entries of the navigation. The start page also owns the workspace pages. */
 function current(pathname: string, href: string): "page" | "true" | undefined {
   if (pathname === href) return "page";
+  if (KNOWLEDGE_PAGES.test(pathname)) {
+    return href === KNOWLEDGE_PATH ? "true" : undefined;
+  }
   const base = href === HOME_PATH ? "/workspaces" : href;
   return within(pathname, base) ? "true" : undefined;
+}
+
+function PlaceLinks({
+  label,
+  pathname,
+  places,
+}: {
+  label: string;
+  pathname: string;
+  places: { href: string; name: string }[];
+}) {
+  return (
+    <ul aria-label={label}>
+      {places.map(({ href, name }) => (
+        <li key={href}>
+          <Link
+            href={href}
+            aria-current={currentPlace(pathname, href)}
+            className="hover:bg-active aria-[current]:bg-active aria-[current]:border-accent rounded-control flex items-center border-l-4 border-transparent px-2 py-1 text-sm aria-[current]:font-semibold"
+          >
+            <span className="min-w-0 wrap-anywhere">{name}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /**
@@ -56,7 +101,7 @@ export function AppFrame({
               <Link
                 href={entry.href}
                 aria-current={current(pathname, entry.href)}
-                className="hover:bg-active aria-[current]:bg-active aria-[current]:border-accent md:rounded-control md:min-h-target flex min-h-14 flex-col items-center justify-center gap-1 border-t-4 border-transparent px-2 py-1 text-center text-xs aria-[current]:font-semibold md:flex-row md:justify-start md:gap-2 md:border-t-0 md:border-l-4 md:text-sm"
+                className="hover:bg-active aria-[current]:bg-active aria-[current]:border-accent md:rounded-control md:min-h-target flex min-h-14 flex-col items-center justify-center gap-1 border-t-4 border-transparent px-1 py-1 text-center text-xs aria-[current]:font-semibold md:flex-row md:justify-start md:gap-2 md:border-t-0 md:border-l-4 md:px-2 md:text-sm"
               >
                 <Icon name={entry.icon} className="size-5" />
                 <span className="max-w-full break-words">{entry.title}</span>
@@ -83,25 +128,27 @@ export function AppFrame({
                 {projects.length === 0 ? (
                   <p className="text-muted px-2 text-sm">Keine Projekte.</p>
                 ) : (
-                  <ul aria-label={workspace.name}>
-                    {projects.map((project) => (
-                      <li key={project.id}>
-                        <Link
-                          href={projectPath(workspace.id, project.id)}
-                          aria-current={current(
-                            pathname,
-                            projectPath(workspace.id, project.id),
-                          )}
-                          className="hover:bg-active aria-[current]:bg-active aria-[current]:border-accent rounded-control flex items-center border-l-4 border-transparent px-2 py-1 text-sm aria-[current]:font-semibold"
-                        >
-                          <span className="min-w-0 wrap-anywhere">
-                            {project.name}
-                            {project.archived ? " (archiviert)" : ""}
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
+                  <PlaceLinks
+                    label={workspace.name}
+                    pathname={pathname}
+                    places={projects.map((project) => ({
+                      href: projectPath(workspace.id, project.id),
+                      name: `${project.name}${project.archived ? " (archiviert)" : ""}`,
+                    }))}
+                  />
+                )}
+                {workspace.teamspaces.length > 0 && (
+                  <>
+                    <p className="text-muted mt-1 px-2 text-xs">Wissen</p>
+                    <PlaceLinks
+                      label={`Wissen in ${workspace.name}`}
+                      pathname={pathname}
+                      places={workspace.teamspaces.map((teamspace) => ({
+                        href: teamspacePath(workspace.id, teamspace.id),
+                        name: teamspace.name,
+                      }))}
+                    />
+                  </>
                 )}
               </div>
             );

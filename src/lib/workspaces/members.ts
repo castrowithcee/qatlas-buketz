@@ -7,7 +7,7 @@ import { issueInvitation } from "@/lib/invitations";
 import { errorFields, log } from "@/lib/log";
 import { sendMail, type Mail } from "@/lib/mail";
 import { clientHasWorkspacePermission } from "@/lib/permissions";
-import { isLastManagerError } from "@/lib/projects/last-manager";
+import { isLastManagerError } from "@/lib/places";
 
 /**
  * Member management of a workspace. Every operation needs the permission members.manage in that
@@ -372,7 +372,7 @@ async function changeMember(
       return { status: "changed" as const };
     },
   ).catch((error: unknown) => {
-    // Ending the membership would end those in its projects as well.
+    // Ending the membership would end those in its places as well.
     if (isLastManagerError(error)) {
       return { status: "last_project_manager" as const };
     }

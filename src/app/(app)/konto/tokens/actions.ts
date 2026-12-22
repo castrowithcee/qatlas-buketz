@@ -31,7 +31,7 @@ const CREATE_MESSAGES: Record<
   invalid_name:
     "Der Name ist leer, länger als 60 Zeichen oder enthält Steuerzeichen.",
   invalid_scope:
-    "Die Auswahl enthält einen Workspace oder ein Projekt, zu dem du nicht mehr gehörst. Lade die Seite neu.",
+    "Die Auswahl enthält einen Workspace, ein Projekt oder einen Teamspace, zu dem du nicht mehr gehörst. Lade die Seite neu.",
   limit_reached:
     "Es gibt schon zu viele aktive Tokens. Widerrufe zuerst eines.",
 };
@@ -55,6 +55,7 @@ export async function createTokenAction(
     readOnly: form.has("readOnly"),
     workspaceIds: form.getAll("workspace").map(String),
     projectIds: form.getAll("project").map(String),
+    teamspaceIds: form.getAll("teamspace").map(String),
   });
   if (result.status !== "created") {
     return { tone: "error", message: CREATE_MESSAGES[result.status] };

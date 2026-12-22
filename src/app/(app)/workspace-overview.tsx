@@ -8,7 +8,7 @@ import {
 } from "@/lib/auth/routes";
 import type { NavWorkspace } from "@/app/_ui/app-frame";
 
-export type OverviewWorkspace = NavWorkspace & {
+export type OverviewWorkspace = Omit<NavWorkspace, "teamspaces"> & {
   canCreate: boolean;
   canManageMembers: boolean;
 };
