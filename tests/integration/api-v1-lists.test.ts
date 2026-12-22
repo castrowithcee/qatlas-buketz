@@ -281,6 +281,7 @@ INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${da
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${teamspace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
 INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUES ('${data[0]!.id}', '${projects[0]}', 'S', 1);
+INSERT INTO app.saved_view (workspace_id, project_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${ids.u}', 'V', 'list', '{}', 1);
 INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${task}', '${data[0]!.id}', 'K');
 INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${task}', '${data[0]!.id}', 'created');
 WITH assigned AS (

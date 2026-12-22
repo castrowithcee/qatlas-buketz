@@ -11,6 +11,7 @@ import { syncEndpoints } from "./sync";
 import { uebernahmeEndpoints } from "./uebernahme";
 import { betriebEndpoints } from "./betrieb";
 import { dateienEndpoints } from "./dateien";
+import { ansichtenEndpoints } from "./ansichten";
 
 /** Every area is registered already: a new endpoint only changes the file of its area. */
 export const endpoints = collectEndpoints([
@@ -26,4 +27,5 @@ export const endpoints = collectEndpoints([
   uebernahmeEndpoints,
   betriebEndpoints,
   dateienEndpoints,
+  ansichtenEndpoints,
 ]);
