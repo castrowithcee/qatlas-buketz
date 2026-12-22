@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { postForm, valueFormOf } from "./forms";
+import { callAction, postForm, valueFormOf, type Fields } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // Incomplete tasks in the views and required fields in the sheet. Data is created with SQL.
@@ -159,5 +159,111 @@ describe("required fields on the pages", () => {
       ),
     ).toBe("ja");
     expect(marks(await page(sheet, "editor"))).toBe(1);
+  });
+});
+
+/** Calls an action that no server rendered form refers to, by its id in the build. */
+function call(name: string, fields: Fields): Promise<string> {
+  const manifest = JSON.parse(
+    compose([
+      "exec",
+      "-T",
+      "app",
+      "cat",
+      ".next/server/server-reference-manifest.json",
+    ]),
+  ) as { node: Record<string, { exportedName?: string }> };
+  const id = Object.keys(manifest.node).find(
+    (key) => manifest.node[key]!.exportedName === name,
+  )!;
+  return callAction(path, cookies.editor, [
+    ["$ACTION_1:0", JSON.stringify({ id })],
+    ...fields,
+  ]);
+}
+
+describe("completing from the sheet", () => {
+  it("saves values and status in one change or nothing, and still discards", async () => {
+    const id = randomUUID();
+    const [done, discarded] = psql(
+      "postgres",
+      `WITH assigned AS (
+  INSERT INTO app.task_project (task_id, project_id, workspace_id)
+  VALUES ('${id}', '${project.own}', '${ws}') RETURNING task_id)
+INSERT INTO app.task (id, workspace_id, title, status_id)
+  SELECT task_id, '${ws}', 'P-fill',
+         (SELECT id FROM app.task_status WHERE workspace_id = '${ws}' AND category = 'open' ORDER BY position LIMIT 1)
+    FROM assigned;
+INSERT INTO app.task_project (task_id, project_id, workspace_id)
+  VALUES ('${id}', '${project.hidden}', '${ws}');
+SELECT (SELECT id FROM app.task_status WHERE workspace_id = '${ws}' AND category = 'done' LIMIT 1) || ',' ||
+       (SELECT id FROM app.task_status WHERE workspace_id = '${ws}' AND category = 'discarded' LIMIT 1);`,
+    )
+      .split("\n")
+      .at(-1)!
+      .split(",");
+    const state = () =>
+      psql(
+        "postgres",
+        `SELECT s.category || ' ' || t.version || ' ' ||
+                (SELECT count(*) FROM app.field_value v WHERE v.task_id = t.id)
+           FROM app.task t JOIN app.task_status s ON s.id = t.status_id WHERE t.id = '${id}'`,
+      );
+    const before = state();
+    const version = before.split(" ")[1]!;
+    const sent = (status: string): Fields => [
+      ["projectId", project.own],
+      ["taskId", id],
+      ["version", version],
+      ["status", status],
+    ];
+    const complete = (own: string, hidden: string) =>
+      call("completeAction", [
+        ...sent(done!),
+        ["fill", `field.${field.own}`],
+        ["fill", `field.${field.hidden}`],
+        [`field.${field.own}`, own],
+        [`field.${field.hidden}`, hidden],
+      ]);
+    const unseen = (answer: string) => {
+      expect(answer).not.toContain(HIDDEN_NAME);
+      expect(answer).not.toContain(project.hidden);
+    };
+
+    const refused = await call("setStatusAction", sent(done!));
+    expect(refused).toContain("Pflicht in einem weiteren Projekt");
+    unseen(refused);
+    for (const answer of [
+      await complete("x".repeat(10_001), "ok"),
+      await complete("ok", ""),
+    ]) {
+      expect(answer).toContain('"status":"refused"');
+      unseen(answer);
+      expect(state()).toBe(before);
+    }
+
+    const saved = await complete("Kunde", "ja");
+    expect(saved).toContain('"status":"saved"');
+    unseen(saved);
+    expect(state()).toBe(`done ${Number(version) + 1} 2`);
+
+    await call("setStatusAction", [
+      ["projectId", project.own],
+      ["taskId", task.lacking],
+      [
+        "version",
+        psql(
+          "postgres",
+          `SELECT version FROM app.task WHERE id = '${task.lacking}'`,
+        ),
+      ],
+      ["status", discarded!],
+    ]);
+    expect(
+      psql(
+        "postgres",
+        `SELECT s.category FROM app.task t JOIN app.task_status s ON s.id = t.status_id WHERE t.id = '${task.lacking}'`,
+      ),
+    ).toBe("discarded");
   });
 });
