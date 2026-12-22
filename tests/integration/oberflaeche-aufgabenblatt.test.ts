@@ -1,16 +1,23 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { formOf, postForm, valueFormOf, type Entered } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The two ways to a task: the address as a whole page, and the route that the router intercepts
 // when the task is opened from within the project. Data is created and removed with SQL.
 const run = randomBytes(4).toString("hex");
-const ids = { member: randomUUID(), foreign: randomUUID() };
+const ids = {
+  member: randomUUID(),
+  second: randomUUID(),
+  reader: randomUUID(),
+  foreign: randomUUID(),
+};
 type Name = keyof typeof ids;
 const cookies = {} as Record<Name, string>;
 const ws = { own: randomUUID(), other: randomUUID() };
 const projects = [randomUUID(), randomUUID()] as const;
 const task = randomUUID();
+const archivedField = randomUUID();
 const title = `Blatt Aufgabe ${run}`;
 
 const projectPath = `/workspaces/${ws.own}/projekte/${projects[0]}`;
@@ -60,12 +67,18 @@ beforeAll(() => {
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Blatt 1 ${run}'), ('${ws.other}', 'Blatt 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
-  ('${ws.own}', '${ids.member}', ${role("member")}), ('${ws.other}', '${ids.foreign}', ${role("admin")});
+  ${(["member", "second", "reader"] as const).map((n) => `('${ws.own}', '${ids[n]}', ${role("member")})`).join(",")}, ('${ws.other}', '${ids.foreign}', ${role("admin")});
 INSERT INTO app.project (id, workspace_id, name) VALUES
   ('${projects[0]}', '${ws.own}', 'A'), ('${projects[1]}', '${ws.own}', 'B');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES
   ('${projects[0]}', '${ws.own}', '${ids.member}', ${role("project_editor")}),
-  ('${projects[1]}', '${ws.own}', '${ids.member}', ${role("project_editor")});
+  ('${projects[1]}', '${ws.own}', '${ids.member}', ${role("project_editor")}),
+  ('${projects[0]}', '${ws.own}', '${ids.second}', ${role("project_editor")}),
+  ('${projects[0]}', '${ws.own}', '${ids.reader}', ${role("project_viewer")});
+INSERT INTO app.field_definition (id, workspace_id, name, type, archived) VALUES
+  ('${archivedField}', '${ws.own}', 'Altes Feld', 'text', true);
+INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES
+  ('${ws.own}', '${projects[0]}', '${archivedField}', 'task', 1);
 BEGIN;
 WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${task}', '${projects[0]}', '${ws.own}') RETURNING task_id)
@@ -86,6 +99,31 @@ afterAll(() => {
   );
   psql("postgres", `DELETE FROM app.auth_user WHERE id IN (${list})`);
 });
+
+/** The task as `title|priority|planned|deadline|status category|version`. */
+const stored = () =>
+  psql(
+    "postgres",
+    `SELECT concat_ws('|', t.title, t.priority, coalesce(t.planned_date::text, '-'),
+                     coalesce(t.deadline_date::text, '-'), s.category, t.version)
+       FROM app.task t JOIN app.task_status s ON s.id = t.status_id WHERE t.id = '${task}'`,
+  );
+async function open(who: Name): Promise<string> {
+  const response = await get(taskPath, who);
+  expect(response.status).toBe(200);
+  return response.text();
+}
+/** Sends one value from a page that was loaded before, and returns the page of the answer. */
+const save = async (
+  html: string,
+  control: string,
+  entered: Entered,
+  who: Name,
+) =>
+  (
+    await postForm(taskPath, cookies[who], valueFormOf(html, control), entered)
+  ).text();
+const SAVED = "Vom Server bestätigt";
 
 describe("the sheet of a task", () => {
   it("is a whole page on a direct call, and closing leads to the tasks of the project", async () => {
@@ -133,5 +171,79 @@ describe("the sheet of a task", () => {
         path,
       ).toBe(true);
     }
+  });
+});
+
+describe("changing single values", () => {
+  it("keeps what two people change in different values at the same time", async () => {
+    const [mine, theirs] = await Promise.all([open("member"), open("second")]);
+    const answers = await Promise.all([
+      save(mine, "priority", { priority: "high" }, "member"),
+      save(theirs, "planned", { "planned.date": "2027-03-01" }, "second"),
+    ]);
+    for (const answer of answers) expect(answer).toContain(SAVED);
+    expect(stored()).toBe(`${title}|high|2027-03-01|-|open|3`);
+
+    // Several changes from one page do not get in the way of each other, nor does the checkbox.
+    const done = formOf(mine, `Erledigt: ${title}`);
+    const ticked = await postForm(taskPath, cookies.member, done);
+    expect(await ticked.text()).toContain(SAVED);
+    const deadline = { "deadline.date": "2027-04-01" };
+    expect(await save(mine, "deadline", deadline, "member")).toContain(SAVED);
+    expect(stored()).toBe(`${title}|high|2027-03-01|2027-04-01|done|5`);
+  });
+
+  it("never replaces a value of somebody else without a choice", async () => {
+    const [mine, theirs] = [await open("member"), await open("second")];
+    expect(
+      await save(theirs, "title", { title: "Von ihr" }, "second"),
+    ).toContain(SAVED);
+    const refused = await save(mine, "title", { title: "Von mir" }, "member");
+    expect(refused).toContain("wurde inzwischen geändert");
+    for (const text of [
+      "Aktueller Stand",
+      "Von ihr",
+      "Deine Eingabe",
+      "Von mir",
+    ]) {
+      expect(refused).toContain(text);
+    }
+    expect(stored()).toContain("Von ihr|");
+    // Once more from the old page: still no choice, so still nothing is replaced.
+    await save(mine, "title", { title: "Von mir" }, "member");
+    expect(stored()).toContain("Von ihr|");
+
+    // The answer shows both, sending from there is the choice.
+    expect(await save(refused, "title", {}, "member")).toContain(SAVED);
+    expect(stored()).toContain("Von mir|");
+    // Entering what is stored already is no conflict.
+    expect(
+      await save(theirs, "title", { title: "Von mir" }, "second"),
+    ).toContain(SAVED);
+    await save(await open("member"), "title", { title }, "member");
+    expect(stored()).toContain(`${title}|`);
+  });
+
+  it("shows everything to a reader and archived fields to everybody, without inputs", async () => {
+    const seen = await open("reader");
+    expect(seen).toContain("Priorität");
+    expect(seen).toContain("Altes Feld");
+    expect(seen).not.toContain("<form");
+    const html = await open("member");
+    expect(html).toContain("Altes Feld");
+    expect(html).not.toContain(`name="field.${archivedField}"`);
+
+    const before = stored();
+    const form = valueFormOf(html, "title");
+    for (const who of ["reader", "foreign"] as const) {
+      await postForm(taskPath, cookies[who], form, { title: "X" });
+    }
+    const name = `field.${archivedField}`;
+    const answer = await postForm(taskPath, cookies.member, form, {
+      control: name,
+      [name]: "X",
+    });
+    expect(await answer.text()).toContain("lässt sich nicht mehr ändern");
+    expect(stored()).toBe(before);
   });
 });

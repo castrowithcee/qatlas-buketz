@@ -1,9 +1,11 @@
 import { Actor } from "@/app/_ui/actor";
-import { TaskCheck } from "../task-check";
 import { DEFAULT_TIME_ZONE } from "../values";
 import type { TaskContext } from "./context";
+import { editedTask } from "./edited-task";
 import { TASK_SECTIONS } from "./sections";
+import { StatusCheck } from "./status-check";
 import { TaskMenu } from "./task-menu";
+import { TitleEditor } from "./title-editor";
 
 const claimEnd = new Intl.DateTimeFormat("de-DE", {
   dateStyle: "short",
@@ -13,27 +15,38 @@ const claimEnd = new Intl.DateTimeFormat("de-DE", {
 
 /** One task, as a page and beside a view alike. */
 export function TaskDetail(context: TaskContext) {
-  const { workspaceId, projectId, task, canEdit, statuses } = context;
-  const done = task.statusCategory === "done";
-  const next = statuses.find((status) =>
-    done ? status.active && status.category === "open" : status.isDefaultDone,
-  );
+  const { workspaceId, projectId, task, canEdit, controls, statuses } = context;
+  const control = (name: string) =>
+    canEdit ? controls.find((entry) => entry.name === name) : undefined;
+  const status = control("status");
+  const title = control("title");
   return (
-    <article className="flex min-w-0 flex-col gap-4">
+    // The key resets what is open when another task takes the place of this one.
+    <article key={task.id} className="flex min-w-0 flex-col gap-4">
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-x-2">
-          {canEdit && next && (
-            <TaskCheck
-              taskId={task.id}
-              version={task.version}
+          {status && (
+            <StatusCheck
+              task={editedTask(context, [status])}
+              control={status}
               title={task.title}
-              done={done}
-              nextStatus={next.id}
+              statuses={statuses.map(
+                ({ id, active, category, isDefaultDone }) => ({
+                  id,
+                  active,
+                  category,
+                  isDefaultDone,
+                }),
+              )}
             />
           )}
-          <h2 className="min-w-0 flex-1 basis-40 text-xl font-semibold break-words">
-            {task.title}
-          </h2>
+          {title ? (
+            <TitleEditor task={editedTask(context, [title])} control={title} />
+          ) : (
+            <h2 className="min-w-0 flex-1 basis-40 text-xl font-semibold break-words">
+              {task.title}
+            </h2>
+          )}
           <TaskMenu
             workspaceId={workspaceId}
             projectId={projectId}
