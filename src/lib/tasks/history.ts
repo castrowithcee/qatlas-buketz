@@ -13,7 +13,7 @@ import { entryActor, instant, type EntryActor } from "./sql";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type HistoryChange = {
-  /** created, deleted, restored, claim, projects, a field of the task, or customFields.<field id>. */
+  /** created, deleted, restored, claim, projects, parent, subtasks, a field of the task, or customFields.<field id>. */
   field: string;
   /** In the form the task carries it, a description only as { length }. Null for nothing. */
   oldValue: unknown;
@@ -133,7 +133,7 @@ export function listHistory(
               v.hidden, ${instant("h.created_at")} AS "createdAt"
          FROM task_history h
         CROSS JOIN LATERAL (
-          SELECT CASE WHEN h.field IN ('blockedBy', 'blocks')
+          SELECT CASE WHEN h.field IN ('blockedBy', 'blocks', 'parent', 'subtasks')
                  THEN NOT app.has_task_permission(
                    (COALESCE(h.new_value, h.old_value) #>> '{}')::uuid, 'project.view')
                  WHEN h.field IN ('section', 'position')

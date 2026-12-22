@@ -47,13 +47,12 @@ const deadlineField = dateSchema.meta({
 
 const editorsOnly =
   "null unless the account may edit the task, because only then it may see who worked when.";
-const dependentTasks = z.array(
-  z.object({
-    id: z.uuid(),
-    title: z.string(),
-    statusCategory: z.enum(STATUS_CATEGORIES),
-  }),
-);
+const dependentTask = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  statusCategory: z.enum(STATUS_CATEGORIES),
+});
+const dependentTasks = z.array(dependentTask);
 const dependencyShape = {
   blocked: z.boolean().meta({
     description:
@@ -70,6 +69,27 @@ const dependencyShape = {
   hiddenDependencies: z.object({ blockedBy: z.int(), blocks: z.int() }).meta({
     description:
       "Number of further tasks in both directions that the account does not see.",
+  }),
+};
+const hierarchyShape = {
+  parent: dependentTask.nullable().meta({
+    description:
+      "The task this one is a subtask of. null for none, and for one the account does not see.",
+  }),
+  hiddenParent: z.boolean().meta({
+    description: "Whether there is a parent that the account does not see.",
+  }),
+  subtasks: dependentTasks.meta({
+    description:
+      "The tasks directly below this one, as far as the account sees them.",
+  }),
+  hiddenSubtasks: z.int().meta({
+    description:
+      "Number of further tasks directly below that the account does not see.",
+  }),
+  openSubtasks: z.int().meta({
+    description:
+      "How many tasks directly below have a status of the category open, including those the account does not see. They stay open when this task gets done.",
   }),
 };
 const actorSchema = z
@@ -123,6 +143,7 @@ const taskShape = {
   deadline: deadlineField,
   customFields: customFieldsSchema,
   ...dependencyShape,
+  ...hierarchyShape,
   ...projectsShape,
   claim: claimSchema.nullable().meta({
     description:
@@ -291,6 +312,10 @@ const taskFilterShape = {
     orNone,
     "Only tasks in this section of the project, none for those without one.",
   ),
+  parent: anyOf(
+    orNone,
+    "Only tasks directly below this one, none for those without a parent. A task whose parent the account does not see has one. The id of a hidden task finds nothing, like an unknown one.",
+  ),
 };
 
 export const taskListQuerySchema = listQuery(
@@ -373,6 +398,13 @@ export const taskCreationSchema = z.strictObject({
 });
 
 export const taskParamsSchema = z.object({ taskId: z.uuid() });
+export const parentChangeSchema = z.strictObject({
+  version: versionField,
+  parent: z.uuid().nullable().meta({
+    description:
+      "A task of the same workspace. null: the task no longer is a subtask.",
+  }),
+});
 export const dependencyParamsSchema = taskParamsSchema.extend({
   blockerId: z.uuid(),
 });
@@ -438,7 +470,7 @@ const historyShape = {
   id: z.uuid(),
   field: z.string().meta({
     description:
-      "created (newValue is the title), deleted, restored, a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed, projects one project. section and position tell a move as { project, section } or { project, position }. claim tells with { expiresAt } that the task was claimed, the claim extended or, with null, released.",
+      "created (newValue is the title), deleted, restored, a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed, parent and subtasks one task above or below, projects one project. section and position tell a move as { project, section } or { project, position }. claim tells with { expiresAt } that the task was claimed, the claim extended or, with null, released.",
   }),
   oldValue: z.unknown().meta({
     description:
@@ -744,7 +776,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     path: TASK,
     summary: "Change a task",
     description:
-      "Needs the permission to edit in a project of the task. What is not sent stays. A status, type or label that became inactive can stay, but not be chosen anew. Returns the task with its new version, which stays the same when nothing changed.",
+      "Needs the permission to edit in a project of the task. What is not sent stays. A status, type or label that became inactive can stay, but not be chosen anew. Returns the task with its new version, which stays the same when nothing changed. A task with open subtasks can be done: openSubtasks in the answer tells how many there are, and they keep their status.",
     params: taskParamsSchema,
     body: taskChangeSchema,
     responses: { 200: taskSchema },
@@ -787,6 +819,31 @@ export const aufgabenEndpoints: Endpoint[] = [
         nextCursor: nextCursorSchema,
       }),
     },
+  },
+  {
+    method: "POST",
+    path: `${TASK}/subtasks`,
+    summary: "Create a task below another one",
+    description:
+      "Needs the permission to edit the task {taskId}. The new task comes into those of its projects in which the account may edit. The version of {taskId} stays.",
+    params: taskParamsSchema,
+    body: taskCreationSchema,
+    responses: { 201: taskSchema },
+    batch: async () =>
+      (await import("@/app/api/v1/tasks/[taskId]/subtasks/route")).POST,
+  },
+  {
+    method: "PUT",
+    path: `${TASK}/parent`,
+    summary: "Move a task below another one, or take it out",
+    description:
+      "Needs the permission to edit the task and its new parent, not the former one. Everything below the task moves along, no task changes its projects. 409 when the task would be below itself, also through other tasks. Returns the task with its new version, which stays the same when nothing changed.",
+    params: taskParamsSchema,
+    body: parentChangeSchema,
+    responses: { 200: taskSchema },
+    versioned: true,
+    batch: async () =>
+      (await import("@/app/api/v1/tasks/[taskId]/parent/route")).PUT,
   },
   {
     method: "PUT",

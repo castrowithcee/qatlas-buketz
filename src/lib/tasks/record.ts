@@ -36,8 +36,8 @@ export const recordTask = (
 ) => recordTaskPart(client, task.id, "task", task, kind);
 
 /**
- * Records that the tasks at the other end of its dependencies changed, because this one appeared
- * or disappeared for somebody. Call it last.
+ * Records that the tasks at the other end of its dependencies, its parent and its subtasks
+ * changed, because this one appeared or disappeared for somebody. Call it last.
  */
 export async function recordNeighbours(
   client: Client,
@@ -45,6 +45,19 @@ export async function recordNeighbours(
 ): Promise<void> {
   await runAtEnd(client, async () => {
     await client.query("SELECT app.record_neighbour_changes($1)", [taskId]);
+  });
+}
+
+/**
+ * Records a change of tasks the actor may not see, from app.set_task_parent for example. Call it
+ * last.
+ */
+export async function recordTasks(
+  client: Client,
+  taskIds: string[],
+): Promise<void> {
+  await runAtEnd(client, async () => {
+    await client.query("SELECT app.record_task_changes($1)", [taskIds]);
   });
 }
 
