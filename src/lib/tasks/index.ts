@@ -46,6 +46,7 @@ export * from "./history-names";
 export { recordTaskEvent } from "./record";
 export * from "./projects";
 export * from "./rules";
+export * from "./search";
 export * from "./sections";
 export type { Subtree, SubtreeRefusal } from "./subtree";
 export { DEADLINE_END_SQL } from "./sql";
@@ -96,7 +97,9 @@ const taskDate = (name: string) =>
         WHEN t.${name}_date IS NOT NULL
         THEN json_build_object('date', to_char(t.${name}_date, 'YYYY-MM-DD')) END`;
 const CAN_EDIT = "app.has_task_permission(t.id, 'project.edit')";
-const forEditors = (value: string) => `CASE WHEN ${CAN_EDIT} THEN ${value} END`;
+/** Whether the actor may edit the task t, asked once for all fields. */
+const RIGHTS_SQL = `(SELECT ${CAN_EDIT} AS can_edit OFFSET 0) r`;
+const forEditors = (value: string) => `CASE WHEN r.can_edit THEN ${value} END`;
 
 const FIELD_SQL: Record<TaskField, string> = {
   id: "t.id",
@@ -151,7 +154,8 @@ export async function selectTask(
 ): Promise<Partial<Task> | null> {
   const result = await client.query<Partial<Task>>(
     `SELECT ${columns(fields)}
-       FROM task t JOIN task_status s ON s.id = t.status_id WHERE t.id = $1`,
+       FROM task t JOIN task_status s ON s.id = t.status_id CROSS JOIN LATERAL ${RIGHTS_SQL}
+      WHERE t.id = $1`,
     [taskId],
   );
   return result.rows[0] ?? null;
@@ -303,7 +307,7 @@ export function listTasksPage(
       { json: Partial<ListedTask> } & TaskCursor
     >(
       `SELECT t.id, (${order.key})::text AS key,
-              (SELECT row_to_json(f) FROM (SELECT ${columns(input.fields)}) f) AS json
+              (SELECT row_to_json(f) FROM (SELECT ${columns(input.fields)} FROM ${RIGHTS_SQL}) f) AS json
          ${matching.from}
           ${behind}
         ORDER BY ${order.key} ${direction} NULLS LAST, t.id ${direction}

@@ -8,6 +8,8 @@ export const FORGOT_PASSWORD_PATH = "/passwort-vergessen";
 export const NEW_PASSWORD_PATH = "/passwort-neu";
 export const TOTP_SETUP_PATH = "/konto/zwei-faktor";
 export const ADMIN_PATH = "/admin";
+export const ADMIN_ACCOUNTS_PATH = "/admin/konten";
+export const ADMIN_LOG_PATH = "/admin/protokoll";
 export const API_TOKENS_PATH = "/konto/tokens";
 export function workspaceMembersPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/mitglieder`;

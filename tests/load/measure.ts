@@ -1,0 +1,322 @@
+// Fills a throwaway database with synthetic data and measures the main ways to read.
+//
+//   npx esbuild tests/load/measure.ts --bundle --platform=node --external:pg-native --outfile=<file>.js
+//   MEASURE_ADMIN_URL=postgres://postgres:…@host/db MEASURE_APP_URL=postgres://buketz_app:…@host/db
+//     node <file>.js fill | measure | explain
+//
+// There is no default database. fill refuses one that holds accounts, the others one that fill
+// did not fill.
+import { Client } from "pg";
+import { getNextTask } from "@/lib/agent-work";
+import { DOCUMENT_CORE_FIELDS } from "@/lib/api/endpoints/projektwissen";
+import type { Actor } from "@/lib/auth/actor";
+import { closePool, withActingAccount } from "@/lib/db";
+import { listDocumentsPage } from "@/lib/documents";
+import { listChanges } from "@/lib/sync";
+import {
+  TASK_FIELDS,
+  listHistory,
+  listTasksPage,
+  type ListField,
+} from "@/lib/tasks";
+
+const RUNS = 21;
+const MARKER = "buketz load measurement";
+
+// Ids are hashes of a kind and a number, so that every run works on the same data.
+const FILL = `
+BEGIN;
+SET session_replication_role = replica;
+CREATE FUNCTION pg_temp.id(kind text, n bigint) RETURNS uuid LANGUAGE sql IMMUTABLE
+  AS $$ SELECT md5(kind || n)::uuid $$;
+-- Even over 0 to 1 and the same in every run.
+CREATE FUNCTION pg_temp.pick(kind text, n bigint) RETURNS float8 LANGUAGE sql IMMUTABLE
+  AS $$ SELECT (hashtextextended(kind || n, 0) & 1048575) / 1048576.0 $$;
+
+INSERT INTO app.auth_user (id, name, email, email_verified)
+  SELECT pg_temp.id('account', n), 'Account ' || n, 'load-' || n || '@measure.test', true
+    FROM generate_series(1, 200) n;
+INSERT INTO app.workspace (id, name) VALUES (pg_temp.id('workspace', 1), '${MARKER}');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+  SELECT pg_temp.id('workspace', 1), u.id, r.id FROM app.auth_user u, app.role r
+   WHERE r.workspace_id IS NULL AND r.key = 'member';
+INSERT INTO app.project (id, workspace_id, name)
+  SELECT pg_temp.id('place', n), pg_temp.id('workspace', 1), 'Project ' || n FROM generate_series(1, 2000) n;
+INSERT INTO app.place (id, workspace_id, kind) SELECT id, workspace_id, 'project' FROM app.project;
+-- Account 1 is in all places, account 2 in five, the others make up three members per place.
+INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
+  SELECT pg_temp.id('place', m.place), pg_temp.id('workspace', 1), pg_temp.id('account', m.account), r.id
+    FROM (SELECT place, 1 AS account FROM generate_series(1, 2000) place
+          UNION SELECT place, 2 FROM unnest(ARRAY[1, 500, 1000, 1500, 2000]) place
+          UNION SELECT place, 3 + (place * 7 + k * 61) % 198
+            FROM generate_series(1, 2000) place, generate_series(1, 3) k) m, app.role r
+   WHERE r.workspace_id IS NULL AND r.key = 'project_editor';
+INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, workspace_ids, project_ids) VALUES
+  (pg_temp.id('token', 1), pg_temp.id('account', 1), 'whole workspace', 'load-1', 'x',
+   ARRAY[pg_temp.id('workspace', 1)], '{}');
+
+INSERT INTO app.task_status (id, workspace_id, name, position, category)
+  SELECT pg_temp.id('status', n), pg_temp.id('workspace', 1), 'Status ' || n, n,
+         (ARRAY['open', 'open', 'open', 'done', 'discarded'])[n] FROM generate_series(1, 5) n;
+INSERT INTO app.task_type (id, workspace_id, name, position)
+  SELECT pg_temp.id('type', n), pg_temp.id('workspace', 1), 'Type ' || n, n FROM generate_series(1, 4) n;
+INSERT INTO app.document_type (id, workspace_id, name, position)
+  SELECT pg_temp.id('document type', n), pg_temp.id('workspace', 1), 'Kind ' || n, n FROM generate_series(1, 4) n;
+INSERT INTO app.label (id, workspace_id, name, position, color)
+  SELECT pg_temp.id('label', n), pg_temp.id('workspace', 1), 'Label ' || n, n, 'blue' FROM generate_series(1, 20) n;
+INSERT INTO app.field_definition (id, workspace_id, name, type)
+  VALUES (pg_temp.id('field', 1), pg_temp.id('workspace', 1), 'Effort', 'number');
+
+-- Three quarters are done, the urgent ones almost all of them. 2 percent are in the trash.
+INSERT INTO app.task (id, workspace_id, title, description, status_id, type_id, priority, assignee_id,
+                      deadline_date, created_by, created_at, updated_at, deleted_at)
+  SELECT pg_temp.id('task', n), pg_temp.id('workspace', 1), 'Task ' || n,
+         repeat('Synthetic text of task ' || n || '. ', 20),
+         pg_temp.id('status', CASE WHEN pg_temp.pick('open', n) < CASE priority WHEN 5 THEN 0.02 ELSE 0.27 END
+                                   THEN 1 + n % 3 ELSE 4 + n % 2 END),
+         pg_temp.id('type', 1 + n % 4),
+         (ARRAY['none', 'low', 'medium', 'high', 'urgent'])[priority]::app.task_priority,
+         CASE WHEN n % 3 = 0 THEN pg_temp.id('account', 3 + n % 198) END,
+         CASE WHEN n % 2 = 0 THEN DATE '2026-01-01' + (n % 700)::int END,
+         pg_temp.id('account', 1), TIMESTAMPTZ '2024-01-01' + n * interval '5 minutes',
+         TIMESTAMPTZ '2024-01-01' + n * interval '6 minutes',
+         CASE WHEN pg_temp.pick('trash', n) < 0.02 THEN now() - interval '5 days' END
+    FROM (SELECT n, 1 + floor(pg_temp.pick('priority', n) * 5)::int AS priority
+            FROM generate_series(1, 200000) n) x;
+-- Place 1 holds 5000 tasks, the others share the rest evenly. 2 percent are in a second place.
+INSERT INTO app.task_project (task_id, project_id, workspace_id)
+  SELECT pg_temp.id('task', n), pg_temp.id('place', CASE WHEN n % 40 = 0 THEN 1 ELSE 1 + n % 2000 END),
+         pg_temp.id('workspace', 1) FROM generate_series(1, 200000) n
+  UNION
+  SELECT pg_temp.id('task', n), pg_temp.id('place', 1 + (n * 13) % 2000), pg_temp.id('workspace', 1)
+    FROM generate_series(1, 200000, 50) n;
+INSERT INTO app.task_label (task_id, workspace_id, label_id)
+  SELECT DISTINCT pg_temp.id('task', n), pg_temp.id('workspace', 1), pg_temp.id('label', 1 + (n * k) % 20)
+    FROM generate_series(1, 200000) n, generate_series(1, 2) k;
+INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, number_value)
+  SELECT pg_temp.id('workspace', 1), pg_temp.id('field', 1), 'number', pg_temp.id('task', n), n % 40
+    FROM generate_series(1, 200000, 2) n;
+INSERT INTO app.task_dependency (task_id, blocker_id, workspace_id)
+  SELECT pg_temp.id('task', n), pg_temp.id('task', n - 1 - n % 50), pg_temp.id('workspace', 1)
+    FROM generate_series(100, 200000, 5) n;
+INSERT INTO app.task_claim (task_id, workspace_id, created_by, expires_at)
+  SELECT pg_temp.id('task', n), pg_temp.id('workspace', 1), pg_temp.id('account', 1), now() + interval '30 days'
+    FROM generate_series(1, 200000, 1000) n;
+-- The first task of place 1 has a long history, the others three entries.
+INSERT INTO app.task_history (task_id, workspace_id, created_by, field, old_value, new_value)
+  SELECT pg_temp.id('task', n), pg_temp.id('workspace', 1), pg_temp.id('account', 1),
+         (ARRAY['title', 'projects', 'status'])[1 + k % 3], NULL::jsonb, to_jsonb(pg_temp.id('place', k))
+    FROM generate_series(1, 200000) n, generate_series(1, 3) k
+  UNION ALL
+  SELECT pg_temp.id('task', 40), pg_temp.id('workspace', 1), pg_temp.id('account', 1),
+         (ARRAY['title', 'projects', 'status'])[1 + k % 3], NULL::jsonb, to_jsonb(pg_temp.id('place', k))
+    FROM generate_series(4, 1000) k;
+
+INSERT INTO app.document (id, workspace_id, project_id, title, type_id, version, created_by)
+  SELECT pg_temp.id('document', n), pg_temp.id('workspace', 1),
+         pg_temp.id('place', CASE WHEN n % 40 = 0 THEN 1 ELSE 1 + n % 2000 END), 'Document ' || n,
+         pg_temp.id('document type', 1 + n % 4), 2, pg_temp.id('account', 1) FROM generate_series(1, 200000) n;
+INSERT INTO app.document_version (document_id, workspace_id, number, title, type_id, content, created_by)
+  SELECT id, workspace_id, v, title, type_id, repeat('Synthetic text. ', 50), created_by
+    FROM app.document, generate_series(1, 2) v;
+
+-- Two changes per object. One in a thousand concerns the workspace itself.
+INSERT INTO app.change (workspace_id, seq, project_id, object_type, object_id, kind, version)
+  SELECT pg_temp.id('workspace', 1), n,
+         CASE WHEN n % 1000 = 0 THEN NULL
+              WHEN n % 40 = 0 THEN pg_temp.id('place', 1) ELSE pg_temp.id('place', 1 + n % 2000) END,
+         CASE WHEN n % 1000 = 0 THEN 'label' WHEN n % 2 = 0 THEN 'task' ELSE 'document' END,
+         pg_temp.id(CASE WHEN n % 2 = 0 THEN 'task' ELSE 'document' END, 1 + n % 200000), 'upsert', 1
+    FROM generate_series(1, 800000) n;
+INSERT INTO app.change_head (workspace_id, last_seq) VALUES (pg_temp.id('workspace', 1), 800000);
+SET session_replication_role = origin;
+COMMIT;
+VACUUM ANALYZE;
+`;
+
+type Statement = { text: string; values: unknown[]; ms: number };
+let statements: Statement[] = [];
+
+/** Times every statement that the operations send, including the way to the database. */
+function recordStatements(): void {
+  const send = Client.prototype.query as (
+    ...args: unknown[]
+  ) => Promise<unknown>;
+  Client.prototype.query = async function (
+    this: Client,
+    text: string,
+    values: unknown[] = [],
+  ) {
+    const start = performance.now();
+    const result = await send.call(this, text, values);
+    statements.push({ text, values, ms: performance.now() - start });
+    return result;
+  } as unknown as typeof Client.prototype.query;
+}
+
+function cases(id: (kind: string, n: number) => string) {
+  const workspace = id("workspace", 1);
+  const actors: [string, Actor][] = [
+    ["5 places", { accountId: id("account", 2) }],
+    ["2000 places", { accountId: id("account", 1) }],
+    [
+      "2000 places, restricted token",
+      { accountId: id("account", 1), tokenId: id("token", 1) },
+    ],
+  ];
+  const tasks =
+    (place: number, sort: "createdAt" | "deadline", fields: ListField[]) =>
+    async (actor: Actor) => {
+      const page = await listTasksPage(actor, id("place", place), {
+        filter: sort === "deadline" ? { statusCategory: ["open"] } : {},
+        sort,
+        descending: sort === "createdAt",
+        limit: 50,
+        after: null,
+        fields,
+      });
+      return page.status === "ok" ? page.items.length : page.status;
+    };
+  const next = (filter: Parameters<typeof getNextTask>[1]) => (actor: Actor) =>
+    getNextTask(actor, filter).then((task) => task?.title ?? "none");
+  const changes = (after: number) => async (actor: Actor) => {
+    const page = await listChanges(actor, workspace, { after, limit: 100 });
+    return page.status === "ok" ? page.items.length : page.status;
+  };
+  const page: ListField[] = [
+    "id",
+    "title",
+    "status",
+    "statusCategory",
+    "version",
+    "blocked",
+  ];
+  const operations: [string, (actor: Actor) => Promise<unknown>][] = [
+    ["task list, place with 100 tasks", tasks(500, "createdAt", page)],
+    ["task list, place with 5000 tasks", tasks(1, "createdAt", page)],
+    [
+      "task list, 5000 tasks, open by deadline, all fields",
+      tasks(1, "deadline", [...TASK_FIELDS]),
+    ],
+    ["next task", next({})],
+    ["next task, unassigned", next({ assignee: ["none"] })],
+    ["next task, own, none there", next({ assignee: ["me"] })],
+    ["next task, one place", next({ project: [id("place", 500)] })],
+    ["changes, first page", changes(0)],
+    ["changes, last page", changes(799_950)],
+    [
+      "documents, place with 5000",
+      async (actor) =>
+        (
+          await listDocumentsPage(actor, id("place", 1), {
+            limit: 50,
+            after: null,
+            fields: [...DOCUMENT_CORE_FIELDS],
+          })
+        )?.items.length,
+    ],
+    [
+      "history, task with 1000 entries",
+      async (actor) => {
+        const page = await listHistory(actor, id("task", 40), {
+          descending: true,
+          limit: 50,
+          after: null,
+        });
+        return page.status === "ok" ? page.items.length : page.status;
+      },
+    ],
+  ];
+  return operations.flatMap(([name, run]) =>
+    actors.map(([who, actor]) => ({ name, who, actor, run })),
+  );
+}
+
+async function measure(explain: boolean): Promise<void> {
+  const only = process.argv[3] ?? "";
+  recordStatements();
+  const { createHash } = await import("node:crypto");
+  const id = (kind: string, n: number) =>
+    createHash("md5")
+      .update(kind + n)
+      .digest("hex")
+      .replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+  console.log("| Query | Account | Result | Median ms | Maximum ms |");
+  console.log("| --- | --- | --- | ---: | ---: |");
+  for (const { name, who, actor, run } of cases(id)) {
+    if (!`${name} ${who}`.includes(only)) continue;
+    const times: number[] = [];
+    let result: unknown;
+    let slowest: Statement | undefined;
+    // The first run only fills the caches. What takes seconds is not repeated as often.
+    for (let i = 0; i <= RUNS && (times.length < 5 || times[0]! < 1000); i++) {
+      statements = [];
+      result = await run(actor);
+      if (i > 0) times.push(statements.reduce((sum, { ms }) => sum + ms, 0));
+      slowest = statements.sort((a, b) => b.ms - a.ms)[0];
+    }
+    times.sort((a, b) => a - b);
+    const median = times[Math.floor(times.length / 2)]!;
+    console.log(
+      `| ${name} | ${who} | ${String(result)} | ${median.toFixed(1)} | ${times.at(-1)!.toFixed(1)} |`,
+    );
+    if (explain && slowest) {
+      const plan = await withActingAccount(actor, (client) =>
+        client.query<{ "QUERY PLAN": string }>(
+          `EXPLAIN (ANALYZE, BUFFERS) ${slowest.text}`,
+          slowest.values,
+        ),
+      );
+      console.log(plan.rows.map((row) => row["QUERY PLAN"]).join("\n"));
+    }
+  }
+}
+
+async function main(): Promise<void> {
+  const mode = process.argv[2];
+  const { MEASURE_ADMIN_URL, MEASURE_APP_URL } = process.env;
+  if (
+    !MEASURE_ADMIN_URL ||
+    !MEASURE_APP_URL ||
+    !["fill", "measure", "explain"].includes(mode ?? "")
+  ) {
+    throw new Error(
+      "Expected fill, measure or explain, and MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
+    );
+  }
+  const admin = new Client({ connectionString: MEASURE_ADMIN_URL });
+  await admin.connect();
+  try {
+    const { rows } = await admin.query<{ empty: boolean; filled: boolean }>(
+      `SELECT NOT EXISTS (SELECT 1 FROM app.auth_user) AS empty,
+              EXISTS (SELECT 1 FROM app.workspace WHERE name = $1) AS filled`,
+      [MARKER],
+    );
+    if (mode === "fill") {
+      if (!rows[0]!.empty) throw new Error("The database holds accounts");
+      // One by one, because VACUUM refuses to run together with others.
+      for (const statement of FILL.split(/;\n/)) {
+        if (statement.trim()) await admin.query(statement);
+      }
+      return;
+    }
+    if (!rows[0]!.filled) throw new Error("The database is not filled");
+  } finally {
+    await admin.end();
+  }
+  const app = new URL(MEASURE_APP_URL);
+  Object.assign(process.env, {
+    DB_HOST: app.hostname,
+    DB_PORT: app.port || "5432",
+    DB_NAME: app.pathname.slice(1),
+    DB_USER: app.username,
+    DB_PASSWORD: decodeURIComponent(app.password),
+  });
+  await measure(mode === "explain");
+  await closePool();
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -25,7 +25,10 @@ export type WorkspaceOverview = WorkspaceSummary & {
 export type CreateWorkspaceResult =
   | { status: "created"; id: string; name: string; adminEmail: string }
   | { status: Denied }
-  | { status: "invalid_name" | "invalid_email" | "unknown_account" };
+  | {
+      status:
+        "invalid_name" | "invalid_email" | "unknown_account" | "account_locked";
+    };
 
 /**
  * Creates a workspace and makes an existing account its first admin, in one transaction.
@@ -46,12 +49,14 @@ export async function createWorkspace(
   return withActingAccount(
     accountActor(check.session.user.id),
     async (client) => {
-      const account = await client.query<{ id: string }>(
-        "SELECT id FROM auth_user WHERE email = $1",
+      // The lock on the row keeps the account from being locked before it is the admin.
+      const account = await client.query<{ id: string; locked: boolean }>(
+        "SELECT id, locked_at IS NOT NULL AS locked FROM auth_user WHERE email = $1 FOR SHARE",
         [adminEmail],
       );
-      const adminId = account.rows[0]?.id;
-      if (!adminId) return { status: "unknown_account" as const };
+      const admin = account.rows[0];
+      if (!admin) return { status: "unknown_account" as const };
+      if (admin.locked) return { status: "account_locked" as const };
 
       const workspace = await client.query<{ id: string }>(
         "INSERT INTO workspace (name) VALUES ($1) RETURNING id",
@@ -61,7 +66,7 @@ export async function createWorkspace(
       await client.query(
         `INSERT INTO workspace_member (workspace_id, user_id, role_id)
        VALUES ($1, $2, (SELECT id FROM role WHERE workspace_id IS NULL AND key = 'admin'))`,
-        [id, adminId],
+        [id, admin.id],
       );
       return { status: "created" as const, id, name, adminEmail };
     },
