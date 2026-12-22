@@ -114,7 +114,7 @@ const scopeField = z.enum(SUBTREE_SCOPES).optional().meta({
 const subtasksField = z.int().meta({
   description: "Number of tasks below, at any depth, that would change along.",
 });
-const actorSchema = z
+export const actorSchema = z
   .object({
     type: z.enum(["agent", "account"]),
     tokenName: z
