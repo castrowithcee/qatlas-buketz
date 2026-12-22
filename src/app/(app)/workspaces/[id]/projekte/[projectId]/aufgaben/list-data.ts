@@ -4,6 +4,7 @@ import { getProjectFields } from "@/lib/fields";
 import {
   countTaskGroups,
   getTaskView,
+  listOutsidePeople,
   listSections,
   listTasksPage,
   type SectionCursor,
@@ -49,14 +50,15 @@ export async function loadViewSource(
   const view = await getTaskView(actor, projectId, null);
   const data = view && (await getWorkspaceCatalogs(actor, workspaceId));
   const sections = data && (await allSections(actor, projectId));
-  if (!view || !data || !sections) return null;
+  const outside = sections && (await listOutsidePeople(actor, projectId));
+  if (!view || !data || !sections || !outside) return null;
   const source: ViewSource = {
     me: actor.accountId,
     statuses: data.catalogs.statuses,
     types: data.catalogs["task-types"],
     labels: data.catalogs.labels,
     sections,
-    people: view.people.map(({ id, name }) => ({ id, name })),
+    people: [...view.people.map(({ id, name }) => ({ id, name })), ...outside],
     fields: (await getProjectFields(actor, projectId, "task")).map(
       ({ fieldId, name, type, archived, options }) => ({
         fieldId,

@@ -5,7 +5,7 @@ import { baseUrl, compose, psql, psqlSession } from "./stack";
 // Grouping, sorting and filters of the task list on the project page. Data is created and removed
 // with SQL.
 const run = randomBytes(4).toString("hex");
-const names = ["editor", "reader", "foreign"] as const;
+const names = ["editor", "reader", "foreign", "outside"] as const;
 type Name = (typeof names)[number];
 const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
   Name,
@@ -14,9 +14,14 @@ const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
 const cookies = {} as Record<Name, string>;
 const ws = randomUUID();
 const project = randomUUID();
+const other = randomUUID();
 const section = { plan: randomUUID(), empty: randomUUID() };
 const label = randomUUID();
-const field = { text: randomUUID(), select: randomUUID() };
+const field = {
+  text: randomUUID(),
+  select: randomUUID(),
+  person: randomUUID(),
+};
 const option = { old: randomUUID(), current: randomUUID() };
 const path = `/workspaces/${ws}/projekte/${project}`;
 
@@ -94,26 +99,34 @@ beforeAll(() => {
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws}', 'Anzeige ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
-  ('${ws}', '${ids.editor}', ${role("member")}), ('${ws}', '${ids.reader}', ${role("member")});
-INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${ws}', 'Anzeige');
+  ('${ws}', '${ids.editor}', ${role("member")}), ('${ws}', '${ids.reader}', ${role("member")}),
+  ('${ws}', '${ids.outside}', ${role("member")});
+INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${ws}', 'Anzeige'), ('${other}', '${ws}', 'Andere');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES
   ('${project}', '${ws}', '${ids.editor}', ${role("project_editor")}),
-  ('${project}', '${ws}', '${ids.reader}', ${role("project_viewer")});
+  ('${project}', '${ws}', '${ids.reader}', ${role("project_viewer")}),
+  ('${other}', '${ws}', '${ids.outside}', ${role("project_editor")});
 INSERT INTO app.project_section (id, workspace_id, project_id, name, position) VALUES
   ('${section.plan}', '${ws}', '${project}', 'Planung', 1), ('${section.empty}', '${ws}', '${project}', 'Leer', 2);
 INSERT INTO app.label (id, workspace_id, name, position, color) VALUES ('${label}', '${ws}', 'Web', 1, 'red');
 INSERT INTO app.field_definition (id, workspace_id, name, type, archived) VALUES
-  ('${field.text}', '${ws}', 'Notiz', 'text', true), ('${field.select}', '${ws}', 'Kanal', 'single_select', false);
+  ('${field.text}', '${ws}', 'Notiz', 'text', true), ('${field.select}', '${ws}', 'Kanal', 'single_select', false),
+  ('${field.person}', '${ws}', 'Freigabe', 'person', false);
 INSERT INTO app.field_option (id, workspace_id, definition_id, name, color, position, active) VALUES
   ('${option.old}', '${ws}', '${field.select}', 'Fax', 'red', 1, false),
   ('${option.current}', '${ws}', '${field.select}', 'Mail', 'red', 2, true);
 INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES
-  ('${ws}', '${project}', '${field.text}', 'task', 1), ('${ws}', '${project}', '${field.select}', 'task', 2);
+  ('${ws}', '${project}', '${field.text}', 'task', 1), ('${ws}', '${project}', '${field.select}', 'task', 2),
+  ('${ws}', '${project}', '${field.person}', 'task', 3);
 ${insert(all)}
 INSERT INTO app.task_label (task_id, label_id, workspace_id) VALUES ('${beta.id}', '${label}', '${ws}');
 INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, text_value, option_id) VALUES
   ('${ws}', '${field.text}', 'text', '${alpha.id}', 'alt', NULL),
-  ('${ws}', '${field.select}', 'single_select', '${beta.id}', NULL, '${option.old}');`,
+  ('${ws}', '${field.select}', 'single_select', '${beta.id}', NULL, '${option.old}');
+INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, account_id) VALUES
+  ('${ws}', '${field.person}', 'person', '${beta.id}', '${ids.outside}');
+INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${done.id}', '${other}', '${ws}');
+UPDATE app.task SET assignee_id = '${ids.outside}' WHERE id = '${done.id}';`,
   );
   expect(out).not.toContain("ERROR");
 });
@@ -210,6 +223,18 @@ describe("the display of the tasks", () => {
       "Hoch (1)",
       "Mittel (52)",
       "Niedrig (1)",
+    ]);
+  });
+
+  it("names people outside the project and filters by them", async () => {
+    const shown = await page("?gruppe=zustaendig&zeige=erledigt");
+    expect(groups(shown)["outside (1)"]).toEqual(["T-done"]);
+    expect(shown).not.toContain("Unbekannt");
+    expect(
+      await small(`zustaendig=${ids.outside}&zeige=erledigt`, "reader"),
+    ).toEqual(["T-done"]);
+    expect(await small(`feld.${field.person}=${ids.outside}`)).toEqual([
+      "T-beta",
     ]);
   });
 
