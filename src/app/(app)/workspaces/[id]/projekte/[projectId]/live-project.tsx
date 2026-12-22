@@ -57,19 +57,17 @@ export function LiveProject({
             </p>
           )}
         </div>
-        <div role="alert">
-          {connection === "signed_out" && (
-            <p className={BANNER}>
-              <Icon name="warning" />
-              <span>
-                Du bist abgemeldet.{" "}
-                <a href={SIGN_IN_PATH} className="underline">
-                  Zur Anmeldung
-                </a>
-              </span>
-            </p>
-          )}
-        </div>
+        {connection === "signed_out" && (
+          <p role="alert" className={BANNER}>
+            <Icon name="warning" />
+            <span>
+              Du bist abgemeldet.{" "}
+              <a href={SIGN_IN_PATH} className="underline">
+                Zur Anmeldung
+              </a>
+            </span>
+          </p>
+        )}
       </div>
     </>
   );
