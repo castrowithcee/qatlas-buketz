@@ -334,17 +334,18 @@ describe("filtering tasks", () => {
   });
 
   it("refuses what is no valid filter", async () => {
-    for (const [name, value] of [
-      ["priority", "highest"],
-      ["deadline", "soon"],
-      ["deadline", "2030-02-30"],
-      ["deadline", "0000-01-01"],
+    // A list names the value that is wrong by its place.
+    for (const [name, value, field] of [
+      ["priority", "highest", "priority.0"],
+      ["deadline", "soon", "deadline"],
+      ["deadline", "2030-02-30", "deadline"],
+      ["deadline", "0000-01-01", "deadline"],
     ] as const) {
-      await refusal(`${tasks(projects[0])}?${name}=${value}`, 400, name);
+      await refusal(`${tasks(projects[0])}?${name}=${value}`, 400, field);
       await refusal(
         `${counts(projects[0])}?groupBy=status&${name}=${value}`,
         400,
-        name,
+        field,
       );
     }
   });
