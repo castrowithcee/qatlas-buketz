@@ -35,7 +35,7 @@ CREATE FUNCTION pg_temp.pick(kind text, n bigint) RETURNS float8 LANGUAGE sql IM
 
 INSERT INTO app.auth_user (id, name, email, email_verified)
   SELECT pg_temp.id('account', n), 'Account ' || n, 'load-' || n || '@measure.test', true
-    FROM generate_series(1, 200) n;
+    FROM generate_series(1, 202) n;
 INSERT INTO app.workspace (id, name) VALUES (pg_temp.id('workspace', 1), '${MARKER}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   SELECT pg_temp.id('workspace', 1), u.id, r.id FROM app.auth_user u, app.role r
@@ -51,8 +51,26 @@ INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
           UNION SELECT place, 3 + (place * 7 + k * 61) % 198
             FROM generate_series(1, 2000) place, generate_series(1, 3) k) m, app.role r
    WHERE r.workspace_id IS NULL AND r.key = 'project_editor';
+-- 300 groups with a role in every place, two per place. Accounts 3 to 200 are in 25 of them each.
+-- Account 201 reaches five places and account 202 all of them, both only through groups.
+INSERT INTO app.account_group (id, workspace_id, name)
+  SELECT pg_temp.id('group', n), pg_temp.id('workspace', 1), 'Group ' || n FROM generate_series(1, 301) n;
+INSERT INTO app.account_group_member (group_id, workspace_id, user_id)
+  SELECT DISTINCT pg_temp.id('group', 1 + (n * 7 + k * 11) % 300), pg_temp.id('workspace', 1), pg_temp.id('account', n)
+    FROM generate_series(3, 200) n, generate_series(1, 25) k
+  UNION ALL SELECT pg_temp.id('group', n), pg_temp.id('workspace', 1), pg_temp.id('account', 202)
+    FROM generate_series(1, 300) n
+  UNION ALL SELECT pg_temp.id('group', 301), pg_temp.id('workspace', 1), pg_temp.id('account', 201);
+INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
+  SELECT pg_temp.id('place', m.place), pg_temp.id('workspace', 1), 'project', pg_temp.id('group', m.number), r.id
+    FROM (SELECT place, 1 + place % 300 AS number FROM generate_series(1, 2000) place
+          UNION SELECT place, 1 + (place * 7 + 150) % 300 FROM generate_series(1, 2000) place
+          UNION SELECT place, 301 FROM unnest(ARRAY[1, 500, 1000, 1500, 2000]) place) m, app.role r
+   WHERE r.workspace_id IS NULL AND r.key = 'project_editor';
 INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, workspace_ids, project_ids) VALUES
   (pg_temp.id('token', 1), pg_temp.id('account', 1), 'whole workspace', 'load-1', 'x',
+   ARRAY[pg_temp.id('workspace', 1)], '{}'),
+  (pg_temp.id('token', 2), pg_temp.id('account', 202), 'whole workspace', 'load-2', 'x',
    ARRAY[pg_temp.id('workspace', 1)], '{}');
 
 INSERT INTO app.task_status (id, workspace_id, name, position, category)
@@ -162,6 +180,12 @@ function cases(id: (kind: string, n: number) => string) {
     [
       "2000 places, restricted token",
       { accountId: id("account", 1), tokenId: id("token", 1) },
+    ],
+    ["5 places through a group", { accountId: id("account", 201) }],
+    ["2000 places through 300 groups", { accountId: id("account", 202) }],
+    [
+      "2000 places through 300 groups, restricted token",
+      { accountId: id("account", 202), tokenId: id("token", 2) },
     ],
   ];
   const tasks =

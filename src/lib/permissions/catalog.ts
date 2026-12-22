@@ -3,9 +3,9 @@
  * (table role_permission); every check asks for one of these keys, never for a role.
  * A new permission is added here and assigned to roles by a migration.
  *
- * Workspace permissions are held through a workspace membership, project permissions through the
- * membership of a place, whatever its kind, or through places.manage. The two sets never mix: a
- * workspace role carries only the first, a role of a place only the second.
+ * Workspace permissions are held through a workspace membership, project permissions through a role
+ * in a place, whatever its kind, own or through a group, or through places.manage. The two sets
+ * never mix: a workspace role carries only the first, a role of a place only the second.
  */
 export const WORKSPACE_PERMISSIONS = [
   "members.manage",
