@@ -216,9 +216,8 @@ export async function acceptInvitation(
       id: string;
       email: string;
       name: string | null;
-      workspace_id: string | null;
     }>(
-      `SELECT id, email, name, workspace_id FROM invitation
+      `SELECT id, email, name FROM invitation
         WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > now()
           FOR UPDATE`,
       [hashInvitationToken(token)],
@@ -270,21 +269,14 @@ export async function acceptInvitation(
       [userId],
     );
     await client.query("DELETE FROM auth_session WHERE user_id = $1", [userId]);
-    if (invitation.workspace_id) {
-      // No session here, so the policies would refuse the insert. The function re-checks hash,
-      // expiry and address itself and never changes an existing membership.
-      await client.query("SELECT app.accept_workspace_invitation($1, $2, $3)", [
-        invitation.id,
-        hashInvitationToken(token),
-        userId,
-      ]);
-    }
     await client.query(
       "UPDATE invitation SET accepted_at = now() WHERE id = $1",
       [invitation.id],
     );
-    // The address is an account now: its other open workspace invitations become memberships.
-    // The function acts only for an invitation accepted in this very transaction.
+    // The address is an account now: this and its other open workspace invitations become
+    // memberships, all in one call because it locks the workspaces in a fixed order. No session
+    // here, so the policies would refuse a plain insert. The function acts only for an invitation
+    // accepted in this very transaction and never changes an existing membership.
     await client.query("SELECT app.accept_open_workspace_invitations($1, $2)", [
       invitation.id,
       userId,
