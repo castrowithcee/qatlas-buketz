@@ -91,3 +91,23 @@ export function psqlConnection(): ChildProcess {
     { stdio: ["pipe", "pipe", "ignore"] },
   );
 }
+
+/** The S3 server of compose.ci.yaml, seen from this process and from inside the stack. */
+export function s3TestServer() {
+  const required = (name: string): string => {
+    const value = process.env[name];
+    if (!value) {
+      throw new Error(
+        `${name} is missing: the S3 tests need the server of compose.ci.yaml (COMPOSE_FILE and CI_S3_* as in .github/actions/full-check)`,
+      );
+    }
+    return value;
+  };
+  return {
+    url: `http://127.0.0.1:${process.env.CI_S3_PORT ?? "7070"}`,
+    internalUrl: "http://s3:7070",
+    bucket: process.env.CI_S3_BUCKET ?? "buketz-ci",
+    accessKeyId: required("CI_S3_ACCESS_KEY_ID"),
+    secretAccessKey: required("CI_S3_SECRET_ACCESS_KEY"),
+  };
+}
