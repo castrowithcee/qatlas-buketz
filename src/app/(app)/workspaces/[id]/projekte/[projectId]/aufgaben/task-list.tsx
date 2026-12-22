@@ -2,8 +2,12 @@ import Link from "next/link";
 import { projectPath } from "@/lib/auth/routes";
 import { buttonClass } from "@/app/_ui/button";
 import { FilterLinks } from "@/app/_ui/filter";
+import type { Section } from "@/lib/tasks";
+import { ArrangeProvider } from "./arrange";
 import type { ListGroup } from "./list-data";
+import { movable, moveChoices, sectionPlaces } from "./move-target";
 import { NewTaskButton } from "./new-task-button";
+import { NewSection, SectionMenu } from "./section-controls";
 import { TaskGroup } from "./task-group";
 import type { QuickAddOptions } from "./values";
 import {
@@ -27,6 +31,7 @@ export function TaskList({
   options,
   more,
   quickAdd,
+  sections,
 }: {
   workspaceId: string;
   projectId: string;
@@ -37,6 +42,7 @@ export function TaskList({
   more: string[];
   /** Null when the actor may not add or change tasks. */
   quickAdd: QuickAddOptions | null;
+  sections: Section[];
 }) {
   const path = projectPath(workspaceId, projectId);
   const moreHref = (key: string) =>
@@ -45,6 +51,38 @@ export function TaskList({
       options,
       new URLSearchParams([...more, key].map((one) => [MORE_PARAM, one])),
     );
+  const bySection = options.group === "abschnitt";
+  const moving = quickAdd !== null && movable(options);
+  const versions = moving
+    ? Object.fromEntries(
+        groups.flatMap(({ tasks }) =>
+          tasks.map((task) => [task.id, task.placementVersion]),
+        ),
+      )
+    : null;
+  const places = sectionPlaces(sections);
+  const list = groups.map((group) => {
+    const place = places.find(({ id }) => id === group.value);
+    return (
+      <TaskGroup
+        key={group.key}
+        workspaceId={workspaceId}
+        projectId={projectId}
+        group={group}
+        source={source}
+        quickAdd={quickAdd}
+        heading={options.group !== "keine"}
+        section={bySection ? (group.value as string | null) : undefined}
+        menu={quickAdd && place && <SectionMenu {...place} />}
+        movesOf={
+          moving
+            ? (taskId) => moveChoices(groups, sections, group.key, taskId)
+            : undefined
+        }
+        moreHref={moreHref(group.key)}
+      />
+    );
+  });
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-lg font-semibold">Aufgaben</h2>
@@ -76,23 +114,14 @@ export function TaskList({
             : "Keine Aufgaben."}
         </p>
       )}
-      {groups.map((group) => (
-        <TaskGroup
-          key={group.key}
-          workspaceId={workspaceId}
-          projectId={projectId}
-          group={group}
-          source={source}
-          quickAdd={quickAdd}
-          heading={options.group !== "keine"}
-          section={
-            options.group === "abschnitt"
-              ? (group.value as string | null)
-              : undefined
-          }
-          moreHref={moreHref(group.key)}
-        />
-      ))}
+      {bySection && quickAdd ? (
+        <ArrangeProvider projectId={projectId} versions={versions}>
+          {list}
+          <NewSection />
+        </ArrangeProvider>
+      ) : (
+        list
+      )}
       {quickAdd && (
         <NewTaskButton
           workspaceId={workspaceId}

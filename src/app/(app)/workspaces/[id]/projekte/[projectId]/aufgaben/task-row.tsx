@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { Actor } from "@/app/_ui/actor";
+import { DragHandle } from "@/app/_ui/drag";
 import { Status } from "@/app/_ui/status";
 import { taskPath } from "@/lib/auth/routes";
+import { MoveMenu } from "./arrange";
 import type { ListTask } from "./list-data";
+import type { MoveChoice } from "./move-target";
 import { StatusMenu, type StatusChoice } from "./status-menu";
 import { TaskCheck } from "./task-check";
 import { deadlineText, PRIORITY_LABELS } from "./values";
@@ -15,12 +18,15 @@ export function TaskRow({
   task,
   source,
   canEdit,
+  moves,
 }: {
   workspaceId: string;
   projectId: string;
   task: ListTask;
   source: ViewSource;
   canEdit: boolean;
+  /** Where the task can go; present while it can be moved. */
+  moves?: MoveChoice[];
 }) {
   const { statuses } = source;
   const done = task.statusCategory === "done";
@@ -38,7 +44,11 @@ export function TaskRow({
     (id) => source.labels.find((label) => label.id === id) ?? [],
   );
   return (
-    <li className="flex flex-wrap items-center gap-x-2 px-1 text-sm">
+    <li
+      data-drag-item={moves && task.id}
+      className="flex flex-wrap items-center gap-x-2 px-1 text-sm"
+    >
+      {moves && <DragHandle />}
       {canEdit && next && (
         <TaskCheck
           taskId={task.id}
@@ -96,6 +106,9 @@ export function TaskRow({
             active && category ? [{ id, name, category }] : [],
           )}
         />
+      )}
+      {moves && (
+        <MoveMenu taskId={task.id} title={task.title} choices={moves} />
       )}
     </li>
   );

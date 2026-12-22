@@ -230,7 +230,176 @@ describe("changing the status from the row", () => {
   });
 });
 
+/** The form that carries every change of the order. */
+const arrangeForm = async () => hidden(await page(), "data-arrange");
+const arrange = async (
+  entered: Record<string, string>,
+  form?: Fields,
+  who?: Name,
+) => submit(form ?? (await arrangeForm()), entered, who);
+const sections = () =>
+  psql(
+    "postgres",
+    `SELECT string_agg(name, ',' ORDER BY position, id) FROM app.project_section WHERE project_id = '${project}'`,
+  );
+const sectionOf = (name: string) => {
+  const [id, version] = psql(
+    "postgres",
+    `SELECT id || ' ' || version FROM app.project_section WHERE project_id = '${project}' AND name = '${name}'`,
+  ).split(" ");
+  return { sectionId: id!, version: version! };
+};
+async function createSection(name: string) {
+  const form = hidden(await page(), 'value="create-section"');
+  expect(await submit(form, { name })).toContain(
+    `Abschnitt „${name}“ angelegt.`,
+  );
+  return sectionOf(name).sectionId;
+}
+/** A task at the end of the section, null for none. */
+function addTask(title: string, into: string | null) {
+  const id = randomUUID();
+  const out = psqlSession(
+    "postgres",
+    `WITH assigned AS (
+  INSERT INTO app.task_project (task_id, project_id, workspace_id, section_id)
+  VALUES ('${id}', '${project}', '${ws}', ${into ? `'${into}'` : "NULL"}) RETURNING task_id)
+INSERT INTO app.task (id, workspace_id, title, status_id)
+  SELECT task_id, '${ws}', '${title}',
+         (SELECT id FROM app.task_status WHERE workspace_id = '${ws}' AND category = 'open' ORDER BY position LIMIT 1)
+    FROM assigned;`,
+  );
+  expect(out).not.toContain("ERROR");
+  return id;
+}
+const titlesIn = (into: string | null) =>
+  psql(
+    "postgres",
+    `SELECT string_agg(t.title, ',' ORDER BY tp.position, tp.task_id)
+       FROM app.task_project tp JOIN app.task t ON t.id = tp.task_id
+      WHERE tp.project_id = '${project}' AND t.title LIKE 'M-%'
+        AND tp.section_id IS NOT DISTINCT FROM ${into ? `'${into}'` : "NULL"}::uuid`,
+  );
+async function moveOf(taskId: string, into: string | null, after: string) {
+  const version = psql(
+    "postgres",
+    `SELECT version FROM app.task_project WHERE task_id = '${taskId}' AND project_id = '${project}'`,
+  );
+  return {
+    intent: "move-task",
+    taskId,
+    version,
+    section: into ?? "ohne",
+    after,
+  };
+}
+
+// Sections and tasks of these cases carry their own names, so that each run starts afresh.
+describe("the sections of the list", () => {
+  it("are created, renamed, moved and removed, and their tasks stay", async () => {
+    const tag = randomBytes(3).toString("hex");
+    const first = await createSection(`A-${tag}`);
+    await createSection(`B-${tag}`);
+    expect(sections()).toContain(`A-${tag},B-${tag}`);
+
+    const old = sectionOf(`A-${tag}`);
+    expect(
+      await arrange({ intent: "rename-section", ...old, name: `C-${tag}` }),
+    ).toContain("umbenannt");
+    expect(
+      await arrange({ intent: "rename-section", ...old, name: `D-${tag}` }),
+    ).toContain("inzwischen geändert");
+    expect(sections()).toContain(`C-${tag},B-${tag}`);
+
+    await arrange({
+      intent: "move-section",
+      ...sectionOf(`C-${tag}`),
+      after: sectionOf(`B-${tag}`).sectionId,
+    });
+    expect(sections()).toContain(`B-${tag},C-${tag}`);
+
+    const kept = addTask(`K-${tag}`, first);
+    expect(
+      await arrange({ intent: "remove-section", ...sectionOf(`C-${tag}`) }),
+    ).toContain("Abschnitt entfernt.");
+    expect(sections()).not.toContain(`C-${tag}`);
+    expect(
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.task_project WHERE task_id = '${kept}' AND section_id IS NULL`,
+      ),
+    ).toBe("1");
+    await arrange({ intent: "remove-section", ...sectionOf(`B-${tag}`) });
+  });
+});
+
+describe("moving a task", () => {
+  it("places it within and between sections, and refuses an old version", async () => {
+    const tag = randomBytes(3).toString("hex");
+    const from = await createSection(`E-${tag}`);
+    const to = await createSection(`F-${tag}`);
+    const one = addTask("M-1", from);
+    const two = addTask("M-2", from);
+    const three = addTask("M-3", from);
+
+    await arrange(await moveOf(three, from, "start"));
+    expect(titlesIn(from)).toBe("M-3,M-1,M-2");
+    await arrange(await moveOf(three, from, one));
+    expect(titlesIn(from)).toBe("M-1,M-3,M-2");
+
+    await arrange(await moveOf(one, to, "end"));
+    await arrange(await moveOf(two, to, "start"));
+    expect(titlesIn(to)).toBe("M-2,M-1");
+    await arrange(await moveOf(three, null, "end"));
+    expect(titlesIn(null)).toBe("M-3");
+
+    const form = await arrangeForm();
+    const stale = await moveOf(one, to, "start");
+    await arrange(stale, form);
+    expect(titlesIn(to)).toBe("M-1,M-2");
+    const html = await arrange({ ...stale, section: from }, form);
+    expect(html).toContain("inzwischen verschoben");
+    expect(titlesIn(to)).toBe("M-1,M-2");
+
+    for (const name of [`E-${tag}`, `F-${tag}`]) {
+      await arrange({ intent: "remove-section", ...sectionOf(name) });
+    }
+  });
+});
+
 describe("readers and commenters", () => {
+  it("cannot change sections or the order, and the actions refuse them", async () => {
+    const form = await arrangeForm();
+    const create = hidden(await page(), 'value="create-section"');
+    const own = sectionOf("Planung");
+    const move = await moveOf(existing, null, "end");
+    const state = () =>
+      psql(
+        "postgres",
+        `SELECT concat_ws('|',
+          (SELECT string_agg(name || version, ',' ORDER BY position) FROM app.project_section WHERE project_id = '${project}'),
+          (SELECT string_agg(concat_ws(' ', task_id, section_id, position), ',' ORDER BY task_id) FROM app.task_project WHERE project_id = '${project}'))`,
+      );
+    const before = state();
+    for (const who of ["reader", "commenter"] as const) {
+      const html = await page(who);
+      expect(html).not.toContain("data-arrange");
+      expect(html).not.toContain("data-drag");
+      expect(html).not.toContain("Verschieben:");
+      expect(html).not.toContain("Abschnitt hinzufügen");
+      expect(html).not.toContain("Abschnitt Planung bearbeiten");
+      for (const entered of [
+        move,
+        { intent: "rename-section", ...own, name: "Verboten" },
+        { intent: "remove-section", ...own },
+      ]) {
+        expect(await arrange(entered, form, who)).not.toContain("verschoben.");
+      }
+      await submit(create, { name: "Verboten" }, who);
+    }
+    expect(state()).toBe(before);
+  });
+
   it("see no controls, and the actions refuse them", async () => {
     const add = await quickAdd();
     const check = hidden(await page(), "Erledigt: Vorhanden");

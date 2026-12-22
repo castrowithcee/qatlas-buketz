@@ -1,12 +1,11 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getSessionActor } from "@/lib/auth/access";
-import { SIGN_IN_PATH, taskPath } from "@/lib/auth/routes";
+import type { Actor } from "@/lib/auth/actor";
+import { taskPath } from "@/lib/auth/routes";
 import { changeTask, createTask, getPlacement, moveTask } from "@/lib/tasks";
-import { loadTaskForm } from "./data";
+import { loadTaskForm, sessionActor } from "./data";
 import { allSections } from "./list-data";
 import {
   changedControls,
@@ -34,12 +33,6 @@ const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";
 const GONE = "Die Aufgabe gibt es hier nicht mehr.";
 
-async function actor() {
-  const current = await getSessionActor(await headers());
-  if (!current) redirect(SIGN_IN_PATH);
-  return current;
-}
-
 /** The domain operations name the field in the words of the API. */
 function invalidMessage(controls: Control[], field: string): string {
   const name = field.replace(/^customFields\./, "field.");
@@ -56,7 +49,7 @@ export async function saveTaskAction(
   previous: TaskFormState,
   form: FormData,
 ): Promise<TaskFormState> {
-  const who = await actor();
+  const who = await sessionActor();
   const workspaceId = text(form, "workspaceId");
   const projectId = text(form, "projectId");
   const taskId = text(form, "taskId") || null;
@@ -152,7 +145,7 @@ export async function setStatusAction(
   _previous: ToggleState,
   form: FormData,
 ): Promise<ToggleState> {
-  const result = await changeTask(await actor(), text(form, "taskId"), {
+  const result = await changeTask(await sessionActor(), text(form, "taskId"), {
     version: Number(text(form, "version")),
     status: text(form, "status"),
   });
@@ -188,7 +181,7 @@ export type QuickAddState = {
 
 /** Whether the new task now stands in the section. */
 async function place(
-  who: Awaited<ReturnType<typeof actor>>,
+  who: Actor,
   projectId: string,
   taskId: string,
   section: string,
@@ -213,7 +206,7 @@ export async function quickAddAction(
   previous: QuickAddState,
   form: FormData,
 ): Promise<QuickAddState> {
-  const who = await actor();
+  const who = await sessionActor();
   const workspaceId = text(form, "workspaceId");
   const projectId = text(form, "projectId");
   const section = text(form, "section");

@@ -7,6 +7,7 @@ import {
   listOutsidePeople,
   listSections,
   listTasksPage,
+  type Section,
   type SectionCursor,
   type Task,
 } from "@/lib/tasks";
@@ -37,16 +38,16 @@ export type ListTask = Pick<
   | "assignee"
   | "deadline"
   | "claim"
->;
+> & { placementVersion: number };
 export type ListGroup = ViewGroup & { tasks: ListTask[]; more: boolean };
 
 export async function allSections(actor: Actor, projectId: string) {
-  const sections: { id: string; name: string }[] = [];
+  const sections: Section[] = [];
   let after: SectionCursor | null = null;
   do {
     const page = await listSections(actor, projectId, { limit: 100, after });
     if (!page) return null;
-    sections.push(...page.items.map(({ id, name }) => ({ id, name })));
+    sections.push(...page.items);
     after = page.next;
   } while (after);
   return sections;
@@ -61,6 +62,8 @@ export async function loadViewSource(
   source: ViewSource;
   /** Null when the actor may not add or change tasks. */
   quickAdd: QuickAddOptions | null;
+  /** The sections with their versions, in their order. */
+  sections: Section[];
 } | null> {
   const view = await getTaskView(actor, projectId, null);
   const data = view && (await getWorkspaceCatalogs(actor, workspaceId));
@@ -73,7 +76,7 @@ export async function loadViewSource(
     statuses: data.catalogs.statuses,
     types: data.catalogs["task-types"],
     labels: data.catalogs.labels,
-    sections,
+    sections: sections.map(({ id, name }) => ({ id, name })),
     people: [...view.people.map(({ id, name }) => ({ id, name })), ...outside],
     fields: fields.map(({ fieldId, name, type, archived, options }) => ({
       fieldId,
@@ -93,7 +96,7 @@ export async function loadViewSource(
         fields,
       })
     : null;
-  return { source, quickAdd };
+  return { source, quickAdd, sections };
 }
 
 /**
@@ -143,6 +146,7 @@ export async function loadTaskGroups(
         "assignee",
         "deadline",
         "claim",
+        "placementVersion",
       ],
     });
     return result.status === "ok"
