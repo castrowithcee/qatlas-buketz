@@ -3,14 +3,13 @@
 import { useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
+import { Button } from "./button";
 
 export function SignOutButton() {
   const [busy, setBusy] = useState(false);
   return (
-    <button
-      type="button"
+    <Button
       disabled={busy}
-      className="border-line rounded-md border px-4"
       onClick={async () => {
         setBusy(true);
         await authClient.signOut();
@@ -19,6 +18,6 @@ export function SignOutButton() {
       }}
     >
       Abmelden
-    </button>
+    </Button>
   );
 }

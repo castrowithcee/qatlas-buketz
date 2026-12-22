@@ -1,0 +1,100 @@
+import type {
+  InputHTMLAttributes,
+  ReactNode,
+  SelectHTMLAttributes,
+} from "react";
+
+/** Look of text inputs, textareas and selects. */
+export const controlClass =
+  "border-control bg-surface text-fg w-full min-w-0 rounded-control border px-3 py-2 text-base";
+
+/** Native select. `empty` is the label of the option that stands for no value. */
+export function Select({
+  label,
+  options,
+  empty,
+  ...select
+}: {
+  label: string;
+  options: { id: string; name: string }[];
+  empty?: string;
+} & SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <label className="flex min-w-0 flex-col gap-1 text-sm">
+      <span className="break-words">{label}</span>
+      <select className={controlClass} {...select}>
+        {empty !== undefined && <option value="">{empty}</option>}
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Checkbox whose whole label is the touch target. */
+export function Check({
+  children,
+  ...input
+}: { children: ReactNode } & Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "type" | "children"
+>) {
+  return (
+    <label className="min-h-target flex items-center gap-3 text-sm">
+      <input
+        type="checkbox"
+        className="accent-accent size-5 min-h-0 min-w-0 shrink-0"
+        {...input}
+      />
+      <span className="min-w-0 break-words">{children}</span>
+    </label>
+  );
+}
+
+/** Single choice of a few short options, real radio buttons underneath. */
+export function Segmented<T extends string>({
+  label,
+  name,
+  options,
+  value,
+  defaultValue,
+  onChange,
+}: {
+  label: string;
+  name: string;
+  options: { id: T; label: ReactNode }[];
+  value?: T;
+  defaultValue?: T;
+  onChange?: (id: T) => void;
+}) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-1 text-sm">{label}</legend>
+      <div className="border-control rounded-control flex flex-wrap gap-1 border p-1">
+        {options.map((option) => (
+          <label
+            key={option.id}
+            className="min-h-target rounded-control has-checked:bg-active has-focus-visible:outline-accent flex flex-1 cursor-pointer items-center justify-center gap-2 px-3 text-sm has-checked:font-semibold has-focus-visible:outline-2"
+          >
+            {/* The visible radio dot marks the choice without relying on colour. */}
+            <input
+              type="radio"
+              name={name}
+              value={option.id}
+              className="accent-accent size-4 min-h-0 min-w-0 shrink-0"
+              checked={value === undefined ? undefined : option.id === value}
+              defaultChecked={
+                value === undefined ? option.id === defaultValue : undefined
+              }
+              onChange={() => onChange?.(option.id)}
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}

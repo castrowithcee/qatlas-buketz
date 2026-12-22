@@ -1,0 +1,37 @@
+const PATHS = {
+  agent:
+    "M4 7h8v5.5H4zM8 7V4M8 3.2v.1M6.3 9.5v.8M9.7 9.5v.8M2.2 9v1.8M13.8 9v1.8",
+  check: "m3.5 8.5 3 3 6-7",
+  chevron: "m4 6 4 4 4-4",
+  close: "m4 4 8 8M12 4l-8 8",
+  filter: "M2.5 4h11M4.5 8h7M6.5 12h3",
+  more: "M3.5 8h.01M8 8h.01M12.5 8h.01",
+  save: "M8 2.5v7M5 6.5l3 3 3-3M3 13h10",
+  warning: "M8 2.5 14 13H2zM8 6.5v3M8 11.2v.1",
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+/** Decorative: the text beside it, or the aria-label of the control, carries the meaning. */
+export function Icon({
+  name,
+  className = "size-4",
+}: {
+  name: IconName;
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className={`shrink-0 ${className}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={name === "more" ? 2.2 : 1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
