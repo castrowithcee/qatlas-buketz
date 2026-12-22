@@ -1,8 +1,8 @@
 import type { Actor } from "@/lib/auth/actor";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { getProjectFields } from "@/lib/fields";
-import { getProject } from "@/lib/projects";
 import { getTaskView } from "@/lib/tasks";
+import { readProject } from "../project";
 import { controlsOf, valuesOf } from "./values";
 
 /**
@@ -15,7 +15,7 @@ export async function loadTaskForm(
   projectId: string,
   taskId: string | null,
 ) {
-  const project = await getProject(actor, projectId);
+  const project = await readProject(actor, projectId);
   if (!project || project.workspaceId !== workspaceId) return null;
   const view = await getTaskView(actor, projectId, taskId);
   const data = view && (await getWorkspaceCatalogs(actor, workspaceId));

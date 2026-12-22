@@ -12,7 +12,7 @@ import {
   prepareMemberAction,
   removeMemberAction,
   renameProjectAction,
-} from "../actions";
+} from "../../actions";
 
 import type { ProjectSharing } from "@/lib/projects/sharing";
 

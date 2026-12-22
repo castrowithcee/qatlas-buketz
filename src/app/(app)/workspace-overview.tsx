@@ -32,7 +32,9 @@ export function WorkspaceOverview({
     const archived = workspace.projects.filter((project) => project.archived);
     return (
       <section key={workspace.id} className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold break-all">{workspace.name}</h2>
+        <h2 className="text-lg font-semibold wrap-anywhere">
+          {workspace.name}
+        </h2>
         <div className="flex flex-wrap gap-x-4">
           {workspace.canCreate && (
             <Link
@@ -94,7 +96,7 @@ function ProjectList({
             href={projectPath(workspaceId, project.id)}
             className="hover:bg-active flex items-center p-3"
           >
-            <span className="min-w-0 break-all">{project.name}</span>
+            <span className="min-w-0 wrap-anywhere">{project.name}</span>
           </Link>
         </li>
       ))}

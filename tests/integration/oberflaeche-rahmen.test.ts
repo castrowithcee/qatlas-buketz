@@ -10,6 +10,7 @@ const SESSION_COOKIE = "buketz.session_token";
 const names = [
   "manager", // admin of the workspace, member of the project
   "plain", // member of the workspace, no project
+  "reader", // member of the workspace, Leser in the project
   "guest", // guest of the workspace, no project
   "foreign", // member of the other workspace
   "nowhere", // no workspace
@@ -24,6 +25,7 @@ const ws = { own: randomUUID(), other: randomUUID() };
 const project = randomUUID();
 const wsName = `Rahmen ${run}`;
 const projectName = `Rahmen Projekt ${run}`;
+const task = randomUUID();
 const cookies = {} as Record<Name, string>;
 
 function sign(token: string, secret: string): string {
@@ -68,12 +70,26 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${[
     member(ws.own, "manager", "admin"),
     member(ws.own, "plain", "member"),
+    member(ws.own, "reader", "member"),
     member(ws.own, "guest", "guest"),
     member(ws.other, "foreign", "member"),
   ].join(",")};
 INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${ws.own}', '${projectName}');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES
-  ('${project}', '${ws.own}', '${ids.manager}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND level = 'project' AND key = 'project_manager'));`,
+  ('${project}', '${ws.own}', '${ids.manager}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND level = 'project' AND key = 'project_manager')),
+  ('${project}', '${ws.own}', '${ids.reader}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND level = 'project' AND key = 'project_viewer'));
+BEGIN;
+WITH added AS (
+  INSERT INTO app.document (workspace_id, project_id, title, type_id)
+    SELECT workspace_id, '${project}', '<b>Handbuch ${run}', id FROM app.document_type WHERE workspace_id = '${ws.own}' LIMIT 1
+  RETURNING id, workspace_id, title, type_id)
+INSERT INTO app.document_version (document_id, workspace_id, number, title, type_id, content)
+  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+COMMIT;
+WITH assigned AS (
+  INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${task}', '${project}', '${ws.own}') RETURNING task_id)
+INSERT INTO app.task (id, workspace_id, title, status_id)
+  SELECT task_id, '${ws.own}', 'Rahmen Aufgabe', (SELECT id FROM app.task_status WHERE workspace_id = '${ws.own}' AND category = 'open' LIMIT 1) FROM assigned;`,
   );
   expect(out).not.toContain("ERROR");
 });
@@ -138,5 +154,65 @@ describe("the app frame", () => {
     for (const who of ["manager", "nowhere"] as const) {
       expect(await page("/konto", who), who).not.toContain('href="/admin"');
     }
+  });
+});
+
+describe("the project areas", () => {
+  const below = [
+    "",
+    "/dokumente",
+    "/einstellungen",
+    "/aufgaben/neu",
+    `/aufgaben/${task}`,
+  ];
+  const status = async (path: string, who: Name) =>
+    (
+      await fetch(new URL(path, baseUrl), {
+        headers: { Cookie: cookies[who] },
+        redirect: "manual",
+      })
+    ).status;
+
+  it("does not exist for a foreign account or under another workspace", async () => {
+    for (const sub of below) {
+      expect(await status(`${projectHref}${sub}`, "manager"), sub).toBe(200);
+      for (const who of ["foreign", "plain"] as const) {
+        expect(await status(`${projectHref}${sub}`, who), `${who} ${sub}`).toBe(
+          404,
+        );
+      }
+      const elsewhere = `/workspaces/${ws.other}/projekte/${project}${sub}`;
+      for (const who of ["manager", "foreign"] as const) {
+        expect(await status(elsewhere, who), `${who} ${elsewhere}`).toBe(404);
+      }
+    }
+  });
+
+  it("shows a reader members and roles, but no management", async () => {
+    const html = await page(`${projectHref}/einstellungen`, "reader");
+    expect(html).toContain("Projektmitglieder");
+    expect(html).toContain("manager");
+    expect(html).toContain("Leser");
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("Projekt verwalten");
+  });
+
+  it("keeps the settings off the task page", async () => {
+    const html = await page(projectHref, "manager");
+    expect(html).toContain(`href="${projectHref}/einstellungen"`);
+    for (const text of [
+      "Projektmitglieder",
+      "Mitglied hinzufügen",
+      "Projekt verwalten",
+      "Umbenennen",
+    ]) {
+      expect(html).not.toContain(text);
+    }
+  });
+
+  it("lists the document titles as text", async () => {
+    const html = await page(`${projectHref}/dokumente`, "reader");
+    expect(html).toContain(`&lt;b&gt;Handbuch ${run}`);
+    expect(html).not.toContain(`<b>Handbuch`);
   });
 });

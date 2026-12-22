@@ -77,7 +77,7 @@ export function AppFrame({
             );
             return (
               <div key={workspace.id} className="flex flex-col">
-                <p className="text-muted px-2 text-xs font-semibold break-all">
+                <p className="text-muted px-2 text-xs font-semibold wrap-anywhere">
                   {workspace.name}
                 </p>
                 {projects.length === 0 ? (
@@ -94,7 +94,7 @@ export function AppFrame({
                           )}
                           className="hover:bg-active aria-[current]:bg-active aria-[current]:border-accent rounded-control flex items-center border-l-4 border-transparent px-2 py-1 text-sm aria-[current]:font-semibold"
                         >
-                          <span className="min-w-0 break-all">
+                          <span className="min-w-0 wrap-anywhere">
                             {project.name}
                             {project.archived ? " (archiviert)" : ""}
                           </span>

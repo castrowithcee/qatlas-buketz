@@ -1,14 +1,10 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
-import { projectPath } from "@/lib/auth/routes";
 import type { DependentTask } from "@/lib/tasks";
 import { Actor } from "@/app/_ui/actor";
-import { buttonClass } from "@/app/_ui/button";
-import { AppPage } from "@/app/_ui/app-page";
 import { loadTaskForm } from "../data";
 import { SafeMarkdown } from "../markdown";
 import { TaskForm } from "../task-form";
@@ -40,7 +36,8 @@ export default async function TaskPage({
   );
 
   return (
-    <AppPage title={task.title}>
+    <>
+      <h2 className="text-xl font-semibold break-words">{task.title}</h2>
       {task.description !== "" && (
         <SafeMarkdown>{task.description}</SafeMarkdown>
       )}
@@ -78,7 +75,7 @@ export default async function TaskPage({
       )}
       {canEdit && (
         <section className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold">Bearbeiten</h2>
+          <h3 className="text-lg font-semibold">Bearbeiten</h3>
           <TaskForm
             workspaceId={id}
             projectId={projectId}
@@ -90,13 +87,7 @@ export default async function TaskPage({
           />
         </section>
       )}
-      <Link
-        href={projectPath(id, projectId)}
-        className={`${buttonClass()} self-start`}
-      >
-        {data.project.name}
-      </Link>
-    </AppPage>
+    </>
   );
 }
 
@@ -112,7 +103,7 @@ function Dependencies({
   if (tasks.length === 0 && hidden === 0) return null;
   return (
     <section className="flex flex-col gap-1 text-sm">
-      <h2 className="text-muted">{title}</h2>
+      <h3 className="text-muted">{title}</h3>
       <ul className="list-disc pl-5">
         {tasks.map((task) => (
           <li key={task.id} className="break-words">

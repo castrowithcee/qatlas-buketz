@@ -20,6 +20,18 @@ export function workspaceCatalogsPath(workspaceId: string): string {
 export function projectPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projekte/${projectId}`;
 }
+export function projectDocumentsPath(
+  workspaceId: string,
+  projectId: string,
+): string {
+  return `${projectPath(workspaceId, projectId)}/dokumente`;
+}
+export function projectSettingsPath(
+  workspaceId: string,
+  projectId: string,
+): string {
+  return `${projectPath(workspaceId, projectId)}/einstellungen`;
+}
 export function newTaskPath(workspaceId: string, projectId: string): string {
   return `${projectPath(workspaceId, projectId)}/aufgaben/neu`;
 }

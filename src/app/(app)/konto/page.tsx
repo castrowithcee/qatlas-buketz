@@ -22,7 +22,7 @@ export default async function AccountPage() {
   const theme = themeOf((await cookies()).get(THEME_COOKIE)?.value);
   return (
     <AppPage title="Konto">
-      <p className="text-muted text-sm break-all">
+      <p className="text-muted text-sm wrap-anywhere">
         Angemeldet als {session.user.email}
       </p>
       <ThemeSwitch initial={theme} />
