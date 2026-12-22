@@ -7,6 +7,7 @@ import {
   listOutsidePeople,
   listSections,
   listTasksPage,
+  type Section,
   type SectionCursor,
   type Task,
 } from "@/lib/tasks";
@@ -18,6 +19,7 @@ import {
   type ViewOptions,
   type ViewSource,
 } from "./view-options";
+import { quickAddOf, type QuickAddOptions } from "./values";
 
 export const TASKS_PER_PAGE = 50;
 /** Groups read at once, so that one page does not take the whole connection pool. */
@@ -25,17 +27,27 @@ const PARALLEL = 4;
 
 export type ListTask = Pick<
   Task,
-  "id" | "title" | "status" | "statusCategory" | "version" | "blocked"
->;
+  | "id"
+  | "title"
+  | "status"
+  | "statusCategory"
+  | "version"
+  | "blocked"
+  | "priority"
+  | "labels"
+  | "assignee"
+  | "deadline"
+  | "claim"
+> & { placementVersion: number };
 export type ListGroup = ViewGroup & { tasks: ListTask[]; more: boolean };
 
-async function allSections(actor: Actor, projectId: string) {
-  const sections: { id: string; name: string }[] = [];
+export async function allSections(actor: Actor, projectId: string) {
+  const sections: Section[] = [];
   let after: SectionCursor | null = null;
   do {
     const page = await listSections(actor, projectId, { limit: 100, after });
     if (!page) return null;
-    sections.push(...page.items.map(({ id, name }) => ({ id, name })));
+    sections.push(...page.items);
     after = page.next;
   } while (after);
   return sections;
@@ -46,30 +58,45 @@ export async function loadViewSource(
   actor: Actor,
   workspaceId: string,
   projectId: string,
-): Promise<{ source: ViewSource; canEdit: boolean } | null> {
+): Promise<{
+  source: ViewSource;
+  /** Null when the actor may not add or change tasks. */
+  quickAdd: QuickAddOptions | null;
+  /** The sections with their versions, in their order. */
+  sections: Section[];
+} | null> {
   const view = await getTaskView(actor, projectId, null);
   const data = view && (await getWorkspaceCatalogs(actor, workspaceId));
   const sections = data && (await allSections(actor, projectId));
   const outside = sections && (await listOutsidePeople(actor, projectId));
   if (!view || !data || !sections || !outside) return null;
+  const fields = await getProjectFields(actor, projectId, "task");
   const source: ViewSource = {
     me: actor.accountId,
     statuses: data.catalogs.statuses,
     types: data.catalogs["task-types"],
     labels: data.catalogs.labels,
-    sections,
+    sections: sections.map(({ id, name }) => ({ id, name })),
     people: [...view.people.map(({ id, name }) => ({ id, name })), ...outside],
-    fields: (await getProjectFields(actor, projectId, "task")).map(
-      ({ fieldId, name, type, archived, options }) => ({
-        fieldId,
-        name,
-        type,
-        archived,
-        options,
-      }),
-    ),
+    fields: fields.map(({ fieldId, name, type, archived, options }) => ({
+      fieldId,
+      name,
+      type,
+      archived,
+      options,
+    })),
   };
-  return { source, canEdit: view.canEdit };
+  const quickAdd = view.canEdit
+    ? quickAddOf({
+        task: null,
+        statuses: source.statuses,
+        types: source.types,
+        labels: source.labels,
+        people: view.people,
+        fields,
+      })
+    : null;
+  return { source, quickAdd, sections };
 }
 
 /**
@@ -107,7 +134,20 @@ export async function loadTaskGroups(
       descending,
       limit: pages * TASKS_PER_PAGE,
       after: null,
-      fields: ["id", "title", "status", "statusCategory", "version", "blocked"],
+      fields: [
+        "id",
+        "title",
+        "status",
+        "statusCategory",
+        "version",
+        "blocked",
+        "priority",
+        "labels",
+        "assignee",
+        "deadline",
+        "claim",
+        "placementVersion",
+      ],
     });
     return result.status === "ok"
       ? {

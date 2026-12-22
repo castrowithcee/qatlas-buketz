@@ -246,6 +246,7 @@ describe("TOON", () => {
     const projects = [randomUUID(), randomUUID(), randomUUID()];
     const field = randomUUID();
     const task = randomUUID();
+    const teamspace = randomUUID();
     const out = psqlSession(
       "postgres",
       projects
@@ -276,6 +277,9 @@ WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${task}', '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
 INSERT INTO app.task (id, workspace_id, title, status_id)
   SELECT task_id, '${data[0]!.id}', 'T', (SELECT id FROM app.task_status WHERE workspace_id = '${data[0]!.id}' LIMIT 1) FROM assigned;
+INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${data[0]!.id}', 'W, ${run}');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  SELECT '${teamspace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
 INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUES ('${data[0]!.id}', '${projects[0]}', 'S', 1);
 INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${task}', '${data[0]!.id}', 'K');
 INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${task}', '${data[0]!.id}', 'created');
@@ -294,6 +298,7 @@ INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
         path
           .replace("{workspaceId}", data[0]!.id)
           .replace("{projectId}", projects[0]!)
+          .replace("{teamspaceId}", teamspace)
           .replace("{fieldId}", field)
           .replace("{taskId}", task),
       );

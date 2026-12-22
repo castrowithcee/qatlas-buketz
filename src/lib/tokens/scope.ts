@@ -1,41 +1,50 @@
-/** What a person can restrict a token to: the own workspaces, each with the own projects. */
+/** What a person can restrict a token to: the own workspaces, each with the own places. */
 export type ScopeOption = {
   id: string;
   name: string;
   projects: { id: string; name: string; archived: boolean }[];
+  teamspaces: { id: string; name: string; archived: boolean }[];
 };
 
 /**
- * As stored at the token: workspaces reachable as a whole and single projects. Both null: not
- * restricted. The database functions in the token_beschraenkung migration read it the same way.
+ * As stored at the token: workspaces reachable as a whole and single places, of whatever kind. Both
+ * null: not restricted. app.token_covers_place and its neighbours read it the same way.
  */
 export type StoredScope =
-  | { workspaceIds: null; projectIds: null }
-  | { workspaceIds: string[]; projectIds: string[] };
+  | { workspaceIds: null; placeIds: null }
+  | { workspaceIds: string[]; placeIds: string[] };
 
 /**
  * Turns a selection into the stored form, null when it names anything that is not offered.
- * A selected project narrows its workspace to the selected projects, so a workspace selected
- * along with one of its projects is not kept as a whole.
+ * A selected place narrows its workspace to the selected places, so a workspace selected along with
+ * one of its projects or teamspaces is not kept as a whole.
  */
 export function resolveScope(
   options: ScopeOption[],
-  selection: { workspaceIds: string[]; projectIds: string[] },
+  selection: {
+    workspaceIds: string[];
+    projectIds: string[];
+    teamspaceIds: string[];
+  },
 ): StoredScope | null {
   const workspaces = new Set(selection.workspaceIds);
   const projects = new Set(selection.projectIds);
-  if (workspaces.size + projects.size === 0) {
-    return { workspaceIds: null, projectIds: null };
+  const teamspaces = new Set(selection.teamspaceIds);
+  if (workspaces.size + projects.size + teamspaces.size === 0) {
+    return { workspaceIds: null, placeIds: null };
   }
   const workspaceIds: string[] = [];
-  const projectIds: string[] = [];
+  const placeIds: string[] = [];
   for (const option of options) {
-    const chosen = option.projects.filter((p) => projects.delete(p.id));
-    projectIds.push(...chosen.map((p) => p.id));
+    const chosen = [
+      ...option.projects.filter((p) => projects.delete(p.id)),
+      ...option.teamspaces.filter((t) => teamspaces.delete(t.id)),
+    ];
+    placeIds.push(...chosen.map((place) => place.id));
     if (workspaces.delete(option.id) && chosen.length === 0) {
       workspaceIds.push(option.id);
     }
   }
-  if (workspaces.size + projects.size > 0) return null;
-  return { workspaceIds, projectIds };
+  if (workspaces.size + projects.size + teamspaces.size > 0) return null;
+  return { workspaceIds, placeIds };
 }

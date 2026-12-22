@@ -1,0 +1,132 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState } from "react";
+import { taskPath } from "@/lib/auth/routes";
+import { controlClass, Select } from "@/app/_ui/choice";
+import { FieldInput } from "@/app/_ui/field-input";
+import { Field, Notice, SubmitButton } from "@/app/_ui/form";
+import { quickAddAction } from "./actions";
+import type { Choice, QuickAddOptions } from "./values";
+
+/**
+ * Adds a task by its title; afterwards the empty field is ready for the next one. Works without
+ * JavaScript too.
+ */
+export function QuickAdd({
+  workspaceId,
+  projectId,
+  options,
+  section,
+  sections,
+  autoFocus,
+}: {
+  workspaceId: string;
+  projectId: string;
+  options: QuickAddOptions;
+  /** The section the task goes into, null for none. Ignored with `sections`. */
+  section?: string | null;
+  /** Lets the section be chosen. */
+  sections?: Choice[];
+  /** Takes the focus when the surrounding sheet opens. */
+  autoFocus?: boolean;
+}) {
+  const [state, action, pending] = useActionState(quickAddAction, null);
+  const values = state?.values ?? {};
+  const value = (name: string) => values[name]?.[0] ?? "";
+  return (
+    <div className="flex flex-col gap-2">
+      {/* React empties a form after its action. The key fills it with what the action returned. */}
+      <form
+        key={state?.attempt ?? 0}
+        action={action}
+        className="flex flex-col gap-2"
+      >
+        <input type="hidden" name="workspaceId" value={workspaceId} />
+        <input type="hidden" name="projectId" value={projectId} />
+        {!sections && (
+          <input type="hidden" name="section" value={section ?? ""} />
+        )}
+        <Field
+          label="Titel"
+          name="title"
+          required
+          autoComplete="off"
+          defaultValue={value("title")}
+          readOnly={pending}
+          autoFocus={state !== null}
+          data-autofocus={autoFocus || undefined}
+        />
+        {options.required.map((control) => (
+          <FieldInput
+            key={control.name}
+            type={control.field!.type}
+            name={control.name}
+            label={`${control.label} (Pflichtfeld)`}
+            value={
+              control.kind === "choices"
+                ? (values[control.name] ?? [])
+                : value(control.name)
+            }
+            options={control.choices}
+            people={control.choices}
+            empty="Bitte wählen"
+            required
+          />
+        ))}
+        <details open={state?.tone === "error" || undefined}>
+          <summary className="min-h-target flex cursor-pointer items-center text-sm underline">
+            Weitere Angaben
+          </summary>
+          <div className="flex flex-col gap-2">
+            {sections && sections.length > 0 && (
+              <Select
+                label="Abschnitt"
+                name="section"
+                options={sections}
+                empty="Ohne Abschnitt"
+                defaultValue={value("section")}
+              />
+            )}
+            <Select
+              label="Zuständig"
+              name="assignee"
+              options={options.assignees}
+              empty="Niemand"
+              defaultValue={value("assignee")}
+            />
+            <label className="flex min-w-0 flex-col gap-1 text-sm">
+              Deadline
+              <input
+                type="date"
+                name="deadline.date"
+                defaultValue={value("deadline.date")}
+                className={controlClass}
+              />
+            </label>
+            <Select
+              label="Priorität"
+              name="priority"
+              options={options.priorities}
+              defaultValue={value("priority") || "none"}
+            />
+          </div>
+        </details>
+        <SubmitButton busy={pending}>Anlegen</SubmitButton>
+      </form>
+      {state && (
+        <Notice tone={state.tone}>
+          {state.message}{" "}
+          {state.taskId && (
+            <Link
+              href={taskPath(workspaceId, projectId, state.taskId)}
+              className="underline"
+            >
+              Aufgabe öffnen
+            </Link>
+          )}
+        </Notice>
+      )}
+    </div>
+  );
+}

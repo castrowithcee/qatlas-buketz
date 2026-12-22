@@ -63,7 +63,12 @@ export function postForm(
   }
   return fetch(new URL(pathname, baseUrl), {
     method: "POST",
-    headers: { Origin: new URL(baseUrl).origin, Cookie: cookie },
+    // No keep-alive, see oberflaeche-konten.test.ts.
+    headers: {
+      Origin: new URL(baseUrl).origin,
+      Cookie: cookie,
+      Connection: "close",
+    },
     body,
     redirect: "manual",
   });

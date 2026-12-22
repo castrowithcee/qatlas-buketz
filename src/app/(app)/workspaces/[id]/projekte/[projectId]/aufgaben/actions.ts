@@ -5,9 +5,11 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { SaveAnswer } from "@/app/_ui/use-save";
 import { getSessionActor } from "@/lib/auth/access";
-import { SIGN_IN_PATH, taskPath } from "@/lib/auth/routes";
-import { changeTask, createTask } from "@/lib/tasks";
-import { loadTaskForm } from "./data";
+import type { Actor } from "@/lib/auth/actor";
+import { taskPath } from "@/lib/auth/routes";
+import { changeTask, createTask, getPlacement, moveTask } from "@/lib/tasks";
+import { loadTaskForm, sessionActor } from "./data";
+import { allSections } from "./list-data";
 import {
   changedControls,
   readBase,
@@ -30,12 +32,7 @@ const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";
 const GONE = "Die Aufgabe gibt es hier nicht mehr.";
-
-async function actor() {
-  const current = await getSessionActor(await headers());
-  if (!current) redirect(SIGN_IN_PATH);
-  return current;
-}
+const ASK = "Wende dich an jemanden, der das Projekt verwaltet.";
 
 /** The domain operations name the field in the words of the API. */
 function invalidMessage(controls: Control[], field: string): string {
@@ -53,7 +50,7 @@ export async function createTaskAction(
   previous: TaskFormState,
   form: FormData,
 ): Promise<TaskFormState> {
-  const who = await actor();
+  const who = await sessionActor();
   const workspaceId = text(form, "workspaceId");
   const projectId = text(form, "projectId");
   const failure = (
@@ -206,7 +203,7 @@ export async function setStatusAction(
   _previous: ToggleState,
   form: FormData,
 ): Promise<ToggleState> {
-  const result = await changeTask(await actor(), text(form, "taskId"), {
+  const result = await changeTask(await sessionActor(), text(form, "taskId"), {
     version: Number(text(form, "version")),
     status: text(form, "status"),
   });
@@ -221,10 +218,117 @@ export async function setStatusAction(
           "Die Aufgabe wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
       };
     case "invalid":
-      return { message: "Dieser Status ist nicht mehr wählbar." };
+      refresh();
+      return {
+        message: "Dieser Status ist nicht mehr wählbar. Wähle einen anderen.",
+      };
     case "forbidden":
-      return { message: FORBIDDEN };
+      return { message: `${FORBIDDEN} ${ASK}` };
     case "not_found":
-      return { message: GONE };
+      refresh();
+      return { message: `${GONE} Du siehst den aktuellen Stand.` };
   }
+}
+
+export type QuickAddState = {
+  /** Counts the answers, so that the form is filled anew with each of them. */
+  attempt: number;
+  tone: "info" | "error";
+  message: string;
+  /** What the form shows: empty once the task exists. */
+  values: Values;
+  /** The task that was created. */
+  taskId?: string;
+} | null;
+
+/** Whether the new task now stands in the section. */
+async function place(
+  who: Actor,
+  projectId: string,
+  taskId: string,
+  section: string,
+): Promise<boolean> {
+  try {
+    const placement = await getPlacement(who, projectId, taskId);
+    if (!placement) return false;
+    const result = await moveTask(who, projectId, taskId, {
+      version: placement.version,
+      section,
+    });
+    return result.status === "moved";
+  } catch (error) {
+    // The task exists already: an error page would invite to create it twice.
+    console.error(error);
+    return false;
+  }
+}
+
+/** Creates a task from its title and the few things the list asks for. */
+export async function quickAddAction(
+  previous: QuickAddState,
+  form: FormData,
+): Promise<QuickAddState> {
+  const who = await sessionActor();
+  const workspaceId = text(form, "workspaceId");
+  const projectId = text(form, "projectId");
+  const section = text(form, "section");
+  const attempt = (previous?.attempt ?? 0) + 1;
+
+  const data = await loadTaskForm(who, workspaceId, projectId, null);
+  // Without the project there are no controls to read by, but the title is still worth keeping.
+  const entered: Values = data
+    ? readValues(form, data.controls)
+    : { title: [text(form, "title")] };
+  const failure = (message: string): QuickAddState => ({
+    attempt,
+    tone: "error",
+    message,
+    values: { ...entered, section: [section] },
+  });
+  if (!data?.canEdit) return failure(`${FORBIDDEN} ${KEEP}. ${ASK}`);
+
+  const correct = (field: string) =>
+    `${invalidMessage(data.controls, field)} Korrigiere die Angabe und sende sie erneut.`;
+
+  const missing = data.quickAdd.required.find(
+    ({ name }) => (entered[name] ?? []).length === 0,
+  );
+  if (missing) {
+    return failure(`„${missing.label}“ ist ein Pflichtfeld. Fülle es aus.`);
+  }
+  // Checked before anything is created, so that no task lands outside the chosen section.
+  if (section !== "") {
+    const sections = await allSections(who, projectId);
+    if (!sections?.some(({ id }) => id === section)) {
+      // No refresh: it would remove this form together with the input.
+      return failure(
+        "Diesen Abschnitt gibt es nicht mehr. Nichts wurde angelegt. Kopiere den Titel, lade die Seite neu und lege die Aufgabe in einem anderen Abschnitt an.",
+      );
+    }
+  }
+  const read = toChange(changedControls(data.controls, entered, {}), entered);
+  if (!read.ok) {
+    return failure(correct(read.control.name));
+  }
+  const result = await createTask(who, projectId, {
+    ...read.change,
+    title: read.change.title ?? "",
+  });
+  if (result.status === "invalid") return failure(correct(result.field));
+  if (result.status !== "created") {
+    return failure(`${FORBIDDEN} ${KEEP}. ${ASK}`);
+  }
+
+  const { id, title } = result.task;
+  const placed = section === "" || (await place(who, projectId, id, section));
+  refresh();
+  return {
+    attempt,
+    tone: placed ? "info" : "error",
+    message: placed
+      ? `„${title}“ angelegt.`
+      : `„${title}“ wurde angelegt, steht aber unter „Ohne Abschnitt“, weil die Zuordnung fehlschlug. Lege sie nicht erneut an.`,
+    values: { section: [section] },
+    taskId: id,
+  };
 }

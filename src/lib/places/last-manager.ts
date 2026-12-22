@@ -1,4 +1,4 @@
-/** Whether the database refused a change because a project would lose its last manager. */
+/** Whether the database refused a change because a place would lose its last manager. */
 export function isLastManagerError(error: unknown): boolean {
   return (
     error instanceof Error &&

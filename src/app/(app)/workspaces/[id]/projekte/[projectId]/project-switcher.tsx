@@ -12,7 +12,7 @@ export function ProjectSwitcher({
   workspaces,
 }: {
   projectId: string;
-  workspaces: NavWorkspace[];
+  workspaces: Omit<NavWorkspace, "teamspaces">[];
 }) {
   function onKeyDown(event: KeyboardEvent<HTMLDetailsElement>) {
     const details = event.currentTarget;

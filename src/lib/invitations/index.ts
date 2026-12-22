@@ -50,6 +50,9 @@ const HAS_PASSWORD = `EXISTS (SELECT 1 FROM auth_user u JOIN auth_account a ON a
                                WHERE u.email = invitation.email AND a.provider_id = 'credential'
                                  AND a.password IS NOT NULL)`;
 
+const IS_LOCKED = `EXISTS (SELECT 1 FROM auth_user u
+                            WHERE u.email = invitation.email AND u.locked_at IS NOT NULL)`;
+
 /**
  * Invites an address on behalf of an instance admin and sends the link. Gated here, not only
  * in the calling action, so that every future caller goes through the same check.
@@ -175,7 +178,7 @@ export async function listOpenInvitations(
 }
 
 /**
- * The address of a usable invitation, or null. Unknown, expired, used and already completed
+ * The address of a usable invitation, or null. Unknown, expired, used, already completed and locked
  * accounts all give the same null, so the answer tells nothing beyond "this link works".
  */
 export async function verifyInvitation(
@@ -185,7 +188,7 @@ export async function verifyInvitation(
   const result = await query<{ email: string }>(
     `SELECT email FROM invitation
       WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > now()
-        AND NOT ${HAS_PASSWORD}`,
+        AND NOT ${HAS_PASSWORD} AND NOT ${IS_LOCKED}`,
     [hashInvitationToken(token)],
   );
   return result.rows[0] ?? null;
@@ -244,8 +247,10 @@ export async function acceptInvitation(
       const existing = await client.query<{
         id: string;
         has_password: boolean;
+        locked: boolean;
       }>(
-        `SELECT u.id, EXISTS (SELECT 1 FROM auth_account a
+        `SELECT u.id, u.locked_at IS NOT NULL AS locked,
+                EXISTS (SELECT 1 FROM auth_account a
                                WHERE a.user_id = u.id AND a.provider_id = 'credential'
                                  AND a.password IS NOT NULL) AS has_password
            FROM auth_user u WHERE u.email = $1 FOR UPDATE`,
@@ -253,7 +258,7 @@ export async function acceptInvitation(
       );
       const row = existing.rows[0]!;
       // An invitation never overwrites a password; that is what the reset is for.
-      if (row.has_password) return "invalid";
+      if (row.has_password || row.locked) return "invalid";
       userId = row.id;
     }
 

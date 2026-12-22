@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { requireInstanceAdmin } from "@/lib/auth/page";
 import { listOpenInvitations } from "@/lib/invitations";
 import { listAllWorkspaces } from "@/lib/workspaces";
+import { ADMIN_ACCOUNTS_PATH, ADMIN_LOG_PATH } from "@/lib/auth/routes";
 import { AppPage } from "@/app/_ui/app-page";
+import { buttonClass } from "@/app/_ui/button";
 import { InviteForm } from "./invite-form";
 import { WorkspaceForm } from "./workspace-form";
 
@@ -22,6 +25,15 @@ export default async function AdminPage() {
   return (
     <AppPage title="Administration">
       <p className="text-muted text-sm">Angemeldet als {session.user.email}</p>
+
+      <nav aria-label="Kontoverwaltung" className="flex flex-wrap gap-2">
+        <Link href={ADMIN_ACCOUNTS_PATH} className={buttonClass()}>
+          Konten
+        </Link>
+        <Link href={ADMIN_LOG_PATH} className={buttonClass()}>
+          Protokoll
+        </Link>
+      </nav>
 
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold">Workspace anlegen</h2>
