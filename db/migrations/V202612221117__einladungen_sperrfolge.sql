@@ -1,10 +1,10 @@
--- Accepting an invitation creates memberships in several workspaces in one transaction, and each of
--- them locks the workspace's row in app.change_head until commit. Two acceptances into the same
--- workspaces in opposite order therefore deadlocked. This function now creates all of them, the
--- one of the accepted invitation included, and locks every workspace beforehand, ordered by id.
+-- Creates every membership that accepting one invitation entails, the one of the accepted invitation
+-- included. Each membership locks its workspace's row in app.change_head until commit, so all
+-- workspaces are locked beforehand, ordered by id: two acceptances into the same workspaces would
+-- deadlock otherwise.
 --
--- The guard is unchanged: it acts only for an invitation accepted in the current transaction that
--- carries the address of p_user. The count covers every invitation it handled.
+-- Acts only for an invitation accepted in the current transaction that carries the address of
+-- p_user, and returns how many invitations it handled.
 CREATE OR REPLACE FUNCTION app.accept_open_workspace_invitations(p_accepted uuid, p_user uuid)
   RETURNS integer
   LANGUAGE plpgsql SECURITY DEFINER
