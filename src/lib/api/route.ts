@@ -1,8 +1,9 @@
 import { readAuthEnv } from "@/lib/auth/config";
-import { errorFields, log } from "@/lib/log";
+import { errorFields, type LogFields } from "@/lib/log";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { API_RATE_LIMIT } from "./contract";
 import { authenticateRequest, type ApiAuth } from "./auth";
+import { logApiError, routePattern } from "./error-log";
 import { runIdempotent } from "./idempotency";
 import { API_BASE_HEADERS, ApiError, errorResponse, errors } from "./errors";
 
@@ -11,7 +12,7 @@ import { API_BASE_HEADERS, ApiError, errorResponse, errors } from "./errors";
  * session so that Bearer tokens can arrive, which makes this wrapper the access check: it
  * authenticates before the handler runs, answers 401 in the error format instead of redirecting,
  * refuses writes with a read-only token, checks the Origin of cookie writes, runs a write once per
- * Idempotency-Key, and puts Cache-Control: no-store on every response.
+ * Idempotency-Key, puts Cache-Control: no-store on every response and logs every error answer.
  * route.test.ts fails for a route file under /api/v1 that does not use it.
  */
 
@@ -70,10 +71,10 @@ export function apiRoute(
   options: ApiRouteOptions,
   handler: ApiHandler,
 ): ApiRoute {
-  const route = async (
+  const answer = async (
     request: Request,
     context?: { params: Promise<RawParams> },
-  ) => {
+  ): Promise<{ response: Response; fault?: LogFields }> => {
     try {
       const auth = await authenticateRequest(request.headers);
       if (!auth) throw errors.unauthenticated();
@@ -101,13 +102,40 @@ export function apiRoute(
       for (const [name, value] of Object.entries(API_BASE_HEADERS)) {
         response.headers.set(name, value);
       }
-      return response;
+      return { response };
     } catch (error) {
-      if (error instanceof ApiError) return errorResponse(error.init);
+      if (error instanceof ApiError) {
+        return { response: errorResponse(error.init) };
+      }
       // Only name and code: messages of driver errors may echo connection details.
-      log("error", "api request failed", errorFields(error));
-      return errorResponse(errors.internal().init);
+      return {
+        response: errorResponse(errors.internal().init),
+        fault: errorFields(error),
+      };
     }
+  };
+  const route = async (
+    request: Request,
+    context?: { params: Promise<RawParams> },
+  ) => {
+    const startedAt = performance.now();
+    const { response, fault } = await answer(request, context);
+    // Judged by the answer, so that stored refusals repeated by their key count as well.
+    if (response.status >= 400) {
+      const body = await response
+        .clone()
+        .json()
+        .catch(() => null);
+      logApiError({
+        method: request.method,
+        route: routePattern(),
+        status: response.status,
+        code: body?.error?.code ?? "unknown",
+        startedAt,
+        fault,
+      });
+    }
+    return response;
   };
   return Object.assign(route, { inner: { options, handler } });
 }

@@ -9,7 +9,11 @@ vi.stubEnv("PUBLIC_URL", "http://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
 const consumeRateLimit = vi.fn();
 vi.mock("@/lib/rate-limit", () => ({ consumeRateLimit }));
-vi.mock("@/lib/log", () => ({ log: vi.fn(), errorFields: () => ({}) }));
+const log = vi.fn();
+vi.mock("@/lib/log", () => ({
+  log,
+  errorFields: () => ({ error: "Error", code: "08006" }),
+}));
 
 const runIdempotent = vi.fn(
   (_request: Request, _actor: object, execute: () => Promise<Response>) =>
@@ -178,6 +182,54 @@ describe("apiRoute", () => {
     );
     expect(fault.status).toBe(500);
     expect(JSON.stringify(await fault.json())).not.toContain("secret");
+  });
+});
+
+describe("error log", () => {
+  it("writes one line per error answer, without anything from the request", async () => {
+    authenticateRequest.mockResolvedValue(token);
+    log.mockClear();
+    await call(apiRoute({ access: "any" }, ok));
+    expect(log).not.toHaveBeenCalled();
+    const init = {
+      method: "POST",
+      headers: { authorization: "Bearer tok-marker" },
+      body: "body-marker",
+    };
+    await apiRoute({ access: "any" }, () => {
+      throw errors.notFound();
+    })(new Request("http://app.test/api/v1/x/path-marker?q=query", init));
+    await call(
+      apiRoute({ access: "any" }, () => {
+        throw new Error("message-marker");
+      }),
+    );
+    expect(log.mock.calls).toEqual([
+      [
+        "info",
+        "api error response",
+        {
+          method: "POST",
+          route: "unknown",
+          status: 404,
+          code: "not_found",
+          durationMs: expect.any(Number),
+        },
+      ],
+      [
+        "error",
+        "api error response",
+        {
+          method: "GET",
+          route: "unknown",
+          status: 500,
+          code: "internal",
+          durationMs: expect.any(Number),
+          fault: { error: "Error", code: "08006" },
+        },
+      ],
+    ]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("marker");
   });
 });
 

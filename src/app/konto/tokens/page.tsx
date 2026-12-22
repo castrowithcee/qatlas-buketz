@@ -64,7 +64,7 @@ export default async function TokensPage() {
         ) : tokens.length === 0 ? (
           <p className="text-muted text-sm">Noch keine Tokens.</p>
         ) : (
-          <ul className="divide-line border-line divide-y rounded-md border">
+          <ul className="divide-line border-line rounded-box divide-y border">
             {tokens.map((token) => (
               <li
                 key={token.id}

@@ -1,4 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
+import { THEME_COOKIE, themeColor, themeOf } from "./_ui/theme";
+import { ThemeSync } from "./_ui/theme-switch";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,24 +11,36 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Buketz", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f1115" },
-  ],
-};
+async function chosenTheme() {
+  return themeOf((await cookies()).get(THEME_COOKIE)?.value);
+}
 
-export default function RootLayout({
+export async function generateViewport(): Promise<Viewport> {
+  const theme = await chosenTheme();
+  return {
+    width: "device-width",
+    initialScale: 1,
+    viewportFit: "cover",
+    // Both entries also for a fixed theme, so that the client can switch back to the system.
+    themeColor: (["light", "dark"] as const).map((system) => ({
+      media: `(prefers-color-scheme: ${system})`,
+      color: themeColor(theme, system),
+    })),
+  };
+}
+
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const theme = await chosenTheme();
   return (
-    <html lang="de">
-      <body className="min-h-dvh font-sans antialiased">{children}</body>
+    <html lang="de" data-theme={theme === "system" ? undefined : theme}>
+      <body className="min-h-dvh font-sans antialiased">
+        <ThemeSync />
+        {children}
+      </body>
     </html>
   );
 }

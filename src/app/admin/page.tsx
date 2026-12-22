@@ -4,6 +4,7 @@ import Link from "next/link";
 import { requireInstanceAdmin } from "@/lib/auth/page";
 import { listOpenInvitations } from "@/lib/invitations";
 import { listAllWorkspaces } from "@/lib/workspaces";
+import { buttonClass } from "../_ui/button";
 import { Shell } from "../_ui/form";
 import { SignOutButton } from "../_ui/sign-out-button";
 import { InviteForm } from "./invite-form";
@@ -35,7 +36,7 @@ export default async function AdminPage() {
         {workspaces.length === 0 ? (
           <p className="text-muted text-sm">Keine.</p>
         ) : (
-          <ul className="divide-line border-line divide-y rounded-md border">
+          <ul className="divide-line border-line rounded-box divide-y border">
             {workspaces.map((workspace) => (
               <li key={workspace.id} className="flex flex-col p-3 text-sm">
                 <span className="font-medium break-all">{workspace.name}</span>
@@ -58,7 +59,7 @@ export default async function AdminPage() {
         {invitations.length === 0 ? (
           <p className="text-muted text-sm">Keine.</p>
         ) : (
-          <ul className="divide-line border-line divide-y rounded-md border">
+          <ul className="divide-line border-line rounded-box divide-y border">
             {invitations.map((invitation) => (
               <li key={invitation.id} className="flex flex-col p-3 text-sm">
                 <span className="break-all">
@@ -78,7 +79,7 @@ export default async function AdminPage() {
       </section>
 
       <div className="flex gap-3">
-        <Link href="/" className="border-line rounded-md border px-4 py-2.5">
+        <Link href="/" className={buttonClass()}>
           Start
         </Link>
         <SignOutButton />
