@@ -71,6 +71,10 @@ export async function filteredTasksSql(
       ? `AND (${column} = ANY (${parameter(accepted.filter((id) => id !== null))}::uuid[])
           ${accepted.includes(null) ? `OR ${column} IS NULL` : ""})`
       : "";
+  // As ids of the task, so that the policy is asked for the matching tasks only.
+  const categories = (accepted: StatusCategory[]) =>
+    `AND t.status_id = ANY (ARRAY(
+           SELECT c.id FROM task_status c WHERE c.category = ANY (${parameter(accepted)}::text[])))`;
   const labels = (accepted: (string | null)[]) => {
     const of = "SELECT 1 FROM task_label tl WHERE tl.task_id = t.id";
     const ids = parameter(accepted.filter((id) => id !== null));
@@ -92,7 +96,7 @@ export async function filteredTasksSql(
          JOIN task_status s ON s.id = t.status_id
         WHERE tp.project_id = ${parameter(projectId)}
           ${any("t.status_id", "uuid", filter.status)}
-          ${any("s.category", "text", filter.statusCategory)}
+          ${filter.statusCategory ? categories(filter.statusCategory) : ""}
           ${any("t.priority", "task_priority", filter.priority)}
           ${anyOrNone("t.type_id", filter.type)}
           ${filter.label ? labels(filter.label) : ""}
