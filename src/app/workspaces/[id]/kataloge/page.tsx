@@ -6,6 +6,7 @@ import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { CATALOGS, getWorkspaceCatalogs, type Catalog } from "@/lib/catalogs";
+import { buttonClass } from "../../../_ui/button";
 import { Shell } from "../../../_ui/form";
 import { ChangeEntryForm, ColorDot, CreateEntryForm } from "./entry-forms";
 import { CATEGORY_LABELS } from "./labels";
@@ -50,7 +51,7 @@ export default async function CatalogsPage({
             {entries.length === 0 ? (
               <p className="text-muted text-sm">Keine.</p>
             ) : (
-              <ul className="divide-line border-line divide-y rounded-md border">
+              <ul className="divide-line border-line rounded-box divide-y border">
                 {entries.map((entry, index) => (
                   <li key={entry.id} className="flex flex-col gap-2 p-3">
                     <span className="flex items-center gap-2">
@@ -68,7 +69,7 @@ export default async function CatalogsPage({
                     </span>
                     {canManage && (
                       <details>
-                        <summary className="flex min-h-11 cursor-pointer items-center text-sm underline">
+                        <summary className="min-h-target flex cursor-pointer items-center text-sm underline">
                           Bearbeiten
                         </summary>
                         <ChangeEntryForm
@@ -94,10 +95,7 @@ export default async function CatalogsPage({
           </section>
         );
       })}
-      <Link
-        href="/"
-        className="border-line self-start rounded-md border px-4 py-2.5"
-      >
+      <Link href="/" className={`${buttonClass()} self-start`}>
         Start
       </Link>
     </Shell>

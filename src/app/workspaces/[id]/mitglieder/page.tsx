@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/page";
 import { SIGN_IN_PATH, TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { listMembers } from "@/lib/workspaces/members";
+import { buttonClass } from "../../../_ui/button";
 import { Shell } from "../../../_ui/form";
 import {
   AddMemberForm,
@@ -37,7 +38,7 @@ export default async function MembersPage({
     <Shell title={`Mitglieder: ${workspaceName}`}>
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Mitglieder</h2>
-        <ul className="divide-line border-line divide-y rounded-md border">
+        <ul className="divide-line border-line rounded-box divide-y border">
           {members.map((member) => (
             <li key={member.userId} className="flex flex-col gap-2 p-3 text-sm">
               <span className="break-all">
@@ -70,7 +71,7 @@ export default async function MembersPage({
         {invitations.length === 0 ? (
           <p className="text-muted text-sm">Keine.</p>
         ) : (
-          <ul className="divide-line border-line divide-y rounded-md border">
+          <ul className="divide-line border-line rounded-box divide-y border">
             {invitations.map((invitation) => (
               <li key={invitation.id} className="flex flex-col p-3 text-sm">
                 <span className="break-all">
@@ -87,10 +88,7 @@ export default async function MembersPage({
         )}
       </section>
 
-      <Link
-        href="/"
-        className="border-line self-start rounded-md border px-4 py-2.5"
-      >
+      <Link href="/" className={`${buttonClass()} self-start`}>
         Start
       </Link>
     </Shell>

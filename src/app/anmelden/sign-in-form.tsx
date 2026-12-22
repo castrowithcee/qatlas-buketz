@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth/client";
 import { FORGOT_PASSWORD_PATH } from "@/lib/auth/routes";
+import { Button } from "../_ui/button";
 import { Field, Notice, SubmitButton } from "../_ui/form";
 
 type Step = "password" | "totp" | "backup";
@@ -92,15 +93,15 @@ export function SignInForm() {
           Passwort vergessen?
         </Link>
       ) : (
-        <button
-          type="button"
+        <Button
+          look="quiet"
           className="text-sm underline"
           onClick={() => setStep(step === "totp" ? "backup" : "totp")}
         >
           {step === "totp"
             ? "Backup-Code verwenden"
             : "Code aus der App verwenden"}
-        </button>
+        </Button>
       )}
     </form>
   );

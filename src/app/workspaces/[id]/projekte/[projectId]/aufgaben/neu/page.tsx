@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { projectPath } from "@/lib/auth/routes";
+import { buttonClass } from "../../../../../../_ui/button";
 import { Shell } from "../../../../../../_ui/form";
 import { loadTaskForm } from "../data";
 import { TaskForm } from "../task-form";
@@ -33,7 +34,7 @@ export default async function NewTaskPage({
       />
       <Link
         href={projectPath(id, projectId)}
-        className="border-line self-start rounded-md border px-4 py-2.5"
+        className={`${buttonClass()} self-start`}
       >
         {data.project.name}
       </Link>

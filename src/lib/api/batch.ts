@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { errorFields, log } from "@/lib/log";
+import { errorFields, type LogFields } from "@/lib/log";
 import type { Endpoint } from "./contract";
 import { endpoints } from "./endpoints";
+import { logApiError, routePattern } from "./error-log";
 import { batchSchema, type BatchOperation } from "./endpoints/plattform";
 import { ApiError, errorBody, errors, type ApiErrorInit } from "./errors";
 import { isRefusal, requestedKey, runIdempotent, runOnce } from "./idempotency";
@@ -78,12 +79,37 @@ async function runOperation(
   };
 }
 
+/** The batch itself answers 200, so each failed operation gets its own line. */
+function logFailed(
+  operations: BatchOperation[],
+  results: Result[],
+  startedAt: number,
+  fault?: { index: number; fields: LogFields },
+): Result[] {
+  results.forEach(({ status, body }, index) => {
+    if (status < 400) return;
+    const { method, path } = operations[index]!;
+    logApiError({
+      method,
+      // Without a matching operation only the batch route itself is safe to name.
+      route:
+        findBatchable(endpoints, method, path)?.endpoint.path ?? routePattern(),
+      status,
+      code: (body as { error?: { code?: string } })?.error?.code ?? "unknown",
+      startedAt,
+      fault: fault?.index === index ? fault.fields : undefined,
+    });
+  });
+  return results;
+}
+
 async function runUnit(
   context: ApiContext,
   key: string,
   operations: BatchOperation[],
 ): Promise<Result[]> {
   let current = 0;
+  const startedAt = performance.now();
   const failed = (init: ApiErrorInit): Result[] =>
     operations.map((_, index) => {
       const own = index === current ? init : errors.groupRolledBack().init;
@@ -104,11 +130,15 @@ async function runUnit(
       },
       (error) => (isRefusal(error) ? Response.json(failed(error.init)) : null),
     );
-    return await response.json();
+    return logFailed(operations, await response.json(), startedAt);
   } catch (error) {
-    if (error instanceof ApiError) return failed(error.init);
-    log("error", "api batch operation failed", errorFields(error));
-    return failed(errors.internal().init);
+    if (error instanceof ApiError) {
+      return logFailed(operations, failed(error.init), startedAt);
+    }
+    return logFailed(operations, failed(errors.internal().init), startedAt, {
+      index: current,
+      fields: errorFields(error),
+    });
   }
 }
 

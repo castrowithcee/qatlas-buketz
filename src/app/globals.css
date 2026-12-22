@@ -1,25 +1,46 @@
 @import "tailwindcss";
 
-/* Theme tokens. Default follows the system; data-theme on <html> forces a choice. */
+/*
+ * Theme tokens. Each colour is named once as light-dark(light, dark); color-scheme picks the side:
+ * by default the system, data-theme on <html> forces one. theme-colors.test.ts checks contrasts.
+ */
 :root {
   color-scheme: light dark;
-  --bg: #ffffff;
-  --fg: #16181d;
-  --muted: #5b6270;
-  --accent: #2f5fd0;
-  --accent-fg: #ffffff;
-  --border: #d6d9e0;
-}
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0f1115;
-    --fg: #eceef2;
-    --muted: #9aa1b0;
-    --accent: #7c9cf0;
-    --accent-fg: #0f1115;
-    --border: #2a2f3a;
-  }
+  /* Surfaces */
+  --bg: light-dark(#ffffff, #0f1115);
+  --surface: light-dark(#ffffff, #181b21);
+  --active: light-dark(#e6e9ef, #272b34);
+  --scrim: light-dark(#00000080, #000000a6);
+
+  /* Text */
+  --fg: light-dark(#16181d, #eceef2);
+  --muted: light-dark(#5b6270, #9aa1b0);
+  --accent: light-dark(#2f5fd0, #8aa6f2);
+  --accent-fg: light-dark(#ffffff, #0f1115);
+
+  /* Lines: border is decoration only, control outlines interactive elements. */
+  --border: light-dark(#d6d9e0, #2a2f3a);
+  --control: light-dark(#6f7787, #7a8393);
+
+  /* States and notices */
+  --positive: light-dark(#1f6b43, #6fd3a0);
+  --positive-soft: light-dark(#dcf3e6, #16302a);
+  --negative: light-dark(#a32330, #ff9aa2);
+  --negative-soft: light-dark(#fdebec, #3a1c22);
+  --notice: light-dark(#7a4a08, #f0c375);
+  --notice-soft: light-dark(#fbf0dc, #33290f);
+
+  /* Label colours: mid tones that stand out on the light and the dark background. */
+  --label-gray: #7c8493;
+  --label-red: #dc4a4a;
+  --label-orange: #dd7a2b;
+  --label-yellow: #c99a12;
+  --label-green: #3f9b57;
+  --label-teal: #1f9a97;
+  --label-blue: #4a7fe0;
+  --label-purple: #9163d6;
+  --label-pink: #d2559b;
 }
 
 :root[data-theme="light"] {
@@ -28,21 +49,32 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0f1115;
-  --fg: #eceef2;
-  --muted: #9aa1b0;
-  --accent: #7c9cf0;
-  --accent-fg: #0f1115;
-  --border: #2a2f3a;
 }
 
 @theme inline {
   --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-active: var(--active);
+  --color-scrim: var(--scrim);
   --color-fg: var(--fg);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
   --color-line: var(--border);
+  --color-control: var(--control);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-notice: var(--notice);
+  --color-notice-soft: var(--notice-soft);
+
+  --radius-control: 0.375rem;
+  --radius-box: 0.5rem;
+  --radius-sheet: 1rem;
+
+  /* Smallest touch target, 44px at the default text size. */
+  --spacing-target: 2.75rem;
 }
 
 body {
@@ -50,13 +82,20 @@ body {
   color: var(--fg);
 }
 
-/* Minimum touch target size for interactive elements. */
-a,
-button,
-input,
-select,
-textarea,
-[role="button"] {
-  min-height: 44px;
-  min-width: 44px;
+/* In the base layer, so that utilities can opt out where a larger label carries the target. */
+@layer base {
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  [role="button"] {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }

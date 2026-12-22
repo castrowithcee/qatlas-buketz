@@ -300,7 +300,9 @@ INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
     const start = encodeCursor({ workspaceId: data[0]!.id, seq: 0 });
     expect(lists).toContain("/api/v1/workspaces");
     for (const path of lists) {
-      for (const list of ["limit=2", "fields=id"]) {
+      // Versions are told apart by their number.
+      const key = path.endsWith("/versions") ? "number" : "id";
+      for (const list of ["limit=2", `fields=${key}`]) {
         // The changes have no entries without a position.
         const query = path.endsWith("/changes")
           ? `${list}&after=${start}`

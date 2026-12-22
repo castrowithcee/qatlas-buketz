@@ -71,14 +71,14 @@ export function TotpSetup({ next }: { next: string }) {
         </a>{" "}
         oder mit dem Schlüssel:
       </p>
-      <code className="border-line rounded-md border p-3 text-sm break-all">
+      <code className="border-line rounded-box border p-3 text-sm break-all">
         {enrollment.secret}
       </code>
       <p className="text-sm">
         Bewahre diese Backup-Codes sicher auf. Jeder gilt einmal, falls die App
         nicht verfügbar ist:
       </p>
-      <ul className="border-line grid grid-cols-2 gap-1 rounded-md border p-3 font-mono text-sm">
+      <ul className="border-line rounded-box grid grid-cols-2 gap-1 border p-3 font-mono text-sm">
         {enrollment.backupCodes.map((code) => (
           <li key={code}>{code}</li>
         ))}
