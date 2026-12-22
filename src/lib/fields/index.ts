@@ -198,6 +198,53 @@ export function listFieldsPage(
   });
 }
 
+export type WorkspaceFields = {
+  workspaceName: string;
+  fields: (Field & { options: FieldOption[] })[];
+  /** Null when the actor may manage the fields. */
+  denied: Exclude<AdministrationDenied, "not_found"> | null;
+};
+
+/**
+ * What the field page of a workspace shows: the definitions of the workspace itself, not those of
+ * a project, active ones first, with their options. Null when the actor is no member.
+ */
+export function getWorkspaceFields(
+  actor: Actor,
+  workspaceId: string,
+): Promise<WorkspaceFields | null> {
+  return withActingAccount(actor, async (client) => {
+    const denied = await clientWorkspaceAdministrationDenied(
+      client,
+      actor,
+      workspaceId,
+      "workspace_catalog.manage",
+    );
+    if (denied === "not_found") return null;
+    const workspace = await client.query<{ name: string }>(
+      "SELECT name FROM workspace WHERE id = $1",
+      [workspaceId],
+    );
+    const result = await client.query<WorkspaceFields["fields"][number]>(
+      `SELECT ${FIELD_COLUMNS},
+              (SELECT COALESCE(json_agg(json_build_object(
+                        'id', o.id, 'name', o.name, 'color', o.color,
+                        'active', o.active, 'version', o.version)
+                      ORDER BY o.position, o.id), '[]'::json)
+                 FROM field_option o WHERE o.definition_id = f.id) AS options
+         FROM field_definition f
+        WHERE f.workspace_id = $1 AND f.project_id IS NULL
+        ORDER BY f.archived, lower(f.name), f.id`,
+      [workspaceId],
+    );
+    return {
+      workspaceName: workspace.rows[0]!.name,
+      fields: result.rows,
+      denied,
+    };
+  });
+}
+
 export type CreateFieldResult =
   | { status: "created"; field: Field }
   | { status: AdministrationDenied | "invalid_name" | "invalid_project" };

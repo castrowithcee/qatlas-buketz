@@ -1,7 +1,9 @@
 import { AppPage } from "@/app/_ui/app-page";
 import { TabNav } from "@/app/_ui/tab-nav";
+import { projectPath } from "@/lib/auth/routes";
 import { ownWorkspaces } from "../../../../own-workspaces";
 import { PROJECT_AREAS } from "./areas";
+import { TaskPane } from "./aufgaben/detail/task-pane";
 import { LiveProject } from "./live-project";
 import { requireProject } from "./project";
 import { ProjectSwitcher } from "./project-switcher";
@@ -9,9 +11,11 @@ import { ProjectSwitcher } from "./project-switcher";
 // Not an access barrier: a layout is not rendered again on navigation, every page checks itself.
 export default async function ProjectLayout({
   children,
+  task,
   params,
 }: {
   children: React.ReactNode;
+  task: React.ReactNode;
   params: Promise<{ id: string; projectId: string }>;
 }) {
   const { id, projectId } = await params;
@@ -42,6 +46,7 @@ export default async function ProjectLayout({
         />
         {children}
       </AppPage>
+      <TaskPane projectHref={projectPath(id, projectId)}>{task}</TaskPane>
     </LiveProject>
   );
 }

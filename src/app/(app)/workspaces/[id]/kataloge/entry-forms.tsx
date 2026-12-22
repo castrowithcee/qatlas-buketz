@@ -3,28 +3,16 @@
 import { useActionState } from "react";
 import type { CatalogEntry } from "@/lib/catalogs";
 import {
-  COLORS,
   ENTRY_NAME_MAX_LENGTH,
   STATUS_CATEGORIES,
   type Catalog,
-  type Color,
 } from "@/lib/catalogs/rules";
 import { Button } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
+import { ColorSelect } from "@/app/_ui/color";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { changeEntryAction, createEntryAction } from "./actions";
-import { CATEGORY_LABELS, COLOR_LABELS, COLOR_VALUES } from "./labels";
-
-function ColorSelect({ value }: { value?: Color }) {
-  return (
-    <Select
-      label="Farbe"
-      name="color"
-      defaultValue={value}
-      options={COLORS.map((id) => ({ id, name: COLOR_LABELS[id] }))}
-    />
-  );
-}
+import { CATEGORY_LABELS } from "./labels";
 
 export function CreateEntryForm({
   workspaceId,
@@ -122,15 +110,5 @@ export function ChangeEntryForm({
       </div>
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
     </form>
-  );
-}
-
-export function ColorDot({ color }: { color: Color }) {
-  return (
-    <span
-      aria-hidden
-      className="inline-block size-3 shrink-0 rounded-full"
-      style={{ background: COLOR_VALUES[color] }}
-    />
   );
 }

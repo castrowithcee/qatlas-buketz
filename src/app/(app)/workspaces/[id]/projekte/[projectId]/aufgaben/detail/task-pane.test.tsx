@@ -1,0 +1,83 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TaskPane } from "./task-pane";
+
+const one = "00000000-0000-4000-8000-000000000001";
+const two = "00000000-0000-4000-8000-000000000002";
+
+const next = vi.hoisted(() => ({
+  task: [] as string[],
+  children: [] as string[],
+  back: vi.fn(),
+  replace: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ back: next.back, replace: next.replace }),
+  useSelectedLayoutSegments: (slot?: string) =>
+    slot === "task" ? next.task : next.children,
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const reload = vi.fn();
+
+function show(task: string[], children: string[] = []) {
+  next.task = task;
+  next.children = children;
+  vi.stubGlobal("location", { ...window.location, reload });
+  render(
+    <>
+      <a href={`/p/aufgaben/${two}`}>Zweite</a>
+      <TaskPane projectHref="/p">Inhalt der Aufgabe</TaskPane>
+    </>,
+  );
+}
+
+describe("TaskPane", () => {
+  it("shows nothing without a task in the slot", () => {
+    for (const task of [[], ["__DEFAULT__"], ["(__SLOT__)", "einstellungen"]]) {
+      show(task);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("opens a task over the view and closes it by going back", () => {
+    show(["(__SLOT__)", "(.)aufgaben", one]);
+    expect(
+      screen.getByRole("dialog", { name: "Aufgabe" }).textContent,
+    ).toContain("Inhalt der Aufgabe");
+    fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+    expect(next.back).toHaveBeenCalledOnce();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("replaces the open task with another one", () => {
+    show(["(__SLOT__)", "(.)aufgaben", one]);
+    fireEvent.click(screen.getByText("Zweite"));
+    expect(next.replace).toHaveBeenCalledWith(`/p/aufgaben/${two}`, {
+      scroll: false,
+    });
+  });
+
+  it("loads other pages below aufgaben/, and what follows the form, as a whole", () => {
+    for (const [task, children] of [
+      [["(__SLOT__)", "(.)aufgaben", "neu"], []],
+      [
+        ["(__SLOT__)", "(.)aufgaben", one],
+        ["aufgaben", "neu"],
+      ],
+    ]) {
+      show(task!, children!);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(reload).toHaveBeenCalled();
+      reload.mockClear();
+      cleanup();
+    }
+  });
+});
