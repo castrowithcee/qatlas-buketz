@@ -228,6 +228,9 @@ ALTER POLICY change_select ON app.change
         AND CASE WHEN project_id IS NULL THEN app.token_reaches_workspace(workspace_id)
                  ELSE app.token_covers_project(project_id) END
       WHEN account_id <> (SELECT app.acting_account()) THEN false
+      WHEN object_type = 'saved_view' AND kind = 'upsert' AND account_id IS NULL THEN
+        project_id IN (SELECT app.places_with_permission('project.view'))
+        AND object_id IN (SELECT v.id FROM app.saved_view v WHERE v.shared)
       WHEN project_id IS NOT NULL THEN
         project_id IN (SELECT app.places_with_permission('project.view'))
       WHEN object_type = 'workspace_member' AND object_id <> (SELECT app.acting_account()) THEN

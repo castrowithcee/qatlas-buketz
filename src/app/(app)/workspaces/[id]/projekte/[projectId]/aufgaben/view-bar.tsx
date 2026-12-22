@@ -33,6 +33,8 @@ export function ViewBar({
   /** Further controls of the view. */
   children?: ReactNode;
 }) {
+  // Resetting the display does not close the saved view.
+  const home = { ...reset, view: options.view };
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -43,9 +45,9 @@ export function ViewBar({
           reset={reset}
           grouping={grouping}
         />
-        {viewQuery(options) !== viewQuery(reset) && (
+        {viewQuery(options) !== viewQuery(home) && (
           <Link
-            href={path + viewQuery(reset)}
+            href={path + viewQuery(home)}
             scroll={false}
             className={buttonClass("quiet")}
           >

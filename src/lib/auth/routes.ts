@@ -41,11 +41,11 @@ export function projectTablePath(
 ): string {
   return `${projectPath(workspaceId, projectId)}/tabelle`;
 }
-export function projectDocumentsPath(
+export function projectDocumentationPath(
   workspaceId: string,
   projectId: string,
 ): string {
-  return `${projectPath(workspaceId, projectId)}/dokumente`;
+  return `${projectPath(workspaceId, projectId)}/dokumentation`;
 }
 export function projectSettingsPath(
   workspaceId: string,

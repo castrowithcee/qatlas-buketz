@@ -205,7 +205,7 @@ INSERT INTO app.task_status (workspace_id, name, position, category)
   SELECT id, 'Menge ${run}', 1000, 'open' FROM app.workspace WHERE id IN (${list(Object.values(ws))});
 INSERT INTO app.label (workspace_id, name, position, color)
   SELECT id, 'Menge ${run}', 1000, 'blue' FROM app.workspace WHERE id IN (${list(Object.values(ws))});
-INSERT INTO app.document_type (workspace_id, name, position)
+INSERT INTO app.page_type (workspace_id, name, position)
   SELECT id, 'Menge ${run}', 1000 FROM app.workspace WHERE id IN (${list(Object.values(ws))});
 INSERT INTO app.field_definition (workspace_id, name, type)
   SELECT id, 'Menge ${run}', 'number' FROM app.workspace WHERE id IN (${list(Object.values(ws))});
@@ -253,12 +253,12 @@ INSERT INTO app.task_history (task_id, workspace_id, field)
 SELECT app.append_change(tp.workspace_id, tp.project_id, 'task', tp.task_id, 'upsert', 1, NULL)
   FROM app.task_project tp WHERE tp.task_id IN (${list(Object.values(tasks))});
 BEGIN;
-INSERT INTO app.document (id, workspace_id, project_id, title, type_id, version)
-  SELECT p.id, p.workspace_id, p.id, 'x', t.id, 2 FROM app.project p
-    JOIN app.document_type t ON t.workspace_id = p.workspace_id AND t.name = 'Menge ${run}'
+INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, version)
+  SELECT p.id, p.workspace_id, p.id, 1, 'x', t.id, 2 FROM app.project p
+    JOIN app.page_type t ON t.workspace_id = p.workspace_id AND t.name = 'Menge ${run}'
    WHERE p.id IN (${list(Object.values(places))});
-INSERT INTO app.document_version (document_id, workspace_id, number, title, type_id, content)
-  SELECT id, workspace_id, n, title, type_id, '' FROM app.document, generate_series(1, 2) n
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
+  SELECT id, workspace_id, n, title, type_id, '' FROM app.page, generate_series(1, 2) n
    WHERE id IN (${list(Object.values(places))});
 COMMIT;`,
   );
@@ -388,15 +388,15 @@ describe("what the policies show", () => {
     ["task_parent", tasks.t1, "task", tasks.t1, "project.view"],
     ["task_parent", tasks.t1, "task", tasks.t5, "project.view"],
     ...Object.values(places).flatMap((p) => [
-      ...["place", "project", "document", "project_value"].map((table) => [
+      ...["place", "project", "page", "project_value"].map((table) => [
         table,
         p,
         "place",
         p,
         "project.view",
       ]),
-      ["document_version", `${p} 2`, "place", p, "project.view"],
-      ["document_version", `${p} 1`, "place", p, "project.edit"],
+      ["page_version", `${p} 2`, "place", p, "project.view"],
+      ["page_version", `${p} 1`, "place", p, "project.history"],
     ]),
     ...groupRoles.map(([p, g]) => [
       "place_group",
@@ -426,9 +426,9 @@ describe("what the policies show", () => {
   UNION ALL SELECT 'place', id::text FROM app.place WHERE id ${ownPlaces}
   UNION ALL SELECT 'place_group', concat_ws(' ', place_id, group_id) FROM app.place_group WHERE place_id ${ownPlaces}
   UNION ALL SELECT 'project', id::text FROM app.project WHERE id ${ownPlaces}
-  UNION ALL SELECT 'document', id::text FROM app.document WHERE id ${ownPlaces}
+  UNION ALL SELECT 'page', id::text FROM app.page WHERE id ${ownPlaces}
   UNION ALL SELECT 'project_value', project_id::text FROM app.field_value WHERE project_id ${ownPlaces}
-  UNION ALL SELECT 'document_version', concat_ws(' ', document_id, number) FROM app.document_version WHERE document_id ${ownPlaces}
+  UNION ALL SELECT 'page_version', concat_ws(' ', page_id, number) FROM app.page_version WHERE page_id ${ownPlaces}
 )
 SELECT count(*), count(*) FILTER (WHERE single.key IS NULL), count(*) FILTER (WHERE shown.key IS NULL),
        string_agg(tab, ',' ORDER BY tab) FILTER (WHERE single.key IS NULL OR shown.key IS NULL)
@@ -458,7 +458,7 @@ SELECT count(*), count(*) FILTER (WHERE single.key IS NULL), count(*) FILTER (WH
       `SELECT 'task', id FROM app.task WHERE id ${ownTasks}
 UNION ALL SELECT 'task_project', task_id FROM app.task_project WHERE task_id ${ownTasks}
 UNION ALL SELECT 'comment', task_id FROM app.task_comment WHERE task_id ${ownTasks}
-UNION ALL SELECT 'document', id FROM app.document WHERE id ${ownPlaces}
+UNION ALL SELECT 'page', id FROM app.page WHERE id ${ownPlaces}
 UNION ALL SELECT 'change', object_id FROM app.change WHERE object_id ${ownTasks};
 DELETE FROM app.task WHERE id ${ownTasks} RETURNING 'deleted', id;`,
     );
@@ -522,7 +522,7 @@ describe("the policies for reading", () => {
   it("build the set once per query", () => {
     const plan = perActor(
       [acting[0]!],
-      "EXPLAIN (ANALYZE, TIMING OFF, COSTS OFF) SELECT count(*) FROM app.document;",
+      "EXPLAIN (ANALYZE, TIMING OFF, COSTS OFF) SELECT count(*) FROM app.page;",
     )
       .get("manager")!
       .join("\n");

@@ -26,7 +26,7 @@ type Change = {
 };
 
 /** Objects without a project that no project view shows. */
-const ELSEWHERE = new Set(["document", "file"]);
+const ELSEWHERE = new Set(["page", "file"]);
 
 export function followChanges({
   workspaceId,

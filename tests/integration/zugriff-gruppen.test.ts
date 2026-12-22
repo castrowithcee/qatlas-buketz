@@ -561,7 +561,7 @@ describe("a role of a group in a place", () => {
     expect(assigneeOf(shared)).toBeNull();
   });
 
-  it("counts for teamspaces and for the people a task would reach", async () => {
+  it("counts for teamspaces and for the people a task or a page would reach", async () => {
     const [from, to] = [project("Von"), project("Nach")];
     const id = group("Leser", ["cara", "ben"], {
       [space]: "project_viewer",
@@ -586,6 +586,22 @@ describe("a role of a group in a place", () => {
     );
     expect(JSON.stringify(body)).toContain(ids.ben);
     expect(JSON.stringify(body)).toContain(ids.cara);
+
+    const created = await call("POST", `/projects/${from}/pages`, "lead", {
+      title: `Seite ${run}`,
+      type: sql(
+        `SELECT id FROM app.page_type WHERE workspace_id = '${ws.own}' AND active ORDER BY id LIMIT 1`,
+      ),
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const readers = await call(
+      "GET",
+      `/pages/${created.body.id}/place/preview?projectId=${to}`,
+      "lead",
+    );
+    expect(
+      (readers.body.newReaders as { id: string }[]).map(({ id }) => id),
+    ).toEqual([ids.ben, ids.cara]);
   });
 });
 
