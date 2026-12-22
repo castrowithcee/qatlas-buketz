@@ -7,6 +7,7 @@ const task = {
   status: "s1",
   type: null,
   priority: "none" as const,
+  milestone: false,
   labels: ["l1"],
   assignee: null,
   planned: null,
@@ -24,12 +25,14 @@ describe("historyOf", () => {
       historyOf(task, {
         ...task,
         title: "B",
+        milestone: true,
         labels: [],
         deadline: null,
         customFields: { f1: false, f3: ["o"] },
       }),
     ).toEqual([
       { field: "title", oldValue: "A", newValue: "B" },
+      { field: "milestone", oldValue: false, newValue: true },
       { field: "labels", oldValue: ["l1"], newValue: [] },
       { field: "deadline", oldValue: { date: "2026-01-01" }, newValue: null },
       { field: "customFields.f1", oldValue: 0, newValue: false },

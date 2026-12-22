@@ -24,6 +24,7 @@ export type TaskFilter = {
   customFields?: Record<string, unknown[]>;
   blocked?: boolean;
   claimed?: boolean;
+  milestone?: boolean;
   section?: (string | null)[];
   /** null matches a task without a parent. A hidden parent is one, but its id finds nothing. */
   parent?: (string | null)[];
@@ -99,6 +100,7 @@ export async function filteredTasksSql(
           ${filter.deadline ? deadlineSql(filter.deadline, parameter) : ""}
           ${filter.blocked === undefined ? "" : `AND ${DEPENDENCY_SQL.blocked} = ${parameter(filter.blocked)}`}
           ${filter.claimed === undefined ? "" : `AND ${IS_CLAIMED_SQL} = ${parameter(filter.claimed)}`}
+          ${filter.milestone === undefined ? "" : `AND t.milestone = ${parameter(filter.milestone)}`}
           ${anyOrNone("tp.section_id", filter.section)}
           ${filter.parent ? parents(filter.parent) : ""}
           ${checked.filters

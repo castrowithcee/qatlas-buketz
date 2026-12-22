@@ -3,14 +3,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/app/_ui/button";
-import type { Saving } from "@/app/_ui/use-save";
-import type { Values } from "../values";
 
 /**
  * Switches between reading and editing a text. An input that is not saved keeps it open, also when
  * the task is opened again. `form` goes to the form, `edit` is the button that opens it.
  */
-export function useTextEditor(save: Saving<Values>) {
+export function useTextEditor(save: { unsent: boolean }) {
   const form = useRef<HTMLFormElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);

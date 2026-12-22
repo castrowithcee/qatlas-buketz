@@ -1,0 +1,37 @@
+"use client";
+
+import { Actor } from "@/app/_ui/actor";
+import type { CommentTarget } from "../comment-actions";
+import { olderHistoryAction } from "../history-actions";
+import type { HistoryItem } from "./history-data";
+import { OlderButton } from "./older-button";
+import { useOlder } from "./use-older";
+
+export function HistoryList({
+  target,
+  first,
+}: {
+  target: CommentTarget;
+  first: { items: HistoryItem[]; next: string | null };
+}) {
+  const list = useOlder(first, (after) => olderHistoryAction(target, after));
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-lg font-semibold">Verlauf</h3>
+      <ol className="flex flex-col gap-3 text-sm">
+        {list.items.map((item) => (
+          <li key={item.id} className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-x-2">
+              <Actor actor={item.actor} />
+              <time dateTime={item.createdAt} className="text-muted">
+                {item.time}
+              </time>
+            </div>
+            <p className="break-words">{item.text}</p>
+          </li>
+        ))}
+      </ol>
+      <OlderButton list={list}>Ältere Einträge laden</OlderButton>
+    </section>
+  );
+}
