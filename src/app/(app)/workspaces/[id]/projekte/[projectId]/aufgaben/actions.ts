@@ -182,10 +182,15 @@ export async function saveValueAction(
       case "changed": {
         refresh();
         const now = await loadTaskForm(who, workspaceId, projectId, taskId);
+        const { statusCategory, openSubtasks } = result.task;
         return {
           status: "saved",
           value: now ? valuesOfControl(control, now.values) : entered,
           version: now?.task?.version ?? result.task.version,
+          notice:
+            name === "status" && statusCategory === "done" && openSubtasks > 0
+              ? openPartsNote(openSubtasks)
+              : undefined,
         };
       }
       case "version_conflict":

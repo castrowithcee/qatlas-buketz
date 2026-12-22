@@ -14,6 +14,11 @@ export function subtaskProgress(task: SubtaskCounts): string | null {
   return total === 0 ? null : `${total - task.openSubtasks} von ${total}`;
 }
 
+export const hiddenSubtasksText = (hidden: number) =>
+  hidden === 1
+    ? "1 Unteraufgabe ohne Zugriff"
+    : `${hidden} Unteraufgaben ohne Zugriff`;
+
 /** What to say once a task with open parts is done; their status stays. */
 export const openPartsNote = (open: number) =>
   open === 1

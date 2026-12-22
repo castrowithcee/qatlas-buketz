@@ -16,6 +16,7 @@ import {
   type ParentAnswer,
 } from "../subtask-actions";
 import {
+  hiddenSubtasksText,
   openPartsNote,
   subtaskProgress,
   type SubtaskCounts,
@@ -149,13 +150,7 @@ export function SubtaskList({
               </li>
             );
           })}
-          {hidden > 0 && (
-            <li>
-              {hidden === 1
-                ? "1 Unteraufgabe ohne Zugriff"
-                : `${hidden} Unteraufgaben ohne Zugriff`}
-            </li>
-          )}
+          {hidden > 0 && <li>{hiddenSubtasksText(hidden)}</li>}
         </ul>
       )}
       {canEdit && (

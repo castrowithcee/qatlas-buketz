@@ -183,3 +183,47 @@ describe("subtasks on the page of a task", () => {
     ).toBe("open");
   });
 });
+
+describe("subtasks in list and board", () => {
+  const page = async (path: string) => {
+    const response = await fetch(
+      new URL(`/workspaces/${ws}/projekte/${project}${path}`, baseUrl),
+      { headers: { Cookie: cookie } },
+    );
+    expect(response.status).toBe(200);
+    return response.text();
+  };
+
+  // The last case above has set the main task to done, which only shows on request.
+  it.each(["?zeige=erledigt", "/board?zeige=erledigt"])(
+    "shows progress and names no hidden task at %s",
+    async (path) => {
+      const html = await page(path);
+      expect(html).toContain(titles.part);
+      expect(html).toMatch(/Unteraufgaben: (<!-- -->)?\d+ von \d+/);
+      expect(html).not.toContain(titles.secretPart);
+      expect(html).not.toContain(titles.secretMain);
+      expect(html).toContain(
+        path.startsWith("/board")
+          ? "Hauptaufgabe ohne Zugriff"
+          : "1 Unteraufgabe ohne Zugriff",
+      );
+    },
+  );
+
+  it("folds out parts that the filter leaves out", async () => {
+    const done = psql(
+      "postgres",
+      `SELECT status_id FROM app.task WHERE id = '${tasks.main}'`,
+    );
+    const html = await page(`?status=${done}`);
+    expect(html).toContain(titles.main);
+    expect(html).toContain(titles.part);
+  });
+
+  it("leads from a card to its main task", async () => {
+    expect(await page("/board?zeige=erledigt")).toMatch(
+      new RegExp(`Hauptaufgabe:</span><a [^>]*href="${pathOf(tasks.main)}"`),
+    );
+  });
+});
