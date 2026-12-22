@@ -71,11 +71,11 @@ export function listProjectMembers(
               CASE WHEN $2::boolean THEN u.email ELSE '' END AS email,
               pm.role_id AS "roleId", r.name AS "roleName",
               ${EXTERNAL_SQL} AS external
-         FROM project_member pm
+         FROM place_member pm
          JOIN workspace_member wm ON wm.workspace_id = pm.workspace_id AND wm.user_id = pm.user_id
          JOIN auth_user u ON u.id = pm.user_id
          JOIN role r ON r.id = pm.role_id
-        WHERE pm.project_id = $1
+        WHERE pm.place_id = $1
         ORDER BY lower(u.name), lower(u.email), pm.user_id`,
       [projectId, canManage],
     );
@@ -140,8 +140,8 @@ export function findAddCandidate(
       Omit<AddCandidate, "defaultRoleId"> & { already: boolean }
     >(
       `SELECT u.id AS "userId", u.name, u.email, ${EXTERNAL_SQL} AS external,
-              EXISTS (SELECT 1 FROM project_member pm
-                       WHERE pm.project_id = $1 AND pm.user_id = u.id) AS already
+              EXISTS (SELECT 1 FROM place_member pm
+                       WHERE pm.place_id = $1 AND pm.user_id = u.id) AS already
          FROM workspace_member wm
          JOIN auth_user u ON u.id = wm.user_id
         WHERE wm.workspace_id = $2 AND u.email = $3`,
@@ -213,8 +213,8 @@ export function addProjectMember(
     if (member.rowCount === 0)
       return { status: "not_workspace_member" as const };
     const inserted = await client.query(
-      `INSERT INTO project_member (project_id, workspace_id, user_id, role_id)
-       VALUES ($1, $2, $3, $4) ON CONFLICT (project_id, user_id) DO NOTHING`,
+      `INSERT INTO place_member (place_id, workspace_id, user_id, role_id)
+       VALUES ($1, $2, $3, $4) ON CONFLICT (place_id, user_id) DO NOTHING`,
       [projectId, workspaceId, input.userId, input.roleId],
     );
     if (inserted.rowCount === 0) return { status: "already_member" as const };
@@ -254,9 +254,9 @@ async function leavesNoManager(
 ): Promise<boolean> {
   const others = await client.query<{ n: string }>(
     `SELECT count(*) AS n
-       FROM project_member pm
+       FROM place_member pm
        JOIN role_permission rp ON rp.role_id = pm.role_id AND rp.permission = 'project.manage'
-      WHERE pm.project_id = $1 AND pm.user_id <> $2`,
+      WHERE pm.place_id = $1 AND pm.user_id <> $2`,
     [projectId, userId],
   );
   if (Number(others.rows[0]!.n) > 0) return false;
@@ -316,7 +316,7 @@ async function changeMember(
       }
     }
     const member = await client.query(
-      "SELECT 1 FROM project_member WHERE project_id = $1 AND user_id = $2",
+      "SELECT 1 FROM place_member WHERE place_id = $1 AND user_id = $2",
       [projectId, userId],
     );
     if (member.rowCount === 0) return { status: "unknown_member" as const };
@@ -325,13 +325,13 @@ async function changeMember(
     }
     if (roleId === null) {
       await client.query(
-        "DELETE FROM project_member WHERE project_id = $1 AND user_id = $2",
+        "DELETE FROM place_member WHERE place_id = $1 AND user_id = $2",
         [projectId, userId],
       );
       return { status: "removed" as const };
     }
     await client.query(
-      "UPDATE project_member SET role_id = $3 WHERE project_id = $1 AND user_id = $2",
+      "UPDATE place_member SET role_id = $3 WHERE place_id = $1 AND user_id = $2",
       [projectId, userId, roleId],
     );
     return { status: "changed" as const };
