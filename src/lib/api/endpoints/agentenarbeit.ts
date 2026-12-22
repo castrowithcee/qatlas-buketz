@@ -55,7 +55,7 @@ const nextTaskSchema = z.object({
 
 const NEXT_TASK = "/api/v1/next-task";
 const EXECUTABLE =
-  "A task counts when its status has the category open, no open task blocks it, nobody has claimed it and the account may edit it. The highest priority comes first, then the earliest deadline, tasks without one last, then the oldest task.";
+  "A task counts when its status has the category open, it is not a milestone, no open task blocks it, nobody has claimed it and the account may edit it. The highest priority comes first, then the earliest deadline, tasks without one last, then the oldest task.";
 
 const CLAIM = "/api/v1/tasks/{taskId}/claim";
 const CLAIMANT =

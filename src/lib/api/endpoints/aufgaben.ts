@@ -115,6 +115,7 @@ const taskShape = {
     description: "Entry of the catalog task-types of the workspace.",
   }),
   priority: z.enum(PRIORITIES),
+  milestone: z.boolean().meta({ description: "Marked as a milestone." }),
   labels: z.array(z.uuid()).meta({
     description: "Entries of the catalog labels of the workspace.",
   }),
@@ -287,6 +288,13 @@ const taskFilterShape = {
     .meta({
       description: "Only tasks with an active claim, or only those without.",
     }),
+  milestone: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional()
+    .meta({
+      description: "Only milestones, or only tasks that are none.",
+    }),
   section: anyOf(
     orNone,
     "Only tasks in this section of the project, none for those without one.",
@@ -351,6 +359,10 @@ const contentShape = {
     description: "An active task type of the workspace, null for none.",
   }),
   priority: z.enum(PRIORITIES).optional(),
+  milestone: z.boolean().optional().meta({
+    description:
+      "Marks the task as a milestone, false removes the mark. Default false.",
+  }),
   labels: z.array(z.uuid()).max(100).optional().meta({
     description:
       "All labels of the task, replacing the previous ones. Added ones must be active.",

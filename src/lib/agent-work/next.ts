@@ -22,8 +22,8 @@ export type NextTaskFilter = {
 };
 
 /**
- * The next task to work on: open, not blocked, not claimed and editable for the actor. A deleted
- * task is hidden by the policies.
+ * The next task to work on: open, no milestone, not blocked, not claimed and editable for the
+ * actor. A deleted task is hidden by the policies.
  */
 async function selectNext(
   client: PoolClient,
@@ -40,6 +40,7 @@ async function selectNext(
      SELECT t.id
        FROM task t JOIN task_status s ON s.id = t.status_id
       WHERE s.category = 'open'
+        AND NOT t.milestone
         AND EXISTS (SELECT 1 FROM task_project tp JOIN editable e ON e.id = tp.project_id
                      WHERE tp.task_id = t.id)
         AND ($2::uuid[] IS NULL OR t.type_id = ANY ($2))
