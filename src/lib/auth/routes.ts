@@ -37,6 +37,12 @@ export function projectSettingsPath(
 ): string {
   return `${projectPath(workspaceId, projectId)}/einstellungen`;
 }
+export function projectFieldsPath(
+  workspaceId: string,
+  projectId: string,
+): string {
+  return `${projectSettingsPath(workspaceId, projectId)}/felder`;
+}
 export function newTaskPath(workspaceId: string, projectId: string): string {
   return `${projectPath(workspaceId, projectId)}/aufgaben/neu`;
 }

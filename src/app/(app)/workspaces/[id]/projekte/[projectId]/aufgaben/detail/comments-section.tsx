@@ -1,0 +1,24 @@
+import { randomUUID } from "node:crypto";
+import { commentPage } from "./comment-data";
+import { CommentList } from "./comment-list";
+import type { TaskContext } from "./context";
+
+/** The comments of a task; whoever sees the task reads them. */
+export async function CommentsSection({
+  actor,
+  workspaceId,
+  projectId,
+  task,
+}: TaskContext) {
+  const page = await commentPage(actor, task.id, null);
+  if (!page) return null;
+  return (
+    <CommentList
+      accountId={actor.accountId}
+      target={{ workspaceId, projectId, taskId: task.id }}
+      first={{ items: page.items, next: page.next }}
+      canComment={page.rights.comment}
+      draft={randomUUID()}
+    />
+  );
+}

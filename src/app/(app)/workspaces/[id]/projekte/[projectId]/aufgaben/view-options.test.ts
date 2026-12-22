@@ -22,6 +22,7 @@ const OTHER = id(2);
 const entry = (n: number, name: string, active = true) => ({
   id: id(n),
   name,
+  color: "gray" as const,
   active,
   version: 1,
 });
