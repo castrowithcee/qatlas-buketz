@@ -1,0 +1,150 @@
+import type { HistoryEntry, HistoryNames } from "@/lib/tasks";
+import { displayValue } from "../values";
+import { toLocalTime } from "@/lib/tasks/local-time";
+import { entryTime } from "./entry-time";
+
+/** One entry of the history as a sentence. It follows the name of who acted and holds no id. */
+
+const GONE = "(nicht mehr vorhanden)";
+const NONE = "leer";
+
+const PRIORITIES: Record<string, string> = {
+  none: "Keine",
+  low: "Niedrig",
+  medium: "Mittel",
+  high: "Hoch",
+  urgent: "Dringend",
+};
+
+const SUBJECTS: Record<string, string> = {
+  title: "den Titel",
+  status: "den Status",
+  type: "den Typ",
+  priority: "die Priorität",
+  labels: "die Etiketten",
+  assignee: "die Zuständigkeit",
+  planned: "den geplanten Termin",
+  deadline: "die Deadline",
+};
+
+type Value = Record<string, unknown>;
+const record = (value: unknown): Value =>
+  value !== null && typeof value === "object" ? (value as Value) : {};
+
+const quoted = (text: string) => `„${text}“`;
+
+function date(value: unknown): string {
+  const { date, at, timeZone } = record(value);
+  let values;
+  if (typeof date === "string") values = { "x.date": [date] };
+  else if (typeof at === "string" && typeof timeZone === "string") {
+    const local = toLocalTime(at, timeZone);
+    values = {
+      "x.date": [local.date],
+      "x.time": [local.time],
+      "x.zone": [timeZone],
+    };
+  } else return NONE;
+  return displayValue({ name: "x", label: "", kind: "moment" }, values) ?? NONE;
+}
+
+export function historyText(
+  { field, oldValue, newValue, hidden }: HistoryEntry,
+  { names, fieldTypes }: HistoryNames,
+): string {
+  if (hidden) {
+    return "Verborgener Eintrag: Er betrifft etwas, das du nicht sehen darfst.";
+  }
+  const name = (id: unknown) => {
+    const found = typeof id === "string" ? names[id] : undefined;
+    return found === undefined ? GONE : quoted(found);
+  };
+  const change = (subject: string, show: (value: unknown) => string) => {
+    const shown = (value: unknown) =>
+      value === null || (Array.isArray(value) && value.length === 0)
+        ? NONE
+        : show(value);
+    return `hat ${subject} von ${shown(oldValue)} auf ${shown(newValue)} geändert`;
+  };
+  const list = (value: unknown) => [value].flat().map(name).join(", ");
+  const added = newValue !== null;
+  const other = name(newValue ?? oldValue);
+
+  if (field.startsWith("customFields.")) {
+    const id = field.slice("customFields.".length);
+    const type = fieldTypes[id];
+    if (!type) return "hat ein nicht mehr vorhandenes Feld geändert";
+    return change(name(id), (value) => {
+      switch (type) {
+        case "checkbox":
+          return value ? "Ja" : "Nein";
+        case "number":
+          return String(value).replace(".", ",");
+        case "date":
+          return String(value).split("-").reverse().join(".");
+        case "text":
+          return quoted(String(value));
+        default:
+          return list(value);
+      }
+    });
+  }
+
+  switch (field) {
+    case "created":
+      return typeof newValue === "string"
+        ? `hat die Aufgabe ${quoted(newValue)} angelegt`
+        : "hat die Aufgabe angelegt";
+    case "deleted":
+      return "hat die Aufgabe in den Papierkorb gelegt";
+    case "restored":
+      return "hat die Aufgabe wiederhergestellt";
+    case "title":
+      return change(SUBJECTS[field]!, (value) => quoted(String(value)));
+    case "status":
+    case "type":
+    case "assignee":
+    case "labels":
+      return change(SUBJECTS[field]!, list);
+    case "priority":
+      return change(SUBJECTS[field]!, (value) =>
+        quoted(PRIORITIES[String(value)] ?? "unbekannt"),
+      );
+    case "planned":
+    case "deadline":
+      return change(SUBJECTS[field]!, date);
+    case "description": {
+      const length = (value: unknown) => Number(record(value).length ?? 0);
+      return `hat die Beschreibung geändert (vorher ${length(oldValue)}, jetzt ${length(newValue)} Zeichen)`;
+    }
+    case "claim": {
+      const until = record(newValue).expiresAt;
+      if (typeof until !== "string") return "hat die Übernahme beendet";
+      return oldValue === null
+        ? `hat die Aufgabe übernommen, bis ${entryTime(until)}`
+        : `hat die Übernahme bis ${entryTime(until)} verlängert`;
+    }
+    case "projects":
+      return added
+        ? `hat die Aufgabe dem Projekt ${other} zugeordnet`
+        : `hat die Aufgabe aus dem Projekt ${other} genommen`;
+    case "blockedBy":
+      return `hat ${added ? "eingetragen" : "entfernt"}, dass diese Aufgabe auf ${other} wartet`;
+    case "blocks":
+      return `hat ${added ? "eingetragen" : "entfernt"}, dass diese Aufgabe ${other} blockiert`;
+    case "section": {
+      const from = record(oldValue);
+      const to = record(newValue);
+      const section = (id: unknown) =>
+        id === null || id === undefined
+          ? "ohne Abschnitt"
+          : `Abschnitt ${name(id)}`;
+      return `hat die Aufgabe im Projekt ${name(to.project)} verschoben: von ${section(from.section)} nach ${section(to.section)}`;
+    }
+    case "position":
+      return `hat die Aufgabe im Projekt ${name(record(newValue).project)} in der Reihenfolge verschoben`;
+    default:
+      // A kind that this page does not know yet. Its values could hold ids, so none is shown.
+      return "hat etwas an der Aufgabe geändert";
+  }
+}

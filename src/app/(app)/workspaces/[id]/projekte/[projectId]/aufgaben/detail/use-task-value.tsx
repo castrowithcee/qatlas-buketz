@@ -2,8 +2,8 @@
 
 import { useActionState, type FormEvent } from "react";
 import { SaveBar } from "@/app/_ui/save-state";
-import { useSave, type SaveEntry } from "@/app/_ui/use-save";
-import { saveValueAction, type ValueAnswer } from "../actions";
+import { outcomeOf, useSave } from "@/app/_ui/use-save";
+import { saveValueAction } from "../actions";
 import {
   displayValue,
   valuesOfControl,
@@ -11,20 +11,6 @@ import {
   type Values,
 } from "../values";
 import { saveKey, type EditedTask } from "./edited-task";
-
-/** The outcome of a form that the browser sent without JavaScript. */
-function outcome(
-  answer: ValueAnswer | null,
-  base: Values,
-): SaveEntry<Values> | undefined {
-  if (!answer) return undefined;
-  if (answer.status === "saved") {
-    const { value, version } = answer;
-    return { value, base: value, state: "confirmed", version };
-  }
-  const { entered, message, current } = answer;
-  return { value: entered, base, state: "failed", message, current };
-}
 
 /**
  * One value of a task that is saved on its own. `form` goes to the form of its inputs, `hidden`
@@ -40,7 +26,7 @@ export function useTaskValue(task: EditedTask, control: Control) {
     key: saveKey(task, name),
     value: rendered,
     version,
-    initial: outcome(answer, rendered),
+    initial: outcomeOf(answer, rendered),
     async send(value, base) {
       const form = new FormData();
       const sent = { workspaceId, projectId, taskId, control: name };
