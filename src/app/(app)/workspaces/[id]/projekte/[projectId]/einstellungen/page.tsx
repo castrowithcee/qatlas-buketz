@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PlaceMemberList } from "@/app/_ui/place-member-list";
 import { listProjectMembers } from "@/lib/projects";
 import { requireProject } from "../project";
 import {
@@ -28,34 +29,28 @@ export default async function ProjectSettingsPage({
     <>
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Projektmitglieder</h2>
-        <ul className="divide-line border-line rounded-box divide-y border">
-          {members.map((member) => (
-            <li key={member.userId} className="flex flex-col gap-2 p-3 text-sm">
-              <span className="wrap-anywhere">
-                {member.name}
-                {member.email ? ` <${member.email}>` : ""}
-                {member.userId === session.user.id ? " (du)" : ""}
-                {member.external ? " (extern, Gast)" : ""}
-              </span>
-              {canManage ? (
-                <>
-                  <ChangeRoleForm
-                    projectId={projectId}
-                    userId={member.userId}
-                    roleId={member.roleId}
-                    roles={roles}
-                  />
-                  <RemoveMemberForm
-                    projectId={projectId}
-                    userId={member.userId}
-                  />
-                </>
-              ) : (
-                <span className="text-muted">{member.roleName}</span>
-              )}
-            </li>
-          ))}
-        </ul>
+        <PlaceMemberList
+          members={members}
+          selfId={session.user.id}
+          controls={
+            canManage
+              ? (member) => (
+                  <>
+                    <ChangeRoleForm
+                      projectId={projectId}
+                      userId={member.userId}
+                      roleId={member.roleId}
+                      roles={roles}
+                    />
+                    <RemoveMemberForm
+                      projectId={projectId}
+                      userId={member.userId}
+                    />
+                  </>
+                )
+              : undefined
+          }
+        />
       </section>
 
       {canManage && (
