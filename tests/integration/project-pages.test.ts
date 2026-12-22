@@ -41,6 +41,8 @@ const prRole = (key: string) =>
 const listPath = (workspace: string) => `/workspaces/${workspace}/projekte`;
 const pagePath = (workspace: string, project: string) =>
   `${listPath(workspace)}/${project}`;
+const settingsPath = (workspace: string, project: string) =>
+  `${pagePath(workspace, project)}/einstellungen`;
 
 function sign(token: string, secret: string): string {
   const signature = createHmac("sha256", secret).update(token).digest("base64");
@@ -223,7 +225,8 @@ describe("creating a project in the UI", () => {
     expect(text).toContain(projectName);
     expect(text).toContain("Aufgaben");
     expect(text).toContain("Dokumente");
-    expect(text).toContain("Mitglied hinzufügen");
+    const settings = await get(settingsPath(ws.w1, projectId), cookies.owner);
+    expect(await settings.text()).toContain("Mitglied hinzufügen");
   });
 
   it("seeds the members of the other roles", () => {
@@ -277,12 +280,12 @@ describe("who sees the project", () => {
 
   it("shows addresses and management forms to the manager only", async () => {
     const manager = await (
-      await get(pagePath(ws.w1, projectId), cookies.owner)
+      await get(settingsPath(ws.w1, projectId), cookies.owner)
     ).text();
     expect(manager).toContain(email("reader"));
     expect(manager).toContain("extern");
     const viewer = await (
-      await get(pagePath(ws.w1, projectId), cookies.reader)
+      await get(settingsPath(ws.w1, projectId), cookies.reader)
     ).text();
     expect(viewer).not.toContain(email("owner"));
     expect(viewer).not.toContain("Entfernen");
@@ -293,7 +296,7 @@ describe("who sees the project", () => {
 describe("only project.manage manages the project", () => {
   it("refuses a reader, a commenter and an editor every operation", async () => {
     const html = await (
-      await get(pagePath(ws.w1, projectId), cookies.owner)
+      await get(settingsPath(ws.w1, projectId), cookies.owner)
     ).text();
     const forms = {
       prepare: template(html, ">Prüfen<"),
@@ -303,7 +306,7 @@ describe("only project.manage manages the project", () => {
       archive: template(html, ">Archivieren<"),
     };
     const before = dbMembers(projectId);
-    const path = pagePath(ws.w1, projectId);
+    const path = settingsPath(ws.w1, projectId);
     for (const n of ["reader", "commenter", "editor"] as const) {
       const c = cookies[n];
       const prepare = await act(forms.prepare, c, path, {
@@ -337,7 +340,7 @@ describe("only project.manage manages the project", () => {
 
 describe("adding project members", () => {
   let html = "";
-  const path = () => pagePath(ws.w1, projectId);
+  const path = () => settingsPath(ws.w1, projectId);
   beforeAll(async () => {
     html = await (await get(path(), cookies.owner)).text();
   });
@@ -425,12 +428,14 @@ describe("adding project members", () => {
     expect(dbMembers(projectId)).toContain(
       `${email("newcomer")}:project_viewer`,
     );
-    expect((await get(path(), cookies.newcomer)).status).toBe(200);
+    expect(
+      (await get(pagePath(ws.w1, projectId), cookies.newcomer)).status,
+    ).toBe(200);
   });
 });
 
 describe("the last manager", () => {
-  const path = () => pagePath(ws.w1, projectId);
+  const path = () => settingsPath(ws.w1, projectId);
   let forms: { role: Fields; remove: Fields };
   beforeAll(async () => {
     const html = await (await get(path(), cookies.owner)).text();
@@ -493,9 +498,11 @@ describe("the last manager", () => {
 
 describe("removing a member", () => {
   it("lets the account no longer see the project, in the same session", async () => {
-    const path = pagePath(ws.w1, projectId);
+    const path = settingsPath(ws.w1, projectId);
     const html = await (await get(path, cookies.owner)).text();
-    expect((await get(path, cookies.editor)).status).toBe(200);
+    expect((await get(pagePath(ws.w1, projectId), cookies.editor)).status).toBe(
+      200,
+    );
     const response = await act(
       template(html, ">Entfernen<"),
       cookies.owner,
@@ -507,7 +514,9 @@ describe("removing a member", () => {
     );
     expect(await response.text()).toContain("Projektmitglied entfernt");
     expect(dbMembers(projectId)).not.toContain(email("editor"));
-    expect((await get(path, cookies.editor)).status).toBe(404);
+    expect((await get(pagePath(ws.w1, projectId), cookies.editor)).status).toBe(
+      404,
+    );
     expect(
       await (await get(listPath(ws.w1), cookies.editor)).text(),
     ).not.toContain(projectName);
@@ -521,7 +530,7 @@ describe("removing a member", () => {
   });
 
   it("changes a role and renames and archives as manager", async () => {
-    const path = pagePath(ws.w1, projectId);
+    const path = settingsPath(ws.w1, projectId);
     const html = await (await get(path, cookies.owner)).text();
     const changed = await act(template(html, ">Ändern<"), cookies.owner, path, {
       projectId,

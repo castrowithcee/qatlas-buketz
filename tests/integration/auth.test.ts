@@ -319,7 +319,7 @@ afterAll(async () => {
 
 describe("sign-in", () => {
   it("redirects pages and rejects APIs without a valid session", async () => {
-    for (const path of ["/", "/admin", "/konto/zwei-faktor"]) {
+    for (const path of ["/", "/admin", "/konto", "/konto/zwei-faktor"]) {
       const response = await request(path);
       expect(response.status, path).toBe(307);
       expect(location(response).pathname).toBe("/anmelden");
@@ -407,7 +407,7 @@ describe("sign-in", () => {
     const home = await request("/", { jar });
     expect(home.status).toBe(200);
     expect(home.headers.get("cache-control")).toContain("no-store");
-    expect(await home.text()).toContain(email);
+    expect(await (await request("/konto", { jar })).text()).toContain(email);
     expect((await request("/api/projects", { jar })).status).toBe(404);
 
     // Cookie present, origin foreign: the session survives.
@@ -637,7 +637,8 @@ describe("sign-in", () => {
       expect(await sessionUser(inviteeJar)).toBe(invited);
       const home = await request("/", { jar: inviteeJar });
       expect(home.status).toBe(200);
-      expect(await home.text()).not.toContain("Administration");
+      const account = await request("/konto", { jar: inviteeJar });
+      expect(await account.text()).not.toContain("Administration");
       expect(accounts(invited)).toBe("1");
     });
 
