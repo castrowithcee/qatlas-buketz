@@ -262,14 +262,15 @@ async function lockWorkspace(
   workspaceId: string,
 ): Promise<void> {
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-    `workspace-members:${workspaceId}`,
+    // Lower case, as the database builds the same key from the uuid.
+    `workspace-members:${workspaceId.toLowerCase()}`,
   ]);
 }
 
 /**
  * Whether the workspace would be left without anyone who may manage members. "Last admin" means
  * the last holder of members.manage, not a role: a custom role with that permission counts, a
- * role merely named admin does not.
+ * role merely named admin does not. A locked account does not count either.
  */
 async function leavesNoManager(
   client: {
@@ -279,14 +280,11 @@ async function leavesNoManager(
   userId: string,
   newRoleId: string | null,
 ): Promise<boolean> {
-  const others = await client.query<{ n: string }>(
-    `SELECT count(*) AS n
-       FROM workspace_member m
-       JOIN role_permission rp ON rp.role_id = m.role_id AND rp.permission = 'members.manage'
-      WHERE m.workspace_id = $1 AND m.user_id <> $2`,
+  const others = await client.query<{ remain: boolean }>(
+    "SELECT app.workspace_has_other_manager($1, $2) AS remain",
     [workspaceId, userId],
   );
-  if (Number(others.rows[0]!.n) > 0) return false;
+  if (others.rows[0]!.remain) return false;
   if (!newRoleId) return true;
   const keeps = await client.query<{ ok: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM role_permission

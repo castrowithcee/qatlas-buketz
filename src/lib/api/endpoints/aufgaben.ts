@@ -82,7 +82,7 @@ const actorSchema = z
     account: z
       .object({ id: z.uuid(), name: z.string() })
       .nullable()
-      .meta({ description: "null when the account is gone." }),
+      .meta({ description: "A deleted account is called 'Gelöschtes Konto'." }),
   })
   .meta({
     description:

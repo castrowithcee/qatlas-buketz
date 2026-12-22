@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isAccountOpen } from "@/lib/auth/account-state";
 import {
   classifyPath,
   INVITATION_PREFIX,
@@ -38,7 +39,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     });
 
   let response: NextResponse;
-  if (session) {
+  if (session && (await isAccountOpen(session.user.id))) {
     response = NextResponse.next();
   } else if (kind === "api") {
     response = NextResponse.json({ error: "unauthorized" }, { status: 401 });

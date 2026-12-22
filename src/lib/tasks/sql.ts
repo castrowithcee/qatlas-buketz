@@ -20,7 +20,7 @@ export type EntryActor = {
   type: "agent" | "account";
   /** Null for an account that acted in person. */
   tokenName: string | null;
-  /** Null when the account is gone. */
+  /** A deleted account is called "Gelöschtes Konto". */
   account: { id: string; name: string } | null;
 };
 

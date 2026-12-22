@@ -1,0 +1,850 @@
+import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  deleteAccount,
+  listAccountEvents,
+  listAccounts,
+  lockAccount,
+  resetAccountPassword,
+  resetSecondFactor,
+  unlockAccount,
+} from "@/lib/accounts/administration";
+import { sendPasswordResetByAdmin } from "@/lib/auth/server";
+import { createInvitationToken } from "@/lib/invitations/token";
+import { createApiTokenValue } from "@/lib/tokens/token";
+import { changeMemberRole, removeMember } from "@/lib/workspaces/members";
+import { baseUrl, compose, psql, psqlSession } from "./stack";
+
+// The operations run against the runtime role through psql-db.ts. The check of the session in front
+// of them is that of the whole administration and covered by auth.test.ts; the database checks the
+// instance admin once more, and that is real here.
+vi.mock("@/lib/db", async () => import("./psql-db"));
+vi.mock("@/lib/auth/access", () => {
+  const passes = (headers: Headers) => ({
+    ok: true,
+    session: { user: { id: headers.get("x-account") } },
+  });
+  return { checkInstanceAdmin: passes, checkWorkspacePermission: passes };
+});
+vi.mock("@/lib/auth/server", () => ({
+  unusablePasswordHash: async () => "unusable",
+  sendPasswordResetByAdmin: vi.fn(async () => true),
+}));
+
+// Accounts, workspaces and instance admins are created and removed with SQL.
+const run = randomBytes(4).toString("hex");
+const SESSION_COOKIE = "buketz.session_token";
+// An own rate limit budget per run, apart from the other test files.
+const clientAddress = `198.19.${randomInt(256)}.${randomInt(256)}`;
+let secret = "";
+
+const admin = (sql: string) => {
+  const out = psqlSession("postgres", sql);
+  expect(out).not.toContain("ERROR");
+  return out;
+};
+const scalar = (sql: string) => psql("postgres", sql);
+const role = (key: string) =>
+  `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
+const list = (values: string[]) => values.map((v) => `'${v}'`).join(",");
+
+type Person = {
+  id: string;
+  name: string;
+  email: string;
+  token: string;
+  tokenId: string;
+  tokenName: string;
+  cookie: string;
+};
+const people: Person[] = [];
+const workspaces: string[] = [];
+
+/** An account with a password, a session and a token. */
+function person(label: string): Person {
+  const { token, hash, displayPrefix } = createApiTokenValue();
+  const session = randomBytes(24).toString("hex");
+  const signature = createHmac("sha256", secret)
+    .update(session)
+    .digest("base64");
+  const made: Person = {
+    id: randomUUID(),
+    name: `${label}-${run}`,
+    email: `${label}-${run}@buketz.test`,
+    token,
+    tokenId: randomUUID(),
+    tokenName: `Agent ${label}-${run}`,
+    cookie: `${SESSION_COOKIE}=${encodeURIComponent(`${session}.${signature}`)}`,
+  };
+  people.push(made);
+  admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${made.id}', '${made.name}', '${made.email}', true);
+INSERT INTO app.auth_account (account_id, provider_id, user_id, password, updated_at) VALUES ('${made.id}', 'credential', '${made.id}', 'hash', now());
+INSERT INTO app.auth_session (expires_at, token, updated_at, user_id) VALUES (now() + interval '1 hour', '${session}', now(), '${made.id}');
+INSERT INTO app.api_token (id, user_id, name, token_hash, prefix) VALUES ('${made.tokenId}', '${made.id}', '${made.tokenName}', '${hash}', '${displayPrefix}');`);
+  return made;
+}
+
+function workspace(label: string, members: [Person, string][]) {
+  const made = { id: randomUUID(), name: `${label} ${run}` };
+  workspaces.push(made.id);
+  admin(`INSERT INTO app.workspace (id, name) VALUES ('${made.id}', '${made.name}');
+${members.map(([who, key]) => join(made.id, who, key)).join("\n")}`);
+  return made;
+}
+const join = (ws: string, who: Person, key: string) =>
+  `INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws}', '${who.id}', ${role(key)});`;
+const joinPlace = (ws: string, place: string, who: Person, key: string) =>
+  `INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id) VALUES ('${place}', '${ws}', '${who.id}', ${role(key)});`;
+
+function project(ws: string, members: [Person, string][], name = "P") {
+  const id = randomUUID();
+  admin(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${id}', '${ws}', '${name}');
+${members.map(([who, key]) => joinPlace(ws, id, who, key)).join("\n")}`);
+  return id;
+}
+const newTask = (id: string, ws: string, place: string) =>
+  `BEGIN;
+INSERT INTO app.task (id, workspace_id, title, status_id)
+  SELECT '${id}', '${ws}', 'T', id FROM app.task_status WHERE workspace_id = '${ws}' AND category = 'open' LIMIT 1;
+INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${id}', '${place}', '${ws}');
+COMMIT;`;
+
+const as = (who: Person) => new Headers({ "x-account": who.id });
+const api = (path: string, headers: Record<string, string>, method = "GET") =>
+  fetch(new URL(path, baseUrl), {
+    method,
+    headers: {
+      ...headers,
+      ...(method === "GET"
+        ? {}
+        : {
+            "Content-Type": "application/json",
+            "Idempotency-Key": randomUUID(),
+          }),
+    },
+    body: method === "GET" ? undefined : "{}",
+  });
+const bearer = (who: Person) => ({ Authorization: `Bearer ${who.token}` });
+const withToken = async (who: Person) =>
+  (await api("/api/v1/me", bearer(who))).status;
+const withSession = async (who: Person) =>
+  (await api("/api/v1/me", { Cookie: who.cookie })).status;
+
+/** Runs SQL as the runtime role for an account, in a transaction. */
+const acting = (who: Person, sql: string, tokenId = "") =>
+  psqlSession(
+    "buketz_app",
+    `BEGIN;
+SELECT set_config('buketz.acting_account', '${who.id}', true), set_config('buketz.acting_token', '${tokenId}', true) \\g /dev/null
+${sql}
+COMMIT;`,
+  );
+const promote = (who: Person, secondFactor = true) =>
+  admin(`INSERT INTO app.instance_admin (user_id) VALUES ('${who.id}');
+${
+  secondFactor
+    ? `INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${who.id}', true);
+UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${who.id}';`
+    : ""
+}`);
+const activeManagers = (ws: string) =>
+  scalar(
+    `SELECT count(*) FROM app.workspace_member m JOIN app.auth_user u ON u.id = m.user_id
+      WHERE m.workspace_id = '${ws}' AND u.locked_at IS NULL
+        AND app.role_has_permission(m.role_id, 'members.manage')`,
+  );
+
+let boss: Person;
+let deputy: Person;
+
+beforeAll(() => {
+  secret = compose([
+    "exec",
+    "-T",
+    "app",
+    "printenv",
+    "BETTER_AUTH_SECRET",
+  ]).trim();
+  boss = person("boss");
+  deputy = person("deputy");
+  promote(boss);
+  promote(deputy);
+});
+
+afterAll(() => {
+  const ids = list(people.map((p) => p.id));
+  admin(`DELETE FROM app.auth_rate_limit WHERE split_part(key, '|', 1) IN
+  (SELECT id::text FROM app.api_token WHERE user_id IN (${ids}) UNION SELECT id::text FROM app.auth_user WHERE id IN (${ids}));
+DELETE FROM app.account_event WHERE target_id IN (${ids});
+DELETE FROM app.invitation WHERE email LIKE '%-${run}@buketz.test';
+${workspaces.length ? `DELETE FROM app.workspace WHERE id IN (${list(workspaces)});` : ""}
+DELETE FROM app.auth_user WHERE id IN (${ids}) OR email LIKE '%-${run}@buketz.test';`);
+});
+
+describe("locking an account", () => {
+  it("ends sessions, tokens and claims, and unlocking brings none of them back", async () => {
+    const chief = person("chief");
+    const anna = person("anna");
+    const ws = workspace("Sperre", [
+      [chief, "admin"],
+      [anna, "member"],
+    ]);
+    const place = project(ws.id, [
+      [chief, "project_manager"],
+      [anna, "project_editor"],
+    ]);
+    const task = randomUUID();
+    admin(`${newTask(task, ws.id, place)}
+UPDATE app.task SET assignee_id = '${anna.id}' WHERE id = '${task}';
+INSERT INTO app.auth_verification (identifier, value, expires_at) VALUES ('reset-${run}', '${anna.id}', now() + interval '1 hour');`);
+    expect(await withSession(anna)).toBe(200);
+    expect(
+      (await api(`/api/v1/tasks/${task}/claim`, bearer(anna), "POST")).status,
+    ).toBe(201);
+    const claims = () =>
+      scalar(
+        `SELECT count(*) FROM app.task_claim WHERE created_by = '${anna.id}'`,
+      );
+    expect(claims()).toBe("1");
+    const changes = () =>
+      Number(
+        scalar(
+          `SELECT count(*) FROM app.change WHERE workspace_id = '${ws.id}' AND object_id = '${task}'`,
+        ),
+      );
+    const before = changes();
+
+    expect(await lockAccount(as(boss), anna.id)).toEqual({ status: "locked" });
+    expect(await withSession(anna)).toBe(401);
+    expect(await withToken(anna)).toBe(401);
+    expect(claims()).toBe("0");
+    expect(changes()).toBe(before + 1);
+    expect(
+      scalar(
+        `SELECT (SELECT count(*) FROM app.auth_session WHERE user_id = '${anna.id}') || ' ' ||
+                (SELECT count(*) FROM app.auth_verification WHERE value = '${anna.id}')`,
+      ),
+    ).toBe("0 0");
+    // No way in ends in a session or a token.
+    const opened = acting(
+      anna,
+      `SAVEPOINT s;
+INSERT INTO app.auth_session (expires_at, token, updated_at, user_id) VALUES (now() + interval '1 hour', 'x-${run}', now(), '${anna.id}');
+ROLLBACK TO s;
+INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ('${anna.id}', 'neu', 'x-${run}', 'p');`,
+    );
+    expect(opened.match(/the account is locked or deleted/g)).toHaveLength(2);
+    expect(await lockAccount(as(boss), anna.id)).toEqual({
+      status: "already_locked",
+    });
+
+    expect(await unlockAccount(as(boss), anna.id)).toEqual({
+      status: "unlocked",
+    });
+    expect(await withSession(anna)).toBe(401);
+    expect(await withToken(anna)).toBe(401);
+    expect(claims()).toBe("0");
+    expect(await unlockAccount(as(boss), anna.id)).toEqual({
+      status: "not_locked",
+    });
+    // The person comes back to the work they had.
+    expect(
+      scalar(`SELECT assignee_id FROM app.task WHERE id = '${task}'`),
+    ).toBe(anna.id);
+  });
+
+  it("closes an invitation to complete the account", async () => {
+    const late = person("late");
+    const { token, hash } = createInvitationToken();
+    admin(`DELETE FROM app.auth_account WHERE user_id = '${late.id}';
+INSERT INTO app.invitation (email, token_hash, expires_at) VALUES ('${late.email}', '${hash}', now() + interval '1 day');`);
+    await lockAccount(as(boss), late.id);
+    expect((await accept(token)).status).toBe(400);
+    expect(
+      scalar(
+        `SELECT count(*) FROM app.auth_account WHERE user_id = '${late.id}'`,
+      ),
+    ).toBe("0");
+  });
+});
+
+const accept = (token: string) =>
+  fetch(new URL("/einladung/annehmen", baseUrl), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: new URL(baseUrl).origin,
+      "X-Forwarded-For": clientAddress,
+    },
+    body: JSON.stringify({
+      token,
+      password: randomBytes(18).toString("base64url"),
+    }),
+  });
+
+describe("resetting an account", () => {
+  it("takes the password and every session and mails a link", async () => {
+    const mail = vi.mocked(sendPasswordResetByAdmin);
+    mail.mockClear();
+    const paula = person("paula");
+    expect(await resetAccountPassword(as(boss), paula.id)).toEqual({
+      status: "reset",
+      mailed: true,
+    });
+    expect(mail.mock.calls).toEqual([[paula.email]]);
+    expect(await withSession(paula)).toBe(401);
+    expect(
+      scalar(
+        `SELECT password FROM app.auth_account WHERE user_id = '${paula.id}'`,
+      ),
+    ).toBe("unusable");
+
+    mail.mockResolvedValueOnce(false);
+    expect(await resetAccountPassword(as(boss), paula.id)).toEqual({
+      status: "reset",
+      mailed: false,
+    });
+    mail.mockClear();
+    await lockAccount(as(boss), paula.id);
+    expect(await resetAccountPassword(as(boss), paula.id)).toEqual({
+      status: "account_locked",
+    });
+    expect(mail).not.toHaveBeenCalled();
+  });
+
+  it("removes the second factor and every session", async () => {
+    const otto = person("otto");
+    admin(`INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${otto.id}', true);
+UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${otto.id}';
+INSERT INTO app.auth_session (expires_at, token, updated_at, user_id) VALUES (now() + interval '1 hour', 'otto-${run}', now(), '${otto.id}');`);
+    expect(await resetSecondFactor(as(boss), otto.id)).toEqual({
+      status: "reset",
+    });
+    expect(
+      scalar(
+        `SELECT u.two_factor_enabled || ' ' ||
+                (SELECT count(*) FROM app.auth_two_factor WHERE user_id = u.id) || ' ' ||
+                (SELECT count(*) FROM app.auth_session WHERE user_id = u.id)
+           FROM app.auth_user u WHERE u.id = '${otto.id}'`,
+      ),
+    ).toBe("false 0 0");
+    expect(await resetSecondFactor(as(boss), otto.id)).toEqual({
+      status: "no_second_factor",
+    });
+  });
+});
+
+describe("the last active holder", () => {
+  it("of the member management of a workspace stays", async () => {
+    const solo = person("solo");
+    const heir = person("heir");
+    const ws = workspace("Allein", [
+      [solo, "admin"],
+      [heir, "member"],
+    ]);
+    const refused = {
+      status: "last_holder",
+      instanceAdmin: false,
+      workspaces: [ws],
+      places: [],
+    };
+    expect(await lockAccount(as(boss), solo.id)).toEqual(refused);
+    expect(await deleteAccount(as(boss), solo.id)).toEqual(refused);
+    expect(await withToken(solo)).toBe(200);
+
+    admin(
+      `UPDATE app.workspace_member SET role_id = ${role("admin")} WHERE workspace_id = '${ws.id}' AND user_id = '${heir.id}';`,
+    );
+    expect(await lockAccount(as(boss), solo.id)).toEqual({ status: "locked" });
+    // The locked account does not make up for the one that would go.
+    const member = scalar(`SELECT ${role("member")}`);
+    expect(
+      await changeMemberRole(as(heir), ws.id, heir.id, member),
+    ).toMatchObject({ status: "last_admin" });
+    expect(await removeMember(as(heir), ws.id, heir.id)).toMatchObject({
+      status: "last_admin",
+    });
+    expect(await lockAccount(as(boss), heir.id)).toEqual(refused);
+    expect(activeManagers(ws.id)).toBe("1");
+  });
+
+  it("of a place stays, and the instance admin learns only how many there are", async () => {
+    const chief = person("chief2");
+    const lead = person("lead");
+    const second = person("second");
+    const ws = workspace("Orte", [
+      [chief, "admin"],
+      [lead, "member"],
+      [second, "member"],
+    ]);
+    const places = [1, 2].map(() =>
+      project(ws.id, [[lead, "project_manager"]], `Geheim ${run}`),
+    );
+    const refused = {
+      status: "last_holder",
+      instanceAdmin: false,
+      workspaces: [],
+      places: [{ ...ws, places: 2 }],
+    };
+    expect(await lockAccount(as(boss), lead.id)).toEqual(refused);
+    expect(await deleteAccount(as(boss), lead.id)).toEqual(refused);
+
+    admin(
+      places
+        .map((id) => joinPlace(ws.id, id, second, "project_manager"))
+        .join("\n"),
+    );
+    expect(await lockAccount(as(boss), lead.id)).toEqual({ status: "locked" });
+    for (const statement of [
+      `DELETE FROM app.place_member WHERE place_id = '${places[0]}' AND user_id = '${second.id}';`,
+      `UPDATE app.place_member SET role_id = ${role("project_editor")} WHERE place_id = '${places[0]}' AND user_id = '${second.id}';`,
+      `DELETE FROM app.workspace_member WHERE user_id = '${second.id}';`,
+    ]) {
+      expect(psqlSession("postgres", statement), statement).toContain(
+        "the last manager of a place stays",
+      );
+    }
+    // The locked one may go.
+    expect(await deleteAccount(as(boss), lead.id)).toEqual({
+      status: "deleted",
+    });
+  });
+
+  it("of the instance administration stays", () => {
+    // Without the others only inside this transaction, so no other instance admin is touched.
+    const attempt = (action: string) =>
+      psqlSession(
+        "postgres",
+        `BEGIN;
+DELETE FROM app.instance_admin WHERE user_id <> '${boss.id}';
+SET LOCAL ROLE buketz_app;
+SELECT set_config('buketz.acting_account', '${boss.id}', true) \\g /dev/null
+SELECT 'result ' || (app.${action}('${boss.id}') - 'workspaces' - 'places')::text;
+ROLLBACK;`,
+      );
+    for (const action of ["lock_account", "delete_account"]) {
+      expect(attempt(action)).toBe(
+        'result {"status": "last_holder", "instanceAdmin": true}',
+      );
+    }
+  });
+
+  it("stays when two are locked at the same moment", async () => {
+    const one = person("eins");
+    const two = person("zwei");
+    const ws = workspace("Zugleich", [
+      [one, "admin"],
+      [two, "admin"],
+    ]);
+    const results = await Promise.all([
+      lockAccount(as(boss), one.id),
+      lockAccount(as(deputy), two.id),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([
+      "last_holder",
+      "locked",
+    ]);
+    expect(activeManagers(ws.id)).toBe("1");
+  });
+
+  it("stays when one is locked while the other leaves", async () => {
+    const one = person("drei");
+    const two = person("vier");
+    const ws = workspace("Kreuz", [
+      [one, "admin"],
+      [two, "admin"],
+    ]);
+    const [locked, left] = await Promise.all([
+      lockAccount(as(boss), one.id),
+      removeMember(as(two), ws.id, two.id),
+    ]);
+    expect([locked.status, left.status]).toSatisfy(
+      ([a, b]: string[]) =>
+        (a === "locked" && b === "last_admin") ||
+        (a === "last_holder" && b === "removed"),
+    );
+    expect(activeManagers(ws.id)).toBe("1");
+  });
+});
+
+describe("deleting an account", () => {
+  it("removes the person and keeps what they wrote", async () => {
+    const chief = person("leitung");
+    const paul = person("paul");
+    const ws = workspace("Grabstein", [
+      [chief, "admin"],
+      [paul, "member"],
+    ]);
+    const members: [Person, string][] = [
+      [chief, "project_manager"],
+      [paul, "project_editor"],
+    ];
+    const open = project(ws.id, members);
+    const archived = project(ws.id, members);
+    const field = randomUUID();
+    const tasks = {
+      active: randomUUID(),
+      trashed: randomUUID(),
+      archived: randomUUID(),
+    };
+    const all = Object.values(tasks);
+    const token = createInvitationToken();
+    // What paul did in person and what his agent did; the database stamps both.
+    admin(`${newTask(tasks.active, ws.id, open)}
+${newTask(tasks.trashed, ws.id, open)}
+${newTask(tasks.archived, ws.id, archived)}
+INSERT INTO app.field_definition (id, workspace_id, name, type) VALUES ('${field}', '${ws.id}', 'Person', 'person');
+INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES
+  ('${ws.id}', '${open}', '${field}', 'task', 1), ('${ws.id}', '${archived}', '${field}', 'task', 1), ('${ws.id}', '${open}', '${field}', 'project', 2);
+UPDATE app.task SET assignee_id = '${paul.id}' WHERE id IN (${list(all)});
+INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, account_id)
+  SELECT '${ws.id}', '${field}', 'person', id, '${paul.id}' FROM app.task WHERE id IN (${list(all)});
+INSERT INTO app.field_value (workspace_id, definition_id, type, project_id, account_id) VALUES ('${ws.id}', '${field}', 'person', '${open}', '${paul.id}');
+UPDATE app.project SET archived_at = now() WHERE id = '${archived}';
+INSERT INTO app.invitation (email, name, token_hash, expires_at, accepted_at) VALUES ('${paul.email}', '${paul.name}', '${token.hash}-alt', now(), now());
+INSERT INTO app.idempotency_key (account_id, key, request_hash, response_status, response_body) VALUES
+  ('${paul.id}', 'eigen', 'h', 200, '{"name":"${paul.name}"}'),
+  ('${chief.id}', 'fremd', 'h', 200, '{"author":{"type":"agent","tokenName":"${paul.tokenName}","account":{"id":"${paul.id}","name":"${paul.name}"}}}');
+BEGIN;
+SELECT set_config('buketz.acting_account', '${paul.id}', true) \\g /dev/null
+INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${tasks.active}', '${ws.id}', 'in Person');
+SELECT set_config('buketz.acting_token', '${paul.tokenId}', true) \\g /dev/null
+INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${tasks.active}', '${ws.id}', 'als Agent');
+INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${tasks.active}', '${ws.id}', 'title');
+UPDATE app.task SET description = 'neu' WHERE id = '${tasks.active}';
+UPDATE app.task SET deleted_at = now() WHERE id = '${tasks.trashed}';
+COMMIT;`);
+    // Every table that still names the person.
+    const naming = () =>
+      scalar(
+        `SELECT COALESCE(string_agg(t.table_name::text, ',' ORDER BY t.table_name::text), '')
+           FROM information_schema.tables t
+          -- CASE keeps the lookup away from the tables of other schemas.
+          WHERE CASE WHEN t.table_schema = 'app' AND t.table_type = 'BASE TABLE'
+                THEN query_to_xml(format('SELECT 1 AS hit FROM app.%I x WHERE x::text LIKE %L LIMIT 1',
+                                         t.table_name, '%paul-${run}%'), false, true, '')::text LIKE '%hit%' END`,
+      );
+    expect(naming().split(",")).toEqual([
+      "api_token",
+      "auth_user",
+      "idempotency_key",
+      "invitation",
+      "task",
+      "task_comment",
+      "task_history",
+      "task_version",
+    ]);
+    const versions = () =>
+      scalar(
+        `SELECT string_agg(version::text, ',' ORDER BY id) FROM app.task_comment WHERE task_id = '${tasks.active}'`,
+      );
+    const comments = versions();
+    const last = scalar(
+      `SELECT last_seq FROM app.change_head WHERE workspace_id = '${ws.id}'`,
+    );
+
+    expect(await deleteAccount(as(boss), paul.id)).toEqual({
+      status: "deleted",
+    });
+
+    expect(naming()).toBe("");
+    expect(
+      scalar(
+        `SELECT name || '|' || email || '|' || (locked_at IS NOT NULL) || '|' || (deleted_at IS NOT NULL)
+           FROM app.auth_user WHERE id = '${paul.id}'`,
+      ),
+    ).toBe(`Gelöschtes Konto|deleted:${paul.id}|true|true`);
+    expect(await withToken(paul)).toBe(401);
+    expect(await withSession(paul)).toBe(401);
+    expect(
+      JSON.parse(
+        scalar(
+          `SELECT response_body FROM app.idempotency_key WHERE account_id = '${chief.id}' AND key = 'fremd'`,
+        ),
+      ).author,
+    ).toEqual({
+      type: "agent",
+      tokenName: "Gelöschtes Token",
+      account: { id: paul.id, name: "Gelöschtes Konto" },
+    });
+
+    // Nothing points to the person any more, and each loss has its entry.
+    expect(
+      scalar(
+        `SELECT (SELECT count(*) FROM app.task WHERE assignee_id = '${paul.id}') || ' ' ||
+                (SELECT count(*) FROM app.field_value WHERE account_id = '${paul.id}') || ' ' ||
+                (SELECT count(*) FROM app.workspace_member WHERE user_id = '${paul.id}') || ' ' ||
+                (SELECT count(*) FROM app.place_member WHERE user_id = '${paul.id}')`,
+      ),
+    ).toBe("0 0 0 0");
+    for (const id of all) {
+      expect(
+        scalar(
+          `SELECT string_agg(field, ',' ORDER BY field) FROM app.task_history
+            WHERE task_id = '${id}' AND old_value = to_jsonb('${paul.id}'::text)
+              AND new_value IS NULL AND created_by = '${boss.id}'`,
+        ),
+      ).toBe(`assignee,customFields.${field}`);
+    }
+    expect(
+      scalar(
+        `SELECT string_agg(DISTINCT object_type || ' ' || object_id, ',') FROM app.change
+          WHERE workspace_id = '${ws.id}' AND seq > ${last} AND kind = 'upsert'
+            AND object_type IN ('task', 'project')`,
+      ).split(","),
+    ).toEqual(
+      expect.arrayContaining([
+        `task ${tasks.active}`,
+        `task ${tasks.archived}`,
+        `project ${open}`,
+      ]),
+    );
+    expect(
+      scalar(
+        `SELECT count(*) FROM app.change WHERE workspace_id = '${ws.id}' AND seq > ${last} AND object_id = '${tasks.trashed}'`,
+      ),
+    ).toBe("0");
+
+    // The pages of others show a deleted account, and still what an agent did.
+    expect(versions()).toBe(comments);
+    const read = async (part: string, who: "author" | "actor") => {
+      const response = await api(
+        `/api/v1/tasks/${tasks.active}/${part}`,
+        bearer(chief),
+      );
+      expect(response.status, part).toBe(200);
+      const { data } = (await response.json()) as {
+        data: Record<
+          string,
+          { type: string; tokenName: string | null; account: { id: string } }
+        >[];
+      };
+      return data
+        .map((entry) => entry[who])
+        .filter((actor) => actor?.account?.id === paul.id);
+    };
+    const agent = {
+      type: "agent",
+      tokenName: "Gelöschtes Token",
+      account: { id: paul.id, name: "Gelöschtes Konto" },
+    };
+    const inPerson = { ...agent, type: "account", tokenName: null };
+    const authors = await read("comments", "author");
+    expect(authors).toHaveLength(2);
+    expect(authors).toEqual(expect.arrayContaining([agent, inPerson]));
+    expect(await read("history", "actor")).toContainEqual(agent);
+    expect(await read("versions", "author")).toContainEqual(agent);
+
+    // For good.
+    for (const action of [
+      deleteAccount,
+      lockAccount,
+      unlockAccount,
+      resetAccountPassword,
+      resetSecondFactor,
+    ]) {
+      expect(await action(as(boss), paul.id)).toEqual({ status: "not_found" });
+    }
+    expect(psqlSession("postgres", join(ws.id, paul, "member"))).toContain(
+      "the account is locked or deleted",
+    );
+  });
+
+  it("frees the address for a new account", async () => {
+    const old = person("wieder");
+    expect(await deleteAccount(as(boss), old.id)).toEqual({
+      status: "deleted",
+    });
+    const { token, hash } = createInvitationToken();
+    admin(
+      `INSERT INTO app.invitation (email, token_hash, expires_at) VALUES ('${old.email}', '${hash}', now() + interval '1 day');`,
+    );
+    expect((await accept(token)).status).toBe(200);
+    expect(
+      scalar(
+        `SELECT count(*) || ' ' || bool_and(id <> '${old.id}') FROM app.auth_user WHERE email = '${old.email}'`,
+      ),
+    ).toBe("1 true");
+    expect(
+      scalar(
+        `SELECT deleted_at IS NOT NULL FROM app.auth_user WHERE id = '${old.id}'`,
+      ),
+    ).toBe("t");
+  });
+});
+
+describe("the administration of accounts", () => {
+  it("lists accounts with search, status, workspaces and pages", async () => {
+    const [a, b, c] = ["liste-a", "liste-b", "liste-c"].map(person) as [
+      Person,
+      Person,
+      Person,
+    ];
+    const ws = workspace("Liste", [
+      [a, "admin"],
+      [b, "member"],
+    ]);
+    admin(
+      `UPDATE app.auth_user SET last_sign_in_at = '2026-01-02T03:04:05Z' WHERE id = '${a.id}';`,
+    );
+    await lockAccount(as(boss), b.id);
+    await deleteAccount(as(boss), c.id);
+    const get = async (input: Partial<Parameters<typeof listAccounts>[1]>) => {
+      const result = await listAccounts(as(boss), {
+        search: run,
+        limit: 50,
+        after: null,
+        ...input,
+      });
+      if (result.status !== "ok") throw new Error(result.status);
+      return result;
+    };
+
+    const found = await get({ search: ` LISTE-A-${run}` });
+    expect(found).toMatchObject({
+      next: null,
+      items: [
+        {
+          id: a.id,
+          name: a.name,
+          email: a.email,
+          status: "active",
+          instanceAdmin: false,
+          secondFactor: false,
+          workspaces: [ws],
+        },
+      ],
+    });
+    // Independent of the sessions, which may all have ended.
+    expect(new Date(found.items[0]!.lastSignInAt!).toISOString()).toBe(
+      "2026-01-02T03:04:05.000Z",
+    );
+    expect((await get({ status: "locked" })).items).toContainEqual(
+      expect.objectContaining({ id: b.id, status: "locked", workspaces: [ws] }),
+    );
+    expect((await get({})).items.map(({ id }) => id)).not.toContain(c.id);
+    expect((await get({ search: "liste-c-" + run })).items).toEqual([]);
+    const gone = await get({ search: "gelöschtes", status: "deleted" });
+    expect(gone.items.length).toBeGreaterThan(0);
+    for (const { status, email } of gone.items) {
+      expect([status, email]).toEqual(["deleted", null]);
+    }
+    expect((await get({ search: boss.email })).items[0]).toMatchObject({
+      instanceAdmin: true,
+      secondFactor: true,
+    });
+
+    const whole = (await get({})).items.map(({ id }) => id);
+    const paged: string[] = [];
+    let after: Parameters<typeof listAccounts>[1]["after"] = null;
+    do {
+      const page = await get({ limit: 2, after });
+      paged.push(...page.items.map(({ id }) => id));
+      after = page.next;
+    } while (after);
+    expect(paged).toEqual(whole);
+  });
+
+  it("is closed to everybody else", async () => {
+    const target = person("ziel");
+    const weak = person("ohnefaktor");
+    const owner = person("wsadmin");
+    promote(weak, false);
+    workspace("Fremd", [
+      [owner, "admin"],
+      [target, "member"],
+    ]);
+    const calls = [
+      `app.lock_account('${target.id}')`,
+      `app.unlock_account('${target.id}')`,
+      `app.reset_account_password('${target.id}', 'x')`,
+      `app.reset_account_second_factor('${target.id}')`,
+      `app.delete_account('${target.id}')`,
+    ];
+    for (const [who, tokenId] of [
+      [owner, ""],
+      [weak, ""],
+      [target, ""],
+      [boss, boss.tokenId],
+    ] as const) {
+      for (const call of calls) {
+        expect(
+          acting(who, `SELECT ${call};`, tokenId),
+          `${who.name} ${call}`,
+        ).toContain("only an instance admin manages accounts");
+      }
+      expect(
+        acting(
+          who,
+          `SELECT count(*) || ' ' || cardinality(app.workspaces_of_account('${target.id}')) FROM app.account_event;`,
+          tokenId,
+        ),
+      ).toBe("0 0");
+    }
+    expect(await withToken(target)).toBe(200);
+
+    const agent = as(boss);
+    agent.set("authorization", `Bearer ${boss.token}`);
+    expect(await lockAccount(agent, target.id)).toEqual({
+      status: "token_not_allowed",
+    });
+    expect(await listAccounts(agent, { limit: 10, after: null })).toEqual({
+      status: "token_not_allowed",
+    });
+    expect(await listAccountEvents(agent, { limit: 10, before: null })).toEqual(
+      { status: "token_not_allowed" },
+    );
+  });
+
+  it("logs every action for good, without the name of a deleted account", async () => {
+    const nora = person("nora");
+    await lockAccount(as(boss), nora.id);
+    await unlockAccount(as(deputy), nora.id);
+    await resetAccountPassword(as(boss), nora.id);
+    // Refusals do nothing and leave nothing.
+    await unlockAccount(as(boss), nora.id);
+    const events = async () => {
+      const found = [];
+      let before: string | null = null;
+      do {
+        const page = await listAccountEvents(as(boss), { limit: 5, before });
+        if (page.status !== "ok") throw new Error(page.status);
+        found.push(...page.items.filter((e) => e.target?.id === nora.id));
+        before = page.next;
+      } while (before);
+      return found.map((e) => [e.action, e.actor?.name, e.target?.name]);
+    };
+    expect(await events()).toEqual([
+      ["password_reset", boss.name, nora.name],
+      ["unlocked", deputy.name, nora.name],
+      ["locked", boss.name, nora.name],
+    ]);
+    await deleteAccount(as(boss), nora.id);
+    const gone = "Gelöschtes Konto";
+    expect(await events()).toEqual([
+      ["deleted", boss.name, gone],
+      ["password_reset", boss.name, gone],
+      ["unlocked", deputy.name, gone],
+      ["locked", boss.name, gone],
+    ]);
+
+    for (const [statement, relation] of [
+      [
+        `INSERT INTO app.account_event (actor_id, target_id, action) VALUES ('${boss.id}', '${nora.id}', 'locked');`,
+        "account_event",
+      ],
+      ["UPDATE app.account_event SET action = 'locked';", "account_event"],
+      ["DELETE FROM app.account_event;", "account_event"],
+      // Nor does anything get around the functions that write the log.
+      [
+        `UPDATE app.auth_user SET locked_at = NULL WHERE id = '${nora.id}';`,
+        "auth_user",
+      ],
+      [`DELETE FROM app.auth_user WHERE id = '${nora.id}';`, "auth_user"],
+    ] as const) {
+      expect(acting(boss, statement), statement).toContain(
+        `permission denied for table ${relation}`,
+      );
+    }
+  });
+});
