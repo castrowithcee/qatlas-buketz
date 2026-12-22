@@ -25,6 +25,12 @@ export const TASK_GROUPS = [
 ] as const;
 export type TaskGrouping = (typeof TASK_GROUPS)[number] | { fieldId: string };
 
+/** An operation on a task concerns everything below it as well, or this task alone. */
+export const SUBTREE_SCOPES = ["subtree", "task"] as const;
+export type SubtreeScope = (typeof SUBTREE_SCOPES)[number];
+/** How many tasks below another one a single operation takes along. */
+export const SUBTREE_MAX_TASKS = 200;
+
 export const SECTION_NAME_MAX_LENGTH = 100;
 export const TITLE_MAX_LENGTH = 500;
 export const DESCRIPTION_MAX_LENGTH = 100_000;

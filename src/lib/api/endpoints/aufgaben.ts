@@ -5,6 +5,8 @@ import {
   DESCRIPTION_MAX_LENGTH,
   PRIORITIES,
   SECTION_NAME_MAX_LENGTH,
+  SUBTREE_MAX_TASKS,
+  SUBTREE_SCOPES,
   TASK_GROUPS,
   TASK_SORTS,
   TITLE_MAX_LENGTH,
@@ -47,13 +49,12 @@ const deadlineField = dateSchema.meta({
 
 const editorsOnly =
   "null unless the account may edit the task, because only then it may see who worked when.";
-const dependentTasks = z.array(
-  z.object({
-    id: z.uuid(),
-    title: z.string(),
-    statusCategory: z.enum(STATUS_CATEGORIES),
-  }),
-);
+const dependentTask = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  statusCategory: z.enum(STATUS_CATEGORIES),
+});
+const dependentTasks = z.array(dependentTask);
 const dependencyShape = {
   blocked: z.boolean().meta({
     description:
@@ -72,6 +73,46 @@ const dependencyShape = {
       "Number of further tasks in both directions that the account does not see.",
   }),
 };
+const hierarchyShape = {
+  parent: dependentTask.nullable().meta({
+    description:
+      "The task this one is a subtask of. null for none, and for one the account does not see.",
+  }),
+  hiddenParent: z.boolean().meta({
+    description: "Whether there is a parent that the account does not see.",
+  }),
+  subtasks: dependentTasks.meta({
+    description:
+      "The tasks directly below this one, as far as the account sees them.",
+  }),
+  hiddenSubtasks: z.int().meta({
+    description:
+      "Number of further tasks directly below that the account does not see.",
+  }),
+  openSubtasks: z.int().meta({
+    description:
+      "How many tasks directly below have a status of the category open, including those the account does not see. They stay open when this task gets done.",
+  }),
+};
+/** Answers of the operations that take everything below the task along. */
+const subtreeShape = {
+  subtree: z.object({
+    affected: dependentTasks.meta({
+      description: "The tasks below, at any depth, that changed along.",
+    }),
+    hidden: z.int().meta({
+      description:
+        "Number of further tasks below that the account does not see. They did not change.",
+    }),
+  }),
+};
+const scopeField = z.enum(SUBTREE_SCOPES).optional().meta({
+  description:
+    "subtree, the default: this task and everything below it, at any depth. task: this one alone, subtree in the answer is empty then.",
+});
+const subtasksField = z.int().meta({
+  description: "Number of tasks below, at any depth, that would change along.",
+});
 const actorSchema = z
   .object({
     type: z.enum(["agent", "account"]),
@@ -124,6 +165,7 @@ const taskShape = {
   deadline: deadlineField,
   customFields: customFieldsSchema,
   ...dependencyShape,
+  ...hierarchyShape,
   ...projectsShape,
   claim: claimSchema.nullable().meta({
     description:
@@ -299,6 +341,10 @@ const taskFilterShape = {
     orNone,
     "Only tasks in this section of the project, none for those without one.",
   ),
+  parent: anyOf(
+    orNone,
+    "Only tasks directly below this one, none for those without a parent. A task whose parent the account does not see has one. The id of a hidden task finds nothing, like an unknown one.",
+  ),
 };
 
 export const taskListQuerySchema = listQuery(
@@ -385,6 +431,13 @@ export const taskCreationSchema = z.strictObject({
 });
 
 export const taskParamsSchema = z.object({ taskId: z.uuid() });
+export const parentChangeSchema = z.strictObject({
+  version: versionField,
+  parent: z.uuid().nullable().meta({
+    description:
+      "A task of the same workspace. null: the task no longer is a subtask.",
+  }),
+});
 export const dependencyParamsSchema = taskParamsSchema.extend({
   blockerId: z.uuid(),
 });
@@ -450,7 +503,7 @@ const historyShape = {
   id: z.uuid(),
   field: z.string().meta({
     description:
-      "created (newValue is the title), deleted, restored, a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed, projects one project. section and position tell a move as { project, section } or { project, position }. claim tells with { expiresAt } that the task was claimed, the claim extended or, with null, released.",
+      "created (newValue is the title), deleted, restored, a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed, parent and subtasks one task above or below, projects one project. section and position tell a move as { project, section } or { project, position }. claim tells with { expiresAt } that the task was claimed, the claim extended or, with null, released.",
   }),
   oldValue: z.unknown().meta({
     description:
@@ -572,6 +625,10 @@ const trashedShape = {
   restorableUntil: z.string().meta({
     description: "ISO 8601 in UTC. After that the task is deleted for good.",
   }),
+  deletedWith: z.uuid().nullable().meta({
+    description:
+      "The task whose deletion took this one along. Restoring that one brings back both. null when this one was deleted itself, and when the account may not restore the other one.",
+  }),
   version: z.int().meta({ description: "Needed to restore the task." }),
 };
 export const trashedTaskSchema = z.object(trashedShape);
@@ -619,7 +676,18 @@ export const sectionChangeSchema = z
 export const placementParamsSchema = projectParamsSchema.extend({
   taskId: z.uuid(),
 });
-export const taskSharingSchema = z.strictObject({ version: versionField });
+export const taskSharingSchema = z.strictObject({
+  version: versionField,
+  scope: scopeField,
+});
+export const taskRemovalQuerySchema = z.strictObject({ scope: scopeField });
+export const sharingPreviewQuerySchema = z.strictObject({
+  scope: scopeField,
+  change: z.enum(["add", "remove"]).optional().meta({
+    description:
+      "What to look at. Default: remove for a project the task is in, otherwise add. add for a project it is in tells about the tasks below that are not.",
+  }),
+});
 export const sharingPreviewSchema = z.union([
   z.object({
     change: z.literal("add"),
@@ -636,15 +704,17 @@ export const sharingPreviewSchema = z.union([
       )
       .meta({
         description:
-          "Members of the project who do not see the task yet and would see all of it.",
+          "Members of the project who do not see the task or one of those below yet and would see all of it.",
       }),
+    subtasks: subtasksField,
   }),
   z.object({
     change: z.literal("remove"),
     releasesAssignee: z.boolean().meta({
       description:
-        "Whether the assignee may edit the task only through this project. It then belongs to nobody.",
+        "Whether the assignee of the task or of one of those below may edit it only through this project. It then belongs to nobody.",
     }),
+    subtasks: subtasksField,
   }),
 ]);
 export const placementSchema = z.object({
@@ -683,6 +753,7 @@ const PLACEMENT = `${TASKS}/{taskId}`;
 const TASK_PROJECT = `${TASK}/projects/{projectId}`;
 const SHARING_RIGHTS =
   "Adding needs the permission to edit in this project and in one the task is in, removing only in this one. A project whose sharing is managers needs the permission to manage it instead.";
+const ALL_OR_NOTHING = `When the account may not do it with one of these tasks, nothing changes: the message names those it sees and the number of the others. At most ${SUBTREE_MAX_TASKS} tasks below at once, otherwise 409.`;
 const SECTIONS = "/api/v1/projects/{projectId}/sections";
 const SECTION = `${SECTIONS}/{sectionId}`;
 const COMMENTS = `${TASK}/comments`;
@@ -756,7 +827,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     path: TASK,
     summary: "Change a task",
     description:
-      "Needs the permission to edit in a project of the task. What is not sent stays. A status, type or label that became inactive can stay, but not be chosen anew. Returns the task with its new version, which stays the same when nothing changed.",
+      "Needs the permission to edit in a project of the task. What is not sent stays. A status, type or label that became inactive can stay, but not be chosen anew. Returns the task with its new version, which stays the same when nothing changed. A task with open subtasks can be done: openSubtasks in the answer tells how many there are, and they keep their status.",
     params: taskParamsSchema,
     body: taskChangeSchema,
     responses: { 200: taskSchema },
@@ -768,21 +839,30 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "DELETE",
     path: TASK,
     summary: "Move a task to the trash",
-    description:
-      "Deletes the task in all of its projects and needs the permission to edit in each of them. Needs the version in If-Match. Until restorableUntil it can be restored, meanwhile only the trash of its projects shows it.",
+    description: `Deletes the task and everything below it in all of their projects and needs the permission to edit in each of them. ${ALL_OR_NOTHING} To keep the tasks below, move them out first. Needs the version in If-Match. Until restorableUntil they can be restored, meanwhile only the trash of their projects shows them.`,
     params: taskParamsSchema,
-    responses: { 200: trashedTaskSchema },
+    responses: { 200: trashedTaskSchema.extend(subtreeShape) },
     versioned: true,
+  },
+  {
+    method: "GET",
+    path: `${TASK}/deletion-preview`,
+    summary: "What deleting a task would take along",
+    description:
+      "Needs the same permissions as deleting the task and is refused like that.",
+    params: taskParamsSchema,
+    responses: { 200: z.object({ subtasks: subtasksField }) },
+    errors: [409],
   },
   {
     method: "POST",
     path: `${TASK}/restore`,
     summary: "Restore a task from the trash",
     description:
-      "Needs the permission to edit in a project of the task. Brings it back to all of its projects with its comments, history, values and dependencies. 404 for a task that is not in the trash.",
+      "Brings the task back to all of its projects with its comments, history, values and dependencies, and with it the tasks below that were deleted together with it. What had been deleted before stays in the trash. Needs the permission to edit in a project of each of them, otherwise nothing changes. A task that another one took along can come back alone, without a parent until that one is restored too. 404 for a task that is not in the trash.",
     params: taskParamsSchema,
     body: taskRestorationSchema,
-    responses: { 200: taskSchema },
+    responses: { 200: taskSchema.extend(subtreeShape) },
     versioned: true,
   },
   {
@@ -799,6 +879,31 @@ export const aufgabenEndpoints: Endpoint[] = [
         nextCursor: nextCursorSchema,
       }),
     },
+  },
+  {
+    method: "POST",
+    path: `${TASK}/subtasks`,
+    summary: "Create a task below another one",
+    description:
+      "Needs the permission to edit the task {taskId}. The new task comes into those of its projects in which the account may edit. The version of {taskId} stays.",
+    params: taskParamsSchema,
+    body: taskCreationSchema,
+    responses: { 201: taskSchema },
+    batch: async () =>
+      (await import("@/app/api/v1/tasks/[taskId]/subtasks/route")).POST,
+  },
+  {
+    method: "PUT",
+    path: `${TASK}/parent`,
+    summary: "Move a task below another one, or take it out",
+    description:
+      "Needs the permission to edit the task and its new parent, not the former one. Everything below the task moves along, no task changes its projects. 409 when the task would be below itself, also through other tasks. Returns the task with its new version, which stays the same when nothing changed.",
+    params: taskParamsSchema,
+    body: parentChangeSchema,
+    responses: { 200: taskSchema },
+    versioned: true,
+    batch: async () =>
+      (await import("@/app/api/v1/tasks/[taskId]/parent/route")).PUT,
   },
   {
     method: "PUT",
@@ -821,8 +926,9 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "GET",
     path: `${TASK_PROJECT}/preview`,
     summary: "What sharing a task would do",
-    description: `For a project the task is not in: who would see it then. For one it is in: what removing it does. ${SHARING_RIGHTS} 409 for an archived project and for the last one of the task.`,
+    description: `For a project the task is not in: who would see it then. For one it is in: what removing it does. Counts the tasks below that would change along, and is refused like the change itself. ${SHARING_RIGHTS} 409 for an archived project and for the last one of a task.`,
     params: placementParamsSchema,
+    query: sharingPreviewQuerySchema,
     responses: { 200: sharingPreviewSchema },
     errors: [409],
   },
@@ -830,10 +936,10 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "PUT",
     path: TASK_PROJECT,
     summary: "Add a task to a further project",
-    description: `The project must belong to the same workspace and not be archived. Its members then see the whole task with its comments. ${SHARING_RIGHTS} Returns the task with its new version. A task that is in the project already stays as it is.`,
+    description: `The project must belong to the same workspace and not be archived. Its members then see the whole task with its comments. ${SHARING_RIGHTS} Takes everything below the task along unless scope is task. ${ALL_OR_NOTHING} Returns the task with its new version. What is in the project already stays as it is.`,
     params: placementParamsSchema,
     body: taskSharingSchema,
-    responses: { 200: taskSchema },
+    responses: { 200: taskSchema.extend(subtreeShape) },
     versioned: true,
     batch: async () =>
       (await import("@/app/api/v1/tasks/[taskId]/projects/[projectId]/route"))
@@ -843,9 +949,10 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "DELETE",
     path: TASK_PROJECT,
     summary: "Remove a task from a project",
-    description: `${SHARING_RIGHTS} Needs the version in If-Match. 409 for the last project of the task. An assignee who may edit the task only through this project is removed.`,
+    description: `${SHARING_RIGHTS} Needs the version in If-Match. Takes the tasks below out as well unless scope is task; those that are not in the project stay as they are. At most ${SUBTREE_MAX_TASKS} tasks below at once. 409, and nothing changes, when it is the last project of one of them. An assignee who may edit a task only through this project is removed.`,
     params: placementParamsSchema,
-    responses: { 204: null },
+    query: taskRemovalQuerySchema,
+    responses: { 200: z.object(subtreeShape) },
     versioned: true,
   },
   {

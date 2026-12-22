@@ -26,6 +26,8 @@ export type TaskFilter = {
   claimed?: boolean;
   milestone?: boolean;
   section?: (string | null)[];
+  /** null matches a task without a parent. A hidden parent is one, but its id finds nothing. */
+  parent?: (string | null)[];
 };
 
 function deadlineSql(
@@ -76,6 +78,13 @@ export async function filteredTasksSql(
               ${accepted.includes(null) ? `OR NOT EXISTS (${of})` : ""})`;
   };
 
+  const parents = (accepted: (string | null)[]) => {
+    const ids = parameter(accepted.filter((id) => id !== null));
+    return `AND (EXISTS (SELECT 1 FROM task_parent h
+                          WHERE h.task_id = t.id AND h.parent_id = ANY (${ids}::uuid[]))
+              ${accepted.includes(null) ? "OR NOT app.has_task_parent(t.id)" : ""})`;
+  };
+
   return {
     status: "ok",
     from: `FROM task_project tp
@@ -93,6 +102,7 @@ export async function filteredTasksSql(
           ${filter.claimed === undefined ? "" : `AND ${IS_CLAIMED_SQL} = ${parameter(filter.claimed)}`}
           ${filter.milestone === undefined ? "" : `AND t.milestone = ${parameter(filter.milestone)}`}
           ${anyOrNone("tp.section_id", filter.section)}
+          ${filter.parent ? parents(filter.parent) : ""}
           ${checked.filters
             .map((entry) => `AND ${fieldFilterSql(entry, "t.id", parameter)}`)
             .join(" ")}`,

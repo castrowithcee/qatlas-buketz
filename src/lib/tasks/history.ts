@@ -13,7 +13,7 @@ import { entryActor, instant, type EntryActor } from "./sql";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type HistoryChange = {
-  /** created, deleted, restored, claim, projects, a field of the task, or customFields.<field id>. */
+  /** created, deleted, restored, claim, projects, parent, subtasks, a field of the task, or customFields.<field id>. */
   field: string;
   /** In the form the task carries it, a description only as { length }. Null for nothing. */
   oldValue: unknown;
@@ -77,14 +77,27 @@ export async function recordHistory(
   task: { id: string; workspaceId: string },
   changes: HistoryChange[],
 ): Promise<void> {
+  await recordHistories(
+    client,
+    task.workspaceId,
+    changes.map((change) => ({ ...change, taskId: task.id })),
+  );
+}
+
+/** recordHistory for several tasks of a workspace. */
+export async function recordHistories(
+  client: Pick<PoolClient, "query">,
+  workspaceId: string,
+  changes: (HistoryChange & { taskId: string })[],
+): Promise<void> {
   if (changes.length === 0) return;
   await client.query(
     `INSERT INTO task_history (task_id, workspace_id, field, old_value, new_value)
-     SELECT $1::uuid, $2::uuid, c.entry ->> 'field',
+     SELECT (c.entry ->> 'taskId')::uuid, $1::uuid, c.entry ->> 'field',
             NULLIF(c.entry -> 'oldValue', 'null'), NULLIF(c.entry -> 'newValue', 'null')
-       FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY AS c (entry, number)
+       FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS c (entry, number)
       ORDER BY c.number`,
-    [task.id, task.workspaceId, JSON.stringify(changes)],
+    [workspaceId, JSON.stringify(changes)],
   );
 }
 
@@ -134,7 +147,7 @@ export function listHistory(
               v.hidden, ${instant("h.created_at")} AS "createdAt"
          FROM task_history h
         CROSS JOIN LATERAL (
-          SELECT CASE WHEN h.field IN ('blockedBy', 'blocks')
+          SELECT CASE WHEN h.field IN ('blockedBy', 'blocks', 'parent', 'subtasks')
                  THEN NOT app.has_task_permission(
                    (COALESCE(h.new_value, h.old_value) #>> '{}')::uuid, 'project.view')
                  WHEN h.field IN ('section', 'position')

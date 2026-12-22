@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import type { StatusCategory } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
+import { selectEnd, type End } from "./end";
 import { recordHistory } from "./history";
 import { recordTask } from "./record";
 
@@ -11,9 +12,7 @@ import { recordTask } from "./record";
  * version of its tasks.
  */
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** The other end of a dependency. */
+/** The other end of a dependency, and the parent or a subtask of a task. */
 export type DependentTask = {
   id: string;
   title: string;
@@ -30,9 +29,12 @@ export type TaskDependencies = {
   hiddenDependencies: HiddenDependencies;
 };
 
+/** SQL for the DependentTask of a task o with its status os. */
+export const DEPENDENT_TASK_SQL =
+  "json_build_object('id', o.id, 'title', o.title, 'statusCategory', os.category)";
+
 const others = (own: string, other: string) =>
-  `(SELECT COALESCE(json_agg(json_build_object(
-                     'id', o.id, 'title', o.title, 'statusCategory', os.category)
+  `(SELECT COALESCE(json_agg(${DEPENDENT_TASK_SQL}
                    ORDER BY o.created_at, o.id), '[]'::json)
       FROM task_dependency d
       JOIN task o ON o.id = d.${other}
@@ -49,13 +51,6 @@ export const DEPENDENCY_SQL: Record<keyof TaskDependencies, string> = {
     'blocks', app.count_hidden_dependencies(t.id, false))`,
 };
 
-type End = {
-  id: string;
-  workspaceId: string;
-  version: number;
-  editable: boolean;
-};
-
 export type ChangeDependencyResult =
   | { status: "ok"; dependencies: TaskDependencies }
   | {
@@ -67,17 +62,6 @@ export type ChangeDependencyResult =
         | "other_workspace"
         | "cycle";
     };
-
-async function selectEnd(client: PoolClient, id: string): Promise<End | null> {
-  if (!UUID.test(id)) return null;
-  const result = await client.query<End>(
-    `SELECT t.id, t.workspace_id AS "workspaceId", t.version,
-            app.has_task_permission(t.id, 'project.edit') AS editable
-       FROM task t WHERE t.id = $1`,
-    [id],
-  );
-  return result.rows[0] ?? null;
-}
 
 /** Both tasks, once the actor may edit the blocked one and sees the blocking one. */
 async function selectEnds(
