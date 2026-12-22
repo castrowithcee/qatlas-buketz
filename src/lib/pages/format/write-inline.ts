@@ -9,7 +9,7 @@ export type TitleKind = ReferenceKind | "database" | "account";
 /** The title of an object, as the reader may see it. */
 export type Titles = (kind: TitleKind, id: string) => string | undefined;
 
-const NO_TITLE = "nicht verfügbar";
+export const NO_TITLE = "nicht verfügbar";
 /** Characters of a title or of the text of an unknown block. Titles in the app have at most as many. */
 const MAX_AID_LENGTH = 500;
 
