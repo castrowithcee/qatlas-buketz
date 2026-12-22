@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import type { AddCandidate, PlaceRole } from "@/lib/places";
 import { Button } from "./button";
 import { Select } from "./choice";
+import { useDraft } from "./draft";
 import { Field, Notice, SubmitButton } from "./form";
 
 // The member forms of every kind of place. `place` holds the hidden inputs that name the place,
@@ -110,8 +111,16 @@ export function PlaceRoleForm({
     changeRole,
     null,
   );
+  const { shown, form } = useDraft(roleId, {
+    answer: state,
+    fields: (next) => ({ roleId: [next] }),
+  });
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2">
+    <form
+      {...form}
+      action={action}
+      className="flex flex-wrap items-center gap-2"
+    >
       <PlaceInputs place={place} />
       <input type="hidden" name="userId" value={userId} />
       <Select
@@ -119,7 +128,7 @@ export function PlaceRoleForm({
         hideLabel
         name="roleId"
         options={roles}
-        defaultValue={roleId}
+        defaultValue={shown}
       />
       <Button type="submit" disabled={pending} className="text-sm">
         Ändern

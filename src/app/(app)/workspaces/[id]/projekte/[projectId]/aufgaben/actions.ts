@@ -196,37 +196,53 @@ export async function saveValueAction(
   );
 }
 
-export type ToggleState = { message: string } | null;
+export type StatusState = {
+  ok: boolean;
+  message: string;
+  /** What was asked for. */
+  taskId: string;
+  status: string;
+} | null;
 
-/** Sets the status that the checkbox stands for. */
+/** Sets the status of a task of the project. */
 export async function setStatusAction(
-  _previous: ToggleState,
+  _previous: StatusState,
   form: FormData,
-): Promise<ToggleState> {
-  const result = await changeTask(await sessionActor(), text(form, "taskId"), {
-    version: Number(text(form, "version")),
-    status: text(form, "status"),
+): Promise<StatusState> {
+  const who = await sessionActor();
+  const taskId = text(form, "taskId");
+  const status = text(form, "status");
+  const answer = (ok: boolean, message: string): StatusState => ({
+    ok,
+    message,
+    taskId,
+    status,
   });
+  const here = await getPlacement(who, text(form, "projectId"), taskId);
+  const result = here
+    ? await changeTask(who, taskId, {
+        version: Number(text(form, "version")),
+        status,
+      })
+    : { status: "not_found" as const };
+  if (result.status !== "forbidden") refresh();
   switch (result.status) {
     case "changed":
-      refresh();
-      return null;
+      return answer(true, "Status geändert.");
     case "version_conflict":
-      refresh();
-      return {
-        message:
-          "Die Aufgabe wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
-      };
+      return answer(
+        false,
+        "Die Aufgabe wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
+      );
     case "invalid":
-      refresh();
-      return {
-        message: "Dieser Status ist nicht mehr wählbar. Wähle einen anderen.",
-      };
+      return answer(
+        false,
+        "Dieser Status ist nicht mehr wählbar. Wähle einen anderen.",
+      );
     case "forbidden":
-      return { message: `${FORBIDDEN} ${ASK}` };
+      return answer(false, `${FORBIDDEN} ${ASK}`);
     case "not_found":
-      refresh();
-      return { message: `${GONE} Du siehst den aktuellen Stand.` };
+      return answer(false, `${GONE} Du siehst den aktuellen Stand.`);
   }
 }
 
@@ -272,6 +288,8 @@ export async function quickAddAction(
   const workspaceId = text(form, "workspaceId");
   const projectId = text(form, "projectId");
   const section = text(form, "section");
+  // Only sent where the place of the form stands for a status.
+  const status = text(form, "status");
   const attempt = (previous?.attempt ?? 0) + 1;
 
   const data = await loadTaskForm(who, workspaceId, projectId, null);
@@ -295,6 +313,13 @@ export async function quickAddAction(
   );
   if (missing) {
     return failure(`„${missing.label}“ ist ein Pflichtfeld. Fülle es aus.`);
+  }
+  const statuses = data.controls.find(({ name }) => name === "status")?.choices;
+  if (status !== "" && !statuses?.some(({ id }) => id === status)) {
+    // No refresh: it could remove the form together with the input.
+    return failure(
+      "Dieser Status ist nicht mehr wählbar. Nichts wurde angelegt. Kopiere den Titel, lade die Seite neu und lege die Aufgabe mit einem anderen Status an.",
+    );
   }
   // Checked before anything is created, so that no task lands outside the chosen section.
   if (section !== "") {

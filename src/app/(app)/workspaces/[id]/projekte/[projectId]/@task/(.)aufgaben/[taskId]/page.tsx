@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
+import { quickAddAction, setStatusAction } from "../../../aufgaben/actions";
+import { arrangeAction } from "../../../aufgaben/arrange-actions";
 import { openTask } from "../../../aufgaben/detail/open-task";
 import { isTaskId } from "../../../aufgaben/detail/task-id";
 import { TaskDetail } from "../../../aufgaben/detail/task-detail";
 
 export const metadata: Metadata = { title: "Aufgabe – Buketz" };
+
+// The actions of the view behind. Without them in this page Next.js hands a call on to the page of
+// the view, and its answer empties the view while the task lies beside it.
+void [arrangeAction, quickAddAction, setStatusAction];
 
 /** A task opened from within the project, shown beside the view. */
 export default async function TaskInPane({
