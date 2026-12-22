@@ -1,3 +1,8 @@
+"use client";
+
+import { useRef, type ReactNode } from "react";
+import { Button } from "./button";
+import { Notice } from "./form";
 import { Icon } from "./icons";
 
 /** local: kept on this device; confirmed: the server has it; failed: not accepted or no answer. */
@@ -29,5 +34,113 @@ export function SaveMark({ state }: { state?: SaveState }) {
         </span>
       )}
     </span>
+  );
+}
+
+/**
+ * What `useSave` tells about one input and what can be done about it. Belongs into the form of the
+ * input: sending is its submit button. When somebody else changed the value too, both stand next
+ * to each other, given as `current` and `own`.
+ */
+export function SaveBar({
+  save,
+  editor = false,
+  onDiscard = save.discard,
+  current,
+  own,
+}: {
+  save: {
+    state?: SaveState;
+    unsent: boolean;
+    sending: boolean;
+    message?: string;
+    current?: unknown;
+    discard: () => void;
+    overwrite: () => void;
+  };
+  /**
+   * For a form that opens and closes: it offers to save and to cancel also before anything is
+   * entered, and the mark stands outside, where it is still seen after closing.
+   */
+  editor?: boolean;
+  onDiscard?: () => void;
+  current?: ReactNode;
+  own?: ReactNode;
+}) {
+  const conflict = save.current !== undefined;
+  const bar = useRef<HTMLDivElement>(null);
+  // The buttons go away with what they do; the focus stays in their place.
+  const keepFocus = () => bar.current!.focus();
+  function discard() {
+    keepFocus();
+    onDiscard();
+  }
+  return (
+    <div ref={bar} tabIndex={-1} className="flex flex-col gap-2">
+      {!editor && <SaveMark state={save.state} />}
+      {save.message && <Notice tone="error">{save.message}</Notice>}
+      {conflict && (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-2">
+          <Side title="Aktueller Stand" value={current}>
+            <Button onClick={discard}>Aktuellen Stand behalten</Button>
+          </Side>
+          <Side title="Deine Eingabe" value={own}>
+            <Button
+              type="submit"
+              onClick={(event) => {
+                // Without JavaScript the form is sent, based on the current value.
+                event.preventDefault();
+                keepFocus();
+                save.overwrite();
+              }}
+            >
+              Deine Eingabe übernehmen
+            </Button>
+          </Side>
+        </div>
+      )}
+      {!conflict && (editor || (save.unsent && !save.sending)) && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="submit"
+            look="primary"
+            disabled={save.sending}
+            onClick={keepFocus}
+          >
+            {save.state === "failed" ? "Erneut senden" : "Speichern"}
+          </Button>
+          <Button onClick={discard} disabled={save.sending}>
+            Abbrechen
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Side({
+  title,
+  value,
+  children,
+}: {
+  title: string;
+  value: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      aria-label={title}
+      className="border-line rounded-box flex min-w-0 flex-col gap-2 border p-2 text-sm"
+    >
+      <h4 className="font-semibold">{title}</h4>
+      {/* Focusable, so that a long text can be scrolled with the keyboard. */}
+      <div
+        tabIndex={0}
+        className="max-h-60 flex-1 overflow-y-auto break-words whitespace-pre-wrap"
+      >
+        {value}
+      </div>
+      {children}
+    </section>
   );
 }
