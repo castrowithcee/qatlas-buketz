@@ -95,7 +95,11 @@ describe("lists", () => {
         doc.paths[path]!.get.responses["200"] as { content: object }
       ).content;
       expect(Object.keys(content), path).toEqual(
-        isList ? ["application/json", "text/toon"] : ["application/json"],
+        isList
+          ? ["application/json", "text/toon"]
+          : success === "binary"
+            ? ["application/octet-stream"]
+            : ["application/json"],
       );
     }
   });
@@ -177,6 +181,22 @@ describe("writing endpoints", () => {
         expect(components.responses).toHaveProperty($ref.split("/").pop()!);
       }
     }
+  });
+
+  it("describes a file as the body", () => {
+    const doc = buildOpenApiDocument([
+      { ...probe, query: undefined, body: "binary" },
+    ]) as unknown as { paths: typeof paths };
+    const { requestBody, parameters } = doc.paths[probe.path]!.post!;
+    expect(requestBody).toEqual({
+      required: true,
+      content: { "application/octet-stream": {} },
+    });
+    expect(parameters).toMatchObject([
+      { name: "thingId" },
+      { name: "Idempotency-Key", required: true },
+      { name: "If-Match", required: true },
+    ]);
   });
 
   it("describes an answer without a body", () => {

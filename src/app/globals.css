@@ -41,6 +41,8 @@
   --label-blue: #4a7fe0;
   --label-purple: #9163d6;
   --label-pink: #d2559b;
+
+  --panel-width: 28rem;
 }
 
 :root[data-theme="light"] {
@@ -94,8 +96,22 @@ body {
     min-width: 2.75rem;
   }
 
+  /* The sticky bottom navigation must not hide a focused element. */
+  @media (max-width: 47.99rem) {
+    html:has([data-app-nav]) {
+      scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+    }
+  }
+
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+}
+
+/* The side panel of Sheet covers the right edge; the page moves beside it. */
+@media (min-width: 64rem) {
+  html:has([data-side-panel]) #inhalt {
+    padding-right: var(--panel-width);
   }
 }

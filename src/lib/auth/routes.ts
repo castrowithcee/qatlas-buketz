@@ -1,5 +1,7 @@
 /** Paths the access rules refer to. Everything not listed as public needs a session. */
 
+export const HOME_PATH = "/";
+export const ACCOUNT_PATH = "/konto";
 export const SIGN_IN_PATH = "/anmelden";
 export const FORGOT_PASSWORD_PATH = "/passwort-vergessen";
 export const NEW_PASSWORD_PATH = "/passwort-neu";
@@ -15,8 +17,23 @@ export function workspaceProjectsPath(workspaceId: string): string {
 export function workspaceCatalogsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/kataloge`;
 }
+export function workspaceFieldsPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/felder`;
+}
 export function projectPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projekte/${projectId}`;
+}
+export function projectDocumentsPath(
+  workspaceId: string,
+  projectId: string,
+): string {
+  return `${projectPath(workspaceId, projectId)}/dokumente`;
+}
+export function projectSettingsPath(
+  workspaceId: string,
+  projectId: string,
+): string {
+  return `${projectPath(workspaceId, projectId)}/einstellungen`;
 }
 export function newTaskPath(workspaceId: string, projectId: string): string {
   return `${projectPath(workspaceId, projectId)}/aufgaben/neu`;

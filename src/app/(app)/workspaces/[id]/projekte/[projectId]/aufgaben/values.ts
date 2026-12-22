@@ -1,0 +1,402 @@
+import type { FieldType, FieldValue } from "@/lib/fields/value";
+import {
+  DESCRIPTION_MAX_LENGTH,
+  TITLE_MAX_LENGTH,
+  type Priority,
+  type TaskDate,
+} from "@/lib/tasks/rules";
+import { fromLocalTime, toLocalTime } from "@/lib/tasks/local-time";
+
+/** What the inputs of a task show, what they send and how that becomes a change of the task. */
+
+export const DEFAULT_TIME_ZONE = "Europe/Berlin";
+
+/** Texts of the inputs by name. An empty input has no text, several choices have several. */
+export type Values = Record<string, string[]>;
+
+export type Choice = { id: string; name: string };
+export type Control = {
+  name: string;
+  label: string;
+  kind: "line" | "text" | "number" | "day" | "moment" | "choice" | "choices";
+  choices?: Choice[];
+  /** A choice without an empty entry, a line that must be filled. */
+  required?: boolean;
+  maxLength?: number;
+  /** Shown, but no longer changed. */
+  archived?: boolean;
+  /** Type of the custom field behind the control, whose id is fieldId. */
+  field?: { id: string; type: FieldType };
+};
+
+export const PRIORITY_LABELS: Record<Priority, string> = {
+  none: "Keine",
+  low: "Niedrig",
+  medium: "Mittel",
+  high: "Hoch",
+  urgent: "Dringend",
+};
+
+type Entry = Choice & { active: boolean };
+type ShownTask = {
+  title: string;
+  description: string;
+  status: string;
+  type: string | null;
+  priority: Priority;
+  labels: string[];
+  assignee: string | null;
+  planned: TaskDate | null;
+  deadline: TaskDate | null;
+  customFields: Record<string, FieldValue>;
+};
+type ShownField = {
+  fieldId: string;
+  name: string;
+  type: FieldType;
+  archived: boolean;
+  defaultValue: FieldValue;
+  options: Entry[];
+};
+export type FormSource = {
+  /** Null for a new task. */
+  task: ShownTask | null;
+  statuses: (Entry & { category?: string })[];
+  types: Entry[];
+  labels: Entry[];
+  people: (Choice & { assignable: boolean })[];
+  fields: ShownField[];
+};
+
+/** The active entries, and those that are chosen already. */
+export function choicesOf(entries: Entry[], chosen: FieldValue): Choice[] {
+  const ids = [chosen].flat();
+  return entries
+    .filter(({ id, active }) => active || ids.includes(id))
+    .map(({ id, name, active }) => ({
+      id,
+      name: active ? name : `${name} (deaktiviert)`,
+    }));
+}
+
+export function controlsOf(source: FormSource): Control[] {
+  const { task, people } = source;
+  const controls: Control[] = [
+    {
+      name: "title",
+      label: "Titel",
+      kind: "line",
+      required: true,
+      maxLength: TITLE_MAX_LENGTH,
+    },
+    {
+      name: "description",
+      label: "Beschreibung (Markdown)",
+      kind: "text",
+      maxLength: DESCRIPTION_MAX_LENGTH,
+    },
+    {
+      name: "status",
+      label: "Status",
+      kind: "choice",
+      required: true,
+      choices: choicesOf(source.statuses, task?.status ?? null),
+    },
+    {
+      name: "type",
+      label: "Typ",
+      kind: "choice",
+      choices: choicesOf(source.types, task?.type ?? null),
+    },
+    {
+      name: "priority",
+      label: "Priorität",
+      kind: "choice",
+      required: true,
+      choices: Object.entries(PRIORITY_LABELS).map(([id, name]) => ({
+        id,
+        name,
+      })),
+    },
+    {
+      name: "labels",
+      label: "Etiketten",
+      kind: "choices",
+      choices: choicesOf(source.labels, task?.labels ?? null),
+    },
+    {
+      name: "assignee",
+      label: "Zuständig",
+      kind: "choice",
+      choices: people.filter(
+        ({ id, assignable }) => assignable || id === task?.assignee,
+      ),
+    },
+    { name: "planned", label: "Geplant", kind: "moment" },
+    { name: "deadline", label: "Deadline", kind: "moment" },
+  ];
+  for (const field of source.fields) {
+    const value = task?.customFields[field.fieldId] ?? null;
+    controls.push({
+      name: `field.${field.fieldId}`,
+      label: field.name,
+      archived: field.archived,
+      field: { id: field.fieldId, type: field.type },
+      ...fieldControl(field, value, people),
+    });
+  }
+  return controls;
+}
+
+function fieldControl(
+  field: ShownField,
+  value: FieldValue,
+  people: Choice[],
+): Pick<Control, "kind" | "choices"> {
+  switch (field.type) {
+    case "text":
+      return { kind: "text" };
+    case "number":
+      return { kind: "number" };
+    case "date":
+      return { kind: "day" };
+    case "checkbox":
+      return {
+        kind: "choice",
+        choices: [
+          { id: "true", name: "Ja" },
+          { id: "false", name: "Nein" },
+        ],
+      };
+    case "single_select":
+      return { kind: "choice", choices: choicesOf(field.options, value) };
+    case "multi_select":
+      return { kind: "choices", choices: choicesOf(field.options, value) };
+    case "person":
+      return { kind: "choice", choices: people };
+  }
+}
+
+const texts = (value: FieldValue): string[] =>
+  value === null
+    ? []
+    : [value]
+        .flat()
+        .map((entry) => String(entry).replace(/\r\n?/g, "\n"))
+        .filter((text) => text !== "");
+
+/** The names of the inputs of a control. */
+export const inputNames = ({ name, kind }: Control) =>
+  kind === "moment" ? [`${name}.date`, `${name}.time`, `${name}.zone`] : [name];
+
+/** Only the values of this control. */
+export const valuesOfControl = (control: Control, values: Values): Values =>
+  Object.fromEntries(
+    inputNames(control).map((name) => [name, values[name] ?? []]),
+  );
+
+function dateValues(name: string, date: TaskDate | null): Values {
+  const local =
+    date && "at" in date ? toLocalTime(date.at, date.timeZone) : null;
+  return {
+    [`${name}.date`]: texts(
+      local?.date ?? (date && "date" in date ? date.date : null),
+    ),
+    [`${name}.time`]: texts(local?.time ?? null),
+    [`${name}.zone`]: [
+      date && "at" in date ? date.timeZone : DEFAULT_TIME_ZONE,
+    ],
+  };
+}
+
+/** What the form shows before anything is entered. */
+export function valuesOf(source: FormSource, controls: Control[]): Values {
+  const { task } = source;
+  const first = source.statuses.find(
+    ({ active, category }) => active && category === "open",
+  );
+  const values: Values = {
+    title: texts(task?.title ?? null),
+    description: texts(task?.description ?? null),
+    status: texts(task?.status ?? first?.id ?? null),
+    type: texts(task?.type ?? null),
+    priority: [task?.priority ?? "none"],
+    labels: task?.labels ?? [],
+    assignee: texts(task?.assignee ?? null),
+    ...dateValues("planned", task?.planned ?? null),
+    ...dateValues("deadline", task?.deadline ?? null),
+  };
+  for (const field of source.fields) {
+    const name = `field.${field.fieldId}`;
+    if (task) {
+      values[name] = texts(task.customFields[field.fieldId] ?? null);
+      continue;
+    }
+    const preset = field.archived ? [] : texts(field.defaultValue);
+    const choices = controls.find((control) => control.name === name)?.choices;
+    // Like the server, which skips a default that can no longer be chosen.
+    values[name] =
+      !choices || preset.every((id) => choices.some((c) => c.id === id))
+        ? preset
+        : [];
+  }
+  return values;
+}
+
+/** What was sent for the controls that can be changed. */
+export function readValues(form: FormData, controls: Control[]): Values {
+  const values: Values = {};
+  for (const control of controls) {
+    if (control.archived) continue;
+    for (const name of inputNames(control)) {
+      values[name] = form
+        .getAll(name)
+        .flatMap((entry) => (typeof entry === "string" ? texts(entry) : []));
+    }
+  }
+  return values;
+}
+
+/** The values the inputs were filled with, as the form sends them back. */
+export function readBase(form: FormData): Values {
+  try {
+    const base: unknown = JSON.parse(String(form.get("base")));
+    if (base === null || typeof base !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(base).filter(
+        ([, value]) =>
+          Array.isArray(value) &&
+          value.every((text) => typeof text === "string"),
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+const same = (a: string[] = [], b: string[] = []) =>
+  a.length === b.length && a.every((text) => b.includes(text));
+
+/** The controls whose value is another one than that in base. */
+export function changedControls(
+  controls: Control[],
+  values: Values,
+  base: Values,
+): Control[] {
+  return controls.filter((control) => {
+    if (control.archived) return false;
+    const changed = inputNames(control).filter(
+      (name) => !same(values[name], base[name]),
+    );
+    // The zone means nothing without a time.
+    const zone = `${control.name}.zone`;
+    return (
+      changed.length > 0 &&
+      (changed.some((name) => name !== zone) ||
+        (values[`${control.name}.time`] ?? []).length > 0)
+    );
+  });
+}
+
+export type FormChange = {
+  title?: string;
+  description?: string;
+  status?: string;
+  type?: string | null;
+  priority?: Priority;
+  labels?: string[];
+  assignee?: string | null;
+  planned?: TaskDate | null;
+  deadline?: TaskDate | null;
+  customFields?: Record<string, unknown>;
+};
+
+/** The change these controls ask for, or the control that cannot be read. */
+export function toChange(
+  controls: Control[],
+  values: Values,
+): { ok: true; change: FormChange } | { ok: false; control: Control } {
+  const change: FormChange = {};
+  for (const control of controls) {
+    const { name, field } = control;
+    const all = values[name] ?? [];
+    const one = all[0] ?? null;
+    if (field) {
+      change.customFields = {
+        ...change.customFields,
+        [field.id]:
+          field.type === "multi_select"
+            ? all
+            : one === null
+              ? null
+              : field.type === "number"
+                ? Number(one)
+                : field.type === "checkbox"
+                  ? one === "true"
+                  : one,
+      };
+      continue;
+    }
+    switch (name) {
+      case "title":
+      case "description":
+      case "status":
+        change[name] = one ?? "";
+        break;
+      case "priority":
+        change.priority = (one ?? "none") as Priority;
+        break;
+      case "type":
+      case "assignee":
+        change[name] = one;
+        break;
+      case "labels":
+        change.labels = all;
+        break;
+      case "planned":
+      case "deadline": {
+        const date = values[`${name}.date`]?.[0] ?? "";
+        const time = values[`${name}.time`]?.[0] ?? "";
+        const timeZone = values[`${name}.zone`]?.[0] ?? DEFAULT_TIME_ZONE;
+        if (time === "") {
+          change[name] = date === "" ? null : { date };
+          break;
+        }
+        const at = fromLocalTime({ date, time }, timeZone);
+        if (!at) return { ok: false, control };
+        change[name] = { at, timeZone };
+      }
+    }
+  }
+  return { ok: true, change };
+}
+
+/** The value of a control for reading; null when it is empty. */
+export function displayValue(control: Control, values: Values): string | null {
+  if (control.kind === "moment") {
+    const [date, time, zone] = inputNames(control).map(
+      (name) => values[name]?.[0],
+    );
+    if (!date) return null;
+    return time
+      ? `${germanDate(date)}, ${time} Uhr (${zone})`
+      : germanDate(date);
+  }
+  const all = values[control.name] ?? [];
+  if (all.length === 0) return null;
+  if (control.kind === "day") return germanDate(all[0]!);
+  if (control.kind === "number") return all[0]!.replace(".", ",");
+  return control.choices
+    ? all
+        .map((id) => control.choices!.find((choice) => choice.id === id)?.name)
+        .filter(Boolean)
+        .join(", ")
+    : all.join(", ");
+}
+
+/** Whether there is nothing to show for the control. */
+export const isEmpty = (control: Control, values: Values) =>
+  displayValue(control, values) === null ||
+  (control.name === "priority" && values.priority?.[0] === "none");
+
+const germanDate = (date: string) => date.split("-").reverse().join(".");

@@ -1,0 +1,11 @@
+import type { TaskSection } from "./context";
+import { DependenciesSection } from "./dependencies-section";
+import { DescriptionSection } from "./description-section";
+import { DetailsSection } from "./details-section";
+
+/** The sections of a task in their order. */
+export const TASK_SECTIONS: readonly TaskSection[] = [
+  DescriptionSection,
+  DetailsSection,
+  DependenciesSection,
+];

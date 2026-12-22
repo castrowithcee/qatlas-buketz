@@ -1,0 +1,43 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { loadTaskGroups, loadViewSource } from "./aufgaben/list-data";
+import { MORE_PARAM, TaskList } from "./aufgaben/task-list";
+import { TaskViewNav } from "./aufgaben/task-view-nav";
+import { readView, toSearchParams } from "./aufgaben/view-options";
+import { requireProject } from "./project";
+
+export const metadata: Metadata = { title: "Projekt – Buketz" };
+
+export default async function ProjectPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string; projectId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { id, projectId } = await params;
+  const { actor } = await requireProject(id, projectId);
+  const loaded = await loadViewSource(actor, id, projectId);
+  if (!loaded) notFound();
+  const { source, canEdit } = loaded;
+  const query = toSearchParams(await searchParams);
+  const options = readView(query, source);
+  const more = query.getAll(MORE_PARAM);
+  const groups = await loadTaskGroups(actor, projectId, source, options, more);
+  if (!groups) notFound();
+
+  return (
+    <>
+      <TaskViewNav workspaceId={id} projectId={projectId} />
+      <TaskList
+        workspaceId={id}
+        projectId={projectId}
+        groups={groups}
+        source={source}
+        options={options}
+        more={more}
+        canEdit={canEdit}
+      />
+    </>
+  );
+}

@@ -1,0 +1,560 @@
+import type { FilterGroup, FilterValue } from "@/app/_ui/filter";
+import type { CatalogEntry } from "@/lib/catalogs";
+import type { ProjectFieldWithOptions } from "@/lib/fields";
+import {
+  checkFieldValue,
+  type FieldType,
+  type FieldValue,
+} from "@/lib/fields/value";
+import type { TaskFilter, TaskGroup, TaskGrouping } from "@/lib/tasks";
+import { PRIORITIES, type TaskOrder, type TaskSort } from "@/lib/tasks/rules";
+import { choicesOf, PRIORITY_LABELS, type Choice } from "./values";
+
+/**
+ * The display options of the tasks of a project: the one place where the address and the filter
+ * meet. It knows no presentation, list, board and table use it alike.
+ */
+
+/** What the project offers to filter, group and sort by; only what the actor sees. */
+export type ViewSource = {
+  /** Account id of the actor. */
+  me: string;
+  statuses: CatalogEntry[];
+  types: CatalogEntry[];
+  labels: CatalogEntry[];
+  sections: Choice[];
+  people: Choice[];
+  fields: Pick<
+    ProjectFieldWithOptions,
+    "fieldId" | "name" | "type" | "archived" | "options"
+  >[];
+};
+
+/** Everything as it is written in the address. */
+export type ViewOptions = {
+  group: string;
+  sort: string;
+  descending: boolean;
+  /** Address parameter to its chosen values. */
+  filters: FilterValue;
+};
+
+export const DEFAULT_VIEW: ViewOptions = {
+  group: "abschnitt",
+  sort: "reihenfolge",
+  descending: false,
+  filters: {},
+};
+
+const FIELD_PREFIX = "feld.";
+const NO_VALUE = "ohne";
+const NOBODY = "niemand";
+const ME = "ich";
+
+/** Address parameters of the filters, in the order they are written. Fields follow them. */
+const FILTER_KEYS = [
+  "status",
+  "zeige",
+  "zustaendig",
+  "prioritaet",
+  "typ",
+  "etikett",
+  "deadline",
+  "blockiert",
+  "inarbeit",
+];
+const OWN_KEYS = ["gruppe", "sortierung", "richtung", ...FILTER_KEYS];
+const isOwn = (key: string) =>
+  OWN_KEYS.includes(key) || key.startsWith(FIELD_PREFIX);
+
+const GROUPS = {
+  keine: "Keine",
+  abschnitt: "Abschnitt",
+  status: "Status",
+  zustaendig: "Zuständig",
+  prioritaet: "Priorität",
+  typ: "Typ",
+};
+const SORTS: Record<string, [TaskSort, string]> = {
+  reihenfolge: ["position", "Reihenfolge im Projekt"],
+  prioritaet: ["priority", "Priorität"],
+  deadline: ["deadline", "Deadline"],
+  angelegt: ["createdAt", "Angelegt"],
+  geaendert: ["updatedAt", "Letzte Änderung"],
+};
+const GROUPABLE: FieldType[] = ["single_select", "person", "checkbox"];
+
+type Field = ViewSource["fields"][number];
+const fieldKey = (field: Field) => `${FIELD_PREFIX}${field.fieldId}`;
+const fieldName = ({ name, archived }: Field) =>
+  archived ? `${name} (archiviert)` : name;
+const fieldOf = (source: ViewSource, key: string) =>
+  source.fields.find((field) => fieldKey(field) === key);
+/** A blank text is no value, so it cannot collide with a text that reads "ohne". */
+const emptyToken = (type: FieldType) =>
+  type === "text" ? "" : type === "person" ? NOBODY : NO_VALUE;
+
+const named = (entries: CatalogEntry[] | Field["options"]): Choice[] =>
+  choicesOf(
+    entries,
+    entries.map(({ id }) => id),
+  );
+
+export const groupChoices = (source: ViewSource): Choice[] => [
+  ...Object.entries(GROUPS).map(([id, name]) => ({ id, name })),
+  ...source.fields
+    .filter(({ type }) => GROUPABLE.includes(type))
+    .map((field) => ({ id: fieldKey(field), name: fieldName(field) })),
+];
+
+export const sortChoices = (source: ViewSource): Choice[] => [
+  ...Object.entries(SORTS).map(([id, [, name]]) => ({ id, name })),
+  ...source.fields.map((field) => ({
+    id: fieldKey(field),
+    name: fieldName(field),
+  })),
+];
+
+const NOBODY_CHOICE = { id: NOBODY, name: "Niemand" };
+const ME_CHOICE = { id: ME, name: "Ich" };
+const YES_NO = [
+  { id: "ja", name: "Ja" },
+  { id: "nein", name: "Nein" },
+];
+
+function fieldFilterGroup(source: ViewSource, field: Field): FilterGroup {
+  const empty = { id: emptyToken(field.type), name: "Ohne Wert" };
+  const group = { id: fieldKey(field), name: fieldName(field) };
+  switch (field.type) {
+    case "text":
+    case "number":
+    case "date":
+      return { ...group, input: field.type, options: [empty] };
+    case "checkbox":
+      return { ...group, options: [...YES_NO, empty] };
+    case "single_select":
+    case "multi_select":
+      return { ...group, options: [...named(field.options), empty] };
+    case "person":
+      return {
+        ...group,
+        options: [ME_CHOICE, NOBODY_CHOICE, ...source.people],
+      };
+  }
+}
+
+export function filterGroups(source: ViewSource): FilterGroup[] {
+  return [
+    { id: "status", name: "Status", options: named(source.statuses) },
+    {
+      id: "zeige",
+      name: "Einblenden",
+      options: [
+        { id: "erledigt", name: "Erledigte" },
+        { id: "verworfen", name: "Verworfene" },
+      ],
+    },
+    {
+      id: "zustaendig",
+      name: "Zuständig",
+      options: [ME_CHOICE, NOBODY_CHOICE, ...source.people],
+    },
+    {
+      id: "prioritaet",
+      name: "Priorität",
+      options: PRIORITIES.map((id) => ({ id, name: PRIORITY_LABELS[id] })),
+    },
+    {
+      id: "typ",
+      name: "Typ",
+      options: [...named(source.types), { id: NO_VALUE, name: "Ohne Typ" }],
+    },
+    {
+      id: "etikett",
+      name: "Etikett",
+      options: [
+        ...named(source.labels),
+        { id: NO_VALUE, name: "Ohne Etikett" },
+      ],
+    },
+    {
+      id: "deadline",
+      name: "Deadline",
+      single: true,
+      input: "date",
+      options: [
+        { id: "ueberfaellig", name: "Überfällig" },
+        { id: NO_VALUE, name: "Ohne Deadline" },
+      ],
+    },
+    { id: "blockiert", name: "Blockiert", single: true, options: YES_NO },
+    { id: "inarbeit", name: "In Bearbeitung", single: true, options: YES_NO },
+    ...source.fields.map((field) => fieldFilterGroup(source, field)),
+  ];
+}
+
+/** The value as it is written in the address; null when it cannot be chosen. */
+function readValue(
+  source: ViewSource,
+  group: FilterGroup,
+  raw: string,
+): string | null {
+  const known = group.options.find(
+    ({ id }) => id === raw || id === raw.toLowerCase(),
+  );
+  if (known) return known.id;
+  if (!group.input) return null;
+  if (group.input === "number" && raw.trim() === "") return null;
+  const checked = checkFieldValue(
+    group.input,
+    group.input === "number" ? Number(raw) : raw,
+    { optionIds: new Set(), accountIds: new Set() },
+  );
+  if (!checked.ok) return null;
+  return checked.value === null
+    ? emptyToken(group.input)
+    : String(checked.value);
+}
+
+/** What Next.js hands to a page, as URLSearchParams. */
+export function toSearchParams(
+  record: Record<string, string | string[] | undefined>,
+): URLSearchParams {
+  return new URLSearchParams(
+    Object.entries(record).flatMap(([key, value]) =>
+      [value ?? []].flat().map((entry) => [key, entry]),
+    ),
+  );
+}
+
+/** Reads the address. Whatever is invalid or no longer visible is left out without an error. */
+export function readView(
+  params: URLSearchParams,
+  source: ViewSource,
+): ViewOptions {
+  const chosen = (key: string, choices: Choice[], fallback: string) => {
+    const raw = params.get(key);
+    return choices.some(({ id }) => id === raw) ? raw! : fallback;
+  };
+  const filters: FilterValue = {};
+  for (const group of filterGroups(source)) {
+    const values = params
+      .getAll(group.id)
+      .map((raw) => readValue(source, group, raw))
+      .filter((value) => value !== null);
+    if (values.length > 0) {
+      filters[group.id] = group.single ? [values[0]!] : [...new Set(values)];
+    }
+  }
+  return {
+    group: chosen("gruppe", groupChoices(source), DEFAULT_VIEW.group),
+    sort: chosen("sortierung", sortChoices(source), DEFAULT_VIEW.sort),
+    descending: params.get("richtung") === "ab",
+    filters,
+  };
+}
+
+/**
+ * The query of the address for these options, with "?" or empty. Defaults are left out, the order
+ * is stable and parameters of others in current stay.
+ */
+export function viewQuery(
+  options: ViewOptions,
+  current: URLSearchParams = new URLSearchParams(),
+): string {
+  const query = new URLSearchParams(
+    [...current].filter(([key]) => !isOwn(key)),
+  );
+  if (options.group !== DEFAULT_VIEW.group) {
+    query.append("gruppe", options.group);
+  }
+  if (options.sort !== DEFAULT_VIEW.sort) {
+    query.append("sortierung", options.sort);
+  }
+  if (options.descending) query.append("richtung", "ab");
+  const fields = Object.keys(options.filters)
+    .filter((key) => key.startsWith(FIELD_PREFIX))
+    .sort();
+  for (const key of [...FILTER_KEYS, ...fields]) {
+    for (const value of [...(options.filters[key] ?? [])].sort()) {
+      query.append(key, value);
+    }
+  }
+  const text = query.toString();
+  return text && `?${text}`;
+}
+
+/** The query that leads back to the default display. */
+export const resetQuery = (current?: URLSearchParams) =>
+  viewQuery(DEFAULT_VIEW, current);
+
+export type ActiveFilter = {
+  key: string;
+  value: string;
+  /** Such as "Status: Offen". */
+  name: string;
+  /** The query without this filter. */
+  query: string;
+};
+
+export function activeFilters(
+  options: ViewOptions,
+  source: ViewSource,
+  current?: URLSearchParams,
+): ActiveFilter[] {
+  return filterGroups(source).flatMap((group) =>
+    (options.filters[group.id] ?? []).map((value) => {
+      const known = group.options.find(({ id }) => id === value)?.name;
+      const typed =
+        group.input === "date"
+          ? value.split("-").reverse().join(".")
+          : group.input === "number"
+            ? value.replace(".", ",")
+            : value;
+      return {
+        key: group.id,
+        value,
+        name: `${group.name}: ${known ?? (group.id === "deadline" ? `bis ${typed}` : typed)}`,
+        query: viewQuery(
+          {
+            ...options,
+            filters: {
+              ...options.filters,
+              [group.id]: options.filters[group.id]!.filter((v) => v !== value),
+            },
+          },
+          current,
+        ),
+      };
+    }),
+  );
+}
+
+function fieldValue(type: FieldType, me: string, value: string): FieldValue {
+  if (value === emptyToken(type)) return null;
+  if (type === "number") return Number(value);
+  if (type === "checkbox") return value === "ja";
+  return value === ME ? me : value;
+}
+
+export type TaskQuery = {
+  filter: TaskFilter;
+  sort: TaskOrder;
+  descending: boolean;
+};
+
+/** What listTasksPage and countTaskGroups take for these options. */
+export function taskQuery(options: ViewOptions, source: ViewSource): TaskQuery {
+  const { filters } = options;
+  const filter: TaskFilter = {};
+  const orNull = (values: string[], empty: string) => [
+    ...new Set(
+      values.map((v) => (v === empty ? null : v === ME ? source.me : v)),
+    ),
+  ];
+
+  // A chosen status shows its tasks, whatever its category is.
+  if (filters.status) filter.status = filters.status;
+  else {
+    const shown = filters.zeige ?? [];
+    if (shown.length < 2) {
+      filter.statusCategory = [
+        "open",
+        ...(shown.includes("erledigt") ? (["done"] as const) : []),
+        ...(shown.includes("verworfen") ? (["discarded"] as const) : []),
+      ];
+    }
+  }
+  if (filters.zustaendig) {
+    filter.assignee = orNull(filters.zustaendig, NOBODY);
+  }
+  if (filters.prioritaet) {
+    filter.priority = PRIORITIES.filter((p) => filters.prioritaet!.includes(p));
+  }
+  if (filters.typ) filter.type = orNull(filters.typ, NO_VALUE);
+  if (filters.etikett) filter.label = orNull(filters.etikett, NO_VALUE);
+  const deadline = filters.deadline?.[0];
+  if (deadline) {
+    filter.deadline =
+      deadline === "ueberfaellig"
+        ? "overdue"
+        : deadline === NO_VALUE
+          ? "none"
+          : { until: deadline };
+  }
+  if (filters.blockiert) filter.blocked = filters.blockiert[0] === "ja";
+  if (filters.inarbeit) filter.claimed = filters.inarbeit[0] === "ja";
+  for (const field of source.fields) {
+    const values = filters[fieldKey(field)];
+    if (!values) continue;
+    filter.customFields = {
+      ...filter.customFields,
+      [field.fieldId]: values.map((v) => fieldValue(field.type, source.me, v)),
+    };
+  }
+
+  const field = fieldOf(source, options.sort);
+  return {
+    filter,
+    sort: field
+      ? { fieldId: field.fieldId }
+      : (SORTS[options.sort] ?? SORTS.reihenfolge!)[0],
+    descending: options.descending,
+  };
+}
+
+const BUILT_IN_GROUPING: Record<string, Extract<TaskGrouping, string>> = {
+  abschnitt: "section",
+  status: "status",
+  zustaendig: "assignee",
+  prioritaet: "priority",
+  typ: "type",
+};
+
+/** What countTaskGroups has to group by. Without groups any will do, the total is their sum. */
+export function groupingOf(
+  options: ViewOptions,
+  source: ViewSource,
+): TaskGrouping {
+  const field = fieldOf(source, options.group);
+  return field
+    ? { fieldId: field.fieldId }
+    : (BUILT_IN_GROUPING[options.group] ?? "priority");
+}
+
+export type ViewGroup = {
+  /** Stable within one grouping. */
+  key: string;
+  name: string;
+  /** The value of the tasks in it, null for those without one. */
+  value: string | boolean | null;
+  /** The complete filter for listTasksPage that yields the tasks of this group. */
+  filter: TaskFilter;
+  count: number;
+};
+
+type Entry = {
+  value: string | boolean | null;
+  name: string;
+  /** Only listed while it holds tasks. */
+  retired?: boolean;
+};
+
+const entriesOf = (entries: CatalogEntry[] | Field["options"]): Entry[] =>
+  named(entries).map(({ id, name }) => ({
+    value: id,
+    name,
+    retired: !entries.find((entry) => entry.id === id)!.active,
+  }));
+const peopleEntries = (people: Choice[]): Entry[] =>
+  people.map(({ id, name }) => ({ value: id, name }));
+
+function groupEntries(source: ViewSource, group: string): Entry[] {
+  const without = (name: string): Entry => ({ value: null, name });
+  switch (group) {
+    case "abschnitt":
+      return [
+        ...source.sections.map(({ id, name }) => ({ value: id, name })),
+        without("Ohne Abschnitt"),
+      ];
+    case "status":
+      return entriesOf(source.statuses);
+    case "zustaendig":
+      return [...peopleEntries(source.people), without("Niemand")];
+    case "prioritaet":
+      return [...PRIORITIES]
+        .reverse()
+        .map((value) => ({ value, name: PRIORITY_LABELS[value] }));
+    case "typ":
+      return [...entriesOf(source.types), without("Ohne Typ")];
+  }
+  const field = fieldOf(source, group)!;
+  const values: Entry[] =
+    field.type === "checkbox"
+      ? [
+          { value: true, name: "Ja" },
+          { value: false, name: "Nein" },
+        ]
+      : field.type === "person"
+        ? peopleEntries(source.people)
+        : entriesOf(field.options);
+  return [...values, without("Ohne Wert")];
+}
+
+/** The filter narrowed to one group; null when the filter excludes the whole group. */
+function narrowed(
+  source: ViewSource,
+  group: string,
+  filter: TaskFilter,
+  value: Entry["value"],
+): TaskFilter | null {
+  const only = <T>(accepted: T[] | undefined, one: T) =>
+    accepted && !accepted.includes(one) ? null : [one];
+  const id = value as string | null;
+  switch (group) {
+    case "abschnitt":
+      return { ...filter, section: [id] };
+    case "status": {
+      const category = source.statuses.find((s) => s.id === id)?.category;
+      const status = only(filter.status, id!);
+      return status &&
+        (!filter.statusCategory || filter.statusCategory.includes(category!))
+        ? { ...filter, status }
+        : null;
+    }
+    case "zustaendig": {
+      const assignee = only(filter.assignee, id);
+      return assignee && { ...filter, assignee };
+    }
+    case "prioritaet": {
+      const priority = only(
+        filter.priority,
+        value as (typeof PRIORITIES)[number],
+      );
+      return priority && { ...filter, priority };
+    }
+    case "typ": {
+      const type = only(filter.type, id);
+      return type && { ...filter, type };
+    }
+  }
+  const { fieldId } = fieldOf(source, group)!;
+  const values = only<unknown>(filter.customFields?.[fieldId], value);
+  return (
+    values && {
+      ...filter,
+      customFields: { ...filter.customFields, [fieldId]: values },
+    }
+  );
+}
+
+/**
+ * The groups of the chosen grouping in their order, empty ones included, with the counts of
+ * countTaskGroups for taskQuery and groupingOf.
+ */
+export function viewGroups(
+  options: ViewOptions,
+  source: ViewSource,
+  counts: TaskGroup[],
+): ViewGroup[] {
+  const { filter } = taskQuery(options, source);
+  const { group } = options;
+  if (group === "keine") {
+    const count = counts.reduce((sum, c) => sum + c.count, 0);
+    return [{ key: "alle", name: "Aufgaben", value: null, filter, count }];
+  }
+  const entries = groupEntries(source, group);
+  // Such as somebody who left the project and is still named by tasks.
+  for (const { value } of counts) {
+    if (!entries.some((entry) => entry.value === value)) {
+      entries.push({ value, name: "Unbekannt" });
+    }
+  }
+  return entries.flatMap(({ value, name, retired }) => {
+    const own = narrowed(source, group, filter, value);
+    const count = counts.find((c) => c.value === value)?.count ?? 0;
+    if (!own || (retired && count === 0)) return [];
+    const key = value === null ? NO_VALUE : String(value);
+    return [{ key, name, value, filter: own, count }];
+  });
+}
