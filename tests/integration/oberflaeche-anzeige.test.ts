@@ -5,7 +5,7 @@ import { baseUrl, compose, psql, psqlSession } from "./stack";
 // Grouping, sorting and filters of the task list on the project page. Data is created and removed
 // with SQL.
 const run = randomBytes(4).toString("hex");
-const names = ["editor", "reader", "foreign", "outside"] as const;
+const names = ["editor", "reader", "mate", "foreign", "outside"] as const;
 type Name = (typeof names)[number];
 const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
   Name,
@@ -46,7 +46,7 @@ const alpha = task("T-alpha", {
   deadline: "2020-01-01",
 });
 const beta = task("T-beta", { section: section.plan, priority: "low" });
-const gamma = task("T-gamma", { assignee: "reader" });
+const gamma = task("T-gamma", { assignee: "mate" });
 const done = task("T-done", { status: "done" });
 const dropped = task("T-dropped", { status: "discarded" });
 // Enough to need a second page, in two groups.
@@ -100,11 +100,12 @@ INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES
 INSERT INTO app.workspace (id, name) VALUES ('${ws}', 'Anzeige ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ('${ws}', '${ids.editor}', ${role("member")}), ('${ws}', '${ids.reader}', ${role("member")}),
-  ('${ws}', '${ids.outside}', ${role("member")});
+  ('${ws}', '${ids.mate}', ${role("member")}), ('${ws}', '${ids.outside}', ${role("member")});
 INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${ws}', 'Anzeige'), ('${other}', '${ws}', 'Andere');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES
   ('${project}', '${ws}', '${ids.editor}', ${role("project_editor")}),
   ('${project}', '${ws}', '${ids.reader}', ${role("project_viewer")}),
+  ('${project}', '${ws}', '${ids.mate}', ${role("project_editor")}),
   ('${other}', '${ws}', '${ids.outside}', ${role("project_editor")});
 INSERT INTO app.project_section (id, workspace_id, project_id, name, position) VALUES
   ('${section.plan}', '${ws}', '${project}', 'Planung', 1), ('${section.empty}', '${ws}', '${project}', 'Leer', 2);
@@ -183,7 +184,7 @@ describe("the display of the tasks", () => {
     const cases: [string, string[]][] = [
       ["zustaendig=ich", ["T-alpha"]],
       ["zustaendig=niemand", ["T-beta"]],
-      ["zustaendig=" + ids.reader, ["T-gamma"]],
+      ["zustaendig=" + ids.mate, ["T-gamma"]],
       ["etikett=" + label, ["T-beta"]],
       ["deadline=ueberfaellig", ["T-alpha"]],
       ["deadline=ohne", ["T-beta", "T-gamma"]],
@@ -271,7 +272,9 @@ describe("the display of the tasks", () => {
     const html = await page(query, "reader");
     expect(titles(html)).toEqual(["T-alpha"]);
     expect(html).not.toMatch(/\d\d:\d\d|\d{4}-\d\d-\d\dT/);
-    expect(await small("zustaendig=ich", "reader")).toEqual(["T-gamma"]);
+    expect(await small(`zustaendig=${ids.mate}`, "reader")).toEqual([
+      "T-gamma",
+    ]);
   });
 
   it("does not exist for a foreign account", async () => {

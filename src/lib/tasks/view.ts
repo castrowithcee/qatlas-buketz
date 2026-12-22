@@ -110,7 +110,7 @@ export function listOutsidePeople(
       [projectId],
     );
     const members = await client.query<{ id: string }>(
-      `SELECT user_id AS id FROM project_member WHERE project_id = $1`,
+      `SELECT user_id AS id FROM place_member WHERE place_id = $1`,
       [projectId],
     );
     const known = new Set(members.rows.map(({ id }) => id));
