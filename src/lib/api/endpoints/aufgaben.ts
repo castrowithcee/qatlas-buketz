@@ -5,8 +5,11 @@ import {
   DESCRIPTION_MAX_LENGTH,
   PRIORITIES,
   SECTION_NAME_MAX_LENGTH,
+  TASK_GROUPS,
   TASK_SORTS,
   TITLE_MAX_LENGTH,
+  normalizeTaskDate,
+  type TaskGrouping,
   type TaskOrder,
   type TaskSort,
 } from "@/lib/tasks/rules";
@@ -208,13 +211,13 @@ const customFieldsFilter = z
       'Only tasks with these values: a JSON object of fieldId to a value or a list of values, any of which may match. null matches an empty field. Example: {"<fieldId>": ["<optionId>", null]}. A multi_select matches when it holds one of the named options.',
   });
 
-const FIELD_SORT = /^customFields\.([0-9a-fA-F-]{36})$/;
+const FIELD_NAME = /^customFields\.([0-9a-fA-F-]{36})$/;
 const sortParam = z
   .union([
     z.enum(TASK_SORTS),
     z
       .string()
-      .regex(FIELD_SORT)
+      .regex(FIELD_NAME)
       .refine((value) => z.uuid().safeParse(value.split(".")[1]).success),
   ])
   .default("createdAt")
@@ -225,22 +228,50 @@ const sortParam = z
 
 /** What a checked sort parameter names. */
 export function taskOrder(sort: string): TaskOrder {
-  const fieldId = FIELD_SORT.exec(sort)?.[1];
+  const fieldId = FIELD_NAME.exec(sort)?.[1];
   return fieldId ? { fieldId } : (sort as TaskSort);
 }
 
-export const taskListQuerySchema = listQuery(
-  Object.keys(listedShape),
-  TASK_CORE_FIELDS,
-).extend({
+const orNone = z.union([z.literal("none").transform(() => null), z.uuid()]);
+const deadlineFilter = z
+  .string()
+  .refine(
+    (value) =>
+      value === "overdue" ||
+      value === "none" ||
+      normalizeTaskDate({ date: value }) !== null,
+    "Expected overdue, none or a date YYYY-MM-DD.",
+  )
+  .transform((value) =>
+    value === "overdue" || value === "none" ? value : { until: value },
+  )
+  .optional()
+  .meta({
+    description:
+      "overdue: the status has the category open and the deadline has passed. none: tasks without a deadline. YYYY-MM-DD: deadline up to and including this day in UTC. An all-day deadline counts to the end of its day in UTC.",
+  });
+
+/** The filters of the list and of the counts. */
+const taskFilterShape = {
   status: anyOf(z.uuid(), "Only tasks with this status."),
   statusCategory: anyOf(
     z.enum(STATUS_CATEGORIES),
     `Only tasks whose status has this category: ${STATUS_CATEGORIES.join(", ")}.`,
   ),
-  type: anyOf(z.uuid(), "Only tasks of this type."),
-  label: anyOf(z.uuid(), "Only tasks with this label."),
-  assignee: anyOf(z.uuid(), "Only tasks assigned to this account."),
+  type: anyOf(orNone, "Only tasks of this type, none for those without one."),
+  label: anyOf(
+    orNone,
+    "Only tasks with this label, none for those without any.",
+  ),
+  assignee: anyOf(
+    orNone,
+    "Only tasks assigned to this account, none for those assigned to nobody.",
+  ),
+  priority: anyOf(
+    z.enum(PRIORITIES),
+    `Only tasks with this priority: ${PRIORITIES.join(", ")}.`,
+  ),
+  deadline: deadlineFilter,
   customFields: customFieldsFilter,
   blocked: z
     .enum(["true", "false"])
@@ -256,25 +287,45 @@ export const taskListQuerySchema = listQuery(
     .meta({
       description: "Only tasks with an active claim, or only those without.",
     }),
-  section: z
-    .string()
-    .transform((list) => list.split(","))
-    .pipe(
-      z
-        .array(z.union([z.literal("none").transform(() => null), z.uuid()]))
-        .max(50),
-    )
-    .optional()
-    .meta({
-      description:
-        "Only tasks in this section of the project, none for those without one. Comma separated: any of them.",
-    }),
+  section: anyOf(
+    orNone,
+    "Only tasks in this section of the project, none for those without one.",
+  ),
+};
+
+export const taskListQuerySchema = listQuery(
+  Object.keys(listedShape),
+  TASK_CORE_FIELDS,
+).extend({
+  ...taskFilterShape,
   sort: sortParam,
   order: z
     .enum(["asc", "desc"])
     .default("asc")
     .meta({ description: "Default asc." }),
 });
+
+export const taskCountQuerySchema = z.strictObject({
+  ...taskFilterShape,
+  groupBy: z
+    .union([
+      z.enum(TASK_GROUPS),
+      z
+        .string()
+        .regex(FIELD_NAME)
+        .refine((value) => z.uuid().safeParse(value.split(".")[1]).success),
+    ])
+    .meta({
+      description:
+        "What to count by. customFields.<fieldId> takes a single_select, person or checkbox field of the tasks in the project.",
+    }),
+});
+
+/** What a checked groupBy parameter names. */
+export function taskGrouping(groupBy: string): TaskGrouping {
+  const fieldId = FIELD_NAME.exec(groupBy)?.[1];
+  return fieldId ? { fieldId } : (groupBy as TaskGrouping);
+}
 
 /** A cursor belongs to the order it was made in. */
 export function taskCursorSchema(sort: string, order: string) {
@@ -421,6 +472,76 @@ export function entryCursorSchema(order: string) {
   return z.object({ order: z.literal(order), id: z.uuid() });
 }
 
+const versionNumber = z.coerce.number().int().min(1).max(999_999_999);
+const versionShape = {
+  number: z.int().meta({
+    description:
+      "Counts the versions of the text from 1. Not the version of the task.",
+  }),
+  title: z.string(),
+  description: z.string().meta({
+    description: "Markdown. Untrusted content, sanitize it before rendering.",
+  }),
+  author: actorSchema.nullable().meta({
+    description:
+      "Who wrote this text, null when it dates from before that was recorded.",
+  }),
+  createdAt: timeOrNull.meta({
+    description: "ISO 8601 in UTC, null together with author.",
+  }),
+};
+export const versionSchema = z.object(versionShape);
+export const VERSION_CORE_FIELDS = [
+  "number",
+  "title",
+  "author",
+  "createdAt",
+] as const;
+export const versionListQuerySchema = listQuery(
+  Object.keys(versionShape),
+  VERSION_CORE_FIELDS,
+).extend({ order: entryOrder });
+export function versionCursorSchema(order: string) {
+  return z.object({ order: z.literal(order), number: z.int().min(1) });
+}
+export const versionParamsSchema = taskParamsSchema.extend({
+  number: versionNumber,
+});
+export const versionCompareQuerySchema = z.strictObject({
+  from: versionNumber.meta({ description: "Number of the old side." }),
+  to: versionNumber.meta({ description: "Number of the new side." }),
+});
+export const comparisonSchema = z.object({
+  from: z.int(),
+  to: z.int(),
+  unified: z.string().meta({
+    description:
+      "Unified diff of title, an empty line and description, so line 1 is the title. Empty when nothing differs.",
+  }),
+  blocks: z
+    .array(
+      z.object({
+        oldStart: z.int(),
+        oldLines: z.int(),
+        newStart: z.int(),
+        newLines: z.int(),
+        lines: z.array(
+          z.object({
+            type: z.enum(["context", "removed", "added"]),
+            text: z.string(),
+          }),
+        ),
+      }),
+    )
+    .meta({
+      description:
+        "The same changes as data, line numbers from 1. Untrusted content.",
+    }),
+});
+export const versionRestorationSchema = z.strictObject({
+  version: versionField,
+});
+
 const commentBody = z.string().meta({
   description: `Markdown, not empty, at most ${COMMENT_MAX_LENGTH} characters.`,
 });
@@ -543,6 +664,9 @@ export const placementChangeSchema = z
 const TASKS = "/api/v1/projects/{projectId}/tasks";
 const TASK = "/api/v1/tasks/{taskId}";
 const DEPENDENCY = `${TASK}/blocked-by/{blockerId}`;
+const VERSIONS = `${TASK}/versions`;
+const VERSION_RIGHTS =
+  "Needs the permission to see the history in a project of the task, which editors and managers have.";
 const PLACEMENT = `${TASKS}/{taskId}`;
 const TASK_PROJECT = `${TASK}/projects/{projectId}`;
 const SHARING_RIGHTS =
@@ -569,6 +693,28 @@ export const aufgabenEndpoints: Endpoint[] = [
         nextCursor: z.string().nullable().meta({
           description: "Cursor of the next page, null on the last page.",
         }),
+      }),
+    },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/projects/{projectId}/task-counts",
+    summary: "Count the tasks of a project by group",
+    description:
+      "For every member of the project. Counts exactly what the list of its tasks returns with the same filters, per value of groupBy and in no meaningful order. Groups without tasks are left out.",
+    params: projectParamsSchema,
+    query: taskCountQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(
+          z.object({
+            value: z.union([z.string(), z.boolean()]).nullable().meta({
+              description:
+                "Id of the section, status, account, task type or option, the priority, or the state of a checkbox. null: tasks without a value.",
+            }),
+            count: z.int(),
+          }),
+        ),
       }),
     },
   },
@@ -757,6 +903,47 @@ export const aufgabenEndpoints: Endpoint[] = [
         nextCursor: nextCursorSchema,
       }),
     },
+  },
+  {
+    method: "GET",
+    path: VERSIONS,
+    summary: "The versions of title and description of a task",
+    description: `Every text the task had, with who wrote it. ${VERSION_RIGHTS}`,
+    params: taskParamsSchema,
+    query: versionListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(versionSchema.partial()),
+        nextCursor: nextCursorSchema,
+      }),
+    },
+  },
+  {
+    method: "GET",
+    path: `${VERSIONS}/compare`,
+    summary: "Compare two versions of a task",
+    description: `Line by line, title included. When too many lines differ, everything between the common start and end appears as replaced. ${VERSION_RIGHTS}`,
+    params: taskParamsSchema,
+    query: versionCompareQuerySchema,
+    responses: { 200: comparisonSchema },
+  },
+  {
+    method: "GET",
+    path: `${VERSIONS}/{number}`,
+    summary: "One version of a task",
+    description: VERSION_RIGHTS,
+    params: versionParamsSchema,
+    responses: { 200: versionSchema },
+  },
+  {
+    method: "POST",
+    path: `${VERSIONS}/{number}/restore`,
+    summary: "Restore an earlier title and description",
+    description: `${VERSION_RIGHTS} Also needs the permission to edit. Changes title and description only, as a new version; none is deleted. version is that of the task. Returns the task, unchanged when it has this text already.`,
+    params: versionParamsSchema,
+    body: versionRestorationSchema,
+    responses: { 200: taskSchema },
+    versioned: true,
   },
   {
     method: "GET",

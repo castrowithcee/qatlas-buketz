@@ -1,5 +1,5 @@
 import { query } from "@/lib/db";
-import { hasRecentHeartbeat } from "@/lib/jobs";
+import { hasRecentHeartbeat, jobBacklog } from "@/lib/jobs";
 import { errorFields, log } from "@/lib/log";
 import { appVersion } from "./version";
 
@@ -11,6 +11,10 @@ export type HealthReport = {
   db: "ok" | "error";
   worker: "ok" | "error";
   version: string;
+  /** Seconds the oldest due job has been waiting, 0 if none is due; null if unreadable. */
+  oldestDueJobSeconds: number | null;
+  /** Jobs that failed for good; null if unreadable. */
+  failedJobs: number | null;
 };
 
 export async function checkHealth(): Promise<HealthReport> {
@@ -37,10 +41,23 @@ export async function checkHealth(): Promise<HealthReport> {
   } else {
     worker = "error";
   }
+  // A backlog is for the monitoring to judge and leaves status and status code alone.
+  let backlog: Pick<HealthReport, "oldestDueJobSeconds" | "failedJobs"> = {
+    oldestDueJobSeconds: null,
+    failedJobs: null,
+  };
+  if (db === "ok") {
+    try {
+      backlog = await jobBacklog();
+    } catch (error) {
+      log("error", "health: job backlog check failed", errorFields(error));
+    }
+  }
   return {
     status: db === "ok" && worker === "ok" ? "ok" : "error",
     db,
     worker,
     version: appVersion(),
+    ...backlog,
   };
 }
