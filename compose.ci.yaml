@@ -1,5 +1,5 @@
 # CI only (used via COMPOSE_FILE in .github/actions/full-check): publishes the app port, adds Mailpit
-# as the mail server the integration tests read from. Replaces compose.override.yaml, which is local.
+# as the mail server the integration tests read from and an S3 server for the storage tests. Replaces compose.override.yaml, which is local.
 services:
   app:
     ports:
@@ -17,6 +17,28 @@ services:
       - "127.0.0.1:${CI_MAILPIT_PORT:-8025}:8025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # S3-compatible server (Apache-2.0). With its posix backend a directory is a bucket.
+  s3:
+    image: versity/versitygw:v1.12.0
+    entrypoint:
+      - sh
+      - -c
+      - mkdir -p "/data/$$S3_BUCKET" && exec versitygw --port :7070 --health /health posix /data
+    environment:
+      ROOT_ACCESS_KEY: ${CI_S3_ACCESS_KEY_ID:?CI_S3_ACCESS_KEY_ID missing}
+      ROOT_SECRET_KEY: ${CI_S3_SECRET_ACCESS_KEY:?CI_S3_SECRET_ACCESS_KEY missing}
+      S3_BUCKET: ${CI_S3_BUCKET:-buketz-ci}
+    ports:
+      - "127.0.0.1:${CI_S3_PORT:-7070}:7070"
+    volumes:
+      - /data
+    healthcheck:
+      test:
+        ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/health"]
       interval: 5s
       timeout: 5s
       retries: 12

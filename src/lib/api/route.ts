@@ -36,8 +36,9 @@ export type ApiRouteOptions = {
    * Idempotency-Key, its changes must go through withActingAccount, and its answer is stored for
    * 24 hours, so it must not contain a secret and keeps only status and JSON body on repetition.
    * "operations": a handler that runs each of its operations once itself, with runOnce.
+   * "upload": a handler that runs through runUpload, because its body must not be held in memory.
    */
-  idempotent?: false | "operations";
+  idempotent?: false | "operations" | "upload";
 };
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
