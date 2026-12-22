@@ -13,9 +13,9 @@ it("names every reason with its next step", () => {
   expect(texts).toHaveLength(4);
   expect(texts[0]).toContain("letzte aktive Instanz-Admin");
   expect(texts[1]).toContain("„Nord“ verwaltet sonst kein aktives Konto");
-  expect(texts[2]).toContain("von einem Projekt.");
+  expect(texts[2]).toContain("von einem Projekt oder Teamspace.");
   expect(texts[3]).toContain("„Süd“ ist das Konto der letzte");
-  expect(texts[3]).toContain("von 3 Projekten.");
+  expect(texts[3]).toContain("von 3 Projekten oder Teamspaces.");
 });
 
 it("says nothing without a reason", () => {
