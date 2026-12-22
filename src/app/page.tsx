@@ -1,4 +1,4 @@
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
 import { requireSession } from "@/lib/auth/page";
@@ -12,11 +12,14 @@ import {
 import { PRODUCT_NAME } from "@/lib/projects";
 import { listOwnWorkspaces } from "@/lib/workspaces";
 import { SignOutButton } from "./_ui/sign-out-button";
+import { THEME_COOKIE, themeOf } from "./_ui/theme";
+import { ThemeSwitch } from "./_ui/theme-switch";
 
 export default async function HomePage() {
   const session = await requireSession();
   const { admin } = await getInstanceAdminStatus(session.user.id);
   const workspaces = await listOwnWorkspaces(await headers());
+  const theme = themeOf((await cookies()).get(THEME_COOKIE)?.value);
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-3 p-6">
       <h1 className="text-3xl font-semibold">{PRODUCT_NAME}</h1>
@@ -62,7 +65,8 @@ export default async function HomePage() {
           </ul>
         )}
       </section>
-      <div className="flex gap-3">
+      <ThemeSwitch initial={theme} />
+      <div className="flex flex-wrap gap-3">
         {admin && (
           <Link
             href={ADMIN_PATH}
