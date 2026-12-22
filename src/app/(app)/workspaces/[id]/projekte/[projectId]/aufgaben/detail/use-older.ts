@@ -27,10 +27,15 @@ export function useOlder<T extends Item>(
   const without = (items: T[], known: T[]) =>
     items.filter((item) => !known.some(({ id }) => id === item.id));
   if (state.from !== first.items) {
+    // What stood between items of the new page and is not in it any more is gone.
+    const lastKnown = state.items.findLastIndex(({ id }) =>
+      first.items.some((item) => item.id === id),
+    );
+    const older = first.next === null ? [] : state.items.slice(lastKnown + 1);
     setState({
       ...state,
       from: first.items,
-      items: [...first.items, ...without(state.items, first.items)],
+      items: [...first.items, ...without(older, first.items)],
     });
   }
   const next = state.next === undefined ? first.next : state.next;

@@ -22,7 +22,7 @@ const action: TaskAction = {
 
 describe("TaskMenu", () => {
   it("appears only with an entry the account may use", () => {
-    render(<TaskMenu {...task} canEdit />);
+    render(<TaskMenu {...task} canEdit actions={[]} />);
     render(<TaskMenu {...task} canEdit={false} actions={[action]} />);
     expect(screen.queryByRole("button")).toBeNull();
     render(<TaskMenu {...task} canEdit actions={[action]} />);

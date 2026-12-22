@@ -56,6 +56,12 @@ export function projectFieldsPath(
 ): string {
   return `${projectSettingsPath(workspaceId, projectId)}/felder`;
 }
+export function projectTrashPath(
+  workspaceId: string,
+  projectId: string,
+): string {
+  return `${projectSettingsPath(workspaceId, projectId)}/papierkorb`;
+}
 export function newTaskPath(workspaceId: string, projectId: string): string {
   return `${projectPath(workspaceId, projectId)}/aufgaben/neu`;
 }

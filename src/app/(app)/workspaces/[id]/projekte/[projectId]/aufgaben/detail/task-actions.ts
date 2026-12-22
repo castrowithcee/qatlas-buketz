@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { DeleteTask } from "./delete-task";
 
 export type ActionTask = {
   workspaceId: string;
@@ -19,4 +20,11 @@ export type TaskAction = {
 };
 
 /** The entries of the menu "Aktionen" of a task. */
-export const TASK_ACTIONS: readonly TaskAction[] = [];
+export const TASK_ACTIONS: readonly TaskAction[] = [
+  {
+    id: "delete",
+    label: "Löschen",
+    allowed: ({ canEdit }) => canEdit,
+    Run: DeleteTask,
+  },
+];

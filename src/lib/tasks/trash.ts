@@ -112,6 +112,30 @@ export function listTrashedTasks(
   });
 }
 
+/** One task in the trash of this project; null also when the actor may not restore there. */
+export function getTrashedTask(
+  actor: Actor,
+  projectId: string,
+  taskId: string,
+): Promise<TrashedTask | null> {
+  if (!UUID.test(projectId) || !UUID.test(taskId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    if (
+      !(await clientHasProjectPermission(client, projectId, "project.edit"))
+    ) {
+      return null;
+    }
+    const { rows } = await withTrash(client, () =>
+      client.query<TrashedTask>(
+        `SELECT ${COLUMNS} FROM task_project tp JOIN task t ON t.id = tp.task_id
+          WHERE tp.project_id = $1 AND t.id = $2 AND t.deleted_at IS NOT NULL`,
+        [projectId, taskId],
+      ),
+    );
+    return rows[0] ?? null;
+  });
+}
+
 async function selectProjectIds(
   client: Pick<PoolClient, "query">,
   taskId: string,
@@ -164,17 +188,26 @@ async function selectDeletion(
 }
 
 /**
- * How many tasks below would go into the trash with the task. Needs the same permissions as
- * deleting it and changes nothing.
+ * How many tasks below would go into the trash with the task, and until when they could be
+ * restored if it were deleted now. Needs the same permissions as deleting it and changes nothing.
  */
 export function previewDeletion(
   actor: Actor,
   taskId: string,
-): Promise<{ status: "ok"; subtasks: number } | DeletionRefusal> {
+): Promise<
+  { status: "ok"; subtasks: number; restorableUntil: string } | DeletionRefusal
+> {
   return withActingAccount(actor, async (client) => {
     const found = await selectDeletion(client, taskId);
     if (found.status !== "ok") return found;
-    return { status: "ok" as const, subtasks: found.below.length };
+    const { rows } = await client.query<{ until: string }>(
+      `SELECT ${instant("app.trash_until(now())")} AS until`,
+    );
+    return {
+      status: "ok" as const,
+      subtasks: found.below.length,
+      restorableUntil: rows[0]!.until,
+    };
   });
 }
 

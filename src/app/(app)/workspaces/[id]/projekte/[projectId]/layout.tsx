@@ -4,6 +4,7 @@ import { projectPath } from "@/lib/auth/routes";
 import { ownWorkspaces } from "../../../../own-workspaces";
 import { PROJECT_AREAS } from "./areas";
 import { TaskPane } from "./aufgaben/detail/task-pane";
+import { UndoNotice } from "./einstellungen/papierkorb/undo-notice";
 import { LiveProject } from "./live-project";
 import { requireProject } from "./project";
 import { ProjectSwitcher } from "./project-switcher";
@@ -53,6 +54,7 @@ export default async function ProjectLayout({
         {children}
       </AppPage>
       <TaskPane projectHref={projectPath(id, projectId)}>{task}</TaskPane>
+      <UndoNotice projectId={projectId} />
     </LiveProject>
   );
 }
