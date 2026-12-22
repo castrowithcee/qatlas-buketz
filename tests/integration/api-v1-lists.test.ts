@@ -543,3 +543,4 @@ describe("token page", () => {
     expect(compose(["logs", "--no-color", "app"])).not.toContain(token);
   });
 });
+// repeat evidence

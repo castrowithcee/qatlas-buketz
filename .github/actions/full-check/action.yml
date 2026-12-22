@@ -59,6 +59,8 @@ runs:
       shell: bash
       env:
         BASE: ${{ inputs.repeat-tests-since }}
+        REPEAT_MAX_FILES: 40
+        REPEAT_MAX_SECONDS: 1500
       run: .github/scripts/repeat-changed-tests.sh "$BASE"
 
     - name: Stack logs
