@@ -104,7 +104,7 @@ export function Menu({
             list[0]
           )?.focus();
         }}
-        className="border-control bg-surface text-fg rounded-box fixed m-0 max-h-[70dvh] max-w-[calc(100vw-1rem)] min-w-48 overflow-y-auto border p-1 shadow-lg"
+        className="border-control bg-surface text-fg rounded-box fixed m-0 max-h-[70dvh] max-w-[calc(100vw-1rem)] min-w-[min(12rem,calc(100vw-1rem))] overflow-y-auto border p-1 shadow-lg"
       >
         {items.map((item) => (
           <button
