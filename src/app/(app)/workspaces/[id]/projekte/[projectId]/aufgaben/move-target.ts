@@ -26,13 +26,25 @@ export const movable = (options: ViewOptions) =>
 
 type Group = { key: string; tasks: { id: string }[]; more: boolean };
 
-/** What the menu of a task in this group offers. */
+/** What the menu of a task in this group offers: other places and, always, other sections. */
 export function moveChoices(
   groups: Group[],
   sections: { id: string; name: string }[],
   section: string,
   taskId: string,
+  ordered = true,
 ): MoveChoice[] {
+  const elsewhere = [...sections, { id: NO_SECTION, name: "Ohne Abschnitt" }]
+    .filter(({ id }) => id !== section)
+    .map(({ id, name }) => ({
+      id: `section:${id}`,
+      label: `In „${name}“`,
+      section: id,
+      // The end of a list that goes on is out of sight.
+      after:
+        ordered && groups.find(({ key }) => key === id)?.more ? FRONT : END,
+    }));
+  if (!ordered) return elsewhere;
   const tasks = groups.find(({ key }) => key === section)?.tasks ?? [];
   const at = tasks.findIndex(({ id }) => id === taskId);
   const within = (id: string, label: string, after: string | undefined) => ({
@@ -51,15 +63,7 @@ export function moveChoices(
       disabled: at === tasks.length - 1,
     },
     { ...within("front", "An den Anfang", undefined), disabled: at <= 0 },
-    ...[...sections, { id: NO_SECTION, name: "Ohne Abschnitt" }]
-      .filter(({ id }) => id !== section)
-      .map(({ id, name }) => ({
-        id: `section:${id}`,
-        label: `In „${name}“`,
-        section: id,
-        // The end of a list that goes on is out of sight.
-        after: groups.find(({ key }) => key === id)?.more ? FRONT : END,
-      })),
+    ...elsewhere,
   ];
 }
 

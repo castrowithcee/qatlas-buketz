@@ -12,7 +12,7 @@ import { DragArea, type Drop } from "@/app/_ui/drag";
 import { Notice } from "@/app/_ui/form";
 import { Menu } from "@/app/_ui/menu";
 import { arrangeAction, type ArrangeState } from "./arrange-actions";
-import { FRONT, type Move, type MoveChoice } from "./move-target";
+import { END, FRONT, type Move, type MoveChoice } from "./move-target";
 
 type Arrange = {
   state: ArrangeState;
@@ -33,29 +33,41 @@ export function useArrange(): Arrange {
 }
 
 /**
+ * Puts the focus on the moved task. A task that changed its place is a new row, and the focus would
+ * be lost with the old one.
+ */
+export function focusMoved(taskId: string) {
+  if (document.activeElement !== document.body) return;
+  document
+    .querySelector<HTMLElement>(
+      `[data-drag-item="${taskId}"] button[aria-label^="Verschieben"]`,
+    )
+    ?.focus();
+}
+
+/**
  * One action for all that orders the list. Its state lives above the groups, so that the answer
  * survives a row or section that moves or goes away.
  */
 export function ArrangeProvider({
   projectId,
   versions,
+  ordered = true,
+  className = "flex flex-col gap-2",
   children,
 }: {
   projectId: string;
   /** Placement version of every shown task, while tasks can be moved. */
   versions: Record<string, number> | null;
+  /** Whether a dropped task takes the place it was dropped on, or only the section. */
+  ordered?: boolean;
+  /** Of the area around the groups. */
+  className?: string;
   children: ReactNode;
 }) {
   const [state, action, pending] = useActionState(arrangeAction, null);
-  // A task that changed its section is a new row, and the focus would be lost with the old one.
   useEffect(() => {
-    if (!state?.ok || state.intent !== "move-task") return;
-    if (document.activeElement !== document.body) return;
-    document
-      .querySelector<HTMLElement>(
-        `[data-drag-item="${state.target}"] button[aria-label^="Verschieben"]`,
-      )
-      ?.focus();
+    if (state?.ok && state.intent === "move-task") focusMoved(state.target);
   }, [state]);
   const send: Arrange["send"] = (fields) => {
     const form = new FormData();
@@ -70,7 +82,7 @@ export function ArrangeProvider({
     send({ intent: "move-task", taskId, version, section, after });
   };
   const drop = ({ item, list, after }: Drop) =>
-    move(item, { section: list, after: after ?? FRONT });
+    move(item, { section: list, after: ordered ? (after ?? FRONT) : END });
   // A failed creation is shown beside its form.
   const failed =
     state && !state.ok && state.intent !== "create-section"
@@ -91,7 +103,7 @@ export function ArrangeProvider({
         </div>
       )}
       {versions ? (
-        <DragArea onDrop={drop} className="flex flex-col gap-2">
+        <DragArea onDrop={drop} className={className}>
           {children}
         </DragArea>
       ) : (

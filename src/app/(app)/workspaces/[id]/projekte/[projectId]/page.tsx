@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { loadTaskGroups, loadViewSource } from "./aufgaben/list-data";
-import { MORE_PARAM, TaskList } from "./aufgaben/task-list";
+import { TaskList } from "./aufgaben/task-list";
 import { TaskViewNav } from "./aufgaben/task-view-nav";
-import { readView, toSearchParams } from "./aufgaben/view-options";
+import { MORE_PARAM, readView, toSearchParams } from "./aufgaben/view-options";
 import { requireProject } from "./project";
 
 export const metadata: Metadata = { title: "Projekt – Buketz" };
