@@ -4,6 +4,17 @@
 # (template: compose.override.example.yaml).
 name: buketz
 
+# File storage, the same for app, worker and restore. Without these values files go to the volume "files".
+x-storage-env: &storage-env
+  STORAGE_DRIVER: ${STORAGE_DRIVER:-filesystem}
+  STORAGE_MAX_FILE_BYTES: ${STORAGE_MAX_FILE_BYTES:-}
+  STORAGE_S3_ENDPOINT: ${STORAGE_S3_ENDPOINT:-}
+  STORAGE_S3_REGION: ${STORAGE_S3_REGION:-}
+  STORAGE_S3_BUCKET: ${STORAGE_S3_BUCKET:-}
+  STORAGE_S3_FORCE_PATH_STYLE: ${STORAGE_S3_FORCE_PATH_STYLE:-}
+  STORAGE_S3_ACCESS_KEY_ID: ${STORAGE_S3_ACCESS_KEY_ID:-}
+  STORAGE_S3_SECRET_ACCESS_KEY: ${STORAGE_S3_SECRET_ACCESS_KEY:-}
+
 services:
   db:
     image: postgres:18.6-alpine
@@ -51,6 +62,7 @@ services:
         condition: service_healthy
 
   # One-shot commands, started only by name: docker compose run --rm backup | restore <file>
+  # With the filesystem driver they include the files, with s3 those stay at the storage provider.
   backup:
     image: ghcr.io/castrowithcee/qatlas-buketz-migrate:${BUKETZ_VERSION:-local}
     build:
@@ -64,7 +76,9 @@ services:
       PGUSER: buketz_migrator
       PGPASSWORD: ${MIGRATOR_PASSWORD:?MIGRATOR_PASSWORD missing in secrets.env}
       PGDATABASE: ${POSTGRES_DB}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-filesystem}
     volumes:
+      - files:/data/files:ro
       - ${BACKUP_PATH:-./backups}:/backups
     depends_on:
       db:
@@ -83,7 +97,9 @@ services:
       PGUSER: buketz_migrator
       PGPASSWORD: ${MIGRATOR_PASSWORD:?MIGRATOR_PASSWORD missing in secrets.env}
       PGDATABASE: ${POSTGRES_DB}
+      <<: *storage-env
     volumes:
+      - files:/data/files
       - ${BACKUP_PATH:-./backups}:/backups:ro
     depends_on:
       db:
@@ -109,6 +125,9 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:?MAIL_FROM missing in .env}
+      <<: *storage-env
+    volumes:
+      - files:/data/files
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -135,6 +154,9 @@ services:
       DB_NAME: ${POSTGRES_DB}
       DB_USER: buketz_app
       DB_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in secrets.env}
+      <<: *storage-env
+    volumes:
+      - files:/data/files
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -152,6 +174,7 @@ services:
 
 volumes:
   db-data:
+  files:
 
 # Inline so that a stack without source code (only compose.yaml, .env and secrets.env) still gets the roles.
 configs:

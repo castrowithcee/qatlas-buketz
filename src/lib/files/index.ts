@@ -1,0 +1,180 @@
+import type { Readable } from "node:stream";
+import type { PoolClient } from "pg";
+import type { Actor } from "@/lib/auth/actor";
+import { withActingAccount } from "@/lib/db";
+import { clientHasProjectPermission } from "@/lib/permissions";
+import { getStorage } from "@/lib/storage";
+
+export * from "./rules";
+export * from "./upload";
+export { cleanUpFiles } from "./cleanup";
+
+/**
+ * The files of a project. Reading and downloading needs project.view, uploading project.edit (see
+ * upload.ts). The storage key stays inside this module.
+ */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type StoredFileInfo = {
+  id: string;
+  projectId: string;
+  name: string;
+  /** Determined from the content. */
+  contentType: string;
+  /** In bytes. */
+  size: number;
+  sha256: string;
+  version: number;
+  /** Calendar date of the current version in UTC. */
+  updatedOn: string;
+  // Who worked when is only shown with project.edit, null without it.
+  createdBy: string | null;
+  createdByToken: string | null;
+  createdAt: string | null;
+  updatedBy: string | null;
+  updatedByToken: string | null;
+  updatedAt: string | null;
+};
+export type FileField = keyof StoredFileInfo;
+
+const instant = (column: string) =>
+  `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+const forEditors = (value: string) =>
+  `CASE WHEN app.has_project_permission(f.project_id, 'project.edit') THEN ${value} END`;
+
+const FIELD_SQL: Record<FileField, string> = {
+  id: "f.id",
+  projectId: "f.project_id",
+  name: "f.name",
+  contentType: "v.content_type",
+  // The driver returns bigint as text.
+  size: "v.size::double precision",
+  sha256: "v.sha256",
+  version: "f.version",
+  updatedOn: "to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
+  createdBy: forEditors("f.created_by"),
+  createdByToken: forEditors("f.created_by_token"),
+  createdAt: forEditors(instant("f.created_at")),
+  updatedBy: forEditors("v.created_by"),
+  updatedByToken: forEditors("v.created_by_token"),
+  updatedAt: forEditors(instant("v.created_at")),
+};
+const FIELDS = Object.keys(FIELD_SQL) as FileField[];
+
+const columns = (fields: readonly FileField[]) =>
+  fields.map((field) => `${FIELD_SQL[field]} AS "${field}"`).join(", ");
+const TABLES =
+  "file f JOIN file_version v ON v.file_id = f.id AND v.number = f.version";
+
+export async function selectFile(
+  client: PoolClient,
+  fileId: string,
+  fields: readonly FileField[] = FIELDS,
+): Promise<Partial<StoredFileInfo> | null> {
+  const result = await client.query<Partial<StoredFileInfo>>(
+    `SELECT ${columns(fields)} FROM ${TABLES} WHERE f.id = $1`,
+    [fileId],
+  );
+  return result.rows[0] ?? null;
+}
+
+/** The named fields of a file; null when the actor does not see its place. */
+export function getFile(
+  actor: Actor,
+  fileId: string,
+  fields?: readonly FileField[],
+): Promise<Partial<StoredFileInfo> | null> {
+  if (!UUID.test(fileId)) return Promise.resolve(null);
+  return withActingAccount(actor, (client) =>
+    selectFile(client, fileId, fields),
+  );
+}
+
+/** Sort key of the last entry of a page. */
+export type FileCursor = { name: string; id: string };
+export type FilePage = {
+  items: Partial<StoredFileInfo>[];
+  /** Where the next page starts; null on the last page. */
+  next: FileCursor | null;
+};
+
+// Only the start of the name, so that the cursor stays short. Indexed in this form.
+const NAME_KEY = "lower(left(f.name, 60))";
+
+/** The files of a project by name. Null when the actor does not see the project. */
+export function listFilesPage(
+  actor: Actor,
+  projectId: string,
+  input: {
+    limit: number;
+    after: FileCursor | null;
+    fields: readonly FileField[];
+  },
+): Promise<FilePage | null> {
+  return withActingAccount(actor, async (client) => {
+    if (
+      !(await clientHasProjectPermission(client, projectId, "project.view"))
+    ) {
+      return null;
+    }
+    // One extra row tells whether another page follows.
+    const result = await client.query<{
+      id: string;
+      key: string;
+      json: Partial<StoredFileInfo>;
+    }>(
+      `SELECT f.id, ${NAME_KEY} AS key,
+              (SELECT row_to_json(x) FROM (SELECT ${columns(input.fields)}) x) AS json
+         FROM ${TABLES}
+        WHERE f.project_id = $1
+          AND ($2::text IS NULL OR (${NAME_KEY}, f.id) > ($2::text, $3::uuid))
+        ORDER BY ${NAME_KEY}, f.id
+        LIMIT $4`,
+      [
+        projectId,
+        input.after?.name ?? null,
+        input.after?.id ?? null,
+        input.limit + 1,
+      ],
+    );
+    const page = result.rows.slice(0, input.limit);
+    const last = page.at(-1);
+    return {
+      items: page.map(({ json }) => json),
+      next:
+        last && result.rows.length > input.limit
+          ? { name: last.key, id: last.id }
+          : null,
+    };
+  });
+}
+
+export type DownloadableFile = {
+  name: string;
+  contentType: string;
+  version: number;
+  /** Opens the content, which whoever calls it must read to the end or destroy. */
+  open(): Promise<Readable>;
+};
+
+/** The current version of a file for its download; null when the actor does not see its place. */
+export async function getDownload(
+  actor: Actor,
+  fileId: string,
+): Promise<DownloadableFile | null> {
+  if (!UUID.test(fileId)) return null;
+  const file = await withActingAccount(actor, async (client) => {
+    const result = await client.query<
+      Omit<DownloadableFile, "open"> & { storageKey: string }
+    >(
+      `SELECT ${columns(["name", "contentType", "version"])}, v.storage_key AS "storageKey"
+         FROM ${TABLES} WHERE f.id = $1`,
+      [fileId],
+    );
+    return result.rows[0];
+  });
+  if (!file) return null;
+  const { storageKey, ...info } = file;
+  return { ...info, open: () => getStorage().read(storageKey) };
+}

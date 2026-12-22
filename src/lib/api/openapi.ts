@@ -71,6 +71,9 @@ const IF_MATCH_PARAMETER: Json = {
   schema: { type: "string" },
 };
 
+// OpenAPI 3.1 describes raw bytes by a media type without a schema.
+const BINARY_CONTENT: Json = { "application/octet-stream": {} };
+
 const TOON_CONTENT: Json = {
   [TOON_MEDIA_TYPE]: {
     schema: {
@@ -89,10 +92,13 @@ function responses(endpoint: Endpoint): Json {
       description: "Success",
       ...(schema
         ? {
-            content: {
-              "application/json": { schema: jsonSchema(schema) },
-              ...(toon ? TOON_CONTENT : {}),
-            },
+            content:
+              schema === "binary"
+                ? BINARY_CONTENT
+                : {
+                    "application/json": { schema: jsonSchema(schema) },
+                    ...(toon ? TOON_CONTENT : {}),
+                  },
           }
         : {}),
     };
@@ -114,7 +120,17 @@ function operation(endpoint: Endpoint): Json {
     ...(params ? parameters(params, "path") : []),
     ...(query ? parameters(query, "query") : []),
     ...(endpoint.method === "GET" ? [] : [IDEMPOTENCY_PARAMETER]),
-    ...(endpoint.versioned ? [IF_MATCH_PARAMETER] : []),
+    ...(endpoint.versioned
+      ? [
+          body === "binary"
+            ? {
+                ...IF_MATCH_PARAMETER,
+                required: true,
+                description: "The version this change is based on.",
+              }
+            : IF_MATCH_PARAMETER,
+        ]
+      : []),
   ];
   return {
     summary,
@@ -126,9 +142,12 @@ function operation(endpoint: Endpoint): Json {
       ? {
           requestBody: {
             required: true,
-            content: {
-              "application/json": { schema: jsonSchema(body, "input") },
-            },
+            content:
+              body === "binary"
+                ? BINARY_CONTENT
+                : {
+                    "application/json": { schema: jsonSchema(body, "input") },
+                  },
           },
         }
       : {}),
