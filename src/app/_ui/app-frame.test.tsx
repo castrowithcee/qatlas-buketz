@@ -1,0 +1,72 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AppFrame, type NavWorkspace } from "./app-frame";
+
+const location = vi.hoisted(() => ({ pathname: "/" }));
+vi.mock("next/navigation", () => ({ usePathname: () => location.pathname }));
+
+afterEach(cleanup);
+
+const workspaces: NavWorkspace[] = [
+  {
+    id: "w",
+    name: "Werk",
+    projects: [
+      { id: "p", name: "Offen", archived: false },
+      { id: "a", name: "Alt", archived: true },
+    ],
+  },
+  { id: "x", name: "Leer", projects: [] },
+];
+
+function show(pathname: string, list = workspaces) {
+  location.pathname = pathname;
+  render(
+    <AppFrame workspaces={list}>
+      <main>Inhalt</main>
+    </AppFrame>,
+  );
+  return within(screen.getByRole("navigation", { name: "Hauptnavigation" }));
+}
+const currentOf = (element: HTMLElement) =>
+  element.getAttribute("aria-current");
+
+describe("AppFrame", () => {
+  it("marks the entry and the project of the address", () => {
+    const nav = show("/workspaces/w/projekte/p/aufgaben/neu");
+    expect(currentOf(nav.getByRole("link", { name: "Projekte" }))).toBe("true");
+    expect(currentOf(nav.getByRole("link", { name: "Offen" }))).toBe("true");
+    expect(currentOf(nav.getByRole("link", { name: "Konto" }))).toBeNull();
+  });
+
+  it("marks the page itself, and the start page only for itself and workspaces", () => {
+    const nav = show("/konto/tokens");
+    expect(currentOf(nav.getByRole("link", { name: "Konto" }))).toBe("true");
+    expect(currentOf(nav.getByRole("link", { name: "Projekte" }))).toBeNull();
+    cleanup();
+    expect(currentOf(show("/").getByRole("link", { name: "Projekte" }))).toBe(
+      "page",
+    );
+  });
+
+  it("lists an archived project only while it is open", () => {
+    expect(show("/").queryByRole("link", { name: /Alt/ })).toBeNull();
+    cleanup();
+    const nav = show("/workspaces/w/projekte/a");
+    expect(currentOf(nav.getByRole("link", { name: "Alt (archiviert)" }))).toBe(
+      "page",
+    );
+  });
+
+  it("says when there is nothing, and offers a skip link to the content", () => {
+    expect(show("/").getByText("Keine Projekte.")).toBeTruthy();
+    cleanup();
+    const nav = show("/", []);
+    expect(nav.getByText("Noch kein Workspace.")).toBeTruthy();
+    const skip = screen.getByRole("link", { name: "Zum Inhalt springen" });
+    expect(
+      document.querySelector(skip.getAttribute("href")!)?.textContent,
+    ).toBe("Inhalt");
+  });
+});

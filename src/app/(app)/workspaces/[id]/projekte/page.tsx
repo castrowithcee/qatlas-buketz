@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { headers } from "next/headers";
-import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { projectPath } from "@/lib/auth/routes";
-import { getWorkspaceProjects } from "@/lib/projects";
-import { buttonClass } from "@/app/_ui/button";
-import { Shell } from "@/app/_ui/form";
+import { AppPage } from "@/app/_ui/app-page";
+import { workspaceProjects } from "../../../own-workspaces";
 import { CreateProjectForm } from "./project-forms";
 
 export const metadata: Metadata = { title: "Projekte – Buketz" };
@@ -19,13 +16,12 @@ export default async function ProjectsPage({
 }) {
   const { id } = await params;
   await requireSession();
-  const actor = await getSessionActor(await headers());
   // Without membership in the workspace the page does not exist for this account.
-  const data = actor && (await getWorkspaceProjects(actor, id));
+  const data = await workspaceProjects(id);
   if (!data) notFound();
 
   return (
-    <Shell title={`Projekte: ${data.workspaceName}`}>
+    <AppPage title={`Projekte: ${data.workspaceName}`}>
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Deine Projekte</h2>
         {data.projects.length === 0 ? (
@@ -61,10 +57,6 @@ export default async function ProjectsPage({
           <CreateProjectForm workspaceId={id} />
         </section>
       )}
-
-      <Link href="/" className={`${buttonClass()} self-start`}>
-        Start
-      </Link>
-    </Shell>
+    </AppPage>
   );
 }

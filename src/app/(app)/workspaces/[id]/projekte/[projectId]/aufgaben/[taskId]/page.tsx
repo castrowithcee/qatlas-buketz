@@ -8,7 +8,7 @@ import { projectPath } from "@/lib/auth/routes";
 import type { DependentTask } from "@/lib/tasks";
 import { Actor } from "@/app/_ui/actor";
 import { buttonClass } from "@/app/_ui/button";
-import { Shell } from "@/app/_ui/form";
+import { AppPage } from "@/app/_ui/app-page";
 import { loadTaskForm } from "../data";
 import { SafeMarkdown } from "../markdown";
 import { TaskForm } from "../task-form";
@@ -40,7 +40,7 @@ export default async function TaskPage({
   );
 
   return (
-    <Shell title={task.title}>
+    <AppPage title={task.title}>
       {task.description !== "" && (
         <SafeMarkdown>{task.description}</SafeMarkdown>
       )}
@@ -96,7 +96,7 @@ export default async function TaskPage({
       >
         {data.project.name}
       </Link>
-    </Shell>
+    </AppPage>
   );
 }
 

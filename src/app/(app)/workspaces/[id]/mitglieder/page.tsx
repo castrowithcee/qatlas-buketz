@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/page";
 import { SIGN_IN_PATH, TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { listMembers } from "@/lib/workspaces/members";
-import { buttonClass } from "@/app/_ui/button";
-import { Shell } from "@/app/_ui/form";
+import { AppPage } from "@/app/_ui/app-page";
 import {
   AddMemberForm,
   ChangeRoleForm,
@@ -35,7 +33,7 @@ export default async function MembersPage({
 
   const { workspaceName, members, roles, invitations } = result;
   return (
-    <Shell title={`Mitglieder: ${workspaceName}`}>
+    <AppPage title={`Mitglieder: ${workspaceName}`}>
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Mitglieder</h2>
         <ul className="divide-line border-line rounded-box divide-y border">
@@ -87,10 +85,6 @@ export default async function MembersPage({
           </ul>
         )}
       </section>
-
-      <Link href="/" className={`${buttonClass()} self-start`}>
-        Start
-      </Link>
-    </Shell>
+    </AppPage>
   );
 }

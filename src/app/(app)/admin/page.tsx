@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { requireInstanceAdmin } from "@/lib/auth/page";
 import { listOpenInvitations } from "@/lib/invitations";
 import { listAllWorkspaces } from "@/lib/workspaces";
-import { buttonClass } from "@/app/_ui/button";
-import { Shell } from "@/app/_ui/form";
-import { SignOutButton } from "@/app/_ui/sign-out-button";
+import { AppPage } from "@/app/_ui/app-page";
 import { InviteForm } from "./invite-form";
 import { WorkspaceForm } from "./workspace-form";
 
@@ -23,7 +20,7 @@ export default async function AdminPage() {
   const overview = await listAllWorkspaces(await headers());
   const workspaces = overview.status === "ok" ? overview.workspaces : [];
   return (
-    <Shell title="Administration">
+    <AppPage title="Administration">
       <p className="text-muted text-sm">Angemeldet als {session.user.email}</p>
 
       <section className="flex flex-col gap-4">
@@ -77,13 +74,6 @@ export default async function AdminPage() {
           </ul>
         )}
       </section>
-
-      <div className="flex gap-3">
-        <Link href="/" className={buttonClass()}>
-          Start
-        </Link>
-        <SignOutButton />
-      </div>
-    </Shell>
+    </AppPage>
   );
 }

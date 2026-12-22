@@ -6,7 +6,7 @@ import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { projectPath } from "@/lib/auth/routes";
 import { buttonClass } from "@/app/_ui/button";
-import { Shell } from "@/app/_ui/form";
+import { AppPage } from "@/app/_ui/app-page";
 import { loadTaskForm } from "../data";
 import { TaskForm } from "../task-form";
 import { timeZones } from "../time-zones";
@@ -24,7 +24,7 @@ export default async function NewTaskPage({
   const data = actor && (await loadTaskForm(actor, id, projectId, null));
   if (!data || !data.canEdit) notFound();
   return (
-    <Shell title="Neue Aufgabe">
+    <AppPage title="Neue Aufgabe">
       <TaskForm
         workspaceId={id}
         projectId={projectId}
@@ -38,6 +38,6 @@ export default async function NewTaskPage({
       >
         {data.project.name}
       </Link>
-    </Shell>
+    </AppPage>
   );
 }

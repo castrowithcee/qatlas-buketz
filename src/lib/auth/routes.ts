@@ -1,5 +1,7 @@
 /** Paths the access rules refer to. Everything not listed as public needs a session. */
 
+export const HOME_PATH = "/";
+export const ACCOUNT_PATH = "/konto";
 export const SIGN_IN_PATH = "/anmelden";
 export const FORGOT_PASSWORD_PATH = "/passwort-vergessen";
 export const NEW_PASSWORD_PATH = "/passwort-neu";

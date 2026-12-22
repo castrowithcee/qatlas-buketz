@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
 import { requireSession } from "@/lib/auth/page";
 import { listApiTokens, listScopeOptions, type TokenScope } from "@/lib/tokens";
+import { AppPage } from "@/app/_ui/app-page";
 import { Notice } from "@/app/_ui/form";
 import { CreateTokenForm, RevokeTokenForm } from "./token-forms";
 
@@ -39,8 +39,7 @@ export default async function TokensPage() {
   ]);
   const tokens = result.status === "ok" ? result.tokens : [];
   return (
-    <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-6 p-6">
-      <h1 className="text-2xl font-semibold">API-Tokens</h1>
+    <AppPage title="API-Tokens">
       <p className="text-muted text-sm">
         Ein Token gibt einem Agenten oder einer Integration Zugang zur API, mit
         höchstens den Rechten deines Kontos. Du siehst es nur einmal, direkt
@@ -95,9 +94,6 @@ export default async function TokensPage() {
           </ul>
         )}
       </section>
-      <Link href="/" className="text-sm underline">
-        Zurück
-      </Link>
-    </main>
+    </AppPage>
   );
 }

@@ -50,6 +50,8 @@ export async function createProjectAction(
     field(form, "name"),
   );
   if (result.status === "created") {
+    // Without it the redirect keeps the rendered layout, and the sidebar would miss the project.
+    refresh();
     redirect(projectPath(workspaceId, result.project.id));
   }
   return {

@@ -9,7 +9,7 @@ import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { getProject, listProjectMembers } from "@/lib/projects";
 import { getTaskView, listTasksPage, type Task } from "@/lib/tasks";
 import { buttonClass } from "@/app/_ui/button";
-import { Shell } from "@/app/_ui/form";
+import { AppPage } from "@/app/_ui/app-page";
 import {
   AddMemberForms,
   ArchiveProjectForm,
@@ -60,7 +60,7 @@ export default async function ProjectPage({
   if (tasks.status !== "ok" || !view || !data) notFound();
 
   return (
-    <Shell title={project.name}>
+    <AppPage title={project.name}>
       <p className="text-muted text-sm">
         Deine Rolle: {project.roleName}
         {project.archived ? ". Das Projekt ist archiviert." : ""}
@@ -153,6 +153,6 @@ export default async function ProjectPage({
       >
         Projekte
       </Link>
-    </Shell>
+    </AppPage>
   );
 }

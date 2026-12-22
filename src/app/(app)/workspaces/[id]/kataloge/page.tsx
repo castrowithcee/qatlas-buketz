@@ -6,8 +6,7 @@ import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { CATALOGS, getWorkspaceCatalogs, type Catalog } from "@/lib/catalogs";
-import { buttonClass } from "@/app/_ui/button";
-import { Shell } from "@/app/_ui/form";
+import { AppPage } from "@/app/_ui/app-page";
 import { ChangeEntryForm, ColorDot, CreateEntryForm } from "./entry-forms";
 import { CATEGORY_LABELS } from "./labels";
 
@@ -34,7 +33,7 @@ export default async function CatalogsPage({
   const canManage = data.denied === null;
 
   return (
-    <Shell title={`Kataloge: ${data.workspaceName}`}>
+    <AppPage title={`Kataloge: ${data.workspaceName}`}>
       {data.denied === "totp_required" && (
         <p className="text-sm">
           Zum Ändern brauchst du die Zwei-Faktor-Anmeldung.{" "}
@@ -95,9 +94,6 @@ export default async function CatalogsPage({
           </section>
         );
       })}
-      <Link href="/" className={`${buttonClass()} self-start`}>
-        Start
-      </Link>
-    </Shell>
+    </AppPage>
   );
 }
