@@ -129,7 +129,8 @@ const titlesIn = (into: string | null, marker: string) =>
 
 const get = (path: string, who: Name) =>
   fetch(new URL(path, baseUrl), {
-    headers: { Cookie: cookies[who] },
+    // No keep-alive, see zugriff-konten.test.ts.
+    headers: { Cookie: cookies[who], Connection: "close" },
     redirect: "manual",
   });
 const withoutScripts = (html: string) =>
