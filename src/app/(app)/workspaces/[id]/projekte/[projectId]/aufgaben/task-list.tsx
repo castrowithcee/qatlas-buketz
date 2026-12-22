@@ -1,7 +1,4 @@
-import Link from "next/link";
 import { projectPath } from "@/lib/auth/routes";
-import { buttonClass } from "@/app/_ui/button";
-import { FilterLinks } from "@/app/_ui/filter";
 import type { Section } from "@/lib/tasks";
 import { ArrangeProvider } from "./arrange";
 import type { ListGroup } from "./list-data";
@@ -11,17 +8,13 @@ import { NewSection, SectionMenu } from "./section-controls";
 import { StatusChangeProvider } from "./status-change";
 import { TaskGroup } from "./task-group";
 import type { QuickAddOptions } from "./values";
+import { ViewBar } from "./view-bar";
 import {
-  activeFilters,
-  resetQuery,
-  viewQuery,
+  DEFAULT_VIEW,
+  moreQuery,
   type ViewOptions,
   type ViewSource,
 } from "./view-options";
-import { ViewButton } from "./view-sheet";
-
-/** Address parameter that names a group once per further page of it. */
-export const MORE_PARAM = "mehr";
 
 /** The tasks of the project page in the display the address asks for. */
 export function TaskList({
@@ -46,12 +39,6 @@ export function TaskList({
   sections: Section[];
 }) {
   const path = projectPath(workspaceId, projectId);
-  const moreHref = (key: string) =>
-    path +
-    viewQuery(
-      options,
-      new URLSearchParams([...more, key].map((one) => [MORE_PARAM, one])),
-    );
   const bySection = options.group === "abschnitt";
   const moving = quickAdd !== null && movable(options);
   const versions = moving
@@ -80,42 +67,22 @@ export function TaskList({
             ? (taskId) => moveChoices(groups, sections, group.key, taskId)
             : undefined
         }
-        moreHref={moreHref(group.key)}
+        moreHref={path + moreQuery(options, more, group.key)}
       />
     );
   });
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-lg font-semibold">Aufgaben</h2>
-      <div className="flex flex-wrap items-center gap-2">
-        <ViewButton path={path} source={source} options={options} />
-        {viewQuery(options) !== "" && (
-          <Link
-            href={path + resetQuery()}
-            scroll={false}
-            className={buttonClass("quiet")}
-          >
-            Zurücksetzen
-          </Link>
-        )}
-      </div>
-      <FilterLinks
-        items={activeFilters(options, source).map(
-          ({ key, value, name, query }) => ({
-            key: `${key}:${value}`,
-            name,
-            href: path + query,
-          }),
-        )}
+      <ViewBar
+        path={path}
+        source={source}
+        options={options}
+        reset={{ ...DEFAULT_VIEW, columns: options.columns }}
+        grouping
+        empty={groups.every(({ count }) => count === 0)}
       />
-      {groups.every(({ count }) => count === 0) && (
-        <p className="text-muted text-sm">
-          {Object.keys(options.filters).length > 0
-            ? "Keine passenden Aufgaben."
-            : "Keine Aufgaben."}
-        </p>
-      )}
-      <StatusChangeProvider>
+      <StatusChangeProvider projectId={projectId}>
         {bySection && quickAdd ? (
           <ArrangeProvider projectId={projectId} versions={versions}>
             {list}

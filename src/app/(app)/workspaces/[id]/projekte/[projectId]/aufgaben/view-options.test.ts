@@ -4,8 +4,9 @@ import {
   DEFAULT_VIEW,
   groupChoices,
   groupingOf,
+  hiddenStatuses,
+  moreQuery,
   readView,
-  resetQuery,
   sortChoices,
   taskQuery,
   toSearchParams,
@@ -86,7 +87,7 @@ describe("address", () => {
     expect(viewQuery(read(query.slice(1)), new URLSearchParams(query))).toBe(
       query,
     );
-    expect(resetQuery(new URLSearchParams(query))).toBe("?x=1");
+    expect(viewQuery(DEFAULT_VIEW, new URLSearchParams(query))).toBe("?x=1");
   });
 
   it("ignores what is invalid or not visible", () => {
@@ -97,6 +98,19 @@ describe("address", () => {
           `&feld.${id(99)}=1&${f(51)}=&${f(51)}=eins&${f(53)}=true&${f(54)}=x`,
       ),
     ).toEqual(DEFAULT_VIEW);
+  });
+
+  it("keeps the columns of the board beside the groups of the list", () => {
+    const view = read("spalten=abschnitt&gruppe=typ");
+    expect(view).toMatchObject({ columns: "abschnitt", group: "typ" });
+    expect(viewQuery(view)).toBe("?gruppe=typ&spalten=abschnitt");
+    expect(read("spalten=typ").columns).toBe("status");
+  });
+
+  it("asks for one more page of a group", () => {
+    expect(moreQuery(read("gruppe=typ"), ["a"], "a")).toBe(
+      "?mehr=a&mehr=a&gruppe=typ",
+    );
   });
 
   it("takes the searchParams of a page", () => {
@@ -161,6 +175,16 @@ describe("filter", () => {
     expect(activeFilters(view, source)[0]!.query).toBe(
       `?deadline=2026-03-01&${f(54)}=${id(61)}`,
     );
+  });
+});
+
+describe("hidden statuses", () => {
+  it("are the active ones the default display leaves out", () => {
+    expect(hiddenStatuses(read("zustaendig=ich"), source)).toEqual([
+      { id: id(11), query: "?zeige=erledigt&zustaendig=ich" },
+    ]);
+    expect(hiddenStatuses(read("zeige=erledigt"), source)).toEqual([]);
+    expect(hiddenStatuses(read(`status=${id(10)}`), source)).toEqual([]);
   });
 });
 

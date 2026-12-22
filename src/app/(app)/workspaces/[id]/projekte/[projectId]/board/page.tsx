@@ -1,0 +1,62 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { projectBoardPath } from "@/lib/auth/routes";
+import { loadTaskGroups, loadViewSource } from "../aufgaben/list-data";
+import { TaskViewNav } from "../aufgaben/task-view-nav";
+import {
+  MORE_PARAM,
+  readView,
+  toSearchParams,
+  viewQuery,
+} from "../aufgaben/view-options";
+import { requireProject } from "../project";
+import { Board } from "./board";
+
+export const metadata: Metadata = { title: "Board – Buketz" };
+
+export default async function BoardPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string; projectId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { id, projectId } = await params;
+  const { actor } = await requireProject(id, projectId);
+  const loaded = await loadViewSource(actor, id, projectId);
+  if (!loaded) notFound();
+  const { source, quickAdd, sections } = loaded;
+  const query = toSearchParams(await searchParams);
+  const options = readView(query, source);
+  const more = query.getAll(MORE_PARAM);
+  const groups = await loadTaskGroups(
+    actor,
+    projectId,
+    source,
+    { ...options, group: options.columns },
+    more,
+    true,
+  );
+  if (!groups) notFound();
+
+  return (
+    <>
+      <TaskViewNav
+        workspaceId={id}
+        projectId={projectId}
+        current={projectBoardPath}
+        query={viewQuery(options)}
+      />
+      <Board
+        workspaceId={id}
+        projectId={projectId}
+        groups={groups}
+        source={source}
+        options={options}
+        more={more}
+        quickAdd={quickAdd}
+        sections={sections}
+      />
+    </>
+  );
+}

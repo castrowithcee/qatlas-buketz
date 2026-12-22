@@ -1,10 +1,9 @@
 "use client";
 
-import { startTransition } from "react";
 import { Menu } from "@/app/_ui/menu";
 import { Status } from "@/app/_ui/status";
 import type { StatusCategory } from "@/lib/catalogs";
-import { useStatusChange } from "./status-change";
+import { useSetStatus } from "./status-change";
 
 export type StatusChoice = {
   id: string;
@@ -27,15 +26,7 @@ export function StatusMenu({
   current: StatusChoice;
   choices: StatusChoice[];
 }) {
-  const action = useStatusChange();
-  const select = (status: string) => {
-    if (status === current.id) return;
-    const form = new FormData();
-    form.set("taskId", taskId);
-    form.set("version", String(version));
-    form.set("status", status);
-    startTransition(() => action(form));
-  };
+  const setStatus = useSetStatus();
   return (
     <Menu
       label={`Status von ${title}`}
@@ -45,7 +36,9 @@ export function StatusMenu({
         id,
         label: <Status name={name} category={category} />,
       }))}
-      onSelect={select}
+      onSelect={(status) => {
+        if (status !== current.id) setStatus(taskId, version, status);
+      }}
     >
       <span className="sr-only">{`Status von ${title}: `}</span>
       <Status name={current.name} category={current.category} />

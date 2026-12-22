@@ -3,11 +3,26 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export type TabItem = { title: string; href: string };
+export type TabItem = {
+  title: string;
+  href: string;
+  /** Added to the address, not part of the comparison with the current one. */
+  query?: string;
+};
 
 /** Links between sibling pages. The entry with the longest address around the current one is marked. */
-export function TabNav({ label, items }: { label: string; items: TabItem[] }) {
-  const pathname = usePathname();
+export function TabNav({
+  label,
+  items,
+  current,
+}: {
+  label: string;
+  items: TabItem[];
+  /** Path of the shown page, where the address may name another one. */
+  current?: string;
+}) {
+  const address = usePathname();
+  const pathname = current ?? address;
   const active = items
     .filter(({ href }) => pathname === href || pathname.startsWith(`${href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0];
@@ -17,7 +32,7 @@ export function TabNav({ label, items }: { label: string; items: TabItem[] }) {
         {items.map((item) => (
           <li key={item.href} className="max-w-full">
             <Link
-              href={item.href}
+              href={item.href + (item.query ?? "")}
               aria-current={
                 item === active
                   ? pathname === item.href

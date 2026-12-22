@@ -19,6 +19,7 @@ export function QuickAdd({
   options,
   section,
   sections,
+  status,
   autoFocus,
 }: {
   workspaceId: string;
@@ -28,6 +29,8 @@ export function QuickAdd({
   section?: string | null;
   /** Lets the section be chosen. */
   sections?: Choice[];
+  /** The status the task gets; without it the default one. */
+  status?: string;
   /** Takes the focus when the surrounding sheet opens. */
   autoFocus?: boolean;
 }) {
@@ -47,6 +50,7 @@ export function QuickAdd({
         {!sections && (
           <input type="hidden" name="section" value={section ?? ""} />
         )}
+        {status && <input type="hidden" name="status" value={status} />}
         <Field
           label="Titel"
           name="title"

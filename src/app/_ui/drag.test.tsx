@@ -49,7 +49,7 @@ function layout() {
   );
 }
 
-function setup() {
+function setup(whole?: true) {
   const onDrop = vi.fn();
   render(
     <DragArea onDrop={onDrop}>
@@ -57,7 +57,7 @@ function setup() {
         ["one", ["a", "b"]],
         ["two", ["c"]],
       ].map(([id, items]) => (
-        <ul key={id as string} data-drag-list={id}>
+        <ul key={id as string} data-drag-list={id} data-drag-whole={whole}>
           {(items as string[]).map((item) => (
             <li key={item} data-drag-item={item}>
               <DragHandle />
@@ -90,6 +90,28 @@ describe("DragArea", () => {
       after: "c",
     });
     expect(document.querySelector("[data-drag-line]")).toBeNull();
+  });
+
+  it("takes a list as a whole, and not the one the entry is in", () => {
+    const { onDrop, handle } = setup(true);
+    fireEvent.pointerDown(handle, { ...pointer, clientY: 10 });
+    fireEvent.pointerMove(window, { ...pointer, clientY: 70 });
+    expect(document.querySelector("[data-drag-line]")).toBeNull();
+    fireEvent.pointerMove(window, { ...pointer, clientY: 110 });
+    fireEvent.pointerUp(window, { ...pointer, clientY: 110 });
+    expect(onDrop).toHaveBeenCalledExactlyOnceWith({
+      item: "a",
+      list: "two",
+      after: null,
+    });
+  });
+
+  it("drops nothing beside the area", () => {
+    const { onDrop, handle } = setup();
+    fireEvent.pointerDown(handle, { ...pointer, clientY: 10 });
+    fireEvent.pointerMove(window, { ...pointer, clientX: 300, clientY: 110 });
+    fireEvent.pointerUp(window, { ...pointer, clientX: 300, clientY: 110 });
+    expect(onDrop).not.toHaveBeenCalled();
   });
 
   it("drops nothing after a press without travel or after Escape", () => {
