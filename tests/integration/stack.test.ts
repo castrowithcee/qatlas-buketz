@@ -3,7 +3,7 @@ import { baseUrl, compose, psql, waitFor } from "./stack";
 
 async function health(): Promise<{
   status: number;
-  body: Record<string, string>;
+  body: Record<string, unknown>;
 }> {
   const response = await fetch(`${baseUrl}/api/health`, { cache: "no-store" });
   return { status: response.status, body: await response.json() };
@@ -75,6 +75,8 @@ describe("compose stack", () => {
         db: "ok",
         worker: "ok",
         version: expect.any(String),
+        oldestDueJobSeconds: expect.any(Number),
+        failedJobs: expect.any(Number),
       },
     });
 
@@ -92,6 +94,8 @@ describe("compose stack", () => {
         db: "ok",
         worker: "error",
         version: expect.any(String),
+        oldestDueJobSeconds: expect.any(Number),
+        failedJobs: expect.any(Number),
       });
     } finally {
       compose(["start", "worker"]);

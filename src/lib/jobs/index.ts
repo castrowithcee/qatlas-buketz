@@ -136,3 +136,20 @@ export async function hasRecentHeartbeat(
   );
   return result.rows[0]!.alive;
 }
+
+/**
+ * Age in whole seconds of the oldest job that is due and waiting, 0 if none is, and the number
+ * of jobs that failed for good. Both are served by partial indexes.
+ */
+export async function jobBacklog(): Promise<{
+  oldestDueJobSeconds: number;
+  failedJobs: number;
+}> {
+  const result = await query<{ age: number; failed: number }>(
+    `SELECT COALESCE((SELECT floor(extract(epoch FROM now() - min(run_at))) FROM job
+                       WHERE status = 'queued' AND run_at <= now()), 0)::float8 AS age,
+            (SELECT count(*) FROM job WHERE status = 'failed')::float8 AS failed`,
+  );
+  const row = result.rows[0]!;
+  return { oldestDueJobSeconds: row.age, failedJobs: row.failed };
+}
