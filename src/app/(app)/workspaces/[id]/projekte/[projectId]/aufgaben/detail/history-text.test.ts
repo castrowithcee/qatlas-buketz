@@ -27,6 +27,8 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-/i;
 const cases: [string, unknown, unknown, string][] = [
   ["created", null, "Neu", "hat die Aufgabe „Neu“ angelegt"],
   ["deleted", null, null, "hat die Aufgabe in den Papierkorb gelegt"],
+  ["milestone", false, true, "als Meilenstein gekennzeichnet"],
+  ["milestone", true, false, "Kennzeichnung als Meilenstein entfernt"],
   ["restored", null, null, "hat die Aufgabe wiederhergestellt"],
   ["title", "a", "b", "den Titel von „a“ auf „b“"],
   ["status", id(1), id(2), "von „Offen“ auf „Erledigt“"],

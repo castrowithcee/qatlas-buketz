@@ -300,3 +300,15 @@ describe("columns of the table", () => {
     expect(sortOfColumn(source, "status")).toBeNull();
   });
 });
+
+describe("the filter for milestones", () => {
+  it("narrows to them or to the others, and reads one value", () => {
+    const of = (query: string) =>
+      taskQuery(readView(new URLSearchParams(query), source), source).filter
+        .milestone;
+    expect(of("meilenstein=ja")).toBe(true);
+    expect(of("meilenstein=nein")).toBe(false);
+    expect(of("meilenstein=ja&meilenstein=nein")).toBe(true);
+    expect(of("meilenstein=x")).toBeUndefined();
+  });
+});
