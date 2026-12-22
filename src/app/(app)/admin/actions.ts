@@ -59,6 +59,8 @@ const WORKSPACE_MESSAGES: Record<
   invalid_email: MESSAGES.invalid_email,
   unknown_account:
     "Zu dieser Adresse gibt es kein Konto. Lade die Person zuerst ein.",
+  account_locked:
+    "Dieses Konto ist gesperrt. Entsperre es zuerst oder wähle ein anderes.",
 };
 
 export async function createWorkspaceAction(

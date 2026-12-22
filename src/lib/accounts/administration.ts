@@ -1,0 +1,311 @@
+import type { PoolClient } from "pg";
+import { checkInstanceAdmin, type InstanceAdminCheck } from "@/lib/auth/access";
+import { accountLimitKey } from "@/lib/auth/account-limit";
+import { accountActor, type Actor } from "@/lib/auth/actor";
+import {
+  sendPasswordResetByAdmin,
+  unusablePasswordHash,
+} from "@/lib/auth/server";
+import { withActingAccount } from "@/lib/db";
+import { hasBearerCredential } from "@/lib/tokens";
+import type { LastHolder } from "./refusal";
+
+/**
+ * Accounts across the whole instance. Every operation takes the request headers and is for an
+ * instance admin with a confirmed second factor, in person: a Bearer header is rejected even when
+ * a cookie comes along. The functions in the database that do the work check the same once more.
+ */
+
+export type Denied =
+  Exclude<InstanceAdminCheck, { ok: true }>["reason"] | "token_not_allowed";
+
+export type AccountStatus = "active" | "locked" | "deleted";
+
+export type AccountSummary = {
+  id: string;
+  name: string;
+  /** Null for a deleted account. */
+  email: string | null;
+  status: AccountStatus;
+  instanceAdmin: boolean;
+  secondFactor: boolean;
+  workspaces: { id: string; name: string }[];
+  lastSignInAt: Date | null;
+  createdAt: Date;
+};
+
+/** Sort key of the last entry of a page: lower-cased name, then id. */
+export type AccountPageCursor = { name: string; id: string };
+
+export type AccountEvent = {
+  id: string;
+  createdAt: Date;
+  action:
+    | "locked"
+    | "unlocked"
+    | "password_reset"
+    | "second_factor_reset"
+    | "deleted";
+  actor: { id: string; name: string } | null;
+  target: { id: string; name: string } | null;
+};
+
+const MAX_PAGE_SIZE = 100;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** Deadlock and serialization failure: the transaction did nothing and may run again. */
+const RETRYABLE = new Set(["40P01", "40001"]);
+const MAX_ATTEMPTS = 5;
+
+async function administrator(
+  headers: Headers,
+): Promise<{ ok: true; actor: Actor } | { ok: false; reason: Denied }> {
+  if (hasBearerCredential(headers)) {
+    return { ok: false, reason: "token_not_allowed" };
+  }
+  const check = await checkInstanceAdmin(headers);
+  return check.ok
+    ? { ok: true, actor: accountActor(check.session.user.id) }
+    : check;
+}
+
+/** Cuts the extra row that tells whether another page follows. */
+function pageOf<T>(rows: T[], limit: number) {
+  const items = rows.slice(0, limit);
+  return { items, last: rows.length > limit ? items.at(-1) : undefined };
+}
+const pageSize = (limit: number) =>
+  Math.min(Math.max(Math.trunc(limit), 1), MAX_PAGE_SIZE);
+
+/**
+ * One page of the accounts by name. search finds part of a name or address. Without a status it
+ * lists active and locked accounts, deleted ones only when asked for.
+ */
+export async function listAccounts(
+  headers: Headers,
+  input: {
+    search?: string;
+    status?: AccountStatus;
+    limit: number;
+    after: AccountPageCursor | null;
+  },
+): Promise<
+  | { status: "ok"; items: AccountSummary[]; next: AccountPageCursor | null }
+  | { status: Denied }
+> {
+  const admin = await administrator(headers);
+  if (!admin.ok) return { status: admin.reason };
+  const limit = pageSize(input.limit);
+  return withActingAccount(admin.actor, async (client) => {
+    const result = await client.query<AccountSummary & { sortName: string }>(
+      `SELECT * FROM (
+         SELECT u.id, u.name, lower(u.name) AS "sortName",
+                CASE WHEN u.deleted_at IS NULL THEN u.email END AS email,
+                CASE WHEN u.deleted_at IS NOT NULL THEN 'deleted'
+                     WHEN u.locked_at IS NOT NULL THEN 'locked' ELSE 'active' END AS status,
+                EXISTS (SELECT 1 FROM instance_admin a WHERE a.user_id = u.id) AS "instanceAdmin",
+                COALESCE(u.two_factor_enabled, false) AS "secondFactor",
+                (SELECT COALESCE(json_agg(json_build_object('id', w.id, 'name', w.name)
+                                          ORDER BY lower(w.name), w.id), '[]')
+                   FROM workspace w WHERE w.id = ANY (app.workspaces_of_account(u.id))) AS workspaces,
+                u.last_sign_in_at AS "lastSignInAt", u.created_at AS "createdAt"
+           FROM auth_user u) a
+        WHERE ($1::text IS NULL OR strpos(a."sortName", lower($1::text)) > 0
+                                OR strpos(a.email, lower($1::text)) > 0)
+          AND CASE WHEN $2::text IS NULL THEN a.status <> 'deleted' ELSE a.status = $2::text END
+          AND ($3::text IS NULL OR (a."sortName", a.id) > ($3::text, $4::uuid))
+        ORDER BY a."sortName", a.id
+        LIMIT $5`,
+      [
+        input.search?.trim() || null,
+        input.status ?? null,
+        input.after?.name ?? null,
+        input.after?.id ?? null,
+        limit + 1,
+      ],
+    );
+    const { items, last } = pageOf(result.rows, limit);
+    return {
+      status: "ok" as const,
+      items: items.map((account) => ({
+        id: account.id,
+        name: account.name,
+        email: account.email,
+        status: account.status,
+        instanceAdmin: account.instanceAdmin,
+        secondFactor: account.secondFactor,
+        workspaces: account.workspaces,
+        lastSignInAt: account.lastSignInAt,
+        createdAt: account.createdAt,
+      })),
+      next: last ? { name: last.sortName, id: last.id } : null,
+    };
+  });
+}
+
+/** One page of the log, newest first. before is the id of the last entry of the page before. */
+export async function listAccountEvents(
+  headers: Headers,
+  input: { limit: number; before: string | null },
+): Promise<
+  | { status: "ok"; items: AccountEvent[]; next: string | null }
+  | { status: Denied }
+> {
+  const admin = await administrator(headers);
+  if (!admin.ok) return { status: admin.reason };
+  const limit = pageSize(input.limit);
+  const account = (column: string) =>
+    `(SELECT json_build_object('id', u.id, 'name', u.name) FROM auth_user u WHERE u.id = e.${column})`;
+  return withActingAccount(admin.actor, async (client) => {
+    const result = await client.query<AccountEvent>(
+      `SELECT e.id::text AS id, e.created_at AS "createdAt", e.action,
+              ${account("actor_id")} AS actor, ${account("target_id")} AS target
+         FROM account_event e
+        WHERE $1::bigint IS NULL OR e.id < $1::bigint
+        ORDER BY e.id DESC
+        LIMIT $2`,
+      [input.before, limit + 1],
+    );
+    const { items, last } = pageOf(result.rows, limit);
+    return { status: "ok" as const, items, next: last?.id ?? null };
+  });
+}
+
+type Refused = Denied | "not_found";
+
+/** Runs one of the functions of the database that act on an account, with what belongs to it. */
+async function act<Result extends { status: string }>(
+  headers: Headers,
+  accountId: string,
+  run: (client: PoolClient) => Promise<Result>,
+): Promise<Result | { status: Refused }> {
+  const admin = await administrator(headers);
+  if (!admin.ok) return { status: admin.reason };
+  if (!UUID.test(accountId)) return { status: "not_found" };
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await withActingAccount(admin.actor, run);
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (attempt === MAX_ATTEMPTS || !code || !RETRYABLE.has(code)) {
+        throw error;
+      }
+    }
+  }
+}
+
+async function call<Result>(
+  client: PoolClient,
+  sql: string,
+  values: unknown[],
+): Promise<Result> {
+  const result = await client.query<{ result: Result }>(
+    `SELECT ${sql} AS result`,
+    values,
+  );
+  return result.rows[0]!.result;
+}
+
+export type LockAccountResult =
+  | { status: "locked" | "already_locked" | Refused }
+  | ({ status: "last_holder" } & LastHolder);
+
+/** Ends every session, token and claim of the account and lets it in nowhere. */
+export function lockAccount(
+  headers: Headers,
+  accountId: string,
+): Promise<LockAccountResult> {
+  return act<LockAccountResult>(headers, accountId, (client) =>
+    call(client, "app.lock_account($1)", [accountId]),
+  );
+}
+
+export type UnlockAccountResult = {
+  status: "unlocked" | "not_locked" | Refused;
+};
+
+/** The account may sign in again. Sessions, tokens and claims do not come back. */
+export function unlockAccount(
+  headers: Headers,
+  accountId: string,
+): Promise<UnlockAccountResult> {
+  return act<UnlockAccountResult>(headers, accountId, (client) =>
+    call(client, "app.unlock_account($1)", [accountId]),
+  );
+}
+
+export type ResetPasswordResult =
+  { status: "reset"; mailed: boolean } | { status: "account_locked" | Refused };
+
+/**
+ * Makes the password useless, ends every session and mails a link to set a new one. Not mailed:
+ * everything else is done, and the operation may run again.
+ */
+export async function resetAccountPassword(
+  headers: Headers,
+  accountId: string,
+): Promise<ResetPasswordResult> {
+  const result = await act<
+    { status: "reset"; email: string } | { status: "account_locked" | Refused }
+  >(headers, accountId, async (client) => {
+    const reset = await call<{ status: "reset" | "account_locked" | Refused }>(
+      client,
+      "app.reset_account_password($1, $2)",
+      [accountId, await unusablePasswordHash()],
+    );
+    if (reset.status !== "reset") return { status: reset.status };
+    const account = await client.query<{ email: string }>(
+      "SELECT email FROM auth_user WHERE id = $1",
+      [accountId],
+    );
+    return { status: "reset", email: account.rows[0]!.email };
+  });
+  if (result.status !== "reset") return result;
+  return {
+    status: "reset",
+    mailed: await sendPasswordResetByAdmin(result.email),
+  };
+}
+
+export type ResetSecondFactorResult = {
+  status: "reset" | "no_second_factor" | Refused;
+};
+
+/** Removes the second factor with its backup codes and ends every session. */
+export function resetSecondFactor(
+  headers: Headers,
+  accountId: string,
+): Promise<ResetSecondFactorResult> {
+  return act<ResetSecondFactorResult>(headers, accountId, (client) =>
+    call(client, "app.reset_account_second_factor($1)", [accountId]),
+  );
+}
+
+export type DeleteAccountResult =
+  { status: "deleted" | Refused } | ({ status: "last_holder" } & LastHolder);
+
+/**
+ * Removes the person for good: every access, membership and field value, name and address. What
+ * the account wrote stays under the name "Gelöschtes Konto".
+ */
+export function deleteAccount(
+  headers: Headers,
+  accountId: string,
+): Promise<DeleteAccountResult> {
+  return act<DeleteAccountResult>(headers, accountId, async (client) => {
+    const account = await client.query<{ email: string }>(
+      "SELECT email FROM auth_user WHERE id = $1",
+      [accountId],
+    );
+    const result = await call<DeleteAccountResult>(
+      client,
+      "app.delete_account($1)",
+      [accountId],
+    );
+    if (result.status === "deleted") {
+      await client.query("DELETE FROM auth_rate_limit WHERE key = $1", [
+        accountLimitKey(account.rows[0]!.email),
+      ]);
+    }
+    return result;
+  });
+}

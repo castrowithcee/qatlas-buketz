@@ -1,3 +1,4 @@
+import { isAccountOpen } from "./account-state";
 import { accountActor } from "./actor";
 import {
   hasWorkspacePermission,
@@ -10,10 +11,14 @@ export type Session = NonNullable<
   Awaited<ReturnType<ReturnType<typeof getAuth>["api"]["getSession"]>>
 >;
 
-/** Validates the session cookie against the database; null without a valid session. */
+/** Validates the session cookie against the database; null without a valid session of an open account. */
 export async function getSessionFor(headers: Headers): Promise<Session | null> {
   // Refreshing the expiry is left to the proxy, which can pass the new cookie on.
-  return getAuth().api.getSession({ headers, query: { disableRefresh: true } });
+  const session = await getAuth().api.getSession({
+    headers,
+    query: { disableRefresh: true },
+  });
+  return session && (await isAccountOpen(session.user.id)) ? session : null;
 }
 
 export type InstanceAdminCheck =
