@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Sheet } from "./sheet";
 
 function Host() {
@@ -20,7 +20,10 @@ function Host() {
   );
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function open() {
   render(<Host />);
@@ -53,5 +56,28 @@ describe("Sheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it("is a panel beside the page on a wide screen, and modal otherwise", () => {
+    const modal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    for (const wide of [false, true]) {
+      vi.stubGlobal("matchMedia", () => ({
+        matches: wide,
+        addEventListener() {},
+        removeEventListener() {},
+      }));
+      modal.mockClear();
+      render(
+        <Sheet side footer={null} title="Aufgabe" onClose={() => {}}>
+          Inhalt
+        </Sheet>,
+      );
+      const dialog = screen.getByRole<HTMLDialogElement>("dialog");
+      expect(dialog.open).toBe(true);
+      expect(modal).toHaveBeenCalledTimes(wide ? 0 : 1);
+      expect(dialog.hasAttribute("data-side-panel")).toBe(wide);
+      expect(screen.queryByRole("button", { name: "Fertig" })).toBeNull();
+      cleanup();
+    }
   });
 });

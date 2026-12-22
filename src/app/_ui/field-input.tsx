@@ -20,6 +20,7 @@ export function FieldInput({
   empty = EMPTY,
   rows = 2,
   maxLength,
+  onChange,
 }: {
   type: FieldType;
   name: string;
@@ -35,12 +36,21 @@ export function FieldInput({
   /** Text. */
   rows?: number;
   maxLength?: number;
+  /** The texts the input would submit, none when it is empty. With it, `value` is controlled. */
+  onChange?: (texts: string[]) => void;
 }) {
   const chosen = Array.isArray(value) ? value : [value];
   const offered = options.filter(
     (option) => option.active !== false || chosen.includes(option.id),
   );
   const text = value === null ? "" : String(value);
+  const bound = onChange
+    ? {
+        value: text,
+        onChange: ({ target }: { target: { value: string } }) =>
+          onChange(target.value === "" ? [] : [target.value]),
+      }
+    : { defaultValue: text };
 
   if (type === "multi_select") {
     return (
@@ -52,7 +62,21 @@ export function FieldInput({
             key={option.id}
             name={name}
             value={option.id}
-            defaultChecked={chosen.includes(option.id)}
+            {...(onChange
+              ? {
+                  checked: chosen.includes(option.id),
+                  onChange: ({ target }: { target: { checked: boolean } }) =>
+                    onChange(
+                      offered
+                        .map(({ id }) => id)
+                        .filter((id) =>
+                          id === option.id
+                            ? target.checked
+                            : chosen.includes(id),
+                        ),
+                    ),
+                }
+              : { defaultChecked: chosen.includes(option.id) })}
           >
             {option.name}
           </Check>
@@ -66,7 +90,7 @@ export function FieldInput({
         label={label}
         name={name}
         required={required}
-        defaultValue={text}
+        {...bound}
         empty={empty}
         options={
           type === "person"
@@ -90,7 +114,7 @@ export function FieldInput({
           required={required}
           rows={rows}
           maxLength={maxLength}
-          defaultValue={text}
+          {...bound}
           className={controlClass}
         />
       ) : (
@@ -99,7 +123,7 @@ export function FieldInput({
           required={required}
           type={type}
           step={type === "number" ? "any" : undefined}
-          defaultValue={text}
+          {...bound}
           autoComplete="off"
           className={controlClass}
         />

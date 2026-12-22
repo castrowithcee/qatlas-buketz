@@ -29,5 +29,11 @@ export async function loadTaskForm(
     fields: await getProjectFields(actor, projectId, "task"),
   };
   const controls = controlsOf(source);
-  return { project, ...view, controls, values: valuesOf(source, controls) };
+  return {
+    project,
+    ...view,
+    controls,
+    values: valuesOf(source, controls),
+    statuses: source.statuses,
+  };
 }

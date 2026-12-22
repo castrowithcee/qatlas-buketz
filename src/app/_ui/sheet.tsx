@@ -1,41 +1,68 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { Button } from "./button";
 
+// The breakpoint of the lg: classes below.
+const WIDE = "(min-width: 64rem)";
+
+function watchWidth(onChange: () => void) {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
 /**
- * Modal dialog: from the bottom edge on a phone, centred on wider screens. Render it only while
- * it is open; on unmount the focus returns to where it was.
+ * Modal dialog: from the bottom edge on a phone, centred on wider screens. With `side` it is a
+ * panel at the right edge on wide screens instead, beside the page and not modal. Render it only
+ * while it is open; on unmount the focus returns to where it was.
  */
 export function Sheet({
   title,
   onClose,
   footer,
+  side = false,
   children,
 }: {
   title: string;
   onClose: () => void;
+  /** null: no footer. */
   footer?: ReactNode;
+  side?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const wide = useSyncExternalStore(
+    watchWidth,
+    () => window.matchMedia(WIDE).matches,
+    () => false,
+  );
+  const panel = side && wide;
   useEffect(() => {
     const dialog = ref.current!;
     const before = document.activeElement;
-    dialog.showModal();
+    if (panel) dialog.show();
+    else dialog.showModal();
     // Otherwise the first focus lands on the close button.
     (dialog.querySelector<HTMLElement>("[data-autofocus]") ?? dialog).focus();
     return () => {
       dialog.close();
       if (before instanceof HTMLElement) before.focus();
     };
-  }, []);
+  }, [panel]);
   return (
     <dialog
       ref={ref}
       tabIndex={-1}
       aria-labelledby={titleId}
+      data-side-panel={panel ? "" : undefined}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.preventDefault();
@@ -49,7 +76,11 @@ export function Sheet({
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className="bg-surface text-fg rounded-t-sheet backdrop:bg-scrim sm:rounded-sheet mt-auto mb-0 max-h-[88dvh] w-full max-w-none flex-col overflow-hidden open:flex sm:m-auto sm:max-w-md"
+      className={`bg-surface text-fg flex-col overflow-hidden open:flex ${
+        panel
+          ? "border-line fixed inset-y-0 right-0 left-auto z-30 m-0 h-dvh max-h-none w-(--panel-width) max-w-full border-l pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)]"
+          : "rounded-t-sheet backdrop:bg-scrim sm:rounded-sheet mt-auto mb-0 max-h-[88dvh] w-full max-w-none sm:m-auto sm:max-w-md"
+      }`}
     >
       <header className="border-line flex items-center justify-between gap-2 border-b py-1 pr-1 pl-4">
         <h2
@@ -60,16 +91,18 @@ export function Sheet({
         </h2>
         <Button look="quiet" icon="close" label="Schließen" onClick={onClose} />
       </header>
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
         {children}
       </div>
-      <footer className="border-line flex flex-wrap justify-end gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        {footer ?? (
-          <Button look="primary" onClick={onClose}>
-            Fertig
-          </Button>
-        )}
-      </footer>
+      {footer !== null && (
+        <footer className="border-line flex flex-wrap justify-end gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          {footer ?? (
+            <Button look="primary" onClick={onClose}>
+              Fertig
+            </Button>
+          )}
+        </footer>
+      )}
     </dialog>
   );
 }
