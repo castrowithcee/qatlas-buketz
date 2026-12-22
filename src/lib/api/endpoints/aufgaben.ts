@@ -5,8 +5,11 @@ import {
   DESCRIPTION_MAX_LENGTH,
   PRIORITIES,
   SECTION_NAME_MAX_LENGTH,
+  TASK_GROUPS,
   TASK_SORTS,
   TITLE_MAX_LENGTH,
+  normalizeTaskDate,
+  type TaskGrouping,
   type TaskOrder,
   type TaskSort,
 } from "@/lib/tasks/rules";
@@ -208,13 +211,13 @@ const customFieldsFilter = z
       'Only tasks with these values: a JSON object of fieldId to a value or a list of values, any of which may match. null matches an empty field. Example: {"<fieldId>": ["<optionId>", null]}. A multi_select matches when it holds one of the named options.',
   });
 
-const FIELD_SORT = /^customFields\.([0-9a-fA-F-]{36})$/;
+const FIELD_NAME = /^customFields\.([0-9a-fA-F-]{36})$/;
 const sortParam = z
   .union([
     z.enum(TASK_SORTS),
     z
       .string()
-      .regex(FIELD_SORT)
+      .regex(FIELD_NAME)
       .refine((value) => z.uuid().safeParse(value.split(".")[1]).success),
   ])
   .default("createdAt")
@@ -225,22 +228,50 @@ const sortParam = z
 
 /** What a checked sort parameter names. */
 export function taskOrder(sort: string): TaskOrder {
-  const fieldId = FIELD_SORT.exec(sort)?.[1];
+  const fieldId = FIELD_NAME.exec(sort)?.[1];
   return fieldId ? { fieldId } : (sort as TaskSort);
 }
 
-export const taskListQuerySchema = listQuery(
-  Object.keys(listedShape),
-  TASK_CORE_FIELDS,
-).extend({
+const orNone = z.union([z.literal("none").transform(() => null), z.uuid()]);
+const deadlineFilter = z
+  .string()
+  .refine(
+    (value) =>
+      value === "overdue" ||
+      value === "none" ||
+      normalizeTaskDate({ date: value }) !== null,
+    "Expected overdue, none or a date YYYY-MM-DD.",
+  )
+  .transform((value) =>
+    value === "overdue" || value === "none" ? value : { until: value },
+  )
+  .optional()
+  .meta({
+    description:
+      "overdue: the status has the category open and the deadline has passed. none: tasks without a deadline. YYYY-MM-DD: deadline up to and including this day in UTC. An all-day deadline counts to the end of its day in UTC.",
+  });
+
+/** The filters of the list and of the counts. */
+const taskFilterShape = {
   status: anyOf(z.uuid(), "Only tasks with this status."),
   statusCategory: anyOf(
     z.enum(STATUS_CATEGORIES),
     `Only tasks whose status has this category: ${STATUS_CATEGORIES.join(", ")}.`,
   ),
-  type: anyOf(z.uuid(), "Only tasks of this type."),
-  label: anyOf(z.uuid(), "Only tasks with this label."),
-  assignee: anyOf(z.uuid(), "Only tasks assigned to this account."),
+  type: anyOf(orNone, "Only tasks of this type, none for those without one."),
+  label: anyOf(
+    orNone,
+    "Only tasks with this label, none for those without any.",
+  ),
+  assignee: anyOf(
+    orNone,
+    "Only tasks assigned to this account, none for those assigned to nobody.",
+  ),
+  priority: anyOf(
+    z.enum(PRIORITIES),
+    `Only tasks with this priority: ${PRIORITIES.join(", ")}.`,
+  ),
+  deadline: deadlineFilter,
   customFields: customFieldsFilter,
   blocked: z
     .enum(["true", "false"])
@@ -256,25 +287,45 @@ export const taskListQuerySchema = listQuery(
     .meta({
       description: "Only tasks with an active claim, or only those without.",
     }),
-  section: z
-    .string()
-    .transform((list) => list.split(","))
-    .pipe(
-      z
-        .array(z.union([z.literal("none").transform(() => null), z.uuid()]))
-        .max(50),
-    )
-    .optional()
-    .meta({
-      description:
-        "Only tasks in this section of the project, none for those without one. Comma separated: any of them.",
-    }),
+  section: anyOf(
+    orNone,
+    "Only tasks in this section of the project, none for those without one.",
+  ),
+};
+
+export const taskListQuerySchema = listQuery(
+  Object.keys(listedShape),
+  TASK_CORE_FIELDS,
+).extend({
+  ...taskFilterShape,
   sort: sortParam,
   order: z
     .enum(["asc", "desc"])
     .default("asc")
     .meta({ description: "Default asc." }),
 });
+
+export const taskCountQuerySchema = z.strictObject({
+  ...taskFilterShape,
+  groupBy: z
+    .union([
+      z.enum(TASK_GROUPS),
+      z
+        .string()
+        .regex(FIELD_NAME)
+        .refine((value) => z.uuid().safeParse(value.split(".")[1]).success),
+    ])
+    .meta({
+      description:
+        "What to count by. customFields.<fieldId> takes a single_select, person or checkbox field of the tasks in the project.",
+    }),
+});
+
+/** What a checked groupBy parameter names. */
+export function taskGrouping(groupBy: string): TaskGrouping {
+  const fieldId = FIELD_NAME.exec(groupBy)?.[1];
+  return fieldId ? { fieldId } : (groupBy as TaskGrouping);
+}
 
 /** A cursor belongs to the order it was made in. */
 export function taskCursorSchema(sort: string, order: string) {
@@ -569,6 +620,28 @@ export const aufgabenEndpoints: Endpoint[] = [
         nextCursor: z.string().nullable().meta({
           description: "Cursor of the next page, null on the last page.",
         }),
+      }),
+    },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/projects/{projectId}/task-counts",
+    summary: "Count the tasks of a project by group",
+    description:
+      "For every member of the project. Counts exactly what the list of its tasks returns with the same filters, per value of groupBy and in no meaningful order. Groups without tasks are left out.",
+    params: projectParamsSchema,
+    query: taskCountQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(
+          z.object({
+            value: z.union([z.string(), z.boolean()]).nullable().meta({
+              description:
+                "Id of the section, status, account, task type or option, the priority, or the state of a checkbox. null: tasks without a value.",
+            }),
+            count: z.int(),
+          }),
+        ),
       }),
     },
   },

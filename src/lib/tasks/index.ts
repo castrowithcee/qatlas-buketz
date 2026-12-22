@@ -6,9 +6,7 @@ import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import {
   TEXT_KEY_LENGTH,
-  checkFieldFilter,
   checkFieldValues,
-  fieldFilterSql,
   fieldSort,
   fieldValuesSql,
   writeFieldValues,
@@ -17,8 +15,9 @@ import {
   type Parameter,
 } from "@/lib/fields";
 import { clientHasProjectPermission } from "@/lib/permissions";
-import { CLAIM_SQL, IS_CLAIMED_SQL, type Claim } from "./claim";
+import { CLAIM_SQL, type Claim } from "./claim";
 import { DEPENDENCY_SQL, type TaskDependencies } from "./dependencies";
+import { filteredTasksSql, type TaskFilter } from "./filter";
 import { historyOf, recordHistory } from "./history";
 import { PROJECT_SQL, type TaskProjects } from "./projects";
 import { recordTask } from "./record";
@@ -37,7 +36,9 @@ import { DEADLINE_END_SQL, instant, micros } from "./sql";
 
 export * from "./claim";
 export * from "./comments";
+export * from "./counts";
 export * from "./dependencies";
+export type { TaskFilter } from "./filter";
 export { listHistory } from "./history";
 export { recordTaskEvent } from "./record";
 export * from "./projects";
@@ -159,21 +160,6 @@ export function getTask(
   );
 }
 
-/** Each filter matches any of its values, several filters all have to match. */
-export type TaskFilter = {
-  status?: string[];
-  statusCategory?: StatusCategory[];
-  type?: string[];
-  label?: string[];
-  assignee?: string[];
-  /** Field id to the accepted values, null for the empty one. */
-  customFields?: Record<string, unknown[]>;
-  blocked?: boolean;
-  claimed?: boolean;
-  /** null for the tasks without a section. */
-  section?: (string | null)[];
-};
-
 /**
  * Where a page ended. key is the sort key of the last task, null when its custom field is empty.
  * For the order of creation it is always null: the time never changes and is looked up by the id,
@@ -241,18 +227,16 @@ export function listTasksPage(
     ) {
       return { status: "not_found" as const };
     }
-    const { filter, after, descending, sort } = input;
+    const { after, descending, sort } = input;
     const values: unknown[] = [];
     const parameter: Parameter = (value) => `$${values.push(value)}`;
-    const any = (column: string, type: string, accepted?: string[]) =>
-      accepted ? `AND ${column} = ANY (${parameter(accepted)}::${type}[])` : "";
-
-    const checked = await checkFieldFilter(
+    const matching = await filteredTasksSql(
       client,
       projectId,
-      filter.customFields ?? {},
+      input.filter,
+      parameter,
     );
-    if (checked.status === "invalid") return checked;
+    if (matching.status === "invalid") return matching;
 
     const order: FieldSort | null =
       typeof sort === "object"
@@ -311,31 +295,7 @@ export function listTasksPage(
     >(
       `SELECT t.id, (${order.key})::text AS key,
               (SELECT row_to_json(f) FROM (SELECT ${columns(input.fields)}) f) AS json
-         FROM task_project tp
-         JOIN task t ON t.id = tp.task_id
-         JOIN task_status s ON s.id = t.status_id
-        WHERE tp.project_id = ${parameter(projectId)}
-          ${any("t.status_id", "uuid", filter.status)}
-          ${any("s.category", "text", filter.statusCategory)}
-          ${any("t.type_id", "uuid", filter.type)}
-          ${
-            filter.label
-              ? `AND EXISTS (SELECT 1 FROM task_label tl
-                              WHERE tl.task_id = t.id ${any("tl.label_id", "uuid", filter.label)})`
-              : ""
-          }
-          ${any("t.assignee_id", "uuid", filter.assignee)}
-          ${filter.blocked === undefined ? "" : `AND ${DEPENDENCY_SQL.blocked} = ${parameter(filter.blocked)}`}
-          ${filter.claimed === undefined ? "" : `AND ${IS_CLAIMED_SQL} = ${parameter(filter.claimed)}`}
-          ${
-            filter.section
-              ? `AND (tp.section_id = ANY (${parameter(filter.section.filter((id) => id !== null))}::uuid[])
-                  ${filter.section.includes(null) ? "OR tp.section_id IS NULL" : ""})`
-              : ""
-          }
-          ${checked.filters
-            .map((entry) => `AND ${fieldFilterSql(entry, "t.id", parameter)}`)
-            .join(" ")}
+         ${matching.from}
           ${behind}
         ORDER BY ${order.key} ${direction} NULLS LAST, t.id ${direction}
         LIMIT ${parameter(input.limit + 1)}`,
