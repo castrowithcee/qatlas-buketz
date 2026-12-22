@@ -5,6 +5,7 @@ import { taskPath } from "@/lib/auth/routes";
 import { MoveMenu } from "./arrange";
 import type { ListTask } from "./list-data";
 import type { MoveChoice } from "./move-target";
+import { SubtaskTree } from "./subtask-tree";
 import { TaskCheck } from "./task-check";
 import { statusOf, TaskFacts, TaskStatusMenu } from "./task-facts";
 import type { ViewSource } from "./view-options";
@@ -60,6 +61,7 @@ export function TaskRow({
       {moves && (
         <MoveMenu taskId={task.id} title={task.title} choices={moves} />
       )}
+      <SubtaskTree workspaceId={workspaceId} task={task} />
     </li>
   );
 }

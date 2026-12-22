@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { projectPath } from "@/lib/auth/routes";
+import { withSubtasksBelow } from "./aufgaben/hierarchy-data";
 import { loadTaskGroups, loadViewSource } from "./aufgaben/list-data";
 import { TaskList } from "./aufgaben/task-list";
 import { loadSavedViews } from "./aufgaben/saved-view-data";
@@ -58,7 +59,7 @@ export default async function ProjectPage({
       <TaskList
         workspaceId={id}
         projectId={projectId}
-        groups={groups}
+        groups={await withSubtasksBelow(actor, projectId, groups)}
         source={source}
         options={options}
         more={more}

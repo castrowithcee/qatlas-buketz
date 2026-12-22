@@ -5,6 +5,7 @@ import { taskPath } from "@/lib/auth/routes";
 import { MoveMenu } from "../aufgaben/arrange";
 import type { ListTask } from "../aufgaben/list-data";
 import type { MoveChoice } from "../aufgaben/move-target";
+import { ParentHint, subtaskProgress } from "../aufgaben/subtask-info";
 import {
   statusChoices,
   statusOf,
@@ -33,11 +34,25 @@ export function TaskCard({
   moves?: MoveChoice[];
   canEdit: boolean;
 }) {
+  const progress = subtaskProgress(task);
   return (
     <li
       data-drag-item={canEdit ? task.id : undefined}
       className="border-line bg-surface rounded-box flex flex-col border text-sm"
     >
+      {(task.parent || task.hiddenParent) && (
+        <div className="px-3 pt-2">
+          <ParentHint
+            parent={task.parent}
+            hidden={task.hiddenParent}
+            href={
+              task.parent && task.parentProjectId
+                ? taskPath(workspaceId, task.parentProjectId, task.parent.id)
+                : null
+            }
+          />
+        </div>
+      )}
       <Link
         href={taskPath(workspaceId, projectId, task.id)}
         className="flex min-w-0 flex-col justify-center gap-1 px-3 py-2"
@@ -48,6 +63,7 @@ export function TaskCard({
           {!canEdit && columns !== "status" && (
             <Status {...statusOf(task, source)} />
           )}
+          {progress && <span>Unteraufgaben: {progress} abgeschlossen</span>}
           <TaskFacts task={task} source={source} />
         </span>
       </Link>

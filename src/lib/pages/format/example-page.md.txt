@@ -1,0 +1,66 @@
+:::style{color="blue" align="center"}
+# Überschrift 🚀
+:::
+
+:::style{background="yellow" align="right"}
+**fett***kursiv*~~durch~~`code`:u[unter][Link](https://example.org/a?b=1 "Titel"):color[bunt]{text="red" background="gray"}\
+:ref[Plan \[Entwurf\]]{page="page-1"}:ref[Aufgabe | 1]{task="task-1"}:ref[Projekt \*A\*]{project="project-1"}:ref[nicht verfügbar]{teamspace="teamspace-1"}:ref[bericht_final.pdf]{file="file-1"}:web[Post]{href="mailto:a@example.org"}:mention[Anna]{account="account-1"}
+:::
+
+::unsupported[paragraph: Verlauf:]{#block0000003}
+
+::blank
+
+- außen
+  - innen
+
+3. drei
+
+- [x] erledigt
+- [ ] offen
+
+> Zitat
+
+```md
+:::callout
+	# kein Baustein
+:::
+```
+
+:::table{widths="auto,120" cells="B2:width=auto"}
+| A | B \| C |
+| --- | --: |
+| eins:br[]zwei |  |
+:::
+
+---
+
+:::callout{#block0000026 kind="warning" icon="⚠️"}
+Achtung
+:::
+
+:::details[Mehr]{#block0000028}
+Inhalt
+:::
+
+::::columns{#block0000030}
+:::column{width="30"}
+links
+:::
+
+:::column
+- rechts
+:::
+::::
+
+::image[Bild]{#block0000037 file="file-2" caption="Unterschrift" width="50" align="left"}
+
+::file[bericht_final.pdf]{#block0000038 file="file-3"}
+
+::database[Kontakte]{#block0000039 database="database-1" view="view-1"}
+
+::bookmark[Plan \[Entwurf\]]{#block0000040 page="page-2"}
+
+::bookmark[Seite]{#block0000041 href="/w/seite"}
+
+::unsupported[poll: Morgen]{#block0000042}

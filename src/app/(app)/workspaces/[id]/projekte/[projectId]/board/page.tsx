@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { projectBoardPath } from "@/lib/auth/routes";
+import { withParentLinks } from "../aufgaben/hierarchy-data";
 import { loadTaskGroups, loadViewSource } from "../aufgaben/list-data";
 import { loadSavedViews } from "../aufgaben/saved-view-data";
 import { SavedViews } from "../aufgaben/saved-views";
@@ -65,7 +66,7 @@ export default async function BoardPage({
       <Board
         workspaceId={id}
         projectId={projectId}
-        groups={groups}
+        groups={await withParentLinks(actor, projectId, groups)}
         source={source}
         options={options}
         more={more}
