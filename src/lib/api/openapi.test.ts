@@ -101,7 +101,9 @@ describe("lists", () => {
             ? ["application/octet-stream"]
             : success === "events"
               ? ["text/event-stream"]
-              : ["application/json"],
+              : success === "markdown"
+                ? ["text/markdown"]
+                : ["application/json"],
       );
     }
   });

@@ -1,19 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   CONTENT_MAX_BYTES,
-  DOCUMENT_TITLE_MAX_LENGTH,
+  PAGE_TITLE_MAX_LENGTH,
   checkContent,
-  normalizeDocumentTitle,
-  toMarkdown,
+  normalizePageTitle,
 } from "./rules";
 
-describe("document rules", () => {
+describe("page rules", () => {
   it("keeps a title in one line and within its length", () => {
-    expect(normalizeDocumentTitle(" Ein\n Titel ")).toBe("Ein Titel");
-    const longest = "x".repeat(DOCUMENT_TITLE_MAX_LENGTH);
-    expect(normalizeDocumentTitle(longest)).toBe(longest);
+    expect(normalizePageTitle(" Ein\n Titel ")).toBe("Ein Titel");
+    const longest = "x".repeat(PAGE_TITLE_MAX_LENGTH);
+    expect(normalizePageTitle(longest)).toBe(longest);
     for (const bad of [" ", `${longest}x`, "a\0b", "a\u0007b", "\ud800"]) {
-      expect(normalizeDocumentTitle(bad)).toBeNull();
+      expect(normalizePageTitle(bad)).toBeNull();
     }
   });
 
@@ -25,9 +24,5 @@ describe("document rules", () => {
       "too_large",
     );
     expect(checkContent("a\0b")).toBe("not_storable");
-  });
-
-  it("puts the title above the content", () => {
-    expect(toMarkdown({ title: "T", content: "Text\n" })).toBe("# T\n\nText\n");
   });
 });

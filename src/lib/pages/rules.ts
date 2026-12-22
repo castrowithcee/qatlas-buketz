@@ -1,14 +1,14 @@
-/** What a document may look like. Without database access, so client components can use it too. */
+/** What a page may look like. Without database access, so client components can use it too. */
 
-export const DOCUMENT_TITLE_MAX_LENGTH = 200;
+export const PAGE_TITLE_MAX_LENGTH = 200;
 /** In bytes as UTF-8. */
 export const CONTENT_MAX_BYTES = 1_000_000;
 
 /** Trimmed title in one line; null when empty, too long or with characters no title has. */
-export function normalizeDocumentTitle(input: string): string | null {
+export function normalizePageTitle(input: string): string | null {
   const title = input.trim().replace(/\s+/g, " ");
   return title !== "" &&
-    title.length <= DOCUMENT_TITLE_MAX_LENGTH &&
+    title.length <= PAGE_TITLE_MAX_LENGTH &&
     title.isWellFormed() &&
     !/\p{Cc}/u.test(title)
     ? title
@@ -23,9 +23,4 @@ export function checkContent(
   return new TextEncoder().encode(content).length > CONTENT_MAX_BYTES
     ? "too_large"
     : "ok";
-}
-
-/** The document as one Markdown text. */
-export function toMarkdown(document: { title: string; content: string }) {
-  return `# ${document.title}\n\n${document.content}`;
 }

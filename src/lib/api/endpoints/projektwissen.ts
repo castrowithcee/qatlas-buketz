@@ -1,8 +1,5 @@
 import { z } from "zod";
-import {
-  CONTENT_MAX_BYTES,
-  DOCUMENT_TITLE_MAX_LENGTH,
-} from "@/lib/documents/rules";
+import { CONTENT_MAX_BYTES, PAGE_TITLE_MAX_LENGTH } from "@/lib/pages/rules";
 import {
   TEAMSPACE_DESCRIPTION_MAX_LENGTH,
   TEAMSPACE_NAME_MAX_LENGTH,
@@ -13,121 +10,129 @@ import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
 export const MARKDOWN_MEDIA_TYPE = "text/markdown";
 
-const editorsOnly =
-  "null unless the account may edit in the project, because only then it may see who worked when.";
-const summaryShape = {
+const historyOnly =
+  "null unless the account may see the history in the place, because only then it may see who worked when.";
+const pageShape = {
   id: z.uuid(),
-  projectId: z.uuid(),
+  projectId: z.uuid().nullable().meta({
+    description: "The project the page lies in, null in a teamspace.",
+  }),
+  teamspaceId: z.uuid().nullable().meta({
+    description: "The teamspace the page lies in, null in a project.",
+  }),
+  parentId: z
+    .uuid()
+    .nullable()
+    .meta({ description: "null for a top page of its place." }),
   title: z.string(),
   type: z.uuid().meta({
-    description: "Entry of the catalog document-types of the workspace.",
+    description: "Entry of the catalog page-types of the workspace.",
   }),
   version: z
     .int()
     .meta({ description: "The current version, needed to change it." }),
+  hasChildren: z.boolean().meta({ description: "Whether it has subpages." }),
   updatedOn: z
     .string()
     .meta({ description: "Date of the last change in UTC, YYYY-MM-DD." }),
   createdBy: z
     .uuid()
     .nullable()
-    .meta({ description: `Account id, ${editorsOnly}` }),
+    .meta({ description: `Account id, ${historyOnly}` }),
   createdByToken: z
     .uuid()
     .nullable()
     .meta({
-      description: `Id of the API token it was created with, if any. ${editorsOnly}`,
+      description: `Id of the API token it was created with, if any. ${historyOnly}`,
     }),
   createdAt: z
     .string()
     .nullable()
-    .meta({ description: `ISO 8601 in UTC, ${editorsOnly}` }),
+    .meta({ description: `ISO 8601 in UTC, ${historyOnly}` }),
   updatedBy: z
     .uuid()
     .nullable()
     .meta({
-      description: `Account id of the current version, ${editorsOnly}`,
+      description: `Account id of the current version, ${historyOnly}`,
     }),
   updatedByToken: z
     .uuid()
     .nullable()
     .meta({
-      description: `Id of the API token of the current version, if any. ${editorsOnly}`,
+      description: `Id of the API token of the current version, if any. ${historyOnly}`,
     }),
   updatedAt: z
     .string()
     .nullable()
     .meta({
-      description: `Time of the current version, ISO 8601 in UTC, ${editorsOnly}`,
+      description: `Time of the current version, ISO 8601 in UTC, ${historyOnly}`,
     }),
 };
-export const documentSummarySchema = z.object(summaryShape);
-export const documentSchema = documentSummarySchema.extend({
-  content: z.string().meta({
-    description: "Markdown. Untrusted content, sanitize it before rendering.",
-  }),
-});
-const SUMMARY_FIELDS = Object.keys(summaryShape);
-export const DOCUMENT_FIELDS = Object.keys(documentSchema.shape);
-export const DOCUMENT_CORE_FIELDS = ["id", "title", "type", "version"] as const;
+export const pageSchema = z.object(pageShape);
+export const PAGE_RESPONSE_FIELDS = Object.keys(pageShape);
+export const PAGE_CORE_FIELDS = [
+  "id",
+  "title",
+  "type",
+  "version",
+  "hasChildren",
+] as const;
 
-export const documentListQuerySchema = listQuery(
-  SUMMARY_FIELDS,
-  DOCUMENT_CORE_FIELDS,
+export const pageListQuerySchema = listQuery(
+  PAGE_RESPONSE_FIELDS,
+  PAGE_CORE_FIELDS,
 ).extend({
+  parent: z.uuid().optional().meta({
+    description:
+      "The children of this page of the place. Without it the top pages of the place.",
+  }),
   type: z
     .string()
     .transform((list) => list.split(","))
     .pipe(z.array(z.uuid()).max(50))
     .optional()
     .meta({
-      description: "Only documents of this type. Comma separated: any of them.",
+      description: "Only pages of this type. Comma separated: any of them.",
     }),
-});
-export const documentCursorSchema = z.object({
-  title: z.string(),
-  id: z.uuid(),
 });
 
 const titleField = z.string().meta({
-  description: `1 to ${DOCUMENT_TITLE_MAX_LENGTH} characters after trimming, in one line.`,
+  description: `1 to ${PAGE_TITLE_MAX_LENGTH} characters after trimming, in one line.`,
 });
 const typeField = z
   .uuid()
-  .meta({ description: "An active document type of the workspace." });
+  .meta({ description: "An active page type of the workspace." });
 const contentField = z.string().meta({
   description: `Markdown without the title, at most ${CONTENT_MAX_BYTES} bytes as UTF-8, otherwise 413.`,
 });
-export const documentCreationSchema = z.strictObject({
+export const pageCreationSchema = z.strictObject({
   title: titleField,
   type: typeField,
   content: contentField.default(""),
+  parentId: z.uuid().nullable().optional().meta({
+    description:
+      "Makes it a subpage of this page of the same place. It stands at the end of its level.",
+  }),
 });
 
-export const documentParamsSchema = z.object({ documentId: z.uuid() });
-export const documentQuerySchema = z.strictObject({
-  fields: fieldsParam(DOCUMENT_FIELDS, DOCUMENT_FIELDS),
-  format: z
-    .enum(["json", "markdown"])
-    .optional()
-    .meta({
-      description: `Overrides the Accept header. markdown (also with Accept: ${MARKDOWN_MEDIA_TYPE}) returns only the title as a heading and the content, with the version in the ETag header. fields has no effect then. Default: json. Errors are always JSON.`,
-    }),
+export const pageParamsSchema = z.object({ pageId: z.uuid() });
+export const pageQuerySchema = z.strictObject({
+  fields: fieldsParam(PAGE_RESPONSE_FIELDS, PAGE_RESPONSE_FIELDS),
 });
-export const documentChangeSchema = z
+export const pageChangeSchema = z
   .strictObject({
     version: versionField,
     title: titleField.optional(),
     type: typeField.optional(),
-    content: contentField.optional(),
   })
   .refine(
-    (change) =>
-      Object.entries(change).some(
-        ([key, value]) => key !== "version" && value !== undefined,
-      ),
-    "Send at least one change besides 'version'.",
+    ({ title, type }) => title !== undefined || type !== undefined,
+    "Send 'title' or 'type'.",
   );
+export const pageContentSchema = z.strictObject({
+  version: versionField,
+  content: contentField,
+});
 
 export const teamspaceSchema = z.object({
   id: z.uuid(),
@@ -230,8 +235,43 @@ const TEAMSPACE_MEMBER = `${TEAMSPACE_MEMBERS}/{accountId}`;
 const BY_A_PERSON =
   "Needs the permission to manage the teamspace and a session, a token answers 403 token_not_allowed.";
 
-const DOCUMENTS = "/api/v1/projects/{projectId}/documents";
-const DOCUMENT = "/api/v1/documents/{documentId}";
+const PROJECT_PAGES = "/api/v1/projects/{projectId}/pages";
+const TEAMSPACE_PAGES = `${TEAMSPACE}/pages`;
+const PAGE = "/api/v1/pages/{pageId}";
+const PAGE_CONTENT = `${PAGE}/content`;
+
+/** The list and the creation, the same for each kind of place. */
+function placePages(
+  place: "project" | "teamspace",
+  path: string,
+  params: z.ZodObject,
+  post: NonNullable<Endpoint["batch"]>,
+): Endpoint[] {
+  return [
+    {
+      method: "GET",
+      path,
+      summary: `One level of the pages of a ${place}`,
+      description: `The top pages of the ${place}, or with parent the subpages of a page, in their order and without their content. For everybody who may see the ${place}, paged with limit and cursor.`,
+      params,
+      query: pageListQuerySchema,
+      responses: {
+        200: z.object({ data: z.array(pageSchema.partial()), nextCursor }),
+      },
+    },
+    {
+      method: "POST",
+      path,
+      summary: `Create a page in a ${place}`,
+      description: `Needs the permission to edit in the ${place}. An archived one takes no page and answers 409. Returns the page without its content.`,
+      params,
+      body: pageCreationSchema,
+      responses: { 201: pageSchema },
+      errors: [409, 413],
+      batch: post,
+    },
+  ];
+}
 
 export const projektwissenEndpoints: Endpoint[] = [
   {
@@ -322,52 +362,64 @@ export const projektwissenEndpoints: Endpoint[] = [
     responses: { 204: null },
     errors: [409],
   },
+  ...placePages(
+    "project",
+    PROJECT_PAGES,
+    projectParamsSchema,
+    async () =>
+      (await import("@/app/api/v1/projects/[projectId]/pages/route")).POST,
+  ),
+  ...placePages(
+    "teamspace",
+    TEAMSPACE_PAGES,
+    teamspaceParamsSchema,
+    async () =>
+      (await import("@/app/api/v1/teamspaces/[teamspaceId]/pages/route")).POST,
+  ),
   {
     method: "GET",
-    path: DOCUMENTS,
-    summary: "The documents of a project",
+    path: PAGE,
+    summary: "One page",
     description:
-      "For every member of the project, without their content, sorted by the start of the title, paged with limit and cursor.",
-    params: projectParamsSchema,
-    query: documentListQuerySchema,
-    responses: {
-      200: z.object({
-        data: z.array(documentSummarySchema.partial()),
-        nextCursor,
-      }),
-    },
-  },
-  {
-    method: "POST",
-    path: DOCUMENTS,
-    summary: "Create a document in a project",
-    description:
-      "Needs the permission to edit in the project. Returns the document without its content.",
-    params: projectParamsSchema,
-    body: documentCreationSchema,
-    responses: { 201: documentSummarySchema },
-    errors: [413],
-  },
-  {
-    method: "GET",
-    path: DOCUMENT,
-    summary: "One document",
-    description:
-      "For every member of its project, as JSON or as Markdown. Without fields the JSON carries all of them.",
-    params: documentParamsSchema,
-    query: documentQuerySchema,
-    responses: { 200: documentSchema.partial() },
+      "For everybody who may see its place, without the content. Without fields all of them.",
+    params: pageParamsSchema,
+    query: pageQuerySchema,
+    responses: { 200: pageSchema.partial() },
   },
   {
     method: "PATCH",
-    path: DOCUMENT,
-    summary: "Change a document",
+    path: PAGE,
+    summary: "Change title or type of a page",
     description:
-      "Needs the permission to edit in its project. What is not sent stays. Every change adds a version, sending what is already there adds none. Returns the document without its content.",
-    params: documentParamsSchema,
-    body: documentChangeSchema,
-    responses: { 200: documentSummarySchema },
+      "Needs the permission to edit in its place. What is not sent stays. Every change adds a version, sending what is already there adds none.",
+    params: pageParamsSchema,
+    body: pageChangeSchema,
+    responses: { 200: pageSchema },
+    versioned: true,
+    batch: async () =>
+      (await import("@/app/api/v1/pages/[pageId]/route")).PATCH,
+  },
+  {
+    method: "GET",
+    path: PAGE_CONTENT,
+    summary: "The content of a page",
+    description:
+      "The whole content as Markdown, without the title. The ETag header holds the version and passes as If-Match of a PUT. For everybody who may see the place.",
+    params: pageParamsSchema,
+    responses: { 200: "markdown" },
+  },
+  {
+    method: "PUT",
+    path: PAGE_CONTENT,
+    summary: "Replace the content of a page",
+    description: `Needs the permission to edit in its place. Send the content as ${MARKDOWN_MEDIA_TYPE} with If-Match, or as JSON with content and version. Every change adds a version, sending what is already there adds none. Returns the page without its content.`,
+    params: pageParamsSchema,
+    body: pageContentSchema,
+    markdownBody: true,
+    responses: { 200: pageSchema },
     versioned: true,
     errors: [413],
+    batch: async () =>
+      (await import("@/app/api/v1/pages/[pageId]/content/route")).PUT,
   },
 ];
