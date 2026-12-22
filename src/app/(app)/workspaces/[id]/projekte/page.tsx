@@ -23,10 +23,10 @@ export default async function ProjectsPage({
   return (
     <AppPage title={`Projekte: ${data.workspaceName}`}>
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Deine Projekte</h2>
+        <h2 className="text-lg font-semibold">Projekte</h2>
         {data.projects.length === 0 ? (
           <p className="text-muted text-sm">
-            Du bist noch in keinem Projekt dieses Workspace.
+            Hier gibt es für dich noch keine Projekte.
           </p>
         ) : (
           <ul className="divide-line border-line rounded-box divide-y border">

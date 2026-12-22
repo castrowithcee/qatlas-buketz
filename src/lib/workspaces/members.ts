@@ -30,6 +30,8 @@ export type WorkspaceMember = {
   email: string;
   roleId: string;
   roleName: string;
+  /** Holds places.manage, whatever the role is called. */
+  isOwner: boolean;
   /** Whether the acting account may change the role and end the membership: not of an owner, unless it is one. */
   canChange: boolean;
 };
@@ -80,6 +82,7 @@ export async function listMembers(
     );
     const members = await client.query<WorkspaceMember>(
       `SELECT m.user_id AS "userId", u.name, u.email, m.role_id AS "roleId", r.name AS "roleName",
+              app.role_has_permission(m.role_id, 'places.manage') AS "isOwner",
               app.may_change_holder(m.workspace_id, m.role_id) AS "canChange"
          FROM workspace_member m
          JOIN auth_user u ON u.id = m.user_id

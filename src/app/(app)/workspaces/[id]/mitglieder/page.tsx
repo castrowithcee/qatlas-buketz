@@ -36,12 +36,17 @@ export default async function MembersPage({
     <AppPage title={`Mitglieder: ${workspaceName}`}>
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Mitglieder</h2>
+        <p className="text-muted text-sm">
+          Ein Owner verwaltet jedes Projekt und jeden Teamspace, auch ohne
+          Mitglied darin zu sein. Nur ein Owner ernennt oder entfernt Owner.
+        </p>
         <ul className="divide-line border-line rounded-box divide-y border">
           {members.map((member) => (
             <li key={member.userId} className="flex flex-col gap-2 p-3 text-sm">
               <span className="break-all">
                 {member.name} &lt;{member.email}&gt;
                 {member.userId === session.user.id ? " (du)" : ""}
+                {member.isOwner && <strong> Owner</strong>}
               </span>
               {member.canChange ? (
                 <>
@@ -54,7 +59,9 @@ export default async function MembersPage({
                   <RemoveMemberForm workspaceId={id} userId={member.userId} />
                 </>
               ) : (
-                <span className="text-muted">{member.roleName}</span>
+                <span className="text-muted">
+                  Nur ein Owner kann das ändern.
+                </span>
               )}
             </li>
           ))}
