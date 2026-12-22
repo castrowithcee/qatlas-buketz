@@ -14,9 +14,13 @@ import { saveKey, type EditedTask } from "./edited-task";
 
 /**
  * One value of a task that is saved on its own. `form` goes to the form of its inputs, `hidden`
- * and `bar` belong into it.
+ * and `bar` belong into it. For `pinned` see `useSave`.
  */
-export function useTaskValue(task: EditedTask, control: Control) {
+export function useTaskValue(
+  task: EditedTask,
+  control: Control,
+  pinned = false,
+) {
   const { workspaceId, projectId, taskId, version } = task;
   const { name } = control;
   const rendered = valuesOfControl(control, task.values);
@@ -26,6 +30,7 @@ export function useTaskValue(task: EditedTask, control: Control) {
     key: saveKey(task, name),
     value: rendered,
     version,
+    pinned,
     initial: outcomeOf(answer, rendered),
     async send(value, base) {
       const form = new FormData();

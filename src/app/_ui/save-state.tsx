@@ -22,17 +22,29 @@ const LOOK = {
   },
 } as const;
 
+/** The state alone, for a place that is one of many and must not announce each change. */
+export function SaveLook({
+  state,
+  compact = false,
+}: {
+  state: SaveState;
+  /** A phone shows the sign alone. */
+  compact?: boolean;
+}) {
+  const look = LOOK[state];
+  return (
+    <span className={`inline-flex items-center gap-1 text-sm ${look.tone}`}>
+      <Icon name={look.icon} />
+      <span className={compact ? "max-md:sr-only" : ""}>{look.text}</span>
+    </span>
+  );
+}
+
 /** Always render it, also without a state: a live region only announces later changes. */
 export function SaveMark({ state }: { state?: SaveState }) {
-  const look = state && LOOK[state];
   return (
     <span role="status" className="inline-flex text-sm">
-      {look && (
-        <span className={`inline-flex items-center gap-1 ${look.tone}`}>
-          <Icon name={look.icon} />
-          {look.text}
-        </span>
-      )}
+      {state && <SaveLook state={state} />}
     </span>
   );
 }
