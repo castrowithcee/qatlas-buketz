@@ -208,10 +208,17 @@ export async function acceptInvitation(
     return "weak_password";
   }
   // Checked before hashing so that invalid links cost no hashing work.
-  if (!(await verifyInvitation(token))) return "invalid";
+  const usable = await verifyInvitation(token);
+  if (!usable) return "invalid";
   const passwordHash = await (await getAuth().$context).password.hash(password);
 
   return withTransaction(async (client) => {
+    // One acceptance per address at a time: each locks its own invitation, the account and then the
+    // other invitations of the address, so two of them would deadlock.
+    await client.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended('invitation:' || $1, 0))",
+      [usable.email],
+    );
     const found = await client.query<{
       id: string;
       email: string;
