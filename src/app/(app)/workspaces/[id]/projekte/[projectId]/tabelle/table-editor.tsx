@@ -202,8 +202,16 @@ function Unsaved({
   const name = `„${control.label}“ von „${title}“`;
   return (
     <>
-      <p role="status" className="sr-only">
-        {saved.state === "confirmed" && `${name}: Vom Server bestätigt.`}
+      <p
+        role="status"
+        className={
+          saved.notice
+            ? "border-control bg-surface rounded-box border p-2 text-sm break-words"
+            : "sr-only"
+        }
+      >
+        {saved.state === "confirmed" &&
+          `${name}: Vom Server bestätigt. ${saved.notice ?? ""}`}
       </p>
       {saved.unsent && !saved.sending && !isOpen && (
         <div className="border-control bg-surface rounded-box flex flex-col items-start gap-2 border p-2">
