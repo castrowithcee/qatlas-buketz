@@ -1,4 +1,8 @@
-export type JobHandler = (payload: unknown) => Promise<void>;
+/** lastAttempt: the job is not tried again when the handler fails. */
+export type JobHandler = (
+  payload: unknown,
+  lastAttempt: boolean,
+) => Promise<void>;
 export type JobHandlers = Record<string, JobHandler>;
 
 /** Joins the handlers of all areas. Throws for a job type registered twice. */
