@@ -41,6 +41,8 @@ export type ViewOptions = {
   filters: FilterValue;
   /** Columns of the table beside the title, in their order; null for the default. */
   fields: string[] | null;
+  /** The open saved view; it travels with the display, which may differ from it. */
+  view?: string;
 };
 
 export const DEFAULT_VIEW: ViewOptions = {
@@ -78,7 +80,11 @@ const OWN_KEYS = [
   ...FILTER_KEYS,
 ];
 const isOwn = (key: string) =>
-  OWN_KEYS.includes(key) || key.startsWith(FIELD_PREFIX);
+  OWN_KEYS.includes(key) || key === VIEW_PARAM || key.startsWith(FIELD_PREFIX);
+
+const VIEW_PARAM = "ansicht";
+const VIEW_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const GROUPS = {
   keine: "Keine",
@@ -307,7 +313,9 @@ export function readView(
       filters[group.id] = group.single ? [values[0]!] : [...new Set(values)];
     }
   }
+  const view = params.get(VIEW_PARAM);
   return {
+    ...(view && VIEW_ID.test(view) && { view: view.toLowerCase() }),
     group: chosen("gruppe", groupChoices(source), DEFAULT_VIEW.group),
     sort: chosen("sortierung", sortChoices(source), DEFAULT_VIEW.sort),
     descending: params.get("richtung") === "ab",
@@ -351,6 +359,7 @@ export function viewQuery(
       query.append(key, value);
     }
   }
+  if (options.view) query.append(VIEW_PARAM, options.view);
   const text = query.toString();
   return text && `?${text}`;
 }
