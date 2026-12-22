@@ -202,11 +202,15 @@ INSERT INTO app.task_dependency (task_id, blocker_id, workspace_id)
 -- The parent of t1 is in the trash.
 INSERT INTO app.task_parent (task_id, parent_id, workspace_id) VALUES
   ('${tasks.t2}', '${tasks.t1}', '${ws.w1}'), ('${tasks.t1}', '${tasks.t5}', '${ws.w1}');
--- A trigger names the acting account as the one who claims.
+-- A trigger names the acting account as the one who claims. The worker ends claims of accounts that
+-- may not edit the task, so everyone claims only in their own places.
+SELECT set_config('buketz.acting_account', '${accounts.foreign}', false);
+INSERT INTO app.task_claim (task_id, workspace_id, expires_at)
+  VALUES ('${tasks.t4}', '${ws.w3}', now() + interval '1 hour');
 SELECT set_config('buketz.acting_account', '${accounts.manager}', false);
 INSERT INTO app.task_claim (task_id, workspace_id, expires_at)
   SELECT id, workspace_id, now() + interval '1 hour' FROM app.task
-   WHERE id IN (${list(Object.values(tasks))});
+   WHERE id IN (${list([tasks.t1, tasks.t2, tasks.t3, tasks.t5, tasks.t6])});
 INSERT INTO app.task_comment (task_id, workspace_id, body)
   SELECT id, workspace_id, 'x' FROM app.task WHERE id IN (${list(Object.values(tasks))});
 INSERT INTO app.task_history (task_id, workspace_id, field)
