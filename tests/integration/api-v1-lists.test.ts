@@ -267,6 +267,10 @@ WITH added AS (
   RETURNING id, workspace_id, title, type_id)
 INSERT INTO app.document_version (document_id, workspace_id, number, title, type_id, content)
   SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+WITH added AS (
+  INSERT INTO app.file (workspace_id, project_id, name) VALUES ('${data[0]!.id}', '${projects[0]}', 'A.txt') RETURNING id, workspace_id, name)
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '00/00/' || repeat('0', 32) FROM added;
 COMMIT;
 WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${task}', '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
