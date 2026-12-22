@@ -224,7 +224,7 @@ describe("creating a project in the UI", () => {
     const text = await page.text();
     expect(text).toContain(projectName);
     expect(text).toContain("Aufgaben");
-    expect(text).toContain("Dokumente");
+    expect(text).toContain("Dokumentation");
     const settings = await get(settingsPath(ws.w1, projectId), cookies.owner);
     expect(await settings.text()).toContain("Mitglied hinzufügen");
   });

@@ -90,10 +90,10 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALU
   ('${project}', '${ws.own}', '${ids.reader}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND level = 'project' AND key = 'project_viewer'));
 BEGIN;
 WITH added AS (
-  INSERT INTO app.document (workspace_id, project_id, title, type_id)
-    SELECT workspace_id, '${project}', '<b>Handbuch ${run}', id FROM app.document_type WHERE workspace_id = '${ws.own}' LIMIT 1
+  INSERT INTO app.page (workspace_id, place_id, position, title, type_id)
+    SELECT workspace_id, '${project}', 1, '<b>Handbuch ${run}', id FROM app.page_type WHERE workspace_id = '${ws.own}' LIMIT 1
   RETURNING id, workspace_id, title, type_id)
-INSERT INTO app.document_version (document_id, workspace_id, number, title, type_id, content)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
   SELECT id, workspace_id, 1, title, type_id, '' FROM added;
 COMMIT;
 WITH assigned AS (
@@ -204,7 +204,7 @@ describe("the app frame", () => {
 describe("the project areas", () => {
   const below = [
     "",
-    "/dokumente",
+    "/dokumentation",
     "/einstellungen",
     "/aufgaben/neu",
     `/aufgaben/${task}`,
@@ -254,8 +254,8 @@ describe("the project areas", () => {
     }
   });
 
-  it("lists the document titles as text", async () => {
-    const html = await page(`${projectHref}/dokumente`, "reader");
+  it("lists the page titles as text", async () => {
+    const html = await page(`${projectHref}/dokumentation`, "reader");
     expect(html).toContain(`&lt;b&gt;Handbuch ${run}`);
     expect(html).not.toContain(`<b>Handbuch`);
   });

@@ -20,7 +20,7 @@ import {
 export * from "./rules";
 
 /**
- * The catalogs of a workspace: task statuses, task types, labels and document types. Every member
+ * The catalogs of a workspace: task statuses, task types, labels and page types. Every member
  * reads them, changing them needs workspace_catalog.manage and a confirmed TOTP. Entries are
  * deactivated, never deleted: an inactive one stays readable where it is used and must not be
  * offered for new objects.
@@ -36,7 +36,7 @@ const DEFINITIONS: Record<Catalog, { table: string; columns: string }> = {
   },
   "task-types": { table: "task_type", columns: "" },
   labels: { table: "label", columns: ", c.color" },
-  "document-types": { table: "document_type", columns: "" },
+  "page-types": { table: "page_type", columns: "" },
 };
 
 export type CatalogEntry = {
@@ -218,7 +218,7 @@ async function recordEntries(
 export type NewCatalogEntry =
   | { catalog: "statuses"; name: string; category: StatusCategory }
   | { catalog: "labels"; name: string; color: Color }
-  | { catalog: "task-types" | "document-types"; name: string };
+  | { catalog: "task-types" | "page-types"; name: string };
 
 export type CreateEntryResult =
   | { status: "created"; entry: CatalogEntry }

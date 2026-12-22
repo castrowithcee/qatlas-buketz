@@ -14,6 +14,7 @@ import {
   getTask,
   type TaskField,
 } from "@/lib/tasks";
+import { refuseIncomplete } from "../incomplete-refusal";
 import { refuseDeletion } from "./deletion-refusal";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +52,8 @@ export const PATCH = apiRoute(
         throw errors.forbidden("The account may not edit this task.");
       case "invalid":
         throw errors.invalidRequest(result.message, result.field);
+      case "incomplete":
+        return refuseIncomplete(result);
       case "version_conflict":
         throw errors.versionConflict(result.currentVersion);
     }
