@@ -14,6 +14,7 @@ import { recordChange } from "@/lib/sync";
 import { hasOptions, type FieldType, type FieldValue } from "./value";
 import { checkProjectFieldValue, valueAccounts } from "./values";
 
+export * from "./required";
 export * from "./value";
 export * from "./values";
 

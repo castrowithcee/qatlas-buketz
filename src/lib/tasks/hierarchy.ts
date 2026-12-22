@@ -7,6 +7,7 @@ import { selectEnd, type End } from "./end";
 import {
   insertTask,
   selectTask,
+  type IncompleteTask,
   type InvalidTask,
   type Task,
   type TaskChange,
@@ -66,7 +67,8 @@ async function lockParent(client: PoolClient, id: string): Promise<End | null> {
 export type CreateSubtaskResult =
   | { status: "created"; task: Task }
   | { status: "not_found" | "forbidden" }
-  | InvalidTask;
+  | InvalidTask
+  | IncompleteTask;
 
 /**
  * Creates a task below another one, in those of its projects in which the actor may edit.
