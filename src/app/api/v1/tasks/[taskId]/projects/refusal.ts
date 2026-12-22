@@ -1,8 +1,9 @@
 import { ApiError, errors } from "@/lib/api/errors";
 import type { SharingRefusal } from "@/lib/tasks";
+import { nameSubtasks, refuseSubtree } from "../subtree-refusal";
 
-export function refuse({ status }: SharingRefusal): never {
-  switch (status) {
+export function refuse(refusal: SharingRefusal): never {
+  switch (refusal.status) {
     case "not_found":
       throw errors.notFound();
     case "project_not_found":
@@ -33,6 +34,18 @@ export function refuse({ status }: SharingRefusal): never {
         "The task is in no other project.",
         "projectId",
         "Add it to another project first, or delete the task.",
+      );
+    case "subtasks_last_project":
+      throw errors.conflict(
+        `Nothing was changed. Tasks below this one are in no other project: ${nameSubtasks(refusal.tasks)}.`,
+        "projectId",
+        "Add them to another project first, or send scope task to remove this task alone.",
+      );
+    case "subtasks_forbidden":
+    case "too_many_subtasks":
+      return refuseSubtree(
+        refusal,
+        "Ask somebody with the permission, or send scope task for this task alone.",
       );
   }
 }

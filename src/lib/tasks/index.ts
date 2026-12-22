@@ -18,9 +18,10 @@ import { clientHasProjectPermission } from "@/lib/permissions";
 import { CLAIM_SQL, type Claim } from "./claim";
 import { DEPENDENCY_SQL, type TaskDependencies } from "./dependencies";
 import { filteredTasksSql, type TaskFilter } from "./filter";
+import { HIERARCHY_SQL, type TaskHierarchy } from "./hierarchy";
 import { historyOf, recordHistory } from "./history";
 import { PROJECT_SQL, type TaskProjects } from "./projects";
-import { recordTask } from "./record";
+import { recordTask, recordTasks } from "./record";
 import {
   DESCRIPTION_MAX_LENGTH,
   TITLE_MAX_LENGTH,
@@ -39,12 +40,14 @@ export * from "./comments";
 export * from "./counts";
 export * from "./dependencies";
 export type { TaskFilter } from "./filter";
+export * from "./hierarchy";
 export { listHistory, type HistoryEntry } from "./history";
 export * from "./history-names";
 export { recordTaskEvent } from "./record";
 export * from "./projects";
 export * from "./rules";
 export * from "./sections";
+export type { Subtree, SubtreeRefusal } from "./subtree";
 export { DEADLINE_END_SQL } from "./sql";
 export * from "./trash";
 export * from "./versions";
@@ -59,6 +62,7 @@ export * from "./view";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type Task = TaskDependencies &
+  TaskHierarchy &
   TaskProjects & {
     id: string;
     title: string;
@@ -108,6 +112,7 @@ const FIELD_SQL: Record<TaskField, string> = {
   deadline: taskDate("deadline"),
   customFields: fieldValuesSql("task_id", "t.id"),
   ...DEPENDENCY_SQL,
+  ...HIERARCHY_SQL,
   ...PROJECT_SQL,
   claim: CLAIM_SQL,
   version: "t.version",
@@ -480,6 +485,84 @@ const distinct = (ids: string[]) => [
   ...new Set(ids.map((id) => id.toLowerCase())),
 ];
 
+/** Writes a new task into these projects. The caller has checked project.edit in each of them. */
+export async function insertTask(
+  client: PoolClient,
+  actor: Actor,
+  place: { workspaceId: string; projectIds: string[]; parentId?: string },
+  input: TaskChange & { title: string },
+): Promise<{ status: "created"; task: Task } | InvalidTask> {
+  const content = checkContent(input);
+  if ("status" in content) return content;
+  const { workspaceId, projectIds, parentId } = place;
+  const labels = distinct(input.labels ?? []);
+  const refused = await checkReferences(client, workspaceId, projectIds, {
+    status: input.status,
+    type: input.type,
+    assignee: input.assignee,
+    labels,
+  });
+  if (refused) return refused;
+  const fields = await checkFieldValues(client, {
+    workspaceId,
+    projectIds,
+    target: "task",
+    values: input.customFields,
+    current: {},
+    applyDefaults: true,
+  });
+  if (fields.status === "invalid") return fields;
+  let status = input.status;
+  if (status === undefined) {
+    const first = await client.query<{ id: string }>(
+      `SELECT id FROM task_status WHERE workspace_id = $1 AND active AND category = 'open'
+        ORDER BY position, id LIMIT 1`,
+      [workspaceId],
+    );
+    status = first.rows[0]!.id;
+  }
+  const id = randomUUID();
+  await client.query(
+    `INSERT INTO task_project (task_id, project_id, workspace_id)
+     SELECT $1::uuid, unnest($2::uuid[]), $3::uuid`,
+    [id, projectIds, workspaceId],
+  );
+  const row: [string, unknown][] = [
+    ["id", id],
+    ["workspace_id", workspaceId],
+    ["created_by", actor.accountId],
+    ["created_by_token", actor.tokenId ?? null],
+    ...assignments({
+      ...content,
+      status,
+      type: input.type,
+      assignee: input.assignee,
+    }),
+  ];
+  await client.query(
+    `INSERT INTO task (${row.map(([column]) => column).join(", ")})
+     VALUES (${row.map((_, index) => `$${index + 1}`).join(", ")})`,
+    row.map(([, value]) => value),
+  );
+  await addLabels(client, workspaceId, id, labels);
+  await writeFieldValues(
+    client,
+    workspaceId,
+    { column: "task_id", id },
+    fields.changes,
+  );
+  await recordHistory(client, { id, workspaceId }, [
+    { field: "created", oldValue: null, newValue: content.title },
+  ]);
+  if (parentId !== undefined) {
+    await client.query("SELECT app.set_task_parent($1, $2)", [id, parentId]);
+  }
+  const task = (await selectTask(client, id)) as Task;
+  await recordTask(client, task);
+  if (parentId !== undefined) await recordTasks(client, [parentId]);
+  return { status: "created", task };
+}
+
 export type CreateTaskResult =
   | { status: "created"; task: Task }
   | { status: "not_found" | "forbidden" }
@@ -489,13 +572,11 @@ export type CreateTaskResult =
  * Creates a task in one project. Without a status it gets the first active open one, and fields
  * that are not named get their default value.
  */
-export async function createTask(
+export function createTask(
   actor: Actor,
   projectId: string,
   input: TaskChange & { title: string },
 ): Promise<CreateTaskResult> {
-  const content = checkContent(input);
-  if ("status" in content) return content;
   return withActingAccount(actor, async (client) => {
     const project = UUID.test(projectId)
       ? await client.query<{ id: string; workspaceId: string }>(
@@ -504,73 +585,11 @@ export async function createTask(
         )
       : null;
     if (!project?.rows[0]) return { status: "not_found" as const };
-    const { id: project_id, workspaceId } = project.rows[0];
-    if (
-      !(await clientHasProjectPermission(client, project_id, "project.edit"))
-    ) {
+    const { id, workspaceId } = project.rows[0];
+    if (!(await clientHasProjectPermission(client, id, "project.edit"))) {
       return { status: "forbidden" as const };
     }
-    const labels = distinct(input.labels ?? []);
-    const refused = await checkReferences(client, workspaceId, [project_id], {
-      status: input.status,
-      type: input.type,
-      assignee: input.assignee,
-      labels,
-    });
-    if (refused) return refused;
-    const fields = await checkFieldValues(client, {
-      workspaceId,
-      projectIds: [project_id],
-      target: "task",
-      values: input.customFields,
-      current: {},
-      applyDefaults: true,
-    });
-    if (fields.status === "invalid") return fields;
-    let status = input.status;
-    if (status === undefined) {
-      const first = await client.query<{ id: string }>(
-        `SELECT id FROM task_status WHERE workspace_id = $1 AND active AND category = 'open'
-          ORDER BY position, id LIMIT 1`,
-        [workspaceId],
-      );
-      status = first.rows[0]!.id;
-    }
-    const id = randomUUID();
-    await client.query(
-      "INSERT INTO task_project (task_id, project_id, workspace_id) VALUES ($1, $2, $3)",
-      [id, project_id, workspaceId],
-    );
-    const row: [string, unknown][] = [
-      ["id", id],
-      ["workspace_id", workspaceId],
-      ["created_by", actor.accountId],
-      ["created_by_token", actor.tokenId ?? null],
-      ...assignments({
-        ...content,
-        status,
-        type: input.type,
-        assignee: input.assignee,
-      }),
-    ];
-    await client.query(
-      `INSERT INTO task (${row.map(([column]) => column).join(", ")})
-       VALUES (${row.map((_, index) => `$${index + 1}`).join(", ")})`,
-      row.map(([, value]) => value),
-    );
-    await addLabels(client, workspaceId, id, labels);
-    await writeFieldValues(
-      client,
-      workspaceId,
-      { column: "task_id", id },
-      fields.changes,
-    );
-    const task = (await selectTask(client, id)) as Task;
-    await recordHistory(client, { id, workspaceId }, [
-      { field: "created", oldValue: null, newValue: task.title },
-    ]);
-    await recordTask(client, task);
-    return { status: "created" as const, task };
+    return insertTask(client, actor, { workspaceId, projectIds: [id] }, input);
   });
 }
 
