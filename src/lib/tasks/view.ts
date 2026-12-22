@@ -17,7 +17,7 @@ export type TaskView = {
   task: Task | null;
   /** Whether the actor may edit the task, without one whether it may create tasks here. */
   canEdit: boolean;
-  /** The members of the project and everybody the task refers to, by name. */
+  /** Everybody who sees the project, owners of the workspace too, and whom the task refers to, by name. */
   people: Person[];
 };
 
@@ -59,10 +59,9 @@ export function getTaskView(
     }
     const members = await client.query<Person>(
       `SELECT u.id, u.name,
-              EXISTS (SELECT 1 FROM role_permission p
-                       WHERE p.role_id = m.role_id AND p.permission = 'project.edit') AS assignable
-         FROM place_member m JOIN auth_user u ON u.id = m.user_id
-        WHERE m.place_id = $1
+              u.id IN (SELECT app.accounts_with_permission($1, 'project.edit')) AS assignable
+         FROM auth_user u
+        WHERE u.id IN (SELECT app.accounts_with_permission($1, 'project.view'))
         ORDER BY lower(u.name), u.id`,
       [projectId],
     );
@@ -88,8 +87,8 @@ export function getTaskView(
 }
 
 /**
- * Everybody the tasks of a project name without being a member of it, by name: people of another
- * project of the task and former members. Null when the actor does not see the project.
+ * Everybody the tasks of a project name without seeing it, by name: people of another project of the
+ * task and former members. Null when the actor does not see the project.
  */
 export function listOutsidePeople(
   actor: Actor,
@@ -110,7 +109,7 @@ export function listOutsidePeople(
       [projectId],
     );
     const members = await client.query<{ id: string }>(
-      `SELECT user_id AS id FROM place_member WHERE place_id = $1`,
+      "SELECT app.accounts_with_permission($1, 'project.view') AS id",
       [projectId],
     );
     const known = new Set(members.rows.map(({ id }) => id));

@@ -20,18 +20,20 @@ const accounts = uuids(
   "commenter",
   "viewer",
   "member", // of a workspace, but of no place
+  "owner", // of a workspace, and a member of one of its places
   "foreign",
   "nobody", // without any membership
 );
 type Account = keyof typeof accounts;
 type Place = keyof typeof places;
 
-const workspaceMembers: [keyof typeof ws, Account][] = [
+const workspaceMembers: [keyof typeof ws, Account, "owner"?][] = [
   ["w1", "manager"],
   ["w1", "editor"],
   ["w1", "commenter"],
   ["w1", "viewer"],
   ["w1", "member"],
+  ["w1", "owner", "owner"],
   ["w2", "manager"],
   ["w3", "foreign"],
 ];
@@ -43,6 +45,7 @@ const placeMembers: [Place, Account, string][] = [
   ["p1", "commenter", "commenter"],
   ["p2", "commenter", "manager"],
   ["p1", "viewer", "viewer"],
+  ["p1", "owner", "viewer"],
   ["p4", "foreign", "manager"],
 ];
 
@@ -73,6 +76,9 @@ const tokens: Record<string, Token> = {
     places: [places.p2],
   },
   "of an account without places": { owner: "nobody" },
+  "of the owner": { owner: "owner" },
+  "of the owner, one place": { owner: "owner", places: [places.p2] },
+  "of the owner, another workspace": { owner: "owner", ws: [ws.w2] },
 };
 const tokenIds = uuids(...Object.keys(tokens));
 
@@ -149,7 +155,7 @@ INSERT INTO app.workspace (id, name) VALUES
     .map(([n, id]) => `('${id}', 'Menge ${n} ${run}')`)
     .join(",")};
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
-  ${workspaceMembers.map(([w, n]) => `('${ws[w]}', '${accounts[n]}', ${role("workspace", "member")})`).join(",")};
+  ${workspaceMembers.map(([w, n, key]) => `('${ws[w]}', '${accounts[n]}', ${role("workspace", key ?? "member")})`).join(",")};
 INSERT INTO app.project (id, workspace_id, name) VALUES
   ${Object.entries(places)
     .map(
@@ -273,6 +279,9 @@ describe("the places in which an actor has a permission", () => {
     expect(view("manager")).toEqual(["p1", "p2", "p3"]);
     expect(view("viewer")).toEqual(["p1"]);
     expect(view("foreign")).toEqual(["p4"]);
+    expect(view("owner")).toEqual(["p1", "p2"]);
+    expect(view("token of the owner")).toEqual(["p1", "p2"]);
+    expect(view("token of the owner, one place")).toEqual(["p2"]);
     expect(view("token unrestricted")).toEqual(["p1", "p2", "p3"]);
     expect(view("token one workspace")).toEqual(["p1", "p2"]);
     expect(view("token one place")).toEqual(["p1"]);
@@ -284,6 +293,7 @@ describe("the places in which an actor has a permission", () => {
       "token revoked, restricted",
       "token restricted to places of others",
       "token of an account without places",
+      "token of the owner, another workspace",
       "account with a foreign token",
       "account with an unknown token",
       "unknown account",
@@ -385,6 +395,9 @@ SELECT count(*), count(*) FILTER (WHERE single.key IS NULL), count(*) FILTER (WH
     expect(count("token revoked")).toBe(0);
     expect(count("viewer")).toBeGreaterThan(0);
     expect(count("manager")).toBeGreaterThan(count("viewer"));
+    expect(count("owner")).toBeGreaterThan(count("viewer"));
+    expect(count("token of the owner, one place")).toBeGreaterThan(0);
+    expect(count("token of the owner, another workspace")).toBe(0);
   });
 
   it("without an account are only the tasks whose time in the trash is over", () => {

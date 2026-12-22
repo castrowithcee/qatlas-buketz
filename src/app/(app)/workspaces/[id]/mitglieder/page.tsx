@@ -43,13 +43,19 @@ export default async function MembersPage({
                 {member.name} &lt;{member.email}&gt;
                 {member.userId === session.user.id ? " (du)" : ""}
               </span>
-              <ChangeRoleForm
-                workspaceId={id}
-                userId={member.userId}
-                roleId={member.roleId}
-                roles={roles}
-              />
-              <RemoveMemberForm workspaceId={id} userId={member.userId} />
+              {member.canChange ? (
+                <>
+                  <ChangeRoleForm
+                    workspaceId={id}
+                    userId={member.userId}
+                    roleId={member.roleId}
+                    roles={roles}
+                  />
+                  <RemoveMemberForm workspaceId={id} userId={member.userId} />
+                </>
+              ) : (
+                <span className="text-muted">{member.roleName}</span>
+              )}
             </li>
           ))}
         </ul>

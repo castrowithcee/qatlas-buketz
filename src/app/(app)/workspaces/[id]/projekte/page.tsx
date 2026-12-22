@@ -42,8 +42,9 @@ export default async function ProjectsPage({
                   {project.name}
                 </Link>
                 <span className="text-muted shrink-0 text-sm">
-                  {project.roleName}
-                  {project.archived ? ", archiviert" : ""}
+                  {[project.roleName, project.archived && "archiviert"]
+                    .filter(Boolean)
+                    .join(", ")}
                 </span>
               </li>
             ))}

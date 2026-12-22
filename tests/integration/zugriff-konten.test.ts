@@ -348,7 +348,7 @@ describe("the last active holder", () => {
     const refused = {
       status: "last_holder",
       instanceAdmin: false,
-      workspaces: [ws],
+      workspaces: [{ ...ws, lastOwner: false }],
       places: [],
     };
     expect(await lockAccount(as(boss), solo.id)).toEqual(refused);
@@ -369,6 +369,53 @@ describe("the last active holder", () => {
     });
     expect(await lockAccount(as(boss), heir.id)).toEqual(refused);
     expect(activeManagers(ws.id)).toBe("1");
+  });
+
+  it("of the ownership of a workspace stays, whoever else manages the members", async () => {
+    const owner = person("owner");
+    const second = person("owner2");
+    const chief = person("chief3");
+    const ws = workspace("Inhaber", [
+      [owner, "owner"],
+      [second, "owner"],
+      [chief, "admin"],
+    ]);
+    const refused = {
+      status: "last_holder",
+      instanceAdmin: false,
+      workspaces: [{ ...ws, lastOwner: true }],
+      places: [],
+    };
+    expect(await lockAccount(as(boss), second.id)).toEqual({
+      status: "locked",
+    });
+    // The locked one does not make up for the one that would go.
+    expect(await lockAccount(as(boss), owner.id)).toEqual(refused);
+    expect(await deleteAccount(as(boss), owner.id)).toEqual(refused);
+    const admins = scalar(`SELECT ${role("admin")}`);
+    expect(
+      await changeMemberRole(as(owner), ws.id, owner.id, admins),
+    ).toMatchObject({ status: "last_owner" });
+    expect(await removeMember(as(owner), ws.id, owner.id)).toMatchObject({
+      status: "last_owner",
+    });
+    // The database keeps them on every other way too.
+    for (const statement of [
+      `DELETE FROM app.workspace_member WHERE workspace_id = '${ws.id}' AND user_id = '${owner.id}';`,
+      `UPDATE app.workspace_member SET role_id = '${admins}' WHERE workspace_id = '${ws.id}' AND user_id = '${owner.id}';`,
+      `DELETE FROM app.auth_user WHERE id = '${owner.id}';`,
+    ]) {
+      expect(psqlSession("postgres", statement), statement).toContain(
+        "the last owner of a workspace stays",
+      );
+    }
+    expect(await unlockAccount(as(boss), second.id)).toEqual({
+      status: "unlocked",
+    });
+    expect(await deleteAccount(as(boss), owner.id)).toEqual({
+      status: "deleted",
+    });
+    expect(await deleteAccount(as(boss), second.id)).toEqual(refused);
   });
 
   it("of a place stays, and the instance admin learns only how many there are", async () => {
@@ -432,42 +479,48 @@ ROLLBACK;`,
     }
   });
 
-  it("stays when two are locked at the same moment", async () => {
-    const one = person("eins");
-    const two = person("zwei");
-    const ws = workspace("Zugleich", [
-      [one, "admin"],
-      [two, "admin"],
-    ]);
-    const results = await Promise.all([
-      lockAccount(as(boss), one.id),
-      lockAccount(as(deputy), two.id),
-    ]);
-    expect(results.map((r) => r.status).sort()).toEqual([
-      "last_holder",
-      "locked",
-    ]);
-    expect(activeManagers(ws.id)).toBe("1");
-  });
+  it.each(["admin", "owner"])(
+    "stays when two are locked at the same moment, %s",
+    async (key) => {
+      const one = person(`eins-${key}`);
+      const two = person(`zwei-${key}`);
+      const ws = workspace("Zugleich", [
+        [one, key],
+        [two, key],
+      ]);
+      const results = await Promise.all([
+        lockAccount(as(boss), one.id),
+        lockAccount(as(deputy), two.id),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([
+        "last_holder",
+        "locked",
+      ]);
+      expect(activeManagers(ws.id)).toBe("1");
+    },
+  );
 
-  it("stays when one is locked while the other leaves", async () => {
-    const one = person("drei");
-    const two = person("vier");
-    const ws = workspace("Kreuz", [
-      [one, "admin"],
-      [two, "admin"],
-    ]);
-    const [locked, left] = await Promise.all([
-      lockAccount(as(boss), one.id),
-      removeMember(as(two), ws.id, two.id),
-    ]);
-    expect([locked.status, left.status]).toSatisfy(
-      ([a, b]: string[]) =>
-        (a === "locked" && b === "last_admin") ||
-        (a === "last_holder" && b === "removed"),
-    );
-    expect(activeManagers(ws.id)).toBe("1");
-  });
+  it.each(["admin", "owner"])(
+    "stays when one is locked while the other leaves, %s",
+    async (key) => {
+      const one = person(`drei-${key}`);
+      const two = person(`vier-${key}`);
+      const ws = workspace("Kreuz", [
+        [one, key],
+        [two, key],
+      ]);
+      const [locked, left] = await Promise.all([
+        lockAccount(as(boss), one.id),
+        removeMember(as(two), ws.id, two.id),
+      ]);
+      expect([locked.status, left.status]).toSatisfy(
+        ([a, b]: string[]) =>
+          (a === "locked" && b === `last_${key}`) ||
+          (a === "last_holder" && b === "removed"),
+      );
+      expect(activeManagers(ws.id)).toBe("1");
+    },
+  );
 });
 
 describe("deleting an account", () => {

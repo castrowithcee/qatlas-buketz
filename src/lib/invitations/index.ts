@@ -7,7 +7,8 @@ import {
 import { normalizeEmail } from "@/lib/auth/email";
 import { INVITATION_PREFIX } from "@/lib/auth/routes";
 import { getAuth } from "@/lib/auth/server";
-import { query, withTransaction } from "@/lib/db";
+import { accountActor } from "@/lib/auth/actor";
+import { query, withActingAccount, withTransaction } from "@/lib/db";
 import { errorFields, log } from "@/lib/log";
 import { sendMail, type Mail } from "@/lib/mail";
 import {
@@ -75,7 +76,8 @@ export async function createInvitation(
  * the right to do so (instance admin for an account, members.manage for the workspace). With
  * `workspace` the invitation carries workspace and role, and accepting it creates the membership.
  * There is one open invitation per address and workspace, and one for an invitation without
- * workspace; a new one replaces the older of the same kind, so the older link stops working.
+ * workspace; a new one replaces the older of the same kind, so the older link stops working. The
+ * database checks the role of a workspace invitation against the rights of `invitedBy`.
  */
 export async function issueInvitation(
   input: {
@@ -104,7 +106,13 @@ export async function issueInvitation(
   const scope = workspace
     ? "workspace_id = $6"
     : "workspace_id IS NULL AND $6::uuid IS NULL";
-  const created = await query<{ id: string; replaced: boolean }>(
+  const run: typeof query = (text, values) =>
+    workspace
+      ? withActingAccount(accountActor(input.invitedBy), (client) =>
+          client.query(text, values),
+        )
+      : query(text, values);
+  const created = await run<{ id: string; replaced: boolean }>(
     `WITH previous AS (SELECT 1 FROM invitation
                         WHERE email = $1 AND accepted_at IS NULL AND ${scope})
      INSERT INTO invitation (email, name, token_hash, expires_at, invited_by, workspace_id, role_id)
@@ -139,7 +147,7 @@ export async function issueInvitation(
       ...errorFields(error),
     });
     // A link nobody received must not stay usable or listed as open.
-    await query("DELETE FROM invitation WHERE id = $1 AND token_hash = $2", [
+    await run("DELETE FROM invitation WHERE id = $1 AND token_hash = $2", [
       id,
       hash,
     ]);

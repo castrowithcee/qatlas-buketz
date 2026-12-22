@@ -14,6 +14,9 @@ import { isLastManagerError } from "@/lib/places";
  * workspace and a confirmed TOTP (checkWorkspacePermission), also the listing: the page is an
  * administration page and shows addresses of all members. Mutations check the permission again
  * inside their transaction, where row level security enforces it a third time.
+ *
+ * Nobody gives a role with permissions they do not hold, and only an owner (places.manage) changes
+ * or removes an owner or replaces their invitation. The database refuses both as well.
  */
 
 type Denied = "unauthenticated" | "forbidden" | "totp_required";
@@ -27,6 +30,8 @@ export type WorkspaceMember = {
   email: string;
   roleId: string;
   roleName: string;
+  /** Whether the acting account may change the role and end the membership: not of an owner, unless it is one. */
+  canChange: boolean;
 };
 export type WorkspaceInvitation = {
   id: string;
@@ -41,7 +46,7 @@ export type ListMembersResult =
       status: "ok";
       workspaceName: string;
       members: WorkspaceMember[];
-      /** Roles that can be assigned here, the one with the fewest permissions first. */
+      /** Roles the acting account can assign here, the one with the fewest permissions first. */
       roles: WorkspaceRole[];
       invitations: WorkspaceInvitation[];
     }
@@ -74,7 +79,8 @@ export async function listMembers(
       [workspaceId],
     );
     const members = await client.query<WorkspaceMember>(
-      `SELECT m.user_id AS "userId", u.name, u.email, m.role_id AS "roleId", r.name AS "roleName"
+      `SELECT m.user_id AS "userId", u.name, u.email, m.role_id AS "roleId", r.name AS "roleName",
+              app.may_change_holder(m.workspace_id, m.role_id) AS "canChange"
          FROM workspace_member m
          JOIN auth_user u ON u.id = m.user_id
          JOIN role r ON r.id = m.role_id
@@ -86,6 +92,7 @@ export async function listMembers(
       `SELECT r.id, r.name
          FROM role r
         WHERE r.level = 'workspace' AND (r.workspace_id IS NULL OR r.workspace_id = $1)
+          AND app.may_assign_role($1, r.id)
         ORDER BY (SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id),
                  lower(r.name), r.id`,
       [workspaceId],
@@ -133,6 +140,8 @@ export type AddMemberResult =
       status:
         | "invalid_email"
         | "invalid_role"
+        | "role_not_assignable"
+        | "owner_only"
         | "already_member"
         | "account_exists"
         | "mail_failed";
@@ -172,11 +181,14 @@ export async function addMember(
       ) {
         return { status: "forbidden" as const };
       }
-      const role = await client.query<{ name: string }>(
-        "SELECT name FROM role WHERE id = $1 AND level = 'workspace' AND (workspace_id IS NULL OR workspace_id = $2)",
+      const role = await client.query<{ name: string; assignable: boolean }>(
+        "SELECT name, app.may_assign_role($2, id) AS assignable FROM role WHERE id = $1 AND level = 'workspace' AND (workspace_id IS NULL OR workspace_id = $2)",
         [input.roleId, workspaceId],
       );
       if (!role.rows[0]) return { status: "invalid_role" as const };
+      if (!role.rows[0].assignable) {
+        return { status: "role_not_assignable" as const };
+      }
       const workspace = await client.query<{ name: string }>(
         "SELECT name FROM workspace WHERE id = $1",
         [workspaceId],
@@ -190,7 +202,16 @@ export async function addMember(
         [email],
       );
       const userId = account.rows[0]?.id;
-      if (!userId) return { status: "unknown" as const, workspaceName };
+      if (!userId) {
+        const open = await client.query<{ changeable: boolean }>(
+          `SELECT app.may_change_holder(workspace_id, role_id) AS changeable FROM invitation
+            WHERE email = $1 AND workspace_id = $2 AND accepted_at IS NULL`,
+          [email, workspaceId],
+        );
+        return open.rows[0]?.changeable === false
+          ? { status: "owner_only" as const }
+          : { status: "unknown" as const, workspaceName };
+      }
 
       const inserted = await client.query(
         `INSERT INTO workspace_member (workspace_id, user_id, role_id)
@@ -247,7 +268,10 @@ export type ChangeMemberResult =
   | {
       status:
         | "invalid_role"
+        | "role_not_assignable"
+        | "owner_only"
         | "unknown_member"
+        | "last_owner"
         | "last_admin"
         | "last_project_manager";
     };
@@ -287,8 +311,7 @@ async function leavesNoManager(
   if (others.rows[0]!.remain) return false;
   if (!newRoleId) return true;
   const keeps = await client.query<{ ok: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM role_permission
-                     WHERE role_id = $1 AND permission = 'members.manage') AS ok`,
+    "SELECT app.role_has_permission($1, 'members.manage') AS ok",
     [newRoleId],
   );
   return !keeps.rows[0]!.ok;
@@ -342,17 +365,30 @@ async function changeMember(
         return { status: "forbidden" as const };
       }
       if (roleId !== null) {
-        const role = await client.query(
-          "SELECT 1 FROM role WHERE id = $1 AND level = 'workspace' AND (workspace_id IS NULL OR workspace_id = $2)",
+        const role = await client.query<{ assignable: boolean }>(
+          "SELECT app.may_assign_role($2, id) AS assignable FROM role WHERE id = $1 AND level = 'workspace' AND (workspace_id IS NULL OR workspace_id = $2)",
           [roleId, workspaceId],
         );
-        if (role.rowCount === 0) return { status: "invalid_role" as const };
+        if (!role.rows[0]) return { status: "invalid_role" as const };
+        if (!role.rows[0].assignable) {
+          return { status: "role_not_assignable" as const };
+        }
       }
-      const member = await client.query(
-        "SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
-        [workspaceId, userId],
+      const found = await client.query<{
+        changeable: boolean;
+        lastOwner: boolean;
+      }>(
+        `SELECT app.may_change_holder(workspace_id, role_id) AS changeable,
+                app.role_has_permission(role_id, 'places.manage')
+                  AND app.role_has_permission($3, 'places.manage') IS NOT TRUE
+                  AND NOT app.workspace_has_other_owner(workspace_id, user_id) AS "lastOwner"
+           FROM workspace_member WHERE workspace_id = $1 AND user_id = $2`,
+        [workspaceId, userId, roleId],
       );
-      if (member.rowCount === 0) return { status: "unknown_member" as const };
+      const member = found.rows[0];
+      if (!member) return { status: "unknown_member" as const };
+      if (!member.changeable) return { status: "owner_only" as const };
+      if (member.lastOwner) return { status: "last_owner" as const };
       if (await leavesNoManager(client, workspaceId, userId, roleId)) {
         return { status: "last_admin" as const };
       }
