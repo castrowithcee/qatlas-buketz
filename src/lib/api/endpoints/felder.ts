@@ -205,7 +205,7 @@ export const felderEndpoints: Endpoint[] = [
     path: FIELDS,
     summary: "The custom fields of a workspace",
     description:
-      "The fields of the workspace and those of the projects the account is a member of, archived ones included. Sorted by name, paged with limit and cursor. Without fields version is left out.",
+      "The fields of the workspace and those of the projects the account sees, archived ones included. Sorted by name, paged with limit and cursor. Without fields version is left out.",
     params: workspaceParamsSchema,
     query: fieldListQuerySchema,
     responses: { 200: listSchema(fieldSchema) },

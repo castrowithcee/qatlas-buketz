@@ -9,6 +9,8 @@ const SESSION_COOKIE = "buketz.session_token";
 
 const names = [
   "manager", // admin of the workspace, member of the project
+  "boss", // owner of the workspace, member of no place
+  "admin", // admin of the workspace, member of no place
   "plain", // member of the workspace, no project
   "reader", // member of the workspace, Leser in the project
   "guest", // guest of the workspace, no project
@@ -25,6 +27,8 @@ const ws = { own: randomUUID(), other: randomUUID() };
 const project = randomUUID();
 const wsName = `Rahmen ${run}`;
 const projectName = `Rahmen Projekt ${run}`;
+const teamspace = randomUUID();
+const teamspaceName = `Rahmen Teamspace ${run}`;
 const task = randomUUID();
 const cookies = {} as Record<Name, string>;
 
@@ -64,17 +68,23 @@ beforeAll(() => {
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ${rows};
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.ia}');
+INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
+  ('x', 'x', '${ids.boss}', true), ('x', 'x', '${ids.admin}', true);
+UPDATE app.auth_user SET two_factor_enabled = true WHERE id IN ('${ids.boss}', '${ids.admin}');
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', '${wsName}'), ('${ws.other}', 'Fremd ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${[
     member(ws.own, "manager", "admin"),
+    member(ws.own, "boss", "owner"),
+    member(ws.own, "admin", "admin"),
     member(ws.own, "plain", "member"),
     member(ws.own, "reader", "member"),
     member(ws.own, "guest", "guest"),
     member(ws.other, "foreign", "member"),
   ].join(",")};
 INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${ws.own}', '${projectName}');
+INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${ws.own}', '${teamspaceName}');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES
   ('${project}', '${ws.own}', '${ids.manager}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND level = 'project' AND key = 'project_manager')),
   ('${project}', '${ws.own}', '${ids.reader}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND level = 'project' AND key = 'project_viewer'));
@@ -104,6 +114,7 @@ afterAll(() => {
 });
 
 const projectHref = `/workspaces/${ws.own}/projekte/${project}`;
+const teamspaceHref = `/workspaces/${ws.own}/wissen/${teamspace}`;
 const createHref = `href="/workspaces/${ws.own}/projekte"`;
 const catalogsHref = `href="/workspaces/${ws.own}/kataloge"`;
 const membersHref = `href="/workspaces/${ws.own}/mitglieder"`;
@@ -115,6 +126,39 @@ describe("the app frame", () => {
       expect(html, path).toContain(`href="${projectHref}"`);
       expect(html, path).toContain(projectName);
     }
+  });
+
+  it("shows every place to an owner without membership, none to such an admin", async () => {
+    // "/" for the start page, "/konto" for the sidebar alone.
+    for (const path of ["/", "/konto"]) {
+      const owner = await page(path, "boss");
+      expect(owner, path).toContain(`href="${projectHref}"`);
+      expect(owner, path).toContain(`href="${teamspaceHref}"`);
+      const admin = await page(path, "admin");
+      expect(admin, path).not.toContain(projectName);
+      expect(admin, path).not.toContain(teamspaceName);
+    }
+  });
+
+  it("lets such an owner manage a project and a teamspace", async () => {
+    expect(await page(`${projectHref}/einstellungen`, "boss")).toContain(
+      "Projekt verwalten",
+    );
+    await page(`${projectHref}/einstellungen/felder`, "boss");
+    expect(await page(`${teamspaceHref}/mitglieder`, "boss")).toContain(
+      "Mitglied hinzufügen",
+    );
+    await page(`${teamspaceHref}/einstellungen`, "boss");
+  });
+
+  it("marks owners and keeps them from an admin", async () => {
+    const path = `/workspaces/${ws.own}/mitglieder`;
+    expect(await page(path, "admin")).toContain(
+      "Nur ein Owner kann das ändern",
+    );
+    expect(await page(path, "boss")).not.toContain(
+      "Nur ein Owner kann das ändern",
+    );
   });
 
   it("shows a foreign account neither the project nor its workspace", async () => {
@@ -131,7 +175,7 @@ describe("the app frame", () => {
 
   it("explains a missing workspace and a missing project", async () => {
     expect(await page("/", "nowhere")).toContain("in keinem Workspace");
-    expect(await page("/", "plain")).toContain("in keinem Projekt");
+    expect(await page("/", "plain")).toContain("noch keine Projekte");
   });
 
   it("links catalogs, members and creating only with the right", async () => {

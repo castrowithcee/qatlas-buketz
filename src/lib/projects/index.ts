@@ -28,7 +28,8 @@ export const PRODUCT_NAME = "Buketz";
 /**
  * Project operations. They take the Actor and reach project tables only through
  * withActingAccount, so row level security applies: a project is visible only to its members
- * (who are also members of the workspace). Each operation additionally checks its permission
+ * (who are also members of the workspace) and to the owners of the workspace. No query here narrows
+ * that to memberships. Each operation additionally checks its permission
  * inside its transaction. No operation asks for a role name.
  */
 
@@ -44,7 +45,8 @@ export type Project = {
   /** Who shares its tasks with other projects. Null unless the actor manages the project. */
   sharing: ProjectSharing | null;
   version: number;
-  roleName: string;
+  /** The role the actor holds in it. Null for an owner of the workspace who is no member of it. */
+  roleName: string | null;
 };
 
 export type CreateProjectResult =
@@ -103,11 +105,13 @@ function recordProject(
 const PROJECT_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
        p.archived_at IS NOT NULL AS archived, p.version,
        CASE WHEN app.has_project_permission(p.id, 'project.manage') THEN p.sharing END AS sharing,
-       ${fieldValuesSql("project_id", "p.id")} AS "customFields", r.name AS "roleName"`;
+       ${fieldValuesSql("project_id", "p.id")} AS "customFields",
+       (SELECT r.name FROM place_member pm JOIN role r ON r.id = pm.role_id
+         WHERE pm.place_id = p.id AND pm.user_id = app.acting_account()) AS "roleName"`;
 
 /**
- * The actor's own projects in a workspace (archived ones included, flagged). Empty for an
- * account without membership in the workspace, whatever its administration rights.
+ * The projects of a workspace that the actor sees (archived ones included, flagged): its own, for
+ * an owner all. Empty for an account without membership in the workspace.
  */
 export function listProjects(
   actor: Actor,
@@ -118,11 +122,9 @@ export function listProjects(
     const result = await client.query<Project>(
       `SELECT ${PROJECT_COLUMNS}
          FROM project p
-         JOIN place_member pm ON pm.place_id = p.id AND pm.user_id = $2
-         JOIN role r ON r.id = pm.role_id
         WHERE p.workspace_id = $1
         ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id`,
-      [workspaceId, actor.accountId],
+      [workspaceId],
     );
     return result.rows;
   });
@@ -138,7 +140,7 @@ export type ProjectPage = {
 };
 
 /**
- * One page of the actor's own projects in a workspace, archived ones included, sorted by
+ * One page of the projects of a workspace that the actor sees, archived ones included, sorted by
  * lower(name), id. Null when the actor is no member of the workspace or its token does not reach it.
  */
 export function listProjectsPage(
@@ -157,15 +159,12 @@ export function listProjectsPage(
     const result = await client.query<Project & { sortName: string }>(
       `SELECT ${PROJECT_COLUMNS}, lower(p.name) AS "sortName"
          FROM project p
-         JOIN place_member pm ON pm.place_id = p.id AND pm.user_id = $2
-         JOIN role r ON r.id = pm.role_id
         WHERE p.workspace_id = $1
-          AND ($3::text IS NULL OR (lower(p.name), p.id) > ($3::text, $4::uuid))
+          AND ($2::text IS NULL OR (lower(p.name), p.id) > ($2::text, $3::uuid))
         ORDER BY lower(p.name), p.id
-        LIMIT $5`,
+        LIMIT $4`,
       [
         workspaceId,
-        actor.accountId,
         input.after?.name ?? null,
         input.after?.id ?? null,
         input.limit + 1,
@@ -189,29 +188,24 @@ export function listProjectsPage(
 
 async function selectProject(
   client: PoolClient,
-  actor: Actor,
   projectId: string,
 ): Promise<Project | null> {
   const result = await client.query<Project>(
     `SELECT ${PROJECT_COLUMNS}
        FROM project p
-       JOIN place_member pm ON pm.place_id = p.id AND pm.user_id = $2
-       JOIN role r ON r.id = pm.role_id
       WHERE p.id = $1`,
-    [projectId, actor.accountId],
+    [projectId],
   );
   return result.rows[0] ?? null;
 }
 
-/** One project by id; null when it does not exist or the actor is not a member. */
+/** One project by id; null when it does not exist for the actor. */
 export function getProject(
   actor: Actor,
   projectId: string,
 ): Promise<Project | null> {
   if (!UUID.test(projectId)) return Promise.resolve(null);
-  return withActingAccount(actor, (client) =>
-    selectProject(client, actor, projectId),
-  );
+  return withActingAccount(actor, (client) => selectProject(client, projectId));
 }
 
 export type ProjectChange = {
@@ -272,7 +266,7 @@ export async function changeProject(
       change.version,
     );
     if (conflict) return conflict;
-    const before = (await selectProject(client, actor, projectId))!;
+    const before = (await selectProject(client, projectId))!;
     const fields = await checkFieldValues(client, {
       workspaceId: before.workspaceId,
       projectIds: [projectId],
@@ -309,7 +303,7 @@ export async function changeProject(
       // The policies let nobody without project.manage update the row itself.
       await client.query("SELECT app.count_project_version($1)", [projectId]);
     }
-    const project = await selectProject(client, actor, projectId);
+    const project = await selectProject(client, projectId);
     await recordProject(client, project!);
     return { status: "changed" as const, project: project! };
   });
@@ -322,7 +316,7 @@ export type WorkspaceProjects = {
 };
 
 /**
- * What the project list page of a workspace shows: the actor's own projects and whether they may
+ * What the project list page of a workspace shows: the projects the actor sees and whether they may
  * create one. Null when the actor is no member of the workspace (the page then does not exist).
  */
 export function getWorkspaceProjects(
@@ -341,11 +335,9 @@ export function getWorkspaceProjects(
     const projects = await client.query<Project>(
       `SELECT ${PROJECT_COLUMNS}
          FROM project p
-         JOIN place_member pm ON pm.place_id = p.id AND pm.user_id = $2
-         JOIN role r ON r.id = pm.role_id
         WHERE p.workspace_id = $1
         ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id`,
-      [workspaceId, actor.accountId],
+      [workspaceId],
     );
     return {
       workspaceName: workspace.rows[0].name,

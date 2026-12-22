@@ -11,6 +11,7 @@ const run = randomBytes(4).toString("hex");
 const ids = {
   w1: randomUUID(),
   w2: randomUUID(),
+  owner: randomUUID(), // owner of w1
   admin: randomUUID(), // admin of w1
   member: randomUUID(), // member of w1
   guest: randomUUID(), // guest of w1
@@ -22,6 +23,7 @@ const ids = {
   ia: randomUUID(), // instance admin
 };
 const users = [
+  "owner",
   "admin",
   "member",
   "guest",
@@ -75,6 +77,7 @@ INSERT INTO app.role (id, workspace_id, key, name) VALUES
   ('${customFakeRole}', '${ids.w1}', 'admin', 'Fake admin');
 INSERT INTO app.role_permission (role_id, permission) VALUES ('${customHelperRole}', 'members.manage');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
+  ('${ids.w1}', '${ids.owner}', ${role("owner")}),
   ('${ids.w1}', '${ids.admin}', ${role("admin")}),
   ('${ids.w1}', '${ids.member}', ${role("member")}),
   ('${ids.w1}', '${ids.guest}', ${role("guest")}),
@@ -128,12 +131,16 @@ describe("permission assignment", () => {
     expect(rows).toEqual([
       "admin:members.manage,projects.create,teamspaces.create,workspace_catalog.manage",
       "member:projects.create,teamspaces.create",
+      "owner:members.manage,places.manage,projects.create,teamspaces.create,workspace_catalog.manage",
     ]);
   });
 
   it("answers per account and workspace", () => {
     for (const permission of WORKSPACE_PERMISSIONS) {
-      expect(can(ids.admin, ids.w1, permission)).toContain("can=true");
+      expect(can(ids.owner, ids.w1, permission)).toContain("can=true");
+      expect(can(ids.admin, ids.w1, permission)).toContain(
+        `can=${permission !== "places.manage"}`,
+      );
     }
     expect(can(ids.member, ids.w1, "projects.create")).toContain("can=true");
     expect(can(ids.member, ids.w1, "members.manage")).toContain("can=false");
@@ -211,6 +218,50 @@ DELETE FROM app.workspace_member WHERE user_id = '${ids.guest}';`,
       `DELETE FROM app.workspace_member WHERE user_id = '${ids.newcomer}';`,
     );
     expect(memberCount()).toBe("0");
+  });
+
+  it("lets nobody give a role with permissions they do not hold", () => {
+    const outcome = (account: string, statement: string) => {
+      const out = acting(account, statement);
+      psql(
+        "postgres",
+        `DELETE FROM app.workspace_member WHERE user_id = '${ids.newcomer}';
+         DELETE FROM app.invitation WHERE token_hash LIKE 'right-%-${run}';`,
+      );
+      return /row-level security|beyond the rights/.test(out)
+        ? "refused"
+        : out.includes("ERROR")
+          ? out
+          : "done";
+    };
+    const cases: [string, string[]][] = [
+      [ids.owner, ["owner", "admin", "member", "guest"]],
+      [ids.admin, ["admin", "member", "guest"]],
+      [ids.helper, ["guest"]],
+      [ids.member, []],
+      [ids.other, []],
+      [ids.ia, []],
+    ];
+    for (const [account, given] of cases) {
+      for (const key of ["owner", "admin", "member", "guest"]) {
+        const id = psql("postgres", `SELECT ${role(key)}`);
+        const expected = given.includes(key) ? "done" : "refused";
+        expect(
+          outcome(
+            account,
+            `INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ids.w1}', '${ids.newcomer}', '${id}');`,
+          ),
+          `membership ${key}`,
+        ).toBe(expected);
+        expect(
+          outcome(
+            account,
+            `INSERT INTO app.invitation (email, token_hash, expires_at, workspace_id, role_id) VALUES ('right-${run}@buketz.test', 'right-${key}-${run}', now() + interval '1 day', '${ids.w1}', '${id}');`,
+          ),
+          `invitation ${key}`,
+        ).toBe(expected);
+      }
+    }
   });
 
   it("lets only workspace_catalog.manage rename the workspace", () => {

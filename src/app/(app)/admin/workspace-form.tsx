@@ -16,8 +16,8 @@ export function WorkspaceForm() {
         required
       />
       <Field
-        label="E-Mail des ersten Admins"
-        name="adminEmail"
+        label="E-Mail des ersten Owners"
+        name="ownerEmail"
         type="email"
         autoComplete="off"
         required

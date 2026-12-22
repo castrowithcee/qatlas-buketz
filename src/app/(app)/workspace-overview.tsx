@@ -65,7 +65,7 @@ export function WorkspaceOverview({
         </div>
         {workspace.projects.length === 0 ? (
           <p className="text-muted text-sm">
-            Du bist noch in keinem Projekt dieses Workspace.
+            Hier gibt es für dich noch keine Projekte.
           </p>
         ) : (
           <>

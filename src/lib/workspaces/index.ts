@@ -19,11 +19,11 @@ type Denied = Exclude<InstanceAdminCheck, { ok: true }>["reason"];
 export type WorkspaceSummary = { id: string; name: string };
 export type OwnWorkspace = WorkspaceSummary & { canManageMembers: boolean };
 export type WorkspaceOverview = WorkspaceSummary & {
-  admins: { name: string; email: string }[];
+  owners: { name: string; email: string }[];
 };
 
 export type CreateWorkspaceResult =
-  | { status: "created"; id: string; name: string; adminEmail: string }
+  | { status: "created"; id: string; name: string; ownerEmail: string }
   | { status: Denied }
   | {
       status:
@@ -31,32 +31,32 @@ export type CreateWorkspaceResult =
     };
 
 /**
- * Creates a workspace and makes an existing account its first admin, in one transaction.
- * Instance admin with confirmed TOTP only. Naming a foreign account as admin is allowed on
+ * Creates a workspace and makes an existing account its first owner, in one transaction.
+ * Instance admin with confirmed TOTP only. Naming a foreign account as owner is allowed on
  * purpose: accounts are global and the instance admin may already see them.
  */
 export async function createWorkspace(
   headers: Headers,
-  input: { name: string; adminEmail: string },
+  input: { name: string; ownerEmail: string },
 ): Promise<CreateWorkspaceResult> {
   const check = await checkInstanceAdmin(headers);
   if (!check.ok) return { status: check.reason };
   const name = normalizeWorkspaceName(input.name);
   if (!name) return { status: "invalid_name" };
-  const adminEmail = normalizeEmail(input.adminEmail);
-  if (!adminEmail) return { status: "invalid_email" };
+  const ownerEmail = normalizeEmail(input.ownerEmail);
+  if (!ownerEmail) return { status: "invalid_email" };
 
   return withActingAccount(
     accountActor(check.session.user.id),
     async (client) => {
-      // The lock on the row keeps the account from being locked before it is the admin.
+      // The lock on the row keeps the account from being locked before it is the owner.
       const account = await client.query<{ id: string; locked: boolean }>(
         "SELECT id, locked_at IS NOT NULL AS locked FROM auth_user WHERE email = $1 FOR SHARE",
-        [adminEmail],
+        [ownerEmail],
       );
-      const admin = account.rows[0];
-      if (!admin) return { status: "unknown_account" as const };
-      if (admin.locked) return { status: "account_locked" as const };
+      const owner = account.rows[0];
+      if (!owner) return { status: "unknown_account" as const };
+      if (owner.locked) return { status: "account_locked" as const };
 
       const workspace = await client.query<{ id: string }>(
         "INSERT INTO workspace (name) VALUES ($1) RETURNING id",
@@ -65,10 +65,10 @@ export async function createWorkspace(
       const id = workspace.rows[0]!.id;
       await client.query(
         `INSERT INTO workspace_member (workspace_id, user_id, role_id)
-       VALUES ($1, $2, (SELECT id FROM role WHERE workspace_id IS NULL AND key = 'admin'))`,
-        [id, admin.id],
+       VALUES ($1, $2, (SELECT id FROM role WHERE workspace_id IS NULL AND key = 'owner'))`,
+        [id, owner.id],
       );
-      return { status: "created" as const, id, name, adminEmail };
+      return { status: "created" as const, id, name, ownerEmail };
     },
   );
 }
@@ -158,7 +158,7 @@ export function listWorkspacesPage(
 export type ListAllWorkspacesResult =
   { status: "ok"; workspaces: WorkspaceOverview[] } | { status: Denied };
 
-/** Administration list for the instance admin: name and admins of every workspace, nothing else. */
+/** Administration list for the instance admin: name and owners of every workspace, nothing else. */
 export async function listAllWorkspaces(
   headers: Headers,
 ): Promise<ListAllWorkspacesResult> {
@@ -167,14 +167,14 @@ export async function listAllWorkspaces(
   return withActingAccount(
     accountActor(check.session.user.id),
     async (client) => {
-      // Only admin memberships are joined, also for workspaces the instance admin belongs to.
+      // Only owner memberships are joined, also for workspaces the instance admin belongs to.
       const result = await client.query<WorkspaceOverview>(
         `SELECT w.id, w.name,
               COALESCE(json_agg(json_build_object('name', u.name, 'email', u.email)
-                                ORDER BY u.email) FILTER (WHERE u.id IS NOT NULL), '[]') AS admins
+                                ORDER BY u.email) FILTER (WHERE u.id IS NOT NULL), '[]') AS owners
          FROM workspace w
          LEFT JOIN (workspace_member m
-                    JOIN role r ON r.id = m.role_id AND r.workspace_id IS NULL AND r.key = 'admin')
+                    JOIN role r ON r.id = m.role_id AND r.workspace_id IS NULL AND r.key = 'owner')
                 ON m.workspace_id = w.id
          LEFT JOIN auth_user u ON u.id = m.user_id
         GROUP BY w.id

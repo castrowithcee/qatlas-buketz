@@ -109,8 +109,9 @@ export const projectSchema = z.object({
   sharing: sharingField.nullable().meta({
     description: `${SHARING} null unless the account may manage the project.`,
   }),
-  role: z.string().meta({
-    description: "Name of the project role the account holds, for display.",
+  role: z.string().nullable().meta({
+    description:
+      "Name of the project role the account holds, for display. Null for an owner of the workspace who is no member of the project.",
   }),
 });
 
@@ -174,9 +175,9 @@ export const zugriffEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/workspaces/{workspaceId}/projects",
-    summary: "The projects of the calling account in a workspace",
+    summary: "The projects of a workspace that the calling account sees",
     description:
-      "Only projects the account is a member of, also for a workspace admin, archived ones included. Sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
+      "Only projects the account is a member of, also for a workspace admin, and all of them for an owner of the workspace, archived ones included. Sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
     params: workspaceParamsSchema,
     query: projectListQuerySchema,
     responses: { 200: projectListSchema },

@@ -9,6 +9,7 @@ const ids = {
   w1: randomUUID(),
   w2: randomUUID(),
   w3: randomUUID(),
+  o: randomUUID(), // owner of w1 and w2
   a1: randomUUID(), // admin of w1
   a2: randomUUID(), // member of w1
   b: randomUUID(), // admin of w2
@@ -16,7 +17,7 @@ const ids = {
   ia: randomUUID(), // instance admin, no membership
 };
 const run = ids.w1.slice(0, 8);
-const users = ["a1", "a2", "b", "x", "ia"] as const;
+const users = ["o", "a1", "a2", "b", "x", "ia"] as const;
 
 // Every line of body is its own transaction for the account, so a rejected statement does not
 // abort the following ones.
@@ -46,6 +47,8 @@ beforeAll(() => {
 INSERT INTO app.instance_admin (user_id) VALUES ('${ids.ia}');
 INSERT INTO app.workspace (id, name) VALUES ('${ids.w1}', 'W1 ${run}'), ('${ids.w2}', 'W2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
+  ('${ids.w1}', '${ids.o}', ${role("owner")}),
+  ('${ids.w2}', '${ids.o}', ${role("owner")}),
   ('${ids.w1}', '${ids.a1}', ${role("admin")}),
   ('${ids.w1}', '${ids.a2}', ${role("member")}),
   ('${ids.w2}', '${ids.b}', ${role("admin")});`,
@@ -73,15 +76,15 @@ describe("row level security of workspaces", () => {
         "postgres",
         "SELECT string_agg(key, ',' ORDER BY key) FROM app.role WHERE workspace_id IS NULL AND level = 'workspace'",
       ),
-    ).toBe("admin,guest,member");
+    ).toBe("admin,guest,member,owner");
   });
 
-  it("shows the workspace and its members to both members", () => {
-    for (const account of [ids.a1, ids.a2]) {
+  it("shows the workspace and its members to every member", () => {
+    for (const account of [ids.o, ids.a1, ids.a2]) {
       const out = acting(account, `${countW1}\n${byId}\n${members}`);
       expect(out).toContain("list=1");
       expect(out).toContain("byid=1");
-      expect(out).toContain("members=2");
+      expect(out).toContain("members=3");
     }
   });
 
@@ -102,7 +105,7 @@ DELETE FROM app.workspace_member WHERE workspace_id = '${ids.w1}';`,
         "postgres",
         `SELECT count(*) FROM app.workspace_member WHERE workspace_id = '${ids.w1}'`,
       ),
-    ).toBe("2");
+    ).toBe("3");
     expect(
       psql("postgres", `SELECT name FROM app.workspace WHERE id = '${ids.w1}'`),
     ).toBe(`W1 ${run}`);
@@ -160,7 +163,7 @@ UPDATE app.workspace SET name = 'hacked';`,
     ).toBe(`W1 ${run}`);
   });
 
-  it("lets only a workspace admin change the workspace and its members", () => {
+  it("lets only the management of a workspace change the workspace and its members", () => {
     const denied = acting(
       ids.a2,
       `UPDATE app.workspace SET name = 'hacked' WHERE id = '${ids.w1}';
@@ -181,7 +184,7 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ids
         "postgres",
         `SELECT count(*) FROM app.workspace_member WHERE workspace_id = '${ids.w1}'`,
       ),
-    ).toBe("3");
+    ).toBe("4");
     psql(
       "postgres",
       `DELETE FROM app.workspace_member WHERE user_id = '${ids.x}'`,
@@ -197,13 +200,13 @@ INSERT INTO app.role (workspace_id, key, name) VALUES ('${ids.w1}', 'editor_${ru
 SELECT 'roles=' || count(*) FROM app.role WHERE level = 'workspace';`,
     );
     expect(out).toContain("row-level security");
-    expect(out).toContain("roles=4");
+    expect(out).toContain("roles=5");
     expect(
       psql(
         "postgres",
         "SELECT string_agg(name, ',' ORDER BY key) FROM app.role WHERE workspace_id IS NULL AND level = 'workspace'",
       ),
-    ).toBe("Admin,Gast,Mitglied");
+    ).toBe("Admin,Gast,Mitglied,Owner");
 
     // A custom role of w1 is invisible to w2 and cannot be given to a member of w2.
     const foreign = acting(
@@ -221,54 +224,53 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
     expect(direct).toContain("role does not belong to the workspace");
   });
 
-  it("gives the instance admin name and admins of a foreign workspace and nothing else", () => {
+  it("gives the instance admin name and owners of a foreign workspace and nothing else", () => {
     const out = acting(
       ids.ia,
       `SELECT 'ws=' || count(*) FROM app.workspace WHERE id IN ('${ids.w1}', '${ids.w2}');
 ${members}
+SELECT 'ownerrows=' || count(*) FROM app.workspace_member WHERE user_id = '${ids.o}';
 SELECT 'adminrows=' || count(*) FROM app.workspace_member WHERE user_id IN ('${ids.a1}', '${ids.b}');
 SELECT 'memberrow=' || count(*) FROM app.workspace_member WHERE user_id = '${ids.a2}';
 UPDATE app.workspace SET name = 'hacked' WHERE id = '${ids.w1}';
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ids.w1}', '${ids.x}', ${role("admin")});
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ids.w1}', '${ids.x}', ${role("owner")});
+UPDATE app.workspace_member SET role_id = ${role("owner")} WHERE workspace_id = '${ids.w1}';
 DELETE FROM app.workspace_member WHERE workspace_id = '${ids.w1}';`,
     );
     expect(out).toContain("ws=2");
     expect(out).toContain("members=1");
-    expect(out).toContain("adminrows=2");
+    expect(out).toContain("ownerrows=2");
+    expect(out).toContain("adminrows=0");
     expect(out).toContain("memberrow=0");
-    expect(out).toContain("row-level security");
+    expect(out.match(/row-level security/g)).toHaveLength(2);
     expect(
       psql(
         "postgres",
         `SELECT name || count(*) FROM app.workspace w JOIN app.workspace_member m ON m.workspace_id = w.id WHERE w.id = '${ids.w1}' GROUP BY w.name`,
       ),
-    ).toBe(`W1 ${run}2`);
+    ).toBe(`W1 ${run}3`);
   });
 
-  it("lets the instance admin create a workspace with its first admin, once", () => {
+  it("lets the instance admin create a workspace with its first owner, once", () => {
+    // Nothing but an owner, and only into the empty workspace.
+    const add = (account: string, key: string) =>
+      `INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ids.w3}', '${account}', ${role(key)});`;
     const out = acting(
       ids.ia,
       `INSERT INTO app.workspace (id, name) VALUES ('${ids.w3}', 'W3 ${run}') RETURNING id;
-INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ids.w3}', '${ids.a2}', ${role("admin")});
-INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ids.w3}', '${ids.x}', ${role("admin")});`,
+${add(ids.a2, "member")}
+${add(ids.a2, "admin")}
+${add(ids.a2, "owner")}
+${add(ids.x, "owner")}`,
     );
-    expect(out.match(/row-level security/g)).toHaveLength(1);
+    expect(out.match(/row-level security/g)).toHaveLength(3);
     expect(
       psql(
         "postgres",
         `SELECT string_agg(user_id::text, ',') FROM app.workspace_member WHERE workspace_id = '${ids.w3}'`,
       ),
     ).toBe(ids.a2);
-    // Not as a member role: the instance admin may only add an admin.
-    psql(
-      "postgres",
-      `DELETE FROM app.workspace_member WHERE workspace_id = '${ids.w3}'`,
-    );
-    const wrongRole = acting(
-      ids.ia,
-      `INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ids.w3}', '${ids.a2}', ${role("member")});`,
-    );
-    expect(wrongRole).toContain("row-level security");
   });
 
   it("does not let a plain account or a member create a workspace", () => {
