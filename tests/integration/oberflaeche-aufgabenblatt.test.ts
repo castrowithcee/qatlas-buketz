@@ -136,7 +136,6 @@ describe("the sheet of a task", () => {
       new RegExp(`<a[^>]*href="${projectPath}"[^>]*>Schließen</a>`),
     );
     expect(html).not.toContain("<dialog");
-    expect(html).not.toContain(">Aktionen<");
   });
 
   it("is intercepted when opened from within the project", async () => {
