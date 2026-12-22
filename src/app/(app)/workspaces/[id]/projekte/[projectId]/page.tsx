@@ -19,7 +19,7 @@ export default async function ProjectPage({
   const { actor } = await requireProject(id, projectId);
   const loaded = await loadViewSource(actor, id, projectId);
   if (!loaded) notFound();
-  const { source, canEdit } = loaded;
+  const { source, quickAdd, sections } = loaded;
   const query = toSearchParams(await searchParams);
   const options = readView(query, source);
   const more = query.getAll(MORE_PARAM);
@@ -36,7 +36,8 @@ export default async function ProjectPage({
         source={source}
         options={options}
         more={more}
-        canEdit={canEdit}
+        quickAdd={quickAdd}
+        sections={sections}
       />
     </>
   );
