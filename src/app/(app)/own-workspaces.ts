@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { cache } from "react";
 import { getSessionActor } from "@/lib/auth/access";
 import { getWorkspaceProjects } from "@/lib/projects";
+import { getWorkspaceTeamspaces } from "@/lib/teamspaces";
 import { listOwnWorkspaces } from "@/lib/workspaces";
 
 /** Shared by the layout and the page of one request, so that nothing is read twice. */
@@ -10,11 +11,21 @@ export const workspaceProjects = cache(async (workspaceId: string) => {
   return actor && getWorkspaceProjects(actor, workspaceId);
 });
 
+const workspaceTeamspaces = cache(async (workspaceId: string) => {
+  const actor = await getSessionActor(await headers());
+  return (
+    actor && getWorkspaceTeamspaces(actor, workspaceId, { archived: false })
+  );
+});
+
 export const ownWorkspaces = cache(async () => {
   const workspaces = await listOwnWorkspaces(await headers());
   const all = await Promise.all(
     workspaces.map(async (workspace) => {
-      const data = await workspaceProjects(workspace.id);
+      const [data, knowledge] = await Promise.all([
+        workspaceProjects(workspace.id),
+        workspaceTeamspaces(workspace.id),
+      ]);
       // Null: the membership ended between the two reads.
       if (!data) return [];
       return [
@@ -26,6 +37,10 @@ export const ownWorkspaces = cache(async () => {
             id,
             name,
             archived,
+          })),
+          teamspaces: (knowledge?.teamspaces ?? []).map(({ id, name }) => ({
+            id,
+            name,
           })),
         },
       ];

@@ -2,6 +2,7 @@
 
 export const HOME_PATH = "/";
 export const ACCOUNT_PATH = "/konto";
+export const KNOWLEDGE_PATH = "/wissen";
 export const SIGN_IN_PATH = "/anmelden";
 export const FORGOT_PASSWORD_PATH = "/passwort-vergessen";
 export const NEW_PASSWORD_PATH = "/passwort-neu";
@@ -92,4 +93,15 @@ export function classifyPath(pathname: string): PathKind {
   }
   if (pathname === "/api" || pathname.startsWith("/api/")) return "api";
   return "page";
+}
+
+export function workspaceTeamspacesPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/wissen`;
+}
+
+export function teamspacePath(
+  workspaceId: string,
+  teamspaceId: string,
+): string {
+  return `${workspaceTeamspacesPath(workspaceId)}/${teamspaceId}`;
 }
