@@ -134,6 +134,22 @@ const enter = () => fireEvent.keyDown(input(), { key: "Enter" });
 const submit = () => fireEvent.submit(editor().querySelector("form")!);
 
 describe("a cell", () => {
+  it("shows what the answer says about the effect of the change", async () => {
+    render(table({ a: [taskOf("t", { labels: [] })] }, ["status"]));
+    fireEvent.click(cell("t:status"));
+    fireEvent.pointerDown(input());
+    server.save.mockResolvedValueOnce({
+      ...saved({ status: ["done"] }),
+      notice: "1 Unteraufgabe ist noch offen, ihr Status bleibt.",
+    });
+    fireEvent.change(input(), { target: { value: "done" } });
+    await waitFor(() =>
+      expect(document.body.textContent).toContain(
+        "1 Unteraufgabe ist noch offen, ihr Status bleibt.",
+      ),
+    );
+  });
+
   const cases: [FieldType, FieldValue, string, string, string[]][] = [
     ["text", "alt", "alt", "neu", ["neu"]],
     ["number", 5, "5", "0", ["0"]],
