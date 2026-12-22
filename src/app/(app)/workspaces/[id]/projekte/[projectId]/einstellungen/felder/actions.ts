@@ -178,8 +178,8 @@ export type ValueFormState = {
   message: string;
   /** Counts the answers, so that the inputs are filled anew after each. */
   attempt: number;
-  /** What was entered and not accepted. */
-  entered?: { value: string[]; required: boolean };
+  /** What was changed and not accepted. */
+  entered?: { value?: string[]; required?: boolean };
 } | null;
 
 const valueAnswer = (
@@ -204,11 +204,9 @@ export async function changeBindingAction(
   form: FormData,
 ): Promise<ValueFormState> {
   const type = choice(form, "type", FIELD_TYPES);
-  const entered = {
-    value: texts(form, "value"),
-    required: form.has("required"),
-  };
-  const value = readFieldValue(type, entered.value);
+  const sent = texts(form, "value");
+  const required = form.has("required");
+  const value = readFieldValue(type, sent);
   // An untouched default is not sent: its option may be inactive by now, and it may stay.
   const untouched =
     comparable(value) ===
@@ -219,7 +217,7 @@ export async function changeBindingAction(
     field(form, "bindingId"),
     {
       version: Number(field(form, "version")),
-      required: entered.required,
+      required,
       defaultValue: untouched ? undefined : value,
     },
   );
@@ -234,7 +232,11 @@ export async function changeBindingAction(
     result.status === "invalid_default"
       ? INVALID[type]
       : BINDING_MESSAGES[result.status],
-    entered,
+    {
+      value: untouched ? undefined : sent,
+      required:
+        String(required) === field(form, "baseRequired") ? undefined : required,
+    },
   );
 }
 
@@ -244,7 +246,7 @@ export async function saveValueAction(
   form: FormData,
 ): Promise<ValueFormState> {
   const type = choice(form, "type", FIELD_TYPES);
-  const entered = { value: texts(form, "value"), required: false };
+  const entered = { value: texts(form, "value") };
   const result = await changeProject(await actor(), field(form, "projectId"), {
     version: Number(field(form, "version")),
     customFields: {

@@ -53,6 +53,7 @@ export function SectionMenu({ id, name, version, up, down }: SectionPlace) {
   const [open, setOpen] = useState<{
     sheet: "rename" | "remove";
     since: number;
+    version: number;
   } | null>(null);
   const [entered, setEntered] = useState(name);
   const formId = useId();
@@ -87,6 +88,7 @@ export function SectionMenu({ id, name, version, up, down }: SectionPlace) {
           setOpen({
             sheet: chosen as "rename" | "remove",
             since: state?.attempt ?? 0,
+            version,
           });
         }}
       />
@@ -116,7 +118,8 @@ export function SectionMenu({ id, name, version, up, down }: SectionPlace) {
               send({
                 intent: "rename-section",
                 sectionId: id,
-                version,
+                // The one the name rests on; after a refusal the current one is on the page.
+                version: answer ? version : open!.version,
                 name: entered,
               });
             }}
