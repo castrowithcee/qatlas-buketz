@@ -104,7 +104,7 @@ describe("ConvertFieldForm", () => {
       "Werte: 3",
       "Übernommen: 1",
       "Nicht umwandelbar: 2",
-      "Davon für dich verborgen oder im Papierkorb: 1",
+      "Von allen für dich verborgen oder im Papierkorb: 1",
       "Aufgabe: <b>Titel</b>",
       "Alter Wert: bald",
       "wird entfernt",

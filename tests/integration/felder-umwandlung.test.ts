@@ -202,7 +202,10 @@ async function convertNow(field: Field, type: FieldType) {
 const optionsOf = async (field: Field) =>
   (
     await ok<{ data: (Option & { version: number })[] }>(
-      await request("GET", `${FIELDS}/${field.id}/options?limit=100`),
+      await request(
+        "GET",
+        `${FIELDS}/${field.id}/options?limit=100&fields=id,name,active,version`,
+      ),
     )
   ).data;
 const valueOf = async (task: string, field: Field) =>
@@ -781,10 +784,12 @@ ${valueSql({ project: projects.a }, field, "bald")}`,
     ]);
     await convertNow(field, "date");
     expect(versionOf("project", projects.a)).toBe(version + 1);
-    const project = await ok<{ customFields: object }>(
-      await request("GET", `/api/v1/projects/${projects.a}`),
-    );
-    expect(project.customFields).toEqual({});
+    expect(
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.field_value WHERE definition_id = '${field.id}'`,
+      ),
+    ).toBe("0");
   });
 });
 

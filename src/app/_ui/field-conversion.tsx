@@ -166,8 +166,8 @@ function Preview({
         <li>Nicht umwandelbar: {values.notConvertible}</li>
         {values.hidden > 0 && (
           <li>
-            Davon für dich verborgen oder im Papierkorb: {values.hidden}, nicht
-            umwandelbar: {values.hiddenNotConvertible}
+            Von allen für dich verborgen oder im Papierkorb: {values.hidden},
+            davon nicht umwandelbar: {values.hiddenNotConvertible}
           </li>
         )}
       </ul>
