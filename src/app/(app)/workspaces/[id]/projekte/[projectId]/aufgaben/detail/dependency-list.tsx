@@ -1,12 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import {
-  startTransition,
-  useActionState,
-  useState,
-  type FormEvent,
-} from "react";
+import { useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { controlClass } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
@@ -20,56 +15,17 @@ import {
   type SearchAnswer,
   type SearchHit,
 } from "../dependency-actions";
+import { Hidden, NO_ANSWER, useSend } from "./use-send";
 
 export type Dependency = DependentTask & {
   href: string | null;
   removable: boolean;
 };
 
-const NO_ANSWER =
-  "Keine Antwort vom Server. Prüfe die Verbindung und versuche es erneut.";
 const TITLE: Record<Direction, string> = {
   blockedBy: "Wartet auf",
   blocks: "Blockiert",
 };
-
-/**
- * A server action for forms that keeps what was entered when no answer comes. Without JavaScript
- * the form is sent as it is.
- */
-function useSend<Answer>(
-  send: (previous: Answer | null, form: FormData) => Promise<Answer>,
-  unanswered: (form: FormData) => Answer,
-) {
-  const [posted, action] = useActionState(send, null);
-  const [answered, setAnswered] = useState<Answer | null>(null);
-  const [busy, setBusy] = useState(false);
-  return {
-    answer: answered ?? posted,
-    busy,
-    reset: () => setAnswered(null),
-    form: {
-      action,
-      onSubmit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        setBusy(true);
-        setAnswered(null);
-        startTransition(async () => {
-          const next = await send(null, form).catch(() => unanswered(form));
-          setAnswered(next);
-          setBusy(false);
-        });
-      },
-    },
-  };
-}
-
-function Hidden({ fields }: { fields: Record<string, string> }) {
-  return Object.entries(fields).map(([name, value]) => (
-    <input key={name} type="hidden" name={name} value={value} />
-  ));
-}
 
 const lost = (form: FormData) => ({
   status: "refused" as const,
@@ -164,23 +120,25 @@ export function DependencyList({
         {other.title}
         {other.statusCategory === "open" ? "" : " (abgeschlossen)"}
       </span>
-      {!blockedBy.some(({ id }) => id === other.id) &&
-        changeForm(
-          "add",
-          "blockedBy",
-          other,
-          "Wartet auf",
-          `Wartet auf „${other.title}“`,
-        )}
-      {other.editable &&
-        !blocks.some(({ id }) => id === other.id) &&
-        changeForm(
-          "add",
-          "blocks",
-          other,
-          "Blockiert",
-          `Blockiert „${other.title}“`,
-        )}
+      <div className="flex flex-wrap gap-2">
+        {!blockedBy.some(({ id }) => id === other.id) &&
+          changeForm(
+            "add",
+            "blockedBy",
+            other,
+            "Wartet auf",
+            `Wartet auf „${other.title}“`,
+          )}
+        {other.editable &&
+          !blocks.some(({ id }) => id === other.id) &&
+          changeForm(
+            "add",
+            "blocks",
+            other,
+            "Blockiert",
+            `Blockiert „${other.title}“`,
+          )}
+      </div>
     </li>
   );
 

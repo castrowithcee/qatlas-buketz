@@ -128,6 +128,30 @@ async function selectEnds(
   return { status: "ok", ...rest, projectId: id, elsewhere, archived };
 }
 
+/**
+ * The projects the task can be added to, by the same rules as addTaskToProject: not archived ones
+ * of its workspace that the actor may share with and that it is not in.
+ */
+export function listShareTargets(
+  actor: Actor,
+  taskId: string,
+): Promise<TaskProjects["projects"]> {
+  if (!UUID.test(taskId)) return Promise.resolve([]);
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<TaskProjects["projects"][number]>(
+      `SELECT p.id, p.name
+         FROM task t JOIN project p ON p.workspace_id = t.workspace_id
+        WHERE t.id = $1 AND p.archived_at IS NULL
+          AND app.may_share_task(t.id) AND app.may_share_tasks_of(p.id)
+          AND NOT EXISTS (SELECT 1 FROM task_project tp
+                           WHERE tp.task_id = t.id AND tp.project_id = p.id)
+        ORDER BY lower(p.name), p.id`,
+      [taskId],
+    );
+    return rows;
+  });
+}
+
 /** The tasks below that adding or removing would change, or why it may not happen. */
 async function selectAffected(
   client: PoolClient,

@@ -1,9 +1,6 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { headers } from "next/headers";
-import { getSessionActor } from "@/lib/auth/access";
-import type { Actor } from "@/lib/auth/actor";
 import {
   addDependency,
   getTaskLinks,
@@ -12,8 +9,8 @@ import {
   searchTasks,
   type DependentTask,
 } from "@/lib/tasks";
-import { loadTaskForm } from "./data";
 import { isTaskId } from "./detail/task-id";
+import { GONE, SIGNED_OUT, sessionActor, taskOf, text } from "./task-request";
 
 export type Direction = "blockedBy" | "blocks";
 export type SearchHit = DependentTask & { editable: boolean };
@@ -23,9 +20,6 @@ export type SearchAnswer =
 export type ChangeAnswer =
   { status: "done" } | { status: "refused"; query: string; message: string };
 
-const SIGNED_OUT =
-  "Du bist nicht mehr angemeldet. Melde dich in einem neuen Tab an und versuche es dann erneut.";
-const GONE = "Die Aufgabe gibt es hier nicht mehr. Lade die Seite neu.";
 const OTHER_GONE =
   "Die gewählte Aufgabe gibt es nicht mehr oder du siehst sie nicht. Suche erneut.";
 const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";
@@ -33,21 +27,6 @@ const FORBIDDEN_OTHER =
   "Dafür musst du auch die andere Aufgabe bearbeiten dürfen. Bitte jemanden mit diesem Recht.";
 const CYCLE =
   "Das ergäbe einen Kreis, in dem Aufgaben aufeinander warten. Entferne zuerst eine Abhängigkeit dieser Kette oder wähle eine andere Aufgabe.";
-
-const text = (form: FormData, name: string) => String(form.get(name) ?? "");
-const sessionActor = async () => getSessionActor(await headers());
-
-/** The task of the address, only if it is part of the project and the actor sees it. */
-async function taskOf(who: Actor, form: FormData) {
-  const workspaceId = text(form, "workspaceId");
-  const projectId = text(form, "projectId");
-  const taskId = text(form, "taskId");
-  if (![workspaceId, projectId, taskId].every(isTaskId)) return null;
-  const data = await loadTaskForm(who, workspaceId, projectId, taskId);
-  return data?.task
-    ? { projectId, taskId: data.task.id, canEdit: data.canEdit }
-    : null;
-}
 
 export async function searchTasksAction(
   _previous: SearchAnswer | null,
