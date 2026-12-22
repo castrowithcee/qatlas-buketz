@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { projectPath } from "@/lib/auth/routes";
 import { loadTaskGroups, loadViewSource } from "./aufgaben/list-data";
 import { TaskList } from "./aufgaben/task-list";
 import { TaskViewNav } from "./aufgaben/task-view-nav";
-import { MORE_PARAM, readView, toSearchParams } from "./aufgaben/view-options";
+import {
+  MORE_PARAM,
+  readView,
+  toSearchParams,
+  viewQuery,
+} from "./aufgaben/view-options";
 import { requireProject } from "./project";
 
 export const metadata: Metadata = { title: "Projekt – Buketz" };
@@ -28,7 +34,12 @@ export default async function ProjectPage({
 
   return (
     <>
-      <TaskViewNav workspaceId={id} projectId={projectId} />
+      <TaskViewNav
+        workspaceId={id}
+        projectId={projectId}
+        current={projectPath}
+        query={viewQuery(options)}
+      />
       <TaskList
         workspaceId={id}
         projectId={projectId}
