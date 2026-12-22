@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonClass } from "@/app/_ui/button";
-import { projectFieldsPath } from "@/lib/auth/routes";
+import { projectFieldsPath, projectTrashPath } from "@/lib/auth/routes";
+import { hasProjectPermission } from "@/lib/permissions";
 import { listProjectMembers } from "@/lib/projects";
 import { requireProject } from "../project";
 import {
@@ -26,6 +27,7 @@ export default async function ProjectSettingsPage({
   const result = await listProjectMembers(actor, projectId);
   if (result.status !== "ok") notFound();
   const { members, roles, canManage } = result;
+  const canEdit = await hasProjectPermission(actor, projectId, "project.edit");
 
   return (
     <>
@@ -35,6 +37,14 @@ export default async function ProjectSettingsPage({
       >
         Felder
       </Link>
+      {canEdit && (
+        <Link
+          href={projectTrashPath(id, projectId)}
+          className={`${buttonClass()} self-start text-sm`}
+        >
+          Papierkorb
+        </Link>
+      )}
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Projektmitglieder</h2>
         <ul className="divide-line border-line rounded-box divide-y border">

@@ -1,0 +1,137 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { headers } from "next/headers";
+import { getSessionActor } from "@/lib/auth/access";
+import {
+  deleteTask,
+  getTrashedTask,
+  previewDeletion,
+  restoreTask,
+} from "@/lib/tasks";
+import { loadTaskForm } from "../../aufgaben/data";
+import type { CommentTarget as TaskTarget } from "../../aufgaben/comment-actions";
+import { entryTime } from "../../aufgaben/detail/entry-time";
+import { isTaskId } from "../../aufgaben/detail/task-id";
+import { trashPage } from "./trash-data";
+
+const SIGNED_OUT =
+  "Du bist nicht mehr angemeldet. Melde dich in einem neuen Tab an und versuche es erneut.";
+const GONE = "Die Aufgabe gibt es hier nicht mehr.";
+const CHANGED =
+  "Die Aufgabe wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.";
+
+const REFUSED = {
+  not_found: GONE,
+  forbidden: "Dafür fehlt dir die Berechtigung.",
+  other_projects:
+    "Die Aufgabe gehört auch zu einem Projekt, in dem du nicht bearbeiten darfst. Du kannst sie deshalb nicht löschen.",
+  subtasks_forbidden:
+    "Du darfst nicht alle Unteraufgaben löschen. Hänge sie zuerst um oder bitte jemanden mit den nötigen Rechten.",
+  too_many_subtasks:
+    "Die Aufgabe hat zu viele Unteraufgaben, um sie auf einmal zu löschen. Lösche zuerst einen Teil davon.",
+  version_conflict: CHANGED,
+} as const;
+
+const sessionActor = async () => getSessionActor(await headers());
+
+/** The signed-in person and the task of the address, only if it is part of the project. */
+async function taskOf({ workspaceId, projectId, taskId }: TaskTarget) {
+  const who = await sessionActor();
+  if (!who) return { message: SIGNED_OUT };
+  const data = isTaskId(String(taskId))
+    ? await loadTaskForm(who, workspaceId, projectId, taskId)
+    : null;
+  return data?.task ? { who, taskId: data.task.id } : { message: GONE };
+}
+
+type Refused = { status: "refused"; message: string };
+
+export async function previewDeletionAction(
+  target: TaskTarget,
+): Promise<{ status: "ok"; subtasks: number; until: string } | Refused> {
+  const found = await taskOf(target);
+  if (!found.who) return { status: "refused", message: found.message };
+  const preview = await previewDeletion(found.who, found.taskId);
+  if (preview.status !== "ok") {
+    return { status: "refused", message: REFUSED[preview.status] };
+  }
+  const { subtasks, restorableUntil } = preview;
+  return { status: "ok", subtasks, until: entryTime(restorableUntil) };
+}
+
+export async function deleteTaskAction(
+  target: TaskTarget,
+  version: number,
+): Promise<{ status: "deleted"; version: number } | Refused> {
+  const found = await taskOf(target);
+  if (!found.who) return { status: "refused", message: found.message };
+  const result = await deleteTask(found.who, found.taskId, Number(version));
+  if (result.status !== "deleted") {
+    if (result.status === "version_conflict") refresh();
+    return { status: "refused", message: REFUSED[result.status] };
+  }
+  // No refresh here: the address still is the one of the deleted task. UndoNotice does it.
+  return { status: "deleted", version: result.task.version };
+}
+
+export type RestoreAnswer = {
+  taskId: string;
+  /** The tasks that left the trash since the list was opened, to take them off it. */
+  gone: string[];
+} & ({ status: "restored"; title: string } | Refused);
+
+export async function restoreTaskAction(
+  previous: RestoreAnswer | null,
+  form: FormData,
+): Promise<RestoreAnswer> {
+  const projectId = String(form.get("projectId") ?? "");
+  const taskId = String(form.get("taskId") ?? "");
+  const before = previous?.gone ?? [];
+  const refused = (message: string, gone = before): RestoreAnswer => ({
+    status: "refused",
+    message,
+    taskId,
+    gone,
+  });
+  const unrestorable = () => {
+    refresh();
+    return refused(
+      "Die Aufgabe lässt sich nicht mehr wiederherstellen. Die Frist ist abgelaufen, oder sie wurde bereits wiederhergestellt.",
+      [...before, taskId],
+    );
+  };
+  const who = await sessionActor();
+  if (!who) return refused(SIGNED_OUT);
+  if (!(await getTrashedTask(who, projectId, taskId))) return unrestorable();
+  const result = await restoreTask(who, taskId, Number(form.get("version")));
+  switch (result.status) {
+    case "not_found":
+      return unrestorable();
+    case "subtasks_forbidden":
+      return refused(
+        "Mit der Aufgabe wurden Unteraufgaben gelöscht, die du nicht wiederherstellen darfst. Bitte jemanden mit den nötigen Rechten.",
+      );
+    case "too_many_subtasks":
+      return refused(
+        "Zu viele Unteraufgaben, um sie auf einmal wiederherzustellen.",
+      );
+    case "version_conflict":
+      refresh();
+      return refused(CHANGED);
+  }
+  refresh();
+  return {
+    status: "restored",
+    title: result.task.title,
+    taskId,
+    // The tasks below came back with it.
+    gone: [...before, taskId, ...result.subtree.affected.map(({ id }) => id)],
+  };
+}
+
+/** The tasks deleted before those shown; null when they cannot be read. */
+export async function olderTrashAction(projectId: string, after: string) {
+  const who = await sessionActor();
+  return who && trashPage(who, String(projectId), String(after));
+}

@@ -66,11 +66,14 @@ export function Sheet({
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.preventDefault();
+        // A sheet inside another one closes alone.
+        event.stopPropagation();
         onClose();
       }}
       // Closing requests without a key, such as the back gesture on Android.
       onCancel={(event) => {
         event.preventDefault();
+        event.stopPropagation();
         onClose();
       }}
       onClick={(event) => {
