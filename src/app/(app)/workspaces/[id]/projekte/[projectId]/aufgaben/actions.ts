@@ -5,8 +5,9 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSessionActor } from "@/lib/auth/access";
 import { SIGN_IN_PATH, taskPath } from "@/lib/auth/routes";
-import { changeTask, createTask } from "@/lib/tasks";
+import { changeTask, createTask, getPlacement, moveTask } from "@/lib/tasks";
 import { loadTaskForm } from "./data";
+import { allSections } from "./list-data";
 import {
   changedControls,
   inputNames,
@@ -172,4 +173,101 @@ export async function setStatusAction(
     case "not_found":
       return { message: GONE };
   }
+}
+
+export type QuickAddState = {
+  /** Counts the answers, so that the form is filled anew with each of them. */
+  attempt: number;
+  tone: "info" | "error";
+  message: string;
+  /** What the form shows: empty once the task exists. */
+  values: Values;
+  /** The task that was created. */
+  taskId?: string;
+} | null;
+
+/** Whether the new task now stands in the section. */
+async function place(
+  who: Awaited<ReturnType<typeof actor>>,
+  projectId: string,
+  taskId: string,
+  section: string,
+): Promise<boolean> {
+  try {
+    const placement = await getPlacement(who, projectId, taskId);
+    if (!placement) return false;
+    const result = await moveTask(who, projectId, taskId, {
+      version: placement.version,
+      section,
+    });
+    return result.status === "moved";
+  } catch (error) {
+    // The task exists already: an error page would invite to create it twice.
+    console.error(error);
+    return false;
+  }
+}
+
+/** Creates a task from its title and the few things the list asks for. */
+export async function quickAddAction(
+  previous: QuickAddState,
+  form: FormData,
+): Promise<QuickAddState> {
+  const who = await actor();
+  const workspaceId = text(form, "workspaceId");
+  const projectId = text(form, "projectId");
+  const section = text(form, "section");
+  const attempt = (previous?.attempt ?? 0) + 1;
+
+  const data = await loadTaskForm(who, workspaceId, projectId, null);
+  const entered = data ? readValues(form, data.controls) : {};
+  const failure = (message: string): QuickAddState => ({
+    attempt,
+    tone: "error",
+    message,
+    values: { ...entered, section: [section] },
+  });
+  if (!data?.canEdit) return failure(FORBIDDEN);
+
+  const missing = data.quickAdd.required.find(
+    ({ name }) => (entered[name] ?? []).length === 0,
+  );
+  if (missing) {
+    return failure(`„${missing.label}“ ist ein Pflichtfeld. Fülle es aus.`);
+  }
+  // Checked before anything is created, so that no task lands outside the chosen section.
+  if (section !== "") {
+    const sections = await allSections(who, projectId);
+    if (!sections?.some(({ id }) => id === section)) {
+      refresh();
+      return failure(
+        "Diesen Abschnitt gibt es nicht mehr. Nichts wurde angelegt. Wähle einen anderen oder lade die Seite neu.",
+      );
+    }
+  }
+  const read = toChange(changedControls(data.controls, entered, {}), entered);
+  if (!read.ok) {
+    return failure(invalidMessage(data.controls, read.control.name));
+  }
+  const result = await createTask(who, projectId, {
+    ...read.change,
+    title: read.change.title ?? "",
+  });
+  if (result.status === "invalid") {
+    return failure(invalidMessage(data.controls, result.field));
+  }
+  if (result.status !== "created") return failure(FORBIDDEN);
+
+  const { id, title } = result.task;
+  const placed = section === "" || (await place(who, projectId, id, section));
+  refresh();
+  return {
+    attempt,
+    tone: placed ? "info" : "error",
+    message: placed
+      ? `„${title}“ angelegt.`
+      : `„${title}“ wurde angelegt, steht aber unter „Ohne Abschnitt“, weil die Zuordnung fehlschlug. Lege sie nicht erneut an.`,
+    values: { section: [section] },
+    taskId: id,
+  };
 }

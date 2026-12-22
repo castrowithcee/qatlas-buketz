@@ -18,6 +18,7 @@ import {
   type ViewOptions,
   type ViewSource,
 } from "./view-options";
+import { quickAddOf, type QuickAddOptions } from "./values";
 
 export const TASKS_PER_PAGE = 50;
 /** Groups read at once, so that one page does not take the whole connection pool. */
@@ -25,11 +26,21 @@ const PARALLEL = 4;
 
 export type ListTask = Pick<
   Task,
-  "id" | "title" | "status" | "statusCategory" | "version" | "blocked"
+  | "id"
+  | "title"
+  | "status"
+  | "statusCategory"
+  | "version"
+  | "blocked"
+  | "priority"
+  | "labels"
+  | "assignee"
+  | "deadline"
+  | "claim"
 >;
 export type ListGroup = ViewGroup & { tasks: ListTask[]; more: boolean };
 
-async function allSections(actor: Actor, projectId: string) {
+export async function allSections(actor: Actor, projectId: string) {
   const sections: { id: string; name: string }[] = [];
   let after: SectionCursor | null = null;
   do {
@@ -46,12 +57,17 @@ export async function loadViewSource(
   actor: Actor,
   workspaceId: string,
   projectId: string,
-): Promise<{ source: ViewSource; canEdit: boolean } | null> {
+): Promise<{
+  source: ViewSource;
+  /** Null when the actor may not add or change tasks. */
+  quickAdd: QuickAddOptions | null;
+} | null> {
   const view = await getTaskView(actor, projectId, null);
   const data = view && (await getWorkspaceCatalogs(actor, workspaceId));
   const sections = data && (await allSections(actor, projectId));
   const outside = sections && (await listOutsidePeople(actor, projectId));
   if (!view || !data || !sections || !outside) return null;
+  const fields = await getProjectFields(actor, projectId, "task");
   const source: ViewSource = {
     me: actor.accountId,
     statuses: data.catalogs.statuses,
@@ -59,17 +75,25 @@ export async function loadViewSource(
     labels: data.catalogs.labels,
     sections,
     people: [...view.people.map(({ id, name }) => ({ id, name })), ...outside],
-    fields: (await getProjectFields(actor, projectId, "task")).map(
-      ({ fieldId, name, type, archived, options }) => ({
-        fieldId,
-        name,
-        type,
-        archived,
-        options,
-      }),
-    ),
+    fields: fields.map(({ fieldId, name, type, archived, options }) => ({
+      fieldId,
+      name,
+      type,
+      archived,
+      options,
+    })),
   };
-  return { source, canEdit: view.canEdit };
+  const quickAdd = view.canEdit
+    ? quickAddOf({
+        task: null,
+        statuses: source.statuses,
+        types: source.types,
+        labels: source.labels,
+        people: view.people,
+        fields,
+      })
+    : null;
+  return { source, quickAdd };
 }
 
 /**
@@ -107,7 +131,19 @@ export async function loadTaskGroups(
       descending,
       limit: pages * TASKS_PER_PAGE,
       after: null,
-      fields: ["id", "title", "status", "statusCategory", "version", "blocked"],
+      fields: [
+        "id",
+        "title",
+        "status",
+        "statusCategory",
+        "version",
+        "blocked",
+        "priority",
+        "labels",
+        "assignee",
+        "deadline",
+        "claim",
+      ],
     });
     return result.status === "ok"
       ? {

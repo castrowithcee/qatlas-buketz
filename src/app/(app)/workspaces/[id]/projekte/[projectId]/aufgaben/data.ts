@@ -3,7 +3,7 @@ import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { getProjectFields } from "@/lib/fields";
 import { getTaskView } from "@/lib/tasks";
 import { readProject } from "../project";
-import { controlsOf, valuesOf } from "./values";
+import { controlsOf, quickAddOf, valuesOf } from "./values";
 
 /**
  * Everything the pages and actions of one task need, or of a new one (taskId null). Null when the
@@ -29,5 +29,11 @@ export async function loadTaskForm(
     fields: await getProjectFields(actor, projectId, "task"),
   };
   const controls = controlsOf(source);
-  return { project, ...view, controls, values: valuesOf(source, controls) };
+  return {
+    project,
+    ...view,
+    controls,
+    values: valuesOf(source, controls),
+    quickAdd: quickAddOf(source),
+  };
 }
