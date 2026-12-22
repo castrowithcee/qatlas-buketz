@@ -7,7 +7,7 @@ import {
   clientHasPlacePermission,
   clientHasWorkspacePermission,
 } from "@/lib/permissions";
-import { addFirstManager } from "@/lib/places";
+import { addFirstManager, strongestRoleSql } from "@/lib/places";
 import { recordChange } from "@/lib/sync";
 import { normalizeTeamspaceDescription, normalizeTeamspaceName } from "./rules";
 
@@ -30,14 +30,13 @@ export type Teamspace = {
   description: string;
   archived: boolean;
   version: number;
-  /** The role the actor holds in it. Null for one who sees it without being a member. */
+  /** The strongest role the actor holds in it, own or through a group. Null for one who sees it without any. */
   roleName: string | null;
 };
 
 const COLUMNS = `t.id, t.workspace_id AS "workspaceId", t.name, t.description,
        t.archived_at IS NOT NULL AS archived, t.version,
-       (SELECT r.name FROM place_member pm JOIN role r ON r.id = pm.role_id
-         WHERE pm.place_id = t.id AND pm.user_id = app.acting_account()) AS "roleName"`;
+       (SELECT s.name FROM (${strongestRoleSql("t.id", "app.acting_account()")}) s) AS "roleName"`;
 
 async function selectTeamspace(
   client: PoolClient,

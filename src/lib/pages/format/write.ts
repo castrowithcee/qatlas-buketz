@@ -278,7 +278,7 @@ function writeTable(node: KnownBlock<"table">, titles?: Titles): Flow {
  * Whether Markdown can only name this block: it is unknown, or something in it is that no directive could stand for
  * at its own place.
  */
-function isPlaceholder(node: Block | UnknownNode): node is UnknownNode {
+export function isPlaceholder(node: Block | UnknownNode): node is UnknownNode {
   const spec = NODES.get(node.type);
   if (!spec) return true;
   const content = ((node as UnknownNode).content ?? []) as UnknownNode[];
@@ -308,10 +308,10 @@ function writePlaceholder(node: UnknownNode): string {
   return `unsupported[${writeAid(text)}]${writeAttributes({ id: typeof id === "string" ? id : undefined })}`;
 }
 
-/** Type and text. The inside is not checked and may be nested to any depth. */
-function describeUnknown(node: UnknownNode): string {
+/** The text of nodes of any shape and depth. */
+export function textInside(values: unknown[]): string {
   let text = "";
-  const stack: unknown[] = [...(node.content ?? [])].reverse();
+  const stack = values.toReversed();
   while (stack.length > 0) {
     const next = stack.pop();
     if (typeof next === "string") text += next;
@@ -322,6 +322,11 @@ function describeUnknown(node: UnknownNode): string {
       for (const child of next.content.toReversed()) stack.push(child);
     }
   }
-  text = text.trim();
+  return text;
+}
+
+/** Type and text. The inside is not checked and may be nested to any depth. */
+export function describeUnknown(node: UnknownNode): string {
+  const text = textInside(node.content ?? []).trim();
   return text ? `${node.type}: ${text}` : node.type;
 }

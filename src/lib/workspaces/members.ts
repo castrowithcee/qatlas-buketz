@@ -396,6 +396,10 @@ async function changeMember(
         return { status: "last_admin" as const };
       }
       if (roleId === null) {
+        await client.query("SELECT app.lock_managed_places($1, $2)", [
+          userId,
+          workspaceId,
+        ]);
         await client.query(
           "DELETE FROM workspace_member WHERE workspace_id = $1 AND user_id = $2",
           [workspaceId, userId],

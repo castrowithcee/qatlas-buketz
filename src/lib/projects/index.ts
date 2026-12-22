@@ -14,7 +14,7 @@ import {
   clientHasProjectPermission,
   clientHasWorkspacePermission,
 } from "@/lib/permissions";
-import { addFirstManager } from "@/lib/places";
+import { addFirstManager, strongestRoleSql } from "@/lib/places";
 import { recordChange } from "@/lib/sync";
 import { normalizeProjectName } from "./name";
 import type { ProjectSharing } from "./sharing";
@@ -27,8 +27,8 @@ export const PRODUCT_NAME = "Buketz";
 
 /**
  * Project operations. They take the Actor and reach project tables only through
- * withActingAccount, so row level security applies: a project is visible only to its members
- * (who are also members of the workspace) and to the owners of the workspace. No query here narrows
+ * withActingAccount, so row level security applies: a project is visible only to its members, own
+ * or through a group (who are also members of the workspace), and to the owners of the workspace. No query here narrows
  * that to memberships. Each operation additionally checks its permission
  * inside its transaction. No operation asks for a role name.
  */
@@ -45,7 +45,7 @@ export type Project = {
   /** Who shares its tasks with other projects. Null unless the actor manages the project. */
   sharing: ProjectSharing | null;
   version: number;
-  /** The role the actor holds in it. Null for an owner of the workspace who is no member of it. */
+  /** The strongest role the actor holds in it, own or through a group. Null for an owner of the workspace without any. */
   roleName: string | null;
 };
 
@@ -106,8 +106,7 @@ const PROJECT_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
        p.archived_at IS NOT NULL AS archived, p.version,
        CASE WHEN app.has_project_permission(p.id, 'project.manage') THEN p.sharing END AS sharing,
        ${fieldValuesSql("project_id", "p.id")} AS "customFields",
-       (SELECT r.name FROM place_member pm JOIN role r ON r.id = pm.role_id
-         WHERE pm.place_id = p.id AND pm.user_id = app.acting_account()) AS "roleName"`;
+       (SELECT s.name FROM (${strongestRoleSql("p.id", "app.acting_account()")}) s) AS "roleName"`;
 
 /**
  * The projects of a workspace that the actor sees (archived ones included, flagged): its own, for

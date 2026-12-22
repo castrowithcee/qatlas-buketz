@@ -4,6 +4,7 @@ import type { PoolClient } from "pg";
 import { withActingAccount } from "@/lib/db";
 import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
 import { isLastManagerError } from "./last-manager";
+import { EXTERNAL_SQL, strongestRoleSql } from "./roles";
 
 /**
  * Membership of a place, for every kind of place. Listing needs project.view, every change needs
@@ -12,6 +13,9 @@ import { isLastManagerError } from "./last-manager";
  * enforces it with a composite foreign key). Changes serialize per place; the database keeps the
  * last manager of a place, under the same lock.
  *
+ * The lists also name who has a role only through a group (src/lib/groups). Every change here
+ * concerns the membership of its own alone.
+ *
  * The kind comes first, so that the module of a kind binds it: an id of another kind does not exist
  * for it.
  */
@@ -19,13 +23,25 @@ import { isLastManagerError } from "./last-manager";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type PlaceRole = { id: string; name: string };
+/** A group that gives its members a role in the place. */
+export type PlaceMemberGroup = {
+  id: string;
+  name: string;
+  roleId: string;
+  roleName: string;
+};
 export type PlaceMember = {
   userId: string;
   name: string;
   /** Empty unless the actor manages the place: addresses are not shown to every member. */
   email: string;
+  /** The strongest role, own or through a group: the one that counts. */
   roleId: string;
   roleName: string;
+  /** The role of the membership of its own, null for one who is here only through groups. */
+  ownRoleId: string | null;
+  /** The groups through which the account has a role here, by name. */
+  groups: PlaceMemberGroup[];
   /** Guest of the workspace. Display only, no permission depends on it. */
   external: boolean;
 };
@@ -46,15 +62,28 @@ const ROLES_SQL = `SELECT r.id, r.name
     ORDER BY (SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id),
              lower(r.name), r.id`;
 
-// "Guest" is a label for the confirmation and the list, not an access check.
-const EXTERNAL_SQL = `EXISTS (SELECT 1 FROM role wr WHERE wr.id = wm.role_id
-                                AND wr.workspace_id IS NULL AND wr.key = 'guest')`;
+const MEMBER_COLUMNS = `u.id AS "userId", u.name, s.id AS "roleId", s.name AS "roleName",
+              pm.role_id AS "ownRoleId", ${EXTERNAL_SQL} AS external,
+              (SELECT COALESCE(json_agg(json_build_object(
+                        'id', g.id, 'name', g.name, 'roleId', r.id, 'roleName', r.name)
+                        ORDER BY lower(g.name), g.id), '[]'::json)
+                 FROM place_group pg
+                 JOIN account_group_member gm ON gm.group_id = pg.group_id
+                 JOIN account_group g ON g.id = pg.group_id
+                 JOIN role r ON r.id = pg.role_id
+                WHERE pg.place_id = $1 AND gm.user_id = u.id) AS groups`;
 
-const MEMBERS_SQL = `FROM place_member pm
-         JOIN workspace_member wm ON wm.workspace_id = pm.workspace_id AND wm.user_id = pm.user_id
-         JOIN auth_user u ON u.id = pm.user_id
-         JOIN role r ON r.id = pm.role_id
-        WHERE pm.place_id = $1`;
+const MEMBERS_SQL = `FROM place pl
+         JOIN workspace_member wm ON wm.workspace_id = pl.workspace_id
+         JOIN auth_user u ON u.id = wm.user_id
+         LEFT JOIN place_member pm ON pm.place_id = pl.id AND pm.user_id = u.id
+        CROSS JOIN LATERAL (${strongestRoleSql("$1", "u.id")}) s
+        WHERE pl.id = $1
+          AND u.id IN (SELECT user_id FROM place_member WHERE place_id = $1
+                       UNION ALL
+                       SELECT gm.user_id FROM place_group pg
+                         JOIN account_group_member gm ON gm.group_id = pg.group_id
+                        WHERE pg.place_id = $1)`;
 
 export function listPlaceMembers(
   kind: PlaceKind,
@@ -80,12 +109,10 @@ export function listPlaceMembers(
     );
     const workspaceId = place.rows[0]!.workspaceId;
     const members = await client.query<PlaceMember>(
-      `SELECT pm.user_id AS "userId", u.name,
-              CASE WHEN $2::boolean THEN u.email ELSE '' END AS email,
-              pm.role_id AS "roleId", r.name AS "roleName",
-              ${EXTERNAL_SQL} AS external
+      `SELECT ${MEMBER_COLUMNS},
+              CASE WHEN $2::boolean THEN u.email ELSE '' END AS email
          ${MEMBERS_SQL}
-        ORDER BY lower(u.name), lower(u.email), pm.user_id`,
+        ORDER BY lower(u.name), lower(u.email), u.id`,
       [placeId, canManage],
     );
     const roles = await client.query<PlaceRole>(ROLES_SQL, [workspaceId]);
@@ -133,13 +160,11 @@ export function listPlaceMembersPage(
     const { rows } = await client.query<
       PlaceMemberPage["items"][number] & { sortName: string }
     >(
-      `SELECT pm.user_id AS "userId", u.name, lower(u.name) AS "sortName",
-              CASE WHEN $2::boolean THEN u.email END AS email,
-              pm.role_id AS "roleId", r.name AS "roleName",
-              ${EXTERNAL_SQL} AS external
+      `SELECT ${MEMBER_COLUMNS}, lower(u.name) AS "sortName",
+              CASE WHEN $2::boolean THEN u.email END AS email
          ${MEMBERS_SQL}
-          AND ($3::text IS NULL OR (lower(u.name), pm.user_id) > ($3::text, $4::uuid))
-        ORDER BY lower(u.name), pm.user_id
+          AND ($3::text IS NULL OR (lower(u.name), u.id) > ($3::text, $4::uuid))
+        ORDER BY lower(u.name), u.id
         LIMIT $5`,
       [
         placeId,
@@ -159,16 +184,13 @@ export function listPlaceMembersPage(
     const page = rows.slice(0, input.limit);
     const last = page.at(-1);
     return {
-      items: page.map(
-        ({ userId, name, email, roleId, roleName, external }) => ({
-          userId,
-          name,
-          email,
-          roleId,
-          roleName,
-          external,
-        }),
-      ),
+      items: page.map((row) => {
+        const item: PlaceMemberPage["items"][number] & { sortName?: string } = {
+          ...row,
+        };
+        delete item.sortName;
+        return item;
+      }),
       next:
         rows.length > input.limit && last
           ? { name: last.sortName, id: last.userId }
@@ -343,8 +365,11 @@ export type ChangePlaceMemberResult =
       status: "forbidden" | "invalid_role" | "unknown_member" | "last_manager";
     };
 
-/** Serializes membership changes per place (advisory lock, as for workspace members). */
-async function lockPlace(
+/**
+ * Serializes membership changes per place (advisory lock, as for workspace members). Whoever also
+ * takes the lock of a group takes that one first.
+ */
+export async function lockPlace(
   client: { query: (text: string, values: unknown[]) => Promise<unknown> },
   placeId: string,
 ): Promise<void> {

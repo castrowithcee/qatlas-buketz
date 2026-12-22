@@ -1,0 +1,483 @@
+/**
+ * Blocks to HTML. The blocks are not trusted, whether they were checked when written or not: every attribute is
+ * checked again with the rules of the format, what cannot be checked is dropped or shown as text, and the result
+ * runs through an allow list.
+ */
+
+import type { Element, ElementContent, Properties, Root } from "hast";
+import { sanitize, type Schema } from "hast-util-sanitize";
+import { toHtml } from "hast-util-to-html";
+import { isBlockId } from "./ids";
+import { MAX_DEPTH } from "./limits";
+import { isObject, MARKS, NODES } from "./schema";
+import { PALETTE, type ReferenceKind } from "./types";
+import { isAllowedUrl } from "./url";
+import { describeUnknown, textInside } from "./write";
+import { NO_TITLE, type TitleKind, type Titles } from "./write-inline";
+
+export interface HtmlOptions {
+  titles?: Titles;
+  /** Address of an object in the UI. Without one, its title stands without a link. Files need none. */
+  href?: (kind: TitleKind, id: string) => string | undefined;
+}
+
+type Node = Record<string, unknown>;
+
+/**
+ * Nesting of nodes, which bounds the recursion here and in both libraries. A valid page stays well below: a block
+ * level takes at most two nodes. What lies deeper is shown as text.
+ */
+const MAX_NESTING = 4 * MAX_DEPTH;
+
+const FILE_URL = /^\/api\/v1\/files\/[A-Za-z0-9_-]{1,64}\/content$/;
+const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"];
+const CALLOUT_LABELS = {
+  note: "Hinweis",
+  tip: "Tipp",
+  warning: "Warnung",
+  danger: "Gefahr",
+};
+
+const colors = [
+  ["dataColor", ...PALETTE],
+  ["dataBackground", ...PALETTE],
+] satisfies NonNullable<Schema["attributes"]>[string];
+const align = ["dataAlign", "left", "center", "right"] satisfies [
+  string,
+  ...string[],
+];
+const width = ["dataWidth", /^\d{1,5}$/] satisfies [string, RegExp];
+const styled = ["dataBlock", ...colors, align];
+
+const SCHEMA: Schema = {
+  tagNames: [
+    ..."p br strong em s code u span a ul ol li blockquote pre table tbody tr th td hr".split(
+      " ",
+    ),
+    ..."aside details summary div figure img figcaption".split(" "),
+    ...HEADINGS,
+  ],
+  attributes: {
+    ...Object.fromEntries(HEADINGS.map((tag) => [tag, ["id", ...styled]])),
+    p: styled,
+    span: ["dataBlock", "dataKind", ...colors],
+    a: ["href", "title", ["rel", "noopener", "noreferrer"]],
+    img: [["src", FILE_URL], "alt", ["loading", "lazy"]],
+    ul: ["dataBlock"],
+    ol: ["start"],
+    li: [["dataChecked", "true", "false"]],
+    th: [align, width],
+    td: [align, width],
+    code: ["dataLanguage"],
+    aside: ["dataBlock", "dataKind"],
+    div: ["dataBlock", width],
+    figure: ["dataBlock", align, width],
+  },
+  // A prefix, so that no ID can stand for a property of the document.
+  clobber: ["id"],
+  clobberPrefix: "block-",
+  protocols: { href: ["http", "https", "mailto", "tel"], src: [] },
+  strip: ["script", "style"],
+};
+
+const text = (value: string): ElementContent => ({
+  type: "text",
+  value: value.toWellFormed().replace(/(?![\n\t\r])\p{Cc}/gu, " "),
+});
+
+const el = (
+  tagName: string,
+  properties: Properties = {},
+  children: ElementContent[] = [],
+): Element => ({ type: "element", tagName, properties, children });
+
+const list = (value: unknown): unknown[] =>
+  Array.isArray(value) ? value : value == null ? [] : [value];
+
+/** The content of a node, with a text it should not have, so that nothing readable is lost. */
+const contentOf = (node: Node): unknown[] =>
+  typeof node.text === "string" && node.type !== "text"
+    ? [node.text, ...list(node.content)]
+    : list(node.content);
+
+const typeOf = (node: unknown): string =>
+  isObject(node) && typeof node.type === "string" ? node.type : "";
+
+const attrsOf = (node: Node): Node => (isObject(node.attrs) ? node.attrs : {});
+
+/** An attribute of a node or mark, if it passes the rule of the format. */
+function attr<T = string>(
+  spec: { attrs?: Record<string, (value: unknown) => boolean> } | undefined,
+  node: Node,
+  name: string,
+): T | undefined {
+  const attrs = attrsOf(node);
+  return Object.hasOwn(attrs, name) && spec?.attrs?.[name]?.(attrs[name])
+    ? (attrs[name] as T)
+    : undefined;
+}
+
+const nodeAttr = <T = string>(node: Node, name: string) =>
+  attr<T>(NODES.get(typeOf(node)), node, name);
+
+/** An attribute that is only read, so any string will do. */
+const readable = (node: Node, name: string): string => {
+  const value = attrsOf(node)[name];
+  return typeof value === "string" ? value : "";
+};
+
+const fileUrl = (id: string) =>
+  `/api/v1/files/${encodeURIComponent(id)}/content`;
+
+function link(href: string, children: ElementContent[], title?: string) {
+  const rel = href.startsWith("/") ? undefined : ["noopener", "noreferrer"];
+  return el("a", { href, title, rel }, children);
+}
+
+const hasLink = (node: ElementContent): boolean =>
+  node.type === "element" &&
+  (node.tagName === "a" || node.children.some(hasLink));
+
+/** The title of an object the reader may see, with a link to it where there is an address. */
+function pointer(
+  kind: TitleKind,
+  id: string | undefined,
+  options: HtmlOptions,
+): ElementContent {
+  const title = id === undefined ? undefined : options.titles?.(kind, id);
+  // Without a title the reader learns nothing about the target, not even its ID.
+  if (id === undefined || typeof title !== "string" || !title.trim()) {
+    return text(NO_TITLE);
+  }
+  const href = kind === "file" ? fileUrl(id) : options.href?.(kind, id);
+  return isAllowedUrl(href) ? link(href, [text(title)]) : text(title);
+}
+
+const reference = (node: Node, options: HtmlOptions) => {
+  // A bookmark has the same two attributes.
+  const spec = NODES.get("reference");
+  const kind = attr<ReferenceKind>(spec, node, "kind");
+  const target = attr(spec, node, "target");
+  return el("span", { dataKind: kind }, [
+    kind ? pointer(kind, target, options) : text(NO_TITLE),
+  ]);
+};
+
+function weblink(node: Node): ElementContent {
+  const spec = NODES.get("weblink");
+  const href = attr(spec, node, "href");
+  const label = readable(node, "title") || readable(node, "href");
+  return href ? link(href, [text(label)]) : el("span", {}, [text(label)]);
+}
+
+/** Each known mark once, from the inside to the outside. */
+function withMarks(inner: ElementContent, value: unknown): ElementContent {
+  const marks = new Map<string, Node>();
+  for (const mark of list(value)) {
+    if (isObject(mark) && !marks.has(typeOf(mark))) {
+      marks.set(typeOf(mark), mark);
+    }
+  }
+  let result = inner;
+  for (const [type, tag] of [
+    ["code", "code"],
+    ["strike", "s"],
+    ["italic", "em"],
+    ["bold", "strong"],
+    ["underline", "u"],
+  ] as const) {
+    if (marks.has(type)) result = el(tag, {}, [result]);
+  }
+  const color = marks.get("color");
+  if (color) {
+    const spec = MARKS.get("color");
+    const dataColor = attr(spec, color, "text");
+    const dataBackground = attr(spec, color, "background");
+    if (dataColor || dataBackground) {
+      result = el("span", { dataColor, dataBackground }, [result]);
+    }
+  }
+  const anchor = marks.get("link");
+  if (anchor && !hasLink(result)) {
+    const spec = MARKS.get("link");
+    const href = attr(spec, anchor, "href");
+    if (href) result = link(href, [result], attr(spec, anchor, "title"));
+  }
+  return result;
+}
+
+/** Flat: nothing among text holds further nodes. */
+function inline(values: unknown[], options: HtmlOptions): ElementContent[] {
+  const result: ElementContent[] = [];
+  for (const node of values) {
+    if (typeof node === "string") result.push(text(node));
+    if (!isObject(node)) continue;
+    const type = typeOf(node);
+    let own: ElementContent;
+    if (type === "text") {
+      own = text(typeof node.text === "string" ? node.text : "");
+    } else if (type === "hardBreak") {
+      own = el("br");
+    } else if (type === "reference") {
+      own = reference(node, options);
+    } else if (type === "weblink") {
+      own = weblink(node);
+    } else if (type === "mention") {
+      own = el("span", { dataKind: "mention" }, [
+        pointer("account", nodeAttr(node, "account"), options),
+      ]);
+    } else if (!type || NODES.has(type)) {
+      // No block can stand among text, so only its text is shown.
+      result.push(text(textInside([node])));
+      continue;
+    } else {
+      own = el("span", { dataBlock: "unknown" }, [
+        text(describeUnknown({ type, content: contentOf(node) })),
+      ]);
+    }
+    result.push(withMarks(own, node.marks));
+    // Content that should not be there. An unknown object has shown it already.
+    if (own.type === "element" && own.properties.dataBlock) continue;
+    const rest = textInside(
+      type === "text" ? list(node.content) : contentOf(node),
+    );
+    if (rest) result.push(text(rest));
+  }
+  return result;
+}
+
+/**
+ * HTML of the blocks of a page, as a fragment. `titles` gives the names of the objects a page points to; one
+ * without a name reads as not available and is not linked.
+ */
+export function pageToHtml(page: unknown, options: HtmlOptions = {}): string {
+  const ids = new Set<string>();
+
+  function blocks(values: unknown[], level: number): ElementContent[] {
+    const result: ElementContent[] = [];
+    for (const value of values) {
+      for (const child of block(value, level + 1)) result.push(child);
+    }
+    return result;
+  }
+
+  function block(node: unknown, level: number): ElementContent[] {
+    if (level > MAX_NESTING || typeof node === "string") {
+      const value = textInside([node]);
+      return value.trim() ? [el("p", {}, [text(value)])] : [];
+    }
+    if (!isObject(node)) return [];
+    const type = typeOf(node);
+    const spec = NODES.get(type);
+    const content = contentOf(node);
+    if (type === "text" || spec?.group === "inline") {
+      return [el("p", {}, inline([node], options))];
+    }
+    if (!spec) {
+      if (!type) return blocks(content, level);
+      return [
+        el("div", { dataBlock: "unknown" }, [
+          el("p", {}, [el("strong", {}, [text("Unbekannter Baustein")])]),
+          el("p", {}, [text(describeUnknown({ type, content }))]),
+        ]),
+      ];
+    }
+    const style = () => ({
+      dataColor: nodeAttr(node, "color"),
+      dataBackground: nodeAttr(node, "background"),
+      dataAlign: nodeAttr(node, "align"),
+    });
+    const box = (tag: string, properties: Properties = {}) => [
+      el(tag, properties, blocks(content, level)),
+    ];
+    /** A block without content; content it should not have follows it. */
+    const leaf = (element: Element) => [element, ...blocks(content, level)];
+    const labelled = (name: string, label: string, child: ElementContent) =>
+      leaf(el("p", { dataBlock: name }, [text(`${label}: `), child]));
+
+    switch (type) {
+      case "paragraph":
+        return [el("p", style(), inline(content, options))];
+      case "heading": {
+        const depth = nodeAttr<number>(node, "level");
+        const id = attrsOf(node).id;
+        const isNew = isBlockId(id) && !ids.has(id);
+        if (isNew) ids.add(id);
+        return [
+          el(
+            depth ? HEADINGS[depth - 1]! : "p",
+            { id: isNew && depth ? id : undefined, ...style() },
+            inline(content, options),
+          ),
+        ];
+      }
+      case "bulletList":
+        return [el("ul", {}, items(content, level))];
+      case "orderedList":
+        return [
+          el(
+            "ol",
+            { start: nodeAttr<number>(node, "start") },
+            items(content, level),
+          ),
+        ];
+      case "taskList":
+        return [el("ul", { dataBlock: "tasks" }, items(content, level))];
+      case "blockquote":
+        return box("blockquote");
+      case "codeBlock":
+        return [
+          el("pre", {}, [
+            el("code", { dataLanguage: nodeAttr(node, "language") }, [
+              text(textInside(content)),
+            ]),
+          ]),
+        ];
+      case "table":
+        return [el("table", {}, [el("tbody", {}, rows(content, level))])];
+      case "horizontalRule":
+        return leaf(el("hr"));
+      case "callout": {
+        const kind = nodeAttr<keyof typeof CALLOUT_LABELS>(node, "kind");
+        const icon = readable(node, "icon");
+        const label = `${icon} ${CALLOUT_LABELS[kind ?? "note"]}`.trim();
+        return [
+          el("aside", { dataBlock: "callout", dataKind: kind }, [
+            el("p", {}, [el("strong", {}, [text(label)])]),
+            ...blocks(content, level),
+          ]),
+        ];
+      }
+      case "details": {
+        const first = content.findIndex((c) => typeOf(c) === "detailsSummary");
+        const summary = content[first];
+        const title = isObject(summary)
+          ? inline(contentOf(summary), options)
+          : [];
+        const rest = content.filter((_, index) => index !== first);
+        return [
+          el("details", {}, [
+            el("summary", {}, title.length ? title : [text("Details")]),
+            ...blocks(rest, level),
+          ]),
+        ];
+      }
+      case "columns":
+        return box("div", { dataBlock: "columns" });
+      case "column":
+        return box("div", {
+          dataBlock: "column",
+          dataWidth: nodeAttr<number>(node, "width")?.toString(),
+        });
+      case "image": {
+        const file = nodeAttr(node, "file");
+        const title =
+          file === undefined ? undefined : options.titles?.("file", file);
+        const isShown = typeof title === "string" && title.trim() !== "";
+        const alt = nodeAttr(node, "alt");
+        const caption = readable(node, "caption");
+        const children: ElementContent[] = [];
+        if (isShown) {
+          const src = fileUrl(file!);
+          children.push(el("img", { src, alt: alt ?? "", loading: "lazy" }));
+        } else {
+          children.push(el("p", {}, [text(`Bild: ${NO_TITLE}`)]));
+        }
+        // An alternative text that no image carries is shown instead.
+        const lost = readable(node, "alt");
+        if (lost && (!isShown || alt === undefined)) {
+          children.push(el("p", {}, [text(lost)]));
+        }
+        if (caption) {
+          children.push(el("figcaption", {}, [text(caption)]));
+        }
+        return leaf(
+          el(
+            "figure",
+            {
+              dataBlock: "image",
+              dataAlign: nodeAttr(node, "align"),
+              dataWidth: nodeAttr<number>(node, "width")?.toString(),
+            },
+            children,
+          ),
+        );
+      }
+      case "file":
+        return labelled(
+          "file",
+          "Datei",
+          pointer("file", nodeAttr(node, "file"), options),
+        );
+      case "database":
+        return labelled(
+          "database",
+          "Datenbank",
+          pointer("database", nodeAttr(node, "database"), options),
+        );
+      case "bookmark": {
+        const attrs = attrsOf(node);
+        const has = (name: string) => Object.hasOwn(attrs, name);
+        const children: ElementContent[] = [];
+        if (has("kind") || has("target")) {
+          children.push(reference(node, options));
+        }
+        if (has("href") || has("title")) {
+          if (children.length) children.push(text(" "));
+          children.push(weblink(node));
+        }
+        return leaf(el("p", { dataBlock: "bookmark" }, children));
+      }
+      default:
+        // A part outside of its parent.
+        return spec.content === "inline" || spec.content === "text"
+          ? [el("p", {}, inline(content, options))]
+          : box("div");
+    }
+  }
+
+  function items(values: unknown[], level: number): ElementContent[] {
+    return values.map((item) => {
+      const type = typeOf(item);
+      if (type !== "listItem" && type !== "taskItem") {
+        return el("li", {}, blocks([item], level));
+      }
+      const node = item as Node;
+      const children = blocks(contentOf(node), level + 1);
+      if (type === "listItem") return el("li", {}, children);
+      const checked = nodeAttr<boolean>(node, "checked") === true;
+      return el("li", { dataChecked: String(checked) }, [
+        el("span", {}, [text(checked ? "☑ Erledigt: " : "☐ Offen: ")]),
+        ...children,
+      ]);
+    });
+  }
+
+  function rows(values: unknown[], level: number): ElementContent[] {
+    return values.map((row) => {
+      if (typeOf(row) !== "tableRow") {
+        return el("tr", {}, [el("td", {}, blocks([row], level))]);
+      }
+      const cells = contentOf(row as Node).map((cell) => {
+        const type = typeOf(cell);
+        if (type !== "tableHeader" && type !== "tableCell") {
+          return el("td", {}, blocks([cell], level + 1));
+        }
+        const node = cell as Node;
+        return el(
+          type === "tableHeader" ? "th" : "td",
+          {
+            dataAlign: nodeAttr(node, "align"),
+            dataWidth: nodeAttr<[number]>(node, "colwidth")?.[0].toString(),
+          },
+          inline(contentOf(node), options),
+        );
+      });
+      return el("tr", {}, cells);
+    });
+  }
+
+  const content = isObject(page) ? list(page.content) : [];
+  const tree: Root = { type: "root", children: blocks(content, 0) };
+  return toHtml(sanitize(tree, SCHEMA) as Root);
+}
