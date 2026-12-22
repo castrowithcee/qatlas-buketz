@@ -6,6 +6,7 @@ import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
 import { createSubtask } from "@/lib/tasks";
+import { refuseIncomplete } from "../../incomplete-refusal";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,8 @@ export const POST = apiRoute(
         throw errors.forbidden("The account may not edit this task.");
       case "invalid":
         throw errors.invalidRequest(result.message, result.field);
+      case "incomplete":
+        return refuseIncomplete(result);
     }
   },
 );
