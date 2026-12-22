@@ -1,11 +1,17 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import {
+  formOf,
+  postForm,
+  valueFormOf,
+  type Entered,
+  type Fields,
+} from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // Tasks through the pages and server actions, as a browser without JavaScript uses them, next to
 // the API. Everything is created and removed with SQL, so the stack stays free of test data.
-const origin = new URL(baseUrl).origin;
 const run = randomBytes(4).toString("hex");
 const names = ["editor", "reader", "outsider"] as const;
 type Name = (typeof names)[number];
@@ -71,64 +77,22 @@ async function page(pathname: string, who: Name = "editor"): Promise<string> {
   return response.text();
 }
 
-const decode = (text: string) =>
-  text
-    .replace(/&quot;/g, '"')
-    .replace(/&#x27;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&");
-const attribute = (tag: string, name: string) =>
-  decode(tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? "");
-
-type Fields = [string, string][];
-/** What a browser sends for the form that holds the marker, when nothing is entered. */
-function formOf(html: string, marker: string): Fields {
-  const form = html
-    .match(/<form[^>]*>[\s\S]*?<\/form>/g)
-    ?.find((candidate) => candidate.includes(marker));
-  if (!form) throw new Error(`no form with ${marker}`);
-  const fields: Fields = [];
-  for (const [tag] of form.matchAll(
-    /<input[^>]*>|<textarea[^>]*>[\s\S]*?<\/textarea>|<select[^>]*>[\s\S]*?<\/select>/g,
-  )) {
-    const name = attribute(tag, "name");
-    if (tag.startsWith("<input")) {
-      if (attribute(tag, "type") === "checkbox" && !/\schecked=/.test(tag)) {
-        continue;
-      }
-      fields.push([name, attribute(tag, "value")]);
-    } else if (tag.startsWith("<textarea")) {
-      fields.push([name, decode(tag.replace(/<[^>]*>/g, ""))]);
-    } else {
-      const options = tag.match(/<option[^>]*>/g) ?? [];
-      const chosen = options.find((o) => /\sselected=/.test(o)) ?? options[0];
-      if (chosen) fields.push([name, attribute(chosen, "value")]);
-    }
-  }
-  return fields;
-}
-
-/** Sends a form with some inputs replaced by what a person enters. */
-function submit(
+/** Sends a form of a page with some inputs replaced by what a person enters. */
+const submit = (
   pathname: string,
   fields: Fields,
-  entered: Record<string, string | string[]> = {},
+  entered: Entered = {},
   who: Name = "editor",
-): Promise<Response> {
-  const body = new FormData();
-  for (const [name, value] of fields) {
-    if (!(name in entered)) body.append(name, value);
-  }
-  for (const [name, value] of Object.entries(entered)) {
-    for (const entry of [value].flat()) body.append(name, entry);
-  }
-  return fetch(new URL(pathname, baseUrl), {
-    method: "POST",
-    headers: { Origin: origin, Cookie: cookies[who] },
-    body,
-    redirect: "manual",
-  });
+) => postForm(pathname, cookies[who], fields, entered);
+/** Sends one value of a task from a fresh page, or from the given one, and returns the answer. */
+async function save(
+  pathname: string,
+  control: string,
+  entered: Entered,
+  html?: string,
+): Promise<string> {
+  const form = valueFormOf(html ?? (await page(pathname)), control);
+  return (await submit(pathname, form, entered)).text();
 }
 
 beforeAll(() => {
@@ -232,24 +196,29 @@ describe("editing a task", () => {
     expect((await read(id)).customFields).toEqual({});
   });
 
-  it("changes a task of the API with its field values, and shows what the API changes", async () => {
+  it("changes a task of the API value by value, and shows what the API changes", async () => {
     const task = await create({ title: "Aus der API", priority: "low" });
     const path = taskPath(task.id);
-    const form = formOf(await page(path), "Speichern");
-    const saved = await submit(path, form, {
-      title: "Geändert",
-      description: "Zeile 1\r\nZeile 2",
-      priority: "high",
-      labels: [label],
-      assignee: ids.editor,
-      "planned.date": "2027-01-31",
-      "deadline.date": "2027-07-01",
-      "deadline.time": "09:30",
-      [`field.${field.number}`]: "1.5",
-      [`field.${field.checkbox}`]: "true",
-      [`field.${field.many}`]: [option.a, option.b],
-    });
-    expect(await saved.text()).toContain("Gespeichert.");
+    // Every form comes from the page before the first change: other values are no conflict.
+    const html = await page(path);
+    for (const [control, entered] of [
+      ["title", { title: "Geändert" }],
+      ["description", { description: "Zeile 1\r\nZeile 2" }],
+      ["priority", { priority: "high" }],
+      ["labels", { labels: [label] }],
+      ["assignee", { assignee: ids.editor }],
+      ["planned", { "planned.date": "2027-01-31" }],
+      ["deadline", { "deadline.date": "2027-07-01", "deadline.time": "09:30" }],
+      [`field.${field.number}`, { [`field.${field.number}`]: "1.5" }],
+      [`field.${field.checkbox}`, { [`field.${field.checkbox}`]: "true" }],
+      [
+        `field.${field.many}`,
+        { [`field.${field.many}`]: [option.a, option.b] },
+      ],
+    ] as const) {
+      const answer = await save(path, control, entered as Entered, html);
+      expect(answer, control).toContain("Vom Server bestätigt");
+    }
     const changed = await read(task.id);
     expect(changed).toMatchObject({
       title: "Geändert",
@@ -264,71 +233,80 @@ describe("editing a task", () => {
         [field.checkbox]: true,
         [field.many]: [option.a, option.b],
       },
-      version: 2,
+      version: 11,
     });
 
-    // Sending the form as it is changes nothing.
-    await submit(path, formOf(await page(path), "Speichern"));
-    expect((await read(task.id)).version).toBe(2);
+    // Sending a form as it is changes nothing.
+    await save(path, "title", {});
+    expect((await read(task.id)).version).toBe(11);
 
     await api("PATCH", `/tasks/${task.id}`, {
-      version: 2,
+      version: 11,
       title: "Über die API",
       customFields: { [field.number]: 0, [field.checkbox]: null },
     });
     await api("POST", `/tasks/${task.id}/claim`, {});
-    const html = await page(path);
-    expect(html).toContain("Über die API");
-    expect(html).toContain("Übernommen von Agent");
-    const now = formOf(html, "Speichern");
-    expect(now).toContainEqual([`field.${field.number}`, "0"]);
-    expect(now).toContainEqual([`field.${field.checkbox}`, ""]);
+    const later = await page(path);
+    expect(later).toContain("Über die API");
+    expect(later).toContain("Übernommen von Agent");
+    const shown = (id: string) => valueFormOf(later, `field.${id}`);
+    expect(shown(field.number)).toContainEqual([`field.${field.number}`, "0"]);
+    expect(shown(field.checkbox)).toContainEqual([
+      `field.${field.checkbox}`,
+      "",
+    ]);
   });
 
-  it("keeps what was entered when the task changed meanwhile", async () => {
+  it("keeps what was entered when the same value changed meanwhile", async () => {
     const task = await create({ title: "Konflikt" });
     const path = taskPath(task.id);
-    const form = formOf(await page(path), "Speichern");
+    const html = await page(path);
     await api("PATCH", `/tasks/${task.id}`, {
       version: 1,
       title: "Titel der API",
       priority: "urgent",
     });
-    const entered = {
-      title: "Mein Titel",
-      description: "Meine Beschreibung",
-      [`field.${field.number}`]: "8",
-    };
-    const refused = await (await submit(path, form, entered)).text();
-    expect(refused).toContain("inzwischen geändert");
-    expect(refused).toContain("Auch dort geändert: „Titel“.");
+    const refused = await save(path, "title", { title: "Mein Titel" }, html);
+    expect(refused).toContain("„Titel“ wurde inzwischen geändert");
+    expect(refused).toContain("Aktueller Stand");
     expect(await read(task.id)).toMatchObject({
       title: "Titel der API",
-      description: "",
       version: 2,
     });
-    const again = formOf(refused, "Speichern");
-    for (const pair of Object.entries(entered)) {
-      expect(again).toContainEqual(pair);
-    }
-    // Saving once more takes over what was entered and only that.
-    expect(await (await submit(path, again)).text()).toContain("Gespeichert.");
+    const again = valueFormOf(refused, "title");
+    expect(again).toContainEqual(["title", "Mein Titel"]);
+
+    // Another value that nobody touched is no conflict on the same old page.
+    const number = { [`field.${field.number}`]: "8" };
+    expect(await save(path, `field.${field.number}`, number, html)).toContain(
+      "Vom Server bestätigt",
+    );
+
+    // The form now knows the current title, so that sending it once more is the choice.
+    expect(await (await submit(path, again)).text()).toContain(
+      "Vom Server bestätigt",
+    );
     expect(await read(task.id)).toMatchObject({
       title: "Mein Titel",
-      description: "Meine Beschreibung",
       priority: "urgent",
       customFields: { [field.number]: 8 },
-      version: 3,
+      version: 4,
     });
   });
 
-  it("names what is not valid and keeps the rest", async () => {
+  it("names what is not valid and keeps what was entered", async () => {
     const task = await create({ title: "Prüfung" });
     const path = taskPath(task.id);
-    const form = formOf(await page(path), "Speichern");
-    for (const [entered, message] of [
-      [{ "planned.time": "10:00" }, "„Geplant“ ist kein gültiger Termin"],
+    const html = await page(path);
+    for (const [control, entered, message] of [
+      ["title", { title: " " }, "Der Titel fehlt"],
       [
+        "planned",
+        { "planned.time": "10:00" },
+        "„Geplant“ ist kein gültiger Termin",
+      ],
+      [
+        "planned",
         {
           "planned.date": "2027-01-31",
           "planned.time": "10:00",
@@ -336,34 +314,40 @@ describe("editing a task", () => {
         },
         "„Geplant“ ist kein gültiger Termin",
       ],
-      [{ [`field.${field.number}`]: "viel" }, "„Aufwand“ ist nicht gültig"],
-      [{ assignee: ids.reader }, "„Zuständig“ ist nicht gültig"],
-      [{ status: "x" }, "„Status“ ist nicht gültig"],
+      [
+        `field.${field.number}`,
+        { [`field.${field.number}`]: "viel" },
+        "„Aufwand“ ist nicht gültig",
+      ],
+      ["assignee", { assignee: ids.reader }, "„Zuständig“ ist nicht gültig"],
+      ["status", { status: "x" }, "„Status“ ist nicht gültig"],
     ] as const) {
-      const html = await (
-        await submit(path, form, { title: "Neu", ...entered })
-      ).text();
-      expect(html).toContain(message);
-      expect(formOf(html, "Speichern")).toContainEqual(["title", "Neu"]);
+      const answer = await save(path, control, { ...entered }, html);
+      expect(answer).toContain(message);
+      expect(answer).toContain("sende sie erneut");
+      if (control === "planned" || control.startsWith("field.")) {
+        for (const pair of Object.entries(entered)) {
+          expect(valueFormOf(answer, control)).toContainEqual(pair);
+        }
+      }
     }
     expect((await read(task.id)).version).toBe(1);
   });
 
   it("finishes and reopens with the checkbox", async () => {
     const task = await create({ title: "Haken" });
-    const form = formOf(await page(projectPath), "Erledigt: Haken");
-    await submit(projectPath, form);
+    // Done tasks only show when asked for.
+    const shown = `${projectPath}?zeige=erledigt`;
+    const form = formOf(await page(shown), "Erledigt: Haken");
+    await submit(shown, form);
     expect(await read(task.id)).toMatchObject({
       statusCategory: "done",
       version: 2,
     });
     // Based on the version before.
-    const outdated = await submit(projectPath, form);
+    const outdated = await submit(shown, form);
     expect(await outdated.text()).toContain("inzwischen geändert");
-    await submit(
-      projectPath,
-      formOf(await page(projectPath), "Erledigt: Haken"),
-    );
+    await submit(shown, formOf(await page(shown), "Erledigt: Haken"));
     expect(await read(task.id)).toMatchObject({
       statusCategory: "open",
       version: 3,
@@ -378,12 +362,17 @@ describe("who sees and changes what", () => {
       description:
         "# Auftrag\n\n**fett** <img src=x onerror=alert(1)>\n\n[böse](javascript:alert(2)) ![Bild](https://example.com/zaehler.png)",
     });
-    const html = await page(taskPath(task.id), "reader");
-    expect(html).toContain("<h1>Auftrag</h1>");
-    expect(html).toContain("<strong>fett</strong>");
-    const body = html.replace(/<script[\s\S]*?<\/script>/g, "");
-    expect(body).not.toContain("<img");
-    expect(body).not.toContain("javascript:");
+    for (const who of ["reader", "editor"] as const) {
+      const html = await page(taskPath(task.id), who);
+      expect(html).toContain("<h1>Auftrag</h1>");
+      expect(html).toContain("<strong>fett</strong>");
+      // The inputs of an editor hold the text itself, escaped.
+      const body = html
+        .replace(/<script[\s\S]*?<\/script>/g, "")
+        .replace(/<textarea[\s\S]*?<\/textarea>|<input[^>]*>/g, "");
+      expect(body).not.toContain("<img");
+      expect(body).not.toContain("javascript:");
+    }
   });
 
   it("a reader sees the values, but cannot change anything", async () => {
@@ -402,7 +391,7 @@ describe("who sees and changes what", () => {
     expect(list).not.toContain("Neue Aufgabe");
     expect((await get(newPath, "reader")).status).toBe(404);
 
-    const save = formOf(await page(path), "Speichern");
+    const title = valueFormOf(await page(path), "title");
     const check = formOf(await page(projectPath), "Erledigt: Nur lesen");
     const make = formOf(await page(newPath), "Aufgabe anlegen");
     const count = () =>
@@ -412,7 +401,7 @@ describe("who sees and changes what", () => {
       );
     const before = count();
     for (const who of ["reader", "outsider"] as const) {
-      await submit(path, save, { title: "X" }, who);
+      await submit(path, title, { title: "X" }, who);
       await submit(projectPath, check, {}, who);
       await submit(newPath, make, { title: "X" }, who);
     }

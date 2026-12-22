@@ -6,6 +6,7 @@ const PATHS = {
   check: "m3.5 8.5 3 3 6-7",
   chevron: "m4 6 4 4 4-4",
   close: "m4 4 8 8M12 4l-8 8",
+  edit: "M10.8 2.7 13.3 5.2 5.3 13.2l-3.1.6.6-3.1zM9.2 4.3l2.5 2.5",
   filter: "M2.5 4h11M4.5 8h7M6.5 12h3",
   projects: "M2 4.5h4l1.5 1.5H14v6.5H2z",
   more: "M3.5 8h.01M8 8h.01M12.5 8h.01",

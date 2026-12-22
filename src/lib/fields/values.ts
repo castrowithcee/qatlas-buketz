@@ -225,6 +225,25 @@ export async function valueAccounts(
   return result.rows;
 }
 
+/** The accounts named by the person fields of the tasks in a project. */
+export async function projectTaskAccounts(
+  client: Client,
+  projectId: string,
+): Promise<{ id: string; name: string }[]> {
+  // Fields that belong only to another project of a task stay out.
+  const result = await client.query<{ id: string; name: string }>(
+    `SELECT DISTINCT u.id, u.name
+       FROM project_field f
+       JOIN field_value v ON v.definition_id = f.definition_id AND v.account_id IS NOT NULL
+       JOIN task_project tp ON tp.task_id = v.task_id AND tp.project_id = f.project_id
+       JOIN task t ON t.id = tp.task_id
+       JOIN auth_user u ON u.id = v.account_id
+      WHERE f.project_id = $1 AND f.target = 'task'`,
+    [projectId],
+  );
+  return result.rows;
+}
+
 // Filter and order of the tasks of a project. Archived fields and inactive options count too,
 // because existing values refer to them.
 
