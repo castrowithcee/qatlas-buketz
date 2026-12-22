@@ -1,10 +1,45 @@
 #!/bin/bash
-# Restores a dump of backup.sh into an empty database, all or nothing. Never drops or overwrites anything.
+# Restores a backup of backup.sh into an empty database and file storage. Never drops or overwrites
+# anything. Every file is checked first, so that a refused restore leaves the system empty.
 set -euo pipefail
+umask 077
+. /usr/local/bin/files.sh
 
 refuse() {
   echo "restore refused: $1" >&2
   exit 1
+}
+
+# Every file version of the dump has to be in the bucket with its size.
+check_bucket() {
+  local region="${STORAGE_S3_REGION:-us-east-1}" endpoint="${STORAGE_S3_ENDPOINT:-}"
+  local style="${STORAGE_S3_FORCE_PATH_STYLE:-}" bucket="${STORAGE_S3_BUCKET:-}" base failed
+  [[ -n "$bucket" && -n "${STORAGE_S3_ACCESS_KEY_ID:-}" && -n "${STORAGE_S3_SECRET_ACCESS_KEY:-}" ]] ||
+    refuse "STORAGE_S3_BUCKET and the S3 keys are needed to check the files"
+  # Defaults as in the app (src/lib/storage/config.ts).
+  [ -n "$style" ] || { [ -n "$endpoint" ] && style=true || style=false; }
+  endpoint="${endpoint:-https://s3.$region.amazonaws.com}"
+  endpoint="${endpoint%/}"
+  if [ "$style" = true ]; then
+    base="$endpoint/$bucket"
+  else
+    base="${endpoint%%://*}://$bucket.${endpoint#*://}"
+  fi
+  quoted() { local value="${1//\\/\\\\}"; printf '%s' "${value//\"/\\\"}"; }
+  # The keys reach curl through its input, not through the process list.
+  failed="$({
+    printf 'user = "%s:%s"\n' "$(quoted "$STORAGE_S3_ACCESS_KEY_ID")" "$(quoted "$STORAGE_S3_SECRET_ACCESS_KEY")"
+    while IFS=$'\t' read -r key _; do
+      printf 'url = "%s/%s"\noutput = "/dev/null"\n' "$base" "$key"
+    done <<< "$versions"
+  } | { curl --config - --head --silent --connect-timeout 10 --aws-sigv4 "aws:amz:$region:s3" \
+    --header "x-amz-content-sha256: $(sha256sum < /dev/null | cut -c 1-64)" \
+    --write-out '%{http_code} %header{content-length}\n' || true; } |
+    paste <(printf '%s\n' "$versions") - |
+    awk -F '\t' '{ split($4, got, " ") } got[1] != 200 || got[2] != $2 { print $1 " (HTTP " got[1] ")" }')"
+  [ -z "$failed" ] || refuse "$(wc -l <<< "$failed") files of the backup are not reachable in the bucket with their size, for example:
+$(head -n 10 <<< "$failed")
+Check STORAGE_S3_* in .env and secrets.env and the bucket. Nothing was written, run the restore again."
 }
 
 file="${1:-}"
@@ -37,6 +72,50 @@ objects="$(psql -XtAc "SELECT (SELECT count(*) FROM pg_class c JOIN pg_namespace
   + (SELECT count(*) FROM pg_namespace WHERE nspname = 'app')")"
 [ "$objects" = 0 ] || refuse "the database is not empty"
 
+driver="${STORAGE_DRIVER:-filesystem}"
+versions="$(file_versions "$path")"
+staging=
+if [ "$driver" = s3 ]; then
+  [ -z "$versions" ] || check_bucket
+elif [ "$driver" = filesystem ]; then
+  [ -z "$(find /data/files ! -type d | head -n 1)" ] || refuse "the file storage is not empty"
+  if [ -n "$versions" ]; then
+    archive="${path%.dump}.files.tar"
+    [ -f "$archive" ] || refuse "the backup has files, but ${archive##*/} is missing in the backup directory
+If the files are in an S3 bucket, set STORAGE_DRIVER=s3. Nothing was written."
+    staging="$(mktemp -d /data/files/.restore-XXXXXX)"
+    # Only ever removes what this run unpacked.
+    trap 'rm -rf -- "$staging"' EXIT
+    tar -C "$staging" -xf "$archive" ||
+      refuse "${archive##*/} could not be unpacked. Nothing was written, run the restore again with an intact backup."
+    failed="$(while IFS=$'\t' read -r key size sha256; do
+      content="$staging/$key"
+      [[ -f "$content" && ! -L "$content" && "$(stat -c %s "$content")" = "$size" &&
+        "$(sha256sum < "$content" | cut -c 1-64)" = "$sha256" ]] || echo "$key"
+    done <<< "$versions")"
+    [ -z "$failed" ] || refuse "$(wc -l <<< "$failed") files are missing or changed in ${archive##*/}, for example:
+$(head -n 10 <<< "$failed")
+Nothing was written, run the restore again with an intact backup."
+  fi
+else
+  refuse "STORAGE_DRIVER must be filesystem or s3"
+fi
+
 # DETAIL and CONTEXT of a failed COPY quote row contents, which must not reach the logs.
 pg_restore --single-transaction --dbname="$PGDATABASE" "$path" 2>&1 | sed -E '/^(DETAIL|CONTEXT):/d' >&2
+
+if [ -n "$staging" ]; then
+  # From here on the database refers to the files, they must not be removed any more.
+  trap - EXIT
+  while IFS=$'\t' read -r key _; do
+    mkdir -p "/data/files/${key%/*}"
+    mv -n "$staging/$key" "/data/files/$key"
+  done <<< "$versions"
+  rm -rf -- "$staging"
+  # The app runs as node.
+  chown -R 1000:1000 /data/files
+  echo "files restored and verified: $(wc -l <<< "$versions")"
+elif [ -n "$versions" ]; then
+  echo "files found in the bucket: $(wc -l <<< "$versions")"
+fi
 echo "restored: $file ($(stat -c %s "$path") bytes)"

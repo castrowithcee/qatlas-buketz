@@ -31,6 +31,8 @@ COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/dist/worker.js ./worker.js
 # Bundled bootstrap command: docker compose exec app node create-admin.js --email <address>
 COPY --from=build --chown=node:node /app/dist/create-admin.js ./create-admin.js
+# A new volume mounted here takes over this owner, so that app and worker can write to it.
+RUN mkdir -p /data/files && chown node:node /data/files
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]
