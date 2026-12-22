@@ -149,9 +149,9 @@ export async function previewSharing(
       };
     }
     const readers = await client.query<{ id: string }>(
-      `SELECT m.user_id AS id FROM project_member m
+      `SELECT m.user_id AS id FROM place_member m
          JOIN role_permission p ON p.role_id = m.role_id AND p.permission = 'project.view'
-        WHERE m.project_id = $2 AND NOT app.reads_task_already(m.user_id, $1)`,
+        WHERE m.place_id = $2 AND NOT app.reads_task_already(m.user_id, $1)`,
       both,
     );
     return { status: "add" as const, ids: readers.rows.map(({ id }) => id) };

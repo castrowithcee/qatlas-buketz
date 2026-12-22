@@ -61,8 +61,8 @@ export function getTaskView(
       `SELECT u.id, u.name,
               EXISTS (SELECT 1 FROM role_permission p
                        WHERE p.role_id = m.role_id AND p.permission = 'project.edit') AS assignable
-         FROM project_member m JOIN auth_user u ON u.id = m.user_id
-        WHERE m.project_id = $1
+         FROM place_member m JOIN auth_user u ON u.id = m.user_id
+        WHERE m.place_id = $1
         ORDER BY lower(u.name), u.id`,
       [projectId],
     );

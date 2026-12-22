@@ -414,6 +414,7 @@ COMMIT;`,
     admin(
       `INSERT INTO app.project (id, workspace_id, name) VALUES ('${pid}', '${ws.w1}', 'orphan2 ${run}');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES ('${pid}', '${ws.w1}', '${ids.a}', ${prRole("project_manager")});
+SET session_replication_role = replica; -- the last manager would stay
 DELETE FROM app.project_member WHERE project_id = '${pid}';`,
     );
     for (const who of [ids.a, ids.d]) {

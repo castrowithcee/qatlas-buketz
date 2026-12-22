@@ -422,9 +422,9 @@ async function checkReferences(
   if (assignee) {
     const editor = UUID.test(assignee)
       ? await client.query(
-          `SELECT m.user_id FROM project_member m
+          `SELECT m.user_id FROM place_member m
              JOIN role_permission p ON p.role_id = m.role_id AND p.permission = 'project.edit'
-            WHERE m.user_id = $1 AND m.project_id = ANY ($2::uuid[])`,
+            WHERE m.user_id = $1 AND m.place_id = ANY ($2::uuid[])`,
           [assignee, projectIds],
         )
       : null;
