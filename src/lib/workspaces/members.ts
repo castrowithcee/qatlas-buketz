@@ -7,6 +7,7 @@ import { issueInvitation } from "@/lib/invitations";
 import { errorFields, log } from "@/lib/log";
 import { sendMail, type Mail } from "@/lib/mail";
 import { clientHasWorkspacePermission } from "@/lib/permissions";
+import { isLastManagerError } from "@/lib/projects/last-manager";
 
 /**
  * Member management of a workspace. Every operation needs the permission members.manage in that
@@ -244,7 +245,11 @@ export type ChangeMemberResult =
   | { status: "changed" | "removed" }
   | { status: Denied }
   | {
-      status: "invalid_role" | "unknown_member" | "last_admin";
+      status:
+        | "invalid_role"
+        | "unknown_member"
+        | "last_admin"
+        | "last_project_manager";
     };
 
 /**
@@ -324,7 +329,7 @@ async function changeMember(
   if (!UUID.test(userId)) return { status: "unknown_member" };
   if (roleId !== null && !UUID.test(roleId)) return { status: "invalid_role" };
 
-  return withActingAccount(
+  return withActingAccount<ChangeMemberResult>(
     accountActor(check.session.user.id),
     async (client) => {
       await lockWorkspace(client, workspaceId);
@@ -366,5 +371,11 @@ async function changeMember(
       );
       return { status: "changed" as const };
     },
-  );
+  ).catch((error: unknown) => {
+    // Ending the membership would end those in its projects as well.
+    if (isLastManagerError(error)) {
+      return { status: "last_project_manager" as const };
+    }
+    throw error;
+  });
 }

@@ -17,6 +17,9 @@ export function workspaceProjectsPath(workspaceId: string): string {
 export function workspaceCatalogsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/kataloge`;
 }
+export function workspaceFieldsPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/felder`;
+}
 export function projectPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projekte/${projectId}`;
 }

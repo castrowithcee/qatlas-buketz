@@ -24,6 +24,7 @@ describe("WorkspaceOverview", () => {
     render(<WorkspaceOverview workspaces={[workspace]} />);
     expect(screen.getByText(/in keinem Projekt/)).toBeTruthy();
     expect(link("Kataloge")).toBeTruthy();
+    expect(link("Felder")?.getAttribute("href")).toBe("/workspaces/w/felder");
     expect(link("Projekt anlegen")).toBeNull();
     expect(link("Mitglieder")).toBeNull();
   });

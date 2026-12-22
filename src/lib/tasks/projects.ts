@@ -223,9 +223,9 @@ export async function previewSharing(
       return { status: "archived" as const };
     }
     const readers = await client.query<{ id: string }>(
-      `SELECT m.user_id AS id FROM project_member m
+      `SELECT m.user_id AS id FROM place_member m
          JOIN role_permission p ON p.role_id = m.role_id AND p.permission = 'project.view'
-        WHERE m.project_id = $2
+        WHERE m.place_id = $2
           AND EXISTS (SELECT 1 FROM unnest($1::uuid[]) AS t (id)
                        WHERE NOT app.reads_task_already(m.user_id, t.id))`,
       [affected, ends.projectId],
