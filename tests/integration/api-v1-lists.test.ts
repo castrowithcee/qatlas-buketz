@@ -247,6 +247,7 @@ describe("TOON", () => {
     const field = randomUUID();
     const task = randomUUID();
     const teamspace = randomUUID();
+    const group = randomUUID();
     const parentPage = randomUUID();
     const out = psqlSession(
       "postgres",
@@ -296,7 +297,12 @@ INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${task}', '
 WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES (gen_random_uuid(), '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
 INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
-  SELECT task_id, '${data[0]!.id}', 'G', (SELECT id FROM app.task_status WHERE workspace_id = '${data[0]!.id}' LIMIT 1), now() FROM assigned;`,
+  SELECT task_id, '${data[0]!.id}', 'G', (SELECT id FROM app.task_status WHERE workspace_id = '${data[0]!.id}' LIMIT 1), now() FROM assigned;
+INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${data[0]!.id}', 'G');
+INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${group}', '${data[0]!.id}', '${ids.u}');
+INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
+  SELECT p.id, p.workspace_id, p.kind, '${group}', r.id FROM app.place p, app.role r
+   WHERE p.id IN ('${projects[0]}', '${teamspace}') AND r.workspace_id IS NULL AND r.key = 'project_viewer';`,
     );
     expect(out).not.toContain("ERROR");
     const lists = Object.entries(doc.paths)
@@ -310,7 +316,8 @@ INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
           .replace("{projectId}", projects[0]!)
           .replace("{teamspaceId}", teamspace)
           .replace("{fieldId}", field)
-          .replace("{taskId}", task),
+          .replace("{taskId}", task)
+          .replace("{groupId}", group),
       );
     const start = encodeCursor({ workspaceId: data[0]!.id, seq: 0 });
     expect(lists).toContain("/api/v1/workspaces");
