@@ -1,4 +1,8 @@
-import { projectBoardPath, projectPath } from "@/lib/auth/routes";
+import {
+  projectBoardPath,
+  projectPath,
+  projectTablePath,
+} from "@/lib/auth/routes";
 
 export type TaskView = {
   title: string;
@@ -9,4 +13,5 @@ export type TaskView = {
 export const TASK_VIEWS: readonly TaskView[] = [
   { title: "Liste", path: projectPath },
   { title: "Board", path: projectBoardPath },
+  { title: "Tabelle", path: projectTablePath },
 ];

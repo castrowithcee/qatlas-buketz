@@ -10,6 +10,7 @@ import {
   type Section,
   type SectionCursor,
   type Task,
+  type TaskField,
 } from "@/lib/tasks";
 import {
   groupingOf,
@@ -110,6 +111,8 @@ export async function loadTaskGroups(
   options: ViewOptions,
   more: string[],
   empty = false,
+  /** Further fields a view shows. */
+  extra: readonly TaskField[] = [],
 ): Promise<ListGroup[] | null> {
   const { filter, sort, descending } = taskQuery(options, source);
   const counted = await countTaskGroups(actor, projectId, {
@@ -147,6 +150,7 @@ export async function loadTaskGroups(
         "deadline",
         "claim",
         "placementVersion",
+        ...extra,
       ],
     });
     return result.status === "ok"
