@@ -37,9 +37,12 @@ export type Endpoint = {
   description: string;
   params?: z.ZodObject;
   query?: z.ZodObject;
-  body?: z.ZodType;
+  /** "binary": the content of a file as it is, whatever its type. */
+  body?: z.ZodType | "binary";
   /** Success responses by status, null for one without a body. */
-  responses: Partial<Record<200 | 201, z.ZodType>> & { 204?: null };
+  responses: Partial<Record<200 | 201, z.ZodType | "binary">> & {
+    204?: null;
+  };
   /** Changes or deletes against a version: describes If-Match and 409. */
   versioned?: true;
   /**

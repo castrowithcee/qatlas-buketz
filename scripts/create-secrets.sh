@@ -1,6 +1,6 @@
 #!/bin/sh
 # Creates secrets.env from secrets.env.example with a random value for every name.
-# SMTP_PASSWORD stays empty, the mail provider sets it. An existing secrets.env is never touched.
+# SMTP_PASSWORD and the STORAGE_S3_ keys stay empty, their providers set them. An existing secrets.env is never touched.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -12,7 +12,7 @@ fi
 umask 077
 while IFS= read -r line; do
   case "$line" in
-    SMTP_PASSWORD=) ;;
+    SMTP_PASSWORD= | STORAGE_S3_*=) ;;
     [A-Z]*=)
       value="$(openssl rand -hex 32)"
       line="$line$value"

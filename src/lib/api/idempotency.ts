@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
+import { errorFields, log } from "@/lib/log";
 import { ApiError, errorResponse, errors } from "./errors";
 
 /**
@@ -130,5 +131,130 @@ export async function runOnce(
     // The refusal rolled back whatever the handler wrote. It is an answer like any other, so a
     // later repetition must not suddenly succeed.
     return answer(() => refused);
+  }
+}
+
+/** What runUpload runs around the stream. Each step opens its own transaction. */
+export type UploadSteps<Upload, Content extends { sha256: string }> = {
+  /** Checks that the upload may happen and registers it, before any of the body is read. */
+  begin: () => Promise<Upload>;
+  /** Stores the body. */
+  receive: (
+    upload: Upload,
+    body: AsyncIterable<Uint8Array>,
+  ) => Promise<Content>;
+  /** Makes the change; shares its transaction with the stored answer. */
+  release: (upload: Upload, content: Content) => Promise<Response>;
+  /** Undoes begin and receive. Must do nothing after a release that was committed. */
+  discard: (upload: Upload) => Promise<void>;
+};
+
+async function digest(body: AsyncIterable<Uint8Array>): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of body) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+/**
+ * Like runIdempotent for a request whose body is a file: it is never held in memory and no
+ * transaction is open while it arrives. The content belongs to the request through its checksum,
+ * which is only known at the end. So repetitions that run at the same time all receive their body,
+ * but the first to release decides, and the others take its answer and discard theirs.
+ *
+ * The stored hash is that of the metadata, followed by the checksum once the answer depends on the
+ * content. An upload refused before that is refused for every content.
+ */
+export async function runUpload<Upload, Content extends { sha256: string }>(
+  request: Request,
+  actor: Actor,
+  steps: UploadSteps<Upload, Content>,
+): Promise<Response> {
+  const key = requestedKey(request);
+  const { pathname, search } = new URL(request.url);
+  const metadata = createHash("sha256")
+    .update(
+      JSON.stringify([
+        request.method,
+        pathname + search,
+        request.headers.get("if-match"),
+      ]),
+    )
+    .digest("hex");
+  const body: AsyncIterable<Uint8Array> = request.body ?? new Blob([]).stream();
+
+  const findStored = () =>
+    withActingAccount(actor, async (client) => {
+      const found = await client.query<Stored>(
+        `SELECT request_hash AS hash, response_status AS status, response_body AS body
+           FROM idempotency_key
+          WHERE account_id = $1 AND token_id IS NOT DISTINCT FROM $2 AND key = $3
+            AND expires_at > now()`,
+        [actor.accountId, actor.tokenId ?? null, key],
+      );
+      return found.rows[0];
+    });
+  const repeat = async (stored: Stored) => {
+    if (
+      stored.hash !== metadata &&
+      !(
+        stored.hash.startsWith(`${metadata}:`) &&
+        stored.hash === `${metadata}:${await digest(body)}`
+      )
+    ) {
+      throw errors.idempotencyKeyReused();
+    }
+    return toResponse(stored);
+  };
+  const run = (hash: string, execute: () => Promise<Response>) =>
+    runOnce(actor, key, hash, execute, (error) =>
+      isRefusal(error) ? errorResponse(error.init) : null,
+    );
+  const refuse = (error: unknown) =>
+    run(metadata, async () => {
+      throw error;
+    });
+
+  const stored = await findStored();
+  if (stored) return repeat(stored);
+
+  let upload: Upload;
+  try {
+    upload = await steps.begin();
+  } catch (error) {
+    try {
+      return await refuse(error);
+    } catch (failed) {
+      // The same request may have succeeded since the lookup and be the reason for the refusal.
+      const meanwhile = failed === error ? undefined : await findStored();
+      if (!meanwhile) throw failed;
+      return repeat(meanwhile);
+    }
+  }
+
+  let released = false;
+  try {
+    let content: Content;
+    try {
+      content = await steps.receive(upload, body);
+    } catch (error) {
+      return await refuse(error);
+    }
+    let executed = false;
+    const response = await run(`${metadata}:${content.sha256}`, async () => {
+      const answer = await steps.release(upload, content);
+      executed = true;
+      return answer;
+    });
+    released = executed;
+    return response;
+  } finally {
+    if (!released) {
+      await steps
+        .discard(upload)
+        // The answer stands. What is left over, the worker removes.
+        .catch((error) =>
+          log("error", "upload could not be discarded", errorFields(error)),
+        );
+    }
   }
 }
