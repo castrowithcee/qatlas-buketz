@@ -1,11 +1,10 @@
 "use client";
 
-import { startTransition, useActionState } from "react";
-import { Notice } from "@/app/_ui/form";
+import { startTransition } from "react";
 import { Menu } from "@/app/_ui/menu";
 import { Status } from "@/app/_ui/status";
 import type { StatusCategory } from "@/lib/catalogs";
-import { setStatusAction } from "./actions";
+import { useStatusChange } from "./status-change";
 
 export type StatusChoice = {
   id: string;
@@ -28,9 +27,9 @@ export function StatusMenu({
   current: StatusChoice;
   choices: StatusChoice[];
 }) {
-  const [state, action, pending] = useActionState(setStatusAction, null);
+  const action = useStatusChange();
   const select = (status: string) => {
-    if (status === current.id || pending) return;
+    if (status === current.id) return;
     const form = new FormData();
     form.set("taskId", taskId);
     form.set("version", String(version));
@@ -38,25 +37,18 @@ export function StatusMenu({
     startTransition(() => action(form));
   };
   return (
-    <>
-      <Menu
-        label={`Status von ${title}`}
-        look="quiet"
-        value={current.id}
-        items={choices.map(({ id, name, category }) => ({
-          id,
-          label: <Status name={name} category={category} />,
-        }))}
-        onSelect={select}
-      >
-        <span className="sr-only">{`Status von ${title}: `}</span>
-        <Status name={current.name} category={current.category} />
-      </Menu>
-      {state && (
-        <div className="order-last basis-full">
-          <Notice tone="error">{state.message}</Notice>
-        </div>
-      )}
-    </>
+    <Menu
+      label={`Status von ${title}`}
+      look="quiet"
+      value={current.id}
+      items={choices.map(({ id, name, category }) => ({
+        id,
+        label: <Status name={name} category={category} />,
+      }))}
+      onSelect={select}
+    >
+      <span className="sr-only">{`Status von ${title}: `}</span>
+      <Status name={current.name} category={current.category} />
+    </Menu>
   );
 }

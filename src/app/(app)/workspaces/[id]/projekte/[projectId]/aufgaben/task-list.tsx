@@ -8,6 +8,7 @@ import type { ListGroup } from "./list-data";
 import { movable, moveChoices, sectionPlaces } from "./move-target";
 import { NewTaskButton } from "./new-task-button";
 import { NewSection, SectionMenu } from "./section-controls";
+import { StatusChangeProvider } from "./status-change";
 import { TaskGroup } from "./task-group";
 import type { QuickAddOptions } from "./values";
 import {
@@ -114,14 +115,16 @@ export function TaskList({
             : "Keine Aufgaben."}
         </p>
       )}
-      {bySection && quickAdd ? (
-        <ArrangeProvider projectId={projectId} versions={versions}>
-          {list}
-          <NewSection />
-        </ArrangeProvider>
-      ) : (
-        list
-      )}
+      <StatusChangeProvider>
+        {bySection && quickAdd ? (
+          <ArrangeProvider projectId={projectId} versions={versions}>
+            {list}
+            <NewSection />
+          </ArrangeProvider>
+        ) : (
+          list
+        )}
+      </StatusChangeProvider>
       {quickAdd && (
         <NewTaskButton
           workspaceId={workspaceId}

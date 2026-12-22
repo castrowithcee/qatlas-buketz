@@ -58,7 +58,6 @@ export function ArrangeProvider({
       ?.focus();
   }, [state]);
   const send: Arrange["send"] = (fields) => {
-    if (pending) return;
     const form = new FormData();
     for (const [name, value] of Object.entries({ projectId, ...fields })) {
       form.set(name, String(value));

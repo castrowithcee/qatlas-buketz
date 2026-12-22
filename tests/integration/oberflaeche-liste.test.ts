@@ -192,6 +192,7 @@ describe("the quick add", () => {
       [`field.${field.asked}`]: "ACME",
     });
     expect(html).toContain("Diesen Abschnitt gibt es nicht mehr");
+    expect(html).toContain('value="Verwaist"');
     expect(count()).toBe(before);
   });
 });

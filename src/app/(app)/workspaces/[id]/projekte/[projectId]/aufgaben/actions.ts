@@ -32,6 +32,7 @@ const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";
 const GONE = "Die Aufgabe gibt es hier nicht mehr.";
+const ASK = "Wende dich an jemanden, der das Projekt verwaltet.";
 
 /** The domain operations name the field in the words of the API. */
 function invalidMessage(controls: Control[], field: string): string {
@@ -217,11 +218,15 @@ export async function setStatusAction(
           "Die Aufgabe wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
       };
     case "invalid":
-      return { message: "Dieser Status ist nicht mehr wählbar." };
+      refresh();
+      return {
+        message: "Dieser Status ist nicht mehr wählbar. Wähle einen anderen.",
+      };
     case "forbidden":
-      return { message: FORBIDDEN };
+      return { message: `${FORBIDDEN} ${ASK}` };
     case "not_found":
-      return { message: GONE };
+      refresh();
+      return { message: `${GONE} Du siehst den aktuellen Stand.` };
   }
 }
 
@@ -270,14 +275,20 @@ export async function quickAddAction(
   const attempt = (previous?.attempt ?? 0) + 1;
 
   const data = await loadTaskForm(who, workspaceId, projectId, null);
-  const entered = data ? readValues(form, data.controls) : {};
+  // Without the project there are no controls to read by, but the title is still worth keeping.
+  const entered: Values = data
+    ? readValues(form, data.controls)
+    : { title: [text(form, "title")] };
   const failure = (message: string): QuickAddState => ({
     attempt,
     tone: "error",
     message,
     values: { ...entered, section: [section] },
   });
-  if (!data?.canEdit) return failure(FORBIDDEN);
+  if (!data?.canEdit) return failure(`${FORBIDDEN} ${KEEP}. ${ASK}`);
+
+  const correct = (field: string) =>
+    `${invalidMessage(data.controls, field)} Korrigiere die Angabe und sende sie erneut.`;
 
   const missing = data.quickAdd.required.find(
     ({ name }) => (entered[name] ?? []).length === 0,
@@ -289,24 +300,24 @@ export async function quickAddAction(
   if (section !== "") {
     const sections = await allSections(who, projectId);
     if (!sections?.some(({ id }) => id === section)) {
-      refresh();
+      // No refresh: it would remove this form together with the input.
       return failure(
-        "Diesen Abschnitt gibt es nicht mehr. Nichts wurde angelegt. Wähle einen anderen oder lade die Seite neu.",
+        "Diesen Abschnitt gibt es nicht mehr. Nichts wurde angelegt. Kopiere den Titel, lade die Seite neu und lege die Aufgabe in einem anderen Abschnitt an.",
       );
     }
   }
   const read = toChange(changedControls(data.controls, entered, {}), entered);
   if (!read.ok) {
-    return failure(invalidMessage(data.controls, read.control.name));
+    return failure(correct(read.control.name));
   }
   const result = await createTask(who, projectId, {
     ...read.change,
     title: read.change.title ?? "",
   });
-  if (result.status === "invalid") {
-    return failure(invalidMessage(data.controls, result.field));
+  if (result.status === "invalid") return failure(correct(result.field));
+  if (result.status !== "created") {
+    return failure(`${FORBIDDEN} ${KEEP}. ${ASK}`);
   }
-  if (result.status !== "created") return failure(FORBIDDEN);
 
   const { id, title } = result.task;
   const placed = section === "" || (await place(who, projectId, id, section));

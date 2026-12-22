@@ -25,12 +25,14 @@ export type ArrangeState = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";
+const FORBIDDEN =
+  "Dafür fehlt dir die Berechtigung. Wende dich an jemanden, der das Projekt verwaltet.";
 const INVALID =
   "Die Angaben sind nicht gültig. Lade die Seite neu und versuche es erneut.";
-const BAD_NAME = "Der Name fehlt oder ist zu lang.";
+const BAD_NAME =
+  "Der Name fehlt oder ist zu lang. Korrigiere ihn und sende ihn erneut.";
 const SECTION_GONE =
-  "Diesen Abschnitt gibt es nicht mehr. Nichts wurde geändert, du siehst den aktuellen Stand.";
+  "Diesen Abschnitt gibt es nicht mehr. Nichts wurde geändert, du siehst den aktuellen Stand. Wähle bei Bedarf einen anderen.";
 
 /** Moves tasks, and creates, renames, moves and removes sections. */
 export async function arrangeAction(
@@ -106,10 +108,12 @@ export async function arrangeAction(
         return outdated(SECTION_GONE);
       case "invalid_after":
         return outdated(
-          "Die Liste hat sich inzwischen geändert. Nichts wurde verschoben, du siehst den aktuellen Stand.",
+          "Die Liste hat sich inzwischen geändert. Nichts wurde verschoben, du siehst den aktuellen Stand. Versuche es bei Bedarf erneut.",
         );
       case "not_found":
-        return outdated("Die Aufgabe gibt es hier nicht mehr.");
+        return outdated(
+          "Die Aufgabe gibt es hier nicht mehr. Du siehst den aktuellen Stand.",
+        );
       case "forbidden":
         return answer(false, FORBIDDEN);
     }
@@ -157,8 +161,16 @@ export async function arrangeAction(
       return outdated(conflict);
     case "invalid_name":
       return answer(false, BAD_NAME);
-    case "invalid_after":
     case "not_found":
+      // No refresh while renaming: it would remove the form together with the entered name.
+      if (intent === "rename-section") {
+        return answer(
+          false,
+          "Diesen Abschnitt gibt es nicht mehr. Kopiere den Namen, wenn du ihn noch brauchst, und lade die Seite neu.",
+        );
+      }
+      return outdated(SECTION_GONE);
+    case "invalid_after":
       return outdated(SECTION_GONE);
     case "forbidden":
       return answer(false, FORBIDDEN);
