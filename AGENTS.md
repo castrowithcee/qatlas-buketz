@@ -7,7 +7,7 @@ Projektmanagement-Werkzeug, in dem Menschen und ihre Agenten Aufgaben und Projek
 - `src/app/`: UI-Routen und später API-Routen. Enthalten keine Fachlogik, nur Aufrufe der Fachoperationen.
 - `src/lib/<bereich>/`: je Fachbereich ein Modul mit den Fachoperationen. UI und API nutzen dieselben Operationen.
 - `src/lib/db/`: einzige Datenzugriffsschicht. Fachmodule greifen nur über sie auf die Datenbank zu; Clients nie direkt.
-- `db/migrations/`: Datenbankmigrationen. Neue heißen `V<YYYYMMDDHHMM>__<name>.sql` mit UTC-Zeitpunkt der Erstellung (`README.md`, Abschnitt „Migrationen“).
+- `db/migrations/`: Datenbankmigrationen. Neue heißen `V<YYYYMMDDHHMM>__<name>.sql` mit UTC-Zeitpunkt der Erstellung (`date -u +%Y%m%d%H%M`), der Name aus Kleinbuchstaben, Ziffern und `_`. Bestehende werden nie umbenannt. `npm test` weist falsche Namen, doppelte Versionen und neue Migrationen ab, deren Version nicht über allen des letzten Release-Tags liegt, und braucht dafür die Tags (`git fetch --tags`).
 - `src/worker/`: Einstieg des Hintergrund-Workers.
 - `src/cli/`: Betriebsbefehle, wie der Worker per esbuild gebündelt und im Image ausführbar (`node create-admin.js`).
 - `src/proxy.ts`: erste Zugriffsschranke für alle Routen außer `/api/v1`; öffentliche Pfade stehen in `src/lib/auth/routes.ts`, alles andere braucht eine Sitzung. Unter `/api/v1` authentifiziert jeder Handler selbst über `apiRoute` (`src/lib/api/route.ts`).
@@ -17,10 +17,11 @@ Projektmanagement-Werkzeug, in dem Menschen und ihre Agenten Aufgaben und Projek
 
 `npm run lint` (ESLint und Prettier-Prüfung), `npm run typecheck`, `npm test`, `npm run build`. Formatieren: `npm run format`.
 
-Lokal laufen nur diese schnellen Prüfungen. Die Integrationstests laufen im Pull Request im Check `checks`, ohne den nichts auf `main` landet. Versionen entstehen nur über den Workflow `Release`, nie über einen Tag von Hand (`README.md`, Abschnitt „CI und Release“).
+Lokal laufen nur diese schnellen Prüfungen. Die Integrationstests laufen im Pull Request im Check `checks`, ohne den nichts auf `main` landet. Versionen entstehen nur über den Workflow `Release`, nie über einen Tag von Hand.
 
 ## Konventionen
 
+- Eine `README.md` entsteht oder ändert sich nur auf Anforderung oder mit Bestätigung des Inhabers, nie nebenbei mit einer anderen Änderung.
 - Code-Kommentare englisch und nur für ein nicht offensichtliches Warum.
 - Node 22 (`.nvmrc`), Abhängigkeiten exakt festgelegt.
 
