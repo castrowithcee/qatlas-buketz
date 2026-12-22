@@ -23,6 +23,13 @@ import { historyOf, recordHistory } from "./history";
 import { PROJECT_SQL, type TaskProjects } from "./projects";
 import { recordTask, recordTasks } from "./record";
 import {
+  REQUIREMENT_SQL,
+  describeMissing,
+  refuseDone,
+  type IncompleteTask,
+  type TaskRequirements,
+} from "./requirements";
+import {
   DESCRIPTION_MAX_LENGTH,
   TITLE_MAX_LENGTH,
   isDescription,
@@ -45,6 +52,7 @@ export { listHistory, type HistoryEntry } from "./history";
 export * from "./history-names";
 export { recordTaskEvent } from "./record";
 export * from "./projects";
+export type { IncompleteTask, TaskRequirements } from "./requirements";
 export * from "./rules";
 export * from "./search";
 export * from "./sections";
@@ -64,7 +72,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type Task = TaskDependencies &
   TaskHierarchy &
-  TaskProjects & {
+  TaskProjects &
+  TaskRequirements & {
     id: string;
     title: string;
     /** Markdown, untrusted. */
@@ -119,6 +128,7 @@ const FIELD_SQL: Record<TaskField, string> = {
   ...DEPENDENCY_SQL,
   ...HIERARCHY_SQL,
   ...PROJECT_SQL,
+  ...REQUIREMENT_SQL,
   claim: CLAIM_SQL,
   version: "t.version",
   updatedOn: "to_char(t.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
@@ -158,7 +168,10 @@ export async function selectTask(
       WHERE t.id = $1`,
     [taskId],
   );
-  return result.rows[0] ?? null;
+  const task = result.rows[0];
+  if (!task) return null;
+  await describeMissing(client, [{ id: taskId, task }]);
+  return task;
 }
 
 /** The named fields of a task; null when the actor sees it in none of its projects. */
@@ -316,6 +329,10 @@ export function listTasksPage(
     );
     const page = result.rows.slice(0, input.limit);
     const last = page.at(-1);
+    await describeMissing(
+      client,
+      page.map(({ id, json }) => ({ id, task: json })),
+    );
     return {
       status: "ok" as const,
       items: page.map(({ json }) => json),
@@ -499,7 +516,7 @@ export async function insertTask(
   actor: Actor,
   place: { workspaceId: string; projectIds: string[]; parentId?: string },
   input: TaskChange & { title: string },
-): Promise<{ status: "created"; task: Task } | InvalidTask> {
+): Promise<{ status: "created"; task: Task } | InvalidTask | IncompleteTask> {
   const content = checkContent(input);
   if ("status" in content) return content;
   const { workspaceId, projectIds, parentId } = place;
@@ -521,7 +538,13 @@ export async function insertTask(
   });
   if (fields.status === "invalid") return fields;
   let status = input.status;
-  if (status === undefined) {
+  if (status !== undefined) {
+    const values = Object.fromEntries(
+      fields.changes.map(({ field, value }) => [field.id, value]),
+    );
+    const incomplete = await refuseDone(client, status, { projectIds }, values);
+    if (incomplete) return incomplete;
+  } else {
     const first = await client.query<{ id: string }>(
       `SELECT id FROM task_status WHERE workspace_id = $1 AND active AND category = 'open'
         ORDER BY position, id LIMIT 1`,
@@ -574,7 +597,8 @@ export async function insertTask(
 export type CreateTaskResult =
   | { status: "created"; task: Task }
   | { status: "not_found" | "forbidden" }
-  | InvalidTask;
+  | InvalidTask
+  | IncompleteTask;
 
 /**
  * Creates a task in one project. Without a status it gets the first active open one, and fields
@@ -605,6 +629,7 @@ export type ChangeTaskResult =
   | { status: "changed"; task: Task }
   | { status: "not_found" | "forbidden" }
   | InvalidTask
+  | IncompleteTask
   | VersionConflict;
 
 /** Changes what is given. Without an actual change the version stays. */
@@ -654,10 +679,23 @@ export async function changeTask(
       workspaceId,
       projectIds,
       target: "task",
+      taskId,
       values: change.customFields,
       current: before.customFields,
     });
     if (fields.status === "invalid") return fields;
+    if (
+      status !== undefined &&
+      status !== before.status &&
+      before.statusCategory !== "done"
+    ) {
+      const values = { ...before.customFields };
+      for (const { field, value } of fields.changes) values[field.id] = value;
+      // The lock on the task keeps its values and projects as they are until the end. A requirement
+      // that is added at the same time counts as added afterwards: done tasks stay done.
+      const incomplete = await refuseDone(client, status, { taskId }, values);
+      if (incomplete) return incomplete;
+    }
 
     if (removed && removed.length > 0) {
       await client.query(
