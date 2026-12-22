@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PlaceGroups } from "@/app/_ui/place-groups";
 import { PlaceMemberList } from "@/app/_ui/place-member-list";
 import { listTeamspaceMembers } from "@/lib/teamspaces";
 import { AddMemberForms, ChangeRoleForm, RemoveMemberForm } from "../../forms";
@@ -24,6 +25,7 @@ export default async function TeamspaceMembersPage({
         <h2 className="text-lg font-semibold">Mitglieder</h2>
         <PlaceMemberList
           members={members}
+          roles={roles}
           selfId={session.user.id}
           controls={
             canManage
@@ -55,6 +57,7 @@ export default async function TeamspaceMembersPage({
           <AddMemberForms teamspaceId={teamspaceId} />
         </section>
       )}
+      <PlaceGroups kind="teamspace" actor={actor} placeId={teamspaceId} />
     </>
   );
 }

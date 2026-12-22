@@ -14,6 +14,9 @@ export const API_TOKENS_PATH = "/konto/tokens";
 export function workspaceMembersPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/mitglieder`;
 }
+export function workspaceGroupsPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/gruppen`;
+}
 export function workspaceProjectsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/projekte`;
 }
