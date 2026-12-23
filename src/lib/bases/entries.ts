@@ -297,9 +297,12 @@ async function changeEntries(
     doc: FieldValues;
     conflict: boolean;
   }>(
-    `SELECT e.id, e.version, e.doc, app.base_entry_conflicts(e, c.change) AS conflict
+    `SELECT e.id, e.version, e.doc, app.base_entry_conflicts(e.version, e.changed, c.change) AS conflict
        FROM jsonb_array_elements($2::jsonb) c(change)
-       JOIN base_entry e ON e.id = (c.change ->> 'id')::uuid AND e.table_id = $1`,
+      CROSS JOIN LATERAL (
+        -- OFFSET 0 looks up each entry by its id instead of going through the table.
+        SELECT b.* FROM base_entry b WHERE b.id = (c.change ->> 'id')::uuid OFFSET 0) e
+      WHERE e.table_id = $1`,
     [
       tableId,
       // Only which things it names, a conflict goes before a wrong value.

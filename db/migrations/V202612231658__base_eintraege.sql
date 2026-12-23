@@ -98,13 +98,13 @@ $$;
 
 -- Whether a change { version, values?, description?, position? } cannot join what happened to the
 -- entry since that version: one of the same things changed after it, or the version is yet to come.
-CREATE FUNCTION app.base_entry_conflicts(b app.base_entry, change jsonb) RETURNS boolean
+CREATE FUNCTION app.base_entry_conflicts(current_version integer, changed jsonb, change jsonb) RETURNS boolean
   LANGUAGE sql IMMUTABLE
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT (change ->> 'version')::integer > (b).version
+  SELECT (change ->> 'version')::integer > current_version
       OR EXISTS (SELECT 1 FROM jsonb_object_keys(COALESCE(change -> 'values', '{}') || (change - 'values')) k
-                  WHERE ((b).changed ->> k)::integer > (change ->> 'version')::integer)
+                  WHERE (changed ->> k)::integer > (change ->> 'version')::integer)
 $$;
 
 -- Changes entries: [{ id, version, values?, description?, position? }], null empties a value. What is
@@ -132,7 +132,7 @@ BEGIN
   RETURN QUERY
   WITH asked AS MATERIALIZED (
     SELECT b.id, b.version, b.doc, b.description, b.position, e.entry -> 'values' AS named,
-           app.base_entry_conflicts(b, e.entry) AS conflict,
+           app.base_entry_conflicts(b.version, b.changed, e.entry) AS conflict,
            jsonb_strip_nulls(b.doc || COALESCE(e.entry -> 'values', '{}')) AS new_doc,
            COALESCE(e.entry ->> 'description', b.description) AS new_description,
            COALESCE((e.entry ->> 'position')::numeric, b.position) AS new_position

@@ -72,6 +72,9 @@ CREATE TABLE app.base_entry (
   FOREIGN KEY (table_id, base_id, workspace_id)
     REFERENCES app.base_table (id, base_id, workspace_id) ON DELETE CASCADE
 );
+-- Documents of up to a page stay in the row as they are. Above 2 KB, which 40 fields reach, PostgreSQL
+-- would move them out and unpack them again for every value that a filter or an order looks at.
+ALTER TABLE app.base_entry SET (toast_tuple_target = 8160);
 CREATE INDEX base_entry_order_idx ON app.base_entry (table_id, position, id);
 CREATE INDEX base_entry_doc_idx ON app.base_entry USING gin (doc jsonb_path_ops);
 
