@@ -8,19 +8,21 @@ import {
   type MergeResult,
   type PrepareInput,
   type PrepareResult,
-  type StoredChange,
   type Target,
+  type WrittenChange,
 } from "./collab";
 import {
   EMPTY_STATE,
   insertChange,
   insertCheckpoint,
   selectRevision,
+  type PageRow,
 } from "./content-sql";
 import { findHidden } from "./content-titles";
 import { FORMAT_VERSION } from "./format/types";
 import { UUID, type PagePlace } from "./read";
 import { checkContent } from "./rules";
+import { saveVersion } from "./version-save";
 
 /**
  * Writing the content of a page takes two steps. The first one converts, which can take seconds,
@@ -206,10 +208,37 @@ export function storeContent(
     }
     return {
       status: "stored" as const,
-      revision: await insertChange(client, actor, page, stored),
+      revision: await insertWrite(client, actor, page, revision, stored),
       merged,
     };
   });
+}
+
+/**
+ * Adds a whole write as the next revision after the given one. The step of an agent is a version of
+ * its own: what others left without one is saved first, and then the result. Needs the lock of the
+ * head and a checkpoint.
+ */
+async function insertWrite(
+  client: PoolClient,
+  actor: Actor,
+  page: PageRow,
+  revision: number,
+  change: WrittenChange,
+): Promise<number> {
+  if (actor.tokenId === undefined) {
+    return insertChange(client, actor, page, change);
+  }
+  const { before, after } = change;
+  await saveVersion(
+    client,
+    page.id,
+    { revision, json: before },
+    "before_agent",
+  );
+  const next = await insertChange(client, actor, page, change);
+  await saveVersion(client, page.id, { revision: next, json: after }, "agent");
+  return next;
 }
 
 /** The content of a page that does not exist yet. */
@@ -250,9 +279,9 @@ export async function prepareNewContent(
 export async function insertFirstContent(
   client: PoolClient,
   actor: Actor,
-  page: { id: string; workspaceId: string },
-  change: StoredChange | null,
+  page: PageRow,
+  change: WrittenChange | null,
 ): Promise<void> {
   await insertCheckpoint(client, page, 0, EMPTY_STATE);
-  if (change) await insertChange(client, actor, page, change);
+  if (change) await insertWrite(client, actor, page, 0, change);
 }

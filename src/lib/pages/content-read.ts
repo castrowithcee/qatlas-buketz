@@ -1,6 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { openPage, renderPage } from "./collab";
+import { openPage, renderPage, type Source, type StoredPage } from "./collab";
 import { selectRevision } from "./content-sql";
 import { selectTitles } from "./content-titles";
 import type { Heading } from "./format/html";
@@ -31,10 +31,25 @@ export async function readPageContent(
   );
   if (!stored) return null;
   const { current: revision, placeId, source } = stored;
-  const opened = source && (await openPage(source));
-  if (!opened?.ok) throw new Error("The stored page cannot be read");
+  if (!source) throw new Error("The stored page cannot be read");
+  return {
+    revision,
+    ...(await convertContent(actor, placeId, source, format, embedded)),
+  };
+}
+
+/** Stored content of a page in the place, in the format and as the actor may see it. */
+export async function convertContent(
+  actor: Actor,
+  placeId: string,
+  source: Source | StoredPage,
+  format: ContentFormat,
+  embedded = false,
+): Promise<{ body: Uint8Array<ArrayBuffer>; headings?: Heading[] }> {
+  const opened = await openPage(source);
+  if (!opened.ok) throw new Error("The stored page cannot be read");
   const { page, targets } = opened;
-  if (format === "json") return { revision, body: page };
+  if (format === "json") return { body: page };
   const titles =
     targets.length === 0
       ? []
@@ -43,5 +58,5 @@ export async function readPageContent(
         );
   const rendered = await renderPage({ page, as: format, titles, embedded });
   if (!rendered.ok) throw new Error("The stored page is not valid");
-  return { revision, body: rendered.text, headings: rendered.headings };
+  return { body: rendered.text, headings: rendered.headings };
 }

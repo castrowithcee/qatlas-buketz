@@ -7,7 +7,12 @@ import type { UnknownNode } from "../format/types";
 import { checkPage } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
 import { mergeWrite } from "./merge";
-import { openPage, renderPage, type RenderInput } from "./output";
+import {
+  openPage,
+  renderPage,
+  type RenderInput,
+  type StoredPage,
+} from "./output";
 import type { Source } from "./source";
 import { createTypes, FRAGMENT } from "./state";
 import {
@@ -21,7 +26,7 @@ import {
 } from "./test-page";
 
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
-function open(source: Source) {
+function open(source: Source | StoredPage) {
   const result = openPage(source);
   if (!result.ok) throw new Error(result.error.code);
   const page = JSON.parse(decode(result.page));
@@ -43,6 +48,13 @@ describe("reading a page", () => {
     expect(result.page).toEqual(page);
     expect(result.render("markdown")).toBe(pageToMarkdown(page));
     expect(result.render("html")).toContain("<h1");
+  });
+
+  it("reads the JSON of a version like the page it was made of", () => {
+    const { page, targets, render } = open(store(examplePage().content));
+    const version = open({ json: JSON.stringify(page) });
+    expect(version).toMatchObject({ page, targets });
+    expect(version.render("markdown")).toBe(render("markdown"));
   });
 
   it("lists what the page points to and shows only titles it is given", () => {

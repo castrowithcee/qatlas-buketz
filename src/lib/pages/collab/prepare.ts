@@ -16,7 +16,7 @@ import {
   type LimitFailure,
   type Source,
   type StateFailure,
-  type StoredChange,
+  type WrittenChange,
 } from "./source";
 import { FRAGMENT, readState } from "./state";
 import { keyOf, listTargets, type Target } from "./targets";
@@ -42,7 +42,7 @@ export type PrepareResult =
       /** For a base in format 0 its Yjs state. It has to be stored too, `change` builds on it. */
       converted: Uint8Array | null;
       /** To be stored if the page still has the base revision, `null` if nothing is different. */
-      change: StoredChange | null;
+      change: WrittenChange | null;
       /** For `mergeWrite` if the page has a newer revision, `null` like `change`. */
       plan: Plan | null;
       changes: Change[];
@@ -64,12 +64,13 @@ export function prepareWrite(input: PrepareInput): PrepareResult {
     const work = doc.transact(() => {
       const state = readState(doc, format);
       const repaired = repairIds(state);
+      const json = JSON.stringify(state.page);
       const before = listTargets(state.page.content ?? []);
       const result = applyMarkdown({ base: state.page, markdown, allowLoss });
       if (!result.ok) return result;
       const fragment = doc.getXmlFragment(FRAGMENT);
       const footprint = updatePage(fragment, state, result.page);
-      return { ...result, repaired, before, footprint };
+      return { ...result, repaired, json, before, footprint };
     });
     if (!work.ok) {
       const { error } = work;
@@ -78,7 +79,7 @@ export function prepareWrite(input: PrepareInput): PrepareResult {
       );
     }
 
-    const { page, repaired, before, footprint, ...result } = work;
+    const { page, repaired, json, before, footprint, ...result } = work;
     const known = new Set(before.map(keyOf));
     const answer = {
       ...result,
@@ -98,7 +99,11 @@ export function prepareWrite(input: PrepareInput): PrepareResult {
     const changed = result.changes.filter(({ change }) => change === "changed");
     return {
       ...answer,
-      change,
+      change: {
+        ...change,
+        before: json,
+        after: JSON.stringify(readState(doc, format).page),
+      },
       plan: {
         ...footprint,
         update: change.update,

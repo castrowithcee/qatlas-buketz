@@ -5,6 +5,7 @@ import {
   CONTENT_MAX_BYTES,
   PAGE_MOVE_MAX_PAGES,
   PAGE_TITLE_MAX_LENGTH,
+  VERSION_REASONS,
 } from "@/lib/pages/rules";
 import {
   TEAMSPACE_DESCRIPTION_MAX_LENGTH,
@@ -12,7 +13,7 @@ import {
 } from "@/lib/teamspaces/rules";
 import { versionField, type Endpoint } from "../contract";
 import { fieldsParam, listQuery } from "../query";
-import { actorSchema } from "./aufgaben";
+import { actorSchema, entryOrder, versionNumber } from "./aufgaben";
 import {
   placeGroupEndpoints,
   projectParamsSchema,
@@ -221,6 +222,56 @@ export const pageContentWrittenSchema = z.object({
       "IDs of the blocks that others changed too since the revision this change is based on. They hold both changes.",
   }),
   ...notesShape,
+});
+
+const pageVersionShape = {
+  number: z.int().meta({
+    description:
+      "Rises with every version of the page and may leave numbers out. Not the version needed to change the page.",
+  }),
+  title: z.string(),
+  type: pageShape.type,
+  reason: z.enum(VERSION_REASONS).meta({
+    description:
+      "Why it was made. automatic: the page rested for five minutes, or its first unsaved change was 30 minutes ago. requested: somebody asked for it. before_agent: what others had changed when an agent was about to write. agent: what the agent has written. change: a change from when pages were Markdown text.",
+  }),
+  name: z.string().nullable().meta({
+    description: "The name of a requested version, null for all others.",
+  }),
+  format: z.int().nullable().meta({
+    description:
+      "Version of the block format, null for one that holds Markdown text.",
+  }),
+  revision: z.int().nullable().meta({
+    description:
+      "The revision of the content it holds, null for one that holds Markdown text.",
+  }),
+  actors: z.array(actorSchema).meta({
+    description:
+      "Everybody who changed something since the version before. Empty when nothing had changed.",
+  }),
+  createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+};
+export const pageVersionSchema = z.object(pageVersionShape);
+export const PAGE_VERSION_CORE_FIELDS = [
+  "number",
+  "title",
+  "reason",
+  "name",
+  "actors",
+  "createdAt",
+] as const;
+export const pageVersionListQuerySchema = listQuery(
+  Object.keys(pageVersionShape),
+  PAGE_VERSION_CORE_FIELDS,
+).extend({ order: entryOrder });
+export const pageVersionParamsSchema = pageParamsSchema.extend({
+  number: versionNumber,
+});
+export const pageVersionCreationSchema = z.strictObject({
+  name: z.string().meta({
+    description: `1 to ${PAGE_TITLE_MAX_LENGTH} characters after trimming, in one line.`,
+  }),
 });
 
 export const pagePositionSchema = z.strictObject({
@@ -468,7 +519,9 @@ const PROJECT_PAGES = "/api/v1/projects/{projectId}/pages";
 const TEAMSPACE_PAGES = `${TEAMSPACE}/pages`;
 const PAGE = "/api/v1/pages/{pageId}";
 const PAGE_CONTENT = `${PAGE}/content`;
+const PAGE_VERSIONS = `${PAGE}/versions`;
 const PAGE_PLACE = `${PAGE}/place`;
+const VERSION_RIGHTS = "Needs the permission to see the history in its place.";
 const TRASH_RULE = "Needs the permission to edit in the place.";
 function pageTrash(
   place: "project" | "teamspace",
@@ -760,7 +813,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "PUT",
     path: PAGE_CONTENT,
     summary: "Replace the content of a page",
-    description: `Needs the permission to edit in its place. Read it as Markdown, change that and send the whole back as ${MARKDOWN_MEDIA_TYPE} with If-Match, or as JSON with content and revision. Blocks whose Markdown stays the same keep everything. The revision may be an older one for 24 hours after it was replaced, then 409 revision_expired: changes that others made since are joined with this one, and merged names the blocks both changed. 409 block_conflict changes nothing, because this change would remove, move or convert a block that others changed. 409 content_would_be_lost changes nothing and names in losses what Markdown shows only as a directive and what is missing now: send it again with what may go in allow_loss. New references may only point to objects the account sees. 413 page_too_large for more than ${MAX_BLOCKS} blocks. A change adds a revision and no version, sending what is already there adds none. The answer holds IDs, never content.`,
+    description: `Needs the permission to edit in its place. Read it as Markdown, change that and send the whole back as ${MARKDOWN_MEDIA_TYPE} with If-Match, or as JSON with content and revision. Blocks whose Markdown stays the same keep everything. The revision may be an older one for 24 hours after it was replaced, then 409 revision_expired: changes that others made since are joined with this one, and merged names the blocks both changed. 409 block_conflict changes nothing, because this change would remove, move or convert a block that others changed. 409 content_would_be_lost changes nothing and names in losses what Markdown shows only as a directive and what is missing now: send it again with what may go in allow_loss. New references may only point to objects the account sees. 413 page_too_large for more than ${MAX_BLOCKS} blocks. A change adds a revision and leaves the version of the page, sending what is already there adds none. With a token the result is also saved among the versions of the page. The answer holds IDs, never content.`,
     params: pageParamsSchema,
     query: pageContentWriteQuerySchema,
     body: pageContentSchema,
@@ -768,5 +821,39 @@ export const projektwissenEndpoints: Endpoint[] = [
     responses: { 200: pageContentWrittenSchema },
     versioned: "revision",
     errors: [413, 503],
+  },
+  {
+    method: "GET",
+    path: PAGE_VERSIONS,
+    summary: "The saved versions of a page",
+    description: `What the page was, with who changed it. A version is saved when the page rests, at the latest 30 minutes after its first unsaved change, on request, and before and after an agent writes. ${VERSION_RIGHTS}`,
+    params: pageParamsSchema,
+    query: pageVersionListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(pageVersionSchema.partial()),
+        nextCursor,
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: PAGE_VERSIONS,
+    summary: "Save a version of a page",
+    description: `Saves the current title, type and content under a name, also when nothing changed since the last version. ${VERSION_RIGHTS} Also needs the one to edit. Changes neither version nor revision of the page.`,
+    params: pageParamsSchema,
+    body: pageVersionCreationSchema,
+    responses: { 201: pageVersionSchema },
+    errors: [503],
+  },
+  {
+    method: "GET",
+    path: `${PAGE_VERSIONS}/{number}/content`,
+    summary: "The content of a version of a page",
+    description: `As Markdown unless format says otherwise. Objects it points to show their current title, and only if the account may see them. ${VERSION_RIGHTS}`,
+    params: pageVersionParamsSchema,
+    query: pageContentQuerySchema,
+    responses: { 200: "page" },
+    errors: [503],
   },
 ];

@@ -71,7 +71,7 @@ export function getPageView(
 ): Promise<PageView | null> {
   if (!UUID.test(pageId) || !UUID.test(place.id)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
-    // The title and type are in the current version, the content in the log of its changes. Where
+    // Title and type have an entry with who set them, the content the log of its changes. Where
     // the actor does not see the latest change, its checkpoint still says when it was made.
     const { rows } = await client.query<PageView>(
       `WITH RECURSIVE up AS (
@@ -96,17 +96,17 @@ export function getPageView(
               ) AS "lastChange"
          FROM page p JOIN page_type t ON t.id = p.type_id
          JOIN place pl ON pl.id = p.place_id
-         JOIN page_version v ON v.page_id = p.id AND v.number = p.version
          JOIN page_head h ON h.page_id = p.id
+         LEFT JOIN page_version v ON v.page_id = p.id AND v.number = p.title_version
          LEFT JOIN page_change c ON c.page_id = p.id AND c.revision = h.revision
          LEFT JOIN page_state s ON s.page_id = p.id AND s.revision = h.state_revision
                                AND s.revision > 0
         CROSS JOIN LATERAL (SELECT COALESCE(c.created_at, s.created_at) AS content) m
-        CROSS JOIN LATERAL (SELECT GREATEST(v.created_at, m.content) AS at) l
+        CROSS JOIN LATERAL (SELECT GREATEST(p.titled_at, m.content) AS at) l
         CROSS JOIN LATERAL (
-          SELECT CASE WHEN m.content > v.created_at THEN c.page_id IS NOT NULL ELSE true END AS known,
-                 CASE WHEN m.content > v.created_at THEN c.created_by ELSE v.created_by END AS account,
-                 CASE WHEN m.content > v.created_at THEN c.created_by_token
+          SELECT CASE WHEN m.content > p.titled_at THEN c.page_id IS NOT NULL ELSE true END AS known,
+                 CASE WHEN m.content > p.titled_at THEN c.created_by ELSE v.created_by END AS account,
+                 CASE WHEN m.content > p.titled_at THEN c.created_by_token
                       ELSE v.created_by_token END AS token) w
         CROSS JOIN LATERAL (
           SELECT p.place_id IN (SELECT app.places_with_permission('project.history')) AS history) x

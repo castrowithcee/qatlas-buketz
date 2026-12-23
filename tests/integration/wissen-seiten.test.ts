@@ -128,10 +128,11 @@ const state = () =>
       )
       .join(" || ")}`,
   );
+/** Who set title and type, without the versions of the content. */
 const versions = (id: string) =>
   sql(
     `SELECT number || ' ' || title || ' ' || coalesce(content, '-') || ' ' || created_by || ' ' || coalesce(created_by_token::text, '-')
-       FROM app.page_version WHERE page_id = '${id}' ORDER BY number`,
+       FROM app.page_version WHERE page_id = '${id}' AND reason = 'change' ORDER BY number`,
   ).split("\n");
 const tokenId = (hash: string) =>
   sql(`SELECT id FROM app.api_token WHERE token_hash = '${hash}'`);
@@ -280,8 +281,9 @@ describe("pages and versions", () => {
     const editor = tokenId(tokens.editor.hash);
     expect(versions(page.id)).toEqual([
       `1 Plan - ${ids.editor} ${editor}`,
-      `2 Titel - ${ids.manager} ${tokenId(tokens.manager.hash)}`,
-      `3 Neu - ${ids.editor} ${editor}`,
+      // The content of the agent took a number in between.
+      `3 Titel - ${ids.manager} ${tokenId(tokens.manager.hash)}`,
+      `4 Neu - ${ids.editor} ${editor}`,
     ]);
   });
 
@@ -655,8 +657,8 @@ COMMIT;`,
       );
     const seen = `SELECT 'sees ' || count(*) FROM page_version WHERE page_id = '${page.id}';`;
     for (const [n, count] of [
-      ["editor", 2],
-      ["reader", 1], // earlier versions are history
+      ["editor", 3], // two titles and the content in between
+      ["reader", 0], // versions are history
       ["admin", 0],
       ["outsider", 0],
       ["stranger", 0],
@@ -669,7 +671,7 @@ COMMIT;`,
 VALUES ('${id}', '${ws.own}', '${projects[0]}', 1, 'X', '${type.plan}', '${ids[by]}');`;
     const version = (by: Name) =>
       `INSERT INTO page_version (page_id, workspace_id, number, title, type_id, content, created_by)
-VALUES ('${page.id}', '${ws.own}', 3, 'X', '${type.plan}', '', '${ids[by]}');`;
+VALUES ('${page.id}', '${ws.own}', 4, 'X', '${type.plan}', '', '${ids[by]}');`;
     for (const n of ["reader", "admin", "outsider", "stranger"] as const) {
       expect(as(n, insert(n)), n).toContain("row-level security");
       expect(as(n, version(n)), n).toContain("row-level security");

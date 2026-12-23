@@ -10,30 +10,14 @@ import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { parseQuery } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
 import {
+  CONTENT_HEADERS,
   converting,
   reportNotes,
   throwContentRefusal,
 } from "@/app/api/v1/pages/content-answer";
-import {
-  prepareContent,
-  readPageContent,
-  storeContent,
-  type ContentFormat,
-} from "@/lib/pages";
-import { PAGE_HTML_HEADERS } from "@/lib/pages/format/html-headers";
+import { prepareContent, readPageContent, storeContent } from "@/lib/pages";
 
 export const dynamic = "force-dynamic";
-
-// A browser must not guess HTML from content that others wrote.
-const headersOf = (type: string) => ({
-  "Content-Type": type,
-  "X-Content-Type-Options": "nosniff",
-});
-const HEADERS: Record<ContentFormat, Record<string, string>> = {
-  markdown: headersOf(`${MARKDOWN_MEDIA_TYPE}; charset=utf-8`),
-  html: PAGE_HTML_HEADERS,
-  json: headersOf("application/json"),
-};
 
 export const GET = apiRoute(
   { access: "any" },
@@ -43,7 +27,7 @@ export const GET = apiRoute(
     const page = await converting(readPageContent(auth.actor, pageId, format));
     if (!page) throw errors.notFound();
     return new Response(page.body, {
-      headers: { ...HEADERS[format], ETag: `"${page.revision}"` },
+      headers: { ...CONTENT_HEADERS[format], ETag: `"${page.revision}"` },
     });
   },
 );

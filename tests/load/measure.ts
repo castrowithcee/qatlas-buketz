@@ -150,10 +150,10 @@ INSERT INTO app.task_history (task_id, workspace_id, created_by, field, old_valu
          (ARRAY['title', 'projects', 'status'])[1 + k % 3], NULL::jsonb, to_jsonb(pg_temp.id('place', k))
     FROM generate_series(4, 1000) k;
 
-INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, version, created_by)
+INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, version, title_version, created_by)
   SELECT pg_temp.id('page', n), pg_temp.id('workspace', 1),
          pg_temp.id('place', CASE WHEN n % 40 = 0 THEN 1 ELSE 1 + n % 2000 END), n, 'Page ' || n,
-         pg_temp.id('page type', 1 + n % 4), 2, pg_temp.id('account', 1) FROM generate_series(1, 200000) n;
+         pg_temp.id('page type', 1 + n % 4), 2, 2, pg_temp.id('account', 1) FROM generate_series(1, 200000) n;
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by)
   SELECT id, workspace_id, v, title, type_id, repeat('Synthetic text. ', 50), created_by
     FROM app.page, generate_series(1, 2) v;

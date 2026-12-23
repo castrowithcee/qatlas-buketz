@@ -3,6 +3,7 @@ import {
   PAGE_MOVE_MAX_PAGES,
   type PageRefusal,
   type PlaceMoveRefusal,
+  type VersionRefusal,
 } from "@/lib/pages";
 
 /** The refusals that creating and changing a page have in common. */
@@ -53,4 +54,17 @@ export function throwDeletionRefusal(refusal: {
     );
   }
   return throwPageRefusal({ status: refusal.status });
+}
+
+export function throwVersionRefusal(refusal: VersionRefusal): never {
+  switch (refusal.status) {
+    case "not_found":
+      throw errors.notFound();
+    case "forbidden":
+      throw errors.forbidden(
+        "The account may not see or save the versions of this page.",
+      );
+    case "invalid":
+      throw errors.invalidRequest(refusal.message, refusal.field);
+  }
 }

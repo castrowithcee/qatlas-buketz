@@ -13,6 +13,7 @@ import {
   type Page,
   type PagePlace,
 } from "./read";
+import { saveSoon } from "./content-sql";
 import { findHidden } from "./content-titles";
 import {
   NO_CONTENT,
@@ -55,13 +56,16 @@ async function isActiveType(
   return result.rows.length === 1;
 }
 
-async function insertVersion(
+/**
+ * Adds the entry that names who set title and type, which the page then refers to. Needs the lock of
+ * the page. Versions with content come from version-save.ts.
+ */
+async function insertTitle(
   client: PoolClient,
   actor: Actor,
   version: {
     pageId: string;
     workspaceId: string;
-    number: number;
     title: string;
     type: string;
     /** Only of a page that still has its content as Markdown. */
@@ -71,11 +75,10 @@ async function insertVersion(
   await client.query(
     `INSERT INTO page_version
        (page_id, workspace_id, number, title, type_id, content, created_by, created_by_token)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+     VALUES ($1, $2, app.next_page_version($1), $3, $4, $5, $6, $7)`,
     [
       version.pageId,
       version.workspaceId,
-      version.number,
       version.title,
       version.type,
       version.content,
@@ -206,10 +209,9 @@ export async function createPage(
         actor.tokenId ?? null,
       ],
     );
-    await insertVersion(client, actor, {
+    await insertTitle(client, actor, {
       pageId: id,
       workspaceId,
-      number: 1,
       title,
       type: input.type,
       content: null,
@@ -259,8 +261,8 @@ export async function changePage(
     }>(
       `SELECT p.title, p.type_id AS type,
               CASE WHEN h.state_revision IS NULL THEN v.content END AS content
-         FROM page p JOIN page_version v ON v.page_id = p.id AND v.number = p.version
-         JOIN page_head h ON h.page_id = p.id
+         FROM page p JOIN page_head h ON h.page_id = p.id
+         LEFT JOIN page_version v ON v.page_id = p.id AND v.number = p.title_version
         WHERE p.id = $1`,
       [pageId],
     );
@@ -280,19 +282,21 @@ export async function changePage(
     ) {
       return INVALID_TYPE;
     }
-    const number = change.version + 1;
-    await insertVersion(client, actor, {
+    await insertTitle(client, actor, {
       pageId,
       workspaceId,
-      number,
       title,
       type,
       content: before.content,
     });
     await client.query(
-      "UPDATE page SET title = $2, type_id = $3, version = $4 WHERE id = $1",
-      [pageId, title, type, number],
+      "UPDATE page SET title = $2, type_id = $3, version = version + 1 WHERE id = $1",
+      [pageId, title, type],
     );
+    // With its text the entry is a version already.
+    if (before.content === null) {
+      await saveSoon(client, actor, pageId.toLowerCase());
+    }
     return {
       status: "changed" as const,
       page: await finish(client, workspaceId, placeId, pageId),

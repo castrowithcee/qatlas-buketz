@@ -1,6 +1,7 @@
 /** A stored page to what a reader gets. */
 
 import { pageToEmbeddedHtml, pageToHtml, type Heading } from "../format/html";
+import type { Page } from "../format/types";
 import { checkPage, type Issue } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
 import type { TitleKind } from "../format/write-inline";
@@ -15,6 +16,9 @@ import {
 } from "./source";
 import { readState } from "./state";
 import { keyOf, listTargets, type Target } from "./targets";
+
+/** The JSON of a page as a version keeps it. */
+export type StoredPage = { json: string };
 
 export type OpenResult =
   | {
@@ -41,17 +45,23 @@ export type RenderResult =
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
-export function openPage(source: Source): OpenResult {
+export function openPage(source: Source | StoredPage): OpenResult {
   return guarded((): OpenResult => {
-    const { doc, format } = openSource(source);
-    const state = readState(doc, format);
-    repairIds(state);
+    const page: Page =
+      "json" in source ? JSON.parse(source.json) : readPage(source);
     return {
       ok: true,
-      page: encode(JSON.stringify(state.page)),
-      targets: listTargets(state.page.content ?? []),
+      page: encode(JSON.stringify(page)),
+      targets: listTargets(page.content ?? []),
     };
   });
+}
+
+function readPage(source: Source): Page {
+  const { doc, format } = openSource(source);
+  const state = readState(doc, format);
+  repairIds(state);
+  return state.page;
 }
 
 export function renderPage({

@@ -559,7 +559,7 @@ export const taskChangeSchema = z
     "Send at least one change besides 'version'.",
   );
 
-const entryOrder = z
+export const entryOrder = z
   .enum(["asc", "desc"])
   .default("asc")
   .meta({ description: "By time. Default asc, desc starts with the newest." });
@@ -651,7 +651,7 @@ export function entryCursorSchema(order: string) {
   return z.object({ order: z.literal(order), id: z.uuid() });
 }
 
-const versionNumber = z.coerce.number().int().min(1).max(999_999_999);
+export const versionNumber = z.coerce.number().int().min(1).max(999_999_999);
 const versionShape = {
   number: z.int().meta({
     description:
