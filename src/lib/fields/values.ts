@@ -423,12 +423,14 @@ export function fieldFilterSql(
   const filled = values.filter((value) => value !== null);
   const column = `v.${VALUE_COLUMN[field.type]}`;
   const list = `${parameter(filled)}::${FILTER_TYPE[field.type]}[]`;
-  const matches = `EXISTS (${of} AND ${
+  const matches =
     field.type === "multi_select"
       ? `${column} && ${list}`
-      : `${column} = ANY (${list})`
-  })`;
-  return values.includes(null) ? `(${matches} OR NOT EXISTS (${of}))` : matches;
+      : `${column} = ANY (${list})`;
+  // A task has one row per field at most, so none that differs means a match or no value.
+  return values.includes(null)
+    ? `NOT EXISTS (${of} AND (${matches}) IS NOT TRUE)`
+    : `EXISTS (${of} AND ${matches})`;
 }
 
 const GROUP_TYPES: readonly FieldType[] = [

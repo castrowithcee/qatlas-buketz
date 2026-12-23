@@ -89,6 +89,7 @@ const anyOrNoneSql = (
 /** Where the conditions read what does not stand at the task itself. */
 type Source = {
   labels: string;
+  hasLabel: string;
   blocked: string;
   claimed: string;
   hasParent: string;
@@ -96,6 +97,7 @@ type Source = {
 };
 const PROJECT: Source = {
   labels: "task_label",
+  hasLabel: "EXISTS (SELECT 1 FROM task_label tl WHERE tl.task_id = t.id)",
   blocked: DEPENDENCY_SQL.blocked,
   claimed: IS_CLAIMED_SQL,
   hasParent: "app.has_task_parent(t.id)",
@@ -104,6 +106,7 @@ const PROJECT: Source = {
 // The views of the migration "aufgaben_im_workspace".
 const WORKSPACE: Source = {
   labels: "visible_task_label",
+  hasLabel: "t.has_label",
   blocked: "t.blocked",
   claimed: "t.claimed",
   hasParent: "t.has_parent",
@@ -117,28 +120,44 @@ function conditionsSql(
   source: Source,
   parameter: Parameter,
 ): string {
-  const labels = (accepted: (string | null)[]) => {
-    const of = `SELECT 1 FROM ${source.labels} tl WHERE tl.task_id = t.id`;
-    const ids = parameter(accepted.filter((id) => id !== null));
-    return `AND (EXISTS (${of} AND tl.label_id = ANY (${ids}::uuid[]))
-              ${accepted.includes(null) ? `OR NOT EXISTS (${of})` : ""})`;
-  };
-  const parents = (accepted: (string | null)[]) => {
-    const ids = parameter(accepted.filter((id) => id !== null));
-    return `AND (EXISTS (SELECT 1 FROM task_parent h
-                          WHERE h.task_id = t.id AND h.parent_id = ANY (${ids}::uuid[]))
-              ${accepted.includes(null) ? `OR NOT ${source.hasParent}` : ""})`;
+  /** One of the ids, or none at all where null is accepted. */
+  const oneOf = (
+    accepted: (string | null)[],
+    has: (ids: string) => string,
+    hasAny: string,
+  ) => {
+    const ids = accepted.filter((id) => id !== null);
+    const any = ids.length > 0 ? has(`${parameter(ids)}::uuid[]`) : "false";
+    return `AND (${accepted.includes(null) ? `NOT ${hasAny} OR ` : ""}${any})`;
   };
   return `${anySql("t.status_id", "uuid", filter.status, parameter)}
           ${anySql("t.priority", "task_priority", filter.priority, parameter)}
           ${anyOrNoneSql("t.type_id", filter.type, parameter)}
-          ${filter.label ? labels(filter.label) : ""}
+          ${
+            filter.label
+              ? oneOf(
+                  filter.label,
+                  (ids) =>
+                    `EXISTS (SELECT 1 FROM ${source.labels} tl WHERE tl.task_id = t.id AND tl.label_id = ANY (${ids}))`,
+                  source.hasLabel,
+                )
+              : ""
+          }
           ${anyOrNoneSql("t.assignee_id", filter.assignee, parameter)}
           ${filter.deadline ? deadlineSql(filter.deadline, parameter) : ""}
           ${filter.blocked === undefined ? "" : `AND ${source.blocked} = ${parameter(filter.blocked)}`}
           ${filter.claimed === undefined ? "" : `AND ${source.claimed} = ${parameter(filter.claimed)}`}
           ${filter.milestone === undefined ? "" : `AND t.milestone = ${parameter(filter.milestone)}`}
-          ${filter.parent ? parents(filter.parent) : ""}
+          ${
+            filter.parent
+              ? oneOf(
+                  filter.parent,
+                  (ids) =>
+                    `EXISTS (SELECT 1 FROM task_parent h WHERE h.task_id = t.id AND h.parent_id = ANY (${ids}))`,
+                  source.hasParent,
+                )
+              : ""
+          }
           ${fields
             .map(
               (entry) =>

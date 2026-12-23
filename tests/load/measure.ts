@@ -412,6 +412,10 @@ function cases(id: (kind: string, n: number) => string) {
       ),
     ],
     ["workspace tasks, own", all({ assignee: ["me"] })],
+    [
+      "workspace tasks, of one person",
+      all({ assignee: [id("account", 6)] }, { sort: "deadline" }),
+    ],
     ["workspace tasks, one project", all({ project: [id("place", 500)] })],
     ["workspace tasks, overdue", all({ deadline: "overdue" })],
     ["workspace tasks, blocked", all({ blocked: true })],

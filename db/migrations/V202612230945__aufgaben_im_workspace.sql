@@ -7,22 +7,30 @@
 -- built-in operators. They hold what tasks are chosen, ordered and counted by. What is shown of a
 -- task is read under its policies.
 
+-- The joins cost nothing where their column is not asked for, and one hash each where it is.
 CREATE VIEW app.visible_task AS
   SELECT t.id, t.workspace_id, t.status_id, t.type_id, t.priority, t.assignee_id,
          t.deadline_date, t.deadline_at, t.milestone, t.created_at, t.updated_at,
-         -- As app.is_task_blocked, hidden and deleted tasks counted in the same way.
-         EXISTS (SELECT 1 FROM app.task_dependency d
-                   JOIN app.task b ON b.id = d.blocker_id
-                   JOIN app.task_status s ON s.id = b.status_id
-                  WHERE d.task_id = t.id AND s.category = 'open' AND b.deleted_at IS NULL) AS blocked,
-         EXISTS (SELECT 1 FROM app.task_claim c
-                  WHERE c.task_id = t.id
-                    AND app.claim_holds(c.task_id, c.created_by, c.created_by_token, c.expires_at)) AS claimed,
-         -- As app.has_task_parent.
-         EXISTS (SELECT 1 FROM app.task_parent h
-                   JOIN app.task p ON p.id = h.parent_id
-                  WHERE h.task_id = t.id AND p.deleted_at IS NULL) AS has_parent
+         blocked.task_id IS NOT NULL AS blocked,
+         claim.task_id IS NOT NULL AS claimed,
+         parent.task_id IS NOT NULL AS has_parent,
+         label.task_id IS NOT NULL AS has_label
     FROM app.task t
+    -- As app.is_task_blocked, hidden and deleted tasks counted in the same way.
+    LEFT JOIN (SELECT DISTINCT d.task_id
+                 FROM app.task_dependency d
+                 JOIN app.task b ON b.id = d.blocker_id
+                 JOIN app.task_status s ON s.id = b.status_id
+                WHERE s.category = 'open' AND b.deleted_at IS NULL) blocked ON blocked.task_id = t.id
+    LEFT JOIN app.task_claim claim
+           ON claim.task_id = t.id
+          AND app.claim_holds(claim.task_id, claim.created_by, claim.created_by_token, claim.expires_at)
+    -- As app.has_task_parent.
+    LEFT JOIN (SELECT DISTINCT h.task_id
+                 FROM app.task_parent h
+                 JOIN app.task p ON p.id = h.parent_id
+                WHERE p.deleted_at IS NULL) parent ON parent.task_id = t.id
+    LEFT JOIN (SELECT DISTINCT l.task_id FROM app.task_label l) label ON label.task_id = t.id
    WHERE t.deleted_at IS NULL
      AND EXISTS (SELECT 1 FROM app.task_project tp
                   WHERE tp.task_id = t.id
