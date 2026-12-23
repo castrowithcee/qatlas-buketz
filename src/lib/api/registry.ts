@@ -21,3 +21,42 @@ export function collectEndpoints(
   }
   return endpoints;
 }
+
+export type FoundEndpoint = {
+  endpoint: Endpoint;
+  params: Record<string, string>;
+};
+
+/**
+ * The endpoint for a method and path. Where a fixed part and a parameter both match, the fixed part
+ * wins, as it does for the routes.
+ */
+export function findEndpoint(
+  described: readonly Endpoint[],
+  method: string,
+  path: string,
+): FoundEndpoint | null {
+  const segments = path.split("/");
+  let found: FoundEndpoint | null = null;
+  for (const endpoint of described) {
+    if (endpoint.method !== method) continue;
+    const template = endpoint.path.split("/");
+    if (template.length !== segments.length) continue;
+    const params: Record<string, string> = {};
+    const matches = template.every((part, index) => {
+      const segment = segments[index]!;
+      const name = /^\{(.+)\}$/.exec(part)?.[1];
+      if (name === undefined) return part === segment;
+      params[name] = segment;
+      return segment !== "";
+    });
+    if (!matches) continue;
+    if (
+      !found ||
+      Object.keys(params).length < Object.keys(found.params).length
+    ) {
+      found = { endpoint, params };
+    }
+  }
+  return found;
+}

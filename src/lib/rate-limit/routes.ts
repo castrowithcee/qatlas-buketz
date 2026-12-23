@@ -1,0 +1,71 @@
+/**
+ * Every way into the app and what limits it. The proxy reads from here what it has to count, and
+ * routes.test.ts fails for a path of the app that nobody limits.
+ */
+
+export type LimitedRoute = {
+  pattern: RegExp;
+  limit: string;
+  /**
+   * "proxy": src/proxy.ts. "apiRoute": src/lib/api/route.ts. "handler": the route file, which has
+   * to contain `calls`. "collab": the service of that name. "static": nobody, for answers without
+   * database and computing, which are up to the reverse proxy.
+   */
+  by: "proxy" | "apiRoute" | "handler" | "collab" | "static";
+  calls?: string;
+};
+
+/** The first one that matches holds. */
+const LIMITED_ROUTES: LimitedRoute[] = [
+  { pattern: /^\/_next\/static\//, limit: "files of the build", by: "static" },
+  {
+    // Answered by the redirects of next.config.ts, before the proxy. Their target is limited.
+    pattern: /^\/workspaces\/[^/]+\/projekte\/[^/]+\/(board|tabelle)$/,
+    limit: "redirects of former addresses",
+    by: "static",
+  },
+  {
+    pattern: /^\/collab\//,
+    limit: "connections per session or address, in memory",
+    by: "collab",
+  },
+  {
+    pattern: /^\/api\/health$/,
+    limit: "requests per address, in memory",
+    by: "handler",
+    calls: "refusedFor(",
+  },
+  {
+    pattern: /^\/api\/auth\/get-session$/,
+    limit: "requests per session or address",
+    by: "handler",
+    calls: "countSessionCheck(",
+  },
+  {
+    pattern: /^\/api\/auth(\/|$)/,
+    limit: "rateLimit of Better Auth, per address and path",
+    by: "handler",
+    calls: "getAuth().handler(",
+  },
+  {
+    pattern: /^\/api\/v1(\/|$)/,
+    limit: "requests per token and account, or per address",
+    by: "apiRoute",
+  },
+  {
+    // Pages, Server Actions, which are sent to the path of a page, and all other route handlers.
+    pattern: /^\//,
+    limit: "appRequests per account, without a session requests per address",
+    by: "proxy",
+  },
+];
+
+export const limitOf = (pathname: string): LimitedRoute =>
+  LIMITED_ROUTES.find(({ pattern }) => pattern.test(pathname))!;
+
+/** The services that listen besides the app. Only collab is reached from outside. */
+export const SERVICES = {
+  collab: "public below /collab/",
+  reader: "internal",
+  fetcher: "internal",
+} as const;

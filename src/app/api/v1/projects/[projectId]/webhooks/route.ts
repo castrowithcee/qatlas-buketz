@@ -51,9 +51,9 @@ export const GET = apiRoute(
 // Runs once itself: the stored answer must not hold the secret, so it joins the first one afterwards.
 export const POST = apiRoute(
   { access: "session", idempotent: "operations" },
-  async ({ request, auth, params }) => {
+  async ({ request, auth, params, charge }) => {
     let secret: string | null = null;
-    const stored = await runIdempotent(request, auth.actor, async () => {
+    const create = async () => {
       const { projectId } = parseInput(
         projectParamsSchema,
         params,
@@ -81,7 +81,10 @@ export const POST = apiRoute(
             "Delete one that is no longer needed.",
           );
       }
-    });
+    };
+    const stored = await runIdempotent(request, auth.actor, create, () =>
+      charge(1),
+    );
     return secret === null
       ? stored
       : Response.json({ ...(await stored.json()), secret }, { status: 201 });

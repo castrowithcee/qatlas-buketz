@@ -80,19 +80,17 @@ export function requestedKey(request: Request): string {
   return key;
 }
 
-export async function runIdempotent(
+/**
+ * charge takes what the write is about to change out of its limit. It runs without a transaction and
+ * only when no answer is stored yet, so a repetition costs nothing. What it throws is not stored.
+ */
+export function runIdempotent(
   request: Request,
   actor: Actor,
   execute: () => Promise<Response> | Response,
+  charge: () => Promise<void>,
 ): Promise<Response> {
-  const key = requestedKey(request);
-  return runOnce(
-    actor,
-    key,
-    await requestHash(request),
-    execute,
-    refusalToStore,
-  );
+  return runPrepared(request, actor, async () => execute, charge);
 }
 
 /**
@@ -105,6 +103,7 @@ export async function runPrepared(
   request: Request,
   actor: Actor,
   begin: () => Promise<() => Promise<Response> | Response>,
+  charge: () => Promise<void>,
 ): Promise<Response> {
   const key = requestedKey(request);
   // Before begin reads the body.
@@ -114,6 +113,7 @@ export async function runPrepared(
     if (stored.hash !== hash) throw errors.idempotencyKeyReused();
     return toResponse(stored);
   }
+  await charge();
   return runOnce(actor, key, hash, await beginSafely(begin), refusalToStore);
 }
 
@@ -136,6 +136,18 @@ const findStored = (actor: Actor, key: string) =>
       [actor.accountId, actor.tokenId ?? null, key],
     );
     return found.rows[0];
+  });
+
+/** Which of the keys have an answer that has not expired. */
+export const storedKeys = (actor: Actor, keys: string[]) =>
+  withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ key: string }>(
+      `SELECT key FROM idempotency_key
+        WHERE account_id = $1 AND token_id IS NOT DISTINCT FROM $2 AND key = ANY($3)
+          AND expires_at > now()`,
+      [actor.accountId, actor.tokenId ?? null, keys],
+    );
+    return new Set(rows.map(({ key }) => key));
   });
 
 /** Whether the error is an answer to keep, not a fault or a matter of the moment. */
@@ -188,6 +200,8 @@ export async function runOnce(
 export type UploadSteps<Upload, Content extends { sha256: string }> = {
   /** The largest body that receive takes. A refused one is not read further either. */
   maxBytes: number;
+  /** As in runIdempotent. */
+  charge: () => Promise<void>;
   /** Checks that the upload may happen and registers it, before any of the body is read. */
   begin: () => Promise<Upload>;
   /** Stores the body. */
@@ -265,6 +279,12 @@ export async function runUpload<Upload, Content extends { sha256: string }>(
 
   const stored = await findStored(actor, key);
   if (stored) return repeat(stored);
+  try {
+    await steps.charge();
+  } catch (error) {
+    await readBody();
+    throw error;
+  }
 
   let upload: Upload;
   try {

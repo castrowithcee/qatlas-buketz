@@ -420,20 +420,20 @@ DELETE FROM app.change WHERE workspace_id = '${ws.main}';`,
   });
 
   it("holds no connection of the pool, however many are open", async () => {
-    // The pool has ten.
+    // The pool has ten, and a token may send ten requests at the same time.
     const session = { Cookie: sessionCookie() };
     const many = await Promise.all(
       Array.from({ length: 15 }, () => open(session)),
     );
     const answers = await Promise.all(
-      Array.from({ length: 12 }, () =>
+      Array.from({ length: 10 }, () =>
         fetch(new URL("/api/v1/workspaces", baseUrl), {
           headers: bearer("agent"),
           signal: AbortSignal.timeout(30_000),
         }),
       ),
     );
-    expect(answers.map(({ status }) => status)).toEqual(Array(12).fill(200));
+    expect(answers.map(({ status }) => status)).toEqual(Array(10).fill(200));
     const version = await rename("second");
     for (const stream of many) {
       await until(() => versions(stream, "second").includes(version));
@@ -469,17 +469,26 @@ DELETE FROM app.change WHERE workspace_id = '${ws.main}';`,
 
   it("counts only the opening against the limit", async () => {
     const stream = await open(bearer("counted"));
+    const token = `(SELECT id::text FROM app.api_token WHERE token_hash = '${tokens.counted.hash}')`;
+    const counted = () =>
+      psql(
+        "postgres",
+        `SELECT updated_at FROM app.rate_limit_counter WHERE key = 'token:' || ${token} || ':requests'`,
+      );
+    const opened = counted();
+    expect(opened).not.toBe("");
+    // An open stream is no running request either.
+    expect(
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.rate_limit_place WHERE key = 'token:' || ${token} || ':concurrent'`,
+      ),
+    ).toBe("0");
     for (const project of ["first", "second", "first"] as const) {
       const version = await rename(project);
       await until(() => versions(stream, project).includes(version));
     }
-    expect(
-      psql(
-        "postgres",
-        `SELECT count FROM app.auth_rate_limit WHERE key =
-          (SELECT id::text FROM app.api_token WHERE token_hash = '${tokens.counted.hash}') || '|/api/v1'`,
-      ),
-    ).toBe("1");
+    expect(counted()).toBe(opened);
   });
 
   // Last, because peer does not come back.

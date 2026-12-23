@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 export type ServerSentEvent = { event: string; id?: string; data: object };
 
 function encode({ event, id, data }: ServerSentEvent): string {
@@ -15,10 +17,12 @@ export function eventStreamResponse<T>(
   const left = new AbortController();
   const batches = follow(left.signal);
   const encoder = new TextEncoder();
+  // The server asks for the batches after the request, but they are still read for its caller.
+  const inContext = AsyncLocalStorage.snapshot();
   const body = new ReadableStream<Uint8Array>(
     {
       async pull(controller) {
-        const { done, value } = await batches.next();
+        const { done, value } = await inContext(() => batches.next());
         // The client may have left while waiting, the stream is closed then.
         if (left.signal.aborted) return;
         if (done) controller.close();

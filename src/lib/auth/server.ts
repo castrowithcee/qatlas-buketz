@@ -12,6 +12,7 @@ import { getPool } from "@/lib/db";
 import { errorFields, log, type LogLevel } from "@/lib/log";
 import { sendMail, type Mail } from "@/lib/mail";
 import {
+  COOKIE_PREFIX,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   readAuthEnv,
@@ -226,13 +227,14 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
         "/request-password-reset": { window: 900, max: 5 },
         "/reset-password": { window: 900, max: 10 },
         // Every connection of the editor asks it. The library counts on until a client address was
-        // silent for a whole window, so a shared one would be locked out just by regular use.
+        // silent for a whole window, so a shared one would be locked out just by regular use. Its
+        // route handler counts it per session instead.
         "/get-session": false,
       },
     },
 
     advanced: {
-      cookiePrefix: "buketz",
+      cookiePrefix: COOKIE_PREFIX,
       useSecureCookies: publicUrl.protocol === "https:",
       defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
       database: { generateId: "uuid" },

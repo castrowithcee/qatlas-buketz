@@ -7,9 +7,10 @@ import {
 import { baseFieldTableParamsSchema } from "@/lib/api/endpoints/base-fields";
 import { ApiError, errorBody, errors } from "@/lib/api/errors";
 import { parseBody, parseInput } from "@/lib/api/input";
-import { apiRoute } from "@/lib/api/route";
+import { apiRoute, type ApiContext } from "@/lib/api/route";
 import { baseEntryRefusal } from "@/app/api/v1/bases/answer";
 import {
+  MAX_WRITTEN_ENTRIES,
   writeBaseEntries,
   type BaseEntryChange,
   type BaseEntryCreation,
@@ -37,8 +38,22 @@ function parseEntry(
   }
 }
 
+/** One change per entry. What the call itself has wrong is found and refused later. */
+async function countEntries({ request }: ApiContext): Promise<number> {
+  const text = await request.clone().text();
+  if (text.length > ENTRIES_MAX_BYTES) return 1;
+  try {
+    const count = JSON.parse(text)?.entries?.length;
+    return Number.isInteger(count)
+      ? Math.min(Math.max(count, 1), MAX_WRITTEN_ENTRIES)
+      : 1;
+  } catch {
+    return 1;
+  }
+}
+
 export const POST = apiRoute(
-  { access: "any" },
+  { access: "any", changes: countEntries },
   async ({ request, auth, params }) => {
     const { baseId, tableId } = parseInput(
       baseFieldTableParamsSchema,
