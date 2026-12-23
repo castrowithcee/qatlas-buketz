@@ -237,6 +237,8 @@ describe("uploading", () => {
       ...created,
       source: "github:acme/website",
       summary: null,
+      execution: null,
+      reconciliation: null,
     });
     expect(
       JSON.parse(
@@ -530,24 +532,32 @@ describe("discarding", () => {
 
 describe("the cleanup", () => {
   it("deletes what was not executed in time and nothing else", async () => {
-    const [expired, kept, executed] = [
+    const [expired, kept, executed, ownerless] = [
+      await upload(),
       await upload(),
       await upload(),
       await upload(),
     ];
+    const gone = randomUUID();
     sql(
       `UPDATE app.task_import SET expires_at = now() - interval '1 second' WHERE id = '${expired.id}'`,
     );
     sql(
-      `UPDATE app.task_import SET status = 'executed', expires_at = NULL WHERE id = '${executed.id}'`,
+      `UPDATE app.task_import SET status = 'executed', expires_at = NULL WHERE id IN ('${executed.id}', '${ownerless.id}')`,
+    );
+    sql(
+      `INSERT INTO app.auth_user (id, name, email, email_verified, locked_at, deleted_at) VALUES ('${gone}', 'Weg', 'deleted:${gone}', false, now(), now())`,
+    );
+    sql(
+      `UPDATE app.task_import SET created_by = '${gone}', created_by_token = NULL WHERE id = '${ownerless.id}'`,
     );
     // All that a transaction without an account reaches.
     expect(
       acting(
         null,
-        `SELECT string_agg(id::text, ',') FROM task_import WHERE workspace_id = '${ws.own}';`,
+        `SELECT string_agg(id::text, ',' ORDER BY id::text) FROM task_import WHERE workspace_id = '${ws.own}';`,
       ),
-    ).toBe(expired.id);
+    ).toBe([expired.id, ownerless.id].sort().join(","));
     const job = psql(
       "buketz_app",
       "INSERT INTO job (type) VALUES ('imports.cleanup') RETURNING id",
@@ -563,9 +573,10 @@ describe("the cleanup", () => {
     expect(
       sql(
         `SELECT string_agg(DISTINCT import_id::text, ',' ORDER BY import_id::text) FROM app.task_import_item
-          WHERE import_id IN ('${expired.id}', '${kept.id}', '${executed.id}')`,
+          WHERE import_id IN ('${expired.id}', '${kept.id}', '${executed.id}', '${ownerless.id}')`,
       ),
     ).toBe([kept.id, executed.id].sort().join(","));
+    sql(`DELETE FROM app.auth_user WHERE id = '${gone}'`);
   });
 });
 
