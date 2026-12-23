@@ -9,6 +9,8 @@ import type { PoolClient } from "pg";
 import { withActingAccount } from "@/lib/db";
 import { normalizeWorkspaceName } from "./name";
 
+export * from "./export";
+
 /**
  * Workspace operations. Each one checks the caller itself and reaches the domain tables only
  * through withActingAccount, so row level security applies on top of these checks.

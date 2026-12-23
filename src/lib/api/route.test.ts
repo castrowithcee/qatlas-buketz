@@ -404,7 +404,10 @@ describe("limits", () => {
     }
   });
 
-  it("keep the place of a download until its body is sent or dropped", async () => {
+  it.each([
+    `/api/v1/projects/${ACCOUNT}/export/tasks`,
+    `/api/v1/workspaces/${ACCOUNT}/export`,
+  ])("keep the place of %s until its body is sent or dropped", async (path) => {
     authenticateRequest.mockResolvedValue(token);
     const parts = () =>
       new Response(
@@ -418,7 +421,6 @@ describe("limits", () => {
         { headers: { "Content-Type": "text/csv" } },
       );
     const route = apiRoute({ access: "any" }, parts);
-    const path = `/api/v1/projects/${ACCOUNT}/export/tasks`;
     const read = await route(at(path));
     expect(release).not.toHaveBeenCalled();
     expect(read.headers.get("content-type")).toBe("text/csv");

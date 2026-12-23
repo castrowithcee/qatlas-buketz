@@ -7,6 +7,7 @@ import {
   type QueryResultRow,
 } from "pg";
 import { actingStatements } from "./acting";
+import { sharedTransaction, type SharedTransaction } from "./shared";
 
 /**
  * The only module allowed to talk to the database. It connects with the runtime role
@@ -60,7 +61,8 @@ export function getPool(): Pool {
 /**
  * Half of what the shared pool has, so that the load of API clients leaves the app its connections
  * and most of the database. Every process of the app adds it to the connections the database allows
- * (100 by default): two of them, the worker and collab stay below 60.
+ * (100 by default): two of them, the worker and collab stay below 60, with the few of snapshot.ts
+ * below 70.
  */
 const API_CONNECTIONS = 5;
 let apiPool: Pool | undefined;
@@ -142,14 +144,6 @@ export async function withTransaction<T>(
     client.release();
   }
 }
-
-type SharedTransaction = {
-  actor: Actor;
-  client: PoolClient;
-  open: boolean;
-  atEnd: (() => Promise<void>)[];
-};
-const sharedTransaction = new AsyncLocalStorage<SharedTransaction>();
 
 /**
  * Like withActingAccount, but every withActingAccount of the same actor inside fn joins this

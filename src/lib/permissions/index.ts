@@ -20,6 +20,7 @@ export {
   type ProjectPermission,
   type WorkspacePermission,
 } from "./catalog";
+export * from "./held";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

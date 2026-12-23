@@ -44,6 +44,7 @@ import { normalizeProjectName } from "./name";
 import type { ProjectSharing } from "./sharing";
 
 export * from "./details";
+export * from "./export";
 export * from "./history-access";
 export * from "./members";
 export * from "./sharing";

@@ -24,7 +24,7 @@ export type FieldValues = Record<string, FieldValue>;
 /** What carries the value; also the name of the column that refers to it. */
 export type ValueOwner = { column: "task_id" | "project_id"; id: string };
 
-const VALUE_COLUMN: Record<FieldType, string> = {
+export const VALUE_COLUMN: Record<FieldType, string> = {
   text: "text_value",
   number: "number_value",
   date: "date_value",
