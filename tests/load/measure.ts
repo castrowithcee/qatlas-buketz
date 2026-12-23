@@ -2,11 +2,11 @@
 //
 //   npx esbuild tests/load/measure.ts --bundle --platform=node --external:pg-native --outfile=<file>.js
 //   MEASURE_ADMIN_URL=postgres://postgres:…@host/db MEASURE_APP_URL=postgres://buketz_app:…@host/db
-//     node <file>.js fill | fill-files | measure | explain
+//     node <file>.js fill | fill-files | fill-trash | measure | explain
 //
-// fill-files adds 20000 files with 50000 characters of text each to a filled database, in a
-// workspace of their own, so that the other cases find the same as before. measure then has the
-// cases of the files too.
+// fill-files adds 20000 files with 50000 characters of text each to a filled database, fill-trash
+// 15000 deleted tasks and 5000 deleted pages, both in a workspace of their own, so that the other
+// cases find the same as before. measure then has the cases for them too.
 //
 // There is no default database. fill refuses one that holds accounts, the others one that fill
 // did not fill.
@@ -301,6 +301,75 @@ COMMIT;
 VACUUM ANALYZE;
 `;
 
+// The texts are those of the tasks of FILL. Every 200th object holds the same rare word,
+// "seltenweg<n>". Tasks and pages are deleted in groups of ten, one above the others.
+const FILL_TRASH = `
+BEGIN;
+SET session_replication_role = replica;
+CREATE FUNCTION pg_temp.id(kind text, n bigint) RETURNS uuid LANGUAGE sql IMMUTABLE
+  AS $$ SELECT md5(kind || n)::uuid $$;
+INSERT INTO app.auth_user (id, name, email, email_verified)
+  SELECT pg_temp.id('account', n), 'Account ' || n, 'load-' || n || '@measure.test', true FROM generate_series(206, 207) n;
+INSERT INTO app.workspace (id, name) VALUES (pg_temp.id('workspace', 3), 'Trash');
+INSERT INTO app.workspace_setting (workspace_id) VALUES (pg_temp.id('workspace', 3));
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+  SELECT pg_temp.id('workspace', 3), pg_temp.id('account', n), r.id FROM generate_series(206, 207) n, app.role r
+   WHERE r.workspace_id IS NULL AND r.key = 'member';
+INSERT INTO app.project (id, workspace_id, name)
+  SELECT pg_temp.id('trash place', n), pg_temp.id('workspace', 3), 'Trash ' || n FROM generate_series(1, 200) n;
+INSERT INTO app.place (id, workspace_id, kind)
+  SELECT id, workspace_id, 'project' FROM app.project WHERE workspace_id = pg_temp.id('workspace', 3);
+-- Account 206 edits all of these places, account 207 five of them.
+INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
+  SELECT pg_temp.id('trash place', n), pg_temp.id('workspace', 3), pg_temp.id('account', a), r.id
+    FROM generate_series(1, 200) n, generate_series(206, 207) a, app.role r
+   WHERE r.workspace_id IS NULL AND r.key = 'project_editor' AND (a = 206 OR n <= 5);
+INSERT INTO app.task_status (id, workspace_id, name, position, category)
+  VALUES (pg_temp.id('trash status', 1), pg_temp.id('workspace', 3), 'Open', 1, 'open');
+INSERT INTO app.page_type (id, workspace_id, name, position)
+  VALUES (pg_temp.id('trash page type', 1), pg_temp.id('workspace', 3), 'Note', 1);
+
+INSERT INTO app.task (id, workspace_id, title, description, status_id, created_by, created_at, updated_at,
+                      deleted_at, deleted_by, deleted_with)
+  SELECT pg_temp.id('trash task', n), pg_temp.id('workspace', 3), 'Task ' || n || ' seltenweg' || n % 200, t.description,
+         pg_temp.id('trash status', 1), pg_temp.id('account', 206), now(), now(),
+         now() - (n / 10) * interval '20 minutes', pg_temp.id('account', 206), pg_temp.id('trash task', n - n % 10)
+    FROM generate_series(10, 15009) n JOIN app.task t ON t.id = pg_temp.id('task', n);
+INSERT INTO app.task_parent (task_id, parent_id, workspace_id)
+  SELECT pg_temp.id('trash task', n), pg_temp.id('trash task', n - n % 10), pg_temp.id('workspace', 3)
+    FROM generate_series(10, 15009) n WHERE n % 10 <> 0;
+-- 5 percent are in a second place.
+INSERT INTO app.task_project (task_id, project_id, workspace_id)
+  SELECT pg_temp.id('trash task', n), pg_temp.id('trash place', 1 + n / 10 % 200), pg_temp.id('workspace', 3)
+    FROM generate_series(10, 15009) n
+  UNION
+  SELECT pg_temp.id('trash task', n), pg_temp.id('trash place', 1 + (n / 10 + 7) % 200), pg_temp.id('workspace', 3)
+    FROM generate_series(10, 15009, 20) n;
+INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id, version, created_by,
+                      deleted_at, deleted_by, deleted_with)
+  SELECT pg_temp.id('trash page', n), pg_temp.id('workspace', 3), pg_temp.id('trash place', 1 + n / 10 % 200),
+         CASE WHEN n % 10 <> 0 THEN pg_temp.id('trash page', n - n % 10) END, n, 'Page ' || n || ' seltenweg' || n % 200,
+         pg_temp.id('trash page type', 1), 1, pg_temp.id('account', 206),
+         now() - (n / 10) * interval '50 minutes', pg_temp.id('account', 206), pg_temp.id('trash page', n - n % 10)
+    FROM generate_series(10, 5009) n;
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by)
+  SELECT p.id, p.workspace_id, 1, p.title, p.type_id, '', p.created_by
+    FROM app.page p WHERE p.workspace_id = pg_temp.id('workspace', 3);
+INSERT INTO app.page_content (page_id, workspace_id, revision, content)
+  SELECT pg_temp.id('trash page', n), pg_temp.id('workspace', 3), 0, jsonb_build_object('formatVersion', 1, 'type', 'doc',
+         'content', jsonb_build_array(jsonb_build_object('type', 'paragraph', 'content',
+           jsonb_build_array(jsonb_build_object('type', 'text', 'text', t.description)))))
+    FROM generate_series(10, 5009) n JOIN app.task t ON t.id = pg_temp.id('task', 20000 + n);
+INSERT INTO app.page_head (page_id, workspace_id)
+  SELECT id, workspace_id FROM app.page WHERE workspace_id = pg_temp.id('workspace', 3);
+SET session_replication_role = origin;
+SELECT app.search_index('project', ARRAY(SELECT pg_temp.id('trash place', n) FROM generate_series(1, 200) n));
+SELECT app.search_index('task', ARRAY(SELECT pg_temp.id('trash task', n) FROM generate_series(10, 15009) n));
+SELECT app.search_index('page', ARRAY(SELECT pg_temp.id('trash page', n) FROM generate_series(10, 5009) n));
+COMMIT;
+VACUUM ANALYZE;
+`;
+
 type Statement = { text: string; values: unknown[]; ms: number };
 let statements: Statement[] = [];
 
@@ -325,7 +394,11 @@ function recordStatements(): void {
 }
 
 /** The words are three in a row from the text of a file, undefined without files. */
-function cases(id: (kind: string, n: number) => string, words?: string) {
+function cases(
+  id: (kind: string, n: number) => string,
+  trash: boolean,
+  words?: string,
+) {
   const workspace = id("workspace", 1);
   const actors: [string, Actor][] = [
     ["5 places", { accountId: id("account", 2) }],
@@ -632,6 +705,34 @@ function cases(id: (kind: string, n: number) => string, words?: string) {
     ["files, frequent word in titles", find("baba", { titleOnly: true })],
     ["files, without a text", find("")],
   ];
+  // Account 1 finds the deleted tasks of FILL, about 4000, the others those of FILL_TRASH.
+  const trashActors: [string, Actor][] = [
+    ["trash, 2000 places", { accountId: id("account", 1) }],
+    ...(trash
+      ? ([
+          ["trash, 200 places", { accountId: id("account", 206) }],
+          ["trash, 5 places", { accountId: id("account", 207) }],
+        ] as [string, Actor][])
+      : []),
+  ];
+  const deleted = { deleted: true };
+  const trashOperations: [string, (actor: Actor) => Promise<unknown>][] = [
+    ["trash, rare word", find("seltenweg7", deleted)],
+    ["trash, frequent word", find("baba", deleted)],
+    ["trash, word in every task", find("task", deleted)],
+    ["trash, mistyped frequent word", find("rechbuang", deleted)],
+    ["trash, word that is nowhere", find("xylophonist", deleted)],
+    ["trash, part of most texts", find("contains:ung", deleted)],
+    ["trash, exact sequence", find('"baba rechbaung"', deleted)],
+    ["trash, exclusions only", find("!baba !rechbaung", deleted)],
+    ["trash, synonyms of a rare word", find("fastrohöung", deleted)],
+    [
+      "trash, frequent word in titles",
+      find("baba", { ...deleted, titleOnly: true }),
+    ],
+    ["trash, without a text", find("", deleted)],
+    ["trash, pages only", find("", { ...deleted, kind: ["page"] })],
+  ];
   const combine = (
     list: typeof operations,
     who: typeof actors,
@@ -647,10 +748,15 @@ function cases(id: (kind: string, n: number) => string, words?: string) {
   return [
     ...combine(operations, actors),
     ...(words ? combine(fileOperations, fileActors) : []),
+    ...combine(trashOperations, trashActors),
   ];
 }
 
-async function measure(explain: boolean, words?: string): Promise<void> {
+async function measure(
+  explain: boolean,
+  trash: boolean,
+  words?: string,
+): Promise<void> {
   const only = process.argv[3] ?? "";
   recordStatements();
   const { createHash } = await import("node:crypto");
@@ -661,7 +767,7 @@ async function measure(explain: boolean, words?: string): Promise<void> {
       .replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
   console.log("| Query | Account | Result | Median ms | Maximum ms |");
   console.log("| --- | --- | --- | ---: | ---: |");
-  for (const { name, who, actor, run } of cases(id, words)) {
+  for (const { name, who, actor, run } of cases(id, trash, words)) {
     if (!`${name} ${who}`.includes(only)) continue;
     const times: number[] = [];
     let result: unknown;
@@ -698,14 +804,17 @@ async function main(): Promise<void> {
   if (
     !MEASURE_ADMIN_URL ||
     !MEASURE_APP_URL ||
-    !["fill", "fill-files", "measure", "explain"].includes(mode ?? "")
+    !["fill", "fill-files", "fill-trash", "measure", "explain"].includes(
+      mode ?? "",
+    )
   ) {
     throw new Error(
-      "Expected fill, fill-files, measure or explain, and MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
+      "Expected fill, fill-files, fill-trash, measure or explain, and MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
     );
   }
   const admin = new Client({ connectionString: MEASURE_ADMIN_URL });
   await admin.connect();
+  let trash = false;
   let words: string | undefined;
   // One by one, because VACUUM refuses to run together with others.
   const run = async (script: string) => {
@@ -718,10 +827,12 @@ async function main(): Promise<void> {
       empty: boolean;
       filled: boolean;
       files: boolean;
+      trash: boolean;
     }>(
       `SELECT NOT EXISTS (SELECT 1 FROM app.auth_user) AS empty,
               EXISTS (SELECT 1 FROM app.workspace WHERE name = $1) AS filled,
-              EXISTS (SELECT 1 FROM app.file) AS files`,
+              EXISTS (SELECT 1 FROM app.file) AS files,
+              EXISTS (SELECT 1 FROM app.workspace WHERE name = 'Trash') AS trash`,
       [MARKER],
     );
     if (mode === "fill") {
@@ -730,9 +841,15 @@ async function main(): Promise<void> {
       return;
     }
     if (!rows[0]!.filled) throw new Error("The database is not filled");
+    trash = rows[0]!.trash;
     if (mode === "fill-files") {
       if (rows[0]!.files) throw new Error("The database holds files");
       await run(FILL_FILES);
+      return;
+    }
+    if (mode === "fill-trash") {
+      if (trash) throw new Error("The database holds the trash");
+      await run(FILL_TRASH);
       return;
     }
     const { rows: files } = await admin.query<{ words: string }>(
@@ -751,7 +868,7 @@ async function main(): Promise<void> {
     DB_USER: app.username,
     DB_PASSWORD: decodeURIComponent(app.password),
   });
-  await measure(mode === "explain", words);
+  await measure(mode === "explain", trash, words);
   await closePool();
 }
 
