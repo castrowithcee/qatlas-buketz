@@ -1,9 +1,10 @@
 import { unstable_doesMiddlewareMatch as doesProxyMatch } from "next/experimental/testing/server";
 import { describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 import { endpoints } from "@/lib/api/endpoints";
 
 vi.mock("@/lib/auth/server", () => ({ getAuth: vi.fn() }));
-const { config } = await import("./proxy");
+const { config, proxy } = await import("./proxy");
 const matches = (url: string) =>
   doesProxyMatch({ config, nextConfig: {}, url });
 const example = (path: string) =>
@@ -34,5 +35,22 @@ describe("proxy matcher", () => {
     ]) {
       expect(matches(path), path).toBe(true);
     }
+  });
+});
+
+describe("content security policy of pages", () => {
+  const policyOf = async () =>
+    (await proxy(new NextRequest("http://localhost/anmelden"))).headers.get(
+      "content-security-policy",
+    )!;
+
+  it("runs only scripts of the request and loads no foreign image", async () => {
+    const policy = await policyOf();
+    expect(policy).toMatch(
+      /script-src 'self' 'nonce-[\w+/=]+' 'strict-dynamic'/,
+    );
+    expect(policy).toContain("img-src 'self' data: blob:;");
+    expect(policy).not.toContain("unsafe");
+    expect(await policyOf()).not.toBe(policy);
   });
 });

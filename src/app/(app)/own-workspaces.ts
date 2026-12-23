@@ -38,10 +38,9 @@ export const ownWorkspaces = cache(async () => {
             name,
             archived,
           })),
-          teamspaces: (knowledge?.teamspaces ?? []).map(({ id, name }) => ({
-            id,
-            name,
-          })),
+          teamspaces: (knowledge?.teamspaces ?? []).map(
+            ({ id, name, canEdit }) => ({ id, name, canEdit }),
+          ),
         },
       ];
     }),

@@ -1,8 +1,9 @@
 import { API_V1_PREFIX } from "@/lib/auth/routes";
 
 /**
- * Follows the change stream of a workspace for one open project and asks for a refresh of the
- * page when something it shows has changed. Holds a connection only while the tab is visible.
+ * Follows the change stream of a workspace. It asks for a refresh of the page when something the
+ * open place, a project or a teamspace, shows has changed, and tells of the pages of every place.
+ * Holds a connection only while the tab is visible.
  */
 
 export type Connection = "ok" | "offline" | "signed_out" | "lost";
@@ -25,19 +26,23 @@ type Change = {
   kind: string;
 };
 
-/** Objects without a project that no project view shows. */
+/** Objects without a place that no view of a place shows. */
 const ELSEWHERE = new Set(["page", "file"]);
 
 export function followChanges({
   workspaceId,
-  projectId,
+  placeId,
   refresh,
+  onPages,
   onConnection,
 }: {
   workspaceId: string;
-  projectId: string;
+  /** Null: no place is open, only the pages are followed. */
+  placeId: string | null;
   /** The caller reports the end of the refresh with refreshed(). */
   refresh: () => void;
+  /** Pages of this place changed; null when that may be true of any place. */
+  onPages: (placeId: string | null) => void;
   onConnection: (connection: Connection) => void;
 }) {
   const address = `${API_V1_PREFIX}workspaces/${workspaceId}/changes`;
@@ -69,6 +74,7 @@ export function followChanges({
   }
 
   function request() {
+    if (placeId === null) return;
     due = true;
     if (!connected || busy) return;
     clearTimeout(quiet);
@@ -116,12 +122,17 @@ export function followChanges({
     }
   }
 
+  function missed() {
+    onPages(null);
+    request();
+  }
+
   function received(event: MessageEvent) {
     alive();
     const first = cursor === null;
     cursor = event.lastEventId || cursor;
     // The stream began after the page was read: what happened in between is only in the data.
-    if (first) request();
+    if (first) missed();
   }
 
   function lostAccess(change: Change) {
@@ -129,7 +140,7 @@ export function followChanges({
       change.kind === "access_lost" &&
       (change.type === "workspace"
         ? change.id === workspaceId
-        : change.id === projectId)
+        : change.id === placeId)
     );
   }
 
@@ -152,17 +163,17 @@ export function followChanges({
     stream.addEventListener("cursor", received);
     stream.addEventListener("expired", (event) => {
       received(event);
-      request();
+      missed();
     });
     stream.addEventListener("change", (event) => {
       const change = JSON.parse(event.data) as Change;
       if (lostAccess(change)) return end("lost");
       received(event);
+      const changedIn = change.projectId ?? change.teamspaceId ?? null;
+      const ofPages = change.type === "page" || change.kind === "access_lost";
+      if (ofPages && changedIn) onPages(changedIn);
       if (
-        change.projectId === projectId ||
-        (change.projectId === null &&
-          !change.teamspaceId &&
-          !ELSEWHERE.has(change.type))
+        changedIn === null ? !ELSEWHERE.has(change.type) : changedIn === placeId
       ) {
         request();
       }

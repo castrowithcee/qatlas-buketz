@@ -441,6 +441,13 @@ export const absentTaskListQuerySchema = listQuery(
 );
 export const absentTaskCursorSchema = z.object({ taskId: z.uuid() });
 
+export const taskExportQuerySchema = z.strictObject({
+  delimiter: z
+    .enum(CSV_DELIMITERS)
+    .default(",")
+    .meta({ description: "Between the values." }),
+});
+
 const csvFile = z.base64().min(1).meta({
   description:
     "The bytes of the CSV file in Base64. UTF-8, with or without byte order mark.",
@@ -589,6 +596,25 @@ const ownOnly =
 export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "GET",
+    path: "/api/v1/projects/{projectId}/export/tasks",
+    summary: "Download the tasks of a project as CSV",
+    description:
+      "Needs project.view. UTF-8 with byte order mark, one row per task with a column per custom field, readable again by the CSV import. Values that a spreadsheet would run as a formula start with an apostrophe. Parents and blocking tasks outside the project have columns of their own, hidden ones are only counted. Attachments are not part of it.",
+    params: projectParamsSchema,
+    query: taskExportQuerySchema,
+    responses: { 200: "binary" },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/projects/{projectId}/export/pages",
+    summary: "Download the pages of a project as a ZIP of Markdown files",
+    description:
+      "Needs project.view. One file per page with title, type and id as front matter, the current content only.",
+    params: projectParamsSchema,
+    responses: { 200: "binary" },
+  },
+  {
+    method: "GET",
     path: IMPORTS,
     summary: "The own imports into a project",
     description: `Needs the permission to edit in the project. ${ownOnly} The last one comes first.`,
@@ -628,7 +654,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
     method: "POST",
     path: `${IMPORTS}/csv`,
     summary: "Upload a CSV file for an import into a project",
-    description: `Needs the permission to edit in the project. The rows are translated into the open import format, and the import goes on like any other. A row that cannot be used, such as one with another number of values, an empty title or an invalid date, is left out and listed under skipped-rows, the others are kept. A file that cannot be read or has no usable row answers 400. The body is at most ${IMPORT_MAX_BYTES / 1024 / 1024} MiB and at most ${IMPORT_MAX_TASKS} rows, else 413 or 400.`,
+    description: `Needs the permission to edit in the project. The rows are translated into the open import format, and the import goes on like any other. A row that cannot be used, such as one with another number of values, an empty title or an invalid date, is left out and listed under skipped-rows, the others are kept. A file that cannot be read or has no usable row answers 400. The body is at most ${IMPORT_MAX_BYTES / 1024 / 1024} MiB and at most ${IMPORT_MAX_TASKS} rows, else 413 or 400. A file of the task export is recognized by its first column: its formula protection is taken back, its lists are split at '|' and its times name their time zone, whatever listSeparator says.`,
     params: projectParamsSchema,
     body: csvImportSchema,
     responses: { 201: importStateSchema },
