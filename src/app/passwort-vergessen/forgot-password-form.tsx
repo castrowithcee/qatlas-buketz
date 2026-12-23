@@ -4,22 +4,27 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth/client";
 import { NEW_PASSWORD_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { waitOf } from "@/lib/rate-limit/wait";
 import { Field, Notice, SubmitButton } from "../_ui/form";
 
 export function ForgotPasswordForm() {
-  const [state, setState] = useState<"idle" | "busy" | "sent" | "limited">(
-    "idle",
-  );
+  const [state, setState] = useState<"idle" | "busy" | "sent">("idle");
+  const [wait, setWait] = useState<string>();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setState("busy");
+    setWait(undefined);
     const { error } = await authClient.requestPasswordReset({
       email: String(form.get("email")),
       redirectTo: new URL(NEW_PASSWORD_PATH, window.location.origin).href,
     });
-    setState(error?.status === 429 ? "limited" : "sent");
+    if (error?.status === 429) {
+      setState("idle");
+      return setWait(waitOf(error));
+    }
+    setState("sent");
   }
 
   if (state === "sent") {
@@ -45,9 +50,9 @@ export function ForgotPasswordForm() {
         autoComplete="username"
         required
       />
-      {state === "limited" && (
+      {wait && (
         <Notice tone="error">
-          Zu viele Anfragen. Bitte versuche es später erneut.
+          Zu viele Anfragen. Bitte warte {wait} und versuche es dann erneut.
         </Notice>
       )}
       <SubmitButton busy={state === "busy"}>Link anfordern</SubmitButton>
