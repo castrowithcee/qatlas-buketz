@@ -23,6 +23,8 @@ const accounts = uuids(
   "owner", // of a workspace, and a member of one of its places
   "foreign",
   "nobody", // without any membership
+  "grouped", // in places only through groups
+  "both", // viewer of its own, editor through a group
 );
 type Account = keyof typeof accounts;
 type Place = keyof typeof places;
@@ -34,8 +36,23 @@ const workspaceMembers: [keyof typeof ws, Account, "owner"?][] = [
   ["w1", "viewer"],
   ["w1", "member"],
   ["w1", "owner", "owner"],
+  ["w1", "grouped"],
+  ["w1", "both"],
   ["w2", "manager"],
   ["w3", "foreign"],
+];
+const groups = uuids("g1", "g2");
+type Group = keyof typeof groups;
+const groupMembers: [Group, Account][] = [
+  ["g1", "grouped"],
+  ["g2", "grouped"],
+  ["g1", "both"],
+];
+// Both in w1.
+const groupRoles: [Place, Group, string][] = [
+  ["p1", "g1", "editor"],
+  ["p2", "g1", "viewer"],
+  ["p2", "g2", "commenter"],
 ];
 const placeMembers: [Place, Account, string][] = [
   ["p1", "manager", "manager"],
@@ -46,6 +63,7 @@ const placeMembers: [Place, Account, string][] = [
   ["p2", "commenter", "manager"],
   ["p1", "viewer", "viewer"],
   ["p1", "owner", "viewer"],
+  ["p1", "both", "viewer"],
   ["p4", "foreign", "manager"],
 ];
 
@@ -79,6 +97,9 @@ const tokens: Record<string, Token> = {
   "of the owner": { owner: "owner" },
   "of the owner, one place": { owner: "owner", places: [places.p2] },
   "of the owner, another workspace": { owner: "owner", ws: [ws.w2] },
+  "through groups": { owner: "grouped" },
+  "through groups, one place": { owner: "grouped", places: [places.p2] },
+  "through groups, another workspace": { owner: "grouped", ws: [ws.w2] },
 };
 const tokenIds = uuids(...Object.keys(tokens));
 
@@ -164,6 +185,14 @@ INSERT INTO app.project (id, workspace_id, name) VALUES
     .join(",")};
 INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id) VALUES
   ${placeMembers.map(([p, n, key]) => `('${places[p]}', '${ws[workspaceOf[p]]}', '${accounts[n]}', ${role("project", `project_${key}`)})`).join(",")};
+INSERT INTO app.account_group (id, workspace_id, name) VALUES
+  ${Object.entries(groups)
+    .map(([n, id]) => `('${id}', '${ws.w1}', '${n} ${run}')`)
+    .join(",")};
+INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES
+  ${groupMembers.map(([g, n]) => `('${groups[g]}', '${ws.w1}', '${accounts[n]}')`).join(",")};
+INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id) VALUES
+  ${groupRoles.map(([p, g, key]) => `('${places[p]}', '${ws.w1}', 'project', '${groups[g]}', ${role("project", `project_${key}`)})`).join(",")};
 INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, workspace_ids, project_ids, revoked_at) VALUES
   ${Object.entries(tokens)
     .map(([n, t]) => {
@@ -274,17 +303,27 @@ describe("the places in which an actor has a permission", () => {
       }
     }
     // Both could be wrong in the same way.
-    const view = (name: string) =>
+    const allowed = (name: string, permission: string) =>
       answers
         .get(name)!
-        .find((line) => line.startsWith("project.view|"))!
+        .find((line) => line.startsWith(`${permission}|`))!
         .split("|")[1]!
         .replace(/[{}]/g, "")
         .split(",")
         .filter(Boolean)
         .map((id) => nameOf.get(id))
         .sort();
+    const view = (name: string) => allowed(name, "project.view");
     expect(view("manager")).toEqual(["p1", "p2", "p3"]);
+    // Every group counts, and of several roles the strongest.
+    expect(view("grouped")).toEqual(["p1", "p2"]);
+    expect(allowed("grouped", "project.comment")).toEqual(["p1", "p2"]);
+    expect(allowed("grouped", "project.edit")).toEqual(["p1"]);
+    expect(allowed("grouped", "project.manage")).toEqual([]);
+    expect(allowed("both", "project.edit")).toEqual(["p1"]);
+    expect(allowed("viewer", "project.edit")).toEqual([]);
+    expect(view("token through groups")).toEqual(["p1", "p2"]);
+    expect(view("token through groups, one place")).toEqual(["p2"]);
     expect(view("viewer")).toEqual(["p1"]);
     expect(view("foreign")).toEqual(["p4"]);
     expect(view("owner")).toEqual(["p1", "p2"]);
@@ -302,6 +341,7 @@ describe("the places in which an actor has a permission", () => {
       "token restricted to places of others",
       "token of an account without places",
       "token of the owner, another workspace",
+      "token through groups, another workspace",
       "account with a foreign token",
       "account with an unknown token",
       "unknown account",
@@ -316,9 +356,11 @@ describe("the places in which an actor has a permission", () => {
     const out = psqlSession(
       "buketz_app",
       `SELECT * FROM app.account_places('${accounts.manager}', 'project.view');
+SELECT * FROM app.place_roles('${accounts.manager}');
+SELECT * FROM app.place_people('${places.p1}');
 SELECT * FROM app.acting_token_covers('${places.p1}', '${ws.w1}');`,
     );
-    expect(out.match(/permission denied for function/g)).toHaveLength(2);
+    expect(out.match(/permission denied for function/g)).toHaveLength(4);
   });
 });
 
@@ -375,6 +417,13 @@ describe("what the policies show", () => {
       ["page_version", `${p} 2`, "place", p, "project.view"],
       ["page_version", `${p} 1`, "place", p, "project.history"],
     ]),
+    ...groupRoles.map(([p, g]) => [
+      "place_group",
+      `${places[p]} ${groups[g]}`,
+      "place",
+      places[p],
+      "project.view",
+    ]),
   ];
   const question = `WITH single AS (
   SELECT e.tab, e.key FROM (VALUES ${expected.map((row) => `(${list(row)})`).join(",")}) e (tab, key, kind, ref, perm)
@@ -395,6 +444,7 @@ describe("what the policies show", () => {
   UNION ALL SELECT 'task_attachment', concat_ws(' ', task_id, project_id) FROM app.task_attachment WHERE task_id ${ownTasks}
   UNION ALL SELECT 'change', concat_ws(' ', object_id, project_id) FROM app.change WHERE object_id ${ownTasks}
   UNION ALL SELECT 'place', id::text FROM app.place WHERE id ${ownPlaces}
+  UNION ALL SELECT 'place_group', concat_ws(' ', place_id, group_id) FROM app.place_group WHERE place_id ${ownPlaces}
   UNION ALL SELECT 'project', id::text FROM app.project WHERE id ${ownPlaces}
   UNION ALL SELECT 'page', id::text FROM app.page WHERE id ${ownPlaces}
   UNION ALL SELECT 'project_value', project_id::text FROM app.field_value WHERE project_id ${ownPlaces}
@@ -418,6 +468,8 @@ SELECT count(*), count(*) FILTER (WHERE single.key IS NULL), count(*) FILTER (WH
     expect(count("owner")).toBeGreaterThan(count("viewer"));
     expect(count("token of the owner, one place")).toBeGreaterThan(0);
     expect(count("token of the owner, another workspace")).toBe(0);
+    expect(count("grouped")).toBeGreaterThan(count("viewer"));
+    expect(count("token through groups, another workspace")).toBe(0);
   });
 
   it("without an account are only the tasks whose time in the trash is over", () => {

@@ -1,4 +1,5 @@
 import { Actor } from "@/app/_ui/actor";
+import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
 import { DEFAULT_TIME_ZONE } from "../values";
 import type { TaskContext } from "./context";
@@ -43,6 +44,7 @@ export function TaskDetail(context: TaskContext) {
               )}
             />
           )}
+          {task.incomplete && <IncompleteMark />}
           {task.milestone && <MilestoneMark />}
           {title ? (
             <TitleEditor task={editedTask(context, [title])} control={title} />

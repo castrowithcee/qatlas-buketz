@@ -278,7 +278,7 @@ function writeTable(node: KnownBlock<"table">, titles?: Titles): Flow {
  * Whether Markdown can only name this block: it is unknown, or something in it is that no directive could stand for
  * at its own place.
  */
-function isPlaceholder(node: Block | UnknownNode): node is UnknownNode {
+export function isPlaceholder(node: Block | UnknownNode): node is UnknownNode {
   const spec = NODES.get(node.type);
   if (!spec) return true;
   const content = ((node as UnknownNode).content ?? []) as UnknownNode[];
