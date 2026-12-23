@@ -870,6 +870,18 @@ describe("sign-in", () => {
     expect(lastSignIn()).toBe("t");
   });
 
+  it("answers who is signed in however often it is asked", async () => {
+    const jar = new Jar();
+    for (let round = 0; round < 12; round++) {
+      const answers = await Promise.all(
+        Array.from({ length: 10 }, () =>
+          request("/api/auth/get-session", { jar, ip: "203.0.113.78" }),
+        ),
+      );
+      expect(answers.map(({ status }) => status)).toEqual(Array(10).fill(200));
+    }
+  });
+
   it("limits repeated failed sign-ins", async () => {
     let limited: Response | undefined;
     for (let attempt = 0; attempt < 12 && !limited; attempt++) {

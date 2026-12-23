@@ -225,6 +225,9 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
         "/sign-in/email": { window: 300, max: 10 },
         "/request-password-reset": { window: 900, max: 5 },
         "/reset-password": { window: 900, max: 10 },
+        // Every connection of the editor asks it. The library counts on until a client address was
+        // silent for a whole window, so a shared one would be locked out just by regular use.
+        "/get-session": false,
       },
     },
 
