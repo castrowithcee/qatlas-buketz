@@ -5,7 +5,13 @@ import { endpoints } from "./endpoints";
 import { logApiError, routePattern } from "./error-log";
 import { batchSchema, type BatchOperation } from "./endpoints/plattform";
 import { ApiError, errorBody, errors, type ApiErrorInit } from "./errors";
-import { isRefusal, requestedKey, runIdempotent, runOnce } from "./idempotency";
+import {
+  beginSafely,
+  isRefusal,
+  requestedKey,
+  runIdempotent,
+  runOnce,
+} from "./idempotency";
 import { parseBody } from "./input";
 import { countRequests, type ApiContext } from "./route";
 
@@ -47,10 +53,11 @@ export function findBatchable(
   return null;
 }
 
-async function runOperation(
+/** Does the long work of an operation, which must not happen in the transaction, and returns the rest. */
+async function beginOperation(
   { request, auth }: ApiContext,
   { method, path, body }: BatchOperation,
-): Promise<Result> {
+) {
   const found = findBatchable(endpoints, method, path);
   if (!found) {
     throw errors.invalidRequest(
@@ -59,11 +66,11 @@ async function runOperation(
       "Check method and path, or send the operation on its own.",
     );
   }
-  const { options, handler } = (await found.endpoint.batch!()).inner;
+  const { options, begin } = (await found.endpoint.batch!()).inner;
   if (options.access !== "any" || options.idempotent !== undefined) {
     throw new Error("The route cannot be part of a batch");
   }
-  const response = await handler({
+  return begin({
     request: new Request(new URL(path, request.url), {
       method,
       headers: { "Content-Type": "application/json" },
@@ -72,6 +79,9 @@ async function runOperation(
     auth,
     params: found.params,
   });
+}
+
+async function toResult(response: Response): Promise<Result> {
   const text = await response.text();
   return {
     status: response.status,
@@ -116,15 +126,19 @@ async function runUnit(
       return { status: own.status, body: errorBody(own) };
     });
   try {
+    const writes: Awaited<ReturnType<typeof beginSafely>>[] = [];
+    for (const operation of operations) {
+      writes.push(await beginSafely(() => beginOperation(context, operation)));
+    }
     const response = await runOnce(
       context.auth.actor,
       key,
       sha256(JSON.stringify(operations)),
       async () => {
         const results: Result[] = [];
-        for (const [index, operation] of operations.entries()) {
+        for (const [index, write] of writes.entries()) {
           current = index;
-          results.push(await runOperation(context, operation));
+          results.push(await toResult(await write()));
         }
         return Response.json(results);
       },

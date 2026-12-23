@@ -1,12 +1,13 @@
 /**
  * The one error shape of /api/v1: { error: { code, message, field?, next } }. The code is stable
  * and machine readable, message is for people, field names the offending input where there is one,
- * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 413, 422, 429 (and 500 for
- * faults). A version conflict also carries currentVersion.
+ * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 413, 422, 429, 503 (and 500
+ * for faults). A version conflict also carries currentVersion, a refused content of a page the blocks
+ * or losses it is about.
  */
 
 export type ApiErrorStatus =
-  400 | 401 | 403 | 404 | 409 | 410 | 413 | 422 | 429 | 500;
+  400 | 401 | 403 | 404 | 409 | 410 | 413 | 422 | 429 | 500 | 503;
 
 export type ApiErrorBody = {
   error: {
@@ -15,7 +16,13 @@ export type ApiErrorBody = {
     field?: string;
     next: string;
     currentVersion?: number;
-  };
+  } & ApiErrorDetails;
+};
+
+/** IDs and kinds, never content: a refusal is stored under its Idempotency-Key. */
+type ApiErrorDetails = {
+  blocks?: string[];
+  losses?: { id: string | null; kind: string }[];
 };
 
 export type ApiErrorInit = {
@@ -25,9 +32,9 @@ export type ApiErrorInit = {
   next: string;
   field?: string;
   currentVersion?: number;
-  /** Seconds; sent as Retry-After. For 429. */
+  /** Seconds; sent as Retry-After. For 429 and 503. */
   retryAfter?: number;
-};
+} & ApiErrorDetails;
 
 export class ApiError extends Error {
   constructor(readonly init: ApiErrorInit) {
@@ -49,6 +56,8 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
       ...(init.currentVersion === undefined
         ? {}
         : { currentVersion: init.currentVersion }),
+      ...(init.blocks === undefined ? {} : { blocks: init.blocks }),
+      ...(init.losses === undefined ? {} : { losses: init.losses }),
     },
   };
 }
@@ -187,6 +196,15 @@ export const errors = {
       code: "rate_limited",
       message: "Too many requests.",
       next: `Wait ${Math.max(1, Math.ceil(retryAfter))} seconds (see Retry-After) and retry.`,
+      retryAfter,
+    }),
+  /** Not stored, so a repetition with the same Idempotency-Key executes. */
+  unavailable: (retryAfter = 5) =>
+    new ApiError({
+      status: 503,
+      code: "unavailable",
+      message: "There is no capacity for this request at the moment.",
+      next: "Repeat the request unchanged, see Retry-After.",
       retryAfter,
     }),
   internal: () =>
