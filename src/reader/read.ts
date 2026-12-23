@@ -56,12 +56,38 @@ export async function readText(
 ): Promise<TextOutcome> {
   const sink = new TextSink(limits.textChars);
   await extract(data, hint, limits, sink);
-  const text = cleanText(sink.toString())
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  const { text, sections } = assemble(sink);
   return text
-    ? { status: "text", text, truncated: sink.truncated }
+    ? {
+        status: "text",
+        text,
+        truncated: sink.truncated,
+        ...(sections.ids.length > 0 && { sections }),
+      }
     : { status: "empty" };
+}
+
+/** Tidies each section by itself, so that where it begins holds for the final text. */
+function assemble(sink: TextSink) {
+  const parts: string[] = [];
+  const sections = { starts: [] as number[], ids: [] as string[] };
+  let start = 1;
+  for (const { id, text } of sink.segments()) {
+    let part = cleanText(text)
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    if (!part) continue;
+    if (id) {
+      // The search index is in NFC, which would shift the positions after it.
+      part = part.normalize("NFC");
+      sections.starts.push(start);
+      sections.ids.push(id);
+    }
+    parts.push(part);
+    // In code points, as the database counts.
+    start += [...part].length + 1;
+  }
+  return { text: parts.join("\n"), sections };
 }
 
 export async function listEntries(

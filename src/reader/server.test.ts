@@ -81,6 +81,32 @@ describe("formats", () => {
     expect(out).toBe("Eröffnung\nBegrüßung\nSchluss\nFragen");
   });
 
+  it("tells where pages, slides and sheets begin, counted in code points", async () => {
+    const sheets = await read(
+      xlsx([
+        { name: "Erstes", shared: "\u{1F600}", inline: "eins" },
+        { name: "Zweites", shared: "zwei", inline: "drei" },
+      ]),
+    );
+    expect(sheets).toMatchObject({
+      text: "Erstes\n\u{1F600}\teins\t42\nZweites\nzwei\tdrei\t42",
+      sections: { starts: [1, 18], ids: ["sheet:1", "sheet:2"] },
+    });
+    expect(
+      await read(
+        pptx([
+          { text: "a", notes: "b" },
+          { text: "c", notes: "d" },
+        ]),
+      ),
+    ).toMatchObject({
+      sections: { starts: [1, 5], ids: ["slide:1", "slide:2"] },
+    });
+    expect(await read(pdf("Ein Satz"))).toMatchObject({
+      sections: { starts: [1], ids: ["page:1"] },
+    });
+  });
+
   it("keeps only the visible text of HTML", async () => {
     const out = await text(
       Buffer.from(

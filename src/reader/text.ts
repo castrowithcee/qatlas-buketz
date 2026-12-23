@@ -2,6 +2,7 @@
 export class TextSink {
   private parts: string[] = [];
   private length = 0;
+  private marks: { at: number; id: string }[] = [];
   truncated = false;
 
   constructor(private readonly max: number) {}
@@ -15,8 +16,18 @@ export class TextSink {
     this.length += kept.length;
   }
 
-  toString(): string {
-    return this.parts.join("");
+  /** What follows belongs to this page, slide or sheet. */
+  section(id: string): void {
+    this.marks.push({ at: this.parts.length, id });
+  }
+
+  /** The text cut at the sections; without an id what stands before the first one. */
+  segments(): { id: string | null; text: string }[] {
+    const marks = [{ at: 0, id: null }, ...this.marks];
+    return marks.map(({ at, id }, i) => ({
+      id,
+      text: this.parts.slice(at, marks[i + 1]?.at).join(""),
+    }));
   }
 }
 
