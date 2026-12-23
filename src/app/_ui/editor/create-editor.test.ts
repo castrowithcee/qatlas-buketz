@@ -362,6 +362,16 @@ describe("limits", () => {
     expect(JSON.stringify(pageOf(doc))).toContain("so tief");
   });
 
+  it("draws nothing more once it is closed, also when titles come late", async () => {
+    const { editor, element } = open(MARKED!, { "page-1": "Ziel" });
+    const reference = [...element.querySelectorAll("span")].find(
+      (it) => it.textContent === "…",
+    )!;
+    editor.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(reference.textContent).toBe("…");
+  });
+
   it("replaces control characters of a pasted text", () => {
     const { doc, editor } = open([paragraph("a", text("Text"))]);
     const node = editor.schema.nodes.paragraph!.create(

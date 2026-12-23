@@ -17,13 +17,16 @@ const atomView =
     const { type } = first;
     const dom = document.createElement(first.isInline ? "span" : "div");
     let shown = first;
+    let isGone = false;
 
     function render() {
       const json = nodeJson(shown);
       const waiting = titles.find(listTargets([json]));
       if (waiting) {
         dom.textContent = "…";
-        void waiting.then(render);
+        void waiting.then(() => {
+          if (!isGone) render();
+        });
         return;
       }
       const html = pageToHtml(
@@ -50,6 +53,9 @@ const atomView =
           render();
         }
         return true;
+      },
+      destroy() {
+        isGone = true;
       },
     };
   };
