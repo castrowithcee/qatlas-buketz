@@ -4,7 +4,12 @@ import Link from "next/link";
 import { requireInstanceAdmin } from "@/lib/auth/page";
 import { listOpenInvitations } from "@/lib/invitations";
 import { listAllWorkspaces } from "@/lib/workspaces";
-import { ADMIN_ACCOUNTS_PATH, ADMIN_LOG_PATH } from "@/lib/auth/routes";
+import {
+  ADMIN_ACCOUNTS_PATH,
+  ADMIN_LOG_PATH,
+  ADMIN_SETTINGS_PATH,
+  ADMIN_SCAN_PATH,
+} from "@/lib/auth/routes";
 import { AppPage } from "@/app/_ui/app-page";
 import { buttonClass } from "@/app/_ui/button";
 import { InviteForm } from "./invite-form";
@@ -32,6 +37,12 @@ export default async function AdminPage() {
         </Link>
         <Link href={ADMIN_LOG_PATH} className={buttonClass()}>
           Protokoll
+        </Link>
+        <Link href={ADMIN_SETTINGS_PATH} className={buttonClass()}>
+          Einstellungen
+        </Link>
+        <Link href={ADMIN_SCAN_PATH} className={buttonClass()}>
+          Virenscan
         </Link>
       </nav>
 

@@ -6,7 +6,7 @@ import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 // Link previews over the API, fetched by the worker from the web server of compose.ci.yaml.
 // Addresses and tokens are new in every run, so that repetitions on one stack do not meet.
 const run = randomBytes(4).toString("hex");
-const siteUrl = `http://127.0.0.1:${process.env.CI_SITE_PORT ?? "8090"}`;
+const siteUrl = `http://127.0.0.1:${process.env.CI_SITE_PORT ?? "8091"}`;
 const page = (path: string, tag = "") =>
   `http://linkvorschau-site${path}?run=${run}${tag}`;
 

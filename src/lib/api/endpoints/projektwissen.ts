@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { MAX_BLOCKS } from "@/lib/pages/format/limits";
+import { LOSS_KINDS } from "@/lib/pages/format/loss-kinds";
 import {
   CONTENT_MAX_BYTES,
   PAGE_MOVE_MAX_PAGES,
@@ -87,10 +89,14 @@ const pageShape = {
   version: z
     .int()
     .meta({ description: "The current version, needed to change it." }),
+  revision: z.int().min(0).meta({
+    description:
+      "The current revision of the content, needed to change that. It counts apart from the version.",
+  }),
   hasChildren: z.boolean().meta({ description: "Whether it has subpages." }),
-  updatedOn: z
-    .string()
-    .meta({ description: "Date of the last change in UTC, YYYY-MM-DD." }),
+  updatedOn: z.string().meta({
+    description: "Date of the last change of title or type in UTC, YYYY-MM-DD.",
+  }),
   createdBy: z
     .uuid()
     .nullable()
@@ -185,9 +191,80 @@ export const pageChangeSchema = z
     ({ title, type }) => title !== undefined || type !== undefined,
     "Send 'title' or 'type'.",
   );
+
+const noteSchema = z.object({
+  code: z.string().meta({
+    description:
+      "Such as image_as_link, html_as_text, address_removed or unknown_directive.",
+  }),
+  line: z.int().meta({ description: "In the Markdown that was sent, from 1." }),
+});
+const notesShape = {
+  notes: z.array(noteSchema).meta({
+    description:
+      "What the Markdown said and the page does not hold as it stands there.",
+  }),
+  omittedNotes: z
+    .int()
+    .meta({ description: "Number of notes beyond the first hundred." }),
+};
+export const pageCreatedSchema = pageSchema.extend(notesShape);
+
+export const pageContentQuerySchema = z.strictObject({
+  format: z.enum(["markdown", "html", "json"]).default("markdown").meta({
+    description:
+      "markdown as it can be sent back, html to be shown, json with the blocks and their IDs.",
+  }),
+});
+const lossSchema = z.strictObject({
+  id: z.string().max(100).nullable().meta({
+    description: "ID of the block, null for an unknown block without one.",
+  }),
+  kind: z.enum(LOSS_KINDS),
+});
+const MAX_LOSSES = 2 * MAX_BLOCKS;
+export const pageContentWriteQuerySchema = z.strictObject({
+  allow_loss: z
+    .string()
+    .transform((list) =>
+      list.split(",").map((entry) => {
+        const [id, kind] = entry.split(":");
+        return { id: id || null, kind };
+      }),
+    )
+    .pipe(z.array(lossSchema).max(MAX_LOSSES))
+    .optional()
+    .meta({
+      description:
+        "For a Markdown body: what may get lost, as 'id:kind' from the losses of a refusal, comma separated.",
+    }),
+});
 export const pageContentSchema = z.strictObject({
-  version: versionField,
+  revision: z.int().min(0).max(999_999_999).optional().meta({
+    description:
+      "The revision this change is based on. Required here or in If-Match.",
+  }),
   content: contentField,
+  allow_loss: z.array(lossSchema).max(MAX_LOSSES).optional().meta({
+    description: "What may get lost, from the losses of a refusal.",
+  }),
+});
+export const pageContentWrittenSchema = z.object({
+  revision: z.int().meta({ description: "The current revision." }),
+  blocks: z
+    .array(
+      z.object({
+        id: z.string().nullable(),
+        type: z.string(),
+        change: z.enum(["added", "changed", "moved", "converted", "removed"]),
+      }),
+    )
+    .meta({ description: "What this change did, block by block." }),
+  merged: z.array(z.string()).meta({
+    description:
+      "IDs of the blocks that others changed too since the revision this change is based on. They hold both changes.",
+  }),
+  ...notesShape,
 });
 
 export const pagePositionSchema = z.strictObject({
@@ -418,11 +495,11 @@ function placePages(
       method: "POST",
       path,
       summary: `Create a page in a ${place}`,
-      description: `Needs the permission to edit in the ${place}. An archived one takes no page and answers 409. Returns the page without its content.`,
+      description: `Needs the permission to edit in the ${place}. An archived one takes no page and answers 409. The content is Markdown and may only point to objects the account sees. Returns the page without its content.`,
       params,
       body: pageCreationSchema,
-      responses: { 201: pageSchema },
-      errors: [409, 413],
+      responses: { 201: pageCreatedSchema },
+      errors: [409, 413, 503],
       batch: post,
     },
   ];
@@ -599,23 +676,24 @@ export const projektwissenEndpoints: Endpoint[] = [
     path: PAGE_CONTENT,
     summary: "The content of a page",
     description:
-      "The whole content as Markdown, without the title. The ETag header holds the version and passes as If-Match of a PUT. For everybody who may see the place.",
+      "The whole content without the title, as Markdown unless format says otherwise. The ETag header holds the revision and passes as If-Match of a PUT. Objects it points to show their title only if the account may see them, otherwise 'nicht verfügbar'. For everybody who may see the place.",
     params: pageParamsSchema,
-    responses: { 200: "markdown" },
+    query: pageContentQuerySchema,
+    responses: { 200: "page" },
+    errors: [503],
   },
   {
     method: "PUT",
     path: PAGE_CONTENT,
     summary: "Replace the content of a page",
-    description: `Needs the permission to edit in its place. Send the content as ${MARKDOWN_MEDIA_TYPE} with If-Match, or as JSON with content and version. Every change adds a version, sending what is already there adds none. Returns the page without its content.`,
+    description: `Needs the permission to edit in its place. Read it as Markdown, change that and send the whole back as ${MARKDOWN_MEDIA_TYPE} with If-Match, or as JSON with content and revision. Blocks whose Markdown stays the same keep everything. The revision may be an older one for 24 hours after it was replaced, then 409 revision_expired: changes that others made since are joined with this one, and merged names the blocks both changed. 409 block_conflict changes nothing, because this change would remove, move or convert a block that others changed. 409 content_would_be_lost changes nothing and names in losses what Markdown shows only as a directive and what is missing now: send it again with what may go in allow_loss. New references may only point to objects the account sees. 413 page_too_large for more than ${MAX_BLOCKS} blocks. A change adds a revision and no version, sending what is already there adds none. The answer holds IDs, never content.`,
     params: pageParamsSchema,
+    query: pageContentWriteQuerySchema,
     body: pageContentSchema,
     markdownBody: true,
-    responses: { 200: pageSchema },
-    versioned: true,
-    errors: [413],
-    batch: async () =>
-      (await import("@/app/api/v1/pages/[pageId]/content/route")).PUT,
+    responses: { 200: pageContentWrittenSchema },
+    versioned: "revision",
+    errors: [413, 503],
   },
   {
     method: "POST",

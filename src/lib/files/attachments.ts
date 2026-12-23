@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
-import { recordChange } from "@/lib/sync";
+import { recordFileChange } from "@/lib/sync";
 import {
   ATTACHMENT_COLUMNS,
   ATTACHMENT_TABLES,
@@ -22,7 +22,8 @@ import {
  * Files attached to tasks. The place of the file decides: attaching and detaching need project.edit
  * in the project of the task the file lies in, seeing project.view there. Whoever sees the task only
  * through another project must not learn of an attachment, so it appears in the history and the
- * changes of its own project alone, and the version of the task stays.
+ * changes of its own project alone, and the version of the task stays. While the virus scan has not
+ * released the file, only its uploader sees the attachment, and the history gets its entry later.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -153,44 +154,52 @@ async function findPlace(
 const lockTask = (client: PoolClient, taskId: string) =>
   client.query("SELECT 1 FROM task WHERE id = $1 FOR NO KEY UPDATE", [taskId]);
 
-type NamedFile = { id: string; name: string };
+type AttachableFile = { id: string; name: string; withheld: boolean };
 
-/** In the history and the changes of the project alone. Call it last, like recordChange. */
-async function record(
+/**
+ * Keeps the virus scan from releasing or blocking the file until the end of the transaction, so that
+ * the release finds every attachment it has to tell of. Null when it was blocked meanwhile. The name
+ * is the one everybody sees.
+ */
+async function lockFile(
   client: PoolClient,
-  { workspaceId, projectId }: Place,
-  attachmentId: string,
-  kind: "upsert" | "delete",
-): Promise<void> {
-  await recordChange(client, {
-    workspaceId,
-    projectId,
-    objectType: "task_attachment",
-    objectId: attachmentId,
-    kind,
-    version: null,
-  });
+  fileId: string,
+): Promise<AttachableFile | null> {
+  const file = await client.query<AttachableFile>(
+    "SELECT id, name, only_for IS NOT NULL AS withheld FROM file WHERE id = $1 FOR SHARE",
+    [fileId],
+  );
+  return file.rows[0] ?? null;
 }
 
-const historyEntry = (
+/** In the history of the project alone, and not at all while the file is withheld. */
+async function recordAttachment(
+  client: PoolClient,
   place: Place,
-  { id, name }: NamedFile,
+  { id, name, withheld }: AttachableFile,
   attached: boolean,
-) => {
+): Promise<void> {
+  if (withheld) return;
   const value = { file: id, name };
-  return {
-    field: "attachments",
-    oldValue: attached ? null : value,
-    newValue: attached ? value : null,
-    onlyIn: place.projectId,
-  };
-};
+  await recordHistory(
+    client,
+    { id: place.taskId, workspaceId: place.workspaceId },
+    [
+      {
+        field: "attachments",
+        oldValue: attached ? null : value,
+        newValue: attached ? value : null,
+        onlyIn: place.projectId,
+      },
+    ],
+  );
+}
 
-/** The caller has locked the task and checked the rights. */
+/** The caller has locked the task and the file and checked the rights. */
 async function insertAttachment(
   client: PoolClient,
   place: Place,
-  file: NamedFile,
+  file: AttachableFile,
 ): Promise<{ attachment: Attachment; added: boolean }> {
   const added = await client.query<{ id: string }>(
     `INSERT INTO task_attachment (task_id, workspace_id, project_id, file_id)
@@ -206,13 +215,13 @@ async function insertAttachment(
     return { attachment: attachment!, added: false };
   }
   const { id } = added.rows[0];
-  await recordHistory(
-    client,
-    { id: place.taskId, workspaceId: place.workspaceId },
-    [historyEntry(place, file, true)],
-  );
+  await recordAttachment(client, place, file, true);
   const attachment = (await selectAttachment(client, id))!;
-  await record(client, place, id, "upsert");
+  await recordFileChange(client, {
+    fileId: file.id,
+    attachmentId: id,
+    kind: "upsert",
+  });
   return { attachment, added: true };
 }
 
@@ -239,18 +248,20 @@ export function attachFile(
       taskId,
     ]);
     if (!task.rowCount) return { status: "not_found" as const };
-    const file = await client.query<NamedFile & { projectId: string }>(
-      `SELECT id, name, project_id AS "projectId" FROM file WHERE id = $1`,
+    const found = await client.query<{ projectId: string }>(
+      `SELECT project_id AS "projectId" FROM file WHERE id = $1`,
       [fileId],
     );
-    if (!file.rows[0]) return { status: "file_not_found" as const };
-    const place = await findPlace(client, taskId, file.rows[0].projectId);
+    if (!found.rows[0]) return { status: "file_not_found" as const };
+    const place = await findPlace(client, taskId, found.rows[0].projectId);
     // Whoever sees the file also sees whether the task is in its project.
     if (place.status === "not_found") {
       return { status: "file_elsewhere" as const };
     }
     if (place.status !== "ok") return place;
-    const result = await insertAttachment(client, place, file.rows[0]);
+    const file = await lockFile(client, fileId);
+    if (!file) return { status: "file_not_found" as const };
+    const result = await insertAttachment(client, place, file);
     return { status: "attached" as const, ...result };
   });
 }
@@ -269,23 +280,24 @@ export function detachFile(
     await lockTask(client, found.task);
     const place = await findPlace(client, found.task, found.project);
     if (place.status !== "ok") return place;
+    const file = await lockFile(client, found.file);
     // Somebody else may have ended it before the lock.
-    const attachment = await selectAttachment(client, attachmentId);
-    if (!attachment) return { status: "not_found" as const };
-    const { id, file, name } = attachment;
-    await recordHistory(
-      client,
-      { id: place.taskId, workspaceId: place.workspaceId },
-      [historyEntry(place, { id: file, name }, false)],
-    );
+    if (!file || !(await selectAttachment(client, attachmentId))) {
+      return { status: "not_found" as const };
+    }
+    await recordAttachment(client, place, file, false);
     const ended = await client.query(
       "DELETE FROM task_attachment WHERE id = $1",
-      [id],
+      [attachmentId],
     );
     if (ended.rowCount !== 1) {
       throw new Error("The attachment could not be ended");
     }
-    await record(client, place, id, "delete");
+    await recordFileChange(client, {
+      fileId: file.id,
+      attachmentId,
+      kind: "delete",
+    });
     return { status: "detached" as const };
   });
 }
@@ -338,7 +350,9 @@ export function releaseAttachment(
     if (place.status !== "ok") return place;
     const released = await releaseUpload(actor, upload, content);
     if (released.status !== "released") return released;
-    const { attachment } = await insertAttachment(client, place, released.file);
+    // Its own row, so the lock is there already.
+    const file = (await lockFile(client, released.file.id))!;
+    const { attachment } = await insertAttachment(client, place, file);
     return { status: "released" as const, attachment };
   });
 }

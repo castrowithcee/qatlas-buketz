@@ -151,7 +151,7 @@ const customFieldSchema = z.strictObject({
     }),
 });
 
-const taskSchema = z.strictObject({
+export const taskSchema = z.strictObject({
   id: nameField(
     "Id in the source, unique among all tasks of the import. Together with source it finds the task again at the next import into the same project.",
   ),

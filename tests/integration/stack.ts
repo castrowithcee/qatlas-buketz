@@ -62,6 +62,21 @@ export async function waitFor<T>(
   }
 }
 
+/** Waits until the worker has scanned every file of the workspace, only then others see them. */
+export async function filesScanned(workspaceId: string): Promise<void> {
+  const pending = await waitFor(
+    async () =>
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.file_version WHERE workspace_id = '${workspaceId}' AND scan_state = 'pending'`,
+      ),
+    (count) => count === "0",
+    60_000,
+    200,
+  );
+  if (pending !== "0") throw new Error("The virus scan did not finish");
+}
+
 // Runs a multi-statement script in ONE database session (one connection), as the role, and returns
 // stdout and stderr together. Statement errors do not abort the script, so a test can see them.
 export function psqlSession(

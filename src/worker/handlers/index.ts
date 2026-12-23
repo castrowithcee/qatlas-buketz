@@ -11,6 +11,8 @@ import { syncHandlers } from "./sync";
 import { uebernahmeHandlers } from "./uebernahme";
 import { betriebHandlers } from "./betrieb";
 import { dateienHandlers } from "./dateien";
+import { automatisierungHandlers } from "./automatisierung";
+import { zusammenarbeitHandlers } from "./zusammenarbeit";
 
 /** Every area is registered already: a new job type only changes the file of its area. */
 export const handlers = collectHandlers([
@@ -26,4 +28,6 @@ export const handlers = collectHandlers([
   uebernahmeHandlers,
   betriebHandlers,
   dateienHandlers,
+  automatisierungHandlers,
+  zusammenarbeitHandlers,
 ]);

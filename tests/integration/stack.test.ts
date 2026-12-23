@@ -77,6 +77,7 @@ describe("compose stack", () => {
         version: expect.any(String),
         oldestDueJobSeconds: expect.any(Number),
         failedJobs: expect.any(Number),
+        virusScan: "ok",
       },
     });
 
@@ -96,6 +97,7 @@ describe("compose stack", () => {
         version: expect.any(String),
         oldestDueJobSeconds: expect.any(Number),
         failedJobs: expect.any(Number),
+        virusScan: "ok",
       });
     } finally {
       compose(["start", "worker"]);

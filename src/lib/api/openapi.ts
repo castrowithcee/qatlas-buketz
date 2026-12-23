@@ -52,6 +52,7 @@ const ERROR_RESPONSES = {
   413: "TooLarge",
   422: "Unprocessable",
   429: "RateLimited",
+  503: "Unavailable",
 } as const;
 
 const IDEMPOTENCY_PARAMETER: Json = {
@@ -62,14 +63,13 @@ const IDEMPOTENCY_PARAMETER: Json = {
     "Unique per intended change, the same when the request is repeated.",
   schema: { type: "string", minLength: 1, maxLength: 200 },
 };
-const IF_MATCH_PARAMETER: Json = {
+const ifMatchParameter = (field: "version" | "revision"): Json => ({
   name: "If-Match",
   in: "header",
   required: false,
-  description:
-    "The version this change is based on, instead of 'version' in the body.",
+  description: `The ${field} this change is based on, instead of '${field}' in the body.`,
   schema: { type: "string" },
-};
+});
 
 // OpenAPI 3.1 describes raw bytes by a media type without a schema.
 const BINARY_CONTENT: Json = { "application/octet-stream": {} };
@@ -79,6 +79,17 @@ const EVENTS_CONTENT: Json = { "text/event-stream": {} };
 
 const MARKDOWN_CONTENT: Json = {
   "text/markdown": { schema: { type: "string" } },
+};
+
+const PAGE_CONTENT: Json = {
+  ...MARKDOWN_CONTENT,
+  "text/html": { schema: { type: "string" } },
+  "application/json": {
+    schema: {
+      type: "object",
+      description: "The blocks in the JSON shape of ProseMirror.",
+    },
+  },
 };
 
 const TOON_CONTENT: Json = {
@@ -104,8 +115,8 @@ function responses(endpoint: Endpoint): Json {
                 ? BINARY_CONTENT
                 : schema === "events"
                   ? EVENTS_CONTENT
-                  : schema === "markdown"
-                    ? MARKDOWN_CONTENT
+                  : schema === "page"
+                    ? PAGE_CONTENT
                     : {
                         "application/json": { schema: jsonSchema(schema) },
                         ...(toon ? TOON_CONTENT : {}),
@@ -115,7 +126,7 @@ function responses(endpoint: Endpoint): Json {
     };
   }
   const described = [400, 401, 403, 404, 429, ...(endpoint.errors ?? [])];
-  if (endpoint.method !== "GET") described.push(422);
+  if (endpoint.method !== "GET" && !endpoint.storesNothing) described.push(422);
   if (endpoint.versioned) described.push(409);
   for (const [status, name] of Object.entries(ERROR_RESPONSES)) {
     if (described.includes(Number(status))) {
@@ -130,16 +141,20 @@ function operation(endpoint: Endpoint): Json {
   const all = [
     ...(params ? parameters(params, "path") : []),
     ...(query ? parameters(query, "query") : []),
-    ...(endpoint.method === "GET" ? [] : [IDEMPOTENCY_PARAMETER]),
+    ...(endpoint.method === "GET" || endpoint.storesNothing
+      ? []
+      : [IDEMPOTENCY_PARAMETER]),
     ...(endpoint.versioned
       ? [
           body === "binary"
             ? {
-                ...IF_MATCH_PARAMETER,
+                ...ifMatchParameter("version"),
                 required: true,
                 description: "The version this change is based on.",
               }
-            : IF_MATCH_PARAMETER,
+            : ifMatchParameter(
+                endpoint.versioned === true ? "version" : endpoint.versioned,
+              ),
         ]
       : []),
   ];
@@ -186,8 +201,8 @@ export function buildOpenApiDocument(
         "Authenticate with 'Authorization: Bearer <token>' (token created by a person under /konto/tokens) or with the session cookie. A Bearer header decides alone, the cookie is then ignored. A token acts with the rights of its account and no more; managing tokens, accounts, memberships and roles is not possible with a token. A token may be restricted to workspaces, to single projects and teamspaces and to reading: anything outside behaves as if it did not exist, and a write with a read-only token answers 403 token_read_only. GET /api/v1/me shows the restriction.",
         `Limit: ${API_RATE_LIMIT.max} requests per ${API_RATE_LIMIT.window} seconds per token (per account for cookie calls). Beyond it the API answers 429 with a Retry-After header in seconds.`,
         `Lists: limit (1 to ${MAX_LIMIT}, default ${DEFAULT_LIMIT}), cursor (opaque, from nextCursor) and fields (comma separated, core fields without it). format=toon or Accept: ${TOON_MEDIA_TYPE} returns the same data as TOON (Token-Oriented Object Notation), which is smaller than JSON. Errors stay JSON.`,
-        "Writes: every POST, PUT, PATCH and DELETE needs an Idempotency-Key header. Repeating the same request with the same key within 24 hours returns the stored answer, refusals included, without executing again. Only a 5xx, a 429 or an authentication error is not stored, repeat those with the same key. The same key with another request answers 422 idempotency_key_reused.",
-        "Versions: changeable resources carry an integer version. Changing or deleting one requires the version it is based on, as 'version' in the body or as If-Match. If it is outdated, the API changes nothing and answers 409 version_conflict with currentVersion.",
+        "Writes: every POST, PUT, PATCH and DELETE needs an Idempotency-Key header, except one that says it changes nothing. Repeating the same request with the same key within 24 hours returns the stored answer, refusals included, without executing again. Only a 5xx, a 429 or an authentication error is not stored, repeat those with the same key. The same key with another request answers 422 idempotency_key_reused.",
+        "Versions: changeable resources carry an integer version. Changing or deleting one requires the version it is based on, as 'version' in the body or as If-Match. If it is outdated, the API changes nothing and answers 409 version_conflict with currentVersion. The content of a page has a revision of its own and joins changes instead, see its endpoint.",
         "Batch: POST /api/v1/batch carries several writes at once, each with its own result. The operations that can be part of it say so.",
         "Every error has the shape of the Error schema. Every response carries Cache-Control: no-store.",
       ].join("\n\n"),
@@ -219,17 +234,26 @@ export function buildOpenApiDocument(
           "No such endpoint or resource (code not_found).",
         ),
         Conflict: errorResponse(
-          "The current state does not allow this (codes conflict, version_conflict with currentVersion).",
+          "The current state does not allow this (codes conflict, version_conflict with currentVersion, for the content of a page also revision_expired, block_conflict with blocks and content_would_be_lost with losses).",
         ),
         Gone: errorResponse(
           "The cursor is too old to continue without a gap (code cursor_expired).",
         ),
         TooLarge: errorResponse(
-          "The content exceeds its limit (code too_large).",
+          "The content exceeds its limit (codes too_large, page_too_large).",
         ),
         Unprocessable: errorResponse(
-          "Well-formed, but not processable as sent (codes idempotency_key_reused, unsupported_format_version).",
+          "Well-formed, but not processable as sent (codes idempotency_key_reused, unsupported_format_version, for the content of a page also too_deep, paragraph_too_complex, too_complex, invalid_content and unknown_placeholder).",
         ),
+        Unavailable: {
+          ...errorResponse("No capacity at the moment (code unavailable)."),
+          headers: {
+            "Retry-After": {
+              description: "Seconds to wait.",
+              schema: { type: "integer", minimum: 1 },
+            },
+          },
+        },
         RateLimited: {
           ...errorResponse("Too many requests (code rate_limited)."),
           headers: {

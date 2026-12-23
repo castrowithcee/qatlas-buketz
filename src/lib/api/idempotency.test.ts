@@ -39,7 +39,7 @@ vi.mock("@/lib/db", () => {
   };
 });
 
-const { runIdempotent, runUpload } = await import("./idempotency");
+const { runIdempotent, runPrepared, runUpload } = await import("./idempotency");
 const { errors } = await import("./errors");
 
 const actor = { accountId: "a", tokenId: "t" };
@@ -135,6 +135,40 @@ describe("runIdempotent", () => {
       await expect(runIdempotent(request("k"), actor, run)).rejects.toBe(error);
       expect((await runIdempotent(request("k"), actor, run)).status).toBe(200);
     }
+  });
+});
+
+describe("runPrepared", () => {
+  it("does the long work once for a repetition and leaves the body to it", async () => {
+    let n = 0;
+    const call = (body = "{}") => {
+      const sent = request("k", body);
+      return runPrepared(sent, actor, async () => {
+        const text = await sent.text();
+        n += 1;
+        return () => Response.json({ text });
+      });
+    };
+    const first = await call();
+    expect(await first.clone().json()).toEqual({ text: "{}" });
+    expect(await (await call()).text()).toBe(await first.text());
+    expect(n).toBe(1);
+    await expect(call('{"a":1}')).rejects.toMatchObject({
+      init: { code: "idempotency_key_reused" },
+    });
+    expect(n).toBe(1);
+  });
+
+  it("stores a refusal of the long work, but not that there was no capacity", async () => {
+    const begin = vi
+      .fn<() => Promise<() => Response>>(async () => () => Response.json({}))
+      .mockRejectedValueOnce(errors.unavailable())
+      .mockRejectedValueOnce(errors.notFound());
+    const call = () => runPrepared(request("k"), actor, begin);
+    await expect(call()).rejects.toMatchObject({ init: { status: 503 } });
+    expect((await call()).status).toBe(404);
+    expect((await call()).status).toBe(404);
+    expect(begin).toHaveBeenCalledTimes(2);
   });
 });
 
