@@ -47,7 +47,7 @@ services:
   fetcher:
     environment:
       # Lets the fetcher reach exactly this private target. Never set outside CI.
-      FETCHER_TEST_ALLOW: linkvorschau-site:8080
+      FETCHER_TEST_ALLOW: linkvorschau-site:80
 
   # The foreign web server of the link preview tests. It records what it is asked (GET /_log).
   linkvorschau-site:
@@ -59,10 +59,9 @@ services:
     networks:
       - fetch-egress
     ports:
-      - "127.0.0.1:${CI_SITE_PORT:-8090}:8080"
+      - "127.0.0.1:${CI_SITE_PORT:-8090}:80"
     healthcheck:
-      test:
-        ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/_log"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/_log"]
       interval: 5s
       timeout: 5s
       retries: 12
