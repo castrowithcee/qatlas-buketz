@@ -46,15 +46,11 @@ function failures(from: number, to: number, schema: "page" | "text") {
 }
 
 describe("random pages come back from Markdown without a difference", () => {
-  it.each([0, 200, 400, 600])(
-    "page, from seed %i",
-    (seed) => {
-      expect(failures(seed, seed + 200, "page")).toEqual([]);
-    },
-    30_000,
-  );
+  it.each([0, 200, 400, 600])("page, from seed %i", (seed) => {
+    expect(failures(seed, seed + 200, "page")).toEqual([]);
+  });
 
   it("text, from seed 800", () => {
     expect(failures(800, 1_000, "text")).toEqual([]);
-  }, 30_000);
+  });
 });
