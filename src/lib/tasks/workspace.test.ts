@@ -11,7 +11,7 @@ const { client, statements, answer } = vi.hoisted(() => {
       statements.push({ text, values });
       if (text.includes("is_workspace_member"))
         return { rows: [{ allowed: true }] };
-      if (text.includes("AS editor")) return { rows: [{ editor: true }] };
+      if (text.includes("AS exact")) return { rows: [{ exact: true }] };
       if (text.includes("FROM field_definition"))
         return { rows: [{ id: values[1] && FIELD, type: answer.fieldType }] };
       if (text.includes("FROM field_option WHERE definition_id = $1"))

@@ -227,6 +227,22 @@ body {
       text-align: start;
       vertical-align: top;
     }
+    & :where(th, td)[data-width] {
+      width: attr(data-width px, auto);
+      min-width: attr(data-width px, 6rem);
+    }
+    & :where(th, td)[data-width="120"] {
+      min-width: 120px;
+    }
+    & :where(th, td)[data-width="200"] {
+      min-width: 200px;
+    }
+    & :where(th, td)[data-width="320"] {
+      min-width: 320px;
+    }
+    & :where(th, td)[data-width="480"] {
+      min-width: 480px;
+    }
     & th {
       font-weight: 600;
     }
@@ -278,10 +294,22 @@ body {
         gap: 1rem;
       }
       & [data-block="column"] {
-        /* The second value counts where attr() cannot give a number. */
-        flex: 1 1 0;
+        flex: 50 1 0;
         flex-grow: attr(data-width type(<number>), 50);
         min-width: 6rem;
+      }
+      /* What the menu offers, for browsers in which attr() cannot give a number. */
+      & [data-block="column"][data-width="25"] {
+        flex-grow: 25;
+      }
+      & [data-block="column"][data-width="33"] {
+        flex-grow: 33;
+      }
+      & [data-block="column"][data-width="67"] {
+        flex-grow: 67;
+      }
+      & [data-block="column"][data-width="75"] {
+        flex-grow: 75;
       }
     }
     & img {
@@ -303,6 +331,87 @@ body {
     }
     & span[data-block="unknown"] {
       padding-inline: 0.25rem;
+    }
+
+    /* The same in the editor, where some elements are others. */
+    & [data-block="details"] {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-box);
+      padding: 0.75rem;
+      margin-block: 0.75rem;
+    }
+    & [data-block="detailsSummary"] {
+      font-weight: 600;
+    }
+    & [data-block="details"]:has(> button) {
+      display: flex;
+      padding: 0;
+
+      & > button {
+        display: grid;
+        flex: none;
+        place-items: center;
+        align-self: flex-start;
+        border-radius: var(--radius-box);
+
+        &::before {
+          content: "";
+          width: 0.5rem;
+          height: 0.5rem;
+          border: solid currentColor;
+          border-width: 0 2px 2px 0;
+          rotate: -45deg;
+        }
+      }
+      &[data-open] > button::before {
+        rotate: 45deg;
+      }
+      & > div {
+        flex: 1;
+        min-width: 0;
+        /* In line with the button. */
+        padding-block: 0.5625rem;
+        padding-inline-end: 0.75rem;
+      }
+      &:not([data-open]) > div > [data-block="detailsContent"] {
+        display: none;
+      }
+    }
+    & [data-content] > :first-child {
+      margin-top: 0;
+    }
+    & [data-content] > :last-child {
+      margin-bottom: 0;
+    }
+    & li:has(> [data-content]) {
+      display: flex;
+      gap: 0.25rem;
+
+      & > [data-content] {
+        flex: 1;
+        min-width: 0;
+        /* In line with the checkbox. */
+        padding-top: 0.5625rem;
+      }
+    }
+    & ul:has(> li > [data-content]) {
+      padding-inline-start: 0;
+    }
+    /* The label is the target. */
+    & li > label {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 2.75rem;
+      height: 2.75rem;
+      cursor: pointer;
+    }
+    & li > label > input {
+      width: 1.125rem;
+      height: 1.125rem;
+      min-width: 0;
+      min-height: 0;
+      accent-color: var(--accent);
     }
 
     & [data-align="left"] {
@@ -367,6 +476,54 @@ body {
     }
     & [data-background="red"] {
       background: var(--mark-red);
+    }
+  }
+}
+
+/* What an editor needs to show and to change text as it is. */
+@layer components {
+  .ProseMirror {
+    position: relative;
+    min-height: 40dvh;
+    white-space: pre-wrap;
+    white-space: break-spaces;
+    font-variant-ligatures: none;
+
+    /* The cursor shows the focus. */
+    &:focus-visible {
+      outline: none;
+    }
+    & [contenteditable="false"] {
+      white-space: normal;
+    }
+    & pre {
+      white-space: pre;
+    }
+    & img.ProseMirror-separator {
+      display: inline;
+      width: 0;
+      height: 0;
+      margin: 0;
+      border: 0;
+    }
+    & .ProseMirror-selectednode {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    &[data-placeholder] > p:first-child::before {
+      content: attr(data-placeholder);
+      float: left;
+      height: 0;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    & [data-block="detailsSummary"]:has(> br:only-child)::before {
+      content: "Titel";
+      float: left;
+      height: 0;
+      color: var(--muted);
+      font-weight: 400;
+      pointer-events: none;
     }
   }
 }

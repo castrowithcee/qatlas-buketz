@@ -89,13 +89,13 @@ async function orderOf(
     case "deadline":
       return { key: DEADLINE_END_SQL, type: "timestamptz", nullable: true };
     case "updatedAt": {
-      // Exact only for who may edit every task that can be listed, the order tells the time too.
-      const result = await client.query<{ editor: boolean }>(
+      // Exact only with the history in every project that counts, the order tells the time too.
+      const result = await client.query<{ exact: boolean }>(
         `SELECT NOT EXISTS (SELECT unnest($1::uuid[])
-                            EXCEPT SELECT app.places_with_permission('project.edit')) AS editor`,
+                            EXCEPT SELECT app.places_with_permission('project.history')) AS exact`,
         [matching.places],
       );
-      return result.rows[0]!.editor
+      return result.rows[0]!.exact
         ? { key: "t.updated_at", type: "timestamptz", nullable: false }
         : {
             key: sortKey(sort, descending, false),

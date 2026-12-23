@@ -16,6 +16,7 @@ import {
   SILENCE_MS,
 } from "./follow-changes";
 import { FollowPages, LivePlace } from "./live-place";
+import { addOpenPage, offerText } from "./open-pages";
 import { pagesChanged } from "./page-tree-store";
 import { takeHandedOver } from "./own-text";
 import { dropUnsent, taskKey, useSave } from "./use-save";
@@ -311,6 +312,7 @@ describe("LivePlace", () => {
       .map(({ value }) => value);
     expect(shown).toEqual(["und mir", "Ganz neu"]);
     expect(document.body.textContent).not.toContain("Text von anderen");
+    await wait(0);
     expect(reload).toHaveBeenCalledOnce();
     expect(JSON.stringify(sessionStorage)).not.toContain(
       "Text von anderen und",
@@ -325,6 +327,41 @@ describe("LivePlace", () => {
     expect(Object.keys(sessionStorage)).toEqual([
       "buketz.unsent:a:project:other:task:t:title",
     ]);
+  });
+
+  it("offers text that a page of the lost place had not stored yet", async () => {
+    let clear = () => {};
+    const remove = addOpenPage({
+      accountId: "a",
+      placeId: "p",
+      lose() {
+        offerText({ reason: "gone", text: "Mein Text" });
+        return new Promise((resolve) => (clear = resolve));
+      },
+      forget: async () => {},
+    });
+    await open();
+    source().send(
+      "change",
+      change({ type: "project", id: "p", kind: "access_lost" }),
+      "c2",
+    );
+    const text = screen.getByLabelText<HTMLTextAreaElement>("Seite");
+    expect(text.value).toBe("Mein Text");
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    // The load would keep the text from being removed from the device.
+    await wait(0);
+    expect(reload).not.toHaveBeenCalled();
+    expect(takeHandedOver("a")).toBeNull();
+    act(() => offerText({ reason: "gone", text: "Von gestern" }));
+    clear();
+    await wait(0);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(takeHandedOver("a")).toEqual([
+      { label: "Seite", text: "Mein Text" },
+      { label: "Seite", text: "Von gestern" },
+    ]);
+    remove();
   });
 
   it("offers the sign-in after signing out", async () => {

@@ -1,0 +1,227 @@
+// @vitest-environment happy-dom
+import "fake-indexeddb/auto";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import type { Editor } from "@tiptap/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { COLLAB_CLOSE } from "@/lib/pages/collab-protocol";
+import { createTypes, FRAGMENT } from "@/lib/pages/collab/state";
+import { TestService } from "./editor/test-service";
+import { EditablePage } from "./editable-page";
+import { dismissText } from "./open-pages";
+import { RescuedTextSheet } from "./rescued-text";
+import { SignOutButton } from "./sign-out-button";
+
+const router = { refresh: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("./editor/actions", () => ({ loadTitlesAction: async () => [] }));
+const auth = vi.hoisted(() => ({
+  getSession: vi.fn(async () => ({
+    data: { user: { id: "anna" } },
+    error: null,
+  })),
+  signOut: vi.fn(async () => {}),
+}));
+vi.mock("@/lib/auth/client", () => ({ authClient: auth }));
+
+vi.setConfig({ testTimeout: 30_000 });
+const soon = (check: () => void) => waitFor(check, { timeout: 15_000 });
+
+let service: TestService;
+beforeEach(() => {
+  service = new TestService();
+  service.doc.getXmlFragment(FRAGMENT).insert(
+    0,
+    createTypes([
+      {
+        type: "heading",
+        attrs: { id: "aaaaaaaaaaaa", level: 1 },
+        content: [{ type: "text", text: "Teil eins" }],
+      },
+      {
+        type: "heading",
+        attrs: { id: "bbbbbbbbbbbb", level: 2 },
+        content: [{ type: "text", text: "Teil zwei" }],
+      },
+    ]),
+  );
+  vi.stubGlobal("WebSocket", service.WebSocket);
+});
+afterEach(() => {
+  cleanup();
+  dismissText();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+const show = (pageId: string, canEdit = true) => (
+  <>
+    <RescuedTextSheet />
+    <EditablePage
+      canEdit={canEdit}
+      accountId="anna"
+      placeId="place"
+      pageId={pageId}
+    >
+      <p>HTML vom Server</p>
+    </EditablePage>
+  </>
+);
+const field = () => screen.getByRole("textbox", { name: "Inhalt der Seite" });
+const write = (text: string) => {
+  const { editor } = field() as HTMLElement & { editor: Editor };
+  act(() => void editor.view.dispatch(editor.state.tr.insertText(text, 1)));
+};
+
+describe("EditablePage", () => {
+  it("shows the HTML to a reader and asks the service for nothing", async () => {
+    render(show("reader", false));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(screen.getByText("HTML vom Server")).toBeTruthy();
+    expect(service.received).toHaveLength(0);
+  });
+
+  it("shows the HTML until everything is there, then the editor", async () => {
+    render(show("writer"));
+    expect(screen.getByText("HTML vom Server")).toBeTruthy();
+    await soon(() => expect(field().textContent).toContain("Teil eins"));
+    expect(screen.queryByText("HTML vom Server")).toBeNull();
+    expect(screen.getByText("Vom Server bestätigt")).toBeTruthy();
+    const outline = await screen.findByRole("navigation", {
+      name: "Gliederung",
+    });
+    expect(outline.querySelector("a")?.getAttribute("href")).toBe(
+      "#block-aaaaaaaaaaaa",
+    );
+    expect(field().querySelector("#block-aaaaaaaaaaaa")).not.toBeNull();
+
+    write("Mein ");
+    await soon(() => expect(outline.textContent).toContain("Mein Teil eins"));
+    await soon(() => {
+      expect(service.doc.getXmlFragment(FRAGMENT).get(0).toString()).toContain(
+        "Mein Teil eins",
+      );
+      expect(screen.getByText("Vom Server bestätigt")).toBeTruthy();
+    });
+  });
+
+  it("has the bar for touch instead of the one beside the text where that is needed", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    render(show("phone"));
+    await soon(() => expect(field().textContent).toContain("Teil eins"));
+    const { editor } = field() as HTMLElement & { editor: Editor };
+    act(() => {
+      editor.view.focus();
+      editor.commands.setTextSelection({ from: 1, to: 5 });
+    });
+    const [bar, ...others] = await screen.findAllByRole("toolbar");
+    expect(bar!.getAttribute("aria-label")).toBe("Seite bearbeiten");
+    expect(others).toHaveLength(0);
+  });
+
+  it("stays readable when the service cannot be reached", async () => {
+    service.isReachable = false;
+    render(show("offline"));
+    await soon(() =>
+      expect(screen.getByText(/gerade nicht schreiben/)).toBeTruthy(),
+    );
+    expect(screen.getByText("HTML vom Server")).toBeTruthy();
+  });
+
+  it("keeps the text and takes no more of it when the page is full", async () => {
+    render(show("full"));
+    await soon(() => expect(field()).toBeTruthy());
+    service.isStoring = false;
+    write("Noch da ");
+    act(() => service.close(COLLAB_CLOSE.full));
+    await soon(() =>
+      expect(screen.getByText(/zu viele Personen/)).toBeTruthy(),
+    );
+    expect(field().textContent).toContain("Noch da Teil eins");
+    expect(field().getAttribute("contenteditable")).toBe("false");
+    expect(screen.getByText("Lokal gespeichert")).toBeTruthy();
+
+    service.isStoring = true;
+    fireEvent.click(screen.getByRole("button", { name: "Erneut versuchen" }));
+    await soon(() =>
+      expect(screen.getByText("Vom Server bestätigt")).toBeTruthy(),
+    );
+    expect(field().getAttribute("contenteditable")).toBe("true");
+  });
+
+  it("goes back to the HTML without the right to edit and offers the text once", async () => {
+    const { rerender } = render(show("lost"));
+    await soon(() => expect(field()).toBeTruthy());
+    service.isStoring = false;
+    write("Verloren ");
+    act(() => service.authorize("readonly"));
+    await soon(() => expect(router.refresh).toHaveBeenCalled());
+    expect(screen.getByText("HTML vom Server")).toBeTruthy();
+    expect(
+      screen.queryByRole("textbox", { name: "Inhalt der Seite" }),
+    ).toBeNull();
+    // The server answers that the account only reads.
+    rerender(show("lost", false));
+    expect(
+      screen.getByText("Du darfst diese Seite nur noch lesen."),
+    ).toBeTruthy();
+    const text = screen.getByLabelText("Dein Text") as HTMLTextAreaElement;
+    expect(text.value).toContain("Verloren");
+
+    // Closed by accident it is not gone yet.
+    fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+    expect(screen.getByLabelText("Dein Text")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Text verwerfen" }));
+    expect(screen.queryByLabelText("Dein Text")).toBeNull();
+  });
+
+  it("hides a page that can no longer be seen", async () => {
+    render(show("gone"));
+    await soon(() => expect(field()).toBeTruthy());
+    act(() => service.close(COLLAB_CLOSE.notFound));
+    await soon(() =>
+      expect(screen.getByText(/gibt es nicht mehr/)).toBeTruthy(),
+    );
+    expect(screen.queryByText("HTML vom Server")).toBeNull();
+    expect(document.body.textContent).not.toContain("Teil eins");
+  });
+});
+
+describe("SignOutButton", () => {
+  it("asks before it deletes text that is not stored", async () => {
+    const assign = vi.fn();
+    vi.spyOn(window.location, "assign").mockImplementation(assign);
+    render(show("sign-out"));
+    await soon(() => expect(field()).toBeTruthy());
+    service.isStoring = false;
+    write("Privat ");
+    render(<SignOutButton accountId="anna" />);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    fireEvent.click(screen.getByRole("button", { name: "Abmelden" }));
+    await soon(() =>
+      expect(screen.getByText(/Trotzdem abmelden/)).toBeTruthy(),
+    );
+    expect(auth.signOut).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Abmelden und Text löschen" }),
+    );
+    await soon(() => expect(assign).toHaveBeenCalled());
+    expect(document.body.textContent).not.toContain("Privat");
+
+    // Nothing is left to ask about.
+    cleanup();
+    render(<SignOutButton accountId="anna" />);
+    fireEvent.click(screen.getByRole("button", { name: "Abmelden" }));
+    await soon(() => expect(assign).toHaveBeenCalledTimes(2));
+  });
+});

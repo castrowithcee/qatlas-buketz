@@ -55,7 +55,8 @@ export type PageView = {
   /** The pages it lies under, the top one first. */
   ancestors: { id: string; title: string }[];
   lastChange: {
-    /** Calendar date in the given time zone. */
+    /** Calendar date in the given time zone, without project.history in UTC: a chosen zone would
+     * narrow down the time. */
     on: string;
     /** When and who only with project.history, null without it. */
     at: string | null;
@@ -87,7 +88,8 @@ export function getPageView(
                                         ORDER BY up.height DESC), '[]'::json)
                  FROM up WHERE up.height > 0) AS ancestors,
               json_build_object(
-                'on', to_char(l.at AT TIME ZONE $4, 'YYYY-MM-DD'),
+                'on', to_char(l.at AT TIME ZONE CASE WHEN x.history THEN $4 ELSE 'UTC' END,
+                              'YYYY-MM-DD'),
                 'at', CASE WHEN x.history
                         THEN to_char(l.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
                 'by', CASE WHEN x.history AND w.known THEN json_build_object(

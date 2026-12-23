@@ -10,6 +10,7 @@ import {
   PROJECT_LINK_URL_MAX_LENGTH,
   PROJECT_LINKS_MAX,
 } from "@/lib/projects/details";
+import { PROJECT_HISTORY_ACCESS } from "@/lib/projects/history-access";
 import { PROJECT_SHARING } from "@/lib/projects/sharing";
 import { versionField, type Endpoint } from "../contract";
 import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
@@ -100,6 +101,10 @@ const sharingField = z.enum(PROJECT_SHARING);
 const SHARING =
   "Who adds tasks of the project to other projects, other tasks to it, and takes them out: editors for everybody who may edit, managers only for those who manage it.";
 
+const historyAccessField = z.enum(PROJECT_HISTORY_ACCESS);
+const HISTORY_ACCESS =
+  "Who sees the history and the earlier versions of tasks and pages of the project: editors for everybody whose role includes it, from editor on, managers only for those who manage it.";
+
 /** Shared by projects and teamspaces. */
 export const responsibleGroupSchema = z
   .object({ id: z.uuid(), name: z.string() })
@@ -126,6 +131,7 @@ export const PROJECT_FIELDS = [
   "version",
   "customFields",
   "sharing",
+  "historyAccess",
   "responsibleGroup",
   "role",
   "statusId",
@@ -162,6 +168,9 @@ export const projectSchema = z.object({
   customFields: customFieldsSchema,
   sharing: sharingField.nullable().meta({
     description: `${SHARING} null unless the account may manage the project.`,
+  }),
+  historyAccess: historyAccessField.nullable().meta({
+    description: `${HISTORY_ACCESS} null unless the account may manage the project.`,
   }),
   responsibleGroup: responsibleGroupSchema,
   role: z.string().nullable().meta({
@@ -214,6 +223,9 @@ export const projectChangeSchema = z
       .optional()
       .meta({ description: "true archives the project." }),
     sharing: sharingField.optional().meta({ description: SHARING }),
+    historyAccess: historyAccessField
+      .optional()
+      .meta({ description: HISTORY_ACCESS }),
     responsibleGroupId: responsibleGroupIdField.optional(),
     customFields: customFieldsChangeSchema,
     statusId: z.uuid().nullable().optional().meta({
@@ -556,7 +568,7 @@ export const zugriffEndpoints: Endpoint[] = [
     path: "/api/v1/projects/{projectId}",
     summary: "Change a project",
     description:
-      "Renames, archives, sets who shares its tasks, the responsible group, status, lead, period, color, description, web links and the values of the custom fields added to the project with target project. customFields alone need the permission to edit the project, everything else, also together with customFields, the permission to manage it. Without the former responsible group somebody who may manage the project has to remain, otherwise 409. Returns the changed project with its new version.",
+      "Renames, archives, sets who shares its tasks, who sees its history, the responsible group, status, lead, period, color, description, web links and the values of the custom fields added to the project with target project. customFields alone need the permission to edit the project, everything else, also together with customFields, the permission to manage it. Without the former responsible group somebody who may manage the project has to remain, otherwise 409. Returns the changed project with its new version.",
     params: projectParamsSchema,
     body: projectChangeSchema,
     responses: { 200: projectSchema },

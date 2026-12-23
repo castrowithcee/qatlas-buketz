@@ -19,6 +19,7 @@ import {
   type PagePlace,
 } from "@/lib/pages";
 import { buttonClass } from "./button";
+import { EditablePage } from "./editable-page";
 import { Icon } from "./icons";
 import { LastChange, PageBodyView } from "./page-content";
 import { PageCommands, PageMenu } from "./page-commands";
@@ -181,7 +182,15 @@ export async function PlacePage({
           Versionen
         </Link>
       )}
-      <PageBodyView body={body} />
+      <EditablePage
+        key={page.id}
+        canEdit={canEdit}
+        accountId={actor.accountId}
+        placeId={place.id}
+        pageId={page.id}
+      >
+        <PageBodyView body={body} />
+      </EditablePage>
       <RevealPage
         place={place}
         ancestors={page.ancestors.map(({ id }) => id)}

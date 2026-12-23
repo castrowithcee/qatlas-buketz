@@ -235,6 +235,7 @@ describe("pages and versions", () => {
         revision: 1,
         hasChildren: false,
         updatedOn: (page.updatedAt as string).slice(0, 10),
+        createdOn: (page.createdAt as string).slice(0, 10),
         createdBy: ids.editor,
         createdByToken: token,
         createdAt: expect.stringMatching(/^\d{4}-.*Z$/),

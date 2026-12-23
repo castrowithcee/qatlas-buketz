@@ -2,7 +2,12 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { PlaceKind } from "@/lib/permissions";
 import { entryActor, type EntryActor, type ImportedAuthor } from "@/lib/tasks";
-import { instant, restorableUntil } from "@/lib/tasks/sql";
+import {
+  instant,
+  restorableDay,
+  restorableUntil,
+  utcDate,
+} from "@/lib/tasks/sql";
 import {
   EXCERPT_LEAD,
   EXCERPT_LENGTH,
@@ -76,9 +81,12 @@ export type SearchCursor = {
 
 /** What the trash knows of a deleted object. */
 export type Deletion = {
-  deletedAt: string;
-  deletedBy: EntryActor;
-  /** Null while nothing ends it, as is daysLeft. */
+  /** Null without project.history, like deletedBy. */
+  deletedAt: string | null;
+  /** Calendar date in UTC. */
+  deletedOn: string;
+  deletedBy: EntryActor | null;
+  /** Null while nothing ends it, as is daysLeft. Without project.history only its day, at 00:00 UTC. */
   restorableUntil: string | null;
   /** Rounded up, so 1 on the last day. */
   daysLeft: number | null;
@@ -118,7 +126,7 @@ export type SearchHit = {
   contentState: "pending" | "read" | "unreadable" | null;
   /** Calendar date of the last change in UTC, for a deleted object of its deletion. */
   updatedOn: string;
-  // Who and when only with project.history, of a comment and of a deletion always. Null without it.
+  // Who and when only with project.history, of a comment always. Null without it.
   updatedAt: string | null;
   person: EntryActor | ImportedAuthor | null;
   /** Null for everything that is not in the trash. */
@@ -337,23 +345,25 @@ const TRASH_SQL = `
     SELECT a.n, h.*
       FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a (hit, n)
      CROSS JOIN LATERAL jsonb_to_record(a.hit) AS h (kind text, id uuid, place uuid, places uuid[],
-       "hiddenPlaces" integer, below integer, "deletedWith" uuid)
+       "hiddenPlaces" integer, below integer, "deletedWith" uuid, sees boolean)
   )
   SELECT e.kind, e.object_id AS id, e.title, true AS "ownTitle", NULL AS parent, NULL AS path,
          (SELECT json_build_object('id', t.id, 'name', t.name) FROM page_type t WHERE t.id = e.type_id)
            AS "pageType",
          json_build_object('id', w.id, 'name', w.name) AS workspace,
          json_build_object('id', p.id, 'kind', p.kind, 'name', pe.title, 'archived', pe.archived) AS place,
-         to_char(e.deleted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "updatedOn",
-         ${instant("e.deleted_at")} AS "updatedAt",
-         ${entryActor("e", "deleted_by", "deleted_token_name")} AS person,
+         ${utcDate("e.deleted_at")} AS "updatedOn",
+         d.at AS "updatedAt",
+         d.person,
          NULL AS section, NULL AS "contentState",
          json_build_object(
-           'deletedAt', ${instant("e.deleted_at")},
-           'deletedBy', ${entryActor("e", "deleted_by", "deleted_token_name")},
-           'restorableUntil', ${restorableUntil("e.workspace_id", "e.deleted_at")},
-           'daysLeft', ceil(extract(epoch FROM
-             NULLIF(app.trash_until(e.workspace_id, e.deleted_at), 'infinity') - now()) / 86400)::integer,
+           'deletedAt', d.at,
+           'deletedOn', ${utcDate("e.deleted_at")},
+           'deletedBy', d.person,
+           'restorableUntil', d.until,
+           -- At least 1: the day of the end is still open.
+           'daysLeft', CASE WHEN d.until IS NOT NULL THEN
+             greatest(1, ceil(extract(epoch FROM d.until::timestamptz - now()) / 86400)::integer) END,
            'below', h.below,
            'deletedWith', h."deletedWith",
            'places', (
@@ -370,6 +380,11 @@ const TRASH_SQL = `
     JOIN workspace w ON w.id = e.workspace_id
     JOIN place p ON p.id = h.place
     JOIN search_entry pe ON pe.kind = p.kind AND pe.object_id = p.id
+   CROSS JOIN LATERAL (
+     SELECT CASE WHEN h.sees THEN ${instant("e.deleted_at")} END AS at,
+            CASE WHEN h.sees THEN ${entryActor("e", "deleted_by", "deleted_token_name")} END AS person,
+            CASE WHEN h.sees THEN ${restorableUntil("e.workspace_id", "e.deleted_at")}
+                 ELSE ${restorableDay("e.workspace_id", "e.deleted_at")} END AS until) d
    CROSS JOIN LATERAL (
      SELECT greatest(1, coalesce(regexp_instr(e.body, $2::text, 1, 1, 0, 'i'), 0) - ${EXCERPT_LEAD}) AS start) x
    ORDER BY h.n`;

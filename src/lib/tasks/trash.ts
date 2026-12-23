@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount, withTransaction } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasProjectPermission } from "@/lib/permissions";
+import { resumeDescriptions } from "./description-follow";
 import { selectEnd } from "./end";
 import { lockHierarchy } from "./hierarchy";
 import { recordHistories } from "./history";
@@ -19,7 +20,10 @@ import {
   entryActor,
   instant,
   micros,
+  restorableDay,
   restorableUntil,
+  utcDate,
+  utcDayKey,
   type EntryActor,
 } from "./sql";
 import {
@@ -59,21 +63,33 @@ async function withTrash<T>(
 export type TrashedTask = {
   id: string;
   title: string;
-  deletedAt: string;
-  deletedBy: EntryActor;
-  /** Null while nothing ends it. */
+  /** Null without project.history, like deletedBy. */
+  deletedAt: string | null;
+  /** Calendar date in UTC. */
+  deletedOn: string;
+  deletedBy: EntryActor | null;
+  /** Null while nothing ends it. Without project.history only its day, at 00:00 UTC. */
   restorableUntil: string | null;
   /** The task whose deletion took this one along. Null when the actor may not restore that one. */
   deletedWith: string | null;
   version: number;
 };
-const COLUMNS = `t.id, t.title, ${instant("t.deleted_at")} AS "deletedAt",
-  ${entryActor("t", "deleted_by", "deleted_token_name")} AS "deletedBy",
-  ${restorableUntil("t.workspace_id", "t.deleted_at")} AS "restorableUntil",
+const forHistory = (value: string) => `CASE WHEN r.sees THEN ${value} END`;
+const COLUMNS = `t.id, t.title, ${forHistory(instant("t.deleted_at"))} AS "deletedAt",
+  ${utcDate("t.deleted_at")} AS "deletedOn",
+  ${forHistory(entryActor("t", "deleted_by", "deleted_token_name"))} AS "deletedBy",
+  CASE WHEN r.sees THEN ${restorableUntil("t.workspace_id", "t.deleted_at")}
+       ELSE ${restorableDay("t.workspace_id", "t.deleted_at")} END AS "restorableUntil",
   CASE WHEN t.deleted_with <> t.id AND app.has_task_trash_permission(t.deleted_with)
        THEN t.deleted_with END AS "deletedWith", t.version`;
+// Through its projects, because app.has_task_permission is false for every deleted task.
+const RIGHTS_SQL = `(SELECT EXISTS (SELECT 1 FROM task_project h WHERE h.task_id = t.id
+    AND h.project_id IN (SELECT app.places_with_permission('project.history'))) AS sees OFFSET 0) r`;
 
-/** The time of the deletion in microseconds and the id of the last task of a page. */
+/**
+ * The time of the deletion and the id of the last task of a page: in microseconds with
+ * project.history in the project, else only its day.
+ */
 export type TrashCursor = { key: string; id: string };
 export type ListTrashResult =
   | { status: "ok"; items: TrashedTask[]; next: TrashCursor | null }
@@ -86,16 +102,20 @@ export function listTrashedTasks(
   input: { limit: number; after: TrashCursor | null },
 ): Promise<ListTrashResult> {
   return withActingAccount(actor, async (client) => {
-    const may = (permission: "project.view" | "project.edit") =>
-      clientHasProjectPermission(client, projectId, permission);
+    const may = (
+      permission: "project.view" | "project.edit" | "project.history",
+    ) => clientHasProjectPermission(client, projectId, permission);
     if (!(await may("project.view"))) return { status: "not_found" as const };
     if (!(await may("project.edit"))) return { status: "forbidden" as const };
-    const key = micros("t.deleted_at");
+    const key = (await may("project.history"))
+      ? micros("t.deleted_at")
+      : utcDayKey("t.deleted_at");
     const { rows } = await withTrash(client, () =>
       client.query<{ key: string; json: TrashedTask }>(
         `SELECT ${key}::text AS key,
                 (SELECT row_to_json(f) FROM (SELECT ${COLUMNS}) f) AS json
            FROM task_project tp JOIN task t ON t.id = tp.task_id
+          CROSS JOIN LATERAL ${RIGHTS_SQL}
           WHERE tp.project_id = $1 AND t.deleted_at IS NOT NULL
             AND ($2::bigint IS NULL OR (${key}, t.id) < ($2::bigint, $3::uuid))
           ORDER BY ${key} DESC, t.id DESC
@@ -137,6 +157,7 @@ export function getTrashedTask(
     const { rows } = await withTrash(client, () =>
       client.query<TrashedTask>(
         `SELECT ${COLUMNS} FROM task_project tp JOIN task t ON t.id = tp.task_id
+          CROSS JOIN LATERAL ${RIGHTS_SQL}
           WHERE tp.project_id = $1 AND t.id = $2 AND t.deleted_at IS NOT NULL`,
         [projectId, taskId],
       ),
@@ -272,7 +293,8 @@ export function deleteTask(
     );
     const trashed = await withTrash(client, () =>
       client.query<TrashedTask>(
-        `SELECT ${COLUMNS} FROM task t WHERE t.id = ANY ($1::uuid[]) ORDER BY t.id`,
+        `SELECT ${COLUMNS} FROM task t CROSS JOIN LATERAL ${RIGHTS_SQL}
+          WHERE t.id = ANY ($1::uuid[]) ORDER BY t.id`,
         [deleted],
       ),
     );
@@ -599,6 +621,7 @@ export async function restoreTask(
     ]);
     const task = (await selectTask(client, id)) as Task;
     const affected = await selectDependentTasks(client, ids);
+    await resumeDescriptions(client, actor, all);
     // The projects that the tasks left were told of the deletion already.
     await recordTasks(client, all);
     await recordNeighbours(client, all);

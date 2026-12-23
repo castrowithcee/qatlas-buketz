@@ -20,6 +20,7 @@ import {
   AddMemberForms,
   ArchiveProjectForm,
   ChangeRoleForm,
+  HistoryAccessForm,
   RemoveMemberForm,
   RenameProjectForm,
   ResponsibleGroupForm,
@@ -175,6 +176,13 @@ export default async function ProjectSettingsPage({
               projectId={projectId}
               version={project.version}
               sharing={project.sharing}
+            />
+          )}
+          {project.historyAccess && (
+            <HistoryAccessForm
+              projectId={projectId}
+              version={project.version}
+              historyAccess={project.historyAccess}
             />
           )}
           {!project.archived && (

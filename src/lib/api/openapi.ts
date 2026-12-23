@@ -202,7 +202,7 @@ export function buildOpenApiDocument(
         `Limit: ${API_RATE_LIMIT.max} requests per ${API_RATE_LIMIT.window} seconds per token (per account for cookie calls). Beyond it the API answers 429 with a Retry-After header in seconds.`,
         `Lists: limit (1 to ${MAX_LIMIT}, default ${DEFAULT_LIMIT}), cursor (opaque, from nextCursor) and fields (comma separated, core fields without it). format=toon or Accept: ${TOON_MEDIA_TYPE} returns the same data as TOON (Token-Oriented Object Notation), which is smaller than JSON. Errors stay JSON.`,
         "Writes: every POST, PUT, PATCH and DELETE needs an Idempotency-Key header, except one that says it changes nothing. Repeating the same request with the same key within 24 hours returns the stored answer, refusals included, without executing again. Only a 5xx, a 429 or an authentication error is not stored, repeat those with the same key. The same key with another request answers 422 idempotency_key_reused.",
-        "Versions: changeable resources carry an integer version. Changing or deleting one requires the version it is based on, as 'version' in the body or as If-Match. If it is outdated, the API changes nothing and answers 409 version_conflict with currentVersion. The content of a page has a revision of its own and joins changes instead, see its endpoint.",
+        "Versions: changeable resources carry an integer version. Changing or deleting one requires the version it is based on, as 'version' in the body or as If-Match. If it is outdated, the API changes nothing and answers 409 version_conflict with currentVersion. The content of a page and the description of a task have a revision of their own and join changes instead, see their endpoints.",
         "Batch: POST /api/v1/batch carries several writes at once, each with its own result. The operations that can be part of it say so.",
         "Every error has the shape of the Error schema. Every response carries Cache-Control: no-store.",
       ].join("\n\n"),
@@ -234,7 +234,7 @@ export function buildOpenApiDocument(
           "No such endpoint or resource (code not_found).",
         ),
         Conflict: errorResponse(
-          "The current state does not allow this (codes conflict, version_conflict with currentVersion, for the content of a page also revision_expired, block_conflict with blocks and content_would_be_lost with losses).",
+          "The current state does not allow this (codes conflict, version_conflict with currentVersion, for the content of a page also revision_expired, block_conflict with blocks and content_would_be_lost with losses, for the description of a task revision_expired and block_conflict with current).",
         ),
         Gone: errorResponse(
           "The cursor is too old to continue without a gap (code cursor_expired).",
