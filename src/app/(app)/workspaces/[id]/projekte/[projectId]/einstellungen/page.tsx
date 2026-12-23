@@ -5,7 +5,11 @@ import { buttonClass } from "@/app/_ui/button";
 import { PlaceGroups } from "@/app/_ui/place-groups";
 import { PlaceMemberList } from "@/app/_ui/place-member-list";
 import { listPlaceGroups } from "@/lib/groups";
-import { projectFieldsPath, projectTrashPath } from "@/lib/auth/routes";
+import {
+  projectFieldsPath,
+  projectTrashPath,
+  projectWebhooksPath,
+} from "@/lib/auth/routes";
 import { hasProjectPermission } from "@/lib/permissions";
 import { listProjectMembers } from "@/lib/projects";
 import { requireProject } from "../project";
@@ -32,6 +36,11 @@ export default async function ProjectSettingsPage({
   if (result.status !== "ok") notFound();
   const { members, roles, canManage } = result;
   const canEdit = await hasProjectPermission(actor, projectId, "project.edit");
+  const canAutomate = await hasProjectPermission(
+    actor,
+    projectId,
+    "project.manage",
+  );
   const groups = canManage
     ? await listPlaceGroups("project", actor, projectId)
     : null;
@@ -50,6 +59,14 @@ export default async function ProjectSettingsPage({
           className={`${buttonClass()} self-start text-sm`}
         >
           Papierkorb
+        </Link>
+      )}
+      {canAutomate && (
+        <Link
+          href={projectWebhooksPath(id, projectId)}
+          className={`${buttonClass()} self-start text-sm`}
+        >
+          Webhooks
         </Link>
       )}
       <section className="flex flex-col gap-2">
