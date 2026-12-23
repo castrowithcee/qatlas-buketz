@@ -19,11 +19,11 @@ import { apiRoute } from "@/lib/api/route";
 import {
   createImport,
   IMPORT_FORMAT_VERSION,
-  IMPORT_MAX_BYTES,
   importFormatSchema,
   listImportsPage,
   type TaskImportFile,
 } from "@/lib/import";
+import { requireImportSize } from "./upload";
 
 export const dynamic = "force-dynamic";
 
@@ -55,14 +55,7 @@ export const GET = apiRoute(
 );
 
 async function parseImport(request: Request): Promise<TaskImportFile> {
-  const { byteLength } = await request.clone().arrayBuffer();
-  if (byteLength > IMPORT_MAX_BYTES) {
-    throw errors.tooLarge(
-      `The body is larger than ${IMPORT_MAX_BYTES} bytes.`,
-      "body",
-      "Split the tasks into several imports and send each with a new Idempotency-Key.",
-    );
-  }
+  await requireImportSize(request);
   const body = await parseBody(z.unknown(), request);
   // First, because everything else may look different in another version.
   const { formatVersion } = parseInput(
