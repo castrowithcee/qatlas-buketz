@@ -54,7 +54,7 @@ const upload = (name: string, content: Buffer | string) =>
     content,
   );
 
-/** The current versions, once none of them is open any more. */
+/** The newest versions, released or not, once none of them is open any more. */
 async function states(files: string[], timeoutMs = 90_000): Promise<State[]> {
   const list = files.map((id) => `'${id}'`).join(",");
   const read = async (): Promise<(State & { id: string })[]> =>
@@ -63,7 +63,8 @@ async function states(files: string[], timeoutMs = 90_000): Promise<State[]> {
         "postgres",
         `SELECT coalesce(json_agg(row_to_json(x)), '[]') FROM (
            SELECT f.id, t.state, t.content, t.reason FROM app.file f
-             JOIN app.file_text t ON t.file_id = f.id AND t.number = f.version
+             JOIN app.file_text t ON t.file_id = f.id AND t.number =
+                  (SELECT max(v.number) FROM app.file_version v WHERE v.file_id = f.id)
             WHERE f.id IN (${list}) AND t.state <> 'pending') x`,
       ),
     );
