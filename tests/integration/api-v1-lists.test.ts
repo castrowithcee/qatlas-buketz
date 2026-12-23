@@ -113,7 +113,7 @@ beforeAll(async () => {
   const tokens = (["u", "ia", "other", "lim", "ui"] as const)
     .map(
       (n) =>
-        `(${q(ids[n])}, ${q(`lists ${run}`)}, ${q(tok[n].hash)}, ${q(tok[n].displayPrefix)})`,
+        `(${q(ids[n])}, ${q(`lists ${run}`)}, ${q(tok[n].hash)}, ${q(tok[n].displayPrefix)}, ${n === "lim" ? 20 : "NULL"})`,
     )
     .join(",");
   const role = (key: string) =>
@@ -128,7 +128,7 @@ beforeAll(async () => {
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ${users};
 INSERT INTO app.instance_admin (user_id) VALUES (${q(ids.ia)});
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
-INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ${tokens};
+INSERT INTO app.api_token (user_id, name, token_hash, prefix, request_limit) VALUES ${tokens};
 ${[...uWorkspaces, otherWorkspace, iaWorkspace, foreignWorkspace].map(workspace).join("\n")}
 ${uWorkspaces.map((w, i) => member(w, "u", i === 0 ? "admin" : "member")).join("\n")}
 ${member(otherWorkspace, "other", "admin")}
@@ -563,9 +563,9 @@ describe("limit per token", () => {
   it("answers 429 with Retry-After over the limit, for that token only", async () => {
     const statuses: number[] = [];
     let limited: Response | undefined;
-    for (let batch = 0; batch < 7; batch++) {
+    for (let batch = 0; batch < 3; batch++) {
       const responses = await Promise.all(
-        Array.from({ length: 20 }, () =>
+        Array.from({ length: 10 }, () =>
           get("/api/v1/me", bearer(tok.lim.token)),
         ),
       );
@@ -574,13 +574,13 @@ describe("limit per token", () => {
         if (response.status === 429) limited ??= response;
       }
     }
-    expect(statuses.filter((s) => s === 200).length).toBe(120);
-    expect(statuses.filter((s) => s === 429).length).toBe(20);
+    // It fills up again meanwhile, by one in three seconds.
+    expect(statuses.filter((s) => s === 200).length).toBeGreaterThanOrEqual(20);
     expect(limited).toBeDefined();
     const retryAfter = Number(limited!.headers.get("retry-after"));
     expect(Number.isInteger(retryAfter)).toBe(true);
     expect(retryAfter).toBeGreaterThanOrEqual(1);
-    expect(retryAfter).toBeLessThanOrEqual(60);
+    expect(retryAfter).toBeLessThanOrEqual(3);
     expect(limited!.headers.get("cache-control")).toBe("no-store");
     const body = await limited!.json();
     expect(body.error.code).toBe("rate_limited");

@@ -30,6 +30,7 @@ const CREATE_MESSAGES: Record<
   token_not_allowed: TOKEN_DENIED,
   invalid_name:
     "Der Name ist leer, länger als 60 Zeichen oder enthält Steuerzeichen.",
+  invalid_limits: "Eine Grenze des Tokens ist keine zulässige Zahl.",
   invalid_scope:
     "Die Auswahl enthält einen Workspace, ein Projekt, einen Teamspace oder eine Base, zu denen du nicht mehr gehörst. Lade die Seite neu.",
   limit_reached:

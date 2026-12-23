@@ -110,8 +110,8 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALU
     projectMember(projects[0], ws.own, "many", "project_editor"),
     projectMember(foreignProject, ws.other, "outsider", "project_editor"),
   ].join(",")};
-INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
-  ${names.map((n) => `('${ids[n]}', 'batch ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
+INSERT INTO app.api_token (user_id, name, token_hash, prefix, change_limit) VALUES
+  ${names.map((n) => `('${ids[n]}', 'batch ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}', ${n === "many" ? 3 : "NULL"})`).join(",")};
 INSERT INTO app.api_token (user_id, name, token_hash, prefix, read_only) VALUES
   ('${ids.editor}', 'lesen ${run}', '${readOnly.hash}', '${readOnly.displayPrefix}', true);`,
   );
@@ -323,14 +323,26 @@ describe("limits", () => {
     expect(titled("zu viel")).toBe("0");
   });
 
-  it("counts every operation against the limit of the token", async () => {
-    const operations = Array.from({ length: 70 }, () =>
-      create("nein", projects[1]),
+  it("answers every operation after the end of the limit with 429 and none twice", async () => {
+    const operations = Array.from({ length: 5 }, (_, index) =>
+      create(`Rest ${index}`),
     );
-    await batch(operations, "many");
     const key = randomUUID();
-    const response = await send({ operations }, tokens.many.token, key);
-    expect(response.headers.get("retry-after")).not.toBeNull();
-    await refusal(response, 429, "rate_limited");
+    const cut = await batch(operations, "many", key);
+    expect(cut.map(({ status }) => status)).toEqual([201, 201, 201, 429, 429]);
+    expect(cut[3]!.body.error.code).toBe("rate_limited");
+    // Its three changes a minute are 20 seconds each.
+    expect(titled("Rest 3")).toBe("0");
+    psql(
+      "postgres",
+      `DELETE FROM app.rate_limit_counter WHERE key = 'token:' ||
+        (SELECT id FROM app.api_token WHERE token_hash = '${tokens.many.hash}') || ':changes'`,
+    );
+    const whole = await batch(operations, "many", key);
+    expect(whole.slice(0, 3)).toEqual(cut.slice(0, 3));
+    expect(whole.map(({ status }) => status)).toEqual(Array(5).fill(201));
+    for (const { body } of operations) {
+      expect(titled((body as { title: string }).title)).toBe("1");
+    }
   });
 });

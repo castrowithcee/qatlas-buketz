@@ -255,6 +255,7 @@ export const sucheEndpoints: Endpoint[] = [
     summary: "Search everything",
     description: SEARCH_DESCRIPTION,
     query: searchQuerySchema,
+    limit: "search",
     responses: {
       200: z.object({
         data: z.array(z.object(hitShape).partial()),
