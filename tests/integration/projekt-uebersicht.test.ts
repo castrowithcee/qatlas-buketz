@@ -1,10 +1,29 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { Actor } from "@/lib/auth/actor";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import {
+  changeProjectView,
+  createProjectView,
+  listProjectViews,
+  removeProjectView,
+  type ProjectView,
+} from "@/lib/views/projects";
 import { baseUrl, psql, psqlSession } from "./stack";
 
-// The projects of a workspace with filter, sort, progress and counts, through the API. Everything
-// is created and removed with SQL.
+// The projects of a workspace with filter, sort, progress and counts, through the API, and its
+// saved views through the operations against the runtime role (psql-db.ts). Everything is created
+// and removed with SQL.
+vi.mock("@/lib/db", async () => import("./psql-db"));
+
 const run = randomBytes(4).toString("hex");
 const names = [
   "owner", // of the workspace, member of no project
@@ -360,5 +379,236 @@ describe("the project overview", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/toon");
     expect(await response.text()).toContain("Charlie");
+  });
+});
+
+describe("the views of the project overview", () => {
+  const actor = (name: Name): Actor => ({ accountId: ids[name] });
+  const single = (): Actor => ({
+    accountId: ids.editor,
+    tokenId: psql(
+      "postgres",
+      `SELECT id FROM app.api_token WHERE token_hash = '${tokens.single.hash}'`,
+    ),
+  });
+  const list = async (who: Name) =>
+    (await listProjectViews(actor(who), ws.own))!.items;
+  const names = async (who: Name) => (await list(who)).map(({ name }) => name);
+  async function create(who: Name, name: string): Promise<ProjectView> {
+    const result = await createProjectView(actor(who), ws.own, {
+      name,
+      presentation: "table",
+      options: {},
+    });
+    if (result.status !== "created") throw new Error(result.status);
+    return result.view;
+  }
+  async function change(
+    who: Name,
+    view: ProjectView,
+    input: Omit<Parameters<typeof changeProjectView>[3], "version">,
+  ): Promise<ProjectView> {
+    const result = await changeProjectView(actor(who), ws.own, view.id, {
+      version: view.version,
+      ...input,
+    });
+    if (result.status !== "changed") throw new Error(result.status);
+    return result.view;
+  }
+
+  beforeEach(() => {
+    psql(
+      "postgres",
+      `DELETE FROM app.project_list_view WHERE workspace_id = '${ws.own}'`,
+    );
+  });
+
+  it("keep a personal view to its author, and share and take it back", async () => {
+    const view = await create("editor", "Eigene");
+    expect(view).toMatchObject({
+      own: true,
+      canChange: true,
+      shared: false,
+      options: { group: "keine", sort: "name", columns: "status" },
+    });
+    expect(await names("owner")).toEqual([]);
+    expect(
+      await changeProjectView(actor("owner"), ws.own, view.id, {
+        version: 1,
+        name: "x",
+      }),
+    ).toEqual({ status: "not_found" });
+
+    const shared = await change("editor", view, { shared: true });
+    expect((await list("guest"))[0]).toMatchObject({
+      own: false,
+      canChange: false,
+    });
+    expect(
+      await changeProjectView(actor("guest"), ws.own, view.id, {
+        version: shared.version,
+        name: "x",
+      }),
+    ).toEqual({ status: "forbidden" });
+    expect(
+      await removeProjectView(actor("guest"), ws.own, view.id, shared.version),
+    ).toEqual({ status: "forbidden" });
+
+    // The owner manages the workspace and may take the sharing back.
+    const back = await change("owner", shared, { shared: false });
+    expect(back).toMatchObject({ shared: false, canChange: false });
+    expect(back.version).toBeGreaterThan(shared.version);
+    expect(await names("guest")).toEqual([]);
+    expect(await names("editor")).toEqual(["Eigene"]);
+  });
+
+  it("let a guest keep views but not share them", async () => {
+    expect((await listProjectViews(actor("guest"), ws.own))!.canShare).toBe(
+      false,
+    );
+    expect((await listProjectViews(actor("editor"), ws.own))!.canShare).toBe(
+      true,
+    );
+    const view = await create("guest", "Gast");
+    expect(
+      await changeProjectView(actor("guest"), ws.own, view.id, {
+        version: view.version,
+        shared: true,
+      }),
+    ).toEqual({ status: "forbidden" });
+    const direct = psqlSession(
+      "buketz_app",
+      `BEGIN;
+SELECT set_config('buketz.acting_account', '${ids.guest}', true) \\g /dev/null
+UPDATE app.project_list_view SET shared = true WHERE id = '${view.id}';
+ROLLBACK;`,
+    );
+    expect(direct).toContain("may not be shared");
+  });
+
+  it("are nothing for another workspace and a token for single projects", async () => {
+    const view = await change("editor", await create("editor", "Geteilt"), {
+      shared: true,
+    });
+    expect(await listProjectViews(actor("outsider"), ws.own)).toBeNull();
+    expect(await listProjectViews(single(), ws.own)).toBeNull();
+    for (const who of [actor("outsider"), single()]) {
+      expect(
+        await createProjectView(who, ws.own, {
+          name: "x",
+          presentation: "table",
+          options: {},
+        }),
+      ).toEqual({ status: "not_found" });
+      expect(
+        await removeProjectView(who, ws.own, view.id, view.version),
+      ).toEqual({ status: "not_found" });
+    }
+    expect(
+      await changeProjectView(actor("outsider"), ws.other, view.id, {
+        version: view.version,
+        name: "x",
+      }),
+    ).toEqual({ status: "not_found" });
+  });
+
+  it("refuse an outdated version and unusable input", async () => {
+    const view = await create("editor", "A");
+    await change("editor", view, { name: "B" });
+    expect(
+      await changeProjectView(actor("editor"), ws.own, view.id, {
+        version: view.version,
+        name: "C",
+      }),
+    ).toEqual({ status: "version_conflict", currentVersion: 2 });
+    expect(
+      await removeProjectView(actor("editor"), ws.own, view.id, view.version),
+    ).toEqual({ status: "version_conflict", currentVersion: 2 });
+    expect(
+      await changeProjectView(actor("editor"), ws.own, view.id, {
+        version: 2,
+        options: { columns: "projekt" },
+      }),
+    ).toEqual({ status: "invalid_options" });
+    expect(
+      await removeProjectView(actor("editor"), ws.own, view.id, 2),
+    ).toEqual({ status: "removed" });
+  });
+
+  it("are ordered behind one another", async () => {
+    await create("editor", "A");
+    const b = await create("editor", "B");
+    const c = await create("editor", "C");
+    const front = await change("editor", c, { after: null });
+    expect(await names("editor")).toEqual(["C", "A", "B"]);
+    await change("editor", front, { after: b.id });
+    expect(await names("editor")).toEqual(["A", "B", "C"]);
+    expect(
+      await changeProjectView(actor("editor"), ws.own, b.id, {
+        version: b.version,
+        after: b.id,
+      }),
+    ).toEqual({ status: "invalid_after" });
+  });
+
+  it("outlive membership and account only when shared, and never return to the author", async () => {
+    for (const end of ["membership", "account"] as const) {
+      const id = randomUUID();
+      const join = `INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.own}', '${id}', ${role("member")});`;
+      const gone: Actor = { accountId: id };
+      expect(
+        psqlSession(
+          "postgres",
+          `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${id}', 'weg', 'weg-${end}-${run}@buketz.test', true);
+${join}`,
+        ),
+      ).not.toContain("ERROR");
+      const make = async (name: string) => {
+        const result = await createProjectView(gone, ws.own, {
+          name,
+          presentation: "board",
+          options: {},
+        });
+        if (result.status !== "created") throw new Error(result.status);
+        return result.view;
+      };
+      await make("Privat");
+      const shared = await make("Bleibt");
+      await changeProjectView(gone, ws.own, shared.id, {
+        version: shared.version,
+        shared: true,
+      });
+      expect(
+        psqlSession(
+          "postgres",
+          end === "membership"
+            ? `DELETE FROM app.workspace_member WHERE workspace_id = '${ws.own}' AND user_id = '${id}';
+${join}`
+            : `DELETE FROM app.auth_user WHERE id = '${id}';`,
+        ),
+      ).not.toContain("ERROR");
+      expect(
+        psql(
+          "postgres",
+          `SELECT string_agg(name, ',') FROM app.project_list_view WHERE workspace_id = '${ws.own}'`,
+        ),
+      ).toBe("Bleibt");
+      const [left] = await list("owner");
+      expect(left).toMatchObject({ shared: true, own: false, canChange: true });
+      expect(
+        await changeProjectView(actor("owner"), ws.own, left!.id, {
+          version: left!.version,
+          shared: false,
+        }),
+      ).toEqual({ status: "author_gone" });
+      if (end === "membership") {
+        expect((await listProjectViews(gone, ws.own))!.items[0]).toMatchObject({
+          own: false,
+          canChange: false,
+        });
+        psql("postgres", `DELETE FROM app.auth_user WHERE id = '${id}'`);
+      }
+      await removeProjectView(actor("owner"), ws.own, left!.id, left!.version);
+    }
   });
 });
