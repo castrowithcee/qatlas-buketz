@@ -459,7 +459,10 @@ body {
       min-height: 0;
       accent-color: var(--accent);
     }
+  }
 
+  /* Also for Markdown that is shown without the rest of these styles. */
+  :is(.page-content, [data-markdown]) {
     & [data-align="left"] {
       text-align: left;
     }
