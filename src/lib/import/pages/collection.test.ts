@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCollection, type SourceEntry } from "./collection";
+import { buildCollection, normalizePath, type SourceEntry } from "./collection";
 
 const files = (...paths: string[]): SourceEntry[] =>
   paths.map((path) => ({ path, size: 1, directory: false }));
@@ -102,5 +102,16 @@ describe("buildCollection", () => {
       (_, i) => `d${i % 100}/e${i % 7}/n${i}.md`,
     );
     expect(build(paths).pages.length).toBeGreaterThan(10_000);
+  });
+});
+
+describe("normalizePath", () => {
+  it("names a path as the collection does, and refuses what leaves it", () => {
+    expect(normalizePath("./a//u\u0308.md")).toBe("a/\u00fc.md");
+    for (const path of ["", ".", "/a.md", "../a.md", "a\\b.md", "C:/a.md"]) {
+      expect(normalizePath(path), path).toBeNull();
+    }
+    expect(normalizePath("ü".repeat(512))).not.toBeNull();
+    expect(normalizePath("ü".repeat(513))).toBeNull();
   });
 });

@@ -42,7 +42,7 @@ export type CollectionResult =
   | { ok: false; error: { code: "unsafe_path"; index: number } };
 
 export const MARKDOWN_EXTENSION = /\.(?:md|markdown)$/i;
-/** Keeps the lookup of links linear. */
+/** In bytes. Keeps the lookup of links linear, and a path fits into an index of the database. */
 const MAX_PATH_LENGTH = 1_024;
 const MAX_SEGMENTS = 32;
 
@@ -55,9 +55,14 @@ function segmentsOf(path: string): string[] | null {
     .split("/")
     .filter((segment) => segment !== "" && segment !== ".");
   const isTooLong =
-    path.length > MAX_PATH_LENGTH || segments.length > MAX_SEGMENTS;
+    new TextEncoder().encode(segments.join("/")).length > MAX_PATH_LENGTH ||
+    segments.length > MAX_SEGMENTS;
   return isTooLong || segments.includes("..") ? null : segments;
 }
+
+/** A path as the collection names it, before a root is left out. Null for an unsafe or empty one. */
+export const normalizePath = (path: string): string | null =>
+  segmentsOf(path)?.join("/") || null;
 
 function skippedAs(segments: string[]): SkippedKind | null {
   if (segments.includes("__MACOSX")) return "macos";

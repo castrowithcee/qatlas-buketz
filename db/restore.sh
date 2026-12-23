@@ -10,10 +10,10 @@ refuse() {
   exit 1
 }
 
-# Every file version of the dump has to be in the bucket with its size.
+# Sets failed to what of the list is not in the bucket with its size.
 check_bucket() {
   local region="${STORAGE_S3_REGION:-us-east-1}" endpoint="${STORAGE_S3_ENDPOINT:-}"
-  local style="${STORAGE_S3_FORCE_PATH_STYLE:-}" bucket="${STORAGE_S3_BUCKET:-}" base failed
+  local style="${STORAGE_S3_FORCE_PATH_STYLE:-}" bucket="${STORAGE_S3_BUCKET:-}" base
   [[ -n "$bucket" && -n "${STORAGE_S3_ACCESS_KEY_ID:-}" && -n "${STORAGE_S3_SECRET_ACCESS_KEY:-}" ]] ||
     refuse "STORAGE_S3_BUCKET and the S3 keys are needed to check the files"
   # Defaults as in the app (src/lib/storage/config.ts).
@@ -31,15 +31,26 @@ check_bucket() {
     printf 'user = "%s:%s"\n' "$(quoted "$STORAGE_S3_ACCESS_KEY_ID")" "$(quoted "$STORAGE_S3_SECRET_ACCESS_KEY")"
     while IFS=$'\t' read -r key _; do
       printf 'url = "%s/%s"\noutput = "/dev/null"\n' "$base" "$key"
-    done <<< "$versions"
+    done <<< "$1"
   } | { curl --config - --head --silent --connect-timeout 10 --aws-sigv4 "aws:amz:$region:s3" \
     --header "x-amz-content-sha256: $(sha256sum < /dev/null | cut -c 1-64)" \
     --write-out '%{http_code} %header{content-length}\n' || true; } |
-    paste <(printf '%s\n' "$versions") - |
+    paste <(printf '%s\n' "$1") - |
     awk -F '\t' '{ split($4, got, " ") } got[1] != 200 || got[2] != $2 { print $1 " (HTTP " got[1] ")" }')"
+}
+
+# Every file version of the dump has to be there. The contents of an import go when it is over, which
+# may have been after the backup.
+check_files_in_bucket() {
+  local failed="" contents
+  if [ -n "$versions" ]; then check_bucket "$versions"; fi
   [ -z "$failed" ] || refuse "$(wc -l <<< "$failed") files of the backup are not reachable in the bucket with their size, for example:
 $(head -n 10 <<< "$failed")
 Check STORAGE_S3_* in .env and secrets.env and the bucket. Nothing was written, run the restore again."
+  contents="$(import_contents "$path")"
+  if [ -n "$contents" ]; then check_bucket "$contents"; fi
+  [ -z "$failed" ] ||
+    echo "$(wc -l <<< "$failed") contents of unfinished imports of pages are no longer in the bucket. Discard these imports and upload them again."
 }
 
 file="${1:-}"
@@ -76,8 +87,9 @@ driver="${STORAGE_DRIVER:-filesystem}"
 versions="$(file_versions "$path")"
 staging=
 if [ "$driver" = s3 ]; then
-  [ -z "$versions" ] || check_bucket
+  check_files_in_bucket
 elif [ "$driver" = filesystem ]; then
+  versions="$(printf '%s\n' "$versions" "$(import_contents "$path")" | sed '/^$/d')"
   [ -z "$(find /data/files ! -type d | head -n 1)" ] || refuse "the file storage is not empty"
   if [ -n "$versions" ]; then
     archive="${path%.dump}.files.tar"

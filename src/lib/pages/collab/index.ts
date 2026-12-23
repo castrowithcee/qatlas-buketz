@@ -4,6 +4,10 @@
  */
 
 import { join } from "node:path";
+import type {
+  AnalyzedDocument,
+  AnalyzeInput,
+} from "@/lib/import/pages/analyze";
 import { FORMAT_VERSION } from "../format/types";
 import type { SplitResult } from "../format/split-title";
 import type {
@@ -114,6 +118,11 @@ export const prepareRestore = (input: RestoreInput): Promise<RestoreResult> =>
 /** Takes the title out of a Markdown document that becomes a page. */
 export const splitDocument = (markdown: string): Promise<SplitResult> =>
   conversions.run("splitTitle", markdown);
+
+/** What Markdown files of an import will be as pages. */
+export const analyzeDocuments = (
+  input: AnalyzeInput,
+): Promise<AnalyzedDocument[]> => conversions.run("analyzeDocuments", input);
 
 /** Under the lock, and only if the page has a newer revision than the one the change was prepared for. */
 export const mergeWrite = (input: MergeInput): Promise<MergeResult> =>
