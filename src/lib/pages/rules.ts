@@ -1,5 +1,7 @@
 /** What a page may look like. Without database access, so client components can use it too. */
 
+import { withoutMarkdownExtension } from "../files/rules";
+
 export const PAGE_TITLE_MAX_LENGTH = 200;
 /** In bytes as UTF-8. */
 export const CONTENT_MAX_BYTES = 1_000_000;
@@ -15,6 +17,15 @@ export function normalizePageTitle(input: string): string | null {
     !/\p{Cc}/u.test(title)
     ? title
     : null;
+}
+
+/** A file name always makes a title, ".md" alone as it is. */
+export function titleFromName(name: string): string {
+  const cut = (value: string) =>
+    normalizePageTitle(value.slice(0, PAGE_TITLE_MAX_LENGTH).toWellFormed());
+  // Control characters are no reason to have no title.
+  const clean = name.replace(/\p{Cc}/gu, " ");
+  return cut(withoutMarkdownExtension(clean)) ?? cut(clean) ?? "Ohne Titel";
 }
 
 export function checkContent(

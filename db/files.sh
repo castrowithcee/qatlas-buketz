@@ -22,3 +22,17 @@ file_versions() {
         }
       }'
 }
+
+# The same for what was uploaded for imports of pages that are not over.
+import_contents() {
+  pg_restore --data-only --schema=app --table=page_import_content --file=- "$1" |
+    awk -F '\t' -v OFS='\t' '
+      /^\\\.$/ { rows = 0 }
+      rows { print $column["storage_key"], $column["size"], $column["sha256"] }
+      /^COPY app\.page_import_content / {
+        rows = 1
+        line = $0; sub(/^[^(]*\(/, "", line); sub(/\).*$/, "", line)
+        count = split(line, names, ", ")
+        for (i = 1; i <= count; i++) column[names[i]] = i
+      }'
+}

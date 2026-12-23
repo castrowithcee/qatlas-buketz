@@ -109,13 +109,21 @@ export async function listEntries(
   };
 }
 
-export async function readEntry(
+/** The bytes of the entries one after the other. Each has the size that listEntries tells. */
+export async function readEntries(
   data: Buffer,
-  index: number,
+  indexes: number[],
   limits: Limits,
 ): Promise<Buffer> {
-  const archive = await openArchive(data, limits);
-  const entry = archive.entries[index];
-  if (!entry) throw new Unreadable("unsupported");
-  return archive.inflate(entry);
+  const archive = await openArchive(data, {
+    ...limits,
+    inflatedBytes: Math.min(limits.inflatedBytes, limits.partBytes),
+  });
+  const contents: Buffer[] = [];
+  for (const index of indexes) {
+    const entry = archive.entries[index];
+    if (!entry) throw new Unreadable("unsupported");
+    contents.push(await archive.inflate(entry));
+  }
+  return Buffer.concat(contents);
 }
