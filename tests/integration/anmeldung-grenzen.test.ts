@@ -116,7 +116,10 @@ async function seen(response: Response) {
   if (response.status === 429) body.retryAfter = "some time";
   const headers = [...response.headers]
     .filter(([name]) => name !== "date")
-    .map(([name, value]) => [name, name === "retry-after" ? "" : value]);
+    .map(([name, value]) => [
+      name,
+      name === "retry-after" ? "" : value!.replace(/'nonce-[^']+'/, "'nonce'"),
+    ]);
   return { status: response.status, body, headers };
 }
 
