@@ -103,7 +103,7 @@ export function SubtaskList({
 
   return (
     <section className="flex flex-col gap-2 text-sm">
-      <h3 className="text-lg font-semibold">Unteraufgaben</h3>
+      <h3 className="text-base font-semibold">Unteraufgaben</h3>
       {progress && <p className="text-muted">{progress} abgeschlossen</p>}
       {done && counts.openSubtasks > 0 && (
         <Notice>{openPartsNote(counts.openSubtasks)}</Notice>
