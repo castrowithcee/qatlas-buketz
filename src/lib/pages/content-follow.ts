@@ -36,6 +36,10 @@ export async function followPageContent(payload: unknown): Promise<void> {
     const opened = stored.source && (await openPage(stored.source));
     if (!opened?.ok) throw new Error("The stored page cannot be read");
     await withActingAccount(actor, async (client) => {
+      // Before the row in the search, which whoever changes the page takes after this one.
+      await client.query("SELECT 1 FROM page WHERE id = $1 FOR KEY SHARE", [
+        pageId,
+      ]);
       const access = await checkEditable(client, pageId);
       if (access.status !== "ok") return;
       // Another worker may have been faster with a newer revision.

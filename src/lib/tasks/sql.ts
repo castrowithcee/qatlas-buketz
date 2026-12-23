@@ -4,6 +4,10 @@
 export const instant = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 
+/** Until when something in the trash can be restored, null without an end. */
+export const restorableUntil = (workspaceId: string, deletedAt: string) =>
+  instant(`NULLIF(app.trash_until(${workspaceId}, ${deletedAt}), 'infinity')`);
+
 /** An instant as bigint, as exact as the database keeps it. For the key of a cursor. */
 export const micros = (value: string) =>
   `(extract(epoch FROM ${value}) * 1000000)::bigint`;

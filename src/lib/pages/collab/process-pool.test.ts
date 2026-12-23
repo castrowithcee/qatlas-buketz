@@ -107,7 +107,7 @@ it("works in a bundled program and lets it end", () => {
   expect(execFileSync(process.execPath, [program], { encoding: "utf8" })).toBe(
     "true\n",
   );
-}, 60_000);
+});
 
 it("ends with the program that has started it, even if that is killed", async () => {
   const options = { processes: 1, queue: 1, timeoutMs: 60_000, heapMb: 64 };
@@ -144,7 +144,7 @@ it("ends with the program that has started it, even if that is killed", async ()
   } finally {
     parent.kill("SIGKILL");
   }
-}, 60_000);
+});
 
 const waitForEnd = (pid: number) =>
   expect

@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { cache } from "react";
 import { getSessionActor } from "@/lib/auth/access";
+import { hasWorkspacePermission } from "@/lib/permissions";
 import { getWorkspaceProjects } from "@/lib/projects";
 import { getWorkspaceTeamspaces } from "@/lib/teamspaces";
 import { listOwnWorkspaces } from "@/lib/workspaces";
@@ -20,11 +21,19 @@ const workspaceTeamspaces = cache(async (workspaceId: string) => {
 
 export const ownWorkspaces = cache(async () => {
   const workspaces = await listOwnWorkspaces(await headers());
+  const actor = await getSessionActor(await headers());
   const all = await Promise.all(
     workspaces.map(async (workspace) => {
-      const [data, knowledge] = await Promise.all([
+      const [data, knowledge, canManageSettings] = await Promise.all([
         workspaceProjects(workspace.id),
         workspaceTeamspaces(workspace.id),
+        actor
+          ? hasWorkspacePermission(
+              actor,
+              workspace.id,
+              "workspace_settings.manage",
+            )
+          : false,
       ]);
       // Null: the membership ended between the two reads.
       if (!data) return [];
@@ -32,6 +41,7 @@ export const ownWorkspaces = cache(async () => {
         {
           ...workspace,
           canCreate: data.canCreate,
+          canManageSettings,
           // Only what the browser needs; the frame hands this to a client component.
           projects: data.projects.map(({ id, name, archived }) => ({
             id,

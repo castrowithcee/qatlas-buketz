@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
 import {
@@ -44,20 +45,31 @@ export async function getInstanceSetting<K extends InstanceSettingKey>(
   return (await readInstanceSetting(key)).value;
 }
 
-export type ChangeInstanceSettingResult =
+export type ChangeInstanceSettingResult<
+  K extends InstanceSettingKey = InstanceSettingKey,
+> =
   | { status: "changed" }
   /** Changed by somebody else since version was read. */
   | { status: "conflict" }
+  /**
+   * For every lower limit of the trash. Nothing changed. entries is how many deleted tasks and pages
+   * of all workspaces would be deleted for good, to be passed on as confirmed.
+   */
+  | (K extends "trash.max_days"
+      ? { status: "confirmation_required"; entries: number }
+      : never)
   | { status: "forbidden" }
   /** issues[].message is the code of the schema of the key. */
   | { status: "invalid"; issues: { path: PropertyKey[]; message: string }[] };
 
-export async function changeInstanceSetting(
+/** When another number of entries would go by now than was confirmed, it asks again. */
+export async function changeInstanceSetting<K extends InstanceSettingKey>(
   actor: Actor,
-  key: InstanceSettingKey,
+  key: K,
   value: unknown,
   version: string | null,
-): Promise<ChangeInstanceSettingResult> {
+  confirmed: number | null = null,
+): Promise<ChangeInstanceSettingResult<K>> {
   const parsed = INSTANCE_SETTINGS[key].schema.safeParse(value);
   if (!parsed.success) {
     return { status: "invalid", issues: parsed.error.issues };
@@ -65,11 +77,12 @@ export async function changeInstanceSetting(
   try {
     return await withActingAccount(actor, async (client) => {
       const { rows } = await client.query<{
-        result: { status: "changed" | "conflict" };
-      }>("SELECT app.change_instance_setting($1, $2, $3) AS result", [
+        result: ChangeInstanceSettingResult<K>;
+      }>("SELECT app.change_instance_setting($1, $2, $3, $4) AS result", [
         key,
         JSON.stringify(parsed.data),
         version,
+        z.int32().safeParse(confirmed).data ?? null,
       ]);
       return rows[0]!.result;
     });

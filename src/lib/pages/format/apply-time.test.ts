@@ -41,11 +41,11 @@ it("changes one of 2,000 blocks quickly", () => {
   measure(before.slice(0, 200), after.slice(0, 200));
   // The goal is two seconds, and it takes about half a second. The rest is for a busy machine.
   expect(measure(before, after)).toBeLessThan(4_000);
-}, 30_000);
+});
 
 it("takes no more than in proportion for a page written anew", () => {
   const once = measure(texts(1_250, 2), texts(1_250, 3));
   const time = measure(texts(5_000, 4), texts(5_000, 5));
   // Generous, because garbage collection and a busy machine count as well.
   expect(time).toBeLessThan(6 * once + 3_000);
-}, 60_000);
+});
