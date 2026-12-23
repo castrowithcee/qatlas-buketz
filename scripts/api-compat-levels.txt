@@ -1,0 +1,11 @@
+response-optional-property-removed err
+response-optional-write-only-property-removed err
+response-property-enum-value-removed err
+response-mediatype-enum-value-removed err
+optional-response-header-removed err
+api-path-removed-with-deprecation err
+api-removed-with-deprecation err
+response-property-enum-value-added info
+response-mediatype-enum-value-added info
+response-optional-property-added info
+response-required-property-added info

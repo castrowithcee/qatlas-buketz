@@ -47,6 +47,23 @@ runs:
       shell: bash .github/scripts/logged-step.sh typecheck {0}
     - run: npm test
       shell: bash .github/scripts/logged-step.sh unit-tests {0}
+
+    - name: Install oasdiff
+      shell: bash .github/scripts/logged-step.sh install-oasdiff {0}
+      run: |
+        archive="$RUNNER_TEMP/oasdiff.tar.gz"
+        curl -sSfL --retry 3 -o "$archive" \
+          https://github.com/oasdiff/oasdiff/releases/download/v1.46.0/oasdiff_1.46.0_linux_amd64.tar.gz
+        echo "f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9  $archive" | sha256sum -c -
+        mkdir -p "$RUNNER_TEMP/oasdiff"
+        tar -xzf "$archive" -C "$RUNNER_TEMP/oasdiff" oasdiff
+        echo "OASDIFF=$RUNNER_TEMP/oasdiff/oasdiff" >> "$GITHUB_ENV"
+    - run: node scripts/api-compat.mjs --self-test
+      shell: bash .github/scripts/logged-step.sh api-compatibility-self-test {0}
+    # Compares with the last release tag.
+    - run: node scripts/api-compat.mjs
+      shell: bash .github/scripts/logged-step.sh api-compatibility {0}
+
     - run: npm run build
       shell: bash .github/scripts/logged-step.sh build {0}
     - run: npm run build:worker
