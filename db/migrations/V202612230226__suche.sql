@@ -264,7 +264,8 @@ AS $$
          (SELECT a.name FROM app.api_token a WHERE a.id = v.created_by_token),
          false, v.created_at, NULL::uuid, '{}'::uuid[], false
     FROM app.file f JOIN app.file_version v ON v.file_id = f.id AND v.number = f.version
-   WHERE ids IS NULL OR f.id = ANY (ids)
+   -- Until a version is released, only whoever uploaded it knows of the file.
+   WHERE f.only_for IS NULL AND (ids IS NULL OR f.id = ANY (ids))
 $$;
 
 -- Makes the entries of these objects again, or of all of the kind for NULL.

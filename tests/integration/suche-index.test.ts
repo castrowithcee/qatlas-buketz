@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  accounts,
   addComment,
   addFile,
   addTask,
@@ -118,6 +119,20 @@ UPDATE app.project SET name = 'Endspurt' WHERE id = '${places.a}';`);
     ]);
     expect(await titles("text plain")).toEqual(["Endfassung.txt"]);
     expect(await titles("Entwurf | application")).toEqual([]);
+  });
+});
+
+describe("a file without a released version", () => {
+  it("is not found, not even by whoever uploaded it, until its release", async () => {
+    const id = addFile("Quarantäne.pdf");
+    const set = (to: string) =>
+      sql(`UPDATE app.file SET only_for = ${to} WHERE id = '${id}';`);
+    expect(await titles("Quarantäne")).toEqual(["Quarantäne.pdf"]);
+    set(`'${accounts.editor}'`);
+    expect(await titles("Quarantäne")).toEqual([]);
+    expect(await titles("Quarantäne", "viewer")).toEqual([]);
+    set("NULL");
+    expect(await titles("Quarantäne", "viewer")).toEqual(["Quarantäne.pdf"]);
   });
 });
 

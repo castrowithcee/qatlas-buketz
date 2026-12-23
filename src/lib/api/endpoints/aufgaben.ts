@@ -581,7 +581,7 @@ export const authorSchema = z.union([
     })
     .meta({
       description:
-        "Somebody else wrote it in the source of an import. Show name and that it is imported, not importedBy as its author. createdAt is the time in the source. Nobody can change its text, and deleting it needs the permission to manage a project of the task.",
+        "Somebody else wrote it in the source of an import. Show name and that it is imported, not importedBy as its author. The time is that in the source. Nobody can change its text, and deleting it needs the permission to manage a project of the task.",
     }),
 ]);
 
