@@ -5,7 +5,13 @@ import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
-import { entryActor, instant, micros, type EntryActor } from "@/lib/tasks/sql";
+import {
+  entryActor,
+  instant,
+  micros,
+  restorableUntil,
+  type EntryActor,
+} from "@/lib/tasks/sql";
 import { checkEditable } from "./content-write";
 import {
   checkTarget,
@@ -27,8 +33,8 @@ import { lockTreeOf, recordPage } from "./write";
 
 /**
  * The trash for pages. The database hides a deleted page from everybody and everything, only the
- * operations here reach it, and only with project.edit in its place. After 30 days
- * (app.trash_until) the worker deletes it for good.
+ * operations here reach it, and only with project.edit in its place. When the time its workspace
+ * keeps the trash is over (app.trash_until), the worker deletes it for good.
  *
  * Deleting takes all subpages along, and restoring brings back what one deletion took. What had
  * been deleted before stays in the trash.
@@ -53,14 +59,15 @@ export type TrashedPage = {
   type: string;
   deletedAt: string;
   deletedBy: EntryActor;
-  restorableUntil: string;
+  /** Null while nothing ends it. */
+  restorableUntil: string | null;
   /** The page whose deletion took this one along. Null when it is not in the trash any more. */
   deletedWith: string | null;
   version: number;
 };
 const COLUMNS = `p.id, p.title, p.type_id AS type, ${instant("p.deleted_at")} AS "deletedAt",
   ${entryActor("p", "deleted_by", "deleted_token_name")} AS "deletedBy",
-  ${instant("app.trash_until(p.deleted_at)")} AS "restorableUntil",
+  ${restorableUntil("p.workspace_id", "p.deleted_at")} AS "restorableUntil",
   (SELECT w.id FROM page w
     WHERE w.id = p.deleted_with AND w.id <> p.id AND w.deleted_at IS NOT NULL) AS "deletedWith",
   p.version`;
@@ -145,14 +152,16 @@ export function previewPageDeletion(
   actor: Actor,
   pageId: string,
 ): Promise<
-  { status: "ok"; subpages: number; restorableUntil: string } | DeletionRefusal
+  | { status: "ok"; subpages: number; restorableUntil: string | null }
+  | DeletionRefusal
 > {
   if (!UUID.test(pageId)) return Promise.resolve({ status: "not_found" });
   return withActingAccount(actor, async (client) => {
     const found = await selectDeletion(client, pageId.toLowerCase());
     if (found.status !== "ok") return found;
-    const { rows } = await client.query<{ until: string }>(
-      `SELECT ${instant("app.trash_until(now())")} AS until`,
+    const { rows } = await client.query<{ until: string | null }>(
+      `SELECT ${restorableUntil("$1", "now()")} AS until`,
+      [found.workspaceId],
     );
     return {
       status: "ok" as const,
@@ -502,13 +511,14 @@ export async function previewPageRestoration(
 }
 
 /**
- * Deletes for good what has been in the trash for 30 days. For the worker: it acts for no account,
- * and to such a transaction the policies show nothing but these pages.
+ * Deletes for good what has been in the trash for as long as its workspace keeps it. For the
+ * worker: it acts for no account, and to such a transaction the policies show nothing but these
+ * pages.
  */
 export async function purgeTrashedPages(): Promise<void> {
   const expired = await query<{ id: string; workspaceId: string }>(
     `SELECT id, workspace_id AS "workspaceId" FROM page
-      WHERE deleted_at IS NOT NULL AND app.trash_until(deleted_at) <= now()
+      WHERE deleted_at IS NOT NULL AND app.trash_until(workspace_id, deleted_at) <= now()
       ORDER BY deleted_at`,
   );
   // One transaction each: recording locks the sequence of the workspace.
@@ -517,7 +527,7 @@ export async function purgeTrashedPages(): Promise<void> {
       await client.query("SELECT app.lock_page_tree($1)", [workspaceId]);
       await client.query("SELECT app.detach_expired_subpages($1)", [id]);
       const gone = await client.query<{ placeId: string; version: number }>(
-        `DELETE FROM page WHERE id = $1 AND app.trash_until(deleted_at) <= now()
+        `DELETE FROM page WHERE id = $1 AND app.trash_until(workspace_id, deleted_at) <= now()
          RETURNING place_id AS "placeId", version`,
         [id],
       );

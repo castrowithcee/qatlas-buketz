@@ -10,6 +10,7 @@
 export const WORKSPACE_PERMISSIONS = [
   "members.manage",
   "workspace_catalog.manage",
+  "workspace_settings.manage",
   "projects.create",
   "teamspaces.create",
   // What makes an owner: the rights of a manager in every place of the workspace.

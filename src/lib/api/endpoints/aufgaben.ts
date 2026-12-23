@@ -737,8 +737,9 @@ const trashedShape = {
   title: z.string(),
   deletedAt: z.string().meta({ description: "ISO 8601 in UTC." }),
   deletedBy: actorSchema,
-  restorableUntil: z.string().meta({
-    description: "ISO 8601 in UTC. After that the task is deleted for good.",
+  restorableUntil: z.string().nullable().meta({
+    description:
+      "ISO 8601 in UTC. After that the task is deleted for good. null when the workspace keeps its trash without an end.",
   }),
   deletedWith: z.uuid().nullable().meta({
     description:
@@ -988,7 +989,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     path: "/api/v1/projects/{projectId}/trash/tasks",
     summary: "The deleted tasks of a project",
     description:
-      "Needs the permission to edit in the project. The last deleted task comes first. A task stays for 30 days.",
+      "Needs the permission to edit in the project. The last deleted task comes first. The workspace sets how long a task stays, 30 days unless changed.",
     params: projectParamsSchema,
     query: trashListQuerySchema,
     responses: {
