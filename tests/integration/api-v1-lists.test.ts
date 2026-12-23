@@ -263,6 +263,7 @@ describe("TOON", () => {
     const own = randomUUID(); // a text of the first project, converted in the preview
     const task = randomUUID();
     const teamspace = randomUUID();
+    const base = randomUUID();
     const group = randomUUID();
     const taskImport = randomUUID();
     const webhook = randomUUID();
@@ -309,6 +310,10 @@ INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, text_va
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${data[0]!.id}', 'W, ${run}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${teamspace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
+INSERT INTO app.base (id, workspace_id, name) VALUES ('${base}', '${data[0]!.id}', 'B, ${run}');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  SELECT '${base}', '${data[0]!.id}', 'base', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
+INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES (gen_random_uuid(), '${data[0]!.id}', '${base}', 'T', 1);
 BEGIN;
 WITH added AS (
   INSERT INTO app.page (workspace_id, place_id, position, title, type_id)
@@ -338,6 +343,10 @@ INSERT INTO app.workspace_view (workspace_id, created_by, kind, name, options, p
 WITH added AS (
   INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${task}', '${data[0]!.id}', 'K') RETURNING id, task_id)
 INSERT INTO app.notification (account_id, event, task_id, comment_id) SELECT '${ids.u}', 'mention', task_id, id FROM added;
+INSERT INTO app.notification (account_id, event, events, count, task_id, page_id, project_id, actor_id) VALUES
+  ('${ids.u}', 'comment', '{status,comment}', 2, '${task}', NULL, NULL, '${ids.u}'),
+  ('${ids.u}', 'page_change', '{page_change}', 1, NULL, '${parentPage}', NULL, '${ids.u}'),
+  ('${ids.u}', 'new_task', '{new_task}', 3, NULL, NULL, '${projects[0]}', '${ids.u}');
 INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${task}', '${data[0]!.id}', 'created');
 INSERT INTO app.task_import (id, workspace_id, project_id, created_by, created_by_token, source, format_version, task_count, comment_count, status)
   SELECT '${taskImport}', '${data[0]!.id}', '${projects[0]}', user_id, id, 'I', 1, 1, 0, 'previewed' FROM app.api_token WHERE token_hash = '${tok.u.hash}';
@@ -361,7 +370,7 @@ INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${da
 INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${group}', '${data[0]!.id}', '${ids.u}');
 INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
   SELECT p.id, p.workspace_id, p.kind, '${group}', r.id FROM app.place p, app.role r
-   WHERE p.id IN ('${projects[0]}', '${teamspace}') AND r.workspace_id IS NULL AND r.key = 'project_viewer';
+   WHERE p.id IN ('${projects[0]}', '${teamspace}', '${base}') AND r.workspace_id IS NULL AND r.key = 'project_viewer';
 INSERT INTO app.object_link (workspace_id, source_page_id, target_task_id) VALUES ('${data[0]!.id}', '${parentPage}', '${task}');
 INSERT INTO app.page_reference (page_id, workspace_id, block_id, target_project_id) VALUES ('${parentPage}', '${data[0]!.id}', 'b', '${projects[0]}');
 INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUES ('${parentPage}', '${data[0]!.id}', 'f', '${usedFile}');`,
@@ -378,6 +387,7 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
           .replace("{projectId}", projects[0]!)
           .replace("{fileId}", usedFile)
           .replace("{teamspaceId}", teamspace)
+          .replace("{baseId}", base)
           .replace("{fieldId}", path.endsWith("/conversion") ? own : field)
           .replace("{taskId}", task)
           .replace("{pageId}", parentPage)

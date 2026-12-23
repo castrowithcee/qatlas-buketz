@@ -65,6 +65,7 @@ async function scheduleCleanup(): Promise<void> {
       "imports.cleanup",
       "webhooks.cleanup",
       "page_history.cleanup",
+      "task_descriptions.cleanup",
       "pages.purge",
       "notifications.cleanup",
       "link-previews.cleanup",

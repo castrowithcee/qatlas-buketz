@@ -8,6 +8,7 @@ export const CHANGE_FIELDS = [
   "id",
   "projectId",
   "teamspaceId",
+  "baseId",
   "kind",
   "version",
 ] as const;
@@ -15,11 +16,11 @@ export const CHANGE_FIELDS = [
 export const changeSchema = z.object({
   type: z.string().meta({
     description:
-      "Type of the object: workspace, workspace_member, project, project_member, project_group, teamspace, teamspace_member, teamspace_group, group and others. group belongs to the workspace, project_group and teamspace_group (the role of a group in a place) to that place.",
+      "Type of the object: workspace, workspace_member, project, project_member, project_group, teamspace, teamspace_member, teamspace_group, base, base_member, base_group, base_table, group and others. group belongs to the workspace, project_group, teamspace_group and base_group (the role of a group in a place) to that place.",
   }),
   id: z.uuid().meta({
     description:
-      "Id of the object; for a membership the id of the account, for project_group and teamspace_group the id of the group.",
+      "Id of the object; for a membership the id of the account, for project_group, teamspace_group and base_group the id of the group.",
   }),
   projectId: z.uuid().nullable().meta({
     description: "The project the object belongs to, null outside a project.",
@@ -28,9 +29,12 @@ export const changeSchema = z.object({
     description:
       "The teamspace the object belongs to. Only on entries of a teamspace.",
   }),
+  baseId: z.uuid().optional().meta({
+    description: "The base the object belongs to. Only on entries of a base.",
+  }),
   kind: z.enum(["upsert", "delete", "access_lost", "access_gained"]).meta({
     description:
-      "upsert: created or changed, read it again. delete: gone. access_lost: the calling account lost the project, teamspace or workspace, drop everything of it. access_gained: it got access, load it. Both only for the first way into a place and the last one, an account with another way, own or through a group, gets neither.",
+      "upsert: created or changed, read it again. delete: gone. access_lost: the calling account lost the project, teamspace, base or workspace, drop everything of it. access_gained: it got access, load it. Both only for the first way into a place and the last one, an account with another way, own or through a group, gets neither.",
   }),
   version: z.int().nullable().meta({
     description:

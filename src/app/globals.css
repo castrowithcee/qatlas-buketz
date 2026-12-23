@@ -7,29 +7,36 @@
 :root {
   color-scheme: light dark;
 
-  /* Surfaces */
-  --bg: light-dark(#ffffff, #0f1115);
-  --surface: light-dark(#ffffff, #181b21);
-  --active: light-dark(#e6e9ef, #272b34);
+  /* Surfaces: ground lies behind the content and the sidebar, surface is for menus and dialogs. */
+  --bg: light-dark(#ffffff, #15171b);
+  --ground: light-dark(#f3f5f8, #0d0e11);
+  --surface: light-dark(#ffffff, #1f2228);
+  --raise: light-dark(#f6f7f9, #1b1e23);
+  --hover: light-dark(#e9ecf1, #23272e);
+  --active: light-dark(#e1e6ee, #2b3038);
   --scrim: light-dark(#00000080, #000000a6);
+  --shadow: 0 10px 30px light-dark(rgb(20 28 45 / 0.16), rgb(0 0 0 / 0.5));
 
   /* Text */
-  --fg: light-dark(#16181d, #eceef2);
-  --muted: light-dark(#5b6270, #9aa1b0);
-  --accent: light-dark(#2f5fd0, #8aa6f2);
+  --fg: light-dark(#15181d, #f1f3f6);
+  --muted: light-dark(#565d68, #adb3bd);
+  --faint: light-dark(#5f6773, #949ba6);
+  --accent: light-dark(#2f5fd0, #8aa9f5);
   --accent-fg: light-dark(#ffffff, #0f1115);
+  --accent-soft: light-dark(#e8eefb, #1f2a42);
 
-  /* Lines: border is decoration only, control outlines interactive elements. */
-  --border: light-dark(#d6d9e0, #2a2f3a);
+  /* Lines: border and rule (between rows) are decoration only, control outlines interactive elements. */
+  --border: light-dark(#e4e7ec, #272b32);
+  --rule: light-dark(#eef0f3, #20242a);
   --control: light-dark(#6f7787, #7a8393);
 
   /* States and notices */
-  --positive: light-dark(#1f6b43, #6fd3a0);
-  --positive-soft: light-dark(#dcf3e6, #16302a);
-  --negative: light-dark(#a32330, #ff9aa2);
-  --negative-soft: light-dark(#fdebec, #3a1c22);
-  --notice: light-dark(#7a4a08, #f0c375);
-  --notice-soft: light-dark(#fbf0dc, #33290f);
+  --positive: light-dark(#1f6b43, #72d3a2);
+  --positive-soft: light-dark(#def3e7, #17302a);
+  --negative: light-dark(#b3261e, #ff9b94);
+  --negative-soft: light-dark(#fdeceb, #3a1c1b);
+  --notice: light-dark(#7c4a03, #efc06f);
+  --notice-soft: light-dark(#fcf1dc, #34280f);
 
   /* Label colours: mid tones that stand out on the light and the dark background. */
   --label-gray: #7c8493;
@@ -62,7 +69,16 @@
   --mark-pink: light-dark(#fbe2ef, #3f1f31);
   --mark-red: light-dark(#fde3e4, #421d22);
 
-  --panel-width: 28rem;
+  --panel-width: 27rem;
+
+  /* Smallest target: compact for a mouse, 44px at the default text size for a finger. */
+  --target: 2rem;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target: 2.75rem;
+  }
 }
 
 :root[data-theme="light"] {
@@ -75,14 +91,20 @@
 
 @theme inline {
   --color-bg: var(--bg);
+  --color-ground: var(--ground);
   --color-surface: var(--surface);
+  --color-raise: var(--raise);
+  --color-hover: var(--hover);
   --color-active: var(--active);
   --color-scrim: var(--scrim);
   --color-fg: var(--fg);
   --color-muted: var(--muted);
+  --color-faint: var(--faint);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
   --color-line: var(--border);
+  --color-rule: var(--rule);
   --color-control: var(--control);
   --color-positive: var(--positive);
   --color-positive-soft: var(--positive-soft);
@@ -91,29 +113,48 @@
   --color-notice: var(--notice);
   --color-notice-soft: var(--notice-soft);
 
-  --radius-control: 0.375rem;
-  --radius-box: 0.5rem;
-  --radius-sheet: 1rem;
+  --radius-control: 0.4375rem;
+  --radius-box: 0.625rem;
+  --radius-sheet: 0.875rem;
+  --radius-content: 0.75rem;
 
-  /* Smallest touch target, 44px at the default text size. */
-  --spacing-target: 2.75rem;
+  /* Everything that floats uses the one shadow of the theme. */
+  --shadow-lg: var(--shadow);
+
+  --font-sans: var(--font-hanken, system-ui, sans-serif);
+
+  --spacing-target: var(--target);
 }
 
 body {
   background: var(--bg);
   color: var(--fg);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+/* Below 16px iOS zooms into a focused field. Outside the layers, so that no utility undercuts it. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea,
+  [contenteditable]:not([contenteditable="false"]) {
+    font-size: max(1rem, 1em);
+  }
 }
 
 /* In the base layer, so that utilities can opt out where a larger label carries the target. */
 @layer base {
-  a,
-  button,
-  input,
-  select,
-  textarea,
-  [role="button"] {
-    min-height: 2.75rem;
-    min-width: 2.75rem;
+  @media (pointer: coarse) {
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    [role="button"] {
+      min-height: var(--target);
+      min-width: var(--target);
+    }
   }
 
   /* The sticky bottom navigation must not hide a focused element. */
@@ -132,6 +173,7 @@ body {
 /* The content of a page, HTML of src/lib/pages/format/html.ts. */
 @layer components {
   .page-content {
+    font-size: 1rem;
     display: flow-root;
     line-height: 1.625;
     overflow-wrap: anywhere;
@@ -227,6 +269,22 @@ body {
       text-align: start;
       vertical-align: top;
     }
+    & :where(th, td)[data-width] {
+      width: attr(data-width px, auto);
+      min-width: attr(data-width px, 6rem);
+    }
+    & :where(th, td)[data-width="120"] {
+      min-width: 120px;
+    }
+    & :where(th, td)[data-width="200"] {
+      min-width: 200px;
+    }
+    & :where(th, td)[data-width="320"] {
+      min-width: 320px;
+    }
+    & :where(th, td)[data-width="480"] {
+      min-width: 480px;
+    }
     & th {
       font-weight: 600;
     }
@@ -264,7 +322,9 @@ body {
       padding-bottom: 0.75rem;
     }
     & summary {
-      min-height: 2.75rem;
+      @media (pointer: coarse) {
+        min-height: var(--target);
+      }
       align-content: center;
       cursor: pointer;
       font-weight: 600;
@@ -278,10 +338,22 @@ body {
         gap: 1rem;
       }
       & [data-block="column"] {
-        /* The second value counts where attr() cannot give a number. */
-        flex: 1 1 0;
+        flex: 50 1 0;
         flex-grow: attr(data-width type(<number>), 50);
         min-width: 6rem;
+      }
+      /* What the menu offers, for browsers in which attr() cannot give a number. */
+      & [data-block="column"][data-width="25"] {
+        flex-grow: 25;
+      }
+      & [data-block="column"][data-width="33"] {
+        flex-grow: 33;
+      }
+      & [data-block="column"][data-width="67"] {
+        flex-grow: 67;
+      }
+      & [data-block="column"][data-width="75"] {
+        flex-grow: 75;
       }
     }
     & img {
@@ -303,6 +375,89 @@ body {
     }
     & span[data-block="unknown"] {
       padding-inline: 0.25rem;
+    }
+
+    /* The same in the editor, where some elements are others. */
+    & [data-block="details"] {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-box);
+      padding: 0.75rem;
+      margin-block: 0.75rem;
+    }
+    & [data-block="detailsSummary"] {
+      font-weight: 600;
+    }
+    & [data-block="details"]:has(> button) {
+      display: flex;
+      padding: 0;
+
+      & > button {
+        min-width: var(--target);
+        min-height: var(--target);
+        display: grid;
+        flex: none;
+        place-items: center;
+        align-self: flex-start;
+        border-radius: var(--radius-box);
+
+        &::before {
+          content: "";
+          width: 0.5rem;
+          height: 0.5rem;
+          border: solid currentColor;
+          border-width: 0 2px 2px 0;
+          rotate: -45deg;
+        }
+      }
+      &[data-open] > button::before {
+        rotate: 45deg;
+      }
+      & > div {
+        flex: 1;
+        min-width: 0;
+        /* In line with the button. */
+        padding-block: calc((var(--target) - 1.625rem) / 2);
+        padding-inline-end: 0.75rem;
+      }
+      &:not([data-open]) > div > [data-block="detailsContent"] {
+        display: none;
+      }
+    }
+    & [data-content] > :first-child {
+      margin-top: 0;
+    }
+    & [data-content] > :last-child {
+      margin-bottom: 0;
+    }
+    & li:has(> [data-content]) {
+      display: flex;
+      gap: 0.25rem;
+
+      & > [data-content] {
+        flex: 1;
+        min-width: 0;
+        /* In line with the checkbox. */
+        padding-top: calc((var(--target) - 1.625rem) / 2);
+      }
+    }
+    & ul:has(> li > [data-content]) {
+      padding-inline-start: 0;
+    }
+    /* The label is the target. */
+    & li > label {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: var(--target);
+      height: var(--target);
+      cursor: pointer;
+    }
+    & li > label > input {
+      width: 1.125rem;
+      height: 1.125rem;
+      min-width: 0;
+      min-height: 0;
+      accent-color: var(--accent);
     }
 
     & [data-align="left"] {
@@ -367,6 +522,93 @@ body {
     }
     & [data-background="red"] {
       background: var(--mark-red);
+    }
+  }
+}
+
+/* What an editor needs to show and to change text as it is. */
+@layer components {
+  .ProseMirror {
+    position: relative;
+    min-height: 40dvh;
+    white-space: pre-wrap;
+    white-space: break-spaces;
+    font-variant-ligatures: none;
+
+    /* The cursor shows the focus. */
+    &:focus-visible {
+      outline: none;
+    }
+    & [contenteditable="false"] {
+      white-space: normal;
+    }
+    & pre {
+      white-space: pre;
+    }
+    & img.ProseMirror-separator {
+      display: inline;
+      width: 0;
+      height: 0;
+      margin: 0;
+      border: 0;
+    }
+    & .ProseMirror-selectednode {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    &[data-placeholder] > p:first-child::before {
+      content: attr(data-placeholder);
+      float: left;
+      height: 0;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    & [data-block="detailsSummary"]:has(> br:only-child)::before {
+      content: "Titel";
+      float: left;
+      height: 0;
+      color: var(--muted);
+      font-weight: 400;
+      pointer-events: none;
+    }
+  }
+}
+
+/* Where others are in an open page. `--who` is their colour, their name is not part of the text. */
+@layer components {
+  .remote-selection {
+    background: color-mix(in srgb, var(--who) 15%, transparent);
+    text-decoration: underline 2px var(--who);
+  }
+  .remote-cursor {
+    position: relative;
+    margin-inline: -1px;
+    border-inline-start: 2px solid var(--who);
+    pointer-events: none;
+
+    & > span {
+      position: absolute;
+      bottom: 100%;
+      inset-inline-start: -2px;
+      max-width: 12rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      border-radius: var(--radius-control);
+      padding-inline: 0.25rem;
+      background: var(--who);
+      color: var(--bg);
+      font: 500 0.75rem/1.25rem var(--font-sans);
+      text-indent: 0;
+      user-select: none;
+
+      &::before {
+        content: attr(data-name);
+      }
+    }
+    /* Near the right edge the name ends at the cursor. */
+    &[data-end] > span {
+      inset-inline: auto -2px;
     }
   }
 }

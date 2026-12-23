@@ -67,7 +67,10 @@ describe("NotFoundPage", () => {
   });
 
   it("offers what a lost page handed over, once", async () => {
-    handOver("a", [{ label: "Kommentar", text: "Eins" }]);
+    sessionStorage.setItem(
+      "buketz.unsent:lost:a",
+      JSON.stringify([{ label: "Kommentar", text: "Eins" }]),
+    );
     await open("/workspaces/w/projekte/p", 404);
     expect(heading()).toBe("Nicht mehr verfügbar");
     expect(offered()).toEqual(["Eins"]);
@@ -86,5 +89,15 @@ describe("NotFoundPage", () => {
     await open("/workspaces/w/projekte/p/aufgaben/one", 500);
     expect(offered()).toEqual([]);
     expect(sessionStorage.length).toBe(1);
+  });
+
+  // The last one: from here on this document only waits for the next load.
+  it("leaves what this document hands over to the next one", async () => {
+    handOver("a", [{ label: "Kommentar", text: "Eins" }]);
+    for (let time = 0; time < 2; time++) {
+      await open("/workspaces/w/projekte/p", 404);
+      expect(offered()).toEqual(["Eins"]);
+      cleanup();
+    }
   });
 });

@@ -8,15 +8,19 @@ import {
   workspaceProjectsPath,
   workspaceSettingsPath,
 } from "@/lib/auth/routes";
-import type { NavWorkspace } from "@/app/_ui/app-frame";
+import type { NavWorkspace } from "@/app/_ui/nav-entries";
 
-export type OverviewWorkspace = Omit<NavWorkspace, "teamspaces"> & {
-  canCreate: boolean;
-  canManageMembers: boolean;
-  canManageSettings: boolean;
-};
+type OverviewProject = Pick<
+  NavWorkspace["projects"][number],
+  "id" | "name" | "archived"
+>;
 
-const linkClass = "inline-flex items-center text-sm underline";
+export type OverviewWorkspace = Omit<
+  NavWorkspace,
+  "teamspaces" | "projects" | "canCreateTeamspace"
+> & { projects: OverviewProject[] };
+
+const linkClass = "min-h-target inline-flex items-center text-sm underline";
 
 export function WorkspaceOverview({
   workspaces,
@@ -36,7 +40,7 @@ export function WorkspaceOverview({
     const archived = workspace.projects.filter((project) => project.archived);
     return (
       <section key={workspace.id} className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold wrap-anywhere">
+        <h2 className="text-base font-semibold wrap-anywhere">
           {workspace.name}
         </h2>
         <div className="flex flex-wrap gap-x-4">
@@ -104,7 +108,7 @@ function ProjectList({
   projects,
 }: {
   workspaceId: string;
-  projects: NavWorkspace["projects"];
+  projects: OverviewProject[];
 }) {
   return (
     <ul className="divide-line border-line rounded-box divide-y border">

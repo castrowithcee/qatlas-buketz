@@ -16,6 +16,12 @@ export const PALETTE = [
 export type PaletteColor = (typeof PALETTE)[number];
 
 export const CALLOUT_KINDS = ["note", "tip", "warning", "danger"] as const;
+export const CALLOUT_LABELS = {
+  note: "Hinweis",
+  tip: "Tipp",
+  warning: "Warnung",
+  danger: "Gefahr",
+};
 export const REFERENCE_KINDS = [
   "page",
   "task",
@@ -134,7 +140,7 @@ export type Block =
       }
     >
   | Leaf<"file", Id & { file: string }>
-  | Leaf<"database", Id & { database: string; view?: string }>
+  | Leaf<"base", Id & { base: string; view?: string }>
   | Leaf<
       "bookmark",
       Id &

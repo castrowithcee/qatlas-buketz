@@ -10,6 +10,7 @@ import {
   PROJECT_LINK_URL_MAX_LENGTH,
   PROJECT_LINKS_MAX,
 } from "@/lib/projects/details";
+import { PROJECT_HISTORY_ACCESS } from "@/lib/projects/history-access";
 import { PROJECT_SHARING } from "@/lib/projects/sharing";
 import { versionField, type Endpoint } from "../contract";
 import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
@@ -45,21 +46,26 @@ export const meSchema = accountSchema.extend({
           workspaces: z
             .array(z.object({ id: z.uuid(), name: reachableName }))
             .meta({
-              description: "Reachable with all their projects and teamspaces.",
+              description:
+                "Reachable with all their projects, teamspaces and bases.",
             }),
           projects: scopedPlaces.meta({
             description:
-              "Single projects; their workspace is reachable only with these and the teamspaces. What the account no longer reaches is listed here, even if it was a teamspace.",
+              "Single projects; their workspace is reachable only with these, the teamspaces and the bases. What the account no longer reaches is listed here, even if it was a teamspace or a base.",
           }),
           teamspaces: scopedPlaces.meta({
             description:
-              "Single teamspaces; their workspace is reachable only with these and the projects.",
+              "Single teamspaces; their workspace is reachable only with these, the projects and the bases.",
+          }),
+          bases: scopedPlaces.meta({
+            description:
+              "Single bases; their workspace is reachable only with these, the projects and the teamspaces.",
           }),
         })
         .nullable()
         .meta({
           description:
-            "Workspaces, projects and teamspaces the token is restricted to, null without such a restriction.",
+            "Workspaces, projects, teamspaces and bases the token is restricted to, null without such a restriction.",
         }),
     })
     .nullable()
@@ -100,7 +106,11 @@ const sharingField = z.enum(PROJECT_SHARING);
 const SHARING =
   "Who adds tasks of the project to other projects, other tasks to it, and takes them out: editors for everybody who may edit, managers only for those who manage it.";
 
-/** Shared by projects and teamspaces. */
+const historyAccessField = z.enum(PROJECT_HISTORY_ACCESS);
+const HISTORY_ACCESS =
+  "Who sees the history and the earlier versions of tasks and pages of the project: editors for everybody whose role includes it, from editor on, managers only for those who manage it.";
+
+/** Shared by the kinds of places. */
 export const responsibleGroupSchema = z
   .object({ id: z.uuid(), name: z.string() })
   .nullable()
@@ -126,6 +136,7 @@ export const PROJECT_FIELDS = [
   "version",
   "customFields",
   "sharing",
+  "historyAccess",
   "responsibleGroup",
   "role",
   "statusId",
@@ -162,6 +173,9 @@ export const projectSchema = z.object({
   customFields: customFieldsSchema,
   sharing: sharingField.nullable().meta({
     description: `${SHARING} null unless the account may manage the project.`,
+  }),
+  historyAccess: historyAccessField.nullable().meta({
+    description: `${HISTORY_ACCESS} null unless the account may manage the project.`,
   }),
   responsibleGroup: responsibleGroupSchema,
   role: z.string().nullable().meta({
@@ -214,6 +228,9 @@ export const projectChangeSchema = z
       .optional()
       .meta({ description: "true archives the project." }),
     sharing: sharingField.optional().meta({ description: SHARING }),
+    historyAccess: historyAccessField
+      .optional()
+      .meta({ description: HISTORY_ACCESS }),
     responsibleGroupId: responsibleGroupIdField.optional(),
     customFields: customFieldsChangeSchema,
     statusId: z.uuid().nullable().optional().meta({
@@ -337,7 +354,7 @@ export const placeGroupSchema = z.object({
   role: z.string().meta({ description: "Name of the role, for display." }),
   responsible: z.boolean().meta({
     description:
-      "Whether the group is the one responsible for the place. Set with responsibleGroupId of the project or teamspace.",
+      "Whether the group is the one responsible for the place. Set with responsibleGroupId of the project, teamspace or base.",
   }),
   version: z.int().meta({
     description:
@@ -366,7 +383,7 @@ export const placeGroupChangeSchema = z.strictObject({
 export function placeGroupEndpoints(
   path: string,
   params: z.ZodObject,
-  place: "project" | "teamspace",
+  place: "project" | "teamspace" | "base",
 ): Endpoint[] {
   const manage = `Needs the permission to manage the ${place} and a session, a token answers 403 token_not_allowed.`;
   const groupPath = `${path}/{groupId}`;
@@ -556,7 +573,7 @@ export const zugriffEndpoints: Endpoint[] = [
     path: "/api/v1/projects/{projectId}",
     summary: "Change a project",
     description:
-      "Renames, archives, sets who shares its tasks, the responsible group, status, lead, period, color, description, web links and the values of the custom fields added to the project with target project. customFields alone need the permission to edit the project, everything else, also together with customFields, the permission to manage it. Without the former responsible group somebody who may manage the project has to remain, otherwise 409. Returns the changed project with its new version.",
+      "Renames, archives, sets who shares its tasks, who sees its history, the responsible group, status, lead, period, color, description, web links and the values of the custom fields added to the project with target project. customFields alone need the permission to edit the project, everything else, also together with customFields, the permission to manage it. Without the former responsible group somebody who may manage the project has to remain, otherwise 409. Returns the changed project with its new version.",
     params: projectParamsSchema,
     body: projectChangeSchema,
     responses: { 200: projectSchema },

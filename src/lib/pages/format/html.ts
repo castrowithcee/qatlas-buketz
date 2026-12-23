@@ -10,7 +10,7 @@ import { toHtml } from "hast-util-to-html";
 import { isBlockId } from "./ids";
 import { MAX_DEPTH } from "./limits";
 import { isObject, MARKS, NODES } from "./schema";
-import { PALETTE, type ReferenceKind } from "./types";
+import { CALLOUT_LABELS, PALETTE, type ReferenceKind } from "./types";
 import { isAllowedUrl } from "./url";
 import { describeUnknown, textInside } from "./write";
 import { NO_TITLE, type TitleKind, type Titles } from "./write-inline";
@@ -36,12 +36,6 @@ const MAX_NESTING = 4 * MAX_DEPTH;
 
 const FILE_URL = /^\/api\/v1\/files\/[A-Za-z0-9_-]{1,64}\/content$/;
 const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"];
-const CALLOUT_LABELS = {
-  note: "Hinweis",
-  tip: "Tipp",
-  warning: "Warnung",
-  danger: "Gefahr",
-};
 
 const colors = [
   ["dataColor", ...PALETTE],
@@ -498,11 +492,11 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
           "Datei",
           pointer("file", nodeAttr(node, "file"), options),
         );
-      case "database":
+      case "base":
         return labelled(
-          "database",
-          "Datenbank",
-          pointer("database", nodeAttr(node, "database"), options),
+          "base",
+          "Base",
+          pointer("base", nodeAttr(node, "base"), options),
         );
       case "bookmark": {
         const attrs = attrsOf(node);

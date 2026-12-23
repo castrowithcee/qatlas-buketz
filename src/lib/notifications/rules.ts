@@ -1,10 +1,27 @@
-/** How a mention is written. Without server code, so client components can use it too. */
+/** Rules for notifications and how a mention is written. Without server code, so client components can use it too. */
 
 /**
  * A mention is an inline link in Markdown, readable everywhere: [@Name](buketz:account/<id>). Only the
  * id counts. The name is whatever the author wrote, so every view takes it from the account instead.
  */
 export const MENTION_PREFIX = "buketz:account/";
+/** What a notification can tell of. As in app.notification. */
+export const NOTIFICATION_EVENTS = [
+  "mention",
+  "assignment",
+  "comment",
+  "status",
+  "new_task",
+  "page_change",
+] as const;
+export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
+
+/** Whether an account wants to hear about an object. none: only what concerns itself. */
+export const WATCH_STATES = ["watching", "muted", "none"] as const;
+export type WatchState = (typeof WATCH_STATES)[number];
+/** What can be watched. */
+export type WatchedKind = "task" | "page" | "project";
+
 /** As in app.notify_mentions. */
 export const MAX_MENTIONS = 50;
 /** As in the policies of app.notification. */

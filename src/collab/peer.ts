@@ -4,7 +4,12 @@ import {
   type WebSocketLike,
 } from "@hocuspocus/server";
 import type { Actor } from "@/lib/auth/actor";
-import { COLLAB_CLOSE, type CollabClose } from "@/lib/pages/collab-protocol";
+import {
+  COLLAB_CLOSE,
+  COLLAB_PRESENCE_PER_SECOND,
+  type CollabClose,
+} from "@/lib/pages/collab-protocol";
+import type { Address } from "./documents";
 
 /** How long a browser may take to answer that the connection ends. */
 const CLOSE_MS = 2_000;
@@ -20,7 +25,7 @@ export type QueueLimit = { messages: number; bytes: number };
 /** A message that is not done yet. */
 export type Waiting = {
   message: Uint8Array;
-  /** Of the page, when it holds one. */
+  /** Of the document, when it holds one. */
   change: Uint8Array | null;
   /** Together with one before it. */
   isStored: boolean;
@@ -32,17 +37,30 @@ export type Waiting = {
 const BUNDLE_CHANGES = 200;
 const BUNDLE_BYTES = 200_000;
 
-/** A browser that has a page open, or asks for that. To Hocuspocus it is the socket. */
+/**
+ * A browser that has a page or description open, or asks for that. To Hocuspocus it is the socket.
+ */
 export class Peer implements WebSocketLike {
   /** Nothing goes in or out any more. */
   isEnded = false;
   /** Whether it has sent what it signs in with. */
   hasAsked = false;
   /** Known once it is let in, like the next two. */
-  account?: { actor: Actor; sessionId: string };
-  /** Of the page. Known after the first answer of AccessWatch. */
+  account?: { actor: Actor; sessionId: string; name: string };
+  /** Of what it has open. Known after the first answer of AccessWatch. */
   workspaceId?: string;
   canEdit = false;
+  /** Like canEdit. Who may not see the history gets no names. */
+  canSeeHistory = false;
+  /** What others get to know of it, set when it is let in. */
+  key = "";
+  color = "";
+  /** The one client ID under which it may say where its cursor is. */
+  clientId?: number;
+  /** Whether it was sent names, and whether it has missed one since. */
+  hasNames = false;
+  hasStaleNames = false;
+  private presence = { since: 0, count: 0 };
   /** Changes that build on something this browser has not sent yet, without a confirmation. */
   readonly incomplete: Uint8Array[] = [];
 
@@ -54,11 +72,25 @@ export class Peer implements WebSocketLike {
   private released: Promise<void> = Promise.resolve();
 
   constructor(
-    readonly pageId: string,
+    readonly address: Address,
     private readonly socket: Socket,
     private readonly terminate: () => void,
     private readonly onEnd: () => void,
   ) {}
+
+  /** Whether it is not known right now what it may see. */
+  get isHeld(): boolean {
+    return this.held !== null;
+  }
+
+  /** Whether another message about its presence is passed on. */
+  mayShare(): boolean {
+    const now = Date.now();
+    if (now - this.presence.since >= 1_000) {
+      this.presence = { since: now, count: 0 };
+    }
+    return ++this.presence.count <= COLLAB_PRESENCE_PER_SECOND;
+  }
 
   get readyState(): number {
     return this.socket.readyState;
@@ -124,7 +156,7 @@ export class Peer implements WebSocketLike {
   /**
    * The change that is handled now and what waits behind it, to be stored together: nothing waits
    * unless storing takes longer than writing. Empty as long as it is not known that this browser
-   * may still change the page.
+   * may still change the document.
    */
   bundle(): Waiting[] {
     if (this.isEnded || this.held || !this.canEdit) return [];
@@ -171,7 +203,7 @@ export class Peer implements WebSocketLike {
     this.canEdit = canEdit;
     this.incomplete.length = 0;
     this.send(
-      new OutgoingMessage(this.pageId)
+      new OutgoingMessage(this.address.name)
         .writeAuthenticated(!canEdit)
         .toUint8Array(),
     );

@@ -1,15 +1,254 @@
 "use client";
 
-import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Button, type ButtonLook } from "./button";
 import { Icon, type IconName } from "./icons";
+import { placeBox } from "./place-box";
 
-export type MenuItem = { id: string; label: ReactNode; disabled?: boolean };
+export type MenuItem = {
+  id: string;
+  label: ReactNode;
+  disabled?: boolean;
+  icon?: IconName;
+  /** One of several that can be chosen. */
+  checked?: boolean;
+  /** With `checked`: on or off by itself. */
+  toggle?: boolean;
+  /** Leads to other items: the menu stays open. */
+  more?: boolean;
+  /** The menu stays open, for choosing several. */
+  keep?: boolean;
+  /** A line before this item. */
+  separated?: boolean;
+  /** Heading over the items that follow each other with the same one. */
+  group?: string;
+  /** Destroys something. */
+  danger?: boolean;
+  /** Keys that do the same, in the notation of `aria-keyshortcuts`. */
+  shortcut?: string;
+};
 
-/**
- * Menu button. With `value` the items are a single choice, otherwise they are actions. The popover
- * lives in the top layer, so scrolling containers do not clip it.
- */
+/** Below this width a menu is a sheet at the bottom; the same as `max-md`. */
+const SHEET = "(width < 48rem)";
+
+/** The items of a menu, wherever they are shown. The arrows go from one to the next. */
+export function MenuItems({
+  items,
+  onSelect,
+}: {
+  items: MenuItem[];
+  onSelect: (item: MenuItem) => void;
+}) {
+  const id = useId();
+  const runs: MenuItem[][] = [];
+  for (const item of items) {
+    const run = runs.at(-1);
+    if (run && run[0]!.group === item.group && !item.separated) run.push(item);
+    else runs.push([item]);
+  }
+  const button = (item: MenuItem) => (
+    <button
+      key={item.id}
+      type="button"
+      role={
+        item.checked === undefined
+          ? "menuitem"
+          : item.toggle
+            ? "menuitemcheckbox"
+            : "menuitemradio"
+      }
+      aria-checked={item.checked}
+      aria-haspopup={item.more ? "menu" : undefined}
+      aria-keyshortcuts={item.shortcut}
+      disabled={item.disabled}
+      onClick={() => onSelect(item)}
+      className={`hover:bg-hover focus-visible:bg-hover min-h-target flex w-full items-center gap-2.5 rounded-[0.375rem] px-[0.5625rem] py-1 text-left text-sm focus-visible:-outline-offset-2 disabled:opacity-60 max-md:min-h-12 max-md:gap-3.5 max-md:px-3 max-md:text-base ${item.danger ? "text-negative" : ""}`}
+    >
+      {item.icon && (
+        <Icon
+          name={item.icon}
+          className={`size-4 ${item.danger ? "" : "text-muted"}`}
+        />
+      )}
+      <span className="min-w-0 flex-1 break-words">{item.label}</span>
+      {item.checked && <Icon name="check" />}
+      {item.more && <Icon name="chevron" className="size-3 -rotate-90" />}
+    </button>
+  );
+  // One flat list, so that an item that stays keeps its element and with it the focus.
+  return runs.flatMap((run, at) => {
+    const { group, separated, id: first } = run[0]!;
+    const heading = `${id}-${at}`;
+    const shown =
+      group === undefined
+        ? run.map(button)
+        : [
+            <div key={`group-${first}`} role="group" aria-labelledby={heading}>
+              <div
+                id={heading}
+                role="presentation"
+                className="text-faint px-[0.5625rem] pt-1.5 pb-1 text-xs max-md:px-3 max-md:pt-2.5 max-md:text-sm"
+              >
+                {group}
+              </div>
+              {run.map(button)}
+            </div>,
+          ];
+    return separated && at > 0
+      ? [
+          <div
+            key={`separator-${first}`}
+            role="separator"
+            className="border-line mx-1 my-1 border-t"
+          />,
+          ...shown,
+        ]
+      : shown;
+  });
+}
+
+const entriesOf = (menu: HTMLElement) => [
+  ...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
+];
+
+/** Goes to the checked item, or to the first. */
+export function focusMenu(menu: HTMLElement) {
+  const list = entriesOf(menu);
+  const checked = list.find((it) => it.getAttribute("aria-checked") === "true");
+  (checked ?? list[0])?.focus();
+}
+
+/** What the keys do in a menu, for `onKeyDown` of its element. */
+export function onMenuKey(event: KeyboardEvent<HTMLElement>) {
+  const list = entriesOf(event.currentTarget);
+  const at = list.indexOf(document.activeElement as HTMLButtonElement);
+  const next = {
+    ArrowDown: at + 1,
+    ArrowUp: at - 1,
+    Home: 0,
+    End: list.length - 1,
+  }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  list[(next + list.length) % list.length]?.focus();
+}
+
+/** The popover lives in the top layer, so scrolling containers do not clip it. */
+export function MenuPopover({
+  ref,
+  id,
+  label,
+  items,
+  onSelect,
+  anchor,
+  onClose,
+  onToggle,
+}: {
+  ref: RefObject<HTMLDivElement | null>;
+  id?: string;
+  label: string;
+  items: MenuItem[];
+  /** The menu is closed by then, unless the item leads to others. */
+  onSelect: (item: MenuItem) => void;
+  /** What the menu stands beside. */
+  anchor: () => { left: number; right?: number; top: number; bottom: number };
+  /** Closed with a key or an item. The focus has to go somewhere. */
+  onClose: () => void;
+  onToggle?: (isOpen: boolean) => void;
+}) {
+  const [isOpen, setOpen] = useState(false);
+  function close() {
+    ref.current!.hidePopover();
+    onClose();
+  }
+  function place() {
+    const box = ref.current!;
+    // As a sheet the styles place it.
+    if (window.matchMedia(SHEET).matches) {
+      box.style.left = box.style.top = box.style.maxHeight = "";
+    } else placeBox(box, anchor());
+  }
+  useEffect(() => {
+    if (!isOpen) return;
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  });
+  // Other items of the same menu: the focus was on one that is gone.
+  const shown = items.map((item) => item.id).join();
+  const before = useRef(shown);
+  useEffect(() => {
+    if (before.current === shown) return;
+    before.current = shown;
+    const menu = ref.current!;
+    if (
+      menu.contains(document.activeElement) ||
+      menu.matches(":popover-open")
+    ) {
+      place();
+      focusMenu(menu);
+    }
+  });
+  return (
+    <div
+      ref={ref}
+      id={id}
+      popover="auto"
+      role="menu"
+      aria-label={label}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          // A surrounding sheet must stay open.
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+          return;
+        }
+        if (event.key === "Tab") ref.current!.hidePopover();
+        onMenuKey(event);
+      }}
+      onClick={(event) => {
+        // The backdrop of a popover lets taps through to the page, so ::after covers it.
+        const menu = ref.current!;
+        if (
+          event.target === menu &&
+          event.clientY < menu.getBoundingClientRect().top
+        ) {
+          close();
+        }
+      }}
+      onToggle={(event) => {
+        const isOpen = event.newState === "open";
+        setOpen(isOpen);
+        if (isOpen) {
+          place();
+          if (!ref.current!.contains(document.activeElement)) {
+            focusMenu(ref.current!);
+          }
+        }
+        onToggle?.(isOpen);
+      }}
+      className="border-line bg-surface text-fg rounded-box max-md:backdrop:bg-scrim max-md:before:text-faint fixed m-0 max-h-[min(70dvh,28.75rem)] max-w-[min(18.125rem,calc(100vw-1rem))] min-w-[min(13.5rem,calc(100vw-1rem))] overflow-y-auto border p-[0.3125rem] shadow-lg max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-[80dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-[1.125rem] max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:px-2.5 max-md:pt-2 max-md:pb-[calc(0.875rem+env(safe-area-inset-bottom))] max-md:before:block max-md:before:px-3 max-md:before:pt-2.5 max-md:before:pb-1.5 max-md:before:text-sm max-md:before:content-[attr(aria-label)] max-md:after:fixed max-md:after:inset-0 max-md:after:-z-1 max-md:after:content-['']"
+    >
+      <MenuItems
+        items={items}
+        onSelect={(item) => {
+          if (!item.more && !item.keep) close();
+          onSelect(item);
+        }}
+      />
+    </div>
+  );
+}
+
+/** Menu button. With `value` the items are a single choice, otherwise they are actions. */
 export function Menu({
   label,
   items,
@@ -34,57 +273,15 @@ export function Menu({
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
-
-  function close() {
-    popover.current!.hidePopover();
-    button.current!.focus();
-  }
-
-  function place() {
-    const anchor = button.current!.getBoundingClientRect();
-    const box = popover.current!;
-    const left = Math.min(anchor.left, innerWidth - box.offsetWidth - 8);
-    const below = anchor.bottom + 4;
-    const fits = below + box.offsetHeight < innerHeight - 8;
-    box.style.left = `${Math.max(8, left)}px`;
-    box.style.top = `${fits ? below : Math.max(8, anchor.top - box.offsetHeight - 4)}px`;
-  }
-
-  const entries = () => [
-    ...popover.current!.querySelectorAll<HTMLButtonElement>(
-      "button:not(:disabled)",
-    ),
-  ];
-
-  function onKeyDown(event: KeyboardEvent) {
-    if (event.key === "Escape") {
-      // A surrounding sheet must stay open.
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-      return;
-    }
-    if (event.key === "Tab") popover.current!.hidePopover();
-    const list = entries();
-    const at = list.indexOf(document.activeElement as HTMLButtonElement);
-    const next = {
-      ArrowDown: at + 1,
-      ArrowUp: at - 1,
-      Home: 0,
-      End: list.length - 1,
-    }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    list[(next + list.length) % list.length]?.focus();
-  }
-
+  const [isOpen, setOpen] = useState(false);
   return (
     <>
       <Button
         ref={button}
         look={look}
-        className={className}
+        className={`${look === "primary" ? "" : "aria-expanded:bg-active"} ${className ?? ""}`}
         popoverTarget={id}
+        aria-expanded={isOpen}
         aria-haspopup="menu"
         icon={icon ?? (children ? undefined : "more")}
         label={children ? undefined : label}
@@ -92,42 +289,20 @@ export function Menu({
         {children}
         {value !== undefined && <Icon name="chevron" className="size-3" />}
       </Button>
-      <div
+      <MenuPopover
         ref={popover}
         id={id}
-        popover="auto"
-        role="menu"
-        aria-label={label}
-        onKeyDown={onKeyDown}
-        onToggle={(event) => {
-          if (event.newState !== "open") return;
-          place();
-          const list = entries();
-          (
-            list.find((e) => e.getAttribute("aria-checked") === "true") ??
-            list[0]
-          )?.focus();
-        }}
-        className="border-control bg-surface text-fg rounded-box fixed m-0 max-h-[70dvh] max-w-[calc(100vw-1rem)] min-w-[min(12rem,calc(100vw-1rem))] overflow-y-auto border p-1 shadow-lg"
-      >
-        {items.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role={value === undefined ? "menuitem" : "menuitemradio"}
-            aria-checked={value === undefined ? undefined : item.id === value}
-            disabled={item.disabled}
-            onClick={() => {
-              close();
-              onSelect(item.id);
-            }}
-            className="hover:bg-active focus-visible:bg-active min-h-target rounded-control flex w-full items-center gap-2 px-3 text-left text-sm disabled:opacity-60"
-          >
-            <span className="min-w-0 flex-1 break-words">{item.label}</span>
-            {item.id === value && <Icon name="check" />}
-          </button>
-        ))}
-      </div>
+        label={label}
+        items={
+          value === undefined
+            ? items
+            : items.map((item) => ({ ...item, checked: item.id === value }))
+        }
+        anchor={() => button.current!.getBoundingClientRect()}
+        onClose={() => button.current!.focus()}
+        onSelect={(item) => onSelect(item.id)}
+        onToggle={setOpen}
+      />
     </>
   );
 }

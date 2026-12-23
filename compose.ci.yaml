@@ -1,8 +1,7 @@
-# CI only (used via COMPOSE_FILE in .github/actions/full-check): publishes the address of the tests
-# through a small reverse proxy, adds Mailpit as the mail server the integration tests read from, an
-# S3 server for the storage tests, a server that receives webhooks and a web server for the link
-# preview tests, and puts a small stand-in in
-# the place of ClamAV. Replaces compose.override.yaml, which is local.
+# CI only (used via COMPOSE_FILE in .github/scripts/prepare-stack.sh): publishes the address of the
+# tests through a small reverse proxy, adds Mailpit as the mail server the integration tests read from,
+# an S3 server for the storage tests, a server that receives webhooks and a web server for the link
+# preview tests, and puts a small stand-in in the place of ClamAV. Replaces compose.override.yaml, which is local.
 services:
   proxy:
     image: node:22.23.4-alpine

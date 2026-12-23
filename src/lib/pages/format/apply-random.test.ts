@@ -24,7 +24,7 @@ const BLOCK_PARENTS = [
 const REPORTED = [
   "image",
   "file",
-  "database",
+  "base",
   "bookmark",
   "callout",
   "details",

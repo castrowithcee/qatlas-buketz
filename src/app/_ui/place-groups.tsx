@@ -1,6 +1,6 @@
 import { listGroupCandidates, listPlaceGroups } from "@/lib/groups";
 import type { Actor } from "@/lib/auth/actor";
-import type { PlaceKind } from "@/lib/permissions";
+import type { ContentPlaceKind } from "@/lib/permissions";
 import {
   AddPlaceGroupForms,
   PlaceGroupRoleForm,
@@ -13,7 +13,7 @@ export async function PlaceGroups({
   actor,
   placeId,
 }: {
-  kind: PlaceKind;
+  kind: ContentPlaceKind;
   actor: Actor;
   placeId: string;
 }) {
@@ -28,7 +28,7 @@ export async function PlaceGroups({
   return (
     <>
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Gruppen</h2>
+        <h2 className="text-base font-semibold">Gruppen</h2>
         {groups.length === 0 ? (
           <p className="text-muted text-sm">Keine.</p>
         ) : (
@@ -78,7 +78,7 @@ export async function PlaceGroups({
       </section>
       {candidates && (
         <section className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold">Gruppe hinzufügen</h2>
+          <h2 className="text-base font-semibold">Gruppe hinzufügen</h2>
           <AddPlaceGroupForms
             place={place}
             roleLabel="Rolle der Gruppe"

@@ -163,9 +163,14 @@ export function listNewPlaceGroups(
     return Promise.resolve(null);
   }
   return withActingAccount(actor, async (client) => {
-    const may = (permission: "projects.create" | "teamspaces.create") =>
-      clientHasWorkspacePermission(client, workspaceId, permission);
-    if (!(await may("projects.create")) && !(await may("teamspaces.create"))) {
+    const may = (
+      permission: "projects.create" | "teamspaces.create" | "bases.create",
+    ) => clientHasWorkspacePermission(client, workspaceId, permission);
+    if (
+      !(await may("projects.create")) &&
+      !(await may("teamspaces.create")) &&
+      !(await may("bases.create"))
+    ) {
       return null;
     }
     const groups = await client.query<GroupCandidate>(

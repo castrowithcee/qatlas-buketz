@@ -135,7 +135,7 @@ describe("project roles and permissions", () => {
       "project_manager:project.comment,project.edit,project.history,project.manage,project.view",
       "project_viewer:project.view",
     ]);
-    expect(PERMISSIONS).toHaveLength(11);
+    expect(PERMISSIONS).toHaveLength(12);
   });
 
   it("answers has_project_permission per account and never counts workspace rights", () => {
@@ -473,6 +473,7 @@ describe("project operations", () => {
         version: 1,
         customFields: {},
         sharing: "editors",
+        historyAccess: "editors",
         responsibleGroup: null,
         roleName: "Verwalter",
         statusId: null,

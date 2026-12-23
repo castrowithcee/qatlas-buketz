@@ -1,6 +1,7 @@
 import { getSessionFor } from "@/lib/auth/access";
 import { accountActor, type Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
+import type { PlaceKind } from "@/lib/permissions";
 import type { PoolClient } from "pg";
 import { normalizeTokenName } from "./name";
 import { resolveScope, type ScopeOption } from "./scope";
@@ -29,6 +30,7 @@ export type TokenScope = {
   /** With every place the account no longer reaches, whatever its kind was. */
   projects: ScopedPlace[];
   teamspaces: ScopedPlace[];
+  bases: ScopedPlace[];
 };
 type ScopedPlace = {
   id: string;
@@ -50,7 +52,7 @@ export type ApiTokenSummary = {
 };
 
 // Without a visible place the kind is unknown too.
-const scopedPlaces = (kind: "project" | "teamspace", condition: string) => `(
+const scopedPlaces = (kind: PlaceKind, condition: string) => `(
       SELECT coalesce(json_agg(json_build_object('id', s.id, 'name', p.name,
                                                  'workspaceId', w.id, 'workspaceName', w.name)
                                ORDER BY lower(p.name), s.id), '[]')
@@ -66,7 +68,8 @@ const SCOPE_COLUMNS = `t.read_only AS "readOnly",
                                ORDER BY lower(w.name), s.id), '[]')
         FROM unnest(t.workspace_ids) AS s(id) LEFT JOIN workspace w ON w.id = s.id),
     'projects', ${scopedPlaces("project", "pl.kind IS NULL OR pl.kind = 'project'")},
-    'teamspaces', ${scopedPlaces("teamspace", "pl.kind = 'teamspace'")}
+    'teamspaces', ${scopedPlaces("teamspace", "pl.kind = 'teamspace'")},
+    'bases', ${scopedPlaces("base", "pl.kind = 'base'")}
   ) END AS scope`;
 
 const SUMMARY_COLUMNS = `t.id, t.name, t.prefix, t.created_at AS "createdAt",
@@ -90,7 +93,7 @@ async function humanAccount(
   return { ok: true, actor: accountActor(session.user.id) };
 }
 
-const offeredPlaces = (kind: "project" | "teamspace") => `(
+const offeredPlaces = (kind: PlaceKind) => `(
               SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name,
                                                          'archived', p.archived_at IS NOT NULL)
                                        ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id), '[]')
@@ -104,7 +107,8 @@ async function selectScopeOptions(
 ): Promise<ScopeOption[]> {
   const result = await client.query<ScopeOption>(
     `SELECT w.id, w.name, ${offeredPlaces("project")} AS projects,
-            ${offeredPlaces("teamspace")} AS teamspaces
+            ${offeredPlaces("teamspace")} AS teamspaces,
+            ${offeredPlaces("base")} AS bases
        FROM workspace w
       WHERE EXISTS (SELECT 1 FROM workspace_member m
                      WHERE m.workspace_id = w.id AND m.user_id = $1)
@@ -117,7 +121,7 @@ async function selectScopeOptions(
 export type ListScopeOptionsResult =
   { status: "ok"; workspaces: ScopeOption[] } | { status: Denied };
 
-/** The workspaces, projects and teamspaces the signed-in account may restrict a token to: its own. */
+/** The workspaces and places the signed-in account may restrict a token to: its own. */
 export async function listScopeOptions(
   headers: Headers,
 ): Promise<ListScopeOptionsResult> {
@@ -136,6 +140,7 @@ export type CreateApiTokenInput = {
   workspaceIds: string[];
   projectIds: string[];
   teamspaceIds: string[];
+  baseIds: string[];
 };
 
 export type CreateApiTokenResult =

@@ -7,6 +7,7 @@ import {
   projectParamsSchema,
 } from "@/lib/api/endpoints/zugriff";
 import { teamspaceParamsSchema } from "@/lib/api/endpoints/projektwissen";
+import { baseParamsSchema } from "@/lib/api/endpoints/bases";
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import {
@@ -29,18 +30,30 @@ import {
   type PlaceGroup,
   type RemovePlaceGroupResult,
 } from "@/lib/groups";
+import { getBase } from "@/lib/bases";
 import type { PlaceKind } from "@/lib/permissions";
 import { getProject } from "@/lib/projects";
 import { getTeamspace } from "@/lib/teamspaces";
 import { z } from "zod";
 
-/** The handlers for the roles of groups, shared by the routes of projects and teamspaces. */
+/** The handlers for the roles of groups, shared by the routes of all kinds of places. */
 
 function placeIdOf(kind: PlaceKind, params: ApiContext["params"]): string {
-  return kind === "project"
-    ? parseInput(projectParamsSchema, params, "parameter").projectId
-    : parseInput(teamspaceParamsSchema, params, "parameter").teamspaceId;
+  switch (kind) {
+    case "project":
+      return parseInput(projectParamsSchema, params, "parameter").projectId;
+    case "teamspace":
+      return parseInput(teamspaceParamsSchema, params, "parameter").teamspaceId;
+    case "base":
+      return parseInput(baseParamsSchema, params, "parameter").baseId;
+  }
 }
+
+const getPlace = {
+  project: getProject,
+  teamspace: getTeamspace,
+  base: getBase,
+};
 
 const groupIdOf = (params: ApiContext["params"]) =>
   parseInput(z.object({ groupId: z.uuid() }), params, "parameter").groupId;
@@ -64,10 +77,7 @@ async function throwRefusal(
   switch (result.status) {
     case "forbidden": {
       // The operation does not tell whether the place exists for the account.
-      const seen = await (kind === "project" ? getProject : getTeamspace)(
-        actor,
-        placeId,
-      );
+      const seen = await getPlace[kind](actor, placeId);
       throw seen
         ? errors.forbidden(`The account may not manage this ${kind}.`)
         : errors.notFound();

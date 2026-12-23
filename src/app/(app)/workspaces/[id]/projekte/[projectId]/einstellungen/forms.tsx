@@ -13,6 +13,7 @@ import {
 import {
   addMemberAction,
   archiveProjectAction,
+  changeHistoryAccessAction,
   changeResponsibleGroupAction,
   changeRoleAction,
   changeSharingAction,
@@ -21,6 +22,7 @@ import {
   renameProjectAction,
 } from "../../actions";
 
+import type { ProjectHistoryAccess } from "@/lib/projects/history-access";
 import type { ProjectSharing } from "@/lib/projects/sharing";
 
 export function RenameProjectForm({
@@ -118,6 +120,55 @@ export function SharingForm({
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
       <Button type="submit" disabled={pending} className="text-sm">
         Speichern
+      </Button>
+    </form>
+  );
+}
+
+export function HistoryAccessForm({
+  projectId,
+  version,
+  historyAccess,
+}: {
+  projectId: string;
+  version: number;
+  historyAccess: ProjectHistoryAccess;
+}) {
+  const [state, action, pending] = useActionState(
+    changeHistoryAccessAction,
+    null,
+  );
+  const { shown, form } = useDraft<{ version: number; historyAccess: string }>(
+    { version, historyAccess },
+    {
+      answer: state,
+      unsaved:
+        state?.entered === undefined
+          ? null
+          : { version, historyAccess: state.entered },
+      fields: (next) => ({ historyAccess: [next.historyAccess] }),
+    },
+  );
+  return (
+    <form {...form} action={action} className="flex flex-col gap-2">
+      <input type="hidden" name="projectId" value={projectId} />
+      <input type="hidden" name="version" value={shown.version} />
+      <Select
+        label="Wer Verlauf und frühere Fassungen sieht"
+        name="historyAccess"
+        defaultValue={shown.historyAccess}
+        options={[
+          { id: "editors", name: "Alle ab Bearbeiter" },
+          { id: "managers", name: "Nur Verwalter" },
+        ]}
+      />
+      <p className="text-muted text-sm">
+        Bei „Nur Verwalter“ sehen alle anderen von den Änderungen an Aufgaben
+        und Seiten nur das Datum der letzten Änderung.
+      </p>
+      {state && <Notice tone={state.tone}>{state.message}</Notice>}
+      <Button type="submit" disabled={pending} className="text-sm">
+        Speichern<span className="sr-only">: Verlauf</span>
       </Button>
     </form>
   );

@@ -1,16 +1,97 @@
 import {
-  ACCOUNT_PATH,
   HOME_PATH,
   KNOWLEDGE_PATH,
   NOTIFICATIONS_PATH,
+  workspaceProjectsPath,
+  workspaceTeamspacesPath,
 } from "@/lib/auth/routes";
 import type { IconName } from "./icons";
 
-export type NavEntry = { title: string; href: string; icon: IconName };
+export type NavPlace = {
+  id: string;
+  name: string;
+  /** What a change of name or archiving is based on. */
+  version: number;
+  canManage: boolean;
+};
 
+export type NavWorkspace = {
+  id: string;
+  name: string;
+  canManageMembers: boolean;
+  canManageSettings: boolean;
+  /** Whether the account may create a project. */
+  canCreate: boolean;
+  canCreateTeamspace: boolean;
+  projects: (NavPlace & { archived: boolean })[];
+  /** Those in use, as far as the account may see them. */
+  teamspaces: (NavPlace & { canEdit: boolean })[];
+};
+
+export type NavEntry = {
+  title: string;
+  icon: IconName;
+  /** Of the chosen workspace; null for an account without one. */
+  href: (workspaceId: string | null) => string;
+  /** Whether an address other than `href` belongs to the entry. */
+  owns: (pathname: string) => boolean;
+  /** Block of the sidebar: above the places, a heading of places, or below them. */
+  section: "top" | "places" | "rest";
+  /** Place in the bar of a phone, ascending; without it the entry is in "Mehr". */
+  bar?: number;
+  count?: "unread";
+  /** What the sidebar lists below the entry. */
+  places?: "projects" | "teamspaces";
+};
+
+export const within = (pathname: string, href: string) =>
+  pathname === href || pathname.startsWith(`${href}/`);
+
+const PROJECT_PAGES = /^\/workspaces\/[^/]+\/projekte(\/|$)/;
+const KNOWLEDGE_PAGES = /^\/workspaces\/[^/]+\/wissen(\/|$)/;
+
+/** In the order of the sidebar. */
 export const NAV_ENTRIES: readonly NavEntry[] = [
-  { title: "Projekte", href: HOME_PATH, icon: "projects" },
-  { title: "Wissen", href: KNOWLEDGE_PATH, icon: "knowledge" },
-  { title: "Hinweise", href: NOTIFICATIONS_PATH, icon: "bell" },
-  { title: "Konto", href: ACCOUNT_PATH, icon: "account" },
+  {
+    title: "Hinweise",
+    icon: "bell",
+    href: () => NOTIFICATIONS_PATH,
+    owns: (pathname) => within(pathname, NOTIFICATIONS_PATH),
+    section: "top",
+    count: "unread",
+  },
+  {
+    title: "Projekte",
+    icon: "projects",
+    href: (id) => (id ? workspaceProjectsPath(id) : HOME_PATH),
+    owns: (pathname) => pathname === HOME_PATH || PROJECT_PAGES.test(pathname),
+    section: "places",
+    bar: 2,
+    places: "projects",
+  },
+  {
+    title: "Wissen",
+    icon: "knowledge",
+    href: (id) => (id ? workspaceTeamspacesPath(id) : KNOWLEDGE_PATH),
+    owns: (pathname) =>
+      within(pathname, KNOWLEDGE_PATH) || KNOWLEDGE_PAGES.test(pathname),
+    section: "places",
+    bar: 3,
+    places: "teamspaces",
+  },
 ];
+
+/** "page" on the address itself, "true" below it. */
+export function currentPlace(pathname: string, href: string) {
+  if (pathname === href) return "page";
+  return within(pathname, href) ? "true" : undefined;
+}
+
+export function currentEntry(
+  entry: NavEntry,
+  workspaceId: string | null,
+  pathname: string,
+): "page" | "true" | undefined {
+  if (pathname === entry.href(workspaceId)) return "page";
+  return entry.owns(pathname) ? "true" : undefined;
+}

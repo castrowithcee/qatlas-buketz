@@ -11,11 +11,9 @@ import * as Y from "yjs";
 import { sortMarks } from "../format/canonical";
 import { isObject, MARKS, NODES } from "../format/schema";
 import type { Mark, Page, UnknownMark, UnknownNode } from "../format/types";
+import { FRAGMENT, MARKS_ATTRIBUTE } from "./shape";
 
-/** The default of Tiptap's Collaboration extension. */
-export const FRAGMENT = "default";
-/** y-tiptap has no place for the marks of anything but text and drops them, so they travel as an attribute. */
-export const MARKS_ATTRIBUTE = "_marks";
+export { FRAGMENT, MARKS_ATTRIBUTE };
 
 /** Far beyond every valid page, and far below what recursion can take. */
 const MAX_NESTING = 100;

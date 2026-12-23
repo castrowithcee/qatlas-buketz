@@ -185,6 +185,7 @@ describe("runUpload", () => {
     const released: string[] = [];
     let n = 0;
     return {
+      maxBytes: 100,
       stored,
       released,
       begin: vi.fn(async () => {
@@ -284,6 +285,84 @@ describe("runUpload", () => {
     }
     expect(steps.begin).toHaveBeenCalledOnce();
     expect(steps.receive).not.toHaveBeenCalled();
+  });
+
+  /** An upload of parts of 10 bytes, and how many of them were not read. */
+  function inParts(count: number, name?: string) {
+    let left = count;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (left === 0) return controller.close();
+          left -= 1;
+          controller.enqueue(new Uint8Array(10));
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const { url, method, headers } = upload("", "k", name);
+    const init = { method, headers, body, duplex: "half" };
+    return { request: new Request(url, init), left: () => left };
+  }
+
+  it("reads the body before it answers the first refusal, up to the limit", async () => {
+    const steps = storage();
+    for (const [error, count, unread] of [
+      [errors.notFound(), 10, 0],
+      [errors.forbidden(), 20, 9],
+      // The announced length was enough to refuse it.
+      [errors.tooLarge("m", "body", "n"), 20, 20],
+    ] as const) {
+      rows.clear();
+      const { request, left } = inParts(count);
+      let unreadAtBegin = 0;
+      steps.begin.mockImplementationOnce(async () => {
+        unreadAtBegin = left();
+        throw error;
+      });
+      const { status } = await runUpload(request, actor, steps);
+      expect([status, unreadAtBegin, left()]).toEqual([
+        error.init.status,
+        count,
+        unread,
+      ]);
+    }
+    expect(steps.receive).not.toHaveBeenCalled();
+  });
+
+  it("reads the body before it answers a repetition, up to the limit", async () => {
+    const steps = storage();
+    await runUpload(upload("x"), actor, steps);
+    for (const [count, name, unread] of [
+      [10, "a", 0],
+      [10, "b", 0],
+      [20, "a", 9],
+      [20, "b", 9],
+    ] as const) {
+      const { request, left } = inParts(count, name);
+      await expect(runUpload(request, actor, steps)).rejects.toMatchObject({
+        init: { code: "idempotency_key_reused" },
+      });
+      expect(left()).toBe(unread);
+    }
+
+    rows.clear();
+    steps.begin.mockRejectedValueOnce(errors.notFound());
+    await runUpload(upload("x"), actor, steps);
+    // Once stored before the lookup, once between that and begin.
+    for (const meanwhile of [false, true]) {
+      if (meanwhile) {
+        rows.clear();
+        steps.begin.mockImplementationOnce(async () => {
+          steps.begin.mockRejectedValueOnce(errors.notFound());
+          await runUpload(upload("x"), actor, steps);
+          throw errors.notFound();
+        });
+      }
+      const { request, left } = inParts(10);
+      expect((await runUpload(request, actor, steps)).status).toBe(404);
+      expect(left()).toBe(0);
+    }
   });
 
   it("answers with the success that made its own refusal, not with that", async () => {

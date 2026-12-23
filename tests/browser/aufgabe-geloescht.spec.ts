@@ -103,6 +103,47 @@ test("keeps what is written in a field that somebody archives", async ({
   await expect(notice).toHaveCount(0);
 });
 
+for (const width of [375, 1280]) {
+  test(`keeps what is written while the right to edit is gone at ${width} pixels`, async ({
+    page,
+    member,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const title = `Aufgabe ${member.workspace.name}`;
+    member.addTask(title);
+    member.addField("Notiz");
+    await member.signIn();
+    const sheet = await openSheet(page, member.project.path, title);
+    await draftComment(sheet);
+    await sheet
+      .getByRole("button", { name: "Hinzufügen", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Notiz" }).click();
+    await keptText(sheet, "Notiz").fill(DRAFT);
+
+    member.mayEdit(false);
+    await expect(sheet.getByText(/nicht mehr bearbeiten/)).toBeVisible();
+    await expect(sheet.getByText(/nicht mehr kommentieren/)).toBeVisible();
+    await expect(sheet.getByRole("heading", { name: title })).toBeVisible();
+    for (const name of ["Notiz", "Kommentar"]) {
+      await expect(keptText(sheet, name)).toHaveValue(DRAFT);
+      await expect(keptText(sheet, name)).not.toBeEditable();
+    }
+
+    member.mayEdit(true);
+    await expect(commentField(sheet)).toHaveValue(DRAFT);
+    await expect(commentField(sheet)).toBeEditable();
+    await expect(keptText(sheet, "Notiz")).toHaveValue(DRAFT);
+    await expect(keptText(sheet, "Notiz")).toBeEditable();
+    await expect(sheet.getByText(/nicht mehr (bearbeiten|komm)/)).toHaveCount(
+      0,
+    );
+    await expect(
+      sheet.getByRole("listitem").filter({ hasText: DRAFT }),
+    ).toHaveCount(0);
+  });
+}
+
 /** What this tab keeps of inputs. */
 const keptInputs = (page: Page) =>
   page.evaluate(() =>
@@ -151,6 +192,51 @@ for (const width of [375, 1280]) {
     await expect(main.getByRole("textbox")).toHaveCount(0);
   });
 }
+
+test("offers the own text also when a refresh ends before the page is loaded anew", async ({
+  page,
+  member,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const title = `Geheim ${member.workspace.name}`;
+  member.addTask(title);
+  member.addField("Notiz");
+  await member.signIn();
+  const sheet = await openSheet(page, member.project.path, title);
+  await draftComment(sheet);
+
+  let load = () => {};
+  const loading = new Promise<void>((resolve) => (load = resolve));
+  let refreshing = false;
+  await page.route(
+    ({ pathname }) => pathname.startsWith(member.project.path),
+    async (route) => {
+      const request = route.request();
+      const headers = request.headers();
+      if (request.resourceType() === "document") {
+        load();
+        // Time to end the refresh and to show its answer.
+        await page.waitForTimeout(1000);
+      } else if (headers["rsc"] && !headers["next-router-prefetch"]) {
+        refreshing = true;
+        await loading;
+      }
+      // WebKit cancels the refresh once the load begins.
+      await route.continue().catch(() => {});
+    },
+  );
+  member.archiveField("Notiz");
+  await expect.poll(() => refreshing).toBe(true);
+  const loaded = page.waitForEvent("domcontentloaded");
+  member.loseProject();
+  await loaded;
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("heading", { name: "Nicht mehr verfügbar" }),
+  ).toBeVisible();
+  await expect(keptText(main, "Kommentar")).toHaveValue(DRAFT);
+  expect(await keptInputs(page)).toEqual([]);
+});
 
 test("leaves nothing but the own text of a task that nobody can restore", async ({
   page,

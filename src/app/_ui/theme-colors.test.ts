@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { COLLAB_COLORS } from "@/lib/pages/collab-protocol";
 import { THEME_COLORS } from "./theme";
 
 const css = readFileSync(
@@ -28,7 +29,15 @@ function contrast(a: string, b: string): number {
   return (high! + 0.05) / (low! + 0.05);
 }
 
-const SURFACES = ["bg", "surface", "active"];
+const SURFACES = [
+  "bg",
+  "ground",
+  "surface",
+  "raise",
+  "hover",
+  "active",
+  "accent-soft",
+];
 const SOFT = ["positive-soft", "negative-soft", "notice-soft"];
 const pairs = (fronts: string[], backs: string[]) =>
   fronts.flatMap((front) => backs.map((back) => [front, back] as const));
@@ -53,7 +62,7 @@ const TEXT = [
   ...pairs(["fg", "muted", "accent"], MARKED),
   ...pairs(["accent"], SOFT),
   ...pairs(
-    ["fg", "muted", "accent", "positive", "negative", "notice"],
+    ["fg", "muted", "faint", "accent", "positive", "negative", "notice"],
     SURFACES,
   ),
   ...pairs(["fg", "muted"], SOFT),
@@ -65,7 +74,16 @@ const TEXT = [
 ];
 // Outlines of controls and of the focus, and the colours of the status shapes.
 const SHAPES = pairs(
-  ["control", "accent", "negative", "positive", "fg", "muted"],
+  [
+    "control",
+    "accent",
+    "negative",
+    "positive",
+    "notice",
+    "faint",
+    "fg",
+    "muted",
+  ],
   [...SURFACES, ...SOFT],
 );
 
@@ -82,6 +100,10 @@ describe.each(["light", "dark"] as const)("colours in %s", (scheme) => {
 
   it.each(SHAPES)("shape --%s on --%s reaches 3:1", (front, back) => {
     expect(contrast(color(front), color(back))).toBeGreaterThanOrEqual(3);
+  });
+
+  it("knows every colour of who is on a page", () => {
+    for (const name of COLLAB_COLORS) color(`ink-${name}`);
   });
 
   it("gives the browser chrome the background", () => {

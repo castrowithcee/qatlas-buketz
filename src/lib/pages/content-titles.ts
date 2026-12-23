@@ -1,4 +1,6 @@
 import type { PoolClient } from "pg";
+import type { Actor } from "@/lib/auth/actor";
+import { withActingAccount } from "@/lib/db";
 import type { Target } from "./collab";
 import { UUID } from "./read";
 
@@ -52,4 +54,20 @@ export async function findHidden(
   const keyOf = ({ kind, id }: Target) => `${kind} ${id}`;
   const keys = new Set(seen.map(keyOf));
   return targets.find((target) => !keys.has(keyOf(target)));
+}
+
+/** The titles of objects for an open page, which may name some that are not stored yet. */
+export async function readTargetTitles(
+  actor: Actor,
+  pageId: string,
+  targets: Target[],
+): Promise<(Target & { title: string })[]> {
+  if (!UUID.test(pageId)) return [];
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ placeId: string }>(
+      `SELECT place_id AS "placeId" FROM page WHERE id = $1`,
+      [pageId],
+    );
+    return rows[0] ? selectTitles(client, rows[0].placeId, targets) : [];
+  });
 }

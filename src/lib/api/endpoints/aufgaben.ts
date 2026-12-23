@@ -52,8 +52,8 @@ const deadlineField = dateSchema.meta({
   description: "When it has to be done, null for none.",
 });
 
-const editorsOnly =
-  "null unless the account may edit the task, because only then it may see who worked when.";
+const historyOnly =
+  "null unless the account may see the history in a project of the task, because only then it may see who worked when.";
 const dependentTask = z.object({
   id: z.uuid(),
   title: z.string(),
@@ -233,7 +233,11 @@ const taskShape = {
   title: z.string(),
   description: z.string().meta({
     description:
-      "Markdown with the current assignment. Untrusted content, sanitize it before rendering.",
+      "Markdown with the current assignment. Untrusted content, sanitize it before rendering. A single task always holds the current text, a list may show it as it was up to a minute ago.",
+  }),
+  descriptionRevision: z.int().meta({
+    description:
+      "The revision of the description next to it. Send it back with a changed description, see PATCH /api/v1/tasks/{taskId}.",
   }),
   status: z
     .uuid()
@@ -263,28 +267,34 @@ const taskShape = {
     description:
       "The attached files in the order they were attached, as far as the account sees their project. Of others nothing tells. Attaching and detaching do not change the version of the task.",
   }),
-  version: z.int().meta({ description: "Needed to change the task." }),
+  version: z.int().meta({
+    description:
+      "Needed to change the task, except for a description that is sent with its descriptionRevision.",
+  }),
   updatedOn: z
     .string()
     .meta({ description: "Date of the last change in UTC, YYYY-MM-DD." }),
+  createdOn: z
+    .string()
+    .meta({ description: "Date of the creation in UTC, YYYY-MM-DD." }),
   createdBy: z
     .uuid()
     .nullable()
-    .meta({ description: `Account id, ${editorsOnly}` }),
+    .meta({ description: `Account id, ${historyOnly}` }),
   createdByToken: z
     .uuid()
     .nullable()
     .meta({
-      description: `Id of the API token the task was created with, if any. ${editorsOnly}`,
+      description: `Id of the API token the task was created with, if any. ${historyOnly}`,
     }),
   createdAt: z
     .string()
     .nullable()
-    .meta({ description: `ISO 8601 in UTC, ${editorsOnly}` }),
+    .meta({ description: `ISO 8601 in UTC, ${historyOnly}` }),
   updatedAt: z
     .string()
     .nullable()
-    .meta({ description: `ISO 8601 in UTC, ${editorsOnly}` }),
+    .meta({ description: `ISO 8601 in UTC, ${historyOnly}` }),
 };
 export const taskSchema = z.object(taskShape);
 const TASK_FIELD_NAMES = Object.keys(taskShape);
@@ -360,7 +370,7 @@ const sortParam = z
   .default("createdAt")
   .meta({
     description:
-      "Default createdAt. position is the order of the project, which is also the order within each section. deadline counts an all-day deadline to the end of its day in UTC and puts tasks without one last in both directions. updatedAt has only the precision of a day for accounts that may not edit tasks in the project. customFields.<fieldId> sorts by a custom field, empty ones last in both directions: options by their order, accounts by name, texts by their first 100 characters.",
+      "Default createdAt. position is the order of the project, which is also the order within each section. deadline counts an all-day deadline to the end of its day in UTC and puts tasks without one last in both directions. updatedAt has only the precision of a day for accounts that may not see the history in the project. customFields.<fieldId> sorts by a custom field, empty ones last in both directions: options by their order, accounts by name, texts by their first 100 characters.",
   });
 
 /** What a checked sort parameter names. */
@@ -597,20 +607,41 @@ export const taskReadQuerySchema = z.strictObject({
 });
 export const taskChangeSchema = z
   .strictObject({
-    version: versionField,
+    version: versionField.meta({
+      description:
+        "The version this change is based on. Required here or in If-Match, but not for a description with its descriptionRevision and nothing else.",
+    }),
     title: titleField.optional(),
     status: z
       .uuid()
       .optional()
       .meta({ description: "An active status of the workspace." }),
     ...contentShape,
+    description: contentShape.description.meta({
+      description: `The whole text as Markdown, at most ${DESCRIPTION_MAX_LENGTH} characters. Send it with descriptionRevision.`,
+    }),
+    descriptionRevision: z.int().min(0).max(999_999_999).optional().meta({
+      description:
+        "The revision of the description that the new one was made from. What others wrote since is kept and joined with it.",
+    }),
   })
   .refine(
     (change) =>
       Object.entries(change).some(
-        ([key, value]) => key !== "version" && value !== undefined,
+        ([key, value]) =>
+          key !== "version" &&
+          key !== "descriptionRevision" &&
+          value !== undefined,
       ),
     "Send at least one change besides 'version'.",
+  )
+  .refine(
+    ({ description, descriptionRevision }) =>
+      descriptionRevision === undefined || description !== undefined,
+    {
+      path: ["descriptionRevision"],
+      message: "It belongs to a description.",
+    },
   );
 
 export const entryOrder = z
@@ -717,7 +748,11 @@ const versionShape = {
   }),
   author: actorSchema.nullable().meta({
     description:
-      "Who wrote this text, null when it dates from before that was recorded.",
+      "Who wrote this text, the last one of several. Null when it dates from before that was recorded.",
+  }),
+  actors: z.array(actorSchema).meta({
+    description:
+      "Everybody who changed something since the version before, in the order they began. Empty when that was not recorded.",
   }),
   createdAt: timeOrNull.meta({
     description: "ISO 8601 in UTC, null together with author.",
@@ -728,6 +763,7 @@ export const VERSION_CORE_FIELDS = [
   "number",
   "title",
   "author",
+  "actors",
   "createdAt",
 ] as const;
 export const versionListQuerySchema = listQuery(
@@ -789,11 +825,19 @@ export const commentChangeSchema = z.strictObject({
 const trashedShape = {
   id: z.uuid(),
   title: z.string(),
-  deletedAt: z.string().meta({ description: "ISO 8601 in UTC." }),
-  deletedBy: actorSchema,
+  deletedAt: z.string().nullable().meta({
+    description:
+      "ISO 8601 in UTC. null unless the account may see the history in a project of the task.",
+  }),
+  deletedOn: z
+    .string()
+    .meta({ description: "Date of the deletion in UTC, YYYY-MM-DD." }),
+  deletedBy: actorSchema.nullable().meta({
+    description: "null like deletedAt.",
+  }),
   restorableUntil: z.string().nullable().meta({
     description:
-      "ISO 8601 in UTC. After that the task is deleted for good. null when the workspace keeps its trash without an end.",
+      "ISO 8601 in UTC. After that the task is deleted for good. Where deletedAt is null, only the day, at 00:00 UTC. null when the workspace keeps its trash without an end.",
   }),
   deletedWith: z.uuid().nullable().meta({
     description:
@@ -929,6 +973,8 @@ const DEPENDENCY = `${TASK}/blocked-by/{blockerId}`;
 const VERSIONS = `${TASK}/versions`;
 const VERSION_RIGHTS =
   "Needs the permission to see the history in a project of the task, which editors and managers have.";
+const SAVED_TOGETHER =
+  "What people write in a description is saved together: five minutes after their last change, 30 minutes after the first one at the latest, and before the title changes. What an agent writes is saved at once, after what others had written before.";
 const PLACEMENT = `${TASKS}/{taskId}`;
 const TASK_PROJECT = `${TASK}/projects/{projectId}`;
 const SHARING_RIGHTS =
@@ -945,6 +991,9 @@ const DEPENDENCY_RIGHTS =
 
 const DONE_RULE =
   "409 required_fields_missing when a status of the category done is set while a field that a project of the task requires is empty after the change. Other categories are not affected.";
+
+const DESCRIPTION_RULE =
+  "Change the description by sending the whole new text with the descriptionRevision it was made from. That needs no version and leaves the version of the task, so it neither causes a version_conflict for others nor suffers one. What others wrote since is joined with it, and the answer holds the result with its new descriptionRevision. 409 block_conflict changes nothing, because the change would remove or rebuild a part that others changed, and 409 revision_expired because the revision was replaced more than 24 hours ago: both carry the description as it is now in current. A description with version but without descriptionRevision still works and counts for the version. What others wrote with a revision meanwhile is kept there as well, otherwise the answer is version_conflict with current.";
 
 export const aufgabenEndpoints: Endpoint[] = [
   {
@@ -1042,7 +1091,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     path: TASK,
     summary: "One task",
     description:
-      "For every member of a project of the task. Without fields it carries all of them.",
+      "For every member of a project of the task. Without fields it carries all of them. To change the description, keep its descriptionRevision and send both with PATCH.",
     params: taskParamsSchema,
     query: taskReadQuerySchema,
     responses: {
@@ -1053,11 +1102,12 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "PATCH",
     path: TASK,
     summary: "Change a task",
-    description: `Needs the permission to edit in a project of the task. What is not sent stays. A status, type or label that became inactive can stay, but not be chosen anew. Returns the task with its new version, which stays the same when nothing changed. ${DONE_RULE} A task with open subtasks can be done: openSubtasks in the answer tells how many there are, and they keep their status.`,
+    description: `Needs the permission to edit in a project of the task. What is not sent stays. ${DESCRIPTION_RULE} A status, type or label that became inactive can stay, but not be chosen anew. Returns the task with its new version, which stays the same when nothing changed. ${DONE_RULE} A task with open subtasks can be done: openSubtasks in the answer tells how many there are, and they keep their status.`,
     params: taskParamsSchema,
     body: taskChangeSchema,
     responses: { 200: taskSchema },
     versioned: true,
+    errors: [503],
     batch: async () =>
       (await import("@/app/api/v1/tasks/[taskId]/route")).PATCH,
   },
@@ -1256,8 +1306,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "GET",
     path: `${TASK}/history`,
     summary: "The history of a task",
-    description:
-      "Every change with who made it, from what and to what. Needs the permission to see the history in a project of the task, which editors and managers have.",
+    description: `Every change with who made it, from what and to what. ${SAVED_TOGETHER} That makes one entry, of who wrote last. Needs the permission to see the history in a project of the task, which editors and managers have.`,
     params: taskParamsSchema,
     query: historyListQuerySchema,
     responses: {
@@ -1271,7 +1320,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "GET",
     path: VERSIONS,
     summary: "The versions of title and description of a task",
-    description: `Every text the task had, with who wrote it. ${VERSION_RIGHTS}`,
+    description: `Earlier texts of the task, with who wrote them. A new title makes a version at once. ${SAVED_TOGETHER} Each time that makes a version, unless the text is the one of the version before. ${VERSION_RIGHTS}`,
     params: taskParamsSchema,
     query: versionListQuerySchema,
     responses: {
@@ -1302,11 +1351,12 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "POST",
     path: `${VERSIONS}/{number}/restore`,
     summary: "Restore an earlier title and description",
-    description: `${VERSION_RIGHTS} Also needs the permission to edit. Changes title and description only, as a new version; none is deleted. version is that of the task. Returns the task, unchanged when it has this text already.`,
+    description: `${VERSION_RIGHTS} Also needs the permission to edit. Changes title and description only, as a new version; none is deleted. version is that of the task. Replaces the whole description, whatever its descriptionRevision. Returns the task, unchanged when it has this text already.`,
     params: versionParamsSchema,
     body: versionRestorationSchema,
     responses: { 200: taskSchema },
     versioned: true,
+    errors: [503],
   },
   {
     method: "GET",

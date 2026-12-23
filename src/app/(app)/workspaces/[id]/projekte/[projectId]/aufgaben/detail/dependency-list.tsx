@@ -144,7 +144,7 @@ export function DependencyList({
 
   return (
     <section className="flex flex-col gap-2 text-sm">
-      <h3 className="text-lg font-semibold">Abhängigkeiten</h3>
+      <h3 className="text-base font-semibold">Abhängigkeiten</h3>
       {blocked && <p className="font-medium">Blockiert</p>}
       {list("blockedBy", blockedBy)}
       {list("blocks", blocks)}

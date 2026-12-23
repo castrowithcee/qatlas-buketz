@@ -39,6 +39,7 @@ const CURRENT_FIELDS = [
   "version",
   "title",
   "description",
+  "descriptionRevision",
   "status",
   "type",
   "priority",
@@ -52,7 +53,10 @@ const CURRENT_FIELDS = [
   "hiddenParent",
   "blockedBy",
 ] as const satisfies readonly (keyof ComparedTask)[];
-export type ComparedTask = CurrentTask & { version: number };
+export type ComparedTask = CurrentTask & {
+  version: number;
+  descriptionRevision: number;
+};
 
 export type ComparedItem = {
   number: number;

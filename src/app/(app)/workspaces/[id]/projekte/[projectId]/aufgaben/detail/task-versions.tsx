@@ -109,7 +109,6 @@ function List({
     const older = await olderVersionsOfTaskAction(target, after);
     return older && asList(older);
   });
-  const newest = first.items[0]?.number;
   return (
     <div className="flex w-full min-w-0 flex-col gap-2">
       <ol aria-label="Fassungen" className="flex flex-col gap-2 text-sm">
@@ -117,7 +116,7 @@ function List({
           <VersionCard key={id}>
             <p className="font-medium">
               Fassung {version.number}
-              {version.number === newest && " (aktuell)"}
+              {version.number === first.current && " (aktuell)"}
             </p>
             <Meta version={version} />
             <Button
@@ -141,11 +140,10 @@ function List({
 function Meta({ version }: { version: VersionItem }) {
   return (
     <div className="flex flex-wrap items-center gap-x-2">
-      {version.author ? (
-        <Actor actor={version.author} />
-      ) : (
-        <span>Urheber unbekannt</span>
-      )}
+      {version.actors.map((actor, index) => (
+        <Actor key={index} actor={actor} />
+      ))}
+      {version.actors.length === 0 && <span>Urheber unbekannt</span>}
       <time dateTime={version.createdAt ?? undefined} className="text-muted">
         {version.time}
       </time>
@@ -199,7 +197,11 @@ function Chosen({
       {comparison ? (
         <>
           <p className="text-muted text-sm">
-            Vorher: Fassung {comparison.from}. Nachher: Fassung {comparison.to}.
+            Vorher: Fassung {comparison.from}. Nachher:{" "}
+            {comparison.to === null
+              ? "jetziger Stand"
+              : `Fassung ${comparison.to}`}
+            .
           </p>
           {comparison.titles && (
             <TitleChange

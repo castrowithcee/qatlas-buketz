@@ -22,6 +22,7 @@ function answer(found: Project) {
   const { id, name, archived, version, customFields, sharing, roleName } =
     found;
   const { responsibleGroup, statusId, lead, startDate, targetDate } = found;
+  const { historyAccess } = found;
   const { color, description, webLinks, progress } = found;
   return {
     id,
@@ -30,6 +31,7 @@ function answer(found: Project) {
     version,
     customFields,
     sharing,
+    historyAccess,
     responsibleGroup,
     role: roleName,
     statusId,

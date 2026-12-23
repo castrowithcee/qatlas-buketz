@@ -38,6 +38,7 @@ type Version = {
   title: string;
   description: string;
   author: Author | null;
+  actors: Author[];
   createdAt: string | null;
 };
 type Comparison = {
@@ -198,7 +199,7 @@ SELECT 'left ' || count(*) FROM app.task_version WHERE workspace_id IN ('${ws.ow
 });
 
 describe("versions", () => {
-  it("are written for every change of title or description, with who wrote them", async () => {
+  it("are written for every change by an agent, with who wrote them", async () => {
     const created = await create("Erste", { description: "eins" });
     const titled = await change(created, { title: "Zweite" });
     await change(titled, { description: "zwei" });
@@ -211,13 +212,14 @@ describe("versions", () => {
       [1, "Erste"],
     ]);
     expect(Object.keys(data[0]!).sort()).toEqual(
-      ["author", "createdAt", "number", "title"].sort(),
+      ["actors", "author", "createdAt", "number", "title"].sort(),
     );
     expect(await ok(await request("GET", `${versions(created)}/1`))).toEqual({
       number: 1,
       title: "Erste",
       description: "eins",
       author: agent("editor"),
+      actors: [agent("editor")],
       createdAt: expect.stringMatching(/^\d{4}-.*Z$/),
     });
   });
@@ -230,17 +232,19 @@ describe("versions", () => {
         `UPDATE app.task SET title = 'Von Hand' WHERE id = '${task.id}';`,
       ),
     ).not.toContain("ERROR");
-    const data = await listed(task, "?fields=title,author");
+    const person: Author = {
+      type: "account",
+      tokenName: null,
+      account: { id: ids.editor, name: "Konto editor" },
+    };
+    const data = await listed(task, "?fields=title,author,actors");
     expect(data).toEqual([
-      { title: "Vom Agenten", author: agent("editor") },
       {
-        title: "Von Hand",
-        author: {
-          type: "account",
-          tokenName: null,
-          account: { id: ids.editor, name: "Konto editor" },
-        },
+        title: "Vom Agenten",
+        author: agent("editor"),
+        actors: [agent("editor")],
       },
+      { title: "Von Hand", author: person, actors: [person] },
     ]);
   });
 

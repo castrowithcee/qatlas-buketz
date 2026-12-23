@@ -39,7 +39,7 @@ export default async function ImportPage({
       >
         Zurück zu den Einstellungen
       </Link>
-      <h2 className="text-lg font-semibold">Import</h2>
+      <h2 className="text-base font-semibold">Import</h2>
       <Steps current="Datei" />
       <UploadForm
         workspaceId={id}

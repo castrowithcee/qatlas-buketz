@@ -2,7 +2,10 @@ import type { Readable } from "node:stream";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
+import {
+  clientHasPlacePermission,
+  type ContentPlaceKind,
+} from "@/lib/permissions";
 import { getStorage } from "@/lib/storage";
 import {
   FILE_WITH_VERSION,
@@ -28,7 +31,7 @@ export * from "./text";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type FilePlace = { kind: PlaceKind; id: string };
+export type FilePlace = { kind: ContentPlaceKind; id: string };
 
 export type StoredFileInfo = {
   id: string;
@@ -47,7 +50,7 @@ export type StoredFileInfo = {
   finding: Finding | null;
   /** Calendar date of the current version in UTC. */
   updatedOn: string;
-  // Who worked when is only shown with project.edit, null without it.
+  // Who worked when is only shown with project.history, null without it.
   createdBy: string | null;
   createdByToken: string | null;
   createdAt: string | null;
@@ -59,8 +62,8 @@ export type FileField = keyof StoredFileInfo;
 
 const instant = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-const forEditors = (value: string) =>
-  `CASE WHEN app.has_place_permission(COALESCE(f.project_id, f.teamspace_id), 'project.edit') THEN ${value} END`;
+const forHistory = (value: string) =>
+  `CASE WHEN app.has_place_permission(COALESCE(f.project_id, f.teamspace_id), 'project.history') THEN ${value} END`;
 
 const FIELD_SQL: Record<FileField, string> = {
   id: "f.id",
@@ -75,12 +78,12 @@ const FIELD_SQL: Record<FileField, string> = {
   scanStatus: "v.scan_state",
   finding: FINDING_SQL,
   updatedOn: "to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
-  createdBy: forEditors("f.created_by"),
-  createdByToken: forEditors("f.created_by_token"),
-  createdAt: forEditors(instant("f.created_at")),
-  updatedBy: forEditors("v.created_by"),
-  updatedByToken: forEditors("v.created_by_token"),
-  updatedAt: forEditors(instant("v.created_at")),
+  createdBy: forHistory("f.created_by"),
+  createdByToken: forHistory("f.created_by_token"),
+  createdAt: forHistory(instant("f.created_at")),
+  updatedBy: forHistory("v.created_by"),
+  updatedByToken: forHistory("v.created_by_token"),
+  updatedAt: forHistory(instant("v.created_at")),
 };
 const FIELDS = Object.keys(FIELD_SQL) as FileField[];
 
@@ -122,7 +125,7 @@ export type FilePage = {
 // Only the start of the name, so that the cursor stays short. Indexed in this form.
 export const NAME_KEY = "lower(left(f.name, 60))";
 
-const PLACE_COLUMN: Record<PlaceKind, string> = {
+const PLACE_COLUMN: Record<ContentPlaceKind, string> = {
   project: "f.project_id",
   teamspace: "f.teamspace_id",
 };

@@ -20,7 +20,7 @@ export function HistoryList({
   const list = useOlder(first, (after) => olderHistoryAction(target, after));
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-lg font-semibold">Verlauf</h3>
+      <h3 className="text-base font-semibold">Verlauf</h3>
       <ol className="flex flex-col gap-3 text-sm">
         {list.items.map((item) => (
           <li key={item.id} className="flex flex-col gap-1">

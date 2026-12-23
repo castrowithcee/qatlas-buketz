@@ -9,13 +9,15 @@ import { parseQuery, selectFields } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
 import {
   TASK_FIELDS,
-  changeTask,
   deleteTask,
   getTask,
+  prepareTaskChange,
+  storeTaskChange,
   type TaskField,
 } from "@/lib/tasks";
 import { withLinks } from "@/app/api/v1/links";
-import { refuseIncomplete } from "../incomplete-refusal";
+import { converting } from "@/app/api/v1/pages/content-answer";
+import { answerChange } from "../change-answer";
 import { refuseDeletion } from "./deletion-refusal";
 
 export const dynamic = "force-dynamic";
@@ -36,29 +38,33 @@ export const GET = apiRoute(
 );
 
 export const PATCH = apiRoute(
-  { access: "any" },
-  async ({ request, auth, params }) => {
-    const { taskId } = parseInput(taskParamsSchema, params, "parameter");
-    const { version, ...change } = await parseBody(taskChangeSchema, request);
-    const result = await changeTask(auth.actor, taskId, {
-      ...change,
-      version: requestedVersion(request, version),
-    });
-    switch (result.status) {
-      case "changed":
-        return Response.json(result.task);
-      case "not_found":
-        throw errors.notFound();
-      case "forbidden":
-        throw errors.forbidden("The account may not edit this task.");
-      case "invalid":
-        throw errors.invalidRequest(result.message, result.field);
-      case "incomplete":
-        return refuseIncomplete(result);
-      case "version_conflict":
-        throw errors.versionConflict(result.currentVersion);
-    }
+  {
+    access: "any",
+    prepare: async ({ request, auth, params }) => {
+      const { taskId } = parseInput(taskParamsSchema, params, "parameter");
+      const { version, ...change } = await parseBody(taskChangeSchema, request);
+      const { description, descriptionRevision, ...others } = change;
+      const mayLackVersion =
+        description !== undefined &&
+        descriptionRevision !== undefined &&
+        Object.keys(others).length === 0 &&
+        version === undefined &&
+        !request.headers.has("if-match");
+      return converting(
+        prepareTaskChange(auth.actor, taskId, {
+          ...change,
+          version: mayLackVersion
+            ? undefined
+            : requestedVersion(request, version),
+        }),
+      );
+    },
   },
+  async ({ auth }, change) =>
+    answerChange(
+      await converting(storeTaskChange(auth.actor, change)),
+      "The account may not edit this task.",
+    ),
 );
 
 export const DELETE = apiRoute(

@@ -18,7 +18,7 @@ export default async function GroupsPage({
   return (
     <AppPage title={`Gruppen: ${page.workspaceName}`}>
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Gruppen</h2>
+        <h2 className="text-base font-semibold">Gruppen</h2>
         <p className="text-muted text-sm">
           Eine Gruppe bekommt an einem Projekt oder Teamspace eine Rolle, und
           ihre Mitglieder haben sie, solange sie dazugehören.
@@ -50,7 +50,7 @@ export default async function GroupsPage({
       </section>
       {canManage && (
         <section className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold">Gruppe anlegen</h2>
+          <h2 className="text-base font-semibold">Gruppe anlegen</h2>
           <CreateGroupForm workspaceId={id} />
         </section>
       )}

@@ -24,10 +24,14 @@ type Member = {
   addField: (name: string) => void;
   /** Archives a field, as somebody else would. */
   archiveField: (name: string) => void;
+  /** Lets this account only read the project, or edit it again, as somebody else would. */
+  mayEdit: (allowed: boolean) => void;
   /** Takes the project from this account, as somebody else would. */
   loseProject: () => void;
   /** Adds another project this account may edit. */
   addProject: (name: string) => { path: string };
+  /** Another workspace of this account with a project in it. */
+  addWorkspace: () => { id: string; name: string; projectPath: string };
 };
 
 type Colleague = {
@@ -86,6 +90,8 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${wor
 INSERT INTO app.project (id, workspace_id, name) VALUES ('${projectId}', '${workspace.id}', '${project.name}');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES ('${projectId}', '${workspace.id}', '${userId}', ${role("project_editor")});`);
 
+    const others: string[] = [];
+
     await provide({
       email,
       userId,
@@ -123,6 +129,11 @@ SELECT app.append_change('${workspace.id}', NULL, 'field_definition', id, 'upser
   FROM app.field_definition WHERE workspace_id = '${workspace.id}' AND name = '${name}';
 COMMIT;`);
       },
+      mayEdit(allowed) {
+        sql(
+          `UPDATE app.project_member SET role_id = ${role(allowed ? "project_editor" : "project_viewer")} WHERE project_id = '${projectId}' AND user_id = '${userId}';`,
+        );
+      },
       loseProject() {
         sql(
           `DELETE FROM app.project_member WHERE project_id = '${projectId}' AND user_id = '${userId}';`,
@@ -134,7 +145,25 @@ COMMIT;`);
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES ('${id}', '${workspace.id}', '${userId}', ${role("project_editor")});`);
         return { path: `/workspaces/${workspace.id}/projekte/${id}` };
       },
+      addWorkspace() {
+        const id = randomUUID();
+        const inside = randomUUID();
+        const name = `Zweiter ${run}`;
+        sql(`INSERT INTO app.workspace (id, name) VALUES ('${id}', '${name}');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${id}', '${userId}', ${role("member")});
+INSERT INTO app.project (id, workspace_id, name) VALUES ('${inside}', '${id}', 'Nebenan ${run}');
+INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES ('${inside}', '${id}', '${userId}', ${role("project_editor")});`);
+        others.push(id);
+        return {
+          id,
+          name,
+          projectPath: `/workspaces/${id}/projekte/${inside}`,
+        };
+      },
     });
+    for (const id of others) {
+      sql(`DELETE FROM app.workspace WHERE id = '${id}';`);
+    }
 
     sql(`DELETE FROM app.workspace WHERE id = '${workspace.id}';
 DELETE FROM app.auth_user WHERE id = '${userId}';

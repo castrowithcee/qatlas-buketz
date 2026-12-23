@@ -19,6 +19,17 @@ import { clientHasProjectPermission } from "@/lib/permissions";
 import { ATTACHMENT_SQL, type TaskAttachment } from "./attachments";
 import { CLAIM_SQL, type Claim } from "./claim";
 import { DEPENDENCY_SQL, type TaskDependencies } from "./dependencies";
+import { CURRENT_DESCRIPTION_SQL, followSoon } from "./description-sql";
+import {
+  INVALID_DESCRIPTION,
+  joinDescription,
+  prepareTaskChange,
+  writeDescription,
+  type ChangeOptions,
+  type DescriptionRefusal,
+  type PreparedTaskChange,
+} from "./description-write";
+import { saveDescription, saveSoon } from "./description-version";
 import { filteredTasksSql, type TaskFilter } from "./filter";
 import { HIERARCHY_SQL, type TaskHierarchy } from "./hierarchy";
 import { historyOf, recordHistory } from "./history";
@@ -32,7 +43,6 @@ import {
   type TaskRequirements,
 } from "./requirements";
 import {
-  DESCRIPTION_MAX_LENGTH,
   TITLE_MAX_LENGTH,
   isDescription,
   normalizeTaskDate,
@@ -42,13 +52,31 @@ import {
   type TaskOrder,
   type TaskSort,
 } from "./rules";
-import { DEADLINE_END_SQL, instant, micros } from "./sql";
+import { DEADLINE_END_SQL, instant, micros, utcDate, utcDayKey } from "./sql";
 
 export * from "./attachments";
 export * from "./claim";
 export * from "./comments";
 export * from "./counts";
 export * from "./dependencies";
+export { followTaskDescription } from "./description-follow";
+export * from "./description-live";
+export { IS_BEING_WRITTEN_SQL, TASK_DESCRIPTION_JOB } from "./description-sql";
+export {
+  DESCRIPTION_CLEANUP_JOB,
+  deleteCoveredDescriptions,
+} from "./description-cleanup";
+export {
+  TASK_VERSION_JOB,
+  saveRestingDescription,
+} from "./description-version";
+export {
+  prepareTaskChange,
+  type ChangeOptions,
+  type DescriptionBase,
+  type PreparedTaskChange,
+  type RevisedChange,
+} from "./description-write";
 export type { TaskFilter, WorkspaceTaskFilter } from "./filter";
 export * from "./hierarchy";
 export { listHistory, recordHistory, type HistoryEntry } from "./history";
@@ -80,8 +108,10 @@ export type Task = TaskDependencies &
   TaskRequirements & {
     id: string;
     title: string;
-    /** Markdown, untrusted. */
+    /** Markdown, untrusted. A list may show it as it was up to a minute ago. */
     description: string;
+    /** Of the description next to it. */
+    descriptionRevision: number;
     status: string;
     statusCategory: StatusCategory;
     type: string | null;
@@ -97,7 +127,9 @@ export type Task = TaskDependencies &
     version: number;
     /** Calendar date of the last change in UTC. */
     updatedOn: string;
-    // Who worked when is only shown with project.edit, null without it.
+    /** Calendar date of the creation in UTC. */
+    createdOn: string;
+    // Who worked when is only shown with project.history, null without it.
     createdBy: string | null;
     createdByToken: string | null;
     createdAt: string | null;
@@ -111,14 +143,15 @@ const taskDate = (name: string) =>
         WHEN t.${name}_date IS NOT NULL
         THEN json_build_object('date', to_char(t.${name}_date, 'YYYY-MM-DD')) END`;
 const CAN_EDIT = "app.has_task_permission(t.id, 'project.edit')";
-/** Whether the actor may edit the task t, asked once for all fields. */
-const RIGHTS_SQL = `(SELECT ${CAN_EDIT} AS can_edit OFFSET 0) r`;
-const forEditors = (value: string) => `CASE WHEN r.can_edit THEN ${value} END`;
+/** Whether the actor may see who worked when on the task t, asked once for all fields. */
+const RIGHTS_SQL = `(SELECT app.has_task_permission(t.id, 'project.history') AS sees OFFSET 0) r`;
+const forHistory = (value: string) => `CASE WHEN r.sees THEN ${value} END`;
 
 const FIELD_SQL: Record<TaskField, string> = {
   id: "t.id",
   title: "t.title",
   description: "t.description",
+  descriptionRevision: "t.description_revision",
   status: "t.status_id",
   statusCategory: "s.category",
   type: "t.type_id",
@@ -137,11 +170,12 @@ const FIELD_SQL: Record<TaskField, string> = {
   claim: CLAIM_SQL,
   attachments: ATTACHMENT_SQL,
   version: "t.version",
-  updatedOn: "to_char(t.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
-  createdBy: forEditors("t.created_by"),
-  createdByToken: forEditors("t.created_by_token"),
-  createdAt: forEditors(instant("t.created_at")),
-  updatedAt: forEditors(instant("t.updated_at")),
+  updatedOn: utcDate("t.updated_at"),
+  createdOn: utcDate("t.created_at"),
+  createdBy: forHistory("t.created_by"),
+  createdByToken: forHistory("t.created_by_token"),
+  createdAt: forHistory(instant("t.created_at")),
+  updatedAt: forHistory(instant("t.updated_at")),
 };
 export const TASK_FIELDS = Object.keys(FIELD_SQL) as TaskField[];
 
@@ -159,8 +193,10 @@ const LIST_SQL: Record<ListField, string> = {
   placementVersion: "tp.version",
 };
 
-const columns = (fields: readonly ListField[]) =>
-  fields.map((field) => `${LIST_SQL[field]} AS "${field}"`).join(", ");
+const columns = (fields: readonly ListField[], sql = LIST_SQL) =>
+  fields.map((field) => `${sql[field]} AS "${field}"`).join(", ");
+/** Of single tasks. */
+const CURRENT_SQL = { ...LIST_SQL, ...CURRENT_DESCRIPTION_SQL };
 
 /** For operations with a transaction of their own; the pages and the API use getTask. */
 export async function selectTask(
@@ -169,7 +205,7 @@ export async function selectTask(
   fields: readonly TaskField[] = TASK_FIELDS,
 ): Promise<Partial<Task> | null> {
   const result = await client.query<Partial<Task>>(
-    `SELECT ${columns(fields)}
+    `SELECT ${columns(fields, CURRENT_SQL)}
        FROM task t JOIN task_status s ON s.id = t.status_id CROSS JOIN LATERAL ${RIGHTS_SQL}
       WHERE t.id = $1`,
     [taskId],
@@ -187,7 +223,7 @@ export async function selectTasks(
   fields: readonly TaskField[],
 ): Promise<Partial<Task>[]> {
   const result = await client.query<Partial<Task>>(
-    `SELECT ${columns(fields)}
+    `SELECT ${columns(fields, CURRENT_SQL)}
        FROM task t JOIN task_status s ON s.id = t.status_id CROSS JOIN LATERAL ${RIGHTS_SQL}
       WHERE t.id = ANY ($1::uuid[])`,
     [taskIds],
@@ -225,15 +261,13 @@ const CREATED_KEY = micros("t.created_at");
 export function sortKey(
   sort: Exclude<TaskSort, "position">,
   descending: boolean,
-  editor: boolean,
+  exact: boolean,
 ): string {
   switch (sort) {
     case "createdAt":
       return CREATED_KEY;
     case "updatedAt":
-      return editor
-        ? micros("t.updated_at")
-        : "((t.updated_at AT TIME ZONE 'UTC')::date - DATE '1970-01-01')::bigint";
+      return exact ? micros("t.updated_at") : utcDayKey("t.updated_at");
     case "priority":
       return "array_position(enum_range(NULL::task_priority), t.priority)::bigint";
     case "deadline": {
@@ -297,7 +331,7 @@ export function listTasksPage(
                 await clientHasProjectPermission(
                   client,
                   projectId,
-                  "project.edit",
+                  "project.history",
                 ),
               ),
               type: "bigint",
@@ -407,12 +441,7 @@ function checkContent(input: Content): Content | InvalidTask {
     content.title = title;
   }
   if (input.description !== undefined) {
-    if (!isDescription(input.description)) {
-      return invalid(
-        "description",
-        `The description is longer than ${DESCRIPTION_MAX_LENGTH} characters or holds characters that cannot be stored.`,
-      );
-    }
+    if (!isDescription(input.description)) return INVALID_DESCRIPTION;
     content.description = input.description;
   }
   if (input.priority !== undefined) content.priority = input.priority;
@@ -657,30 +686,89 @@ export type ChangeTaskResult =
   | { status: "not_found" | "forbidden" }
   | InvalidTask
   | IncompleteTask
-  | VersionConflict;
+  /** With `current` when it is the description that cannot be joined with what others wrote. */
+  | (VersionConflict & { current?: CurrentDescription });
+
+export type CurrentDescription = Pick<
+  Task,
+  "description" | "descriptionRevision"
+>;
 
 /** Changes what is given. Without an actual change the version stays. */
 export async function changeTask(
   actor: Actor,
   taskId: string,
-  { version, ...change }: TaskChange & { version: number },
+  change: TaskChange & { version: number },
+  options?: ChangeOptions,
 ): Promise<ChangeTaskResult> {
-  const content = checkContent(change);
-  if ("status" in content) return content;
+  const prepared = await prepareTaskChange(actor, taskId, change, options);
+  // The other answers are only for a change that names the revision of the description.
+  return (await storeTaskChange(actor, prepared)) as ChangeTaskResult;
+}
+
+export type StoreTaskResult =
+  ChangeTaskResult | (DescriptionRefusal & { current: CurrentDescription });
+
+/**
+ * The second step of a change. A description that comes with its revision does not count for the
+ * version of the task and reaches app.task with a job. Any other one is a change of the task like
+ * those of its other fields.
+ */
+export async function storeTaskChange(
+  actor: Actor,
+  prepared: PreparedTaskChange,
+): Promise<StoreTaskResult> {
+  const { taskId } = prepared;
+  const { version, descriptionRevision, ...change } = prepared.change;
+  const checked = checkContent(change);
+  if ("status" in checked) return checked;
+  const { description, ...content } = checked;
+  const hasRevision = descriptionRevision !== undefined;
+  if (hasRevision && description === undefined) {
+    return invalid("descriptionRevision", "It belongs to a description.");
+  }
+  if (
+    version === undefined &&
+    !(
+      hasRevision &&
+      Object.entries(change).every(
+        ([key, value]) => key === "description" || value === undefined,
+      )
+    )
+  ) {
+    return invalid(
+      "version",
+      "The version this change is based on is missing.",
+    );
+  }
   if (!UUID.test(taskId)) return { status: "not_found" };
   return withActingAccount(actor, async (client) => {
+    if (description !== undefined) {
+      // Locks nothing without the right to edit, which the next step answers. Without a version
+      // only against its removal, so that writers do not wait for each other here.
+      await client.query(
+        `SELECT 1 FROM task WHERE id = $1 FOR ${version === undefined ? "KEY SHARE" : "UPDATE"}`,
+        [taskId],
+      );
+    }
     const access = await client.query<{
       workspaceId: string;
       editable: boolean;
+      /** Of the description in app.task, which may be behind. */
+      followed: number;
     }>(
-      `SELECT t.workspace_id AS "workspaceId", ${CAN_EDIT} AS editable FROM task t WHERE t.id = $1`,
+      `SELECT t.workspace_id AS "workspaceId", ${CAN_EDIT} AS editable,
+              t.description_revision AS followed
+         FROM task t WHERE t.id = $1`,
       [taskId],
     );
     if (!access.rows[0]) return { status: "not_found" as const };
-    const { workspaceId, editable } = access.rows[0];
+    const { workspaceId, editable, followed } = access.rows[0];
     if (!editable) return { status: "forbidden" as const };
-    const conflict = await lockVersion(client, "task", taskId, version);
-    if (conflict) return conflict;
+    if (version !== undefined) {
+      const conflict = await lockVersion(client, "task", taskId, version);
+      if (conflict) return conflict;
+    }
 
     const before = (await selectTask(client, taskId)) as Task;
     const projects = await client.query<{ id: string }>(
@@ -723,6 +811,25 @@ export async function changeTask(
       const incomplete = await refuseDone(client, status, { taskId }, values);
       if (incomplete) return incomplete;
     }
+    // The last refusal, and nothing is written before it.
+    const joined =
+      description === undefined
+        ? null
+        : await joinDescription(client, prepared);
+    if (joined?.status === "invalid") return joined;
+    if (joined && joined.status !== "joined") {
+      const current = (await selectTask(client, taskId, [
+        "description",
+        "descriptionRevision",
+      ])) as CurrentDescription;
+      return hasRevision
+        ? { status: joined.status, current }
+        : {
+            status: "version_conflict" as const,
+            currentVersion: before.version,
+            current,
+          };
+    }
 
     if (removed && removed.length > 0) {
       await client.query(
@@ -738,8 +845,33 @@ export async function changeTask(
       fields.changes,
     );
     const set = assignments({ ...content, status, type, assignee });
+    let text = before.description;
+    let revision = before.descriptionRevision;
+    const write = joined?.write;
+    // With a new title the task gets an entry in app.task_version, which holds both as they are now.
+    const isTitled =
+      content.title !== undefined && content.title !== before.title;
+    const isSaved = isTitled || (write != null && prepared.savesNow);
+    // What is there so far stays a version of its own.
+    if (isSaved) await saveDescription(client, taskId, { tells: true });
+    if (write) {
+      ({ text } = write);
+      revision = await writeDescription(client, actor, taskId, write);
+      if (!isSaved) await saveSoon(client, taskId);
+      else if (!isTitled)
+        await saveDescription(client, taskId, { tells: false });
+    }
+    const isCounted = write != null && !hasRevision;
+    const isFollowing = isCounted || (isTitled && revision !== followed);
+    if (isFollowing) {
+      set.push(["description", text], ["description_revision", revision]);
+    } else if (write) {
+      await followSoon(client, actor, taskId);
+    }
     // Labels and field values are part of the task: a new time makes the triggers count the change.
+    // So it does for the description, which otherwise only follows its log.
     if (
+      isCounted ||
       added.length > 0 ||
       (removed && removed.length > 0) ||
       fields.changes.length > 0
@@ -757,18 +889,22 @@ export async function changeTask(
     // Before anything is recorded, because the foreign keys may wait for a target.
     // shortcut: two tasks that start to link each other at the same moment can deadlock there, one
     // of the two changes then fails; lock per workspace if that shows up.
-    const linked =
-      task.description === before.description
-        ? []
-        : await setTaskReferences(client, taskId, task.description);
-    if (task.version !== before.version) {
-      await recordHistory(
-        client,
-        { id: taskId, workspaceId },
-        historyOf(before, task),
-      );
-      await recordTask(client, task);
-    }
+    const linked = isFollowing
+      ? await setTaskReferences(client, taskId, text)
+      : [];
+    await recordHistory(
+      client,
+      { id: taskId, workspaceId },
+      historyOf(
+        {
+          // Without a version only the description was changed here, and all else by others.
+          ...(version === undefined ? task : before),
+          description: isSaved && write ? write.replaced : task.description,
+        },
+        task,
+      ),
+    );
+    if (task.version !== before.version) await recordTask(client, task);
     await recordLinkChanges(client, linked);
     return { status: "changed" as const, task };
   });

@@ -46,12 +46,12 @@ export default async function VirusScanPage({
       </Link>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Zustand</h2>
+        <h2 className="text-base font-semibold">Zustand</h2>
         <ScanState overview={overview} />
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Funde</h2>
+        <h2 className="text-base font-semibold">Funde</h2>
         {page.items.length === 0 ? (
           <p className="text-muted text-sm">Keine Funde.</p>
         ) : (

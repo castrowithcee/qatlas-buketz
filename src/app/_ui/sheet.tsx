@@ -1,22 +1,11 @@
 "use client";
 
-import {
-  useEffect,
-  useId,
-  useRef,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Button } from "./button";
+import { useMedia } from "./use-media";
 
 // The breakpoint of the lg: classes below.
 const WIDE = "(min-width: 64rem)";
-
-function watchWidth(onChange: () => void) {
-  const query = window.matchMedia(WIDE);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
 
 /**
  * Modal dialog: from the bottom edge on a phone, centred on wider screens. With `side` it is a
@@ -42,11 +31,7 @@ export function Sheet({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const wide = useSyncExternalStore(
-    watchWidth,
-    () => window.matchMedia(WIDE).matches,
-    () => false,
-  );
+  const wide = useMedia(WIDE);
   const panel = side && wide;
   useEffect(() => {
     const dialog = ref.current!;
@@ -57,7 +42,9 @@ export function Sheet({
     (dialog.querySelector<HTMLElement>("[data-autofocus]") ?? dialog).focus();
     return () => {
       dialog.close();
-      if (before instanceof HTMLElement) before.focus();
+      // The text of a page is one element, longer than the window. The page would jump to its beginning.
+      if (before instanceof HTMLElement)
+        before.focus({ preventScroll: before.isContentEditable });
     };
   }, [panel]);
   return (
@@ -82,13 +69,14 @@ export function Sheet({
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className={`bg-surface text-fg flex-col overflow-hidden open:flex ${
+      // The panel lies flush within the content area of AppFrame, which has a margin of 0.5rem.
+      className={`text-fg flex-col overflow-hidden open:flex ${side ? "bg-bg" : "bg-surface"} ${
         panel
-          ? "border-line fixed inset-y-0 right-0 left-auto z-30 m-0 h-dvh max-h-none w-(--panel-width) max-w-full border-l pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)]"
-          : `rounded-t-sheet backdrop:bg-scrim sm:rounded-sheet mt-auto mb-0 max-h-[88dvh] w-full max-w-none sm:m-auto ${large ? "sm:max-w-3xl" : "sm:max-w-md"}`
+          ? "border-line rounded-r-content fixed top-2 right-2 bottom-2 left-auto z-30 m-0 h-[calc(100dvh-1rem)] max-h-none w-(--panel-width) max-w-full border pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)]"
+          : `rounded-t-sheet backdrop:bg-scrim sm:rounded-sheet mt-auto mb-0 max-h-[88dvh] w-full max-w-none shadow-lg sm:m-auto ${large ? "sm:max-w-3xl" : "sm:max-w-md"} ${side ? "max-md:m-0 max-md:h-dvh max-md:max-h-none max-md:rounded-none max-md:pt-[env(safe-area-inset-top)]" : ""}`
       }`}
     >
-      <header className="border-line flex items-center justify-between gap-2 border-b py-1 pr-1 pl-4">
+      <header className="flex min-h-14 items-center justify-between gap-2 py-1 pr-3 pl-5">
         <h2
           id={titleId}
           className="min-w-0 text-base font-semibold break-words"
@@ -97,7 +85,9 @@ export function Sheet({
         </h2>
         <Button look="quiet" icon="close" label="Schließen" onClick={onClose} />
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
+      <div
+        className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 ${footer === null ? "pb-[max(1rem,env(safe-area-inset-bottom))]" : ""}`}
+      >
         {children}
       </div>
       {footer !== null && (

@@ -6,6 +6,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { Icon } from "./icons";
 
@@ -63,7 +64,7 @@ const SIDEWAYS = 16;
 
 /** A line between two entries, or with a height the outline of a whole list. */
 type Mark = { left: number; top: number; width: number; height?: number };
-type Found = { drop: Drop; mark: Mark };
+export type Found<T> = { drop: T; mark: Mark };
 
 const rowOf = (item: Element) =>
   (
@@ -76,7 +77,7 @@ function locate(
   item: string,
   x: number,
   y: number,
-): Found | null {
+): Found<Drop> | null {
   // Lists scrolled out of the area lie below what is beside it.
   const { left, right } = area.getBoundingClientRect();
   if (x < left || x > right) return null;
@@ -168,17 +169,14 @@ function scrollerOf(area: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/** The area scrolls sideways itself when its lists stand side by side. */
-export function DragArea({
-  onDrop,
-  children,
-  className,
-}: {
-  onDrop: (drop: Drop) => void;
-  children: ReactNode;
-  className?: string;
-}) {
-  const area = useRef<HTMLDivElement>(null);
+/**
+ * A drag with mouse, pen or finger. `start` begins it when something is pressed: `locate` says for a point of the
+ * window where a drop would land, `element` is shown as the one that is on its way.
+ */
+export function useDrag<T>(
+  area: RefObject<HTMLElement | null>,
+  onDrop: (drop: T) => void,
+) {
   const stop = useRef<() => void>(undefined);
   const latest = useRef(onDrop);
   const [mark, setMark] = useState<Mark | null>(null);
@@ -187,25 +185,24 @@ export function DragArea({
   });
   useEffect(() => () => stop.current?.(), []);
 
-  function start(event: ReactPointerEvent) {
-    const target = event.target as Element;
-    const element = target
-      .closest("[data-drag-handle]")
-      ?.closest<HTMLElement>("[data-drag-item]");
-    if (!element || event.button !== 0) return;
+  function start(
+    event: ReactPointerEvent,
+    locate: (x: number, y: number) => Found<T> | null,
+    element?: HTMLElement,
+  ) {
+    if (event.button !== 0) return;
     // Keeps the mouse from selecting text on the way.
     event.preventDefault();
     stop.current?.();
-    const item = element.dataset.dragItem!;
     const from = { x: event.clientX, y: event.clientY };
     let at = from;
     let dragging = false;
     let frame = 0;
-    let found: Found | null = null;
+    let found: Found<T> | null = null;
     const scroller = scrollerOf(area.current!);
 
     const update = () => {
-      found = locate(area.current!, item, at.x, at.y);
+      found = locate(at.x, at.y);
       setMark(found?.mark ?? null);
     };
     const scroll = () => {
@@ -233,7 +230,7 @@ export function DragArea({
       if (!dragging) {
         if (Math.hypot(at.x - from.x, at.y - from.y) < THRESHOLD) return;
         dragging = true;
-        element.style.opacity = "0.5";
+        if (element) element.style.opacity = "0.5";
         // Snapping would undo every small step.
         area.current!.style.scrollSnapType = "none";
         frame = requestAnimationFrame(scroll);
@@ -242,7 +239,7 @@ export function DragArea({
     };
     const end = () => {
       cancelAnimationFrame(frame);
-      element.style.opacity = "";
+      if (element) element.style.opacity = "";
       area.current?.style.removeProperty("scroll-snap-type");
       setMark(null);
       window.removeEventListener("pointermove", move);
@@ -254,10 +251,7 @@ export function DragArea({
     const up = (next: PointerEvent) => {
       if (next.pointerId !== event.pointerId) return;
       end();
-      if (dragging && found) {
-        const { item, list, after, into } = found.drop;
-        latest.current({ item, list, after, ...(into && { into }) });
-      }
+      if (dragging && found) latest.current(found.drop);
     };
     const cancel = (next: PointerEvent) => {
       if (next.pointerId === event.pointerId) end();
@@ -271,22 +265,54 @@ export function DragArea({
     window.addEventListener("keydown", key);
     stop.current = end;
   }
+  return { mark, start };
+}
+
+/** Shows where a drop would land. */
+export function DropMark({ mark }: { mark: Mark | null }) {
+  if (!mark) return null;
+  return (
+    <div
+      aria-hidden="true"
+      data-drag-line
+      className={`pointer-events-none fixed z-20 ${
+        mark.height === undefined
+          ? "bg-accent h-1 -translate-y-1/2 rounded-full"
+          : "border-accent rounded-box border-4"
+      }`}
+      style={mark}
+    />
+  );
+}
+
+/** The area scrolls sideways itself when its lists stand side by side. */
+export function DragArea({
+  onDrop,
+  children,
+  className,
+}: {
+  onDrop: (drop: Drop) => void;
+  children: ReactNode;
+  className?: string;
+}) {
+  const area = useRef<HTMLDivElement>(null);
+  const { mark, start } = useDrag<Drop>(area, ({ item, list, after, into }) =>
+    onDrop({ item, list, after, ...(into && { into }) }),
+  );
+
+  function press(event: ReactPointerEvent) {
+    const element = (event.target as Element)
+      .closest("[data-drag-handle]")
+      ?.closest<HTMLElement>("[data-drag-item]");
+    if (!element) return;
+    const item = element.dataset.dragItem!;
+    start(event, (x, y) => locate(area.current!, item, x, y), element);
+  }
 
   return (
-    <div ref={area} onPointerDown={start} className={className}>
+    <div ref={area} onPointerDown={press} className={className}>
       {children}
-      {mark && (
-        <div
-          aria-hidden="true"
-          data-drag-line
-          className={`pointer-events-none fixed z-20 ${
-            mark.height === undefined
-              ? "bg-accent h-1 -translate-y-1/2 rounded-full"
-              : "border-accent rounded-box border-4"
-          }`}
-          style={mark}
-        />
-      )}
+      <DropMark mark={mark} />
     </div>
   );
 }
