@@ -71,15 +71,15 @@ ALTER TABLE app.project
   ADD COLUMN color       text CHECK (color ~ '^[a-z]+$'),
   ADD COLUMN description text NOT NULL DEFAULT '' CHECK (char_length(description) <= 100000),
   -- [{"label": …, "url": …}], web addresses only.
-  ADD COLUMN links       jsonb NOT NULL DEFAULT '[]',
+  ADD COLUMN web_links   jsonb NOT NULL DEFAULT '[]',
   ADD CONSTRAINT project_status_fkey FOREIGN KEY (status_id, workspace_id)
     REFERENCES app.project_status (id, workspace_id),
   ADD CONSTRAINT project_period_check CHECK (target_date >= start_date),
-  ADD CONSTRAINT project_links_check CHECK (
-    jsonb_typeof(links) = 'array'
-    AND jsonb_array_length(links) <= 20
-    AND jsonb_array_length(links)
-      = jsonb_array_length(jsonb_path_query_array(links, '$[*] ? (@.url like_regex "^https?://" flag "i")'))
+  ADD CONSTRAINT project_web_links_check CHECK (
+    jsonb_typeof(web_links) = 'array'
+    AND jsonb_array_length(web_links) <= 20
+    AND jsonb_array_length(web_links)
+      = jsonb_array_length(jsonb_path_query_array(web_links, '$[*] ? (@.url like_regex "^https?://" flag "i")'))
   );
 CREATE INDEX project_lead_id_idx ON app.project (lead_id) WHERE lead_id IS NOT NULL;
 

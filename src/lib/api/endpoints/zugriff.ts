@@ -134,7 +134,7 @@ export const PROJECT_FIELDS = [
   "targetDate",
   "color",
   "description",
-  "links",
+  "webLinks",
   "progress",
 ] as const;
 export const PROJECT_CORE_FIELDS = ["id", "name"] as const;
@@ -179,7 +179,7 @@ export const projectSchema = z.object({
   targetDate: calendarDate.meta({ description: "YYYY-MM-DD." }),
   color: projectColor,
   description: z.string().meta({ description: "Markdown, empty without one." }),
-  links: projectLinks,
+  webLinks: projectLinks,
   progress: z.object({ done: z.int(), total: z.int() }).meta({
     description:
       "Tasks of the project that the account sees, without discarded and deleted ones.",
@@ -236,7 +236,7 @@ export const projectChangeSchema = z
       .meta({
         description: `Markdown, at most ${PROJECT_DESCRIPTION_MAX_LENGTH} characters.`,
       }),
-    links: projectLinks.optional().meta({
+    webLinks: projectLinks.optional().meta({
       description: `All links, replaces the previous ones, at most ${PROJECT_LINKS_MAX}.`,
     }),
   })
@@ -556,7 +556,7 @@ export const zugriffEndpoints: Endpoint[] = [
     path: "/api/v1/projects/{projectId}",
     summary: "Change a project",
     description:
-      "Renames, archives, sets who shares its tasks, the responsible group, status, lead, period, color, description, links and the values of the custom fields added to the project with target project. customFields alone need the permission to edit the project, everything else, also together with customFields, the permission to manage it. Without the former responsible group somebody who may manage the project has to remain, otherwise 409. Returns the changed project with its new version.",
+      "Renames, archives, sets who shares its tasks, the responsible group, status, lead, period, color, description, web links and the values of the custom fields added to the project with target project. customFields alone need the permission to edit the project, everything else, also together with customFields, the permission to manage it. Without the former responsible group somebody who may manage the project has to remain, otherwise 409. Returns the changed project with its new version.",
     params: projectParamsSchema,
     body: projectChangeSchema,
     responses: { 200: projectSchema },

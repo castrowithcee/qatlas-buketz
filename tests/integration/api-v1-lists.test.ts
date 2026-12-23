@@ -279,7 +279,7 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id)
         )
         .join("\n") +
         `INSERT INTO app.label (workspace_id, name, position, color) VALUES ('${data[0]!.id}', 'L', 1, 'red');
-UPDATE app.project SET start_date = '2027-01-01', links = '[{"label": "L", "url": "https://example.com/"}]',
+UPDATE app.project SET start_date = '2027-01-01', web_links = '[{"label": "L", "url": "https://example.com/"}]',
   status_id = (SELECT id FROM app.project_status WHERE workspace_id = '${data[0]!.id}' ORDER BY position LIMIT 1)
   WHERE id = '${projects[0]}';
 INSERT INTO app.field_definition (id, workspace_id, name, type) VALUES ('${field}', '${data[0]!.id}', 'F', 'single_select');
@@ -421,7 +421,7 @@ INSERT INTO app.page_reference (page_id, workspace_id, block_id, target_project_
     }
     // The details of a project are nested, and no core fields.
     forgetRequests();
-    const details = `/api/v1/workspaces/${data[0]!.id}/projects?fields=id,statusId,lead,startDate,targetDate,color,description,links,progress`;
+    const details = `/api/v1/workspaces/${data[0]!.id}/projects?fields=id,statusId,lead,startDate,targetDate,color,description,webLinks,progress`;
     const described = await get(`${details}&format=toon`, bearer(tok.u.token));
     expect(decode(await described.text())).toEqual(await page(details));
     const first = await page("/api/v1/workspaces?limit=2");

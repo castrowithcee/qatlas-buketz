@@ -163,7 +163,7 @@ const PROJECT_COLUMNS = `${SUMMARY_COLUMNS},
        (SELECT json_build_object('id', u.id, 'name', u.name)
           FROM auth_user u WHERE u.id = p.lead_id) AS lead,
        p.start_date::text AS "startDate", p.target_date::text AS "targetDate",
-       p.color, p.description, p.links`;
+       p.color, p.description, p.web_links AS "webLinks"`;
 
 /** Adds the progress, counted once for all of them. Row level security decides which tasks count. */
 async function withProgress<T extends { id: string }>(
@@ -357,7 +357,7 @@ const DETAIL_COLUMNS: Record<ProjectDetail, string> = {
   targetDate: "target_date",
   color: "color",
   description: "description",
-  links: "links",
+  webLinks: "web_links",
 };
 const DETAILS = Object.keys(DETAIL_COLUMNS) as ProjectDetail[];
 
@@ -486,8 +486,8 @@ export async function changeProject(
           fields.changes.length > 0 || responsible === "change" ? 1 : 0,
           change.sharing ?? null,
           ...details.map((key) =>
-            key === "links"
-              ? JSON.stringify(checked.change.links)
+            key === "webLinks"
+              ? JSON.stringify(checked.change.webLinks)
               : checked.change[key],
           ),
         ],

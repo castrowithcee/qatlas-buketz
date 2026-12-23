@@ -113,6 +113,7 @@ export async function exportProjectPages(
     ...project,
     status: statuses.get(project.statusId ?? "") ?? null,
     lead: project.lead?.name ?? null,
+    links: project.webLinks,
   });
 
   async function* files() {

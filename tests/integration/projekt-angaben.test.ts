@@ -146,7 +146,7 @@ describe("the details of a project", () => {
       targetDate: null,
       color: null,
       description: "",
-      links: [],
+      webLinks: [],
     });
     expect((await changed({ name: "Erstes" })).name).toBe("Erstes");
   });
@@ -178,7 +178,7 @@ describe("the details of a project", () => {
       targetDate: "2027-03-31",
       color: "teal",
       description: "# Ziel",
-      links: [{ label: "Repo", url: "https://example.com/repo" }],
+      webLinks: [{ label: "Repo", url: "https://example.com/repo" }],
     };
     expect(await changed({ ...details, leadId: ids.editor })).toMatchObject({
       ...details,
@@ -202,11 +202,11 @@ describe("the details of a project", () => {
     await refusedField({ targetDate: "2026-12-31" }, "targetDate");
     await refusedField({ startDate: "2027-02-30" }, "startDate");
     await refusedField(
-      { links: [{ label: "X", url: "javascript:alert(1)" }] },
-      "links",
+      { webLinks: [{ label: "X", url: "javascript:alert(1)" }] },
+      "webLinks",
     );
     for (const statement of [
-      `links = '[{"label": "X", "url": "ftp://example.com"}]'`,
+      `web_links = '[{"label": "X", "url": "ftp://example.com"}]'`,
       `lead_id = '${ids.plain}'`,
       `status_id = '${statusId("Neu", ws.other)}'`,
     ]) {

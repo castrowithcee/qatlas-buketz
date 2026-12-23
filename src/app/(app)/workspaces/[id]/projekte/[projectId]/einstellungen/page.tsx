@@ -101,7 +101,7 @@ export default async function ProjectSettingsPage({
               targetDate: project.targetDate ?? "",
               color: project.color ?? "",
               description: project.description,
-              links: project.links,
+              links: project.webLinks,
             }}
             statuses={catalogs.catalogs["project-statuses"]
               .filter((s) => s.active || s.id === project.statusId)

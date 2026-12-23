@@ -482,7 +482,7 @@ describe("project operations", () => {
         targetDate: null,
         color: null,
         description: "",
-        links: [],
+        webLinks: [],
         progress: { done: 0, total: 0 },
       },
     ]);

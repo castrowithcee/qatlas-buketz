@@ -215,7 +215,7 @@ const DETAIL_MESSAGES: Record<ProjectDetail, string> = {
   targetDate: "Der Zieltermin ist kein gültiges Datum.",
   color: "Diese Farbe gibt es nicht.",
   description: "Die Beschreibung ist zu lang oder enthält ungültige Zeichen.",
-  links: `Jeder Link braucht eine Bezeichnung (höchstens ${PROJECT_LINK_LABEL_MAX_LENGTH} Zeichen) und eine Adresse mit http:// oder https:// (höchstens ${PROJECT_LINK_URL_MAX_LENGTH} Zeichen). Höchstens ${PROJECT_LINKS_MAX} Links.`,
+  webLinks: `Jeder Link braucht eine Bezeichnung (höchstens ${PROJECT_LINK_LABEL_MAX_LENGTH} Zeichen) und eine Adresse mit http:// oder https:// (höchstens ${PROJECT_LINK_URL_MAX_LENGTH} Zeichen). Höchstens ${PROJECT_LINKS_MAX} Links.`,
 };
 
 function readLinks(form: FormData): ProjectLink[] {
@@ -252,7 +252,7 @@ export async function changeDetailsAction(
     targetDate: entered.targetDate || null,
     color: (entered.color || null) as Color | null,
     description: entered.description,
-    links: entered.links,
+    webLinks: entered.links,
   });
   const refused = (message: string, conflict?: boolean): DetailsState => ({
     tone: "error",

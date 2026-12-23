@@ -21,7 +21,7 @@ export type ProjectDetails = {
   color: Color | null;
   /** Markdown. */
   description: string;
-  links: ProjectLink[];
+  webLinks: ProjectLink[];
 };
 
 export type ProjectDetailsChange = Partial<ProjectDetails>;
@@ -77,7 +77,9 @@ export function checkDetails(
   ) {
     return { invalid: "description" };
   }
-  if (change.links === undefined) return { change };
-  const links = normalizeLinks(change.links);
-  return links ? { change: { ...change, links } } : { invalid: "links" };
+  if (change.webLinks === undefined) return { change };
+  const links = normalizeLinks(change.webLinks);
+  return links
+    ? { change: { ...change, webLinks: links } }
+    : { invalid: "webLinks" };
 }
