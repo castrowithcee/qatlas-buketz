@@ -40,21 +40,28 @@ export function takeOwnTexts(prefix: string): OwnText[] {
 // Signing out drops it like unsent input.
 const handedOver = (accountId: string) => `buketz.unsent:lost:${accountId}`;
 
+/**
+ * Whether this document only waits for the next load. A refresh that ends meanwhile still shows its
+ * answer here, and must leave the texts to the document that comes.
+ */
+let leaving = false;
+
 /** Keeps the texts across the next load of the page; false when this browser cannot. */
 export function handOver(accountId: string, texts: OwnText[]): boolean {
   try {
     sessionStorage.setItem(handedOver(accountId), JSON.stringify(texts));
+    leaving = true;
     return true;
   } catch {
     return false;
   }
 }
 
-/** What was handed over, once; null when nothing got lost. */
+/** What was handed over, only once in the next document; null when nothing got lost. */
 export function takeHandedOver(accountId: string): OwnText[] | null {
   try {
     const text = sessionStorage.getItem(handedOver(accountId));
-    sessionStorage.removeItem(handedOver(accountId));
+    if (!leaving) sessionStorage.removeItem(handedOver(accountId));
     return text === null ? null : JSON.parse(text);
   } catch {
     return null;
