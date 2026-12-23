@@ -47,8 +47,6 @@ async function call(
   const response = await fetch(new URL(`/api/v1${path}`, baseUrl), {
     method,
     headers: {
-      // The psql calls in between block for longer than the server keeps a connection.
-      Connection: "close",
       ...("token" in who
         ? { Authorization: `Bearer ${who.token}` }
         : { Cookie: who.cookie, Origin: new URL(baseUrl).origin }),
