@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { ControlInput } from "../control-input";
+import { useFillSheet } from "../fill-sheet";
 import type { Control } from "../values";
 import type { EditedTask } from "./edited-task";
 import { useTaskValue } from "./use-task-value";
@@ -21,33 +22,37 @@ export function ValueForm({
   /** Hidden, but still there without JavaScript, which could not open it. */
   collapsed: boolean;
 }) {
-  const value = useTaskValue(task, control);
+  const fill = useFillSheet();
+  const value = useTaskValue(task, control, false, fill.open);
   const byKey = useRef(false);
   const atOnce = control.kind === "choice" || control.kind === "choices";
   return (
-    <form
-      {...value.form}
-      data-control={control.name}
-      onKeyDownCapture={() => {
-        byKey.current = control.kind === "choice";
-      }}
-      onPointerDownCapture={() => {
-        byKey.current = false;
-      }}
-      className={`flex-col gap-2 ${collapsed ? "hidden noscript:flex" : "flex"}`}
-    >
-      {value.hidden}
-      <ControlInput
-        control={control}
-        values={value.value}
-        onChange={(name, texts) => {
-          value.edit({ ...value.value, [name]: texts });
-          if (atOnce && !byKey.current) value.save();
+    <>
+      <form
+        {...value.form}
+        data-control={control.name}
+        onKeyDownCapture={() => {
+          byKey.current = control.kind === "choice";
         }}
-      />
-      {value.bar()}
-      <NoScriptSubmit />
-    </form>
+        onPointerDownCapture={() => {
+          byKey.current = false;
+        }}
+        className={`flex-col gap-2 ${collapsed ? "hidden noscript:flex" : "flex"}`}
+      >
+        {value.hidden}
+        <ControlInput
+          control={control}
+          values={value.value}
+          onChange={(name, texts) => {
+            value.edit({ ...value.value, [name]: texts });
+            if (atOnce && !byKey.current) value.save();
+          }}
+        />
+        {value.bar()}
+        <NoScriptSubmit />
+      </form>
+      {fill.sheet}
+    </>
   );
 }
 

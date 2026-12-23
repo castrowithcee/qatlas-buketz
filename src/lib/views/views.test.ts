@@ -49,6 +49,15 @@ describe("saved view options", () => {
     expect(query).toBe("?meilenstein=ja");
   });
 
+  it("keeps the filter for incomplete tasks", () => {
+    const stored = viewOptionsSchema.parse({
+      filters: { unvollstaendig: ["ja"] },
+    });
+    const { query, ignored } = resolveOptions(stored, source);
+    expect(ignored).toEqual([]);
+    expect(query).toBe("?unvollstaendig=ja");
+  });
+
   it("leaves out what no longer exists and names it", () => {
     const gone = "44444444-4444-4444-8444-444444444444";
     const stored = viewOptionsSchema.parse({

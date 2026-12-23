@@ -14,7 +14,9 @@ export type SaveAnswer<T> =
   /** `notice`: an effect of the change that the person has to learn. */
   | { status: "saved"; value: T; version: number; notice?: string }
   /** With `current` somebody else changed the same value: the person has to choose. */
-  | { status: "refused"; message: string; current?: T };
+  | { status: "refused"; message: string; current?: T }
+  /** The input was handed to another place, which saves it or leaves everything as it was. */
+  | { status: "dropped" };
 
 export type SaveEntry<T> = {
   value: T;
@@ -151,6 +153,10 @@ async function run<T>(key: string, send: Send<T>) {
     put(key, { value, base, state: "local", sending: true });
     const answer = await answerOf(send(value, base));
     const now = read<T>(key) ?? sent;
+    if (answer.status === "dropped") {
+      put(key, undefined);
+      return;
+    }
     if (answer.status === "refused") {
       const { message, current } = answer;
       put(key, {
