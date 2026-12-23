@@ -28,7 +28,23 @@ ENV JAVA_HOME=/opt/java/openjdk \
     PATH=/flyway:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 WORKDIR /flyway
 
+# The notices are written with Node, which the image itself does not have.
+FROM node:22.23.4-alpine AS notices
+COPY scripts/third-party-notices.mjs /notices/
+COPY scripts/licenses /notices/licenses
+# Two texts that name private addresses of their authors, which do not belong into this repository.
+ADD --checksum=sha256:272d1239bdcef73bb98bac206168ca1040bd4a31296755fadfb7515bcea18df3 https://raw.githubusercontent.com/spdx/license-list-data/v3.29.0/text/curl.txt /notices/licenses/spdx/
+ADD --checksum=sha256:0a56dbabe7d2ff65dea26e8b795fe42c6204a192b974d8e9304fe356ccda9fd1 https://raw.githubusercontent.com/spdx/license-list-data/v3.29.0/text/bzip2-1.0.6.txt /notices/licenses/spdx/
+COPY --from=system /flyway /flyway
+COPY --from=flyway /flyway/licenses /flyway/licenses
+COPY --from=flyway /opt/java/openjdk/release /opt/java/openjdk/NOTICE /opt/java/openjdk/
+COPY --from=system /lib/apk/db/installed /notices/apk-installed
+RUN node /notices/third-party-notices.mjs migrate /flyway /notices/apk-installed /notices/THIRD-PARTY-NOTICES
+
 FROM system
+LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
+COPY --from=notices /notices/THIRD-PARTY-NOTICES /flyway/
+COPY LICENSE /flyway/
 COPY db/migrations /flyway/sql
 
 # Commands of the services "backup" and "restore".
