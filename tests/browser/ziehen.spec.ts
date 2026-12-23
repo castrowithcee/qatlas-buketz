@@ -41,14 +41,15 @@ async function openBeside(page: Page, path: string) {
 
 /** Adds a page through the form, as in the page for a new one. */
 async function addPage(page: Page, path: string, title: string) {
-  await page.goto(`${path}/dokumentation/neu`);
-  const field = page.getByLabel("Titel", { exact: true });
+  const other = await openBeside(page, `${path}/dokumentation/neu`);
+  const field = other.getByLabel("Titel", { exact: true });
   await hydrated(field);
   await field.fill(title);
-  await page.getByRole("button", { name: "Seite anlegen" }).click();
+  await other.getByRole("button", { name: "Seite anlegen" }).click();
   await expect(
-    page.getByRole("heading", { name: title, exact: true }),
+    other.getByRole("heading", { name: title, exact: true }),
   ).toBeVisible();
+  await other.close();
 }
 
 test("moves a task from the list to a project of the sidebar and back", async ({
