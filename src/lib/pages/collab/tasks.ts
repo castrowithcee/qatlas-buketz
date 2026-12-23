@@ -2,6 +2,14 @@
 
 import { splitTitle } from "../format/split-title";
 import { comparePages } from "./compare";
+import {
+  compactDescription,
+  descriptionState,
+  findDescriptionBase,
+  mergeDescription,
+  openDescription,
+  prepareDescription,
+} from "./description";
 import { legacyState } from "./legacy";
 import { mergeWrite } from "./merge";
 import { openPage, renderPage } from "./output";
@@ -20,5 +28,11 @@ export const TASKS = {
   mergeWrite,
   convertMarkdown,
   splitTitle,
+  compactDescription,
+  descriptionState,
+  findDescriptionBase,
+  mergeDescription,
+  openDescription,
+  prepareDescription,
 };
 export type Tasks = typeof TASKS;

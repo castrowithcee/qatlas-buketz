@@ -6,8 +6,9 @@ import { entryActor, instant, type EntryActor } from "./sql";
 
 /**
  * The history of a task: what changed, from what to what, and who did it. Every operation that
- * changes a task writes it in its transaction, and nobody changes an entry afterwards. Reading
- * needs project.history in one of the projects of the task.
+ * changes a task writes it in its transaction, and nobody changes an entry afterwards. Only what
+ * people write in a description gets its entry later, see description-version.ts. Reading needs
+ * project.history in one of the projects of the task.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -6,6 +6,12 @@ import { entryTime } from "../../aufgaben/detail/entry-time";
 
 export const TRASH_PAGE = 20;
 
+const day = new Intl.DateTimeFormat("de-DE", {
+  dateStyle: "short",
+  timeZone: "UTC",
+});
+const utcDay = (date: string) => day.format(new Date(date));
+
 /** A page of the deleted tasks; null without access or for a cursor that is none. */
 export async function trashPage(
   actor: Actor,
@@ -31,8 +37,13 @@ export async function trashPage(
       title: task.title,
       version: task.version,
       deletedBy: task.deletedBy,
-      deletedAt: entryTime(task.deletedAt),
-      until: task.restorableUntil && entryTime(task.restorableUntil),
+      // Without the history only dates are there, in UTC.
+      deletedAt: task.deletedAt
+        ? entryTime(task.deletedAt)
+        : utcDay(task.deletedOn),
+      until:
+        task.restorableUntil &&
+        (task.deletedAt ? entryTime : utcDay)(task.restorableUntil),
       deletedWith: task.deletedWith,
     })),
     next: page.next && encodeCursor(page.next),

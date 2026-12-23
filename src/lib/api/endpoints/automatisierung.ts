@@ -17,7 +17,7 @@ const url = z.string().meta({
 });
 const events = z.array(z.enum(WEBHOOK_EVENTS)).min(1).meta({
   description:
-    "task.updated is every change of a task that has no event of its own: a change of the status only raises task.status_changed, one of custom fields only task.field_changed.",
+    "task.updated is every change of a task that has no event of its own: a change of the status only raises task.status_changed, one of custom fields only task.field_changed. What people write in a description within a few minutes arrives as one change, of who wrote last, as soon as it is in the history of the task.",
 });
 const time = z.string().meta({ description: "ISO 8601 in UTC." });
 

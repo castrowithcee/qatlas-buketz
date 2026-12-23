@@ -99,10 +99,16 @@ function outcomeOf(item: ComparedItem): PreviewOutcome {
   return item.changes.length > 0 ? "different" : "same";
 }
 
-/** What the execution goes by. blockedBy: ids of what the task waits for, as the version leaves it out. */
+/**
+ * What the execution goes by. The version leaves out what the task waits for, whose ids are in
+ * blockedBy, and what others write in the description.
+ */
 const toStore = (item: ComparedItem) => {
   const isNew = new Set(item.newComments);
-  const result: Result & { blockedBy: string[] } = {
+  const result: Result & {
+    blockedBy: string[];
+    descriptionRevision?: number;
+  } = {
     taskId: item.taskId,
     changes: item.changes,
     unmapped: item.unmapped,
@@ -112,6 +118,7 @@ const toStore = (item: ComparedItem) => {
       outcome: isNew.has(id) ? "new" : "imported",
     })),
     blockedBy: item.task?.blockedBy.map(({ id }) => id) ?? [],
+    descriptionRevision: item.task?.descriptionRevision,
   };
   return {
     number: item.number,
