@@ -35,7 +35,9 @@ export function StatusLanes({
     <>
       {/* Carries the action reference, so that every move can also be posted without script. */}
       <form action={action} hidden data-status-move>
-        <input type="hidden" name="projectId" value={projectId} />
+        {projectId && (
+          <input type="hidden" name="projectId" value={projectId} />
+        )}
       </form>
       <p role="status" className="sr-only">
         {pending ? "Wird gespeichert." : state?.ok ? state.message : ""}

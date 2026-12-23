@@ -13,10 +13,15 @@ import { Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
 import { SaveLook } from "@/app/_ui/save-state";
 import { useSaved } from "@/app/_ui/use-save";
-import type { Person } from "@/lib/tasks";
 import type { Fill } from "../aufgaben/actions";
 import { saveKey, type EditedTask } from "../aufgaben/detail/edited-task";
 import { FillSheet } from "../aufgaben/fill-sheet";
+import {
+  canEditAny,
+  projectIdOf,
+  projectOf,
+  type TaskPlace,
+} from "../aufgaben/place";
 import {
   controlsOf,
   displayValue,
@@ -39,6 +44,8 @@ export type OpenCell = {
   control: Control;
 };
 
+const valueKey = ({ task, control }: OpenCell) => saveKey(task, control.name);
+
 type Editing = {
   /** What the row of a task offers to edit. */
   editedRow: (task: TableTask) => { task: EditedTask; controls: Control[] };
@@ -47,7 +54,12 @@ type Editing = {
 };
 const EditingContext = createContext<Editing | null>(null);
 const RowContext = createContext<
-  (ReturnType<Editing["editedRow"]> & { title: string }) | null
+  | (ReturnType<Editing["editedRow"]> & {
+      title: string;
+      /** Of the row, the first part of the id of its cells. */
+      row: string;
+    })
+  | null
 >(null);
 
 const CONTROLS: Record<string, string> = {
@@ -67,19 +79,15 @@ const controlName = (column: string) =>
  * change can move a task to another group or out of the view, and nothing entered goes with it.
  */
 export function TableEditor({
-  workspaceId,
-  projectId,
+  place,
   source,
-  members,
   children,
 }: {
-  workspaceId: string;
-  projectId: string;
+  place: TaskPlace;
   source: ViewSource;
-  /** The people a task can name; null when the actor may not change tasks. */
-  members: Person[] | null;
   children: ReactNode;
 }) {
+  const changeable = canEditAny(place);
   const region = useRef<HTMLDivElement>(null);
   const keys = useCellKeys(region);
   const [cell, setCell] = useState<OpenCell | null>(null);
@@ -105,11 +113,15 @@ export function TableEditor({
         // At once, because phones open the keyboard only while the tap is handled.
         flushSync(() => {
           setCell(next);
-          setOpened((all) => [...all.filter(({ id }) => id !== next.id), next]);
+          // One per value: a task can have several rows.
+          setOpened((all) => [
+            ...all.filter((one) => valueKey(one) !== valueKey(next)),
+            next,
+          ]);
         });
       },
       editedRow(task) {
-        const known = members ?? [];
+        const { members: known, fieldIds } = projectOf(place, task);
         const named = [
           task.assignee,
           ...Object.values(task.customFields).flat(),
@@ -127,18 +139,17 @@ export function TableEditor({
               )
               .map((person) => ({ ...person, assignable: false })),
           ],
-          fields: source.fields.map((field) => ({
-            ...field,
-            defaultValue: null,
-          })),
+          fields: source.fields
+            .filter(({ fieldId }) => fieldIds?.includes(fieldId) ?? true)
+            .map((field) => ({ ...field, defaultValue: null })),
         };
         const controls = controlsOf(form);
         return {
           controls,
           task: {
             accountId: source.me,
-            workspaceId,
-            projectId,
+            workspaceId: place.workspaceId,
+            projectId: projectIdOf(place, task),
             taskId: task.id,
             version: task.version,
             values: valuesOf(form, controls),
@@ -146,7 +157,7 @@ export function TableEditor({
         };
       },
     }),
-    [openId, source, members, workspaceId, projectId],
+    [openId, source, place],
   );
 
   return (
@@ -164,7 +175,7 @@ export function TableEditor({
         </p>
         {opened.map((one) => (
           <Unsaved
-            key={one.id}
+            key={valueKey(one)}
             cell={one}
             isOpen={one.id === openId}
             onOpen={() => editing.open(one)}
@@ -172,9 +183,9 @@ export function TableEditor({
         ))}
       </div>
       <p className="text-muted text-sm">
-        {members && "Wähle einen Wert, um ihn zu ändern. "}
+        {changeable && "Wähle einen Wert, um ihn zu ändern. "}
         <span className="max-md:hidden">
-          {members
+          {changeable
             ? "Pfeiltasten wechseln die Zelle, Eingabe öffnet und bestätigt, Escape bricht ab."
             : "Pfeiltasten wechseln die Zelle."}
         </span>
@@ -267,18 +278,20 @@ function Unsaved({
 
 /** The row of a task whose cells can be edited. */
 export function EditedRow({
+  row: id,
   task,
   className,
   children,
 }: {
+  row: string;
   task: TableTask;
   className: string;
   children: ReactNode;
 }) {
   const { editedRow } = useContext(EditingContext)!;
   const row = useMemo(
-    () => ({ ...editedRow(task), title: task.title }),
-    [editedRow, task],
+    () => ({ ...editedRow(task), title: task.title, row: id }),
+    [editedRow, task, id],
   );
   return (
     <RowContext value={row}>
@@ -296,7 +309,7 @@ export function EditedCell({
   children: ReactNode;
 }) {
   const { openId, open } = useContext(EditingContext)!;
-  const { task, controls, title } = useContext(RowContext)!;
+  const { task, controls, title, row } = useContext(RowContext)!;
   const control = controls.find(({ name }) => name === controlName(column))!;
   const rendered = valuesOfControl(control, task.values);
   const saved = useSaved({
@@ -304,7 +317,7 @@ export function EditedCell({
     value: rendered,
     version: task.version,
   });
-  const id = `${task.taskId}:${column}`;
+  const id = `${row}:${column}`;
   // While it is open, only what is on its way: the input itself shows the rest.
   const shown = openId === id && !saved.sending ? saved.confirmed : saved.value;
   return (

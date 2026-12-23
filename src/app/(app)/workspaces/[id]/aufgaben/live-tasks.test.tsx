@@ -1,0 +1,196 @@
+// @vitest-environment happy-dom
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QUIET_MS } from "@/app/_ui/follow-changes";
+import { dropUnsent, taskKey } from "@/app/_ui/use-save";
+import { LiveTasks, LostTask } from "./live-tasks";
+
+const A = "00000000-0000-4000-8000-00000000000a";
+const B = "00000000-0000-4000-8000-00000000000b";
+const TASK = "00000000-0000-4000-8000-000000000001";
+
+const next = vi.hoisted(() => ({
+  slot: [] as string[],
+  router: { refresh: vi.fn(), back: vi.fn(), replace: vi.fn() },
+}));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/workspaces/w/aufgaben",
+  useRouter: () => next.router,
+  useSelectedLayoutSegments: () => next.slot,
+}));
+vi.mock("../projekte/[projectId]/einstellungen/papierkorb/actions", () => ({
+  restoreTaskAction: vi.fn(),
+}));
+
+class FakeSource extends EventTarget {
+  static CLOSED = 2;
+  static last: FakeSource;
+  readyState = 0;
+  constructor() {
+    super();
+    FakeSource.last = this;
+  }
+  close() {
+    this.readyState = 2;
+  }
+  send(type: string, data: object = {}) {
+    act(() => {
+      this.dispatchEvent(
+        new MessageEvent(type, {
+          data: JSON.stringify(data),
+          lastEventId: "c",
+        }),
+      );
+    });
+  }
+}
+const change = (more: object) =>
+  FakeSource.last.send("change", {
+    type: "task",
+    id: "x",
+    projectId: B,
+    kind: "upsert",
+    ...more,
+  });
+const loseProject = (id: string) =>
+  change({ type: "project", id, projectId: id, kind: "access_lost" });
+const wait = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+const enter = (projectId: string, text: string) =>
+  sessionStorage.setItem(
+    `buketz.unsent:${taskKey("me", projectId, TASK)}title`,
+    JSON.stringify({ value: { title: [text] }, base: { title: [""] } }),
+  );
+const handedOver = () =>
+  JSON.parse(sessionStorage.getItem("buketz.unsent:lost:me") ?? "null");
+
+const reload = vi.fn();
+const back = vi.fn();
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("EventSource", FakeSource);
+  vi.spyOn(window.location, "reload").mockImplementation(reload);
+  vi.spyOn(window.history, "back").mockImplementation(back);
+});
+afterEach(() => {
+  cleanup();
+  dropUnsent();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+});
+
+/** With the task of a project beside the view, once the stream has caught up. */
+async function show(project?: string, task = <p>Inhalt der Aufgabe</p>) {
+  next.slot = project
+    ? ["(__SLOT__)", "(..)projekte", project, "aufgaben", TASK]
+    : ["(__SLOT__)"];
+  render(
+    <LiveTasks
+      accountId="me"
+      workspaceId="w"
+      projects={[{ id: A, name: "Projekt A", color: null }]}
+      task={task}
+    >
+      <a href={`/workspaces/w/projekte/${B}/aufgaben/${TASK}`}>Andere</a>
+    </LiveTasks>,
+  );
+  FakeSource.last.send("cursor");
+  await wait(QUIET_MS);
+  next.router.refresh.mockClear();
+}
+const sheet = () => screen.queryByRole("dialog", { name: "Aufgabe" });
+
+describe("LiveTasks", () => {
+  it("follows the tasks of every project, and of the open one everything", async () => {
+    await show(A);
+    for (const other of [
+      { type: "task_comment" },
+      { type: "page", projectId: null },
+      { type: "teamspace", projectId: null, teamspaceId: "t" },
+    ]) {
+      change(other);
+    }
+    await wait(QUIET_MS);
+    expect(next.router.refresh).not.toHaveBeenCalled();
+    change({ type: "task_comment", projectId: A });
+    await wait(QUIET_MS);
+    expect(next.router.refresh).toHaveBeenCalledTimes(1);
+    change({});
+    await wait(QUIET_MS);
+    expect(next.router.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("replaces the open task with one of any project and closes by going back", async () => {
+    await show(A);
+    expect(screen.getByRole("link", { name: "Projekt A" })).toHaveProperty(
+      "pathname",
+      `/workspaces/w/projekte/${A}`,
+    );
+    act(() => screen.getByText("Andere").click());
+    expect(next.router.replace).toHaveBeenCalledWith(
+      `/workspaces/w/projekte/${B}/aufgaben/${TASK}`,
+      { scroll: false },
+    );
+    act(() => screen.getByRole("button", { name: "Schließen" }).click());
+    expect(next.router.back).toHaveBeenCalledOnce();
+  });
+
+  it("stays when a project is lost that nothing of is open or entered", async () => {
+    await show(A);
+    loseProject(B);
+    expect(next.router.refresh).toHaveBeenCalledOnce();
+    await wait(QUIET_MS);
+    expect(next.router.refresh).toHaveBeenCalledOnce();
+    expect(sheet()).not.toBeNull();
+    expect(screen.getByText("Andere")).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the view and loads it when the project of the open task is lost", async () => {
+    enter(A, "Mein Text");
+    await show(A);
+    loseProject(A);
+    expect(screen.queryByText("Inhalt der Aufgabe")).toBeNull();
+    expect(
+      screen.getByRole("dialog", { name: "Nicht mehr verfügbar" }),
+    ).toBeTruthy();
+    await wait();
+    expect(handedOver()).toEqual([{ label: "Titel", text: "Mein Text" }]);
+    expect(back).toHaveBeenCalledOnce();
+    expect(reload).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event("popstate"));
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("offers what was entered in several lost projects", async () => {
+    enter(A, "Eins");
+    enter(B, "Zwei");
+    await show();
+    loseProject(A);
+    loseProject(B);
+    await wait();
+    expect(handedOver().map(({ text }: { text: string }) => text)).toEqual([
+      "Eins",
+      "Zwei",
+    ]);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a task whose project the server does not find any more", async () => {
+    await show(A, <LostTask projectId={A} />);
+    expect(back).toHaveBeenCalledOnce();
+  });
+
+  it("offers after the load what was entered before", async () => {
+    sessionStorage.setItem(
+      "buketz.unsent:lost:me",
+      JSON.stringify([{ label: "Titel", text: "Mein Text" }]),
+    );
+    await show();
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Titel").value).toBe(
+      "Mein Text",
+    );
+    expect(screen.getByText("Andere")).toBeTruthy();
+  });
+});

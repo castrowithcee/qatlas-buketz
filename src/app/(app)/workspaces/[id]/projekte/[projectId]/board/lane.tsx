@@ -3,6 +3,7 @@ import { buttonClass } from "@/app/_ui/button";
 import { Status, statusMark } from "@/app/_ui/status";
 import type { ListGroup } from "../aufgaben/list-data";
 import { moveChoices } from "../aufgaben/move-target";
+import { canEditAny, projectOf, type TaskPlace } from "../aufgaben/place";
 import type { ViewOptions, ViewSource } from "../aufgaben/view-options";
 import { AddTask } from "./add-task";
 import { TaskCard } from "./card";
@@ -10,20 +11,18 @@ import { laneId, type Lane } from "./lanes";
 
 /** One column: its name and number, its tasks and what can be done with it. */
 export function BoardLane({
-  workspaceId,
-  projectId,
+  place,
   lane,
   columns,
   ordered,
   groups,
   sections,
   source,
-  canEdit,
+  canAdd,
   moreHref,
   showHref,
 }: {
-  workspaceId: string;
-  projectId: string;
+  place: TaskPlace;
   lane: Lane;
   columns: ViewOptions["columns"];
   /** Whether a task can be given a place within the column. */
@@ -31,7 +30,8 @@ export function BoardLane({
   groups: ListGroup[];
   sections: { id: string; name: string }[];
   source: ViewSource;
-  canEdit: boolean;
+  /** Whether the column offers to add a task. */
+  canAdd: boolean;
   moreHref: string;
   /** Shows the tasks of a column that hides them. */
   showHref: string;
@@ -39,7 +39,7 @@ export function BoardLane({
   const { key, name, category, open, group } = lane;
   const title = group ? `${name} (${group.count})` : name;
   const headingId = `${laneId(key)}-name`;
-  const target = canEdit && open;
+  const target = canEditAny(place) && open && columns !== "projekt";
   return (
     <section
       id={laneId(key)}
@@ -61,10 +61,10 @@ export function BoardLane({
           <span className="min-w-0">{title}</span>
         )}
       </h3>
-      {target && group && (
+      {canAdd && target && group && (
         <AddTask
-          workspaceId={workspaceId}
-          projectId={projectId}
+          workspaceId={place.workspaceId}
+          projectId={place.projectId!}
           place={
             columns === "status"
               ? { name, status: key }
@@ -77,7 +77,9 @@ export function BoardLane({
           <p className="text-muted">
             {category === "done"
               ? "Erledigte Aufgaben sind ausgeblendet."
-              : "Verworfene Aufgaben sind ausgeblendet."}
+              : category === "discarded"
+                ? "Verworfene Aufgaben sind ausgeblendet."
+                : "Offene Aufgaben sind ausgeblendet."}
           </p>
           <Link
             href={showHref}
@@ -97,22 +99,23 @@ export function BoardLane({
         data-drag-more={(target && group?.more) || undefined}
         className="empty:border-control empty:min-h-target rounded-box flex flex-1 flex-col gap-2 empty:border empty:border-dashed"
       >
-        {group?.tasks.map((task) => (
-          <TaskCard
-            key={task.id}
-            workspaceId={workspaceId}
-            projectId={projectId}
-            task={task}
-            source={source}
-            columns={columns}
-            moves={
-              canEdit && columns === "abschnitt"
-                ? moveChoices(groups, sections, key, task.id, ordered)
-                : undefined
-            }
-            canEdit={canEdit}
-          />
-        ))}
+        {group?.tasks.map((task) => {
+          const { canEdit } = projectOf(place, task);
+          return (
+            <TaskCard
+              key={task.id}
+              place={place}
+              task={task}
+              source={source}
+              columns={columns}
+              moves={
+                canEdit && columns === "abschnitt"
+                  ? moveChoices(groups, sections, key, task.id, ordered)
+                  : undefined
+              }
+            />
+          );
+        })}
       </ul>
       {group?.more && (
         <Link

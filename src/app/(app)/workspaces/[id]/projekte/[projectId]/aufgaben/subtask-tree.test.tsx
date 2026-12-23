@@ -74,14 +74,17 @@ describe("a card", () => {
     render(
       <ul>
         <TaskCard
-          workspaceId="w"
-          projectId="p"
+          place={{
+            workspaceId: "w",
+            path: "/workspaces/w/projekte/p",
+            projectId: "p",
+            projects: { p: { canEdit: false, members: [] } },
+          }}
           task={one}
           source={
             { statuses: [], labels: [], people: [] } as unknown as ViewSource
           }
           columns="status"
-          canEdit={false}
         />
       </ul>,
     ).container;

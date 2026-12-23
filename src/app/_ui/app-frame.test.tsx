@@ -42,12 +42,35 @@ vi.mock("@/app/(app)/workspaces/[id]/wissen/actions", () => ({
   archiveTeamspaceAction: vi.fn(),
 }));
 
-const answer = vi.hoisted(() => ({ unread: 0 }));
+const answer = vi.hoisted(() => ({ unread: 0, open: [] as number[] }));
+class FakeSource extends EventTarget {
+  static all: FakeSource[] = [];
+  constructor(public url: string) {
+    super();
+    FakeSource.all.push(this);
+  }
+  close() {}
+  send(type: string, data: object = {}) {
+    const lastEventId = "c";
+    this.dispatchEvent(
+      new MessageEvent(type, { data: JSON.stringify(data), lastEventId }),
+    );
+  }
+}
 beforeEach(() => {
   answer.unread = 0;
+  answer.open = [];
+  FakeSource.all = [];
+  vi.stubGlobal("EventSource", FakeSource);
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Response.json({ unread: answer.unread })),
+    vi.fn(async (path: string) =>
+      Response.json(
+        path.includes("/task-counts")
+          ? { data: answer.open.map((count) => ({ value: null, count })) }
+          : { unread: answer.unread },
+      ),
+    ),
   );
 });
 afterEach(() => {
@@ -287,17 +310,6 @@ describe("AppFrame", () => {
   });
 
   it("folds out the pages of a teamspace and follows their changes", async () => {
-    const streams: string[] = [];
-    vi.stubGlobal(
-      "EventSource",
-      class extends EventTarget {
-        constructor(url: string) {
-          super();
-          streams.push(url);
-        }
-        close() {}
-      },
-    );
     vi.stubGlobal(
       "fetch",
       vi.fn(async (path: string) =>
@@ -314,11 +326,13 @@ describe("AppFrame", () => {
     const nav = show("/konto");
     const fold = nav.getByRole("button", { name: "Seiten von Handbuch" });
     expect(fold.getAttribute("aria-expanded")).toBe("false");
-    expect(streams).toEqual([]);
     act(() => fold.click());
     const page = await nav.findByRole("link", { name: "Regeln" });
     expect(page.getAttribute("href")).toBe("/workspaces/w/wissen/t/seiten/s");
-    expect(streams).toEqual(["/api/v1/workspaces/w/changes/stream"]);
+    // The one that also follows the number of open tasks.
+    expect(FakeSource.all.map(({ url }) => url)).toEqual([
+      "/api/v1/workspaces/w/changes/stream",
+    ]);
     expect(
       nav
         .getByRole("link", { name: "Seite in Handbuch anlegen" })
@@ -326,10 +340,9 @@ describe("AppFrame", () => {
     ).toBe("/workspaces/w/wissen/t/seiten/neu");
     cleanup();
 
-    // In a place of the workspace the page itself follows. The tree is still open.
+    // The tree is still open.
     const inside = show("/workspaces/w/projekte/p");
     expect(await inside.findByRole("link", { name: "Regeln" })).toBeTruthy();
-    expect(streams).toHaveLength(1);
     cleanup();
 
     // Only the page is marked, not its teamspace as well.
@@ -367,6 +380,7 @@ describe("AppFrame", () => {
       "/wissen",
     );
     expect(nav.queryByRole("link", { name: "Workspace anlegen" })).toBeNull();
+    expect(nav.queryByRole("link", { name: "Meine Aufgaben" })).toBeNull();
     const skip = screen.getByRole("link", { name: "Zum Inhalt springen" });
     expect(
       document.querySelector(skip.getAttribute("href")!)?.textContent,
@@ -395,6 +409,45 @@ describe("AppFrame", () => {
     act(() => notificationsRead([]));
     await waitFor(() =>
       expect(nav.getByRole("link", { name: "Hinweise" })).toBeTruthy(),
+    );
+  });
+
+  it("tells the open tasks of the chosen workspace and follows their changes", async () => {
+    const counted = () =>
+      vi
+        .mocked(fetch)
+        .mock.calls.map(([path]) => String(path))
+        .filter((path) => path.includes("/task-counts"));
+    const link = (links: ReturnType<typeof bar>, name: string | RegExp) =>
+      links.findByRole("link", { name });
+    answer.open = [2, 1];
+    const nav = show("/konto");
+    expect((await link(nav, "Meine Aufgaben")).getAttribute("href")).toBe(
+      "/workspaces/w/aufgaben",
+    );
+    const [stream] = FakeSource.all;
+    act(() => stream!.send("cursor"));
+    for (const links of [nav, bar()]) {
+      await link(links, /^Meine Aufgaben ?, 3 offen$/);
+    }
+    // A comment does not change the number, a finished task does.
+    const change = { id: "t", projectId: "p", kind: "upsert" };
+    act(() => stream!.send("change", { ...change, type: "task_comment" }));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(counted()).toHaveLength(1);
+    answer.open = [2];
+    act(() => stream!.send("change", { ...change, type: "task" }));
+    await link(nav, /^Meine Aufgaben ?, 2 offen$/);
+
+    answer.open = [];
+    nav.goTo("/workspaces/x/projekte");
+    await link(nav, "Meine Aufgaben");
+    expect(counted().every((path) => path.includes("/workspaces/w/"))).toBe(
+      true,
+    );
+    act(() => FakeSource.all.at(-1)!.send("cursor"));
+    await waitFor(() =>
+      expect(counted().at(-1)).toContain("/workspaces/x/task-counts?"),
     );
   });
 

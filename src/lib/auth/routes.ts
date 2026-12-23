@@ -23,6 +23,9 @@ export function workspaceMembersPath(workspaceId: string): string {
 export function workspaceGroupsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/gruppen`;
 }
+export function myTasksPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/aufgaben`;
+}
 export function workspaceProjectsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/projekte`;
 }

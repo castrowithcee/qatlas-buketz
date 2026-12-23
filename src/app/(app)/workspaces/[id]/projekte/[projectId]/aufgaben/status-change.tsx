@@ -19,7 +19,10 @@ type StatusChange = {
   /** The action for a visible form. */
   action: (form: FormData) => void;
   pending: boolean;
-  projectId: string;
+  /** The project the status of the task is changed in. */
+  projectOf: (taskId: string) => string;
+  /** Null when the tasks are of several projects. */
+  projectId: string | null;
   /** Keeps where the focus is, to return there from a sheet. */
   remember: () => void;
 };
@@ -34,10 +37,10 @@ export function useStatusChange(): StatusChange {
 
 /** Sends a status without a form. */
 export function useSetStatus() {
-  const { action, projectId, remember } = useStatusChange();
+  const { action, projectOf, remember } = useStatusChange();
   return (taskId: string, version: number, status: string) => {
     const form = new FormData();
-    form.set("projectId", projectId);
+    form.set("projectId", projectOf(taskId));
     form.set("taskId", taskId);
     form.set("version", String(version));
     form.set("status", status);
@@ -54,7 +57,8 @@ export function StatusChangeProvider({
   projectId,
   children,
 }: {
-  projectId: string;
+  /** That of all tasks, or by task id that of each. */
+  projectId: string | Record<string, string>;
   children: ReactNode;
 }) {
   const [state, action, pending] = useActionState(setStatusAction, null);
@@ -78,8 +82,20 @@ export function StatusChangeProvider({
       focusMoved(taskId);
     });
   }
+  const shared = typeof projectId === "string" ? projectId : null;
+  const projectOf = (taskId: string) =>
+    typeof projectId === "string" ? projectId : projectId[taskId]!;
   return (
-    <Context value={{ state, action, pending, projectId, remember }}>
+    <Context
+      value={{
+        state,
+        action,
+        pending,
+        projectId: shared,
+        projectOf,
+        remember,
+      }}
+    >
       {done
         ? closed.notice && (
             <div className="sticky top-0 z-10">

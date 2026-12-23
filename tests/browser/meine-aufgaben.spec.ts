@@ -1,0 +1,173 @@
+import { randomUUID } from "node:crypto";
+import type { Page } from "@playwright/test";
+import { baseUrl, psql } from "../integration/stack";
+import { expect, hydrated, test } from "./fixtures";
+
+const pathOf = (workspace: { id: string }) =>
+  `/workspaces/${workspace.id}/aufgaben`;
+const task = (page: Page, title: string) =>
+  page.getByRole("main").getByRole("link", { name: title });
+const sheetOf = (page: Page) =>
+  page.getByRole("dialog", { name: "Aufgabe", exact: true });
+
+/** The entry of the sidebar with its number; none for zero. */
+const expectOpen = (page: Page, count: number) =>
+  expect(
+    page
+      .getByRole("group", { name: "Seitenleiste" })
+      .getByRole("link", { name: /^Meine Aufgaben/ }),
+  ).toHaveAccessibleName(
+    count > 0
+      ? new RegExp(`^Meine Aufgaben ?, ${count} offen$`)
+      : "Meine Aufgaben",
+  );
+
+/** Finishes a new task through the API, as an agent would. */
+async function finish(page: Page, workspaceId: string, address: string) {
+  const status = psql(
+    "postgres",
+    `SELECT id FROM app.task_status WHERE workspace_id = '${workspaceId}' AND is_default_done`,
+  );
+  const response = await page.request.patch(
+    `/api/v1/tasks/${address.split("/").at(-1)}`,
+    {
+      headers: { Origin: baseUrl, "Idempotency-Key": randomUUID() },
+      data: { version: 1, status },
+    },
+  );
+  expect(response.status(), await response.text()).toBe(200);
+}
+
+test("shows the own tasks of two projects and follows a change through the API", async ({
+  page,
+  member,
+}) => {
+  const run = member.workspace.name;
+  const second = member.addProject(`Zweites ${run}`);
+  const first = member.addTask(`Erste ${run}`, { own: true });
+  member.addTask(`Beide ${run}`, {
+    own: true,
+    to: [member.project.id, second.id],
+  });
+  member.addTask(`Zweite ${run}`, { own: true, to: [second.id] });
+  member.addTask(`Fremde ${run}`);
+  await member.signIn();
+  await page.goto(pathOf(member.workspace));
+
+  for (const title of ["Erste", "Beide", "Zweite"]) {
+    await expect(task(page, `${title} ${run}`)).toHaveCount(1);
+  }
+  await expect(task(page, `Fremde ${run}`)).toHaveCount(0);
+  await expectOpen(page, 3);
+
+  await finish(page, member.workspace.id, first);
+  await expect(task(page, `Erste ${run}`)).toHaveCount(0);
+  await expectOpen(page, 2);
+
+  await page
+    .getByRole("navigation", { name: "Ansichten" })
+    .getByRole("link", { name: /^Abgeschlossen/ })
+    .click();
+  await expect(task(page, `Erste ${run}`)).toBeVisible();
+  await expect(task(page, `Beide ${run}`)).toHaveCount(0);
+});
+
+test("opens a task over the display and returns to it", async ({
+  page,
+  member,
+}) => {
+  const title = `Aufgabe ${member.workspace.name}`;
+  const address = member.addTask(title, { own: true });
+  await member.signIn();
+  await page.goto(`${pathOf(member.workspace)}?gruppe=status`);
+  const link = task(page, title);
+  await hydrated(link);
+  await link.click();
+  await expect(
+    sheetOf(page).getByRole("heading", { name: title }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${address}$`));
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Meine Aufgaben" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheetOf(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/aufgaben\?gruppe=status$/);
+  await expect(link).toBeVisible();
+
+  await link.click();
+  await expect(sheetOf(page)).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { level: 1, name: member.project.name }),
+  ).toBeVisible();
+  await expect(sheetOf(page)).toHaveCount(0);
+});
+
+test("adds a task for the account in the project it chooses", async ({
+  page,
+  member,
+}) => {
+  const run = member.workspace.name;
+  const second = member.addProject(`Zweites ${run}`);
+  await member.signIn();
+  await page.goto(pathOf(member.workspace));
+  const add = page.getByRole("button", { name: "Aufgabe", exact: true });
+  await hydrated(add);
+  await add.click();
+  const sheet = page.getByRole("dialog", { name: "Neue Aufgabe" });
+  await sheet.getByRole("button", { name: "Projekt wählen" }).click();
+  await page.getByRole("menuitemradio", { name: `Zweites ${run}` }).click();
+  const title = sheet.getByRole("textbox", { name: "Titel" });
+  await expect(title).toBeFocused();
+  await title.fill(`Neu ${run}`);
+  await title.press("Enter");
+  await expect(sheet.getByText(`„Neu ${run}“ angelegt.`)).toBeVisible();
+  await expectOpen(page, 1);
+
+  await sheet.getByRole("link", { name: "Aufgabe öffnen" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(
+    sheetOf(page).getByRole("heading", { name: `Neu ${run}` }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${second.path}/aufgaben/`));
+  await page.keyboard.press("Escape");
+  await expect(task(page, `Neu ${run}`)).toBeVisible();
+});
+
+test("lets go of a lost project alone and offers what was written in it", async ({
+  page,
+  member,
+}) => {
+  const run = member.workspace.name;
+  const second = member.addProject(`Zweites ${run}`);
+  const third = member.addProject(`Drittes ${run}`);
+  member.addTask(`Erste ${run}`, { own: true });
+  member.addTask(`Zweite ${run}`, { own: true, to: [second.id] });
+  member.addTask(`Dritte ${run}`, { own: true, to: [third.id] });
+  await member.signIn();
+  await page.goto(`${pathOf(member.workspace)}?gruppe=status`);
+  await expectOpen(page, 3);
+
+  const link = task(page, `Zweite ${run}`);
+  await hydrated(link);
+  await link.click();
+  const draft = sheetOf(page).getByRole("textbox", { name: /Neuer Kommentar/ });
+  await hydrated(draft);
+  await draft.fill("Halb fertig");
+
+  member.loseProject(third.id);
+  await expect(page.getByText(`Dritte ${run}`)).toHaveCount(0);
+  await expectOpen(page, 2);
+  await expect(draft).toHaveValue("Halb fertig");
+
+  member.loseProject(second.id);
+  await expect(page).toHaveURL(/\/aufgaben\?gruppe=status$/);
+  await expect(
+    page.getByRole("textbox", { name: "Kommentar", exact: true }),
+  ).toHaveValue("Halb fertig");
+  await expect(sheetOf(page)).toHaveCount(0);
+  await expect(page.getByText(`Zweite ${run}`)).toHaveCount(0);
+  await expect(task(page, `Erste ${run}`)).toBeVisible();
+  await expectOpen(page, 1);
+});
