@@ -225,11 +225,20 @@ export const pageFromFileSchema = z.strictObject({
   }),
 });
 
+/** Unknown values are answered like an unknown page, so they tell nothing about other pages. */
+function sectionParam() {
+  return z.string().max(100).optional().meta({
+    description:
+      "Only this section: the ID of its heading from the outline, or 'start' for what stands before the first heading that is not inside of another block. A section is a heading with what follows it among the same blocks up to the next heading of the same or a higher level.",
+  });
+}
+
 export const pageContentQuerySchema = z.strictObject({
   format: z.enum(["markdown", "html", "json"]).default("markdown").meta({
     description:
       "markdown as it can be sent back, html to be shown, json with the blocks and their IDs.",
   }),
+  section: sectionParam(),
 });
 const lossSchema = z.strictObject({
   id: z.string().max(100).nullable().meta({
@@ -239,6 +248,7 @@ const lossSchema = z.strictObject({
 });
 const MAX_LOSSES = 2 * MAX_BLOCKS;
 export const pageContentWriteQuerySchema = z.strictObject({
+  section: sectionParam(),
   allow_loss: z
     .string()
     .transform((list) =>
@@ -264,6 +274,34 @@ export const pageContentSchema = z.strictObject({
     description: "What may get lost, from the losses of a refusal.",
   }),
 });
+export const pageContentInsertQuerySchema = z.strictObject({
+  position: z.string().min(1).max(100).meta({
+    description:
+      "'start' or 'end' of the page, otherwise the ID of the block to insert after. Not a list item, table row or column.",
+  }),
+});
+export const pageContentInsertSchema = pageContentSchema.omit({
+  allow_loss: true,
+});
+
+export const PAGE_OUTLINE_FIELDS = ["id", "level", "text"] as const;
+export const pageOutlineQuerySchema = listQuery(
+  PAGE_OUTLINE_FIELDS,
+  PAGE_OUTLINE_FIELDS,
+);
+export const pageOutlineSchema = z.object({
+  data: z.array(
+    z
+      .object({
+        id: z.string().meta({ description: "The address of the section." }),
+        level: z.int().meta({ description: "1 to 6." }),
+        text: z.string(),
+      })
+      .partial(),
+  ),
+  nextCursor: z.string().nullable(),
+});
+
 export const pageContentWrittenSchema = z.object({
   revision: z.int().meta({ description: "The current revision." }),
   blocks: z
@@ -821,20 +859,44 @@ export const projektwissenEndpoints: Endpoint[] = [
     path: PAGE_CONTENT,
     summary: "The content of a page",
     description:
-      "The whole content without the title, as Markdown unless format says otherwise. The ETag header holds the revision and passes as If-Match of a PUT. Objects it points to show their title only if the account may see them, otherwise 'nicht verfügbar'. For everybody who may see the place.",
+      "The whole content without the title, as Markdown unless format says otherwise. The ETag header holds the revision and passes as If-Match of a PUT. Objects it points to show their title only if the account may see them, otherwise 'nicht verfügbar'. With section only that section, in the same formats, 404 if the page has none with this ID. For everybody who may see the place.",
     params: pageParamsSchema,
     query: pageContentQuerySchema,
     responses: { 200: "page" },
     errors: [503],
   },
   {
+    method: "GET",
+    path: `${PAGE}/outline`,
+    summary: "The headings of a page",
+    description:
+      "In the order of the page, those inside of other blocks included. Each ID addresses its section at the content of the page, two headings with the same text have different ones. The ETag header holds the revision. For everybody who may see the place.",
+    params: pageParamsSchema,
+    query: pageOutlineQuerySchema,
+    responses: { 200: pageOutlineSchema },
+    errors: [503],
+  },
+  {
     method: "PUT",
     path: PAGE_CONTENT,
     summary: "Replace the content of a page",
-    description: `Needs the permission to edit in its place. Read it as Markdown, change that and send the whole back as ${MARKDOWN_MEDIA_TYPE} with If-Match, or as JSON with content and revision. Blocks whose Markdown stays the same keep everything. The revision may be an older one for 24 hours after it was replaced, then 409 revision_expired: changes that others made since are joined with this one, and merged names the blocks both changed. 409 block_conflict changes nothing, because this change would remove, move or convert a block that others changed. 409 content_would_be_lost changes nothing and names in losses what Markdown shows only as a directive and what is missing now: send it again with what may go in allow_loss. New references may only point to objects the account sees. 413 page_too_large for more than ${MAX_BLOCKS} blocks. A change adds a revision and no version, sending what is already there adds none. The answer holds IDs, never content.`,
+    description: `Needs the permission to edit in its place. Read it as Markdown, change that and send the whole back as ${MARKDOWN_MEDIA_TYPE} with If-Match, or as JSON with content and revision. Blocks whose Markdown stays the same keep everything. The revision may be an older one for 24 hours after it was replaced, then 409 revision_expired: changes that others made since are joined with this one, and merged names the blocks both changed. 409 block_conflict changes nothing, because this change would remove, move or convert a block that others changed. 409 content_would_be_lost changes nothing and names in losses what Markdown shows only as a directive and what is missing now: send it again with what may go in allow_loss. New references may only point to objects the account sees. 413 page_too_large for more than ${MAX_BLOCKS} blocks. A change adds a revision and no version, sending what is already there adds none. The answer holds IDs, never content. With section all of this holds for that section only, the rest of the page stays as it is, and a heading in front of the new content keeps the ID of the section.`,
     params: pageParamsSchema,
     query: pageContentWriteQuerySchema,
     body: pageContentSchema,
+    markdownBody: true,
+    responses: { 200: pageContentWrittenSchema },
+    versioned: "revision",
+    errors: [413, 503],
+  },
+  {
+    method: "POST",
+    path: PAGE_CONTENT,
+    summary: "Insert content into a page",
+    description: `Needs the permission to edit in its place. Adds Markdown at position and leaves the rest as it is, sent as ${MARKDOWN_MEDIA_TYPE} with If-Match, or as JSON with content and revision. The revision may be an older one for 24 hours, then 409 revision_expired: changes made since are no conflict unless the block to insert after is gone, which is 409 block_conflict. New references may only point to objects the account sees. 413 page_too_large for more than ${MAX_BLOCKS} blocks. The answer holds IDs, never content.`,
+    params: pageParamsSchema,
+    query: pageContentInsertQuerySchema,
+    body: pageContentInsertSchema,
     markdownBody: true,
     responses: { 200: pageContentWrittenSchema },
     versioned: "revision",

@@ -5,14 +5,23 @@
 
 import { join } from "node:path";
 import type { SplitResult } from "../format/split-title";
-import type { OpenResult, RenderInput, RenderResult } from "./output";
+import type {
+  OpenInput,
+  OpenResult,
+  RenderInput,
+  RenderResult,
+} from "./output";
 import type { PrepareInput, PrepareResult } from "./prepare";
 import type { MergeInput, MergeResult } from "./merge";
-import type { Source } from "./source";
 import { ProcessPool } from "./process-pool";
 
 export type { MergeInput, MergeResult } from "./merge";
-export type { OpenResult, RenderInput, RenderResult } from "./output";
+export type {
+  OpenInput,
+  OpenResult,
+  RenderInput,
+  RenderResult,
+} from "./output";
 export type { Plan, PrepareInput, PrepareResult } from "./prepare";
 export type { Source, StoredChange } from "./source";
 export type { Target } from "./targets";
@@ -40,7 +49,7 @@ const merges = new ProcessPool(FILE, {
 });
 
 /** Reads a stored revision. The JSON is one of the three formats, `renderPage` makes the other two of it. */
-export const openPage = (source: Source): Promise<OpenResult> =>
+export const openPage = (source: OpenInput): Promise<OpenResult> =>
   conversions.run("openPage", source);
 
 export const renderPage = (input: RenderInput): Promise<RenderResult> =>
