@@ -61,6 +61,7 @@ async function scheduleCleanup(): Promise<void> {
       "imports.cleanup",
       "webhooks.cleanup",
       "page_history.cleanup",
+      "pages.purge",
       "notifications.cleanup",
     ]) {
       await enqueueUnlessPending(type);
