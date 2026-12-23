@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasProjectPermission } from "@/lib/permissions";
+import type { CsvImport } from "./columns";
 import type { Reconciliation } from "./count";
 import type { TaskImportFile } from "./format";
 import { EXECUTION_SHOWN_SQL } from "./job";
@@ -15,6 +16,8 @@ import {
 } from "./rules";
 
 export * from "./assign";
+export * from "./columns";
+export * from "./csv";
 export type { Reconciled, Reconciliation } from "./count";
 export * from "./execute";
 export * from "./format";
@@ -22,6 +25,7 @@ export type { InvalidMapping, MappingDecision, MappingEntry } from "./mapping";
 export * from "./preview";
 export * from "./reconciliation";
 export * from "./rules";
+export * from "./skipped";
 
 /**
  * Imports of tasks into a project. An import belongs to the actor that uploaded it, the account in
@@ -64,6 +68,12 @@ export type TaskImport = ImportState & {
   execution: ImportExecution | null;
   /** Null until the execution is over. */
   reconciliation: Reconciliation | null;
+  /** Null unless a CSV file was uploaded. */
+  csv:
+    | (Pick<CsvImport, "unmappedColumns" | "missingOriginId"> & {
+        skippedRows: number;
+      })
+    | null;
 };
 export type ImportField = keyof TaskImport;
 
@@ -92,6 +102,10 @@ const FIELD_SQL: Record<ImportField, string> = {
              'problems', COALESCE(sum(jsonb_array_length(t.problems)), 0))
       FROM task_import_item t WHERE t.import_id = i.id) END`,
   reconciliation: "CASE WHEN i.status = 'executed' THEN i.reconciliation END",
+  csv: `CASE WHEN i.csv IS NOT NULL THEN json_build_object(
+    'unmappedColumns', i.csv->'unmappedColumns',
+    'missingOriginId', i.csv->'missingOriginId',
+    'skippedRows', jsonb_array_length(i.csv->'skipped')) END`,
 };
 const columns = (sql: Record<string, string>) =>
   Object.entries(sql)
@@ -141,6 +155,16 @@ async function projectRefusal(
     : { status: "not_found" };
 }
 
+/** Null when the actor may import into the project. */
+export function refusedImport(
+  actor: Actor,
+  projectId: string,
+): Promise<ProjectRefusal | null> {
+  return withActingAccount(actor, (client) =>
+    projectRefusal(client, projectId),
+  );
+}
+
 export type CreateImportResult =
   { status: "created"; import: ImportState } | ProjectRefusal;
 
@@ -149,6 +173,7 @@ export function createImport(
   actor: Actor,
   projectId: string,
   file: TaskImportFile,
+  csv?: CsvImport,
 ): Promise<CreateImportResult> {
   return withActingAccount(actor, async (client) => {
     const refusal = await projectRefusal(client, projectId);
@@ -157,8 +182,8 @@ export function createImport(
     await client.query(
       `INSERT INTO task_import
          (id, workspace_id, project_id, created_by, created_by_token, source, format_version,
-          task_count, comment_count)
-       SELECT $1, workspace_id, id, $3, $4, $5, $6, $7, $8 FROM project WHERE id = $2`,
+          task_count, comment_count, csv)
+       SELECT $1, workspace_id, id, $3, $4, $5, $6, $7, $8, $9 FROM project WHERE id = $2`,
       [
         id,
         projectId,
@@ -168,6 +193,7 @@ export function createImport(
         file.formatVersion,
         file.tasks.length,
         file.tasks.reduce((sum, task) => sum + (task.comments?.length ?? 0), 0),
+        csv ? JSON.stringify(csv) : null,
       ],
     );
     await client.query(

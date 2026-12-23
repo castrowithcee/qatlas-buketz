@@ -1,5 +1,11 @@
 import { z } from "zod";
 import {
+  CSV_ATTRIBUTES,
+  CSV_DATE_FORMATS,
+  CSV_VALUE_TYPES,
+} from "@/lib/import/columns";
+import { CSV_DELIMITERS, CSV_MAX_COLUMNS } from "@/lib/import/csv";
+import {
   IMPORT_FORMAT_VERSION,
   IMPORT_MAX_BYTES,
   IMPORT_MAX_TASKS,
@@ -14,6 +20,7 @@ import {
   RECONCILED_OUTCOMES,
   UNMAPPED_REASONS,
 } from "@/lib/import/rules";
+import { normalizeTaskDate, PRIORITIES } from "@/lib/tasks/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { projectParamsSchema } from "./zugriff";
@@ -141,8 +148,25 @@ export const importSchema = z.object({
     .nullable()
     .meta({
       description:
-        "What the upload holds and what is in Buketz, read from the tasks themselves when the execution was over. Once a complete import left nothing out, source and buketz are the same everywhere. What the account does not see and what is in the trash or connects to it does not count in Buketz. null while the import is not executed.",
+        "What the upload holds and what is in Buketz, read from the tasks themselves when the execution was over. Once a complete import left nothing out, source and buketz are the same everywhere. What the account does not see and what is in the trash or connects to it does not count in Buketz. null while the import is not executed. Rows of a CSV file that were left out are not part of the upload, see csv.skippedRows.",
     }),
+  csv: z
+    .object({
+      unmappedColumns: z.array(z.string()).meta({
+        description:
+          "Names of the columns that are not taken over. Untrusted content.",
+      }),
+      missingOriginId: z.boolean().meta({
+        description:
+          "true: no column is mapped to originId, so another import of this file creates every task again.",
+      }),
+      skippedRows: z.int().meta({
+        description:
+          "Rows of the file that are not in the upload, see /api/v1/imports/{importId}/skipped-rows.",
+      }),
+    })
+    .nullable()
+    .meta({ description: "null unless a CSV file was uploaded." }),
 });
 export const IMPORT_FIELDS = Object.keys(importSchema.shape);
 export const IMPORT_CORE_FIELDS = [
@@ -417,7 +441,134 @@ export const absentTaskListQuerySchema = listQuery(
 );
 export const absentTaskCursorSchema = z.object({ taskId: z.uuid() });
 
-/** Cursor of the preview, the execution and the reconciliation. */
+const csvFile = z.base64().min(1).meta({
+  description:
+    "The bytes of the CSV file in Base64. UTF-8, with or without byte order mark.",
+});
+const csvDelimiter = z.enum(CSV_DELIMITERS).optional().meta({
+  description:
+    "Between the values. Without it, the one that splits the header row into the most columns.",
+});
+export const csvAnalysisSchema = z.strictObject({
+  file: csvFile,
+  delimiter: csvDelimiter,
+});
+export const csvAnalysisResultSchema = z.object({
+  delimiter: z.enum(CSV_DELIMITERS),
+  rows: z.int().meta({ description: "Number of data rows." }),
+  columns: z.array(
+    z.object({
+      column: z.int().meta({ description: "From 1." }),
+      name: z.string().meta({
+        description: "From the header row. Untrusted content.",
+      }),
+      examples: z.array(z.string()).meta({
+        description: "A few values, shortened. Untrusted content.",
+      }),
+      suggestion: z.enum(CSV_ATTRIBUTES).nullable().meta({
+        description: "What the name of the column suggests.",
+      }),
+    }),
+  ),
+});
+
+const columnNumber = z.int().min(1).max(CSV_MAX_COLUMNS).meta({
+  description: "From 1.",
+});
+const MAX_TRANSLATIONS = 100;
+const translated = z.string().max(200);
+export const csvImportSchema = z.strictObject({
+  file: csvFile,
+  source: z.string().meta({
+    description:
+      "As in the import format: the same at every import from the same place, so that tasks are found again by their originId.",
+  }),
+  delimiter: csvDelimiter,
+  columns: z
+    .array(
+      z.discriminatedUnion("to", [
+        z.strictObject({
+          column: columnNumber,
+          to: z.enum(CSV_ATTRIBUTES),
+        }),
+        z.strictObject({
+          column: columnNumber,
+          to: z.literal("customField"),
+          name: z.string().max(200).optional().meta({
+            description:
+              "Name of the field in the source, the name of the column without it.",
+          }),
+          type: z.enum(CSV_VALUE_TYPES).optional().meta({
+            description:
+              "How the text is read, text without it. text also for options and persons by name, list for several options. It has to fit the field that the mapping gives it.",
+          }),
+        }),
+      ]),
+    )
+    .min(1)
+    .max(CSV_MAX_COLUMNS)
+    .meta({
+      description:
+        "title is required, parent and blockedBy also need originId. Columns that are not named are not taken over.",
+    }),
+  dateFormat: z.enum(CSV_DATE_FORMATS).default("yyyy-mm-dd").meta({
+    description:
+      "Of dates. A time may follow, as HH:MM or HH:MM:SS with an optional Z or offset.",
+  }),
+  timeZone: z
+    .string()
+    .max(100)
+    .refine(
+      (timeZone) =>
+        normalizeTaskDate({ at: "2000-01-01T00:00:00Z", timeZone }) !== null,
+      "Not an IANA time zone.",
+    )
+    .optional()
+    .meta({
+      description:
+        "IANA name. Needed for values with a time, which are local times in it unless they have an offset.",
+    }),
+  listSeparator: z.string().min(1).max(5).default(",").meta({
+    description: "Between several labels, dependencies or options in a value.",
+  }),
+  decimalSeparator: z.enum([".", ","]).default("."),
+  priorityValues: z
+    .array(z.strictObject({ source: translated, priority: z.enum(PRIORITIES) }))
+    .max(MAX_TRANSLATIONS)
+    .default([])
+    .meta({
+      description:
+        "Values of the source for priorities, besides the priorities themselves and common English and German words.",
+    }),
+  booleanValues: z
+    .array(z.strictObject({ source: translated, value: z.boolean() }))
+    .max(MAX_TRANSLATIONS)
+    .default([])
+    .meta({
+      description:
+        "Values of the source for true and false, for milestone and boolean custom fields, besides ja, yes, true, 1, x and nein, no, false, 0.",
+    }),
+});
+
+const skippedRowShape = {
+  line: z.int().meta({
+    description: "Line of the file in which the row starts, from 1.",
+  }),
+  column: z.int().nullable().meta({
+    description: "From 1, null when it concerns the whole row.",
+  }),
+  name: z.string().nullable().meta({
+    description: "Name of the column. Untrusted content.",
+  }),
+  reason: z.string(),
+};
+export const SKIPPED_ROW_FIELDS = Object.keys(skippedRowShape);
+export const skippedRowListQuerySchema = listQuery(
+  SKIPPED_ROW_FIELDS,
+  SKIPPED_ROW_FIELDS,
+);
+
+/** Cursor of the preview, the execution, the reconciliation and the skipped rows. */
 export const previewCursorSchema = z.object({ number: z.int().min(1) });
 
 const pageShape = {
@@ -461,6 +612,41 @@ export const uebernahmeEndpoints: Endpoint[] = [
     body: importFormatSchema,
     responses: { 201: importStateSchema },
     errors: [413],
+  },
+  {
+    method: "POST",
+    path: `${IMPORTS}/csv/analysis`,
+    summary: "Look at a CSV file before an import",
+    description: `Needs the permission to edit in the project. Tells the delimiter, the columns with a few values and what their names suggest. Changes nothing and keeps nothing of the file. The body is at most ${IMPORT_MAX_BYTES / 1024 / 1024} MiB, else 413.`,
+    params: projectParamsSchema,
+    body: csvAnalysisSchema,
+    storesNothing: true,
+    responses: { 200: csvAnalysisResultSchema },
+    errors: [413],
+  },
+  {
+    method: "POST",
+    path: `${IMPORTS}/csv`,
+    summary: "Upload a CSV file for an import into a project",
+    description: `Needs the permission to edit in the project. The rows are translated into the open import format, and the import goes on like any other. A row that cannot be used, such as one with another number of values, an empty title or an invalid date, is left out and listed under skipped-rows, the others are kept. A file that cannot be read or has no usable row answers 400. The body is at most ${IMPORT_MAX_BYTES / 1024 / 1024} MiB and at most ${IMPORT_MAX_TASKS} rows, else 413 or 400.`,
+    params: projectParamsSchema,
+    body: csvImportSchema,
+    responses: { 201: importStateSchema },
+    errors: [413],
+  },
+  {
+    method: "GET",
+    path: `${IMPORT}/skipped-rows`,
+    summary: "Rows of a CSV file that an import left out",
+    description: `In the order of the file, empty for another import. ${ownOnly}`,
+    params: importParamsSchema,
+    query: skippedRowListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(skippedRowShape).partial()),
+        ...pageShape,
+      }),
+    },
   },
   {
     method: "GET",

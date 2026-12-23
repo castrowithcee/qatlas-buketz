@@ -239,6 +239,7 @@ describe("uploading", () => {
       summary: null,
       execution: null,
       reconciliation: null,
+      csv: null,
     });
     expect(
       JSON.parse(
