@@ -212,6 +212,19 @@ const notesShape = {
 };
 export const pageCreatedSchema = pageSchema.extend(notesShape);
 
+// Not the one of the files contract, which imports this module.
+export const pageFromFileParamsSchema = z.object({ fileId: z.uuid() });
+export const pageFromFileSchema = z.strictObject({
+  type: typeField.optional().meta({
+    description:
+      "An active page type of the workspace. Without it the first one of the catalog.",
+  }),
+  parentId: z.uuid().nullable().optional().meta({
+    description:
+      "Makes it a subpage of this page of the place of the file. It stands at the end of its level.",
+  }),
+});
+
 /** Unknown values are answered like an unknown page, so they tell nothing about other pages. */
 function sectionParam() {
   return z.string().max(100).optional().meta({
@@ -367,8 +380,9 @@ const trashedPageShape = {
   type: pageShape.type,
   deletedAt: z.string().meta({ description: "ISO 8601 in UTC." }),
   deletedBy: actorSchema,
-  restorableUntil: z.string().meta({
-    description: "ISO 8601 in UTC. After that the page is deleted for good.",
+  restorableUntil: z.string().nullable().meta({
+    description:
+      "ISO 8601 in UTC. After that the page is deleted for good. null when the workspace keeps its trash without an end.",
   }),
   deletedWith: z.uuid().nullable().meta({
     description:
@@ -563,7 +577,7 @@ function pageTrash(
     method: "GET",
     path,
     summary: `The deleted pages of a ${place}`,
-    description: `${TRASH_RULE} The last deleted page comes first. A page stays for 30 days.`,
+    description: `${TRASH_RULE} The last deleted page comes first. The workspace sets how long a page stays, 30 days unless changed.`,
     params,
     query: pageTrashListQuerySchema,
     responses: {
@@ -610,6 +624,16 @@ function placePages(
 }
 
 export const projektwissenEndpoints: Endpoint[] = [
+  {
+    method: "POST",
+    path: "/api/v1/files/{fileId}/page",
+    summary: "Create a page from a Markdown file",
+    description: `Needs the permission to edit in the place of the file, where the page lies. Takes the current version of a file that ends in .md or .markdown, is valid UTF-8 and has at most ${CONTENT_MAX_BYTES} bytes, otherwise 400 or 413; a blocked one answers 403 file_blocked. The title comes from the front matter, else from the first heading, which the content then lacks, else from the file name. The file stays as it is, and later changes of one do not reach the other. Returns the page without its content, with notes on what it does not hold as the file says it.`,
+    params: pageFromFileParamsSchema,
+    body: pageFromFileSchema,
+    responses: { 201: pageCreatedSchema },
+    errors: [409, 413, 422, 503],
+  },
   {
     method: "GET",
     path: "/api/v1/pages/{pageId}/export",

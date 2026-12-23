@@ -49,7 +49,7 @@ type Refused = { status: "refused"; message: string };
 
 export async function previewDeletionAction(
   target: TaskTarget,
-): Promise<{ status: "ok"; subtasks: number; until: string } | Refused> {
+): Promise<{ status: "ok"; subtasks: number; until: string | null } | Refused> {
   const found = await taskOf(target);
   if (!found.who) return { status: "refused", message: found.message };
   const preview = await previewDeletion(found.who, found.taskId);
@@ -57,7 +57,11 @@ export async function previewDeletionAction(
     return { status: "refused", message: REFUSED[preview.status] };
   }
   const { subtasks, restorableUntil } = preview;
-  return { status: "ok", subtasks, until: entryTime(restorableUntil) };
+  return {
+    status: "ok",
+    subtasks,
+    until: restorableUntil && entryTime(restorableUntil),
+  };
 }
 
 export async function deleteTaskAction(
