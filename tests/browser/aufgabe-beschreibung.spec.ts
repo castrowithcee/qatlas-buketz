@@ -199,24 +199,27 @@ test("keeps what is written in a task that somebody deletes, until it is back", 
   await expect(field(page)).toHaveText("Halb fertig");
 });
 
-test("adds a link in a comment without sending it", async ({
-  page,
-  member,
-}) => {
-  await member.signIn();
-  await page.goto(member.addTask("Verweisen"));
-  const comment = page.getByRole("textbox", { name: "Neuer Kommentar" });
-  await expect(comment).toHaveAttribute("contenteditable", "true");
-  await comment.pressSequentially("Siehe hier");
-  for (let n = 0; n < 4; n++) await page.keyboard.press("Shift+ArrowLeft");
-  await page.keyboard.press("ControlOrMeta+k");
-  await page.getByRole("textbox", { name: "Adresse" }).fill("example.org");
-  await page.keyboard.press("Enter");
-  await expect(comment.getByRole("link", { name: "hier" })).toBeVisible();
-  await expect(page.getByText("Noch keine Kommentare.")).toBeVisible();
-  await page.getByRole("button", { name: "Senden", exact: true }).click();
-  await expect(comment).toHaveText("");
-  await expect(
-    page.getByRole("listitem").getByRole("link", { name: "hier" }),
-  ).toHaveAttribute("href", "https://example.org");
-});
+for (const width of [375, 1280]) {
+  test(`adds a link in a comment without sending it at ${width} pixels`, async ({
+    page,
+    member,
+  }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await member.signIn();
+    await page.goto(member.addTask("Verweisen"));
+    const comment = page.getByRole("textbox", { name: "Neuer Kommentar" });
+    await expect(comment).toHaveAttribute("contenteditable", "true");
+    await comment.pressSequentially("Siehe hier");
+    for (let n = 0; n < 4; n++) await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("textbox", { name: "Adresse" }).fill("example.org");
+    await page.keyboard.press("Enter");
+    await expect(comment.getByRole("link", { name: "hier" })).toBeVisible();
+    await expect(page.getByText("Noch keine Kommentare.")).toBeVisible();
+    await page.getByRole("button", { name: "Senden", exact: true }).click();
+    await expect(comment).toHaveText("");
+    await expect(
+      page.getByRole("listitem").getByRole("link", { name: "hier" }),
+    ).toHaveAttribute("href", "https://example.org");
+  });
+}

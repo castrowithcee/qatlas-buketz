@@ -160,6 +160,13 @@ function NewComment({ draft, ...place }: Place & { draft: string }) {
         }
         save.save();
       }}
+      // The room for the bar of the editor goes with its focus. A button would move away under the finger.
+      onMouseDown={(event) => {
+        const isButton = (event.target as Element).closest("button");
+        if (isButton && event.currentTarget.contains(document.activeElement)) {
+          event.preventDefault();
+        }
+      }}
       // Last and at the bottom: of the window, above the bar of a phone, or of the sheet around it.
       className="bg-bg border-line sticky bottom-[calc(var(--phone-bar,3.5rem)+1px+env(safe-area-inset-bottom))] z-10 order-last mt-auto border-t py-3 in-[dialog]:bottom-0 in-[dialog]:-mx-5 in-[dialog]:px-5 in-[dialog]:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:bottom-0 [@media(max-height:26rem)]:static"
     >
