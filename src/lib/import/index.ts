@@ -290,9 +290,14 @@ export async function discardImport(
 }
 
 /**
- * Deletes imports that were not executed in time, with everything uploaded. For the worker: it acts
- * for no account, and to such a transaction the policies show nothing but these.
+ * Deletes imports that were not executed in time and those of deleted accounts, with everything
+ * uploaded. For the worker: it acts for no account, and to such a transaction the policies show
+ * nothing but these.
  */
 export async function deleteExpiredImports(): Promise<void> {
-  await query("DELETE FROM task_import WHERE expires_at <= now()");
+  await query(
+    `DELETE FROM task_import
+      WHERE expires_at <= now()
+         OR created_by IN (SELECT id FROM auth_user WHERE deleted_at IS NOT NULL)`,
+  );
 }

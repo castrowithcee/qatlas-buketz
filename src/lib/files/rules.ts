@@ -43,7 +43,7 @@ export function detectContentType(start: Uint8Array): string {
 }
 
 // PDF is missing on purpose: it can carry scripts, and the sandbox below keeps viewers from showing it.
-const INLINE_CONTENT_TYPES: ReadonlySet<string> = new Set([
+export const INLINE_CONTENT_TYPES: ReadonlySet<string> = new Set([
   "image/png",
   "image/jpeg",
   "image/gif",

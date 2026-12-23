@@ -1,0 +1,466 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+} from "react";
+import { Actor, type ActorRef } from "@/app/_ui/actor";
+import { Button, buttonClass } from "@/app/_ui/button";
+import { Select } from "@/app/_ui/choice";
+import { Notice } from "@/app/_ui/form";
+import { Icon } from "@/app/_ui/icons";
+import { Sheet } from "@/app/_ui/sheet";
+import { INLINE_CONTENT_TYPES } from "@/lib/files/rules";
+import {
+  attachFileAction,
+  detachAttachmentAction,
+  projectFilesAction,
+  type AttachmentAnswer,
+  type ProjectFiles,
+} from "../attachment-actions";
+import type { CommentTarget } from "../comment-actions";
+import {
+  removeUpload,
+  retryUpload,
+  startUpload,
+  useUploads,
+  type Upload,
+} from "./uploads";
+import { Hidden, NO_ANSWER, useSend } from "./use-send";
+
+// Only in the browser, and only once a PDF is opened: the server must never load the library.
+const PdfPreview = dynamic(() => import("./pdf-preview"), {
+  ssr: false,
+  loading: () => <Notice>Vorschau wird geladen.</Notice>,
+});
+
+export type AttachmentItem = {
+  id: string;
+  file: string;
+  name: string;
+  contentType: string;
+  size: number;
+  attachedBy: ActorRef;
+  /** YYYY-MM-DD */
+  attachedOn: string;
+  detachable: boolean;
+};
+
+// shortcut: the original serves as thumbnail; make smaller ones once lists get slow.
+const THUMBNAIL_MAX_BYTES = 10 * 1024 * 1024;
+
+const contentUrl = (file: string) => `/api/v1/files/${file}/content`;
+const imageUrl = (file: string) => `${contentUrl(file)}?disposition=inline`;
+
+const day = new Intl.DateTimeFormat("de-DE", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+
+export function fileSize(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toLocaleString("de-DE", { maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`;
+}
+
+const unanswered = (): AttachmentAnswer => ({
+  status: "refused",
+  message: NO_ANSWER,
+});
+
+const hasFiles = (event: DragEvent) =>
+  event.dataTransfer.types.includes("Files");
+
+export function AttachmentList({
+  accountId,
+  target,
+  items,
+  canAttach,
+  maxBytes,
+}: {
+  accountId: string;
+  target: CommentTarget;
+  items: AttachmentItem[];
+  canAttach: boolean;
+  maxBytes: number;
+}) {
+  const router = useRouter();
+  const scope = `${accountId}:${target.projectId}:${target.taskId}`;
+  const url = `/api/v1/tasks/${target.taskId}/projects/${target.projectId}/attachments`;
+  const uploads = useUploads(scope);
+  const section = useRef<HTMLElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const [shown, setShown] = useState<AttachmentItem | null>(null);
+
+  const upload = useCallback(
+    (files: Iterable<File>) => {
+      for (const file of files) {
+        startUpload(scope, url, file, router.refresh, maxBytes);
+      }
+    },
+    [scope, url, router, maxBytes],
+  );
+
+  // A finished upload stands until the refreshed page lists its attachment.
+  const listed = (entry: Upload) =>
+    entry.status === "done" && items.some(({ id }) => id === entry.attachment);
+  useEffect(() => {
+    uploads.filter(listed).forEach(({ key }) => removeUpload(scope, key));
+  });
+
+  useEffect(() => {
+    if (!canAttach) return;
+    function onPaste(event: ClipboardEvent) {
+      const data = event.clipboardData;
+      if (!data || data.files.length === 0) return;
+      const at = event.target as HTMLElement;
+      // Another dialog on top, such as a new task, keeps what is pasted into it.
+      const around = section.current!.closest("dialog, article");
+      if (at !== document.body && !around?.contains(at)) return;
+      // Text copied from an office program comes with a picture of it: in an input, text wins.
+      if (
+        at.closest("input, textarea, [contenteditable]") &&
+        data.types.includes("text/plain")
+      ) {
+        return;
+      }
+      event.preventDefault();
+      upload(data.files);
+    }
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [canAttach, upload]);
+
+  const drop = canAttach && {
+    onDragOver(event: DragEvent) {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setOver(true);
+    },
+    onDragLeave(event: DragEvent) {
+      if (!section.current!.contains(event.relatedTarget as Node)) {
+        setOver(false);
+      }
+    },
+    onDrop(event: DragEvent) {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setOver(false);
+      upload(event.dataTransfer.files);
+    },
+  };
+
+  const open = uploads.filter((entry) => !listed(entry));
+
+  return (
+    <section
+      ref={section}
+      aria-label="Anhänge"
+      {...drop}
+      className={`rounded-box flex flex-col gap-3 ${over ? "outline-accent bg-active outline-2 outline-offset-4 outline-dashed" : ""}`}
+    >
+      <h3 className="text-lg font-semibold">Anhänge</h3>
+      {items.length === 0 && open.length === 0 && (
+        <p className="text-muted text-sm">Noch keine Anhänge.</p>
+      )}
+      {items.length > 0 && (
+        <ul aria-label="Angehängte Dateien" className="flex flex-col gap-2">
+          {items.map((item) => (
+            <Attachment
+              key={item.id}
+              target={target}
+              item={item}
+              onPreview={() => setShown(item)}
+            />
+          ))}
+        </ul>
+      )}
+      {open.length > 0 && (
+        <ul aria-label="Uploads" className="flex flex-col gap-2">
+          {open.map((entry) => (
+            <li
+              key={entry.key}
+              className="border-line rounded-box flex flex-col gap-2 border p-3 text-sm"
+            >
+              <span className="break-all">{entry.name}</span>
+              {entry.status === "failed" ? (
+                <Notice tone="error">{entry.message}</Notice>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <progress
+                    aria-label={`Upload von „${entry.name}“`}
+                    max={1}
+                    value={entry.progress}
+                    className="bg-active [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-value]:bg-accent h-2 min-w-0 flex-1 appearance-none overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-transparent"
+                  />
+                  <span className="text-muted tabular-nums">
+                    {entry.progress < 1
+                      ? `${Math.floor(entry.progress * 100)} %`
+                      : "Wird gespeichert"}
+                  </span>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {entry.retryable && entry.status === "failed" && (
+                  <Button
+                    onClick={() =>
+                      retryUpload(scope, url, entry, router.refresh)
+                    }
+                  >
+                    Erneut senden
+                  </Button>
+                )}
+                {entry.status !== "done" && (
+                  <Button
+                    look="quiet"
+                    aria-label={`${entry.status === "failed" ? "Verwerfen" : "Abbrechen"}: „${entry.name}“`}
+                    onClick={() => {
+                      removeUpload(scope, entry.key);
+                      // The content may have arrived already.
+                      if (entry.status === "running") router.refresh();
+                    }}
+                  >
+                    {entry.status === "failed" ? "Verwerfen" : "Abbrechen"}
+                  </Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canAttach && (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button icon="upload" onClick={() => input.current!.click()}>
+              Datei hochladen
+            </Button>
+            <input
+              ref={input}
+              type="file"
+              multiple
+              hidden
+              aria-label="Dateien zum Hochladen"
+              onChange={(event) => {
+                upload(event.target.files ?? []);
+                // The same file can be chosen again.
+                event.target.value = "";
+              }}
+            />
+            <Existing target={target} attached={items} />
+          </div>
+          <p className="text-muted text-sm">
+            Dateien lassen sich auch hierher ziehen oder einfügen.
+          </p>
+        </>
+      )}
+      {shown && (
+        <Sheet
+          wide
+          title={shown.name}
+          footer={null}
+          onClose={() => setShown(null)}
+        >
+          {shown.contentType === "application/pdf" ? (
+            <PdfPreview url={contentUrl(shown.file)} name={shown.name} />
+          ) : (
+            // next/image would fetch it again on the server, without the session.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={imageUrl(shown.file)}
+              alt={shown.name}
+              className="mx-auto max-h-[65dvh] max-w-full object-contain"
+            />
+          )}
+          <a
+            href={contentUrl(shown.file)}
+            download
+            className={`${buttonClass()} self-start`}
+          >
+            <Icon name="download" />
+            Herunterladen
+          </a>
+        </Sheet>
+      )}
+    </section>
+  );
+}
+
+function Attachment({
+  target,
+  item,
+  onPreview,
+}: {
+  target: CommentTarget;
+  item: AttachmentItem;
+  onPreview: () => void;
+}) {
+  const detach = useSend<AttachmentAnswer>(detachAttachmentAction, unanswered);
+  const image = INLINE_CONTENT_TYPES.has(item.contentType);
+  const preview = image || item.contentType === "application/pdf";
+  const tile = "rounded-control bg-active size-14 shrink-0";
+  return (
+    <li className="border-line rounded-box flex flex-col gap-2 border p-3 text-sm">
+      <div className="flex min-w-0 flex-wrap items-start gap-3">
+        {image && item.size <= THUMBNAIL_MAX_BYTES ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={imageUrl(item.file)}
+            alt=""
+            loading="lazy"
+            className={`${tile} object-cover`}
+          />
+        ) : (
+          <span className={`${tile} flex items-center justify-center`}>
+            <Icon name="file" className="size-6" />
+          </span>
+        )}
+        <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+          <span className="font-medium break-all">{item.name}</span>
+          <span className="text-muted">
+            {`${fileSize(item.size)}, angehängt am ${day.format(new Date(item.attachedOn))}`}
+          </span>
+          <Actor actor={item.attachedBy} prefix="von " />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {preview && (
+          <Button aria-label={`Vorschau: „${item.name}“`} onClick={onPreview}>
+            Vorschau
+          </Button>
+        )}
+        <a
+          href={contentUrl(item.file)}
+          download
+          aria-label={`Herunterladen: „${item.name}“`}
+          className={buttonClass()}
+        >
+          <Icon name="download" />
+          Herunterladen
+        </a>
+        {item.detachable && (
+          <form {...detach.form} data-control={`detach-${item.id}`}>
+            <Hidden fields={{ ...target, attachmentId: item.id }} />
+            <Button
+              type="submit"
+              look="quiet"
+              disabled={detach.busy}
+              aria-label={`Lösen: „${item.name}“`}
+            >
+              Lösen
+            </Button>
+          </form>
+        )}
+      </div>
+      {detach.answer?.status === "refused" && (
+        <Notice tone="error">{detach.answer.message}</Notice>
+      )}
+    </li>
+  );
+}
+
+/** Attaches a file that lies in the opened project already. The files load when asked for. */
+function Existing({
+  target,
+  attached,
+}: {
+  target: CommentTarget;
+  attached: AttachmentItem[];
+}) {
+  const attach = useSend<AttachmentAnswer>(attachFileAction, unanswered);
+  const [files, setFiles] = useState<ProjectFiles | null>(null);
+  const [state, setState] = useState<"closed" | "loading" | "open" | "failed">(
+    "closed",
+  );
+
+  async function load(before: ProjectFiles | null) {
+    setState("loading");
+    const page = await projectFilesAction(target, before?.next ?? null).catch(
+      () => null,
+    );
+    if (!page) return setState("failed");
+    setFiles({
+      items: [...(before?.items ?? []), ...page.items],
+      next: page.next,
+    });
+    setState("open");
+  }
+
+  const options = files?.items.filter(
+    ({ id }) => !attached.some(({ file }) => file === id),
+  );
+  return (
+    <>
+      <Button
+        look="quiet"
+        aria-expanded={state !== "closed"}
+        disabled={state === "loading"}
+        onClick={() => {
+          attach.reset();
+          if (state === "closed") void load(null);
+          else setState("closed");
+        }}
+      >
+        Vorhandene Datei anhängen
+      </Button>
+      {state !== "closed" && (
+        <div className="flex w-full flex-col gap-2 text-sm">
+          {state === "loading" && <Notice>Dateien werden geladen.</Notice>}
+          {state === "failed" && (
+            <Notice tone="error">
+              Die Dateien konnten nicht geladen werden.
+            </Notice>
+          )}
+          {options && options.length === 0 && !files!.next && (
+            <p className="text-muted">
+              In diesem Projekt gibt es keine weitere Datei.
+            </p>
+          )}
+          {options && options.length > 0 && (
+            <form
+              {...attach.form}
+              data-control="attach-existing"
+              className="flex flex-wrap items-end gap-2"
+            >
+              <Hidden fields={target} />
+              <div className="min-w-0 flex-1 basis-40">
+                <Select
+                  label="Datei des Projekts"
+                  name="fileId"
+                  required
+                  empty="Datei wählen"
+                  options={options}
+                />
+              </div>
+              <Button type="submit" disabled={attach.busy}>
+                Anhängen
+              </Button>
+            </form>
+          )}
+          {files?.next && state === "open" && (
+            <Button
+              look="quiet"
+              className="self-start"
+              onClick={() => void load(files)}
+            >
+              Weitere Dateien laden
+            </Button>
+          )}
+          {attach.answer?.status === "refused" && (
+            <Notice tone="error">{attach.answer.message}</Notice>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

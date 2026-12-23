@@ -7,6 +7,8 @@ import {
   maxFileBytes,
   receiveUpload,
   releaseUpload,
+  type PendingUpload,
+  type ReceivedContent,
   type UploadRefusal,
   type UploadTarget,
 } from "@/lib/files";
@@ -31,13 +33,26 @@ const tooLarge = () =>
     "Reduce the file and send it with a new Idempotency-Key.",
   );
 
+type Steps<Target, Upload extends PendingUpload> = {
+  /** Validates the rest of the request. */
+  readTarget: () => Target;
+  begin: (
+    target: Target,
+  ) => Promise<{ status: "begun"; upload: Upload } | UploadRefusal>;
+  /** body is the answer. */
+  release: (
+    upload: Upload,
+    content: ReceivedContent,
+  ) => Promise<{ status: "released"; body: object } | UploadRefusal>;
+};
+
 /**
- * Answers a request whose body is a new file or a new version. readTarget validates the rest of the
- * request; it runs under the Idempotency-Key, which also keeps its refusals.
+ * Answers a request whose body is the content of a file. The steps run under the Idempotency-Key,
+ * which also keeps their refusals.
  */
-export function answerUpload(
+export function answerContent<Target, Upload extends PendingUpload>(
   { request, auth: { actor } }: ApiContext,
-  readTarget: () => UploadTarget,
+  { readTarget, begin, release }: Steps<Target, Upload>,
 ): Promise<Response> {
   return runUpload(request, actor, {
     begin: async () => {
@@ -46,7 +61,7 @@ export function answerUpload(
       if (Number(request.headers.get("content-length")) > maxFileBytes()) {
         throw tooLarge();
       }
-      const begun = await beginUpload(actor, target);
+      const begun = await begin(target);
       return begun.status === "begun" ? begun.upload : throwRefusal(begun);
     },
     receive: async (upload, body) => {
@@ -55,11 +70,29 @@ export function answerUpload(
       return content;
     },
     release: async (upload, content) => {
-      const result = await releaseUpload(actor, upload, content);
+      const result = await release(upload, content);
       return result.status === "released"
-        ? Response.json(result.file, { status: 201 })
+        ? Response.json(result.body, { status: 201 })
         : throwRefusal(result);
     },
     discard: (upload) => discardUpload(actor, upload),
+  });
+}
+
+/** Answers a request whose body is a new file or a new version. */
+export function answerUpload(
+  context: ApiContext,
+  readTarget: () => UploadTarget,
+): Promise<Response> {
+  const { actor } = context.auth;
+  return answerContent(context, {
+    readTarget,
+    begin: (target) => beginUpload(actor, target),
+    release: async (upload, content) => {
+      const result = await releaseUpload(actor, upload, content);
+      return result.status === "released"
+        ? { status: "released", body: result.file }
+        : result;
+    },
   });
 }

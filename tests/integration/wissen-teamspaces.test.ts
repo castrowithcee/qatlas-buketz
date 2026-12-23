@@ -382,6 +382,7 @@ describe("creating", () => {
       name: `Neu ${run}`,
       description: "Zeile 1\nZeile 2",
       archived: false,
+      responsibleGroup: null,
       version: 1,
       role: "Verwalter",
     });
@@ -478,6 +479,7 @@ describe("reading", () => {
       name: `Handbuch ${run}`,
       description: "",
       archived: false,
+      responsibleGroup: null,
       version: 1,
       role: "Leser",
     });
@@ -562,6 +564,7 @@ describe("changing", () => {
       name: "Neu",
       description: "Text",
       archived: false,
+      responsibleGroup: null,
       version: 2,
       role: "Verwalter",
     });

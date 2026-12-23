@@ -44,6 +44,12 @@ export function PlaceMemberList({
               {member.groups.map((group) => (
                 <li key={group.id} className="wrap-anywhere">
                   Über Gruppe „{group.name}“: {group.roleName}
+                  {group.leads && (
+                    <span className="text-fg block">
+                      Leitet die verantwortliche Gruppe und verwaltet deshalb
+                      mit
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

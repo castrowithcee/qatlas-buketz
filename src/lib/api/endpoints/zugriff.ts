@@ -93,6 +93,25 @@ const sharingField = z.enum(PROJECT_SHARING);
 const SHARING =
   "Who adds tasks of the project to other projects, other tasks to it, and takes them out: editors for everybody who may edit, managers only for those who manage it.";
 
+/** Shared by projects and teamspaces. */
+export const responsibleGroupSchema = z
+  .object({ id: z.uuid(), name: z.string() })
+  .nullable()
+  .meta({
+    description:
+      "The group responsible for it, one of those with a role there: whoever leads the group manages it. null without one. It ends with the role of the group.",
+  });
+export const responsibleGroupIdField = z.uuid().nullable().meta({
+  description:
+    "The group responsible for it from now on, one of those with a role there, null for none. Needs a session, a token answers 403 token_not_allowed.",
+});
+export const responsibleGroupFilter = {
+  responsibleGroupId: z.uuid().optional().meta({
+    description:
+      "Only those this group is responsible for. Among those the account sees, so a group that it does not see or that does not exist finds none.",
+  }),
+};
+
 export const PROJECT_FIELDS = [
   "id",
   "name",
@@ -100,6 +119,7 @@ export const PROJECT_FIELDS = [
   "version",
   "customFields",
   "sharing",
+  "responsibleGroup",
   "role",
 ] as const;
 export const PROJECT_CORE_FIELDS = ["id", "name"] as const;
@@ -113,9 +133,10 @@ export const projectSchema = z.object({
   sharing: sharingField.nullable().meta({
     description: `${SHARING} null unless the account may manage the project.`,
   }),
+  responsibleGroup: responsibleGroupSchema,
   role: z.string().nullable().meta({
     description:
-      "Name of the strongest project role the account holds, own or through a group, for display. Null for an owner of the workspace who holds none.",
+      "Name of the strongest project role the account holds, own, through a group or as its lead, for display. Null for an owner of the workspace who holds none.",
   }),
 });
 
@@ -124,7 +145,7 @@ export const projectCursorSchema = z.object({ name: z.string(), id: z.uuid() });
 export const projectListQuerySchema = listQuery(
   PROJECT_FIELDS,
   PROJECT_CORE_FIELDS,
-);
+).extend(responsibleGroupFilter);
 
 export const projectListSchema = z.object({
   data: z.array(projectSchema.partial()),
@@ -147,15 +168,17 @@ export const projectChangeSchema = z
       .optional()
       .meta({ description: "true archives the project." }),
     sharing: sharingField.optional().meta({ description: SHARING }),
+    responsibleGroupId: responsibleGroupIdField.optional(),
     customFields: customFieldsChangeSchema,
   })
   .refine(
-    ({ name, archived, sharing, customFields }) =>
+    ({ name, archived, sharing, responsibleGroupId, customFields }) =>
       name !== undefined ||
       archived !== undefined ||
       sharing !== undefined ||
+      responsibleGroupId !== undefined ||
       customFields !== undefined,
-    "Send 'name', 'archived', 'sharing' or 'customFields'.",
+    "Send 'name', 'archived', 'sharing', 'responsibleGroupId' or 'customFields'.",
   );
 
 const nextCursor = z.string().nullable().meta({
@@ -216,6 +239,10 @@ export const groupMemberSchema = z.object({
   external: z
     .boolean()
     .meta({ description: "Whether the account is a guest of the workspace." }),
+  lead: z.boolean().meta({
+    description:
+      "Whether the account leads the group and so manages every place the group is responsible for.",
+  }),
 });
 const GROUP_MEMBER_FIELDS = Object.keys(groupMemberSchema.shape);
 export const GROUP_MEMBER_CORE_FIELDS = ["id", "name"] as const;
@@ -225,6 +252,11 @@ export const groupMemberListQuerySchema = listQuery(
 );
 export const groupMemberCreationSchema = z.strictObject({
   accountId: z.uuid().meta({ description: "A member of the workspace." }),
+});
+export const groupMemberChangeSchema = z.strictObject({
+  lead: z
+    .boolean()
+    .meta({ description: "true makes the member a lead, false ends it." }),
 });
 export const groupMemberParamsSchema = groupParamsSchema.extend({
   accountId: z.uuid(),
@@ -236,6 +268,10 @@ export const placeGroupSchema = z.object({
   memberCount: z.int(),
   roleId: z.uuid(),
   role: z.string().meta({ description: "Name of the role, for display." }),
+  responsible: z.boolean().meta({
+    description:
+      "Whether the group is the one responsible for the place. Set with responsibleGroupId of the project or teamspace.",
+  }),
   version: z.int().meta({
     description:
       "Of the role in this place, needed to change or remove it. Not the one of the group.",
@@ -400,6 +436,16 @@ const groupEndpoints: Endpoint[] = [
     errors: [409],
   },
   {
+    method: "PATCH",
+    path: `${GROUP_MEMBERS}/{accountId}`,
+    summary: "Make a member lead of a group, or no longer",
+    description: `${BY_A_MEMBER_MANAGER} A group can have several leads. They manage every place the group is responsible for, so making somebody lead takes the rights of a manager there, otherwise 403 group_not_assignable. Refused with 409 if nobody else would manage one of these places.`,
+    params: groupMemberParamsSchema,
+    body: groupMemberChangeSchema,
+    responses: { 204: null },
+    errors: [409],
+  },
+  {
     method: "DELETE",
     path: `${GROUP_MEMBERS}/{accountId}`,
     summary: "Remove a member from a group",
@@ -433,7 +479,7 @@ export const zugriffEndpoints: Endpoint[] = [
     path: "/api/v1/workspaces/{workspaceId}/projects",
     summary: "The projects of a workspace that the calling account sees",
     description:
-      "Only projects the account is a member of, itself or through a group, also for a workspace admin, and all of them for an owner of the workspace, archived ones included. Sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
+      "Only projects the account is a member of, itself or through a group, also for a workspace admin, and all of them for an owner of the workspace, archived ones included, or with responsibleGroupId those a group is responsible for. Sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
     params: workspaceParamsSchema,
     query: projectListQuerySchema,
     responses: { 200: projectListSchema },
@@ -443,7 +489,7 @@ export const zugriffEndpoints: Endpoint[] = [
     path: "/api/v1/projects/{projectId}",
     summary: "Change a project",
     description:
-      "Renames, archives, sets who shares its tasks and the values of the custom fields added to the project with target project. customFields alone need the permission to edit the project, everything else, also together with customFields, the permission to manage it. Returns the changed project with its new version.",
+      "Renames, archives, sets who shares its tasks, the responsible group and the values of the custom fields added to the project with target project. customFields alone need the permission to edit the project, everything else, also together with customFields, the permission to manage it. Without the former responsible group somebody who may manage the project has to remain, otherwise 409. Returns the changed project with its new version.",
     params: projectParamsSchema,
     body: projectChangeSchema,
     responses: { 200: projectSchema },

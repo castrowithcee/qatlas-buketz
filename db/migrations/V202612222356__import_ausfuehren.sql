@@ -34,3 +34,12 @@ ALTER TABLE app.task_import_item
 
 -- What the source and Buketz hold once the import is executed, only while it is.
 ALTER TABLE app.task_import ADD COLUMN reconciliation jsonb;
+
+-- An executed import has no time limit, so the cleanup of the worker also takes those of a deleted
+-- account, whose row stays. The deletion itself must not wait for an import that is being executed.
+CREATE POLICY task_import_ownerless_select ON app.task_import FOR SELECT
+  USING ((SELECT app.acting_account()) IS NULL
+         AND created_by IN (SELECT u.id FROM app.auth_user u WHERE u.deleted_at IS NOT NULL));
+CREATE POLICY task_import_ownerless_delete ON app.task_import FOR DELETE
+  USING (app.acting_account() IS NULL
+         AND created_by IN (SELECT u.id FROM app.auth_user u WHERE u.deleted_at IS NOT NULL));
