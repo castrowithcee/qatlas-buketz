@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import { Button } from "./button";
 import { Notice } from "./form";
 import { Icon } from "./icons";
@@ -29,23 +29,43 @@ export function SaveLook({
   compact = false,
 }: {
   state: SaveState;
-  /** A phone shows the sign alone. */
-  compact?: boolean;
+  /** A phone shows the sign alone, with "always" every screen does. */
+  compact?: boolean | "always";
 }) {
   const look = LOOK[state];
+  const always = compact === "always";
   return (
-    <span className={`inline-flex items-center gap-1 text-sm ${look.tone}`}>
+    <span
+      title={always ? look.text : undefined}
+      className={`inline-flex items-center gap-1 text-sm ${look.tone}`}
+    >
       <Icon name={look.icon} />
-      <span className={compact ? "max-md:sr-only" : ""}>{look.text}</span>
+      <span
+        className={
+          always
+            ? "sr-only noscript:not-sr-only"
+            : compact
+              ? "max-md:sr-only"
+              : ""
+        }
+      >
+        {look.text}
+      </span>
     </span>
   );
 }
 
 /** Always render it, also without a state: a live region only announces later changes. */
-export function SaveMark({ state }: { state?: SaveState }) {
+export function SaveMark({
+  state,
+  compact,
+}: {
+  state?: SaveState;
+  compact?: "always";
+}) {
   return (
     <span role="status" className="inline-flex text-sm">
-      {state && <SaveLook state={state} />}
+      {state && <SaveLook state={state} compact={compact} />}
     </span>
   );
 }
@@ -59,6 +79,7 @@ export function SaveBar({
   save,
   editor = false,
   submitLabel,
+  trigger,
   onDiscard = save.discard,
   current,
   own,
@@ -79,6 +100,11 @@ export function SaveBar({
   editor?: boolean;
   /** Names the submit button, which is then offered also before anything is entered. */
   submitLabel?: string;
+  /**
+   * For an input that opens in place and saves by itself: what opens it, and takes the focus back.
+   * The mark stands beside it, and the bar only offers what to do with an input that is not saved.
+   */
+  trigger?: RefObject<HTMLElement | null>;
   onDiscard?: () => void;
   current?: ReactNode;
   own?: ReactNode;
@@ -86,15 +112,21 @@ export function SaveBar({
   const conflict = save.current !== undefined;
   const bar = useRef<HTMLDivElement>(null);
   // The buttons go away with what they do; the focus stays in their place.
-  const keepFocus = () => bar.current!.focus();
+  const keepFocus = () => (trigger ?? bar).current?.focus();
+  const waits = save.unsent && !save.sending;
   function discard() {
     keepFocus();
     onDiscard();
   }
   return (
-    <div ref={bar} tabIndex={-1} className="flex flex-col gap-2">
-      {!editor && <SaveMark state={save.state} />}
-      {save.message && <Notice tone="error">{save.message}</Notice>}
+    <div ref={bar} tabIndex={-1} className="flex flex-col gap-2 empty:hidden">
+      {!editor && !trigger && <SaveMark state={save.state} />}
+      {save.message ? (
+        <Notice tone="error">{save.message}</Notice>
+      ) : (
+        trigger &&
+        waits && <Notice>Deine Eingabe ist noch nicht gespeichert.</Notice>
+      )}
       {conflict && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-2">
           <Side title="Aktueller Stand" value={current}>
@@ -115,26 +147,25 @@ export function SaveBar({
           </Side>
         </div>
       )}
-      {!conflict &&
-        (editor || submitLabel || (save.unsent && !save.sending)) && (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="submit"
-              look="primary"
-              disabled={save.sending}
-              onClick={keepFocus}
-            >
-              {save.state === "failed"
-                ? "Erneut senden"
-                : (submitLabel ?? "Speichern")}
+      {!conflict && (editor || submitLabel || waits) && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="submit"
+            look={trigger ? "secondary" : "primary"}
+            disabled={save.sending}
+            onClick={keepFocus}
+          >
+            {trigger || save.state === "failed"
+              ? "Erneut senden"
+              : (submitLabel ?? "Speichern")}
+          </Button>
+          {(!submitLabel || save.unsent) && (
+            <Button onClick={discard} disabled={save.sending}>
+              {trigger ? "Verwerfen" : "Abbrechen"}
             </Button>
-            {(!submitLabel || save.unsent) && (
-              <Button onClick={discard} disabled={save.sending}>
-                Abbrechen
-              </Button>
-            )}
-          </div>
-        )}
+          )}
+        </div>
+      )}
     </div>
   );
 }

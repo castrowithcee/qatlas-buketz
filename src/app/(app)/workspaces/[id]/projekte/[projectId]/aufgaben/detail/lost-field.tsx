@@ -16,7 +16,7 @@ export function LostField({
   prefix: string;
 }) {
   return (
-    <div className="border-line rounded-box flex flex-col items-stretch gap-2 border p-3">
+    <div className="border-line rounded-box my-2 flex flex-col items-stretch gap-2 border p-3">
       <Notice tone="error">
         Dieses Feld wurde archiviert oder aus dem Projekt entfernt. Deine
         Eingabe ist nicht gespeichert. Kopiere sie, wenn du sie noch brauchst.

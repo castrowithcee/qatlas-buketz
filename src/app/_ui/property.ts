@@ -1,0 +1,10 @@
+/**
+ * Look of a compact line with a name and its value. Its container is an `@container`: with large
+ * text, name and value stand below each other. Whoever uses it adds `grid`.
+ */
+export const propertyRow =
+  "min-h-target min-w-0 grid-cols-[minmax(0,7rem)_minmax(0,1fr)] content-center items-start py-1 text-left text-sm @max-[16rem]:grid-cols-1";
+export const propertyName = "text-muted min-w-0 pr-2 wrap-anywhere";
+/** A value that opens, as one target with its name. */
+export const propertyButton =
+  "hover:bg-raise aria-expanded:bg-raise rounded-control -ml-2 flex-1 px-2";

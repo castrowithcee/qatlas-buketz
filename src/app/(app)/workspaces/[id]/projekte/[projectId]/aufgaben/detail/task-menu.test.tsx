@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Sheet } from "@/app/_ui/sheet";
 import type { TaskAction } from "./task-actions";
 import { TaskMenu } from "./task-menu";
+import { TaskStand } from "./task-stand";
+
+vi.mock("../../einstellungen/papierkorb/actions", () => ({}));
 
 afterEach(cleanup);
 
@@ -30,5 +34,27 @@ describe("TaskMenu", () => {
     expect(screen.getByRole("menuitem", { hidden: true }).textContent).toBe(
       "Löschen",
     );
+  });
+
+  it("stands in the head of a sheet, and not for a deleted task", () => {
+    const sheet = (found: boolean) => (
+      <Sheet title="Aufgabe" onClose={() => {}}>
+        <TaskStand
+          accountId="a"
+          projectId="p"
+          taskId="t"
+          found={found}
+          controls={[]}
+          trash={found ? null : { version: 2 }}
+        >
+          {found && <TaskMenu {...task} canEdit actions={[action]} />}
+        </TaskStand>
+      </Sheet>
+    );
+    const { rerender } = render(sheet(true));
+    const button = screen.getByRole("button", { name: "Aktionen" });
+    expect(button.closest("header")).toBeTruthy();
+    rerender(sheet(false));
+    expect(screen.queryByRole("button", { name: "Aktionen" })).toBeNull();
   });
 });

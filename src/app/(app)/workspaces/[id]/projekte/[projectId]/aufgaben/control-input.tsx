@@ -20,10 +20,13 @@ export function TimeZones({ names }: { names: string[] }) {
 export function ControlInput({
   control,
   values,
+  hideLabel,
   onChange,
 }: {
   control: Control;
   values: Values;
+  /** For an input whose name already stands beside it. */
+  hideLabel?: boolean;
   /** The texts of the input with the name. With it, the inputs are controlled by `values`. */
   onChange?: (name: string, texts: string[]) => void;
 }) {
@@ -43,7 +46,9 @@ export function ControlInput({
   if (kind === "moment") {
     return (
       <fieldset className="flex min-w-0 flex-col gap-2 text-sm">
-        <legend className="mb-1 break-words">{label}</legend>
+        <legend className={hideLabel ? "sr-only" : "mb-1 break-words"}>
+          {label}
+        </legend>
         <div className="flex flex-wrap gap-2">
           <input
             type="date"
@@ -72,6 +77,7 @@ export function ControlInput({
     return (
       <Field
         label={label}
+        hideLabel={hideLabel}
         required={required}
         maxLength={maxLength}
         autoComplete="off"
@@ -81,7 +87,14 @@ export function ControlInput({
   }
   // Without an empty entry.
   if (kind === "choice" && required) {
-    return <Select label={label} options={choices} {...bound(name)} />;
+    return (
+      <Select
+        label={label}
+        hideLabel={hideLabel}
+        options={choices}
+        {...bound(name)}
+      />
+    );
   }
   const type =
     control.field?.type ??
@@ -95,6 +108,7 @@ export function ControlInput({
       type={type}
       name={name}
       label={label}
+      hideLabel={hideLabel}
       value={
         type === "multi_select"
           ? (values[name] ?? [])

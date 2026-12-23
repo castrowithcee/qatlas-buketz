@@ -1,38 +1,56 @@
+import { propertyName, propertyRow } from "@/app/_ui/property";
 import { timeZones } from "../time-zones";
-import { displayValue, labelOf } from "../values";
+import { labelOf } from "../values";
 import type { TaskContext } from "./context";
 import { editedTask } from "./edited-task";
 import { ValueList } from "./value-list";
+import { ValueText } from "./value-text";
 
-/** The values of a task below its title and description; archived fields are only read. */
+/** What comes first, the others follow as they are. */
+const ORDER = [
+  "status",
+  "assignee",
+  "planned",
+  "deadline",
+  "priority",
+  "labels",
+  "type",
+];
+const rank = (name: string) => ORDER.indexOf(name) + 1 || Infinity;
+
+/** The values of a task besides its title and description; archived fields are only read. */
 export function DetailsSection(context: TaskContext) {
-  const { canEdit, controls, values } = context;
-  const own = controls.filter(
-    ({ name }) => name !== "title" && name !== "description",
-  );
+  const { canEdit, controls, values, statuses } = context;
+  const own = controls
+    .filter(({ name }) => name !== "title" && name !== "description")
+    .sort((a, b) => rank(a.name) - rank(b.name) || 0);
   const editable = own.filter(({ archived }) => canEdit && !archived);
   const listed = own.filter((control) => !editable.includes(control));
   if (own.length === 0) return null;
   return (
-    <section className="flex flex-col gap-4">
-      <h3 className="text-base font-semibold">Angaben</h3>
+    <section aria-label="Angaben" className="@container flex flex-col">
       {editable.length > 0 && (
         <ValueList
           task={editedTask(context, editable)}
           controls={own}
+          statuses={statuses}
           timeZones={timeZones()}
         />
       )}
       {listed.length > 0 && (
-        <dl className="flex flex-col gap-2 text-sm">
+        <dl className="flex flex-col">
           {listed.map((control) => (
-            <div key={control.name}>
-              <dt className="text-muted break-words">
+            <div key={control.name} className={`grid ${propertyRow}`}>
+              <dt className={propertyName}>
                 {labelOf(control)}
                 {canEdit && " (archiviert)"}
               </dt>
-              <dd className="break-words whitespace-pre-wrap">
-                {displayValue(control, values) ?? "Leer"}
+              <dd className="min-w-0 wrap-anywhere whitespace-pre-wrap">
+                <ValueText
+                  control={control}
+                  values={values}
+                  statuses={statuses}
+                />
               </dd>
             </div>
           ))}

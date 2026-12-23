@@ -21,11 +21,11 @@ test("creates a task and changes its title", async ({ page, member }) => {
   await hydrated(link);
   await link.click();
   const sheet = page.getByRole("dialog", { name: "Aufgabe", exact: true });
-  const edit = sheet.getByRole("button", { name: "Titel bearbeiten" });
+  const edit = sheet.getByTitle("Titel ändern");
   await hydrated(edit);
   await edit.click();
   await sheet.getByRole("textbox", { name: "Titel" }).fill(changed);
-  await sheet.getByRole("button", { name: "Speichern" }).click();
+  await sheet.getByRole("textbox", { name: "Titel" }).press("Enter");
   await expect(sheet.getByText("Vom Server bestätigt")).toBeVisible();
 
   await page.reload();

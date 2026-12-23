@@ -31,6 +31,10 @@ import { Hidden, NO_ANSWER, useSend } from "./use-send";
 type Place = { accountId: string; projectId: string; taskId: string };
 
 const TellTorn = createContext(() => {});
+const Deleted = createContext(false);
+
+/** For what is shown outside of the task, where nothing else disables it. */
+export const useIsDeleted = () => useContext(Deleted);
 
 /** In the place of a section whose data was gone already while the rest of the task was not. */
 export function TornStand() {
@@ -113,7 +117,7 @@ export function TaskStand({
           aria-label="Gelöschte Aufgabe"
           className="border-control rounded-box flex flex-col gap-3 border p-3"
         >
-          <Deleted
+          <DeletedNotice
             {...place}
             version={trash.version}
             prefix={prefix}
@@ -128,14 +132,14 @@ export function TaskStand({
             if (before) setStand(before);
           }}
         >
-          {stand.children}
+          <Deleted value={deleted}>{stand.children}</Deleted>
         </TellTorn>
       </fieldset>
     </div>
   );
 }
 
-function Deleted({
+function DeletedNotice({
   projectId,
   taskId,
   version,

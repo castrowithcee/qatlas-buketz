@@ -47,7 +47,13 @@ export default async function ProjectLayout({
         />
         {children}
       </AppPage>
-      <TaskPane projectHref={projectPath(id, projectId)}>{task}</TaskPane>
+      <TaskPane
+        projectHref={projectPath(id, projectId)}
+        name={project.name}
+        color={project.color}
+      >
+        {task}
+      </TaskPane>
       <UndoNotice projectId={projectId} />
     </LivePlace>
   );

@@ -127,7 +127,7 @@ for (const width of [375, 1280]) {
       sheet.getByRole("listitem").filter({ hasText: "Später 1" }),
     ).toBeVisible();
     await draftComment(sheet);
-    await sheet.getByRole("button", { name: "Titel bearbeiten" }).click();
+    await sheet.getByTitle("Titel ändern").click();
     await keptText(sheet, "Titel").fill(`${title} ergänzt`);
 
     member.loseProject();
