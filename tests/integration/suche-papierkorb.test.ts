@@ -305,7 +305,7 @@ describe("the search in the trash", () => {
     expect(hit.updatedAt).toBe(hit.deletion!.deletedAt);
     expect(
       Date.parse(hit.deletion!.restorableUntil!) -
-        Date.parse(hit.deletion!.deletedAt),
+        Date.parse(hit.deletion!.deletedAt!),
     ).toBe(30 * 24 * 3600 * 1000);
     const { text, matches } = hit.excerpt!;
     expect(text.slice(...matches[0]!)).toBe("Vertragstext");

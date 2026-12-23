@@ -280,7 +280,7 @@ ROLLBACK;`,
     const left = await shown("a");
     expect(left.map(({ title }) => title)).toEqual(["task 5", "page 5"]);
     for (const { deletedAt, restorableUntil } of left) {
-      expect(Date.parse(restorableUntil!) - Date.parse(deletedAt)).toBe(
+      expect(Date.parse(restorableUntil!) - Date.parse(deletedAt!)).toBe(
         90 * 24 * 3600 * 1000,
       );
     }

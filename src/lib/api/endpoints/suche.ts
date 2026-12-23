@@ -76,19 +76,20 @@ const hitShape = {
   }),
   updatedAt: z.string().nullable().meta({
     description:
-      "ISO 8601 in UTC. null without the right to see the history of the place, except for a comment and in the trash.",
+      "ISO 8601 in UTC. null without the right to see the history of the place, except for a comment.",
   }),
   person: authorSchema.nullable().meta({
     description:
-      "Who made it, of a file who made its current version, of a page who last changed its title, type or content, in the trash who deleted it. null without the right to see the history of the place, except for a comment and in the trash, and where nobody is recorded.",
+      "Who made it, of a file who made its current version, of a page who last changed its title, type or content, in the trash who deleted it. null without the right to see the history of the place, except for a comment, and where nobody is recorded.",
   }),
   deletion: z
     .object({
       deletedAt: trashedTaskSchema.shape.deletedAt,
+      deletedOn: trashedTaskSchema.shape.deletedOn,
       deletedBy: trashedTaskSchema.shape.deletedBy,
       restorableUntil: z.string().nullable().meta({
         description:
-          "ISO 8601 in UTC. After that the object is deleted for good. null when the workspace keeps its trash without an end.",
+          "ISO 8601 in UTC. After that the object is deleted for good. Where deletedAt is null, only the day, at 00:00 UTC. null when the workspace keeps its trash without an end.",
       }),
       daysLeft: z.int().nullable().meta({
         description:
@@ -205,7 +206,7 @@ const SEARCH_DESCRIPTION = [
   `counts, only on the first page (without cursor), holds the number of matches per kind without regard to the filter kind. Numbers above ${SEARCH_MAX_COUNT} are given as ${SEARCH_MAX_COUNT} with more true.`,
   "A page is found by its title and by the text of its blocks, without the titles of the objects it points to. A change of the title, the place or the trash counts at once, one of the content some seconds later, at most about a minute. path names the pages above it, section the heading under which the excerpt stands.",
   "A file is found by its name, its content type and the text of its current version, some seconds after the version is released. Of a long text the first 100000 characters are searched. Name and content type rank before the text, and every word of the text counts once, so a long file does not rank higher. A file that the virus scan blocks is not found by its content. contentState tells whether the text is searched.",
-  "state=deleted searches the trash of all places instead, tasks and pages so far, with the same search language and also without q. Only places where the account may edit count. The last deleted object comes first, with q too. deletion tells who deleted it and when, how many objects below come back with it, how many days are left and the version that restoring needs. Without this state nothing from the trash is found or counted.",
+  "state=deleted searches the trash of all places instead, tasks and pages so far, with the same search language and also without q. Only places where the account may edit count. The last deleted object comes first, with q too. deletion tells who deleted it and when, without the right to see the history only the day, how many objects below come back with it, how many days are left and the version that restoring needs. Without this state nothing from the trash is found or counted.",
   "updatedAt and person are null without the right to see the history of the place, except for comments.",
 ].join("\n\n");
 

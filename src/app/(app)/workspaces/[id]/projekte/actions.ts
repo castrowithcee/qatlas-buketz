@@ -13,6 +13,7 @@ import {
   createProject,
   findAddCandidate,
   getProject,
+  PROJECT_HISTORY_ACCESS,
   PROJECT_LINK_LABEL_MAX_LENGTH,
   PROJECT_LINK_URL_MAX_LENGTH,
   PROJECT_LINKS_MAX,
@@ -28,7 +29,7 @@ import {
 export type ProjectState = {
   tone: "info" | "error";
   message: string;
-  /** The name, sharing, responsible group or email address entered, kept in the form after a refusal. */
+  /** The name, sharing, history access, responsible group or email address entered, kept in the form after a refusal. */
   entered?: string;
   enteredRole?: string;
   enteredGroup?: string;
@@ -64,6 +65,10 @@ const RESPONSIBLE_MESSAGES = {
 } as const;
 const SHARING_NOW = {
   editors: "alle, die Aufgaben bearbeiten",
+  managers: "nur Verwalter",
+};
+const HISTORY_NOW = {
+  editors: "alle ab Bearbeiter",
   managers: "nur Verwalter",
 };
 
@@ -111,7 +116,7 @@ async function change(
   const projectId = field(form, "projectId");
   const entered =
     input.responsibleGroupId === undefined
-      ? (input.name ?? input.sharing)
+      ? (input.name ?? input.sharing ?? input.historyAccess)
       : (input.responsibleGroupId ?? "");
   const result = await changeProject(who, projectId, {
     ...input,
@@ -125,7 +130,7 @@ async function change(
       refresh();
       const now = await getProject(who, projectId);
       const stored = now
-        ? `Gespeichert ist jetzt der Name „${now.name}“${now.sharing ? `, Aufgaben teilen dürfen ${SHARING_NOW[now.sharing]}` : ""}, verantwortlich ist ${now.responsibleGroup ? `die Gruppe „${now.responsibleGroup.name}“` : "keine Gruppe"}. `
+        ? `Gespeichert ist jetzt der Name „${now.name}“${now.sharing ? `, Aufgaben teilen dürfen ${SHARING_NOW[now.sharing]}` : ""}${now.historyAccess ? `, den Verlauf sehen ${HISTORY_NOW[now.historyAccess]}` : ""}, verantwortlich ist ${now.responsibleGroup ? `die Gruppe „${now.responsibleGroup.name}“` : "keine Gruppe"}. `
         : "";
       return {
         tone: "error",
@@ -175,6 +180,19 @@ export async function changeSharingAction(
     return { tone: "error", message: "Diese Einstellung gibt es nicht." };
   }
   return change(form, { sharing }, "Einstellung gespeichert.");
+}
+
+export async function changeHistoryAccessAction(
+  _previous: ProjectState,
+  form: FormData,
+): Promise<ProjectState> {
+  const historyAccess = PROJECT_HISTORY_ACCESS.find(
+    (v) => v === field(form, "historyAccess"),
+  );
+  if (!historyAccess) {
+    return { tone: "error", message: "Diese Einstellung gibt es nicht." };
+  }
+  return change(form, { historyAccess }, "Einstellung gespeichert.");
 }
 
 export async function changeResponsibleGroupAction(

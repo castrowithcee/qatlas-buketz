@@ -28,6 +28,8 @@ export type Page = {
   hasChildren: boolean;
   /** Calendar date of the current version in UTC. */
   updatedOn: string;
+  /** Calendar date of the creation in UTC. */
+  createdOn: string;
   // Who worked when is only shown with project.history, null without it.
   createdBy: string | null;
   createdByToken: string | null;
@@ -54,6 +56,7 @@ const FIELD_SQL: Record<PageField, string> = {
   revision: "(SELECT h.revision FROM page_head h WHERE h.page_id = p.id)",
   hasChildren: "EXISTS (SELECT 1 FROM page c WHERE c.parent_id = p.id)",
   updatedOn: "to_char(p.titled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
+  createdOn: "to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
   createdBy: forHistory("p.created_by"),
   createdByToken: forHistory("p.created_by_token"),
   createdAt: forHistory(instant("p.created_at")),

@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  changeHistoryAccessAction,
   changeResponsibleGroupAction,
   changeRoleAction,
   changeSharingAction,
@@ -17,12 +18,14 @@ import {
 import { CreateProjectForm } from "../../project-forms";
 import {
   ChangeRoleForm,
+  HistoryAccessForm,
   RenameProjectForm,
   ResponsibleGroupForm,
   SharingForm,
 } from "./forms";
 
 vi.mock("../../actions", () => ({
+  changeHistoryAccessAction: vi.fn(async () => null),
   changeResponsibleGroupAction: vi.fn(async () => null),
   changeRoleAction: vi.fn(async () => null),
   changeSharingAction: vi.fn(async () => null),
@@ -98,6 +101,25 @@ describe("a refused form", () => {
     expect(select.value).toBe("managers");
     fireEvent.change(select, { target: { value: "editors" } });
     expect(select.value).toBe("editors");
+  });
+
+  it("keeps the chosen access to the history and sends it", async () => {
+    vi.mocked(changeHistoryAccessAction).mockResolvedValue({
+      ...refused,
+      entered: "managers",
+    });
+    render(
+      <HistoryAccessForm projectId="p" version={3} historyAccess="editors" />,
+    );
+    const select = screen.getByLabelText<HTMLSelectElement>(
+      "Wer Verlauf und frühere Fassungen sieht",
+    );
+    fireEvent.change(select, { target: { value: "managers" } });
+    await send(select);
+    expect(select.value).toBe("managers");
+    const sent = vi.mocked(changeHistoryAccessAction).mock.calls[0]![1];
+    expect(sent.get("historyAccess")).toBe("managers");
+    expect(sent.get("version")).toBe("3");
   });
 
   it("keeps the chosen role", async () => {

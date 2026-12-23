@@ -473,6 +473,7 @@ describe("project operations", () => {
         version: 1,
         customFields: {},
         sharing: "editors",
+        historyAccess: "editors",
         responsibleGroup: null,
         roleName: "Verwalter",
         statusId: null,

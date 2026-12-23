@@ -8,6 +8,20 @@ export const instant = (column: string) =>
 export const restorableUntil = (workspaceId: string, deletedAt: string) =>
   instant(`NULLIF(app.trash_until(${workspaceId}, ${deletedAt}), 'infinity')`);
 
+/** The calendar date of an instant in UTC: all that readers without the history learn of it. */
+export const utcDate = (column: string) =>
+  `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+
+/** The same day as bigint, for the key of a cursor. */
+export const utcDayKey = (column: string) =>
+  `((${column} AT TIME ZONE 'UTC')::date - DATE '1970-01-01')::bigint`;
+
+/** The same end as restorableUntil, cut to its day in UTC: it would tell when the deletion was. */
+export const restorableDay = (workspaceId: string, deletedAt: string) =>
+  instant(
+    `date_trunc('day', NULLIF(app.trash_until(${workspaceId}, ${deletedAt}), 'infinity'), 'UTC')`,
+  );
+
 /** An instant as bigint, as exact as the database keeps it. For the key of a cursor. */
 export const micros = (value: string) =>
   `(extract(epoch FROM ${value}) * 1000000)::bigint`;
