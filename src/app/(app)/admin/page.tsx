@@ -47,12 +47,12 @@ export default async function AdminPage() {
       </nav>
 
       <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Workspace anlegen</h2>
+        <h2 className="text-base font-semibold">Workspace anlegen</h2>
         <WorkspaceForm />
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Workspaces</h2>
+        <h2 className="text-base font-semibold">Workspaces</h2>
         {workspaces.length === 0 ? (
           <p className="text-muted text-sm">Keine.</p>
         ) : (
@@ -71,12 +71,12 @@ export default async function AdminPage() {
       </section>
 
       <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Konto einladen</h2>
+        <h2 className="text-base font-semibold">Konto einladen</h2>
         <InviteForm />
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Offene Einladungen</h2>
+        <h2 className="text-base font-semibold">Offene Einladungen</h2>
         {invitations.length === 0 ? (
           <p className="text-muted text-sm">Keine.</p>
         ) : (

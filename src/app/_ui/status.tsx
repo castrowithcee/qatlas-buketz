@@ -1,42 +1,68 @@
 import type { StatusCategory } from "@/lib/catalogs";
 
-const TONE = {
-  open: "text-fg",
-  done: "text-positive",
-  discarded: "text-muted",
+export type StatusMark = "open" | "active" | "review" | "done" | "discarded";
+
+/**
+ * The sign of a status. The catalog only knows open, done and discarded, so the stages of the open
+ * ones follow their order: the first is open, the last of three or more is in review, the others
+ * are in progress. Only active statuses make up the stages; an inactive one is in progress.
+ */
+export function statusMark(
+  statuses: readonly {
+    id: string;
+    active?: boolean;
+    category?: string | null;
+  }[],
+  id: string,
+  category: StatusCategory,
+): StatusMark {
+  if (category !== "open") return category;
+  const open = statuses.filter(
+    (status) => status.category === "open" && status.active !== false,
+  );
+  const at = open.findIndex((status) => status.id === id);
+  if (at === 0) return "open";
+  return at >= 2 && at === open.length - 1 ? "review" : "active";
+}
+
+const SIGNS = {
+  open: { tone: "text-faint", inner: null },
+  active: { tone: "text-accent", inner: <circle cx="12" cy="12" r="1" /> },
+  review: {
+    tone: "text-notice",
+    inner: <path d="M12 6a6 6 0 0 1 0 12z" fill="currentColor" />,
+  },
+  done: { tone: "text-positive", inner: <path d="m9 12 2 2 4-4" /> },
+  discarded: { tone: "text-muted", inner: <path d="m15 9-6 6M9 9l6 6" /> },
 } as const;
 
 /** Name and shape carry the status, colour only supports them. */
 export function Status({
   name,
   category,
+  mark = category,
 }: {
   name: string;
   category: StatusCategory;
+  /** From `statusMark`; needed to tell the open statuses apart. */
+  mark?: StatusMark;
 }) {
   return (
     <span className="inline-flex max-w-full items-center gap-2">
       <svg
-        viewBox="0 0 16 16"
-        className={`size-4 shrink-0 ${TONE[category]}`}
+        viewBox="0 0 24 24"
+        className={`size-4 shrink-0 ${SIGNS[mark].tone}`}
         data-category={category}
+        data-mark={mark}
         aria-hidden="true"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.5"
+        strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <circle
-          cx="8"
-          cy="8"
-          r="6"
-          fill={category === "done" ? "currentColor" : "none"}
-        />
-        {category === "done" && (
-          <path d="m5.3 8.3 1.9 1.9 3.5-4" stroke="var(--bg)" />
-        )}
-        {category === "discarded" && <path d="m6 6 4 4M10 6l-4 4" />}
+        <circle cx="12" cy="12" r="10" />
+        {SIGNS[mark].inner}
       </svg>
       <span className="min-w-0 break-words">{name}</span>
     </span>

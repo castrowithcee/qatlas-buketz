@@ -114,7 +114,7 @@ export default async function ProjectFieldsPage({
           }));
         return (
           <section key={target} className="flex flex-col gap-3">
-            <h2 className="text-lg font-semibold">{title}</h2>
+            <h2 className="text-base font-semibold">{title}</h2>
             <p className="text-muted text-sm">{intro}</p>
             {fields.length === 0 ? (
               <p className="text-muted text-sm">Noch keine Felder.</p>

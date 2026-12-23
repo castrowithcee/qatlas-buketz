@@ -48,7 +48,7 @@ export function TreeRow({
   return (
     <div
       data-drag-row
-      className="group hover:bg-active has-[[aria-current]]:bg-active has-[[aria-current]]:border-accent rounded-control flex items-center border-l-4 border-transparent"
+      className="group hover:bg-hover has-[[aria-current]]:bg-active rounded-control flex items-center"
     >
       {/* A finger finds no room for it in the sidebar and uses the menu there. */}
       {draggable && (
@@ -60,7 +60,7 @@ export function TreeRow({
           aria-expanded={fold.open}
           aria-label={fold.label}
           onClick={fold.onToggle}
-          className="rounded-control text-muted hover:text-fg flex min-w-[44px] shrink-0 items-center justify-center"
+          className="rounded-control text-muted hover:text-fg min-h-target flex min-w-[32px] shrink-0 items-center justify-center pointer-coarse:min-w-[44px]"
         >
           <Icon
             name="chevron"
@@ -68,7 +68,7 @@ export function TreeRow({
           />
         </button>
       ) : (
-        <span className="text-muted flex w-[44px] shrink-0 justify-center">
+        <span className="text-muted flex w-[32px] shrink-0 justify-center pointer-coarse:w-[44px]">
           <Icon name="file" />
         </span>
       )}
@@ -77,7 +77,7 @@ export function TreeRow({
         // A level may hold hundreds of them.
         prefetch={false}
         aria-current={current}
-        className="flex flex-1 items-center py-1 pr-2 text-sm aria-[current]:font-semibold"
+        className="in-data-app-nav:text-muted in-data-app-nav:aria-[current]:text-fg min-h-target flex flex-1 items-center py-1 pr-2 text-sm aria-[current]:font-semibold"
       >
         <span className="min-w-0 wrap-anywhere">{name}</span>
       </Link>
@@ -94,7 +94,7 @@ export function AddPageLink({ href, label }: { href: string; label: string }) {
       prefetch={false}
       aria-label={label}
       title={label}
-      className="rounded-control text-muted hover:text-fg flex shrink-0 items-center justify-center opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+      className="rounded-control text-muted hover:text-fg min-h-target min-w-target flex shrink-0 items-center justify-center opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
     >
       <Icon name="plus" />
     </Link>

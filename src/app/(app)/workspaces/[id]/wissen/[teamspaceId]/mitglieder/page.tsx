@@ -22,7 +22,7 @@ export default async function TeamspaceMembersPage({
   return (
     <>
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Mitglieder</h2>
+        <h2 className="text-base font-semibold">Mitglieder</h2>
         <PlaceMemberList
           members={members}
           roles={roles}
@@ -49,7 +49,7 @@ export default async function TeamspaceMembersPage({
       </section>
       {canManage && (
         <section className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold">Mitglied hinzufügen</h2>
+          <h2 className="text-base font-semibold">Mitglied hinzufügen</h2>
           <p className="text-muted text-sm">
             Nur Mitglieder des Workspace lassen sich hinzufügen. Vor der
             Bestätigung steht, wer Zugriff erhält.

@@ -49,13 +49,13 @@ function WideRow({
 }) {
   const Tag = heading ? "th" : "td";
   const rest = columns - PHONE_COLUMNS;
-  const fill = heading ? "bg-active" : "";
+  const fill = heading ? "bg-raise" : "";
   return (
     <tr className="border-line border-b">
       <Tag
         scope={heading ? "rowgroup" : undefined}
         colSpan={1 + Math.min(columns, 1)}
-        className={`${CELL} ${heading ? "bg-active font-semibold" : ""}`}
+        className={`${CELL} ${heading ? "bg-raise font-semibold" : ""}`}
       >
         {children}
       </Tag>
@@ -96,7 +96,7 @@ export function TaskTable({
   );
   return (
     <section data-wide className="flex min-w-0 flex-col gap-2">
-      <h2 className="text-lg font-semibold">Tabelle</h2>
+      <h2 className="text-base font-semibold">Tabelle</h2>
       <ViewBar
         path={path}
         source={source}
