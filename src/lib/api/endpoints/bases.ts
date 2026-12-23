@@ -5,6 +5,7 @@ import {
 } from "@/lib/bases/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
+import { baseEntryEndpoints } from "./base-entries";
 import { baseFieldEndpoints } from "./base-fields";
 import {
   teamspaceMemberChangeSchema,
@@ -330,4 +331,5 @@ export const basesEndpoints: Endpoint[] = [
     errors: [409],
   },
   ...baseFieldEndpoints,
+  ...baseEntryEndpoints,
 ];

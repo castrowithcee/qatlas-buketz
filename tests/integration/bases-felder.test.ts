@@ -227,7 +227,7 @@ describe("fields", () => {
       field: { version: 2 },
     });
     admin(
-      `UPDATE app.auth_user SET deleted_at = now() WHERE id = '${ids.gone}';`,
+      `UPDATE app.auth_user SET locked_at = now(), deleted_at = now() WHERE id = '${ids.gone}';`,
     );
     expect(await getBaseField(manager, base, table, who.id)).toMatchObject({
       defaultValue: null,

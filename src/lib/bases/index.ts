@@ -28,6 +28,7 @@ import { recordChange } from "@/lib/sync";
 import { normalizeBaseDescription, normalizeBaseName } from "./rules";
 import { ENTRY_COUNT_SQL, UUID } from "./shared";
 
+export * from "./entries";
 export {
   changeBaseField,
   createBaseField,

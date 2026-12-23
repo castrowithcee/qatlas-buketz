@@ -45,6 +45,28 @@ export async function recordChange(
   });
 }
 
+/** The same for many objects of one type at one place, which get their numbers at once. */
+export async function recordChanges(
+  client: Pick<PoolClient, "query">,
+  change: Omit<RecordedChange, "objectId" | "version">,
+  objects: { id: string; version: number }[],
+): Promise<void> {
+  if (objects.length === 0) return;
+  await runAtEnd(client, async () => {
+    await client.query(
+      "SELECT app.record_changes($1, $2, $3, $4, $5::uuid[], $6::integer[])",
+      [
+        change.workspaceId,
+        change.projectId,
+        change.objectType,
+        change.kind,
+        objects.map(({ id }) => id),
+        objects.map(({ version }) => version),
+      ],
+    );
+  });
+}
+
 /**
  * The same for a saved view. onlyFor names the author of a personal view: nobody else gets the
  * entry. Null is for a shared view, and for the deletion others see when the sharing ends.

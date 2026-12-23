@@ -8,3 +8,6 @@ export {
   normalizeTeamspaceDescription as normalizeBaseDescription,
   normalizeTeamspaceName as normalizeBaseName,
 } from "@/lib/teamspaces/rules";
+
+/** How many entries of a table one call may write. */
+export const MAX_WRITTEN_ENTRIES = 1000;

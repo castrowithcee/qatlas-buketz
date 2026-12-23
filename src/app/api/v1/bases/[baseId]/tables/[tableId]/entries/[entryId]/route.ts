@@ -1,0 +1,43 @@
+import {
+  baseEntryChangeSchema,
+  baseEntryParamsSchema,
+} from "@/lib/api/endpoints/base-entries";
+import { errors } from "@/lib/api/errors";
+import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
+import { apiRoute } from "@/lib/api/route";
+import { baseEntryRefusal } from "@/app/api/v1/bases/answer";
+import { changeBaseEntry, getBaseEntry } from "@/lib/bases";
+
+export const dynamic = "force-dynamic";
+
+export const GET = apiRoute({ access: "any" }, async ({ auth, params }) => {
+  const { baseId, tableId, entryId } = parseInput(
+    baseEntryParamsSchema,
+    params,
+    "parameter",
+  );
+  const entry = await getBaseEntry(auth.actor, baseId, tableId, entryId);
+  if (!entry) throw errors.notFound();
+  return Response.json(entry);
+});
+
+export const PATCH = apiRoute(
+  { access: "any" },
+  async ({ request, auth, params }) => {
+    const { baseId, tableId, entryId } = parseInput(
+      baseEntryParamsSchema,
+      params,
+      "parameter",
+    );
+    const { version, ...change } = await parseBody(
+      baseEntryChangeSchema,
+      request,
+    );
+    const result = await changeBaseEntry(auth.actor, baseId, tableId, entryId, {
+      ...change,
+      version: requestedVersion(request, version),
+    });
+    if (!("entry" in result)) throw baseEntryRefusal(result);
+    return Response.json(result.entry);
+  },
+);
