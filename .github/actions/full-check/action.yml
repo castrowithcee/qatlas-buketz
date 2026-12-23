@@ -10,7 +10,7 @@ runs:
   using: composite
   steps:
     - name: Prepare the stack configuration
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh prepare-the-stack-configuration {0}
       # Shell variables win over .env in compose, so PUBLIC_URL matches the published test port
       # (the origin check compares against it) without editing the template.
       run: |
@@ -40,32 +40,65 @@ runs:
         cache: npm
 
     - run: npm ci
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh npm-ci {0}
     - run: npm run lint
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh lint {0}
     - run: npm run typecheck
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh typecheck {0}
     - run: npm test
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh unit-tests {0}
+
+    - name: Install oasdiff
+      shell: bash .github/scripts/logged-step.sh install-oasdiff {0}
+      run: |
+        archive="$RUNNER_TEMP/oasdiff.tar.gz"
+        curl -sSfL --retry 3 -o "$archive" \
+          https://github.com/oasdiff/oasdiff/releases/download/v1.46.0/oasdiff_1.46.0_linux_amd64.tar.gz
+        echo "f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9  $archive" | sha256sum -c -
+        mkdir -p "$RUNNER_TEMP/oasdiff"
+        tar -xzf "$archive" -C "$RUNNER_TEMP/oasdiff" oasdiff
+        echo "OASDIFF=$RUNNER_TEMP/oasdiff/oasdiff" >> "$GITHUB_ENV"
+    - run: node scripts/api-compat.mjs --self-test
+      shell: bash .github/scripts/logged-step.sh api-compatibility-self-test {0}
+    # Compares with the last release tag.
+    - run: node scripts/api-compat.mjs
+      shell: bash .github/scripts/logged-step.sh api-compatibility {0}
+
     - run: npm run build
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh build {0}
     - run: npm run build:worker
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh build-worker {0}
+    - run: npm run build:collab
+      shell: bash .github/scripts/logged-step.sh build-collab {0}
     - run: npm run build:cli
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh build-cli {0}
 
     - name: Start the stack
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh start-the-stack {0}
       run: docker compose up -d --build --wait
 
+    - name: Look for sharp and libvips in the app image
+      shell: bash .github/scripts/logged-step.sh look-for-sharp-and-libvips {0}
+      run: |
+        files="$(docker compose exec -T app find / -xdev 2> /dev/null)" || true
+        grep -qx /app/server.js <<< "$files" || { echo "::error::cannot list the files of the app image"; exit 1; }
+        if grep -iE 'libvips|/node_modules/(sharp|@img)(/|$)' <<< "$files"; then
+          echo "::error::the app image contains the files above"
+          exit 1
+        fi
+
+    - name: Check the license notices in the images
+      shell: bash .github/scripts/logged-step.sh check-license-notices {0}
+      run: .github/scripts/check-notices.sh
+
     - name: Integration tests
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh integration-tests {0}
       run: npm run test:integration
 
     # The image holds the browsers with their system packages, whose mirror is sometimes slow. The
     # tests themselves stay on the runner, because they call docker compose.
     - name: Start the browsers
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh start-the-browsers {0}
       run: |
         version="$(node -p 'require("@playwright/test/package.json").version')"
         image="mcr.microsoft.com/playwright:v$version-noble"
@@ -81,12 +114,12 @@ runs:
         echo "PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3010/" >> "$GITHUB_ENV"
 
     - name: Browser tests
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh browser-tests {0}
       run: npm run test:browser
 
     - name: Repeat new and changed tests
       if: inputs.repeat-tests-since != ''
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh repeat-new-and-changed-tests {0}
       env:
         BASE: ${{ inputs.repeat-tests-since }}
       run: .github/scripts/repeat-changed-tests.sh "$BASE"
@@ -100,3 +133,9 @@ runs:
       if: always()
       shell: bash
       run: docker compose down -v
+
+    # Last, because the container logs above are longer than the part of the job log most readers get.
+    - name: Report the failed step
+      if: failure()
+      shell: bash
+      run: .github/scripts/report-failed-step.sh

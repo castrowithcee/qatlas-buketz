@@ -2,15 +2,24 @@
 
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
-import { fileCursorSchema } from "@/lib/api/endpoints/dateien";
+import {
+  fileCursorSchema,
+  fileUsageCursorSchema,
+} from "@/lib/api/endpoints/dateien";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import {
   attachFile,
   detachFile,
   listFilesPage,
+  listFileUsages,
   type FileCursor,
+  type FileUsageCursor,
 } from "@/lib/files";
+import { pagePath, taskPath } from "@/lib/auth/routes";
+import { createPage, prepareFilePage, type FilePageRefusal } from "@/lib/pages";
+import { ConversionError } from "@/lib/pages/collab";
+import type { NoteCode } from "@/lib/pages/format/read-context";
 import type { CommentTarget } from "./comment-actions";
 import { loadTaskForm } from "./data";
 
@@ -102,4 +111,109 @@ export async function projectFilesAction(
       next: page.next,
     }
   );
+}
+
+export type FileUsages = {
+  items: {
+    kind: "page" | "task";
+    id: string;
+    title: string;
+    placeName: string;
+    href: string;
+  }[];
+  /** Only with the first page. */
+  hidden?: number;
+  next: FileUsageCursor | null;
+};
+
+/** Where a file is used; null when it cannot be read. */
+export async function fileUsagesAction(
+  workspaceId: string,
+  fileId: string,
+  after: FileUsageCursor | null,
+): Promise<FileUsages | null> {
+  const who = await sessionActor();
+  if (!who) return null;
+  const cursor = fileUsageCursorSchema.safeParse(after);
+  const list = await listFileUsages(who, fileId, {
+    limit: 25,
+    after: cursor.success ? cursor.data : null,
+  });
+  return (
+    list && {
+      ...list,
+      items: list.items.map(
+        ({ kind, id, title, placeKind, placeId, placeName }) => ({
+          kind,
+          id,
+          title,
+          placeName,
+          href:
+            kind === "task"
+              ? taskPath(workspaceId, placeId, id)
+              : pagePath(workspaceId, { kind: placeKind, id: placeId }, id),
+        }),
+      ),
+    }
+  );
+}
+
+export type FilePageAnswer =
+  | {
+      status: "done";
+      title: string;
+      href: string;
+      notes: { code: NoteCode; line: number }[];
+      omittedNotes: number;
+    }
+  | { status: "refused"; message: string };
+
+const NOT_A_PAGE: Record<FilePageRefusal["status"], string> = {
+  not_found: "Diese Datei gibt es hier nicht mehr.",
+  forbidden: FORBIDDEN,
+  blocked: "Der Virenscan hat die Datei gesperrt.",
+  invalid: "Die Datei ist keine Markdown-Datei in UTF-8.",
+  too_large: "Die Datei ist größer als 1 MB.",
+  revision_expired: "Die Seite ließ sich nicht anlegen.",
+  unknown_revision: "Die Seite ließ sich nicht anlegen.",
+  unknown_target:
+    "Die Datei verweist auf etwas, das es nicht gibt oder das du nicht siehst.",
+  refused: "Der Inhalt der Datei lässt sich nicht als Seite übernehmen.",
+};
+
+/** A new page in the place of the file, which may be another project of the task. */
+export async function createPageFromFileAction(
+  fileId: string,
+): Promise<FilePageAnswer> {
+  const no = (message: string) => ({ status: "refused" as const, message });
+  const who = await sessionActor();
+  if (!who) return no(SIGNED_OUT);
+  try {
+    const prepared = await prepareFilePage(who, fileId);
+    if (prepared.status !== "prepared") return no(NOT_A_PAGE[prepared.status]);
+    const { workspaceId, place, page } = prepared.draft;
+    const result = await createPage(who, place, page);
+    switch (result.status) {
+      case "created":
+        break;
+      case "archived":
+        return no("Dieser Ort ist archiviert und nimmt keine Seiten auf.");
+      case "invalid":
+        return no("Hier gibt es keinen aktiven Seitentyp.");
+      default:
+        return no(NOT_A_PAGE[result.status]);
+    }
+    refresh();
+    const { notes, omittedNotes } = page.content;
+    return {
+      status: "done",
+      title: result.page.title,
+      href: pagePath(workspaceId, place, result.page.id),
+      notes: notes.map(({ code, line }) => ({ code, line })),
+      omittedNotes,
+    };
+  } catch (error) {
+    if (!(error instanceof ConversionError)) throw error;
+    return no("Die Umwandlung ist gerade nicht möglich. Versuche es erneut.");
+  }
 }

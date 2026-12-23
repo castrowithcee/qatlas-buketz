@@ -151,6 +151,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:?MAIL_FROM missing in .env}
       VIRUS_SCAN: ${VIRUS_SCAN:-1}
+      SOURCE_URL: ${SOURCE_URL:-}
       <<: *storage-env
     volumes:
       - files:/data/files
@@ -210,6 +211,35 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+
+  # Connections of pages that are open. The reverse proxy passes /collab/ of PUBLIC_URL on to port
+  # 3001 of this service, with WebSocket upgrade. Without that pages can still be read, and changed
+  # through the API.
+  collab:
+    image: ghcr.io/castrowithcee/qatlas-buketz:${BUKETZ_VERSION:-local}
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    command: ["node", "collab.js"]
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: buketz_app
+      DB_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in secrets.env}
+      PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL missing in .env}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET missing in secrets.env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # Of the process only: without the database it keeps its connections and waits.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
 
   # Opens files nobody trusts: no internet, no database, no secrets, nothing to write to.
   # The worker does not depend on it and keeps running without it.

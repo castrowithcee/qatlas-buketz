@@ -4,6 +4,7 @@
  */
 
 import { join } from "node:path";
+import type { SplitResult } from "../format/split-title";
 import type {
   OpenInput,
   OpenResult,
@@ -12,17 +13,22 @@ import type {
 } from "./output";
 import type { PrepareInput, PrepareResult } from "./prepare";
 import type { MergeInput, MergeResult } from "./merge";
+import type { CompareInput } from "./compare";
+import type { RestoreInput, RestoreResult } from "./restore";
 import { ProcessPool } from "./process-pool";
 
+export type { PageComparison, VersionSide } from "./compare";
 export type { MergeInput, MergeResult } from "./merge";
+export type { RestoreResult } from "./restore";
 export type {
   OpenInput,
   OpenResult,
   RenderInput,
   RenderResult,
+  StoredPage,
 } from "./output";
 export type { Plan, PrepareInput, PrepareResult } from "./prepare";
-export type { Source, StoredChange } from "./source";
+export type { Source, StoredChange, WrittenChange } from "./source";
 export type { Target } from "./targets";
 export { ConversionError, type ConversionErrorCode } from "./process-pool";
 
@@ -47,16 +53,35 @@ const merges = new ProcessPool(FILE, {
   heapMb: 1_024,
 });
 
-/** Reads a stored revision. The JSON is one of the three formats, `renderPage` makes the other two of it. */
+/** Reads a stored revision or version. The JSON is one of the three formats, `renderPage` makes the other two of it. */
 export const openPage = (source: OpenInput): Promise<OpenResult> =>
   conversions.run("openPage", source);
 
 export const renderPage = (input: RenderInput): Promise<RenderResult> =>
   conversions.run("renderPage", input);
 
+/** The Yjs state of a page that still holds its Markdown, the same bytes every time. */
+export const convertMarkdown = (input: {
+  pageId: string;
+  markdown: string;
+}): Promise<Uint8Array> => conversions.run("convertMarkdown", input);
+
 /** Before the lock: turns Markdown into a change of the revision its author has read. */
 export const prepareWrite = (input: PrepareInput): Promise<PrepareResult> =>
   conversions.run("prepareWrite", input);
+
+/** Two versions with the titles of what they point to. Gives a `PageComparison` as JSON in UTF-8. */
+export const comparePages = (
+  input: CompareInput,
+): Promise<Uint8Array<ArrayBuffer>> => conversions.run("comparePages", input);
+
+/** Before the lock: turns the way back to a version into a change of the revision its author has read. */
+export const prepareRestore = (input: RestoreInput): Promise<RestoreResult> =>
+  conversions.run("prepareRestore", input);
+
+/** Takes the title out of a Markdown document that becomes a page. */
+export const splitDocument = (markdown: string): Promise<SplitResult> =>
+  conversions.run("splitTitle", markdown);
 
 /** Under the lock, and only if the page has a newer revision than the one the change was prepared for. */
 export const mergeWrite = (input: MergeInput): Promise<MergeResult> =>

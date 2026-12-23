@@ -98,8 +98,8 @@ export function DeleteTask({
               </p>
             )}
             <p>
-              Bis {preview.until} lässt sie sich aus dem Papierkorb
-              wiederherstellen.
+              {preview.until ? `Bis ${preview.until}` : "Ohne Frist"} lässt sie
+              sich aus dem Papierkorb wiederherstellen.
             </p>
           </>
         )}

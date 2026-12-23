@@ -32,7 +32,7 @@ export async function trashPage(
       version: task.version,
       deletedBy: task.deletedBy,
       deletedAt: entryTime(task.deletedAt),
-      until: entryTime(task.restorableUntil),
+      until: task.restorableUntil && entryTime(task.restorableUntil),
       deletedWith: task.deletedWith,
     })),
     next: page.next && encodeCursor(page.next),

@@ -11,6 +11,7 @@ const workspace = {
   projects: [],
   canCreate: false,
   canManageMembers: false,
+  canManageSettings: false,
 };
 const link = (name: string) => screen.queryByRole("link", { name });
 
@@ -27,6 +28,7 @@ describe("WorkspaceOverview", () => {
     expect(link("Felder")?.getAttribute("href")).toBe("/workspaces/w/felder");
     expect(link("Projekt anlegen")).toBeNull();
     expect(link("Mitglieder")).toBeNull();
+    expect(link("Einstellungen")).toBeNull();
   });
 
   it("links every project and the administration with the right", () => {
@@ -37,6 +39,7 @@ describe("WorkspaceOverview", () => {
             ...workspace,
             canCreate: true,
             canManageMembers: true,
+            canManageSettings: true,
             projects: [
               { id: "p", name: "Offen", archived: false },
               { id: "a", name: "Alt", archived: true },
@@ -51,5 +54,8 @@ describe("WorkspaceOverview", () => {
     expect(link("Alt")).toBeTruthy();
     expect(link("Projekt anlegen")).toBeTruthy();
     expect(link("Mitglieder")).toBeTruthy();
+    expect(link("Einstellungen")?.getAttribute("href")).toBe(
+      "/workspaces/w/einstellungen",
+    );
   });
 });

@@ -102,6 +102,15 @@ export const catalogContracts = {
     creation: creationSchema,
     change: changeSchema({}),
   },
+  "project-statuses": {
+    title: "project statuses",
+    one: "project status",
+    entry: entrySchema.extend({ color: colorField }),
+    fields: [...ENTRY_FIELDS, "color"],
+    coreFields: [...ENTRY_CORE_FIELDS, "color"],
+    creation: creationSchema.extend({ color: colorField }),
+    change: changeSchema({ color: colorField.optional() }),
+  },
 } satisfies Record<
   Catalog,
   {

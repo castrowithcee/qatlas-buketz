@@ -1,5 +1,10 @@
 import { z } from "zod";
+import {
+  DEFAULT_STREAM_LIMITS,
+  streamLimitsSchema,
+} from "@/lib/sync/stream-limits";
 import { allowedNetworksSchema } from "@/lib/webhooks/address";
+import { trashDaysSchema, type TrashDays } from "@/lib/workspaces/trash-days";
 
 /**
  * Every setting of the instance: what a value has to look like, and what counts while there is none.
@@ -10,9 +15,19 @@ export const INSTANCE_SETTINGS = {
     schema: allowedNetworksSchema,
     fallback: [] as string[],
   },
+  // The most a workspace may choose for its trash. The migration stores 365. Without a row or with a
+  // value that does not fit, app.effective_trash_days ends nothing.
+  "trash.max_days": {
+    schema: trashDaysSchema,
+    fallback: "unlimited" as TrashDays,
+  },
   "link_previews.enabled": {
     schema: z.boolean(),
     fallback: true as boolean,
+  },
+  "sync.stream_limits": {
+    schema: streamLimitsSchema,
+    fallback: DEFAULT_STREAM_LIMITS,
   },
 } satisfies Record<string, { schema: z.ZodType; fallback: unknown }>;
 

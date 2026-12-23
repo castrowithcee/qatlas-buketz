@@ -1,3 +1,4 @@
+import { taskKey } from "@/app/_ui/use-save";
 import { valuesOfControl, type Control, type Values } from "../values";
 import type { TaskContext } from "./context";
 
@@ -29,6 +30,10 @@ export const editedTask = (
 
 /** The key of one value for `useSave`. */
 export const saveKey = (
-  { accountId, taskId }: Pick<EditedTask, "accountId" | "taskId">,
+  {
+    accountId,
+    projectId,
+    taskId,
+  }: Pick<EditedTask, "accountId" | "projectId" | "taskId">,
   name: string,
-) => `${accountId}:task:${taskId}:${name}`;
+) => taskKey(accountId, projectId, taskId) + name;

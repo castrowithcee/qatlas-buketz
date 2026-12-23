@@ -38,6 +38,13 @@ export const textOutcomeSchema = z.discriminatedUnion("status", [
     status: z.literal("text"),
     text: z.string().max(MAX_TEXT_CHARS),
     truncated: z.boolean(),
+    // Where pages, slides or sheets begin, counted in characters from 1, and what each is (page:3).
+    sections: z
+      .object({
+        starts: z.array(z.int().positive()),
+        ids: z.array(z.string().max(30)),
+      })
+      .optional(),
   }),
   z.object({ status: z.literal("empty") }),
   unreadable,

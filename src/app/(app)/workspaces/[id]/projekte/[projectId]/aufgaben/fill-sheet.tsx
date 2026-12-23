@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
 import { Sheet } from "@/app/_ui/sheet";
@@ -92,6 +93,13 @@ export function useFillSheet() {
   const close = () => setFill(null);
   return {
     open: setFill,
-    sheet: fill && <FillSheet fill={fill} onClose={close} onDone={close} />,
+    // Outside of the task, whose controls are disabled once somebody else deletes it: what is
+    // entered here is kept nowhere else.
+    sheet:
+      fill &&
+      createPortal(
+        <FillSheet fill={fill} onClose={close} onDone={close} />,
+        document.body,
+      ),
   };
 }

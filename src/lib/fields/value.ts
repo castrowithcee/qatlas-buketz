@@ -98,7 +98,7 @@ function referenced(raw: unknown, known: ReadonlySet<string>): string | null {
   return known.has(id) ? id : null;
 }
 
-function isCalendarDate(value: string): boolean {
+export function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) {
     return false;
   }

@@ -1,5 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import { listen } from "@/lib/db/listen";
+import { getInstanceSetting } from "@/lib/instance-settings";
 import { errorFields, log } from "@/lib/log";
 import { listChanges, type Change } from "./index";
 
@@ -21,8 +22,14 @@ export type StreamEvent =
   | { type: "change"; seq: number; change: Change }
   /** Entries after the position are gone. The stream goes on from seq, the data must be reloaded. */
   | { type: "expired"; seq: number }
-  /** The last event of a stream that must not be opened again as it was. */
-  | { type: "end"; reason: "access_lost" | "unauthenticated" };
+  /**
+   * The last event of a stream that must not be opened again as it was, after too_many_streams
+   * only not at once.
+   */
+  | {
+      type: "end";
+      reason: "access_lost" | "unauthenticated" | "too_many_streams";
+    };
 
 const sleeping = new Map<string, Set<() => void>>();
 let stopListening: (() => void) | undefined;
@@ -62,6 +69,9 @@ function subscribe(ids: string[], wake: () => void): () => void {
   };
 }
 
+/** How many streams are open in this process, by token or by account for its sessions. */
+const openStreams = new Map<string, number>();
+
 let reading = 0;
 const queued: (() => void)[] = [];
 
@@ -99,10 +109,37 @@ export async function openChangeStream(
   if (start.status === "not_found") return start;
   // An expired position is reported by the first read of the stream.
   const from = start.status === "ok" && after === null ? start.seq : after;
+  const limits = await getInstanceSetting("sync.stream_limits");
   return {
     status: "ok",
-    follow: (signal) => follow(actor, workspaceId, from, authenticated, signal),
+    follow: (signal) =>
+      withinLimit(
+        actor.tokenId ?? actor.accountId,
+        actor.tokenId ? limits.token : limits.account,
+        () => follow(actor, workspaceId, from, authenticated, signal),
+      ),
   };
+}
+
+/** Takes the place with the first read, so that a stream nobody reads never holds one. */
+async function* withinLimit(
+  holder: string,
+  limit: number,
+  start: () => AsyncGenerator<StreamEvent[]>,
+): AsyncGenerator<StreamEvent[]> {
+  const others = openStreams.get(holder) ?? 0;
+  if (others >= limit) {
+    yield [{ type: "end", reason: "too_many_streams" }];
+    return;
+  }
+  openStreams.set(holder, others + 1);
+  try {
+    yield* start();
+  } finally {
+    const left = openStreams.get(holder)! - 1;
+    if (left > 0) openStreams.set(holder, left);
+    else openStreams.delete(holder);
+  }
 }
 
 async function* follow(

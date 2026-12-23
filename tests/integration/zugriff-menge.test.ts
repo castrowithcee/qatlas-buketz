@@ -448,7 +448,7 @@ describe("what the policies show", () => {
       ["page_state", `${p} 0`, "place", p, "project.edit"],
       ["page_change", `${p} 2`, "place", p, "project.view"],
       ["page_change", `${p} 1`, "place", p, "project.edit"],
-      ["page_version", `${p} 2`, "place", p, "project.view"],
+      ["page_version", `${p} 2`, "place", p, "project.history"],
       ["page_version", `${p} 1`, "place", p, "project.history"],
     ]),
     ...groupRoles.map(([p, g]) => [

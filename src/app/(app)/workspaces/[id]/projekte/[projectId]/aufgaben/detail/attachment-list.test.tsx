@@ -12,12 +12,15 @@ import {
   fileSize,
   type AttachmentItem,
 } from "./attachment-list";
+import { fileUsagesAction } from "../attachment-actions";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("../attachment-actions", () => ({
   attachFileAction: vi.fn(),
+  createPageFromFileAction: vi.fn(),
   detachAttachmentAction: vi.fn(),
+  fileUsagesAction: vi.fn(),
   projectFilesAction: vi.fn(),
 }));
 
@@ -229,11 +232,86 @@ describe("AttachmentList", () => {
     expect(FakeRequest.sent).toHaveLength(1);
   });
 
+  it("loads where a file is used only when asked", async () => {
+    vi.mocked(fileUsagesAction)
+      .mockResolvedValueOnce({
+        items: [
+          {
+            kind: "page",
+            id: "s",
+            title: "Plan",
+            placeName: "Büro",
+            href: "/workspaces/w/wissen/t/seiten/s",
+          },
+        ],
+        hidden: 1,
+        next: { kind: "page", id: "s" },
+      })
+      .mockResolvedValueOnce({
+        items: [
+          {
+            kind: "task",
+            id: "a",
+            title: "Bau",
+            placeName: "Büro",
+            href: "/workspaces/w/projekte/p/aufgaben/a",
+          },
+        ],
+        next: null,
+      });
+    show([item({})]);
+    expect(fileUsagesAction).not.toHaveBeenCalled();
+    const button = screen.getByRole("button", { name: /^Verwendet in/ });
+    await act(async () => fireEvent.click(button));
+    expect(screen.getByRole("link", { name: "Plan" })).toBeTruthy();
+    expect(screen.getByText(/1 weitere Stelle/)).toBeTruthy();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: /^Weitere Verw/ })),
+    );
+    expect(screen.getByText(/1 weitere Stelle/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Weitere Verw/ })).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("link", { name: "Bau" }),
+    );
+    fireEvent.click(button);
+    expect(screen.queryByRole("link", { name: "Plan" })).toBeNull();
+  });
+
   it("writes sizes in German", () => {
     expect([0, 1536, 5 * 1024 * 1024].map(fileSize)).toEqual([
       "0 B",
       "1,5 KB",
       "5 MB",
     ]);
+  });
+});
+
+describe("a Markdown attachment", () => {
+  const markdown = {
+    name: "Plan.md",
+    contentType: "application/octet-stream",
+  };
+  const action = () =>
+    screen.queryByRole("menuitem", {
+      hidden: true,
+      name: "Als Seite übernehmen",
+    });
+
+  it("offers to become a page only to who may edit", () => {
+    show([item(markdown)]);
+    expect(action()).not.toBeNull();
+    cleanup();
+    show([item({ ...markdown, detachable: false })], false);
+    expect(action()).toBeNull();
+  });
+
+  it.each([
+    { name: "Plan.pdf", contentType: "application/pdf" },
+    { name: "bild.md", contentType: "image/png" },
+    { ...markdown, size: 1_000_001 },
+    { ...markdown, scanStatus: "blocked" as const },
+  ])("does not offer it for %o", (more) => {
+    show([item(more)]);
+    expect(action()).toBeNull();
   });
 });

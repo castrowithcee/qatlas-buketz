@@ -7,6 +7,9 @@ export const NOTIFICATIONS_PATH = "/hinweise";
 export const SIGN_IN_PATH = "/anmelden";
 export const FORGOT_PASSWORD_PATH = "/passwort-vergessen";
 export const NEW_PASSWORD_PATH = "/passwort-neu";
+/** Source code and licenses, open to everybody who reaches the instance (AGPL-3.0 section 13). */
+export const LICENSES_PATH = "/lizenzen";
+export const LIBRARY_NOTICES_PATH = "/lizenzen/bibliotheken";
 export const TOTP_SETUP_PATH = "/konto/zwei-faktor";
 export const ADMIN_PATH = "/admin";
 export const ADMIN_ACCOUNTS_PATH = "/admin/konten";
@@ -28,6 +31,9 @@ export function workspaceCatalogsPath(workspaceId: string): string {
 }
 export function workspaceFieldsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/felder`;
+}
+export function workspaceSettingsPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/einstellungen`;
 }
 export function projectPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projekte/${projectId}`;
@@ -110,6 +116,8 @@ const PUBLIC_PAGES = new Set([
   SIGN_IN_PATH,
   FORGOT_PASSWORD_PATH,
   NEW_PASSWORD_PATH,
+  LICENSES_PATH,
+  LIBRARY_NOTICES_PATH,
   MANIFEST_PATH,
   APPLE_ICON_PATH,
   ...Object.values(ICON_PATHS),

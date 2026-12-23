@@ -39,12 +39,16 @@ export type SearchFilter = {
   place?: string[];
   kind?: SearchKind[];
   /**
-   * Accounts: who made it, of a file who made its current version. Matches only where the actor may
-   * see that.
+   * Accounts: who made it, of a file who made its current version, of a page who changed it last.
+   * Matches only where the actor may see that.
    */
   person?: string[];
   status?: string[];
   label?: string[];
+  /** Only pages of these types. */
+  pageType?: string[];
+  /** Only these pages and all pages below them. */
+  page?: string[];
   /** Calendar dates of the last change (YYYY-MM-DD) in UTC, including that day. */
   from?: string;
   until?: string;
@@ -71,11 +75,22 @@ export type SearchHit = {
   titleMatches: TextMatch[];
   /** What the object is a part of, such as the task of a comment. */
   parent: { kind: SearchKind; id: string } | null;
+  /** The pages above a page, from the top one on. Null for other kinds. */
+  path: { id: string; title: string }[] | null;
+  pageType: { id: string; name: string } | null;
   workspace: { id: string; name: string };
   /** One where the actor sees the object, the one asked for if there was a filter. */
   place: { id: string; kind: PlaceKind; name: string; archived: boolean };
   /** Untrusted, from the first match on. Null without a text. */
   excerpt: Excerpt | null;
+  /**
+   * The section that holds the excerpt: of a page the heading with its text, of a file its page,
+   * slide or sheet (page:3, slide:2, sheet:1). Null before the first one and when the text itself
+   * has no match.
+   */
+  section: { id: string; text: string } | null;
+  /** Of a file: whether the text of its current version is still being read. Null for other kinds. */
+  contentState: "pending" | "read" | "unreadable" | null;
   /** Calendar date of the last change in UTC. */
   updatedOn: string;
   // Who and when only with project.history, of a comment always. Null without it.
@@ -149,6 +164,8 @@ export function search(
     people: ids(filter.person),
     statuses: ids(filter.status),
     labels: ids(filter.label),
+    types: ids(filter.pageType),
+    pages: ids(filter.page),
     from: filter.from,
     until: filter.until,
     archived: filter.archived,
@@ -221,11 +238,33 @@ export function search(
   });
 }
 
+/** A heading can be as long as any text, so only its beginning is returned. */
+const HEADING_LENGTH = 500;
+
+// An excerpt never leaves the section that it names, so that whoever reads only that one finds all
+// of it there.
 const CONTENT_SQL = `
+  WITH RECURSIVE hit AS (
+    SELECT a.n, h.*
+      FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a (hit, n)
+     CROSS JOIN LATERAL jsonb_to_record(a.hit) AS h (kind text, id uuid, place uuid, sees boolean)
+  ), above (page_id, level, id, title, parent_id) AS (
+    SELECT h.id, 1, u.id, u.title, u.parent_id
+      FROM hit h JOIN page p ON p.id = h.id JOIN page u ON u.id = p.parent_id
+     WHERE h.kind = 'page'
+    UNION ALL
+    SELECT a.page_id, a.level + 1, u.id, u.title, u.parent_id
+      FROM above a JOIN page u ON u.id = a.parent_id
+  )
   SELECT e.kind, e.object_id AS id, CASE WHEN e.title <> '' THEN e.title ELSE o.title END AS title,
          e.title <> '' AS "ownTitle",
          CASE WHEN e.parent_id IS NOT NULL
               THEN json_build_object('kind', e.parent_kind, 'id', e.parent_id) END AS parent,
+         CASE WHEN e.kind = 'page' THEN (
+           SELECT coalesce(json_agg(json_build_object('id', a.id, 'title', a.title) ORDER BY a.level DESC), '[]')
+             FROM above a WHERE a.page_id = e.object_id) END AS path,
+         (SELECT json_build_object('id', t.id, 'name', t.name) FROM page_type t WHERE t.id = e.type_id)
+           AS "pageType",
          json_build_object('id', w.id, 'name', w.name) AS workspace,
          json_build_object('id', p.id, 'kind', p.kind, 'name', pe.title, 'archived', pe.archived) AS place,
          to_char(e.changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "updatedOn",
@@ -235,9 +274,19 @@ const CONTENT_SQL = `
               THEN json_build_object('type', 'import', 'name', c.imported_author, 'importedBy', ${entryActor("c")})
               WHEN h.sees AND (e.kind = 'comment' OR num_nonnulls(e.person_id, e.token_name) > 0)
               THEN ${entryActor("e", "person_id")} END AS person,
-         x.part, x.start > 1 AS "cutStart", length(e.body) >= x.start + ${EXCERPT_LENGTH} AS "cutEnd"
-    FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a (hit, n)
-   CROSS JOIN LATERAL jsonb_to_record(a.hit) AS h (kind text, id uuid, place uuid, sees boolean)
+         CASE WHEN s.heading IS NOT NULL THEN json_build_object('id', s.heading, 'text',
+           CASE WHEN e.kind = 'file' AND s.heading LIKE 'page:%' THEN 'Seite ' || split_part(s.heading, ':', 2)
+                WHEN e.kind = 'file' AND s.heading LIKE 'slide:%' THEN 'Folie ' || split_part(s.heading, ':', 2)
+                ELSE split_part(substr(e.body, s.heading_at, ${HEADING_LENGTH}), chr(10), 1) END) END AS section,
+         -- A file without text is read all the same.
+         CASE WHEN e.kind = 'file' THEN (
+           SELECT CASE ft.state WHEN 'read' THEN 'read' WHEN 'empty' THEN 'read'
+                    WHEN 'unreadable' THEN 'unreadable' ELSE 'pending' END
+             FROM file fi LEFT JOIN file_text ft ON ft.file_id = fi.id AND ft.number = fi.version
+            WHERE fi.id = e.object_id) END AS "contentState",
+         substr(e.body, x.start, least(${EXCERPT_LENGTH}, s.until - x.start)) AS part,
+         x.start > s.start AS "cutStart", s.until >= x.start + ${EXCERPT_LENGTH} + 1 AS "cutEnd"
+    FROM hit h
     JOIN search_entry e ON e.kind = h.kind AND e.object_id = h.id
     JOIN workspace w ON w.id = e.workspace_id
     JOIN place p ON p.id = h.place
@@ -245,7 +294,16 @@ const CONTENT_SQL = `
     LEFT JOIN task_comment c ON e.kind = 'comment' AND c.id = e.object_id
     LEFT JOIN search_entry o ON o.kind = e.parent_kind AND o.object_id = e.parent_id
    CROSS JOIN LATERAL (
-     SELECT s.start, substr(e.body, s.start, ${EXCERPT_LENGTH}) AS part
-       FROM (SELECT greatest(1, coalesce(regexp_instr(e.body, $2::text, 1, 1, 0, 'i'), 0) - ${EXCERPT_LEAD})
-                    AS start OFFSET 0) s) x
-   ORDER BY a.n`;
+     SELECT coalesce(regexp_instr(e.body, $2::text, 1, 1, 0, 'i'), 0) AS at OFFSET 0) f
+    LEFT JOIN search_section t ON (f.at > 0 OR e.kind = 'file') AND t.kind = e.kind AND t.object_id = e.object_id
+   CROSS JOIN LATERAL (
+     SELECT coalesce(t.starts[b.n], 1) AS start,
+            -- The end of the text or the line break before the next part, exclusive. Without a match
+            -- the content type of a file, its last part, is left out.
+            least(length(e.body) + 1,
+                  CASE WHEN f.at = 0 THEN nullif(t.starts[cardinality(t.starts)], 1)
+                       ELSE t.starts[b.n + 1] END - 1) AS until,
+            t.headings[b.n] AS heading, t.starts[array_position(t.headings, t.headings[b.n])] AS heading_at
+       FROM (SELECT width_bucket(f.at, t.starts) AS n) b) s
+   CROSS JOIN LATERAL (SELECT greatest(s.start, f.at - ${EXCERPT_LEAD}) AS start) x
+   ORDER BY h.n`;

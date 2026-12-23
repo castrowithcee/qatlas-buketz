@@ -30,6 +30,28 @@ describe("a setting of the instance", () => {
     expect(await getInstanceSetting(KEY)).toEqual(["10.0.0.0/8"]);
   });
 
+  it("never takes a limit of the trash that does not fit for a short one", async () => {
+    for (const value of [0, -1, 1.5, "365", null, 36_501]) {
+      stored({ value, version: "v" });
+      expect(await getInstanceSetting("trash.max_days")).toBe("unlimited");
+    }
+    stored({ value: 365, version: "v" });
+    expect(await getInstanceSetting("trash.max_days")).toBe(365);
+  });
+
+  it("limits the streams as preset when a number does not fit", async () => {
+    const preset = { account: 30, token: 10 };
+    for (const value of [{ account: 0, token: 10 }, { account: 30 }, 5]) {
+      stored({ value, version: "v" });
+      expect(await getInstanceSetting("sync.stream_limits")).toEqual(preset);
+    }
+    stored({ value: { account: 5, token: 1 }, version: "v" });
+    expect(await getInstanceSetting("sync.stream_limits")).toEqual({
+      account: 5,
+      token: 1,
+    });
+  });
+
   it("is checked before it is stored, and stored normalized", async () => {
     expect(
       await changeInstanceSetting(actor, KEY, ["nein"], null),
@@ -45,7 +67,7 @@ describe("a setting of the instance", () => {
     expect(
       await changeInstanceSetting(actor, KEY, ["10.1.2.3/8", ""], "v"),
     ).toEqual({ status: "changed" });
-    expect(sql.mock.calls[0]![1]).toEqual([KEY, '["10.0.0.0/8"]', "v"]);
+    expect(sql.mock.calls[0]![1]).toEqual([KEY, '["10.0.0.0/8"]', "v", null]);
 
     vi.mocked(withActingAccount).mockRejectedValue({ code: "42501" });
     expect(await changeInstanceSetting(actor, KEY, [], null)).toEqual({

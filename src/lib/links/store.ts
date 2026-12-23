@@ -2,7 +2,11 @@ import type { PoolClient } from "pg";
 import { readAuthEnv } from "@/lib/auth/config";
 import { runAtEnd } from "@/lib/db";
 import type { LinkKind } from "./address";
-import { findDescriptionLinks, listBlockReferences } from "./derive";
+import {
+  findDescriptionLinks,
+  listBlockFiles,
+  listBlockReferences,
+} from "./derive";
 
 /** Keeps the derived links in step with the texts and tells the changes about both ends. */
 
@@ -63,4 +67,18 @@ export async function setPageReferences(
     ],
   );
   return rows;
+}
+
+/** Derives which files the blocks of a page show. */
+export async function setPageFileUsages(
+  client: Client,
+  pageId: string,
+  content: unknown[],
+): Promise<void> {
+  const found = listBlockFiles(content);
+  await client.query("SELECT app.set_page_file_usages($1, $2, $3)", [
+    pageId,
+    found.map(({ block }) => block),
+    found.map(({ id }) => id),
+  ]);
 }

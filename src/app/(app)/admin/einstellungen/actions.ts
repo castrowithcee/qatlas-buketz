@@ -7,6 +7,15 @@ import {
   changeInstanceSetting,
   readInstanceSetting,
 } from "@/lib/instance-settings";
+import {
+  confirmedFor,
+  daysLabel,
+  enteredDays,
+  lossMessage,
+  type TrashFormState,
+} from "@/app/_ui/trash-days";
+import { MAX_TRASH_DAYS } from "@/lib/workspaces/trash-days";
+import { MAX_STREAM_LIMIT } from "@/lib/sync/stream-limits";
 import { MAX_ALLOWED_NETWORKS, MIN_PREFIX } from "@/lib/webhooks/address";
 
 export type NetworksState = {
@@ -116,5 +125,106 @@ export async function changeLinkPreviewsAction(
         message: "Dafür fehlt dir die Berechtigung.",
         entered,
       };
+  }
+}
+
+export type StreamLimitsState = {
+  tone: "info" | "error";
+  message: string;
+  /** Names of the fields the message is about. */
+  invalid?: string[];
+  /** Kept in the form after a refusal, after a conflict with the version the message showed. */
+  entered?: { account: string; token: string; version: string | null };
+} | null;
+
+export async function changeStreamLimitsAction(
+  _previous: StreamLimitsState,
+  form: FormData,
+): Promise<StreamLimitsState> {
+  const session = await requireInstanceAdmin();
+  const account = String(form.get("account") ?? "").trim();
+  const token = String(form.get("token") ?? "").trim();
+  const version = String(form.get("version") ?? "") || null;
+  const entered = { account, token, version };
+  const result = await changeInstanceSetting(
+    accountActor(session.user.id),
+    "sync.stream_limits",
+    { account: Number(account), token: Number(token) },
+    version,
+  );
+  switch (result.status) {
+    case "changed":
+      refresh();
+      return { tone: "info", message: "Gespeichert." };
+    case "forbidden":
+      return {
+        tone: "error",
+        message: "Dafür fehlt dir die Berechtigung.",
+        entered,
+      };
+    case "invalid":
+      return {
+        tone: "error",
+        message: `Gib ganze Zahlen von 1 bis ${MAX_STREAM_LIMIT} an.`,
+        invalid: result.issues.map(({ path }) => String(path[0])),
+        entered,
+      };
+    case "conflict": {
+      const { value, version: current } =
+        await readInstanceSetting("sync.stream_limits");
+      return {
+        tone: "error",
+        message: `Die Grenzen wurden inzwischen geändert. Gespeichert sind: ${value.account} je Konto und ${value.token} je API-Token. Erneutes Speichern ersetzt das.`,
+        entered: { account, token, version: current },
+      };
+    }
+  }
+}
+
+export async function changeTrashLimitAction(
+  _previous: TrashFormState,
+  form: FormData,
+): Promise<TrashFormState> {
+  const session = await requireInstanceAdmin();
+  const { days, ...entered } = enteredDays(form);
+  const result = await changeInstanceSetting(
+    accountActor(session.user.id),
+    "trash.max_days",
+    days,
+    entered.version || null,
+    confirmedFor(form, days),
+  );
+  switch (result.status) {
+    case "changed":
+      refresh();
+      return { tone: "info", message: "Gespeichert." };
+    case "forbidden":
+      return {
+        tone: "error",
+        message: "Dafür fehlt dir die Berechtigung.",
+        entered,
+      };
+    case "invalid":
+      return {
+        tone: "error",
+        message: `Gib mindestens 1 und höchstens ${MAX_TRASH_DAYS} Tage an.`,
+        invalid: true,
+        entered,
+      };
+    case "confirmation_required":
+      return {
+        tone: "error",
+        message: lossMessage(result.entries, "aller Workspaces"),
+        confirm: { entries: result.entries, days: String(days) },
+        entered,
+      };
+    case "conflict": {
+      const current = await readInstanceSetting("trash.max_days");
+      return {
+        tone: "error",
+        message: `Die Obergrenze wurde inzwischen geändert. Gespeichert ist: ${daysLabel(current.value)}. Erneutes Speichern ersetzt das.`,
+        entered: { ...entered, version: current.version ?? "" },
+      };
+    }
   }
 }

@@ -15,6 +15,7 @@ export * from "./attachments";
 export * from "./rules";
 export * from "./scan";
 export * from "./upload";
+export * from "./usages";
 export { cleanUpFiles } from "./cleanup";
 export * from "./text";
 

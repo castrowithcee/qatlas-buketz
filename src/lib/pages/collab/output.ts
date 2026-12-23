@@ -18,8 +18,11 @@ import {
 import { readState } from "./state";
 import { keyOf, listTargets, type Target } from "./targets";
 
-/** A revision, or one section of it. */
-export type OpenInput = Source & { section?: string };
+/** The JSON of a page as a version keeps it. */
+export type StoredPage = { json: string };
+
+/** A revision or a version, or one section of it. */
+export type OpenInput = (Source | StoredPage) & { section?: string };
 export type OpenResult =
   | {
       ok: true;
@@ -48,10 +51,7 @@ const encode = (text: string) => new TextEncoder().encode(text);
 
 export function openPage({ section, ...source }: OpenInput): OpenResult {
   return guarded((): OpenResult => {
-    const { doc, format } = openSource(source);
-    const state = readState(doc, format);
-    repairIds(state);
-    let { page } = state;
+    let page = readPage(source);
     if (section !== undefined) {
       const range = findSection(page, section);
       if (!range) return failed({ code: "unknown_section" });
@@ -63,6 +63,14 @@ export function openPage({ section, ...source }: OpenInput): OpenResult {
       targets: listTargets(page.content ?? []),
     };
   });
+}
+
+export function readPage(source: Source | StoredPage): Page {
+  if ("json" in source) return JSON.parse(source.json);
+  const { doc, format } = openSource(source);
+  const state = readState(doc, format);
+  repairIds(state);
+  return state.page;
 }
 
 export function renderPage({

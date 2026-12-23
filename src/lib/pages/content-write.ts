@@ -8,19 +8,21 @@ import {
   type MergeResult,
   type PrepareInput,
   type PrepareResult,
-  type StoredChange,
   type Target,
+  type WrittenChange,
 } from "./collab";
 import {
   EMPTY_STATE,
   insertChange,
   insertCheckpoint,
   selectRevision,
+  type PageRow,
 } from "./content-sql";
 import { findHidden } from "./content-titles";
 import { FORMAT_VERSION } from "./format/types";
 import { UUID, type PagePlace } from "./read";
 import { checkContent } from "./rules";
+import { saveVersion } from "./version-save";
 
 /**
  * Writing the content of a page takes two steps. The first one converts, which can take seconds,
@@ -165,39 +167,57 @@ export type StoreContentResult =
   | ContentRefusal;
 
 /**
+ * The locks of every change of the content: the row of the page, so that it keeps its place and
+ * nobody moves it to where the actor may not edit, and then its head, which orders the changes. The
+ * lock of the tree is not needed, nothing about the tree is read or changed. It would let all pages
+ * of a workspace wait for each other. Who holds that lock waits at most for the row of the page, and
+ * who holds this row never waits for the tree.
+ */
+export async function lockEditable(
+  client: PoolClient,
+  pageId: string,
+): Promise<Access> {
+  // Locks nothing without the right to edit, which the next step answers.
+  await client.query("SELECT 1 FROM page WHERE id = $1 FOR KEY SHARE", [
+    pageId,
+  ]);
+  return checkEditable(client, pageId);
+}
+
+/** The second lock, only after the first one said that the actor may edit. */
+export async function lockHead(
+  client: PoolClient,
+  pageId: string,
+): Promise<{ id: string; revision: number; stateRevision: number | null }> {
+  const { rows } = await client.query<{
+    id: string;
+    revision: number;
+    stateRevision: number | null;
+  }>(
+    `SELECT page_id AS id, revision, state_revision AS "stateRevision"
+       FROM page_head WHERE page_id = $1 FOR UPDATE`,
+    [pageId],
+  );
+  return rows[0]!;
+}
+
+/**
  * Stores a prepared change as the next revision, joined with what others stored since its base.
- *
- * The locks: the row of the page, so that it keeps its place and nobody moves it to where the actor
- * may not edit, and then its head, which orders the changes. The lock of the tree is not needed,
- * nothing about the tree is read or changed. It would let all pages of a workspace wait for each
- * other. Who holds that lock waits at most for the row of the page, and who holds this row never
- * waits for the tree.
+ * `insert` is what happens under both locks to add the change, and returns the new revision.
  */
 export function storeContent(
   actor: Actor,
   pageId: string,
   prepared: PreparedChange,
+  insert = insertWrite,
 ): Promise<StoreContentResult> {
   const { base, converted, change, plan, newTargets } = prepared;
   return withActingAccount(actor, async (client) => {
-    // Locks nothing without the right to edit, which the next step answers.
-    await client.query("SELECT 1 FROM page WHERE id = $1 FOR KEY SHARE", [
-      pageId,
-    ]);
-    const access = await checkEditable(client, pageId);
+    const access = await lockEditable(client, pageId);
     if (access.status !== "ok") return access;
     const target = await findHidden(client, access.placeId, newTargets);
     if (target) return { status: "unknown_target" as const, target };
-    const { rows } = await client.query<{
-      id: string;
-      revision: number;
-      stateRevision: number | null;
-    }>(
-      `SELECT page_id AS id, revision, state_revision AS "stateRevision"
-         FROM page_head WHERE page_id = $1 FOR UPDATE`,
-      [pageId],
-    );
-    const { id, revision, stateRevision } = rows[0]!;
+    const { id, revision, stateRevision } = await lockHead(client, pageId);
     if (!change) return { status: "stored" as const, revision, merged: [] };
     const page = { id, workspaceId: access.workspaceId };
     let stored = change;
@@ -222,10 +242,37 @@ export function storeContent(
     }
     return {
       status: "stored" as const,
-      revision: await insertChange(client, actor, page, stored),
+      revision: await insert(client, actor, page, revision, stored),
       merged,
     };
   });
+}
+
+/**
+ * Adds a whole write as the next revision after the given one. The step of an agent is a version of
+ * its own: what others left without one is saved first, and then the result. Needs the lock of the
+ * head and a checkpoint.
+ */
+async function insertWrite(
+  client: PoolClient,
+  actor: Actor,
+  page: PageRow,
+  revision: number,
+  change: WrittenChange,
+): Promise<number> {
+  if (actor.tokenId === undefined) {
+    return insertChange(client, actor, page, change);
+  }
+  const { before, after } = change;
+  await saveVersion(
+    client,
+    page.id,
+    { revision, json: before },
+    "before_agent",
+  );
+  const next = await insertChange(client, actor, page, change);
+  await saveVersion(client, page.id, { revision: next, json: after }, "agent");
+  return next;
 }
 
 /** The content of a page that does not exist yet. */
@@ -266,9 +313,9 @@ export async function prepareNewContent(
 export async function insertFirstContent(
   client: PoolClient,
   actor: Actor,
-  page: { id: string; workspaceId: string },
-  change: StoredChange | null,
+  page: PageRow,
+  change: WrittenChange | null,
 ): Promise<void> {
   await insertCheckpoint(client, page, 0, EMPTY_STATE);
-  if (change) await insertChange(client, actor, page, change);
+  if (change) await insertWrite(client, actor, page, 0, change);
 }

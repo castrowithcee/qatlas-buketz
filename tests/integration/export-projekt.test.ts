@@ -273,8 +273,15 @@ describe("the export of a project", () => {
       );
       at = start + size;
     }
-    expect([...files.keys()]).toEqual(["Plan-A.md", "Plan-A (2).md"]);
-    const [first] = files.values();
+    expect([...files.keys()]).toEqual([
+      "Projekt.md",
+      "Plan-A.md",
+      "Plan-A (2).md",
+    ]);
+    expect(files.get("Projekt.md")).toMatch(
+      /^---\ntitle: "Quelle"\nid: "[0-9a-f-]{36}"\nstatus: null\n/,
+    );
+    const [, first] = files.values();
     expect(first).toMatch(
       /^---\ntitle: "Plan\/A"\ntype: "Notiz"\nid: "[0-9a-f-]{36}"\n---\n\n# Kopf/,
     );

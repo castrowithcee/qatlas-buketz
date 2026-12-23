@@ -75,7 +75,9 @@ export function TaskTrashList({
                   />
                 </span>
                 <span className="text-muted">
-                  Wiederherstellbar bis {task.until}
+                  {task.until
+                    ? `Wiederherstellbar bis ${task.until}`
+                    : "Unbegrenzt wiederherstellbar"}
                 </span>
                 <form
                   action={restore}

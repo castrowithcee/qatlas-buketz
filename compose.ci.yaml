@@ -1,11 +1,26 @@
-# CI only (used via COMPOSE_FILE in .github/actions/full-check): publishes the app port, adds Mailpit
-# as the mail server the integration tests read from, an S3 server for the storage tests, a server
-# that receives webhooks and a web server for the link preview tests, and puts a small stand-in in
+# CI only (used via COMPOSE_FILE in .github/actions/full-check): publishes the address of the tests
+# through a small reverse proxy, adds Mailpit as the mail server the integration tests read from, an
+# S3 server for the storage tests, a server that receives webhooks and a web server for the link
+# preview tests, and puts a small stand-in in
 # the place of ClamAV. Replaces compose.override.yaml, which is local.
 services:
-  app:
+  proxy:
+    image: node:22.23.4-alpine
+    command: ["node", "/proxy.mjs"]
+    init: true
     ports:
       - "127.0.0.1:${CI_APP_PORT:-3000}:3000"
+    volumes:
+      - ./tests/integration/proxy.mjs:/proxy.mjs:ro
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "3000"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+      start_interval: 1s
+
+  app:
     environment:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
