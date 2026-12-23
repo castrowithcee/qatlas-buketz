@@ -42,9 +42,9 @@ ${files
       i,
     ) => `INSERT INTO app.file (id, workspace_id, ${place}_id, name) VALUES ('${id}', '${ids.workspace}', '${ids[place]}', 'a.txt');
 INSERT INTO app.file_version
-  (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_state, created_at)
+  (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_state, scanned_at, created_at)
   VALUES ('${id}', '${ids.workspace}', 1, 'a.txt', 'text/plain', 1, repeat('0', 64), '${createStorageKey()}',
-          '${state}', now() + interval '${i} seconds');`,
+          '${state}', ${state === "clean" ? "now()" : "NULL"}, now() + interval '${i} seconds');`,
   )
   .join("\n")}
 COMMIT;`,
