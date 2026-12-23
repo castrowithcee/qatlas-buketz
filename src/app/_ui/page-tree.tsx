@@ -35,6 +35,7 @@ export function TreeRow({
   fold,
   draggable = false,
   actions,
+  rename,
 }: {
   name: string;
   href: string;
@@ -44,6 +45,8 @@ export function TreeRow({
   /** Whether it is an entry of a drag list. */
   draggable?: boolean;
   actions?: ReactNode;
+  /** Takes the place of the link while the row is being renamed. */
+  rename?: ReactNode;
 }) {
   return (
     <div
@@ -72,15 +75,22 @@ export function TreeRow({
           <Icon name="file" />
         </span>
       )}
-      <Link
-        href={href}
-        // A level may hold hundreds of them.
-        prefetch={false}
-        aria-current={current}
-        className="in-data-app-nav:text-muted in-data-app-nav:aria-[current]:text-fg min-h-target flex flex-1 items-center py-1 pr-2 text-sm aria-[current]:font-semibold"
-      >
-        <span className="min-w-0 wrap-anywhere">{name}</span>
-      </Link>
+      {rename ? (
+        <span className="min-w-0 flex-1 py-px">{rename}</span>
+      ) : (
+        <Link
+          href={href}
+          // A level may hold hundreds of them.
+          prefetch={false}
+          aria-current={current}
+          title={name}
+          className="in-data-app-nav:text-muted in-data-app-nav:aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center py-1 pr-2 text-sm aria-[current]:font-semibold"
+        >
+          <span className="min-w-0 wrap-anywhere in-data-app-nav:truncate">
+            {name}
+          </span>
+        </Link>
+      )}
       {actions}
     </div>
   );

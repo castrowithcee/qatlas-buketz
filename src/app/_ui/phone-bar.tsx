@@ -1,0 +1,176 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { ACCOUNT_PATH, ADMIN_PATH } from "@/lib/auth/routes";
+import type { NavAccount } from "./account-menu";
+import { Icon } from "./icons";
+import {
+  currentEntry,
+  currentPlace,
+  NAV_ENTRIES,
+  type NavEntry,
+  type NavWorkspace,
+} from "./nav-entries";
+import { Sheet } from "./sheet";
+import { SignOutButton } from "./sign-out-button";
+import { ThemeSwitch } from "./theme-switch";
+import { UnreadBadge, UnreadText } from "./unread";
+import { Mark } from "./workspace-mark";
+import { workspaceSettings } from "./workspace-settings";
+
+const ITEM =
+  "text-muted aria-[current]:text-accent relative flex min-h-14 w-full min-w-target flex-col items-center justify-center gap-1 px-px py-1 text-center text-xs aria-[current]:font-semibold";
+const ROW =
+  "hover:bg-hover aria-[current]:bg-active rounded-control flex min-h-12 w-full items-center gap-3 px-3 py-1 text-left text-base aria-[current]:font-semibold";
+
+type Props = {
+  workspaces: NavWorkspace[];
+  selected: NavWorkspace | undefined;
+  account: NavAccount;
+  pathname: string;
+  unread: number;
+  onChoose: (workspaceId: string) => void;
+};
+
+/** The bar at the bottom of a phone; what has no place in it is in the sheet behind "Mehr". */
+export function PhoneBar(props: Props) {
+  const { selected, pathname, unread } = props;
+  const [isOpen, setOpen] = useState(false);
+  const workspaceId = selected?.id ?? null;
+  return (
+    <>
+      <ul aria-label="Menüleiste" className="flex md:hidden">
+        {NAV_ENTRIES.filter((entry) => entry.bar !== undefined)
+          .sort((a, b) => a.bar! - b.bar!)
+          .map((entry) => (
+            <li key={entry.title} className="min-w-0 flex-1">
+              <Link
+                href={entry.href(workspaceId)}
+                aria-current={currentEntry(entry, workspaceId, pathname)}
+                className={ITEM}
+              >
+                <Icon name={entry.icon} className="size-5" />
+                <span className="max-w-full break-words">{entry.title}</span>
+              </Link>
+            </li>
+          ))}
+        <li className="min-w-0 flex-1">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            className={ITEM}
+            onClick={() => setOpen(true)}
+          >
+            <Icon name="menu" className="size-5" />
+            <span>
+              Mehr
+              <UnreadText count={unread} />
+            </span>
+            <UnreadBadge count={unread} />
+          </button>
+        </li>
+      </ul>
+      {isOpen && <MoreSheet {...props} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function MoreSheet({
+  workspaces,
+  selected,
+  account,
+  pathname,
+  unread,
+  onChoose,
+  onClose,
+}: Props & { onClose: () => void }) {
+  const workspaceId = selected?.id ?? null;
+  const rest = NAV_ENTRIES.filter((entry) => entry.bar === undefined);
+  const entry = (item: NavEntry) => {
+    const count = item.count === "unread" ? unread : 0;
+    return (
+      <Link
+        key={item.title}
+        href={item.href(workspaceId)}
+        aria-current={currentEntry(item, workspaceId, pathname)}
+        onClick={onClose}
+        className={`${ROW} relative`}
+      >
+        <Icon name={item.icon} />
+        <span className="min-w-0 flex-1 break-words">
+          {item.title}
+          <UnreadText count={count} />
+        </span>
+        <UnreadBadge count={count} />
+      </Link>
+    );
+  };
+  const link = (href: string, title: string) => (
+    <Link
+      key={href}
+      href={href}
+      aria-current={currentPlace(pathname, href)}
+      onClick={onClose}
+      className={ROW}
+    >
+      {title}
+    </Link>
+  );
+  const heading = "text-faint px-3 pt-2 pb-1 text-sm";
+  return (
+    <Sheet title="Mehr" onClose={onClose} footer={null}>
+      <div>{rest.filter((item) => item.count).map(entry)}</div>
+      <section>
+        <h3 className={heading}>Workspace</h3>
+        {!selected && (
+          <p className="text-muted px-3 text-sm">Noch kein Workspace.</p>
+        )}
+        {workspaces.map(({ id, name }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={id === workspaceId}
+            className={ROW}
+            onClick={() => {
+              onClose();
+              onChoose(id);
+            }}
+          >
+            <Mark name={name} />
+            <span className="min-w-0 flex-1 wrap-anywhere">{name}</span>
+            {id === workspaceId && <Icon name="check" />}
+          </button>
+        ))}
+        {account.admin && link(ADMIN_PATH, "Workspace anlegen")}
+      </section>
+      {rest.some((item) => !item.count) && (
+        <div>{rest.filter((item) => !item.count).map(entry)}</div>
+      )}
+      {selected && (
+        <section>
+          <h3 className={heading}>Einstellungen des Workspace</h3>
+          {workspaceSettings(selected).map(({ title, href }) =>
+            link(href, title),
+          )}
+        </section>
+      )}
+      <section className="flex flex-col">
+        <h3 className={heading}>{account.name}</h3>
+        <div className="px-3 pb-2">
+          {/* Its own name: the account page has the same radio buttons. */}
+          <ThemeSwitch initial="system" name="theme-more" />
+        </div>
+        {link(ACCOUNT_PATH, "Profil und Sicherheit")}
+        {account.admin && (
+          <Link href={ADMIN_PATH} onClick={onClose} className={ROW}>
+            Instanzverwaltung
+          </Link>
+        )}
+        <div className="px-3 pt-2">
+          <SignOutButton accountId={account.id} />
+        </div>
+      </section>
+    </Sheet>
+  );
+}
