@@ -118,9 +118,10 @@ export function MarkdownField({
       icon={pinned ? "code" : undefined}
       label={pinned ? other : undefined}
       onClick={() => {
-        flushSync(() => setRaw(!isRaw));
-        // The editor takes the focus from the text field once it is ready.
+        // The text field shows from here on, or the editor takes the focus from it.
+        if (!isRaw) flushSync(() => setRaw(true));
         input.current!.focus();
+        if (isRaw) setRaw(false);
       }}
     >
       {pinned ? undefined : other}

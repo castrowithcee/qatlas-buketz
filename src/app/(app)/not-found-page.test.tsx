@@ -6,6 +6,7 @@ import {
   render,
   renderHook,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readChanges, writeChange } from "@/app/_ui/local-changes";
@@ -107,7 +108,7 @@ describe("NotFoundPage", () => {
     expect(offered()).toEqual([]);
     cleanup();
     await open("/workspaces/w/projekte/p/aufgaben/one", 200);
-    expect(offered()).toEqual(["Mein Satz"]);
+    await waitFor(() => expect(offered()).toEqual(["Mein Satz"]));
     expect(await readChanges("a", "tasks/one")).toEqual([]);
     expect(await readChanges("b", "tasks/one")).toHaveLength(1);
   });
