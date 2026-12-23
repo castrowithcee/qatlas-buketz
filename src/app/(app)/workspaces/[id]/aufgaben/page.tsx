@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonClass } from "@/app/_ui/button";
+import { MORE_PARAM, toSearchParams } from "@/app/_ui/display-options";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { requireSession } from "@/lib/auth/page";
 import { workspaceProjectsPath } from "@/lib/auth/routes";
@@ -13,10 +14,6 @@ import {
 } from "../projekte/[projectId]/aufgaben/hierarchy-data";
 import { SavedViews } from "../projekte/[projectId]/aufgaben/saved-views";
 import { TaskList } from "../projekte/[projectId]/aufgaben/task-list";
-import {
-  MORE_PARAM,
-  toSearchParams,
-} from "../projekte/[projectId]/aufgaben/view-options";
 import { Board } from "../projekte/[projectId]/board/board";
 import { boardLanes } from "../projekte/[projectId]/board/lanes";
 import {

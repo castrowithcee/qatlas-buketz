@@ -111,15 +111,12 @@ export type AddedPlace =
   | { status: "created"; id: string; name: string; version: number }
   | { status: "error"; message: string };
 
-/** From the sidebar: under a default name, to be renamed in place. */
+/** Without opening it. The sidebar takes the default name, to be renamed in place. */
 export async function addProjectAction(
   workspaceId: string,
+  name = "Neues Projekt",
 ): Promise<AddedPlace> {
-  const result = await createProject(
-    await actor(),
-    workspaceId,
-    "Neues Projekt",
-  );
+  const result = await createProject(await actor(), workspaceId, String(name));
   if (result.status !== "created") {
     return { status: "error", message: CREATE_MESSAGES[result.status] };
   }
@@ -224,6 +221,37 @@ export async function changeResponsibleGroupAction(
     { responsibleGroupId: field(form, "responsibleGroupId") || null },
     "Einstellung gespeichert.",
   );
+}
+
+const STATUS_MESSAGES = {
+  version_conflict:
+    "Das Projekt wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
+  invalid_status:
+    "Dieser Status ist nicht mehr wählbar. Du siehst den aktuellen Stand, wähle einen anderen.",
+  forbidden: `${FORBIDDEN} Du siehst den aktuellen Stand. Wende dich an jemanden, der das Projekt verwaltet.`,
+  not_found:
+    "Dieses Projekt ist nicht mehr verfügbar. Du siehst den aktuellen Stand.",
+} as const;
+
+/** From the overview, by dropping a card or by the menu. Without a status with null. */
+export async function setProjectStatusAction(
+  projectId: string,
+  version: number,
+  statusId: string | null,
+): Promise<{ tone: "info" | "error"; message: string }> {
+  const result = await changeProject(await actor(), String(projectId), {
+    version: Number(version),
+    statusId: statusId ? String(statusId) : null,
+  });
+  refresh();
+  if (result.status === "changed") {
+    return { tone: "info", message: "Status geändert." };
+  }
+  const refused =
+    result.status in STATUS_MESSAGES
+      ? (result.status as keyof typeof STATUS_MESSAGES)
+      : "forbidden";
+  return { tone: "error", message: STATUS_MESSAGES[refused] };
 }
 
 /** The details as the inputs hold them, "" for none. */

@@ -2,23 +2,22 @@
 
 import { useState } from "react";
 import { flushSync } from "react-dom";
-import { Button } from "@/app/_ui/button";
-import { Check } from "@/app/_ui/choice";
-import { Sheet } from "@/app/_ui/sheet";
-import {
-  columnChoices,
-  defaultColumns,
-  type ViewSource,
-} from "../aufgaben/view-options";
+import { Button } from "./button";
+import { Check } from "./choice";
+import type { DisplayChoices } from "./display-options";
+import { Sheet } from "./sheet";
 
 /** Which columns the table shows and in which order. Each step takes effect at once. */
-export function FieldSheet({
-  source,
+export function ColumnSheet({
+  choices: { columns: choices, defaultColumns },
+  hint,
   columns,
   onChange,
   onClose,
 }: {
-  source: ViewSource;
+  choices: Pick<DisplayChoices, "columns" | "defaultColumns">;
+  /** What stands before the columns, and what of them a phone shows. */
+  hint: string;
   /** The shown columns. */
   columns: string[];
   onChange: (columns: string[]) => void;
@@ -30,7 +29,6 @@ export function FieldSheet({
     setState(next);
     onChange(next);
   };
-  const choices = columnChoices(source);
   const chosen = draft.flatMap(
     (id) => choices.find((choice) => choice.id === id) ?? [],
   );
@@ -61,7 +59,7 @@ export function FieldSheet({
       onClose={onClose}
       footer={
         <>
-          <Button look="quiet" onClick={() => setDraft(defaultColumns(source))}>
+          <Button look="quiet" onClick={() => setDraft(defaultColumns)}>
             Standardspalten
           </Button>
           <Button look="primary" onClick={onClose}>
@@ -70,10 +68,7 @@ export function FieldSheet({
         </>
       }
     >
-      <p className="text-muted text-sm">
-        Der Titel steht immer vorn. Auf dem Handy erscheinen nur die ersten
-        gewählten Felder.
-      </p>
+      <p className="text-muted text-sm">{hint}</p>
       <ul className="flex flex-col">
         {rows.map(({ id, name }) => {
           const at = draft.indexOf(id);

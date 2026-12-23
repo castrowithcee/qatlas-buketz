@@ -2,6 +2,9 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
+/** Where the text typed so far is held outside of the field. */
+export type Draft = { read: () => string; write: (text: string) => void };
+
 /**
  * Renames in place: render it instead of the name while renaming. Enter and leaving the field save,
  * Escape discards. An empty or unchanged name only closes.
@@ -10,12 +13,17 @@ export function Rename({
   name,
   label = "Name",
   maxLength,
+  placeholder,
+  draft,
   save,
   onClose,
 }: {
   name: string;
   label?: string;
   maxLength?: number;
+  placeholder?: string;
+  /** Keeps what is typed while the page renders the field anew elsewhere, such as in another group. */
+  draft?: Draft;
   /** A returned text is the error to show; the field then stays open. */
   save: (name: string) => Promise<string | void>;
   onClose: () => void;
@@ -23,6 +31,7 @@ export function Rename({
   const input = useRef<HTMLInputElement>(null);
   const before = useRef<Element | null>(null);
   const saving = useRef(false);
+  const firstDraft = useRef(draft);
   const closed = useRef(false);
   const [error, setError] = useState<string>();
   const errorId = useId();
@@ -30,12 +39,15 @@ export function Rename({
   useEffect(() => {
     before.current ??= document.activeElement;
     input.current!.focus();
-    input.current!.select();
+    const typed = firstDraft.current?.read();
+    if (typed) input.current!.value = typed;
+    else input.current!.select();
   }, []);
 
   /** `keyboard`: the focus goes back, unless it has moved elsewhere meanwhile. */
   function close(keyboard: boolean) {
     closed.current = true;
+    draft?.write("");
     const back =
       keyboard &&
       [input.current, document.body].includes(
@@ -83,6 +95,8 @@ export function Rename({
         aria-describedby={error ? errorId : undefined}
         defaultValue={name}
         maxLength={maxLength}
+        placeholder={placeholder}
+        onInput={(event) => draft?.write(event.currentTarget.value)}
         onKeyDown={onKeyDown}
         onBlur={() => void commit(false)}
         className="border-accent bg-bg text-fg rounded-control min-h-target w-full min-w-0 border px-[0.4375rem]"
