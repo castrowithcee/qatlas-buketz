@@ -1,6 +1,7 @@
 import { Editor, Extension, type Extensions } from "@tiptap/core";
 import Collaboration from "@tiptap/extension-collaboration";
 import { Plugin } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type * as Y from "yjs";
 import { FRAGMENT } from "@/lib/pages/collab/shape";
 import type { SchemaName } from "@/lib/pages/format/validate";
@@ -19,14 +20,16 @@ const emptyHint = (hint: string) =>
     addProseMirrorPlugins: () => [
       new Plugin({
         props: {
-          attributes: ({ doc: { childCount, firstChild } }) => {
+          decorations: ({ doc }) => {
+            const { childCount, firstChild } = doc;
             const isEmpty =
               childCount === 1 &&
               firstChild!.type.name === "paragraph" &&
               firstChild!.childCount === 0;
-            return isEmpty
-              ? { "data-placeholder": hint }
-              : ({} as Record<string, string>);
+            if (!isEmpty) return null;
+            const end = firstChild!.nodeSize;
+            const look = { "data-placeholder": hint };
+            return DecorationSet.create(doc, [Decoration.node(0, end, look)]);
           },
         },
       }),

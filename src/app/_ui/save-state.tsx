@@ -125,8 +125,9 @@ export function SaveBar({
     return (
       <div ref={bar} tabIndex={-1} className="flex flex-col gap-1">
         {save.message && <Notice tone="error">{save.message}</Notice>}
-        <div className="flex items-end gap-2">
-          <div className="min-w-0 flex-1">{field}</div>
+        {/* With large text the button goes below. */}
+        <div className="flex flex-wrap items-end justify-end gap-2">
+          <div className="min-w-0 flex-1 basis-48">{field}</div>
           <Button type="submit" disabled={save.sending} onClick={keepFocus}>
             {save.state === "failed" ? "Erneut senden" : submitLabel}
           </Button>

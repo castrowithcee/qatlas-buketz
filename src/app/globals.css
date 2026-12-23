@@ -182,7 +182,7 @@ body {
       display: none;
     }
     [data-pinned]:has(.ProseMirror-focused) {
-      padding-bottom: 3.75rem;
+      padding-bottom: 3.75rem !important;
     }
   }
 
@@ -581,7 +581,7 @@ body {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
-    &[data-placeholder] > p:first-child::before {
+    & > p[data-placeholder]::before {
       content: attr(data-placeholder);
       float: left;
       height: 0;

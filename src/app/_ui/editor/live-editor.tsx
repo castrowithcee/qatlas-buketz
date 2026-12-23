@@ -175,7 +175,7 @@ export function LiveEditor({
     <div className="flex min-w-0 flex-col gap-2">
       {/* Stays in view on a long page. */}
       <div
-        className={`bg-bg in-[dialog]:bg-surface sticky top-0 z-10 flex min-h-11 items-center gap-2 py-1 ${head ? "flex-wrap" : ""}`}
+        className={`bg-bg sticky top-0 z-10 flex min-h-11 items-center gap-2 py-1 ${head ? "flex-wrap" : ""}`}
       >
         {head}
         {!isGone && <SaveLook state={save} />}
