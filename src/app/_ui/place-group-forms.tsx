@@ -12,6 +12,7 @@ import {
   preparePlaceGroupAction,
   removePlaceGroupAction,
 } from "./place-group-actions";
+import { ConfirmAccessForm } from "./place-member-forms";
 
 /** The hidden inputs that name the place. */
 type Place = Record<string, string>;
@@ -42,6 +43,11 @@ export function AddPlaceGroupForms({
     candidates.some(({ id }) => id === prepared.groupId)
       ? prepared
       : null;
+  const { shown, form } = useDraft("", {
+    answer: prepared,
+    unsaved: prepared?.tone === "error" ? prepared.enteredGroup : null,
+    fields: (next) => ({ groupId: [next] }),
+  });
   return (
     <div className="flex flex-col gap-4">
       {candidates.length === 0 ? (
@@ -49,13 +55,14 @@ export function AddPlaceGroupForms({
           Es gibt keine weitere Gruppe, die du hinzufügen kannst.
         </p>
       ) : (
-        <form action={prepare} className="flex flex-col gap-4">
+        <form {...form} action={prepare} className="flex flex-col gap-4">
           <Hidden values={place} />
           <Select
             label="Gruppe"
             name="groupId"
             options={candidates}
             empty="Bitte wählen"
+            defaultValue={shown}
             required
           />
           {prepared && prepared.tone !== "confirm" && (
@@ -65,22 +72,18 @@ export function AddPlaceGroupForms({
         </form>
       )}
       {candidate && (
-        <form
+        <ConfirmAccessForm
           key={candidate.groupId}
+          hidden={{ ...place, groupId: candidate.groupId }}
+          message={candidate.message}
+          roleLabel={roleLabel}
+          roles={candidate.roles}
+          // The first role has the fewest permissions and is therefore the default.
+          defaultRoleId={candidate.roles[0]?.id ?? ""}
           action={add}
-          className="border-line rounded-box flex flex-col gap-4 border p-3"
-        >
-          <Hidden values={{ ...place, groupId: candidate.groupId }} />
-          <Notice>{candidate.message}</Notice>
-          {/* The first role has the fewest permissions and is therefore the default. */}
-          <Select
-            label={roleLabel}
-            name="roleId"
-            options={candidate.roles}
-            defaultValue={candidate.roles[0]?.id}
-          />
-          <SubmitButton busy={adding}>Zugriff bestätigen</SubmitButton>
-        </form>
+          busy={adding}
+          answer={added}
+        />
       )}
       {added && <Notice tone={added.tone}>{added.message}</Notice>}
     </div>
@@ -99,7 +102,14 @@ export function PlaceGroupRoleForm({
   const [state, action, pending] = useActionState(changePlaceGroupAction, null);
   const { shown, form } = useDraft(
     { roleId: group.roleId, version: group.version },
-    { answer: state, fields: (next) => ({ roleId: [next.roleId] }) },
+    {
+      answer: state,
+      unsaved:
+        state?.enteredRole === undefined || state.version === undefined
+          ? null
+          : { roleId: state.enteredRole, version: state.version },
+      fields: (next) => ({ roleId: [next.roleId] }),
+    },
   );
   return (
     <form
@@ -108,7 +118,11 @@ export function PlaceGroupRoleForm({
       className="flex flex-wrap items-center gap-2"
     >
       <Hidden
-        values={{ ...place, groupId: group.id, version: shown.version }}
+        values={{
+          ...place,
+          groupId: group.id,
+          version: shown.version,
+        }}
       />
       <Select
         label={`Rolle der Gruppe ${group.name}`}

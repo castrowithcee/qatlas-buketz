@@ -22,7 +22,7 @@ import {
 export type ProjectState = {
   tone: "info" | "error";
   message: string;
-  /** The name, sharing or responsible group entered, kept in the form after a refusal. */
+  /** The name, sharing, responsible group or email address entered, kept in the form after a refusal. */
   entered?: string;
   enteredRole?: string;
   enteredGroup?: string;
@@ -196,13 +196,14 @@ export async function prepareMemberAction(
   _previous: PrepareState,
   form: FormData,
 ): Promise<PrepareState> {
+  const entered = field(form, "email");
   const result = await findAddCandidate(
     await actor(),
     field(form, "projectId"),
-    field(form, "email"),
+    entered,
   );
   if (result.status !== "ok") {
-    return { tone: "error", message: ADD_MESSAGES[result.status] };
+    return { tone: "error", message: ADD_MESSAGES[result.status], entered };
   }
   const { candidate, roles } = result;
   return {
@@ -222,19 +223,24 @@ export async function addMemberAction(
   _previous: ProjectState,
   form: FormData,
 ): Promise<ProjectState> {
+  const roleId = field(form, "roleId");
   const result = await addProjectMember(
     await actor(),
     field(form, "projectId"),
     {
       userId: field(form, "userId"),
-      roleId: field(form, "roleId"),
+      roleId,
     },
   );
   if (result.status === "added") {
     refresh();
     return { tone: "info", message: "Projektmitglied hinzugefügt." };
   }
-  return { tone: "error", message: ADD_MESSAGES[result.status] };
+  return {
+    tone: "error",
+    message: ADD_MESSAGES[result.status],
+    enteredRole: roleId,
+  };
 }
 
 const CHANGE_MESSAGES = {

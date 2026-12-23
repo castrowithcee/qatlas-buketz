@@ -7,6 +7,7 @@ import { PlaceMemberList } from "@/app/_ui/place-member-list";
 import { listPlaceGroups } from "@/lib/groups";
 import {
   projectFieldsPath,
+  projectImportPath,
   projectTrashPath,
   projectWebhooksPath,
 } from "@/lib/auth/routes";
@@ -59,6 +60,14 @@ export default async function ProjectSettingsPage({
           className={`${buttonClass()} self-start text-sm`}
         >
           Papierkorb
+        </Link>
+      )}
+      {canEdit && (
+        <Link
+          href={projectImportPath(id, projectId)}
+          className={`${buttonClass()} self-start text-sm`}
+        >
+          Import
         </Link>
       )}
       {canAutomate && (

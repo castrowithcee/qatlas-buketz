@@ -111,11 +111,17 @@ export type PreparedChange = Pick<
 /** What a write did, without any content. */
 export type WriteReport = Pick<Prepared, "changes" | "notes" | "omittedNotes">;
 
-/** Turns Markdown for the whole page into a change of the revision its author has read. */
+/**
+ * Turns Markdown for the whole page or one section into a change of the revision its author has
+ * read. An insertion relies only on the block it follows, so it is made for the current revision.
+ */
 export async function prepareContent(
   actor: Actor,
   pageId: string,
-  input: { revision: number } & Pick<PrepareInput, "markdown" | "allowLoss">,
+  input: { revision: number } & Pick<
+    PrepareInput,
+    "markdown" | "allowLoss" | "section" | "position"
+  >,
 ): Promise<{ status: "prepared"; prepared: PreparedChange } | ContentRefusal> {
   const { revision, ...change } = input;
   const refusal = checkMarkdown(change.markdown);
@@ -129,14 +135,24 @@ export async function prepareContent(
     if (revision > stored.current) {
       return { status: "unknown_revision" as const };
     }
-    return stored.source && stored.isBase
-      ? { status: "ok" as const, source: stored.source }
-      : { status: "revision_expired" as const };
+    if (!stored.source || !stored.isBase) {
+      return { status: "revision_expired" as const };
+    }
+    const latest =
+      change.position === undefined || revision === stored.current
+        ? null
+        : await selectRevision(client, pageId);
+    if (latest && !latest.source) {
+      return { status: "revision_expired" as const };
+    }
+    return latest
+      ? { status: "ok" as const, source: latest.source!, at: latest.current }
+      : { status: "ok" as const, source: stored.source, at: revision };
   });
   if (base.status !== "ok") return base;
   const result = await prepareWrite({ base: base.source, ...change });
   if (!result.ok) return refuse(result.error);
-  return { status: "prepared", prepared: { base: revision, ...result } };
+  return { status: "prepared", prepared: { base: base.at, ...result } };
 }
 
 export type StoreContentResult =
