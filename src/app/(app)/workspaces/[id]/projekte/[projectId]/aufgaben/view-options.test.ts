@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { activeFilters, toSearchParams } from "@/app/_ui/display-options";
 import {
-  activeFilters,
   columnChoices,
   defaultColumns,
   sortOfColumn,
   DEFAULT_VIEW,
+  filterGroups,
   groupChoices,
   groupingOf,
   hiddenStatuses,
@@ -12,7 +13,6 @@ import {
   readView,
   sortChoices,
   taskQuery,
-  toSearchParams,
   viewGroups,
   viewQuery,
   type ViewSource,
@@ -171,7 +171,9 @@ describe("filter", () => {
   it("names the filtered fields with their values", () => {
     const view = read(`zustaendig=ich&deadline=2026-03-01&${f(54)}=${id(61)}`);
     expect(
-      activeFilters(view, source).map((a) => `${a.name}: ${a.values}`),
+      activeFilters(view.filters, filterGroups(source)).map(
+        (a) => `${a.name}: ${a.values}`,
+      ),
     ).toEqual([
       "Zuständig: Ich",
       "Deadline: bis 01.03.2026",

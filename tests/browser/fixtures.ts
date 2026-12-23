@@ -1,10 +1,18 @@
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomInt,
+  randomUUID,
+} from "node:crypto";
 import {
   expect,
   test as base,
   type BrowserContext,
   type Locator,
+  type Page,
 } from "@playwright/test";
+import { hashPassword } from "better-auth/crypto";
 import { baseUrl, compose, psqlSession } from "../integration/stack";
 
 export { expect };
@@ -49,11 +57,13 @@ type Member = {
 type Colleague = {
   name: string;
   signIn: () => Promise<void>;
+  /** Makes the account a guest of the workspace; it stays a member of the project. */
+  becomeGuest: () => void;
   /** Adds later comments of the member to a task. */
   addComments: (title: string, count: number) => void;
 };
 
-function sql(statements: string) {
+export function sql(statements: string) {
   expect(psqlSession("postgres", statements)).not.toContain("ERROR");
 }
 
@@ -213,6 +223,11 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALU
     await provide({
       name,
       signIn: () => signInAs(context, userId),
+      becomeGuest() {
+        sql(
+          `UPDATE app.workspace_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'guest') WHERE workspace_id = '${member.workspace.id}' AND user_id = '${userId}';`,
+        );
+      },
       addComments(title, count) {
         // The trigger takes the author from the acting account.
         sql(`BEGIN;
@@ -237,6 +252,35 @@ export async function hydrated(element: Locator) {
       ),
     )
     .toBe(true);
+}
+
+/** Signs the account in through the form, with a password set for it. */
+export async function signInByForm(
+  page: Page,
+  { userId, email }: { userId: string; email: string },
+) {
+  const password = randomBytes(18).toString("base64url");
+  const hash = await hashPassword(password);
+  sql(
+    `INSERT INTO app.auth_account (id, account_id, provider_id, user_id, password, updated_at) VALUES (gen_random_uuid(), '${userId}', 'credential', '${userId}', '${hash}', now());`,
+  );
+  // Sign-ins are limited per client address, and repeated runs share one stack: each run
+  // comes from its own address.
+  const ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": ip });
+
+  await page.goto("/anmelden");
+  const submit = page.getByRole("button", { name: "Anmelden" });
+  await hydrated(submit);
+  await page.getByLabel("E-Mail", { exact: true }).fill(email);
+  await page.getByLabel("Passwort", { exact: true }).fill(password);
+  await submit.click();
+  await expect(page).toHaveURL(/\/projekte$/);
+
+  const account = createHash("sha256").update(email).digest("hex");
+  sql(
+    `DELETE FROM app.rate_limit_counter WHERE key LIKE '%:${ip}%' OR key = 'sign-in-account:${account}';`,
+  );
 }
 
 /** Lets the test take the service `collab` away and give it back, with everything else still there. */

@@ -172,8 +172,10 @@ DELETE FROM app.auth_user WHERE id IN (${list});`,
 });
 
 describe("creating a project in the UI", () => {
-  it("lists the project link on the start page and offers the form to a member", async () => {
-    expect(await (await get("/", cookies.owner)).text()).toContain(
+  it("leads from the start page to the projects and offers the form to a member", async () => {
+    const start = await get("/", cookies.owner);
+    expect(start.status).toBe(307);
+    expect(new URL(start.headers.get("location")!, baseUrl).pathname).toBe(
       listPath(ws.w1),
     );
     const html = await (await get(listPath(ws.w1), cookies.owner)).text();

@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { offered } from "./frame";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The catalogs of a workspace through the API and the page. Everything is created and removed with
@@ -518,10 +519,11 @@ describe("the page", () => {
     for (const n of ["outsider", "instance"] as const) {
       expect((await page(n)).status).toBe(404);
     }
+    // The frame offers the catalogs of every workspace it lists.
     const home = await fetch(new URL("/", baseUrl), {
       headers: { Cookie: cookies.member },
     });
-    expect(await home.text()).toContain(`/workspaces/${ws.own}/kataloge`);
+    expect(offered(await home.text(), ws.own)).not.toBeNull();
   });
 
   it("adds an entry, but not for an account without the right", async () => {

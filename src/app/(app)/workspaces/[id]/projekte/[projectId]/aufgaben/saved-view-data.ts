@@ -1,3 +1,4 @@
+import { ignoredNotes, type SavedViewItem } from "@/app/_ui/saved-view";
 import type { Actor } from "@/lib/auth/actor";
 import { projectPath } from "@/lib/auth/routes";
 import { hasProjectPermission } from "@/lib/permissions";
@@ -7,8 +8,12 @@ import {
   type SavedView,
   type ViewCursor,
 } from "@/lib/views";
-import { ignoredNotes, savedViewHref, type SavedViewItem } from "./saved-view";
-import type { ViewOptions, ViewSource } from "./view-options";
+import {
+  filterGroups,
+  savedViewHref,
+  type ViewOptions,
+  type ViewSource,
+} from "./view-options";
 
 async function allViews(actor: Actor, projectId: string) {
   const views: SavedView[] = [];
@@ -49,7 +54,7 @@ export async function loadSavedViews(
           presentation,
           view: id,
         }),
-        ignored: ignoredNotes(ignored, source),
+        ignored: ignoredNotes(ignored, filterGroups(source)),
       };
     },
   );

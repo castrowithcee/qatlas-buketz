@@ -1,0 +1,402 @@
+import type { FilterGroup, FilterValue } from "./filter";
+import type { ProjectFieldWithOptions } from "@/lib/fields";
+import {
+  checkFieldValue,
+  type FieldType,
+  type FieldValue,
+} from "@/lib/fields/value";
+import type { Presentation } from "@/lib/views/rules";
+
+/**
+ * How filter, sorting, grouping and columns of a list stand in the address. What there is to choose
+ * from and what it means belongs to the view-options.ts beside each page.
+ */
+
+export type Choice = { id: string; name: string };
+
+/** Everything as it is written in the address. */
+export type DisplayOptions = {
+  group: string;
+  sort: string;
+  descending: boolean;
+  /** What the columns of the board stand for. */
+  columns: string;
+  /** Address parameter to its chosen values. */
+  filters: FilterValue;
+  /** Columns of the table beside the name, in their order; null for the default. */
+  fields: string[] | null;
+  /** Without it the address leaves the presentation to the open saved view. */
+  presentation?: Presentation;
+  /** The open saved view; it travels with the display, which may differ from it. */
+  view?: string;
+};
+
+/** What a page offers; only what the actor sees. */
+export type DisplayChoices = {
+  /** The first is the default. */
+  presentations: readonly Presentation[];
+  filters: FilterGroup[];
+  groups: Choice[];
+  sorts: Choice[];
+  /** What the menu does not name as a chosen sorting. */
+  defaultSort: string;
+  /** What the table can show beside the name. */
+  columns: Choice[];
+  defaultColumns: string[];
+  /** What the columns of the board can stand for. */
+  lanes: Choice[];
+};
+
+export type DisplayField = Pick<
+  ProjectFieldWithOptions,
+  "fieldId" | "name" | "type" | "archived" | "options"
+>;
+
+type CatalogLike = { id: string; name: string; active: boolean };
+
+const FIELD_PREFIX = "feld.";
+export const NO_VALUE = "ohne";
+export const NOBODY = "niemand";
+export const ME = "ich";
+
+const VIEW_PARAM = "ansicht";
+const PRESENTATION_PARAM = "darstellung";
+const PRESENTATION_VALUES: Record<Presentation, string> = {
+  list: "liste",
+  board: "kanban",
+  table: "tabelle",
+};
+const OPTION_KEYS = [
+  "felder",
+  "gruppe",
+  "spalten",
+  "sortierung",
+  "richtung",
+  VIEW_PARAM,
+  PRESENTATION_PARAM,
+];
+const VIEW_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const GROUPABLE: FieldType[] = ["single_select", "person", "checkbox"];
+
+export const ME_CHOICE = { id: ME, name: "Ich" };
+export const NOBODY_CHOICE = { id: NOBODY, name: "Niemand" };
+export const YES_NO = [
+  { id: "ja", name: "Ja" },
+  { id: "nein", name: "Nein" },
+];
+
+export const fieldKey = ({ fieldId }: { fieldId: string }) =>
+  `${FIELD_PREFIX}${fieldId}`;
+export const fieldOf = (fields: DisplayField[], key: string) =>
+  fields.find((field) => fieldKey(field) === key);
+const fieldName = ({ name, archived }: DisplayField) =>
+  archived ? `${name} (archiviert)` : name;
+/** A blank text is no value, so it cannot collide with a text that reads "ohne". */
+const emptyToken = (type: FieldType) =>
+  type === "text" ? "" : type === "person" ? NOBODY : NO_VALUE;
+
+/** Inactive entries stay, marked as such. */
+export const namedEntries = (entries: CatalogLike[]): Choice[] =>
+  entries.map(({ id, name, active }) => ({
+    id,
+    name: active ? name : `${name} (deaktiviert)`,
+  }));
+
+export const fieldChoices = (fields: DisplayField[]): Choice[] =>
+  fields.map((field) => ({ id: fieldKey(field), name: fieldName(field) }));
+
+export const groupableFields = (fields: DisplayField[]) =>
+  fields.filter(({ type }) => GROUPABLE.includes(type));
+
+export function fieldFilterGroup(
+  people: Choice[],
+  field: DisplayField,
+): FilterGroup {
+  const empty = { id: emptyToken(field.type), name: "Ohne Wert" };
+  const group = { id: fieldKey(field), name: fieldName(field) };
+  switch (field.type) {
+    case "text":
+    case "number":
+    case "date":
+      return { ...group, input: field.type, options: [empty] };
+    case "checkbox":
+      return { ...group, options: [...YES_NO, empty] };
+    case "single_select":
+    case "multi_select":
+      return { ...group, options: [...namedEntries(field.options), empty] };
+    case "person":
+      return { ...group, options: [ME_CHOICE, NOBODY_CHOICE, ...people] };
+  }
+}
+
+/** The chosen columns as they are kept: null when they are the default. */
+export const chosenColumns = (
+  { defaultColumns }: Pick<DisplayChoices, "defaultColumns">,
+  ids: string[],
+): string[] | null => (ids.join() === defaultColumns.join() ? null : ids);
+
+/** An empty "felder=" is the name alone; only invalid ids are as good as none. */
+function readColumns(
+  params: URLSearchParams,
+  choices: DisplayChoices,
+): string[] | null {
+  const raw = params.getAll("felder");
+  const known = choices.columns.map(({ id }) => id);
+  const ids = [...new Set(raw.filter((id) => known.includes(id)))];
+  if (ids.length === 0 && !(raw.length === 1 && raw[0] === "")) return null;
+  return chosenColumns(choices, ids);
+}
+
+/** The value as it is written in the address; null when it cannot be chosen. */
+function readValue(group: FilterGroup, raw: string): string | null {
+  const known = group.options.find(
+    ({ id }) => id === raw || id === raw.toLowerCase(),
+  );
+  if (known) return known.id;
+  if (!group.input) return null;
+  if (group.input === "number" && raw.trim() === "") return null;
+  const checked = checkFieldValue(
+    group.input,
+    group.input === "number" ? Number(raw) : raw,
+    { optionIds: new Set(), accountIds: new Set() },
+  );
+  if (!checked.ok) return null;
+  if (checked.value !== null) return String(checked.value);
+  const empty = emptyToken(group.input);
+  return group.options.some(({ id }) => id === empty) ? empty : null;
+}
+
+/** What Next.js hands to a page, as URLSearchParams. */
+export function toSearchParams(
+  record: Record<string, string | string[] | undefined>,
+): URLSearchParams {
+  return new URLSearchParams(
+    Object.entries(record).flatMap(([key, value]) =>
+      [value ?? []].flat().map((entry) => [key, entry]),
+    ),
+  );
+}
+
+/** Reads the address. Whatever is invalid or no longer visible is left out without an error. */
+export function readDisplay(
+  params: URLSearchParams,
+  choices: DisplayChoices,
+  defaults: DisplayOptions,
+  /** Views that are always there, besides the ids of the saved ones. */
+  fixedViews: readonly string[] = [],
+): DisplayOptions {
+  const chosen = (key: string, offered: Choice[], fallback: string) => {
+    const raw = params.get(key);
+    return offered.some(({ id }) => id === raw) ? raw! : fallback;
+  };
+  const filters: FilterValue = {};
+  for (const group of choices.filters) {
+    const values = params
+      .getAll(group.id)
+      .map((raw) => readValue(group, raw))
+      .filter((value) => value !== null);
+    if (values.length > 0) {
+      filters[group.id] = group.single ? [values[0]!] : [...new Set(values)];
+    }
+  }
+  const view = params.get(VIEW_PARAM)?.toLowerCase();
+  const presentation = choices.presentations.find(
+    (one) => PRESENTATION_VALUES[one] === params.get(PRESENTATION_PARAM),
+  );
+  return {
+    ...(presentation && { presentation }),
+    ...(view && (VIEW_ID.test(view) || fixedViews.includes(view)) && { view }),
+    group: chosen("gruppe", choices.groups, defaults.group),
+    sort: chosen("sortierung", choices.sorts, defaults.sort),
+    descending: params.get("richtung") === "ab",
+    columns: chosen("spalten", choices.lanes, defaults.columns),
+    filters,
+    fields: readColumns(params, choices),
+  };
+}
+
+/**
+ * The query of the address for these options, with "?" or empty. Defaults are left out, the order
+ * is stable and parameters of others in current stay.
+ */
+export function displayQuery(
+  options: DisplayOptions,
+  {
+    defaults,
+    presentation: usual,
+    filterKeys,
+  }: {
+    defaults: DisplayOptions;
+    presentation: Presentation;
+    /** Address parameters of the filters, in the order they are written. Fields follow them. */
+    filterKeys: string[];
+  },
+  current: URLSearchParams = new URLSearchParams(),
+): string {
+  const query = new URLSearchParams(
+    [...current].filter(
+      ([key]) =>
+        !OPTION_KEYS.includes(key) &&
+        !filterKeys.includes(key) &&
+        !key.startsWith(FIELD_PREFIX),
+    ),
+  );
+  // The usual one goes without saying, but beside a saved view it has to be said.
+  const { presentation } = options;
+  if (presentation && (presentation !== usual || options.view)) {
+    query.append(PRESENTATION_PARAM, PRESENTATION_VALUES[presentation]);
+  }
+  if (options.group !== defaults.group) query.append("gruppe", options.group);
+  if (options.columns !== defaults.columns) {
+    query.append("spalten", options.columns);
+  }
+  if (options.sort !== defaults.sort) query.append("sortierung", options.sort);
+  if (options.descending) query.append("richtung", "ab");
+  if (options.fields) {
+    for (const id of options.fields.length > 0 ? options.fields : [""]) {
+      query.append("felder", id);
+    }
+  }
+  const fields = Object.keys(options.filters)
+    .filter((key) => key.startsWith(FIELD_PREFIX))
+    .sort();
+  for (const key of [...filterKeys, ...fields]) {
+    for (const value of [...(options.filters[key] ?? [])].sort()) {
+      query.append(key, value);
+    }
+  }
+  if (options.view) query.append(VIEW_PARAM, options.view);
+  const text = query.toString();
+  return text && `?${text}`;
+}
+
+/** Address parameter that names a group once per further page of it. */
+export const MORE_PARAM = "mehr";
+
+/** What the address holds to show one more page of the group besides those in more. */
+export const oneMore = (more: string[], key: string) =>
+  new URLSearchParams([...more, key].map((one) => [MORE_PARAM, one]));
+
+/** How a chosen value reads; typed ones are not among the options of the group. */
+export function filterValueName(group: FilterGroup, value: string): string {
+  const known = group.options.find(({ id }) => id === value)?.name;
+  if (known !== undefined) return known;
+  if (group.input === "date") {
+    const date = value.split("-").reverse().join(".");
+    return group.until ? `bis ${date}` : date;
+  }
+  return group.input === "number" ? value.replace(".", ",") : value;
+}
+
+/** The filtered fields in the order of the filters, each with its chosen values in words. */
+export function activeFilters(
+  filters: FilterValue,
+  groups: FilterGroup[],
+): { key: string; name: string; values: string }[] {
+  return groups.flatMap((group) => {
+    const chosen = filters[group.id];
+    if (!chosen?.length) return [];
+    const values = chosen.map((value) => filterValueName(group, value));
+    return [{ key: group.id, name: group.name, values: values.join(", ") }];
+  });
+}
+
+/** Ids for a filter of the operations: null for the empty one, the account for "ich". */
+export const idsOrNull = (values: string[], empty: string, me: string) => [
+  ...new Set(values.map((v) => (v === empty ? null : v === ME ? me : v))),
+];
+
+function fieldValue(type: FieldType, me: string, value: string): FieldValue {
+  if (value === emptyToken(type)) return null;
+  if (type === "number") return Number(value);
+  if (type === "checkbox") return value === "ja";
+  return value === ME ? me : value;
+}
+
+/** The filter by custom fields for the operations, undefined without one. */
+export function customFieldFilter(
+  fields: DisplayField[],
+  filters: FilterValue,
+  me: string,
+): Record<string, FieldValue[]> | undefined {
+  const entries = fields.flatMap((field) => {
+    const values = filters[fieldKey(field)];
+    return values
+      ? [[field.fieldId, values.map((v) => fieldValue(field.type, me, v))]]
+      : [];
+  });
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
+export type GroupEntry = {
+  value: string | boolean | null;
+  name: string;
+  /** Only listed while the group holds something. */
+  retired?: boolean;
+};
+
+export const catalogGroups = (entries: CatalogLike[]): GroupEntry[] =>
+  namedEntries(entries).map(({ id, name }, at) => ({
+    value: id,
+    name,
+    retired: !entries[at]!.active,
+  }));
+export const choiceGroups = (choices: Choice[]): GroupEntry[] =>
+  choices.map(({ id, name }) => ({ value: id, name }));
+export const groupWithout = (name: string): GroupEntry => ({
+  value: null,
+  name,
+});
+
+export function fieldGroups(
+  people: Choice[],
+  field: DisplayField,
+): GroupEntry[] {
+  const values: GroupEntry[] =
+    field.type === "checkbox"
+      ? [
+          { value: true, name: "Ja" },
+          { value: false, name: "Nein" },
+        ]
+      : field.type === "person"
+        ? choiceGroups(people)
+        : catalogGroups(field.options);
+  return [...values, groupWithout("Ohne Wert")];
+}
+
+/** A filter by several values narrowed to one of them; null when it excludes that one. */
+export const narrowTo = <T>(accepted: T[] | undefined, one: T) =>
+  accepted && !accepted.includes(one) ? null : [one];
+
+export type DisplayGroup<Filter> = {
+  /** Stable within one grouping. */
+  key: string;
+  name: string;
+  /** The value of what is in it, null for what has none. */
+  value: GroupEntry["value"];
+  /** The complete filter that yields what is in this group. */
+  filter: Filter;
+  count: number;
+};
+
+/** The groups in their order, empty ones included, with their counts. */
+export function countedGroups<Filter>(
+  entries: GroupEntry[],
+  counts: { value: GroupEntry["value"]; count: number }[],
+  /** The filter narrowed to one group; null when the filter excludes the whole group. */
+  narrowed: (value: GroupEntry["value"]) => Filter | null,
+): DisplayGroup<Filter>[] {
+  // Such as somebody who left the project and is still named in it.
+  const unknown = counts
+    .filter(({ value }) => !entries.some((entry) => entry.value === value))
+    .map(({ value }): GroupEntry => ({ value, name: "Unbekannt" }));
+  return [...entries, ...unknown].flatMap(({ value, name, retired }) => {
+    const filter = narrowed(value);
+    const count = counts.find((c) => c.value === value)?.count ?? 0;
+    if (!filter || (retired && count === 0)) return [];
+    const key = value === null ? NO_VALUE : String(value);
+    return [{ key, name, value, filter, count }];
+  });
+}

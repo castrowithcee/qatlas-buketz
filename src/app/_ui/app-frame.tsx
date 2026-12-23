@@ -11,6 +11,7 @@ import type { NavAccount } from "./account-menu";
 import { useAppReturn } from "./app-return";
 import { Button } from "./button";
 import {
+  lastWorkspace,
   remember,
   SIDEBAR_CLOSED_COOKIES,
   SIDEBAR_COLLAPSED_COOKIE,
@@ -39,16 +40,15 @@ function useWorkspace(
   pathname: string,
   stored: string | null,
 ) {
-  const find = (id: string | null | undefined) =>
-    workspaces.find((workspace) => workspace.id === id);
-  const opened = find(IN_A_WORKSPACE.exec(pathname)?.[1]);
+  const id = IN_A_WORKSPACE.exec(pathname)?.[1];
+  const opened = workspaces.find((workspace) => workspace.id === id);
   const [chosen, setChosen] = useState(stored);
   if (opened && opened.id !== chosen) setChosen(opened.id);
   useEffect(() => {
     if (chosen) remember(WORKSPACE_COOKIE, chosen);
   }, [chosen]);
   return {
-    selected: opened ?? find(chosen) ?? workspaces[0],
+    selected: opened ?? lastWorkspace(workspaces, chosen),
     choose: setChosen,
   };
 }
