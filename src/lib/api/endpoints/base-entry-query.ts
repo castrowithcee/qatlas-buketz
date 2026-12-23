@@ -1,0 +1,297 @@
+import { z } from "zod";
+import {
+  BASE_COMPARISONS,
+  BASE_INTERVALS,
+  MAX_CONDITION_VALUES,
+  MAX_CONDITIONS,
+  MAX_GROUPS,
+  MAX_SORT_FIELDS,
+  MAX_SUMMARY_FIELDS,
+  type BaseComparison,
+} from "@/lib/bases/rules";
+import type { Endpoint } from "../contract";
+import {
+  cursorParam,
+  formatParam,
+  jsonParam,
+  listQuery,
+  selectFields,
+} from "../query";
+import { baseEntrySchema } from "./base-entries";
+import { baseFieldTableParamsSchema } from "./base-fields";
+
+/** Lists and summaries of the entries of a table of a base, part of the area of the bases. */
+
+const FIELD_NAME = /^values\.(.*)$/s;
+const isFieldName = (name: string) =>
+  z.uuid().safeParse(FIELD_NAME.exec(name)?.[1]).success;
+/** The ids that names such as values.<fieldId> stand for. */
+const fieldIds = (names: string[]) =>
+  names.flatMap((name) => FIELD_NAME.exec(name)?.[1]?.toLowerCase() ?? []);
+
+const names = (
+  fits: (name: string) => boolean,
+  expected: string,
+  most = Infinity,
+) =>
+  z.string().superRefine((text, ctx) => {
+    const all = text.split(",");
+    const unknown = all.find((name) => !fits(name));
+    if (unknown !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Unknown field '${unknown.slice(0, 50)}'. Expected ${expected}.`,
+      });
+    } else if (all.length > most) {
+      ctx.addIssue({ code: "custom", message: `At most ${most} fields.` });
+    }
+  });
+
+const isComparison = (name: string): name is BaseComparison =>
+  (BASE_COMPARISONS as readonly string[]).includes(name);
+const listed = (value: unknown) => (Array.isArray(value) ? value : [value]);
+
+/**
+ * In the query string like the filters of every other list, so that a token that may only read can
+ * use it. The fields and values themselves are checked against the table.
+ */
+const filterParam = jsonParam
+  .pipe(z.record(z.uuid(), z.unknown()))
+  .transform((filter, ctx) =>
+    Object.entries(filter).flatMap(([fieldId, wanted]) => {
+      const comparisons =
+        typeof wanted === "object" && wanted !== null && !Array.isArray(wanted)
+          ? Object.entries(wanted)
+          : [["eq", wanted] as const];
+      return comparisons.flatMap(([comparison, value]) => {
+        if (isComparison(comparison)) {
+          return [{ fieldId, comparison, values: listed(value) }];
+        }
+        ctx.addIssue({
+          code: "custom",
+          message: `'${fieldId}': Unknown comparison '${comparison.slice(0, 50)}'. Allowed: ${BASE_COMPARISONS.join(", ")}.`,
+        });
+        return [];
+      });
+    }),
+  )
+  .optional()
+  .meta({
+    description: [
+      `Only entries that meet every condition, at most ${MAX_CONDITIONS}: a JSON object of fieldId to a value, a list of values, any of which may match, or an object of comparisons. Example: {"<fieldId>": ["<optionId>", null], "<fieldId>": {"gte": 10, "lt": 20}}.`,
+      `eq, the same as a value or a list alone, and ne take one or up to ${MAX_CONDITION_VALUES} values, ne matches entries with none of them. null is the empty value, which differs from 0 and false: {"ne": null} matches entries with any value, {"ne": 5} also those without one.`,
+      "lt, lte, gt and gte take one number, date or time and never match an empty value. contains takes one or several texts and matches a text, long_text, url or email that holds one of them, regardless of case and without wildcards.",
+      "A single_select or multi_select is compared by option id, also of an inactive option, and a multi_select matches when it holds one of them. person, created_by and updated_by are compared by account id, created_at and updated_at with a time as ISO 8601 or a date, which is that whole day in UTC.",
+      "The whole address has to stay below about 8 KB, which holds 20 conditions and more.",
+    ].join(" "),
+  });
+
+const sortParam = names(isFieldName, "values.<fieldId>", MAX_SORT_FIELDS)
+  .optional()
+  .meta({
+    description: `Comma separated list of up to ${MAX_SORT_FIELDS} fields as values.<fieldId>, the first one counts most. Entries that are equal, and all without this parameter, stand in the order of the table. Empty values come last in both directions. Options follow their order, a multi_select the first of its options, accounts their name, texts their first 100 characters regardless of case.`,
+  });
+const orderParam = z
+  .string()
+  .regex(/^(asc|desc)(,(asc|desc))*$/, "Expected asc or desc.")
+  .optional()
+  .meta({
+    description:
+      "asc or desc, as a comma separated list with one for each field of sort. Default asc.",
+  });
+
+export const BASE_ENTRY_CORE_FIELDS = [
+  "id",
+  "name",
+  "values",
+  "version",
+] as const;
+const ENTRY_FIELDS = Object.keys(baseEntrySchema.shape);
+
+// Holds texts of several fields, unlike those of other lists.
+const MAX_CURSOR_LENGTH = 8192;
+
+export const baseEntryListQuerySchema = listQuery(
+  ENTRY_FIELDS,
+  BASE_ENTRY_CORE_FIELDS,
+)
+  .extend({
+    cursor: z
+      .string()
+      .min(1)
+      .max(MAX_CURSOR_LENGTH)
+      .optional()
+      .meta(cursorParam.meta()!),
+    fields: names(
+      (name) => ENTRY_FIELDS.includes(name) || isFieldName(name),
+      `${ENTRY_FIELDS.join(", ")} or values.<fieldId>`,
+    )
+      .optional()
+      .meta({
+        description: `Comma separated list of fields to return: ${ENTRY_FIELDS.join(", ")}, or values.<fieldId> for single values instead of all. name always comes along. Default: ${BASE_ENTRY_CORE_FIELDS.join(", ")}.`,
+      }),
+    filter: filterParam,
+    sort: sortParam,
+    order: orderParam,
+  })
+  .refine(
+    ({ sort, order }) =>
+      (order?.split(",").length ?? 0) <= (sort?.split(",").length ?? 0),
+    { path: ["order"], message: "More directions than fields in 'sort'." },
+  );
+
+/** What a checked sort and order name. */
+export function baseEntrySort(sort = "", order = "") {
+  const directions = order.split(",");
+  return fieldIds(sort.split(",")).map((fieldId, n) => ({
+    fieldId,
+    descending: directions[n] === "desc",
+  }));
+}
+
+/** What a checked fields parameter names, with the values to read, all without fieldIds. */
+export function baseEntryFields(requested: string | undefined) {
+  const selected = selectFields(requested, BASE_ENTRY_CORE_FIELDS);
+  const single = fieldIds(selected);
+  const fields = ["name", ...selected.filter((name) => !isFieldName(name))];
+  if (fields.includes("values")) return { fields };
+  return single.length > 0
+    ? { fields: [...fields, "values"], fieldIds: single }
+    : { fields, fieldIds: [] };
+}
+
+/** A cursor belongs to the table and the order it was made in. */
+export const baseEntryCursorSchema = (
+  tableId: string,
+  sort: ReturnType<typeof baseEntrySort>,
+) =>
+  z.object({
+    table: z.literal(tableId.toLowerCase()),
+    order: z.literal(baseEntryOrder(sort)),
+    keys: z.array(z.string().nullable()).length(sort.length),
+    position: z.string(),
+    id: z.uuid(),
+  });
+export const baseEntryOrder = (sort: ReturnType<typeof baseEntrySort>) =>
+  sort
+    .map(({ fieldId, descending }) => `${descending ? "-" : ""}${fieldId}`)
+    .join(",");
+
+export const baseEntrySummaryQuerySchema = z
+  .strictObject({
+    filter: filterParam,
+    groupBy: z
+      .string()
+      .refine(isFieldName, "Expected values.<fieldId>.")
+      .optional()
+      .meta({
+        description:
+          "Also count by the values of this field, as values.<fieldId> of any type but long_text.",
+      }),
+    interval: z.enum(BASE_INTERVALS).optional().meta({
+      description:
+        "The periods to group a date or a time by, in UTC. Default day.",
+    }),
+    summarize: names(isFieldName, "values.<fieldId>", MAX_SUMMARY_FIELDS)
+      .optional()
+      .meta({
+        description: `Comma separated list of up to ${MAX_SUMMARY_FIELDS} fields as values.<fieldId> whose values to summarize, of type number, date, created_at or updated_at.`,
+      }),
+    format: formatParam,
+  })
+  .refine(({ groupBy, interval }) => !interval || groupBy, {
+    path: ["interval"],
+    message: "Only together with 'groupBy'.",
+  });
+
+/** The query of a checked summary. */
+export const baseEntrySummaryQuery = ({
+  filter,
+  groupBy,
+  interval,
+  summarize = "",
+}: z.output<typeof baseEntrySummaryQuerySchema>) => ({
+  filter,
+  groupBy: groupBy ? { fieldId: fieldIds([groupBy])[0]!, interval } : undefined,
+  fieldIds: fieldIds(summarize.split(",")),
+});
+
+const extreme = z.union([z.number(), z.string()]).nullable();
+const summary = z
+  .record(
+    z.uuid(),
+    z.object({
+      sum: z
+        .number()
+        .nullable()
+        .optional()
+        .meta({ description: "Only of a number." }),
+      average: z
+        .number()
+        .nullable()
+        .optional()
+        .meta({ description: "Only of a number." }),
+      min: extreme,
+      max: extreme,
+    }),
+  )
+  .meta({
+    description:
+      "By fieldId, for each field of summarize. Empty values do not count, and without any other the results are null, which differs from 0. A date is YYYY-MM-DD, a time ISO 8601 in UTC.",
+  });
+const count = z.int().meta({ description: "Number of matching entries." });
+
+const baseEntrySummarySchema = z.object({
+  count,
+  summary,
+  groups: z
+    .array(
+      z.object({
+        value: z.union([z.string(), z.number(), z.boolean()]).nullable().meta({
+          description:
+            "Text, option id or account id as string, number or boolean. A period is YYYY-MM-DD, YYYY-MM or YYYY. null: the entries without a value.",
+        }),
+        count,
+        summary,
+      }),
+    )
+    .meta({
+      description: `Empty without groupBy. Values that no matching entry has are left out. In the order that sort gives them, the group without a value last. An entry with several options counts in the group of each. At most ${MAX_GROUPS}.`,
+    }),
+  moreGroups: z.boolean().meta({
+    description:
+      "true: there are more groups than these. Narrow the filter or take a larger interval.",
+  }),
+});
+
+const ENTRIES = "/api/v1/bases/{baseId}/tables/{tableId}/entries";
+
+export const baseEntryQueryEndpoints: Endpoint[] = [
+  {
+    method: "GET",
+    path: ENTRIES,
+    summary: "Entries of a table",
+    description:
+      "For everybody who may see the base. The filter may change from page to page, but a cursor belongs to its sort and order. An error in filter, sort or fields names the field it is about.",
+    params: baseFieldTableParamsSchema,
+    query: baseEntryListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(baseEntrySchema.partial().required({ name: true })),
+        nextCursor: z.string().nullable().meta({
+          description: "Cursor of the next page, null on the last page.",
+        }),
+      }),
+    },
+  },
+  {
+    method: "GET",
+    path: `${ENTRIES}/summary`,
+    summary: "Number, groups and summaries of the entries of a table",
+    description:
+      "For everybody who may see the base. Counts all entries that the list has with the same filter, in all and per value of a field, with sum, average, smallest and largest value of others.",
+    params: baseFieldTableParamsSchema,
+    query: baseEntrySummaryQuerySchema,
+    responses: { 200: baseEntrySummarySchema },
+  },
+];

@@ -1,0 +1,166 @@
+import {
+  checkFieldValue,
+  isCalendarDate,
+  type BaseFieldType,
+  type CheckedValue,
+  type FieldValue,
+} from "@/lib/fields/value";
+import type { EntryField } from "./entry";
+import {
+  MAX_CONDITION_VALUES,
+  MAX_CONDITIONS,
+  type BaseComparison,
+} from "./rules";
+import { UUID } from "./shared";
+
+/** What a filter over the entries of a table may ask for, as app.base_filter_sql takes it. */
+
+export type BaseCondition = {
+  fieldId: string;
+  comparison: BaseComparison;
+  /**
+   * eq: one of them, ne: none of them, contains: one of the texts in it. null is the empty value,
+   * for eq and ne alone. The others take exactly one value.
+   */
+  values: unknown[];
+};
+export type CheckedCondition = {
+  field: string;
+  op: BaseComparison;
+  values: FieldValue[];
+};
+
+export type InvalidQuery = {
+  status: "invalid";
+  /** The part of the query it is about. */
+  field:
+    | "filter"
+    | "sort"
+    | "fields"
+    | "cursor"
+    | "groupBy"
+    | "interval"
+    | "summarize";
+  message: string;
+};
+export const invalidQuery = (
+  field: InvalidQuery["field"],
+  message: string,
+): InvalidQuery => ({ status: "invalid", field, message });
+export const namedInvalid = (
+  field: InvalidQuery["field"],
+  key: string,
+  message: string,
+) => invalidQuery(field, `'${key.slice(0, 50)}': ${message}`);
+export const NOT_A_FIELD = "Not a field of this table.";
+
+export const isMoment = (type: BaseFieldType) =>
+  type === "created_at" || type === "updated_at";
+/** What has a smaller and a larger value. */
+export const isOrdered = (type: BaseFieldType) =>
+  type === "number" || type === "date" || isMoment(type);
+const TEXT_TYPES: readonly BaseFieldType[] = [
+  "text",
+  "long_text",
+  "url",
+  "email",
+];
+
+const MOMENT =
+  /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** A day, or a time as exact as the API tells it. */
+function checkMoment(raw: unknown): CheckedValue {
+  if (raw === null) return { ok: true, value: null };
+  if (typeof raw === "string") {
+    if (isCalendarDate(raw)) return { ok: true, value: raw };
+    const time = new Date(raw);
+    if (
+      isCalendarDate(MOMENT.exec(raw)?.[1] ?? "") &&
+      !Number.isNaN(time.getTime())
+    ) {
+      const value = time.toISOString();
+      if (isCalendarDate(value.slice(0, 10))) return { ok: true, value };
+    }
+  }
+  return {
+    ok: false,
+    message:
+      "Expected a date as YYYY-MM-DD, or a time as ISO 8601 with its offset.",
+  };
+}
+
+function checkConditionValue(
+  type: BaseFieldType,
+  comparison: BaseComparison,
+  raw: unknown,
+  optionIds: ReadonlySet<string>,
+): CheckedValue {
+  if (isMoment(type)) return checkMoment(raw);
+  const asType: BaseFieldType =
+    comparison === "contains"
+      ? "text"
+      : type === "multi_select"
+        ? "single_select"
+        : type === "created_by" || type === "updated_by"
+          ? "person"
+          : type;
+  return checkFieldValue(asType, raw, {
+    optionIds,
+    // An account that is gone only finds nothing.
+    accountIds: new Set(
+      typeof raw === "string" && UUID.test(raw) ? [raw.toLowerCase()] : [],
+    ),
+  });
+}
+
+/** Checks the conditions, all of which an entry has to meet. optionIds has inactive options too. */
+export function checkConditions(
+  conditions: BaseCondition[],
+  fields: EntryField[],
+  optionIds: ReadonlyMap<string, ReadonlySet<string>>,
+): InvalidQuery | { status: "ok"; conditions: CheckedCondition[] } {
+  if (conditions.length > MAX_CONDITIONS) {
+    return invalidQuery("filter", `At most ${MAX_CONDITIONS} conditions.`);
+  }
+  const checked: CheckedCondition[] = [];
+  for (const { fieldId, comparison, values: raw } of conditions) {
+    const invalid = (message: string) =>
+      namedInvalid("filter", fieldId, message);
+    const field = fields.find(({ id }) => id === fieldId.toLowerCase());
+    if (!field) return invalid(NOT_A_FIELD);
+    const { id, type } = field;
+    const takesNull = comparison === "eq" || comparison === "ne";
+    if (
+      !takesNull &&
+      !(comparison === "contains" ? TEXT_TYPES.includes(type) : isOrdered(type))
+    ) {
+      return invalid(`A field of type ${type} has no '${comparison}'.`);
+    }
+    const most =
+      takesNull || comparison === "contains" ? MAX_CONDITION_VALUES : 1;
+    if (raw.length === 0 || raw.length > most) {
+      return invalid(
+        most === 1
+          ? `'${comparison}' takes one value.`
+          : `'${comparison}' takes 1 to ${most} values.`,
+      );
+    }
+    const values: FieldValue[] = [];
+    for (const entry of raw) {
+      const value = checkConditionValue(
+        type,
+        comparison,
+        entry,
+        optionIds.get(id) ?? new Set(),
+      );
+      if (!value.ok) return invalid(value.message);
+      if (value.value === null && !takesNull) {
+        return invalid(`'${comparison}' needs a value that is not empty.`);
+      }
+      values.push(value.value);
+    }
+    checked.push({ field: id, op: comparison, values });
+  }
+  return { status: "ok", conditions: checked };
+}
