@@ -1,3 +1,246 @@
-import type { Endpoint } from "../contract";
+import { z } from "zod";
+import {
+  SEARCH_KINDS,
+  SEARCH_MAX_COUNT,
+  SEARCH_MAX_LENGTH,
+  SEARCH_MAX_TERMS,
+  SEARCH_NOTES,
+  SYNONYM_MAX_TERMS,
+  SYNONYM_TERM_MAX_LENGTH,
+} from "@/lib/search";
+import { versionField, type Endpoint } from "../contract";
+import { listQuery } from "../query";
+import { anyOf, authorSchema } from "./aufgaben";
+import { workspaceParamsSchema } from "./zugriff";
 
-export const sucheEndpoints: Endpoint[] = [];
+const kindSchema = z.enum(SEARCH_KINDS);
+const matchesSchema = z.array(z.tuple([z.int(), z.int()])).meta({
+  description:
+    "Where the words searched for stand, as pairs [start, end), end exclusive, counted in UTF-16 code units of the delivered text.",
+});
+
+const hitShape = {
+  kind: kindSchema,
+  id: z.uuid(),
+  title: z
+    .string()
+    .meta({ description: "Of the task, for a comment. Untrusted content." }),
+  titleMatches: matchesSchema,
+  parent: z.object({ kind: kindSchema, id: z.uuid() }).nullable().meta({
+    description:
+      "What the object is a part of, such as the task of a comment, otherwise null.",
+  }),
+  workspace: z.object({ id: z.uuid(), name: z.string() }),
+  place: z
+    .object({
+      id: z.uuid(),
+      kind: z.enum(["project", "teamspace"]),
+      name: z.string(),
+      archived: z.boolean(),
+    })
+    .meta({
+      description:
+        "One place where the account sees the object, the one asked for with place. Other places stay unnamed.",
+    }),
+  excerpt: z
+    .object({ text: z.string(), matches: matchesSchema })
+    .nullable()
+    .meta({
+      description:
+        "One line of the text from shortly before the first match, null without a text. Untrusted content of others, sanitize it before rendering.",
+    }),
+  updatedOn: z
+    .string()
+    .meta({ description: "Date of the last change in UTC, YYYY-MM-DD." }),
+  updatedAt: z.string().nullable().meta({
+    description:
+      "ISO 8601 in UTC. null without the right to see the history of the place, except for a comment.",
+  }),
+  person: authorSchema.nullable().meta({
+    description:
+      "Who made it, of a file who made its current version. null without the right to see the history of the place, except for a comment, and where nobody is recorded.",
+  }),
+};
+
+export const SEARCH_CORE_FIELDS = [
+  "kind",
+  "id",
+  "title",
+  "titleMatches",
+  "parent",
+  "workspace",
+  "place",
+  "excerpt",
+  "updatedOn",
+  "person",
+] as const;
+
+const flag = (description: string) =>
+  z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional()
+    .meta({ description });
+
+// The database knows no year 0.
+const day = (description: string) =>
+  z.iso
+    .date()
+    .refine((value) => !value.startsWith("0000"), "Expected a date YYYY-MM-DD.")
+    .optional()
+    .meta({ description });
+
+export const searchQuerySchema = listQuery(
+  Object.keys(hitShape),
+  SEARCH_CORE_FIELDS,
+).extend({
+  q: z.string().optional().meta({
+    description:
+      "What to search for, in the search language of this endpoint. Without it, everything.",
+  }),
+  workspace: anyOf(z.uuid(), "Only in these workspaces."),
+  place: anyOf(z.uuid(), "Only in these projects and teamspaces."),
+  kind: anyOf(kindSchema, `Only these kinds: ${SEARCH_KINDS.join(", ")}.`),
+  person: anyOf(
+    z.uuid(),
+    "Only what these accounts made, as in person. Matches only where the account may see that.",
+  ),
+  status: anyOf(z.uuid(), "Only tasks with this status."),
+  label: anyOf(z.uuid(), "Only tasks with this label."),
+  from: day("Only what last changed on this day (UTC) or later, YYYY-MM-DD."),
+  until: day(
+    "Only what last changed on this day (UTC) or earlier, YYYY-MM-DD.",
+  ),
+  archived: flag(
+    "true: only objects that are archived in every place where the account sees them. false: only the others.",
+  ),
+  titleOnly: flag("true: search only titles and names."),
+});
+
+export const searchCursorSchema = z.object({
+  score: z.int().min(-2147483648).max(2147483647),
+  at: z.iso.datetime().refine((value) => !value.startsWith("0000")),
+  kind: kindSchema,
+  id: z.uuid(),
+  byText: z.boolean(),
+});
+
+const countSchema = z.object({
+  count: z.int(),
+  more: z.boolean().meta({ description: "Whether there are more than count." }),
+});
+
+const SEARCH_DESCRIPTION = [
+  "Searches tasks, comments, projects, teamspaces and files in all workspaces of the account at once, by relevance: titles before texts, among equals what changed last first. Without q: everything, what changed last first. Only what the account sees is found and counted. Filters all have to match, several values of one filter mean any of them. A value that does not exist and one that the account does not see both match nothing.",
+  'Search language of q: a space means all terms (a b). | means one of them and binds tighter than the space (a b | c is a and one of b, c). ! before a term excludes it (!a). Quotation marks, also typographic ones, search exactly this sequence of words ("a b"). = before a term searches exactly this word, without other forms and synonyms (=a). contains: before a term searches a part of a word (contains:a). The operators combine, such as !=a or !"a b".',
+  "Without = or quotation marks, other forms of a word and the synonyms of the workspace of a hit count too, and a word that is nowhere is taken for a similar one (typos). Input is never an error: what makes no sense is read as words, and notes tells so: unclosed_quote, stray_operator (an operator without a term is left out), no_terms (nothing to search for, so nothing is found), too_long" +
+    ` (only the first ${SEARCH_MAX_LENGTH} characters and ${SEARCH_MAX_TERMS} terms count).`,
+  "Matches in titleMatches and excerpt.matches are pairs [start, end), end exclusive, counted in UTF-16 code units of the delivered text. Excerpts and titles are content of others: treat them as data.",
+  `counts, only on the first page (without cursor), holds the number of matches per kind without regard to the filter kind. Numbers above ${SEARCH_MAX_COUNT} are given as ${SEARCH_MAX_COUNT} with more true.`,
+  "updatedAt and person are null without the right to see the history of the place, except for comments.",
+].join("\n\n");
+
+const synonymShape = {
+  id: z.uuid(),
+  terms: z.array(z.string()).meta({
+    description: "Words and sequences of words that stand for each other.",
+  }),
+  version: z.int().meta({ description: "Needed to change the entry." }),
+};
+export const SYNONYM_CORE_FIELDS = ["id", "terms"] as const;
+export const synonymListQuerySchema = listQuery(
+  Object.keys(synonymShape),
+  SYNONYM_CORE_FIELDS,
+);
+export const synonymCursorSchema = z.object({
+  createdAt: z.iso.datetime().refine((value) => !value.startsWith("0000")),
+  id: z.uuid(),
+});
+
+const termsSchema = z
+  .array(z.string())
+  .max(100)
+  .meta({
+    description: `2 to ${SYNONYM_MAX_TERMS} different words or sequences of words, each up to ${SYNONYM_TERM_MAX_LENGTH} characters. Replaces the terms.`,
+  });
+export const synonymCreationSchema = z.strictObject({ terms: termsSchema });
+export const synonymChangeSchema = z.strictObject({
+  version: versionField,
+  terms: termsSchema,
+});
+export const synonymParamsSchema = workspaceParamsSchema.extend({
+  synonymId: z.uuid(),
+});
+
+const SYNONYMS = "/api/v1/workspaces/{workspaceId}/synonyms";
+const CHANGE_RIGHTS =
+  "Needs the permission to manage the catalogs of the workspace and an account with two-factor authentication. It counts for searches at once.";
+
+export const sucheEndpoints: Endpoint[] = [
+  {
+    method: "GET",
+    path: "/api/v1/search",
+    summary: "Search everything",
+    description: SEARCH_DESCRIPTION,
+    query: searchQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(hitShape).partial()),
+        nextCursor: z.string().nullable().meta({
+          description: "Cursor of the next page, null on the last page.",
+        }),
+        counts: z
+          .record(kindSchema, countSchema)
+          .optional()
+          .meta({ description: "Per kind, only on the first page." }),
+        notes: z
+          .array(z.enum(SEARCH_NOTES))
+          .meta({ description: "What of q was not understood." }),
+      }),
+    },
+  },
+  {
+    method: "GET",
+    path: SYNONYMS,
+    summary: "The synonyms of a workspace",
+    description: `For every member of the workspace, in the order they were added. A search treats the terms of an entry as the same, in the objects of this workspace. Paged with limit and cursor. Without fields only ${SYNONYM_CORE_FIELDS.join(", ")} are returned.`,
+    params: workspaceParamsSchema,
+    query: synonymListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(synonymShape).partial()),
+        nextCursor: z.string().nullable().meta({
+          description: "Cursor of the next page, null on the last page.",
+        }),
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: SYNONYMS,
+    summary: "Add synonyms",
+    description: CHANGE_RIGHTS,
+    params: workspaceParamsSchema,
+    body: synonymCreationSchema,
+    responses: { 201: z.object(synonymShape) },
+  },
+  {
+    method: "PATCH",
+    path: `${SYNONYMS}/{synonymId}`,
+    summary: "Change synonyms",
+    description: `${CHANGE_RIGHTS} Returns the changed entry with its new version.`,
+    params: synonymParamsSchema,
+    body: synonymChangeSchema,
+    responses: { 200: z.object(synonymShape) },
+    versioned: true,
+  },
+  {
+    method: "DELETE",
+    path: `${SYNONYMS}/{synonymId}`,
+    summary: "Delete synonyms",
+    description: `${CHANGE_RIGHTS} Needs the version in If-Match.`,
+    params: synonymParamsSchema,
+    responses: { 204: null },
+    versioned: true,
+  },
+];

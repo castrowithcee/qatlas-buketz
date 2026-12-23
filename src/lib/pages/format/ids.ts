@@ -49,7 +49,7 @@ export function idProblem(
  * A copy of the page in which every missing, invalid or repeated block ID is replaced. The first place in the
  * document keeps an ID. Takes any input; what is no node stays as it is.
  */
-export function assignBlockIds<T>(page: T): T {
+export function assignBlockIds<T>(page: T, createId = createBlockId): T {
   const seen = new Set<string>();
   const result: unknown[] = [page];
   // A stack instead of recursion: the input may be nested arbitrarily deep.
@@ -62,8 +62,8 @@ export function assignBlockIds<T>(page: T): T {
     list[index] = node;
     const isRoot = list === result;
     if (!isRoot && idProblem(node, place, seen)) {
-      let id = createBlockId();
-      while (seen.has(id)) id = createBlockId();
+      let id = createId();
+      while (seen.has(id)) id = createId();
       seen.add(id);
       node.attrs = { ...(isObject(node.attrs) ? node.attrs : {}), id };
     }

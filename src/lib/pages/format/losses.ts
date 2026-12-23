@@ -3,40 +3,13 @@
  * their blocks were matched, so it also finds what the matching got wrong.
  */
 
+import type { Loss, LossKind } from "./loss-kinds";
 import { lostMarks, MarkedTexts } from "./losses-marks";
 import { descendants, textsOf, type Item } from "./match-tree";
 import { describeTable } from "./table";
 import { PLACEHOLDER, type TableCell } from "./types";
 
-export const LOSS_KINDS = [
-  /** The block itself. A single column counts as `columns`. */
-  "image",
-  "file",
-  "database",
-  "bookmark",
-  "callout",
-  "details",
-  "columns",
-  "unsupported",
-  /** An attribute of such a block that has no value any more, such as the width of an image. */
-  "attributes",
-  /** Color, background or alignment of a paragraph or heading. */
-  "style",
-  /** Header, widths or single cells of a table. */
-  "table",
-  "reference",
-  "weblink",
-  "mention",
-  "underline",
-  "color",
-] as const;
-export type LossKind = (typeof LOSS_KINDS)[number];
-
-/** `id` is that of the block before the change, `null` for a block of an unknown type without one. */
-export interface Loss {
-  id: string | null;
-  kind: LossKind;
-}
+export type { Loss };
 
 const BLOCK_KINDS = new Set<string>([
   "image",
