@@ -1,0 +1,77 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { API_V1_PREFIX } from "@/lib/auth/routes";
+import { MAX_UNREAD_COUNT } from "@/lib/notifications/rules";
+
+const CHANGED = "buketz:notifications-read";
+
+/** Read in this tab: a page from the router cache does not know it yet. */
+export const readHere = new Set<string>();
+
+export function notificationsRead(ids: string[]) {
+  for (const id of ids) readHere.add(id);
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+/**
+ * How many notifications are unread. Asked again on navigation, after reading and on return to the
+ * tab. Not a server action: those run one after another and would hold up what a person does. The
+ * change stream does not fit, it follows one open project and does not tell of notifications.
+ */
+export function useUnreadCount(pathname: string): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let asked = 0;
+    async function load() {
+      const turn = ++asked;
+      const response = await fetch(
+        `${API_V1_PREFIX}notifications?limit=1&fields=id`,
+      ).catch(() => null);
+      const body = response?.ok
+        ? await response.json().catch(() => null)
+        : null;
+      // An older answer must not replace a newer one.
+      if (body && turn === asked) setCount(body.unread);
+    }
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    void load();
+    window.addEventListener(CHANGED, load);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      asked++;
+      window.removeEventListener(CHANGED, load);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [pathname]);
+  return count;
+}
+
+const atMost = MAX_UNREAD_COUNT - 1;
+
+/** The number at the bell, for the eye. */
+export function UnreadBadge({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className="bg-accent text-accent-fg absolute top-0.5 left-1/2 ml-1 rounded-full px-1 text-[0.625rem] leading-4 font-semibold whitespace-nowrap md:static md:ml-auto"
+    >
+      {count > atMost ? `${atMost}+` : count}
+    </span>
+  );
+}
+
+/** The same for a screen reader, behind the name of the link. */
+export function UnreadText({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <span className="sr-only">
+      {count > atMost
+        ? `, mehr als ${atMost} ungelesen`
+        : `, ${count} ungelesen`}
+    </span>
+  );
+}

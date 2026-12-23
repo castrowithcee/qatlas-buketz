@@ -3,6 +3,7 @@ import {
   checkLinks,
   components,
   outsideReferences,
+  parentDepths,
   type ExistingLink,
   type KnownTask,
   type LinkedTask,
@@ -52,6 +53,42 @@ describe("components", () => {
       Array.from({ length: 50_000 }, (_, i) => [`${i}`, [`${i + 1}`]]),
     );
     expect(new Set(components(edges).values()).size).toBe(50_001);
+  });
+});
+
+describe("the order of parents", () => {
+  it("goes from the top down as the tasks will be", () => {
+    // Now 1 is below 2 and 2 below 3. Then it is the other way round.
+    const existing = [link("t1", "t2"), link("t2", "t3")];
+    const depths = parentDepths(
+      [
+        { id: "2", parent: "1" },
+        { id: "3", parent: "2" },
+        { id: "1", parent: null },
+        { id: "new", parent: "3" },
+      ],
+      known({ 1: "t1", 2: "t2", 3: "t3" }),
+      existing,
+    );
+    expect(Object.fromEntries(depths)).toEqual({ 1: 0, 2: 1, 3: 2, new: 3 });
+  });
+
+  it("counts the way through what stays and ends at a cycle", () => {
+    const depths = parentDepths(
+      [
+        { id: "1", parent: "2" },
+        { id: "2" },
+        { id: "3", parent: "gone" },
+        { id: "4", parent: "5" },
+        { id: "5", parent: "4" },
+      ],
+      known({ 1: "t1", 2: "t2", 3: "t3", gone: "t9!" }),
+      [link("t2", "7", true), link("7", "8", true), link("t3", "7", true)],
+    );
+    expect([depths.get("1"), depths.get("2"), depths.get("3")]).toEqual([
+      3, 2, 2,
+    ]);
+    expect(depths.size).toBe(5);
   });
 });
 

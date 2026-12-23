@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
-import { OlderButton } from "../../aufgaben/detail/older-button";
-import { useOlder } from "../../aufgaben/detail/use-older";
+import { OlderButton } from "@/app/_ui/older-button";
+import { useOlder } from "@/app/_ui/use-older";
 import { loadDeliveriesAction, testWebhookAction } from "./actions";
 import type { DeliveryItem } from "./delivery-data";
 
