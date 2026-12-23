@@ -1,4 +1,9 @@
 import {
+  cleanUpLinkPreviews,
+  FETCH_JOB,
+  fetchLinkPreview,
+} from "@/lib/link-previews/job";
+import {
   PAGE_CONTENT_JOB,
   deleteCoveredPageHistory,
   followPageContent,
@@ -10,4 +15,6 @@ export const projektwissenHandlers: JobHandlers = {
   [PAGE_CONTENT_JOB]: followPageContent,
   "page_history.cleanup": deleteCoveredPageHistory,
   "pages.purge": purgeTrashedPages,
+  [FETCH_JOB]: fetchLinkPreview,
+  "link-previews.cleanup": cleanUpLinkPreviews,
 };

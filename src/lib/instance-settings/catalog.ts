@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import { allowedNetworksSchema } from "@/lib/webhooks/address";
 
 /**
@@ -9,6 +9,10 @@ export const INSTANCE_SETTINGS = {
   "webhooks.allowed_networks": {
     schema: allowedNetworksSchema,
     fallback: [] as string[],
+  },
+  "link_previews.enabled": {
+    schema: z.boolean(),
+    fallback: true as boolean,
   },
 } satisfies Record<string, { schema: z.ZodType; fallback: unknown }>;
 
