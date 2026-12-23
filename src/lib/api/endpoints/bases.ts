@@ -325,7 +325,7 @@ export const basesEndpoints: Endpoint[] = [
     method: "POST",
     path: `${TABLE}/duplicate`,
     summary: "Duplicate a table",
-    description: `${TABLE_RULE} The copy stands directly behind the table, under the name sent, with its fields and options and without its entries.`,
+    description: `${TABLE_RULE} The copy stands directly behind the table, under the name sent, with its fields and options and without its entries. A link leads to the same table as before, without another side there, and one within the table to the copy. Links to a table that the account may not see are left out.`,
     params: baseTableParamsSchema,
     body: baseTableDuplicationSchema,
     responses: { 201: baseTableSchema },

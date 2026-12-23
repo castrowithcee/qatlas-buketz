@@ -1,6 +1,8 @@
 // Fills a throwaway, migrated database with large and small bases through the real tables and
 // measures the domain operations over them: one big table (40 fields of the stored types) beside
-// small bases, with the values spread as in base-storage.ts, without links and formulas.
+// small bases, with the values spread as in base-storage.ts, without formulas. Its entries link to a
+// table of a fifth of that size in a base that the account sees and one that it does not, and have
+// fields that read through these links; their cases have "linked" in the name.
 //
 //   npx esbuild tests/load/base-entries.ts --bundle --platform=node --external:pg-native --outfile=<file>.js
 //   MEASURE_ADMIN_URL=postgres://postgres:…@host/db MEASURE_APP_URL=postgres://buketz_app:…@host/db
@@ -35,6 +37,9 @@ const SMALL = env("MEASURE_SMALL", 2000);
 const SMALL_ENTRIES = env("MEASURE_SMALL_ENTRIES", 20);
 const SEED = env("MEASURE_SEED", 1);
 const RUNS = env("MEASURE_RUNS", 11);
+const LINKED = Math.floor(BIG / 5);
+/** So many entries link to the first one of the visible linked table. */
+const POPULAR = Math.min(10_000, BIG / 10);
 const MARKER = "buketz base entry measurement";
 
 /** The fields of the big base. The small ones have those in SMALL_FIELDS. */
@@ -63,6 +68,28 @@ const TABLE = uuid("table0");
 const field = (n: number) => uuid(`field0:${n}`);
 const option = (n: number, k: number) => uuid(`opt${n}:${k}`);
 const entry = (seq: number) => uuid(`entry0:${seq}`);
+/** The linked tables 1 and 2 are in the small bases 1 and 2, of which PART sees the first. */
+const linkedTable = (t: number) => uuid(`linked${t}`);
+const LINKED_TABLE = [uuid("db1"), linkedTable(1)] as const;
+const linkedField = (t: number, n: number) => uuid(`linked${t}:field${n}`);
+const linkedEntry = (t: number, seq: number) => uuid(`linked${t}:entry${seq}`);
+/** Links of the big table, each with an other side, and what is read through them. */
+const LINK = { many: field(41), one: field(42), hidden: field(43) };
+const LOOKUP = {
+  sum: field(44),
+  count: field(45),
+  names: field(46),
+  latest: field(47),
+  hiddenSum: field(48),
+  marks: field(49),
+};
+/** In the visible linked table: the other side of LINK.one and what it reads through that. */
+const BACK = {
+  many: linkedField(1, 4),
+  one: linkedField(1, 5),
+  count: linkedField(1, 6),
+  sum: linkedField(1, 7),
+};
 const account = (n: number): Actor => ({ accountId: uuid(`account${n}`) });
 /** Sees the big base and every tenth of the small ones. */
 const PART = account(2);
@@ -147,8 +174,113 @@ function data(): string[] {
             FROM f CROSS JOIN LATERAL (SELECT d || ':' || s || ':' || f.n AS k) key
            WHERE (d = 0 OR f.n IN (${SMALL_FIELDS.join()}))
              AND (f.n IN (11, 12, 13, 19, 20, 29) OR ${pick("k || 'empty'")} >= 0.1)) x`,
+    ...links(),
     "SET session_replication_role = origin",
     "VACUUM ANALYZE",
+  ];
+}
+
+/** The linked tables with name, number, date and checkbox, the links of the big table and its lookups. */
+function links(): string[] {
+  const pick = (key: string) => `pg_temp.pick(${key})`;
+  const ws = `'${WORKSPACE}'::uuid`;
+  const base = (t: number) => `'${uuid(`db${t}`)}'::uuid`;
+  const table = (t: number) => (t === 0 ? TABLE : linkedTable(t));
+  const addField = (
+    t: number,
+    id: string,
+    n: number,
+    type: string,
+    more = "",
+  ) =>
+    `INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, position, type, number_format,
+                                 multiple, link_field_id)
+       VALUES ('${id}', ${ws}, ${base(t)}, '${table(t)}', 'Linked ${n}', ${n}, '${type}',
+               ${type === "number" ? "'plain'" : "NULL"}, ${type === "link" ? "true" : "NULL"}, ${more ? `'${more}'` : "NULL"})`;
+  const link = (id: string, t: number, back: string | null) =>
+    `INSERT INTO app.base_link (field_id, workspace_id, base_id, table_id, target_base_id, target_table_id,
+                                target_field_id)
+       VALUES ('${id}', ${ws}, ${base(0)}, '${TABLE}', ${base(t)}, '${table(t)}', ${back ? `'${back}'` : "NULL"})`;
+  const lookup = (t: number, id: string, how: string, to?: [number, string]) =>
+    `INSERT INTO app.base_lookup (field_id, workspace_id, base_id, table_id, aggregation, target_base_id,
+                                  target_table_id, target_field_id)
+       VALUES ('${id}', ${ws}, ${base(t)}, '${table(t)}', '${how}',
+               ${to ? `${base(to[0])}, '${table(to[0])}', '${to[1]}'` : "NULL, NULL, NULL"})`;
+  /** Entry n links to the entry `target` of the linked table t. */
+  const linkEntries = (
+    id: string,
+    t: number,
+    target: string,
+    series = "generate_series(1, 1) i",
+    where = "true",
+  ) =>
+    `INSERT INTO app.base_entry_link (field_id, base_id, entry_id, target_base_id, target_entry_id, position,
+                                      target_position)
+       SELECT '${id}', ${base(0)}, md5('entry0:' || n)::uuid, ${base(t)}, md5('linked${t}:entry' || (${target}))::uuid,
+              i, 1000000 + n
+         FROM generate_series(1, ${BIG}) n, ${series} WHERE ${where}
+       ON CONFLICT DO NOTHING`;
+  const any = (key: string) => `1 + floor(${pick(key)} * ${LINKED})::int`;
+  return [
+    ...[1, 2].flatMap((t) => [
+      `INSERT INTO app.base_table (id, workspace_id, base_id, name, position)
+         VALUES ('${table(t)}', ${ws}, ${base(t)}, 'Linked', 2)`,
+      ...["text", "number", "date"].map((type, i) =>
+        addField(t, linkedField(t, i + 1), i + 1, type),
+      ),
+      `INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position, created_by, updated_by)
+         SELECT md5('linked${t}:entry' || n)::uuid, ${ws}, ${base(t)}, '${table(t)}',
+                jsonb_build_object('${linkedField(t, 1)}', 'Kunde ' || n,
+                                   '${linkedField(t, 2)}', floor(${pick(`'linked${t}:' || n`)} * 1000),
+                                   '${linkedField(t, 3)}', DATE '2024-01-01' + n % 1000,
+                                   '${linkedField(t, 8)}', n % 3 = 0),
+                n, '${ADMIN.accountId}'::uuid, '${ADMIN.accountId}'::uuid
+           FROM generate_series(1, ${LINKED}) n`,
+    ]),
+    addField(1, linkedField(1, 8), 8, "checkbox"),
+    addField(0, LINK.many, 41, "link"),
+    addField(0, LINK.one, 42, "link"),
+    addField(0, LINK.hidden, 43, "link"),
+    addField(1, BACK.many, 4, "link"),
+    addField(1, BACK.one, 5, "link"),
+    link(LINK.many, 1, BACK.many),
+    link(LINK.one, 1, BACK.one),
+    link(LINK.hidden, 2, null),
+    addField(0, LOOKUP.sum, 44, "lookup", LINK.many),
+    addField(0, LOOKUP.count, 45, "lookup", LINK.many),
+    addField(0, LOOKUP.names, 46, "lookup", LINK.many),
+    addField(0, LOOKUP.latest, 47, "lookup", LINK.one),
+    addField(0, LOOKUP.hiddenSum, 48, "lookup", LINK.hidden),
+    addField(0, LOOKUP.marks, 49, "lookup", LINK.many),
+    addField(1, BACK.count, 6, "lookup", BACK.one),
+    addField(1, BACK.sum, 7, "lookup", BACK.one),
+    lookup(0, LOOKUP.sum, "sum", [1, linkedField(1, 2)]),
+    lookup(0, LOOKUP.count, "count"),
+    lookup(0, LOOKUP.names, "list", [1, linkedField(1, 1)]),
+    lookup(0, LOOKUP.latest, "max", [1, linkedField(1, 3)]),
+    lookup(0, LOOKUP.hiddenSum, "sum", [2, linkedField(2, 2)]),
+    lookup(0, LOOKUP.marks, "list", [1, linkedField(1, 8)]),
+    lookup(1, BACK.count, "count"),
+    lookup(1, BACK.sum, "sum", [0, field(11)]),
+    linkEntries(
+      LINK.many,
+      1,
+      any("'many' || n || ':' || i"),
+      "generate_series(1, 3) i",
+      `i <= floor(${pick("'count' || n")} * 4)::int`,
+    ),
+    linkEntries(
+      LINK.one,
+      1,
+      `CASE WHEN n % (${BIG} / ${POPULAR}) = 0 THEN 1 ELSE ${any("'one' || n")} END`,
+    ),
+    linkEntries(
+      LINK.hidden,
+      2,
+      any("'hidden' || n"),
+      undefined,
+      `${pick("'has hidden' || n")} < 0.5`,
+    ),
   ];
 }
 
@@ -208,10 +340,11 @@ const page = (
   query: Omit<Parameters<typeof listBaseEntries>[3], "limit" | "after"> & {
     after?: BaseEntryCursor;
   },
+  [base, table]: readonly [string, string] = [BASE, TABLE],
 ) => {
   return async () =>
     ok(
-      await listBaseEntries(PART, BASE, TABLE, {
+      await listBaseEntries(PART, base, table, {
         ...query,
         limit: 100,
         after: query.after ?? null,
@@ -260,7 +393,10 @@ function reads(last: BaseEntryCursor): Case[] {
         return found!.items.length;
       },
     ],
-    ["page in table order, all values", page({})],
+    [
+      "page in table order, all values of the entries themselves",
+      page({ fieldIds: Array.from({ length: 40 }, (_, n) => field(n + 1)) }),
+    ],
     [
       "page in table order, three fields",
       page({ fieldIds: [field(11), field(20), field(29)] }),
@@ -316,6 +452,134 @@ function reads(last: BaseEntryCursor): Case[] {
   return list;
 }
 
+function linkedReads(): Case[] {
+  const where = (
+    fieldId: string,
+    comparison: BaseCondition["comparison"],
+    ...values: unknown[]
+  ): BaseCondition => ({ fieldId, comparison, values });
+  const by = (fieldId: string, descending = false) => [{ fieldId, descending }];
+  const popular = linkedEntry(1, 1);
+  const rare = linkedEntry(1, 2);
+  const number = [field(11)];
+  return [
+    ["linked page in table order, all values", page({})],
+    [
+      "linked page, one link and one sum",
+      page({ fieldIds: [LINK.many, LOOKUP.sum] }),
+    ],
+    [
+      "linked page, link and sum of the hidden base",
+      page({ fieldIds: [LINK.hidden, LOOKUP.hiddenSum] }),
+    ],
+    [
+      "linked page of the other side, one of them linked often",
+      page({ fieldIds: [BACK.one, BACK.count, BACK.sum] }, LINKED_TABLE),
+    ],
+    ...(
+      [
+        ["filtered by a link, rare", where(LINK.many, "eq", rare)],
+        ["filtered by a link, often", where(LINK.one, "eq", popular)],
+        ["filtered by not this link", where(LINK.one, "ne", popular)],
+        ["filtered by no link", where(LINK.many, "eq", null)],
+        [
+          "filtered by a hidden link",
+          where(LINK.hidden, "eq", linkedEntry(2, 1)),
+        ],
+        ["filtered by no hidden link", where(LINK.hidden, "eq", null)],
+        ["filtered by a sum", where(LOOKUP.sum, "gte", 2500)],
+        ["filtered by a count", where(LOOKUP.count, "eq", 3)],
+        ["filtered by a list, rare", where(LOOKUP.names, "eq", "Kunde 2")],
+        ["filtered by a list, often", where(LOOKUP.marks, "eq", true)],
+        ["filtered by a list, often not", where(LOOKUP.marks, "ne", true)],
+        ["filtered by an empty list", where(LOOKUP.names, "eq", null)],
+        ["filtered by a hidden sum", where(LOOKUP.hiddenSum, "gte", 1)],
+      ] as const
+    ).map(([name, condition]): Case => [
+      `linked page ${name}, sorted by date`,
+      page({ filter: [condition], sort: sortBy(20) }),
+    ]),
+    [
+      "linked page, 3 broad filters and a sum, sorted by the sum",
+      page({
+        filter: [...filters(3, false), where(LOOKUP.sum, "gte", 500)],
+        sort: by(LOOKUP.sum, true),
+      }),
+    ],
+    [
+      "linked page, 3 broad filters and one value of a list or none, sorted by link, count and latest date",
+      page({
+        filter: [...filters(3, false), where(LOOKUP.marks, "eq", true, null)],
+        sort: [
+          ...by(LINK.many),
+          ...by(LOOKUP.count, true),
+          ...by(LOOKUP.latest),
+        ],
+      }),
+    ],
+    [
+      "linked page, 3 broad filters and not this link, sorted by date",
+      page({
+        filter: [...filters(3, false), where(LINK.one, "ne", popular)],
+        sort: sortBy(20),
+      }),
+    ],
+    ["linked page sorted by link", page({ sort: by(LINK.many) })],
+    ["linked page sorted by sum", page({ sort: by(LOOKUP.sum, true) })],
+    ["linked page sorted by latest date", page({ sort: by(LOOKUP.latest) })],
+    ["linked page sorted by hidden sum", page({ sort: by(LOOKUP.hiddenSum) })],
+    [
+      "linked page of the other side sorted by sum",
+      page({ sort: by(BACK.sum, true), fieldIds: [BACK.sum] }, LINKED_TABLE),
+    ],
+    [
+      "linked summary of a sum and of a hidden one",
+      summary({ fieldIds: [LOOKUP.sum, LOOKUP.hiddenSum] }),
+    ],
+    [
+      "linked groups by link over n to m, sum",
+      summary({ groupBy: { fieldId: LINK.many }, fieldIds: number }),
+    ],
+    [
+      "linked groups by link over n to m, filtered, sum and looked up sum",
+      summary({
+        filter: filters(3, false),
+        groupBy: { fieldId: LINK.many },
+        fieldIds: [...number, LOOKUP.sum],
+      }),
+    ],
+    [
+      "linked groups by link, filtered by itself and two lookups, three lookups",
+      summary({
+        filter: [
+          ...filters(3, false),
+          where(LINK.one, "ne", rare),
+          where(LOOKUP.sum, "gte", 100),
+          where(LOOKUP.count, "gte", 1),
+        ],
+        groupBy: { fieldId: LINK.one },
+        fieldIds: [LOOKUP.sum, LOOKUP.latest, LOOKUP.hiddenSum],
+      }),
+    ],
+    [
+      "linked groups by link, sum",
+      summary({ groupBy: { fieldId: LINK.one }, fieldIds: number }),
+    ],
+    [
+      "linked groups by hidden link, sum",
+      summary({ groupBy: { fieldId: LINK.hidden }, fieldIds: number }),
+    ],
+    [
+      "linked groups by count, sum",
+      summary({ groupBy: { fieldId: LOOKUP.count }, fieldIds: number }),
+    ],
+    [
+      "linked groups by single select, looked up sum",
+      summary({ groupBy: { fieldId: field(29) }, fieldIds: [LOOKUP.sum] }),
+    ],
+  ];
+}
+
 const ROLLBACK = new Error("rollback");
 
 /** Runs work in one transaction, including what it leaves for the end, and takes it back. */
@@ -337,9 +601,10 @@ function writes(values: BaseEntryCreation[]): Case[] {
   const write = async (
     inputs: Parameters<typeof writeBaseEntries>[3],
     status: "created" | "changed",
+    [base, table]: readonly [string, string] = [BASE, TABLE],
   ) => {
     const { results } = ok(
-      await writeBaseEntries(PART, BASE, TABLE, inputs),
+      await writeBaseEntries(PART, base, table, inputs),
       "written",
     );
     results.forEach((result) => ok(result, status));
@@ -351,6 +616,11 @@ function writes(values: BaseEntryCreation[]): Case[] {
       version: 1,
       values,
     }));
+  /** Two links in one field and one in the other, to entries that few others link to. */
+  const linkedWith = (i: number) => ({
+    [LINK.many]: [linkedEntry(1, i + 2), linkedEntry(1, i + 1002)],
+    [LINK.one]: [linkedEntry(1, i + 2)],
+  });
   const create = (calls: number) => () =>
     rolledBack(PART, async () => {
       let written = 0;
@@ -389,6 +659,48 @@ function writes(values: BaseEntryCreation[]): Case[] {
           }),
         ),
     ],
+    [
+      "write linked, change a value that is read through 10000 links",
+      () =>
+        rolledBack(PART, () =>
+          write(
+            [
+              {
+                id: linkedEntry(1, 1),
+                version: 1,
+                values: { [linkedField(1, 3)]: "2030-01-01" },
+              },
+            ],
+            "changed",
+            LINKED_TABLE,
+          ),
+        ),
+    ],
+    [
+      "write linked, change the links of 1000 entries",
+      () =>
+        rolledBack(PART, () =>
+          write(
+            changes(1000, {}).map((change, i) => ({
+              ...change,
+              values: linkedWith(i),
+            })),
+            "changed",
+          ),
+        ),
+    ],
+    [
+      "write linked, create 1000 entries with links",
+      () =>
+        rolledBack(PART, () =>
+          write(
+            values.slice(0, 1000).map((entry, i) => ({
+              values: { ...entry.values, ...linkedWith(i) },
+            })),
+            "created",
+          ),
+        ),
+    ],
     ["write create 1000 entries", create(1)],
     ["write create 10000 entries in ten calls", create(10)],
   ];
@@ -413,6 +725,8 @@ async function time([name, run]: Case): Promise<void> {
 async function sizes(admin: Client): Promise<void> {
   const { rows } = await admin.query<{ name: string; mb: string }>(
     `SELECT name, round(bytes / 1048576.0, 1)::text AS mb FROM (
+       SELECT 'app.base_entry_link with indexes' AS name, pg_total_relation_size('app.base_entry_link') AS bytes, 3 AS n
+       UNION ALL
        SELECT 'app.base_entry with indexes' AS name, pg_total_relation_size('app.base_entry') AS bytes, 0 AS n
        UNION ALL SELECT 'table with toast', pg_table_size('app.base_entry'), 1
        UNION ALL SELECT indexrelid::regclass::text, pg_relation_size(indexrelid), 2
@@ -434,7 +748,7 @@ async function measure(admin: Client, only: string): Promise<void> {
   await sizes(admin);
   console.log("\n| Case | Median ms | Maximum ms | Result |");
   console.log("| --- | ---: | ---: | --- |");
-  for (const test of reads(await lastPage(admin))) {
+  for (const test of [...reads(await lastPage(admin)), ...linkedReads()]) {
     if (test[0].includes(only)) await time(test);
   }
   const { rows: docs } = await admin.query<{
@@ -447,7 +761,7 @@ async function measure(admin: Client, only: string): Promise<void> {
     if (!test[0].includes(only)) continue;
     await time(test);
     // What was rolled back leaves dead rows behind.
-    await admin.query("VACUUM ANALYZE app.base_entry");
+    await admin.query("VACUUM ANALYZE app.base_entry, app.base_entry_link");
   }
 }
 
@@ -463,9 +777,9 @@ async function main(): Promise<void> {
       "Expected fill or measure, and MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
     );
   }
-  if (BIG < 10_000 || SMALL < 1 || SMALL_ENTRIES < 1 || RUNS < 1) {
+  if (BIG < 10_000 || SMALL < 2 || SMALL_ENTRIES < 1 || RUNS < 1) {
     throw new Error(
-      "MEASURE_BIG >= 10000, MEASURE_SMALL, MEASURE_SMALL_ENTRIES and MEASURE_RUNS >= 1",
+      "MEASURE_BIG >= 10000, MEASURE_SMALL >= 2, MEASURE_SMALL_ENTRIES and MEASURE_RUNS >= 1",
     );
   }
   const admin = new Client({ connectionString: MEASURE_ADMIN_URL });
