@@ -7,14 +7,25 @@ import {
 } from "@/lib/auth/routes";
 import type { IconName } from "./icons";
 
+export type NavPlace = {
+  id: string;
+  name: string;
+  /** What a change of name or archiving is based on. */
+  version: number;
+  canManage: boolean;
+};
+
 export type NavWorkspace = {
   id: string;
   name: string;
   canManageMembers: boolean;
   canManageSettings: boolean;
-  projects: { id: string; name: string; archived: boolean }[];
+  /** Whether the account may create a project. */
+  canCreate: boolean;
+  canCreateTeamspace: boolean;
+  projects: (NavPlace & { archived: boolean })[];
   /** Those in use, as far as the account may see them. */
-  teamspaces: { id: string; name: string; canEdit: boolean }[];
+  teamspaces: (NavPlace & { canEdit: boolean })[];
 };
 
 export type NavEntry = {

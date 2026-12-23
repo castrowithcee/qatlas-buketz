@@ -10,9 +10,15 @@ import {
 } from "@/lib/auth/routes";
 import type { NavWorkspace } from "@/app/_ui/nav-entries";
 
-export type OverviewWorkspace = Omit<NavWorkspace, "teamspaces"> & {
-  canCreate: boolean;
-};
+type OverviewProject = Pick<
+  NavWorkspace["projects"][number],
+  "id" | "name" | "archived"
+>;
+
+export type OverviewWorkspace = Omit<
+  NavWorkspace,
+  "teamspaces" | "projects" | "canCreateTeamspace"
+> & { projects: OverviewProject[] };
 
 const linkClass = "min-h-target inline-flex items-center text-sm underline";
 
@@ -102,7 +108,7 @@ function ProjectList({
   projects,
 }: {
   workspaceId: string;
-  projects: NavWorkspace["projects"];
+  projects: OverviewProject[];
 }) {
   return (
     <ul className="divide-line border-line rounded-box divide-y border">

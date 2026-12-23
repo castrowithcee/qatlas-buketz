@@ -7,6 +7,12 @@ export const WORKSPACE_COOKIE = "buketz-workspace";
 export const SIDEBAR_WIDTH_COOKIE = "buketz-sidebar-width";
 export const SIDEBAR_COLLAPSED_COOKIE = "buketz-sidebar-collapsed";
 
+/** Which groups of the sidebar are folded. */
+export const SIDEBAR_CLOSED_COOKIES = {
+  projects: "buketz-projects-closed",
+  teamspaces: "buketz-teamspaces-closed",
+} as const;
+
 /** Widths of the sidebar in pixels at the default text size; larger text widens it. */
 export const SIDEBAR_WIDTH = { min: 208, initial: 264, max: 480 } as const;
 
@@ -18,6 +24,7 @@ export type DevicePrefs = {
   workspaceId: string | null;
   width: number;
   collapsed: boolean;
+  closed: Record<keyof typeof SIDEBAR_CLOSED_COOKIES, boolean>;
 };
 
 export function devicePrefs(
@@ -31,6 +38,10 @@ export function devicePrefs(
         ? clampWidth(Number(width))
         : SIDEBAR_WIDTH.initial,
     collapsed: read(SIDEBAR_COLLAPSED_COOKIE) === "1",
+    closed: {
+      projects: read(SIDEBAR_CLOSED_COOKIES.projects) === "1",
+      teamspaces: read(SIDEBAR_CLOSED_COOKIES.teamspaces) === "1",
+    },
   };
 }
 

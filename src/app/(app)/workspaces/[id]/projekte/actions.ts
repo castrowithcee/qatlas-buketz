@@ -107,6 +107,26 @@ export async function createProjectAction(
   };
 }
 
+export type AddedPlace =
+  | { status: "created"; id: string; name: string; version: number }
+  | { status: "error"; message: string };
+
+/** From the sidebar: under a default name, to be renamed in place. */
+export async function addProjectAction(
+  workspaceId: string,
+): Promise<AddedPlace> {
+  const result = await createProject(
+    await actor(),
+    workspaceId,
+    "Neues Projekt",
+  );
+  if (result.status !== "created") {
+    return { status: "error", message: CREATE_MESSAGES[result.status] };
+  }
+  refresh();
+  return { status: "created", ...result.project, version: 1 };
+}
+
 async function change(
   form: FormData,
   input: Omit<ProjectChange, "version">,

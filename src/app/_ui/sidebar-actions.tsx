@@ -1,0 +1,359 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  addProjectAction,
+  archiveProjectAction,
+  renameProjectAction,
+} from "@/app/(app)/workspaces/[id]/projekte/actions";
+import {
+  addTeamspaceAction,
+  archiveTeamspaceAction,
+  renameTeamspaceAction,
+} from "@/app/(app)/workspaces/[id]/wissen/actions";
+import {
+  projectPath,
+  projectSettingsPath,
+  teamspacePath,
+  workspaceMembersPath,
+  workspaceProjectsPath,
+} from "@/lib/auth/routes";
+import { Button } from "./button";
+import { Notice } from "./form";
+import { Icon } from "./icons";
+import { Menu, type MenuItem } from "./menu";
+import type { NavPlace, NavWorkspace } from "./nav-entries";
+import { Rename } from "./rename";
+import { Sheet } from "./sheet";
+import { workspaceSettings } from "./workspace-settings";
+
+type Kind = "project" | "teamspace";
+
+/** What differs between the two kinds of place. */
+const KINDS = {
+  project: {
+    idField: "projectId",
+    label: "Name des Projekts",
+    archived: "Projekt archiviert.",
+    path: projectPath,
+    add: addProjectAction,
+    rename: renameProjectAction,
+    archive: archiveProjectAction,
+  },
+  teamspace: {
+    idField: "teamspaceId",
+    label: "Name des Teamspace",
+    archived: "Teamspace archiviert.",
+    path: teamspacePath,
+    add: addTeamspaceAction,
+    rename: renameTeamspaceAction,
+    archive: archiveTeamspaceAction,
+  },
+};
+
+/**
+ * False in what the server renders: controls that only work with a script appear with it. Their
+ * room is kept, so nothing moves.
+ */
+const useScript = () =>
+  useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+
+const SLOT =
+  "flex size-[32px] shrink-0 items-center justify-center pointer-coarse:size-[44px]";
+
+function RowMenu({
+  name,
+  items,
+  onSelect,
+}: {
+  name: string;
+  items: MenuItem[];
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <span
+      className={`${SLOT} opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-aria-expanded:opacity-100 pointer-coarse:opacity-100`}
+    >
+      {useScript() && (
+        <Menu
+          label={`Aktionen für ${name}`}
+          look="quiet"
+          items={items}
+          onSelect={onSelect}
+        />
+      )}
+    </span>
+  );
+}
+
+export function AddPlace({
+  label,
+  onClick,
+}: {
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <span className={SLOT}>
+      {useScript() && (
+        <Button
+          look="quiet"
+          icon="plus"
+          label={label}
+          // The second click of a double click.
+          onClick={(event) => event.detail < 2 && onClick()}
+        />
+      )}
+    </span>
+  );
+}
+
+/** The row of an empty group. */
+export function AddFirst({
+  onClick,
+  children,
+}: {
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-h-target flex">
+      {useScript() && (
+        <button
+          type="button"
+          onClick={(event) => event.detail < 2 && onClick()}
+          className="hover:bg-hover text-accent rounded-control min-h-target flex w-full items-center gap-2 py-1 pr-2 pl-4 text-sm"
+        >
+          <Icon name="plus" />
+          <span className="min-w-0 truncate">{children}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+const COPY = { id: "copy", label: "Link kopieren", icon: "link" } as const;
+const RENAME = { id: "rename", label: "Umbenennen", icon: "edit" } as const;
+const ARCHIVE = {
+  id: "archive",
+  label: "Archivieren",
+  icon: "archive",
+  separated: true,
+} as const;
+
+function form(kind: Kind, { id, version }: NavPlace, name?: string) {
+  const data = new FormData();
+  data.set(KINDS[kind].idField, id);
+  data.set("version", String(version));
+  if (name !== undefined) data.set("name", name);
+  else data.set("archived", "true");
+  return data;
+}
+
+/**
+ * Creating, renaming and the menus of the rows of the sidebar. The state lives here and not in the
+ * rows, which come and go when the page reloads.
+ */
+export function useRowActions(
+  workspace: NavWorkspace | undefined,
+  pathname: string,
+) {
+  const router = useRouter();
+  const creating = useRef(false);
+  /** As it was when renaming began, so that a change of others is noticed. */
+  const [renaming, setRenaming] = useState<
+    (Omit<NavPlace, "canManage"> & { kind: Kind; at?: string }) | null
+  >(null);
+  const [notice, setNotice] = useState<{
+    tone: "info" | "error";
+    text: string;
+    path: string;
+  } | null>(null);
+  const [confirming, setConfirming] = useState<NavPlace | null>(null);
+  // A new place is renamed once it is open: opening a page would take the focus from the field.
+  if (renaming?.at === pathname) setRenaming({ ...renaming, at: undefined });
+
+  const tell = (tone: "info" | "error", text: string, path = pathname) =>
+    setNotice({ tone, text, path });
+
+  async function create(kind: Kind) {
+    if (!workspace || creating.current) return;
+    creating.current = true;
+    setNotice(null);
+    try {
+      const added = await KINDS[kind].add(workspace.id);
+      if (added.status === "error") return tell("error", added.message);
+      const at = KINDS[kind].path(workspace.id, added.id);
+      const { id, name, version } = added;
+      setRenaming({ kind, id, name, version, at });
+      router.push(at);
+    } catch {
+      tell("error", "Anlegen fehlgeschlagen.");
+    } finally {
+      creating.current = false;
+    }
+  }
+
+  async function archive(kind: Kind, place: NavPlace) {
+    setNotice(null);
+    try {
+      const state = await KINDS[kind].archive(null, form(kind, place));
+      if (state) tell(state.tone, state.message);
+    } catch {
+      tell("error", "Archivieren fehlgeschlagen.");
+    }
+  }
+
+  async function copy(path: string) {
+    const url = new URL(path, window.location.href).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      tell("info", "Link kopiert.");
+    } catch {
+      tell("error", `Kopieren nicht möglich. Die Adresse ist ${url}`);
+    }
+  }
+
+  function field(kind: Kind, id: string) {
+    if (renaming?.kind !== kind || renaming.id !== id || renaming.at) return;
+    const target = renaming;
+    return (
+      <Rename
+        name={target.name}
+        label={KINDS[kind].label}
+        maxLength={100}
+        save={async (name) => {
+          const state = await KINDS[kind].rename(
+            null,
+            form(kind, { ...target, canManage: true }, name),
+          );
+          if (state?.tone === "error") return state.message;
+        }}
+        onClose={() =>
+          setRenaming((now) => (now?.id === target.id ? null : now))
+        }
+      />
+    );
+  }
+
+  function placeMenu(
+    kind: Kind,
+    place: NavPlace,
+    archivable: boolean,
+    pages: { id: string; label: string; icon: "settings" | "users" }[],
+  ) {
+    const path = KINDS[kind].path(workspace!.id, place.id);
+    return (
+      <RowMenu
+        name={place.name}
+        items={[
+          ...(place.canManage ? [RENAME] : []),
+          ...pages,
+          COPY,
+          ...(place.canManage && archivable ? [ARCHIVE] : []),
+        ]}
+        onSelect={(id) => {
+          if (id === "rename") {
+            const { name, version } = place;
+            setRenaming({ kind, id: place.id, name, version });
+          } else if (id === "copy") void copy(path);
+          else if (id === "archive") {
+            // There is no way back for a project.
+            if (kind === "project") setConfirming(place);
+            else void archive(kind, place);
+          } else router.push(id);
+        }}
+      />
+    );
+  }
+
+  return {
+    create,
+    field,
+    projectMenu: (project: NavPlace & { archived: boolean }) =>
+      placeMenu("project", project, !project.archived, [
+        {
+          id: projectSettingsPath(workspace!.id, project.id),
+          label: "Einstellungen und Mitglieder",
+          icon: "settings",
+        },
+      ]),
+    teamspaceMenu: (teamspace: NavPlace) => {
+      const path = teamspacePath(workspace!.id, teamspace.id);
+      return placeMenu("teamspace", teamspace, true, [
+        {
+          id: `${path}/einstellungen`,
+          label: "Einstellungen",
+          icon: "settings",
+        },
+        { id: `${path}/mitglieder`, label: "Mitglieder", icon: "users" },
+      ]);
+    },
+    workspaceMenu: () =>
+      workspace && (
+        <RowMenu
+          name={workspace.name}
+          items={[
+            {
+              id: workspaceSettings(workspace)[0]!.href,
+              label: "Einstellungen",
+              icon: "settings",
+            },
+            ...(workspace.canManageMembers
+              ? [
+                  {
+                    id: workspaceMembersPath(workspace.id),
+                    label: "Personen einladen",
+                    icon: "userPlus" as const,
+                  },
+                ]
+              : []),
+            COPY,
+          ]}
+          onSelect={(id) => {
+            if (id === "copy") {
+              void copy(workspaceProjectsPath(workspace.id));
+            } else router.push(id);
+          }}
+        />
+      ),
+    messages: (
+      <>
+        {notice?.path === pathname && (
+          <div className="px-2 pt-2 wrap-anywhere">
+            <Notice tone={notice.tone}>{notice.text}</Notice>
+          </div>
+        )}
+        {confirming && (
+          <Sheet
+            title="Projekt archivieren"
+            onClose={() => setConfirming(null)}
+            footer={
+              <Button
+                look="danger"
+                onClick={() => {
+                  setConfirming(null);
+                  void archive("project", confirming);
+                }}
+              >
+                Archivieren
+              </Button>
+            }
+          >
+            <p className="text-sm wrap-anywhere">
+              „{confirming.name}“ archivieren? Ein archiviertes Projekt lässt
+              sich nicht zurückholen.
+            </p>
+          </Sheet>
+        )}
+      </>
+    ),
+  };
+}
+
+export type RowActions = ReturnType<typeof useRowActions>;

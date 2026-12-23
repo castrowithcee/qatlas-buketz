@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import {
   afterEach,
   beforeAll,
@@ -29,6 +30,17 @@ vi.mock("next/navigation", () => ({
   useRouter: () => router,
 }));
 vi.mock("./page-actions", () => ({ pageAction: vi.fn() }));
+const projectActions = vi.hoisted(() => ({
+  addProjectAction: vi.fn(),
+  renameProjectAction: vi.fn(),
+  archiveProjectAction: vi.fn(),
+}));
+vi.mock("@/app/(app)/workspaces/[id]/projekte/actions", () => projectActions);
+vi.mock("@/app/(app)/workspaces/[id]/wissen/actions", () => ({
+  addTeamspaceAction: vi.fn(),
+  renameTeamspaceAction: vi.fn(),
+  archiveTeamspaceAction: vi.fn(),
+}));
 
 const answer = vi.hoisted(() => ({ unread: 0 }));
 beforeEach(() => {
@@ -42,6 +54,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   router.push.mockClear();
+  for (const action of Object.values(projectActions)) action.mockReset();
   for (const name of document.cookie.split("; ")) {
     document.cookie = `${name.split("=")[0]}=; Path=/; Max-Age=0`;
   }
@@ -52,7 +65,13 @@ beforeAll(() => {
   HTMLElement.prototype.hidePopover ??= () => {};
 });
 
-const rights = { canManageMembers: false, canManageSettings: false };
+const rights = {
+  canManageMembers: false,
+  canManageSettings: false,
+  canCreate: false,
+  canCreateTeamspace: false,
+};
+const managed = { version: 3, canManage: true };
 
 const workspaces: NavWorkspace[] = [
   {
@@ -60,10 +79,18 @@ const workspaces: NavWorkspace[] = [
     name: "Werk",
     ...rights,
     projects: [
-      { id: "p", name: "Offen", archived: false },
-      { id: "a", name: "Alt", archived: true },
+      { id: "p", name: "Offen", archived: false, ...managed },
+      { id: "a", name: "Alt", archived: true, ...managed },
     ],
-    teamspaces: [{ id: "t", name: "Handbuch", canEdit: true }],
+    teamspaces: [
+      {
+        id: "t",
+        name: "Handbuch",
+        canEdit: true,
+        version: 1,
+        canManage: false,
+      },
+    ],
   },
   { id: "x", name: "Leer", ...rights, projects: [], teamspaces: [] },
 ];
@@ -369,5 +396,104 @@ describe("AppFrame", () => {
     await waitFor(() =>
       expect(nav.getByRole("link", { name: "Hinweise" })).toBeTruthy(),
     );
+  });
+
+  it("folds a group, remembers it and keeps what is open visible", () => {
+    const nav = show("/workspaces/w/projekte/p");
+    const fold = nav.getByRole("button", {
+      name: "Projekte auf- oder zuklappen",
+    });
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(nav.queryByRole("link", { name: "Offen" })).toBeNull();
+    expect(currentOf(nav.getByRole("link", { name: "Projekte" }))).toBe("true");
+    expect(document.cookie).toContain("buketz-projects-closed=1");
+  });
+
+  it("offers in a row menu only what the account may do", () => {
+    const nav = show("/");
+    const names = (name: string) =>
+      within(
+        nav.getByRole("menu", { name: `Aktionen für ${name}`, hidden: true }),
+      )
+        .getAllByRole("menuitem", { hidden: true })
+        .map((item) => item.textContent);
+    expect(names("Offen")).toEqual([
+      "Umbenennen",
+      "Einstellungen und Mitglieder",
+      "Link kopieren",
+      "Archivieren",
+    ]);
+    expect(names("Handbuch")).toEqual([
+      "Einstellungen",
+      "Mitglieder",
+      "Link kopieren",
+    ]);
+    expect(names("Werk")).toEqual(["Einstellungen", "Link kopieren"]);
+    expect(
+      nav.queryByRole("button", { name: "Neues Projekt anlegen" }),
+    ).toBeNull();
+  });
+
+  it("creates a project once and renames it when it is open", async () => {
+    projectActions.addProjectAction.mockResolvedValue({
+      status: "created",
+      id: "n",
+      name: "Neues Projekt",
+      version: 1,
+    });
+    const own = [{ ...workspaces[0]!, canCreate: true, projects: [] }];
+    const nav = show("/", { list: own });
+    expect(
+      nav.getByRole("button", { name: "Erstes Projekt anlegen" }),
+    ).toBeTruthy();
+    const add = nav.getByRole("button", { name: "Neues Projekt anlegen" });
+    fireEvent.click(add, { detail: 1 });
+    fireEvent.click(add, { detail: 2 });
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith("/workspaces/w/projekte/n"),
+    );
+    expect(projectActions.addProjectAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("renames on the version it started with and keeps a refusal in the field", async () => {
+    projectActions.renameProjectAction.mockResolvedValue({
+      tone: "error",
+      message: "Das Projekt wurde inzwischen geändert.",
+    });
+    const nav = show("/");
+    fireEvent.click(
+      within(
+        nav.getByRole("menu", { name: "Aktionen für Offen", hidden: true }),
+      ).getByRole("menuitem", { name: "Umbenennen", hidden: true }),
+    );
+    const field = nav.getByRole("textbox", { name: "Name des Projekts" });
+    fireEvent.change(field, { target: { value: "Anders" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect((await nav.findByRole("alert")).textContent).toContain(
+      "inzwischen geändert",
+    );
+    const sent = projectActions.renameProjectAction.mock.calls[0]![1];
+    expect(Object.fromEntries(sent)).toEqual({
+      projectId: "p",
+      version: "3",
+      name: "Anders",
+    });
+  });
+
+  it("leaves what only works with a script out of the server render", () => {
+    location.pathname = "/";
+    const html = renderToString(
+      <AppFrame
+        workspaces={[{ ...workspaces[0]!, canCreate: true }]}
+        account={{ id: "me", name: "Mira", admin: false }}
+        prefs={devicePrefs(() => undefined)}
+      >
+        {null}
+      </AppFrame>,
+    );
+    expect(html).not.toContain("Aktionen für");
+    expect(html).not.toContain("Neues Projekt anlegen");
   });
 });

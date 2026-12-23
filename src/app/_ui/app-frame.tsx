@@ -149,7 +149,12 @@ export function AppFrame({
         style={{ "--sidebar": `${width / 16}rem` } as React.CSSProperties}
         className={`border-line bg-bg md:bg-ground sticky bottom-0 z-10 order-last border-t pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:top-0 md:order-none md:h-dvh md:w-(--sidebar) md:max-w-[50vw] md:shrink-0 md:flex-col md:border-t-0 md:pt-[env(safe-area-inset-top)] md:pr-0 ${collapsed ? "md:hidden" : "md:flex"}`}
       >
-        <Sidebar {...shared} collapseRef={collapseButton} onCollapse={toggle} />
+        <Sidebar
+          {...shared}
+          initialClosed={prefs.closed}
+          collapseRef={collapseButton}
+          onCollapse={toggle}
+        />
         <PhoneBar {...shared} />
         <SidebarGrip
           width={width}

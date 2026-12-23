@@ -2,10 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { Ref } from "react";
+import { useState, type Ref } from "react";
 import { ADMIN_PATH } from "@/lib/auth/routes";
 import { AccountMenu, type NavAccount } from "./account-menu";
 import { Button } from "./button";
+import {
+  remember,
+  SIDEBAR_CLOSED_COOKIES,
+  type DevicePrefs,
+} from "./device-prefs";
 import { Icon } from "./icons";
 import { Menu } from "./menu";
 import {
@@ -16,12 +21,84 @@ import {
   type NavWorkspace,
 } from "./nav-entries";
 import { ProjectLinks, TeamspaceLinks } from "./nav-places";
+import { AddPlace, useRowActions, type RowActions } from "./sidebar-actions";
 import { UnreadBadge, UnreadText } from "./unread";
 import { Mark } from "./workspace-mark";
 import { workspaceSettings } from "./workspace-settings";
 
 const ROW =
   "hover:bg-hover aria-[current]:bg-active rounded-control min-h-target relative flex w-full items-center gap-2 px-2 py-1 text-sm aria-[current]:font-semibold";
+
+/** The heading of a group: its fold, the link to its overview and "+". */
+function PlaceGroup({
+  entry,
+  workspace,
+  pathname,
+  open,
+  onToggle,
+  rows,
+}: {
+  entry: NavEntry;
+  workspace: NavWorkspace | undefined;
+  pathname: string;
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  rows: RowActions;
+}) {
+  const kind = entry.places === "projects" ? "project" : "teamspace";
+  const workspaceId = workspace?.id ?? null;
+  const allowed =
+    kind === "project" ? workspace?.canCreate : workspace?.canCreateTeamspace;
+  return (
+    <div>
+      {/* Folded, the group stands for what is open below it. */}
+      <div
+        className={`group hover:bg-hover rounded-control flex items-center ${open ? "has-[[aria-current=page]]:bg-active" : "has-[[aria-current]]:bg-active"}`}
+      >
+        {workspace && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`${entry.title} auf- oder zuklappen`}
+            onClick={() => onToggle(!open)}
+            className="rounded-control text-muted hover:text-fg min-h-target flex min-w-[24px] shrink-0 items-center justify-center pointer-coarse:min-w-[44px]"
+          >
+            <Icon
+              name="chevron"
+              className={`size-3 ${open ? "" : "-rotate-90"}`}
+            />
+          </button>
+        )}
+        <Link
+          href={entry.href(workspaceId)}
+          aria-current={currentEntry(entry, workspaceId, pathname)}
+          className="min-h-target flex min-w-0 flex-1 items-center px-1 py-1 text-sm font-semibold"
+        >
+          <span className="min-w-0 truncate">{entry.title}</span>
+        </Link>
+        {allowed && (
+          <AddPlace
+            label={
+              kind === "project"
+                ? "Neues Projekt anlegen"
+                : "Neuen Teamspace anlegen"
+            }
+            onClick={() => {
+              onToggle(true);
+              void rows.create(kind);
+            }}
+          />
+        )}
+      </div>
+      {workspace && open && kind === "project" && (
+        <ProjectLinks workspace={workspace} pathname={pathname} rows={rows} />
+      )}
+      {workspace && open && kind === "teamspace" && (
+        <TeamspaceLinks workspace={workspace} pathname={pathname} rows={rows} />
+      )}
+    </div>
+  );
+}
 
 function EntryLink({
   entry,
@@ -39,10 +116,10 @@ function EntryLink({
     <Link
       href={entry.href(workspaceId)}
       aria-current={currentEntry(entry, workspaceId, pathname)}
-      className={`${ROW} ${entry.places ? "text-fg font-semibold" : "text-muted aria-[current]:text-fg"}`}
+      className={`${ROW} text-muted aria-[current]:text-fg`}
     >
-      {!entry.places && <Icon name={entry.icon} />}
-      <span className="min-w-0 break-words">
+      <Icon name={entry.icon} />
+      <span className="min-w-0 truncate">
         {entry.title}
         <UnreadText count={count} />
       </span>
@@ -96,7 +173,9 @@ export function WorkspaceSwitcher({
       }}
     >
       <Mark name={selected.name} />
-      <span className="min-w-0 truncate">{selected.name}</span>
+      <span className="min-w-0 truncate" title={selected.name}>
+        {selected.name}
+      </span>
       <Icon name="chevronsUpDown" className="text-muted size-3.5" />
     </Menu>
   );
@@ -136,6 +215,7 @@ export function Sidebar({
   account,
   pathname,
   unread,
+  initialClosed,
   collapseRef,
   onCollapse,
   onChoose,
@@ -145,10 +225,17 @@ export function Sidebar({
   account: NavAccount;
   pathname: string;
   unread: number;
+  initialClosed: DevicePrefs["closed"];
   collapseRef: Ref<HTMLButtonElement>;
   onCollapse: () => void;
   onChoose: (workspaceId: string) => void;
 }) {
+  const [closed, setClosed] = useState(initialClosed);
+  const rows = useRowActions(selected, pathname);
+  function fold(places: keyof DevicePrefs["closed"], open: boolean) {
+    remember(SIDEBAR_CLOSED_COOKIES[places], open ? "0" : "1");
+    setClosed((now) => ({ ...now, [places]: !open }));
+  }
   const entries = (section: NavEntry["section"]) =>
     NAV_ENTRIES.filter((entry) => entry.section === section);
   const link = (entry: NavEntry) => (
@@ -167,7 +254,7 @@ export function Sidebar({
       className="hidden min-h-0 flex-1 flex-col md:flex"
     >
       <div className="flex flex-col gap-0.5 p-2 pb-0">
-        <div className="flex items-center gap-1">
+        <div className="group flex items-center gap-1">
           {selected ? (
             <WorkspaceSwitcher
               workspaces={workspaces}
@@ -180,6 +267,7 @@ export function Sidebar({
               Noch kein Workspace.
             </p>
           )}
+          {rows.workspaceMenu()}
           <Button
             ref={collapseRef}
             look="quiet"
@@ -198,17 +286,19 @@ export function Sidebar({
         )}
         {entries("top").map(link)}
       </div>
+      {/* Above the rows, which come and go with every reload. */}
+      {rows.messages}
       <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-2">
         {entries("places").map((entry) => (
-          <div key={entry.title}>
-            {link(entry)}
-            {selected && entry.places === "projects" && (
-              <ProjectLinks workspace={selected} pathname={pathname} />
-            )}
-            {selected && entry.places === "teamspaces" && (
-              <TeamspaceLinks workspace={selected} pathname={pathname} />
-            )}
-          </div>
+          <PlaceGroup
+            key={entry.title}
+            entry={entry}
+            workspace={selected}
+            pathname={pathname}
+            open={!closed[entry.places!]}
+            onToggle={(open) => fold(entry.places!, open)}
+            rows={rows}
+          />
         ))}
         {entries("rest").length > 0 && <div>{entries("rest").map(link)}</div>}
       </div>

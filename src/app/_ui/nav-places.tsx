@@ -13,6 +13,7 @@ import { PageCommands } from "./page-commands";
 import { AddPageLink, PageTree, TreeRow } from "./page-tree";
 import { INDENTED } from "./page-tree-part";
 import { toggleNode, usePageTrees } from "./page-tree-store";
+import { AddFirst, type RowActions } from "./sidebar-actions";
 
 /** Below these addresses the change stream of the workspace is followed anyway (LivePlace). */
 const OPEN_PLACE = /^\/workspaces\/([^/]+)\/(?:projekte|wissen)\/[^/]+/;
@@ -20,9 +21,11 @@ const OPEN_PLACE = /^\/workspaces\/([^/]+)\/(?:projekte|wissen)\/[^/]+/;
 export function ProjectLinks({
   workspace,
   pathname,
+  rows,
 }: {
   workspace: NavWorkspace;
   pathname: string;
+  rows: RowActions;
 }) {
   // An archived project is listed only while it is open, so that it can be recognised.
   const projects = workspace.projects.filter(
@@ -31,24 +34,38 @@ export function ProjectLinks({
       within(pathname, projectPath(workspace.id, project.id)),
   );
   if (projects.length === 0) {
-    return <p className="text-muted px-2 text-sm">Keine Projekte.</p>;
+    return workspace.canCreate ? (
+      <AddFirst onClick={() => void rows.create("project")}>
+        Erstes Projekt anlegen
+      </AddFirst>
+    ) : (
+      <p className="text-muted px-2 text-sm">Keine Projekte.</p>
+    );
   }
   return (
     <ul aria-label={workspace.name}>
-      {projects.map(({ id, name, archived }) => {
-        const href = projectPath(workspace.id, id);
+      {projects.map((project) => {
+        const href = projectPath(workspace.id, project.id);
+        const label = `${project.name}${project.archived ? " (archiviert)" : ""}`;
+        const rename = rows.field("project", project.id);
         return (
-          <li key={id}>
-            <Link
-              href={href}
-              aria-current={currentPlace(pathname, href)}
-              className="hover:bg-hover aria-[current]:bg-active text-muted aria-[current]:text-fg rounded-control min-h-target flex items-center py-1 pr-2 pl-4 text-sm aria-[current]:font-semibold"
-            >
-              <span className="min-w-0 wrap-anywhere">
-                {name}
-                {archived ? " (archiviert)" : ""}
-              </span>
-            </Link>
+          <li
+            key={project.id}
+            className="group hover:bg-hover has-[[aria-current]]:bg-active rounded-control flex items-center pl-4"
+          >
+            {rename ? (
+              <span className="min-w-0 flex-1 py-px">{rename}</span>
+            ) : (
+              <Link
+                href={href}
+                aria-current={currentPlace(pathname, href)}
+                title={label}
+                className="text-muted aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center py-1 pr-2 text-sm aria-[current]:font-semibold"
+              >
+                <span className="min-w-0 truncate">{label}</span>
+              </Link>
+            )}
+            {rows.projectMenu(project)}
           </li>
         );
       })}
@@ -60,12 +77,20 @@ export function ProjectLinks({
 export function TeamspaceLinks({
   workspace,
   pathname,
+  rows,
 }: {
   workspace: NavWorkspace;
   pathname: string;
+  rows: RowActions;
 }) {
   const { open } = usePageTrees();
-  if (workspace.teamspaces.length === 0) return null;
+  if (workspace.teamspaces.length === 0) {
+    return workspace.canCreateTeamspace ? (
+      <AddFirst onClick={() => void rows.create("teamspace")}>
+        Ersten Teamspace anlegen
+      </AddFirst>
+    ) : null;
+  }
   const shown = workspace.teamspaces.some(({ id }) => open.has(id));
   return (
     <>
@@ -73,7 +98,8 @@ export function TeamspaceLinks({
         <FollowPages workspaceId={workspace.id} />
       )}
       <ul aria-label={`Wissen in ${workspace.name}`}>
-        {workspace.teamspaces.map(({ id, name, canEdit }) => {
+        {workspace.teamspaces.map((teamspace) => {
+          const { id, name, canEdit } = teamspace;
           const place = { kind: "teamspace", id } as const;
           const href = teamspacePath(workspace.id, id);
           const newPage = newPagePath(workspace.id, place);
@@ -93,13 +119,17 @@ export function TeamspaceLinks({
                   label: `Seiten von ${name}`,
                   onToggle: () => toggleNode(id),
                 }}
+                rename={rows.field("teamspace", id)}
                 actions={
-                  canEdit && (
-                    <AddPageLink
-                      href={newPage}
-                      label={`Seite in ${name} anlegen`}
-                    />
-                  )
+                  <>
+                    {rows.teamspaceMenu(teamspace)}
+                    {canEdit && (
+                      <AddPageLink
+                        href={newPage}
+                        label={`Seite in ${name} anlegen`}
+                      />
+                    )}
+                  </>
                 }
               />
               {open.has(id) && (

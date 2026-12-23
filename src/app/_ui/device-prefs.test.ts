@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { devicePrefs, SIDEBAR_WIDTH_COOKIE } from "./device-prefs";
+import {
+  devicePrefs,
+  SIDEBAR_CLOSED_COOKIES,
+  SIDEBAR_WIDTH_COOKIE,
+} from "./device-prefs";
 
 const width = (value: string | undefined) =>
   devicePrefs((name) => (name === SIDEBAR_WIDTH_COOKIE ? value : undefined))
@@ -13,5 +17,14 @@ describe("devicePrefs", () => {
     for (const value of [undefined, "", "-5", "1e9", "300px", "99999"]) {
       expect(width(value), value).toBe(264);
     }
+  });
+
+  it("folds only the groups that were folded", () => {
+    const closed = (name: string) =>
+      name === SIDEBAR_CLOSED_COOKIES.teamspaces ? "1" : undefined;
+    expect(devicePrefs(closed).closed).toEqual({
+      projects: false,
+      teamspaces: true,
+    });
   });
 });

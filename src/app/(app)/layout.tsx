@@ -27,6 +27,8 @@ export default async function AppLayout({
           name,
           canManageMembers,
           canManageSettings,
+          canCreate,
+          canCreateTeamspace,
           projects,
           teamspaces,
         }) => ({
@@ -34,6 +36,8 @@ export default async function AppLayout({
           name,
           canManageMembers,
           canManageSettings,
+          canCreate,
+          canCreateTeamspace,
           projects,
           teamspaces,
         }),
