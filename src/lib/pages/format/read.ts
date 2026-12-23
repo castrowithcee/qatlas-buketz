@@ -488,7 +488,7 @@ function readLeaf(
       if (alt) attrs.alt = alt;
       return [createBlock(context, depth, type, attrs)];
     }
-    if (type === "file" || type === "database") {
+    if (type === "file" || type === "base") {
       const attrs = readAttributes(context, node, type);
       if (!attrs[type]) return asText("invalid_directive");
       return [createBlock(context, depth, type, attrs)];

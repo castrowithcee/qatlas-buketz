@@ -26,7 +26,7 @@ const TYPES: Record<string, string> = {
   horizontalRule: "Trennlinie",
   image: "Bild",
   file: "Datei",
-  database: "Datenbank",
+  base: "Base",
   bookmark: "Lesezeichen",
 };
 const ATTRIBUTES: Record<string, string> = {

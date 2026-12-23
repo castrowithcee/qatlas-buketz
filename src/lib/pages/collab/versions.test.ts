@@ -421,6 +421,24 @@ describe("restoring a version", () => {
     ]);
   });
 
+  it("keeps the block that stood for a base under its former name", () => {
+    const former = block("database", "data", undefined, { database: "d-1" });
+    const base = store([paragraph("a", "Eins"), former]);
+    const { change } = write({
+      base,
+      markdown: `Zwei\n\n::unsupported[database]{#${id("data")}}`,
+    });
+    const next = after(base, change!.update);
+    expect(pageOf(next).content).toMatchObject([
+      { content: [text("Zwei")] },
+      former,
+    ]);
+    const without = store([paragraph("a", "Eins")]);
+    const version = versionOf([paragraph("a", "Eins"), former]);
+    expect(restore(next, version).page).toEqual(pageOf(base));
+    expect(restore(without, version).page).toEqual(pageOf(base));
+  });
+
   it("has an empty change if nothing is different", () => {
     const base = store(examplePage().content);
     const version = { json: JSON.stringify(pageOf(base)) };
