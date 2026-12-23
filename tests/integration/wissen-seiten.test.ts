@@ -281,9 +281,9 @@ describe("pages and versions", () => {
     const editor = tokenId(tokens.editor.hash);
     expect(versions(page.id)).toEqual([
       `1 Plan - ${ids.editor} ${editor}`,
-      // The content of the agent took a number in between.
+      // What an agent has written or renamed takes the number after it.
       `3 Titel - ${ids.manager} ${tokenId(tokens.manager.hash)}`,
-      `4 Neu - ${ids.editor} ${editor}`,
+      `5 Neu - ${ids.editor} ${editor}`,
     ]);
   });
 
@@ -657,7 +657,7 @@ COMMIT;`,
       );
     const seen = `SELECT 'sees ' || count(*) FROM page_version WHERE page_id = '${page.id}';`;
     for (const [n, count] of [
-      ["editor", 3], // two titles and the content in between
+      ["editor", 4], // two titles, each with the version of the agent
       ["reader", 0], // versions are history
       ["admin", 0],
       ["outsider", 0],
@@ -671,7 +671,7 @@ COMMIT;`,
 VALUES ('${id}', '${ws.own}', '${projects[0]}', 1, 'X', '${type.plan}', '${ids[by]}');`;
     const version = (by: Name) =>
       `INSERT INTO page_version (page_id, workspace_id, number, title, type_id, content, created_by)
-VALUES ('${page.id}', '${ws.own}', 4, 'X', '${type.plan}', '', '${ids[by]}');`;
+VALUES ('${page.id}', '${ws.own}', 5, 'X', '${type.plan}', '', '${ids[by]}');`;
     for (const n of ["reader", "admin", "outsider", "stranger"] as const) {
       expect(as(n, insert(n)), n).toContain("row-level security");
       expect(as(n, version(n)), n).toContain("row-level security");
