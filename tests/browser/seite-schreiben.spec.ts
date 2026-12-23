@@ -4,6 +4,7 @@ import { baseUrl, psql } from "../integration/stack";
 import { expect, test } from "./fixtures";
 
 type Member = {
+  userId: string;
   project: { id: string; path: string };
   workspace: { id: string };
 };
@@ -154,6 +155,40 @@ test("shows the title of another page only to those who see it", async ({
   const { path } = await addPage(page, member, `Siehe :ref[x]{page="${id}"}.`);
   await page.goto(path);
   await expect(field(page)).toContainText("Siehe Schreiben.");
+});
+
+test("offers what was not stored when the right to edit ends", async ({
+  page,
+  member,
+}) => {
+  const service = await controlService(page.context());
+  await member.signIn();
+  const { path, markdown } = await addPage(page, member, "Anfang.");
+  await page.goto(path);
+  await expect(field(page)).toContainText("Anfang.");
+  await saved(page);
+  await service.take();
+  await writeAfter(page, "Anfang.", " Zu spät.");
+  await expect(page.getByText("Lokal gespeichert")).toBeVisible();
+  psql(
+    "postgres",
+    `UPDATE app.place_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_viewer') WHERE user_id = '${member.userId}'`,
+  );
+  service.giveBack();
+  const offer = page.getByRole("dialog", { name: "Nicht gespeicherter Text" });
+  // The next try may be half a minute away.
+  await expect(offer.getByLabel("Dein Text")).toHaveValue(/Zu spät\./, {
+    timeout: 45_000,
+  });
+  await offer.getByRole("button", { name: "Schließen" }).click();
+  await offer.getByRole("button", { name: "Text verwerfen" }).click();
+  await expect(offer).toBeHidden();
+  await expect(
+    page.getByText("Du darfst diese Seite nur noch lesen.").first(),
+  ).toBeVisible();
+  await expect(field(page)).toBeHidden();
+  await expect(page.getByText("Anfang.", { exact: true })).toBeVisible();
+  expect(await markdown()).toBe("Anfang.\n");
 });
 
 test("writes a page with every block with the keyboard alone", async ({
@@ -413,6 +448,23 @@ test.describe("on a phone", () => {
     expect(withoutIds(await markdown())).toBe(
       'Eins.\n\n:::callout{#id kind="note"}\n**Achtung**\n:::\n\nZwei.\n',
     );
+  });
+
+  test("stays where it was when a sheet closes", async ({ page, member }) => {
+    await member.signIn();
+    const lines = Array.from({ length: 60 }, (_, n) => `Zeile ${n}.`);
+    const { path } = await addPage(page, member, lines.join("\n\n"));
+    await page.goto(path);
+    const line = field(page).getByText("Zeile 40.");
+    await line.tap();
+    const top = async () => Math.round((await line.boundingBox())!.y);
+    const before = await top();
+    await page.getByRole("button", { name: "Einfügen", exact: true }).tap();
+    const sheet = page.getByRole("dialog", { name: "Baustein einfügen" });
+    await sheet.getByRole("button", { name: "Schließen" }).tap();
+    await expect(sheet).toBeHidden();
+    await expect(field(page)).toBeFocused();
+    expect(await top()).toBe(before);
   });
 
   test("stacks columns and scrolls a wide table in itself", async ({

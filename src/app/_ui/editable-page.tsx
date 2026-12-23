@@ -43,6 +43,14 @@ export function EditablePage({
           Lade sie neu, um zu schreiben.
         </Notice>
       )}
+      {!canEdit && Editor && (
+        <p
+          role="status"
+          className="border-control rounded-box border p-3 text-sm"
+        >
+          Du darfst diese Seite nur noch lesen.
+        </p>
+      )}
       {canEdit && Editor && <Editor {...page} onDisplay={setDisplay} />}
       {display === "html" && children}
     </>
