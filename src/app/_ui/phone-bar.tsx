@@ -23,7 +23,7 @@ import { Mark } from "./workspace-mark";
 import { workspaceSettings } from "./settings-nav";
 
 const ITEM =
-  "text-muted aria-[current]:text-accent relative flex min-h-14 w-full min-w-target flex-col items-center justify-center gap-1 px-px py-1 text-center text-xs aria-[current]:font-semibold";
+  "text-muted aria-[current]:text-accent relative flex min-h-14 w-full min-w-0 flex-col items-center justify-center gap-1 px-px py-1 text-center text-xs aria-[current]:font-semibold";
 const ROW =
   "hover:bg-hover aria-[current]:bg-active rounded-control flex min-h-12 w-full items-center gap-3 px-3 py-1 text-left text-base aria-[current]:font-semibold";
 
@@ -57,7 +57,7 @@ export function PhoneBar(props: Props) {
                 className={ITEM}
               >
                 <Icon name={entry.icon} className="size-5" />
-                <span className="max-w-full break-words">
+                <span className="max-w-full break-words hyphens-auto">
                   {entry.short && (
                     <span className="sr-only">
                       {entry.title.slice(0, -entry.short.length)}

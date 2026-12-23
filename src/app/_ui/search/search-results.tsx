@@ -57,8 +57,8 @@ export function SearchResults({
 
   const shown = { today, withWorkspace };
   return (
-    <div className="@container flex-1">
-      <div className="grid min-h-full @min-[58rem]:grid-cols-[minmax(0,1fr)_22.5rem]">
+    <div className="@container flex flex-1 flex-col">
+      <div className="grid flex-1 @min-[58rem]:grid-cols-[minmax(0,1fr)_22.5rem]">
         <div ref={box} className="flex min-w-0 flex-col gap-2 p-2 pb-8 md:px-4">
           {trash.notice}
           {heading && selected && (
