@@ -317,6 +317,16 @@ WITH added AS (
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
   SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '11/11/' || repeat('1', 32) FROM added;
 COMMIT;
+BEGIN;
+WITH added AS (
+  INSERT INTO app.page (workspace_id, place_id, position, title, type_id, deleted_at)
+    SELECT workspace_id, p.place, 2, 'G', id, now()
+      FROM app.page_type, (VALUES ('${projects[0]}'::uuid), ('${teamspace}'::uuid)) p (place)
+     WHERE workspace_id = '${data[0]!.id}'
+  RETURNING id, workspace_id, title, type_id)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
+  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+COMMIT;
 INSERT INTO app.search_synonym (workspace_id, terms, keys) VALUES ('${data[0]!.id}', ARRAY['AGB', 'Bedingungen'], '{}');
 INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUES ('${data[0]!.id}', '${projects[0]}', 'S', 1);
 INSERT INTO app.saved_view (workspace_id, project_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${ids.u}', 'V', 'list', '{}', 1);

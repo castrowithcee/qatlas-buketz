@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PlacePages } from "@/app/_ui/place-pages";
 import { requireTeamspace } from "./teamspace";
 
 export const metadata: Metadata = { title: "Teamspace – Buketz" };
@@ -9,7 +10,7 @@ export default async function TeamspaceOverviewPage({
   params: Promise<{ id: string; teamspaceId: string }>;
 }) {
   const { id, teamspaceId } = await params;
-  const { teamspace } = await requireTeamspace(id, teamspaceId);
+  const { actor, teamspace } = await requireTeamspace(id, teamspaceId);
 
   return (
     <>
@@ -18,15 +19,16 @@ export default async function TeamspaceOverviewPage({
           {teamspace.description}
         </p>
       )}
-      <section className="border-line rounded-box flex flex-col gap-2 border p-4">
-        <h2 className="text-lg font-semibold">Noch keine Seiten</h2>
-        <p className="text-muted text-sm">
-          Ein Teamspace sammelt Wissen, das zu keinem Projekt gehört, etwa
-          Standards, Handbücher oder Serverdokumentation. Seiten lassen sich
-          hier noch nicht anlegen. Mitglieder und Rollen kannst du schon jetzt
-          festlegen.
-        </p>
-      </section>
+      <PlacePages
+        actor={actor}
+        workspaceId={id}
+        place={{ kind: "teamspace", id: teamspaceId }}
+        title="Seiten"
+        empty={{
+          title: "Noch keine Seiten",
+          hint: "Ein Teamspace sammelt Wissen, das zu keinem Projekt gehört, etwa Standards, Handbücher oder Serverdokumentation.",
+        }}
+      />
     </>
   );
 }
