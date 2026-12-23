@@ -1,5 +1,6 @@
 import {
   cleanUpFiles,
+  READ_JOB,
   runReadJob,
   runScanJob,
   type ReadJob,
@@ -9,7 +10,7 @@ import type { JobHandlers } from "../registry";
 
 export const dateienHandlers: JobHandlers = {
   "files.cleanup": cleanUpFiles,
-  "files.read": (payload, lastAttempt) =>
+  [READ_JOB]: (payload, lastAttempt) =>
     runReadJob(payload as ReadJob, lastAttempt),
   "files.scan": (payload, lastAttempt) =>
     runScanJob(payload as ScanJob, lastAttempt),

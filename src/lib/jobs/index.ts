@@ -16,8 +16,14 @@ export type EnqueueOptions = {
   client?: Pick<PoolClient, "query">;
 };
 
+/** Which jobs a loop of the worker takes: one type, or all but some. */
+export type JobTypes = { only?: string | null; except?: string[] };
+
 /** A running job whose lock is older than this is treated as abandoned (worker crashed). */
 export const LOCK_TIMEOUT_SECONDS = 300;
+
+/** Sends what is due for a webhook. Other people's servers take part, so it runs apart from the rest. */
+export const DELIVERY_JOB = "webhooks.deliver";
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -74,11 +80,11 @@ export async function enqueueAfterChange(
 /**
  * Claims the next due job. SKIP LOCKED lets several workers claim in parallel without
  * waiting for or double-taking each other's rows. Abandoned running jobs are re-claimed
- * while attempts remain.
+ * while attempts remain. Kinds of jobs that take long are claimed apart from the rest.
  */
 export async function claimNext(
   workerId: string,
-  types: { only?: string; except?: string } = {},
+  { only = null, except = [] }: JobTypes = {},
 ): Promise<Job | null> {
   // An abandoned job without attempts left would otherwise stay "running" forever.
   await query(
@@ -98,16 +104,14 @@ export async function claimNext(
                     locked_at = now(), locked_by = $1
       WHERE id = (
         SELECT id FROM job
-         WHERE attempts < max_attempts
+         WHERE attempts < max_attempts AND ($3::text IS NULL OR type = $3) AND type <> ALL ($4::text[])
            AND ((status = 'queued' AND run_at <= now())
              OR (status = 'running' AND locked_at < now() - make_interval(secs => $2)))
-           AND ($3::text IS NULL OR type = $3)
-           AND type IS DISTINCT FROM $4::text
          ORDER BY run_at, id
          FOR UPDATE SKIP LOCKED
          LIMIT 1)
       RETURNING id, type, payload, attempts, max_attempts`,
-    [workerId, LOCK_TIMEOUT_SECONDS, types.only ?? null, types.except ?? null],
+    [workerId, LOCK_TIMEOUT_SECONDS, only, except],
   );
   const row = result.rows[0];
   if (!row) return null;

@@ -24,6 +24,9 @@ const MAX_FAILURES = 3;
 // New uploads wait behind one block of older versions at most.
 const BLOCK = 10;
 
+/** Queued by the database, see app.queue_file_read. */
+export const READ_JOB = "files.read";
+
 /** Payload of the job files.read. */
 export type ReadJob = { fileId: string; version: number };
 

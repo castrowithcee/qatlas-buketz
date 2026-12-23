@@ -27,6 +27,13 @@ export function readAuthEnv(
   if (publicUrl.pathname !== "/" || publicUrl.search || publicUrl.hash) {
     throw new Error("Environment variable PUBLIC_URL must not contain a path");
   }
+  return { publicUrl, secret: readAuthSecret(env) };
+}
+
+/** The secret alone, for the worker, which has no public address. */
+export function readAuthSecret(
+  env: Record<string, string | undefined> = process.env,
+): string {
   const secret = env.BETTER_AUTH_SECRET;
   if (!secret) {
     throw new Error("Environment variable BETTER_AUTH_SECRET is missing");
@@ -36,5 +43,5 @@ export function readAuthEnv(
       "Environment variable BETTER_AUTH_SECRET must have at least 32 characters",
     );
   }
-  return { publicUrl, secret };
+  return secret;
 }
