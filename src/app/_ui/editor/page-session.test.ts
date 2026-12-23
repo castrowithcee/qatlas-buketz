@@ -339,6 +339,22 @@ describe("a connection that ends", () => {
     expect(read(session.getState().doc!)).toBe("Anfang");
   });
 
+  it("offers what is on the device when the place is gone before it is read", async () => {
+    await writeChange({
+      id: "before",
+      accountId: "anna",
+      pageId,
+      updates: [],
+      text: "Von gestern",
+      round: 1,
+    });
+    const session = open();
+    await losePages("place");
+    expect(rescued()).toEqual({ reason: "gone", text: "Von gestern" });
+    expect(session.getState().end).toBe("gone");
+    expect(await readChanges("anna", pageId)).toEqual([]);
+  });
+
   it("offers the text when the whole place is gone", async () => {
     const session = await writing();
     losePages("elsewhere");

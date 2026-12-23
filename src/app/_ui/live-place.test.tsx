@@ -352,11 +352,14 @@ describe("LivePlace", () => {
     // The load would keep the text from being removed from the device.
     await wait(0);
     expect(reload).not.toHaveBeenCalled();
+    expect(takeHandedOver("a")).toBeNull();
+    act(() => offerText({ reason: "gone", text: "Von gestern" }));
     clear();
     await wait(0);
     expect(reload).toHaveBeenCalledOnce();
     expect(takeHandedOver("a")).toEqual([
       { label: "Seite", text: "Mein Text" },
+      { label: "Seite", text: "Von gestern" },
     ]);
     remove();
   });

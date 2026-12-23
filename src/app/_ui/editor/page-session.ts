@@ -107,6 +107,7 @@ export function openPageSession({
 
   /** Records from before this page was opened, until this session has taken them over. */
   let found: LocalChange[] = [];
+  let isReading = false;
   let round = 0;
   /** What was typed and not confirmed when it was written to the device last. */
   let text = "";
@@ -338,7 +339,11 @@ export function openPageSession({
   const removeOpenPage = addOpenPage({
     accountId,
     placeId,
-    lose() {
+    async lose() {
+      // Not read yet, it would be removed without being offered.
+      if (isReading) {
+        found = await readChanges(accountId, pageId).catch(() => []);
+      }
       ended("gone");
       return cleared;
     },
@@ -352,10 +357,12 @@ export function openPageSession({
 
   async function start() {
     const mine = ++attempt;
+    isReading = true;
     await cleared;
     // Without storage there is nothing from before.
     const changes = await readChanges(accountId, pageId).catch(() => []);
     if (mine !== attempt) return;
+    isReading = false;
     found = changes;
     update();
     connect();

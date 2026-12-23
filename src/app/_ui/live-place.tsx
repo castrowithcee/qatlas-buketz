@@ -54,16 +54,21 @@ export function LivePlace({
         if (next !== "lost") return;
         // Before the pages go away with the place.
         const cleared = losePages(place.id);
+        const rescued = () =>
+          takeRescuedTexts().map(({ text }) => ({ label: "Seite", text }));
         const own = [
           ...takeOwnTexts(projectKey(accountId, place.id)),
-          ...takeRescuedTexts().map(({ text }) => ({ label: "Seite", text })),
+          ...rescued(),
         ];
         setTexts(own);
         // The navigation, the router and the memory of the tab still hold what is gone. The page
         // that answers the address then offers the texts.
-        if (handOver(accountId, own)) {
-          void cleared.finally(() => window.location.reload());
-        }
+        void cleared.finally(() => {
+          const all = [...own, ...rescued()];
+          setTexts(all);
+          // Not earlier: whatever takes them before the load would lose them to it.
+          if (handOver(accountId, all)) window.location.reload();
+        });
       },
     });
     follower.current = following;
