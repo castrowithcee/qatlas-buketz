@@ -1,0 +1,157 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { afterAll, expect, it } from "vitest";
+import { createStorageKey } from "@/lib/storage";
+import { psql, psqlConnection, psqlSession, waitFor } from "./stack";
+
+// A workspace, project or teamspace is deleted while the worker writes about one of its files. What
+// the worker does is called with SQL here, so that both overlap for sure.
+const run = randomBytes(4).toString("hex");
+const workspaces: string[] = [];
+
+afterAll(() => {
+  const out = psqlSession(
+    "postgres",
+    `DELETE FROM app.workspace WHERE id IN (${workspaces.map((id) => `'${id}'`).join(",")});`,
+  );
+  expect(out).not.toContain("ERROR");
+});
+
+/** A workspace with a project, a teamspace and released files, the later ones newer. */
+function fixture(place: "project" | "teamspace" = "project", count = 1) {
+  const ids = {
+    workspace: randomUUID(),
+    project: randomUUID(),
+    teamspace: randomUUID(),
+  };
+  const files = Array.from({ length: count }, () => randomUUID());
+  workspaces.push(ids.workspace);
+  const out = psqlSession(
+    "postgres",
+    `BEGIN;
+INSERT INTO app.workspace (id, name) VALUES ('${ids.workspace}', 'Löschen ${run}');
+INSERT INTO app.project (id, workspace_id, name) VALUES ('${ids.project}', '${ids.workspace}', 'P');
+INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${ids.teamspace}', '${ids.workspace}', 'T');
+${files
+  .map(
+    (
+      id,
+      i,
+    ) => `INSERT INTO app.file (id, workspace_id, ${place}_id, name) VALUES ('${id}', '${ids.workspace}', '${ids[place]}', 'a.txt');
+INSERT INTO app.file_version
+  (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_state, created_at)
+  VALUES ('${id}', '${ids.workspace}', 1, 'a.txt', 'text/plain', 1, repeat('0', 64), '${createStorageKey()}',
+          'clean', now() + interval '${i} seconds');`,
+  )
+  .join("\n")}
+COMMIT;`,
+  );
+  expect(out).not.toContain("ERROR");
+  return { ...ids, files };
+}
+
+/** One database session whose statements run one after the other, each with its output. */
+function session() {
+  const proc = psqlConnection("postgres");
+  let out = "";
+  proc.stdout!.setEncoding("utf8").on("data", (chunk) => (out += chunk));
+  return {
+    async run(sql: string): Promise<string> {
+      const from = out.length;
+      const end = `@@${randomUUID()}@@`;
+      proc.stdin!.write(`${sql}\n\\echo ${end}\n`);
+      await waitFor(
+        async () => out,
+        (text) => text.includes(end),
+        30_000,
+        50,
+      );
+      expect(out).toContain(end);
+      return out.slice(from, out.indexOf(end)).trim();
+    },
+    end: () => proc.stdin!.end(),
+  };
+}
+
+const isWaiting = (marker: string) =>
+  waitFor(
+    async () =>
+      psql(
+        "postgres",
+        `SELECT count(*) FROM pg_stat_activity
+          WHERE wait_event_type = 'Lock' AND query LIKE '%${marker}%' AND pid <> pg_backend_pid()`,
+      ),
+    (count) => count === "1",
+    20_000,
+    100,
+  );
+
+const text = (file: string) =>
+  `SELECT app.record_file_text('${file}', 1, 'read', 'Wort${run}', false, NULL)`;
+const failure = (file: string) =>
+  `SELECT app.record_file_text_failure('${file}', 1)`;
+const scan = (file: string) =>
+  `SELECT app.record_file_scan('${file}', 1, 'blocked', 'Fund')`;
+
+it.each([
+  ["workspace", "project", text],
+  ["workspace", "teamspace", text],
+  ["project", "project", text],
+  ["teamspace", "teamspace", text],
+  ["workspace", "project", failure],
+  ["workspace", "project", scan],
+] as const)(
+  "deletes a %s with a file in a %s while the worker writes about it",
+  async (table, place, write) => {
+    const { files, ...ids } = fixture(place);
+    const deletion = session();
+    const worker = session();
+    try {
+      // The deletion locks this row first and only then gets to the file.
+      await deletion.run(
+        `BEGIN; SELECT 1 FROM app.${table} WHERE id = '${ids[table]}' FOR UPDATE;`,
+      );
+      const marker = randomUUID();
+      const written = worker.run(`${write(files[0]!)} /* ${marker} */;`);
+      expect(await isWaiting(marker)).toBe("1");
+      const deleted = await deletion.run(
+        `DELETE FROM app.${table} WHERE id = '${ids[table]}'; COMMIT;`,
+      );
+      expect(deleted).not.toContain("ERROR");
+      expect(await written).not.toContain("ERROR");
+    } finally {
+      deletion.end();
+      worker.end();
+    }
+    expect(
+      psql(
+        "postgres",
+        `SELECT count(*) FROM app.file WHERE id = '${files[0]}'`,
+      ),
+    ).toBe("0");
+  },
+);
+
+it("does not stop a deletion between two files while it queues open versions", async () => {
+  const { workspace, files } = fixture("project", 2);
+  const [first, second] = files as [string, string];
+  const lock = (file: string) =>
+    `SELECT number FROM app.file_version WHERE file_id = '${file}' FOR UPDATE;`;
+  const deletion = session();
+  const worker = session();
+  try {
+    await deletion.run(`BEGIN; ${lock(first)}`);
+    // Takes the second up first, it is newer, and does not wait for the other.
+    const out = await worker.run(
+      `BEGIN; SELECT app.queue_unread_file_versions(1000) /* ${workspace} */;
+SELECT 'open: ' || count(*) FROM app.file_text WHERE file_id = '${second}'; ROLLBACK;`,
+    );
+    expect(out).not.toContain("ERROR");
+    expect(out).toContain("open: 1");
+    expect(await deletion.run(`${lock(second)} COMMIT;`)).not.toContain(
+      "ERROR",
+    );
+  } finally {
+    deletion.end();
+    worker.end();
+  }
+});
