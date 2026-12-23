@@ -13,6 +13,7 @@ import {
 import {
   addGroupMemberAction,
   changeGroupAction,
+  changeGroupLeadAction,
   createGroupAction,
   deleteGroupAction,
   removeGroupMemberAction,
@@ -172,6 +173,29 @@ export function AddGroupMemberForm({
       )}
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
     </div>
+  );
+}
+
+export function GroupLeadForm({
+  workspaceId,
+  groupId,
+  userId,
+  name,
+  lead,
+}: GroupRef & { userId: string; name: string; lead: boolean }) {
+  const [state, action, pending] = useActionState(changeGroupLeadAction, null);
+  return (
+    <form action={action} className="flex flex-col gap-1">
+      <input type="hidden" name="workspaceId" value={workspaceId} />
+      <input type="hidden" name="groupId" value={groupId} />
+      <input type="hidden" name="userId" value={userId} />
+      <input type="hidden" name="lead" value={String(!lead)} />
+      <Button type="submit" disabled={pending} className="self-start text-sm">
+        {lead ? "Leitung beenden" : "Leitung geben"}
+        <span className="sr-only">: {name}</span>
+      </Button>
+      {state && <Notice tone={state.tone}>{state.message}</Notice>}
+    </form>
   );
 }
 
