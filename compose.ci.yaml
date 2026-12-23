@@ -1,5 +1,6 @@
 # CI only (used via COMPOSE_FILE in .github/actions/full-check): publishes the app port, adds Mailpit
-# as the mail server the integration tests read from and an S3 server for the storage tests. Replaces compose.override.yaml, which is local.
+# as the mail server the integration tests read from, an S3 server for the storage tests and a server
+# that receives webhooks. Replaces compose.override.yaml, which is local.
 services:
   app:
     ports:
@@ -10,6 +11,35 @@ services:
     depends_on:
       mailpit:
         condition: service_healthy
+
+  worker:
+    environment:
+      # The receiver below. Loopback stays closed, where blocked.test leads.
+      WEBHOOK_ALLOWED_NETWORKS: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+    extra_hosts:
+      - "blocked.test:127.0.0.1"
+
+  webhook-receiver:
+    image: node:22.23.4-alpine
+    command: ["node", "/receiver.mjs"]
+    init: true
+    volumes:
+      - ./tests/integration/webhook-receiver.mjs:/receiver.mjs:ro
+    ports:
+      - "127.0.0.1:${CI_WEBHOOK_PORT:-8090}:8080"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://127.0.0.1:8080/received/health",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
   mailpit:
     image: axllent/mailpit:v1.31.5

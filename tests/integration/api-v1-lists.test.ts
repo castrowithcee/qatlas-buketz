@@ -51,8 +51,12 @@ const get = (path: string, headers: Record<string, string> = {}) =>
 
 type Entry = { id: string; name: string; canManageMembers?: boolean };
 type Page = { data: Entry[]; nextCursor: string | null };
-async function page(path: string, token = tok.u.token): Promise<Page> {
-  const response = await get(path, bearer(token));
+async function page(
+  path: string,
+  token = tok.u.token,
+  headers: Record<string, string> = bearer(token),
+): Promise<Page> {
+  const response = await get(path, headers);
   expect(response.status, path).toBe(200);
   return response.json();
 }
@@ -261,6 +265,7 @@ describe("TOON", () => {
     const teamspace = randomUUID();
     const group = randomUUID();
     const taskImport = randomUUID();
+    const webhook = randomUUID();
     const parentPage = randomUUID();
     const out = psqlSession(
       "postgres",
@@ -317,6 +322,9 @@ WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES (gen_random_uuid(), '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
 INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
   SELECT task_id, '${data[0]!.id}', 'G', (SELECT id FROM app.task_status WHERE workspace_id = '${data[0]!.id}' LIMIT 1), now() FROM assigned;
+INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, secret, paused_at, pause_reason)
+  VALUES ('${webhook}', '${data[0]!.id}', '${projects[0]}', '${ids.u}', 'https://example.com/', '{task.created}', 'x', now(), 'manual');
+INSERT INTO app.webhook_delivery (webhook_id, workspace_id, event, status) VALUES ('${webhook}', '${data[0]!.id}', 'webhook.test', 'failed');
 INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${data[0]!.id}', 'G');
 INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${group}', '${data[0]!.id}', '${ids.u}');
 INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
@@ -337,12 +345,17 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
           .replace("{fieldId}", path.endsWith("/conversion") ? own : field)
           .replace("{taskId}", task)
           .replace("{groupId}", group)
-          .replace("{importId}", taskImport),
+          .replace("{importId}", taskImport)
+          .replace("{webhookId}", webhook),
       );
     const start = encodeCursor({ workspaceId: data[0]!.id, seq: 0 });
     expect(lists).toContain("/api/v1/workspaces");
     for (const path of lists) {
       forgetRequests();
+      // Webhooks are only for a person.
+      const who: Record<string, string> = path.includes("/webhooks")
+        ? { Cookie: cookies.u }
+        : bearer(tok.u.token);
       // Versions are told apart by their number, mapped values by their name.
       const key = path.endsWith("/versions")
         ? "number"
@@ -356,12 +369,9 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
           : path.endsWith("/conversion")
             ? `${list}&type=number`
             : list;
-        const json = await page(`${path}?${query}`);
+        const json = await page(`${path}?${query}`, undefined, who);
         expect(json.data, path).not.toHaveLength(0);
-        const byFormat = await get(
-          `${path}?${query}&format=toon`,
-          bearer(tok.u.token),
-        );
+        const byFormat = await get(`${path}?${query}&format=toon`, who);
         expect(byFormat.status, path).toBe(200);
         expect(byFormat.headers.get("content-type")).toContain("text/toon");
         expect(byFormat.headers.get("cache-control")).toBe("no-store");
