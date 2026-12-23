@@ -72,7 +72,12 @@ export const meSchema = accountSchema.extend({
     .meta({ description: "The calling token, null for a session." }),
 });
 
-export const WORKSPACE_FIELDS = ["id", "name", "canManageMembers"] as const;
+export const WORKSPACE_FIELDS = [
+  "id",
+  "name",
+  "canManageMembers",
+  "version",
+] as const;
 export const WORKSPACE_CORE_FIELDS = ["id", "name"] as const;
 
 export const workspaceSchema = z
@@ -82,8 +87,20 @@ export const workspaceSchema = z
     canManageMembers: z
       .boolean()
       .meta({ description: "Whether the account may manage the members." }),
+    version: z.int().meta({ description: "Needed to rename the workspace." }),
   })
   .partial();
+
+export const workspaceChangeSchema = z.strictObject({
+  name: z.string(),
+  version: versionField,
+});
+
+export const renamedWorkspaceSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  version: z.int(),
+});
 
 export const workspaceCursorSchema = z.object({
   name: z.string(),
@@ -557,6 +574,17 @@ export const zugriffEndpoints: Endpoint[] = [
       "Only workspaces the account is a member of, also for an instance admin. Sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
     query: workspaceListQuerySchema,
     responses: { 200: workspaceListSchema },
+  },
+  {
+    method: "PATCH",
+    path: "/api/v1/workspaces/{workspaceId}",
+    summary: "Rename a workspace",
+    description:
+      "Needs to be an owner of the workspace, two-factor authentication and a session, a token answers 403 token_not_allowed. Returns the workspace with its new version, which GET /api/v1/workspaces lists with fields=version.",
+    params: workspaceParamsSchema,
+    body: workspaceChangeSchema,
+    responses: { 200: renamedWorkspaceSchema },
+    versioned: true,
   },
   {
     method: "GET",

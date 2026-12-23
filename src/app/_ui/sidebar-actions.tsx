@@ -26,7 +26,7 @@ import { Menu, type MenuItem } from "./menu";
 import type { NavPlace, NavWorkspace } from "./nav-entries";
 import { Rename } from "./rename";
 import { Sheet } from "./sheet";
-import { workspaceSettings } from "./workspace-settings";
+import { workspaceSettings } from "./settings-nav";
 
 type Kind = "project" | "teamspace";
 
@@ -345,11 +345,13 @@ export function useRowActions(
         <RowMenu
           name={workspace.name}
           items={[
-            {
-              id: workspaceSettings(workspace)[0]!.href,
-              label: "Einstellungen",
-              icon: "settings",
-            },
+            ...workspaceSettings(workspace)
+              .slice(0, 1)
+              .map(({ href }) => ({
+                id: href,
+                label: "Einstellungen",
+                icon: "settings" as const,
+              })),
             ...(workspace.canManageMembers
               ? [
                   {
