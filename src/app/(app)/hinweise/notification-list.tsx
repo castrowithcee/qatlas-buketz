@@ -8,7 +8,11 @@ import { Notice } from "@/app/_ui/form";
 import { OlderButton } from "@/app/_ui/older-button";
 import { notificationsRead, readHere } from "@/app/_ui/unread";
 import { useOlder } from "@/app/_ui/use-older";
-import { markAllReadAction, olderNotificationsAction } from "./actions";
+import {
+  markAllReadAction,
+  markReadAction,
+  olderNotificationsAction,
+} from "./actions";
 import type { NotificationItem } from "./data";
 
 export function NotificationList({
@@ -25,8 +29,8 @@ export function NotificationList({
   if (list.items.length === 0) {
     return (
       <p className="text-muted text-sm">
-        Noch keine Hinweise. Wenn dich jemand in einem Kommentar erwähnt, steht
-        es hier.
+        Noch keine Hinweise. Hier steht, wenn dich jemand erwähnt, dir eine
+        Aufgabe zuweist oder sich an deinen Aufgaben etwas tut.
       </p>
     );
   }
@@ -38,6 +42,14 @@ export function NotificationList({
     setBusy(false);
     if (!done) return setFailed(true);
     notificationsRead(list.items.map(({ id }) => id));
+  }
+
+  function open(item: NotificationItem) {
+    if (!item.readOnOpen || !unread(item)) return;
+    void markReadAction(item.id).then(
+      (read) => read && notificationsRead([item.id]),
+      () => {},
+    );
   }
 
   return (
@@ -59,14 +71,13 @@ export function NotificationList({
           <li key={item.id}>
             <Link
               href={item.href}
+              onClick={() => open(item)}
               className={`rounded-box hover:bg-active flex flex-col gap-1 border p-3 text-sm ${unread(item) ? "border-control border-l-accent border-l-4" : "border-line"}`}
             >
-              <Actor actor={item.actor} />
-              <span className="break-words">
-                hat dich in „{item.taskTitle}“ erwähnt
-              </span>
+              {item.actor && <Actor actor={item.actor} />}
+              <span className="break-words">{item.text}</span>
               <span className="flex flex-wrap gap-x-2">
-                <time dateTime={item.createdAt} className="text-muted">
+                <time dateTime={item.dateTime} className="text-muted">
                   {item.time}
                 </time>
                 {unread(item) && (
