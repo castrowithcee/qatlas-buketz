@@ -50,6 +50,8 @@ export type Endpoint = {
   query?: z.ZodObject;
   /** "binary": the content of a file as it is, whatever its type. */
   body?: z.ZodType | "binary";
+  /** A write method that changes nothing: it takes no Idempotency-Key, nothing is stored. */
+  storesNothing?: true;
   /** The request may also come without a body. */
   optionalBody?: true;
   /** The body may also be Markdown text as it is, besides the JSON of body. */

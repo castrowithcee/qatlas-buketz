@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@/app/_ui/button";
-import { Notice } from "@/app/_ui/form";
+import { Button } from "./button";
+import { Notice } from "./form";
 
 export function OlderButton({
   list,

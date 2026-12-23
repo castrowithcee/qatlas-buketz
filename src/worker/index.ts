@@ -50,6 +50,7 @@ async function scheduleCleanup(): Promise<void> {
       "files.cleanup",
       "imports.cleanup",
       "page_history.cleanup",
+      "notifications.cleanup",
     ]) {
       await enqueueUnlessPending(type);
     }
