@@ -6,12 +6,17 @@ import type { ReactNode } from "react";
 import {
   HOME_PATH,
   KNOWLEDGE_PATH,
+  newPagePath,
+  pagePath,
   NOTIFICATIONS_PATH,
   projectPath,
   teamspacePath,
 } from "@/lib/auth/routes";
 import { Icon } from "./icons";
+import { FollowPages } from "./live-place";
 import { NAV_ENTRIES } from "./nav-entries";
+import { AddPageLink, INDENTED, PageTree, TreeRow } from "./page-tree";
+import { toggleNode, usePageTrees } from "./page-tree-store";
 import { UnreadBadge, UnreadText, useUnreadCount } from "./unread";
 
 export type NavWorkspace = {
@@ -19,7 +24,7 @@ export type NavWorkspace = {
   name: string;
   projects: { id: string; name: string; archived: boolean }[];
   /** Those in use, as far as the account may see them. */
-  teamspaces: { id: string; name: string }[];
+  teamspaces: { id: string; name: string; canEdit: boolean }[];
 };
 
 const CONTENT_ID = "inhalt";
@@ -29,6 +34,9 @@ const within = (pathname: string, href: string) =>
 
 // The teamspaces of a workspace belong to the knowledge entry, not to the start page.
 const KNOWLEDGE_PAGES = /^\/workspaces\/[^/]+\/wissen(\/|$)/;
+
+/** Below these addresses the change stream of the workspace is followed anyway (LivePlace). */
+const OPEN_PLACE = /^\/workspaces\/([^/]+)\/(?:projekte|wissen)\/[^/]+/;
 
 /** "page" on the address itself, "true" below it. */
 function currentPlace(pathname: string, href: string) {
@@ -72,9 +80,72 @@ function PlaceLinks({
   );
 }
 
+/** The teamspaces of a workspace, each with its pages to fold out. */
+function TeamspaceLinks({
+  workspace,
+  pathname,
+}: {
+  workspace: NavWorkspace;
+  pathname: string;
+}) {
+  const { open } = usePageTrees();
+  const shown = workspace.teamspaces.some(({ id }) => open.has(id));
+  return (
+    <>
+      {shown && OPEN_PLACE.exec(pathname)?.[1] !== workspace.id && (
+        <FollowPages workspaceId={workspace.id} />
+      )}
+      <ul aria-label={`Wissen in ${workspace.name}`}>
+        {workspace.teamspaces.map(({ id, name, canEdit }) => {
+          const place = { kind: "teamspace", id } as const;
+          const href = teamspacePath(workspace.id, id);
+          const newPage = newPagePath(workspace.id, place);
+          // In the open tree the page itself is marked.
+          const onPage =
+            open.has(id) &&
+            pathname !== newPage &&
+            pathname.startsWith(pagePath(workspace.id, place, ""));
+          return (
+            <li key={id}>
+              <TreeRow
+                name={name}
+                href={href}
+                current={onPage ? undefined : currentPlace(pathname, href)}
+                fold={{
+                  open: open.has(id),
+                  label: `Seiten von ${name}`,
+                  onToggle: () => toggleNode(id),
+                }}
+                actions={
+                  canEdit && (
+                    <AddPageLink
+                      href={newPage}
+                      label={`Seite in ${name} anlegen`}
+                    />
+                  )
+                }
+              />
+              {open.has(id) && (
+                <div className={INDENTED}>
+                  <PageTree
+                    workspaceId={workspace.id}
+                    place={place}
+                    canCreate={canEdit}
+                  />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
 /**
  * The frame of the signed-in pages: a sticky bar at the bottom on small screens, a sidebar with the
- * own workspaces from `md` on. It holds links only, no forms and no administration.
+ * own workspaces and the pages of their teamspaces from `md` on. It holds no forms and no
+ * administration.
  */
 export function AppFrame({
   workspaces,
@@ -151,14 +222,7 @@ export function AppFrame({
                 {workspace.teamspaces.length > 0 && (
                   <>
                     <p className="text-muted mt-1 px-2 text-xs">Wissen</p>
-                    <PlaceLinks
-                      label={`Wissen in ${workspace.name}`}
-                      pathname={pathname}
-                      places={workspace.teamspaces.map((teamspace) => ({
-                        href: teamspacePath(workspace.id, teamspace.id),
-                        name: teamspace.name,
-                      }))}
-                    />
+                    <TeamspaceLinks workspace={workspace} pathname={pathname} />
                   </>
                 )}
               </div>

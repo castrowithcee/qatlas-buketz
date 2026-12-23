@@ -136,3 +136,32 @@ export function teamspacePath(
 ): string {
   return `${workspaceTeamspacesPath(workspaceId)}/${teamspaceId}`;
 }
+
+type Place = { kind: "project" | "teamspace"; id: string };
+
+/** Where the page tree of a place is shown. */
+export function placePagesPath(workspaceId: string, place: Place): string {
+  return place.kind === "project"
+    ? projectDocumentationPath(workspaceId, place.id)
+    : teamspacePath(workspaceId, place.id);
+}
+
+/** Of a page, and with "neu" of the form for a new one. */
+export function pagePath(
+  workspaceId: string,
+  place: Place,
+  pageId: string,
+): string {
+  const base = placePagesPath(workspaceId, place);
+  return `${place.kind === "project" ? base : `${base}/seiten`}/${pageId}`;
+}
+
+/** The form for a new page, with a parent for a subpage of it. */
+export function newPagePath(
+  workspaceId: string,
+  place: Place,
+  parentId?: string,
+): string {
+  const path = pagePath(workspaceId, place, "neu");
+  return parentId ? `${path}?unter=${parentId}` : path;
+}

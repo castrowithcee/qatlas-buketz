@@ -35,7 +35,7 @@ const workspaces: NavWorkspace[] = [
       { id: "p", name: "Offen", archived: false },
       { id: "a", name: "Alt", archived: true },
     ],
-    teamspaces: [{ id: "t", name: "Handbuch" }],
+    teamspaces: [{ id: "t", name: "Handbuch", canEdit: true }],
   },
   { id: "x", name: "Leer", projects: [], teamspaces: [] },
 ];
@@ -75,6 +75,68 @@ describe("AppFrame", () => {
     expect(currentOf(nav.getByRole("link", { name: "Wissen" }))).toBe("true");
     expect(currentOf(nav.getByRole("link", { name: "Handbuch" }))).toBe("true");
     expect(currentOf(nav.getByRole("link", { name: "Projekte" }))).toBeNull();
+  });
+
+  it("folds out the pages of a teamspace and follows their changes", async () => {
+    const streams: string[] = [];
+    vi.stubGlobal(
+      "EventSource",
+      class extends EventTarget {
+        constructor(url: string) {
+          super();
+          streams.push(url);
+        }
+        close() {}
+      },
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) =>
+        Response.json(
+          path.includes("/teamspaces/t/pages")
+            ? {
+                data: [{ id: "s", title: "Regeln", hasChildren: false }],
+                nextCursor: null,
+              }
+            : { unread: 0 },
+        ),
+      ),
+    );
+    const nav = show("/konto");
+    const fold = nav.getByRole("button", { name: "Seiten von Handbuch" });
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(streams).toEqual([]);
+    act(() => fold.click());
+    const page = await nav.findByRole("link", { name: "Regeln" });
+    expect(page.getAttribute("href")).toBe("/workspaces/w/wissen/t/seiten/s");
+    expect(streams).toEqual(["/api/v1/workspaces/w/changes/stream"]);
+    expect(
+      nav
+        .getByRole("link", { name: "Seite in Handbuch anlegen" })
+        .getAttribute("href"),
+    ).toBe("/workspaces/w/wissen/t/seiten/neu");
+    cleanup();
+
+    // In a place of the workspace the page itself follows. The tree is still open.
+    const inside = show("/workspaces/w/projekte/p");
+    expect(await inside.findByRole("link", { name: "Regeln" })).toBeTruthy();
+    expect(streams).toHaveLength(1);
+    cleanup();
+
+    // Only the page is marked, not its teamspace as well.
+    const onPage = show("/workspaces/w/wissen/t/seiten/s");
+    const marked = await onPage.findByRole("link", { name: "Regeln" });
+    expect(currentOf(marked)).toBe("page");
+    expect(
+      currentOf(onPage.getByRole("link", { name: "Handbuch" })),
+    ).toBeNull();
+    // The open tree outlives the test.
+    act(() =>
+      onPage.getByRole("button", { name: "Seiten von Handbuch" }).click(),
+    );
+    expect(currentOf(onPage.getByRole("link", { name: "Handbuch" }))).toBe(
+      "true",
+    );
   });
 
   it("lists an archived project only while it is open", () => {
