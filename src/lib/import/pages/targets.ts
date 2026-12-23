@@ -22,8 +22,8 @@ export function buildTargetIndex({
   pages,
   files,
 }: {
-  pages: readonly CollectionPage[];
-  files: readonly CollectionFile[];
+  pages: readonly Pick<CollectionPage, "origin" | "source">[];
+  files: readonly Pick<CollectionFile, "path">[];
 }): TargetIndex {
   const exact = new Map<string, Target>();
   const suffix = new Map<string, Target | null>();

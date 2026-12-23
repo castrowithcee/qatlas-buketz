@@ -12,7 +12,7 @@ export const PAGE_IMPORT_STATUSES = [
 ] as const;
 export type PageImportStatus = (typeof PAGE_IMPORT_STATUSES)[number];
 
-/** Why an upload could not be read, or its preview not be made. */
+/** Why an upload could not be read, its preview not be made or its execution not go on. */
 export const PAGE_IMPORT_ERRORS = [
   "archive_password",
   "archive_damaged",
@@ -24,6 +24,7 @@ export const PAGE_IMPORT_ERRORS = [
   "content_missing",
   "parent_missing",
   "no_page_type",
+  "place_archived",
   "internal",
 ] as const;
 export type PageImportError = (typeof PAGE_IMPORT_ERRORS)[number];
@@ -40,6 +41,42 @@ export const PAGE_IMPORT_CHANGES = [
   "content",
 ] as const;
 export type PageImportChange = (typeof PAGE_IMPORT_CHANGES)[number];
+
+/**
+ * What became of a page or file when the import was executed. filled: an earlier import was
+ * interrupted before the page got its content.
+ */
+export const PAGE_EXECUTION_RESULTS = [
+  "created",
+  "filled",
+  "unchanged",
+  "overwritten",
+  "trashed",
+  "rejected",
+] as const;
+export type PageExecutionResult = (typeof PAGE_EXECUTION_RESULTS)[number];
+
+/** Why the execution did not take over a page or file, or a part of it. */
+export const PAGE_PROBLEM_CODES = [
+  "content_error",
+  "content_missing",
+  "parent_trashed",
+  "parent_missing",
+  "cycle",
+  "invalid_type",
+  "invalid_title",
+  "trashed",
+  "conflict",
+  "forbidden",
+  "unavailable",
+  "stale_preview",
+] as const;
+export type PageProblemCode = (typeof PAGE_PROBLEM_CODES)[number];
+export type PageProblem = {
+  code: PageProblemCode;
+  /** The part that it concerns, null for the whole page or file. */
+  field: PageImportChange | null;
+};
 
 /** Uploaded one by one. More belong in an archive. */
 export const MAX_IMPORT_FILES = 500;

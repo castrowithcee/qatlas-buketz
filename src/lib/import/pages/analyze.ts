@@ -153,7 +153,11 @@ export function analyzeDocuments({
     if (!rewritten.ok) {
       return { ...failed(rewritten.error, linesIn(markdown)), ...named };
     }
-    const links = summarize(rewritten.findings, linesIn(markdown));
+    // As one code block the text holds no link, whatever its targets.
+    const links = summarize(
+      rewritten.asCode ? [] : rewritten.findings,
+      linesIn(markdown),
+    );
     const lineOf = linesIn(rewritten.markdown);
     if (rewritten.markdown.trim() === "") {
       return { ...named, error: null, links, notes: null };

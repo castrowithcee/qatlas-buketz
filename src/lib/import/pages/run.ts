@@ -1,4 +1,5 @@
 import { StorageNotFoundError } from "@/lib/storage";
+import { executePages } from "./execute";
 import { PageImportFailure, whileCurrent, type PageImportJob } from "./job";
 import { makePagePreview } from "./preview";
 import { readUpload } from "./read";
@@ -9,6 +10,7 @@ const STEPS: Partial<
 > = {
   reading: readUpload,
   previewing: makePagePreview,
+  executing: executePages,
 };
 
 /** The one kind of job for imports of pages. The import tells what is to be done. */

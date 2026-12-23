@@ -9,10 +9,11 @@ import {
   selectPageImportState,
   type PageImportState,
 } from "./index";
+import { selectClosed } from "./preview";
 
 /**
  * Where an import goes and what its types are in Buketz, read and set by the actor it belongs to.
- * Setting it ends a preview, complete or being made. While the import is executed it stays as it is.
+ * Setting it ends a preview, complete or being made. Once the execution has begun it stays as it is.
  */
 
 export type TypeDecision = { source: string; target: string | null };
@@ -125,7 +126,7 @@ export async function listPageTypes(
 
 export type ChangePageMappingResult =
   | { status: "changed"; import: PageImportState }
-  | { status: "not_found" | "not_read" | "executing" }
+  | { status: "not_found" | "not_read" | "executing" | "executed" }
   | { status: "invalid"; field: string; message: string }
   | VersionConflict;
 
@@ -155,8 +156,9 @@ export async function changePageMapping(
   return withActingAccount(actor, async (client) => {
     const refused = await lockPageImport(client, importId, input.version);
     if (refused) return refused;
+    const closed = await selectClosed(client, importId);
+    if (closed) return { status: closed };
     const stored = (await selectPageMapping(client, importId))!;
-    if (!stored.isRead) return { status: "not_read" as const };
     const isActive = (type: string) =>
       stored.active.some(({ id }) => id === type);
 
@@ -196,13 +198,11 @@ export async function changePageMapping(
     ) {
       return invalid("parentId", "Not a page of this place.");
     }
-    // An executed import has no time limit any more.
-    const updated = await client.query(
+    await client.query(
       `UPDATE page_import
           SET type_mapping = $2, default_type_id = $3, parent_id = $4, keep_originals = $5,
-              status = 'read', summary = NULL, error_code = NULL,
-              expires_at = COALESCE(expires_at, now() + interval '7 days')
-        WHERE id = $1 AND status <> 'executing'`,
+              status = 'read', summary = NULL, error_code = NULL
+        WHERE id = $1`,
       [
         importId,
         JSON.stringify([...decisions.values()]),
@@ -211,7 +211,6 @@ export async function changePageMapping(
         input.keepOriginals ?? stored.keepOriginals,
       ],
     );
-    if (!updated.rowCount) return { status: "executing" as const };
     return {
       status: "changed" as const,
       import: await selectPageImportState(client, importId),

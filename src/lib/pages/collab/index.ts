@@ -8,6 +8,7 @@ import type {
   AnalyzedDocument,
   AnalyzeInput,
 } from "@/lib/import/pages/analyze";
+import type { LinkedDocument, LinkInput } from "@/lib/import/pages/linked";
 import { FORMAT_VERSION } from "../format/types";
 import type { SplitResult } from "../format/split-title";
 import type {
@@ -123,6 +124,10 @@ export const splitDocument = (markdown: string): Promise<SplitResult> =>
 export const analyzeDocuments = (
   input: AnalyzeInput,
 ): Promise<AnalyzedDocument[]> => conversions.run("analyzeDocuments", input);
+
+/** The contents of those pages with the ids of what their links point at. */
+export const linkDocuments = (input: LinkInput): Promise<LinkedDocument[]> =>
+  conversions.run("linkDocuments", input);
 
 /** Under the lock, and only if the page has a newer revision than the one the change was prepared for. */
 export const mergeWrite = (input: MergeInput): Promise<MergeResult> =>

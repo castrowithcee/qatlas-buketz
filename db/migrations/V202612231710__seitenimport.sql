@@ -62,8 +62,9 @@ CREATE TRIGGER page_import_version BEFORE UPDATE ON app.page_import
   FOR EACH ROW WHEN (OLD.* IS DISTINCT FROM NEW.*) EXECUTE FUNCTION app.count_version();
 
 -- What was uploaded, in the storage until the import is over: an archive, which has no path and goes
--- once its entries are here instead, or files with their paths. db/files.sh puts these contents into
--- the backup, so storage_key, size and sha256 keep their names.
+-- once its entries are here instead, or files with their paths. The execution hands a content over to
+-- the version of the file that it becomes, and its row here goes. db/files.sh puts these contents
+-- into the backup, so storage_key, size and sha256 keep their names.
 CREATE TABLE app.page_import_content (
   storage_key  text   NOT NULL PRIMARY KEY,
   import_id    uuid   NOT NULL,
@@ -112,9 +113,9 @@ CREATE TABLE app.page_import_item (
   -- What the execution has to do next. It changes in the transaction that does it, so an execution
   -- goes on wherever it was interrupted. Contents come after all objects, because they refer to them.
   step          text    NOT NULL DEFAULT 'object' CHECK (step IN ('object', 'content', 'done')),
-  -- What became of it, NULL until its first step.
+  -- What became of it, NULL until its first step. filled: an interrupted import left the page empty.
   executed      text CHECK (executed IN (
-    'created', 'unchanged', 'overwritten', 'trashed', 'rejected')),
+    'created', 'filled', 'unchanged', 'overwritten', 'trashed', 'rejected')),
   problems      jsonb   NOT NULL DEFAULT '[]',
   -- Whether a manager of the place chose it to be overwritten.
   overwrite     boolean NOT NULL DEFAULT false,
@@ -125,7 +126,8 @@ CREATE TABLE app.page_import_item (
   CHECK ((step = 'object') = (executed IS NULL))
 );
 
--- What the last executed import of a source into a place decided, for the next one to start with.
+-- What the last import of a source into a place decided whose execution began, for the next one to
+-- start with.
 -- Without it, a repeated import would put pages elsewhere or give them another type.
 CREATE TABLE app.page_import_source (
   workspace_id    uuid    NOT NULL,
@@ -194,16 +196,47 @@ $$;
 CREATE TRIGGER page_forget_origin AFTER UPDATE OF place_id ON app.page
   FOR EACH ROW WHEN (OLD.place_id <> NEW.place_id) EXECUTE FUNCTION app.forget_page_origin();
 
+-- Whether an earlier import made the page or file, also a file that the acting account must not learn
+-- of: one that waits for the virus scan of somebody else or was blocked. Only the server may know.
+CREATE FUNCTION app.page_origin_is_taken(place uuid, of_source text, of_kind text, of_path text) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT app.has_place_permission(place, 'project.edit') AND EXISTS (
+    SELECT 1 FROM app.page_import_origin o
+     WHERE o.place_id = place AND o.source = of_source AND o.kind = of_kind AND o.path = of_path)
+$$;
+
+-- An import tells nobody of what it takes over. The content of a page is only told later, by
+-- app.notify_page_content, so its last change counts as told, unless one before it still has to be.
+-- Definer: nobody has rights at app.page_notified.
+CREATE FUNCTION app.mute_page_content(of_page uuid) RETURNS void
+  LANGUAGE sql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  INSERT INTO app.page_notified AS n (page_id, revision)
+  SELECT h.page_id, h.revision
+    FROM app.page p JOIN app.page_head h ON h.page_id = p.id
+   WHERE p.id = of_page AND app.has_place_permission(p.place_id, 'project.edit')
+     AND current_setting('buketz.webhooks', true) = 'off'
+     AND EXISTS (SELECT 1 FROM app.watch w WHERE w.page_id = of_page)
+  ON CONFLICT (page_id) DO UPDATE SET revision = excluded.revision
+    WHERE n.revision = excluded.revision - 1
+$$;
+
 -- As before, and the contents of an import on top: they are written like an upload and take its
--- place in app.page_import_content.
+-- place in app.page_import_content, until a version of a file takes theirs.
 CREATE OR REPLACE FUNCTION app.queue_file_removal() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-  IF TG_TABLE_NAME IN ('file_version', 'page_import_content') THEN
+  IF TG_TABLE_NAME = 'file_version' OR (TG_TABLE_NAME = 'page_import_content'
+    AND NOT EXISTS (SELECT 1 FROM app.file_version WHERE storage_key = OLD.storage_key)) THEN
     INSERT INTO app.file_removal (storage_key, due_at) VALUES (OLD.storage_key, now())
       ON CONFLICT DO NOTHING;
+  ELSIF TG_TABLE_NAME = 'page_import_content' THEN
+    NULL;
   -- A released upload is deleted too, after its version or content was added.
   ELSIF NOT EXISTS (SELECT 1 FROM app.file_version WHERE storage_key = OLD.storage_key)
     AND NOT EXISTS (SELECT 1 FROM app.page_import_content WHERE storage_key = OLD.storage_key) THEN

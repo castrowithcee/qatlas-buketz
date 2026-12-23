@@ -1,4 +1,8 @@
-import { executing, notRead } from "@/app/api/v1/page-imports/refusals";
+import {
+  executed,
+  executing,
+  notRead,
+} from "@/app/api/v1/page-imports/refusals";
 import {
   PAGE_TYPE_FIELDS,
   pageImportNumberSchema,
@@ -80,6 +84,8 @@ export const PATCH = apiRoute(
         throw notRead();
       case "executing":
         throw executing();
+      case "executed":
+        throw executed();
       case "invalid":
         throw errors.invalidRequest(result.message, result.field);
       case "version_conflict":

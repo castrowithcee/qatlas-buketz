@@ -108,7 +108,7 @@ type ContentOf = (path: string) => {
 };
 
 /** The text of a Markdown file, or why it is none for a page. */
-async function readMarkdown(
+export async function readMarkdown(
   content: StoredContent | undefined,
 ): Promise<string | ContentError> {
   if (!content || content.size > MARKDOWN_FILE_MAX_BYTES) {

@@ -28,6 +28,7 @@ const readOnly = newToken();
 const ws = { own: randomUUID(), other: randomUUID() };
 const project = randomUUID();
 const hiddenProject = randomUUID(); // nobody but the colleague sees it
+const readProject = randomUUID(); // the editor only reads it
 const archived = randomUUID();
 const teamspace = randomUUID();
 const foreignProject = randomUUID();
@@ -227,6 +228,7 @@ INSERT INTO app.page_type (id, workspace_id, name, position, active) VALUES
   ('${types.inactive}', '${ws.own}', 'Alt', 4, false);
 INSERT INTO app.project (id, workspace_id, name) VALUES
   ('${project}', '${ws.own}', 'P'), ('${hiddenProject}', '${ws.own}', 'H'),
+  ('${readProject}', '${ws.own}', 'L'),
   ('${archived}', '${ws.own}', 'A'), ('${foreignProject}', '${ws.other}', 'F');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES
   ${[
@@ -234,6 +236,7 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALU
     inProject(project, ws.own, "colleague", "project_editor"),
     inProject(project, ws.own, "reader", "project_viewer"),
     inProject(hiddenProject, ws.own, "colleague", "project_editor"),
+    inProject(readProject, ws.own, "editor", "project_viewer"),
     inProject(archived, ws.own, "editor", "project_editor"),
     inProject(foreignProject, ws.other, "outsider", "project_editor"),
   ].join(",")};
@@ -975,7 +978,7 @@ COMMIT;`,
 });
 
 describe("links to issues", () => {
-  it("go to the task that came from there, as far as the account sees it", async () => {
+  it("go to a task of the workspace that came from there, as far as the account sees it", async () => {
     const task = (
       origins: string,
       place: string,
@@ -1000,21 +1003,37 @@ INSERT INTO app.task_origin (workspace_id, project_id, source, origin_id, task_i
     task("issue-3", project, SECRET, "now()");
     task("5", project, "Nummer");
     task("issue-5", project, "Nummer");
+    // Elsewhere one is enough, two are not, and one of the place itself comes first.
+    task("issue-6", readProject, "Lesbar");
+    task("issue-7", readProject, "Lesbar");
+    task("7", readProject, "Lesbar");
+    task("issue-8", readProject, "Lesbar");
+    task("issue-8", project, "Sichtbar");
     const link = (n: number) => `https://github.com/acme/app/issues/${n}`;
     const own = await read(
-      { "a.md": [1, 2, 3, 4, 5].map((n) => `[${n}](${link(n)})`).join("\n\n") },
+      {
+        "a.md": [1, 2, 3, 4, 5, 6, 7, 8]
+          .map((n) => `[${n}](${link(n)})`)
+          .join("\n\n"),
+      },
       `Issues ${run}`,
     );
-    const { items } = await previewed(own);
+    const { done, items } = await previewed(own);
+    expect(done.summary).toMatchObject({ openLinks: 5, issueLinks: 5 });
     // Hidden, deleted and unknown are told in the same words.
     expect(items.get("a.md")!.openLinks).toEqual([
       ...[2, 3, 4].map((n) => ({
         line: 2 * n - 1,
         text: `[${n}](${link(n)})`,
         kind: "issue",
-        reason: "dead",
+        reason: "no_task",
       })),
-      { line: 9, text: `[5](${link(5)})`, kind: "issue", reason: "ambiguous" },
+      ...[5, 7].map((n) => ({
+        line: 2 * n - 1,
+        text: `[${n}](${link(n)})`,
+        kind: "issue",
+        reason: "ambiguous",
+      })),
     ]);
     expect(JSON.stringify([...items.values()])).not.toContain(SECRET);
   });
@@ -1096,6 +1115,13 @@ describe("rights", () => {
           against(own.version),
         ),
       (id: string, who: Who) => send("GET", `${path(id)}/preview`, who),
+      (id: string, who: Who) =>
+        send("POST", `${path(id)}/execution`, who, {
+          version: own.version,
+          overwrite: "different",
+        }),
+      (id: string, who: Who) => send("GET", `${path(id)}/execution`, who),
+      (id: string, who: Who) => send("GET", `${path(id)}/absent-entries`, who),
     ];
     for (const [index, call] of calls.entries()) {
       const unknown = await (await call(randomUUID(), "editor")).json();

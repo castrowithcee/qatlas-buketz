@@ -44,12 +44,12 @@ export type Resolved =
         /** The import cannot take it over. */
         | "invalid"
         | "trashed"
-        /** No task, or none the account sees. */
-        | "dead"
+        /** An issue that is no task the account sees. Its link stays one to its address. */
+        | "no_task"
         | "ambiguous";
     };
 export type UnresolvedLink = Omit<OpenLink, "reason"> & {
-  reason: Exclude<Resolved, { id: string }>["reason"];
+  reason: OpenLink["reason"] | Exclude<Resolved, { id: string }>["reason"];
 };
 
 /**
@@ -95,7 +95,9 @@ export function comparePage(
   now: Page,
   written: WrittenPage,
 ): Difference[] {
-  const isEdited = now.revision !== written.revision;
+  // A folder without a README says nothing about what stands on its page.
+  const hasContent = source.sha256 !== null || written.sha256 !== null;
+  const isEdited = hasContent && now.revision !== written.revision;
   return [
     ...difference("title", now.title, source.title, written.title),
     ...difference("type", now.type, source.type, written.type),
@@ -121,6 +123,22 @@ export function comparePage(
       : []),
   ];
 }
+
+/**
+ * Whether the page still waits for its content, because an import was interrupted, and nobody has
+ * touched it since. It gets that without being overwritten.
+ */
+export const isUnfilled = (
+  source: { sha256: string | null },
+  now: Page,
+  written: Page & { sha256: string | null },
+): boolean =>
+  source.sha256 !== null &&
+  written.sha256 === null &&
+  now.revision === written.revision &&
+  now.title === written.title &&
+  now.type === written.type &&
+  now.parentId === written.parentId;
 
 export const compareFile = (
   source: File,
@@ -168,6 +186,8 @@ export type Row = {
   isFolder: boolean;
   /** Of an earlier import, null when there is none. */
   known: { id: string; trashed: boolean } | null;
+  /** A file of an earlier import that the actor does not see, and must not learn more of. */
+  isTaken: boolean;
 };
 /** What an item is in the place before the import, or why it does not come. */
 export type Standing =
@@ -176,20 +196,22 @@ export type Standing =
   | { state: "trashed"; id: string }
   | {
       state: "invalid";
-      /** Its own content, or the page it would lie under. */
-      because: "error" | "parent_trashed" | "parent_missing";
+      /** Its own content, or what stands in its way: the page above, or a file nobody may see yet. */
+      because: "error" | "parent_trashed" | "parent_missing" | "unavailable";
     };
 
 /** By number. The rows have every parent before its children. */
 export function standingsOf(rows: readonly Row[]): Map<number, Standing> {
   const standings = new Map<number, Standing>();
-  for (const { number, parent, hasError, isFolder, known } of rows) {
+  for (const { number, parent, hasError, isFolder, known, isTaken } of rows) {
     const above = parent === null ? undefined : standings.get(parent);
     let standing: Standing;
     if (known) {
       standing = known.trashed
         ? { state: "trashed", id: known.id }
         : { state: "known", id: known.id };
+    } else if (isTaken) {
+      standing = { state: "invalid", because: "unavailable" };
     } else if (above?.state === "trashed") {
       standing = { state: "invalid", because: "parent_trashed" };
     } else if (above?.state === "invalid") {

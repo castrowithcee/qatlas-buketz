@@ -5,12 +5,29 @@ import { query, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { UUID, type PagePlace } from "@/lib/pages/read";
 import { clientHasPlacePermission } from "@/lib/permissions";
-import type { PageImportError, PageImportStatus } from "./rules";
+import {
+  PAGE_EXECUTION_RESULTS,
+  type PageExecutionResult,
+  type PageImportError,
+  type PageImportStatus,
+} from "./rules";
+import { EXECUTION_SHOWN_SQL } from "../job";
 import type { PageImportSummary } from "./preview";
+import type { PageReconciliation } from "./reconciliation";
 
 export { PAGE_IMPORT_JOB } from "./job";
 export * from "./mapping";
 export * from "./preview";
+export {
+  listPageExecution,
+  requestPageExecution,
+  type PageExecutionField,
+  type PageExecutionFinding,
+  type PageExecutionItem,
+  type RequestPageExecutionResult,
+} from "./execute";
+export type { PageOverwrite } from "./overwrite";
+export * from "./reconciliation";
 export * from "./rules";
 export * from "./run";
 export * from "./upload";
@@ -52,6 +69,17 @@ export type PageImport = PageImportState & {
   skipped: SkippedEntries | null;
   /** Null while there is no complete preview for the current mapping. */
   summary: PageImportSummary | null;
+  /** Null until the preview is executed. */
+  execution: PageExecutionProgress | null;
+  /** Null until the execution is over. */
+  reconciliation: PageReconciliation | null;
+};
+/** Pages and files by what became of them. */
+export type PageExecutionProgress = Record<PageExecutionResult, number> & {
+  /** Those that are not complete yet, and what there is in all. */
+  remaining: number;
+  total: number;
+  problems: number;
 };
 export type PageImportField = keyof PageImport;
 
@@ -91,6 +119,14 @@ const FIELD_SQL: Record<PageImportField, string> = {
   keepOriginals: "i.keep_originals",
   skipped: "i.skipped",
   summary: "i.summary",
+  execution: `CASE WHEN ${EXECUTION_SHOWN_SQL} THEN (
+    SELECT json_build_object(
+             'total', count(*), 'remaining', count(*) FILTER (WHERE t.step <> 'done'),
+             ${PAGE_EXECUTION_RESULTS.map((result) => `'${result}', count(*) FILTER (WHERE t.executed = '${result}')`).join(", ")},
+             'problems', COALESCE(sum(jsonb_array_length(t.problems)), 0))
+      FROM page_import_item t
+     WHERE t.import_id = i.id AND (t.kind <> 'original' OR i.keep_originals)) END`,
+  reconciliation: "i.reconciliation",
 };
 const columns = (sql: Record<string, string>) =>
   Object.entries(sql)

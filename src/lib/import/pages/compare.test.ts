@@ -3,6 +3,7 @@ import {
   compareFile,
   comparePage,
   hasNewLinks,
+  isUnfilled,
   standingsOf,
   unresolvedLinks,
   type Resolved,
@@ -70,6 +71,35 @@ describe("comparePage", () => {
   });
 });
 
+describe("a page without content", () => {
+  const folder = { ...written, revision: 0, sha256: null };
+  const empty = { ...now, revision: 0 };
+
+  it("is not told from the source when somebody writes on the page of a folder", () => {
+    const edited = { ...empty, revision: 2 };
+    expect(comparePage({ ...source, sha256: null }, edited, folder)).toEqual(
+      [],
+    );
+    expect(comparePage(source, edited, folder)).toMatchObject([
+      { field: "content", changedInBuketz: true },
+    ]);
+  });
+
+  it("waits for its content only while nobody has touched it", () => {
+    expect(isUnfilled(source, empty, folder)).toBe(true);
+    expect(isUnfilled({ sha256: null }, empty, folder)).toBe(false);
+    expect(isUnfilled(source, empty, { ...folder, sha256: "old" })).toBe(false);
+    for (const touched of [
+      { revision: 1 },
+      { title: "B" },
+      { type: "t2" },
+      { parentId: "p" },
+    ]) {
+      expect(isUnfilled(source, { ...empty, ...touched }, folder)).toBe(false);
+    }
+  });
+});
+
 it("compares files by their name and bytes", () => {
   const file = { title: "x.png", sha256: "1" };
   expect(compareFile(file, file, file)).toEqual([]);
@@ -87,7 +117,7 @@ describe("links", () => {
     "page:a": { id: "1" },
     "page:neu": { reason: "new" },
     "page:papierkorb": { reason: "trashed" },
-    "issue:x#1": { reason: "dead" },
+    "issue:x#1": { reason: "no_task" },
   };
   const resolve = (key: string) => targets[key]!;
 
@@ -128,7 +158,7 @@ describe("links", () => {
       items: [
         { line: 2, text: "page:papierkorb", kind: "page", reason: "trashed" },
         ...open,
-        { line: 7, text: "issue:x#1", kind: "issue", reason: "dead" },
+        { line: 7, text: "issue:x#1", kind: "issue", reason: "no_task" },
       ],
       count: 5,
     });
@@ -144,6 +174,7 @@ describe("standingsOf", () => {
     hasError: false,
     isFolder: false,
     known: null,
+    isTaken: false,
     ...more,
   });
 
@@ -158,6 +189,14 @@ describe("standingsOf", () => {
       { state: "new" },
       { state: "invalid", because: "error" },
     ]);
+  });
+
+  it("tells no more of a file nobody may see than that it cannot come", () => {
+    const standings = standingsOf([row(1, { kind: "file", isTaken: true })]);
+    expect(standings.get(1)).toEqual({
+      state: "invalid",
+      because: "unavailable",
+    });
   });
 
   it("adds nothing below a page in the trash", () => {

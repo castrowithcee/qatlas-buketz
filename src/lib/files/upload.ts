@@ -141,6 +141,17 @@ export async function registerContents(
   count: number,
 ): Promise<string[]> {
   const keys = Array.from({ length: count }, createStorageKey);
+  await registerKeys(client, actor, place, keys);
+  return keys;
+}
+
+/** The same for contents that lie in the storage already and shall become versions of files. */
+export async function registerKeys(
+  client: PoolClient,
+  actor: Actor,
+  place: Pick<Destination, "workspaceId" | "projectId" | "teamspaceId">,
+  keys: string[],
+): Promise<void> {
   await client.query(
     `INSERT INTO file_upload
        (storage_key, workspace_id, project_id, teamspace_id, created_by, created_by_token)
@@ -155,7 +166,6 @@ export async function registerContents(
       actor.tokenId ?? null,
     ],
   );
-  return keys;
 }
 
 /** Registers a pending upload if the actor may make it. */
