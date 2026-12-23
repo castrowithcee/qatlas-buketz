@@ -35,7 +35,7 @@ export const GET = apiRoute(
     switch (page.status) {
       case "not_found":
         throw errors.notFound();
-      case "not_previewed":
+      case "not_shown":
         throw errors.conflict(
           "There is no complete preview for the current mapping.",
           undefined,
@@ -65,6 +65,12 @@ export const POST = apiRoute(
         return Response.json(result.import);
       case "not_found":
         throw errors.notFound();
+      case "executing":
+        throw errors.conflict(
+          "The import is being executed.",
+          undefined,
+          "Read its execution and wait until the status is executed. Request the execution again when it makes no progress.",
+        );
       case "version_conflict":
         throw errors.versionConflict(result.currentVersion);
     }

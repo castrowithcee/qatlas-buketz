@@ -8,7 +8,7 @@ import {
   type FormEvent,
 } from "react";
 import { markReadAction } from "@/app/(app)/hinweise/actions";
-import { Actor } from "@/app/_ui/actor";
+import { Actor, actorLabel } from "@/app/_ui/actor";
 import { buttonClass, Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
 import { SaveBar, SaveMark } from "@/app/_ui/save-state";
@@ -159,7 +159,16 @@ function Comment({
       className={`border-line rounded-box flex flex-col gap-2 border p-3 transition-colors duration-700 motion-reduce:transition-none ${lit ? "bg-notice-soft border-accent" : ""}`}
     >
       <div className="flex flex-wrap items-center gap-x-2 text-sm">
-        <Actor actor={item.author} />
+        {item.author.type === "import" ? (
+          <>
+            <span className="min-w-0 break-words">{item.author.name}</span>
+            <span className="text-muted">
+              {`importiert durch ${actorLabel(item.author.importedBy)}`}
+            </span>
+          </>
+        ) : (
+          <Actor actor={item.author} />
+        )}
         <time dateTime={item.createdAt} className="text-muted">
           {item.time}
         </time>

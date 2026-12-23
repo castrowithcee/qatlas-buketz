@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
@@ -14,10 +15,17 @@ import { entryActor, instant, type EntryActor } from "./sql";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Wrote the comment in the source of an import. Untrusted, and no account of this name. */
+export type ImportedAuthor = {
+  type: "import";
+  name: string;
+  importedBy: EntryActor;
+};
+
 export type Comment = {
   id: string;
   task: string;
-  author: EntryActor;
+  author: EntryActor | ImportedAuthor;
   /** Markdown, untrusted. Null once the comment is deleted. */
   body: string | null;
   createdAt: string;
@@ -26,7 +34,10 @@ export type Comment = {
   version: number;
 };
 
-const COLUMNS = `c.id, c.task_id AS task, ${entryActor("c")} AS author,
+const COLUMNS = `c.id, c.task_id AS task,
+  CASE WHEN c.imported_author IS NULL THEN ${entryActor("c")}
+       ELSE json_build_object('type', 'import', 'name', c.imported_author,
+                              'importedBy', ${entryActor("c")}) END AS author,
   CASE WHEN c.deleted_at IS NULL THEN c.body END AS body,
   ${instant("c.created_at")} AS "createdAt", ${instant("c.edited_at")} AS "editedAt",
   ${instant("c.deleted_at")} AS "deletedAt", c.version`;
@@ -164,6 +175,52 @@ export async function addComment(
   });
 }
 
+/** Checked by isComment, with the name and the time (ISO 8601) of the source. */
+export type ImportedComment = {
+  author: string;
+  createdAt: string;
+  body: string;
+};
+export type ImportCommentsResult =
+  | {
+      status: "created";
+      /** In the order of the input. */
+      ids: string[];
+    }
+  | { status: "not_found" | "forbidden" };
+
+/**
+ * For the import, in its transaction: adds comments that others wrote elsewhere. They keep their
+ * author and time, belong to nobody here and cannot be changed. Needs the same permission as writing.
+ */
+export async function importComments(
+  client: PoolClient,
+  taskId: string,
+  comments: ImportedComment[],
+): Promise<ImportCommentsResult> {
+  const access = await client.query<{ workspaceId: string; allowed: boolean }>(
+    `SELECT workspace_id AS "workspaceId",
+            app.has_task_permission(id, 'project.comment') AS allowed
+       FROM task WHERE id = $1`,
+    [taskId],
+  );
+  if (!access.rows[0]) return { status: "not_found" };
+  const { workspaceId, allowed } = access.rows[0];
+  if (!allowed) return { status: "forbidden" };
+  const added = comments.map((comment) => ({ ...comment, id: randomUUID() }));
+  await client.query(
+    `INSERT INTO task_comment (id, task_id, workspace_id, body, created_at, imported_author)
+     SELECT c.id, $1::uuid, $2::uuid, c.body, c."createdAt", c.author
+       FROM jsonb_to_recordset($3::jsonb)
+         AS c (id uuid, body text, "createdAt" timestamptz, author text)`,
+    [taskId, workspaceId, JSON.stringify(added)],
+  );
+  for (const { id } of added) {
+    await recordTaskPart(client, taskId, "task_comment", { id, version: 1 });
+  }
+  return { status: "created", ids: added.map(({ id }) => id) };
+}
+
 type CommentAccess = {
   workspaceId: string;
   deleted: boolean;
@@ -183,8 +240,10 @@ async function selectAccess(
     `SELECT workspace_id AS "workspaceId", deleted_at IS NOT NULL AS deleted,
             app.has_task_permission(task_id, 'project.comment') AS "mayComment",
             app.has_task_permission(task_id, 'project.manage') AS "mayManage",
-            created_by IS NOT DISTINCT FROM app.acting_account() AS "ownAccount",
-            created_by IS NOT DISTINCT FROM app.acting_account()
+            imported_author IS NULL
+              AND created_by IS NOT DISTINCT FROM app.acting_account() AS "ownAccount",
+            imported_author IS NULL
+              AND created_by IS NOT DISTINCT FROM app.acting_account()
               AND created_by_token IS NOT DISTINCT FROM app.acting_token() AS "sameActor"
        FROM task_comment WHERE id = $1`,
     [commentId],
@@ -203,7 +262,7 @@ export type DeleteCommentResult =
 /**
  * Changes the text of an own comment. What an agent wrote only the same token changes, and what
  * the account wrote in person only the account in person. Otherwise the author shown would not be
- * the one whose words they are.
+ * the one whose words they are. An imported comment is nobody's own.
  */
 export async function changeComment(
   actor: Actor,
