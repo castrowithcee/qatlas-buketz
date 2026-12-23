@@ -6,12 +6,15 @@ import { olderHistoryAction } from "../history-actions";
 import type { HistoryItem } from "./history-data";
 import { OlderButton } from "@/app/_ui/older-button";
 import { useOlder } from "@/app/_ui/use-older";
+import { TaskVersions } from "./task-versions";
 
 export function HistoryList({
   target,
   first,
+  canEdit,
 }: {
   target: CommentTarget;
+  canEdit: boolean;
   first: { items: HistoryItem[]; next: string | null };
 }) {
   const list = useOlder(first, (after) => olderHistoryAction(target, after));
@@ -28,6 +31,13 @@ export function HistoryList({
               </time>
             </div>
             <p className="break-words">{item.text}</p>
+            {item.version !== undefined && (
+              <TaskVersions
+                target={target}
+                canEdit={canEdit}
+                version={item.version}
+              />
+            )}
           </li>
         ))}
       </ol>
