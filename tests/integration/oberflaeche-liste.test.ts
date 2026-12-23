@@ -157,7 +157,7 @@ describe("a row of the list", () => {
       expect(html).toContain(text);
     }
     // The filter menu names the field too; only the mark of a row counts.
-    expect(html).not.toContain('class="font-medium">Blockiert<');
+    expect(html).not.toContain('title="Blockiert');
     expect(html).not.toContain("Übernommen von");
   });
 });
@@ -411,7 +411,7 @@ describe("readers and commenters", () => {
       expect(html).toContain("Vorhanden");
       expect(html).not.toContain('role="checkbox"');
       expect(html).not.toContain('name="title"');
-      expect(html).not.toContain("Neue Aufgabe");
+      expect(html).not.toContain('/aufgaben/neu"');
       expect(html).not.toContain("Aufgabe hinzufügen");
       expect(html).not.toContain("Status von");
       await submit(

@@ -56,7 +56,7 @@ const KINDS = {
  * False in what the server renders: controls that only work with a script appear with it. Their
  * room is kept, so nothing moves.
  */
-const useScript = () =>
+export const useScript = () =>
   useSyncExternalStore(
     () => () => {},
     () => true,
@@ -137,22 +137,73 @@ export function AddFirst({
   );
 }
 
-const COPY = { id: "copy", label: "Link kopieren", icon: "link" } as const;
-const RENAME = { id: "rename", label: "Umbenennen", icon: "edit" } as const;
-const ARCHIVE = {
+export const COPY = {
+  id: "copy",
+  label: "Link kopieren",
+  icon: "link",
+} as const;
+export const RENAME = {
+  id: "rename",
+  label: "Umbenennen",
+  icon: "edit",
+} as const;
+export const ARCHIVE = {
   id: "archive",
   label: "Archivieren",
   icon: "archive",
   separated: true,
 } as const;
 
-function form(kind: Kind, { id, version }: NavPlace, name?: string) {
+export function placeForm(
+  kind: Kind,
+  { id, version }: { id: string; version: number },
+  name?: string,
+) {
   const data = new FormData();
   data.set(KINDS[kind].idField, id);
   data.set("version", String(version));
   if (name !== undefined) data.set("name", name);
   else data.set("archived", "true");
   return data;
+}
+
+export async function copyLink(path: string) {
+  const url = new URL(path, window.location.href).href;
+  try {
+    await navigator.clipboard.writeText(url);
+    return { tone: "info" as const, text: "Link kopiert." };
+  } catch {
+    const text = `Kopieren nicht möglich. Die Adresse ist ${url}`;
+    return { tone: "error" as const, text };
+  }
+}
+
+/** There is no way back for a project, so it asks first. */
+export function ArchiveProjectConfirm({
+  name,
+  onClose,
+  onConfirm,
+}: {
+  name: string;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Sheet
+      title="Projekt archivieren"
+      onClose={onClose}
+      footer={
+        <Button look="danger" onClick={onConfirm}>
+          Archivieren
+        </Button>
+      }
+    >
+      <p className="text-sm wrap-anywhere">
+        „{name}“ archivieren? Ein archiviertes Projekt lässt sich nicht
+        zurückholen.
+      </p>
+    </Sheet>
+  );
 }
 
 /**
@@ -202,7 +253,7 @@ export function useRowActions(
   async function archive(kind: Kind, place: NavPlace) {
     setNotice(null);
     try {
-      const state = await KINDS[kind].archive(null, form(kind, place));
+      const state = await KINDS[kind].archive(null, placeForm(kind, place));
       if (state) tell(state.tone, state.message);
     } catch {
       tell("error", "Archivieren fehlgeschlagen.");
@@ -210,13 +261,8 @@ export function useRowActions(
   }
 
   async function copy(path: string) {
-    const url = new URL(path, window.location.href).href;
-    try {
-      await navigator.clipboard.writeText(url);
-      tell("info", "Link kopiert.");
-    } catch {
-      tell("error", `Kopieren nicht möglich. Die Adresse ist ${url}`);
-    }
+    const { tone, text } = await copyLink(path);
+    tell(tone, text);
   }
 
   function field(kind: Kind, id: string) {
@@ -230,7 +276,7 @@ export function useRowActions(
         save={async (name) => {
           const state = await KINDS[kind].rename(
             null,
-            form(kind, { ...target, canManage: true }, name),
+            placeForm(kind, target, name),
           );
           if (state?.tone === "error") return state.message;
         }}
@@ -330,26 +376,14 @@ export function useRowActions(
           </div>
         )}
         {confirming && (
-          <Sheet
-            title="Projekt archivieren"
+          <ArchiveProjectConfirm
+            name={confirming.name}
             onClose={() => setConfirming(null)}
-            footer={
-              <Button
-                look="danger"
-                onClick={() => {
-                  setConfirming(null);
-                  void archive("project", confirming);
-                }}
-              >
-                Archivieren
-              </Button>
-            }
-          >
-            <p className="text-sm wrap-anywhere">
-              „{confirming.name}“ archivieren? Ein archiviertes Projekt lässt
-              sich nicht zurückholen.
-            </p>
-          </Sheet>
+            onConfirm={() => {
+              setConfirming(null);
+              void archive("project", confirming);
+            }}
+          />
         )}
       </>
     ),

@@ -18,7 +18,7 @@ import { StatusLanes } from "./status-lanes";
 
 /** Reaches to the edges of the page, so that a finger sees that there is more beside it. */
 const LANES =
-  "relative -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-1 md:-mx-8 md:scroll-px-8 md:px-8 lg:snap-none";
+  "relative -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-1 md:-mx-6 md:scroll-px-6 md:px-6 lg:snap-none";
 
 /** The tasks of the project in columns by status or section. */
 export function Board({

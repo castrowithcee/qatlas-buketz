@@ -6,7 +6,7 @@ test("creates a task and changes its title", async ({ page, member }) => {
   const title = `Neu ${member.workspace.name}`;
   const changed = `Geändert ${member.workspace.name}`;
 
-  const add = page.getByRole("link", { name: "Neue Aufgabe" });
+  const add = page.getByRole("link", { name: "Aufgabe", exact: true });
   await hydrated(add);
   await add.click();
   const form = page.getByRole("dialog", { name: "Neue Aufgabe" });

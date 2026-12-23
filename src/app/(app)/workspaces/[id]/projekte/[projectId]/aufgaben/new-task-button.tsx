@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useState, type ComponentProps } from "react";
 import { newTaskPath } from "@/lib/auth/routes";
 import { buttonClass } from "@/app/_ui/button";
+import { Icon } from "@/app/_ui/icons";
 import { Sheet } from "@/app/_ui/sheet";
 import { QuickAdd } from "./quick-add";
 
 /**
- * The button that stays in view. It opens the quick add; without JavaScript, or in a new tab, it
+ * The main action of a project. It opens the quick add; without JavaScript, or in a new tab, it
  * leads to the full form.
  */
 export function NewTaskButton(
@@ -19,25 +20,26 @@ export function NewTaskButton(
 ) {
   const [open, setOpen] = useState(false);
   return (
-    // Above the navigation bar of small screens.
-    <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] self-end md:bottom-4">
+    <>
       <Link
         href={newTaskPath(props.workspaceId, props.projectId)}
         aria-haspopup="dialog"
+        title="Aufgabe anlegen"
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey) return;
           event.preventDefault();
           setOpen(true);
         }}
-        className={`${buttonClass("primary")} shadow-lg`}
+        className={buttonClass("primary", "compact")}
       >
-        Neue Aufgabe
+        <Icon name="plus" />
+        <span className="max-md:sr-only">Aufgabe</span>
       </Link>
       {open && (
         <Sheet title="Neue Aufgabe" onClose={() => setOpen(false)}>
           <QuickAdd {...props} autoFocus onOpenTask={() => setOpen(false)} />
         </Sheet>
       )}
-    </div>
+    </>
   );
 }

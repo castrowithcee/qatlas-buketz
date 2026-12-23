@@ -3,7 +3,6 @@ import type { Section } from "@/lib/tasks";
 import { ArrangeProvider } from "./arrange";
 import type { ListGroup } from "./list-data";
 import { movable, moveChoices, sectionPlaces } from "./move-target";
-import { NewTaskButton } from "./new-task-button";
 import { NewSection, SectionMenu } from "./section-controls";
 import { StatusChangeProvider } from "./status-change";
 import { TaskGroup } from "./task-group";
@@ -67,7 +66,7 @@ export function TaskList({
     );
   });
   return (
-    <section className="flex flex-col gap-2">
+    <section data-wide className="flex min-w-0 flex-col gap-2">
       <h2 className="sr-only">Aufgaben</h2>
       {groups.every(({ count }) => count === 0) && (
         <NoTasks options={options} />
@@ -82,14 +81,6 @@ export function TaskList({
           list
         )}
       </StatusChangeProvider>
-      {quickAdd && (
-        <NewTaskButton
-          workspaceId={workspaceId}
-          projectId={projectId}
-          options={quickAdd}
-          sections={source.sections}
-        />
-      )}
     </section>
   );
 }
