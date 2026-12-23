@@ -3,6 +3,7 @@
 import {
   HocuspocusProvider,
   HocuspocusProviderWebsocket,
+  type ConstructableOutgoingMessage,
 } from "@hocuspocus/provider";
 import * as Y from "yjs";
 import {
@@ -30,6 +31,46 @@ export const openTaskClient = (
   token?: string,
 ) => open(base, collabTaskPath(taskId), collabTaskName(taskId), headers, token);
 
+/**
+ * After an interruption the provider alone expects a single confirmation, however many messages it
+ * sends. So it would take a change for stored that is still on its way.
+ */
+class CountingProvider extends HocuspocusProvider {
+  /** Messages with changes that are not confirmed. */
+  private onTheirWay = 0;
+
+  override get hasUnsyncedChanges() {
+    return this.onTheirWay > 0 || super.hasUnsyncedChanges;
+  }
+
+  override send(
+    message: ConstructableOutgoingMessage,
+    content: { update?: Uint8Array; encoder?: object },
+  ) {
+    // The next connection starts with everything it has to say.
+    const { webSocket } = this.configuration.websocketProvider;
+    if (webSocket?.readyState !== WebSocket.OPEN) return;
+    // Only the answer to what the service has comes as an encoder.
+    if (content.update || content.encoder) this.onTheirWay++;
+    super.send(message, content);
+  }
+
+  override decrementUnsyncedChanges() {
+    this.onTheirWay = Math.max(0, this.onTheirWay - 1);
+    super.decrementUnsyncedChanges();
+  }
+
+  override forceSync() {
+    this.onTheirWay = 0;
+    super.forceSync();
+  }
+
+  override onClose() {
+    super.onClose();
+    this.onTheirWay = 0;
+  }
+}
+
 function open(
   base: string,
   path: string,
@@ -52,7 +93,7 @@ function open(
     maxDelay: 200,
     messageReconnectTimeout: COLLAB_SILENCE_MS,
   });
-  const provider = new HocuspocusProvider({
+  const provider = new CountingProvider({
     websocketProvider: socket,
     name,
     token,

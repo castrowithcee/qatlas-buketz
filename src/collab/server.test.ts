@@ -24,6 +24,7 @@ import { createRandom } from "@/lib/pages/format/random-page";
 import { createTypes, FRAGMENT, loadDoc } from "@/lib/pages/collab/state";
 import type { LiveConnection } from "@/lib/pages";
 import { createCollab, type Collab } from "./server";
+import { PageProvider, PageSocket } from "@/app/_ui/editor/page-provider";
 import { openClient, type TestClient } from "./test-client";
 
 /**
@@ -317,6 +318,93 @@ it("confirms what was typed before the changes it builds on were sent", async ()
   void socket.connect();
   await soon(() => expect(storedText()).toBe("Start offline!"));
   await soon(() => expect(anna.provider.hasUnsyncedChanges).toBe(false));
+});
+
+describe("after an interruption", () => {
+  /** Writes before, during and after the new connection, a letter for each time something is stored. */
+  async function writeOn(client: {
+    text: () => Y.XmlText;
+    interrupt: () => Promise<void>;
+    resume: () => void;
+    onSignedIn: (write: () => void) => void;
+  }) {
+    let letters = 0;
+    const write = () => {
+      client.text().insert(client.text().length, "x");
+      letters++;
+    };
+    await client.interrupt();
+    for (let n = 0; n < 3; n++) write();
+    client.onSignedIn(() => letters === 3 && write());
+    stored.before = async () => {
+      if (letters < 12) write();
+      // Long enough that what was just written is sent, but not stored yet.
+      await new Promise((done) => setTimeout(done, 150));
+    };
+    client.resume();
+    await soon(() => expect(storedText()).toBe(`Start${"x".repeat(12)}`));
+  }
+
+  it("the test client takes nothing for saved before it is", async () => {
+    startWith("Start");
+    const anna = await editing("anna");
+    const early: string[] = [];
+    anna.provider.on("unsyncedChanges", () => {
+      const text = anna.text.toString();
+      if (anna.isSaved() && storedText() !== text) early.push(text);
+    });
+    await writeOn({
+      text: () => anna.text,
+      async interrupt() {
+        anna.socket.disconnect();
+        await soon(() => expect(anna.closed.length).toBe(1));
+      },
+      resume: () => void anna.socket.connect(),
+      onSignedIn: (write) => anna.provider.on("authenticated", write),
+    });
+    await soon(() => expect(anna.isSaved()).toBe(true));
+    expect(early).toEqual([]);
+  });
+
+  it("the editor takes nothing for saved before it is", async () => {
+    startWith("Start");
+    const headers = { Cookie: "account=anna", Origin: ORIGIN };
+    class Socket extends WebSocket {
+      constructor(address: string) {
+        super(address, { headers } as never);
+      }
+    }
+    const doc = new Y.Doc();
+    const text = () => {
+      const block = doc.getXmlFragment(FRAGMENT).get(0) as Y.XmlElement;
+      return block.get(0) as unknown as Y.XmlText;
+    };
+    const early: string[] = [];
+    const socket = new PageSocket(url, page, { WebSocketPolyfill: Socket });
+    const provider: PageProvider = new PageProvider(socket, page, doc, {
+      mayConnect: async () => true,
+      onChanges() {
+        const now = text().toString();
+        if (provider.unconfirmed.length === 0 && storedText() !== now) {
+          early.push(now);
+        }
+      },
+    });
+    clients.push(provider, socket);
+    provider.attach();
+    await soon(() => expect(provider.isSynced).toBe(true));
+    await writeOn({
+      text,
+      async interrupt() {
+        socket.disconnect();
+        await soon(() => expect(provider.isSynced).toBe(false));
+      },
+      resume: () => void socket.connect(),
+      onSignedIn: (write) => provider.on("authenticated", write),
+    });
+    await soon(() => expect(provider.unconfirmed).toEqual([]));
+    expect(early).toEqual([]);
+  });
 });
 
 it("ends a connection that sends something else than a page, and only that", async () => {
