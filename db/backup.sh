@@ -20,7 +20,7 @@ trap 'rm -f "$dump" "$archive" "$list"' EXIT
 # longer names them, so only contents that are really lost are still missing on the last attempt.
 for attempt in 1 2 3; do
   pg_dump --format=custom --file="$dump"
-  versions="$(file_versions "$dump")"
+  versions="$(file_versions "$dump"; import_contents "$dump")"
   [[ -n "$versions" && "$driver" = filesystem ]] || break
   cut -f 1 <<< "$versions" > "$list"
   missing="$(while read -r key; do [ -f "/data/files/$key" ] || echo "$key"; done < "$list")"
