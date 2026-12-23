@@ -1,7 +1,7 @@
 # CI only (used via COMPOSE_FILE in .github/actions/full-check): publishes the address of the tests
-# through a small reverse proxy, adds Mailpit as the mail server the integration tests read from and
-# an S3 server for the storage tests, and puts a small stand-in in the place of ClamAV. Replaces
-# compose.override.yaml, which is local.
+# through a small reverse proxy, adds Mailpit as the mail server the integration tests read from, an
+# S3 server for the storage tests and a server that receives webhooks, and puts a small stand-in in
+# the place of ClamAV. Replaces compose.override.yaml, which is local.
 services:
   proxy:
     image: node:22.23.4-alpine
@@ -26,6 +26,32 @@ services:
     depends_on:
       mailpit:
         condition: service_healthy
+
+  worker:
+    extra_hosts:
+      - "blocked.test:127.0.0.1"
+
+  webhook-receiver:
+    image: node:22.23.4-alpine
+    command: ["node", "/receiver.mjs"]
+    init: true
+    volumes:
+      - ./tests/integration/webhook-receiver.mjs:/receiver.mjs:ro
+    ports:
+      - "127.0.0.1:${CI_WEBHOOK_PORT:-8090}:8080"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://127.0.0.1:8080/received/health",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
   # Without signatures and the memory they take.
   clamav:
