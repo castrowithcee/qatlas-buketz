@@ -520,6 +520,14 @@ export const workspaceTaskCountQuerySchema = z.strictObject({
   }),
 });
 
+/** The query parameters of the list and of the counts that a saved view keeps. */
+export const workspaceViewOptionsSchema = z.strictObject({
+  ...workspaceFilterShape,
+  sort: sortParam,
+  order: orderParam,
+  groupBy: workspaceTaskCountQuerySchema.shape.groupBy.optional(),
+});
+
 /** A cursor belongs to the order it was made in. */
 export function taskCursorSchema(sort: string, order: string) {
   return z.object({
