@@ -21,7 +21,7 @@ function apply(theme: Theme) {
   dispatchEvent(new Event(APPLIED));
 }
 
-function applyStored() {
+export function applyStoredTheme() {
   const found = document.cookie
     .split("; ")
     .find((part) => part.startsWith(`${THEME_COOKIE}=`));
@@ -32,12 +32,12 @@ function applyStored() {
 export function ThemeSync() {
   useEffect(() => {
     const channel = new BroadcastChannel(THEME_CHANNEL);
-    channel.onmessage = applyStored;
+    channel.onmessage = applyStoredTheme;
     // A page restored from the back/forward cache missed the message.
-    addEventListener("pageshow", applyStored);
+    addEventListener("pageshow", applyStoredTheme);
     return () => {
       channel.close();
-      removeEventListener("pageshow", applyStored);
+      removeEventListener("pageshow", applyStoredTheme);
     };
   }, []);
   return null;
