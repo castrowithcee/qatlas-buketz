@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { dropUnsent } from "@/app/_ui/use-save";
 import type { CommentItem } from "./comment-data";
 import { CommentList } from "./comment-list";
-import { useOlder } from "./use-older";
+import { useOlder } from "@/app/_ui/use-older";
 import { renderHook } from "@testing-library/react";
 
 vi.mock("../comment-actions", () => ({

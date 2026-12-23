@@ -19,9 +19,9 @@ import {
 } from "../comment-actions";
 import { SafeMarkdown } from "../markdown";
 import type { CommentItem } from "./comment-data";
-import { OlderButton } from "./older-button";
+import { OlderButton } from "@/app/_ui/older-button";
 import { useTextEditor } from "./text-editor";
-import { useOlder } from "./use-older";
+import { useOlder } from "@/app/_ui/use-older";
 
 type Place = { accountId: string; target: CommentTarget };
 
