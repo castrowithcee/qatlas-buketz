@@ -547,4 +547,40 @@ describe("the page", () => {
       color: "teal",
     });
   });
+
+  it("manages synonyms, but not for an account without the right", async () => {
+    const html = await (await page("admin")).text();
+    const form = (html.match(/<form[^>]*>[\s\S]*?<\/form>/g) ?? []).find(
+      (candidate) => candidate.includes("Synonyme anlegen"),
+    )!;
+    const submit = async (n: Name, terms: string) => {
+      const body = new FormData();
+      for (const input of form.match(/<input[^>]*type="hidden"[^>]*>/g) ?? []) {
+        const read = (attribute: string) =>
+          (input.match(new RegExp(`\\s${attribute}="([^"]*)"`))?.[1] ?? "")
+            .replace(/&quot;/g, '"')
+            .replace(/&amp;/g, "&");
+        body.append(read("name"), read("value"));
+      }
+      body.append("terms", terms);
+      const response = await fetch(
+        new URL(`/workspaces/${ws.own}/kataloge`, baseUrl),
+        {
+          method: "POST",
+          headers: { Origin: origin, Cookie: cookies[n] },
+          body,
+          redirect: "manual",
+        },
+      );
+      return response.text();
+    };
+    await submit("member", "Fremd\r\nAnders");
+    expect(await submit("admin", "Allein")).toContain("Allein");
+    await submit("admin", "Rücksendung\r\n\r\nzurück an uns, sofort");
+    const member = await (await page("member")).text();
+    expect(member).toContain("Rücksendung, zurück an uns, sofort");
+    expect(member).not.toContain("Fremd");
+    expect(member).not.toContain("anlegen");
+    expect(member).not.toContain("Endgültig löschen");
+  });
 });

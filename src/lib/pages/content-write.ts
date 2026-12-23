@@ -1,0 +1,258 @@
+import type { PoolClient } from "pg";
+import type { Actor } from "@/lib/auth/actor";
+import { withActingAccount } from "@/lib/db";
+import { clientHasPlacePermission } from "@/lib/permissions";
+import {
+  mergeWrite,
+  prepareWrite,
+  type MergeResult,
+  type PrepareInput,
+  type PrepareResult,
+  type StoredChange,
+  type Target,
+} from "./collab";
+import {
+  EMPTY_STATE,
+  insertChange,
+  insertCheckpoint,
+  selectRevision,
+} from "./content-sql";
+import { findHidden } from "./content-titles";
+import { FORMAT_VERSION } from "./format/types";
+import { UUID, type PagePlace } from "./read";
+import { checkContent } from "./rules";
+
+/**
+ * Writing the content of a page takes two steps. The first one converts, which can take seconds,
+ * so it belongs in front of the transaction. The second one stores the result under a lock. Both
+ * throw a ConversionError when there is no time for the conversion.
+ */
+
+type ErrorOf<R> =
+  Extract<R, { ok: false }> extends { error: infer E } ? E : never;
+type ConversionRefusal = Exclude<
+  ErrorOf<PrepareResult> | ErrorOf<MergeResult>,
+  { code: "invalid_state" | "invalid_base" }
+>;
+
+export type ContentRefusal =
+  | { status: "invalid"; field: string; message: string }
+  | { status: "too_large" }
+  | { status: "not_found" | "forbidden" }
+  /** The base is older than the day for which it is kept. */
+  | { status: "revision_expired" }
+  /** The page never had the base. */
+  | { status: "unknown_revision" }
+  /** The content points to it now, but the actor does not see it or it does not exist. */
+  | { status: "unknown_target"; target: Target }
+  | { status: "refused"; error: ConversionRefusal };
+
+function refuse(
+  error: ErrorOf<PrepareResult> | ErrorOf<MergeResult>,
+): ContentRefusal {
+  if (error.code === "invalid_state" || error.code === "invalid_base") {
+    throw new Error("The stored page cannot be read");
+  }
+  return { status: "refused", error };
+}
+
+export function checkMarkdown(markdown: string): ContentRefusal | null {
+  switch (checkContent(markdown)) {
+    case "too_large":
+      return { status: "too_large" };
+    case "not_storable":
+      return {
+        status: "invalid",
+        field: "content",
+        message: "The content holds characters that cannot be stored.",
+      };
+    case "ok":
+      return null;
+  }
+}
+
+type Prepared = Extract<PrepareResult, { ok: true }>;
+export type Access =
+  | { status: "ok"; workspaceId: string; placeId: string }
+  | { status: "not_found" | "forbidden" };
+
+/** Whether the actor may edit the page, and where it lies. */
+export async function checkEditable(
+  client: PoolClient,
+  pageId: string,
+): Promise<Access> {
+  const { rows } = await client.query<{
+    workspaceId: string;
+    placeId: string;
+    kind: PagePlace["kind"];
+  }>(
+    `SELECT p.workspace_id AS "workspaceId", p.place_id AS "placeId", pl.kind
+       FROM page p JOIN place pl ON pl.id = p.place_id WHERE p.id = $1`,
+    [pageId],
+  );
+  if (!rows[0]) return { status: "not_found" };
+  const { kind, ...page } = rows[0];
+  return (await clientHasPlacePermission(
+    client,
+    kind,
+    page.placeId,
+    "project.edit",
+  ))
+    ? { status: "ok", ...page }
+    : { status: "forbidden" };
+}
+
+export type PreparedChange = Pick<
+  Prepared,
+  "converted" | "change" | "plan" | "newTargets"
+> &
+  WriteReport & { base: number };
+
+/** What a write did, without any content. */
+export type WriteReport = Pick<Prepared, "changes" | "notes" | "omittedNotes">;
+
+/** Turns Markdown for the whole page into a change of the revision its author has read. */
+export async function prepareContent(
+  actor: Actor,
+  pageId: string,
+  input: { revision: number } & Pick<PrepareInput, "markdown" | "allowLoss">,
+): Promise<{ status: "prepared"; prepared: PreparedChange } | ContentRefusal> {
+  const { revision, ...change } = input;
+  const refusal = checkMarkdown(change.markdown);
+  if (refusal) return refusal;
+  if (!UUID.test(pageId)) return { status: "not_found" };
+  const base = await withActingAccount(actor, async (client) => {
+    const access = await checkEditable(client, pageId);
+    if (access.status !== "ok") return access;
+    const stored = await selectRevision(client, pageId, revision);
+    if (!stored) return { status: "not_found" as const };
+    if (revision > stored.current) {
+      return { status: "unknown_revision" as const };
+    }
+    return stored.source && stored.isBase
+      ? { status: "ok" as const, source: stored.source }
+      : { status: "revision_expired" as const };
+  });
+  if (base.status !== "ok") return base;
+  const result = await prepareWrite({ base: base.source, ...change });
+  if (!result.ok) return refuse(result.error);
+  return { status: "prepared", prepared: { base: revision, ...result } };
+}
+
+export type StoreContentResult =
+  | {
+      status: "stored";
+      revision: number;
+      /** Blocks whose text both this and a newer change concerned. */
+      merged: string[];
+    }
+  | ContentRefusal;
+
+/**
+ * Stores a prepared change as the next revision, joined with what others stored since its base.
+ *
+ * The locks: the row of the page, so that it keeps its place and nobody moves it to where the actor
+ * may not edit, and then its head, which orders the changes. The lock of the tree is not needed,
+ * nothing about the tree is read or changed. It would let all pages of a workspace wait for each
+ * other. Who holds that lock waits at most for the row of the page, and who holds this row never
+ * waits for the tree.
+ */
+export function storeContent(
+  actor: Actor,
+  pageId: string,
+  prepared: PreparedChange,
+): Promise<StoreContentResult> {
+  const { base, converted, change, plan, newTargets } = prepared;
+  return withActingAccount(actor, async (client) => {
+    // Locks nothing without the right to edit, which the next step answers.
+    await client.query("SELECT 1 FROM page WHERE id = $1 FOR KEY SHARE", [
+      pageId,
+    ]);
+    const access = await checkEditable(client, pageId);
+    if (access.status !== "ok") return access;
+    const target = await findHidden(client, access.placeId, newTargets);
+    if (target) return { status: "unknown_target" as const, target };
+    const { rows } = await client.query<{
+      id: string;
+      revision: number;
+      stateRevision: number | null;
+    }>(
+      `SELECT page_id AS id, revision, state_revision AS "stateRevision"
+         FROM page_head WHERE page_id = $1 FOR UPDATE`,
+      [pageId],
+    );
+    const { id, revision, stateRevision } = rows[0]!;
+    if (!change) return { status: "stored" as const, revision, merged: [] };
+    const page = { id, workspaceId: access.workspaceId };
+    let stored = change;
+    let merged: string[] = [];
+    if (revision !== base) {
+      const current = await selectRevision(client, pageId);
+      const others = await client.query<{ blocks: string[] }>(
+        `SELECT ARRAY(SELECT DISTINCT unnest(blocks) FROM page_change
+                       WHERE page_id = $1 AND revision > $2) AS blocks`,
+        [pageId, base],
+      );
+      const result = await mergeWrite({
+        current: current!.source!,
+        plan: plan!,
+        changedBlocks: others.rows[0]!.blocks,
+      });
+      if (!result.ok) return refuse(result.error);
+      ({ change: stored, merged } = result);
+    } else if (stateRevision === null) {
+      // The Markdown of the page, which this change is based on.
+      await insertCheckpoint(client, page, base, converted!);
+    }
+    return {
+      status: "stored" as const,
+      revision: await insertChange(client, actor, page, stored),
+      merged,
+    };
+  });
+}
+
+/** The content of a page that does not exist yet. */
+export type NewContent = Pick<Prepared, "change" | "newTargets"> & WriteReport;
+export const NO_CONTENT: NewContent = {
+  change: null,
+  newTargets: [],
+  changes: [],
+  notes: [],
+  omittedNotes: 0,
+};
+
+/** Turns Markdown into the content for a new page in the place. */
+export async function prepareNewContent(
+  actor: Actor,
+  place: PagePlace,
+  markdown: string,
+): Promise<{ status: "prepared"; content: NewContent } | ContentRefusal> {
+  if (markdown === "") return { status: "prepared", content: NO_CONTENT };
+  const refusal = checkMarkdown(markdown);
+  if (refusal) return refusal;
+  const denied = await withActingAccount(actor, async (client) => {
+    const may = (permission: "project.view" | "project.edit") =>
+      clientHasPlacePermission(client, place.kind, place.id, permission);
+    if (!(await may("project.view"))) return { status: "not_found" as const };
+    if (!(await may("project.edit"))) return { status: "forbidden" as const };
+    return null;
+  });
+  if (denied) return denied;
+  const base = { format: FORMAT_VERSION, updates: [EMPTY_STATE] };
+  const result = await prepareWrite({ base, markdown });
+  return result.ok
+    ? { status: "prepared", content: result }
+    : refuse(result.error);
+}
+
+/** The first content of a page that was added in this transaction. */
+export async function insertFirstContent(
+  client: PoolClient,
+  actor: Actor,
+  page: { id: string; workspaceId: string },
+  change: StoredChange | null,
+): Promise<void> {
+  await insertCheckpoint(client, page, 0, EMPTY_STATE);
+  if (change) await insertChange(client, actor, page, change);
+}

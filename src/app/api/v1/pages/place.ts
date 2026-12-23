@@ -17,9 +17,12 @@ import type { ApiContext } from "@/lib/api/route";
 import {
   createPage,
   listPages,
+  prepareNewContent,
+  type NewContent,
   type PageField,
   type PagePlace,
 } from "@/lib/pages";
+import { converting, reportNotes, throwContentRefusal } from "./content-answer";
 import { throwPageRefusal } from "./refusal";
 
 /** The list and the creation of the pages of a project or teamspace. */
@@ -48,14 +51,34 @@ export async function listPlacePages(
   );
 }
 
-export async function createPlacePage(
+type PageCreation = Parameters<typeof createPage>[2] & { content: NewContent };
+
+/** Reads the request of a creation and converts its content. */
+export async function preparePlacePage(
   { request, auth }: ApiContext,
   place: PagePlace,
+): Promise<PageCreation> {
+  const { content, ...page } = await parseBody(pageCreationSchema, request);
+  const result = await converting(
+    prepareNewContent(auth.actor, place, content),
+  );
+  return result.status === "prepared"
+    ? { ...page, content: result.content }
+    : throwContentRefusal(result);
+}
+
+export async function createPlacePage(
+  { auth }: ApiContext,
+  place: PagePlace,
+  page: PageCreation,
 ): Promise<Response> {
-  const body = await parseBody(pageCreationSchema, request);
-  const result = await createPage(auth.actor, place, body);
+  const result = await createPage(auth.actor, place, page);
+  if (result.status === "unknown_target") return throwContentRefusal(result);
   if (result.status !== "created") return throwPageRefusal(result);
-  return Response.json(result.page, { status: 201 });
+  return Response.json(
+    { ...result.page, ...reportNotes(page.content) },
+    { status: 201 },
+  );
 }
 
 /** The place named by a body or query that holds exactly one of the two ids. */

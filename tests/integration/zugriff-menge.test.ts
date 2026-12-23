@@ -266,6 +266,15 @@ INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, vers
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
   SELECT id, workspace_id, n, title, type_id, '' FROM app.page, generate_series(1, 2) n
    WHERE id IN (${list(Object.values(places))});
+INSERT INTO app.page_state (page_id, workspace_id, revision, format, state)
+  SELECT page_id, workspace_id, n, 1, '\\x0000'::bytea FROM app.page_head, generate_series(0, 1) n
+   WHERE page_id IN (${list(Object.values(places))});
+INSERT INTO app.page_change (page_id, workspace_id, revision, yjs_update, blocks)
+  SELECT page_id, workspace_id, n, '\\x0000'::bytea, '{}'::text[] FROM app.page_head, generate_series(1, 2) n
+   WHERE page_id IN (${list(Object.values(places))});
+INSERT INTO app.page_content (page_id, workspace_id, revision, content)
+  SELECT page_id, workspace_id, 2, '{}'::jsonb FROM app.page_head WHERE page_id IN (${list(Object.values(places))});
+UPDATE app.page_head SET revision = 2, state_revision = 1 WHERE page_id IN (${list(Object.values(places))});
 INSERT INTO app.file (id, workspace_id, project_id, name)
   SELECT id, workspace_id, id, 'x' FROM app.project WHERE id IN (${list(Object.values(places))});
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
@@ -426,13 +435,19 @@ describe("what the policies show", () => {
     ["task_parent", tasks.t1, "task", tasks.t1, "project.view"],
     ["task_parent", tasks.t1, "task", tasks.t5, "project.view"],
     ...Object.values(places).flatMap((p) => [
-      ...["place", "project", "page", "project_value"].map((table) => [
-        table,
-        p,
+      ...[
         "place",
-        p,
-        "project.view",
-      ]),
+        "project",
+        "page",
+        "page_head",
+        "page_content",
+        "project_value",
+      ].map((table) => [table, p, "place", p, "project.view"]),
+      // The last checkpoint and what follows it, the rest is for those who edit.
+      ["page_state", `${p} 1`, "place", p, "project.view"],
+      ["page_state", `${p} 0`, "place", p, "project.edit"],
+      ["page_change", `${p} 2`, "place", p, "project.view"],
+      ["page_change", `${p} 1`, "place", p, "project.edit"],
       ["page_version", `${p} 2`, "place", p, "project.view"],
       ["page_version", `${p} 1`, "place", p, "project.history"],
     ]),
@@ -466,6 +481,10 @@ describe("what the policies show", () => {
   UNION ALL SELECT 'place_group', concat_ws(' ', place_id, group_id) FROM app.place_group WHERE place_id ${ownPlaces}
   UNION ALL SELECT 'project', id::text FROM app.project WHERE id ${ownPlaces}
   UNION ALL SELECT 'page', id::text FROM app.page WHERE id ${ownPlaces}
+  UNION ALL SELECT 'page_head', page_id::text FROM app.page_head WHERE page_id ${ownPlaces}
+  UNION ALL SELECT 'page_content', page_id::text FROM app.page_content WHERE page_id ${ownPlaces}
+  UNION ALL SELECT 'page_state', concat_ws(' ', page_id, revision) FROM app.page_state WHERE page_id ${ownPlaces}
+  UNION ALL SELECT 'page_change', concat_ws(' ', page_id, revision) FROM app.page_change WHERE page_id ${ownPlaces}
   UNION ALL SELECT 'project_value', project_id::text FROM app.field_value WHERE project_id ${ownPlaces}
   UNION ALL SELECT 'page_version', concat_ws(' ', page_id, number) FROM app.page_version WHERE page_id ${ownPlaces}
 )
