@@ -19,9 +19,6 @@ export type Lane = {
   show?: string;
 };
 
-/** The id of the column in the page. */
-export const laneId = (key: string) => `spalte-${key}`;
-
 /**
  * The columns in their order. A status whose tasks are hidden by default stays a column, because
  * otherwise no task could be moved there.

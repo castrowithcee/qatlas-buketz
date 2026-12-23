@@ -4,8 +4,8 @@ import {
   CLAIM_MAX_MINUTES,
 } from "@/lib/agent-work/rules";
 import type { Endpoint } from "../contract";
+import { anyOf } from "../params";
 import {
-  anyOf,
   claimSchema,
   taskParamsSchema,
   taskQuerySchema,

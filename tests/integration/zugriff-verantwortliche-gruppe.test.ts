@@ -214,12 +214,14 @@ describe("a new place with a responsible group", () => {
     ).toEqual([ids.head, ids.maker, ids.owner].sort());
 
     // Listed by the group, for everybody only what they see.
-    const listed = async (n: Name, responsibleGroupId: string) =>
-      (await listProjectsPage(actor(n), ws.own, {
+    const listed = async (n: Name, group: string) => {
+      const page = await listProjectsPage(actor(n), ws.own, {
         limit: 50,
         after: null,
-        responsibleGroupId,
-      }))!.items.map((p) => p.id);
+        filter: { responsibleGroup: [group] },
+      });
+      return page.status === "ok" ? page.items.map((p) => p.id) : page.status;
+    };
     expect(await listed("owner", team)).toEqual([id]);
     expect(await listed("anna", team)).toEqual([id]);
     expect(await listed("stranger", team)).toEqual([]);

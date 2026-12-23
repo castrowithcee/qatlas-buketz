@@ -1,4 +1,7 @@
 import { cache } from "react";
+import { MORE_PARAM } from "@/app/_ui/display-options";
+import { loadGroups } from "@/app/_ui/load-groups";
+import { ignoredNotes, type SavedViewItem } from "@/app/_ui/saved-view";
 import type { Actor } from "@/lib/auth/actor";
 import { myTasksPath } from "@/lib/auth/routes";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
@@ -15,7 +18,7 @@ import { resolveOptions } from "@/lib/views";
 import type { MyView } from "@/lib/views/my-tasks";
 import {
   LIST_FIELDS,
-  loadGroups,
+  NO_TASKS,
   type ListGroup,
   type ListTask,
 } from "../projekte/[projectId]/aufgaben/list-data";
@@ -24,14 +27,10 @@ import {
   type TaskPlace,
 } from "../projekte/[projectId]/aufgaben/place";
 import {
-  ignoredNotes,
-  savedViewHref,
-  type SavedViewItem,
-} from "../projekte/[projectId]/aufgaben/saved-view";
-import {
+  filterGroups,
   groupingOf,
-  MORE_PARAM,
   readView,
+  savedViewHref,
   taskQuery,
   viewGroups,
   type ViewOptions,
@@ -84,7 +83,7 @@ export const myViewItems = (
       shared: false,
       canChange: true,
       href: savedViewHref(path, { ...options, presentation, view: id }),
-      ignored: ignoredNotes(ignored, source),
+      ignored: ignoredNotes(ignored, filterGroups(source)),
     };
     return { item, options };
   });
@@ -149,7 +148,7 @@ export async function loadMyTaskGroups(
   const groups = viewGroups(options, source, counted.groups).filter(
     ({ count }) => empty || count > 0,
   );
-  return loadGroups(groups, more, async (group, limit) => {
+  return loadGroups(groups, more, NO_TASKS, async (group, limit) => {
     const result = await listWorkspaceTasksPage(actor, workspaceId, {
       filter: group.filter,
       sort,

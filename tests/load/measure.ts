@@ -16,6 +16,15 @@ import { PAGE_CORE_FIELDS } from "@/lib/api/endpoints/projektwissen";
 import type { Actor } from "@/lib/auth/actor";
 import { closePool, withActingAccount } from "@/lib/db";
 import { listPages } from "@/lib/pages";
+import {
+  countProjectGroups,
+  getProjectChoices,
+  getWorkspaceProjects,
+  listProjectGroups,
+  listProjectsPage,
+  type ProjectGrouping,
+  type ProjectOrder,
+} from "@/lib/projects";
 import { search, type SearchFilter } from "@/lib/search";
 import { listChanges } from "@/lib/sync";
 import {
@@ -78,8 +87,16 @@ INSERT INTO app.workspace (id, name) VALUES (pg_temp.id('workspace', 1), '${MARK
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   SELECT pg_temp.id('workspace', 1), u.id, r.id FROM app.auth_user u, app.role r
    WHERE r.workspace_id IS NULL AND r.key = 'member';
-INSERT INTO app.project (id, workspace_id, name)
-  SELECT pg_temp.id('place', n), pg_temp.id('workspace', 1), 'Project ' || n FROM generate_series(1, 2000) n;
+INSERT INTO app.project_status (id, workspace_id, name, position, color)
+  SELECT pg_temp.id('project status', n), pg_temp.id('workspace', 1), 'State ' || n, n, 'gray'
+    FROM generate_series(1, 4) n;
+-- A tenth is without a status, a lead or a target each. The lead is one of the members below.
+INSERT INTO app.project (id, workspace_id, name, status_id, lead_id, target_date)
+  SELECT pg_temp.id('place', n), pg_temp.id('workspace', 1), 'Project ' || n,
+         CASE WHEN n % 10 <> 0 THEN pg_temp.id('project status', 1 + n % 4) END,
+         CASE WHEN n % 10 <> 1 THEN pg_temp.id('account', 3 + (n * 7 + 61) % 198) END,
+         CASE WHEN n % 10 <> 2 THEN DATE '2026-01-01' + (n % 700) END
+    FROM generate_series(1, 2000) n;
 INSERT INTO app.place (id, workspace_id, kind) SELECT id, workspace_id, 'project' FROM app.project;
 -- Account 1 is in all places, account 2 in five, the others make up three members per place.
 INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
@@ -232,7 +249,13 @@ SET session_replication_role = origin;
 INSERT INTO app.search_synonym (workspace_id, terms, keys)
   VALUES (pg_temp.id('workspace', 1), ARRAY['fastrohöung', 'verbaen', 'baba rechbaung'], '{}');
 ${DROP_SEARCH_INDEXES}
-SELECT app.rebuild_search_index();
+SELECT app.request_search_rebuild();
+COMMIT;
+ANALYZE;
+SET synchronous_commit = off;
+`;
+const INDEX_FILL = `
+BEGIN;
 ${CREATE_SEARCH_INDEXES}
 COMMIT;
 VACUUM ANALYZE;
@@ -733,6 +756,63 @@ function cases(
     ["trash, without a text", find("", deleted)],
     ["trash, pages only", find("", { ...deleted, kind: ["page"] })],
   ];
+  const projects = (sort: ProjectOrder) => async (actor: Actor) => {
+    const result = await listProjectsPage(actor, workspace, {
+      sort,
+      limit: 50,
+      after: null,
+    });
+    return result.status === "ok" ? result.items.length : result.status;
+  };
+  // As the page of the overview reads them.
+  const grouped =
+    (sort: ProjectOrder, groupBy: ProjectGrouping | null) =>
+    async (actor: Actor) => {
+      const result = await listProjectGroups(actor, workspace, {
+        sort,
+        groupBy,
+        perGroup: 50,
+        rows: 500,
+      });
+      return result.status === "ok"
+        ? result.groups.reduce((sum, { items }) => sum + items.length, 0)
+        : result.status;
+    };
+  const projectActors: [string, Actor][] = [
+    ["2000 places", { accountId: id("account", 1) }],
+  ];
+  const projectOperations: [string, (actor: Actor) => Promise<unknown>][] = [
+    ["project overview, by name", projects("name")],
+    ["project overview, by progress", projects("progress")],
+    ...([null, "status", "lead"] as const).flatMap((groupBy) =>
+      (["name", "progress"] as const).map(
+        (sort): [string, (actor: Actor) => Promise<unknown>] => [
+          `project page, ${groupBy ? `grouped by ${groupBy}` : "no groups"}, by ${sort}`,
+          grouped(sort, groupBy),
+        ],
+      ),
+    ),
+    [
+      "project choices",
+      async (actor) =>
+        (await getProjectChoices(actor, workspace))?.people.length,
+    ],
+    [
+      "workspace projects",
+      async (actor) =>
+        (await getWorkspaceProjects(actor, workspace))?.projects.length,
+    ],
+    [
+      "project counts, by status",
+      async (actor) => {
+        const result = await countProjectGroups(actor, workspace, {
+          filter: {},
+          groupBy: "status",
+        });
+        return result.status === "ok" ? result.groups.length : result.status;
+      },
+    ],
+  ];
   const combine = (
     list: typeof operations,
     who: typeof actors,
@@ -747,6 +827,7 @@ function cases(
     );
   return [
     ...combine(operations, actors),
+    ...combine(projectOperations, projectActors),
     ...(words ? combine(fileOperations, fileActors) : []),
     ...combine(trashOperations, trashActors),
   ];
@@ -838,6 +919,17 @@ async function main(): Promise<void> {
     if (mode === "fill") {
       if (!rows[0]!.empty) throw new Error("The database holds accounts");
       await run(FILL);
+      // Step by step as the worker does it. In one block of SQL the server would not learn of the
+      // growing tables and keep to the plans for empty ones.
+      let left = true;
+      while (left) {
+        await admin.query("SELECT app.rebuild_search_step()");
+        const { rows } = await admin.query<{ left: boolean }>(
+          "SELECT EXISTS (SELECT 1 FROM app.search_rebuild) AS left",
+        );
+        left = rows[0]!.left;
+      }
+      await run(INDEX_FILL);
       return;
     }
     if (!rows[0]!.filled) throw new Error("The database is not filled");

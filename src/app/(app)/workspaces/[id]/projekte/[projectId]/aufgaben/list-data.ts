@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { loadGroups } from "@/app/_ui/load-groups";
 import type { Actor } from "@/lib/auth/actor";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { getProjectFields } from "@/lib/fields";
@@ -25,10 +26,6 @@ import {
   type ViewSource,
 } from "./view-options";
 import { quickAddOf, type QuickAddOptions } from "./values";
-
-export const TASKS_PER_PAGE = 50;
-/** Groups read at once, so that one page does not take the whole connection pool. */
-const PARALLEL = 4;
 
 export type ListTask = Pick<
   Task,
@@ -149,7 +146,7 @@ export async function loadTaskGroups(
       empty || count > 0 || (options.group === "abschnitt" && value !== null),
   );
 
-  return loadGroups(groups, more, async (group, limit) => {
+  return loadGroups(groups, more, NO_TASKS, async (group, limit) => {
     const result = await listTasksPage(actor, projectId, {
       filter: group.filter,
       sort,
@@ -188,31 +185,8 @@ export const LIST_FIELDS = [
   "openSubtasks",
 ] as const satisfies readonly TaskField[];
 
-/** Each group with its first tasks, one more page per occurrence of its key in `more`. */
-export async function loadGroups(
-  groups: ViewGroup[],
-  more: string[],
-  list: (
-    group: ViewGroup,
-    limit: number,
-  ) => Promise<{ tasks: ListTask[]; more: boolean } | null>,
-): Promise<ListGroup[] | null> {
-  const load = async (group: ViewGroup): Promise<ListGroup | null> => {
-    if (group.count === 0) return { ...group, tasks: [], more: false };
-    const pages = Math.min(
-      1 + more.filter((key) => key === group.key).length,
-      Math.ceil(group.count / TASKS_PER_PAGE),
-    );
-    const found = await list(group, pages * TASKS_PER_PAGE);
-    return found && { ...group, ...found };
-  };
-  const loaded: ListGroup[] = [];
-  for (let start = 0; start < groups.length; start += PARALLEL) {
-    const chunk = await Promise.all(
-      groups.slice(start, start + PARALLEL).map(load),
-    );
-    if (!chunk.every((group) => group !== null)) return null;
-    loaded.push(...chunk);
-  }
-  return loaded;
-}
+/** What a group without tasks shows. */
+export const NO_TASKS: Pick<ListGroup, "tasks" | "more"> = {
+  tasks: [],
+  more: false,
+};

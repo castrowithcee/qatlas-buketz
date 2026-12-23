@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { savedViewHref, type SavedViewItem } from "./saved-view";
+import type { SavedViewItem } from "@/app/_ui/saved-view";
 import { SavedViews } from "./saved-views";
 import {
   DEFAULT_VIEW,
+  savedViewHref,
   type ViewOptions,
   type ViewSource,
 } from "./view-options";

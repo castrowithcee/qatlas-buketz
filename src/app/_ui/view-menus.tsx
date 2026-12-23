@@ -1,33 +1,28 @@
 "use client";
 
 import { useState } from "react";
-import { FilterChip } from "@/app/_ui/chip";
-import { TypedValue } from "@/app/_ui/filter";
-import { Icon } from "@/app/_ui/icons";
-import { Menu, type MenuItem } from "@/app/_ui/menu";
-import { useMedia } from "@/app/_ui/use-media";
-import { PRESENTATIONS, type Presentation } from "@/lib/views/rules";
-import { laneId } from "../board/lanes";
-import { FieldSheet } from "../tabelle/field-sheet";
+import type { Presentation } from "@/lib/views/rules";
+import { FilterChip } from "./chip";
+import { ColumnSheet } from "./column-sheet";
 import {
   activeFilters,
   chosenColumns,
-  columnChoices,
-  defaultColumns,
-  filterGroups,
   filterValueName,
-  groupChoices,
-  sortChoices,
-  type ViewOptions,
-  type ViewSource,
-} from "./view-options";
+  type DisplayChoices,
+  type DisplayOptions,
+} from "./display-options";
+import { TypedValue } from "./filter";
+import { Icon } from "./icons";
+import { laneId } from "./lane";
+import { Menu, type MenuItem } from "./menu";
 import { PRESENTATION } from "./presentations";
+import { useMedia } from "./use-media";
 
-type Props = {
-  source: ViewSource;
-  options: ViewOptions;
+type Props<Options extends DisplayOptions> = {
+  choices: DisplayChoices;
+  options: Options;
   /** Takes effect at once. */
-  onChange: (next: ViewOptions) => void;
+  onChange: (next: Options) => void;
 };
 
 /** A phone has no room for a button of its own for sorting. */
@@ -35,7 +30,11 @@ const PHONE = "(width < 48rem)";
 
 const TRIGGER = "shrink-0 max-md:px-2!";
 
-const setFilter = (options: ViewOptions, key: string, values: string[]) => {
+const setFilter = <Options extends DisplayOptions>(
+  options: Options,
+  key: string,
+  values: string[],
+): Options => {
   const filters = { ...options.filters };
   if (values.length > 0) filters[key] = values;
   else delete filters[key];
@@ -43,15 +42,15 @@ const setFilter = (options: ViewOptions, key: string, values: string[]) => {
 };
 
 /** The values of one field, or first the fields and then the values of the chosen one. */
-function FilterMenu({
-  source,
+function FilterMenu<Options extends DisplayOptions>({
+  choices,
   options,
   onChange,
   field,
   onToggle,
   children,
   className,
-}: Props & {
+}: Props<Options> & {
   /** The menu is that of this field alone. */
   field?: string;
   onToggle?: (isOpen: boolean) => void;
@@ -59,7 +58,7 @@ function FilterMenu({
   className?: string;
 }) {
   const [opened, setOpened] = useState<string>();
-  const groups = filterGroups(source);
+  const groups = choices.filters;
   const group = groups.find(({ id }) => id === (field ?? opened));
   const chosen = (group && options.filters[group.id]) ?? [];
   const values = group
@@ -68,7 +67,7 @@ function FilterMenu({
         ...chosen.filter((id) => !group.options.some((one) => one.id === id)),
       ]
     : [];
-  const count = activeFilters(options, source).length;
+  const count = activeFilters(options.filters, choices.filters).length;
   const items: MenuItem[] = group
     ? [
         ...(group.single
@@ -182,12 +181,14 @@ function FilterMenu({
 }
 
 /** One chip per filtered field and, behind them, another way into the filters. */
-export function FilterChips(props: Props) {
-  const { source, options, onChange } = props;
+export function FilterChips<Options extends DisplayOptions>(
+  props: Props<Options>,
+) {
+  const { choices, options, onChange } = props;
   // The chip of an open menu stays, also when its last value has just been unchecked.
   const [open, setOpen] = useState<string>();
-  const active = activeFilters(options, source);
-  const chips = filterGroups(source).flatMap(({ id, name }) => {
+  const active = activeFilters(options.filters, choices.filters);
+  const chips = choices.filters.flatMap(({ id, name }) => {
     const filter = active.find(({ key }) => key === id);
     return filter || id === open
       ? [{ key: id, name, values: filter?.values ?? "" }]
@@ -229,9 +230,12 @@ const DIRECTIONS = [
   { id: "down", name: "Absteigend" },
 ];
 
-function sortItems(source: ViewSource, options: ViewOptions): MenuItem[] {
+function sortItems(
+  { sorts }: DisplayChoices,
+  options: DisplayOptions,
+): MenuItem[] {
   return [
-    ...sortChoices(source).map(({ id, name }) => ({
+    ...sorts.map(({ id, name }) => ({
       id: `sort:${id}`,
       label: name,
       checked: options.sort === id,
@@ -249,11 +253,11 @@ function sortItems(source: ViewSource, options: ViewOptions): MenuItem[] {
 }
 
 /** The options after a choice in one of the items of sorting or display. */
-function chosen(
-  source: ViewSource,
-  options: ViewOptions,
+function chosen<Options extends DisplayOptions>(
+  choices: DisplayChoices,
+  options: Options,
   item: string,
-): ViewOptions {
+): Options {
   const [kind, ...rest] = item.split(":");
   const value = rest.join(":");
   switch (kind) {
@@ -266,37 +270,40 @@ function chosen(
     case "group":
       return { ...options, group: value };
     case "columns":
-      return { ...options, columns: value as ViewOptions["columns"] };
+      return { ...options, columns: value };
   }
-  const shown = options.fields ?? defaultColumns(source);
+  const shown = options.fields ?? choices.defaultColumns;
   const fields = shown.includes(value)
     ? shown.filter((id) => id !== value)
     : [...shown, value];
-  return { ...options, fields: chosenColumns(source, fields) };
+  return { ...options, fields: chosenColumns(choices, fields) };
 }
 
 export type Lanes = { key: string; name: string }[];
 
-/** Filter, sorting and display of the tasks. */
-export function ViewMenus({
+/** Filter, sorting and display of what the page lists. */
+export function ViewMenus<Options extends DisplayOptions>({
   lanes,
+  columnHint,
   ...props
-}: Props & {
+}: Props<Options> & {
   /** The columns of the board, to jump to one without swiping. */
   lanes?: Lanes;
+  /** Stands where the columns of the table are ordered. */
+  columnHint: string;
 }) {
-  const { source, options, onChange } = props;
+  const { choices, options, onChange } = props;
   const phone = useMedia(PHONE);
   const [ordering, setOrdering] = useState(false);
-  const presentation = options.presentation ?? "list";
-  const count = activeFilters(options, source).length;
-  const columns = options.fields ?? defaultColumns(source);
+  const presentation = options.presentation ?? choices.presentations[0];
+  const count = activeFilters(options.filters, choices.filters).length;
+  const columns = options.fields ?? choices.defaultColumns;
   const sorted =
-    options.sort !== "reihenfolge" &&
-    sortChoices(source).find(({ id }) => id === options.sort)?.name;
+    options.sort !== choices.defaultSort &&
+    choices.sorts.find(({ id }) => id === options.sort)?.name;
 
   const display: MenuItem[] = [
-    ...PRESENTATIONS.map((id) => ({
+    ...choices.presentations.map((id) => ({
       id: `view:${id}`,
       label: PRESENTATION[id].name,
       icon: PRESENTATION[id].icon,
@@ -305,29 +312,24 @@ export function ViewMenus({
       group: "Darstellung",
     })),
     ...(presentation === "board"
-      ? [
-          { id: "status", name: "Status" },
-          source.acrossProjects
-            ? { id: "projekt", name: "Projekt" }
-            : { id: "abschnitt", name: "Abschnitt" },
-        ].map(({ id, name }) => ({
+      ? choices.lanes.map(({ id, name }) => ({
           id: `columns:${id}`,
           label: name,
           checked: options.columns === id,
           keep: true,
           group: "Spalten nach",
         }))
-      : groupChoices(source).map(({ id, name }) => ({
+      : choices.groups.map(({ id, name }) => ({
           id: `group:${id}`,
           label: name,
           checked: options.group === id,
           keep: true,
           group: "Gruppieren nach",
         }))),
-    ...(phone ? sortItems(source, options) : []),
+    ...(phone ? sortItems(choices, options) : []),
     ...(presentation === "table"
       ? [
-          ...columnChoices(source).map(({ id, name }) => ({
+          ...choices.columns.map(({ id, name }) => ({
             id: `column:${id}`,
             label: name,
             checked: columns.includes(id),
@@ -353,7 +355,7 @@ export function ViewMenus({
       const lane = document.getElementById(laneId(id.slice("lane:".length)));
       lane?.scrollIntoView({ inline: "start", block: "nearest" });
       lane?.focus({ preventScroll: true });
-    } else onChange(chosen(source, options, id));
+    } else onChange(chosen(choices, options, id));
   }
 
   return (
@@ -370,7 +372,7 @@ export function ViewMenus({
             look="quiet"
             icon="sort"
             className={TRIGGER}
-            items={sortItems(source, options)}
+            items={sortItems(choices, options)}
             onSelect={select}
           >
             {sorted && <span className="sr-only">Sortiert nach </span>}
@@ -389,11 +391,12 @@ export function ViewMenus({
         <span className="max-md:sr-only">Anzeige</span>
       </Menu>
       {ordering && (
-        <FieldSheet
-          source={source}
+        <ColumnSheet
+          choices={choices}
+          hint={columnHint}
           columns={columns}
           onChange={(fields) =>
-            onChange({ ...options, fields: chosenColumns(source, fields) })
+            onChange({ ...options, fields: chosenColumns(choices, fields) })
           }
           onClose={() => setOrdering(false)}
         />
