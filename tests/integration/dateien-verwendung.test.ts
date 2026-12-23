@@ -254,14 +254,19 @@ describe("GET /api/v1/files/{fileId}/usages", () => {
     const revision = Number(
       sql(`SELECT revision FROM app.page_head WHERE page_id = '${other.id}'`),
     );
-    await ok(
-      await send(
+    const empty = (allowed?: object[]) =>
+      send(
         "PUT",
         `/api/v1/pages/${other.id}/content`,
-        { content: "empty" },
+        { content: "empty", allow_loss: allowed },
         { "If-Match": `"${revision}"` },
-      ),
+      );
+    // The content only loses the block of a file when that is said.
+    const { error } = await ok<{ error: { losses: object[] } }>(
+      await empty(),
+      409,
     );
+    await ok(await empty(error.losses));
     await followed(used, [`page ${secret.id}`]);
   });
 
