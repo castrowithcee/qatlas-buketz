@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { workspaceViewOptionsSchema } from "@/lib/api/endpoints/aufgaben";
 import type { ViewSource } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/view-options";
 import { resolveOptions } from "./content";
 import {
@@ -100,5 +101,30 @@ describe("saved view options", () => {
     expect(normalizeViewName("  Meine \n Sicht ")).toBe("Meine Sicht");
     expect(normalizeViewName(" ")).toBeNull();
     expect(normalizeViewName("x".repeat(101))).toBeNull();
+  });
+});
+
+describe("workspace task view options", () => {
+  it("are judged like the query parameters of the list", () => {
+    expect(
+      workspaceViewOptionsSchema.safeParse({
+        project: FIELD,
+        assignee: "me,none",
+        deadline: "thisWeek",
+        sort: "deadline",
+        order: "desc",
+        groupBy: "project",
+      }).success,
+    ).toBe(true);
+    for (const options of [
+      { project: "x" },
+      { assignee: "ich" },
+      { deadline: "soon" },
+      { sort: "name" },
+      { groupBy: "label" },
+      { limit: "5" },
+    ]) {
+      expect(workspaceViewOptionsSchema.safeParse(options).success).toBe(false);
+    }
   });
 });

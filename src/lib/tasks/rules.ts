@@ -25,6 +25,29 @@ export const TASK_GROUPS = [
 ] as const;
 export type TaskGrouping = (typeof TASK_GROUPS)[number] | { fieldId: string };
 
+/** What the tasks of a whole workspace can be counted by, besides a custom field. */
+export const WORKSPACE_TASK_GROUPS = [
+  ...TASK_GROUPS,
+  "project",
+  "deadline",
+] as const;
+export type WorkspaceTaskGrouping =
+  (typeof WORKSPACE_TASK_GROUPS)[number] | { fieldId: string };
+
+/**
+ * Where a deadline lies from now on, each in exactly one period. Days and weeks from Monday to Sunday
+ * are those of UTC, like the end of an all-day deadline. past is what is over without being overdue.
+ */
+export const DEADLINE_PERIODS = [
+  "overdue",
+  "past",
+  "today",
+  "thisWeek",
+  "nextWeek",
+  "later",
+] as const;
+export type DeadlinePeriod = (typeof DEADLINE_PERIODS)[number];
+
 /** An operation on a task concerns everything below it as well, or this task alone. */
 export const SUBTREE_SCOPES = ["subtree", "task"] as const;
 export type SubtreeScope = (typeof SUBTREE_SCOPES)[number];

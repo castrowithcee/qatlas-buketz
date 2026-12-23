@@ -76,7 +76,7 @@ export {
   type PreparedTaskChange,
   type RevisedChange,
 } from "./description-write";
-export type { TaskFilter } from "./filter";
+export type { TaskFilter, WorkspaceTaskFilter } from "./filter";
 export * from "./hierarchy";
 export { listHistory, recordHistory, type HistoryEntry } from "./history";
 export * from "./history-names";
@@ -91,6 +91,7 @@ export { DEADLINE_END_SQL, entryActor, type EntryActor } from "./sql";
 export * from "./trash";
 export * from "./versions";
 export * from "./view";
+export * from "./workspace";
 
 /**
  * Tasks. A task is one object of the workspace, its assignments make it part of projects: reading
@@ -253,7 +254,7 @@ export type ListTasksResult =
 const CREATED_KEY = micros("t.created_at");
 
 /** The sort key as bigint. Tasks without a deadline come last in both directions. */
-function sortKey(
+export function sortKey(
   sort: Exclude<TaskSort, "position">,
   descending: boolean,
   editor: boolean,
@@ -281,7 +282,7 @@ const KEY_PATTERN: Record<FieldSort["type"], RegExp> = {
   text: new RegExp(`^[^\0]{0,${TEXT_KEY_LENGTH}}$`, "su"),
 };
 /** Whether the database can read the key of a cursor. */
-const isSortKey = (type: FieldSort["type"], key: string) =>
+export const isSortKey = (type: FieldSort["type"], key: string) =>
   KEY_PATTERN[type].test(key) &&
   key.isWellFormed() &&
   (type !== "double precision" || Number.isFinite(Number(key)));

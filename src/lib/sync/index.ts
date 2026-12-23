@@ -75,6 +75,24 @@ export async function recordViewChange(
   });
 }
 
+/** The same for a saved view of a workspace. Only the acting account gets the entry. */
+export async function recordWorkspaceViewChange(
+  client: Pick<PoolClient, "query">,
+  change: {
+    workspaceId: string;
+    viewId: string;
+    kind: "upsert" | "delete";
+    version: number;
+  },
+): Promise<void> {
+  await runAtEnd(client, async () => {
+    await client.query(
+      "SELECT app.record_workspace_view_change($1, $2, $3, $4)",
+      [change.workspaceId, change.viewId, change.kind, change.version],
+    );
+  });
+}
+
 /**
  * The same for a version of a file, or with attachmentId for an attachment of the file. While the
  * virus scan has not released it, only the actor gets the entry. The release writes those for the
