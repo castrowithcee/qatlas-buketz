@@ -12,6 +12,7 @@ import { PAGE_CORE_FIELDS } from "@/lib/api/endpoints/projektwissen";
 import type { Actor } from "@/lib/auth/actor";
 import { closePool, withActingAccount } from "@/lib/db";
 import { listPages } from "@/lib/pages";
+import { search, type SearchFilter } from "@/lib/search";
 import { listChanges } from "@/lib/sync";
 import {
   TASK_FIELDS,
@@ -32,10 +33,25 @@ CREATE FUNCTION pg_temp.id(kind text, n bigint) RETURNS uuid LANGUAGE sql IMMUTA
 -- Even over 0 to 1 and the same in every run.
 CREATE FUNCTION pg_temp.pick(kind text, n bigint) RETURNS float8 LANGUAGE sql IMMUTABLE
   AS $$ SELECT (hashtextextended(kind || n, 0) & 1048575) / 1048576.0 $$;
+-- One of 30000 made-up words, the lower its number the more frequent in the texts: the first is in
+-- about every fifth, one of the rare ones in about a hundred of all.
+CREATE TEMP TABLE word AS
+  SELECT n, s[1 + n % 30] || s[1 + n / 30 % 30] || CASE WHEN n >= 900 THEN s[1 + n / 900 % 30] ELSE '' END
+         || CASE WHEN n >= 27000 THEN 'x' ELSE '' END || (ARRAY['', 'ung', 'en', 'er', 'e', 'keit', 's'])[1 + n % 7] AS word
+    FROM generate_series(0, 30000) n,
+         string_to_array('ba rech ver auf ga lei stro mi ten kun de pla nor sche wi lu ange bot pro jek fa zie hö rü kla tra bel um satz gro', ' ') s;
+SET LOCAL work_mem = '256MB';
+CREATE TEMP TABLE text AS
+  SELECT p.n, string_agg(w.word, ' ' ORDER BY k) AS words
+    FROM (SELECT n, k, floor(50 * power(601.0::float8, pg_temp.pick('word', n * 1000 + k)) - 50)::int AS number
+            FROM generate_series(1, 200000) n, generate_series(1, 10 + n % 141) k) p
+    JOIN pg_temp.word w ON w.n = p.number
+   GROUP BY p.n;
+CREATE UNIQUE INDEX ON pg_temp.text (n);
 
 INSERT INTO app.auth_user (id, name, email, email_verified)
   SELECT pg_temp.id('account', n), 'Account ' || n, 'load-' || n || '@measure.test', true
-    FROM generate_series(1, 202) n;
+    FROM generate_series(1, 203) n;
 INSERT INTO app.workspace (id, name) VALUES (pg_temp.id('workspace', 1), '${MARKER}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   SELECT pg_temp.id('workspace', 1), u.id, r.id FROM app.auth_user u, app.role r
@@ -51,6 +67,10 @@ INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
           UNION SELECT place, 3 + (place * 7 + k * 61) % 198
             FROM generate_series(1, 2000) place, generate_series(1, 3) k) m, app.role r
    WHERE r.workspace_id IS NULL AND r.key = 'project_editor';
+-- Account 203 sees all places without their history.
+INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
+  SELECT pg_temp.id('place', n), pg_temp.id('workspace', 1), pg_temp.id('account', 203), r.id
+    FROM generate_series(1, 2000) n, app.role r WHERE r.workspace_id IS NULL AND r.key = 'project_viewer';
 -- 300 groups with a role in every place, two per place. Accounts 3 to 200 are in 25 of them each.
 -- Account 201 reaches five places and account 202 all of them, both only through groups.
 INSERT INTO app.account_group (id, workspace_id, name)
@@ -88,8 +108,8 @@ INSERT INTO app.field_definition (id, workspace_id, name, type)
 -- Three quarters are done, the urgent ones almost all of them. 2 percent are in the trash.
 INSERT INTO app.task (id, workspace_id, title, description, status_id, type_id, priority, assignee_id,
                       deadline_date, created_by, created_at, updated_at, deleted_at)
-  SELECT pg_temp.id('task', n), pg_temp.id('workspace', 1), 'Task ' || n,
-         repeat('Synthetic text of task ' || n || '. ', 20),
+  SELECT pg_temp.id('task', n), pg_temp.id('workspace', 1),
+         'Task ' || n || ' ' || split_part(words, ' ', 1) || ' ' || split_part(words, ' ', 2), words,
          pg_temp.id('status', CASE WHEN pg_temp.pick('open', n) < CASE priority WHEN 5 THEN 0.02 ELSE 0.27 END
                                    THEN 1 + n % 3 ELSE 4 + n % 2 END),
          pg_temp.id('type', 1 + n % 4),
@@ -100,7 +120,7 @@ INSERT INTO app.task (id, workspace_id, title, description, status_id, type_id, 
          TIMESTAMPTZ '2024-01-01' + n * interval '6 minutes',
          CASE WHEN pg_temp.pick('trash', n) < 0.02 THEN now() - interval '5 days' END
     FROM (SELECT n, 1 + floor(pg_temp.pick('priority', n) * 5)::int AS priority
-            FROM generate_series(1, 200000) n) x;
+            FROM generate_series(1, 200000) n) x JOIN pg_temp.text USING (n);
 -- Place 1 holds 5000 tasks, the others share the rest evenly. 2 percent are in a second place.
 INSERT INTO app.task_project (task_id, project_id, workspace_id)
   SELECT pg_temp.id('task', n), pg_temp.id('place', CASE WHEN n % 40 = 0 THEN 1 ELSE 1 + n % 2000 END),
@@ -149,6 +169,12 @@ INSERT INTO app.change (workspace_id, seq, project_id, object_type, object_id, k
     FROM generate_series(1, 800000) n;
 INSERT INTO app.change_head (workspace_id, last_seq) VALUES (pg_temp.id('workspace', 1), 800000);
 SET session_replication_role = origin;
+INSERT INTO app.search_synonym (workspace_id, terms, keys)
+  VALUES (pg_temp.id('workspace', 1), ARRAY['fastrohöung', 'verbaen', 'baba rechbaung'], '{}');
+-- Entry by entry the index over the words takes many times as long.
+DROP INDEX app.search_entry_words_idx;
+SELECT app.rebuild_search_index();
+CREATE INDEX search_entry_words_idx ON app.search_entry USING gin (words) WITH (gin_pending_list_limit = 512);
 COMMIT;
 VACUUM ANALYZE;
 `;
@@ -182,6 +208,7 @@ function cases(id: (kind: string, n: number) => string) {
       "2000 places, restricted token",
       { accountId: id("account", 1), tokenId: id("token", 1) },
     ],
+    ["2000 places without history", { accountId: id("account", 203) }],
     ["5 places through a group", { accountId: id("account", 201) }],
     ["2000 places through 300 groups", { accountId: id("account", 202) }],
     [
@@ -208,6 +235,21 @@ function cases(id: (kind: string, n: number) => string) {
     const page = await listChanges(actor, workspace, { after, limit: 100 });
     return page.status === "ok" ? page.items.length : page.status;
   };
+  const find =
+    (text: string, filter: SearchFilter = {}) =>
+    async (actor: Actor) => {
+      const { counts } = await search(actor, {
+        text,
+        filter,
+        limit: 25,
+        after: null,
+        counts: true,
+      });
+      return Object.values(counts!)
+        .filter(({ count }) => count > 0)
+        .map(({ count, more }) => `${more ? "more than " : ""}${count}`)
+        .join(" + ");
+    };
   const page: ListField[] = [
     "id",
     "title",
@@ -250,6 +292,29 @@ function cases(id: (kind: string, n: number) => string) {
         });
         return page.status === "ok" ? page.items.length : page.status;
       },
+    ],
+    // Words of FILL: "derüumer" is rare, "baba" the most frequent one, "task" is in every title.
+    ["search, rare word", find("derüumer")],
+    ["search, frequent word", find("baba")],
+    ["search, word in every object", find("task")],
+    ["search, frequent and rare word", find("baba derüumer")],
+    ["search, one of two frequent words", find("baba | rechbaung")],
+    ["search, mistyped rare word", find("derüuemr")],
+    ["search, mistyped frequent word", find("rechbuang")],
+    ["search, part of rare words", find("contains:rüume")],
+    ["search, part of most texts", find("contains:ung")],
+    ["search, synonyms of a rare word", find("fastrohöung")],
+    ["search, exact sequence", find('"baba rechbaung"')],
+    ["search, exclusions only", find("!baba !rechbaung")],
+    ["search, frequent word in titles", find("baba", { titleOnly: true })],
+    [
+      "search, frequent word, one place",
+      find("baba", { place: [id("place", 1)] }),
+    ],
+    ["search, without a text", find("")],
+    [
+      "search, without a text, person and time",
+      find("", { person: [id("account", 1)], from: "2025-01-01" }),
     ],
   ];
   return operations.flatMap(([name, run]) =>
