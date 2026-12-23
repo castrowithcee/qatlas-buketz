@@ -14,17 +14,20 @@ export type PageState = { revision: number; json: string };
  * Saves the content as a version inside a transaction that writes. Only `requested` always adds one
  * and takes a name, the others return null when nothing is new. Needs the right to edit, and the row
  * of the page locked against changes of its title (FOR KEY SHARE is enough).
+ *
+ * Without the content it is the current one, if a version or page_content holds it already. If not,
+ * nothing is saved and it is left to the job of the page.
  */
 export async function saveVersion(
   client: PoolClient,
   pageId: string,
-  state: PageState,
+  state: PageState | null,
   reason: SaveReason,
   name: string | null = null,
 ): Promise<number | null> {
   const { rows } = await client.query<{ number: number | null }>(
     "SELECT app.save_page_version($1, $2, $3::jsonb, $4, $5) AS number",
-    [pageId, state.revision, state.json, reason, name],
+    [pageId, state?.revision ?? null, state?.json ?? null, reason, name],
   );
   const { number } = rows[0]!;
   if (number !== null) {

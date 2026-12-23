@@ -19,6 +19,11 @@ export interface HtmlOptions {
   titles?: Titles;
   /** Address of an object in the UI. Without one, its title stands without a link. Files need none. */
   href?: (kind: TitleKind, id: string) => string | undefined;
+  /**
+   * For a comparison: what happened to a node, in small letters. Added and removed text becomes `ins` and `del`,
+   * everything else gets `data-change`. Headings have no `id` then, because both states may stand on one page.
+   */
+  changes?: ReadonlyMap<unknown, string>;
 }
 
 type Node = Record<string, unknown>;
@@ -54,10 +59,11 @@ const SCHEMA: Schema = {
     ..."p br strong em s code u span a ul ol li blockquote pre table tbody tr th td hr".split(
       " ",
     ),
-    ..."aside details summary div figure img figcaption".split(" "),
+    ..."aside details summary div figure img figcaption ins del".split(" "),
     ...HEADINGS,
   ],
   attributes: {
+    "*": [["dataChange", /^[a-z ]{1,50}$/]],
     ...Object.fromEntries(HEADINGS.map((tag) => [tag, ["id", ...styled]])),
     p: styled,
     span: ["dataBlock", "dataKind", ...colors],
@@ -235,7 +241,12 @@ function inline(values: unknown[], options: HtmlOptions): ElementContent[] {
         text(describeUnknown({ type, content: contentOf(node) })),
       ]);
     }
-    result.push(withMarks(own, node.marks));
+    const marked = withMarks(own, node.marks);
+    const change = options.changes?.get(node);
+    if (change === "added") result.push(el("ins", {}, [marked]));
+    else if (change === "removed") result.push(el("del", {}, [marked]));
+    else if (change) result.push(el("span", { dataChange: change }, [marked]));
+    else result.push(marked);
     // Content that should not be there. An unknown object has shown it already.
     if (own.type === "element" && own.properties.dataBlock) continue;
     const rest = textInside(
@@ -317,6 +328,11 @@ export function pageToEmbeddedHtml(
 /** The blocks as a tree that has passed the allow list. */
 function pageTree(page: unknown, options: HtmlOptions): Root {
   const ids = new Set<string>();
+  const withChange = (node: unknown, element: Element): Element => {
+    const dataChange = options.changes?.get(node);
+    if (dataChange) element.properties.dataChange = dataChange;
+    return element;
+  };
 
   function blocks(values: unknown[], level: number): ElementContent[] {
     const result: ElementContent[] = [];
@@ -327,6 +343,12 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
   }
 
   function block(node: unknown, level: number): ElementContent[] {
+    return write(node, level).map((it) =>
+      it.type === "element" ? withChange(node, it) : it,
+    );
+  }
+
+  function write(node: unknown, level: number): ElementContent[] {
     if (level > MAX_NESTING || typeof node === "string") {
       const value = textInside([node]);
       return value.trim() ? [el("p", {}, [text(value)])] : [];
@@ -366,7 +388,7 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
       case "heading": {
         const depth = nodeAttr<number>(node, "level");
         const id = attrsOf(node).id;
-        const isNew = isBlockId(id) && !ids.has(id);
+        const isNew = !options.changes && isBlockId(id) && !ids.has(id);
         if (isNew) ids.add(id);
         return [
           el(
@@ -394,7 +416,9 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
         return [
           el("pre", {}, [
             el("code", { dataLanguage: nodeAttr(node, "language") }, [
-              text(textInside(content)),
+              ...(content.some((it) => options.changes?.has(it))
+                ? inline(content, options)
+                : [text(textInside(content))]),
             ]),
           ]),
         ];
@@ -509,12 +533,15 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
       }
       const node = item as Node;
       const children = blocks(contentOf(node), level + 1);
-      if (type === "listItem") return el("li", {}, children);
+      if (type === "listItem") return withChange(node, el("li", {}, children));
       const checked = nodeAttr<boolean>(node, "checked") === true;
-      return el("li", { dataChecked: String(checked) }, [
-        el("span", {}, [text(checked ? "☑ Erledigt: " : "☐ Offen: ")]),
-        ...children,
-      ]);
+      return withChange(
+        node,
+        el("li", { dataChecked: String(checked) }, [
+          el("span", {}, [text(checked ? "☑ Erledigt: " : "☐ Offen: ")]),
+          ...children,
+        ]),
+      );
     });
   }
 
@@ -529,16 +556,19 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
           return el("td", {}, blocks([cell], level + 1));
         }
         const node = cell as Node;
-        return el(
-          type === "tableHeader" ? "th" : "td",
-          {
-            dataAlign: nodeAttr(node, "align"),
-            dataWidth: nodeAttr<[number]>(node, "colwidth")?.[0].toString(),
-          },
-          inline(contentOf(node), options),
+        return withChange(
+          node,
+          el(
+            type === "tableHeader" ? "th" : "td",
+            {
+              dataAlign: nodeAttr(node, "align"),
+              dataWidth: nodeAttr<[number]>(node, "colwidth")?.[0].toString(),
+            },
+            inline(contentOf(node), options),
+          ),
         );
       });
-      return el("tr", {}, cells);
+      return withChange(row, el("tr", {}, cells));
     });
   }
 

@@ -12,10 +12,14 @@ import type {
 } from "./output";
 import type { PrepareInput, PrepareResult } from "./prepare";
 import type { MergeInput, MergeResult } from "./merge";
+import type { CompareInput } from "./compare";
+import type { RestoreInput, RestoreResult } from "./restore";
 import type { Source } from "./source";
 import { ProcessPool } from "./process-pool";
 
+export type { PageComparison, VersionSide } from "./compare";
 export type { MergeInput, MergeResult } from "./merge";
+export type { RestoreResult } from "./restore";
 export type {
   OpenResult,
   RenderInput,
@@ -58,6 +62,15 @@ export const renderPage = (input: RenderInput): Promise<RenderResult> =>
 /** Before the lock: turns Markdown into a change of the revision its author has read. */
 export const prepareWrite = (input: PrepareInput): Promise<PrepareResult> =>
   conversions.run("prepareWrite", input);
+
+/** Two versions with the titles of what they point to. Gives a `PageComparison` as JSON in UTF-8. */
+export const comparePages = (
+  input: CompareInput,
+): Promise<Uint8Array<ArrayBuffer>> => conversions.run("comparePages", input);
+
+/** Before the lock: turns the way back to a version into a change of the revision its author has read. */
+export const prepareRestore = (input: RestoreInput): Promise<RestoreResult> =>
+  conversions.run("prepareRestore", input);
 
 /** Under the lock, and only if the page has a newer revision than the one the change was prepared for. */
 export const mergeWrite = (input: MergeInput): Promise<MergeResult> =>

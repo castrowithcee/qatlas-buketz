@@ -97,6 +97,9 @@ $$;
 -- changes no version had yet, and the revision up to which the log is covered. Returns its number,
 -- or null when there is nothing to save. The caller holds the row of the page, for the number.
 --
+-- Without `saved` and `saved_blocks` it is the current revision with the blocks that the last version
+-- or app.page_content holds of it. When neither does, nothing is saved.
+--
 -- Definer and the only way to such a version, so that nobody makes up its actors. It needs the
 -- right to edit, but not the one to see the history.
 CREATE FUNCTION app.save_page_version(page uuid, saved integer, saved_blocks jsonb, why text, label text)
@@ -110,15 +113,19 @@ DECLARE
   accounts uuid[];
   tokens uuid[];
   added integer;
+  -- What is saved.
+  found_revision integer;
+  found_blocks jsonb := saved_blocks;
 BEGIN
   -- The lock of the head orders the changes of the content.
-  SELECT p.workspace_id, p.title, p.type_id, COALESCE(h.covered_revision, 0) AS covered INTO found_page
+  SELECT p.workspace_id, p.title, p.type_id, h.revision, COALESCE(h.covered_revision, 0) AS covered INTO found_page
     FROM app.page p JOIN app.page_head h ON h.page_id = p.id
    WHERE p.id = page AND p.deleted_at IS NULL AND app.has_place_permission(p.place_id, 'project.edit')
      FOR UPDATE OF h;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'the page cannot be edited' USING ERRCODE = 'insufficient_privilege';
   END IF;
+  found_revision := COALESCE(saved, found_page.revision);
 
   -- The changes of the content, and those of title and type since the last version with content.
   SELECT array_agg(o.account ORDER BY o.at, o.account, o.token), array_agg(o.token ORDER BY o.at, o.account, o.token)
@@ -127,7 +134,7 @@ BEGIN
       SELECT x.account, x.token, min(x.at) AS at FROM (
         SELECT c.created_by AS account, c.created_by_token AS token, c.created_at AS at
           FROM app.page_change c
-         WHERE c.page_id = page AND c.revision > found_page.covered AND c.revision <= saved
+         WHERE c.page_id = page AND c.revision > found_page.covered AND c.revision <= found_revision
         UNION ALL
         SELECT v.created_by, v.created_by_token, v.created_at
           FROM app.page_version v
@@ -138,7 +145,7 @@ BEGIN
     ) o;
   -- Whoever asks for a version gets one. Otherwise only what is new counts, and an older revision
   -- never comes after a newer one.
-  IF why <> 'requested' AND (accounts IS NULL OR saved < found_page.covered) THEN
+  IF why <> 'requested' AND (accounts IS NULL OR found_revision < found_page.covered) THEN
     RETURN NULL;
   END IF;
   -- What the agent itself has changed before belongs to its own version.
@@ -149,12 +156,24 @@ BEGIN
     RETURN NULL;
   END IF;
 
+  IF found_blocks IS NULL THEN
+    SELECT v.blocks INTO found_blocks FROM app.page_version v
+     WHERE v.page_id = page AND v.revision = found_revision ORDER BY v.number DESC LIMIT 1;
+  END IF;
+  IF found_blocks IS NULL THEN
+    SELECT c.content INTO found_blocks FROM app.page_content c
+     WHERE c.page_id = page AND c.revision = found_revision;
+  END IF;
+  IF found_blocks IS NULL THEN
+    RETURN NULL;
+  END IF;
+
   added := app.next_page_version(page);
   -- The worker saves in the name of the last writer, who did not ask for it.
   INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, reason, name, revision,
                                 format, blocks, created_by, created_by_token, created_at)
-  VALUES (page, found_page.workspace_id, added, found_page.title, found_page.type_id, why, label, saved,
-          (saved_blocks->>'formatVersion')::integer, saved_blocks,
+  VALUES (page, found_page.workspace_id, added, found_page.title, found_page.type_id, why, label, found_revision,
+          (found_blocks->>'formatVersion')::integer, found_blocks,
           CASE WHEN why <> 'automatic' THEN app.acting_account() END,
           CASE WHEN why <> 'automatic' THEN app.acting_token() END, clock_timestamp());
   INSERT INTO app.page_version_actor (page_id, workspace_id, number, position, account_id, token_id, token_name)
@@ -162,7 +181,7 @@ BEGIN
          (SELECT t.name FROM app.api_token t WHERE t.id = o.token)
     FROM unnest(accounts, tokens) WITH ORDINALITY o (account, token, position)
    WHERE o.account IS NOT NULL;
-  UPDATE app.page_head h SET covered_revision = GREATEST(found_page.covered, saved) WHERE h.page_id = page;
+  UPDATE app.page_head h SET covered_revision = GREATEST(found_page.covered, found_revision) WHERE h.page_id = page;
   RETURN added;
 END;
 $$;

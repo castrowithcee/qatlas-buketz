@@ -158,11 +158,14 @@ export type StoreContentResult =
  * nothing about the tree is read or changed. It would let all pages of a workspace wait for each
  * other. Who holds that lock waits at most for the row of the page, and who holds this row never
  * waits for the tree.
+ *
+ * `insert` is what happens under both locks to add the change, and returns the new revision.
  */
 export function storeContent(
   actor: Actor,
   pageId: string,
   prepared: PreparedChange,
+  insert = insertWrite,
 ): Promise<StoreContentResult> {
   const { base, converted, change, plan, newTargets } = prepared;
   return withActingAccount(actor, async (client) => {
@@ -208,7 +211,7 @@ export function storeContent(
     }
     return {
       status: "stored" as const,
-      revision: await insertWrite(client, actor, page, revision, stored),
+      revision: await insert(client, actor, page, revision, stored),
       merged,
     };
   });

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MAX_BLOCKS } from "@/lib/pages/format/limits";
 import { LOSS_KINDS } from "@/lib/pages/format/loss-kinds";
 import {
+  BLOCK_DIFFERENCES,
   CONTENT_MAX_BYTES,
   PAGE_MOVE_MAX_PAGES,
   PAGE_TITLE_MAX_LENGTH,
@@ -196,17 +197,18 @@ export const pageContentWriteQuerySchema = z.strictObject({
         "For a Markdown body: what may get lost, as 'id:kind' from the losses of a refusal, comma separated.",
     }),
 });
+const revisionField = z.int().min(0).max(999_999_999).optional().meta({
+  description:
+    "The revision this change is based on. Required here or in If-Match.",
+});
 export const pageContentSchema = z.strictObject({
-  revision: z.int().min(0).max(999_999_999).optional().meta({
-    description:
-      "The revision this change is based on. Required here or in If-Match.",
-  }),
+  revision: revisionField,
   content: contentField,
   allow_loss: z.array(lossSchema).max(MAX_LOSSES).optional().meta({
     description: "What may get lost, from the losses of a refusal.",
   }),
 });
-export const pageContentWrittenSchema = z.object({
+const writtenShape = {
   revision: z.int().meta({ description: "The current revision." }),
   blocks: z
     .array(
@@ -221,6 +223,9 @@ export const pageContentWrittenSchema = z.object({
     description:
       "IDs of the blocks that others changed too since the revision this change is based on. They hold both changes.",
   }),
+};
+export const pageContentWrittenSchema = z.object({
+  ...writtenShape,
   ...notesShape,
 });
 
@@ -233,7 +238,7 @@ const pageVersionShape = {
   type: pageShape.type,
   reason: z.enum(VERSION_REASONS).meta({
     description:
-      "Why it was made. automatic: the page rested for five minutes, or its first unsaved change was 30 minutes ago. requested: somebody asked for it. before_agent: what others had changed when an agent was about to write. agent: what the agent has written. change: a change from when pages were Markdown text.",
+      "Why it was made. automatic: the page rested for five minutes, or its first unsaved change was 30 minutes ago. requested: somebody asked for it. before_agent: what others had changed when an agent was about to write. agent: what the agent has written. before_restore: what a restored version was about to replace. change: a change from when pages were Markdown text.",
   }),
   name: z.string().nullable().meta({
     description: "The name of a requested version, null for all others.",
@@ -272,6 +277,96 @@ export const pageVersionCreationSchema = z.strictObject({
   name: z.string().meta({
     description: `1 to ${PAGE_TITLE_MAX_LENGTH} characters after trimming, in one line.`,
   }),
+});
+
+export const pageVersionCompareQuerySchema = z.strictObject({
+  from: versionNumber.meta({ description: "Number of the old side." }),
+  to: versionNumber.meta({ description: "Number of the new side." }),
+  unchanged: z.enum(["true", "false"]).default("false").meta({
+    description: "true adds the HTML of the blocks that are the same.",
+  }),
+});
+const comparedVersion = z.object({
+  number: z.int(),
+  title: z.string(),
+  type: pageShape.type,
+});
+const comparedHtml = z.string().nullable();
+export const pageComparisonSchema = z.object({
+  from: comparedVersion,
+  to: comparedVersion,
+  title: z
+    .array(
+      z.object({
+        change: z.enum(["same", "added", "removed"]),
+        text: z.string(),
+      }),
+    )
+    .nullable()
+    .meta({ description: "The words of both titles, null for the same one." }),
+  rows: z
+    .array(
+      z.union([
+        z.object({
+          change: z.literal("unchanged"),
+          count: z.int().meta({ description: "Number of blocks in a row." }),
+          html: comparedHtml.meta({
+            description: "Only with unchanged=true, otherwise null.",
+          }),
+        }),
+        z.object({
+          change: z.enum(["added", "removed", "moved", "changed"]),
+          id: z.string().nullable(),
+          type: z.string(),
+          before: comparedHtml.meta({
+            description:
+              "The block in the old version, with removed words in <del>.",
+          }),
+          after: comparedHtml.meta({
+            description:
+              "The block in the new version, with new words in <ins>.",
+          }),
+          blocks: z
+            .array(
+              z.object({
+                id: z.string().nullable(),
+                type: z.string(),
+                change: z.array(
+                  z.enum(["added", "removed", "moved", "changed"]),
+                ),
+                differs: z.array(z.enum(BLOCK_DIFFERENCES)).meta({
+                  description:
+                    "What changed in the block itself. format: marks on the same words. content: cells of a row, or the inside of an unknown block.",
+                }),
+                attributes: z.array(z.string()).meta({
+                  description: "Names of the attributes that differ.",
+                }),
+              }),
+            )
+            .meta({
+              description:
+                "What happened to this block and those inside of it.",
+            }),
+        }),
+      ]),
+    )
+    .meta({
+      description:
+        "The blocks of the top level in reading order. All 'before' in a row are the old version and all 'after' the new one, so a moved block has two rows. In the HTML the attribute data-change names what happened to a block, and formatted words whose marks changed.",
+    }),
+  omitted: z.int().meta({
+    description:
+      "Rows whose HTML is left out because the answer would be too large. Read the versions for them.",
+  }),
+});
+export const pageVersionRestorationSchema = z.strictObject({
+  revision: revisionField,
+});
+export const pageVersionRestoredSchema = z.object({
+  ...writtenShape,
+  version: pageShape.version,
+  title: z.string(),
+  type: pageShape.type,
 });
 
 export const pagePositionSchema = z.strictObject({
@@ -711,7 +806,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     path: PAGE,
     summary: "Change title or type of a page",
     description:
-      "Needs the permission to edit in its place. What is not sent stays. Every change adds a version, sending what is already there adds none.",
+      "Needs the permission to edit in its place. What is not sent stays. Every change adds a version, sending what is already there adds none. With a token the step is also saved among the versions of the page, at once or when the page rests.",
     params: pageParamsSchema,
     body: pageChangeSchema,
     responses: { 200: pageSchema },
@@ -826,7 +921,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "GET",
     path: PAGE_VERSIONS,
     summary: "The saved versions of a page",
-    description: `What the page was, with who changed it. A version is saved when the page rests, at the latest 30 minutes after its first unsaved change, on request, and before and after an agent writes. ${VERSION_RIGHTS}`,
+    description: `What the page was, with who changed it. A version is saved when the page rests, at the latest 30 minutes after its first unsaved change, on request, before and after an agent changes it, and before a version is restored. ${VERSION_RIGHTS}`,
     params: pageParamsSchema,
     query: pageVersionListQuerySchema,
     responses: {
@@ -855,5 +950,26 @@ export const projektwissenEndpoints: Endpoint[] = [
     query: pageContentQuerySchema,
     responses: { 200: "page" },
     errors: [503],
+  },
+  {
+    method: "GET",
+    path: `${PAGE_VERSIONS}/compare`,
+    summary: "What differs between two versions of a page",
+    description: `Block by block: new, removed, moved and changed ones, texts word by word. Marks, attributes, title and type count as well. Blocks are the same if they have the same ID. Those of a version that holds Markdown text are found by their content. Objects show their current title, and only if the account may see them. ${VERSION_RIGHTS}`,
+    params: pageParamsSchema,
+    query: pageVersionCompareQuerySchema,
+    responses: { 200: pageComparisonSchema },
+    errors: [503],
+  },
+  {
+    method: "POST",
+    path: `${PAGE_VERSIONS}/{number}/restore`,
+    summary: "Restore a version of a page",
+    description: `Brings back content, title and type as a new change, and no version goes away. What it replaces is saved as a version first, unless it is one already. The answer to an older revision is that of PUT ${PAGE_CONTENT}: changes that others made since are joined or refused with 409 block_conflict. A type that is not active any more does not come back, the page keeps its current one. References to objects the account does not see come back as they were and read as not available. ${VERSION_RIGHTS} Also needs the one to edit. The answer holds IDs, never content.`,
+    params: pageVersionParamsSchema,
+    body: pageVersionRestorationSchema,
+    responses: { 200: pageVersionRestoredSchema },
+    versioned: "revision",
+    errors: [413, 503],
   },
 ];

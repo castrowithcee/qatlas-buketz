@@ -47,8 +47,7 @@ const encode = (text: string) => new TextEncoder().encode(text);
 
 export function openPage(source: Source | StoredPage): OpenResult {
   return guarded((): OpenResult => {
-    const page: Page =
-      "json" in source ? JSON.parse(source.json) : readPage(source);
+    const page = readPage(source);
     return {
       ok: true,
       page: encode(JSON.stringify(page)),
@@ -57,7 +56,8 @@ export function openPage(source: Source | StoredPage): OpenResult {
   });
 }
 
-function readPage(source: Source): Page {
+export function readPage(source: Source | StoredPage): Page {
+  if ("json" in source) return JSON.parse(source.json);
   const { doc, format } = openSource(source);
   const state = readState(doc, format);
   repairIds(state);

@@ -43,3 +43,16 @@ export const SAVE_REASONS = [
 export type SaveReason = (typeof SAVE_REASONS)[number];
 /** `change`: title, type or text were changed while the page had its content as Markdown. */
 export const VERSION_REASONS = ["change", ...SAVE_REASONS] as const;
+
+/** What can be different about a block that two versions of a page have. */
+export const BLOCK_DIFFERENCES = [
+  /** It is another type of block now. */
+  "type",
+  "attributes",
+  /** Words of its own text. */
+  "text",
+  /** Marks on words that stayed. */
+  "format",
+  /** Anything else in it: whole cells of a row, or the inside of an unknown block. */
+  "content",
+] as const;

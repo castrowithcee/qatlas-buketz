@@ -7,6 +7,7 @@ export * from "./move";
 export * from "./read";
 export * from "./rules";
 export * from "./trash";
+export * from "./version-restore";
 export * from "./version-save";
 export * from "./versions";
 export * from "./view";

@@ -12,6 +12,8 @@ const names = [
   "leaver", // edits the project until a test takes that away
   "commenter", // comments in the project
   "reader", // reads the project
+  "auditor", // reads the project and its history
+  "writer", // edits the project without seeing its history
   "outsider", // manages a project in another workspace
   "stranger", // account without any workspace
 ] as const;
@@ -27,9 +29,15 @@ const project = randomUUID();
 const hidden = randomUUID();
 const foreign = randomUUID();
 const type = randomUUID();
+const otherType = randomUUID();
+const roles = { auditor: randomUUID(), writer: randomUUID() };
 const secretPage = randomUUID();
 /** Pages from before there were blocks, each with two versions. */
-const legacy = { read: randomUUID(), written: randomUUID() };
+const legacy = {
+  read: randomUUID(),
+  written: randomUUID(),
+  restored: randomUUID(),
+};
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
 /** A person in the browser, or an agent of the account. */
@@ -123,6 +131,50 @@ const put = (
   });
 const save = (id: string, name: string, who?: Who, headers = {}) =>
   send("POST", versionsUrl(id), { name }, who, headers);
+const rename = (id: string, version: number, change: object, who?: Who) =>
+  send("PATCH", pageUrl(id), { version, ...change }, who);
+type Restored = {
+  revision: number;
+  version: number;
+  title: string;
+  type: string;
+  blocks: { id: string; type: string; change: string }[];
+  merged: string[];
+};
+const restore = (
+  id: string,
+  number: number,
+  revision: number,
+  who?: Who,
+  headers = {},
+) =>
+  send("POST", `${versionsUrl(id)}/${number}/restore`, {}, who, {
+    "If-Match": `"${revision}"`,
+    ...headers,
+  });
+type Row = {
+  change: string;
+  count?: number;
+  id?: string;
+  html?: string | null;
+  before?: string | null;
+  after?: string | null;
+  blocks?: {
+    id: string;
+    change: string[];
+    differs: string[];
+    attributes: string[];
+  }[];
+};
+type Comparison = {
+  from: object;
+  to: object;
+  title: { change: string; text: string }[] | null;
+  rows: Row[];
+  omitted: number;
+};
+const compare = (id: string, from: number, to: number, who?: Who, more = "") =>
+  get(`${versionsUrl(id)}/compare?from=${from}&to=${to}${more}`, who);
 const ALL = "number,title,type,reason,name,format,revision,actors,createdAt";
 const versions = async (id: string, who?: Who) =>
   (
@@ -161,15 +213,18 @@ const covered = (id: string) =>
   sql(
     `SELECT revision || ' ' || coalesce(covered_revision::text, 'none') FROM app.page_head WHERE page_id = '${id}'`,
   );
-const jobOf = (id: string) => `type = 'page_version' AND key = '${id}'`;
-const waiting = (id: string) =>
-  sql(`SELECT count(*) FROM app.job WHERE ${jobOf(id)} AND status <> 'done'`);
+const jobOf = (id: string, job = "page_version") =>
+  `type = '${job}' AND key = '${id}'`;
+const waiting = (id: string, job?: string) =>
+  sql(
+    `SELECT count(*) FROM app.job WHERE ${jobOf(id, job)} AND status <> 'done'`,
+  );
 /** Lets the waiting job of the page run now. */
-async function rest(id: string) {
-  sql(`UPDATE app.job SET run_at = now() WHERE ${jobOf(id)}`);
+async function rest(id: string, job?: string) {
+  sql(`UPDATE app.job SET run_at = now() WHERE ${jobOf(id, job)}`);
   expect(
     await waitFor(
-      async () => waiting(id),
+      async () => waiting(id, job),
       (left) => left === "0",
       30_000,
       500,
@@ -211,8 +266,14 @@ beforeAll(() => {
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Versionen 1 ${run}'), ('${ws.other}', 'Versionen 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
-  ${(["anna", "ben", "leaver", "commenter", "reader"] as const).map((n) => `('${ws.own}', '${ids[n]}', ${role("member")})`).join(",")},
+  ${(["anna", "ben", "leaver", "commenter", "reader", "auditor", "writer"] as const).map((n) => `('${ws.own}', '${ids[n]}', ${role("member")})`).join(",")},
   ('${ws.other}', '${ids.outsider}', ${role("member")});
+INSERT INTO app.role (id, workspace_id, key, name, level) VALUES
+  ('${roles.auditor}', '${ws.own}', 'auditor_${run}', 'Pruefer', 'project'),
+  ('${roles.writer}', '${ws.own}', 'writer_${run}', 'Schreiber', 'project');
+INSERT INTO app.role_permission (role_id, permission) VALUES
+  ('${roles.auditor}', 'project.view'), ('${roles.auditor}', 'project.history'),
+  ('${roles.writer}', 'project.view'), ('${roles.writer}', 'project.edit');
 INSERT INTO app.project (id, workspace_id, name) VALUES
   ('${project}', '${ws.own}', 'P'), ('${hidden}', '${ws.own}', 'H'), ('${foreign}', '${ws.other}', 'F');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
@@ -224,8 +285,13 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     at(project, "commenter", "commenter"),
     at(project, "reader", "viewer"),
     at(foreign, "outsider", "manager", ws.other),
+    ...(["auditor", "writer"] as const).map(
+      (n) =>
+        `('${project}', '${ws.own}', 'project', '${ids[n]}', '${roles[n]}')`,
+    ),
   ].join(",")};
-INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${type}', '${ws.own}', 'Plan', 2);
+INSERT INTO app.page_type (id, workspace_id, name, position) VALUES
+  ('${type}', '${ws.own}', 'Plan', 2), ('${otherType}', '${ws.own}', 'Bericht', 3);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'Agent ${n} ${run}', '${tokens[n].hash}', 'x')`).join(",")};
 INSERT INTO app.api_token (user_id, name, token_hash, prefix, workspace_ids, project_ids) VALUES
@@ -340,6 +406,82 @@ describe("the step of an agent", () => {
       "invalid_request",
     );
     expect(await told(page.id)).toHaveLength(2);
+  });
+});
+
+describe("a new title from an agent", () => {
+  const titles = async (id: string) =>
+    (await versions(id)).map(({ reason, revision, title, actors }) => [
+      reason,
+      revision,
+      title,
+      actors,
+    ]);
+
+  it("is a step of its own when a version holds the content", async () => {
+    const page = await create("eins");
+    await ok(await save(page.id, "a"), 201);
+    await ok(await rename(page.id, 1, { title: "Neu" }, agent("ben")));
+    await ok(await rename(page.id, 2, { type: otherType }, agent("ben")));
+    // What a person changed in between stands on its own.
+    await ok(await rename(page.id, 3, { title: "Von Anna" }));
+    await ok(await rename(page.id, 4, { title: "Neuer" }, agent("ben")));
+    expect(await titles(page.id)).toEqual([
+      ["requested", 1, "Seite", [person("anna")]],
+      ["agent", 1, "Neu", [agentOf("ben")]],
+      ["agent", 1, "Neu", [agentOf("ben")]],
+      ["before_agent", 1, "Von Anna", [person("anna")]],
+      ["agent", 1, "Neuer", [agentOf("ben")]],
+    ]);
+    expect((await versions(page.id)).map((it) => it.type)).toEqual([
+      type,
+      type,
+      otherType,
+      otherType,
+      otherType,
+    ]);
+    expect(new Set(await texts(page.id))).toEqual(new Set(["eins\n"]));
+    expect(waiting(page.id)).toBe("0");
+
+    // So it can be taken back alone.
+    const before = (await versions(page.id)).at(-2)!;
+    expect(
+      await ok<Restored>(await restore(page.id, before.number, 1)),
+    ).toMatchObject({ title: "Von Anna", revision: 1, blocks: [] });
+  });
+
+  it("is one when only the followed content holds it, also without the history", async () => {
+    const page = await create("# Titel\n\neins **zwei**");
+    await rest(page.id, "page_content");
+    await ok(await rename(page.id, 1, { title: "Neu" }, agent("writer")));
+    expect(await titles(page.id)).toEqual([
+      ["before_agent", 1, "Seite", [person("anna")]],
+      ["agent", 1, "Neu", [agentOf("writer")]],
+    ]);
+    const current = await ok(
+      await get(`${pageUrl(page.id)}/content?format=json`),
+    );
+    for (const { number, format } of await versions(page.id)) {
+      expect(format).toBe(1);
+      expect(await ok(await contentOf(page.id, number, "json"))).toEqual(
+        current,
+      );
+    }
+    expect(covered(page.id)).toBe("1 1");
+    expect(waiting(page.id)).toBe("0");
+  });
+
+  it("waits for the job when nothing holds the current content", async () => {
+    const page = await create("eins");
+    sql(
+      `UPDATE app.job SET run_at = now() + interval '1 hour' WHERE key = '${page.id}'`,
+    );
+    await ok(await rename(page.id, 1, { title: "Neu" }, agent("ben")));
+    expect(await versions(page.id)).toEqual([]);
+    await rest(page.id);
+    expect(await titles(page.id)).toEqual([
+      ["automatic", 1, "Neu", [person("anna"), agentOf("ben")]],
+    ]);
   });
 });
 
@@ -579,6 +721,430 @@ describe("reading", () => {
   });
 });
 
+describe("comparing", () => {
+  const RED = ':::style{color="red"}\nzwei\n:::';
+  const blockIds = async (id: string) => {
+    const { content } = await ok<{ content: { attrs: { id: string } }[] }>(
+      await get(`${pageUrl(id)}/content?format=json`),
+    );
+    return content.map(({ attrs }) => attrs.id);
+  };
+
+  it("names what was moved, colored and retitled", async () => {
+    const page = await create("eins\n\nzwei\n\ndrei");
+    const [, zwei, drei] = await blockIds(page.id);
+    const old = await ok<Version>(await save(page.id, "a"), 201);
+    await ok(await put(page.id, 1, `eins\n\n${RED}\n\ndrei`));
+    await ok(await put(page.id, 2, `drei\n\neins\n\n${RED}`));
+    await ok(
+      await rename(page.id, 1, { title: "Neue Seite", type: otherType }),
+    );
+    const now = await ok<Version>(await save(page.id, "b"), 201);
+
+    const response = await compare(page.id, old.number, now.number);
+    expect(response.headers.get("content-type")).toBe("application/json");
+    const result = await ok<Comparison>(response);
+    expect(result).toMatchObject({
+      from: { number: old.number, title: "Seite", type },
+      to: { number: now.number, title: "Neue Seite", type: otherType },
+      title: [
+        { change: "added", text: "Neue " },
+        { change: "same", text: "Seite" },
+      ],
+      omitted: 0,
+    });
+    expect(result.rows).toEqual([
+      {
+        change: "moved",
+        id: drei,
+        type: "paragraph",
+        before: null,
+        after: '<p data-change="moved">drei</p>',
+        blocks: [
+          {
+            id: drei,
+            type: "paragraph",
+            change: ["moved"],
+            differs: [],
+            attributes: [],
+          },
+        ],
+      },
+      { change: "unchanged", count: 1, html: null },
+      {
+        change: "changed",
+        id: zwei,
+        type: "paragraph",
+        before: '<p data-change="changed">zwei</p>',
+        after: '<p data-color="red" data-change="changed">zwei</p>',
+        blocks: [
+          {
+            id: zwei,
+            type: "paragraph",
+            change: ["changed"],
+            differs: ["attributes"],
+            attributes: ["color"],
+          },
+        ],
+      },
+      {
+        change: "moved",
+        id: drei,
+        type: "paragraph",
+        before: '<p data-change="moved">drei</p>',
+        after: null,
+        blocks: [],
+      },
+    ]);
+
+    const same = `&unchanged=true`;
+    const full = await ok<Comparison>(
+      await compare(page.id, old.number, old.number, "ben", same),
+    );
+    expect(full).toMatchObject({
+      title: null,
+      rows: [
+        {
+          change: "unchanged",
+          count: 3,
+          html: "<p>eins</p><p>zwei</p><p>drei</p>",
+        },
+      ],
+    });
+  });
+
+  it("goes word by word and hides titles like the page does", async () => {
+    const link = `:ref[x]{page="${secretPage}"}`;
+    const page = await create(`Der alte Satz steht hier ${link}`);
+    const old = await ok<Version>(await save(page.id, "a"), 201);
+    await ok(await put(page.id, 1, `Der neue Satz steht hier ${link}`));
+    const now = await ok<Version>(await save(page.id, "b"), 201);
+    const shown = async (who: Who) =>
+      (
+        await ok<Comparison>(
+          await compare(page.id, old.number, now.number, who),
+        )
+      ).rows;
+    const [row] = await shown("anna");
+    expect(row!.before).toContain("Der <del>alte</del> Satz");
+    expect(row!.after).toContain("Der <ins>neue</ins> Satz");
+    expect(row!.after).toContain("Geheime Seite");
+    const hidden = JSON.stringify(await shown("ben"));
+    expect(hidden).toContain("nicht verfügbar");
+    expect(hidden).not.toContain("Geheime Seite");
+    expect(hidden).not.toContain(secretPage);
+  });
+
+  it("takes versions in Markdown, with each other and with blocks", async () => {
+    const changes = async (id: string, from: number, to: number) =>
+      (await ok<Comparison>(await compare(id, from, to))).rows.map(
+        ({ change, count, before, after }) => count ?? [change, before, after],
+      );
+    const words = (from: string, to: string) => [
+      1,
+      [
+        "changed",
+        `<p data-change="changed"><del>${from}</del> Text</p>`,
+        `<p data-change="changed"><ins>${to}</ins> Text</p>`,
+      ],
+    ];
+    expect(await changes(legacy.read, 1, 2)).toEqual(
+      words("erster", "zweiter"),
+    );
+    // The test above has written this one as blocks.
+    const { number } = (await versions(legacy.written)).at(-1)!;
+    expect(await changes(legacy.written, 1, number)).toEqual(
+      words("erster", "dritter"),
+    );
+    expect(await changes(legacy.written, number, 2)).toEqual(
+      words("dritter", "zweiter"),
+    );
+  });
+});
+
+describe("restoring", () => {
+  const read = async (id: string) =>
+    (await get(`${pageUrl(id)}/content`)).text();
+  const last = async (id: string) => (await versions(id)).at(-1)!;
+
+  it("takes back the step of an agent alone", async () => {
+    const page = await create("eins\n\nzwei");
+    await ok(await put(page.id, 1, "eins\n\nzwei\n\ndrei", agent("ben")));
+    const [before] = await versions(page.id);
+    const log = () =>
+      sql(
+        `SELECT (SELECT string_agg(md5(yjs_update), ',' ORDER BY revision) FROM app.page_change WHERE page_id = '${page.id}')
+           || ' ' || (SELECT string_agg(revision::text, ',') FROM app.page_state WHERE page_id = '${page.id}')`,
+      );
+    const was = log();
+    const headers = { "Idempotency-Key": randomUUID() };
+    const answer = await ok<Restored>(
+      await restore(page.id, before!.number, 2, "anna", headers),
+    );
+    expect(answer).toEqual({
+      revision: 3,
+      version: 1,
+      title: "Seite",
+      type,
+      blocks: [
+        { id: expect.any(String), type: "paragraph", change: "removed" },
+      ],
+      merged: [],
+    });
+    expect(await read(page.id)).toBe("eins\n\nzwei\n");
+    // Every block has its ID again.
+    expect(
+      await ok(await get(`${pageUrl(page.id)}/content?format=json`)),
+    ).toEqual(await ok(await contentOf(page.id, before!.number, "json")));
+    // The state everybody is connected to goes on, with one more change.
+    const [changes, states] = log().split(" ");
+    const [oldChanges, oldStates] = was.split(" ");
+    expect(changes!.startsWith(`${oldChanges},`)).toBe(true);
+    expect(changes!.split(",")).toHaveLength(3);
+    expect(states).toBe(oldStates);
+
+    // Nothing was replaced that no version had. The same key does nothing again.
+    expect(await told(page.id)).toHaveLength(2);
+    expect(
+      await ok(await restore(page.id, before!.number, 2, "anna", headers)),
+    ).toEqual(answer);
+    expect(covered(page.id)).toBe("3 2");
+    await rest(page.id);
+    expect((await told(page.id)).at(-1)).toEqual([
+      "automatic",
+      3,
+      [person("anna")],
+    ]);
+  });
+
+  it("brings back title and type and saves what it replaces", async () => {
+    const page = await create("eins");
+    const old = await ok<Version>(await save(page.id, "a"), 201);
+    await ok(await put(page.id, 1, "eins ganz neu", "ben"));
+    await ok(await rename(page.id, 1, { title: "Neu", type: otherType }));
+    expect(
+      await ok(await restore(page.id, old.number, 2, agent("anna"))),
+    ).toMatchObject({ revision: 3, version: 3, title: "Seite", type });
+    expect((await versions(page.id)).slice(1)).toMatchObject([
+      {
+        reason: "before_restore",
+        revision: 2,
+        title: "Neu",
+        type: otherType,
+        actors: [person("ben"), person("anna")],
+      },
+      {
+        reason: "agent",
+        revision: 3,
+        title: "Seite",
+        type,
+        actors: [agentOf("anna")],
+      },
+    ]);
+    expect(await texts(page.id)).toEqual([
+      "eins\n",
+      "eins ganz neu\n",
+      "eins\n",
+    ]);
+    expect(waiting(page.id)).toBe("0");
+
+    // What was replaced comes back the same way.
+    const { number } = (await versions(page.id)).at(-2)!;
+    await ok(await restore(page.id, number, 3));
+    expect(await read(page.id)).toBe("eins ganz neu\n");
+    expect(await ok(await get(pageUrl(page.id)))).toMatchObject({
+      title: "Neu",
+      type: otherType,
+      version: 4,
+      revision: 4,
+    });
+  });
+
+  it("leaves the type of the page when the old one is not active any more", async () => {
+    const page = await create("eins");
+    const old = await ok<Version>(await save(page.id, "a"), 201);
+    await ok(await put(page.id, 1, "zwei"));
+    await ok(await rename(page.id, 1, { title: "Neu", type: otherType }));
+    const setActive = (active: boolean) =>
+      sql(`UPDATE app.page_type SET active = ${active} WHERE id = '${type}'`);
+    setActive(false);
+    try {
+      expect(await ok(await restore(page.id, old.number, 2))).toMatchObject({
+        title: "Seite",
+        type: otherType,
+        revision: 3,
+      });
+    } finally {
+      setActive(true);
+    }
+    expect(await read(page.id)).toBe("eins\n");
+  });
+
+  it("brings back references the actor does not see, without their title", async () => {
+    const link = `:ref[x]{page="${secretPage}"}`;
+    const page = await create(`Siehe ${link}`);
+    const old = await ok<Version>(await save(page.id, "a"), 201);
+    await ok(await put(page.id, 1, "Siehe nichts"));
+    const response = await restore(page.id, old.number, 2, "ben");
+    expect(JSON.stringify(await ok(response))).not.toContain("Geheime");
+    expect(await read(page.id)).toContain("[Geheime Seite]");
+    const other = await (
+      await get(`${pageUrl(page.id)}/content`, "ben")
+    ).text();
+    expect(other).toContain("nicht verfügbar");
+    expect(other).not.toContain("Geheime Seite");
+    // Writing a new one is still refused.
+    await refusal(
+      await put(
+        page.id,
+        3,
+        `${other}\n\n:ref[x]{task="${randomUUID()}"}`,
+        "ben",
+      ),
+      400,
+      "invalid_request",
+    );
+  });
+
+  it("takes a version in Markdown, on a page in Markdown and on blocks", async () => {
+    const id = legacy.restored;
+    expect(await ok(await restore(id, 1, 0, agent("ben")))).toMatchObject({
+      revision: 1,
+      title: "Alt",
+    });
+    expect(await read(id)).toBe("# Alt\n\nerster Text\n");
+    // The replaced text is a version already.
+    expect(await told(id)).toEqual([
+      ["change", null, [person("anna")]],
+      ["change", null, [person("ben")]],
+      ["agent", 1, [agentOf("ben")]],
+    ]);
+
+    await ok(await put(id, 1, "# Alt\n\nerster Text\n\nund mehr"));
+    await ok(await restore(id, 2, 2));
+    expect(await read(id)).toBe("# Alt\n\nzweiter Text\n");
+    expect(await last(id)).toMatchObject({
+      reason: "before_restore",
+      revision: 2,
+      title: "Alt",
+      actors: [person("anna")],
+    });
+    expect((await texts(id)).at(-1)).toBe("# Alt\n\nerster Text\n\nund mehr\n");
+  });
+
+  it("joins with what others wrote since, or changes nothing", async () => {
+    const page = await create("eins\n\nzwei\n\ndrei");
+    const old = await ok<Version>(await save(page.id, "a"), 201);
+    await ok(await put(page.id, 1, "eins\n\nzwei\n\ndrei\n\nvier"));
+    await ok(await put(page.id, 2, "eins neu\n\nzwei\n\ndrei\n\nvier", "ben"));
+    // Based on revision 2, where the first block was as in the version.
+    expect(await ok(await restore(page.id, old.number, 2))).toMatchObject({
+      revision: 4,
+      merged: [],
+    });
+    expect(await read(page.id)).toBe("eins neu\n\nzwei\n\ndrei\n");
+    expect(await last(page.id)).toMatchObject({
+      reason: "before_restore",
+      revision: 3,
+    });
+
+    await ok(await put(page.id, 4, "eins neu\n\nzwei\n\ndrei\n\nfünf"));
+    await ok(
+      await put(page.id, 5, "eins neu\n\nzwei\n\ndrei\n\nfünf ganz", "ben"),
+    );
+    const count = (await versions(page.id)).length;
+    await refusal(await restore(page.id, old.number, 5), 409, "block_conflict");
+    expect(await versions(page.id)).toHaveLength(count);
+    expect(covered(page.id)).toBe("6 3");
+  });
+
+  it("needs the revision it is based on", async () => {
+    const page = await create("eins");
+    const { number } = await ok<Version>(await save(page.id, "a"), 201);
+    const url = `${versionsUrl(page.id)}/${number}/restore`;
+    expect(
+      (await refusal(await send("POST", url, {}), 400, "invalid_request"))
+        .field,
+    ).toBe("revision");
+    await refusal(await restore(page.id, number, 9), 400, "invalid_request");
+    await refusal(
+      await send("POST", url, { revision: 1 }, "anna", {
+        "Idempotency-Key": "",
+      }),
+      400,
+      "invalid_request",
+    );
+    // Without a difference there is no new revision.
+    expect(await ok(await send("POST", url, { revision: 1 }))).toMatchObject({
+      revision: 1,
+      version: 1,
+      blocks: [],
+      merged: [],
+    });
+
+    await ok(await put(page.id, 1, "zwei"));
+    sql(
+      `UPDATE app.page_change SET created_at = now() - interval '25 hours' WHERE page_id = '${page.id}'`,
+    );
+    await refusal(await restore(page.id, number, 1), 409, "revision_expired");
+  });
+});
+
+describe("the cleanup", () => {
+  it("deletes changes and checkpoints that a version covers after a day", async () => {
+    const page = await create("eins");
+    const own = `WHERE page_id = '${page.id}'`;
+    // Updates without anything in them, the next write then sets a checkpoint.
+    sql(
+      `UPDATE app.page_head SET revision = 499 ${own};
+INSERT INTO app.page_change (page_id, workspace_id, revision, yjs_update, blocks)
+  SELECT '${page.id}', '${ws.own}', n, '\\x0000'::bytea, '{}'::text[] FROM generate_series(2, 499) n`,
+    );
+    await ok(await put(page.id, 499, "eins zwei"));
+    await ok(await put(page.id, 500, "eins zwei drei"));
+    const kept = () =>
+      sql(
+        `SELECT (SELECT count(*) || ' ' || min(revision) FROM app.page_change ${own})
+           || ' ' || (SELECT string_agg(revision::text, ',' ORDER BY revision) FROM app.page_state ${own})`,
+      );
+    const age = (table: string, hours: number) =>
+      sql(
+        `UPDATE app.${table} SET created_at = now() - interval '${hours} hours' ${own}`,
+      );
+    const clean = () => sql("SELECT app.delete_covered_page_history(10000)");
+    const all = "501 1 0,500";
+
+    // However old, without a version nothing goes.
+    age("page_change", 48);
+    age("page_state", 48);
+    clean();
+    expect(kept()).toBe(all);
+    expect(covered(page.id)).toBe("501 none");
+
+    // And with a version nothing goes within the day.
+    const saved = await ok<Version>(await save(page.id, "a"), 201);
+    age("page_change", 23);
+    clean();
+    expect(kept()).toBe(all);
+
+    age("page_change", 48);
+    // A change that no version covers stays, and what it builds on.
+    await ok(await put(page.id, 501, "eins zwei drei vier"));
+    age("page_change", 48);
+    clean();
+    expect(kept()).toBe("2 501 500");
+    expect(await textOf(page.id, saved.number)).toBe("eins zwei drei\n");
+    expect(saved.actors).toEqual([person("anna")]);
+    expect(await ok(await restore(page.id, saved.number, 502))).toMatchObject({
+      revision: 503,
+    });
+    expect((await versions(page.id)).at(-1)).toMatchObject({
+      reason: "before_restore",
+      revision: 502,
+    });
+  });
+});
+
 describe("rights", () => {
   /** Each statement in a transaction of its own, as the role of the app. */
   const as = (n: Name, ...statements: string[]) =>
@@ -602,6 +1168,8 @@ COMMIT;`,
       (who: Who) => contentOf(page.id, number, undefined, who),
       (who: Who) => contentOf(page.id, number, "json", who),
       (who: Who) => save(page.id, "b", who),
+      (who: Who) => compare(page.id, number, number, who),
+      (who: Who) => restore(page.id, number, 1, who),
     ];
     for (const who of ["reader", "commenter"] as const) {
       expect((await get(`${pageUrl(page.id)}/content`, who)).status).toBe(200);
@@ -629,6 +1197,46 @@ COMMIT;`,
       "not_found",
     );
     expect(await versions(page.id, "ben")).toHaveLength(1);
+    expect(covered(page.id)).toBe("1 1");
+  });
+
+  it("take both to restore, and a number belongs to one page", async () => {
+    const page = await create("eins");
+    const old = await ok<Version>(await save(page.id, "a"), 201);
+    await ok(await put(page.id, 1, "zwei", "writer"));
+    const { number } = await ok<Version>(await save(page.id, "b"), 201);
+    for (const who of ["auditor", agent("auditor")] as const) {
+      await ok(await compare(page.id, old.number, number, who));
+      await refusal(
+        await restore(page.id, old.number, 2, who),
+        403,
+        "forbidden",
+      );
+    }
+    for (const who of ["writer", agent("writer")] as const) {
+      await refusal(await compare(page.id, 1, number, who), 403, "forbidden");
+      await refusal(
+        await restore(page.id, old.number, 2, who),
+        403,
+        "forbidden",
+      );
+    }
+
+    const other = await create("anders");
+    const { number: own } = await ok<Version>(await save(other.id, "a"), 201);
+    expect(own).toBeLessThan(number);
+    for (const response of [
+      await compare(other.id, own, number),
+      await compare(other.id, number, own),
+      await restore(other.id, number, 1),
+      // The entry of the first title is no version.
+      await compare(other.id, 1, own),
+      await restore(other.id, 1, 1),
+    ]) {
+      await refusal(response, 404, "not_found");
+    }
+    expect(covered(page.id)).toBe("2 2");
+    expect(covered(other.id)).toBe("1 1");
   });
 
   it("hold in the database as well", async () => {

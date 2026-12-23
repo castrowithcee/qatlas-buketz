@@ -13,7 +13,7 @@ import {
   type Page,
   type PagePlace,
 } from "./read";
-import { saveSoon } from "./content-sql";
+import { saveSoon, type PageRow } from "./content-sql";
 import { findHidden } from "./content-titles";
 import {
   NO_CONTENT,
@@ -23,6 +23,7 @@ import {
   type NewContent,
 } from "./content-write";
 import { PAGE_TITLE_MAX_LENGTH, normalizePageTitle } from "./rules";
+import { saveVersion } from "./version-save";
 
 /**
  * Title and type of a page. Every change names the version it is based on and adds a new one with
@@ -43,7 +44,7 @@ const INVALID_TITLE: PageRefusal = {
   message: `The title is empty, longer than ${PAGE_TITLE_MAX_LENGTH} characters or holds control characters.`,
 };
 
-async function isActiveType(
+export async function isActiveType(
   client: PoolClient,
   workspaceId: string,
   type: string,
@@ -88,6 +89,45 @@ async function insertTitle(
   );
 }
 
+export type PageTitle = {
+  title: string;
+  type: string;
+  /** The text of a page that still has its content as Markdown. */
+  content: string | null;
+};
+
+export async function selectTitle(
+  client: PoolClient,
+  pageId: string,
+): Promise<PageTitle> {
+  const { rows } = await client.query<PageTitle>(
+    `SELECT p.title, p.type_id AS type,
+            CASE WHEN h.state_revision IS NULL THEN v.content END AS content
+       FROM page p JOIN page_head h ON h.page_id = p.id
+       LEFT JOIN page_version v ON v.page_id = p.id AND v.number = p.title_version
+      WHERE p.id = $1`,
+    [pageId],
+  );
+  return rows[0]!;
+}
+
+/** Gives the page title and type with a new version of it. Needs the lock of its row. */
+export async function updateTitle(
+  client: PoolClient,
+  actor: Actor,
+  page: PageRow,
+  next: PageTitle,
+): Promise<void> {
+  const { id, workspaceId } = page;
+  await insertTitle(client, actor, { pageId: id, workspaceId, ...next });
+  await client.query(
+    "UPDATE page SET title = $2, type_id = $3, version = version + 1 WHERE id = $1",
+    [id, next.title, next.type],
+  );
+  // With its text the entry is a version already.
+  if (next.content === null) await saveSoon(client, actor, id.toLowerCase());
+}
+
 /** Takes the lock of the tree the page is in; does nothing for a page the actor does not see. */
 export async function lockTreeOf(
   client: PoolClient,
@@ -121,7 +161,7 @@ export async function recordPage(
 }
 
 /** Records the change and returns the page as it is now. */
-async function finish(
+export async function finish(
   client: PoolClient,
   workspaceId: string,
   placeId: string,
@@ -254,19 +294,7 @@ export async function changePage(
     const { workspaceId, placeId } = access;
     const conflict = await lockVersion(client, "page", pageId, change.version);
     if (conflict) return conflict;
-    const current = await client.query<{
-      title: string;
-      type: string;
-      content: string | null;
-    }>(
-      `SELECT p.title, p.type_id AS type,
-              CASE WHEN h.state_revision IS NULL THEN v.content END AS content
-         FROM page p JOIN page_head h ON h.page_id = p.id
-         LEFT JOIN page_version v ON v.page_id = p.id AND v.number = p.title_version
-        WHERE p.id = $1`,
-      [pageId],
-    );
-    const before = current.rows[0]!;
+    const before = await selectTitle(client, pageId);
     const title = newTitle ?? before.title;
     const type = change.type?.toLowerCase() ?? before.type;
     if (title === before.title && type === before.type) {
@@ -282,21 +310,13 @@ export async function changePage(
     ) {
       return INVALID_TYPE;
     }
-    await insertTitle(client, actor, {
-      pageId,
-      workspaceId,
-      title,
-      type,
-      content: before.content,
-    });
-    await client.query(
-      "UPDATE page SET title = $2, type_id = $3, version = version + 1 WHERE id = $1",
-      [pageId, title, type],
-    );
-    // With its text the entry is a version already.
-    if (before.content === null) {
-      await saveSoon(client, actor, pageId.toLowerCase());
-    }
+    // The step of an agent is a version of its own, with the title that was there in front of it.
+    const isAgent = actor.tokenId !== undefined;
+    if (isAgent) await saveVersion(client, pageId, null, "before_agent");
+    const page = { id: pageId, workspaceId };
+    const { content } = before;
+    await updateTitle(client, actor, page, { title, type, content });
+    if (isAgent) await saveVersion(client, pageId, null, "agent");
     return {
       status: "changed" as const,
       page: await finish(client, workspaceId, placeId, pageId),

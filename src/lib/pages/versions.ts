@@ -2,9 +2,16 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { entryActor, instant, type EntryActor } from "@/lib/tasks/sql";
-import { openPage, type Source, type StoredPage } from "./collab";
+import {
+  comparePages,
+  openPage,
+  type Source,
+  type StoredPage,
+  type VersionSide,
+} from "./collab";
 import { convertContent, type ContentFormat } from "./content-read";
 import { selectRevision } from "./content-sql";
+import { selectTitles } from "./content-titles";
 import { checkEditable } from "./content-write";
 import { UUID } from "./read";
 import {
@@ -46,7 +53,7 @@ const HAS_CONTENT = "(v.content IS NOT NULL OR v.blocks IS NOT NULL)";
 type Refused = { status: "not_found" | "forbidden" };
 
 /** The place of the page, if the actor may see the history there. */
-async function checkHistory(
+export async function checkHistory(
   client: PoolClient,
   pageId: string,
 ): Promise<{ status: "ok"; placeId: string } | Refused> {
@@ -94,6 +101,38 @@ export function listPageVersions(
   });
 }
 
+export type StoredVersion = {
+  title: string;
+  type: string;
+  source: Source | StoredPage;
+};
+
+/** Null if the page has no such version, or for an entry that is none. */
+export async function selectVersion(
+  client: PoolClient,
+  pageId: string,
+  number: number,
+): Promise<StoredVersion | null> {
+  const { rows } = await client.query<{
+    id: string;
+    title: string;
+    type: string;
+    markdown: string | null;
+    json: string | null;
+  }>(
+    `SELECT v.page_id AS id, v.title, v.type_id AS type, v.content AS markdown,
+            v.blocks::text AS json
+       FROM page_version v
+      WHERE v.page_id = $1 AND v.number = $2 AND ${HAS_CONTENT}`,
+    [pageId, number],
+  );
+  if (!rows[0]) return null;
+  const { id, title, type, markdown, json } = rows[0];
+  const source: Source | StoredPage =
+    json === null ? { format: 0, pageId: id, markdown: markdown! } : { json };
+  return { title, type, source };
+}
+
 /**
  * The content of a version in UTF-8. Objects it points to have their current title, and only if the
  * actor may see them. Throws a ConversionError when there is no time for the conversion.
@@ -108,24 +147,68 @@ export async function readPageVersion(
   const found = await withActingAccount(actor, async (client) => {
     const access = await checkHistory(client, pageId);
     if (access.status !== "ok") return access;
-    const { rows } = await client.query<{
-      id: string;
-      markdown: string | null;
-      json: string | null;
-    }>(
-      `SELECT v.page_id AS id, v.content AS markdown, v.blocks::text AS json FROM page_version v
-        WHERE v.page_id = $1 AND v.number = $2 AND ${HAS_CONTENT}`,
-      [pageId, number],
-    );
-    if (!rows[0]) return { status: "not_found" as const };
-    const { id, markdown, json } = rows[0];
-    const source: Source | StoredPage =
-      json === null ? { format: 0, pageId: id, markdown: markdown! } : { json };
-    return { ...access, source };
+    const version = await selectVersion(client, pageId, number);
+    if (!version) return { status: "not_found" as const };
+    return { ...access, source: version.source };
   });
   if (found.status !== "ok") return found;
   const { placeId, source } = found;
   const { body } = await convertContent(actor, placeId, source, format);
+  return { status: "ok", body };
+}
+
+/**
+ * What differs between two versions of a page: a PageComparison as JSON in UTF-8. Objects they point
+ * to show their title only if the actor may see them. `unchanged` adds the HTML of what is the same,
+ * `embedded` makes it HTML for a page of the interface. Throws a ConversionError when there is no
+ * time for the conversion.
+ */
+export async function comparePageVersions(
+  actor: Actor,
+  pageId: string,
+  from: number,
+  to: number,
+  { unchanged = false, embedded = false } = {},
+): Promise<{ status: "ok"; body: Uint8Array<ArrayBuffer> } | Refused> {
+  if (!UUID.test(pageId)) return { status: "not_found" };
+  const found = await withActingAccount(actor, async (client) => {
+    const access = await checkHistory(client, pageId);
+    if (access.status !== "ok") return access;
+    const before = await selectVersion(client, pageId, from);
+    const after = await selectVersion(client, pageId, to);
+    return before && after
+      ? { ...access, before, after }
+      : { status: "not_found" as const };
+  });
+  if (found.status !== "ok") return found;
+  const open = async (number: number, version: StoredVersion) => {
+    const { title, type, source } = version;
+    const opened = await openPage(source);
+    if (!opened.ok) throw new Error("The stored page cannot be read");
+    const side: VersionSide = { number, title, type };
+    const { page, targets } = opened;
+    return { side, targets, stored: { page, isMarkdown: !("json" in source) } };
+  };
+  const [before, after] = await Promise.all([
+    open(from, found.before),
+    open(to, found.after),
+  ]);
+  const targets = [...before.targets, ...after.targets];
+  const titles =
+    targets.length === 0
+      ? []
+      : await withActingAccount(actor, (client) =>
+          selectTitles(client, found.placeId, targets),
+        );
+  const body = await comparePages({
+    from: before.side,
+    to: after.side,
+    before: before.stored,
+    after: after.stored,
+    titles,
+    unchanged,
+    embedded,
+  });
   return { status: "ok", body };
 }
 
