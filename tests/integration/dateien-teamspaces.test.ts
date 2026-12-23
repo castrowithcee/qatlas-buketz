@@ -111,8 +111,8 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
   ('${teamspace}', '${workspace}', 'teamspace', '${ids.editor}', ${role("project_editor")}),
   ('${teamspace}', '${workspace}', 'teamspace', '${ids.viewer}', ${role("project_viewer")});
 COMMIT;
-INSERT INTO app.api_token (user_id, name, token_hash, prefix, project_ids)
-  VALUES ('${ids.editor}', 'eng', '${restricted.hash}', 'p', ARRAY['${project}']::uuid[]);
+INSERT INTO app.api_token (user_id, name, token_hash, prefix, workspace_ids, project_ids)
+  VALUES ('${ids.editor}', 'eng', '${restricted.hash}', 'p', '{}', ARRAY['${project}']::uuid[]);
 WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${task}', '${project}', '${workspace}') RETURNING task_id)
 INSERT INTO app.task (id, workspace_id, title, status_id)
