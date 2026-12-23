@@ -11,10 +11,27 @@ import {
   type InvalidFieldValue,
 } from "@/lib/fields";
 import {
+  addNewResponsibleGroup,
+  checkResponsibleGroup,
+  isResponsibleSql,
+  lockNewResponsibleGroup,
+  lockResponsibleGroup,
+  responsibleGroupSql,
+  setResponsibleGroup,
+  type NewResponsibleGroup,
+  type NewResponsibleGroupRefusal,
+  type ResponsibleGroup,
+  type ResponsibleGroupRefusal,
+} from "@/lib/groups";
+import {
   clientHasProjectPermission,
   clientHasWorkspacePermission,
 } from "@/lib/permissions";
-import { addFirstManager, strongestRoleSql } from "@/lib/places";
+import {
+  addFirstManager,
+  isLastManagerError,
+  strongestRoleSql,
+} from "@/lib/places";
 import { recordChange } from "@/lib/sync";
 import { normalizeProjectName } from "./name";
 import type { ProjectSharing } from "./sharing";
@@ -44,6 +61,8 @@ export type Project = {
   customFields: FieldValues;
   /** Who shares its tasks with other projects. Null unless the actor manages the project. */
   sharing: ProjectSharing | null;
+  /** One of the groups with a role in it, whose leads manage it. */
+  responsibleGroup: ResponsibleGroup | null;
   version: number;
   /** The strongest role the actor holds in it, own or through a group. Null for an owner of the workspace without any. */
   roleName: string | null;
@@ -51,17 +70,19 @@ export type Project = {
 
 export type CreateProjectResult =
   | { status: "created"; project: { id: string; name: string } }
-  | { status: "forbidden" | "invalid_name" };
+  | { status: "forbidden" | "invalid_name" | NewResponsibleGroupRefusal };
 
 /**
- * Creates a project in the workspace and makes the actor its manager. Needs projects.create in
- * the workspace. The row is inserted without RETURNING under an id made here: it does not pass
- * the SELECT policy before the first membership exists, which follows in the same transaction.
+ * Creates a project in the workspace and makes the actor its manager, and with a group of the actor
+ * that one responsible, which a token may not do. Needs projects.create in the workspace. The row is
+ * inserted without RETURNING under an id made here: it does not pass the SELECT policy before the
+ * first membership exists, which follows in the same transaction.
  */
 export async function createProject(
   actor: Actor,
   workspaceId: string,
   rawName: string,
+  responsibleGroup: NewResponsibleGroup | null = null,
 ): Promise<CreateProjectResult> {
   const name = normalizeProjectName(rawName);
   if (!name) return { status: "invalid_name" };
@@ -74,15 +95,23 @@ export async function createProject(
         client,
         workspaceId,
         "projects.create",
-      ))
+      )) ||
+      (responsibleGroup && actor.tokenId !== undefined)
     ) {
       return { status: "forbidden" as const };
     }
+    const refused =
+      responsibleGroup &&
+      (await lockNewResponsibleGroup(client, workspaceId, responsibleGroup));
+    if (refused) return { status: refused };
     await client.query(
       "INSERT INTO project (id, workspace_id, name) VALUES ($1, $2, $3)",
       [id, workspaceId, name],
     );
     await addFirstManager(client, "project", { id, workspaceId }, actor);
+    if (responsibleGroup) {
+      await addNewResponsibleGroup(client, id, responsibleGroup);
+    }
     await recordProject(client, { id, workspaceId, version: 1 });
     return { status: "created" as const, project: { id, name } };
   });
@@ -106,6 +135,7 @@ const PROJECT_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
        p.archived_at IS NOT NULL AS archived, p.version,
        CASE WHEN app.has_project_permission(p.id, 'project.manage') THEN p.sharing END AS sharing,
        ${fieldValuesSql("project_id", "p.id")} AS "customFields",
+       ${responsibleGroupSql("p.id")} AS "responsibleGroup",
        (SELECT s.name FROM (${strongestRoleSql("p.id", "app.acting_account()")}) s) AS "roleName"`;
 
 /**
@@ -140,12 +170,17 @@ export type ProjectPage = {
 
 /**
  * One page of the projects of a workspace that the actor sees, archived ones included, sorted by
- * lower(name), id. Null when the actor is no member of the workspace or its token does not reach it.
+ * lower(name), id, or of those a group is responsible for. Null when the actor is no member of the
+ * workspace or its token does not reach it.
  */
 export function listProjectsPage(
   actor: Actor,
   workspaceId: string,
-  input: { limit: number; after: ProjectPageCursor | null },
+  input: {
+    limit: number;
+    after: ProjectPageCursor | null;
+    responsibleGroupId?: string;
+  },
 ): Promise<ProjectPage | null> {
   if (!UUID.test(workspaceId)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
@@ -160,6 +195,7 @@ export function listProjectsPage(
          FROM project p
         WHERE p.workspace_id = $1
           AND ($2::text IS NULL OR (lower(p.name), p.id) > ($2::text, $3::uuid))
+          AND ${isResponsibleSql("p.id", "$5")}
         ORDER BY lower(p.name), p.id
         LIMIT $4`,
       [
@@ -167,6 +203,7 @@ export function listProjectsPage(
         input.after?.name ?? null,
         input.after?.id ?? null,
         input.limit + 1,
+        input.responsibleGroupId ?? null,
       ],
     );
     const rows = result.rows.slice(0, input.limit);
@@ -214,18 +251,29 @@ export type ProjectChange = {
   /** Archiving an archived project keeps its first archive time. */
   archived?: true;
   sharing?: ProjectSharing;
+  /** One of the groups with a role in it, null for none. Not for a token. */
+  responsibleGroupId?: string | null;
   /** New values by field id, null empties a field. */
   customFields?: Record<string, unknown>;
 };
 
 export type ChangeProjectResult =
   | { status: "changed"; project: Project }
-  | { status: "not_found" | "forbidden" | "invalid_name" }
+  | {
+      status:
+        | "not_found"
+        | "forbidden"
+        | "invalid_name"
+        | ResponsibleGroupRefusal
+        /** Without the leads of the former group nobody else would manage it. */
+        | "last_manager";
+    }
   | InvalidFieldValue
   | VersionConflict;
 
 /**
- * Renames, archives, sets who shares the tasks and the values of the fields of the project itself.
+ * Renames, archives, sets who shares the tasks, the responsible group and the values of the fields
+ * of the project itself.
  * Values alone need project.edit, everything else project.manage, which is "structure and members".
  * To an account that is no member the project does not exist.
  */
@@ -242,12 +290,18 @@ export async function changeProject(
     change.customFields !== undefined &&
     name === undefined &&
     change.archived === undefined &&
-    change.sharing === undefined;
-  return withActingAccount(actor, async (client) => {
+    change.sharing === undefined &&
+    change.responsibleGroupId === undefined;
+  const { responsibleGroupId } = change;
+  return withActingAccount<ChangeProjectResult>(actor, async (client) => {
     if (
       !(await clientHasProjectPermission(client, projectId, "project.view"))
     ) {
       return { status: "not_found" as const };
+    }
+    if (responsibleGroupId !== undefined) {
+      if (actor.tokenId !== undefined) return { status: "forbidden" };
+      await lockResponsibleGroup(client, projectId, responsibleGroupId);
     }
     if (
       !(await clientHasProjectPermission(
@@ -274,6 +328,13 @@ export async function changeProject(
       current: before.customFields,
     });
     if (fields.status === "invalid") return fields;
+    const responsible =
+      responsibleGroupId === undefined
+        ? "same"
+        : await checkResponsibleGroup(client, projectId, responsibleGroupId);
+    if (responsible !== "same" && responsible !== "change") {
+      return { status: responsible };
+    }
     await writeFieldValues(
       client,
       before.workspaceId,
@@ -293,11 +354,15 @@ export async function changeProject(
           projectId,
           name ?? null,
           change.archived ?? false,
-          // Values are part of the project. This only wakes the trigger, which sets the version.
-          fields.changes.length > 0 ? 1 : 0,
+          // Values and the responsible group are part of the project. This only wakes the trigger,
+          // which sets the version.
+          fields.changes.length > 0 || responsible === "change" ? 1 : 0,
           change.sharing ?? null,
         ],
       );
+      if (responsibleGroupId !== undefined && responsible === "change") {
+        await setResponsibleGroup(client, projectId, responsibleGroupId);
+      }
     } else if (fields.changes.length > 0) {
       // The policies let nobody without project.manage update the row itself.
       await client.query("SELECT app.count_project_version($1)", [projectId]);
@@ -305,6 +370,9 @@ export async function changeProject(
     const project = await selectProject(client, projectId);
     await recordProject(client, project!);
     return { status: "changed" as const, project: project! };
+  }).catch((error: unknown) => {
+    if (isLastManagerError(error)) return { status: "last_manager" as const };
+    throw error;
   });
 }
 

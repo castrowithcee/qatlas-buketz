@@ -4,10 +4,27 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import {
+  addNewResponsibleGroup,
+  checkResponsibleGroup,
+  isResponsibleSql,
+  lockNewResponsibleGroup,
+  lockResponsibleGroup,
+  responsibleGroupSql,
+  setResponsibleGroup,
+  type NewResponsibleGroup,
+  type NewResponsibleGroupRefusal,
+  type ResponsibleGroup,
+  type ResponsibleGroupRefusal,
+} from "@/lib/groups";
+import {
   clientHasPlacePermission,
   clientHasWorkspacePermission,
 } from "@/lib/permissions";
-import { addFirstManager, strongestRoleSql } from "@/lib/places";
+import {
+  addFirstManager,
+  isLastManagerError,
+  strongestRoleSql,
+} from "@/lib/places";
 import { recordChange } from "@/lib/sync";
 import { normalizeTeamspaceDescription, normalizeTeamspaceName } from "./rules";
 
@@ -29,6 +46,8 @@ export type Teamspace = {
   /** Plain text, empty when there is none. */
   description: string;
   archived: boolean;
+  /** One of the groups with a role in it, whose leads manage it. */
+  responsibleGroup: ResponsibleGroup | null;
   version: number;
   /** The strongest role the actor holds in it, own or through a group. Null for one who sees it without any. */
   roleName: string | null;
@@ -36,6 +55,7 @@ export type Teamspace = {
 
 const COLUMNS = `t.id, t.workspace_id AS "workspaceId", t.name, t.description,
        t.archived_at IS NOT NULL AS archived, t.version,
+       ${responsibleGroupSql("t.id")} AS "responsibleGroup",
        (SELECT s.name FROM (${strongestRoleSql("t.id", "app.acting_account()")}) s) AS "roleName"`;
 
 async function selectTeamspace(
@@ -83,6 +103,7 @@ async function selectTeamspaces(
     /** Null: all. */
     limit: number | null;
     after: TeamspacePageCursor | null;
+    responsibleGroupId?: string;
   },
 ): Promise<{ teamspace: Teamspace; sortName: string }[]> {
   const { rows } = await client.query<Teamspace & { sortName: string }>(
@@ -90,6 +111,7 @@ async function selectTeamspaces(
        FROM teamspace t
       WHERE t.workspace_id = $1 AND (t.archived_at IS NOT NULL) = $2::boolean
         AND ($3::text IS NULL OR (lower(t.name), t.id) > ($3::text, $4::uuid))
+        AND ${isResponsibleSql("t.id", "$6")}
       ORDER BY lower(t.name), t.id
       LIMIT $5`,
     [
@@ -98,6 +120,7 @@ async function selectTeamspaces(
       input.after?.name ?? null,
       input.after?.id ?? null,
       input.limit,
+      input.responsibleGroupId ?? null,
     ],
   );
   return rows.map(({ sortName, ...teamspace }) => ({ teamspace, sortName }));
@@ -111,7 +134,8 @@ export type TeamspacePage = {
 
 /**
  * One page of the teamspaces of a workspace that the actor sees, sorted by lower(name), id: those
- * in use, or the archived ones. Null when the workspace does not exist for the actor.
+ * in use, or the archived ones, or of those the ones a group is responsible for. Null when the
+ * workspace does not exist for the actor.
  */
 export function listTeamspacesPage(
   actor: Actor,
@@ -120,6 +144,7 @@ export function listTeamspacesPage(
     archived: boolean;
     limit: number;
     after: TeamspacePageCursor | null;
+    responsibleGroupId?: string;
   },
 ): Promise<TeamspacePage | null> {
   if (!UUID.test(workspaceId)) return Promise.resolve(null);
@@ -196,18 +221,27 @@ export type CreateTeamspaceResult =
   | { status: "created"; teamspace: Teamspace }
   | {
       status:
-        "not_found" | "forbidden" | "invalid_name" | "invalid_description";
+        | "not_found"
+        | "forbidden"
+        | "invalid_name"
+        | "invalid_description"
+        | NewResponsibleGroupRefusal;
     };
 
 /**
- * Creates a teamspace and makes the actor its manager. Needs teamspaces.create in the workspace.
+ * Creates a teamspace and makes the actor its manager, and with a group of the actor that one
+ * responsible, which a token may not do. Needs teamspaces.create in the workspace.
  * Inserted without RETURNING under an id made here: the row passes the SELECT policy only with the
  * first membership.
  */
 export async function createTeamspace(
   actor: Actor,
   workspaceId: string,
-  input: { name: string; description?: string },
+  input: {
+    name: string;
+    description?: string;
+    responsibleGroup?: NewResponsibleGroup;
+  },
 ): Promise<CreateTeamspaceResult> {
   const name = normalizeTeamspaceName(input.name);
   if (name === null) return { status: "invalid_name" };
@@ -215,6 +249,7 @@ export async function createTeamspace(
   if (description === null) return { status: "invalid_description" };
   if (!UUID.test(workspaceId)) return { status: "not_found" };
   const id = randomUUID();
+  const { responsibleGroup } = input;
   return withActingAccount(actor, async (client) => {
     if ((await selectWorkspaceName(client, workspaceId)) === null) {
       return { status: "not_found" as const };
@@ -224,15 +259,23 @@ export async function createTeamspace(
         client,
         workspaceId,
         "teamspaces.create",
-      ))
+      )) ||
+      (responsibleGroup && actor.tokenId !== undefined)
     ) {
       return { status: "forbidden" as const };
     }
+    const refused =
+      responsibleGroup &&
+      (await lockNewResponsibleGroup(client, workspaceId, responsibleGroup));
+    if (refused) return { status: refused };
     await client.query(
       "INSERT INTO teamspace (id, workspace_id, name, description) VALUES ($1, $2, $3, $4)",
       [id, workspaceId, name, description],
     );
     await addFirstManager(client, "teamspace", { id, workspaceId }, actor);
+    if (responsibleGroup) {
+      await addNewResponsibleGroup(client, id, responsibleGroup);
+    }
     const teamspace = (await selectTeamspace(client, id))!;
     await recordTeamspace(client, teamspace);
     return { status: "created" as const, teamspace };
@@ -246,17 +289,28 @@ export type TeamspaceChange = {
   description?: string;
   /** Archiving an archived one keeps its first archive time, false brings it back. */
   archived?: boolean;
+  /** One of the groups with a role in it, null for none. Not for a token. */
+  responsibleGroupId?: string | null;
 };
 
 export type ChangeTeamspaceResult =
   | { status: "changed"; teamspace: Teamspace }
   | {
       status:
-        "not_found" | "forbidden" | "invalid_name" | "invalid_description";
+        | "not_found"
+        | "forbidden"
+        | "invalid_name"
+        | "invalid_description"
+        | ResponsibleGroupRefusal
+        /** Without the leads of the former group nobody else would manage it. */
+        | "last_manager";
     }
   | VersionConflict;
 
-/** Renames, describes, archives and brings back. Needs project.manage in the teamspace. */
+/**
+ * Renames, describes, archives, brings back and sets the responsible group. Needs project.manage in
+ * the teamspace.
+ */
 export async function changeTeamspace(
   actor: Actor,
   teamspaceId: string,
@@ -271,10 +325,15 @@ export async function changeTeamspace(
       : normalizeTeamspaceDescription(change.description);
   if (description === null) return { status: "invalid_description" };
   if (!UUID.test(teamspaceId)) return { status: "not_found" };
-  return withActingAccount(actor, async (client) => {
+  const { responsibleGroupId } = change;
+  return withActingAccount<ChangeTeamspaceResult>(actor, async (client) => {
     const may = (permission: "project.view" | "project.manage") =>
       clientHasPlacePermission(client, "teamspace", teamspaceId, permission);
     if (!(await may("project.view"))) return { status: "not_found" as const };
+    if (responsibleGroupId !== undefined) {
+      if (actor.tokenId !== undefined) return { status: "forbidden" };
+      await lockResponsibleGroup(client, teamspaceId, responsibleGroupId);
+    }
     if (!(await may("project.manage"))) return { status: "forbidden" as const };
     const conflict = await lockVersion(
       client,
@@ -283,18 +342,39 @@ export async function changeTeamspace(
       change.version,
     );
     if (conflict) return conflict;
+    const responsible =
+      responsibleGroupId === undefined
+        ? "same"
+        : await checkResponsibleGroup(client, teamspaceId, responsibleGroupId);
+    if (responsible !== "same" && responsible !== "change") {
+      return { status: responsible };
+    }
     await client.query(
       `UPDATE teamspace
           SET name = COALESCE($2::text, name),
               description = COALESCE($3::text, description),
               archived_at = CASE $4::boolean WHEN true THEN COALESCE(archived_at, now())
                                              WHEN false THEN NULL
-                                             ELSE archived_at END
+                                             ELSE archived_at END,
+              version = version + $5::integer
         WHERE id = $1`,
-      [teamspaceId, name ?? null, description ?? null, change.archived ?? null],
+      [
+        teamspaceId,
+        name ?? null,
+        description ?? null,
+        change.archived ?? null,
+        // The responsible group is part of it. This only wakes the trigger, which sets the version.
+        responsible === "change" ? 1 : 0,
+      ],
     );
+    if (responsibleGroupId !== undefined && responsible === "change") {
+      await setResponsibleGroup(client, teamspaceId, responsibleGroupId);
+    }
     const teamspace = (await selectTeamspace(client, teamspaceId))!;
     await recordTeamspace(client, teamspace);
     return { status: "changed" as const, teamspace };
+  }).catch((error: unknown) => {
+    if (isLastManagerError(error)) return { status: "last_manager" as const };
+    throw error;
   });
 }

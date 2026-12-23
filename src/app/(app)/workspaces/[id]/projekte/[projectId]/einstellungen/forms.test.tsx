@@ -8,15 +8,22 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  changeResponsibleGroupAction,
   changeRoleAction,
   changeSharingAction,
   createProjectAction,
   renameProjectAction,
 } from "../../actions";
 import { CreateProjectForm } from "../../project-forms";
-import { ChangeRoleForm, RenameProjectForm, SharingForm } from "./forms";
+import {
+  ChangeRoleForm,
+  RenameProjectForm,
+  ResponsibleGroupForm,
+  SharingForm,
+} from "./forms";
 
 vi.mock("../../actions", () => ({
+  changeResponsibleGroupAction: vi.fn(async () => null),
   changeRoleAction: vi.fn(async () => null),
   changeSharingAction: vi.fn(async () => null),
   createProjectAction: vi.fn(async () => null),
@@ -124,5 +131,88 @@ describe("a refused form", () => {
     fireEvent.change(input(), { target: { value: "Neues Projekt" } });
     await send(input());
     expect(input().value).toBe("Neues Projekt");
+  });
+});
+
+describe("the responsible group", () => {
+  const select = (label: string) =>
+    screen.getByLabelText<HTMLSelectElement>(label);
+  const submit = (element: HTMLSelectElement) =>
+    act(async () => fireEvent.submit(element.form!));
+  const choice = {
+    groups: [
+      {
+        id: "g",
+        name: "Team",
+        description: "",
+        memberCount: 3,
+        externalCount: 1,
+      },
+    ],
+    roles: [
+      { id: "viewer", name: "Leser" },
+      { id: "editor", name: "Bearbeiter" },
+    ],
+  };
+
+  it("names who gets access and keeps group and role after a refusal", async () => {
+    vi.mocked(createProjectAction).mockResolvedValue({
+      tone: "error",
+      message: "Abgelehnt.",
+      entered: "Neu",
+      enteredGroup: "g",
+      enteredRole: "editor",
+    });
+    render(<CreateProjectForm workspaceId="w" choice={choice} />);
+    const group = select("Verantwortliche Gruppe (optional)");
+    expect(group.options[1]!.textContent).toBe(
+      "Team: 3 Mitglieder, davon 1 extern",
+    );
+    expect(select("Rolle der Gruppe im Projekt").value).toBe("viewer");
+    fireEvent.change(group, { target: { value: "g" } });
+    fireEvent.change(select("Rolle der Gruppe im Projekt"), {
+      target: { value: "editor" },
+    });
+    await submit(group);
+    expect(group.value).toBe("g");
+    expect(select("Rolle der Gruppe im Projekt").value).toBe("editor");
+  });
+
+  it("offers no choice without a group of one's own", () => {
+    render(
+      <CreateProjectForm workspaceId="w" choice={{ ...choice, groups: [] }} />,
+    );
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
+  it("keeps the choice after a conflict and sends the new version next", async () => {
+    const form = (version: number) => (
+      <ResponsibleGroupForm
+        projectId="p"
+        version={version}
+        groupId=""
+        groups={choice.groups}
+      />
+    );
+    const answer = {
+      tone: "error",
+      message: "Das Projekt wurde inzwischen geändert.",
+      entered: "g",
+    } as const;
+    const view = render(form(1));
+    vi.mocked(changeResponsibleGroupAction)
+      .mockImplementationOnce(async () => {
+        view.rerender(form(2));
+        return answer;
+      })
+      .mockResolvedValueOnce(answer);
+    const group = select("Verantwortliche Gruppe");
+    fireEvent.change(group, { target: { value: "g" } });
+    await submit(group);
+    expect(group.value).toBe("g");
+    await submit(group);
+    const sent = vi.mocked(changeResponsibleGroupAction).mock.calls[1]![1];
+    expect(sent.get("responsibleGroupId")).toBe("g");
+    expect(sent.get("version")).toBe("2");
   });
 });

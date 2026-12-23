@@ -1,6 +1,7 @@
 import { errors } from "@/lib/api/errors";
 import type {
   AddGroupMemberResult,
+  ChangeGroupLeadResult,
   ChangeGroupResult,
   CreateGroupResult,
   DeleteGroupResult,
@@ -22,6 +23,7 @@ type Refusal = Exclude<
   | CreateGroupResult
   | ChangeGroupResult
   | DeleteGroupResult
+  | ChangeGroupLeadResult
   | AddGroupMemberResult
   | RemoveGroupMemberResult,
   { status: "created" | "changed" | "deleted" | "added" | "removed" }

@@ -25,6 +25,7 @@ const accounts = uuids(
   "nobody", // without any membership
   "grouped", // in places only through groups
   "both", // viewer of its own, editor through a group
+  "lead", // leads both groups, one of them is responsible for a place
 );
 type Account = keyof typeof accounts;
 type Place = keyof typeof places;
@@ -38,21 +39,24 @@ const workspaceMembers: [keyof typeof ws, Account, "owner"?][] = [
   ["w1", "owner", "owner"],
   ["w1", "grouped"],
   ["w1", "both"],
+  ["w1", "lead"],
   ["w2", "manager"],
   ["w3", "foreign"],
 ];
 const groups = uuids("g1", "g2");
 type Group = keyof typeof groups;
-const groupMembers: [Group, Account][] = [
+const groupMembers: [Group, Account, "lead"?][] = [
   ["g1", "grouped"],
   ["g2", "grouped"],
   ["g1", "both"],
+  ["g1", "lead", "lead"],
+  ["g2", "lead", "lead"],
 ];
 // Both in w1.
-const groupRoles: [Place, Group, string][] = [
+const groupRoles: [Place, Group, string, "responsible"?][] = [
   ["p1", "g1", "editor"],
   ["p2", "g1", "viewer"],
-  ["p2", "g2", "commenter"],
+  ["p2", "g2", "commenter", "responsible"],
 ];
 const placeMembers: [Place, Account, string][] = [
   ["p1", "manager", "manager"],
@@ -100,6 +104,8 @@ const tokens: Record<string, Token> = {
   "through groups": { owner: "grouped" },
   "through groups, one place": { owner: "grouped", places: [places.p2] },
   "through groups, another workspace": { owner: "grouped", ws: [ws.w2] },
+  "of a lead": { owner: "lead" },
+  "of a lead, another place": { owner: "lead", places: [places.p1] },
 };
 const tokenIds = uuids(...Object.keys(tokens));
 
@@ -189,10 +195,10 @@ INSERT INTO app.account_group (id, workspace_id, name) VALUES
   ${Object.entries(groups)
     .map(([n, id]) => `('${id}', '${ws.w1}', '${n} ${run}')`)
     .join(",")};
-INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES
-  ${groupMembers.map(([g, n]) => `('${groups[g]}', '${ws.w1}', '${accounts[n]}')`).join(",")};
-INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id) VALUES
-  ${groupRoles.map(([p, g, key]) => `('${places[p]}', '${ws.w1}', 'project', '${groups[g]}', ${role("project", `project_${key}`)})`).join(",")};
+INSERT INTO app.account_group_member (group_id, workspace_id, user_id, lead) VALUES
+  ${groupMembers.map(([g, n, lead]) => `('${groups[g]}', '${ws.w1}', '${accounts[n]}', ${lead === "lead"})`).join(",")};
+INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id, responsible) VALUES
+  ${groupRoles.map(([p, g, key, mark]) => `('${places[p]}', '${ws.w1}', 'project', '${groups[g]}', ${role("project", `project_${key}`)}, ${mark === "responsible"})`).join(",")};
 INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, workspace_ids, project_ids, revoked_at) VALUES
   ${Object.entries(tokens)
     .map(([n, t]) => {
@@ -260,7 +266,15 @@ INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, vers
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
   SELECT id, workspace_id, n, title, type_id, '' FROM app.page, generate_series(1, 2) n
    WHERE id IN (${list(Object.values(places))});
-COMMIT;`,
+INSERT INTO app.file (id, workspace_id, project_id, name)
+  SELECT id, workspace_id, id, 'x' FROM app.project WHERE id IN (${list(Object.values(places))});
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  SELECT id, workspace_id, 1, name, 'x', 0, repeat('0', 64), concat_ws('/', substr(id::text, 1, 2), substr(id::text, 3, 2), replace(id::text, '-', '')) FROM app.file
+   WHERE id IN (${list(Object.values(places))});
+COMMIT;
+INSERT INTO app.task_attachment (task_id, workspace_id, project_id, file_id)
+  SELECT task_id, workspace_id, project_id, project_id FROM app.task_project
+   WHERE task_id IN (${list(Object.values(tasks))});`,
   );
   expect(out).not.toContain("ERROR");
 });
@@ -277,21 +291,25 @@ DELETE FROM app.auth_user WHERE id IN (${list(Object.values(accounts))});`,
 const nameOf = new Map(Object.entries(places).map(([n, id]) => [id, n]));
 
 describe("the places in which an actor has a permission", () => {
-  // Line per permission: the set, the answers for the single places.
+  // Line per permission: the set, the answers for the single places, and in which of them the actor
+  // is one of the accounts with the permission.
   const question = `SELECT x.perm,
        ARRAY(SELECT app.places_with_permission(x.perm) ORDER BY 1),
        ARRAY(SELECT p FROM unnest(ARRAY[${list(Object.values(places))}]::uuid[]) p
-              WHERE app.has_place_permission(p, x.perm) ORDER BY 1)
+              WHERE app.has_place_permission(p, x.perm) ORDER BY 1),
+       ARRAY(SELECT p FROM unnest(ARRAY[${list(Object.values(places))}]::uuid[]) p
+              WHERE app.acting_account() IN (SELECT app.accounts_with_permission(p, x.perm)) ORDER BY 1)
   FROM unnest(ARRAY[${list([...PROJECT_PERMISSIONS, "projects.create", "nope"])}]) WITH ORDINALITY x (perm, n)
  ORDER BY x.n;`;
 
-  it("are the same as a set and asked one by one", () => {
+  it("are the same as a set, asked one by one and by account", () => {
     const answers = perActor([...acting, ...withoutAccount], question);
     for (const [name, lines] of answers) {
       expect(lines, name).toHaveLength(PROJECT_PERMISSIONS.length + 2);
       for (const line of lines) {
-        const [permission, set, single] = line.split("|");
+        const [permission, set, single, listed] = line.split("|");
         expect(set, `${name} ${permission}`).toBe(single);
+        expect(listed, `${name} ${permission}`).toBe(single);
       }
     }
     // Both could be wrong in the same way.
@@ -313,6 +331,15 @@ describe("the places in which an actor has a permission", () => {
     expect(allowed("grouped", "project.edit")).toEqual(["p1"]);
     expect(allowed("grouped", "project.manage")).toEqual([]);
     expect(allowed("both", "project.edit")).toEqual(["p1"]);
+    // A lead manages where the group is responsible, and nowhere else.
+    expect(view("lead")).toEqual(["p1", "p2"]);
+    expect(allowed("lead", "project.edit")).toEqual(["p1", "p2"]);
+    expect(allowed("lead", "project.manage")).toEqual(["p2"]);
+    expect(allowed("token of a lead", "project.manage")).toEqual(["p2"]);
+    expect(view("token of a lead, another place")).toEqual(["p1"]);
+    expect(allowed("token of a lead, another place", "project.manage")).toEqual(
+      [],
+    );
     expect(allowed("viewer", "project.edit")).toEqual([]);
     expect(view("token through groups")).toEqual(["p1", "p2"]);
     expect(view("token through groups, one place")).toEqual(["p2"]);
@@ -381,6 +408,17 @@ describe("what the policies show", () => {
         "project.view",
       ]),
     ),
+    ...assignments.flatMap(([t, p]) =>
+      [
+        ["task", tasks[t]],
+        ["place", places[p]],
+      ].map((asked) => [
+        "task_attachment",
+        `${tasks[t]} ${places[p]}`,
+        ...asked,
+        "project.view",
+      ]),
+    ),
     ["task_dependency", tasks.t2, "task", tasks.t2, "project.view"],
     ["task_dependency", tasks.t2, "task", tasks.t1, "project.view"],
     ["task_parent", tasks.t2, "task", tasks.t2, "project.view"],
@@ -422,6 +460,7 @@ describe("what the policies show", () => {
   UNION ALL SELECT 'task_dependency', task_id::text FROM app.task_dependency WHERE task_id ${ownTasks}
   UNION ALL SELECT 'task_parent', task_id::text FROM app.task_parent WHERE task_id ${ownTasks}
   UNION ALL SELECT 'task_project', concat_ws(' ', task_id, project_id) FROM app.task_project WHERE task_id ${ownTasks}
+  UNION ALL SELECT 'task_attachment', concat_ws(' ', task_id, project_id) FROM app.task_attachment WHERE task_id ${ownTasks}
   UNION ALL SELECT 'change', concat_ws(' ', object_id, project_id) FROM app.change WHERE object_id ${ownTasks}
   UNION ALL SELECT 'place', id::text FROM app.place WHERE id ${ownPlaces}
   UNION ALL SELECT 'place_group', concat_ws(' ', place_id, group_id) FROM app.place_group WHERE place_id ${ownPlaces}
@@ -458,6 +497,7 @@ SELECT count(*), count(*) FILTER (WHERE single.key IS NULL), count(*) FILTER (WH
       `SELECT 'task', id FROM app.task WHERE id ${ownTasks}
 UNION ALL SELECT 'task_project', task_id FROM app.task_project WHERE task_id ${ownTasks}
 UNION ALL SELECT 'comment', task_id FROM app.task_comment WHERE task_id ${ownTasks}
+UNION ALL SELECT 'attachment', task_id FROM app.task_attachment WHERE task_id ${ownTasks}
 UNION ALL SELECT 'page', id FROM app.page WHERE id ${ownPlaces}
 UNION ALL SELECT 'change', object_id FROM app.change WHERE object_id ${ownTasks};
 DELETE FROM app.task WHERE id ${ownTasks} RETURNING 'deleted', id;`,

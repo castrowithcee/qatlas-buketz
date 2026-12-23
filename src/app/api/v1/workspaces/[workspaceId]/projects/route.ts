@@ -34,6 +34,7 @@ export const GET = apiRoute(
       after: query.cursor
         ? decodeCursor(query.cursor, projectCursorSchema)
         : null,
+      responsibleGroupId: query.responsibleGroupId,
     });
     if (!page) throw errors.notFound();
     return listResponse(
