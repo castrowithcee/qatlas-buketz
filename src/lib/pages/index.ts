@@ -2,6 +2,7 @@ export * from "./content-follow";
 export * from "./content-live";
 export * from "./content-read";
 export { PAGE_CONTENT_JOB } from "./content-sql";
+export { readTargetTitles } from "./content-titles";
 export * from "./content-write";
 export { LimitError, limits as markdownLimits } from "./format/parser-limits";
 export * from "./move";

@@ -1,0 +1,95 @@
+import { Editor, Extension, type Extensions } from "@tiptap/core";
+import Collaboration from "@tiptap/extension-collaboration";
+import { Plugin } from "@tiptap/pm/state";
+import type * as Y from "yjs";
+import { FRAGMENT } from "@/lib/pages/collab/shape";
+import type { IssueCode } from "@/lib/pages/format/validate";
+import { BlockIds } from "./block-ids";
+import { Keyboard } from "./keyboard";
+import { pageLimits } from "./limits";
+import { nodeViews } from "./node-views";
+import { formatExtensions } from "./schema";
+import type { PageTitles } from "./titles";
+import { findUnknownTypes, keyOfTypes } from "./unknown-types";
+
+/** Tells the style sheet to show what an empty page invites to. */
+const EmptyHint = Extension.create({
+  name: "emptyHint",
+  addProseMirrorPlugins: () => [
+    new Plugin({
+      props: {
+        attributes: ({ doc: { childCount, firstChild } }) => {
+          const isEmpty =
+            childCount === 1 &&
+            firstChild!.type.name === "paragraph" &&
+            firstChild!.childCount === 0;
+          return isEmpty
+            ? { "data-placeholder": "Schreibe hier den Inhalt der Seite" }
+            : ({} as Record<string, string>);
+        },
+      },
+    }),
+  ],
+});
+
+/**
+ * An editor of the page in the document, with everything a page can hold. Menus and more shortcuts come in as
+ * further extensions.
+ */
+export function createPageEditor({
+  element,
+  document,
+  titles,
+  extensions = [],
+  onRefused,
+  onUnknown,
+  onChange,
+}: {
+  element: HTMLElement;
+  document: Y.Doc;
+  titles: PageTitles;
+  extensions?: Extensions;
+  /** A change would break a limit of the format and is not made. */
+  onRefused: (code: IssueCode) => void;
+  /**
+   * The page has something this editor cannot show. It keeps all of it, but takes no changes any more. `canRetry`: a
+   * new editor may be able to.
+   */
+  onUnknown: (canRetry: boolean) => void;
+  onChange: (editor: Editor) => void;
+}): Editor {
+  const fragment = document.getXmlFragment(FRAGMENT);
+  const unknown = findUnknownTypes(fragment);
+  return new Editor({
+    element,
+    injectCSS: false,
+    // Without it an editor removes what it does not know, for everybody.
+    enableContentCheck: true,
+    extensions: [
+      ...formatExtensions(unknown),
+      Collaboration.configure({ fragment }),
+      nodeViews(titles),
+      BlockIds,
+      pageLimits(onRefused),
+      Keyboard,
+      EmptyHint,
+      ...extensions,
+    ],
+    editorProps: {
+      attributes: {
+        class: "page-content",
+        role: "textbox",
+        "aria-multiline": "true",
+        "aria-label": "Inhalt der Seite",
+      },
+    },
+    onContentError: () =>
+      onUnknown(
+        // Somebody emptied the page: a new editor adds the paragraph to write in.
+        fragment.length === 0 ||
+          keyOfTypes(findUnknownTypes(fragment)) !== keyOfTypes(unknown),
+      ),
+    onCreate: ({ editor }) => onChange(editor),
+    onUpdate: ({ editor }) => onChange(editor),
+  });
+}

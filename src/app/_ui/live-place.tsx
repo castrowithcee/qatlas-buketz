@@ -13,7 +13,9 @@ import type { PagePlace } from "@/lib/pages";
 import { buttonClass } from "./button";
 import { followChanges, type Connection } from "./follow-changes";
 import { Icon } from "./icons";
+import { losePages } from "./open-pages";
 import { pagesChanged } from "./page-tree-store";
+import { RescuedTextSheet } from "./rescued-text";
 
 /** Keeps the pages of a project or teamspace up to date and says when that is not possible. */
 export function LivePlace({
@@ -36,7 +38,11 @@ export function LivePlace({
       placeId: place.id,
       refresh: () => startRefresh(() => router.refresh()),
       onPages: pagesChanged,
-      onConnection: setConnection,
+      onConnection(next) {
+        // Before the pages go away with the place.
+        if (next === "lost") losePages(place.id);
+        setConnection(next);
+      },
     });
     follower.current = following;
     return following.stop;
@@ -46,9 +52,18 @@ export function LivePlace({
     if (!refreshing) follower.current?.refreshed();
   }, [refreshing]);
 
-  if (connection === "lost") return <AccessLost kind={place.kind} />;
+  if (connection === "lost") {
+    return (
+      <>
+        <AccessLost kind={place.kind} />
+        {/* After it, so that it opens on top. */}
+        <RescuedTextSheet key="lost" />
+      </>
+    );
+  }
   return (
     <>
+      <RescuedTextSheet />
       {children}
       {/* Stays above the navigation bar of small screens and hides nothing at the end of the page. */}
       <div className="pointer-events-none sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex justify-center px-4 md:bottom-4">

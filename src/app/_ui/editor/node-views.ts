@@ -1,0 +1,150 @@
+import { Extension } from "@tiptap/core";
+import { DOMSerializer, type Node } from "@tiptap/pm/model";
+import { Plugin } from "@tiptap/pm/state";
+import type { NodeViewConstructor } from "@tiptap/pm/view";
+import { listTargets } from "@/lib/pages/collab/targets";
+import { pageToHtml } from "@/lib/pages/format/html";
+import { nodeJson } from "./node-json";
+import type { PageTitles } from "./titles";
+
+/**
+ * What is shown, but not written in: the same checked HTML that a reader gets. The node keeps what stands in it,
+ * known or not.
+ */
+const atomView =
+  (titles: PageTitles): NodeViewConstructor =>
+  (first) => {
+    const { type } = first;
+    const dom = document.createElement(first.isInline ? "span" : "div");
+    let shown = first;
+
+    function render() {
+      const json = nodeJson(shown);
+      const waiting = titles.find(listTargets([json]));
+      if (waiting) {
+        dom.textContent = "…";
+        void waiting.then(render);
+        return;
+      }
+      const html = pageToHtml(
+        { type: "doc", content: [json] },
+        { titles: titles.title },
+      );
+      const { content } = Object.assign(document.createElement("template"), {
+        innerHTML: html,
+      });
+      // An object among text comes in a paragraph.
+      const source =
+        shown.isInline && content.firstElementChild?.localName === "p"
+          ? content.firstElementChild
+          : content;
+      dom.replaceChildren(...source.childNodes);
+    }
+    render();
+    return {
+      dom,
+      update(node: Node) {
+        if (node.type !== type) return false;
+        if (!node.eq(shown)) {
+          shown = node;
+          render();
+        }
+        return true;
+      },
+    };
+  };
+
+/**
+ * Takes over other attributes without a new element. A new one would end what an on-screen keyboard is composing,
+ * such as an umlaut, whenever the block gets an ID or somebody else changes its colour.
+ */
+const textView: NodeViewConstructor = (first) => {
+  const render = (node: Node) =>
+    DOMSerializer.renderSpec(document, node.type.spec.toDOM!(node)) as {
+      dom: HTMLElement;
+      contentDOM: HTMLElement;
+    };
+  const { dom, contentDOM } = render(first);
+  return {
+    dom,
+    contentDOM,
+    update(node: Node) {
+      const next = render(node).dom;
+      if (node.type !== first.type || next.tagName !== dom.tagName) {
+        return false;
+      }
+      for (const { name } of [...dom.attributes]) {
+        if (!next.hasAttribute(name)) dom.removeAttribute(name);
+      }
+      for (const { name, value } of next.attributes) {
+        if (dom.getAttribute(name) !== value) dom.setAttribute(name, value);
+      }
+      return true;
+    },
+  };
+};
+
+/** A checkbox, so that a task can be done with a finger as well as with the keyboard. */
+const taskView: NodeViewConstructor = (first, view, getPos) => {
+  const dom = document.createElement("li");
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.ariaLabel = "Erledigt";
+  const holder = document.createElement("label");
+  holder.contentEditable = "false";
+  holder.append(box);
+  const contentDOM = document.createElement("div");
+  contentDOM.dataset.content = "";
+  dom.append(holder, contentDOM);
+
+  const show = (node: Node) => {
+    box.checked = node.attrs.checked === true;
+    dom.dataset.checked = String(box.checked);
+  };
+  show(first);
+  box.addEventListener("click", (event) => {
+    const pos = getPos();
+    if (!view.editable || pos === undefined) return event.preventDefault();
+    view.dispatch(
+      // Only the check itself is part of the format.
+      view.state.tr.setNodeAttribute(pos, "checked", box.checked || null),
+    );
+  });
+  return {
+    dom,
+    contentDOM,
+    update(node: Node) {
+      if (node.type !== first.type) return false;
+      show(node);
+      return true;
+    },
+    stopEvent: ({ target }) => holder.contains(target as HTMLElement),
+    ignoreMutation: ({ target }) => !contentDOM.contains(target),
+  };
+};
+
+/** Views of all nodes that are more than an element with content. */
+export const nodeViews = (titles: PageTitles) =>
+  Extension.create({
+    name: "nodeViews",
+    addProseMirrorPlugins() {
+      const atoms = Object.values(this.editor.schema.nodes).filter(
+        ({ name, spec }) =>
+          spec.atom && !["hardBreak", "horizontalRule"].includes(name),
+      );
+      return [
+        new Plugin({
+          props: {
+            nodeViews: {
+              ...Object.fromEntries(
+                atoms.map(({ name }) => [name, atomView(titles)]),
+              ),
+              taskItem: taskView,
+              paragraph: textView,
+              heading: textView,
+            },
+          },
+        }),
+      ];
+    },
+  });

@@ -7,7 +7,7 @@ import { childPlace, isObject, type Place } from "./schema";
 import type { Inline, Mark, UnknownNode } from "./types";
 
 /** From the outside to the inside. */
-const MARK_ORDER = [
+export const MARK_ORDER = [
   "link",
   "color",
   "underline",

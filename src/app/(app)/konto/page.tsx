@@ -38,7 +38,7 @@ export default async function AccountPage() {
             Administration
           </Link>
         )}
-        <SignOutButton />
+        <SignOutButton accountId={session.user.id} />
       </div>
     </AppPage>
   );

@@ -9,6 +9,7 @@ import {
   SILENCE_MS,
 } from "./follow-changes";
 import { FollowPages, LivePlace } from "./live-place";
+import { addOpenPage, dismissText, offerText } from "./open-pages";
 import { pagesChanged } from "./page-tree-store";
 
 const router = { refresh: vi.fn() };
@@ -220,6 +221,28 @@ describe("LivePlace", () => {
     ).toBeTruthy();
     expect(source().readyState).toBe(FakeSource.CLOSED);
     expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("offers text that a page of the lost place had not stored yet", async () => {
+    const remove = addOpenPage({
+      accountId: "a",
+      placeId: "p",
+      lose: () => offerText({ reason: "gone", text: "Mein Text" }),
+      forget: async () => {},
+    });
+    await open();
+    source().send(
+      "change",
+      change({ type: "project", id: "p", kind: "access_lost" }),
+      "c2",
+    );
+    const text = screen.getByLabelText("Dein Text") as HTMLTextAreaElement;
+    expect(text.value).toBe("Mein Text");
+    expect(
+      screen.getByRole("dialog", { name: "Kein Zugriff mehr" }),
+    ).toBeTruthy();
+    act(dismissText);
+    remove();
   });
 
   it("offers the sign-in after signing out", async () => {
