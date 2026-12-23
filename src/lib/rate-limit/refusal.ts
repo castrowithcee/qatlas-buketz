@@ -39,7 +39,7 @@ export function tooManyRequests(
     },
   };
   if (!headers.get("accept")?.includes("text/html")) {
-    return Response.json({ error: "rate_limited" }, init);
+    return Response.json({ error: "rate_limited", retryAfter: wait }, init);
   }
   const response = new Response(page(wait), init);
   response.headers.set("Content-Type", "text/html; charset=utf-8");

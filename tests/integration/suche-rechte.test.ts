@@ -426,11 +426,17 @@ COMMIT;`,
       "SELECT * FROM app.search_word;",
       "SELECT * FROM app.search_kind;",
       "SELECT app.search_index('task', NULL);",
+      "SELECT app.search_entry_index('task', NULL, true);",
       "SELECT app.rebuild_search_index();",
+      "SELECT app.request_search_rebuild('task');",
+      "SELECT * FROM app.search_rebuild;",
     ]) {
       expect(acting("editor", statement), statement).toContain(
         "permission denied",
       );
     }
+    expect(acting("editor", "SELECT app.rebuild_search_step();")).toContain(
+      "only the worker renews the index",
+    );
   });
 });
