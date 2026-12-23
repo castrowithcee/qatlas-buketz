@@ -101,6 +101,9 @@ const pageShape = {
   updatedOn: z.string().meta({
     description: "Date of the last change of title or type in UTC, YYYY-MM-DD.",
   }),
+  createdOn: z
+    .string()
+    .meta({ description: "Date of the creation in UTC, YYYY-MM-DD." }),
   createdBy: z
     .uuid()
     .nullable()
@@ -527,11 +530,19 @@ const trashedPageShape = {
   id: z.uuid(),
   title: z.string(),
   type: pageShape.type,
-  deletedAt: z.string().meta({ description: "ISO 8601 in UTC." }),
-  deletedBy: actorSchema,
+  deletedAt: z.string().nullable().meta({
+    description:
+      "ISO 8601 in UTC. null unless the account may see the history in the place.",
+  }),
+  deletedOn: z
+    .string()
+    .meta({ description: "Date of the deletion in UTC, YYYY-MM-DD." }),
+  deletedBy: actorSchema.nullable().meta({
+    description: "null like deletedAt.",
+  }),
   restorableUntil: z.string().nullable().meta({
     description:
-      "ISO 8601 in UTC. After that the page is deleted for good. null when the workspace keeps its trash without an end.",
+      "ISO 8601 in UTC. After that the page is deleted for good. Where deletedAt is null, only the day, at 00:00 UTC. null when the workspace keeps its trash without an end.",
   }),
   deletedWith: z.uuid().nullable().meta({
     description:

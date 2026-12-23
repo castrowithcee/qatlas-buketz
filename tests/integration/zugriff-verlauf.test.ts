@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { decode } from "@toon-format/toon";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, psql, psqlSession } from "./stack";
@@ -12,6 +13,8 @@ const names = [
   "editor", // edits the restricted project only
   "double", // edits both projects
   "member", // member of the workspace without a project
+  "reader", // reads the restricted project only
+  "keeper", // manages the workspace with a second factor, edits the restricted project
   "outsider", // manages a project of another workspace
 ] as const;
 type Name = (typeof names)[number];
@@ -28,10 +31,11 @@ const userList = names.map((n) => `'${ids[n]}'`).join(",");
 type Task = { id: string; version: number };
 
 const send = (
-  method: "GET" | "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   url: string,
   who: Name,
   body?: object,
+  headers: Record<string, string> = {},
 ) =>
   fetch(new URL(url, baseUrl), {
     method,
@@ -39,6 +43,7 @@ const send = (
       Authorization: `Bearer ${tokens[who].token}`,
       ...(body ? { "Content-Type": "application/json" } : {}),
       ...(method === "GET" ? {} : { "Idempotency-Key": randomUUID() }),
+      ...headers,
     },
     body: body && JSON.stringify(body),
   });
@@ -144,7 +149,7 @@ beforeAll(() => {
     project: string,
     workspace: string,
     n: Name,
-    key: "manager" | "editor",
+    key: "manager" | "editor" | "viewer",
   ) => `('${project}', '${workspace}', '${ids[n]}', ${role(`project_${key}`)})`;
   const out = psqlSession(
     "postgres",
@@ -152,7 +157,7 @@ beforeAll(() => {
   ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-verlauf-${run}@buketz.test', true)`).join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Verlauf 1 ${run}'), ('${ws.other}', 'Verlauf 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
-  ${(["owner", "manager", "editor", "double", "member"] as const).map((n) => `('${ws.own}', '${ids[n]}', ${role(n === "owner" ? "owner" : "member")})`).join(",")},
+  ${(["owner", "manager", "editor", "double", "member", "reader", "keeper"] as const).map((n) => `('${ws.own}', '${ids[n]}', ${role(n === "owner" ? "owner" : n === "keeper" ? "admin" : "member")})`).join(",")},
   ('${ws.other}', '${ids.outsider}', ${role("member")});
 INSERT INTO app.project (id, workspace_id, name) VALUES
   ('${restricted}', '${ws.own}', 'E'), ('${open}', '${ws.own}', 'O'), ('${foreignProject}', '${ws.other}', 'F');
@@ -164,7 +169,11 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALU
     at(restricted, ws.own, "double", "editor"),
     at(open, ws.own, "double", "editor"),
     at(foreignProject, ws.other, "outsider", "manager"),
+    at(restricted, ws.own, "reader", "viewer"),
+    at(restricted, ws.own, "keeper", "editor"),
   ].join(",")};
+UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.keeper}';
+INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('x', 'x', '${ids.keeper}', true);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ${names.map((n) => `('${ids[n]}', 'verlauf ${n} ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};`,
   );
@@ -260,5 +269,191 @@ describe("several projects", () => {
     await refused("editor", taskReads(task));
     await restrict("editors");
     await reaches("editor", taskReads(task));
+  });
+});
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^\d{4}-\d{2}-\d{2}T.*Z$/;
+/** What a task or page tells about who worked when, to whoever may not see it. */
+const HIDDEN = {
+  createdBy: null,
+  createdByToken: null,
+  createdAt: null,
+  updatedAt: null,
+};
+const TASK_HIDDEN_FIELDS = `createdOn,updatedOn,${Object.keys(HIDDEN).join(",")}`;
+const HIDDEN_PAGE = { ...HIDDEN, updatedBy: null, updatedByToken: null };
+const PAGE_HIDDEN_FIELDS = `createdOn,updatedOn,${Object.keys(HIDDEN_PAGE).join(",")}`;
+const dated = (hidden: object) => ({
+  ...hidden,
+  createdOn: expect.stringMatching(DATE),
+  updatedOn: expect.stringMatching(DATE),
+});
+
+type Listed = { data: Record<string, unknown>[]; nextCursor: string | null };
+const cursorKey = (cursor: string | null) =>
+  JSON.parse(Buffer.from(cursor!, "base64url").toString()).key;
+
+describe("without the history", () => {
+  it("tells readers and editors only dates, on every way to read", async () => {
+    const task = await createTask();
+    await createTask();
+    const page = await createPage();
+    await restrict("managers");
+    for (const who of ["reader", "editor"] as const) {
+      const one = `/api/v1/tasks/${task.id}`;
+      const fields = TASK_HIDDEN_FIELDS;
+      expect(await ok(await send("GET", one, who))).toMatchObject(
+        dated(HIDDEN),
+      );
+      expect(
+        await ok(await send("GET", `${one}?fields=${fields}`, who)),
+      ).toEqual(dated(HIDDEN));
+      const lists = [
+        `${projectUrl(restricted)}/tasks`,
+        `/api/v1/workspaces/${ws.own}/tasks`,
+      ];
+      for (const url of lists) {
+        for (const sort of ["createdAt", "updatedAt"]) {
+          const listed = await ok<Listed>(
+            await send(
+              "GET",
+              `${url}?fields=${fields}&sort=${sort}&limit=1`,
+              who,
+            ),
+          );
+          expect(listed.data, url).toEqual([dated(HIDDEN)]);
+          // Nothing for the order of creation, else days since 1970.
+          const key = cursorKey(listed.nextCursor);
+          if (sort === "createdAt") expect(key).toBeNull();
+          else expect(key).toMatch(/^\d{5}$/);
+          const next = await ok<Listed>(
+            await send(
+              "GET",
+              `${url}?fields=${fields}&sort=${sort}&limit=1&cursor=${listed.nextCursor}`,
+              who,
+            ),
+          );
+          expect(next.data).toEqual([dated(HIDDEN)]);
+        }
+        const toon = await send(
+          "GET",
+          `${url}?fields=${fields}&format=toon`,
+          who,
+        );
+        expect(toon.status).toBe(200);
+        const { data } = decode(await toon.text()) as Listed;
+        for (const entry of data) expect(entry).toEqual(dated(HIDDEN));
+      }
+
+      const read = `/api/v1/pages/${page}`;
+      expect(await ok(await send("GET", read, who))).toMatchObject(
+        dated(HIDDEN_PAGE),
+      );
+      expect(
+        await ok(
+          await send("GET", `${read}?fields=${PAGE_HIDDEN_FIELDS}`, who),
+        ),
+      ).toEqual(dated(HIDDEN_PAGE));
+      const pages = await ok<Listed>(
+        await send(
+          "GET",
+          `${projectUrl(restricted)}/pages?fields=${PAGE_HIDDEN_FIELDS}`,
+          who,
+        ),
+      );
+      for (const entry of pages.data) {
+        expect(entry).toEqual(dated(HIDDEN_PAGE));
+      }
+    }
+    // The answers to writes read the task the same way.
+    const batch = await ok<{ results: { body: object }[] }>(
+      await send("POST", "/api/v1/batch", "editor", {
+        operations: [
+          {
+            method: "PATCH",
+            path: `/api/v1/tasks/${task.id}`,
+            body: { version: task.version, title: "Dritte" },
+          },
+        ],
+      }),
+    );
+    expect(batch.results[0]!.body).toMatchObject(dated(HIDDEN));
+    expect(
+      await ok(await send("GET", `/api/v1/tasks/${task.id}`, "manager")),
+    ).toMatchObject({ createdAt: expect.stringMatching(TIME) });
+    await restrict("editors");
+  });
+
+  it("tells only dates about what is in the trash", async () => {
+    const tasks = [await createTask(), await createTask()];
+    const pages = [await createPage(), await createPage()];
+    for (const { id, version } of tasks) {
+      await ok(
+        await send("DELETE", `/api/v1/tasks/${id}`, "manager", undefined, {
+          "If-Match": `"${version}"`,
+        }),
+      );
+    }
+    for (const id of pages) {
+      const { version } = await ok<{ version: number }>(
+        await send("GET", `/api/v1/pages/${id}`, "manager"),
+      );
+      await ok(
+        await send("DELETE", `/api/v1/pages/${id}`, "manager", undefined, {
+          "If-Match": `"${version}"`,
+        }),
+      );
+    }
+    await restrict("managers");
+    for (const kind of ["tasks", "pages"]) {
+      const url = `${projectUrl(restricted)}/trash/${kind}?limit=1`;
+      const seen = await ok<Listed>(await send("GET", url, "editor"));
+      expect(seen.data[0]).toMatchObject({
+        deletedAt: null,
+        deletedBy: null,
+        deletedOn: expect.stringMatching(DATE),
+        restorableUntil: expect.stringMatching(/T00:00:00\.000Z$/),
+      });
+      expect(cursorKey(seen.nextCursor)).toMatch(/^\d{5}$/);
+      const next = await ok<Listed>(
+        await send("GET", `${url}&cursor=${seen.nextCursor}`, "editor"),
+      );
+      expect(next.data).toHaveLength(1);
+      expect(next.data[0]!.id).not.toBe(seen.data[0]!.id);
+      await refusal(await send("GET", url, "reader"), 403, "forbidden");
+      const full = await ok<Listed>(await send("GET", url, "manager"));
+      expect(full.data[0]).toMatchObject({
+        deletedAt: expect.stringMatching(TIME),
+        deletedBy: expect.objectContaining({ type: "agent" }),
+      });
+    }
+    await restrict("editors");
+  });
+});
+
+describe("groups in a restricted project", () => {
+  it("lets an editor who manages members give what an editor has", async () => {
+    const [editors, managers] = [randomUUID(), randomUUID()];
+    const give = (group: string, key: string) =>
+      `INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${ws.own}', '${key} ${run}');
+INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id) SELECT '${restricted}', '${ws.own}', 'project', '${group}', id FROM app.role WHERE workspace_id IS NULL AND key = '${key}';`;
+    expect(
+      psqlSession(
+        "postgres",
+        `${give(editors, "project_editor")}\n${give(managers, "project_manager")}`,
+      ),
+    ).not.toContain("ERROR");
+    await restrict("managers");
+    const fill = (group: string) =>
+      psqlSession(
+        "buketz_app",
+        `BEGIN; SELECT set_config('buketz.acting_account', '${ids.keeper}', true) \\g /dev/null
+INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${group}', '${ws.own}', '${ids.member}');
+COMMIT;`,
+      );
+    expect(fill(managers)).toContain("row-level security");
+    expect(fill(editors)).not.toContain("ERROR");
+    await restrict("editors");
   });
 });

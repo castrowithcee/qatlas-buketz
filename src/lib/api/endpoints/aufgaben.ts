@@ -52,8 +52,8 @@ const deadlineField = dateSchema.meta({
   description: "When it has to be done, null for none.",
 });
 
-const editorsOnly =
-  "null unless the account may edit the task, because only then it may see who worked when.";
+const historyOnly =
+  "null unless the account may see the history in a project of the task, because only then it may see who worked when.";
 const dependentTask = z.object({
   id: z.uuid(),
   title: z.string(),
@@ -267,24 +267,27 @@ const taskShape = {
   updatedOn: z
     .string()
     .meta({ description: "Date of the last change in UTC, YYYY-MM-DD." }),
+  createdOn: z
+    .string()
+    .meta({ description: "Date of the creation in UTC, YYYY-MM-DD." }),
   createdBy: z
     .uuid()
     .nullable()
-    .meta({ description: `Account id, ${editorsOnly}` }),
+    .meta({ description: `Account id, ${historyOnly}` }),
   createdByToken: z
     .uuid()
     .nullable()
     .meta({
-      description: `Id of the API token the task was created with, if any. ${editorsOnly}`,
+      description: `Id of the API token the task was created with, if any. ${historyOnly}`,
     }),
   createdAt: z
     .string()
     .nullable()
-    .meta({ description: `ISO 8601 in UTC, ${editorsOnly}` }),
+    .meta({ description: `ISO 8601 in UTC, ${historyOnly}` }),
   updatedAt: z
     .string()
     .nullable()
-    .meta({ description: `ISO 8601 in UTC, ${editorsOnly}` }),
+    .meta({ description: `ISO 8601 in UTC, ${historyOnly}` }),
 };
 export const taskSchema = z.object(taskShape);
 const TASK_FIELD_NAMES = Object.keys(taskShape);
@@ -360,7 +363,7 @@ const sortParam = z
   .default("createdAt")
   .meta({
     description:
-      "Default createdAt. position is the order of the project, which is also the order within each section. deadline counts an all-day deadline to the end of its day in UTC and puts tasks without one last in both directions. updatedAt has only the precision of a day for accounts that may not edit tasks in the project. customFields.<fieldId> sorts by a custom field, empty ones last in both directions: options by their order, accounts by name, texts by their first 100 characters.",
+      "Default createdAt. position is the order of the project, which is also the order within each section. deadline counts an all-day deadline to the end of its day in UTC and puts tasks without one last in both directions. updatedAt has only the precision of a day for accounts that may not see the history in the project. customFields.<fieldId> sorts by a custom field, empty ones last in both directions: options by their order, accounts by name, texts by their first 100 characters.",
   });
 
 /** What a checked sort parameter names. */
@@ -789,11 +792,19 @@ export const commentChangeSchema = z.strictObject({
 const trashedShape = {
   id: z.uuid(),
   title: z.string(),
-  deletedAt: z.string().meta({ description: "ISO 8601 in UTC." }),
-  deletedBy: actorSchema,
+  deletedAt: z.string().nullable().meta({
+    description:
+      "ISO 8601 in UTC. null unless the account may see the history in a project of the task.",
+  }),
+  deletedOn: z
+    .string()
+    .meta({ description: "Date of the deletion in UTC, YYYY-MM-DD." }),
+  deletedBy: actorSchema.nullable().meta({
+    description: "null like deletedAt.",
+  }),
   restorableUntil: z.string().nullable().meta({
     description:
-      "ISO 8601 in UTC. After that the task is deleted for good. null when the workspace keeps its trash without an end.",
+      "ISO 8601 in UTC. After that the task is deleted for good. Where deletedAt is null, only the day, at 00:00 UTC. null when the workspace keeps its trash without an end.",
   }),
   deletedWith: z.uuid().nullable().meta({
     description:

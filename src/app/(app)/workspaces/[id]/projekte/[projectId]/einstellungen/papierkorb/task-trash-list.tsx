@@ -68,11 +68,15 @@ export function TaskTrashList({
                   </span>
                 )}
                 <span className="text-muted">
-                  <Actor
-                    actor={task.deletedBy}
-                    prefix="Gelöscht von "
-                    suffix={` am ${task.deletedAt}`}
-                  />
+                  {task.deletedBy ? (
+                    <Actor
+                      actor={task.deletedBy}
+                      prefix="Gelöscht von "
+                      suffix={` am ${task.deletedAt}`}
+                    />
+                  ) : (
+                    `Gelöscht am ${task.deletedAt}`
+                  )}
                 </span>
                 <span className="text-muted">
                   {task.until
