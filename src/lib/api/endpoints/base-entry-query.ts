@@ -80,7 +80,8 @@ const filterParam = jsonParam
     description: [
       `Only entries that meet every condition, at most ${MAX_CONDITIONS}: a JSON object of fieldId to a value, a list of values, any of which may match, or an object of comparisons. Example: {"<fieldId>": ["<optionId>", null], "<fieldId>": {"gte": 10, "lt": 20}}.`,
       `eq, the same as a value or a list alone, and ne take one or up to ${MAX_CONDITION_VALUES} values, ne matches entries with none of them. null is the empty value, which differs from 0 and false: {"ne": null} matches entries with any value, {"ne": 5} also those without one.`,
-      "A field of type link cannot be filtered or sorted by.",
+      "A link is compared by the id of what it leads to, with eq and ne, and matches when it leads to one of them. What the account may not see is the same as no link at all, and an id of it finds nothing like one that does not exist.",
+      "A lookup is compared like a field of the type of its value. A list only takes eq and ne and matches when it holds one of the values, also of those beyond the first ones. A lookup of something that the account may not see is empty at every entry and takes any comparison.",
       "lt, lte, gt and gte take one number, date or time and never match an empty value. contains takes one or several texts and matches a text, long_text, url or email that holds one of them, regardless of case and without wildcards.",
       "A single_select or multi_select is compared by option id, also of an inactive option, and a multi_select matches when it holds one of them. person, created_by and updated_by are compared by account id, created_at and updated_at with a time as ISO 8601 or a date, which is that whole day in UTC.",
       "The whole address has to stay below about 8 KB, which holds 20 conditions and more.",
@@ -90,7 +91,7 @@ const filterParam = jsonParam
 const sortParam = names(isFieldName, "values.<fieldId>", MAX_SORT_FIELDS)
   .optional()
   .meta({
-    description: `Comma separated list of up to ${MAX_SORT_FIELDS} fields as values.<fieldId>, the first one counts most. Entries that are equal, and all without this parameter, stand in the order of the table. Empty values come last in both directions. Options follow their order, a multi_select the first of its options, accounts their name, texts their first 100 characters regardless of case.`,
+    description: `Comma separated list of up to ${MAX_SORT_FIELDS} fields as values.<fieldId>, the first one counts most. Entries that are equal, and all without this parameter, stand in the order of the table. Empty values come last in both directions. Options follow their order, a multi_select the first of its options, accounts their name, texts their first 100 characters regardless of case. A link follows the name of the first thing it leads to that the account may see, a lookup its value, but a list has no order.`,
   });
 const orderParam = z
   .string()
@@ -106,6 +107,7 @@ export const BASE_ENTRY_CORE_FIELDS = [
   "name",
   "values",
   "links",
+  "lookups",
   "version",
 ] as const;
 const ENTRY_FIELDS = Object.keys(baseEntrySchema.shape);
@@ -130,7 +132,7 @@ export const baseEntryListQuerySchema = listQuery(
     )
       .optional()
       .meta({
-        description: `Comma separated list of fields to return: ${ENTRY_FIELDS.join(", ")}, or values.<fieldId> for single values instead of all. name always comes along, and links with the values. Default: ${BASE_ENTRY_CORE_FIELDS.join(", ")}.`,
+        description: `Comma separated list of fields to return: ${ENTRY_FIELDS.join(", ")}, or values.<fieldId> for single values instead of all. name always comes along, and links and lookups with the values. Default: ${BASE_ENTRY_CORE_FIELDS.join(", ")}.`,
       }),
     filter: filterParam,
     sort: sortParam,
@@ -152,18 +154,21 @@ export function baseEntrySort(sort = "", order = "") {
 }
 
 /**
- * What a checked fields parameter names, with the values to read, all without fieldIds. Links come
- * along with values, which do not tell of hidden ones.
+ * What a checked fields parameter names, with the values to read, all without fieldIds. Links and
+ * lookups come along with values, which do not tell of what is hidden.
  */
 export function baseEntryFields(requested: string | undefined) {
   const selected = selectFields(requested, BASE_ENTRY_CORE_FIELDS);
   const single = fieldIds(selected);
   const fields = ["name", ...selected.filter((name) => !isFieldName(name))];
-  if (fields.includes("values")) return { fields: [...fields, "links"] };
+  const linked = ["links", "lookups"];
+  if (fields.includes("values")) return { fields: [...fields, ...linked] };
   if (single.length > 0) {
-    return { fields: [...fields, "values", "links"], fieldIds: single };
+    return { fields: [...fields, "values", ...linked], fieldIds: single };
   }
-  return fields.includes("links") ? { fields } : { fields, fieldIds: [] };
+  return linked.some((name) => fields.includes(name))
+    ? { fields }
+    : { fields, fieldIds: [] };
 }
 
 /** A cursor belongs to the table and the order it was made in. */
@@ -192,7 +197,7 @@ export const baseEntrySummaryQuerySchema = z
       .optional()
       .meta({
         description:
-          "Also count by the values of this field, as values.<fieldId> of any type but long_text and link.",
+          "Also count by the values of this field, as values.<fieldId> of any type but long_text and a lookup that is a list.",
       }),
     interval: z.enum(BASE_INTERVALS).optional().meta({
       description:
@@ -201,7 +206,7 @@ export const baseEntrySummaryQuerySchema = z
     summarize: names(isFieldName, "values.<fieldId>", MAX_SUMMARY_FIELDS)
       .optional()
       .meta({
-        description: `Comma separated list of up to ${MAX_SUMMARY_FIELDS} fields as values.<fieldId> whose values to summarize, of type number, date, created_at or updated_at.`,
+        description: `Comma separated list of up to ${MAX_SUMMARY_FIELDS} fields as values.<fieldId> whose values to summarize, of type number, date, created_at or updated_at, or of a lookup with such a value.`,
       }),
     format: formatParam,
   })
@@ -239,6 +244,10 @@ const summary = z
         .meta({ description: "Only of a number." }),
       min: extreme,
       max: extreme,
+      hidden: z.int().optional().meta({
+        description:
+          "Only of a lookup: number of links of the entries to what the account may not see. The results lack what they lead to.",
+      }),
     }),
   )
   .meta({
@@ -255,18 +264,26 @@ const baseEntrySummarySchema = z.object({
       z.object({
         value: z.union([z.string(), z.number(), z.boolean()]).nullable().meta({
           description:
-            "Text, option id or account id as string, number or boolean. A period is YYYY-MM-DD, YYYY-MM or YYYY. null: the entries without a value.",
+            "Text, option id, account id or the id of what a link leads to as string, number or boolean. A period is YYYY-MM-DD, YYYY-MM or YYYY. null: the entries without a value.",
+        }),
+        name: z.string().nullable().optional().meta({
+          description:
+            "Only for a link: name or title of what value is the id of.",
         }),
         count,
         summary,
       }),
     )
     .meta({
-      description: `Empty without groupBy. Values that no matching entry has are left out. In the order that sort gives them, the group without a value last. An entry with several options counts in the group of each. At most ${MAX_GROUPS}.`,
+      description: `Empty without groupBy. Values that no matching entry has are left out. In the order that sort gives them, the group without a value last. An entry with several options or links counts in the group of each. At most ${MAX_GROUPS}.`,
     }),
   moreGroups: z.boolean().meta({
     description:
       "true: there are more groups than these. Narrow the filter or take a larger interval.",
+  }),
+  hidden: z.int().optional().meta({
+    description:
+      "Only with groupBy of a link or a lookup: number of links of the entries to what the account may not see. The groups are formed as if there were none.",
   }),
 });
 

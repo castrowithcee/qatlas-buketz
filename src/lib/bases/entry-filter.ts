@@ -5,7 +5,7 @@ import {
   type CheckedValue,
   type FieldValue,
 } from "@/lib/fields/value";
-import type { EntryField } from "./entry";
+import { comparedAs, isMoment, type EntryField } from "./entry";
 import {
   MAX_CONDITION_VALUES,
   MAX_CONDITIONS,
@@ -53,11 +53,7 @@ export const namedInvalid = (
   message: string,
 ) => invalidQuery(field, `'${key.slice(0, 50)}': ${message}`);
 export const NOT_A_FIELD = "Not a field of this table.";
-export const LINK_NOT_SUPPORTED =
-  "A field of type link cannot be filtered, sorted, grouped or summarized.";
 
-export const isMoment = (type: BaseFieldType) =>
-  type === "created_at" || type === "updated_at";
 /** What has a smaller and a larger value. */
 export const isOrdered = (type: BaseFieldType) =>
   type === "number" || type === "date" || isMoment(type);
@@ -99,6 +95,12 @@ function checkConditionValue(
   optionIds: ReadonlySet<string>,
 ): CheckedValue {
   if (isMoment(type)) return checkMoment(raw);
+  if (type === "link") {
+    // An id that is hidden or does not exist only finds nothing.
+    return raw === null || (typeof raw === "string" && UUID.test(raw))
+      ? { ok: true, value: raw && raw.toLowerCase() }
+      : { ok: false, message: "Expected the id of what the field links to." };
+  }
   const asType: BaseFieldType =
     comparison === "contains"
       ? "text"
@@ -116,7 +118,10 @@ function checkConditionValue(
   });
 }
 
-/** Checks the conditions, all of which an entry has to meet. optionIds has inactive options too. */
+/**
+ * Checks the conditions, all of which an entry has to meet. optionIds has inactive options too, by
+ * the field that has them. Of a lookup of something hidden nothing tells what a value should be.
+ */
 export function checkConditions(
   conditions: BaseCondition[],
   fields: EntryField[],
@@ -131,14 +136,19 @@ export function checkConditions(
       namedInvalid("filter", fieldId, message);
     const field = fields.find(({ id }) => id === fieldId.toLowerCase());
     if (!field) return invalid(NOT_A_FIELD);
-    const { id, type } = field;
-    if (type === "link") return invalid(LINK_NOT_SUPPORTED);
+    const as = comparedAs(field);
     const takesNull = comparison === "eq" || comparison === "ne";
+    if (!takesNull && as?.list) {
+      return invalid(`A list has no '${comparison}'.`);
+    }
     if (
       !takesNull &&
-      !(comparison === "contains" ? TEXT_TYPES.includes(type) : isOrdered(type))
+      as &&
+      !(comparison === "contains"
+        ? TEXT_TYPES.includes(as.type)
+        : isOrdered(as.type))
     ) {
-      return invalid(`A field of type ${type} has no '${comparison}'.`);
+      return invalid(`A field of type ${as.type} has no '${comparison}'.`);
     }
     const most =
       takesNull || comparison === "contains" ? MAX_CONDITION_VALUES : 1;
@@ -151,19 +161,21 @@ export function checkConditions(
     }
     const values: FieldValue[] = [];
     for (const entry of raw) {
-      const value = checkConditionValue(
-        type,
-        comparison,
-        entry,
-        optionIds.get(id) ?? new Set(),
-      );
+      const value: CheckedValue = as
+        ? checkConditionValue(
+            as.type,
+            comparison,
+            entry,
+            optionIds.get(as.fieldId) ?? new Set(),
+          )
+        : { ok: true, value: entry === null ? null : false };
       if (!value.ok) return invalid(value.message);
       if (value.value === null && !takesNull) {
         return invalid(`'${comparison}' needs a value that is not empty.`);
       }
       values.push(value.value);
     }
-    checked.push({ field: id, op: comparison, values });
+    checked.push({ field: field.id, op: comparison, values });
   }
   return { status: "ok", conditions: checked };
 }

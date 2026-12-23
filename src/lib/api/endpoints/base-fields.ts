@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { BASE_DESCRIPTION_MAX_LENGTH } from "@/lib/bases/rules";
+import {
+  BASE_DESCRIPTION_MAX_LENGTH,
+  LOOKUP_AGGREGATIONS,
+} from "@/lib/bases/rules";
 import { COLORS } from "@/lib/catalogs/rules";
 import { BASE_FIELD_TYPES } from "@/lib/fields/value";
 import { versionField, type Endpoint } from "../contract";
@@ -82,6 +85,49 @@ const link = z
   })
   .nullable()
   .meta({ description: "Only for type link, null for every other." });
+const linkFieldId = z.uuid().meta({
+  description: "The field of type link of this table that it reads through.",
+});
+const newLookup = z
+  .discriminatedUnion("aggregation", [
+    z.strictObject({ linkFieldId, aggregation: z.literal("count") }),
+    z.strictObject({
+      linkFieldId,
+      aggregation: z.enum(LOOKUP_AGGREGATIONS).exclude(["count"]),
+      fieldId: z.uuid().meta({
+        description: "The field of the linked table whose values it reads.",
+      }),
+    }),
+  ])
+  .meta({
+    description:
+      "Needed for type lookup, and only there. count is the number of what is linked, of any kind. The others read a field of linked entries: sum and average a number, min and max a number, a date or a time, list every value of any field but a link or another lookup. Fixed once created.",
+  });
+const lookup = z
+  .object({
+    linkFieldId,
+    aggregation: z.enum(LOOKUP_AGGREGATIONS).nullable().meta({
+      description:
+        "null: the account may not see what it reads. Its value is then empty at every entry.",
+    }),
+    target: z
+      .object({
+        baseId: z.uuid(),
+        tableId: z.uuid(),
+        fieldId: z.uuid(),
+        type: type.meta({
+          description:
+            "The type of the values, but the sum and the average are numbers as well.",
+        }),
+      })
+      .nullable()
+      .meta({
+        description:
+          "The field it reads. null for count, and when the account may not see it.",
+      }),
+  })
+  .nullable()
+  .meta({ description: "Only for type lookup, null for every other." });
 const defaultValue = valueField.meta({
   description:
     "As the type of the field demands: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids. null is no default, which differs from 0 and false. Skipped when it is no longer valid.",
@@ -103,6 +149,7 @@ export const baseFieldSchema = z.object({
   type,
   format: format.nullable(),
   link,
+  lookup,
   required: z.boolean().meta({
     description:
       "An entry cannot be created without a value and the value cannot be emptied.",
@@ -125,6 +172,7 @@ export const baseFieldCreationSchema = z.strictObject({
   type,
   format: format.optional(),
   link: newLink.optional(),
+  lookup: newLookup.optional(),
   required: z.boolean().default(false),
   defaultValue: defaultValue.default(null),
 });
@@ -229,7 +277,7 @@ export const baseFieldEndpoints: Endpoint[] = [
     method: "POST",
     path: FIELDS,
     summary: "Create a field",
-    description: `${RULE} The field stands behind all others and keeps its type. Types created_at, updated_at, created_by and updated_by are filled by the entry: they take neither required nor defaultValue, 400 computed_type, and neither does type link, 400 link_type. Of a table in link that the account may not see it learns the same as of one that does not exist: 400 unknown_target.`,
+    description: `${RULE} The field stands behind all others and keeps its type. Types created_at, updated_at, created_by and updated_by are filled by the entry, type lookup by what the entry is linked with whenever it is read: they take neither required nor defaultValue, 400 computed_type, and neither does type link, 400 link_type. Of a table in link that the account may not see it learns the same as of one that does not exist: 400 unknown_target, and in lookup 400 unknown_target_field.`,
     params: baseFieldTableParamsSchema,
     body: baseFieldCreationSchema,
     responses: { 201: baseFieldSchema },
@@ -248,7 +296,7 @@ export const baseFieldEndpoints: Endpoint[] = [
     method: "PATCH",
     path: FIELD,
     summary: "Change a field",
-    description: `${RULE} Changes name, description, format, required, default, order or how many entries a link takes, never the type or what a link leads to. The first field has type text, url, email, number, date or single_select, otherwise 400 invalid_first_field. Returns it with its version.`,
+    description: `${RULE} Changes name, description, format, required, default, order or how many entries a link takes, never the type, what a link leads to or what a lookup reads. The first field has type text, url, email, number, date or single_select, otherwise 400 invalid_first_field. Returns it with its version.`,
     params: baseFieldParamsSchema,
     body: baseFieldChangeSchema,
     responses: { 200: baseFieldSchema },

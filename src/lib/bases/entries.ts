@@ -14,7 +14,7 @@ import { sameValue, type FieldValues } from "@/lib/fields/values";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChanges } from "@/lib/sync";
 import {
-  addLinks,
+  addLinked,
   ENTRY_COLUMNS,
   loadShape,
   toEntry,
@@ -46,7 +46,7 @@ async function selectEntry(
   if (!rows[0]) return null;
   const shape = await loadShape(client, tableId);
   const entries = [toEntry(rows[0], shape)];
-  return (await addLinks(client, tableId, shape, entries))[0]!;
+  return (await addLinked(client, tableId, shape, entries))[0]!;
 }
 
 /** One entry; null when it does not exist in this table for the actor. */

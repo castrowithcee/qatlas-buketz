@@ -62,6 +62,7 @@ CREATE TABLE app.base_entry_link (
   CHECK ((target_base_id IS NULL) = (target_entry_id IS NULL)),
   UNIQUE (entry_id, field_id, target_id)
 );
+CREATE INDEX base_entry_link_field_idx ON app.base_entry_link (field_id);
 CREATE INDEX base_entry_link_target_entry_idx ON app.base_entry_link (target_entry_id, field_id)
   WHERE target_entry_id IS NOT NULL;
 CREATE INDEX base_entry_link_target_task_idx ON app.base_entry_link (target_task_id, field_id, entry_id)
@@ -204,7 +205,7 @@ BEGIN
 END;
 $$;
 
--- As before. Links are no values, they are written apart.
+-- As before. Links are no values, they are written apart, and what is read through them never is.
 CREATE OR REPLACE FUNCTION app.check_base_values(t uuid, entries jsonb) RETURNS void
   LANGUAGE plpgsql VOLATILE
   SET search_path = pg_catalog, pg_temp
@@ -219,7 +220,8 @@ BEGIN
      CROSS JOIN LATERAL jsonb_each(e.entry -> 'values') v(field, value)
       LEFT JOIN app.base_field f ON f.table_id = t AND f.id::text = v.field
      WHERE NOT CASE
-       WHEN f.id IS NULL OR f.type IN ('created_at', 'updated_at', 'created_by', 'updated_by', 'link') THEN false
+       WHEN f.id IS NULL OR f.type IN ('created_at', 'updated_at', 'created_by', 'updated_by', 'link', 'lookup')
+         THEN false
        WHEN v.value = 'null'::jsonb THEN true
        WHEN f.type = 'number' THEN jsonb_typeof(v.value) = 'number'
        WHEN f.type = 'checkbox' THEN jsonb_typeof(v.value) = 'boolean'
@@ -678,25 +680,4 @@ AS $$
              AND (SELECT count(*) FROM (SELECT 1 FROM app.base_linked_ids(b.id, e.link_id, e.outgoing) LIMIT 2) l) > 1)
     FROM app.base_field f
    WHERE f.id = field AND app.has_place_permission(f.base_id, 'project.manage')
-$$;
-
--- As before. Nothing compares, orders or groups by a link yet, and its value is not in the document.
-CREATE OR REPLACE FUNCTION app.base_value_sql(field uuid, type text) RETURNS text
-  LANGUAGE plpgsql STABLE
-  SET search_path = pg_catalog, pg_temp
-AS $$
-BEGIN
-  IF type = 'link' THEN
-    RAISE EXCEPTION 'a link has no value to compare' USING ERRCODE = 'check_violation';
-  END IF;
-  RETURN CASE
-    WHEN type = 'number' THEN format('(e.doc -> %L)::numeric', field)
-    WHEN type = 'checkbox' THEN format('(e.doc -> %L)::boolean', field)
-    WHEN type = 'multi_select' THEN format('(e.doc -> %L)', field)
-    WHEN type = 'date' THEN format('((e.doc ->> %L) COLLATE "C")', field)
-    WHEN type IN ('created_at', 'updated_at') THEN format('date_trunc(''milliseconds'', e.%I)', type)
-    WHEN type IN ('created_by', 'updated_by') THEN format('e.%I', type)
-    ELSE format('(e.doc ->> %L)', field)
-  END;
-END;
 $$;

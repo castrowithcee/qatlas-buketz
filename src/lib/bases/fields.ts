@@ -16,14 +16,16 @@ import {
 import type { LinkKind } from "@/lib/links";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
-import { normalizeBaseDescription } from "./rules";
+import { isOrdered } from "./entry-filter";
+import { normalizeBaseDescription, type LookupAggregation } from "./rules";
 import { lockBase, UUID, type Refused } from "./shared";
 
 /**
  * The fields of a table, in the order its managers gave them. The first one is the name of an
  * entry. Reading needs project.view in the base, writing project.manage. A field keeps its type
  * and is never removed. A field of type link leads to the entries of a table of the workspace, which
- * may have a field for the other side, or to its tasks, projects or pages.
+ * may have a field for the other side, or to its tasks, projects or pages. One of type lookup reads
+ * a field of the entries that such a field leads to, or counts them, whenever an entry is read.
  */
 
 export type NumberFormat =
@@ -53,6 +55,20 @@ export type BaseFieldLink = {
   } | null;
 };
 
+export type BaseFieldLookup = {
+  /** The link field of the same table that it reads through. */
+  linkFieldId: string;
+  /** Null when the actor may not see what it reads. */
+  aggregation: LookupAggregation | null;
+  /** The field it reads. Null for a count and when the actor may not see it. */
+  target: {
+    baseId: string;
+    tableId: string;
+    fieldId: string;
+    type: BaseFieldType;
+  } | null;
+};
+
 export type BaseField = {
   id: string;
   tableId: string;
@@ -64,6 +80,8 @@ export type BaseField = {
   format: NumberFormat | null;
   /** Null for every type but link. */
   link: BaseFieldLink | null;
+  /** Null for every type but lookup. */
+  lookup: BaseFieldLookup | null;
   required: boolean;
   /** Null when there is none. */
   defaultValue: FieldValue;
@@ -86,6 +104,13 @@ const COLUMNS = `bf.id, bf.table_id AS "tableId", bf.name, bf.description, bf.ty
                                               'fieldId', l.target_field_id)
                      ELSE json_build_object('baseId', l.base_id, 'tableId', l.table_id, 'fieldId', l.field_id) END
            FROM base_link l WHERE bf.id IN (l.field_id, l.target_field_id))) END AS link,
+       CASE WHEN bf.type = 'lookup' THEN json_build_object(
+         'linkFieldId', bf.link_field_id,
+         'aggregation', (SELECT k.aggregation FROM base_lookup k WHERE k.field_id = bf.id),
+         'target', (
+         SELECT json_build_object('baseId', t.base_id, 'tableId', t.table_id, 'fieldId', t.id, 'type', t.type)
+           FROM base_lookup k JOIN base_field t ON t.id = k.target_field_id
+          WHERE k.field_id = bf.id)) END AS lookup,
        bf.required, bf.default_value AS "defaultValue", bf.version, bf.position::text AS position`;
 const toField = (row: FieldRow): BaseField => ({
   id: row.id,
@@ -95,6 +120,7 @@ const toField = (row: FieldRow): BaseField => ({
   type: row.type,
   format: row.format,
   link: row.link,
+  lookup: row.lookup,
   required: row.required,
   defaultValue: row.defaultValue,
   version: row.version,
@@ -257,20 +283,25 @@ type Invalid =
   | { status: "computed_type" }
   /** The same goes for a link. */
   | { status: "link_type" }
-  /** Missing for a link, or given for another type. */
-  | { status: "invalid_link" }
+  /** Missing for a link or a lookup, or given for another type. */
+  | { status: "invalid_link" | "invalid_lookup" }
   | { status: "invalid_default"; message: string };
 
 export type CreateBaseFieldResult =
   | { status: "created"; field: BaseField }
   | Invalid
   /**
-   * unknown_target: no table of this workspace that the actor sees. The others are about the base of
-   * the other side.
+   * unknown_target: no table of this workspace that the actor sees. For a lookup unknown_link_field:
+   * no field of type link of this table, unknown_target_field: no field of the linked table that the
+   * actor sees, and unfit_aggregation: it cannot be made of what the field has. The others are about
+   * the base of the other side.
    */
   | {
       status:
         | "unknown_target"
+        | "unknown_link_field"
+        | "unknown_target_field"
+        | "unfit_aggregation"
         | "invalid_other_name"
         | "other_forbidden"
         | "other_archived";
@@ -289,6 +320,8 @@ async function insertField(
     format: [string | null, string | null];
     /** Of a link alone. */
     multiple?: boolean;
+    /** Of a lookup alone. */
+    linkFieldId?: string;
     required: boolean;
     defaultValue: FieldValue;
   },
@@ -296,9 +329,10 @@ async function insertField(
 ): Promise<string> {
   await client.query(
     `INSERT INTO base_field (id, workspace_id, base_id, table_id, name, description, type,
-                             number_format, currency, required, default_value, multiple, position)
+                             number_format, currency, required, default_value, multiple, link_field_id,
+                             position)
      SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text, $7::text, $8::text,
-            $9::text, $10::boolean, $11::jsonb, $12::boolean, COALESCE(max(position), 0) + 1
+            $9::text, $10::boolean, $11::jsonb, $12::boolean, $13::uuid, COALESCE(max(position), 0) + 1
        FROM base_field WHERE table_id = $4`,
     [
       id,
@@ -312,6 +346,7 @@ async function insertField(
       input.required,
       input.defaultValue === null ? null : JSON.stringify(input.defaultValue),
       input.multiple ?? null,
+      input.linkFieldId ?? null,
     ],
   );
   return id;
@@ -349,7 +384,8 @@ export async function addNameField(
 /**
  * Copies fields and options to a new table under new ids, which the defaults follow. A link leads to
  * the same as before, without another side there, and one within the table to the copy, with
- * both sides. Links to a table that the actor does not see are left out.
+ * both sides. A lookup reads through the copy of its link. Links to a table that the actor does not
+ * see are left out, and so is what reads through them.
  */
 export async function copyFields(
   client: PoolClient,
@@ -362,6 +398,10 @@ export async function copyFields(
     `SELECT id FROM base_field bf
       WHERE table_id = $1
         AND (type <> 'link' OR EXISTS (SELECT 1 FROM base_link l WHERE bf.id IN (l.field_id, l.target_field_id)))
+        -- A count has no target that would be hidden.
+        AND (type <> 'lookup' OR EXISTS (SELECT 1 FROM base_lookup k WHERE k.field_id = bf.id)
+                             AND EXISTS (SELECT 1 FROM base_link l
+                                          WHERE bf.link_field_id IN (l.field_id, l.target_field_id)))
       ORDER BY position, id`,
     [fromTableId],
   );
@@ -377,7 +417,8 @@ export async function copyFields(
   const optionIds = copies(options.rows);
   await client.query(
     `INSERT INTO base_field (id, workspace_id, base_id, table_id, name, description, type,
-                             number_format, currency, required, default_value, multiple, position)
+                             number_format, currency, required, default_value, multiple, link_field_id,
+                             position)
      SELECT ($3::jsonb ->> bf.id::text)::uuid, bf.workspace_id, bf.base_id, $2::uuid, bf.name,
             bf.description, bf.type, bf.number_format, bf.currency, bf.required,
             CASE WHEN bf.type = 'single_select' AND bf.default_value IS NOT NULL
@@ -386,7 +427,7 @@ export async function copyFields(
                    THEN (SELECT jsonb_agg($4::jsonb -> v.id ORDER BY v.n)
                            FROM jsonb_array_elements_text(bf.default_value) WITH ORDINALITY v(id, n))
                  ELSE bf.default_value END,
-            bf.multiple, bf.position
+            bf.multiple, ($3::jsonb ->> bf.link_field_id::text)::uuid, bf.position
        FROM base_field bf WHERE bf.table_id = $1 AND $3::jsonb ->> bf.id::text IS NOT NULL`,
     [fromTableId, toTableId, fieldIds, optionIds],
   );
@@ -402,6 +443,16 @@ export async function copyFields(
             l.base_id, l.table_id, NULL
        FROM base_link l
       WHERE l.target_table_id = $1 AND l.table_id <> $1 AND l.target_field_id IS NOT NULL`,
+    [fromTableId, toTableId, fieldIds],
+  );
+  await client.query(
+    `INSERT INTO base_lookup (field_id, workspace_id, base_id, table_id, aggregation,
+                              target_base_id, target_table_id, target_field_id)
+     SELECT ($3::jsonb ->> k.field_id::text)::uuid, k.workspace_id, k.base_id, $2::uuid, k.aggregation, k.target_base_id,
+            CASE WHEN k.target_table_id = $1 THEN $2::uuid ELSE k.target_table_id END,
+            CASE WHEN k.target_table_id = $1 THEN ($3::jsonb ->> k.target_field_id::text)::uuid
+                 ELSE k.target_field_id END
+       FROM base_lookup k WHERE k.table_id = $1 AND $3::jsonb ->> k.field_id::text IS NOT NULL`,
     [fromTableId, toTableId, fieldIds],
   );
   await client.query(
@@ -438,6 +489,59 @@ export type NewBaseFieldLink = { multiple: boolean } & (
     }
   | { kind: LinkKind }
 );
+
+/** What a new field of type lookup reads. */
+export type NewBaseFieldLookup = {
+  /** A field of type link of the same table. */
+  linkFieldId: string;
+} & (
+  | { aggregation: "count" }
+  | {
+      aggregation: Exclude<LookupAggregation, "count">;
+      /** A field of the linked table. */
+      fieldId: string;
+    }
+);
+
+const FITS: Record<
+  Exclude<LookupAggregation, "count">,
+  (type: BaseFieldType) => boolean
+> = {
+  sum: (type) => type === "number",
+  average: (type) => type === "number",
+  min: isOrdered,
+  max: isOrdered,
+  // No chain: what a lookup reads never depends on other links.
+  list: (type) => type !== "link" && type !== "lookup",
+};
+
+/** Finds the fields of a lookup. A target that is hidden is the same as one that does not exist. */
+async function checkLookup(
+  client: PoolClient,
+  tableId: string,
+  lookup: NewBaseFieldLookup,
+): Promise<
+  | {
+      status:
+        "unknown_link_field" | "unknown_target_field" | "unfit_aggregation";
+    }
+  | { status: "ok"; linkFieldId: string; target: BaseField | null }
+> {
+  const through = await selectBaseField(client, tableId, lookup.linkFieldId);
+  if (!through?.link) return { status: "unknown_link_field" };
+  const linkFieldId = through.id;
+  if (lookup.aggregation === "count") {
+    return { status: "ok", linkFieldId, target: null };
+  }
+  const { kind, target: table } = through.link;
+  if (kind !== "entry") return { status: "unfit_aggregation" };
+  const target =
+    table && (await selectBaseField(client, table.tableId, lookup.fieldId));
+  if (!target) return { status: "unknown_target_field" };
+  return FITS[lookup.aggregation](target.type)
+    ? { status: "ok", linkFieldId, target: toField(target) }
+    : { status: "unfit_aggregation" };
+}
 
 /** Locks the base, and for another side also its base, in the order of their ids like every writer. */
 async function lockBothBases(
@@ -490,6 +594,8 @@ export async function createBaseField(
     format?: NumberFormat | null;
     /** For type link, and only there. */
     link?: NewBaseFieldLink;
+    /** For type lookup, and only there. */
+    lookup?: NewBaseFieldLookup;
     required?: boolean;
     defaultValue?: FieldValue;
   },
@@ -507,6 +613,9 @@ export async function createBaseField(
   const { link } = input;
   if ((type === "link") !== (link !== undefined)) {
     return { status: "invalid_link" };
+  }
+  if ((type === "lookup") !== (input.lookup !== undefined)) {
+    return { status: "invalid_lookup" };
   }
   if (type === "link" && (required || defaultValue !== null)) {
     return { status: "link_type" };
@@ -528,6 +637,9 @@ export async function createBaseField(
       return { status: "not_found" };
     }
     if (target === null) return { status: "unknown_target" };
+    const lookup =
+      input.lookup && (await checkLookup(client, tableId, input.lookup));
+    if (lookup && lookup.status !== "ok") return lookup;
     const id = randomUUID();
     let checked: FieldValue = null;
     if (defaultValue !== null) {
@@ -554,6 +666,7 @@ export async function createBaseField(
         type,
         format,
         multiple: link?.multiple,
+        linkFieldId: lookup?.linkFieldId,
         required,
         defaultValue: checked,
       },
@@ -593,6 +706,22 @@ export async function createBaseField(
           target?.baseId ?? null,
           target?.tableId ?? null,
           otherId,
+        ],
+      );
+    }
+    if (lookup) {
+      await client.query(
+        `INSERT INTO base_lookup (field_id, workspace_id, base_id, table_id, aggregation,
+                                  target_base_id, target_table_id, target_field_id)
+         SELECT $1, $2, $3, $4, $5, t.base_id, t.table_id, t.id
+           FROM (SELECT 1) one LEFT JOIN base_field t ON t.id = $6`,
+        [
+          id,
+          base.workspaceId,
+          baseId,
+          tableId,
+          input.lookup!.aggregation,
+          lookup.target?.id ?? null,
         ],
       );
     }

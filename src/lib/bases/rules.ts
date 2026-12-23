@@ -15,6 +15,19 @@ export const MAX_WRITTEN_ENTRIES = 1000;
 /** How many of the links of a field come with the name of what they lead to. */
 export const MAX_NAMED_LINKS = 100;
 
+/** What a lookup makes of the values it reads through the links of an entry. */
+export const LOOKUP_AGGREGATIONS = [
+  "count",
+  "sum",
+  "average",
+  "min",
+  "max",
+  "list",
+] as const;
+export type LookupAggregation = (typeof LOOKUP_AGGREGATIONS)[number];
+/** How many values a list has at most. */
+export const MAX_LOOKUP_VALUES = 100;
+
 /** How a filter compares the value of a field: eq and ne take the empty value as well. */
 export const BASE_COMPARISONS = [
   "eq",

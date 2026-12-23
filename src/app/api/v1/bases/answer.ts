@@ -130,7 +130,7 @@ export function throwBaseFieldRefusal(result: FieldRefusal): never {
     case "computed_type":
       throw invalid(
         "computed_type",
-        "A computed field is neither required nor has a default.",
+        "A computed field and a lookup are neither required nor have a default.",
         "type",
         "Leave required and defaultValue out.",
       );
@@ -145,6 +145,32 @@ export function throwBaseFieldRefusal(result: FieldRefusal): never {
       throw errors.invalidRequest(
         "A field of type link needs link, and only that type has it.",
         "link",
+      );
+    case "invalid_lookup":
+      throw errors.invalidRequest(
+        "A field of type lookup needs lookup, and only that type has it.",
+        "lookup",
+      );
+    case "unknown_link_field":
+      throw invalid(
+        "unknown_link_field",
+        "Not a field of type link of this table.",
+        "lookup.linkFieldId",
+        "Name a link field of this table, or create one first.",
+      );
+    case "unknown_target_field":
+      throw invalid(
+        "unknown_target_field",
+        "Not a field of the linked table that the account can see.",
+        "lookup.fieldId",
+        "Name a field of the table that the link field leads to.",
+      );
+    case "unfit_aggregation":
+      throw invalid(
+        "unfit_aggregation",
+        "The aggregation does not fit what the field links to or the type of the field it reads.",
+        "lookup.aggregation",
+        "Use count for tasks, projects and pages, sum and average for a number, min and max for a number, a date or a time, and list for any field but a link or another lookup.",
       );
     case "unknown_target":
       throw invalid(

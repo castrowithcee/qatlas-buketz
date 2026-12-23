@@ -14,12 +14,16 @@ export const FIELD_TYPES = [
 ] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 
-/** Filled by the entry itself: never written, neither required nor with a default. */
+/**
+ * Never written, neither required nor with a default: filled by the entry itself, and a lookup by
+ * what the entry is linked with.
+ */
 export const COMPUTED_FIELD_TYPES = [
   "created_at",
   "updated_at",
   "created_by",
   "updated_by",
+  "lookup",
 ] as const;
 
 /** The types of a field of a base. Fields of tasks take FIELD_TYPES alone. */

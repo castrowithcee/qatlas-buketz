@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
+  MAX_LOOKUP_VALUES,
   MAX_NAMED_LINKS,
   MAX_WRITTEN_ENTRIES,
 } from "@/lib/bases/rules";
@@ -30,9 +31,17 @@ export const baseEntrySchema = z.object({
     description:
       "The value of the first field as text, of an option its name. null when it is empty.",
   }),
-  values: newValues.meta({
-    description: `Values ${VALUES}. Fields of type created_at and updated_at are ISO 8601 in UTC, created_by and updated_by an account id. A field that is missing here is empty, which differs from 0 and false, but links tells whether a link field has links to what the account may not see.`,
-  }),
+  values: z
+    .record(
+      z.uuid(),
+      z.union([
+        valueField,
+        z.array(z.union([z.string(), z.number(), z.boolean()])),
+      ]),
+    )
+    .meta({
+      description: `Values ${VALUES}. Fields of type created_at and updated_at are ISO 8601 in UTC, created_by and updated_by an account id. A lookup has a number, the smallest or largest value as its type demands, or a list of values in the order of the links, without empty ones. An average has at most 10 decimals, and only a count is 0 without links. A field that is missing here is empty, which differs from 0 and false, but links and lookups tell whether there are links to what the account may not see.`,
+    }),
   links: z
     .record(
       z.uuid(),
@@ -52,6 +61,24 @@ export const baseEntrySchema = z.object({
     .meta({
       description:
         "By fieldId for the fields of type link that are not empty. Missing when the table has no such field.",
+    }),
+  lookups: z
+    .record(
+      z.uuid(),
+      z.object({
+        hidden: z.int().meta({
+          description:
+            "Number of linked entries, tasks, projects or pages that the account may not see. They do not count in the value.",
+        }),
+        more: z.int().meta({
+          description: `Number of further values of a list, which holds the first ones, at most ${MAX_LOOKUP_VALUES} and about 100,000 characters.`,
+        }),
+      }),
+    )
+    .optional()
+    .meta({
+      description:
+        "By fieldId for the fields of type lookup whose value lacks something. Missing when the table has no such field.",
     }),
   description: z
     .string()
@@ -145,7 +172,7 @@ const MERGE =
 const LINKS =
   "When a link field has another side, the entries there change as well and get a new version. An entry there that takes one link and has it already is refused: remove that link first. A linked task, project or page keeps its version.";
 const COMPUTED =
-  "Fields of type created_at, updated_at, created_by and updated_by cannot be written.";
+  "Fields of type created_at, updated_at, created_by, updated_by and lookup cannot be written.";
 
 export const baseEntryEndpoints: Endpoint[] = [
   {

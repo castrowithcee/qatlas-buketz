@@ -696,7 +696,7 @@ describe("links", () => {
     ]);
   });
 
-  it("are read in lists, and refused where nothing can compare them", async () => {
+  it("are read in lists, and compared by equality alone", async () => {
     const { source, target } = await setup();
     const { field } = await link(source, target);
     const [x, y] = await addAll(target, "X", "Y");
@@ -722,34 +722,29 @@ describe("links", () => {
     expect(
       (await list({ fieldIds: [source.name] })) as { items: object[] },
     ).toMatchObject({ items: [{ id: a }, { id: b }] });
-    const refused = { status: "invalid" };
-    for (const query of [
-      { sort: [{ fieldId: field, descending: false }] },
-      {
-        filter: [{ fieldId: field, comparison: "eq" as const, values: [null] }],
-      },
-    ]) {
-      expect(await list(query)).toMatchObject(refused);
-    }
-    for (const query of [
-      { groupBy: { fieldId: field } },
-      { fieldIds: [field] },
-    ]) {
-      expect(
-        await summarizeBaseEntries(manager, source.base, source.table, query),
-      ).toMatchObject(refused);
-    }
-    for (const request of [
-      { limit: 1, sort: [{ field, direction: "asc" }] },
-      { limit: 1, filter: [{ field, op: "eq", values: [null] }] },
-    ]) {
-      expect(
-        acting(
-          "manager",
-          `SELECT * FROM app.base_entry_page('${source.table}', ${quoted(request)});`,
-        ),
-      ).toContain("a link has no value to compare");
-    }
+    // More about it in bases-werte-aus-verknuepfungen.test.ts.
+    expect(
+      await list({
+        filter: [{ fieldId: field, comparison: "eq", values: [x] }],
+        sort: [{ fieldId: field, descending: false }],
+      }),
+    ).toMatchObject({ items: [{ id: a }], next: null });
+    expect(
+      await list({
+        filter: [{ fieldId: field, comparison: "gte", values: [x] }],
+      }),
+    ).toMatchObject({ status: "invalid", field: "filter" });
+    expect(
+      await summarizeBaseEntries(manager, source.base, source.table, {
+        fieldIds: [field],
+      }),
+    ).toMatchObject({ status: "invalid", field: "summarize" });
+    expect(
+      acting(
+        "manager",
+        `SELECT * FROM app.base_entry_page('${source.table}', ${quoted({ limit: 1, filter: [{ field, op: "gte", values: [x] }] })});`,
+      ),
+    ).toContain("the comparison does not fit the field");
   });
 });
 
