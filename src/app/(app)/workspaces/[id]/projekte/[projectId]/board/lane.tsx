@@ -39,7 +39,7 @@ export function BoardLane({
   const { key, name, category, open, group } = lane;
   const title = group ? `${name} (${group.count})` : name;
   const headingId = `${laneId(key)}-name`;
-  const target = canEditAny(place) && open;
+  const target = canEditAny(place) && open && columns !== "projekt";
   return (
     <section
       id={laneId(key)}
@@ -77,7 +77,9 @@ export function BoardLane({
           <p className="text-muted">
             {category === "done"
               ? "Erledigte Aufgaben sind ausgeblendet."
-              : "Verworfene Aufgaben sind ausgeblendet."}
+              : category === "discarded"
+                ? "Verworfene Aufgaben sind ausgeblendet."
+                : "Offene Aufgaben sind ausgeblendet."}
           </p>
           <Link
             href={showHref}

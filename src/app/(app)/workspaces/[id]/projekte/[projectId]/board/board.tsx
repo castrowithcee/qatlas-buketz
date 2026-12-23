@@ -20,7 +20,7 @@ import { StatusLanes } from "./status-lanes";
 const LANES =
   "relative -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-1 md:-mx-6 md:scroll-px-6 md:px-6 lg:snap-none";
 
-/** The tasks of a page in columns by status or section. */
+/** The tasks of a page in columns by status, section or project. */
 export function Board({
   place,
   groups,
@@ -63,7 +63,10 @@ export function Board({
     />
   ));
   const movableLanes =
-    columns === "status" ? (
+    // A task does not change its project by being moved.
+    columns === "projekt" ? (
+      <div className={LANES}>{content}</div>
+    ) : columns === "status" ? (
       <StatusLanes versions={versions("version")} className={LANES}>
         {content}
       </StatusLanes>
@@ -82,7 +85,7 @@ export function Board({
     <section data-wide className="flex min-w-0 flex-col gap-2">
       <h2 className="sr-only">Kanban</h2>
       {lanes.every(({ group }) => !group?.count) && (
-        <NoTasks options={options} />
+        <NoTasks options={options} narrowed={place.projectId === null} />
       )}
       {!canEditAny(place) ? (
         <div className={LANES}>{content}</div>

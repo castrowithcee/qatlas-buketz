@@ -14,6 +14,7 @@ import {
   type SubtaskNode,
   type Task,
   type TaskField,
+  type TaskGrouping,
 } from "@/lib/tasks";
 import {
   groupingOf,
@@ -139,7 +140,8 @@ export async function loadTaskGroups(
   const { filter, sort, descending } = taskQuery(options, source);
   const counted = await countTaskGroups(actor, projectId, {
     filter,
-    groupBy: groupingOf(options, source),
+    // A project page offers neither of the groupings over several projects.
+    groupBy: groupingOf(options, source) as TaskGrouping,
   });
   if (counted.status !== "ok") return null;
   const groups = viewGroups(options, source, counted.groups).filter(
@@ -147,48 +149,62 @@ export async function loadTaskGroups(
       empty || count > 0 || (options.group === "abschnitt" && value !== null),
   );
 
+  return loadGroups(groups, more, async (group, limit) => {
+    const result = await listTasksPage(actor, projectId, {
+      filter: group.filter,
+      sort,
+      descending,
+      limit,
+      after: null,
+      fields: [...LIST_FIELDS, "placementVersion", ...extra],
+    });
+    return result.status === "ok"
+      ? {
+          tasks: result.items as ListTask[],
+          more: result.next !== null,
+        }
+      : null;
+  });
+}
+
+export const LIST_FIELDS = [
+  "id",
+  "title",
+  "status",
+  "statusCategory",
+  "version",
+  "blocked",
+  "priority",
+  "labels",
+  "assignee",
+  "deadline",
+  "claim",
+  "milestone",
+  "incomplete",
+  "parent",
+  "hiddenParent",
+  "subtasks",
+  "hiddenSubtasks",
+  "openSubtasks",
+] as const satisfies readonly TaskField[];
+
+/** Each group with its first tasks, one more page per occurrence of its key in `more`. */
+export async function loadGroups(
+  groups: ViewGroup[],
+  more: string[],
+  list: (
+    group: ViewGroup,
+    limit: number,
+  ) => Promise<{ tasks: ListTask[]; more: boolean } | null>,
+): Promise<ListGroup[] | null> {
   const load = async (group: ViewGroup): Promise<ListGroup | null> => {
     if (group.count === 0) return { ...group, tasks: [], more: false };
     const pages = Math.min(
       1 + more.filter((key) => key === group.key).length,
       Math.ceil(group.count / TASKS_PER_PAGE),
     );
-    const result = await listTasksPage(actor, projectId, {
-      filter: group.filter,
-      sort,
-      descending,
-      limit: pages * TASKS_PER_PAGE,
-      after: null,
-      fields: [
-        "id",
-        "title",
-        "status",
-        "statusCategory",
-        "version",
-        "blocked",
-        "priority",
-        "labels",
-        "assignee",
-        "deadline",
-        "claim",
-        "milestone",
-        "incomplete",
-        "parent",
-        "hiddenParent",
-        "subtasks",
-        "hiddenSubtasks",
-        "openSubtasks",
-        "placementVersion",
-        ...extra,
-      ],
-    });
-    return result.status === "ok"
-      ? {
-          ...group,
-          tasks: result.items as ListTask[],
-          more: result.next !== null,
-        }
-      : null;
+    const found = await list(group, pages * TASKS_PER_PAGE);
+    return found && { ...group, ...found };
   };
   const loaded: ListGroup[] = [];
   for (let start = 0; start < groups.length; start += PARALLEL) {

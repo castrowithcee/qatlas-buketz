@@ -48,6 +48,20 @@ export const DEADLINE_PERIODS = [
 ] as const;
 export type DeadlinePeriod = (typeof DEADLINE_PERIODS)[number];
 
+/**
+ * Where a deadline lies from today in UTC: soon is today and tomorrow, week the days after those up
+ * to the seventh from today. past is what is over without being overdue.
+ */
+export const DUE_GROUPS = [
+  "overdue",
+  "soon",
+  "week",
+  "later",
+  "none",
+  "past",
+] as const;
+export type DueGroup = (typeof DUE_GROUPS)[number];
+
 /** An operation on a task concerns everything below it as well, or this task alone. */
 export const SUBTREE_SCOPES = ["subtree", "task"] as const;
 export type SubtreeScope = (typeof SUBTREE_SCOPES)[number];

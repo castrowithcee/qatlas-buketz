@@ -1,0 +1,176 @@
+import { cache } from "react";
+import type { Actor } from "@/lib/auth/actor";
+import { myTasksPath } from "@/lib/auth/routes";
+import { getWorkspaceCatalogs } from "@/lib/catalogs";
+import {
+  countWorkspaceTaskGroups,
+  getMyTaskSetup,
+  listWorkspaceTasksPage,
+  type MyTaskProject,
+  type TaskField,
+} from "@/lib/tasks";
+import { resolveOptions } from "@/lib/views";
+import type { MyView } from "@/lib/views/my-tasks";
+import {
+  LIST_FIELDS,
+  loadGroups,
+  type ListGroup,
+  type ListTask,
+} from "../projekte/[projectId]/aufgaben/list-data";
+import type { TaskPlace } from "../projekte/[projectId]/aufgaben/place";
+import {
+  ignoredNotes,
+  savedViewHref,
+  type SavedViewItem,
+} from "../projekte/[projectId]/aufgaben/saved-view";
+import {
+  groupingOf,
+  MORE_PARAM,
+  readView,
+  taskQuery,
+  viewGroups,
+  type ViewOptions,
+  type ViewSource,
+} from "../projekte/[projectId]/aufgaben/view-options";
+
+/** What "Meine Aufgaben" offers the actor; null when it is no member of the workspace. */
+export const loadMyTasks = cache(async (actor: Actor, workspaceId: string) => {
+  const setup = await getMyTaskSetup(actor, workspaceId);
+  const data = setup && (await getWorkspaceCatalogs(actor, workspaceId));
+  if (!setup || !data) return null;
+  const source: ViewSource = {
+    me: actor.accountId,
+    acrossProjects: true,
+    statuses: data.catalogs.statuses,
+    types: data.catalogs["task-types"],
+    labels: data.catalogs.labels,
+    sections: [],
+    people: setup.people,
+    projects: setup.projects.map(({ id, name }) => ({ id, name })),
+    fields: setup.fields,
+  };
+  const place: TaskPlace = {
+    workspaceId,
+    path: myTasksPath(workspaceId),
+    projectId: null,
+    projects: Object.fromEntries(
+      setup.projects.map(({ id, canEdit, members, fieldIds }) => [
+        id,
+        { canEdit, members, fieldIds },
+      ]),
+    ),
+  };
+  return { source, place, projects: setup.projects };
+});
+
+export const myViewItems = (
+  views: MyView[],
+  path: string,
+  source: ViewSource,
+) =>
+  views.map(({ id, name, version, presentation, options: stored }) => {
+    const { options, ignored } = resolveOptions(stored, source);
+    const item: SavedViewItem = {
+      id,
+      name,
+      version,
+      presentation,
+      shared: false,
+      canChange: true,
+      href: savedViewHref(path, { ...options, presentation, view: id }),
+      ignored: ignoredNotes(ignored, source),
+    };
+    return { item, options };
+  });
+
+/**
+ * The display the address asks for. Without an open view, or with an unknown one, the first one is
+ * open; it also says what an address without display options shows.
+ */
+export function openDisplay(
+  query: URLSearchParams,
+  views: ReturnType<typeof myViewItems>,
+  source: ViewSource,
+): ViewOptions {
+  const asked = readView(query, source);
+  const found = views.find(({ item }) => item.id === asked.view);
+  const { item, options } = found ?? views[0]!;
+  const unknown = asked.view !== undefined && !found;
+  const bare = [...query.keys()].every((key) =>
+    ["ansicht", "darstellung", MORE_PARAM].includes(key),
+  );
+  return {
+    ...(unknown || bare ? options : asked),
+    view: item.id,
+    presentation: (!unknown && asked.presentation) || item.presentation,
+  };
+}
+
+/** A task is opened in the first of its projects: one the actor may edit in, if there is one. */
+export function orderProjects<T extends { id: string }>(
+  projects: T[],
+  known: MyTaskProject[],
+): T[] {
+  const rank = (id: string) => {
+    const project = known.find((one) => one.id === id);
+    return project ? (project.canEdit ? 0 : 1) : null;
+  };
+  return projects
+    .filter(({ id }) => rank(id) !== null)
+    .sort((a, b) => rank(a.id)! - rank(b.id)!);
+}
+
+/** Like loadTaskGroups for the own tasks of the workspace. */
+export async function loadMyTaskGroups(
+  actor: Actor,
+  {
+    source,
+    place,
+    projects,
+  }: NonNullable<Awaited<ReturnType<typeof loadMyTasks>>>,
+  options: ViewOptions,
+  more: string[],
+  empty = false,
+  extra: readonly TaskField[] = [],
+): Promise<ListGroup[] | null> {
+  const { workspaceId } = place;
+  const { filter, sort, descending } = taskQuery(options, source);
+  const counted = await countWorkspaceTaskGroups(actor, workspaceId, {
+    filter,
+    groupBy: groupingOf(options, source),
+  });
+  if (counted.status !== "ok") return null;
+  const groups = viewGroups(options, source, counted.groups).filter(
+    ({ count }) => empty || count > 0,
+  );
+  return loadGroups(groups, more, async (group, limit) => {
+    const result = await listWorkspaceTasksPage(actor, workspaceId, {
+      filter: group.filter,
+      sort,
+      descending,
+      limit,
+      after: null,
+      fields: [...LIST_FIELDS, "projects", ...extra],
+    });
+    if (result.status !== "ok") return null;
+    return {
+      // One that left all shown projects in between is gone.
+      tasks: (result.items as ListTask[]).flatMap((task) => {
+        const own = orderProjects(task.projects!, projects);
+        return own.length > 0
+          ? [{ ...task, projects: own, placementVersion: 0 }]
+          : [];
+      }),
+      more: result.next !== null,
+    };
+  });
+}
+
+/** Whether any task of the workspace is assigned to the actor, whatever its status. */
+export async function hasTasks(actor: Actor, workspaceId: string) {
+  const counted = await countWorkspaceTaskGroups(actor, workspaceId, {
+    filter: { assignee: ["me"] },
+    groupBy: "priority",
+  });
+  return counted.status === "ok" && counted.groups.length > 0;
+}

@@ -31,7 +31,7 @@ export function boardLanes(
   source: ViewSource,
   groups: ListGroup[],
 ): Lane[] {
-  if (options.columns === "abschnitt") {
+  if (options.columns !== "status") {
     return groups.map((group) => ({
       key: group.key,
       name: group.name,

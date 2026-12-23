@@ -1,0 +1,140 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { AppPage } from "@/app/_ui/app-page";
+import { buttonClass } from "@/app/_ui/button";
+import { EmptyState } from "@/app/_ui/empty-state";
+import { requireSession } from "@/lib/auth/page";
+import { workspaceProjectsPath } from "@/lib/auth/routes";
+import { listMyViews } from "@/lib/views/my-tasks";
+import {
+  withParentLinks,
+  withSubtasksBelow,
+} from "../projekte/[projectId]/aufgaben/hierarchy-data";
+import { sessionActor } from "../projekte/[projectId]/aufgaben/data";
+import { SavedViews } from "../projekte/[projectId]/aufgaben/saved-views";
+import { TaskList } from "../projekte/[projectId]/aufgaben/task-list";
+import {
+  MORE_PARAM,
+  toSearchParams,
+} from "../projekte/[projectId]/aufgaben/view-options";
+import { Board } from "../projekte/[projectId]/board/board";
+import { boardLanes } from "../projekte/[projectId]/board/lanes";
+import {
+  TaskTable,
+  type TableGroup,
+} from "../projekte/[projectId]/tabelle/table";
+import { myViewAction } from "./actions";
+import {
+  hasTasks,
+  loadMyTaskGroups,
+  loadMyTasks,
+  myViewItems,
+  openDisplay,
+} from "./data";
+
+export const metadata: Metadata = { title: "Meine Aufgaben – Buketz" };
+
+/** The tasks assigned to the account, of all projects of the workspace. */
+export default async function MyTasksPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { id } = await params;
+  await requireSession();
+  const actor = await sessionActor();
+  const loaded = await loadMyTasks(actor, id);
+  const views = loaded && (await listMyViews(actor, id));
+  if (!loaded || !views) notFound();
+  const { source, place } = loaded;
+
+  if (!(await hasTasks(actor, id))) {
+    return (
+      <AppPage title="Meine Aufgaben">
+        <EmptyState
+          title="Dir ist noch keine Aufgabe zugewiesen"
+          action={
+            <Link href={workspaceProjectsPath(id)} className={buttonClass()}>
+              Zu den Projekten
+            </Link>
+          }
+        >
+          Öffne ein Projekt und weise dir dort eine Aufgabe zu.
+        </EmptyState>
+      </AppPage>
+    );
+  }
+
+  const query = toSearchParams(await searchParams);
+  const items = myViewItems(views, place.path, source);
+  const options = openDisplay(query, items, source);
+  const more = query.getAll(MORE_PARAM);
+  // The links of the hierarchy only prefer this project, so any one reads all of them at once.
+  const anyProject = loaded.projects[0]?.id ?? "";
+  const shared = { place, source, options, more };
+  const bar = {
+    path: place.path,
+    act: myViewAction.bind(null, id),
+    source,
+    options,
+    items: items.map(({ item }) => item),
+    unavailable: false,
+    canShare: false,
+    allTasks: false,
+  };
+
+  let content;
+  if (options.presentation === "board") {
+    const groups = await loadMyTaskGroups(
+      actor,
+      loaded,
+      { ...options, group: options.columns },
+      more,
+      true,
+    );
+    if (!groups) notFound();
+    content = (
+      <>
+        <SavedViews
+          {...bar}
+          lanes={boardLanes(options, source, groups).map((lane) => ({
+            key: lane.key,
+            name: lane.group ? `${lane.name} (${lane.group.count})` : lane.name,
+          }))}
+        />
+        <Board
+          {...shared}
+          groups={await withParentLinks(actor, anyProject, groups)}
+        />
+      </>
+    );
+  } else {
+    const table = options.presentation === "table";
+    const groups = await loadMyTaskGroups(
+      actor,
+      loaded,
+      options,
+      more,
+      false,
+      table ? ["type", "planned", "customFields"] : [],
+    );
+    if (!groups) notFound();
+    content = (
+      <>
+        <SavedViews {...bar} />
+        {table ? (
+          <TaskTable {...shared} groups={groups as TableGroup[]} />
+        ) : (
+          <TaskList
+            {...shared}
+            groups={await withSubtasksBelow(actor, anyProject, groups)}
+          />
+        )}
+      </>
+    );
+  }
+  return <AppPage title="Meine Aufgaben">{content}</AppPage>;
+}

@@ -92,7 +92,7 @@ export function TaskTable({
     <section data-wide className="flex min-w-0 flex-col gap-2">
       <h2 className="sr-only">Tabelle</h2>
       {groups.every(({ count }) => count === 0) && (
-        <NoTasks options={options} />
+        <NoTasks options={options} narrowed={place.projectId === null} />
       )}
       {columns.length > 1 && (
         <p className="text-muted text-sm md:hidden">

@@ -304,27 +304,26 @@ export function ViewMenus({
       keep: true,
       group: "Darstellung",
     })),
-    // Over several projects the columns are always the statuses.
-    ...(presentation === "board" && source.acrossProjects
-      ? []
-      : presentation === "board"
-        ? [
-            { id: "status", name: "Status" },
-            { id: "abschnitt", name: "Abschnitt" },
-          ].map(({ id, name }) => ({
-            id: `columns:${id}`,
-            label: name,
-            checked: options.columns === id,
-            keep: true,
-            group: "Spalten nach",
-          }))
-        : groupChoices(source).map(({ id, name }) => ({
-            id: `group:${id}`,
-            label: name,
-            checked: options.group === id,
-            keep: true,
-            group: "Gruppieren nach",
-          }))),
+    ...(presentation === "board"
+      ? [
+          { id: "status", name: "Status" },
+          source.acrossProjects
+            ? { id: "projekt", name: "Projekt" }
+            : { id: "abschnitt", name: "Abschnitt" },
+        ].map(({ id, name }) => ({
+          id: `columns:${id}`,
+          label: name,
+          checked: options.columns === id,
+          keep: true,
+          group: "Spalten nach",
+        }))
+      : groupChoices(source).map(({ id, name }) => ({
+          id: `group:${id}`,
+          label: name,
+          checked: options.group === id,
+          keep: true,
+          group: "Gruppieren nach",
+        }))),
     ...(phone ? sortItems(source, options) : []),
     ...(presentation === "table"
       ? [

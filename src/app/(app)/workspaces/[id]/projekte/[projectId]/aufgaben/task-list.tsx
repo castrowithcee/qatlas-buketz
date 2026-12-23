@@ -65,7 +65,7 @@ export function TaskList({
     <section data-wide className="flex min-w-0 flex-col gap-2">
       <h2 className="sr-only">Aufgaben</h2>
       {groups.every(({ count }) => count === 0) && (
-        <NoTasks options={options} />
+        <NoTasks options={options} narrowed={at.projectId === null} />
       )}
       <StatusChangeProvider projectId={statusProjects(at, groups)}>
         {bySection && quickAdd ? (

@@ -25,7 +25,8 @@ import { normalizeViewName, OPTIONS_MAX_LENGTH } from "./rules";
  * projects sees none, because names and options can tell of the others.
  */
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The query parameters of the workspace task list and its counts, as sent there. */
 export type TaskViewOptions = Record<string, string>;
@@ -35,11 +36,19 @@ export type TaskView = {
   options: TaskViewOptions;
   version: number;
 };
-type Row = TaskView & { position: string };
+type Row = TaskView & {
+  position: string;
+  /** Null for the views of the task list of the API. */
+  presentation: string | null;
+};
+export type ViewKind = "tasks" | "my_tasks";
 
 /** $1 is the workspace, $2 the acting account. */
-const SELECT = `SELECT id, name, options, version, position::text AS position
-  FROM workspace_view WHERE workspace_id = $1 AND created_by = $2 AND kind = 'tasks'`;
+export const selectViewsSql = (kind: ViewKind) =>
+  `SELECT id, name, options, version, position::text AS position, presentation
+     FROM workspace_view
+    WHERE workspace_id = $1 AND created_by = $2 AND kind = '${kind}'`;
+const SELECT = selectViewsSql("tasks");
 
 const toView = ({ id, name, options, version }: Row): TaskView => ({
   id,
@@ -48,7 +57,7 @@ const toView = ({ id, name, options, version }: Row): TaskView => ({
   version,
 });
 
-async function reaches(
+export async function reaches(
   client: PoolClient,
   workspaceId: string,
 ): Promise<boolean> {
@@ -60,18 +69,18 @@ async function reaches(
   return result.rows[0]!.allowed;
 }
 
-async function selectView(
+export async function selectView(
   client: PoolClient,
   actor: Actor,
   workspaceId: string,
   viewId: string,
+  kind: ViewKind = "tasks",
 ): Promise<Row | null> {
   if (!UUID.test(workspaceId) || !UUID.test(viewId)) return null;
-  const result = await client.query<Row>(`${SELECT} AND id = $3`, [
-    workspaceId,
-    actor.accountId,
-    viewId,
-  ]);
+  const result = await client.query<Row>(
+    `${selectViewsSql(kind)} AND id = $3`,
+    [workspaceId, actor.accountId, viewId],
+  );
   return result.rows[0] ?? null;
 }
 
@@ -187,10 +196,46 @@ export function getTaskView(
 }
 
 /** Serializes whatever changes the order of the views of an account. */
-const lockViewOrder = (client: PoolClient, actor: Actor, workspaceId: string) =>
+export const lockViewOrder = (
+  client: PoolClient,
+  actor: Actor,
+  workspaceId: string,
+) =>
   client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
     `workspace_view_order:${workspaceId.toLowerCase()}:${actor.accountId}`,
   ]);
+
+/** Behind all others of its kind. The caller holds lockViewOrder. */
+export async function insertView(
+  client: PoolClient,
+  actor: Actor,
+  workspaceId: string,
+  view: {
+    id: string;
+    kind: ViewKind;
+    name: string;
+    presentation: string | null;
+    options: object;
+  },
+): Promise<void> {
+  await client.query(
+    `INSERT INTO workspace_view
+       (id, workspace_id, created_by, kind, name, presentation, options, position)
+     SELECT $1::uuid, $2::uuid, $3::uuid, $4::text, $5::text, $6::text, $7::jsonb,
+            COALESCE(max(position), 0) + 1
+       FROM workspace_view
+      WHERE workspace_id = $2 AND created_by = $3 AND kind = $4`,
+    [
+      view.id,
+      workspaceId,
+      actor.accountId,
+      view.kind,
+      view.name,
+      view.presentation,
+      JSON.stringify(view.options),
+    ],
+  );
+}
 
 export type CreateTaskViewResult =
   | { status: "created"; view: TaskView }
@@ -213,15 +258,13 @@ export function createTaskView(
     if (invalid) return invalid;
     await lockViewOrder(client, actor, workspaceId);
     const id = randomUUID();
-    await client.query(
-      `INSERT INTO workspace_view
-         (id, workspace_id, created_by, kind, name, options, position)
-       SELECT $1::uuid, $2::uuid, $3::uuid, 'tasks', $4::text, $5::jsonb,
-              COALESCE(max(position), 0) + 1
-         FROM workspace_view
-        WHERE workspace_id = $2 AND created_by = $3 AND kind = 'tasks'`,
-      [id, workspaceId, actor.accountId, name, JSON.stringify(input.options)],
-    );
+    await insertView(client, actor, workspaceId, {
+      id,
+      kind: "tasks",
+      name,
+      presentation: null,
+      options: input.options,
+    });
     const row = (await selectView(client, actor, workspaceId, id))!;
     await recordWorkspaceViewChange(client, {
       workspaceId,

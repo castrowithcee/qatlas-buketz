@@ -37,7 +37,7 @@ export function TaskCard({
   const { canEdit } = projectOf(place, task);
   return (
     <li
-      data-drag-item={canEdit ? task.id : undefined}
+      data-drag-item={canEdit && columns !== "projekt" ? task.id : undefined}
       className="border-line bg-bg rounded-box flex flex-col border text-sm"
     >
       <Link
@@ -70,7 +70,10 @@ export function TaskCard({
           />
         </div>
       )}
-      {canEdit && (
+      {canEdit && columns === "projekt" && (
+        <TaskStatusMenu task={task} source={source} />
+      )}
+      {canEdit && columns !== "projekt" && (
         <div className="flex flex-wrap items-center justify-between">
           <DragHandle />
           {moves ? (

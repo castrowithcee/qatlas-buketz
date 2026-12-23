@@ -58,6 +58,7 @@ export function SavedViews({
   items,
   unavailable,
   canShare,
+  allTasks = true,
 }: {
   /** Address of the page, without query. */
   path: string;
@@ -70,6 +71,8 @@ export function SavedViews({
   /** The address named a view that cannot be shown. */
   unavailable: boolean;
   canShare: boolean;
+  /** Whether "Alle Aufgaben" stands first. Without it one of the items is always open. */
+  allTasks?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -128,7 +131,9 @@ export function SavedViews({
         );
       } else if (result.left && "viewId" in request) {
         if (request.viewId === view?.id) {
-          router.replace(here({ view: undefined }), { scroll: false });
+          router.replace(allTasks ? here({ view: undefined }) : home, {
+            scroll: false,
+          });
         } else router.refresh();
       }
     });
@@ -208,18 +213,20 @@ export function SavedViews({
               ref={list}
               className="relative flex [scrollbar-width:none] items-center gap-0.5 overflow-x-auto"
             >
-              <li className={PILL}>
-                <Link
-                  href={home}
-                  scroll={false}
-                  aria-current={view ? undefined : "page"}
-                  className={LINK}
-                >
-                  <Icon name={PRESENTATION.list.icon} />
-                  {ALL_TASKS}
-                  <span className="sr-only">(Liste)</span>
-                </Link>
-              </li>
+              {allTasks && (
+                <li className={PILL}>
+                  <Link
+                    href={home}
+                    scroll={false}
+                    aria-current={view ? undefined : "page"}
+                    className={LINK}
+                  >
+                    <Icon name={PRESENTATION.list.icon} />
+                    {ALL_TASKS}
+                    <span className="sr-only">(Liste)</span>
+                  </Link>
+                </li>
+              )}
               {items.map((item, at) => (
                 <li key={item.id} className={PILL}>
                   {renaming === item.id ? (
