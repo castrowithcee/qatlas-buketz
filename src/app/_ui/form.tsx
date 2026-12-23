@@ -24,11 +24,16 @@ export function Shell({
 
 export function Field({
   label,
+  hideLabel,
   ...input
-}: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
+}: {
+  label: string;
+  /** For an input whose name already stands beside it. */
+  hideLabel?: boolean;
+} & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className="flex min-w-0 flex-col gap-1 text-sm">
-      <span className="break-words">{label}</span>
+      <span className={hideLabel ? "sr-only" : "break-words"}>{label}</span>
       <input className={controlClass} {...input} />
     </label>
   );

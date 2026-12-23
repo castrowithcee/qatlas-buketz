@@ -129,10 +129,22 @@ describe("CommentList", () => {
     show(true);
     expect(field().value).toBe("Entwurf");
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Kommentieren" }));
+      fireEvent.click(screen.getByRole("button", { name: "Senden" }));
     });
     expect(field().value).toBe("Entwurf");
     expect(screen.getByText("Nein.")).toBeTruthy();
+  });
+
+  it("keeps the form apart from the list, pinned, with a draft after the right is lost", () => {
+    const { container, unmount } = show(true);
+    const form = container.querySelector("form[data-pinned]")!;
+    expect(form.parentElement).toBe(container);
+    fireEvent.change(field(), { target: { value: "Bleibt" } });
+    unmount();
+    show(false);
+    expect(screen.queryByLabelText(/Neuer Kommentar/)).toBeNull();
+    expect(screen.getByText(/nicht mehr kommentieren/)).toBeTruthy();
+    expect(screen.getByDisplayValue("Bleibt")).toBeTruthy();
   });
 });
 
@@ -170,7 +182,9 @@ describe("CommentList with the editor", () => {
     show(true, mine);
     await editor("Neuer Kommentar");
     expect(document.querySelectorAll(".ProseMirror")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Kommentar bearbeiten" }),
+    );
     const written = await editor("Kommentar");
     await settle();
     expect(document.activeElement).toBe(written);
@@ -204,7 +218,7 @@ describe("CommentList with the editor", () => {
     const form = vi.mocked(changeCommentAction).mock.calls[0]![1];
     expect([form.get("body"), form.get("base")]).toEqual([again, body]);
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Bearbeiten" }),
+      screen.getByRole("button", { name: "Kommentar bearbeiten" }),
     );
   });
 
@@ -221,7 +235,7 @@ describe("CommentList with the editor", () => {
     act(() => void written.editor.commands.insertContent("Fertig"));
     expect(sessionStorage.length).toBe(1);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Kommentieren" }));
+      fireEvent.click(screen.getByRole("button", { name: "Senden" }));
     });
     const form = vi.mocked(addCommentAction).mock.calls[0]![1];
     expect([form.get("body"), form.get("draft")]).toEqual([

@@ -164,6 +164,28 @@ body {
     }
   }
 
+  /* A bar pinned at the bottom of the content must not hide a focused element either. */
+  html:has(main [data-pinned]) {
+    scroll-padding-bottom: var(--pinned-bar, 5rem);
+  }
+  @media (max-width: 47.99rem) {
+    html:has([data-app-nav]):has(main [data-pinned]) {
+      scroll-padding-bottom: calc(
+        var(--pinned-bar, 5rem) + 5rem + env(safe-area-inset-bottom)
+      );
+    }
+  }
+
+  /* The bar of the editor takes its place while somebody writes elsewhere, and room below it within it. */
+  @media (max-width: 47.99rem), (pointer: coarse) {
+    :root:has(.ProseMirror-focused:not([data-pinned] *)) [data-pinned] {
+      display: none;
+    }
+    [data-pinned]:has(.ProseMirror-focused) {
+      padding-bottom: 3.75rem;
+    }
+  }
+
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;

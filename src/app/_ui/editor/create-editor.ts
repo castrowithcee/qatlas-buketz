@@ -13,24 +13,25 @@ import type { PageTitles } from "./titles";
 import { findUnknownTypes, keyOfTypes } from "./unknown-types";
 
 /** Tells the style sheet to show what an empty page invites to. */
-const EmptyHint = Extension.create({
-  name: "emptyHint",
-  addProseMirrorPlugins: () => [
-    new Plugin({
-      props: {
-        attributes: ({ doc: { childCount, firstChild } }) => {
-          const isEmpty =
-            childCount === 1 &&
-            firstChild!.type.name === "paragraph" &&
-            firstChild!.childCount === 0;
-          return isEmpty
-            ? { "data-placeholder": "Schreibe hier oder tippe / für Bausteine" }
-            : ({} as Record<string, string>);
+const emptyHint = (hint: string) =>
+  Extension.create({
+    name: "emptyHint",
+    addProseMirrorPlugins: () => [
+      new Plugin({
+        props: {
+          attributes: ({ doc: { childCount, firstChild } }) => {
+            const isEmpty =
+              childCount === 1 &&
+              firstChild!.type.name === "paragraph" &&
+              firstChild!.childCount === 0;
+            return isEmpty
+              ? { "data-placeholder": hint }
+              : ({} as Record<string, string>);
+          },
         },
-      },
-    }),
-  ],
-});
+      }),
+    ],
+  });
 
 /**
  * An editor of the page in the document, with everything its schema can hold. Menus and more shortcuts come in as
@@ -41,6 +42,7 @@ export function createPageEditor({
   document,
   schema = "page",
   label = "Inhalt der Seite",
+  hint = "Schreibe hier oder tippe / für Bausteine",
   titles,
   extensions = [],
   onRefused,
@@ -52,6 +54,8 @@ export function createPageEditor({
   schema?: SchemaName;
   /** Its name for a screen reader. */
   label?: string;
+  /** Shown as long as it is empty. */
+  hint?: string;
   titles: PageTitles;
   extensions?: Extensions;
   /** A change would break a limit of the format and is not made. */
@@ -77,7 +81,7 @@ export function createPageEditor({
       BlockIds,
       pageLimits(onRefused, schema),
       Keyboard,
-      EmptyHint,
+      emptyHint(hint),
       ...extensions,
     ],
     editorProps: {

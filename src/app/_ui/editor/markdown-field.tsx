@@ -28,6 +28,8 @@ export function MarkdownField({
   readOnly = false,
   active = true,
   compact,
+  pinned = false,
+  placeholder,
   mentions,
   loadTitles,
 }: {
@@ -46,6 +48,9 @@ export function MarkdownField({
   active?: boolean;
   /** The editor is only as high as its text. */
   compact?: boolean;
+  /** At the bottom edge: the name only for screen readers, one line that grows, and lists above it. */
+  pinned?: boolean;
+  placeholder?: string;
   /** With it "@" offers people to mention. */
   mentions?: SearchPeople;
   loadTitles: LoadTitles;
@@ -105,67 +110,93 @@ export function MarkdownField({
     if (given === undefined && early !== defaultValue) setTyped(early);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const other = isRaw ? "Mit Editor schreiben" : "Als Markdown schreiben";
+  const toggle = Editor && active && cannotShow !== held.round && (
+    <Button
+      look="quiet"
+      icon={pinned ? "code" : undefined}
+      label={pinned ? other : undefined}
+      onClick={() => setRaw(!isRaw)}
+    >
+      {pinned ? undefined : other}
+    </Button>
+  );
   return (
     <div className="relative flex min-w-0 flex-col gap-1 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div
+        className={
+          pinned
+            ? "sr-only"
+            : "flex flex-wrap items-center justify-between gap-2"
+        }
+      >
         <label htmlFor={id} className="break-words">
           {label}
         </label>
-        {Editor && active && cannotShow !== held.round && (
-          <Button look="quiet" onClick={() => setRaw(!isRaw)}>
-            {isRaw ? "Mit Editor schreiben" : "Als Markdown schreiben"}
-          </Button>
-        )}
+        {!pinned && toggle}
       </div>
-      <MentionTextarea
-        ref={input}
-        id={id}
-        name={name}
-        rows={rows}
-        maxLength={maxLength}
-        // A hidden one could not say what it misses.
-        required={required && !isShown}
-        disabled={disabled}
-        readOnly={readOnly}
-        hidden={isShown}
-        value={value}
-        search={mentions}
-        onText={(next) => {
-          isTyped.current = true;
-          change(next);
-        }}
-        className={controlClass}
-      />
-      {Editor && isMounted && (
-        // Over the text field until it is ready. There, unlike hidden, it can take the focus.
+      <div className={pinned ? "flex items-end gap-1" : "contents"}>
         <div
-          aria-hidden={isShown ? undefined : true}
           className={
-            isShown
-              ? undefined
-              : "pointer-events-none absolute w-full opacity-0"
+            pinned ? "flex min-w-0 flex-1 flex-col-reverse gap-1" : "contents"
           }
         >
-          <Editor
-            key={held.round}
-            label={label}
-            source={value}
+          <MentionTextarea
+            ref={input}
+            id={id}
+            name={name}
+            rows={rows}
             maxLength={maxLength}
-            isWritable={!disabled && !readOnly}
-            loadTitles={loadTitles}
-            mentions={mentions}
-            compact={compact}
-            onReady={takeOver}
-            onChange={(next: string) => {
-              setNotice("");
-              setHeld((it) => ({ ...it, text: next }));
+            // A hidden one could not say what it misses.
+            required={required && !isShown}
+            disabled={disabled}
+            readOnly={readOnly}
+            hidden={isShown}
+            value={value}
+            search={mentions}
+            onText={(next) => {
+              isTyped.current = true;
               change(next);
             }}
-            onNotice={setNotice}
-            onCannotShow={() => setCannotShow(held.round)}
+            isGrowing={pinned}
+            placeholder={placeholder}
+            className={`${controlClass} ${pinned ? "field-sizing-content max-h-40 resize-none overflow-y-auto py-[0.4375rem]! placeholder:whitespace-nowrap pointer-coarse:py-[0.6875rem]! noscript:resize-y" : ""}`}
           />
+          {Editor && isMounted && (
+            // Over the text field until it is ready. There, unlike hidden, it can take the focus.
+            <div
+              aria-hidden={isShown ? undefined : true}
+              className={
+                isShown
+                  ? undefined
+                  : "pointer-events-none absolute w-full opacity-0"
+              }
+            >
+              <Editor
+                key={held.round}
+                label={label}
+                source={value}
+                maxLength={maxLength}
+                isWritable={!disabled && !readOnly}
+                loadTitles={loadTitles}
+                mentions={mentions}
+                compact={compact}
+                pinned={pinned}
+                hint={placeholder}
+                onReady={takeOver}
+                onChange={(next: string) => {
+                  setNotice("");
+                  setHeld((it) => ({ ...it, text: next }));
+                  change(next);
+                }}
+                onNotice={setNotice}
+                onCannotShow={() => setCannotShow(held.round)}
+              />
+            </div>
+          )}
         </div>
-      )}
+        {pinned && toggle}
+      </div>
       {cannotShow === held.round && (
         <p>Dieser Text lässt sich nur als Markdown ändern.</p>
       )}

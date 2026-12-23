@@ -70,14 +70,17 @@ function insert({ state, view }: Editor, from: number, person: Person) {
   view.focus();
 }
 
-/** Offers the people to mention below the editor in `children`. */
+/** Offers the people to mention beside the editor in `children`. */
 export function EditorMentions({
   editor,
   search,
+  isAbove = false,
   children,
 }: {
   editor: Editor | null;
   search: SearchPeople | undefined;
+  /** The list comes above the editor, for one at the bottom edge. */
+  isAbove?: boolean;
   children: ReactNode;
 }) {
   const subscribe = useCallback(
@@ -121,10 +124,10 @@ export function EditorMentions({
   }, [editor, list, active]);
 
   return (
-    <>
+    <div className={isAbove ? "flex flex-col-reverse gap-1" : "contents"}>
       {/* In front of the keys of the editor. */}
       <div onKeyDownCapture={people.onKeyDown}>{children}</div>
       {people.list}
-    </>
+    </div>
   );
 }

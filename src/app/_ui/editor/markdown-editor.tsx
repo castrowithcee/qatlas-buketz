@@ -50,6 +50,8 @@ export function MarkdownEditor({
   loadTitles,
   mentions,
   compact,
+  pinned = false,
+  hint,
   onReady,
   onChange,
   onNotice,
@@ -64,6 +66,8 @@ export function MarkdownEditor({
   /** With it "@" offers people to mention. */
   mentions?: SearchPeople;
   compact?: boolean;
+  pinned?: boolean;
+  hint?: string;
   onReady: (editor: Editor) => void;
   onChange: (text: string) => void;
   onNotice: (message: string) => void;
@@ -87,13 +91,14 @@ export function MarkdownEditor({
   const words = useMemo(
     () => ({
       field: label,
+      hint,
       toolbar: `${label} bearbeiten`,
       refused: {
         text_too_long: `Hier sind höchstens ${maxLength.toLocaleString("de-DE")} Zeichen möglich.`,
         too_many_blocks: `Hier sind höchstens ${MAX_BLOCKS.toLocaleString("de-DE")} Bausteine möglich.`,
       },
     }),
-    [label, maxLength],
+    [label, hint, maxLength],
   );
   const limit = useMemo(() => textLimit(maxLength), [maxLength]);
   useEffect(() => {
@@ -102,9 +107,9 @@ export function MarkdownEditor({
 
   if (!start.isReadable) return null;
   return (
-    <EditorMentions editor={editor} search={mentions}>
+    <EditorMentions editor={editor} search={mentions} isAbove={pinned}>
       <div
-        className={`border-control rounded-control min-w-0 border px-2 text-base md:[&_.ProseMirror]:pl-4 ${compact ? "[&_.ProseMirror]:min-h-11" : "[&_.ProseMirror]:min-h-24"}`}
+        className={`border-control rounded-control min-w-0 border px-2 text-base md:[&_.ProseMirror]:pl-4 ${pinned ? "max-h-40 overflow-y-auto [&_.ProseMirror]:min-h-0" : compact ? "[&_.ProseMirror]:min-h-11" : "[&_.ProseMirror]:min-h-24"}`}
       >
         <EditorArea
           doc={start.doc}

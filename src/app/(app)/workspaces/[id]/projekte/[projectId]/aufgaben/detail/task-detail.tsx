@@ -25,31 +25,28 @@ export function TaskDetail(context: TaskContext) {
   const title = control("title");
   return (
     // The key resets what is open when another task takes the place of this one.
-    <article key={task.id} className="flex min-w-0 flex-col gap-4">
+    <article key={task.id} className="flex min-w-0 flex-1 flex-col gap-4">
       <header className="flex flex-col gap-2">
         <ParentLine {...context} />
-        <div className="flex flex-wrap items-center gap-x-2">
+        <div className="flex flex-wrap items-start gap-x-2">
           {status && (
             <StatusCheck
               task={editedTask(context, [status])}
               control={status}
               title={task.title}
-              statuses={statuses.map(
-                ({ id, active, category, isDefaultDone }) => ({
-                  id,
-                  active,
-                  category,
-                  isDefaultDone,
-                }),
-              )}
+              statuses={statuses}
             />
           )}
-          {task.incomplete && <IncompleteMark />}
-          {task.milestone && <MilestoneMark />}
+          {(task.incomplete || task.milestone) && (
+            <span className="min-h-target flex items-center">
+              {task.incomplete && <IncompleteMark />}
+              {task.milestone && <MilestoneMark />}
+            </span>
+          )}
           {title ? (
             <TitleEditor task={editedTask(context, [title])} control={title} />
           ) : (
-            <h2 className="min-w-0 flex-1 basis-40 text-xl font-semibold break-words">
+            <h2 className="min-w-0 flex-1 basis-40 py-1 text-lg leading-6 font-[650] wrap-anywhere">
               {task.title}
             </h2>
           )}

@@ -17,6 +17,8 @@ import { placeBox } from "./place-box";
 export type MenuItem = {
   id: string;
   label: ReactNode;
+  /** What a search looks at when the label is not a text. */
+  text?: string;
   disabled?: boolean;
   icon?: IconName;
   /** One of several that can be chosen. */
@@ -183,7 +185,8 @@ export function MenuPopover({
   const visible = wanted
     ? items.filter(
         (item) =>
-          !choice(item) || String(item.label).toLowerCase().includes(wanted),
+          !choice(item) ||
+          (item.text ?? String(item.label)).toLowerCase().includes(wanted),
       )
     : items;
   // Fields beside the items make it more than a menu.

@@ -1,18 +1,19 @@
 "use client";
 
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/app/_ui/button";
 import type { PageDisplay } from "@/app/_ui/editable-page";
 import { Notice } from "@/app/_ui/form";
 import { loseDescription } from "@/app/_ui/open-pages";
 import { SaveMark, type SaveState } from "@/app/_ui/save-state";
+import { sectionHeading } from "@/app/_ui/section";
 import { useLazyComponent } from "@/app/_ui/use-lazy-component";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
 import { collabTaskName } from "@/lib/pages/collab-protocol";
 import { ControlInput } from "../control-input";
 import { descriptionValues, type Control } from "../values";
 import type { EditedTask } from "./edited-task";
-import { TaskDeleted } from "./task-stand";
+import { useIsDeleted } from "./task-stand";
 import { useTextEditor } from "./text-editor";
 import { useTaskValue } from "./use-task-value";
 
@@ -94,7 +95,7 @@ function EditableDescription({
   );
   const [display, setDisplay] = useState<PageDisplay>("html");
   const [message, setMessage] = useState("");
-  const isDeleted = useContext(TaskDeleted);
+  const isDeleted = useIsDeleted();
 
   async function openMarkdown(save: SaveState, tell: (it: string) => void) {
     if (save !== "confirmed") {
@@ -114,7 +115,7 @@ function EditableDescription({
     open();
   }
 
-  const head = <h3 className="text-base font-semibold">Beschreibung</h3>;
+  const head = <h3 className={sectionHeading}>Beschreibung</h3>;
   const toggle = (save: SaveState, tell: (it: string) => void) => (
     <span className="noscript:hidden">
       <Button

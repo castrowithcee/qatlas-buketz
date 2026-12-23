@@ -214,7 +214,7 @@ test("adds a link in a comment without sending it", async ({
   await page.keyboard.press("Enter");
   await expect(comment.getByRole("link", { name: "hier" })).toBeVisible();
   await expect(page.getByText("Noch keine Kommentare.")).toBeVisible();
-  await page.getByRole("button", { name: "Kommentieren" }).click();
+  await page.getByRole("button", { name: "Senden", exact: true }).click();
   await expect(comment).toHaveText("");
   await expect(
     page.getByRole("listitem").getByRole("link", { name: "hier" }),

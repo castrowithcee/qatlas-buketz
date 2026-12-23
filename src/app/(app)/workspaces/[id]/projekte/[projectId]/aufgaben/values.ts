@@ -455,7 +455,8 @@ export function displayValue(control: Control, values: Values): string | null {
 /** Whether there is nothing to show for the control. */
 export const isEmpty = (control: Control, values: Values) =>
   displayValue(control, values) === null ||
-  (control.name === "priority" && values.priority?.[0] === "none");
+  (control.name === "priority" && values.priority?.[0] === "none") ||
+  (control.name === "milestone" && values.milestone?.[0] === "false");
 
 const germanDate = (date: string) => date.split("-").reverse().join(".");
 

@@ -76,9 +76,7 @@ for (const { as, width } of [
     await expect(commentField(task)).toHaveText(DRAFT);
     const comment = task.getByRole("listitem").filter({ hasText: DRAFT });
     await expect(comment).toHaveCount(0);
-    await task
-      .getByRole("button", { name: "Kommentieren", exact: true })
-      .click();
+    await task.getByRole("button", { name: "Senden", exact: true }).click();
     await expect(comment).toBeVisible();
     await expect(commentField(task)).toHaveText("");
   });
@@ -140,6 +138,12 @@ for (const width of [375, 1280]) {
     member.mayEdit(true);
     await expect(commentField(sheet)).toHaveText(DRAFT);
     await isWritable(commentField(sheet));
+    const note = sheet.getByTitle("Notiz ändern");
+    await expect(note).toContainText(DRAFT);
+    await expect(
+      sheet.getByText("Deine Eingabe ist noch nicht gespeichert."),
+    ).toBeVisible();
+    await note.click();
     await expect(keptText(sheet, "Notiz")).toHaveValue(DRAFT);
     await expect(keptText(sheet, "Notiz")).toBeEditable();
     await expect(sheet.getByText(/nicht mehr (bearbeiten|komm)/)).toHaveCount(
@@ -175,7 +179,7 @@ for (const width of [375, 1280]) {
       sheet.getByRole("listitem").filter({ hasText: "Später 1" }),
     ).toBeVisible();
     await draftComment(sheet);
-    await sheet.getByRole("button", { name: "Titel bearbeiten" }).click();
+    await sheet.getByTitle("Titel ändern").click();
     await keptText(sheet, "Titel").fill(`${title} ergänzt`);
 
     member.loseProject();

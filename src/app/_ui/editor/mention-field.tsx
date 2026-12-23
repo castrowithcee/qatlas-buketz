@@ -3,6 +3,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -157,17 +158,28 @@ export function MentionTextarea({
   value,
   onText,
   search,
+  isGrowing = false,
   ref,
   ...textarea
 }: {
   value: string;
   onText: (value: string) => void;
   search?: SearchPeople;
+  /** As high as its text, where the style sheet alone cannot do it. */
+  isGrowing?: boolean;
   ref?: RefObject<HTMLTextAreaElement | null>;
 } & Omit<ComponentProps<"textarea">, "value" | "onChange" | "ref">) {
   const own = useRef<HTMLTextAreaElement>(null);
   const field = ref ?? own;
   const [query, setQuery] = useState<MentionQuery | null>(null);
+  useLayoutEffect(() => {
+    const element = field.current!;
+    if (!isGrowing || window.CSS?.supports?.("field-sizing", "content")) return;
+    element.style.height = "auto";
+    // Without a box, such as in a sheet that is not open yet, there is nothing to measure.
+    if (!element.scrollHeight) return;
+    element.style.height = `${element.scrollHeight + element.offsetHeight - element.clientHeight}px`;
+  }, [field, isGrowing, value]);
   const people = usePeople(query, search, (person) => {
     const { start, text } = query!;
     const mention = `${mentionMarkdown(person)} `;

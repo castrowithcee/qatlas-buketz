@@ -251,11 +251,11 @@ describe("TaskStand", () => {
     rerender(allowed(false, false));
     expect(notices()).toEqual([]);
     rerender(allowed(true, true));
-    fireEvent.click(screen.getByRole("button", { name: "Titel bearbeiten" }));
+    write("Halb fertig");
+    fireEvent.click(screen.getByTitle("Titel ändern"));
     fireEvent.change(screen.getByLabelText("Titel"), {
       target: { value: "Neu" },
     });
-    write("Halb fertig");
 
     rerender(allowed(false, true));
     expect(notices()).toEqual([expect.stringMatching(/nicht mehr bearbeiten/)]);

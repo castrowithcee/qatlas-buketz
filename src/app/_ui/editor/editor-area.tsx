@@ -32,6 +32,8 @@ const NOT_POSSIBLE = "Das geht an dieser Stelle nicht.";
 export type AreaWords = {
   /** For a screen reader. */
   field: string;
+  /** Invites to write as long as there is nothing. */
+  hint?: string;
   toolbar: string;
   /** Where another sentence says it better. */
   refused?: Partial<Record<Refusal, string>>;
@@ -94,6 +96,7 @@ export function EditorArea({
       document: doc,
       schema,
       label: words.field,
+      hint: words.hint,
       titles,
       extensions: [
         ...pageTools({ schema, titles, onNotice: (it) => notice(it) }),
