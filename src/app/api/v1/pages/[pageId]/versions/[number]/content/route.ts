@@ -1,5 +1,5 @@
 import {
-  pageContentQuerySchema,
+  pageVersionContentQuerySchema,
   pageVersionParamsSchema,
 } from "@/lib/api/endpoints/projektwissen";
 import { parseInput } from "@/lib/api/input";
@@ -19,7 +19,10 @@ export const GET = apiRoute(
       params,
       "parameter",
     );
-    const { format } = parseQuery(pageContentQuerySchema, new URL(request.url));
+    const { format } = parseQuery(
+      pageVersionContentQuerySchema,
+      new URL(request.url),
+    );
     const result = await converting(
       readPageVersion(auth.actor, pageId, number, format),
     );

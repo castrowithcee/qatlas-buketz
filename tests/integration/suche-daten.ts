@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { expect } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import { search, type SearchFilter } from "@/lib/search";
+import { createStorageKey } from "@/lib/storage";
 import { psqlSession } from "./stack";
 
 // What the tests of the search share: accounts, places and a short way to objects in them. Everything
@@ -139,7 +140,7 @@ export function addFile(name: string, place: Place = "a"): string {
 INSERT INTO app.file (id, workspace_id, project_id, name, created_by)
   VALUES ('${id}', '${home(place)}', '${places[place]}', ${literal(name)}, '${accounts.editor}');
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, created_by)
-  VALUES ('${id}', '${home(place)}', 1, ${literal(name)}, 'application/pdf', 0, repeat('0', 64), '${randomUUID()}', '${accounts.editor}');
+  VALUES ('${id}', '${home(place)}', 1, ${literal(name)}, 'application/pdf', 0, repeat('0', 64), '${createStorageKey()}', '${accounts.editor}');
 COMMIT;`);
   return id;
 }

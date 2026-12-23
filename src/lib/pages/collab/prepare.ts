@@ -1,9 +1,19 @@
 /** Changed Markdown to a Yjs change, on a copy of the revision its author has read. */
 
-import { applyMarkdown, type ChangeError } from "../format/apply";
+import {
+  applyMarkdown,
+  type ChangeError,
+  type PageRange,
+} from "../format/apply";
 import type { Change } from "../format/changes";
 import type { Loss } from "../format/losses";
 import type { Note } from "../format/read-context";
+import {
+  findInsertion,
+  findSection,
+  START,
+  type Position,
+} from "../format/sections";
 import { repairIds } from "./repair";
 import {
   blockLimit,
@@ -18,14 +28,18 @@ import {
   type StateFailure,
   type WrittenChange,
 } from "./source";
-import { FRAGMENT, readState } from "./state";
+import { FRAGMENT, itemKey, readState, type ReadState } from "./state";
 import { keyOf, listTargets, type Target } from "./targets";
 import { updatePage, type Footprint } from "./update";
 
 export interface PrepareInput {
   base: Source;
-  /** Of the whole page. */
+  /** Of the whole page, of the section or of what is to be inserted. */
   markdown: string;
+  /** Replaces only this section. */
+  section?: string;
+  /** Inserts there instead of replacing. */
+  position?: Position;
   allowLoss?: Loss[];
 }
 
@@ -53,7 +67,46 @@ export type PrepareResult =
       /** Objects the page did not point to before. The author has to be allowed to see them. */
       newTargets: Target[];
     }
-  | Failure<ChangeError | StateFailure | LimitFailure>;
+  | Failure<ChangeError | TargetError | StateFailure | LimitFailure>;
+
+/** The page has no such place for the change. */
+export type TargetError =
+  | { code: "unknown_section" | "not_between_blocks" }
+  | { code: "anchor_missing"; blocks: string[] };
+
+type Located =
+  | { error: TargetError }
+  | {
+      error?: undefined;
+      range?: PageRange;
+      keepId?: string;
+      touched?: Footprint["touched"][number];
+    };
+
+/** Which blocks of the page the Markdown stands for. */
+function locate(
+  { page, types }: ReadState,
+  { section, position }: PrepareInput,
+): Located {
+  if (position !== undefined) {
+    const found = findInsertion(page, position);
+    if (found === "missing") {
+      return { error: { code: "anchor_missing", blocks: [position] } };
+    }
+    if (found === "not_between_blocks") return { error: { code: found } };
+    const { range, anchor } = found;
+    // What is inserted relies on the block in front of it, `mergeWrite` refuses if that is gone.
+    const touched = anchor && {
+      item: itemKey(types.get(anchor)!),
+      block: position,
+    };
+    return { range, touched };
+  }
+  if (section === undefined) return {};
+  const range = findSection(page, section);
+  if (!range) return { error: { code: "unknown_section" } };
+  return { range, keepId: section === START ? undefined : section };
+}
 
 export function prepareWrite(input: PrepareInput): PrepareResult {
   return guarded((): PrepareResult => {
@@ -66,10 +119,20 @@ export function prepareWrite(input: PrepareInput): PrepareResult {
       const repaired = repairIds(state);
       const json = JSON.stringify(state.page);
       const before = listTargets(state.page.content ?? []);
-      const result = applyMarkdown({ base: state.page, markdown, allowLoss });
+      const at = locate(state, input);
+      if (at.error) return { ok: false as const, error: at.error };
+      const { range, keepId, touched } = at;
+      const result = applyMarkdown({
+        base: state.page,
+        markdown,
+        range,
+        keepId,
+        allowLoss,
+      });
       if (!result.ok) return result;
       const fragment = doc.getXmlFragment(FRAGMENT);
       const footprint = updatePage(fragment, state, result.page);
+      if (touched) footprint.touched.push(touched);
       return { ...result, repaired, json, before, footprint };
     });
     if (!work.ok) {

@@ -248,12 +248,15 @@ export function attachFile(
       taskId,
     ]);
     if (!task.rowCount) return { status: "not_found" as const };
-    const found = await client.query<{ projectId: string }>(
+    const found = await client.query<{ projectId: string | null }>(
       `SELECT project_id AS "projectId" FROM file WHERE id = $1`,
       [fileId],
     );
     if (!found.rows[0]) return { status: "file_not_found" as const };
-    const place = await findPlace(client, taskId, found.rows[0].projectId);
+    // A file of a teamspace lies in no project of any task.
+    const { projectId } = found.rows[0];
+    if (projectId === null) return { status: "file_elsewhere" as const };
+    const place = await findPlace(client, taskId, projectId);
     // Whoever sees the file also sees whether the task is in its project.
     if (place.status === "not_found") {
       return { status: "file_elsewhere" as const };

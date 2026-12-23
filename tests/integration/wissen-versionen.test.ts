@@ -984,7 +984,19 @@ describe("restoring", () => {
     const link = `:ref[x]{page="${secretPage}"}`;
     const page = await create(`Siehe ${link}`);
     const old = await ok<Version>(await save(page.id, "a"), 201);
-    await ok(await put(page.id, 1, "Siehe nichts"));
+    const { losses } = await refusal(
+      await put(page.id, 1, "Siehe nichts"),
+      409,
+      "content_would_be_lost",
+    );
+    await ok(
+      await send(
+        "PUT",
+        `${pageUrl(page.id)}/content`,
+        { revision: 1, content: "Siehe nichts", allow_loss: losses },
+        "anna",
+      ),
+    );
     const response = await restore(page.id, old.number, 2, "ben");
     expect(JSON.stringify(await ok(response))).not.toContain("Geheime");
     expect(await read(page.id)).toContain("[Geheime Seite]");

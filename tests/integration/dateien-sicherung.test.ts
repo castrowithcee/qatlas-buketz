@@ -38,6 +38,7 @@ const s3App = {
 const user = randomUUID();
 const workspace = randomUUID();
 const project = randomUUID();
+const teamspace = randomUUID();
 const token = createApiTokenValue();
 const auth = { Authorization: `Bearer ${token.token}` };
 const MB = 1024 * 1024;
@@ -142,10 +143,11 @@ async function uploadTwoVersions(base: string) {
   return { id: file.id, first, second };
 }
 
+// In the order of the uploads.
 const keys = () =>
   psql(
     "postgres",
-    `SELECT storage_key FROM app.file_version WHERE workspace_id = '${workspace}' ORDER BY number`,
+    `SELECT storage_key FROM app.file_version WHERE workspace_id = '${workspace}' ORDER BY created_at`,
   ).split("\n");
 
 // The container writes the files as its own user, so they are handled inside a container as well.
@@ -176,6 +178,11 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
 INSERT INTO app.project (id, workspace_id, name) VALUES ('${project}', '${workspace}', 'P');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id)
   SELECT '${project}', '${workspace}', '${user}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
+BEGIN;
+INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${workspace}', 'T');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  SELECT '${teamspace}', '${workspace}', 'teamspace', '${user}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
+COMMIT;
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ('${user}', 'ok', '${token.hash}', '${token.displayPrefix}');`,
   );
   expect(out).not.toContain("ERROR");
@@ -204,13 +211,26 @@ describe("files on the filesystem", () => {
   let file: Awaited<ReturnType<typeof uploadTwoVersions>>;
   let dump: string;
   let archive: string;
+  /** A file of a teamspace, beside the one of the project. */
+  let team: { id: string; content: Uint8Array<ArrayBuffer> };
 
   beforeAll(async () => {
     file = await uploadTwoVersions(baseUrl);
+    const content = new Uint8Array(randomBytes(500));
+    const response = await fetch(
+      new URL(`/api/v1/teamspaces/${teamspace}/files?name=Team.bin`, baseUrl),
+      {
+        method: "POST",
+        headers: { ...auth, "Idempotency-Key": randomUUID() },
+        body: content,
+      },
+    );
+    expect(response.status).toBe(201);
+    team = { id: ((await response.json()) as { id: string }).id, content };
     const log = compose(["run", "--rm", "backup"]);
     dump = writtenDump(log);
     archive = dump.replace(/\.dump$/, ".files.tar");
-    expect(log).toContain(`files written: ${archive} (2 files)`);
+    expect(log).toContain(`files written: ${archive} (3 files)`);
     target.run("up", "-d", "--wait", "db");
   }, 300_000);
 
@@ -250,7 +270,7 @@ describe("files on the filesystem", () => {
   });
 
   it("refuses a missing or changed file and leaves the system empty", () => {
-    const [first, second] = keys();
+    const [first, second, third] = keys();
     const broken = (time: string, command: string) => {
       const name = `buketz-dev-20000101T${time}Z`;
       inBackups(
@@ -260,9 +280,9 @@ describe("files on the filesystem", () => {
     };
     const changed = broken(
       "000001",
-      `echo x >> /tmp/x/${first} && tar -C /tmp/x -cf OUT ${first} ${second}`,
+      `echo x >> /tmp/x/${first} && tar -C /tmp/x -cf OUT ${first} ${second} ${third}`,
     );
-    const missing = broken("000002", `tar -C /tmp/x -cf OUT ${first}`);
+    const missing = broken("000002", `tar -C /tmp/x -cf OUT ${first} ${third}`);
     const without = broken("000003", "true");
     expect(target.refused("restore", changed)).toContain(
       `missing or changed in ${changed.replace(/dump$/, "files.tar")}, for example:\n${first}`,
@@ -288,10 +308,11 @@ describe("files on the filesystem", () => {
 
   it("restores every version into the empty system", () => {
     expect(target.run("run", "--rm", "restore", dump)).toContain(
-      "files restored and verified: 2",
+      "files restored and verified: 3",
     );
     target.run("up", "-d", "--wait");
     expect(target.download(file.id)).toBe(`200 ${sha256(file.second)}`);
+    expect(target.download(team.id)).toBe(`200 ${sha256(team.content)}`);
     const sums = target.run(
       "exec",
       "-T",
@@ -303,6 +324,7 @@ describe("files on the filesystem", () => {
     expect(sums.trim().split("\n")).toEqual([
       sha256(file.first),
       sha256(file.second),
+      sha256(team.content),
     ]);
   }, 300_000);
 });

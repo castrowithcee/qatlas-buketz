@@ -32,6 +32,7 @@ describe("proxy matcher", () => {
       "/api/projects/1/files",
       "/api/v1/projects/files",
       "/api/v1/projects/1/2/files",
+      "/api/v1/teamspaces/files",
     ]) {
       expect(matches(path), path).toBe(true);
     }

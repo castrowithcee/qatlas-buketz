@@ -1,6 +1,7 @@
 /** A stored page to what a reader gets. */
 
 import { pageToEmbeddedHtml, pageToHtml, type Heading } from "../format/html";
+import { findSection, listSections, pageOfRange } from "../format/sections";
 import type { Page } from "../format/types";
 import { checkPage, type Issue } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
@@ -20,6 +21,8 @@ import { keyOf, listTargets, type Target } from "./targets";
 /** The JSON of a page as a version keeps it. */
 export type StoredPage = { json: string };
 
+/** A revision or a version, or one section of it. */
+export type OpenInput = (Source | StoredPage) & { section?: string };
 export type OpenResult =
   | {
       ok: true;
@@ -28,11 +31,12 @@ export type OpenResult =
       /** Every object whose title an output shows. The caller finds out which of them the reader may see. */
       targets: Target[];
     }
-  | Failure<StateFailure>;
+  | Failure<StateFailure | { code: "unknown_section" }>;
 
 export interface RenderInput {
   page: Uint8Array;
-  as: "markdown" | "html";
+  /** `outline` gives only the headings. */
+  as: "markdown" | "html" | "outline";
   /** The objects the reader may see, any other reads as not available. `href` is only used in HTML. */
   titles: (Target & { title: string; href?: string })[];
   /** HTML for a page of the interface, with its headings. */
@@ -45,9 +49,14 @@ export type RenderResult =
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
-export function openPage(source: Source | StoredPage): OpenResult {
+export function openPage({ section, ...source }: OpenInput): OpenResult {
   return guarded((): OpenResult => {
-    const page = readPage(source);
+    let page = readPage(source);
+    if (section !== undefined) {
+      const range = findSection(page, section);
+      if (!range) return failed({ code: "unknown_section" });
+      page = pageOfRange(page, range);
+    }
     return {
       ok: true,
       page: encode(JSON.stringify(page)),
@@ -74,6 +83,24 @@ export function renderPage({
   const known = new Map(titles.map((it) => [keyOf(it), it]));
   const find = (kind: TitleKind, id: string) => known.get(keyOf({ kind, id }));
   const title = (kind: TitleKind, id: string) => find(kind, id)?.title;
+  if (as === "outline") {
+    const headings = listSections(value as Page).map(({ node }) => node);
+    // As HTML shows them, which leaves out those without text.
+    const shown = pageToEmbeddedHtml(
+      { ...(value as Page), content: headings },
+      { titles: title },
+    ).headings;
+    const texts = new Map(shown.map(({ id, text }) => [id, text]));
+    return {
+      ok: true,
+      text: encode(""),
+      headings: headings.map(({ attrs }) => ({
+        id: attrs!.id as string,
+        level: attrs!.level as number,
+        text: texts.get(`block-${attrs!.id}`) ?? "",
+      })),
+    };
+  }
   if (as === "html") {
     const href = (kind: TitleKind, id: string) => find(kind, id)?.href;
     const options = { titles: title, href };

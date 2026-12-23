@@ -5,22 +5,22 @@
 
 import { join } from "node:path";
 import type {
+  OpenInput,
   OpenResult,
   RenderInput,
   RenderResult,
-  StoredPage,
 } from "./output";
 import type { PrepareInput, PrepareResult } from "./prepare";
 import type { MergeInput, MergeResult } from "./merge";
 import type { CompareInput } from "./compare";
 import type { RestoreInput, RestoreResult } from "./restore";
-import type { Source } from "./source";
 import { ProcessPool } from "./process-pool";
 
 export type { PageComparison, VersionSide } from "./compare";
 export type { MergeInput, MergeResult } from "./merge";
 export type { RestoreResult } from "./restore";
 export type {
+  OpenInput,
   OpenResult,
   RenderInput,
   RenderResult,
@@ -53,7 +53,7 @@ const merges = new ProcessPool(FILE, {
 });
 
 /** Reads a stored revision or version. The JSON is one of the three formats, `renderPage` makes the other two of it. */
-export const openPage = (source: Source | StoredPage): Promise<OpenResult> =>
+export const openPage = (source: OpenInput): Promise<OpenResult> =>
   conversions.run("openPage", source);
 
 export const renderPage = (input: RenderInput): Promise<RenderResult> =>
