@@ -260,15 +260,19 @@ export async function saveValueAction(
     return valueAnswer(previous, "info", "Gespeichert.");
   }
   if (result.status === "version_conflict") refresh();
-  const messages = {
+  // Everything else concerns changes that this form does not make.
+  const messages: Partial<Record<typeof result.status, string>> = {
     invalid: INVALID[type],
     version_conflict:
       "Das Projekt wurde inzwischen geändert. Der aktuelle Stand ist geladen, deine Eingabe bleibt im Formular. Prüfe beides und versuche es erneut.",
-    forbidden: FORBIDDEN,
     not_found: "Dieses Projekt gibt es nicht. Lade die Seite neu.",
-    invalid_name: FORBIDDEN,
   };
-  return valueAnswer(previous, "error", messages[result.status], entered);
+  return valueAnswer(
+    previous,
+    "error",
+    messages[result.status] ?? FORBIDDEN,
+    entered,
+  );
 }
 
 export async function convertFieldAction(

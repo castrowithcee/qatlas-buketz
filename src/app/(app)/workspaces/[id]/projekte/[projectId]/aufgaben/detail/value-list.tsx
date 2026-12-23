@@ -26,6 +26,7 @@ export function ValueList({
   const unsent = useUnsentKeys(controls.map(({ name }) => saveKey(task, name)));
   const collapsed = controls.filter(
     (control) =>
+      !control.missing &&
       !filled.includes(control) &&
       !seen.includes(control.name) &&
       !unsent.includes(saveKey(task, control.name)),

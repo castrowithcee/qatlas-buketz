@@ -13,6 +13,7 @@ import {
 import {
   addMemberAction,
   archiveProjectAction,
+  changeResponsibleGroupAction,
   changeRoleAction,
   changeSharingAction,
   prepareMemberAction,
@@ -34,7 +35,12 @@ export function RenameProjectForm({
   const [state, action, pending] = useActionState(renameProjectAction, null);
   const { shown, form } = useDraft(
     { version, name },
-    { answer: state, fields: (next) => ({ name: [next.name] }) },
+    {
+      answer: state,
+      unsaved:
+        state?.entered === undefined ? null : { version, name: state.entered },
+      fields: (next) => ({ name: [next.name] }),
+    },
   );
   return (
     <form {...form} action={action} className="flex flex-col gap-2">
@@ -85,9 +91,16 @@ export function SharingForm({
   sharing: ProjectSharing;
 }) {
   const [state, action, pending] = useActionState(changeSharingAction, null);
-  const { shown, form } = useDraft(
+  const { shown, form } = useDraft<{ version: number; sharing: string }>(
     { version, sharing },
-    { answer: state, fields: (next) => ({ sharing: [next.sharing] }) },
+    {
+      answer: state,
+      unsaved:
+        state?.entered === undefined
+          ? null
+          : { version, sharing: state.entered },
+      fields: (next) => ({ sharing: [next.sharing] }),
+    },
   );
   return (
     <form {...form} action={action} className="flex flex-col gap-2">
@@ -105,6 +118,57 @@ export function SharingForm({
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
       <Button type="submit" disabled={pending} className="text-sm">
         Speichern
+      </Button>
+    </form>
+  );
+}
+
+/** `groups` are those with a role in the project. */
+export function ResponsibleGroupForm({
+  projectId,
+  version,
+  groupId,
+  groups,
+}: {
+  projectId: string;
+  version: number;
+  /** Empty for none. */
+  groupId: string;
+  groups: { id: string; name: string }[];
+}) {
+  const [state, action, pending] = useActionState(
+    changeResponsibleGroupAction,
+    null,
+  );
+  const { shown, form } = useDraft(
+    { version, groupId },
+    {
+      answer: state,
+      unsaved:
+        state?.entered === undefined
+          ? null
+          : { version, groupId: state.entered },
+      fields: (next) => ({ responsibleGroupId: [next.groupId] }),
+    },
+  );
+  return (
+    <form {...form} action={action} className="flex flex-col gap-2">
+      <input type="hidden" name="projectId" value={projectId} />
+      <input type="hidden" name="version" value={shown.version} />
+      <Select
+        label="Verantwortliche Gruppe"
+        name="responsibleGroupId"
+        defaultValue={shown.groupId}
+        options={groups}
+        empty="Keine"
+      />
+      <p className="text-muted text-sm">
+        Wer die verantwortliche Gruppe leitet, verwaltet das Projekt. Zur Wahl
+        stehen die Gruppen mit einer Rolle im Projekt.
+      </p>
+      {state && <Notice tone={state.tone}>{state.message}</Notice>}
+      <Button type="submit" disabled={pending} className="text-sm">
+        Speichern<span className="sr-only">: Verantwortliche Gruppe</span>
       </Button>
     </form>
   );

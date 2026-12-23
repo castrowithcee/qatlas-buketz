@@ -11,6 +11,7 @@ import {
   changeProjectMemberRole,
   createProject,
   findAddCandidate,
+  getProject,
   PROJECT_SHARING,
   removeProjectMember,
   type AddCandidate,
@@ -18,7 +19,14 @@ import {
   type ProjectRole,
 } from "@/lib/projects";
 
-export type ProjectState = { tone: "info" | "error"; message: string } | null;
+export type ProjectState = {
+  tone: "info" | "error";
+  message: string;
+  /** The name, sharing or responsible group entered, kept in the form after a refusal. */
+  entered?: string;
+  enteredRole?: string;
+  enteredGroup?: string;
+} | null;
 export type PrepareState =
   | ProjectState
   | {
@@ -31,6 +39,27 @@ export type PrepareState =
 const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";
+const CREATE_MESSAGES = {
+  forbidden: FORBIDDEN,
+  invalid_name: "Der Name ist leer oder länger als 100 Zeichen.",
+  unknown_group:
+    "Diese Gruppe kannst du nicht mehr wählen. Lade die Seite neu und wähle eine deiner Gruppen oder keine.",
+  invalid_role: "Diese Rolle gibt es für Projekte nicht. Wähle eine andere.",
+  role_not_assignable:
+    "Diese Rolle umfasst Rechte, die du im Projekt nicht vergeben kannst. Wähle eine andere Rolle.",
+} as const;
+const RESPONSIBLE_MESSAGES = {
+  unknown_group:
+    "Diese Gruppe hat hier keine Rolle mehr. Lade die Seite neu und wähle erneut.",
+  role_not_assignable:
+    "Dafür brauchst du alle Rechte, die die Leitung und die Rolle der Gruppe hier haben. Wähle eine andere Gruppe oder bitte einen Owner darum.",
+  last_manager:
+    "Ohne die Leitung der bisherigen Gruppe hätte das Projekt niemanden mit Verwaltungsrecht. Gib zuerst einer anderen Person oder Gruppe die Rolle Verwalter.",
+} as const;
+const SHARING_NOW = {
+  editors: "alle, die Aufgaben bearbeiten",
+  managers: "nur Verwalter",
+};
 
 /** The acting account of the session; without one the visitor is sent to the sign-in. */
 async function actor() {
@@ -44,10 +73,14 @@ export async function createProjectAction(
   form: FormData,
 ): Promise<ProjectState> {
   const workspaceId = field(form, "workspaceId");
+  const entered = field(form, "name");
+  const groupId = field(form, "groupId");
+  const roleId = field(form, "roleId");
   const result = await createProject(
     await actor(),
     workspaceId,
-    field(form, "name"),
+    entered,
+    groupId === "" ? null : { id: groupId, roleId },
   );
   if (result.status === "created") {
     // Without it the redirect keeps the rendered layout, and the sidebar would miss the project.
@@ -56,10 +89,10 @@ export async function createProjectAction(
   }
   return {
     tone: "error",
-    message:
-      result.status === "invalid_name"
-        ? "Der Name ist leer oder länger als 100 Zeichen."
-        : FORBIDDEN,
+    message: CREATE_MESSAGES[result.status],
+    entered,
+    enteredGroup: groupId,
+    enteredRole: roleId,
   };
 }
 
@@ -68,7 +101,13 @@ async function change(
   input: Omit<ProjectChange, "version">,
   done: string,
 ): Promise<ProjectState> {
-  const result = await changeProject(await actor(), field(form, "projectId"), {
+  const who = await actor();
+  const projectId = field(form, "projectId");
+  const entered =
+    input.responsibleGroupId === undefined
+      ? (input.name ?? input.sharing)
+      : (input.responsibleGroupId ?? "");
+  const result = await changeProject(who, projectId, {
     ...input,
     version: Number(field(form, "version")),
   });
@@ -76,20 +115,34 @@ async function change(
     case "changed":
       refresh();
       return { tone: "info", message: done };
-    case "version_conflict":
+    case "version_conflict": {
       refresh();
+      const now = await getProject(who, projectId);
+      const stored = now
+        ? `Gespeichert ist jetzt der Name „${now.name}“${now.sharing ? `, Aufgaben teilen dürfen ${SHARING_NOW[now.sharing]}` : ""}, verantwortlich ist ${now.responsibleGroup ? `die Gruppe „${now.responsibleGroup.name}“` : "keine Gruppe"}. `
+        : "";
       return {
         tone: "error",
-        message:
-          "Das Projekt wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
+        message: `Das Projekt wurde inzwischen geändert. ${stored}Prüfe den Stand und versuche es erneut.`,
+        entered,
       };
+    }
     case "invalid_name":
       return {
         tone: "error",
         message: "Der Name ist leer oder länger als 100 Zeichen.",
+        entered,
+      };
+    case "unknown_group":
+    case "role_not_assignable":
+    case "last_manager":
+      return {
+        tone: "error",
+        message: RESPONSIBLE_MESSAGES[result.status],
+        entered,
       };
     default:
-      return { tone: "error", message: FORBIDDEN };
+      return { tone: "error", message: FORBIDDEN, entered };
   }
 }
 
@@ -116,6 +169,17 @@ export async function changeSharingAction(
     return { tone: "error", message: "Diese Einstellung gibt es nicht." };
   }
   return change(form, { sharing }, "Einstellung gespeichert.");
+}
+
+export async function changeResponsibleGroupAction(
+  _previous: ProjectState,
+  form: FormData,
+): Promise<ProjectState> {
+  return change(
+    form,
+    { responsibleGroupId: field(form, "responsibleGroupId") || null },
+    "Einstellung gespeichert.",
+  );
 }
 
 const ADD_MESSAGES = {
@@ -185,18 +249,23 @@ export async function changeRoleAction(
   _previous: ProjectState,
   form: FormData,
 ): Promise<ProjectState> {
+  const roleId = field(form, "roleId");
   const result = await changeProjectMemberRole(
     await actor(),
     field(form, "projectId"),
     field(form, "userId"),
-    field(form, "roleId"),
+    roleId,
   );
   if (result.status === "changed") {
     refresh();
     return { tone: "info", message: "Rolle geändert." };
   }
   if (result.status === "removed") return null;
-  return { tone: "error", message: CHANGE_MESSAGES[result.status] };
+  return {
+    tone: "error",
+    message: CHANGE_MESSAGES[result.status],
+    enteredRole: roleId,
+  };
 }
 
 export async function removeMemberAction(

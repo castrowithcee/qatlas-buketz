@@ -23,6 +23,8 @@ export type GroupMember = {
   email: string | null;
   /** Guest of the workspace. Display only, no permission depends on it. */
   external: boolean;
+  /** Manages every place the group is responsible for. */
+  lead: boolean;
 };
 
 export type GroupMemberPage = {
@@ -52,7 +54,7 @@ export function listGroupMembers(
       GroupMember & { id: string; sortName: string }
     >(
       `SELECT u.id, u.id AS "userId", u.name, lower(u.name) AS "sortName",
-              CASE WHEN $2::boolean THEN u.email END AS email, ${EXTERNAL_SQL} AS external
+              CASE WHEN $2::boolean THEN u.email END AS email, ${EXTERNAL_SQL} AS external, gm.lead
          FROM account_group_member gm
          JOIN workspace_member wm ON wm.workspace_id = gm.workspace_id AND wm.user_id = gm.user_id
          JOIN auth_user u ON u.id = gm.user_id
@@ -70,11 +72,12 @@ export function listGroupMembers(
     );
     const { items, next } = pageOf(rows, input.limit);
     return {
-      items: items.map(({ userId, name, email, external }) => ({
+      items: items.map(({ userId, name, email, external, lead }) => ({
         userId,
         name,
         email,
         external,
+        lead,
       })),
       next,
     };
@@ -165,6 +168,60 @@ export function removeGroupMember(
       [groupId, userId],
     );
     return { status: removed.rowCount === 0 ? "unknown_member" : "removed" };
+  }).catch((error: unknown) => {
+    if (isLastManagerError(error)) return { status: "last_manager" as const };
+    throw error;
+  });
+}
+
+export type ChangeGroupLeadResult =
+  | { status: "changed" }
+  | {
+      status:
+        | AdministrationDenied
+        /**
+         * The group is responsible for places that the actor may not manage. Nothing may tell where.
+         * An owner can help.
+         */
+        | "group_not_assignable"
+        | "unknown_member"
+        /** Somewhere nobody else would manage the place. */
+        | "last_manager";
+    };
+
+/**
+ * Makes a member a lead of the group, also the actor itself, or no longer. A lead manages every
+ * place the group is responsible for, so the first takes that right there (app.may_lead_group).
+ */
+export function changeGroupLead(
+  actor: Actor,
+  workspaceId: string,
+  groupId: string,
+  userId: string,
+  lead: boolean,
+): Promise<ChangeGroupLeadResult> {
+  if (!UUID.test(groupId)) return Promise.resolve({ status: "not_found" });
+  return withActingAccount<ChangeGroupLeadResult>(actor, async (client) => {
+    await lockGroup(client, groupId);
+    const denied = await groupAdministrationDenied(client, actor, workspaceId);
+    if (denied) return { status: denied };
+    if (!(await selectGroup(client, workspaceId, groupId))) {
+      return { status: "not_found" };
+    }
+    if (!UUID.test(userId)) return { status: "unknown_member" };
+    const { rows } = await client.query<{ lead: boolean; allowed: boolean }>(
+      `SELECT gm.lead, app.may_lead_group(gm.group_id) AS allowed
+         FROM account_group_member gm WHERE gm.group_id = $1 AND gm.user_id = $2`,
+      [groupId, userId],
+    );
+    if (!rows[0]) return { status: "unknown_member" };
+    if (rows[0].lead === lead) return { status: "changed" };
+    if (lead && !rows[0].allowed) return { status: "group_not_assignable" };
+    await client.query(
+      "UPDATE account_group_member SET lead = $3 WHERE group_id = $1 AND user_id = $2",
+      [groupId, userId, lead],
+    );
+    return { status: "changed" };
   }).catch((error: unknown) => {
     if (isLastManagerError(error)) return { status: "last_manager" as const };
     throw error;

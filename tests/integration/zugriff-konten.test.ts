@@ -11,6 +11,7 @@ import {
 } from "@/lib/accounts/administration";
 import { sendPasswordResetByAdmin } from "@/lib/auth/server";
 import { createInvitationToken } from "@/lib/invitations/token";
+import { createStorageKey } from "@/lib/storage";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { changeMemberRole, removeMember } from "@/lib/workspaces/members";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
@@ -539,6 +540,7 @@ describe("deleting an account", () => {
     const open = project(ws.id, members);
     const archived = project(ws.id, members);
     const field = randomUUID();
+    const file = randomUUID();
     const tasks = {
       active: randomUUID(),
       trashed: randomUUID(),
@@ -568,6 +570,10 @@ INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${tasks.acti
 SELECT set_config('buketz.acting_token', '${paul.tokenId}', true) \\g /dev/null
 INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${tasks.active}', '${ws.id}', 'als Agent');
 INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${tasks.active}', '${ws.id}', 'title');
+INSERT INTO app.file (id, workspace_id, project_id, name) VALUES ('${file}', '${ws.id}', '${open}', 'A.txt');
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  VALUES ('${file}', '${ws.id}', 1, 'A.txt', 'application/octet-stream', 0, repeat('0', 64), '${createStorageKey()}');
+INSERT INTO app.task_attachment (task_id, workspace_id, project_id, file_id) VALUES ('${tasks.active}', '${ws.id}', '${open}', '${file}');
 UPDATE app.task SET description = 'neu' WHERE id = '${tasks.active}';
 UPDATE app.task SET deleted_at = now() WHERE id = '${tasks.trashed}';
 COMMIT;`);
@@ -588,6 +594,7 @@ COMMIT;`);
       "invitation",
       "search_entry",
       "task",
+      "task_attachment",
       "task_comment",
       "task_history",
       "task_version",
@@ -665,7 +672,10 @@ COMMIT;`);
 
     // The pages of others show a deleted account, and still what an agent did.
     expect(versions()).toBe(comments);
-    const read = async (part: string, who: "author" | "actor") => {
+    const read = async (
+      part: string,
+      who: "author" | "actor" | "attachedBy",
+    ) => {
       const response = await api(
         `/api/v1/tasks/${tasks.active}/${part}`,
         bearer(chief),
@@ -691,6 +701,7 @@ COMMIT;`);
     expect(authors).toHaveLength(2);
     expect(authors).toEqual(expect.arrayContaining([agent, inPerson]));
     expect(await read("history", "actor")).toContainEqual(agent);
+    expect(await read("attachments", "attachedBy")).toEqual([agent]);
     expect(await read("versions", "author")).toContainEqual(agent);
 
     // For good.

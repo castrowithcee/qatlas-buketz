@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { deadlineText, quickAddOf } from "./values";
+import {
+  deadlineText,
+  labelOf,
+  quickAddOf,
+  withDuties,
+  type Control,
+} from "./values";
 
 describe("deadlineText", () => {
   const now = new Date("2026-03-11T00:30:00Z");
@@ -75,5 +81,41 @@ describe("quickAddOf", () => {
 
   it("offers only people who can be assigned", () => {
     expect(quickAddOf(source).assignees.map(({ id }) => id)).toEqual(["a"]);
+  });
+});
+
+describe("withDuties", () => {
+  const control = (id: string): Control => ({
+    name: `field.${id}`,
+    label: id,
+    kind: "text",
+    field: { id, type: "text" },
+  });
+  const marked = withDuties(
+    ["own", "hidden", "both", "free"].map(control),
+    [
+      { id: "own", projects: [{}], hiddenProject: false },
+      { id: "hidden", projects: [], hiddenProject: true },
+      { id: "both", projects: [{}], hiddenProject: true },
+    ],
+    [{ id: "hidden" }],
+  );
+
+  it("says who needs a field without saying more about hidden projects", () => {
+    expect(marked.map(labelOf)).toEqual([
+      "own (Pflicht)",
+      "hidden (Pflicht in einem weiteren Projekt)",
+      "both (Pflicht)",
+      "free",
+    ]);
+  });
+
+  it("marks the empty ones", () => {
+    expect(marked.map(({ missing }) => missing ?? false)).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ]);
   });
 });

@@ -169,7 +169,7 @@ async function pendingKey(): Promise<string> {
 const pendingCount = () =>
   sql(`SELECT count(*) FROM app.file_upload WHERE workspace_id = '${ws.own}'`);
 
-beforeAll(() => {
+beforeAll(async () => {
   const role = (key: string) =>
     `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
   const member = (workspace: string, n: Name, key: string) =>
@@ -209,6 +209,8 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix, read_only, workspa
   ('${ids.editor}', 'r ${run}', '${readOnly.hash}', 'r', true, NULL, NULL);`,
   );
   expect(out).not.toContain("ERROR");
+  // state() counts removals of the whole stack, and tests that ran before leave some behind.
+  await cleanUp();
 });
 
 afterAll(async () => {

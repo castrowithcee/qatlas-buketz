@@ -58,6 +58,6 @@ export const config = {
   // Uploads go past the proxy: for whatever passes it, Next.js holds the body in memory and hands on
   // only the first 10 MB. They authenticate through apiRoute like everything under /api/v1.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|api/v1/projects/[^/]+/files$|api/v1/files/[^/]+/versions$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/v1/projects/[^/]+/files$|api/v1/files/[^/]+/versions$|api/v1/tasks/[^/]+/projects/[^/]+/attachments$).*)",
   ],
 };

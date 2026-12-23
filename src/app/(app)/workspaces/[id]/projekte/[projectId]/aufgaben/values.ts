@@ -28,7 +28,35 @@ export type Control = {
   archived?: boolean;
   /** Type of the custom field behind the control, whose id is fieldId. */
   field?: { id: string; type: FieldType };
+  /** Says that the task needs the field to get done. */
+  duty?: string;
+  /** Required and empty. */
+  missing?: boolean;
 };
+
+/** Marks the controls of the required fields of a task. */
+export function withDuties(
+  controls: Control[],
+  required: { id: string; projects: unknown[]; hiddenProject: boolean }[],
+  missing: { id: string }[],
+): Control[] {
+  return controls.map((control) => {
+    const field = required.find(({ id }) => id === control.field?.id);
+    if (!field) return control;
+    return {
+      ...control,
+      duty:
+        field.hiddenProject && field.projects.length === 0
+          ? "Pflicht in einem weiteren Projekt"
+          : "Pflicht",
+      missing: missing.some(({ id }) => id === field.id),
+    };
+  });
+}
+
+/** The label with what the task needs, so that screen readers hear it with the input. */
+export const labelOf = ({ label, duty }: Control) =>
+  duty ? `${label} (${duty})` : label;
 
 export const PRIORITY_LABELS: Record<Priority, string> = {
   none: "Keine",
