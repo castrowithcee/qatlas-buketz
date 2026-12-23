@@ -118,9 +118,12 @@ CREATE TABLE app.base_table (
   position     numeric     NOT NULL,
   version      integer     NOT NULL DEFAULT 1,
   created_at   timestamptz NOT NULL DEFAULT now(),
+  updated_at   timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (base_id, workspace_id) REFERENCES app.base (id, workspace_id) ON DELETE CASCADE
 );
 CREATE INDEX base_table_order_idx ON app.base_table (base_id, position, id);
+CREATE TRIGGER base_table_touch BEFORE UPDATE ON app.base_table
+  FOR EACH ROW WHEN (OLD.* IS DISTINCT FROM NEW.*) EXECUTE FUNCTION app.touch_task();
 CREATE TRIGGER base_table_version BEFORE UPDATE ON app.base_table
   FOR EACH ROW WHEN (OLD.* IS DISTINCT FROM NEW.*) EXECUTE FUNCTION app.count_version();
 
@@ -137,3 +140,35 @@ CREATE POLICY base_table_insert ON app.base_table FOR INSERT
 CREATE POLICY base_table_update ON app.base_table FOR UPDATE
   USING (app.has_place_permission(base_id, 'project.manage'))
   WITH CHECK (app.has_place_permission(base_id, 'project.manage'));
+
+-- A base is found with its tables, which have no kind of their own.
+INSERT INTO app.search_kind VALUES ('base');
+
+CREATE FUNCTION app.search_source_base(ids uuid[]) RETURNS SETOF app.search_source
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT b.id, b.workspace_id, ARRAY[b.id], NULL, NULL::uuid, b.name,
+         concat_ws(chr(10), NULLIF(b.description, ''), t.body), NULL::uuid, NULL,
+         false, greatest(b.updated_at, t.updated_at), NULL::uuid, '{}'::uuid[], b.archived_at IS NOT NULL
+    FROM app.base b
+   CROSS JOIN LATERAL (
+     SELECT string_agg(concat_ws(chr(10), bt.name, NULLIF(bt.description, '')), chr(10)
+                       ORDER BY bt.position, bt.id) AS body,
+            max(bt.updated_at) AS updated_at
+       FROM app.base_table bt WHERE bt.base_id = b.id) t
+   WHERE ids IS NULL OR b.id = ANY (ids)
+$$;
+
+CREATE TRIGGER base_search_added AFTER INSERT ON app.base REFERENCING NEW TABLE AS changed
+  FOR EACH STATEMENT EXECUTE FUNCTION app.search_rows_changed('base', 'id');
+CREATE TRIGGER base_search_changed AFTER UPDATE ON app.base REFERENCING NEW TABLE AS changed
+  FOR EACH STATEMENT EXECUTE FUNCTION app.search_rows_changed('base', 'id');
+CREATE TRIGGER base_search_removed AFTER DELETE ON app.base REFERENCING OLD TABLE AS changed
+  FOR EACH STATEMENT EXECUTE FUNCTION app.search_rows_changed('base', 'id');
+CREATE TRIGGER base_table_search_added AFTER INSERT ON app.base_table REFERENCING NEW TABLE AS changed
+  FOR EACH STATEMENT EXECUTE FUNCTION app.search_rows_changed('base', 'base_id');
+CREATE TRIGGER base_table_search_changed AFTER UPDATE ON app.base_table REFERENCING NEW TABLE AS changed
+  FOR EACH STATEMENT EXECUTE FUNCTION app.search_rows_changed('base', 'base_id');
+CREATE TRIGGER base_table_search_removed AFTER DELETE ON app.base_table REFERENCING OLD TABLE AS changed
+  FOR EACH STATEMENT EXECUTE FUNCTION app.search_rows_changed('base', 'base_id');

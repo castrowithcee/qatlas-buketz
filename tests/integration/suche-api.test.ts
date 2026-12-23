@@ -207,6 +207,7 @@ describe("GET /api/v1/search", () => {
       file: one,
       project: none,
       teamspace: none,
+      base: none,
       page: none,
     });
     expect((await find({ q: '"Sache' })).notes).toEqual(["unclosed_quote"]);

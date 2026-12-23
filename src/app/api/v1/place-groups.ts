@@ -7,6 +7,7 @@ import {
   projectParamsSchema,
 } from "@/lib/api/endpoints/zugriff";
 import { teamspaceParamsSchema } from "@/lib/api/endpoints/projektwissen";
+import { baseParamsSchema } from "@/lib/api/endpoints/bases";
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import {
@@ -29,21 +30,30 @@ import {
   type PlaceGroup,
   type RemovePlaceGroupResult,
 } from "@/lib/groups";
-import type { ContentPlaceKind } from "@/lib/permissions";
+import { getBase } from "@/lib/bases";
+import type { PlaceKind } from "@/lib/permissions";
 import { getProject } from "@/lib/projects";
 import { getTeamspace } from "@/lib/teamspaces";
 import { z } from "zod";
 
-/** The handlers for the roles of groups, shared by the routes of projects and teamspaces. */
+/** The handlers for the roles of groups, shared by the routes of all kinds of places. */
 
-function placeIdOf(
-  kind: ContentPlaceKind,
-  params: ApiContext["params"],
-): string {
-  return kind === "project"
-    ? parseInput(projectParamsSchema, params, "parameter").projectId
-    : parseInput(teamspaceParamsSchema, params, "parameter").teamspaceId;
+function placeIdOf(kind: PlaceKind, params: ApiContext["params"]): string {
+  switch (kind) {
+    case "project":
+      return parseInput(projectParamsSchema, params, "parameter").projectId;
+    case "teamspace":
+      return parseInput(teamspaceParamsSchema, params, "parameter").teamspaceId;
+    case "base":
+      return parseInput(baseParamsSchema, params, "parameter").baseId;
+  }
 }
+
+const getPlace = {
+  project: getProject,
+  teamspace: getTeamspace,
+  base: getBase,
+};
 
 const groupIdOf = (params: ApiContext["params"]) =>
   parseInput(z.object({ groupId: z.uuid() }), params, "parameter").groupId;
@@ -59,7 +69,7 @@ type Refusal = Exclude<
 
 /** Thrown, so that the transaction with its Idempotency-Key entry rolls back. */
 async function throwRefusal(
-  kind: ContentPlaceKind,
+  kind: PlaceKind,
   actor: Actor,
   placeId: string,
   result: Refusal,
@@ -67,10 +77,7 @@ async function throwRefusal(
   switch (result.status) {
     case "forbidden": {
       // The operation does not tell whether the place exists for the account.
-      const seen = await (kind === "project" ? getProject : getTeamspace)(
-        actor,
-        placeId,
-      );
+      const seen = await getPlace[kind](actor, placeId);
       throw seen
         ? errors.forbidden(`The account may not manage this ${kind}.`)
         : errors.notFound();
@@ -104,7 +111,7 @@ async function throwRefusal(
 }
 
 export const listHandler =
-  (kind: ContentPlaceKind) =>
+  (kind: PlaceKind) =>
   async ({ request, auth, params }: ApiContext) => {
     const placeId = placeIdOf(kind, params);
     const query = parseQuery(placeGroupListQuerySchema, new URL(request.url));
@@ -125,7 +132,7 @@ export const listHandler =
   };
 
 export const addHandler =
-  (kind: ContentPlaceKind) =>
+  (kind: PlaceKind) =>
   async ({ request, auth, params }: ApiContext) => {
     const placeId = placeIdOf(kind, params);
     const body = await parseBody(placeGroupCreationSchema, request);
@@ -144,7 +151,7 @@ export const addHandler =
   };
 
 export const changeHandler =
-  (kind: ContentPlaceKind) =>
+  (kind: PlaceKind) =>
   async ({ request, auth, params }: ApiContext) => {
     const placeId = placeIdOf(kind, params);
     const groupId = groupIdOf(params);
@@ -166,7 +173,7 @@ export const changeHandler =
   };
 
 export const removeHandler =
-  (kind: ContentPlaceKind) =>
+  (kind: PlaceKind) =>
   async ({ request, auth, params }: ApiContext) => {
     const placeId = placeIdOf(kind, params);
     const groupId = groupIdOf(params);

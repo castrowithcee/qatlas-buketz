@@ -110,7 +110,7 @@ const historyAccessField = z.enum(PROJECT_HISTORY_ACCESS);
 const HISTORY_ACCESS =
   "Who sees the history and the earlier versions of tasks and pages of the project: editors for everybody whose role includes it, from editor on, managers only for those who manage it.";
 
-/** Shared by projects and teamspaces. */
+/** Shared by the kinds of places. */
 export const responsibleGroupSchema = z
   .object({ id: z.uuid(), name: z.string() })
   .nullable()
@@ -354,7 +354,7 @@ export const placeGroupSchema = z.object({
   role: z.string().meta({ description: "Name of the role, for display." }),
   responsible: z.boolean().meta({
     description:
-      "Whether the group is the one responsible for the place. Set with responsibleGroupId of the project or teamspace.",
+      "Whether the group is the one responsible for the place. Set with responsibleGroupId of the project, teamspace or base.",
   }),
   version: z.int().meta({
     description:
@@ -383,7 +383,7 @@ export const placeGroupChangeSchema = z.strictObject({
 export function placeGroupEndpoints(
   path: string,
   params: z.ZodObject,
-  place: "project" | "teamspace",
+  place: "project" | "teamspace" | "base",
 ): Endpoint[] {
   const manage = `Needs the permission to manage the ${place} and a session, a token answers 403 token_not_allowed.`;
   const groupPath = `${path}/{groupId}`;
