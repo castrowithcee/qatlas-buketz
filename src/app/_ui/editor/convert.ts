@@ -399,9 +399,14 @@ export const areValid = (nodes: readonly Node[]): boolean => {
   }
 };
 
+/** Whether there are such blocks here. The smaller schema has only some of them. */
+export const hasBlock = ({ nodes }: Schema, { type }: Target): boolean =>
+  nodes[type] !== undefined;
+
 export const convertBlocks =
   (target: Target, find: FindBlocks = selectedBlocks): Change =>
   (tr) => {
+    if (!hasBlock(tr.doc.type.schema, target)) return false;
     const blocks = find(tr);
     if (!blocks) return false;
     const old = nodesOf(blocks);

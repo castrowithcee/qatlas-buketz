@@ -22,6 +22,8 @@ export class TestService {
   /** Changes that came in, for each connection one list. */
   readonly received: Uint8Array[][] = [];
   tokens: string[] = [];
+  /** Address and name of the document, for each connection that signs in. */
+  documents: string[] = [];
   /** Of the own presence, how often it was set when it came in. */
   clocks: number[] = [];
   scope: "readonly" | "read-write" = "read-write";
@@ -33,8 +35,8 @@ export class TestService {
 
   readonly WebSocket = ((service: TestService) =>
     class extends FakeSocket {
-      constructor() {
-        super(service);
+      constructor(url: string) {
+        super(service, url);
       }
     })(this);
 
@@ -56,7 +58,10 @@ class FakeSocket {
   private readonly listeners = new Map<string, Set<Listener>>();
   private readonly changes: Uint8Array[] = [];
 
-  constructor(private readonly service: TestService) {
+  constructor(
+    private readonly service: TestService,
+    private readonly url: string,
+  ) {
     setTimeout(() => {
       if (!service.isReachable) return this.end({ code: 1006, reason: "" });
       this.readyState = 1;
@@ -108,6 +113,7 @@ class FakeSocket {
     if (type === MessageType.Auth) {
       decoding.readVarUint(decoder);
       service.tokens.push(decoding.readVarString(decoder));
+      service.documents.push(`${new URL(this.url).pathname} ${this.name}`);
       const { refusal } = service;
       if (refusal) return void setTimeout(() => this.end(refusal));
       this.answer((it) => it.writeAuthenticated(service.scope === "readonly"));

@@ -18,7 +18,7 @@ import {
   styleOf,
 } from "./block-commands";
 import { blocksAt, nameOfBlocks, nodesOf } from "./block-range";
-import { CATALOG } from "./catalog";
+import { catalogOf } from "./catalog";
 import { canChange, type Change } from "./change";
 import {
   addPageColumn,
@@ -311,7 +311,7 @@ export function blockMenu(
       label: "Umwandeln in",
       icon: "convert",
       entries: () =>
-        CATALOG.flatMap(({ id, label, icon, convert }) =>
+        catalogOf(state.schema).flatMap(({ id, label, icon, convert }) =>
           convert
             ? [{ id: `convert-${id}`, label, icon, change: convert(find) }]
             : [],

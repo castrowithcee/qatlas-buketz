@@ -15,8 +15,14 @@ import {
   type TrashFormState,
 } from "@/app/_ui/trash-days";
 import { MAX_TRASH_DAYS } from "@/lib/workspaces/trash-days";
+import { LIMIT_BOUNDS } from "@/lib/rate-limit/values";
 import { MAX_STREAM_LIMIT } from "@/lib/sync/stream-limits";
 import { MAX_ALLOWED_NETWORKS, MIN_PREFIX } from "@/lib/webhooks/address";
+import {
+  API_LIMIT_FIELDS,
+  apiLimitTexts,
+  type ApiLimitTexts,
+} from "./api-limits";
 
 export type NetworksState = {
   tone: "info" | "error";
@@ -176,6 +182,70 @@ export async function changeStreamLimitsAction(
         tone: "error",
         message: `Die Grenzen wurden inzwischen geändert. Gespeichert sind: ${value.account} je Konto und ${value.token} je API-Token. Erneutes Speichern ersetzt das.`,
         entered: { account, token, version: current },
+      };
+    }
+  }
+}
+
+export type ApiLimitsState = {
+  tone: "info" | "error";
+  message: string;
+  /** Names of the fields the message is about. */
+  invalid?: string[];
+  /** Kept in the form after a refusal, after a conflict with the version the message showed. */
+  entered?: { values: ApiLimitTexts; version: string | null };
+} | null;
+
+export async function changeApiLimitsAction(
+  _previous: ApiLimitsState,
+  form: FormData,
+): Promise<ApiLimitsState> {
+  const session = await requireInstanceAdmin();
+  const values = apiLimitTexts((name) => form.get(name));
+  const version = String(form.get("version") ?? "") || null;
+  const entered = { values, version };
+  const result = await changeInstanceSetting(
+    accountActor(session.user.id),
+    "api.limits",
+    Object.fromEntries(
+      Object.entries(values).map(([name, text]) => [name, Number(text)]),
+    ),
+    version,
+  );
+  switch (result.status) {
+    case "changed":
+      refresh();
+      return { tone: "info", message: "Gespeichert." };
+    case "forbidden":
+      return {
+        tone: "error",
+        message: "Dafür fehlt dir die Berechtigung.",
+        entered,
+      };
+    case "invalid": {
+      const invalid = result.issues.map(({ path }) => String(path[0]));
+      const wrong = API_LIMIT_FIELDS.filter(([name]) => invalid.includes(name));
+      return {
+        tone: "error",
+        message: `Gib ganze Zahlen im erlaubten Bereich an. ${wrong
+          .map(([name, label]) => {
+            const { min, max } = LIMIT_BOUNDS[name];
+            return `${label}: ${min} bis ${max}.`;
+          })
+          .join(" ")}`,
+        invalid,
+        entered,
+      };
+    }
+    case "conflict": {
+      const { value, version: current } =
+        await readInstanceSetting("api.limits");
+      return {
+        tone: "error",
+        message: `Die Grenzen wurden inzwischen geändert. Gespeichert sind: ${API_LIMIT_FIELDS.map(
+          ([name, label]) => `${label} ${value[name]}`,
+        ).join(", ")}. Erneutes Speichern ersetzt das.`,
+        entered: { values, version: current },
       };
     }
   }

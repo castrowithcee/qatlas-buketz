@@ -15,6 +15,7 @@ import { MARK_ORDER } from "@/lib/pages/format/canonical";
 import { isBlockId } from "@/lib/pages/format/ids";
 import { MARKS, NODES, type NodeSpec } from "@/lib/pages/format/schema";
 import { CALLOUT_LABELS } from "@/lib/pages/format/types";
+import type { SchemaName } from "@/lib/pages/format/validate";
 import type { UnknownNodeType, UnknownTypes } from "./unknown-types";
 
 type Attrs = Record<string, unknown>;
@@ -378,10 +379,15 @@ const unknownMark = (name: string, attrs: Set<string>) =>
   });
 
 /** The paragraph is the first block, so it is what an editor adds where a block is missing. */
-export const formatExtensions = (unknown: UnknownTypes): Extensions => [
+export const formatExtensions = (
+  unknown: UnknownTypes,
+  schema: SchemaName,
+): Extensions => [
   Node.create({ name: "doc", topNode: true, content: "block+" }),
   Node.create({ name: "text", group: "inline" }),
-  ...[...NODES].map(([name, spec]) => knownNode(name, spec, unknown)),
+  ...[...NODES]
+    .filter(([, { pageOnly }]) => schema === "page" || !pageOnly)
+    .map(([name, spec]) => knownNode(name, spec, unknown)),
   ...[...unknown.nodes].map(([name, type]) => unknownNode(name, type)),
   ...MARK_ORDER.map(knownMark),
   ...[...unknown.marks].map(([name, attrs]) => unknownMark(name, attrs)),

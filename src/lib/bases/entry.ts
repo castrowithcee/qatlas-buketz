@@ -1,16 +1,50 @@
 import type { PoolClient } from "pg";
-import type { BaseFieldType } from "@/lib/fields/value";
+import type { BaseFieldType, FieldValue } from "@/lib/fields/value";
 import type { FieldValues } from "@/lib/fields/values";
+import {
+  MAX_LOOKUP_VALUES,
+  MAX_NAMED_LINKS,
+  type LookupAggregation,
+} from "./rules";
 
 /** What an entry looks like to whoever reads it, from its row in the database. */
+
+/** What an entry is linked with in one field. */
+export type BaseEntryLinks = {
+  /** The first of those in values, at most MAX_NAMED_LINKS, with their name or title. */
+  targets: { id: string; name: string | null }[];
+  /** How many more there are that the actor may not see. */
+  hidden: number;
+};
+
+/** What the value of a lookup lacks. */
+export type BaseEntryLookup = {
+  /** Linked targets that the actor may not see. They count nowhere in the value. */
+  hidden: number;
+  /** Values of a list beyond the first ones. */
+  more: number;
+};
+
+/** By field id. The list of a lookup has values of any type. */
+export type BaseEntryValues = Record<
+  string,
+  FieldValue | (string | number | boolean)[]
+>;
 
 export type BaseEntry = {
   id: string;
   tableId: string;
   /** The value of the first field as text, null when it is empty. */
   name: string | null;
-  /** By field id, computed ones included. A field that is not listed is empty. */
-  values: FieldValues;
+  /**
+   * By field id, computed ones included. A field that is not listed is empty, one of type link or
+   * lookup may still have hidden links.
+   */
+  values: BaseEntryValues;
+  /** By field id, without the empty ones. Only when fields of type link were read. */
+  links?: Record<string, BaseEntryLinks>;
+  /** By field id, without those that lack nothing. Only when fields of type lookup were read. */
+  lookups?: Record<string, BaseEntryLookup>;
   /** Plain text, empty when there is none. */
   description: string;
   version: number;
@@ -32,7 +66,45 @@ export const ENTRY_COLUMNS = `e.id, e.description, e.version, e.doc,
             e.created_at AS "createdAt", e.updated_at AS "updatedAt",
             e.created_by AS "createdBy", e.updated_by AS "updatedBy"`;
 
-export type EntryField = { id: string; type: BaseFieldType };
+export type EntryField = {
+  id: string;
+  type: BaseFieldType;
+  /** Of a lookup alone, null when the actor may not see what it reads. */
+  lookup?: {
+    aggregation: LookupAggregation;
+    /** The field it reads, null for a count. */
+    fieldId: string | null;
+    type: BaseFieldType | null;
+  } | null;
+};
+
+/** What a field is compared, ordered and summarized as. */
+export type ComparedAs = {
+  type: BaseFieldType;
+  /** Whether it has several values of that type. */
+  list: boolean;
+  /** The field with the options. */
+  fieldId: string;
+};
+
+/** Null for a lookup of something hidden, which is empty at every entry. */
+export function comparedAs({
+  id,
+  type,
+  lookup,
+}: EntryField): ComparedAs | null {
+  if (type !== "lookup") return { type, list: false, fieldId: id };
+  if (!lookup) return null;
+  const { aggregation, fieldId, type: target } = lookup;
+  return {
+    type: target ?? "number",
+    list: aggregation === "list",
+    fieldId: fieldId ?? id,
+  };
+}
+
+export const isMoment = (type: BaseFieldType) =>
+  type === "created_at" || type === "updated_at";
 
 /** What it takes to read the entries of a table. */
 export type EntryShape = {
@@ -48,7 +120,11 @@ export async function loadShape(
   tableId: string,
 ): Promise<EntryShape> {
   const { rows: fields } = await client.query<EntryField>(
-    "SELECT id, type FROM base_field WHERE table_id = $1 ORDER BY position, id",
+    `SELECT bf.id, bf.type, CASE WHEN bf.type = 'lookup' THEN (
+              SELECT json_build_object('aggregation', k.aggregation, 'fieldId', t.id, 'type', t.type)
+                FROM base_lookup k LEFT JOIN base_field t ON t.id = k.target_field_id
+               WHERE k.field_id = bf.id) END AS lookup
+       FROM base_field bf WHERE bf.table_id = $1 ORDER BY bf.position, bf.id`,
     [tableId],
   );
   const first = fields[0]!;
@@ -85,7 +161,7 @@ export function toEntry(
   { fields, optionNames }: EntryShape,
   wanted?: ReadonlySet<string>,
 ): BaseEntry {
-  const values: FieldValues = {};
+  const values: BaseEntryValues = {};
   for (const { id, type } of fields) {
     if (wanted && !wanted.has(id)) continue;
     const value = computedValue(type, row) ?? row.doc[id] ?? null;
@@ -106,4 +182,120 @@ export function toEntry(
     description: row.description,
     version: row.version,
   };
+}
+
+/** Adds the links of the entries of a table and what is read through them, of the wanted fields or of all. */
+export async function addLinked(
+  client: PoolClient,
+  tableId: string,
+  shape: EntryShape,
+  entries: BaseEntry[],
+  wanted?: ReadonlySet<string>,
+): Promise<BaseEntry[]> {
+  return addLookups(
+    client,
+    tableId,
+    shape,
+    await addLinks(client, tableId, shape, entries, wanted),
+    wanted,
+  );
+}
+
+async function addLookups(
+  client: PoolClient,
+  tableId: string,
+  { fields }: EntryShape,
+  entries: BaseEntry[],
+  wanted?: ReadonlySet<string>,
+): Promise<BaseEntry[]> {
+  const lookups = new Map(
+    fields
+      .filter(
+        ({ id, type }) => type === "lookup" && (!wanted || wanted.has(id)),
+      )
+      .map((field) => [field.id, comparedAs(field)]),
+  );
+  if (lookups.size === 0 || entries.length === 0) return entries;
+  const { rows } = await client.query<
+    BaseEntryLookup & {
+      entryId: string;
+      fieldId: string;
+      value: BaseEntryValues[string];
+    }
+  >(
+    `SELECT entry_id AS "entryId", field_id AS "fieldId", value, hidden, more
+       FROM app.base_entry_lookups($1, $2::uuid[], $3::uuid[], $4::integer)`,
+    [
+      tableId,
+      entries.map(({ id }) => id),
+      [...lookups.keys()],
+      MAX_LOOKUP_VALUES,
+    ],
+  );
+  const read = new Map(
+    entries.map((entry) => [
+      entry.id,
+      { ...entry, lookups: {} as Record<string, BaseEntryLookup> },
+    ]),
+  );
+  for (const { entryId, fieldId, value, hidden, more } of rows) {
+    const entry = read.get(entryId)!;
+    const as = lookups.get(fieldId);
+    const told = as && isMoment(as.type) ? toTimes(value) : value;
+    // A sum may be beyond what JSON.parse can hold.
+    if (told !== null && told !== Infinity && told !== -Infinity) {
+      entry.values[fieldId] = told;
+    }
+    if (hidden > 0 || more > 0) entry.lookups[fieldId] = { hidden, more };
+  }
+  return [...read.values()];
+}
+
+const toTimes = (value: BaseEntryValues[string]) =>
+  Array.isArray(value)
+    ? value.map((time) => new Date(time as string).toISOString())
+    : value === null
+      ? null
+      : new Date(value as string).toISOString();
+
+async function addLinks(
+  client: PoolClient,
+  tableId: string,
+  { fields }: EntryShape,
+  entries: BaseEntry[],
+  wanted?: ReadonlySet<string>,
+): Promise<BaseEntry[]> {
+  const linkIds = fields
+    .filter(({ id, type }) => type === "link" && (!wanted || wanted.has(id)))
+    .map(({ id }) => id);
+  if (linkIds.length === 0 || entries.length === 0) return entries;
+  const { rows } = await client.query<{
+    entryId: string;
+    fieldId: string;
+    ids: string[];
+    named: { id: string; name: string | number | null }[];
+    hidden: number;
+  }>(
+    `SELECT entry_id AS "entryId", field_id AS "fieldId", targets AS ids, named, hidden
+       FROM app.base_entry_links($1, $2::uuid[], $3::uuid[], $4::integer)`,
+    [tableId, entries.map(({ id }) => id), linkIds, MAX_NAMED_LINKS],
+  );
+  const linked = new Map(
+    entries.map((entry) => [
+      entry.id,
+      { ...entry, links: {} as Record<string, BaseEntryLinks> },
+    ]),
+  );
+  for (const { entryId, fieldId, ids, named, hidden } of rows) {
+    const entry = linked.get(entryId)!;
+    if (ids.length > 0) entry.values[fieldId] = ids;
+    entry.links[fieldId] = {
+      targets: named.map(({ id, name }) => ({
+        id,
+        name: name === null ? null : String(name),
+      })),
+      hidden,
+    };
+  }
+  return [...linked.values()];
 }

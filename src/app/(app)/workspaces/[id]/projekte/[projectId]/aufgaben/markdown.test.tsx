@@ -38,4 +38,93 @@ describe("SafeMarkdown", () => {
     expect(shown).toContain('href="https://a.example/b.png"');
     expect(shown).not.toMatch(/<b>|<img/);
   });
+
+  it("shows tables and task lists, also a task without text", () => {
+    const shown = html(
+      "| a | b |\n| :-- | --: |\n| 1 | 2 |\n\n- [x] fertig\n- [ ]",
+    );
+    expect(shown).toContain('role="region" aria-label="Tabelle"');
+    expect(shown).toMatch(/<td style="text-align:right"[^>]*>2<\/td>/);
+    expect(shown).toMatch(/aria-label="Erledigt"[^>]*checked=""\/> fertig/);
+    expect(shown).toContain('aria-label="Offen"');
+    expect(shown).not.toContain("[ ]");
+  });
+
+  it("shows what the editor writes beyond usual Markdown", () => {
+    const shown = html(
+      [
+        ':u[unter] :color[bunt]{text="red" background="blue"} a:br[]b',
+        ':::style{color="green" align="center"}\nmittig\n:::',
+        '- [ ] :style[rot]{color="red"}',
+        "::blank",
+        ':ref[Seite]{page="abc"} :web[Web]{href="https://a.example"} :code[x]',
+        ':::table{widths="120"}\n| c |\n| --- |\n| d |\n:::',
+      ].join("\n\n"),
+    );
+    expect(shown).toContain("<u>unter</u>");
+    expect(shown).toContain(
+      '<span data-color="red" data-background="blue">bunt</span>',
+    );
+    expect(shown).toContain("a<br/>");
+    expect(shown).toContain(
+      '<p data-color="green" data-align="center">mittig</p>',
+    );
+    expect(shown).toContain('<span data-color="red">rot</span>');
+    expect(shown).toContain("<p><br/>");
+    expect(shown).toMatch(/Seite <a href="https:\/\/a.example"[^>]*>Web<\/a>/);
+    expect(shown).toContain("<code>x</code>");
+    expect(shown).toContain("<table");
+    expect(shown).not.toMatch(
+      /:(u|color|br|style|ref|web|code|blank|table)\b|:::/,
+    );
+  });
+
+  it("passes on no style, value, address or HTML of the author", () => {
+    const shown = html(
+      [
+        ':color[a]{text="red;x:y" style="x" onclick="y"}',
+        ':::style{color="url(x)" class="fixed"}\nb\n:::',
+        ':web[c]{href="javascript:alert(1)"}',
+        '<img src="https://a.example/x.png"><span style="x">d</span>',
+        "![e](https://a.example/e.png)",
+        ':::table\n<iframe src="x"></iframe>\n:::',
+      ].join("\n\n"),
+    );
+    expect(shown).not.toMatch(/<img|<iframe|<span style|javascript:/);
+    // In an element, not in the text that shows what was written.
+    expect(shown).not.toMatch(
+      /<[^>]* (style|onclick|data-\w+)="(?!true)|fixed/,
+    );
+  });
+
+  it("leaves what it does not know readable", () => {
+    const shown = html(
+      "Um 10:30 :nix[x]{a=b} :unsupported[weg]\n\n:::callout\nText\n:::\n\nNote[^1]\n\n[^1]: Fuß",
+    );
+    for (const part of [
+      "10:30",
+      ":nix[x]{a=b}",
+      ":unsupported[weg]",
+      ":::callout\nText\n:::",
+      "Note[^1]",
+      "[^1]: Fuß",
+    ]) {
+      expect(shown).toContain(part);
+    }
+  });
+
+  it("names a mentioned account and keeps a mention in a table", () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    const shown = renderToStaticMarkup(
+      <SafeMarkdown mentions={{ [id]: "Anna" }}>
+        {`| [@x](buketz:account/${id}) |\n| --- |\n| :mention[y]{account="${id}"} |`}
+      </SafeMarkdown>,
+    );
+    expect(shown.match(/@Anna/g)).toHaveLength(2);
+  });
+
+  it("shows a table that would grow beyond the limit as text", () => {
+    const text = `${"|a".repeat(200)}|\n${"|-".repeat(200)}|\n${"|b\n".repeat(200)}`;
+    expect(html(text)).not.toContain("<table");
+  });
 });

@@ -3,6 +3,7 @@
 import { Fragment, Slice, type Node, type Schema } from "@tiptap/pm/model";
 import { Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import type { SchemaName } from "@/lib/pages/format/validate";
 import { withNewIds } from "./block-ids";
 import { isCell, isItem, isPlain, selectedBlocks } from "./block-range";
 import { asStep } from "./change";
@@ -169,6 +170,7 @@ function insertBehind(tr: Transaction, slice: Slice): boolean {
 }
 
 type Options = {
+  schema?: SchemaName;
   titles: PageTitles;
   /** Tells the author something about what was pasted. */
   onNotice: (message: string) => void;
@@ -241,7 +243,7 @@ async function insertMarkdown(
   let blocks: Node[] | null = null;
   try {
     const { markdownToPage } = await import("@/lib/pages/format/read");
-    const result = markdownToPage(text);
+    const result = markdownToPage(text, options.schema);
     // A placeholder names a block whose content is not in the text.
     if (result.ok && result.placeholders.length === 0) {
       blocks = (result.page.content ?? []).map((it) => jsonNode(schema, it));

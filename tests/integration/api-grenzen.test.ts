@@ -2,6 +2,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_LIMIT_VALUES } from "@/lib/rate-limit/values";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { formOf, postForm } from "./forms";
 import {
   baseUrl,
   compose,
@@ -577,5 +578,33 @@ SELECT 'changed ' || count(*) FROM changed;`;
         id,
       ),
     ).toContain("row-level security");
+  });
+
+  it("are chosen on the page of the tokens, which names them", async () => {
+    const page = "/konto/tokens";
+    const open = async () =>
+      (
+        await fetch(new URL(page, baseUrl), {
+          headers: { Cookie: cookies.peer },
+        })
+      ).text();
+    const create = async (requests: string) => {
+      const answer = await postForm(
+        page,
+        cookies.peer,
+        formOf(await open(), 'name="readOnly"'),
+        { name: `Eng ${run}`, requests, concurrent: "2" },
+      );
+      return (await answer.text()).replaceAll("<!-- -->", "");
+    };
+    expect(await create("0")).toContain("keine zulässige Zahl");
+    const created = await create("70");
+    expect(created).toContain(
+      "Höchstens 70 Anfragen je Minute, 2 gleichzeitige Anfragen",
+    );
+    const token = created.match(/bkt_[A-Za-z0-9_-]{43}/)![0];
+    const me = await send({ Authorization: `Bearer ${token}` }, "GET", "me");
+    expect(quota(me, "requests")).toBe(70);
+    expect(quota(me, "concurrent")).toBe(2);
   });
 });

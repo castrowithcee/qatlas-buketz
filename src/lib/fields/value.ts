@@ -14,12 +14,16 @@ export const FIELD_TYPES = [
 ] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 
-/** Filled by the entry itself: never written, neither required nor with a default. */
+/**
+ * Never written, neither required nor with a default: filled by the entry itself, and a lookup by
+ * what the entry is linked with.
+ */
 export const COMPUTED_FIELD_TYPES = [
   "created_at",
   "updated_at",
   "created_by",
   "updated_by",
+  "lookup",
 ] as const;
 
 /** The types of a field of a base. Fields of tasks take FIELD_TYPES alone. */
@@ -29,6 +33,7 @@ export const BASE_FIELD_TYPES = [
   "url",
   "email",
   ...COMPUTED_FIELD_TYPES,
+  "link",
 ] as const;
 export type BaseFieldType = (typeof BASE_FIELD_TYPES)[number];
 
@@ -40,7 +45,7 @@ export const hasOptions = (type: BaseFieldType) =>
 
 /**
  * A checked value. Text, date (YYYY-MM-DD), option id and account id are strings, several options
- * an array of ids. Null is the empty value, which is neither 0 nor false.
+ * and linked objects an array of ids. Null is the empty value, which is neither 0 nor false.
  */
 export type FieldValue = string | number | boolean | string[] | null;
 
@@ -59,6 +64,9 @@ export const TEXT_VALUE_MAX_LENGTH = 10_000;
 export const LONG_TEXT_VALUE_MAX_LENGTH = 100_000;
 export const URL_VALUE_MAX_LENGTH = 2_048;
 export const EMAIL_VALUE_MAX_LENGTH = 254;
+export const MAX_LINKS = 10_000;
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const invalid = (message: string): CheckedValue => ({ ok: false, message });
 const valid = (value: FieldValue): CheckedValue => ({ ok: true, value });
@@ -122,6 +130,20 @@ export function checkFieldValue(
       return id
         ? valid(id)
         : invalid("Expected the id of an account in this workspace.");
+    }
+    // Only the form. What there is to link, the database tells when it writes the links.
+    case "link": {
+      if (
+        !Array.isArray(raw) ||
+        !raw.every((id) => typeof id === "string" && UUID.test(id))
+      ) {
+        return invalid("Expected a list of ids.");
+      }
+      if (raw.length > MAX_LINKS) {
+        return invalid(`At most ${MAX_LINKS} links.`);
+      }
+      const ids = new Set(raw.map((id: string) => id.toLowerCase()));
+      return valid(ids.size === 0 ? null : [...ids]);
     }
     default:
       return invalid("This field cannot be written.");
