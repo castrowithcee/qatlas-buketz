@@ -64,6 +64,31 @@ export function query<R extends QueryResultRow = QueryResultRow>(
   return getPool().query<R>(text, values);
 }
 
+const ANSWER_MS = 5_000;
+let timedPool: Pool | undefined;
+
+/**
+ * Like query, but fails when the connection or the answer takes longer than five seconds. It has a
+ * connection of its own, so it neither waits for the pool nor takes a place there.
+ */
+export function queryInTime<R extends QueryResultRow = QueryResultRow>(
+  text: string,
+  values?: unknown[],
+): Promise<QueryResult<R>> {
+  if (!timedPool) {
+    timedPool = new Pool({
+      ...readDbConfig(),
+      max: 1,
+      options: "-c jit=off",
+      connectionTimeoutMillis: ANSWER_MS,
+      query_timeout: ANSWER_MS,
+    });
+    // The next query tells. Without a listener a lost connection would end the process.
+    timedPool.on("error", () => {});
+  }
+  return timedPool.query<R>(text, values);
+}
+
 /** Runs fn in one transaction on one connection; rolls back when fn throws. */
 export async function withTransaction<T>(
   fn: (client: PoolClient) => Promise<T>,
@@ -159,7 +184,8 @@ export function withActingAccount<T>(
 }
 
 export async function closePool(): Promise<void> {
-  const current = pool;
+  const current = [pool, timedPool];
   pool = undefined;
-  await current?.end();
+  timedPool = undefined;
+  await Promise.all(current.map((it) => it?.end()));
 }

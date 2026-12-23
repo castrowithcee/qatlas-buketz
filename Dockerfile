@@ -1,4 +1,4 @@
-# One image for app, worker, reader and fetcher: the last three override the command.
+# One image for app, worker, collab, reader and fetcher: all but the app override the command.
 FROM node:22.23.4-alpine AS base
 WORKDIR /app
 
@@ -14,7 +14,7 @@ CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
 FROM deps AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
-RUN npm run build && npm run build:worker && npm run build:converter && npm run build:cli && npm run build:reader && npm run build:fetcher
+RUN npm run build && npm run build:worker && npm run build:collab && npm run build:converter && npm run build:cli && npm run build:reader && npm run build:fetcher
 
 FROM base AS runtime
 # Release version for /api/health; a build without the argument reports "dev". Not a secret.
@@ -29,7 +29,9 @@ COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
 # Bundled worker (pg included), independent of the standalone file tracing.
 COPY --from=build --chown=node:node /app/dist/worker.js ./worker.js
-# Process for page conversions of app and worker, which both look for it below their working directory.
+# Bundled service for pages that are open.
+COPY --from=build --chown=node:node /app/dist/collab.js ./collab.js
+# Process for page conversions of all three, which look for it below their working directory.
 COPY --from=build --chown=node:node /app/dist/page-converter.js ./dist/page-converter.js
 # Bundled bootstrap command: docker compose exec app node create-admin.js --email <address>
 COPY --from=build --chown=node:node /app/dist/create-admin.js ./create-admin.js

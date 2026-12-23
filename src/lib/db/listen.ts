@@ -6,13 +6,17 @@ const RETRY_MS = 1_000;
 const MAX_RETRY_MS = 15_000;
 
 /**
- * Listens on a notification channel over a connection of its own, outside the pool, and keeps
+ * Listens on notification channels over a connection of its own, outside the pool, and keeps
  * reconnecting. onConnect runs after every connect, the first included: notifications sent while
- * there was no connection are lost, so the caller has to look for itself then. Returns how to stop.
+ * there was no connection are lost, so the caller has to look for itself then. Notifications arrive
+ * in the order of their commits, also those of different channels. Returns how to stop.
  */
 export function listen(
-  channel: string,
-  on: { notify: (payload: string) => void; connect: () => void },
+  channels: string | string[],
+  on: {
+    notify: (payload: string, channel: string) => void;
+    connect: () => void;
+  },
 ): () => void {
   let client: Client | undefined;
   let timer: NodeJS.Timeout | undefined;
@@ -43,10 +47,17 @@ export function listen(
     // Stays attached after the loss: an error without a listener would end the process.
     current.on("error", retry);
     current.on("end", () => retry());
-    current.on("notification", ({ payload }) => on.notify(payload ?? ""));
+    current.on("notification", ({ payload, channel }) =>
+      on.notify(payload ?? "", channel),
+    );
     try {
       await current.connect();
-      await current.query(`LISTEN ${current.escapeIdentifier(channel)}`);
+      await current.query(
+        [channels]
+          .flat()
+          .map((name) => `LISTEN ${current.escapeIdentifier(name)}`)
+          .join("; "),
+      );
       failures = 0;
       on.connect();
     } catch (error) {
