@@ -38,18 +38,6 @@ export function workspaceSettingsPath(workspaceId: string): string {
 export function projectPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projekte/${projectId}`;
 }
-export function projectBoardPath(
-  workspaceId: string,
-  projectId: string,
-): string {
-  return `${projectPath(workspaceId, projectId)}/board`;
-}
-export function projectTablePath(
-  workspaceId: string,
-  projectId: string,
-): string {
-  return `${projectPath(workspaceId, projectId)}/tabelle`;
-}
 export function projectDocumentationPath(
   workspaceId: string,
   projectId: string,

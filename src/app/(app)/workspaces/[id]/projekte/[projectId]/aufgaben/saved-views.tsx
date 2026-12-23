@@ -2,20 +2,35 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition, type FormEvent } from "react";
+import {
+  startTransition,
+  useEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { Button, buttonClass } from "@/app/_ui/button";
-import { Field, Notice } from "@/app/_ui/form";
+import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
-import { Menu } from "@/app/_ui/menu";
+import { Menu, type MenuItem } from "@/app/_ui/menu";
+import { Rename } from "@/app/_ui/rename";
 import { Sheet } from "@/app/_ui/sheet";
-import type { SavedView } from "@/lib/views";
+import { projectPath } from "@/lib/auth/routes";
+import {
+  PRESENTATIONS,
+  VIEW_NAME_MAX_LENGTH,
+  type Presentation,
+} from "@/lib/views/rules";
 import { moveTarget, savedViewHref, type SavedViewItem } from "./saved-view";
 import {
   savedViewAction,
   type SavedViewAnswer,
   type SavedViewRequest,
 } from "./saved-view-actions";
-import { DEFAULT_VIEW, viewQuery, type ViewOptions } from "./view-options";
+import { PRESENTATION } from "./presentations";
+import { FilterChips, ViewMenus, type Lanes } from "./view-menus";
+import { viewQuery, type ViewOptions, type ViewSource } from "./view-options";
 
 const NO_ANSWER: SavedViewAnswer = {
   ok: false,
@@ -23,28 +38,32 @@ const NO_ANSWER: SavedViewAnswer = {
     "Der Server hat nicht geantwortet. Deine Eingabe ist noch da. Prüfe die Verbindung und deine Anmeldung und sende sie erneut.",
 };
 
-/** An open sheet: it keeps what was entered even when the view behind it changes or goes. */
-type Open =
-  | { sheet: "create"; name: string }
-  | { sheet: "rename" | "remove"; id: string; name: string; version: number };
+const NEW_NAME = "Neue Ansicht";
+const ALL_TASKS = "Alle Aufgaben";
+
+/** The question before removing; it stays when the view behind it changes or goes. */
+type Removal = { id: string; name: string; version: number };
 
 /**
- * The saved views above the tasks: opening one, saving what is shown, and what the account may do
- * with the open one.
+ * The one bar above the tasks: all tasks, then the saved views with what the account may do with
+ * them, filter, sorting and display, and below the set filters with saving or discarding what
+ * differs from the open view.
  */
 export function SavedViews({
   workspaceId,
   projectId,
-  presentation,
-  options,
+  source,
+  options: loaded,
+  lanes,
   items,
   unavailable,
   canShare,
 }: {
   workspaceId: string;
   projectId: string;
-  presentation: SavedView["presentation"];
+  source: ViewSource;
   options: ViewOptions;
+  lanes?: Lanes;
   items: SavedViewItem[];
   /** The address named a view that cannot be shown. */
   unavailable: boolean;
@@ -52,19 +71,46 @@ export function SavedViews({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [open, setOpen] = useState<Open | null>(null);
+  const [removal, setRemoval] = useState<Removal | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [answer, setAnswer] = useState<SavedViewAnswer | null>(null);
-  const formId = useId();
+  const list = useRef<HTMLUListElement>(null);
+  // Ahead of the server while the page loads, so that the next choice builds on the last one.
+  const [options, setOptions] = useOptimistic(loaded);
 
   const view = items.find(({ id }) => id === options.view);
-  const here = (view: string | undefined) =>
-    savedViewHref(workspaceId, projectId, presentation, { ...options, view });
-  const changed = view !== undefined && here(view.id) !== view.href;
-  const plain = savedViewHref(workspaceId, projectId, presentation, {
+  const presentation = options.presentation ?? "list";
+  const here = (changes: Partial<ViewOptions>) =>
+    savedViewHref(workspaceId, projectId, { ...options, ...changes });
+  const home = projectPath(workspaceId, projectId);
+  const query = viewQuery({
     ...options,
+    presentation: undefined,
     view: undefined,
   });
-  const query = viewQuery({ ...options, view: undefined });
+  const changed = view
+    ? here({ view: view.id }) !== view.href
+    : here({ view: undefined }) !== home;
+
+  // Scrolls the bar alone; scrollIntoView would move the page as well.
+  useEffect(() => {
+    const box = list.current!;
+    const link = box.querySelector<HTMLElement>("[aria-current]");
+    if (!link) return;
+    box.scrollLeft +=
+      link.getBoundingClientRect().left -
+      box.getBoundingClientRect().left -
+      (box.clientWidth - link.offsetWidth) / 2;
+  }, [view?.id]);
+
+  function change(next: ViewOptions) {
+    startTransition(() => {
+      setOptions(next);
+      router.replace(savedViewHref(workspaceId, projectId, next), {
+        scroll: false,
+      });
+    });
+  }
 
   function send(request: SavedViewRequest) {
     setAnswer(null);
@@ -72,160 +118,190 @@ export function SavedViews({
       const result = await savedViewAction(request).catch(() => NO_ANSWER);
       setAnswer(result);
       if (!result.ok) return;
-      setOpen(null);
-      if (result.viewId) router.push(here(result.viewId), { scroll: false });
-      else if (result.left) router.replace(plain, { scroll: false });
+      setRemoval(null);
+      if (request.intent === "create" && result.viewId) {
+        setRenaming(result.viewId);
+        router.push(
+          here({ presentation: request.presentation, view: result.viewId }),
+          { scroll: false },
+        );
+      } else if (result.left && "viewId" in request) {
+        if (request.viewId === view?.id) {
+          router.replace(here({ view: undefined }), { scroll: false });
+        } else router.refresh();
+      }
     });
   }
-  const show = (next: Open) => {
-    setAnswer(null);
-    setOpen(next);
-  };
-  const saveAs = () => show({ sheet: "create", name: view?.name ?? "" });
+  const create = (shown: Presentation) =>
+    send({
+      intent: "create",
+      projectId,
+      name: NEW_NAME,
+      presentation: shown,
+      query,
+    });
 
-  function onMenu(chosen: string) {
-    const { id, name, version } = view!;
+  function onMenu(item: SavedViewItem, chosen: string) {
+    const { id, name, version } = item;
     const target = { projectId, viewId: id, version };
-    if (chosen === "rename" || chosen === "remove") {
-      show({ sheet: chosen, id, name, version });
-    } else if (chosen === "share" || chosen === "unshare") {
+    setAnswer(null);
+    if (chosen === "rename") setRenaming(id);
+    else if (chosen === "remove") setRemoval({ id, name, version });
+    else if (chosen === "share" || chosen === "unshare") {
       send({ intent: chosen, ...target });
     } else {
-      const ids = items.map((item) => item.id);
+      const ids = items.map((one) => one.id);
       const after = moveTarget(ids, id, chosen === "left" ? -1 : 1);
       if (after !== undefined) send({ intent: "move", after, ...target });
     }
   }
 
-  function submit(event: FormEvent) {
-    // Sent by hand: the entered name stays, also after a refusal.
-    event.preventDefault();
-    if (open?.sheet === "create") {
-      send({
-        intent: "create",
-        projectId,
-        name: open.name,
-        presentation,
-        query,
-      });
-    } else if (open) {
-      send({
-        intent: "rename",
-        projectId,
-        viewId: open.id,
-        // After a refusal the current version is on the page.
-        version: versionOf(open),
-        name: open.name,
-      });
-    }
+  async function rename(item: SavedViewItem, name: string) {
+    const result = await savedViewAction({
+      intent: "rename",
+      projectId,
+      viewId: item.id,
+      version: item.version,
+      name,
+    }).catch(() => NO_ANSWER);
+    if (!result.ok) return result.message;
+    setAnswer(result);
   }
-  const versionOf = (sheet: { id: string; version: number }) =>
-    (answer && items.find(({ id }) => id === sheet.id)?.version) ||
-    sheet.version;
 
-  const at = items.findIndex(({ id }) => id === view?.id);
+  function menuItems(item: SavedViewItem, at: number): MenuItem[] {
+    const sharing: MenuItem[] = item.shared
+      ? [{ id: "unshare", label: "Teilen zurücknehmen", icon: "lock" }]
+      : canShare
+        ? [{ id: "share", label: "Für das Projekt teilen", icon: "users" }]
+        : [];
+    return [
+      { id: "rename", label: "Umbenennen", icon: "edit" as const },
+      ...sharing,
+      {
+        id: "left",
+        label: "Nach links",
+        icon: "back" as const,
+        disabled: at === 0,
+      },
+      {
+        id: "right",
+        label: "Nach rechts",
+        icon: "forward" as const,
+        disabled: at === items.length - 1,
+      },
+      {
+        id: "remove",
+        label: "Löschen",
+        icon: "trash" as const,
+        separated: true,
+        danger: true,
+      },
+    ].map((one) => ({ ...one, disabled: pending || one.disabled }));
+  }
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-1">
-        <nav
-          aria-label="Gespeicherte Ansichten"
-          className="min-w-0 flex-1 basis-48"
-        >
-          <ul className="flex flex-wrap gap-1">
-            <li className="max-w-full">
-              <Link
-                href={savedViewHref(
-                  workspaceId,
-                  projectId,
-                  presentation,
-                  DEFAULT_VIEW,
-                )}
-                scroll={false}
-                aria-current={view ? undefined : "true"}
-                className={PILL}
-              >
-                Standard
-              </Link>
-            </li>
-            {items.map((item) => (
-              <li key={item.id} className="max-w-full">
+      {/* With large text the menus get a line of their own instead of squeezing out the views. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <div className="flex min-w-0 grow basis-48 items-center gap-1">
+          <nav aria-label="Ansichten" className="min-w-0">
+            <ul
+              ref={list}
+              className="relative flex [scrollbar-width:none] items-center gap-0.5 overflow-x-auto"
+            >
+              <li className={PILL}>
                 <Link
-                  href={item.href}
+                  href={home}
                   scroll={false}
-                  aria-current={item === view ? "true" : undefined}
-                  title={item.shared ? "Geteilt im Projekt" : "Nur für dich"}
-                  className={PILL}
+                  aria-current={view ? undefined : "page"}
+                  className={LINK}
                 >
-                  <Icon name={item.shared ? "users" : "lock"} />
-                  <span className="min-w-0 break-words">{item.name}</span>
-                  <span className="sr-only">
-                    {item.shared ? "(geteilt im Projekt)" : "(nur für dich)"}
-                  </span>
+                  <Icon name={PRESENTATION.list.icon} />
+                  {ALL_TASKS}
+                  <span className="sr-only">(Liste)</span>
                 </Link>
               </li>
-            ))}
-          </ul>
-        </nav>
-        {view?.canChange && (
+              {items.map((item, at) => (
+                <li key={item.id} className={PILL}>
+                  {renaming === item.id ? (
+                    <span className="w-44">
+                      <Rename
+                        name={item.name}
+                        label="Name der Ansicht"
+                        maxLength={VIEW_NAME_MAX_LENGTH}
+                        save={(name) => rename(item, name)}
+                        onClose={() => setRenaming(null)}
+                      />
+                    </span>
+                  ) : (
+                    <Link
+                      href={item.href}
+                      scroll={false}
+                      aria-current={item === view ? "page" : undefined}
+                      title={item.name}
+                      className={LINK}
+                    >
+                      <Icon
+                        name={
+                          PRESENTATION[
+                            item === view ? presentation : item.presentation
+                          ].icon
+                        }
+                      />
+                      <span className="max-w-60 truncate">{item.name}</span>
+                      <span className="sr-only">
+                        (
+                        {
+                          PRESENTATION[
+                            item === view ? presentation : item.presentation
+                          ].name
+                        }
+                        {item.shared
+                          ? ", geteilt im Projekt"
+                          : ", nur für dich"}
+                        )
+                      </span>
+                      {!item.shared && <Icon name="lock" className="size-3" />}
+                    </Link>
+                  )}
+                  {item.canChange && (
+                    <span
+                      className={
+                        item === view
+                          ? "flex"
+                          : "flex w-0 overflow-hidden group-focus-within:w-auto group-hover:w-auto max-md:hidden pointer-coarse:hidden"
+                      }
+                    >
+                      <Menu
+                        label={`Ansicht „${item.name}“ bearbeiten`}
+                        look="quiet"
+                        items={menuItems(item, at)}
+                        onSelect={(chosen) => onMenu(item, chosen)}
+                      />
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </nav>
           <Menu
-            label={`Ansicht „${view.name}“ bearbeiten`}
+            label="Neue Ansicht"
+            icon="plus"
             look="quiet"
-            items={[
-              {
-                id: "rename",
-                label: "Umbenennen",
-                icon: "edit",
-                disabled: pending,
-              },
-              {
-                id: "left",
-                label: "Nach links",
-                icon: "back",
-                disabled: pending || at === 0,
-              },
-              {
-                id: "right",
-                label: "Nach rechts",
-                icon: "forward",
-                disabled: pending || at === items.length - 1,
-              },
-              ...(view.shared
-                ? [
-                    {
-                      id: "unshare",
-                      label: "Teilen zurücknehmen",
-                      icon: "lock" as const,
-                      disabled: pending,
-                    },
-                  ]
-                : canShare
-                  ? [
-                      {
-                        id: "share",
-                        label: "Für das Projekt teilen",
-                        icon: "users" as const,
-                        disabled: pending,
-                      },
-                    ]
-                  : []),
-              {
-                id: "remove",
-                label: "Löschen",
-                icon: "trash",
-                separated: true,
-                danger: true,
-                disabled: pending,
-              },
-            ]}
-            onSelect={onMenu}
+            items={PRESENTATIONS.map((id) => ({
+              id,
+              label: PRESENTATION[id].name,
+              icon: PRESENTATION[id].icon,
+              disabled: pending,
+            }))}
+            onSelect={(id) => create(id as Presentation)}
           />
-        )}
-        <Button
-          look="quiet"
-          icon="plus"
-          label="Anzeige als Ansicht speichern"
-          onClick={saveAs}
+        </div>
+        <ViewMenus
+          source={source}
+          options={options}
+          onChange={change}
+          lanes={lanes}
         />
       </div>
 
@@ -240,98 +316,65 @@ export function SavedViews({
           {view.ignored.join(", ")}.
         </Notice>
       )}
-      {changed && (
-        <div className="bg-active rounded-box flex flex-wrap items-center gap-2 p-2">
-          <p className="min-w-0 flex-1 basis-40 text-sm break-words">
-            Die Anzeige weicht von „{view.name}“ ab.
-          </p>
-          <Link
-            href={view.href}
-            scroll={false}
-            className={buttonClass("quiet")}
-          >
-            Verwerfen
-          </Link>
-          {view.canChange ? (
-            <Button
-              look="primary"
-              disabled={pending}
-              onClick={() =>
-                send({
-                  intent: "save",
-                  projectId,
-                  viewId: view.id,
-                  version: view.version,
-                  presentation,
-                  query,
-                })
-              }
-            >
-              Speichern
-            </Button>
-          ) : (
-            <Button look="primary" onClick={saveAs}>
-              Als eigene Ansicht speichern
-            </Button>
+      {(changed || Object.keys(options.filters).length > 0) && (
+        <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 md:flex-wrap">
+          <FilterChips source={source} options={options} onChange={change} />
+          {changed && (
+            <div className="ml-auto flex shrink-0 gap-1 max-md:order-first max-md:ml-0">
+              <p className="sr-only">
+                Die Anzeige weicht von „{view?.name ?? ALL_TASKS}“ ab.
+              </p>
+              <Link
+                href={view?.href ?? home}
+                replace
+                scroll={false}
+                className={`${buttonClass("quiet")} text-sm`}
+              >
+                Verwerfen
+              </Link>
+              {view?.canChange ? (
+                <Button
+                  className="text-sm"
+                  disabled={pending}
+                  onClick={() =>
+                    send({
+                      intent: "save",
+                      projectId,
+                      viewId: view.id,
+                      version: view.version,
+                      presentation,
+                      query,
+                    })
+                  }
+                >
+                  Speichern
+                </Button>
+              ) : (
+                <Button
+                  className="text-sm"
+                  disabled={pending}
+                  onClick={() => create(presentation)}
+                >
+                  {view
+                    ? "Als eigene Ansicht speichern"
+                    : "Als neue Ansicht speichern"}
+                </Button>
+              )}
+            </div>
           )}
         </div>
       )}
-      {!open && answer && (
+      {!removal && answer && (
         <Notice tone={answer.ok ? "info" : "error"}>{answer.message}</Notice>
       )}
 
-      {open && open.sheet !== "remove" && (
+      {removal && (
         <Sheet
-          title={
-            open.sheet === "create" ? "Ansicht speichern" : "Ansicht umbenennen"
-          }
-          onClose={() => setOpen(null)}
+          title={`Ansicht „${removal.name}“ löschen`}
+          onClose={() => setRemoval(null)}
           footer={
             <>
-              <Button onClick={() => setOpen(null)}>Abbrechen</Button>
-              <Button
-                type="submit"
-                form={formId}
-                look="primary"
-                disabled={pending}
-              >
-                Speichern
-              </Button>
-            </>
-          }
-        >
-          <form id={formId} onSubmit={submit}>
-            <Field
-              label="Name"
-              name="name"
-              required
-              maxLength={100}
-              autoComplete="off"
-              value={open.name}
-              onChange={(event) =>
-                setOpen({ ...open, name: event.target.value })
-              }
-              data-autofocus
-            />
-          </form>
-          {open.sheet === "create" && (
-            <p className="text-muted text-sm">
-              Gespeichert werden Darstellung, Filter, Sortierung, Gruppierung
-              und Spalten. Die neue Ansicht siehst nur du.
-            </p>
-          )}
-          {answer && !answer.ok && (
-            <Notice tone="error">{answer.message}</Notice>
-          )}
-        </Sheet>
-      )}
-      {open?.sheet === "remove" && (
-        <Sheet
-          title={`Ansicht „${open.name}“ löschen`}
-          onClose={() => setOpen(null)}
-          footer={
-            <>
-              <Button onClick={() => setOpen(null)}>Abbrechen</Button>
+              <Button onClick={() => setRemoval(null)}>Abbrechen</Button>
               <Button
                 look="danger"
                 disabled={pending}
@@ -339,8 +382,12 @@ export function SavedViews({
                   send({
                     intent: "remove",
                     projectId,
-                    viewId: open.id,
-                    version: versionOf(open),
+                    viewId: removal.id,
+                    // After a refusal the current version is on the page.
+                    version:
+                      (answer &&
+                        items.find(({ id }) => id === removal.id)?.version) ||
+                      removal.version,
                   })
                 }
               >
@@ -363,4 +410,6 @@ export function SavedViews({
 }
 
 const PILL =
-  "hover:bg-active aria-[current]:bg-active aria-[current]:border-accent min-h-target min-w-target rounded-control flex items-center justify-center gap-2 border-2 border-transparent px-3 text-sm aria-[current]:font-semibold";
+  "group has-[[aria-current]]:bg-active hover:bg-hover rounded-control flex shrink-0 items-center";
+const LINK =
+  "text-muted hover:text-fg aria-[current]:text-fg min-h-target min-w-target rounded-control flex items-center gap-2 px-2.5 text-sm whitespace-nowrap focus-visible:-outline-offset-2 aria-[current]:font-semibold";

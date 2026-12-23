@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { archiveProjectAction, renameProjectAction } from "../../../../actions";
 import {
   quickAddAction,
   saveValueAction,
@@ -14,6 +15,8 @@ export const metadata: Metadata = { title: "Aufgabe – Buketz" };
 // The actions of the view behind. Without them in this page Next.js hands a call on to the page of
 // the view, and its answer empties the view while the task lies beside it.
 void [
+  archiveProjectAction,
+  renameProjectAction,
   arrangeAction,
   quickAddAction,
   savedViewAction,

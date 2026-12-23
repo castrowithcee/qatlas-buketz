@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
+import { viewQuery } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/view-options";
 import { loadViewSource } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/list-data";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
@@ -169,9 +170,10 @@ export async function resolveView(
 ): Promise<ResolvedView | null> {
   const view = await getView(actor, projectId, viewId);
   const source = view && (await sourceOf(actor, projectId));
-  return view && source
-    ? { view, ...resolveOptions(view.options, source) }
-    : null;
+  if (!view || !source) return null;
+  const { options, ignored } = resolveOptions(view.options, source);
+  const query = viewQuery({ ...options, presentation: view.presentation });
+  return { view, options, query, ignored };
 }
 
 export type InvalidOptions = {
