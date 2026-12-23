@@ -14,16 +14,11 @@ beforeEach(() => {
   countSessionCheck.mockReset().mockResolvedValue(null);
 });
 
-it("counts the question for the session, and nothing Better Auth counts itself", async () => {
-  for (const path of ["get-session", "get-session/?disableRefresh=true"]) {
-    expect((await GET(request(path))).status).toBe(200);
-  }
-  await POST(request("get-session"));
-  expect(countSessionCheck).toHaveBeenCalledTimes(3);
-  await GET(request("get-session/x"));
+it("counts every request, whatever its path", async () => {
+  await GET(request("get-session/?disableRefresh=true"));
   await POST(request("sign-in/email"));
-  expect(countSessionCheck).toHaveBeenCalledTimes(3);
-  expect(handler).toHaveBeenCalledTimes(5);
+  expect(countSessionCheck).toHaveBeenCalledTimes(2);
+  expect(handler).toHaveBeenCalledTimes(2);
 });
 
 it("answers 429 beyond the limit", async () => {
