@@ -10,6 +10,7 @@ Projektmanagement-Werkzeug, in dem Menschen und ihre Agenten Aufgaben und Projek
 - `db/migrations/`: Datenbankmigrationen. Neue heißen `V<YYYYMMDDHHMM>__<name>.sql` mit UTC-Zeitpunkt der Erstellung (`date -u +%Y%m%d%H%M`), der Name aus Kleinbuchstaben, Ziffern und `_`. Bestehende werden nie umbenannt. `npm test` weist falsche Namen, doppelte Versionen und neue Migrationen ab, deren Version nicht über allen des letzten Release-Tags liegt, und braucht dafür die Tags (`git fetch --tags`).
 - `src/worker/`: Einstieg des Hintergrund-Workers.
 - `src/reader/`: isolierter Dienst, der Text aus fremden Dateien liest. App und Worker importieren nur seinen Client `src/lib/reader/`, nie eine Lesebibliothek.
+- `src/fetcher/`: isolierter Dienst, der fremde Seiten für Linkvorschauen abruft. Nur der Worker spricht mit ihm, über den Client in `src/lib/link-previews/`.
 - `src/cli/`: Betriebsbefehle, wie der Worker per esbuild gebündelt und im Image ausführbar (`node create-admin.js`).
 - `src/proxy.ts`: erste Zugriffsschranke für alle Routen außer `/api/v1`; öffentliche Pfade stehen in `src/lib/auth/routes.ts`, alles andere braucht eine Sitzung. Unter `/api/v1` authentifiziert jeder Handler selbst über `apiRoute` (`src/lib/api/route.ts`).
 - Tests liegen neben dem Code (`*.test.ts`) oder in `tests/`, Browsertests mit Playwright in `tests/browser/` (`*.spec.ts`).
