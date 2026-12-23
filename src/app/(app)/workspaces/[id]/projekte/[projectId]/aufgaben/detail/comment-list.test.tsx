@@ -22,7 +22,9 @@ vi.mock("../comment-actions", () => ({
   changeCommentAction: vi.fn(),
   deleteCommentAction: vi.fn(),
   olderCommentsAction: vi.fn(),
+  mentionableAction: vi.fn(async () => []),
 }));
+vi.mock("@/app/(app)/hinweise/actions", () => ({ markReadAction: vi.fn() }));
 
 afterEach(() => {
   cleanup();
@@ -37,6 +39,7 @@ const item: CommentItem = {
     account: { id: "a", name: "Ada" },
   },
   body: "<script>alert(1)</script>\n\n[x](javascript:alert(1)) ![i](https://e.test/p.png) **fett**",
+  mentions: {},
   time: "1.1.27",
   createdAt: "2027-01-01T00:00:00.000Z",
   edited: true,

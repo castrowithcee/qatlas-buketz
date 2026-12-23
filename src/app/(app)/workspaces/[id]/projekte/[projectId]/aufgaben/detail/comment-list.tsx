@@ -1,24 +1,33 @@
 "use client";
 
-import { useActionState, useEffect, type FormEvent } from "react";
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { markReadAction } from "@/app/(app)/hinweise/actions";
 import { Actor } from "@/app/_ui/actor";
 import { buttonClass, Button } from "@/app/_ui/button";
-import { controlClass } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
 import { SaveBar, SaveMark } from "@/app/_ui/save-state";
+import { notificationsRead } from "@/app/_ui/unread";
 import { outcomeOf, useSave } from "@/app/_ui/use-save";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 import {
   addCommentAction,
   changeCommentAction,
   deleteCommentAction,
+  mentionableAction,
   olderCommentsAction,
   type CommentTarget,
   type Draft,
   type Text,
 } from "../comment-actions";
 import { SafeMarkdown } from "../markdown";
-import type { CommentItem } from "./comment-data";
+import type { CommentFocus, CommentItem } from "./comment-data";
+import { MentionTextarea } from "./mention-field";
 import { OlderButton } from "@/app/_ui/older-button";
 import { useTextEditor } from "./text-editor";
 import { useOlder } from "@/app/_ui/use-older";
@@ -46,11 +55,14 @@ export function CommentList({
   first,
   canComment,
   draft,
+  focus,
 }: Place & {
   first: { items: CommentItem[]; next: string | null };
   canComment: boolean;
   /** Names the text of a form that is sent without JavaScript. */
   draft: string;
+  /** The comment that a notification led to. */
+  focus?: CommentFocus;
 }) {
   const list = useOlder(first, (after) => olderCommentsAction(target, after));
   return (
@@ -67,6 +79,7 @@ export function CommentList({
               place={{ accountId, target }}
               item={item}
               onChange={list.replace}
+              focus={focus?.commentId === item.id ? focus : undefined}
             />
           ))}
         </ol>
@@ -100,30 +113,28 @@ function NewComment({ draft, ...place }: Place & { draft: string }) {
       className="flex flex-col gap-2"
     >
       <Hidden fields={{ ...place.target, draft: save.value.draft || draft }} />
-      <label className="flex flex-col gap-1 text-sm">
-        <span>Neuer Kommentar (Markdown)</span>
-        <textarea
-          name="body"
-          rows={3}
-          required
-          maxLength={COMMENT_MAX_LENGTH}
-          readOnly={save.sending}
-          className={controlClass}
-          value={save.value.body}
-          onChange={({ target: { value: body } }) =>
-            save.edit(
-              body === ""
-                ? empty
-                : {
-                    body,
-                    draft:
-                      save.value.draft ||
-                      `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-                  },
-            )
-          }
-        />
-      </label>
+      <MentionTextarea
+        label="Neuer Kommentar (Markdown)"
+        name="body"
+        rows={3}
+        required
+        maxLength={COMMENT_MAX_LENGTH}
+        readOnly={save.sending}
+        value={save.value.body}
+        search={(name) => mentionableAction(place.target, name)}
+        onText={(body) =>
+          save.edit(
+            body === ""
+              ? empty
+              : {
+                  body,
+                  draft:
+                    save.value.draft ||
+                    `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+                },
+          )
+        }
+      />
       <SaveBar save={save} submitLabel="Kommentieren" />
     </form>
   );
@@ -133,13 +144,20 @@ function Comment({
   place,
   item,
   onChange,
+  focus,
 }: {
   place: Place;
   item: CommentItem;
   onChange: (item: CommentItem) => void;
+  focus?: CommentFocus;
 }) {
+  const { ref, lit } = useArrival(focus);
   return (
-    <li className="border-line rounded-box flex flex-col gap-2 border p-3">
+    <li
+      ref={ref}
+      tabIndex={focus ? -1 : undefined}
+      className={`border-line rounded-box flex flex-col gap-2 border p-3 transition-colors duration-700 motion-reduce:transition-none ${lit ? "bg-notice-soft border-accent" : ""}`}
+    >
       <div className="flex flex-wrap items-center gap-x-2 text-sm">
         <Actor actor={item.author} />
         <time dateTime={item.createdAt} className="text-muted">
@@ -154,13 +172,47 @@ function Comment({
       ) : item.editable ? (
         <EditableText place={place} item={item} onChange={onChange} />
       ) : (
-        <SafeMarkdown>{item.body}</SafeMarkdown>
+        <SafeMarkdown mentions={item.mentions}>{item.body}</SafeMarkdown>
       )}
       {item.deletable && (
         <Delete place={place} item={item} onChange={onChange} />
       )}
     </li>
   );
+}
+
+const LIT_MS = 3_000;
+
+/** Brings the comment of a notification into view and marks the notification as read. */
+function useArrival(focus: CommentFocus | undefined) {
+  const ref = useRef<HTMLLIElement>(null);
+  const [lit, setLit] = useState(false);
+  const notificationId = focus?.notificationId;
+  const target = focus?.commentId;
+  useEffect(() => {
+    if (!target) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // After the router has scrolled to the top of the new page.
+    const start = setTimeout(() => {
+      ref.current!.focus({ preventScroll: true });
+      ref.current!.scrollIntoView({
+        block: "center",
+        behavior: still ? "auto" : "smooth",
+      });
+      setLit(true);
+    });
+    const end = setTimeout(() => setLit(false), LIT_MS);
+    if (notificationId) {
+      void markReadAction(notificationId).then(
+        (read) => read && notificationsRead([notificationId]),
+      );
+    }
+    return () => {
+      clearTimeout(start);
+      clearTimeout(end);
+    };
+  }, [target, notificationId]);
+  return { ref, lit };
 }
 
 function EditableText({
@@ -192,7 +244,11 @@ function EditableText({
   const { form, editing, close, edit } = useTextEditor(save);
   return (
     <div className="flex flex-col gap-2">
-      {!editing && <SafeMarkdown>{save.confirmed.body}</SafeMarkdown>}
+      {!editing && (
+        <SafeMarkdown mentions={item.mentions}>
+          {save.confirmed.body}
+        </SafeMarkdown>
+      )}
       <div className="flex flex-wrap items-center gap-x-2">
         <SaveMark state={save.state} />
         {edit("Kommentar bearbeiten", "Bearbeiten")}
@@ -209,18 +265,16 @@ function EditableText({
         className={`flex-col gap-2 ${editing ? "flex" : "hidden noscript:flex"}`}
       >
         <Hidden fields={{ ...fields, base: save.base.body }} />
-        <label className="flex flex-col gap-1 text-sm">
-          <span>Kommentar (Markdown)</span>
-          <textarea
-            name="body"
-            rows={4}
-            required
-            maxLength={COMMENT_MAX_LENGTH}
-            className={controlClass}
-            value={save.value.body}
-            onChange={({ target }) => save.edit({ body: target.value })}
-          />
-        </label>
+        <MentionTextarea
+          label="Kommentar (Markdown)"
+          name="body"
+          rows={4}
+          required
+          maxLength={COMMENT_MAX_LENGTH}
+          value={save.value.body}
+          search={(name) => mentionableAction(place.target, name)}
+          onText={(body) => save.edit({ body })}
+        />
         <SaveBar
           save={save}
           editor
