@@ -202,7 +202,7 @@ END;
 $$;
 
 -- The values that name an account. Goes from the person fields to the entries through the index on
--- the document, OFFSET 0 keeps the planner from reading all entries instead.
+-- the document. A condition on the table would have the planner read all of its entries instead.
 CREATE FUNCTION app.base_values_of_account(account uuid) RETURNS TABLE (entry_id uuid, field_id uuid)
   LANGUAGE sql STABLE
   SET search_path = pg_catalog, pg_temp
@@ -211,7 +211,7 @@ AS $$
     FROM app.base_field f
    CROSS JOIN LATERAL (
      SELECT b.id FROM app.base_entry b
-      WHERE b.table_id = f.table_id AND b.doc @> jsonb_build_object(f.id, account) OFFSET 0) e
+      WHERE b.doc @> jsonb_build_object(f.id, account) OFFSET 0) e
    WHERE f.type = 'person'
 $$;
 REVOKE EXECUTE ON FUNCTION app.base_values_of_account(uuid) FROM PUBLIC;
