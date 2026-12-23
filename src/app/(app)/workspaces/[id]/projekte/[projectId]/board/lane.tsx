@@ -81,6 +81,7 @@ export function BoardLane({
           </p>
           <Link
             href={showHref}
+            replace
             scroll={false}
             aria-label={`Einblenden: ${name}`}
             className="min-h-target inline-flex items-center underline"

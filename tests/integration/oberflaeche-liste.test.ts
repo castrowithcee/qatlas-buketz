@@ -156,7 +156,8 @@ describe("a row of the list", () => {
     ]) {
       expect(html).toContain(text);
     }
-    expect(html).not.toContain("Blockiert<");
+    // The filter menu names the field too; only the mark of a row counts.
+    expect(html).not.toContain('class="font-medium">Blockiert<');
     expect(html).not.toContain("Übernommen von");
   });
 });

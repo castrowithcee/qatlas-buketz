@@ -8,13 +8,8 @@ import { NewSection, SectionMenu } from "./section-controls";
 import { StatusChangeProvider } from "./status-change";
 import { TaskGroup } from "./task-group";
 import type { QuickAddOptions } from "./values";
-import { ViewBar } from "./view-bar";
-import {
-  DEFAULT_VIEW,
-  moreQuery,
-  type ViewOptions,
-  type ViewSource,
-} from "./view-options";
+import { NoTasks } from "./no-tasks";
+import { moreQuery, type ViewOptions, type ViewSource } from "./view-options";
 
 /** The tasks of the project page in the display the address asks for. */
 export function TaskList({
@@ -74,17 +69,9 @@ export function TaskList({
   return (
     <section className="flex flex-col gap-2">
       <h2 className="sr-only">Aufgaben</h2>
-      <ViewBar
-        path={path}
-        source={source}
-        options={options}
-        reset={{
-          ...DEFAULT_VIEW,
-          columns: options.columns,
-          fields: options.fields,
-        }}
-        empty={groups.every(({ count }) => count === 0)}
-      />
+      {groups.every(({ count }) => count === 0) && (
+        <NoTasks options={options} />
+      )}
       <StatusChangeProvider projectId={projectId}>
         {bySection && quickAdd ? (
           <ArrangeProvider projectId={projectId} versions={versions}>

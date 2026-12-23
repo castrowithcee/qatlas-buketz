@@ -1,16 +1,35 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { savedViewHref, type SavedViewItem } from "./saved-view";
 import { SavedViews } from "./saved-views";
-import { DEFAULT_VIEW, type ViewOptions } from "./view-options";
+import {
+  DEFAULT_VIEW,
+  type ViewOptions,
+  type ViewSource,
+} from "./view-options";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock("./saved-view-actions", () => ({ savedViewAction: vi.fn() }));
 
+// happy-dom has no popover API.
+beforeAll(() => {
+  HTMLElement.prototype.showPopover ??= () => {};
+  HTMLElement.prototype.hidePopover ??= () => {};
+});
 afterEach(cleanup);
+
+const source: ViewSource = {
+  me: "me",
+  statuses: [],
+  types: [],
+  labels: [],
+  sections: [],
+  people: [],
+  fields: [],
+};
 
 const item = (id: string, canChange: boolean): SavedViewItem => ({
   id,
@@ -32,6 +51,7 @@ const show = (options: Partial<ViewOptions>) =>
     <SavedViews
       workspaceId="w"
       projectId="p"
+      source={source}
       options={{ ...DEFAULT_VIEW, presentation: "list", ...options }}
       items={[item("mine", false), item("ours", true)]}
       unavailable={false}
@@ -68,6 +88,12 @@ describe("the bar of views", () => {
     show({ view: "mine", presentation: "list" });
     expect(button("Speichern")).toBeNull();
     expect(button("Als eigene Ansicht speichern")).toBeTruthy();
+  });
+
+  it("shows no row without a filter or a difference", () => {
+    show({});
+    expect(screen.queryByText(/weicht von/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /entfernen/ })).toBeNull();
   });
 
   it("is quiet while the open view shows what it stores", () => {

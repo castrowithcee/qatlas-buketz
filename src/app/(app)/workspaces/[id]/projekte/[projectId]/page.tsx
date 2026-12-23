@@ -8,6 +8,7 @@ import { loadSavedViews } from "./aufgaben/saved-view-data";
 import { SavedViews } from "./aufgaben/saved-views";
 import { MORE_PARAM, readView, toSearchParams } from "./aufgaben/view-options";
 import { Board } from "./board/board";
+import { boardLanes } from "./board/lanes";
 import { requireProject } from "./project";
 import { TaskTable, type TableGroup } from "./tabelle/table";
 
@@ -37,7 +38,8 @@ export default async function ProjectPage({
   const { options } = saved;
   const more = query.getAll(MORE_PARAM);
   const shared = { workspaceId: id, projectId, source, options, more };
-  const bar = <SavedViews workspaceId={id} projectId={projectId} {...saved} />;
+  const views = { workspaceId: id, projectId, source, ...saved };
+  const bar = <SavedViews {...views} />;
 
   if (options.presentation === "board") {
     const groups = await loadTaskGroups(
@@ -51,7 +53,13 @@ export default async function ProjectPage({
     if (!groups) notFound();
     return (
       <>
-        {bar}
+        <SavedViews
+          {...views}
+          lanes={boardLanes(options, source, groups).map((lane) => ({
+            key: lane.key,
+            name: lane.group ? `${lane.name} (${lane.group.count})` : lane.name,
+          }))}
+        />
         <Board
           {...shared}
           groups={await withParentLinks(actor, projectId, groups)}

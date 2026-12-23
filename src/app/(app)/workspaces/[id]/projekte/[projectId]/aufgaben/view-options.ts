@@ -404,46 +404,28 @@ export const moreQuery = (options: ViewOptions, more: string[], key: string) =>
     new URLSearchParams([...more, key].map((one) => [MORE_PARAM, one])),
   );
 
-export type ActiveFilter = {
-  key: string;
-  value: string;
-  /** Such as "Status: Offen". */
-  name: string;
-  /** The query without this filter. */
-  query: string;
-};
+/** How a chosen value reads; typed ones are not among the options of the group. */
+export function filterValueName(group: FilterGroup, value: string): string {
+  const known = group.options.find(({ id }) => id === value)?.name;
+  if (known !== undefined) return known;
+  if (group.input === "date") {
+    const date = value.split("-").reverse().join(".");
+    return group.id === "deadline" ? `bis ${date}` : date;
+  }
+  return group.input === "number" ? value.replace(".", ",") : value;
+}
 
+/** The filtered fields in the order of the filters, each with its chosen values in words. */
 export function activeFilters(
   options: ViewOptions,
   source: ViewSource,
-  current?: URLSearchParams,
-): ActiveFilter[] {
-  return filterGroups(source).flatMap((group) =>
-    (options.filters[group.id] ?? []).map((value) => {
-      const known = group.options.find(({ id }) => id === value)?.name;
-      const typed =
-        group.input === "date"
-          ? value.split("-").reverse().join(".")
-          : group.input === "number"
-            ? value.replace(".", ",")
-            : value;
-      return {
-        key: group.id,
-        value,
-        name: `${group.name}: ${known ?? (group.id === "deadline" ? `bis ${typed}` : typed)}`,
-        query: viewQuery(
-          {
-            ...options,
-            filters: {
-              ...options.filters,
-              [group.id]: options.filters[group.id]!.filter((v) => v !== value),
-            },
-          },
-          current,
-        ),
-      };
-    }),
-  );
+): { key: string; name: string; values: string }[] {
+  return filterGroups(source).flatMap((group) => {
+    const chosen = options.filters[group.id];
+    if (!chosen?.length) return [];
+    const values = chosen.map((value) => filterValueName(group, value));
+    return [{ key: group.id, name: group.name, values: values.join(", ") }];
+  });
 }
 
 function fieldValue(type: FieldType, me: string, value: string): FieldValue {

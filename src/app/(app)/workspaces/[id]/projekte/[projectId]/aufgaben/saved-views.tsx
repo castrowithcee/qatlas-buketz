@@ -2,10 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  startTransition,
+  useEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { Button, buttonClass } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
-import { Icon, type IconName } from "@/app/_ui/icons";
+import { Icon } from "@/app/_ui/icons";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { Rename } from "@/app/_ui/rename";
 import { Sheet } from "@/app/_ui/sheet";
@@ -21,7 +28,9 @@ import {
   type SavedViewAnswer,
   type SavedViewRequest,
 } from "./saved-view-actions";
-import { viewQuery, type ViewOptions } from "./view-options";
+import { PRESENTATION } from "./presentations";
+import { FilterChips, ViewMenus, type Lanes } from "./view-menus";
+import { viewQuery, type ViewOptions, type ViewSource } from "./view-options";
 
 const NO_ANSWER: SavedViewAnswer = {
   ok: false,
@@ -29,11 +38,6 @@ const NO_ANSWER: SavedViewAnswer = {
     "Der Server hat nicht geantwortet. Deine Eingabe ist noch da. Prüfe die Verbindung und deine Anmeldung und sende sie erneut.",
 };
 
-const PRESENTATION: Record<Presentation, { name: string; icon: IconName }> = {
-  list: { name: "Liste", icon: "bullets" },
-  board: { name: "Kanban", icon: "columns" },
-  table: { name: "Tabelle", icon: "table" },
-};
 const NEW_NAME = "Neue Ansicht";
 const ALL_TASKS = "Alle Aufgaben";
 
@@ -41,20 +45,25 @@ const ALL_TASKS = "Alle Aufgaben";
 type Removal = { id: string; name: string; version: number };
 
 /**
- * The one bar of views above the tasks: all tasks, then the saved views with what the account may do
- * with them, and saving or discarding what differs from the open one.
+ * The one bar above the tasks: all tasks, then the saved views with what the account may do with
+ * them, filter, sorting and display, and below the set filters with saving or discarding what
+ * differs from the open view.
  */
 export function SavedViews({
   workspaceId,
   projectId,
-  options,
+  source,
+  options: loaded,
+  lanes,
   items,
   unavailable,
   canShare,
 }: {
   workspaceId: string;
   projectId: string;
+  source: ViewSource;
   options: ViewOptions;
+  lanes?: Lanes;
   items: SavedViewItem[];
   /** The address named a view that cannot be shown. */
   unavailable: boolean;
@@ -66,6 +75,8 @@ export function SavedViews({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [answer, setAnswer] = useState<SavedViewAnswer | null>(null);
   const list = useRef<HTMLUListElement>(null);
+  // Ahead of the server while the page loads, so that the next choice builds on the last one.
+  const [options, setOptions] = useOptimistic(loaded);
 
   const view = items.find(({ id }) => id === options.view);
   const presentation = options.presentation ?? "list";
@@ -91,6 +102,15 @@ export function SavedViews({
       box.getBoundingClientRect().left -
       (box.clientWidth - link.offsetWidth) / 2;
   }, [view?.id]);
+
+  function change(next: ViewOptions) {
+    startTransition(() => {
+      setOptions(next);
+      router.replace(savedViewHref(workspaceId, projectId, next), {
+        scroll: false,
+      });
+    });
+  }
 
   function send(request: SavedViewRequest) {
     setAnswer(null);
@@ -182,94 +202,105 @@ export function SavedViews({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex min-w-0 items-center gap-1">
-        <nav aria-label="Ansichten" className="min-w-0">
-          <ul
-            ref={list}
-            className="relative flex [scrollbar-width:none] items-center gap-0.5 overflow-x-auto"
-          >
-            <li className={PILL}>
-              <Link
-                href={home}
-                scroll={false}
-                aria-current={view ? undefined : "page"}
-                className={LINK}
-              >
-                <Icon name={PRESENTATION.list.icon} />
-                {ALL_TASKS}
-                <span className="sr-only">(Liste)</span>
-              </Link>
-            </li>
-            {items.map((item, at) => (
-              <li key={item.id} className={PILL}>
-                {renaming === item.id ? (
-                  <span className="w-44">
-                    <Rename
-                      name={item.name}
-                      label="Name der Ansicht"
-                      maxLength={VIEW_NAME_MAX_LENGTH}
-                      save={(name) => rename(item, name)}
-                      onClose={() => setRenaming(null)}
-                    />
-                  </span>
-                ) : (
-                  <Link
-                    href={item.href}
-                    scroll={false}
-                    aria-current={item === view ? "page" : undefined}
-                    title={item.name}
-                    className={LINK}
-                  >
-                    <Icon
-                      name={
-                        PRESENTATION[
-                          item === view ? presentation : item.presentation
-                        ].icon
-                      }
-                    />
-                    <span className="max-w-60 truncate">{item.name}</span>
-                    <span className="sr-only">
-                      (
-                      {
-                        PRESENTATION[
-                          item === view ? presentation : item.presentation
-                        ].name
-                      }
-                      {item.shared ? ", geteilt im Projekt" : ", nur für dich"})
-                    </span>
-                    {!item.shared && <Icon name="lock" className="size-3" />}
-                  </Link>
-                )}
-                {item.canChange && (
-                  <span
-                    className={
-                      item === view
-                        ? "flex"
-                        : "flex w-0 overflow-hidden group-focus-within:w-auto group-hover:w-auto max-md:hidden pointer-coarse:hidden"
-                    }
-                  >
-                    <Menu
-                      label={`Ansicht „${item.name}“ bearbeiten`}
-                      look="quiet"
-                      items={menuItems(item, at)}
-                      onSelect={(chosen) => onMenu(item, chosen)}
-                    />
-                  </span>
-                )}
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <nav aria-label="Ansichten" className="min-w-0">
+            <ul
+              ref={list}
+              className="relative flex [scrollbar-width:none] items-center gap-0.5 overflow-x-auto"
+            >
+              <li className={PILL}>
+                <Link
+                  href={home}
+                  scroll={false}
+                  aria-current={view ? undefined : "page"}
+                  className={LINK}
+                >
+                  <Icon name={PRESENTATION.list.icon} />
+                  {ALL_TASKS}
+                  <span className="sr-only">(Liste)</span>
+                </Link>
               </li>
-            ))}
-          </ul>
-        </nav>
-        <Menu
-          label="Neue Ansicht"
-          icon="plus"
-          look="quiet"
-          items={PRESENTATIONS.map((id) => ({
-            id,
-            label: PRESENTATION[id].name,
-            icon: PRESENTATION[id].icon,
-            disabled: pending,
-          }))}
-          onSelect={(id) => create(id as Presentation)}
+              {items.map((item, at) => (
+                <li key={item.id} className={PILL}>
+                  {renaming === item.id ? (
+                    <span className="w-44">
+                      <Rename
+                        name={item.name}
+                        label="Name der Ansicht"
+                        maxLength={VIEW_NAME_MAX_LENGTH}
+                        save={(name) => rename(item, name)}
+                        onClose={() => setRenaming(null)}
+                      />
+                    </span>
+                  ) : (
+                    <Link
+                      href={item.href}
+                      scroll={false}
+                      aria-current={item === view ? "page" : undefined}
+                      title={item.name}
+                      className={LINK}
+                    >
+                      <Icon
+                        name={
+                          PRESENTATION[
+                            item === view ? presentation : item.presentation
+                          ].icon
+                        }
+                      />
+                      <span className="max-w-60 truncate">{item.name}</span>
+                      <span className="sr-only">
+                        (
+                        {
+                          PRESENTATION[
+                            item === view ? presentation : item.presentation
+                          ].name
+                        }
+                        {item.shared
+                          ? ", geteilt im Projekt"
+                          : ", nur für dich"}
+                        )
+                      </span>
+                      {!item.shared && <Icon name="lock" className="size-3" />}
+                    </Link>
+                  )}
+                  {item.canChange && (
+                    <span
+                      className={
+                        item === view
+                          ? "flex"
+                          : "flex w-0 overflow-hidden group-focus-within:w-auto group-hover:w-auto max-md:hidden pointer-coarse:hidden"
+                      }
+                    >
+                      <Menu
+                        label={`Ansicht „${item.name}“ bearbeiten`}
+                        look="quiet"
+                        items={menuItems(item, at)}
+                        onSelect={(chosen) => onMenu(item, chosen)}
+                      />
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <Menu
+            label="Neue Ansicht"
+            icon="plus"
+            look="quiet"
+            items={PRESENTATIONS.map((id) => ({
+              id,
+              label: PRESENTATION[id].name,
+              icon: PRESENTATION[id].icon,
+              disabled: pending,
+            }))}
+            onSelect={(id) => create(id as Presentation)}
+          />
+        </div>
+        <ViewMenus
+          source={source}
+          options={options}
+          onChange={change}
+          lanes={lanes}
         />
       </div>
 
@@ -284,45 +315,51 @@ export function SavedViews({
           {view.ignored.join(", ")}.
         </Notice>
       )}
-      {changed && (
-        <div className="bg-active rounded-box flex flex-wrap items-center gap-2 p-2">
-          <p className="min-w-0 flex-1 basis-40 text-sm break-words">
-            Die Anzeige weicht von „{view?.name ?? ALL_TASKS}“ ab.
-          </p>
-          <Link
-            href={view?.href ?? home}
-            scroll={false}
-            className={buttonClass("quiet")}
-          >
-            Verwerfen
-          </Link>
-          {view?.canChange ? (
-            <Button
-              look="primary"
-              disabled={pending}
-              onClick={() =>
-                send({
-                  intent: "save",
-                  projectId,
-                  viewId: view.id,
-                  version: view.version,
-                  presentation,
-                  query,
-                })
-              }
-            >
-              Speichern
-            </Button>
-          ) : (
-            <Button
-              look="primary"
-              disabled={pending}
-              onClick={() => create(presentation)}
-            >
-              {view
-                ? "Als eigene Ansicht speichern"
-                : "Als neue Ansicht speichern"}
-            </Button>
+      {(changed || Object.keys(options.filters).length > 0) && (
+        <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 md:flex-wrap">
+          <FilterChips source={source} options={options} onChange={change} />
+          {changed && (
+            <div className="ml-auto flex shrink-0 gap-1 max-md:order-first max-md:ml-0">
+              <p className="sr-only">
+                Die Anzeige weicht von „{view?.name ?? ALL_TASKS}“ ab.
+              </p>
+              <Link
+                href={view?.href ?? home}
+                replace
+                scroll={false}
+                className={`${buttonClass("quiet")} text-sm`}
+              >
+                Verwerfen
+              </Link>
+              {view?.canChange ? (
+                <Button
+                  className="text-sm"
+                  disabled={pending}
+                  onClick={() =>
+                    send({
+                      intent: "save",
+                      projectId,
+                      viewId: view.id,
+                      version: view.version,
+                      presentation,
+                      query,
+                    })
+                  }
+                >
+                  Speichern
+                </Button>
+              ) : (
+                <Button
+                  className="text-sm"
+                  disabled={pending}
+                  onClick={() => create(presentation)}
+                >
+                  {view
+                    ? "Als eigene Ansicht speichern"
+                    : "Als neue Ansicht speichern"}
+                </Button>
+              )}
+            </div>
           )}
         </div>
       )}

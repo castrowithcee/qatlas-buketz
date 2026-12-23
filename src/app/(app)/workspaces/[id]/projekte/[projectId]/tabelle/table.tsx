@@ -6,10 +6,9 @@ import { MilestoneMark } from "@/app/_ui/milestone";
 import type { Person } from "@/lib/tasks";
 import { projectPath, taskPath } from "@/lib/auth/routes";
 import type { ListGroup } from "../aufgaben/list-data";
-import { ViewBar } from "../aufgaben/view-bar";
+import { NoTasks } from "../aufgaben/no-tasks";
 import {
   columnChoices,
-  DEFAULT_VIEW,
   defaultColumns,
   moreQuery,
   sortOfColumn,
@@ -18,7 +17,6 @@ import {
   type ViewSource,
 } from "../aufgaben/view-options";
 import { Cell, type TableTask } from "./cells";
-import { FieldsButton } from "./field-sheet";
 import { EditedCell, EditedRow, TableEditor } from "./table-editor";
 
 export type TableGroup = Omit<ListGroup, "tasks"> & { tasks: TableTask[] };
@@ -97,27 +95,12 @@ export function TaskTable({
   return (
     <section data-wide className="flex min-w-0 flex-col gap-2">
       <h2 className="sr-only">Tabelle</h2>
-      <ViewBar
-        path={path}
-        source={source}
-        options={options}
-        reset={{
-          ...DEFAULT_VIEW,
-          columns: options.columns,
-          fields: options.fields,
-        }}
-        empty={groups.every(({ count }) => count === 0)}
-      >
-        <FieldsButton
-          path={path}
-          source={source}
-          options={options}
-          columns={columns.map(({ id }) => id)}
-        />
-      </ViewBar>
+      {groups.every(({ count }) => count === 0) && (
+        <NoTasks options={options} />
+      )}
       {columns.length > 1 && (
         <p className="text-muted text-sm md:hidden">
-          Hier stehen nur die ersten Spalten. Unter „Felder“ wählst du, welche
+          Hier stehen nur die ersten Spalten. Unter „Anzeige“ wählst du, welche
           das sind.
         </p>
       )}
@@ -165,6 +148,7 @@ export function TaskTable({
                             descending: sorted && !options.descending,
                           })
                         }
+                        replace
                         scroll={false}
                         className="min-h-target flex items-center gap-1 underline md:min-w-28"
                       >
