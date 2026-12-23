@@ -2,7 +2,10 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { compareDocuments, type Comparison } from "@/lib/diff";
-import { changeTask, type ChangeTaskResult } from "./index";
+import {
+  prepareTaskChange,
+  type PreparedTaskChange,
+} from "./description-write";
 import { entryActor, instant, type EntryActor } from "./sql";
 
 /**
@@ -139,18 +142,27 @@ export function compareVersions(
 }
 
 /**
- * Gives the task the title and description of a version again, as a change like any other: status
- * and fields stay. version is that of the task the restoring is based on.
+ * Gives the task the title and description of a version again, as a change like any other for
+ * storeTaskChange: status and fields stay. version is that of the task the restoring is based on.
  */
-export async function restoreVersion(
+export async function prepareRestoredVersion(
   actor: Actor,
   taskId: string,
   number: number,
   version: number,
-): Promise<ChangeTaskResult> {
+): Promise<{ status: "prepared"; change: PreparedTaskChange } | Refused> {
   // A version never changes, so it may be read before the transaction of the change.
   const found = await getVersion(actor, taskId, number);
   if (found.status !== "ok") return found;
   const { title, description } = found.version;
-  return changeTask(actor, taskId, { title, description, version });
+  return {
+    status: "prepared",
+    change: await prepareTaskChange(
+      actor,
+      taskId,
+      { title, description, version },
+      // Also what others wrote since the version of the task arose is to be replaced.
+      "current",
+    ),
+  };
 }

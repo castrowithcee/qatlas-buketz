@@ -135,7 +135,14 @@ export async function overwriteTask(
   client: PoolClient,
   actor: Actor,
   from: Origin,
-  { number, changes, hasComments, version, blockedBy }: Item,
+  {
+    number,
+    changes,
+    hasComments,
+    version,
+    blockedBy,
+    descriptionRevision,
+  }: Item,
   taskId: string,
 ): Promise<Done> {
   const keep = (problems: Problem[]): Done => ({
@@ -157,10 +164,15 @@ export async function overwriteTask(
   ) {
     return keep([problem("conflict")]);
   }
-  const changed = await changeTask(actor, taskId, {
-    ...taskOf(changes),
-    version,
-  });
+  const changed = await changeTask(
+    actor,
+    taskId,
+    { ...taskOf(changes), version },
+    // Missing in a preview that is older than the revisions.
+    descriptionRevision === null
+      ? undefined
+      : { revision: descriptionRevision },
+  );
   if (changed.status !== "changed") return keep(refusalProblems(changed));
 
   const links = linksOf(changes);

@@ -208,10 +208,13 @@ export async function saveValueAction(
       );
     const read = toChange([control], entered);
     if (!read.ok) return correct(name);
-    const result = await changeTask(who, taskId, {
-      ...read.change,
-      version: data.task.version,
-    });
+    const result = await changeTask(
+      who,
+      taskId,
+      { ...read.change, version: data.task.version },
+      // Its text is the one the person saw.
+      { revision: data.task.descriptionRevision },
+    );
     switch (result.status) {
       case "changed": {
         refresh();

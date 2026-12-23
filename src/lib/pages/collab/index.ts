@@ -52,6 +52,7 @@ export type { Plan, PrepareInput, PrepareResult } from "./prepare";
 export type { Source, StoredChange, WrittenChange } from "./source";
 export type { Target } from "./targets";
 export { ConversionError, type ConversionErrorCode } from "./process-pool";
+export { FORMAT_VERSION } from "../format/types";
 
 // App and worker start in the folder that has `dist`: the repository, or /app in the image.
 const FILE = join(
