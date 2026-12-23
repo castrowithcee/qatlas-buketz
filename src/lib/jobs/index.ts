@@ -19,6 +19,9 @@ export type EnqueueOptions = {
 /** A running job whose lock is older than this is treated as abandoned (worker crashed). */
 export const LOCK_TIMEOUT_SECONDS = 300;
 
+/** Sends what is due for a webhook. Other people's servers take part, so it runs apart from the rest. */
+export const DELIVERY_JOB = "webhooks.deliver";
+
 export async function enqueue(
   type: string,
   payload: unknown = {},
@@ -51,9 +54,12 @@ export async function enqueueUnlessPending(type: string): Promise<void> {
 /**
  * Claims the next due job. SKIP LOCKED lets several workers claim in parallel without
  * waiting for or double-taking each other's rows. Abandoned running jobs are re-claimed
- * while attempts remain.
+ * while attempts remain. Deliveries of webhooks and all other jobs are claimed apart.
  */
-export async function claimNext(workerId: string): Promise<Job | null> {
+export async function claimNext(
+  workerId: string,
+  deliveries: boolean,
+): Promise<Job | null> {
   // An abandoned job without attempts left would otherwise stay "running" forever.
   await query(
     `UPDATE job SET status = 'failed', finished_at = now(), locked_at = NULL, locked_by = NULL
@@ -72,14 +78,14 @@ export async function claimNext(workerId: string): Promise<Job | null> {
                     locked_at = now(), locked_by = $1
       WHERE id = (
         SELECT id FROM job
-         WHERE attempts < max_attempts
+         WHERE attempts < max_attempts AND (type = $3) = $4
            AND ((status = 'queued' AND run_at <= now())
              OR (status = 'running' AND locked_at < now() - make_interval(secs => $2)))
          ORDER BY run_at, id
          FOR UPDATE SKIP LOCKED
          LIMIT 1)
       RETURNING id, type, payload, attempts, max_attempts`,
-    [workerId, LOCK_TIMEOUT_SECONDS],
+    [workerId, LOCK_TIMEOUT_SECONDS, DELIVERY_JOB, deliveries],
   );
   const row = result.rows[0];
   if (!row) return null;
