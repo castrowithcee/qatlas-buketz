@@ -343,6 +343,10 @@ INSERT INTO app.workspace_view (workspace_id, created_by, kind, name, options, p
 WITH added AS (
   INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${task}', '${data[0]!.id}', 'K') RETURNING id, task_id)
 INSERT INTO app.notification (account_id, event, task_id, comment_id) SELECT '${ids.u}', 'mention', task_id, id FROM added;
+INSERT INTO app.notification (account_id, event, events, count, task_id, page_id, project_id, actor_id) VALUES
+  ('${ids.u}', 'comment', '{status,comment}', 2, '${task}', NULL, NULL, '${ids.u}'),
+  ('${ids.u}', 'page_change', '{page_change}', 1, NULL, '${parentPage}', NULL, '${ids.u}'),
+  ('${ids.u}', 'new_task', '{new_task}', 3, NULL, NULL, '${projects[0]}', '${ids.u}');
 INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${task}', '${data[0]!.id}', 'created');
 INSERT INTO app.task_import (id, workspace_id, project_id, created_by, created_by_token, source, format_version, task_count, comment_count, status)
   SELECT '${taskImport}', '${data[0]!.id}', '${projects[0]}', user_id, id, 'I', 1, 1, 0, 'previewed' FROM app.api_token WHERE token_hash = '${tok.u.hash}';
