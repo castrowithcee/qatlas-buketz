@@ -232,7 +232,13 @@ SET session_replication_role = origin;
 INSERT INTO app.search_synonym (workspace_id, terms, keys)
   VALUES (pg_temp.id('workspace', 1), ARRAY['fastrohöung', 'verbaen', 'baba rechbaung'], '{}');
 ${DROP_SEARCH_INDEXES}
-SELECT app.rebuild_search_index();
+SELECT app.request_search_rebuild();
+COMMIT;
+ANALYZE;
+-- In the steps of the worker.
+SET synchronous_commit = off;
+DO $$ BEGIN WHILE EXISTS (SELECT 1 FROM app.search_rebuild) LOOP PERFORM app.rebuild_search_step(); COMMIT; END LOOP; END $$;
+BEGIN;
 ${CREATE_SEARCH_INDEXES}
 COMMIT;
 VACUUM ANALYZE;

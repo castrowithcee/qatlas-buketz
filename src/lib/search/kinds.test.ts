@@ -19,7 +19,7 @@ describe("the kinds of objects that can be found", () => {
         /INSERT INTO app\.search_kind[^;]*VALUES([^;]*);/g,
       ),
     ].flatMap(([, values]) =>
-      [...values!.matchAll(/'([a-z_]+)'/g)].map(([, kind]) => kind),
+      [...values!.matchAll(/\('([a-z_]+)'/g)].map(([, kind]) => kind),
     );
     expect(registered.sort()).toEqual([...SEARCH_KINDS].sort());
   });
