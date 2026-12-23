@@ -23,11 +23,12 @@ import { devicePrefs, type DevicePrefs } from "./device-prefs";
 import type { NavWorkspace } from "./nav-entries";
 import { notificationsRead } from "./unread";
 
-const location = vi.hoisted(() => ({ pathname: "/" }));
+const location = vi.hoisted(() => ({ pathname: "/", query: "" }));
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => location.pathname,
   useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(location.query),
 }));
 vi.mock("./page-actions", () => ({ pageAction: vi.fn() }));
 const projectActions = vi.hoisted(() => ({
@@ -77,6 +78,8 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   router.push.mockClear();
+  location.query = "";
+  sessionStorage.clear();
   for (const action of Object.values(projectActions)) action.mockReset();
   for (const name of document.cookie.split("; ")) {
     document.cookie = `${name.split("=")[0]}=; Path=/; Max-Age=0`;
@@ -166,7 +169,7 @@ describe("AppFrame", () => {
   });
 
   it("leads to the pages of the chosen workspace", () => {
-    const nav = show("/konto");
+    const nav = show("/hinweise");
     for (const links of [nav, bar()]) {
       expect(
         links.getByRole("link", { name: "Projekte" }).getAttribute("href"),
@@ -188,13 +191,13 @@ describe("AppFrame", () => {
   });
 
   it("follows the address, then keeps that choice on this device", () => {
-    const nav = show("/konto", { prefs: { workspaceId: "x" } });
+    const nav = show("/hinweise", { prefs: { workspaceId: "x" } });
     expect(nav.getByText("Keine Projekte.")).toBeTruthy();
     expect(nav.queryByRole("link", { name: "Offen" })).toBeNull();
     nav.goTo("/workspaces/w/projekte/p");
     expect(nav.getByRole("link", { name: "Offen" })).toBeTruthy();
     expect(document.cookie).toContain("buketz-workspace=w");
-    nav.goTo("/konto");
+    nav.goTo("/hinweise");
     expect(nav.getByRole("link", { name: "Offen" })).toBeTruthy();
     nav.goTo("/workspaces/x/projekte");
     expect(document.cookie).toContain("buketz-workspace=x");
@@ -225,28 +228,42 @@ describe("AppFrame", () => {
     expect(router.push).toHaveBeenLastCalledWith("/admin");
   });
 
-  it("offers only the settings the account may open", () => {
-    const names = (nav: ReturnType<typeof show>) =>
-      within(
-        nav.getByRole("menu", {
-          name: "Einstellungen von Werk",
-          hidden: true,
-        }),
-      )
-        .getAllByRole("menuitem", { hidden: true })
-        .map((item) => item.textContent);
-    expect(names(show("/"))).toEqual(["Gruppen", "Felder", "Kataloge"]);
+  it("links the settings in the foot only with a right for one of them", () => {
+    const link = { name: "Einstellungen" };
+    expect(show("/").queryByRole("link", link)).toBeNull();
     cleanup();
-    const owned = [
-      { ...workspaces[0]!, canManageMembers: true, canManageSettings: true },
-    ];
-    expect(names(show("/", { list: owned }))).toEqual([
-      "Allgemein",
-      "Mitglieder",
-      "Gruppen",
-      "Felder",
-      "Kataloge",
-    ]);
+    const list = [{ ...workspaces[0]!, canManageMembers: true }];
+    expect(
+      show("/", { list }).getByRole("link", link).getAttribute("href"),
+    ).toBe("/workspaces/w/mitglieder");
+  });
+
+  it("replaces the sidebar on a settings page and leads back to the app", async () => {
+    const list = [{ ...workspaces[0]!, canManageSettings: true }];
+    location.query = "darstellung=kanban";
+    const view = show("/workspaces/w/projekte/p", { list });
+    // The settings have their own sidebar, so it is looked up anew.
+    const sidebar = () =>
+      within(screen.getByRole("group", { name: "Seitenleiste" }));
+    const link = (name: string) => sidebar().getByRole("link", { name });
+    const back = () => link("Zurück zur App").getAttribute("href");
+    location.query = "";
+    view.goTo("/workspaces/w/einstellungen");
+    await waitFor(() =>
+      expect(back()).toBe("/workspaces/w/projekte/p?darstellung=kanban"),
+    );
+    expect(sidebar().queryByRole("link", { name: "Projekte" })).toBeNull();
+    expect(currentOf(link("Allgemein"))).toBe("page");
+    view.goTo("/konto/tokens");
+    expect(back()).toBe("/workspaces/w/projekte/p?darstellung=kanban");
+    expect(currentOf(link("API-Tokens"))).toBe("page");
+  });
+
+  it("leads from a settings page opened directly to the projects", () => {
+    const nav = show("/konto");
+    expect(
+      nav.getByRole("link", { name: "Zurück zur App" }).getAttribute("href"),
+    ).toBe("/workspaces/w/projekte");
   });
 
   it("keeps the administration of the instance from other accounts", () => {
@@ -296,7 +313,6 @@ describe("AppFrame", () => {
     const sheet = within(screen.getByRole("dialog", { name: "Mehr" }));
     for (const name of [
       /^Hinweise/,
-      "Gruppen",
       "Profil und Sicherheit",
       "Instanzverwaltung",
       "Workspace anlegen",
@@ -323,7 +339,7 @@ describe("AppFrame", () => {
         ),
       ),
     );
-    const nav = show("/konto");
+    const nav = show("/hinweise");
     const fold = nav.getByRole("button", { name: "Seiten von Handbuch" });
     expect(fold.getAttribute("aria-expanded")).toBe("false");
     act(() => fold.click());
@@ -421,7 +437,7 @@ describe("AppFrame", () => {
     const link = (links: ReturnType<typeof bar>, name: string | RegExp) =>
       links.findByRole("link", { name });
     answer.open = [2, 1];
-    const nav = show("/konto");
+    const nav = show("/hinweise");
     expect((await link(nav, "Meine Aufgaben")).getAttribute("href")).toBe(
       "/workspaces/w/aufgaben",
     );
@@ -483,7 +499,7 @@ describe("AppFrame", () => {
       "Mitglieder",
       "Link kopieren",
     ]);
-    expect(names("Werk")).toEqual(["Einstellungen", "Link kopieren"]);
+    expect(names("Werk")).toEqual(["Link kopieren"]);
     expect(
       nav.queryByRole("button", { name: "Neues Projekt anlegen" }),
     ).toBeNull();

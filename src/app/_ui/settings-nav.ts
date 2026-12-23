@@ -1,0 +1,113 @@
+import {
+  ACCOUNT_PATH,
+  ADMIN_ACCOUNTS_PATH,
+  ADMIN_LOG_PATH,
+  ADMIN_PATH,
+  ADMIN_SCAN_PATH,
+  ADMIN_SETTINGS_PATH,
+  API_TOKENS_PATH,
+  TOTP_SETUP_PATH,
+  workspaceCatalogsPath,
+  workspaceFieldsPath,
+  workspaceGroupsPath,
+  workspaceMembersPath,
+  workspaceSettingsPath,
+} from "@/lib/auth/routes";
+import type { IconName } from "./icons";
+import { within, type NavWorkspace } from "./nav-entries";
+
+/*
+ * The navigation of the settings frames, one list per frame. An area appears only with the right
+ * its page checks. It is not an access barrier, every page checks for itself.
+ */
+
+export type SettingsEntry = { title: string; href: string; icon: IconName };
+
+export type SettingsFrame = {
+  /** Heading of the list: the workspace, the instance or the own account. */
+  title: string;
+  entries: SettingsEntry[];
+};
+
+/** Areas of a workspace that the account may manage; none for a member without such a right. */
+export function workspaceSettings({
+  id,
+  canManageMembers,
+  canManageSettings,
+  canManageCatalogs,
+}: NavWorkspace): SettingsEntry[] {
+  const entry = (title: string, href: string, icon: IconName) => ({
+    title,
+    href,
+    icon,
+  });
+  const catalogs = workspaceCatalogsPath(id);
+  return [
+    ...(canManageSettings
+      ? [entry("Allgemein", workspaceSettingsPath(id), "settings")]
+      : []),
+    ...(canManageMembers
+      ? [
+          entry("Mitglieder", workspaceMembersPath(id), "account"),
+          entry("Gruppen", workspaceGroupsPath(id), "users"),
+        ]
+      : []),
+    ...(canManageCatalogs
+      ? [
+          entry("Felder", workspaceFieldsPath(id), "columns"),
+          entry("Status und Typen", catalogs, "taskDone"),
+          entry("Etiketten", `${catalogs}#labels`, "tag"),
+          entry("Synonyme", `${catalogs}#synonyme`, "knowledge"),
+        ]
+      : []),
+  ];
+}
+
+const INSTANCE: SettingsEntry[] = [
+  { title: "Workspaces", href: ADMIN_PATH, icon: "building" },
+  { title: "Konten", href: ADMIN_ACCOUNTS_PATH, icon: "users" },
+  { title: "Protokoll", href: ADMIN_LOG_PATH, icon: "history" },
+  { title: "Einstellungen", href: ADMIN_SETTINGS_PATH, icon: "settings" },
+  { title: "Virenscan", href: ADMIN_SCAN_PATH, icon: "warning" },
+];
+
+const ACCOUNT: SettingsEntry[] = [
+  { title: "Profil", href: ACCOUNT_PATH, icon: "account" },
+  { title: "Zwei-Faktor", href: TOTP_SETUP_PATH, icon: "lock" },
+  { title: "API-Tokens", href: API_TOKENS_PATH, icon: "agent" },
+];
+
+/** The settings frame an address belongs to; null for a page of the app. */
+export function settingsFrame(
+  pathname: string,
+  workspaces: NavWorkspace[],
+  { admin }: { admin: boolean },
+): SettingsFrame | null {
+  if (within(pathname, ACCOUNT_PATH)) {
+    return { title: "Konto", entries: ACCOUNT };
+  }
+  if (admin && within(pathname, ADMIN_PATH)) {
+    return { title: "Instanzverwaltung", entries: INSTANCE };
+  }
+  for (const workspace of workspaces) {
+    const entries = workspaceSettings(workspace);
+    if (entries.some(({ href }) => within(pathname, href.split("#")[0]!))) {
+      return { title: workspace.name, entries };
+    }
+  }
+  return null;
+}
+
+/** The entry around the address: the one with the longest address, an anchor only when open. */
+export function currentSetting(
+  entries: SettingsEntry[],
+  pathname: string,
+  hash: string,
+): SettingsEntry | undefined {
+  return (
+    entries.find(({ href }) => hash && href === pathname + hash) ??
+    entries
+      .filter(({ href }) => within(pathname, href))
+      .sort((a, b) => b.href.length - a.href.length)[0]
+  );
+}

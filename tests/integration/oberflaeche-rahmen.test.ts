@@ -124,7 +124,7 @@ const membersHref = `href="/workspaces/${ws.own}/mitglieder"`;
 
 describe("the app frame", () => {
   it("shows a project to its members, on the start page and in the sidebar", async () => {
-    for (const path of ["/", "/konto"]) {
+    for (const path of ["/", "/hinweise"]) {
       const html = await page(path, "manager");
       expect(html, path).toContain(`href="${projectHref}"`);
       expect(html, path).toContain(projectName);
@@ -132,8 +132,8 @@ describe("the app frame", () => {
   });
 
   it("shows every place to an owner without membership, none to such an admin", async () => {
-    // "/" for the start page, "/konto" for the sidebar alone.
-    for (const path of ["/", "/konto"]) {
+    // "/" for the start page, "/hinweise" for the sidebar alone.
+    for (const path of ["/", "/hinweise"]) {
       const owner = await page(path, "boss");
       expect(owner, path).toContain(`href="${projectHref}"`);
       expect(owner, path).toContain(`href="${teamspaceHref}"`);
@@ -166,8 +166,8 @@ describe("the app frame", () => {
 
   it("shows a foreign account neither the project nor its workspace", async () => {
     for (const who of ["foreign", "nowhere"] as const) {
-      // "/" for the start page, "/konto" for the sidebar alone.
-      for (const path of ["/", "/konto"]) {
+      // "/" for the start page, "/hinweise" for the sidebar alone.
+      for (const path of ["/", "/hinweise"]) {
         const html = await page(path, who);
         expect(html, `${who} ${path}`).not.toContain(projectName);
         expect(html, `${who} ${path}`).not.toContain(wsName);
