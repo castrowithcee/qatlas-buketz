@@ -21,28 +21,42 @@ export function AddMemberForm({
   roles: Role[];
 }) {
   const [state, action, pending] = useActionState(addMemberAction, null);
+  const { shown, form } = useDraft(
+    // The first role has the fewest permissions and is therefore the default.
+    { email: "", name: "", roleId: roles[0]?.id ?? "" },
+    {
+      answer: state,
+      unsaved: state?.entered,
+      fields: (next) => ({
+        email: [next.email],
+        name: [next.name],
+        roleId: [next.roleId],
+      }),
+    },
+  );
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} action={action} className="flex flex-col gap-4">
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <Field
         label="E-Mail"
         name="email"
         type="email"
+        defaultValue={shown.email}
         autoComplete="off"
         required
       />
       <Field
         label="Name (nur für neue Konten, optional)"
         name="name"
+        defaultValue={shown.name}
         autoComplete="off"
         maxLength={200}
       />
-      {/* The first role has the fewest permissions and is therefore the default. */}
       <Select
         label="Rolle"
         name="roleId"
         options={roles}
-        defaultValue={roles[0]?.id}
+        defaultValue={shown.roleId}
       />
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
       <SubmitButton busy={pending}>Hinzufügen</SubmitButton>
@@ -64,6 +78,7 @@ export function ChangeRoleForm({
   const [state, action, pending] = useActionState(changeRoleAction, null);
   const { shown, form } = useDraft(roleId, {
     answer: state,
+    unsaved: state?.enteredRole,
     fields: (next) => ({ roleId: [next] }),
   });
   return (

@@ -29,6 +29,9 @@ export function workspaceCatalogsPath(workspaceId: string): string {
 export function workspaceFieldsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/felder`;
 }
+export function workspaceSettingsPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/einstellungen`;
+}
 export function projectPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projekte/${projectId}`;
 }
@@ -67,6 +70,14 @@ export function projectTrashPath(
   projectId: string,
 ): string {
   return `${projectSettingsPath(workspaceId, projectId)}/papierkorb`;
+}
+export function projectImportPath(
+  workspaceId: string,
+  projectId: string,
+  importId?: string,
+): string {
+  const base = `${projectSettingsPath(workspaceId, projectId)}/import`;
+  return importId ? `${base}/${importId}` : base;
 }
 export function projectWebhooksPath(
   workspaceId: string,

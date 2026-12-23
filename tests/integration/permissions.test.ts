@@ -129,9 +129,9 @@ describe("permission assignment", () => {
         WHERE r.workspace_id IS NULL AND r.level = 'workspace' GROUP BY r.key ORDER BY r.key`,
     ).split("\n");
     expect(rows).toEqual([
-      "admin:members.manage,projects.create,teamspaces.create,workspace_catalog.manage",
+      "admin:members.manage,projects.create,teamspaces.create,workspace_catalog.manage,workspace_settings.manage",
       "member:projects.create,teamspaces.create",
-      "owner:members.manage,places.manage,projects.create,teamspaces.create,workspace_catalog.manage",
+      "owner:members.manage,places.manage,projects.create,teamspaces.create,workspace_catalog.manage,workspace_settings.manage",
     ]);
   });
 

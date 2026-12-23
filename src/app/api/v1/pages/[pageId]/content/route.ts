@@ -1,5 +1,8 @@
+import type { z } from "zod";
 import {
   MARKDOWN_MEDIA_TYPE,
+  pageContentInsertQuerySchema,
+  pageContentInsertSchema,
   pageContentQuerySchema,
   pageContentSchema,
   pageContentWriteQuerySchema,
@@ -8,7 +11,7 @@ import {
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { parseQuery } from "@/lib/api/query";
-import { apiRoute } from "@/lib/api/route";
+import { apiRoute, type ApiContext } from "@/lib/api/route";
 import {
   converting,
   reportNotes,
@@ -19,10 +22,13 @@ import {
   readPageContent,
   storeContent,
   type ContentFormat,
+  type PreparedChange,
 } from "@/lib/pages";
 import { PAGE_HTML_HEADERS } from "@/lib/pages/format/html-headers";
 
 export const dynamic = "force-dynamic";
+
+type WriteInput = Parameters<typeof prepareContent>[2];
 
 // A browser must not guess HTML from content that others wrote.
 const headersOf = (type: string) => ({
@@ -39,8 +45,13 @@ export const GET = apiRoute(
   { access: "any" },
   async ({ request, auth, params }) => {
     const { pageId } = parseInput(pageParamsSchema, params, "parameter");
-    const { format } = parseQuery(pageContentQuerySchema, new URL(request.url));
-    const page = await converting(readPageContent(auth.actor, pageId, format));
+    const { format, section } = parseQuery(
+      pageContentQuerySchema,
+      new URL(request.url),
+    );
+    const page = await converting(
+      readPageContent(auth.actor, pageId, format, { section }),
+    );
     if (!page) throw errors.notFound();
     return new Response(page.body, {
       headers: { ...HEADERS[format], ETag: `"${page.revision}"` },
@@ -48,19 +59,17 @@ export const GET = apiRoute(
   },
 );
 
-/** The content, its revision and what may get lost, from a Markdown body with If-Match or from JSON. */
-async function readContent(request: Request) {
-  const { allow_loss: allowLoss = [] } = parseQuery(
-    pageContentWriteQuerySchema,
-    new URL(request.url),
-  );
+/** The content and its revision, from a Markdown body with If-Match or from JSON. */
+async function readContent<
+  S extends z.ZodType<z.output<typeof pageContentInsertSchema>>,
+>(request: Request, schema: S) {
   const type = request.headers.get("content-type")?.split(";")[0]?.trim();
   if (type?.toLowerCase() !== MARKDOWN_MEDIA_TYPE) {
-    const body = await parseBody(pageContentSchema, request);
+    const body = await parseBody(schema, request);
     return {
       markdown: body.content,
       revision: requestedVersion(request, body.revision, "revision"),
-      allowLoss: [...allowLoss, ...(body.allow_loss ?? [])],
+      body,
     };
   }
   const revision = requestedVersion(request, undefined, "revision");
@@ -69,37 +78,72 @@ async function readContent(request: Request) {
     const markdown = new TextDecoder("utf-8", { fatal: true }).decode(
       await request.arrayBuffer(),
     );
-    return { markdown, revision, allowLoss };
+    return { markdown, revision, body: undefined };
   } catch {
     throw errors.invalidRequest("The body is not valid UTF-8.", "content");
   }
 }
 
-export const PUT = apiRoute(
-  {
-    access: "any",
-    prepare: async ({ request, auth, params }) => {
-      const { pageId } = parseInput(pageParamsSchema, params, "parameter");
-      const result = await converting(
-        prepareContent(auth.actor, pageId, await readContent(request)),
-      );
-      return result.status === "prepared"
-        ? { pageId, change: result.prepared }
-        : throwContentRefusal(result);
-    },
+/** Every write of the content: what `input` makes of the request is prepared and then stored. */
+const preparing = (input: (request: Request) => Promise<WriteInput>) => ({
+  access: "any" as const,
+  prepare: async ({ request, auth, params }: ApiContext) => {
+    const { pageId } = parseInput(pageParamsSchema, params, "parameter");
+    const result = await converting(
+      prepareContent(auth.actor, pageId, await input(request)),
+    );
+    return result.status === "prepared"
+      ? { pageId, change: result.prepared }
+      : throwContentRefusal(result);
   },
-  async ({ auth }, { pageId, change }) => {
-    const result = await converting(storeContent(auth.actor, pageId, change));
-    if (result.status !== "stored") return throwContentRefusal(result);
-    return Response.json({
-      revision: result.revision,
-      blocks: change.changes.map(({ id, type, change }) => ({
-        id,
-        type,
-        change,
-      })),
-      merged: result.merged,
-      ...reportNotes(change),
-    });
-  },
-);
+});
+
+async function store(
+  { auth }: ApiContext,
+  { pageId, change }: { pageId: string; change: PreparedChange },
+) {
+  const result = await converting(storeContent(auth.actor, pageId, change));
+  if (result.status !== "stored") return throwContentRefusal(result);
+  return Response.json({
+    revision: result.revision,
+    blocks: change.changes.map(({ id, type, change }) => ({
+      id,
+      type,
+      change,
+    })),
+    merged: result.merged,
+    ...reportNotes(change),
+  });
+}
+
+const replace = preparing(async (request) => {
+  const { allow_loss: allowLoss = [], section } = parseQuery(
+    pageContentWriteQuerySchema,
+    new URL(request.url),
+  );
+  const { markdown, revision, body } = await readContent(
+    request,
+    pageContentSchema,
+  );
+  return {
+    markdown,
+    revision,
+    section,
+    allowLoss: [...allowLoss, ...(body?.allow_loss ?? [])],
+  };
+});
+
+const insert = preparing(async (request) => {
+  const { position } = parseQuery(
+    pageContentInsertQuerySchema,
+    new URL(request.url),
+  );
+  const { markdown, revision } = await readContent(
+    request,
+    pageContentInsertSchema,
+  );
+  return { markdown, revision, position };
+});
+
+export const PUT = apiRoute(replace, store);
+export const POST = apiRoute(insert, store);

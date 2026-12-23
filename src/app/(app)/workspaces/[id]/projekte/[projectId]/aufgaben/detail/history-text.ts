@@ -27,7 +27,7 @@ const record = (value: unknown): Value =>
 
 const quoted = (text: string) => `„${text}“`;
 
-function date(value: unknown): string {
+export function dateText(value: unknown): string {
   const { date, at, timeZone } = record(value);
   let values;
   if (typeof date === "string") values = { "x.date": [date] };
@@ -112,7 +112,7 @@ export function historyText(
         : "hat die Kennzeichnung als Meilenstein entfernt";
     case "planned":
     case "deadline":
-      return change(SUBJECTS[field]!, date);
+      return change(SUBJECTS[field]!, dateText);
     case "description": {
       const length = (value: unknown) => Number(record(value).length ?? 0);
       return `hat die Beschreibung geändert (vorher ${length(oldValue)}, jetzt ${length(newValue)} Zeichen)`;

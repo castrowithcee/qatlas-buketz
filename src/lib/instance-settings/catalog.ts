@@ -1,5 +1,6 @@
-import type { z } from "zod";
+import { z } from "zod";
 import { allowedNetworksSchema } from "@/lib/webhooks/address";
+import { trashDaysSchema, type TrashDays } from "@/lib/workspaces/trash-days";
 
 /**
  * Every setting of the instance: what a value has to look like, and what counts while there is none.
@@ -9,6 +10,16 @@ export const INSTANCE_SETTINGS = {
   "webhooks.allowed_networks": {
     schema: allowedNetworksSchema,
     fallback: [] as string[],
+  },
+  // The most a workspace may choose for its trash. The migration stores 365. Without a row or with a
+  // value that does not fit, app.effective_trash_days ends nothing.
+  "trash.max_days": {
+    schema: trashDaysSchema,
+    fallback: "unlimited" as TrashDays,
+  },
+  "link_previews.enabled": {
+    schema: z.boolean(),
+    fallback: true as boolean,
   },
 } satisfies Record<string, { schema: z.ZodType; fallback: unknown }>;
 

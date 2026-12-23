@@ -183,6 +183,8 @@ services:
       DB_NAME: ${POSTGRES_DB}
       DB_USER: buketz_app
       DB_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in secrets.env}
+      # Tells which links in descriptions lead to this instance.
+      PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL missing in .env}
       # Decrypts the secrets that sign webhooks.
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET missing in secrets.env}
       VIRUS_SCAN: ${VIRUS_SCAN:-1}
@@ -193,6 +195,7 @@ services:
       - default
       - scan
       - reader
+      - fetch
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -263,6 +266,32 @@ services:
       retries: 6
       start_period: 10s
 
+  # Fetches foreign pages for link previews: internet access, but no database, storage or secrets.
+  # Only the worker reaches it, over the internal network "fetch".
+  fetcher:
+    image: ghcr.io/castrowithcee/qatlas-buketz:${BUKETZ_VERSION:-local}
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    command: ["node", "fetcher.js"]
+    user: node
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 100
+    networks:
+      - fetch
+      - fetch-egress
+    healthcheck:
+      test:
+        ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
 volumes:
   db-data:
   files:
@@ -272,6 +301,11 @@ networks:
   scan:
   reader:
     internal: true
+  # Worker and fetcher only, no way out.
+  fetch:
+    internal: true
+  # The way of the fetcher to the internet.
+  fetch-egress:
 
 # Inline so that a stack without source code (only compose.yaml, .env and secrets.env) still gets the roles.
 configs:

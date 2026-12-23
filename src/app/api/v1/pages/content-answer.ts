@@ -91,6 +91,20 @@ function conversionRefusal(
   error: Extract<ContentRefusal, { status: "refused" }>["error"],
 ): ApiError {
   switch (error.code) {
+    case "unknown_section":
+      return errors.notFound();
+    case "anchor_missing":
+      return conflict("block_conflict", {
+        message:
+          "Nothing was changed. The page does not have the block to insert after.",
+        next: READ_AGAIN,
+        blocks: error.blocks,
+      });
+    case "not_between_blocks":
+      return errors.invalidRequest(
+        "Content cannot be inserted after a list item, a table row or a column.",
+        "position",
+      );
     case "content_would_be_lost":
       return conflict(error.code, {
         message:

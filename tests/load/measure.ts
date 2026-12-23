@@ -33,6 +33,9 @@ CREATE FUNCTION pg_temp.id(kind text, n bigint) RETURNS uuid LANGUAGE sql IMMUTA
 -- Even over 0 to 1 and the same in every run.
 CREATE FUNCTION pg_temp.pick(kind text, n bigint) RETURNS float8 LANGUAGE sql IMMUTABLE
   AS $$ SELECT (hashtextextended(kind || n, 0) & 1048575) / 1048576.0 $$;
+CREATE FUNCTION pg_temp.block(type text, id text, words text) RETURNS jsonb LANGUAGE sql IMMUTABLE
+  AS $$ SELECT jsonb_build_object('type', type, 'attrs', jsonb_build_object('id', id, 'level', 1),
+                 'content', jsonb_build_array(jsonb_build_object('type', 'text', 'text', words))) $$;
 -- One of 30000 made-up words, the lower its number the more frequent in the texts: the first is in
 -- about every fifth, one of the rare ones in about a hundred of all.
 CREATE TEMP TABLE word AS
@@ -150,13 +153,30 @@ INSERT INTO app.task_history (task_id, workspace_id, created_by, field, old_valu
          (ARRAY['title', 'projects', 'status'])[1 + k % 3], NULL::jsonb, to_jsonb(pg_temp.id('place', k))
     FROM generate_series(4, 1000) k;
 
-INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, version, created_by)
+-- Place 1 holds 5000 pages, one of them above all others. The others are trees of 100 with five
+-- subpages each.
+INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id, version, created_by)
   SELECT pg_temp.id('page', n), pg_temp.id('workspace', 1),
-         pg_temp.id('place', CASE WHEN n % 40 = 0 THEN 1 ELSE 1 + n % 2000 END), n, 'Page ' || n,
-         pg_temp.id('page type', 1 + n % 4), 2, pg_temp.id('account', 1) FROM generate_series(1, 200000) n;
-INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by)
-  SELECT id, workspace_id, v, title, type_id, repeat('Synthetic text. ', 50), created_by
-    FROM app.page, generate_series(1, 2) v;
+         pg_temp.id('place', CASE WHEN n % 40 = 0 THEN 1 ELSE 1 + n % 2000 END),
+         CASE WHEN n % 40 = 0 AND n > 40 THEN pg_temp.id('page', 40)
+              WHEN n % 40 <> 0 AND n > 2000 THEN pg_temp.id('page', n % 2000 + (n / 2000 - 1) / 5 * 2000) END,
+         n, 'Page ' || n || ' ' || split_part(words, ' ', 3),
+         pg_temp.id('page type', 1 + n % 4), 2, pg_temp.id('account', 1)
+    FROM generate_series(1, 200000) n JOIN pg_temp.text USING (n);
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by, created_at)
+  SELECT p.id, p.workspace_id, v, p.title, p.type_id, repeat('Synthetic text. ', 50), p.created_by,
+         TIMESTAMPTZ '2024-01-01' + p.position::int * interval '7 minutes'
+    FROM app.page p, generate_series(1, 2) v;
+-- A paragraph, and under a heading another one and a table, about 160 words.
+INSERT INTO app.page_content (page_id, workspace_id, revision, content)
+  SELECT pg_temp.id('page', a.n), pg_temp.id('workspace', 1), 0, jsonb_build_object('formatVersion', 1, 'type', 'doc',
+         'content', jsonb_build_array(
+           pg_temp.block('paragraph', 'a', a.words),
+           pg_temp.block('heading', 'b', 'Chapter ' || split_part(b.words, ' ', 1)),
+           pg_temp.block('paragraph', 'c', b.words),
+           jsonb_build_object('type', 'table', 'content', jsonb_build_array(jsonb_build_object('type', 'tableRow',
+             'content', jsonb_build_array(pg_temp.block('tableCell', 'd', 'Cell'), pg_temp.block('tableCell', 'e', 'Value')))))))
+    FROM pg_temp.text a JOIN pg_temp.text b ON b.n = 1 + (a.n * 7) % 200000;
 INSERT INTO app.page_head (page_id, workspace_id) SELECT id, workspace_id FROM app.page;
 
 -- Two changes per object. One in a thousand concerns the workspace itself.
@@ -181,6 +201,9 @@ VACUUM ANALYZE;
 
 type Statement = { text: string; values: unknown[]; ms: number };
 let statements: Statement[] = [];
+
+/** What EXPLAIN accepts, unlike BEGIN and COMMIT. */
+const HAS_PLAN = /^\s*(?:SELECT|WITH|VALUES|INSERT|UPDATE|DELETE|MERGE)\b/i;
 
 /** Times every statement that the operations send, including the way to the database. */
 function recordStatements(): void {
@@ -272,12 +295,17 @@ function cases(id: (kind: string, n: number) => string) {
     ["changes, first page", changes(0)],
     ["changes, last page", changes(799_950)],
     [
-      "pages, level of a place with 5000",
+      "pages, level of a page with 4999",
       async (actor) => {
         const result = await listPages(
           actor,
           { kind: "project", id: id("place", 1) },
-          { limit: 50, after: null, fields: [...PAGE_CORE_FIELDS] },
+          {
+            parentId: id("page", 40),
+            limit: 50,
+            after: null,
+            fields: [...PAGE_CORE_FIELDS],
+          },
         );
         return result.status === "ok" ? result.items.length : result.status;
       },
@@ -316,6 +344,29 @@ function cases(id: (kind: string, n: number) => string) {
       "search, without a text, person and time",
       find("", { person: [id("account", 1)], from: "2025-01-01" }),
     ],
+    // "chapter" is in every page only, page 499 is above 99 others and page 40 above 4999.
+    ["search, word in every page", find("chapter")],
+    ["search, pages only", find("baba", { kind: ["page"] })],
+    [
+      "search, frequent word, one page type",
+      find("baba", { pageType: [id("page type", 1)] }),
+    ],
+    [
+      "search, without a text, one page type",
+      find("", { pageType: [id("page type", 1)] }),
+    ],
+    [
+      "search, frequent word, page with 99 subpages",
+      find("baba", { page: [id("page", 499)] }),
+    ],
+    [
+      "search, frequent word, page with 4999 subpages",
+      find("baba", { page: [id("page", 40)] }),
+    ],
+    [
+      "search, without a text, page with 4999 subpages",
+      find("", { page: [id("page", 40)] }),
+    ],
   ];
   return operations.flatMap(([name, run]) =>
     actors.map(([who, actor]) => ({ name, who, actor, run })),
@@ -343,7 +394,9 @@ async function measure(explain: boolean): Promise<void> {
       statements = [];
       result = await run(actor);
       if (i > 0) times.push(statements.reduce((sum, { ms }) => sum + ms, 0));
-      slowest = statements.sort((a, b) => b.ms - a.ms)[0];
+      slowest = statements
+        .filter(({ text }) => HAS_PLAN.test(text))
+        .sort((a, b) => b.ms - a.ms)[0];
     }
     times.sort((a, b) => a - b);
     const median = times[Math.floor(times.length / 2)]!;

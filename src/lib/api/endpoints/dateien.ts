@@ -9,13 +9,21 @@ import {
   scanStatusSchema,
   taskParamsSchema,
 } from "./aufgaben";
+import { teamspaceParamsSchema } from "./projektwissen";
 import { projectParamsSchema } from "./zugriff";
 
 const editorsOnly =
   "null unless the account may edit in the project, because only then it may see who worked when.";
 export const fileSchema = z.object({
   id: z.uuid(),
-  projectId: z.uuid(),
+  projectId: z.uuid().nullable().meta({
+    description:
+      "The project the file lies in, null when it lies in a teamspace.",
+  }),
+  teamspaceId: z.uuid().nullable().meta({
+    description:
+      "The teamspace the file lies in, null when it lies in a project.",
+  }),
   name: z.string().meta({
     description: "As uploaded. Untrusted, never use it as a path unchecked.",
   }),
@@ -127,6 +135,7 @@ export const attachmentCreationSchema = z.strictObject({
 });
 
 const FILES = "/api/v1/projects/{projectId}/files";
+const TEAMSPACE_FILES = "/api/v1/teamspaces/{teamspaceId}/files";
 const FILE = "/api/v1/files/{fileId}";
 const upload =
   "The body is the content itself, neither a form nor encoded; its Content-Type is ignored. Beyond the size limit of the instance (100 MiB unless configured otherwise) the answer is 413 and nothing is kept. A repetition with the same Idempotency-Key has to send the content again and gets the first answer. The file is scanned for malware first: until then only the account that uploaded it sees it, with the scanStatus pending, and everybody else the version before or nothing. The changes of the workspace name the file once it is released, and to that account alone when it is blocked.";
@@ -167,10 +176,38 @@ export const dateienEndpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: TEAMSPACE_FILES,
+    summary: "The files of a teamspace",
+    description:
+      "For everybody who may see the teamspace, without their content, sorted by the start of the name, paged with limit and cursor.",
+    params: teamspaceParamsSchema,
+    query: fileListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(fileSchema.partial()),
+        nextCursor: z.string().nullable().meta({
+          description: "Cursor of the next page, null on the last page.",
+        }),
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: TEAMSPACE_FILES,
+    summary: "Upload a file into a teamspace",
+    description: `Needs the permission to edit in the teamspace. An archived one takes no file and answers 409. ${upload}`,
+    params: teamspaceParamsSchema,
+    query: fileCreationQuerySchema,
+    body: "binary",
+    responses: { 201: fileSchema },
+    errors: [409, 413],
+  },
+  {
+    method: "GET",
     path: FILE,
     summary: "One file without its content",
     description:
-      "For every member of its project. Without fields the answer carries all of them.",
+      "For everybody who may see its place. Without fields the answer carries all of them.",
     params: fileParamsSchema,
     query: fileQuerySchema,
     responses: { 200: fileSchema.partial() },
@@ -180,7 +217,7 @@ export const dateienEndpoints: Endpoint[] = [
     path: `${FILE}/content`,
     summary: "The content of a file",
     description:
-      "For every member of its project, the current version with its number in the ETag header. Content-Type is the type the server determined. A blocked file answers 403 file_blocked.",
+      "For everybody who may see its place, the current version with its number in the ETag header. Content-Type is the type the server determined. A blocked file answers 403 file_blocked.",
     params: fileParamsSchema,
     query: fileContentQuerySchema,
     responses: { 200: "binary" },
@@ -189,7 +226,7 @@ export const dateienEndpoints: Endpoint[] = [
     method: "POST",
     path: `${FILE}/versions`,
     summary: "Upload a new version of a file",
-    description: `Needs the permission to edit in its project. The id stays, and so does the name unless another one is given. ${upload}`,
+    description: `Needs the permission to edit in its place, an archived teamspace answers 409. The id stays, and so does the name unless another one is given. ${upload}`,
     params: fileParamsSchema,
     query: fileVersionQuerySchema,
     body: "binary",

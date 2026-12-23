@@ -20,6 +20,11 @@ import type { PlaceRole } from "@/lib/places";
 export type PlaceGroupState = {
   tone: "info" | "error";
   message: string;
+  /** What was chosen, kept in the form after a refusal. */
+  enteredGroup?: string;
+  enteredRole?: string;
+  /** The version of the group's role that the message was written for. */
+  version?: number;
 } | null;
 export type PreparePlaceGroupState =
   | PlaceGroupState
@@ -53,10 +58,13 @@ async function actor() {
   return current;
 }
 
-function refusal(status: keyof typeof MESSAGES): PlaceGroupState {
+function refusal(
+  status: keyof typeof MESSAGES,
+  entered?: Partial<NonNullable<PlaceGroupState>>,
+): NonNullable<PlaceGroupState> {
   // Only a changed entry is read again: a missing one would take its notice with it.
   if (status === "version_conflict") refresh();
-  return { tone: "error", message: MESSAGES[status] };
+  return { tone: "error", message: MESSAGES[status], ...entered };
 }
 
 const people = (count: number) =>
@@ -74,9 +82,12 @@ export async function preparePlaceGroupAction(
     limit: 1,
     after: null,
   });
-  if (!candidates || list.status !== "ok") return refusal("forbidden");
-  const group = candidates.find(({ id }) => id === field(form, "groupId"));
-  if (!group) return refusal("unknown_group");
+  const enteredGroup = field(form, "groupId");
+  if (!candidates || list.status !== "ok") {
+    return refusal("forbidden", { enteredGroup });
+  }
+  const group = candidates.find(({ id }) => id === enteredGroup);
+  if (!group) return refusal("unknown_group", { enteredGroup });
   const { memberCount, externalCount } = group;
   return {
     tone: "confirm",
@@ -95,11 +106,14 @@ export async function addPlaceGroupAction(
   form: FormData,
 ): Promise<PlaceGroupState> {
   const [kind, placeId] = place(form);
+  const roleId = field(form, "roleId");
   const result = await addPlaceGroup(kind, await actor(), placeId, {
     groupId: field(form, "groupId"),
-    roleId: field(form, "roleId"),
+    roleId,
   });
-  if (result.status !== "added") return refusal(result.status);
+  if (result.status !== "added") {
+    return refusal(result.status, { enteredRole: roleId });
+  }
   refresh();
   return { tone: "info", message: "Gruppe hinzugefügt." };
 }
@@ -109,17 +123,27 @@ export async function changePlaceGroupAction(
   form: FormData,
 ): Promise<PlaceGroupState> {
   const [kind, placeId] = place(form);
-  const result = await changePlaceGroupRole(
-    kind,
-    await actor(),
-    placeId,
-    field(form, "groupId"),
-    {
-      roleId: field(form, "roleId"),
-      version: Number(field(form, "version")),
-    },
-  );
-  if (result.status !== "changed") return refusal(result.status);
+  const who = await actor();
+  const groupId = field(form, "groupId");
+  const roleId = field(form, "roleId");
+  const version = Number(field(form, "version"));
+  const result = await changePlaceGroupRole(kind, who, placeId, groupId, {
+    roleId,
+    version,
+  });
+  if (result.status !== "changed") {
+    const refused = refusal(result.status, { enteredRole: roleId, version });
+    if (result.status !== "version_conflict") return refused;
+    const list = await listPlaceGroups(kind, who, placeId);
+    const stored =
+      list.status === "ok" && list.groups.find(({ id }) => id === groupId);
+    if (!stored) return refused;
+    return {
+      ...refused,
+      message: `${refused.message} Gespeichert ist jetzt die Rolle „${stored.roleName}“.`,
+      version: stored.version,
+    };
+  }
   refresh();
   return { tone: "info", message: "Rolle geändert." };
 }

@@ -11,15 +11,20 @@ Projektmanagement-Werkzeug, in dem Menschen und ihre Agenten Aufgaben und Projek
 - `src/worker/`: Einstieg des Hintergrund-Workers.
 - `src/collab/`: Einstieg des Dienstes, der Verbindungen zu offenen Seiten hält. Liest und schreibt nur über `src/lib/pages/`.
 - `src/reader/`: isolierter Dienst, der Text aus fremden Dateien liest. App und Worker importieren nur seinen Client `src/lib/reader/`, nie eine Lesebibliothek.
+- `src/fetcher/`: isolierter Dienst, der fremde Seiten für Linkvorschauen abruft. Nur der Worker spricht mit ihm, über den Client in `src/lib/link-previews/`.
 - `src/cli/`: Betriebsbefehle, wie der Worker per esbuild gebündelt und im Image ausführbar (`node create-admin.js`).
 - `src/proxy.ts`: erste Zugriffsschranke für alle Routen außer `/api/v1`; öffentliche Pfade stehen in `src/lib/auth/routes.ts`, alles andere braucht eine Sitzung. Unter `/api/v1` authentifiziert jeder Handler selbst über `apiRoute` (`src/lib/api/route.ts`).
 - Tests liegen neben dem Code (`*.test.ts`) oder in `tests/`, Browsertests mit Playwright in `tests/browser/` (`*.spec.ts`).
 
 ## Prüfbefehle
 
-`npm run lint` (ESLint und Prettier-Prüfung), `npm run typecheck`, `npm test`, `npm run build`. Formatieren: `npm run format`.
+Lokal, vor jedem Commit und jedem Push: `npm run lint` (ESLint und Prettier-Prüfung), `npm run typecheck` und die betroffenen Testdateien einzeln mit `npx vitest run <datei>`. Formatieren: `npm run format`.
 
-Lokal laufen nur diese schnellen Prüfungen, dazu bei Bedarf einzelne Browsertests gegen einen eigenen Stack: `BUKETZ_TEST_URL=<PUBLIC_URL> BUKETZ_COMPOSE_PROJECT=<name> npm run test:browser -- --project=chromium <datei>`. Integrations- und Browsertests laufen im Pull Request im Check `checks`, ohne den nichts auf `main` landet. Versionen entstehen nur über den Workflow `Release`, nie über einen Tag von Hand.
+`npm test`, `npm run build`, Integrationstests und der volle Browsertest laufen nur im Pull Request im Check `checks`, ohne den nichts auf `main` landet. Last- und Dauerprüfungen laufen nie lokal.
+
+Bei Bedarf laufen lokal einzelne Browsertests gegen einen eigenen Stack: `BUKETZ_TEST_URL=<PUBLIC_URL> BUKETZ_COMPOSE_PROJECT=<name> npm run test:browser -- --project=chromium <datei>`. Auf einem Rechner läuft nur ein Stack zugleich, danach wird er abgeräumt.
+
+Versionen entstehen nur über den Workflow `Release`, nie über einen Tag von Hand.
 
 ## Konventionen
 

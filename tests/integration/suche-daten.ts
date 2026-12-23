@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { expect } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import { search, type SearchFilter } from "@/lib/search";
+import { createStorageKey } from "@/lib/storage";
 import { psqlSession } from "./stack";
 
 // What the tests of the search share: accounts, places and a short way to objects in them. Everything
@@ -26,6 +27,7 @@ const members = {
   none: {}, // member of w1 without a place
   admin: { a: "viewer" }, // administers w1 with a confirmed TOTP
   outsider: { x: "editor" }, // administers other with a confirmed TOTP
+  stranger: {}, // in no workspace
 } as const satisfies Record<string, Partial<Record<Place, string>>>;
 export type Name = keyof typeof members;
 const names = Object.keys(members) as Name[];
@@ -139,10 +141,57 @@ export function addFile(name: string, place: Place = "a"): string {
 INSERT INTO app.file (id, workspace_id, project_id, name, created_by)
   VALUES ('${id}', '${home(place)}', '${places[place]}', ${literal(name)}, '${accounts.editor}');
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, created_by)
-  VALUES ('${id}', '${home(place)}', 1, ${literal(name)}, 'application/pdf', 0, repeat('0', 64), '${randomUUID()}', '${accounts.editor}');
+  VALUES ('${id}', '${home(place)}', 1, ${literal(name)}, 'application/pdf', 0, repeat('0', 64), '${createStorageKey()}', '${accounts.editor}');
 COMMIT;`);
   return id;
 }
+
+export type PageInput = {
+  title: string;
+  in?: Place;
+  /** A page of the same place. */
+  below?: string;
+  /** The blocks as the worker derives them. */
+  content?: object[];
+  by?: Name;
+  byToken?: keyof typeof tokens;
+  changedAt?: string;
+  /** Who changed the content after the title, and when. */
+  contentBy?: Name;
+  contentAt?: string;
+};
+
+/** Adds a page of the type "Notiz", which every workspace has, and returns its id. */
+export function addPage(input: PageInput): string {
+  const id = randomUUID();
+  const place = input.in ?? "a";
+  const at = input.changedAt ? literal(input.changedAt) : "now()";
+  sql(`BEGIN;
+INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id, created_by, created_by_token, created_at)
+  SELECT '${id}', workspace_id, '${places[place]}', ${literal(input.below ?? null)}, 1, ${literal(input.title)}, id,
+         '${accounts[input.by ?? "editor"]}', ${literal(input.byToken ? tokens[input.byToken] : null)}, ${at}
+    FROM app.page_type WHERE workspace_id = '${home(place)}' AND name = 'Notiz';
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, created_by, created_by_token, created_at)
+  SELECT id, workspace_id, 1, title, type_id, created_by, created_by_token, created_at FROM app.page WHERE id = '${id}';
+${
+  input.contentBy
+    ? `INSERT INTO app.page_state (page_id, workspace_id, revision, format, state) VALUES ('${id}', '${home(place)}', 0, 1, '\\x0000');
+UPDATE app.page_head SET revision = 1, state_revision = 0 WHERE page_id = '${id}';
+INSERT INTO app.page_change (page_id, workspace_id, revision, yjs_update, blocks, created_by, created_at)
+  VALUES ('${id}', '${home(place)}', 1, '\\x0000', '{}', '${accounts[input.contentBy]}', ${literal(input.contentAt!)});`
+    : ""
+}
+${input.content ? setContent(id, input.content, input.contentBy ? 1 : 0) : ""}
+COMMIT;`);
+  return id;
+}
+
+/** SQL that stores what the worker derives from the content of a page. */
+export const setContent = (id: string, content: object[], revision = 0) =>
+  `INSERT INTO app.page_content (page_id, workspace_id, revision, content)
+  SELECT id, workspace_id, ${revision}, ${literal(JSON.stringify({ formatVersion: 1, type: "doc", content }))}::jsonb
+    FROM app.page WHERE id = '${id}'
+  ON CONFLICT (page_id) DO UPDATE SET revision = excluded.revision, content = excluded.content;`;
 
 export const find = (
   text: string,

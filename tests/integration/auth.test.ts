@@ -453,16 +453,23 @@ describe("sign-in", () => {
     // Set up but not confirmed yet.
     expect((await request("/admin", { jar })).status).toBe(307);
 
+    // The code of the previous step, which leaves the current one to the next test. It expires when
+    // the next step begins, so both requests have to fit into this one.
+    const left = 30_000 - (Date.now() % 30_000);
+    if (left < 10_000) {
+      await new Promise((resolve) => setTimeout(resolve, left + 100));
+    }
+    const code = totp(totpSecret, Date.now() - 30_000);
     const verify = await post(
       "/api/auth/two-factor/verify-totp",
-      { code: totp(totpSecret, Date.now() - 30_000) },
+      { code },
       jar,
     );
     expect(verify.status).toBe(200);
     // The same code does not confirm anything a second time.
     const replayed = await post(
       "/api/auth/two-factor/verify-totp",
-      { code: totp(totpSecret, Date.now() - 30_000) },
+      { code },
       jar,
       undefined,
       // Better Auth allows three TOTP verifications per address within ten seconds.
@@ -510,12 +517,21 @@ describe("sign-in", () => {
   });
 
   it("accepts a TOTP code once per account, also for concurrent requests", async () => {
-    // Steps used so far: the one before the current step (set-up) and the current one (above).
+    const lastUsedStep = () =>
+      Number(
+        psql(
+          "buketz_app",
+          `SELECT t.last_used_step FROM auth_two_factor t
+             JOIN auth_user u ON u.id = t.user_id WHERE u.email = '${email}'`,
+        ),
+      );
+    // Taken from the account and not from the clock, which may have moved on to the next step.
+    const used = lastUsedStep();
     // From other addresses, so that the sign-ins stay out of the counter of the test address.
-    const verify = (jar: Jar, time: number, ip: string) =>
+    const verify = (jar: Jar, step: number, ip: string) =>
       post(
         "/api/auth/two-factor/verify-totp",
-        { code: totp(totpSecret, time) },
+        { code: totp(totpSecret, step * 30_000) },
         jar,
         undefined,
         ip,
@@ -528,27 +544,22 @@ describe("sign-in", () => {
     };
 
     const first = await challenge("198.51.100.11");
-    for (const time of [Date.now(), Date.now() - 30_000]) {
-      const rejected = await verify(first, time, "198.51.100.11");
+    for (const step of [used, used - 1]) {
+      const rejected = await verify(first, step, "198.51.100.11");
       expect(rejected.status).toBe(401);
       expect((await rejected.json()).code).toBe("INVALID_CODE");
     }
 
-    // The next step is accepted, by exactly one of two simultaneous requests.
+    // The next step is accepted, by exactly one of two simultaneous requests. Its code stays valid
+    // for at least a minute after the test above.
     const second = await challenge("198.51.100.12");
-    const next = Date.now() + 30_000;
+    const next = used + 1;
     const [a, b] = await Promise.all([
       verify(first, next, "198.51.100.11"),
       verify(second, next, "198.51.100.12"),
     ]);
     expect([a.status, b.status].sort()).toEqual([200, 401]);
-    expect(
-      psql(
-        "buketz_app",
-        `SELECT t.last_used_step FROM auth_two_factor t
-           JOIN auth_user u ON u.id = t.user_id WHERE u.email = '${email}'`,
-      ),
-    ).toBe(String(Math.floor(next / 30_000)));
+    expect(lastUsedStep()).toBe(next);
   });
 
   describe("invitations", () => {

@@ -54,6 +54,7 @@ describe("reading CSV", () => {
 
   it("stays linear for input made to be slow", () => {
     const size = 2_000_000;
+    const start = process.cpuUsage();
     for (const text of [
       `a\n"${'""'.repeat(size)}"`,
       `a\n${",".repeat(size)}x`,
@@ -66,5 +67,6 @@ describe("reading CSV", () => {
         CSV_MAX_COLUMNS,
       );
     }
-  }, 10_000);
+    expect(process.cpuUsage(start).user / 1_000).toBeLessThan(10_000);
+  });
 });

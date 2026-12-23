@@ -18,7 +18,13 @@ function throwRefusal(refusal: UploadRefusal): never {
     case "not_found":
       throw errors.notFound();
     case "forbidden":
-      throw errors.forbidden("The account may not edit in this project.");
+      throw errors.forbidden("The account may not edit in this place.");
+    case "archived":
+      throw errors.conflict(
+        "An archived place takes no file.",
+        "place",
+        "Bring the place back first.",
+      );
     case "invalid":
       throw errors.invalidRequest(refusal.message, refusal.field);
     case "version_conflict":
