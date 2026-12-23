@@ -41,7 +41,8 @@ const pageUrl = (id: string) => `/api/v1/pages/${id}`;
 
 const get = (url: string, who: Who = "manager") =>
   fetch(new URL(url, baseUrl), {
-    headers: { Authorization: `Bearer ${tokenOf(who)}` },
+    // No keep-alive, see oberflaeche-konten.test.ts.
+    headers: { Authorization: `Bearer ${tokenOf(who)}`, Connection: "close" },
   });
 const send = (
   method: "POST" | "PUT",
@@ -54,6 +55,7 @@ const send = (
     method,
     headers: {
       Authorization: `Bearer ${tokenOf(who)}`,
+      Connection: "close",
       "Content-Type": "application/json",
       "Idempotency-Key": key,
     },

@@ -68,7 +68,8 @@ const contentUrl = (id: string) => `${pageUrl(id)}/content`;
 
 const get = (url: string, who: Who = "anna") =>
   fetch(new URL(url, baseUrl), {
-    headers: { Authorization: `Bearer ${tokenOf(who)}` },
+    // No keep-alive, see oberflaeche-konten.test.ts.
+    headers: { Authorization: `Bearer ${tokenOf(who)}`, Connection: "close" },
   });
 const send = (
   method: "POST" | "PATCH" | "PUT",
@@ -81,6 +82,7 @@ const send = (
     method,
     headers: {
       Authorization: `Bearer ${tokenOf(who)}`,
+      Connection: "close",
       "Content-Type":
         typeof body === "string" ? "text/markdown" : "application/json",
       "Idempotency-Key": randomUUID(),
