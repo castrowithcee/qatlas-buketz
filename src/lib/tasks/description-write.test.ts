@@ -43,7 +43,7 @@ function fakeClient(answers: Record<string, object[]>) {
 }
 const atRevision = (revision: number, stateRevision: number | null = 0) =>
   fakeClient({
-    "FOR UPDATE": [{ revision, stateRevision }],
+    "FOR UPDATE": [{ revision, stateRevision, text: "old" }],
     "FROM task t": [
       {
         id: taskId,
@@ -64,6 +64,7 @@ const join = (client: PoolClient, description: PreparedDescription | null) =>
     taskId,
     change: { description: "new", descriptionRevision: 3 },
     base: { revision: 3 },
+    savesNow: false,
     description,
   });
 
@@ -73,7 +74,7 @@ describe("joining a prepared description", () => {
   it("stores the change as it is while nobody else wrote", async () => {
     expect(await join(atRevision(3).client, own)).toEqual({
       status: "joined",
-      write: { change, text: "new", checkpoint: null },
+      write: { change, text: "new", replaced: "old", checkpoint: null },
     });
     expect(mergeDescription).not.toHaveBeenCalled();
   });
@@ -98,7 +99,12 @@ describe("joining a prepared description", () => {
     });
     expect(await join(atRevision(5).client, own)).toEqual({
       status: "joined",
-      write: { change: joined, text: "old new", checkpoint: null },
+      write: {
+        change: joined,
+        text: "old new",
+        replaced: "old",
+        checkpoint: null,
+      },
     });
     expect(mergeDescription).toHaveBeenCalledWith({
       current: { format: 1, updates: [bytes] },
@@ -161,6 +167,16 @@ describe("a change of a task", () => {
     ]) {
       expect(await refusal(input)).toMatchObject({ field: "version" });
     }
+  });
+
+  it("is saved at once for an agent and for who asks for it", async () => {
+    const agent = { ...actor, tokenId: crypto.randomUUID() };
+    const text = { description: "x", version: 1 };
+    const savesNow = async (...input: Parameters<typeof prepareTaskChange>) =>
+      (await prepareTaskChange(...input)).savesNow;
+    expect(await savesNow(actor, "none", text)).toBe(false);
+    expect(await savesNow(agent, "none", text)).toBe(true);
+    expect(await savesNow(actor, "none", text, { savesNow: true })).toBe(true);
   });
 
   it("takes a revision only together with a description", async () => {

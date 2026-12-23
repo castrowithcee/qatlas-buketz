@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
 import { recordLinkChanges, setTaskReferences } from "@/lib/links/store";
 import { followSoon } from "./description-sql";
+import { saveSoon } from "./description-version";
 
 /**
  * The job of the worker that brings app.task, and with it lists, search and links, up to the current
@@ -48,16 +49,25 @@ export async function followTaskDescription(payload: unknown): Promise<void> {
   await query("SELECT app.record_description_change($1)", [taskId]);
 }
 
-/** The job passes over a task in the trash, so it is due again for those that came back. */
-export async function followMissedDescriptions(
+/** The jobs pass over a task in the trash, so they are due again for those that came back. */
+export async function resumeDescriptions(
   client: PoolClient,
   actor: Actor,
   taskIds: string[],
 ): Promise<void> {
-  const { rows } = await client.query<{ id: string }>(
-    `SELECT t.id FROM task t JOIN task_description_head h ON h.task_id = t.id
-      WHERE t.id = ANY ($1::uuid[]) AND h.revision > t.description_revision ORDER BY t.id`,
+  const { rows } = await client.query<{
+    id: string;
+    behind: boolean;
+    unsaved: boolean;
+  }>(
+    `SELECT t.id, h.revision > t.description_revision AS behind,
+            h.revision > h.covered_revision AS unsaved
+       FROM task t JOIN task_description_head h ON h.task_id = t.id
+      WHERE t.id = ANY ($1::uuid[]) ORDER BY t.id`,
     [taskIds],
   );
-  for (const { id } of rows) await followSoon(client, actor, id);
+  for (const { id, behind, unsaved } of rows) {
+    if (behind) await followSoon(client, actor, id);
+    if (unsaved) await saveSoon(client, id);
+  }
 }

@@ -25,10 +25,11 @@ import {
   joinDescription,
   prepareTaskChange,
   writeDescription,
-  type DescriptionBase,
+  type ChangeOptions,
   type DescriptionRefusal,
   type PreparedTaskChange,
 } from "./description-write";
+import { saveDescription, saveSoon } from "./description-version";
 import { filteredTasksSql, type TaskFilter } from "./filter";
 import { HIERARCHY_SQL, type TaskHierarchy } from "./hierarchy";
 import { historyOf, recordHistory } from "./history";
@@ -59,9 +60,15 @@ export * from "./comments";
 export * from "./counts";
 export * from "./dependencies";
 export { followTaskDescription } from "./description-follow";
-export { TASK_DESCRIPTION_JOB } from "./description-sql";
+export { IS_BEING_WRITTEN_SQL, TASK_DESCRIPTION_JOB } from "./description-sql";
+export {
+  TASK_VERSION_JOB,
+  deleteCoveredDescriptions,
+  saveRestingDescription,
+} from "./description-version";
 export {
   prepareTaskChange,
+  type ChangeOptions,
   type DescriptionBase,
   type PreparedTaskChange,
   type RevisedChange,
@@ -681,17 +688,14 @@ export type CurrentDescription = Pick<
   "description" | "descriptionRevision"
 >;
 
-/**
- * Changes what is given. Without an actual change the version stays. For a description `base` tells
- * what it was written against, where the caller knows that better than by the version.
- */
+/** Changes what is given. Without an actual change the version stays. */
 export async function changeTask(
   actor: Actor,
   taskId: string,
   change: TaskChange & { version: number },
-  base?: DescriptionBase,
+  options?: ChangeOptions,
 ): Promise<ChangeTaskResult> {
-  const prepared = await prepareTaskChange(actor, taskId, change, base);
+  const prepared = await prepareTaskChange(actor, taskId, change, options);
   // The other answers are only for a change that names the revision of the description.
   return (await storeTaskChange(actor, prepared)) as ChangeTaskResult;
 }
@@ -838,14 +842,20 @@ export async function storeTaskChange(
     let text = before.description;
     let revision = before.descriptionRevision;
     const write = joined?.write;
-    if (write) {
-      ({ text } = write);
-      revision = await writeDescription(client, actor, taskId, write);
-    }
-    const isCounted = write != null && !hasRevision;
     // With a new title the task gets an entry in app.task_version, which holds both as they are now.
     const isTitled =
       content.title !== undefined && content.title !== before.title;
+    const isSaved = isTitled || (write != null && prepared.savesNow);
+    // What is there so far stays a version of its own.
+    if (isSaved) await saveDescription(client, taskId, { tells: true });
+    if (write) {
+      ({ text } = write);
+      revision = await writeDescription(client, actor, taskId, write);
+      if (!isSaved) await saveSoon(client, taskId);
+      else if (!isTitled)
+        await saveDescription(client, taskId, { tells: false });
+    }
+    const isCounted = write != null && !hasRevision;
     const isFollowing = isCounted || (isTitled && revision !== followed);
     if (isFollowing) {
       set.push(["description", text], ["description_revision", revision]);
@@ -876,17 +886,19 @@ export async function storeTaskChange(
     const linked = isFollowing
       ? await setTaskReferences(client, taskId, text)
       : [];
-    if (task.version !== before.version) {
-      await recordHistory(
-        client,
-        { id: taskId, workspaceId },
-        historyOf(
-          isCounted ? before : { ...before, description: task.description },
-          task,
-        ),
-      );
-      await recordTask(client, task);
-    }
+    await recordHistory(
+      client,
+      { id: taskId, workspaceId },
+      historyOf(
+        {
+          // Without a version only the description was changed here, and all else by others.
+          ...(version === undefined ? task : before),
+          description: isSaved && write ? write.replaced : task.description,
+        },
+        task,
+      ),
+    );
+    if (task.version !== before.version) await recordTask(client, task);
     await recordLinkChanges(client, linked);
     return { status: "changed" as const, task };
   });

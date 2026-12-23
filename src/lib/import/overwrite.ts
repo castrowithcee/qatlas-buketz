@@ -168,10 +168,15 @@ export async function overwriteTask(
     actor,
     taskId,
     { ...taskOf(changes), version },
-    // Missing in a preview that is older than the revisions.
-    descriptionRevision === null
-      ? undefined
-      : { revision: descriptionRevision },
+    {
+      // Missing in a preview that is older than the revisions.
+      base:
+        descriptionRevision === null
+          ? undefined
+          : { revision: descriptionRevision },
+      // Later it would raise events, which an import does not.
+      savesNow: true,
+    },
   );
   if (changed.status !== "changed") return keep(refusalProblems(changed));
 

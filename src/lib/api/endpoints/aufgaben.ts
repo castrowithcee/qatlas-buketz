@@ -696,7 +696,11 @@ const versionShape = {
   }),
   author: actorSchema.nullable().meta({
     description:
-      "Who wrote this text, null when it dates from before that was recorded.",
+      "Who wrote this text, the last one of several. Null when it dates from before that was recorded.",
+  }),
+  actors: z.array(actorSchema).meta({
+    description:
+      "Everybody who changed something since the version before, in the order they began. Empty when that was not recorded.",
   }),
   createdAt: timeOrNull.meta({
     description: "ISO 8601 in UTC, null together with author.",
@@ -707,6 +711,7 @@ export const VERSION_CORE_FIELDS = [
   "number",
   "title",
   "author",
+  "actors",
   "createdAt",
 ] as const;
 export const versionListQuerySchema = listQuery(
@@ -898,6 +903,8 @@ const DEPENDENCY = `${TASK}/blocked-by/{blockerId}`;
 const VERSIONS = `${TASK}/versions`;
 const VERSION_RIGHTS =
   "Needs the permission to see the history in a project of the task, which editors and managers have.";
+const SAVED_TOGETHER =
+  "What people write in a description is saved together: five minutes after their last change, 30 minutes after the first one at the latest, and before the title changes. What an agent writes is saved at once, after what others had written before.";
 const PLACEMENT = `${TASKS}/{taskId}`;
 const TASK_PROJECT = `${TASK}/projects/{projectId}`;
 const SHARING_RIGHTS =
@@ -1170,8 +1177,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "GET",
     path: `${TASK}/history`,
     summary: "The history of a task",
-    description:
-      "Every change with who made it, from what and to what. Needs the permission to see the history in a project of the task, which editors and managers have.",
+    description: `Every change with who made it, from what and to what. ${SAVED_TOGETHER} That makes one entry, of who wrote last. Needs the permission to see the history in a project of the task, which editors and managers have.`,
     params: taskParamsSchema,
     query: historyListQuerySchema,
     responses: {
@@ -1185,7 +1191,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "GET",
     path: VERSIONS,
     summary: "The versions of title and description of a task",
-    description: `Every text the task had, with who wrote it. ${VERSION_RIGHTS}`,
+    description: `Earlier texts of the task, with who wrote them. A new title makes a version at once. ${SAVED_TOGETHER} Each time that makes a version, unless the text is the one of the version before. ${VERSION_RIGHTS}`,
     params: taskParamsSchema,
     query: versionListQuerySchema,
     responses: {

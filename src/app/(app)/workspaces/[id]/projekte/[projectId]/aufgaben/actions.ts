@@ -213,7 +213,7 @@ export async function saveValueAction(
       taskId,
       { ...read.change, version: data.task.version },
       // Its text is the one the person saw.
-      { revision: data.task.descriptionRevision },
+      { base: { revision: data.task.descriptionRevision } },
     );
     switch (result.status) {
       case "changed": {

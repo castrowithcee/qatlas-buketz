@@ -35,6 +35,14 @@ export const CURRENT_DESCRIPTION_SQL = {
   descriptionRevision: headOr("revision", "t.description_revision"),
 };
 
+/**
+ * SQL condition for a task t whose description somebody changed in person a moment ago. OFFSET 0 keeps
+ * it a lookup per task instead of a join with all of them.
+ */
+export const IS_BEING_WRITTEN_SQL = `EXISTS (
+  SELECT 1 FROM task_description_head h
+   WHERE h.task_id = t.id AND h.person_changed_at > now() - interval '2 minutes' OFFSET 0)`;
+
 export type StoredDescription = {
   /** As the database writes it, because the conversion of the first text depends on it. */
   id: string;
@@ -132,6 +140,7 @@ export async function selectChangedBlocks(
 export type DescriptionHead = {
   revision: number;
   stateRevision: number | null;
+  text: string;
 };
 
 /**
@@ -149,7 +158,7 @@ export async function lockDescription(
     [taskId],
   );
   const { rows } = await client.query<DescriptionHead>(
-    `SELECT revision, state_revision AS "stateRevision"
+    `SELECT revision, state_revision AS "stateRevision", text
        FROM task_description_head WHERE task_id = $1 FOR UPDATE`,
     [taskId],
   );

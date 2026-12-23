@@ -160,19 +160,25 @@ export type PreparedTaskChange = {
   change: RevisedChange;
   /** Null when the description stays. */
   base: DescriptionBase | null;
+  /** The description becomes a version of its own at once, as for an agent. */
+  savesNow: boolean;
   /** Null when it could not be prepared: a refusal, or a base that is still to come in a batch. */
   description: PreparedDescription | InvalidTask | null;
 };
 
-/**
- * The first step of a change. It refuses nothing, the second one does. `base` is for a caller that
- * knows the base of the description although the change counts for the version of the task.
- */
+export type ChangeOptions = {
+  /** For who knows it although the change counts for the version of the task. */
+  base?: DescriptionBase;
+  /** For what is no step of somebody who goes on writing. */
+  savesNow?: boolean;
+};
+
+/** The first step of a change. It refuses nothing, the second one does. */
 export async function prepareTaskChange(
   actor: Actor,
   taskId: string,
   change: RevisedChange,
-  base?: DescriptionBase,
+  { base, savesNow = false }: ChangeOptions = {},
 ): Promise<PreparedTaskChange> {
   const { version, description: text, descriptionRevision } = change;
   let from: DescriptionBase | null = null;
@@ -186,6 +192,7 @@ export async function prepareTaskChange(
     taskId: taskId.toLowerCase(),
     change,
     base: from,
+    savesNow: savesNow || actor.tokenId !== undefined,
     description: null,
   };
   if (!from || !UUID.test(taskId) || !isDescription(text!)) return prepared;
@@ -203,6 +210,8 @@ export type JoinedDescription = {
   write: {
     change: StoredChange;
     text: string;
+    /** The text before. */
+    replaced: string;
     checkpoint: Uint8Array | null;
   } | null;
 };
@@ -225,10 +234,11 @@ export async function joinDescription(
   if ("status" in own) return own;
   const { base, text, converted, change, plan } = own;
   if (!change) return { status: "joined", write: null };
-  const { revision, stateRevision } = await lockDescription(client, taskId);
-  if (revision === base) {
-    const checkpoint = stateRevision === null ? converted : null;
-    return { status: "joined", write: { change, text, checkpoint } };
+  const head = await lockDescription(client, taskId);
+  const replaced = head.text;
+  if (head.revision === base) {
+    const checkpoint = head.stateRevision === null ? converted : null;
+    return { status: "joined", write: { change, text, replaced, checkpoint } };
   }
   const current = await selectDescription(client, taskId);
   const result = await mergeDescription({
@@ -249,6 +259,7 @@ export async function joinDescription(
     write: result.change && {
       change: result.change,
       text: result.text,
+      replaced,
       checkpoint: null,
     },
   };

@@ -9,9 +9,9 @@ import {
 import { entryActor, instant, type EntryActor } from "./sql";
 
 /**
- * The earlier versions of title and description. The database writes one whenever either changes,
- * and nobody changes it afterwards. Reading needs project.history in one of the projects of the
- * task, restoring also project.edit.
+ * The earlier versions of title and description. The database writes one with every new title, for a
+ * description see description-version.ts. Nobody changes one afterwards. Reading needs
+ * project.history in one of the projects of the task, restoring also project.edit.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,13 +22,17 @@ export type TaskVersion = {
   title: string;
   /** Markdown, untrusted. */
   description: string;
-  /** Who wrote it and when; both null for a text from before that was recorded. */
+  /** Who wrote it last and when; both null for a text from before that was recorded. */
   author: EntryActor | null;
+  /** Everybody who changed something since the version before, in the order they began. */
+  actors: EntryActor[];
   createdAt: string | null;
 };
 
 const COLUMNS = `v.number, v.title, v.description,
   CASE WHEN v.created_at IS NOT NULL THEN ${entryActor("v")} END AS author,
+  (SELECT COALESCE(json_agg(${entryActor("a", "account_id")} ORDER BY a.position), '[]'::json)
+     FROM task_version_actor a WHERE a.task_id = v.task_id AND a.number = v.number) AS actors,
   ${instant("v.created_at")} AS "createdAt"`;
 
 type Refused = { status: "not_found" | "forbidden" };
@@ -162,7 +166,7 @@ export async function prepareRestoredVersion(
       taskId,
       { title, description, version },
       // Also what others wrote since the version of the task arose is to be replaced.
-      "current",
+      { base: "current", savesNow: true },
     ),
   };
 }
