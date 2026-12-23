@@ -60,6 +60,7 @@ export * from "./comments";
 export * from "./counts";
 export * from "./dependencies";
 export { followTaskDescription } from "./description-follow";
+export * from "./description-live";
 export { IS_BEING_WRITTEN_SQL, TASK_DESCRIPTION_JOB } from "./description-sql";
 export {
   DESCRIPTION_CLEANUP_JOB,

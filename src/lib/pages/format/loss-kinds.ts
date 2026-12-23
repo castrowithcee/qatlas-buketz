@@ -4,7 +4,7 @@ export const LOSS_KINDS = [
   /** The block itself. A single column counts as `columns`. */
   "image",
   "file",
-  "database",
+  "base",
   "bookmark",
   "callout",
   "details",

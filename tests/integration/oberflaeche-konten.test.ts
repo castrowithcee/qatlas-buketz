@@ -339,7 +339,9 @@ describe("actions", () => {
       expect(row(html, chief)).toContain(
         "Dort muss zuerst ein anderes Mitglied Admin werden.",
       );
-      expect(row(html, chief)).toContain("einem Projekt oder Teamspace");
+      expect(row(html, chief)).toContain(
+        "einem Projekt, einem Teamspace oder einer Base",
+      );
       expect(html).not.toContain(projectName);
     }
     expect(state(chief)).toBe("false|false");

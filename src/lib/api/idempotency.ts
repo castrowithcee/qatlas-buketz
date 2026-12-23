@@ -186,7 +186,7 @@ export async function runOnce(
 
 /** What runUpload runs around the stream. Each step opens its own transaction. */
 export type UploadSteps<Upload, Content extends { sha256: string }> = {
-  /** The largest body that receive takes. A repetition is not read further either. */
+  /** The largest body that receive takes. A refused one is not read further either. */
   maxBytes: number;
   /** Checks that the upload may happen and registers it, before any of the body is read. */
   begin: () => Promise<Upload>;
@@ -243,10 +243,13 @@ export async function runUpload<Upload, Content extends { sha256: string }>(
     .digest("hex");
   const body: AsyncIterable<Uint8Array> = request.body ?? new Blob([]).stream();
 
+  // Before every answer without receive: a client that is still sending would see the connection
+  // break instead of the answer.
+  let checksum: Promise<string | null> | undefined;
+  const readBody = () => (checksum ??= digest(body, steps.maxBytes));
+
   const repeat = async (stored: Stored) => {
-    // Read whatever the answer is: a client that is still sending would see the connection break
-    // instead of the answer.
-    const sha256 = await digest(body, steps.maxBytes);
+    const sha256 = await readBody();
     if (stored.hash !== metadata && stored.hash !== `${metadata}:${sha256}`) {
       throw errors.idempotencyKeyReused();
     }
@@ -267,11 +270,14 @@ export async function runUpload<Upload, Content extends { sha256: string }>(
   try {
     upload = await steps.begin();
   } catch (error) {
+    // A body whose announced length is over the limit is refused to save its transfer.
+    const tooLarge = error instanceof ApiError && error.init.status === 413;
+    if (!tooLarge) await readBody();
     try {
       let isRepetition = true;
       const response = await refuse(error, () => (isRepetition = false));
       // The same refusal may have been stored since the lookup.
-      if (isRepetition) await digest(body, steps.maxBytes);
+      if (isRepetition) await readBody();
       return response;
     } catch (failed) {
       // The same request may have succeeded since the lookup and be the reason for the refusal.

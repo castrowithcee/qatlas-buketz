@@ -1,19 +1,39 @@
-/** Test helper: a browser that has a page open. */
+/** Test helper: a browser that has a page or the description of a task open. */
 
 import {
   HocuspocusProvider,
   HocuspocusProviderWebsocket,
 } from "@hocuspocus/provider";
 import * as Y from "yjs";
-import { COLLAB_SILENCE_MS, collabPath } from "@/lib/pages/collab-protocol";
+import {
+  COLLAB_SILENCE_MS,
+  collabPath,
+  collabTaskName,
+  collabTaskPath,
+} from "@/lib/pages/collab-protocol";
 import { FRAGMENT } from "@/lib/pages/collab/state";
 import { FORMAT_VERSION } from "@/lib/pages/format/types";
 
 export type TestClient = ReturnType<typeof openClient>;
 
-export function openClient(
+export const openClient = (
   base: string,
   pageId: string,
+  headers: Record<string, string>,
+  token?: string,
+) => open(base, collabPath(pageId), pageId, headers, token);
+
+export const openTaskClient = (
+  base: string,
+  taskId: string,
+  headers: Record<string, string>,
+  token?: string,
+) => open(base, collabTaskPath(taskId), collabTaskName(taskId), headers, token);
+
+function open(
+  base: string,
+  path: string,
+  name: string,
   headers: Record<string, string>,
   token = String(FORMAT_VERSION),
 ) {
@@ -25,7 +45,7 @@ export function openClient(
   }
   const closed: { code: number; reason: string }[] = [];
   const socket = new HocuspocusProviderWebsocket({
-    url: base.replace(/^http/, "ws").replace(/\/$/, "") + collabPath(pageId),
+    url: base.replace(/^http/, "ws").replace(/\/$/, "") + path,
     WebSocketPolyfill: Socket,
     delay: 20,
     minDelay: 20,
@@ -34,7 +54,7 @@ export function openClient(
   });
   const provider = new HocuspocusProvider({
     websocketProvider: socket,
-    name: pageId,
+    name,
     token,
     onClose: ({ event: { code, reason } }) => {
       closed.push({ code, reason });

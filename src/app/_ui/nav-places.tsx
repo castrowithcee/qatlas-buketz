@@ -1,0 +1,155 @@
+"use client";
+
+import Link from "next/link";
+import {
+  newPagePath,
+  pagePath,
+  projectPath,
+  teamspacePath,
+} from "@/lib/auth/routes";
+import { FollowPages } from "./live-place";
+import { currentPlace, within, type NavWorkspace } from "./nav-entries";
+import { PageCommands } from "./page-commands";
+import { AddPageLink, PageTree, TreeRow } from "./page-tree";
+import { INDENTED } from "./page-tree-part";
+import { toggleNode, usePageTrees } from "./page-tree-store";
+import { AddFirst, type RowActions } from "./sidebar-actions";
+
+/** Below these addresses the change stream of the workspace is followed anyway (LivePlace). */
+const OPEN_PLACE = /^\/workspaces\/([^/]+)\/(?:projekte|wissen)\/[^/]+/;
+
+export function ProjectLinks({
+  workspace,
+  pathname,
+  rows,
+}: {
+  workspace: NavWorkspace;
+  pathname: string;
+  rows: RowActions;
+}) {
+  // An archived project is listed only while it is open, so that it can be recognised.
+  const projects = workspace.projects.filter(
+    (project) =>
+      !project.archived ||
+      within(pathname, projectPath(workspace.id, project.id)),
+  );
+  if (projects.length === 0) {
+    return workspace.canCreate ? (
+      <AddFirst onClick={() => void rows.create("project")}>
+        Erstes Projekt anlegen
+      </AddFirst>
+    ) : (
+      <p className="text-muted px-2 text-sm">Keine Projekte.</p>
+    );
+  }
+  return (
+    <ul aria-label={workspace.name}>
+      {projects.map((project) => {
+        const href = projectPath(workspace.id, project.id);
+        const label = `${project.name}${project.archived ? " (archiviert)" : ""}`;
+        const rename = rows.field("project", project.id);
+        return (
+          <li
+            key={project.id}
+            className="group hover:bg-hover has-[[aria-current]]:bg-active rounded-control flex items-center pl-4"
+          >
+            {rename ? (
+              <span className="min-w-0 flex-1 py-px">{rename}</span>
+            ) : (
+              <Link
+                href={href}
+                aria-current={currentPlace(pathname, href)}
+                title={label}
+                className="text-muted aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center py-1 pr-2 text-sm aria-[current]:font-semibold"
+              >
+                <span className="min-w-0 truncate">{label}</span>
+              </Link>
+            )}
+            {rows.projectMenu(project)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The teamspaces of a workspace, each with its pages to fold out. */
+export function TeamspaceLinks({
+  workspace,
+  pathname,
+  rows,
+}: {
+  workspace: NavWorkspace;
+  pathname: string;
+  rows: RowActions;
+}) {
+  const { open } = usePageTrees();
+  if (workspace.teamspaces.length === 0) {
+    return workspace.canCreateTeamspace ? (
+      <AddFirst onClick={() => void rows.create("teamspace")}>
+        Ersten Teamspace anlegen
+      </AddFirst>
+    ) : null;
+  }
+  const shown = workspace.teamspaces.some(({ id }) => open.has(id));
+  return (
+    <>
+      {shown && OPEN_PLACE.exec(pathname)?.[1] !== workspace.id && (
+        <FollowPages workspaceId={workspace.id} />
+      )}
+      <ul aria-label={`Wissen in ${workspace.name}`}>
+        {workspace.teamspaces.map((teamspace) => {
+          const { id, name, canEdit } = teamspace;
+          const place = { kind: "teamspace", id } as const;
+          const href = teamspacePath(workspace.id, id);
+          const newPage = newPagePath(workspace.id, place);
+          // In the open tree the page itself is marked.
+          const onPage =
+            open.has(id) &&
+            pathname !== newPage &&
+            pathname.startsWith(pagePath(workspace.id, place, ""));
+          return (
+            <li key={id}>
+              <TreeRow
+                name={name}
+                href={href}
+                current={onPage ? undefined : currentPlace(pathname, href)}
+                fold={{
+                  open: open.has(id),
+                  label: `Seiten von ${name}`,
+                  onToggle: () => toggleNode(id),
+                }}
+                rename={rows.field("teamspace", id)}
+                actions={
+                  <>
+                    {rows.teamspaceMenu(teamspace)}
+                    {canEdit && (
+                      <AddPageLink
+                        href={newPage}
+                        label={`Seite in ${name} anlegen`}
+                      />
+                    )}
+                  </>
+                }
+              />
+              {open.has(id) && (
+                <PageCommands
+                  workspaceId={workspace.id}
+                  place={place}
+                  canEdit={canEdit}
+                  className={INDENTED}
+                >
+                  <PageTree
+                    workspaceId={workspace.id}
+                    place={place}
+                    canEdit={canEdit}
+                  />
+                </PageCommands>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}

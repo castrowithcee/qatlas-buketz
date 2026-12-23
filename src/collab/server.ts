@@ -1,30 +1,44 @@
 import { createServer, type Server } from "node:http";
-import { Hocuspocus, MessageType, OutgoingMessage } from "@hocuspocus/server";
+import {
+  Hocuspocus,
+  MessageType,
+  OutgoingMessage,
+  type Connection,
+} from "@hocuspocus/server";
 import crossws from "crossws/adapters/node";
 import * as decoding from "lib0/decoding";
 import { messageYjsSyncStep1, messageYjsUpdate } from "y-protocols/sync";
-import * as Y from "yjs";
 import { getSessionFor } from "@/lib/auth/access";
 import { accountActor, type Actor } from "@/lib/auth/actor";
 import { readAuthEnv } from "@/lib/auth/config";
 import { errorFields, log } from "@/lib/log";
-import {
-  checkLiveAccess,
-  checkLiveConnections,
-  readLiveContent,
-  type StoreLiveResult,
-} from "@/lib/pages";
+import type { StoreLiveResult } from "@/lib/pages";
 import {
   COLLAB_CLOSE,
   COLLAB_HEARTBEAT_MS,
   COLLAB_MESSAGE_MAX_BYTES,
+  COLLAB_PRESENCE_MAX_BYTES,
   COLLAB_SIGN_IN_MAX_BYTES,
+  collabTaskName,
   type CollabClose,
 } from "@/lib/pages/collab-protocol";
 import { FORMAT_VERSION } from "@/lib/pages/format/types";
 import { AccessWatch } from "./access";
+import {
+  checkConnections,
+  DOCUMENTS,
+  idField,
+  readAddress,
+  type Address,
+} from "./documents";
 import { OpenPage } from "./open-page";
 import { Peer, type QueueLimit, type Waiting } from "./peer";
+import {
+  filterPresence,
+  joinPage,
+  shareNames,
+  tellAgentChanges,
+} from "./presence";
 
 const LIMITS = {
   connections: 1_000,
@@ -38,10 +52,6 @@ const LIMITS = {
 };
 
 type Context = { peer: Peer };
-
-const PATH =
-  /^\/collab\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
-const pageIdOf = (url: string) => PATH.exec(new URL(url).pathname)?.[1];
 
 const CLOSE_AFTER: Record<
   Exclude<StoreLiveResult["status"], "stored" | "incomplete">,
@@ -83,6 +93,8 @@ export type Collab = {
   server: Server;
   /** Tells that a page has this revision now. */
   pageChanged: (pageId: string, revision: number) => void;
+  /** The same for the description of a task. */
+  taskChanged: (taskId: string, revision: number) => void;
   /** Looks for changes nobody told about. */
   catchUp: () => void;
   /** Tells that this account, or somebody in this workspace, may have lost a right. */
@@ -93,11 +105,34 @@ export type Collab = {
 export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
   const limits = { ...LIMITS, ...overrides };
   const { origin } = readAuthEnv().publicUrl;
-  const watch = new AccessWatch(checkLiveConnections);
+  const watch = new AccessWatch(checkConnections, (peer) =>
+    shareNames(peer, othersOn(peer.address, peer)),
+  );
   /** In the order they came. */
   const strangers = new Set<Peer>();
-  /** By ID. A document without an entry could not be loaded. */
+  /** By the name of the document. One without an entry could not be loaded. */
   const pages = new Map<string, OpenPage>();
+
+  /** Who else is let in to a page or description. */
+  function othersOn({ name }: Address, but?: Peer) {
+    const others: Peer[] = [];
+    watch.forEach((peer) => {
+      if (peer.address.name === name && peer !== but) others.push(peer);
+    });
+    return others;
+  }
+
+  /** Tells everybody there what agents have changed in the revisions that just came. */
+  async function reportAgents(address: Address, after: number, upTo: number) {
+    try {
+      const { readAgentChanges } = DOCUMENTS[address.kind];
+      const changes = await readAgentChanges(address.id, after, upTo);
+      tellAgentChanges(othersOn(address), changes);
+    } catch (error) {
+      // Only the mark is lost, the change itself is there.
+      log("error", "agent changes not told", errorFields(error));
+    }
+  }
 
   const hocuspocus = new Hocuspocus<Context>({
     quiet: true,
@@ -110,7 +145,7 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       const { peer } = context;
       // The cookie says who it is, which leaves the token of the protocol for the format.
       if (token !== String(FORMAT_VERSION)) end(peer, COLLAB_CLOSE.format);
-      const admitted = await admit(request.headers, peer.pageId).catch(
+      const admitted = await admit(request.headers, peer.address).catch(
         (error) => {
           log("error", "collab sign-in failed", errorFields(error));
           return COLLAB_CLOSE.later;
@@ -120,7 +155,7 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       if (peer.isEnded) throw COLLAB_CLOSE.later;
       if (
         watch.count >= limits.connections ||
-        watch.countOf(peer.pageId) >= limits.connectionsPerPage
+        watch.countOf(peer.address) >= limits.connectionsPerPage
       ) {
         log("warn", "collab full", { count: watch.count });
         end(peer, COLLAB_CLOSE.full);
@@ -130,27 +165,31 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       peer.canEdit = admitted.canEdit;
       peer.limitMessage(COLLAB_MESSAGE_MAX_BYTES);
       watch.add(peer);
+      joinPage(peer, othersOn(peer.address, peer));
       connectionConfig.readOnly = !admitted.canEdit;
     },
 
-    async onLoadDocument({ document, documentName, context }) {
+    async onLoadDocument({ document, documentName, context: { peer } }) {
+      const { address } = peer;
       try {
-        const content = await readLiveContent(
-          context.peer.account!.actor,
-          documentName,
+        const content = await DOCUMENTS[address.kind].read(
+          peer.account!.actor,
+          address.id,
         );
         if (!content) return;
-        document.transact(() => {
-          for (const update of content.updates) Y.applyUpdate(document, update);
-        });
-        const page = new OpenPage(document, content.revision);
+        const page = new OpenPage(
+          document,
+          address,
+          content,
+          (after, upTo) => void reportAgents(address, after, upTo),
+        );
         pages.set(documentName, page);
         document.on("destroy", () => {
           if (pages.get(documentName) === page) pages.delete(documentName);
         });
       } catch (error) {
         log("error", "page not opened", {
-          pageId: documentName,
+          ...idField(address),
           ...errorFields(error),
         });
       }
@@ -181,7 +220,7 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       if (!peer.isStored && !(await store(peer, pages.get(document.name)!))) {
         if (incomplete.length > 0 && type === messageYjsUpdate) {
           peer.send(
-            new OutgoingMessage(peer.pageId)
+            new OutgoingMessage(peer.address.name)
               .createSyncMessage()
               .writeFirstSyncStepFor(document)
               .toUint8Array(),
@@ -190,14 +229,27 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
         return;
       }
       connection.readOnly = false;
-      const confirm = new OutgoingMessage(peer.pageId).writeSyncStatus(true);
+      const confirm = new OutgoingMessage(peer.address.name).writeSyncStatus(
+        true,
+      );
       incomplete.splice(0).forEach(() => peer.send(confirm.toUint8Array()));
     },
 
-    // Nobody shows yet who else is there, so nothing a browser says about itself is passed on.
-    async beforeHandleAwareness({ states, removedClients }) {
-      states.clear();
-      removedClients.clear();
+    async beforeHandleAwareness({
+      states,
+      removedClients,
+      document,
+      context,
+      transactionOrigin,
+    }) {
+      const origin = transactionOrigin as { connection: Connection };
+      filterPresence(
+        context!.peer,
+        document.getClients(origin.connection),
+        document,
+        states,
+        removedClients,
+      );
     },
 
     async onDisconnect({ context }) {
@@ -211,7 +263,7 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
    * False when it is not stored, but the connection goes on.
    */
   async function store(peer: Peer, page: OpenPage): Promise<boolean> {
-    const pageId = page.document.name;
+    let hasAsked = false;
     for (;;) {
       if (!(await peer.mayGoOn())) throw COLLAB_CLOSE.later;
       if (!peer.canEdit) return false;
@@ -223,7 +275,10 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
           return changes.length > 0 ? [...peer.incomplete, ...changes] : [];
         })
         .catch((error) => {
-          log("error", "change not stored", { pageId, ...errorFields(error) });
+          log("error", "change not stored", {
+            ...idField(peer.address),
+            ...errorFields(error),
+          });
           return end(peer, COLLAB_CLOSE.later);
         });
       // Whether it may still do that was asked while it waited for its turn.
@@ -231,6 +286,12 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       if (status === "stored") {
         for (const waiting of bundle) waiting.isStored = true;
         return true;
+      }
+      if (status === "not_found" && peer.address.kind === "task" && !hasAsked) {
+        // In the trash it can still be read, so the rights decide what becomes of the connection.
+        hasAsked = true;
+        watch.changed(peer.account!.actor.accountId);
+        continue;
       }
       if (
         bundle.length > 1 &&
@@ -242,7 +303,7 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
         continue;
       }
       if (status !== "incomplete") {
-        log("warn", "change refused", { pageId, status });
+        log("warn", "change refused", { ...idField(peer.address), status });
         end(peer, CLOSE_AFTER[status]);
       }
       // After a new connection the browser may send what is typed before what was typed offline.
@@ -271,12 +332,12 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
         if (headers.get("origin") !== origin) {
           return new Response(null, { status: 403 });
         }
-        if (!pageIdOf(url)) return new Response(null, { status: 404 });
+        if (!readAddress(url)) return new Response(null, { status: 404 });
       },
       open(socket) {
         const request = socket.request as Request;
         const peer: Peer = new Peer(
-          pageIdOf(request.url)!,
+          readAddress(request.url)!,
           socket.websocket as ConstructorParameters<typeof Peer>[1],
           () => socket.terminate(),
           () => watch.delete(peer),
@@ -301,8 +362,14 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
         const read = readMessage(data);
         if (!read) return peer.end(COLLAB_CLOSE.invalidChange);
         // One document for each socket, and one session of it.
-        if (read.address !== peer.pageId) {
+        if (read.address !== peer.address.name) {
           return peer.end(COLLAB_CLOSE.notFound);
+        }
+        if (
+          read.type === MessageType.Awareness &&
+          data.length > COLLAB_PRESENCE_MAX_BYTES
+        ) {
+          return;
         }
         if (read.type === MessageType.Auth && !peer.hasAsked) {
           peer.hasAsked = true;
@@ -367,6 +434,8 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
     server,
     pageChanged: (pageId, revision) =>
       void catchUp(pages.get(pageId), revision),
+    taskChanged: (taskId, revision) =>
+      void catchUp(pages.get(collabTaskName(taskId)), revision),
     catchUp: () => {
       for (const page of pages.values()) void catchUp(page);
     },
@@ -388,15 +457,21 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
 
 async function admit(
   headers: Headers,
-  pageId: string,
+  { kind, id }: Address,
 ): Promise<
-  { actor: Actor; sessionId: string; canEdit: boolean } | CollabClose
+  | { actor: Actor; sessionId: string; name: string; canEdit: boolean }
+  | CollabClose
 > {
   const session = await getSessionFor(headers);
   if (!session) return COLLAB_CLOSE.unauthenticated;
   const actor = accountActor(session.user.id);
-  const access = await checkLiveAccess(actor, pageId);
+  const access = await DOCUMENTS[kind].checkAccess(actor, id);
   if (access === null) return COLLAB_CLOSE.notFound;
   if (access === "newer_format") return COLLAB_CLOSE.pageFormat;
-  return { actor, sessionId: session.session.id, canEdit: access === "edit" };
+  return {
+    actor,
+    sessionId: session.session.id,
+    name: session.user.name,
+    canEdit: access === "edit",
+  };
 }

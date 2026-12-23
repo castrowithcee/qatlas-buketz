@@ -8,15 +8,17 @@ const options: ScopeOption[] = [
     name: "A",
     projects: [place("a1"), place("a2")],
     teamspaces: [place("t1")],
+    bases: [place("d1")],
   },
-  { id: "B", name: "B", projects: [place("b1")], teamspaces: [] },
-  { id: "C", name: "C", projects: [], teamspaces: [] },
+  { id: "B", name: "B", projects: [place("b1")], teamspaces: [], bases: [] },
+  { id: "C", name: "C", projects: [], teamspaces: [], bases: [] },
 ];
 const resolve = (
   workspaceIds: string[],
   projectIds: string[],
   teamspaceIds: string[] = [],
-) => resolveScope(options, { workspaceIds, projectIds, teamspaceIds });
+  baseIds: string[] = [],
+) => resolveScope(options, { workspaceIds, projectIds, teamspaceIds, baseIds });
 
 describe("resolveScope", () => {
   it("leaves a token without a selection unrestricted", () => {
@@ -49,6 +51,15 @@ describe("resolveScope", () => {
     // Named as the other kind it is not offered.
     expect(resolve([], ["t1"])).toBeNull();
     expect(resolve([], [], ["a1"])).toBeNull();
+  });
+
+  it("takes single bases the same way", () => {
+    expect(resolve(["A", "B"], ["a1"], [], ["d1"])).toEqual({
+      workspaceIds: ["B"],
+      placeIds: ["a1", "d1"],
+    });
+    expect(resolve([], [], ["d1"])).toBeNull();
+    expect(resolve([], [], [], ["t1"])).toBeNull();
   });
 
   it("refuses anything that is not offered instead of dropping it", () => {

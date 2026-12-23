@@ -4,6 +4,7 @@
  */
 
 import { join } from "node:path";
+import { FORMAT_VERSION } from "../format/types";
 import type { SplitResult } from "../format/split-title";
 import type {
   CompactDescriptionResult,
@@ -53,7 +54,7 @@ export type { Plan, PrepareInput, PrepareResult } from "./prepare";
 export type { Source, StoredChange, WrittenChange } from "./source";
 export type { Target } from "./targets";
 export { ConversionError, type ConversionErrorCode } from "./process-pool";
-export { FORMAT_VERSION } from "../format/types";
+export { FORMAT_VERSION };
 
 // App and worker start in the folder that has `dist`: the repository, or /app in the image.
 const FILE = join(
@@ -71,6 +72,14 @@ const conversions = new ProcessPool(FILE, {
 /** A process of its own, so that no slow conversion makes someone wait who holds the lock of a page. */
 const merges = new ProcessPool(FILE, {
   processes: 1,
+  queue: 50,
+  timeoutMs: 10_000,
+  heapMb: 1_024,
+});
+
+/** Of its own as well, because editors need it for every change. Only the service `collab` starts it. */
+const texts = new ProcessPool(FILE, {
+  processes: 2,
   queue: 50,
   timeoutMs: 10_000,
   heapMb: 1_024,
@@ -126,6 +135,12 @@ export const compactDescription = (
 export const openDescription = (
   source: DescriptionSource,
 ): Promise<OpenDescriptionResult> => conversions.run("openDescription", source);
+
+/** Under the lock: the exact text of a description that somebody has changed in an editor. */
+export const readEditedDescription = (
+  state: Uint8Array,
+): Promise<OpenDescriptionResult> =>
+  texts.run("openDescription", { format: FORMAT_VERSION, updates: [state] });
 
 /** Before the lock: which revision an author most likely has read who does not say so. */
 export const findDescriptionBase = (

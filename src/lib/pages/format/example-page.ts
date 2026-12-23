@@ -205,8 +205,8 @@ export function examplePage(): Page {
       },
       { type: "file", attrs: { id: id(), file: "file-3" } },
       {
-        type: "database",
-        attrs: { id: id(), database: "database-1", view: "view-1" },
+        type: "base",
+        attrs: { id: id(), base: "base-1", view: "view-1" },
       },
       {
         type: "bookmark",
