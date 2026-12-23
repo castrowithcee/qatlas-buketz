@@ -1,15 +1,16 @@
+import type { Root } from "mdast";
 import Markdown, { defaultUrlTransform, type Options } from "react-markdown";
 import type { Processor } from "unified";
 import { mentionedAccount } from "@/lib/notifications/rules";
 // Not from the index, which brings code of the server along.
-import {
-  LimitError,
-  limits as markdownLimits,
-} from "@/lib/pages/format/parser-limits";
+import { parseMarkdown } from "@/lib/pages/format/parser";
+import { LimitError } from "@/lib/pages/format/parser-limits";
+import { showFormats } from "./markdown-formats";
 
 /**
  * Markdown that others wrote. react-markdown drops HTML and unsafe addresses. Images become links,
- * because loading them would tell a foreign server who reads the task. A mention shows the name in
+ * because loading them would tell a foreign server who reads the task. Tables, task lists and what the editor writes
+ * beyond that are shown formatted, see `showFormats`. A mention shows the name in
  * `mentions` and is plain text without one. A text beyond the limits that keep parsing fast is shown
  * as it is.
  */
@@ -21,20 +22,25 @@ export function SafeMarkdown({
   mentions?: Record<string, string>;
 }) {
   return (
-    <div className="flex flex-col gap-2 text-sm break-words [&_code]:break-all [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_ul]:list-disc [&_ul]:pl-5">
+    <div
+      data-markdown
+      className="flex min-w-0 flex-col gap-2 text-sm break-words [&_.task-list-item]:list-none [&_code]:break-all [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_ul]:list-disc [&_ul]:pl-5"
+    >
       {render(children, mentions)}
     </div>
   );
 }
 
 function render(text: string, mentions: Record<string, string>) {
-  // Read like findMentions reads it.
-  const source = text.replace(/\r\n?/g, "\n");
+  // As the parser takes it.
+  const source = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const options: Options = {
     children: source,
     remarkPlugins: [
       function (this: Processor) {
-        this.data().micromarkExtensions = [markdownLimits(source)];
+        // The parser of pages, with its limits for hostile text.
+        this.parser = (document) => parseMarkdown(String(document));
+        return (tree) => showFormats(tree as Root, source, mentions);
       },
     ],
     urlTransform: (url, key) =>
@@ -53,6 +59,44 @@ function render(text: string, mentions: Record<string, string>) {
           <>{children}</>
         );
       },
+      table: ({ children }) => (
+        <div
+          role="region"
+          aria-label="Tabelle"
+          tabIndex={0}
+          className="max-w-full overflow-x-auto"
+        >
+          <table className="min-w-full border-collapse [overflow-wrap:normal]">
+            {children}
+          </table>
+        </div>
+      ),
+      th: ({ children, style }) => (
+        <th
+          style={style}
+          className="border-control min-w-24 border px-2 py-1 text-start align-top font-semibold"
+        >
+          {children}
+        </th>
+      ),
+      td: ({ children, style }) => (
+        <td
+          style={style}
+          className="border-control min-w-24 border px-2 py-1 align-top"
+        >
+          {children}
+        </td>
+      ),
+      // Only the boxes of task lists, which nobody can tick here.
+      input: ({ checked }) => (
+        <input
+          type="checkbox"
+          checked={Boolean(checked)}
+          disabled
+          aria-label={checked ? "Erledigt" : "Offen"}
+          className="mr-2 min-h-0 min-w-0"
+        />
+      ),
       img: ({ src, alt }) => (
         <ForeignLink href={typeof src === "string" ? src : undefined}>
           {alt || "Bild"}

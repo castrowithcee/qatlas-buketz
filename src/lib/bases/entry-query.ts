@@ -3,7 +3,10 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { hasOptions, type BaseFieldType } from "@/lib/fields/value";
 import {
+  addLinked,
+  comparedAs,
   ENTRY_COLUMNS,
+  isMoment,
   loadShape,
   toEntry,
   type BaseEntry,
@@ -13,7 +16,6 @@ import {
 import {
   checkConditions,
   invalidQuery,
-  isMoment,
   isOrdered,
   namedInvalid,
   NOT_A_FIELD,
@@ -61,15 +63,17 @@ async function loadConditions(
   conditions: BaseCondition[],
 ) {
   const named = new Set(conditions.map(({ fieldId }) => fieldId.toLowerCase()));
-  const withOptions = fields.filter(
-    ({ id, type }) => hasOptions(type) && named.has(id),
-  );
+  const withOptions = fields
+    .filter(({ id }) => named.has(id))
+    .map(comparedAs)
+    .filter((as) => as !== null)
+    .filter(({ type }) => hasOptions(type));
   const { rows } =
     withOptions.length > 0
       ? await client.query<{ fieldId: string; ids: string[] }>(
           `SELECT field_id AS "fieldId", json_agg(id) AS ids FROM base_field_option
             WHERE field_id = ANY ($1::uuid[]) GROUP BY field_id`,
-          [withOptions.map(({ id }) => id)],
+          [withOptions.map(({ fieldId }) => fieldId)],
         )
       : { rows: [] };
   return checkConditions(
@@ -79,16 +83,23 @@ async function loadConditions(
   );
 }
 
-/** The fields with these ids, each of them once. */
+/** The fields with these ids, each of them once. A list has no order. */
 function pickFields(
   fields: EntryField[],
   ids: string[],
-  part: InvalidQuery["field"],
+  part: "sort" | "fields" | "groupBy" | "summarize",
 ): InvalidQuery | EntryField[] {
   const picked = new Set<EntryField>();
   for (const key of ids) {
     const field = fields.find(({ id }) => id === key.toLowerCase());
     if (!field) return namedInvalid(part, key, NOT_A_FIELD);
+    if (part !== "fields" && comparedAs(field)?.list) {
+      return namedInvalid(
+        part,
+        key,
+        "A list cannot be sorted, grouped or summarized.",
+      );
+    }
     picked.add(field);
   }
   return [...picked];
@@ -104,6 +115,7 @@ const TEXT_KEYS: readonly BaseFieldType[] = [
   "person",
   "created_by",
   "updated_by",
+  "link",
 ];
 
 /** Whether the database can read the cursor as a place in this order. */
@@ -113,7 +125,7 @@ const fitsOrder = (cursor: BaseEntryCursor, order: EntryField[]) =>
   cursor.keys.every(
     (key, n) =>
       key === null ||
-      (TEXT_KEYS.includes(order[n]!.type)
+      (TEXT_KEYS.includes(comparedAs(order[n]!)?.type ?? "text")
         ? key.isWellFormed() && !key.includes("\0")
         : NUMERIC.test(key)),
   );
@@ -187,7 +199,13 @@ export function listBaseEntries(
     const last = page.at(-1);
     return {
       status: "ok",
-      items: page.map((row) => toEntry(row, shape, wanted)),
+      items: await addLinked(
+        client,
+        tableId,
+        shape,
+        page.map((row) => toEntry(row, shape, wanted)),
+        wanted,
+      ),
       next:
         last && rows.length > query.limit
           ? { keys: last.keys, position: last.position, id: last.id }
@@ -203,10 +221,17 @@ export type BaseFieldSummary = {
   average?: number | null;
   min: number | string | null;
   max: number | string | null;
+  /**
+   * Of a lookup alone: how many linked targets the values of the entries lack, because the actor may
+   * not see them.
+   */
+  hidden?: number;
 };
 export type BaseEntryGroup = {
   /** Null for the entries without a value, a period as YYYY-MM-DD, YYYY-MM or YYYY. */
   value: string | number | boolean | null;
+  /** Of a link alone: the name or title of what value is the id of. */
+  name?: string | null;
   count: number;
   summary: Record<string, BaseFieldSummary>;
 };
@@ -216,6 +241,8 @@ type Summary = {
   summary: Record<string, BaseFieldSummary>;
   /** Empty without a field to group by. */
   groups: BaseEntryGroup[];
+  /** Only for groups by a link or a lookup: how many linked targets the groups lack for the actor. */
+  hidden?: number;
 };
 export type SummarizeBaseEntriesResult =
   | (Summary & {
@@ -232,12 +259,12 @@ function readSummary(
   fields: EntryField[],
 ): Summary["summary"] {
   return Object.fromEntries(
-    fields.map(({ id, type }) => [
-      id,
+    fields.map((field) => [
+      field.id,
       Object.fromEntries(
-        Object.entries(summary[id]!).map(([name, value]) => [
+        Object.entries(summary[field.id]!).map(([name, value]) => [
           name,
-          typeof value === "string" && isMoment(type)
+          typeof value === "string" && isMoment(comparedAs(field)!.type)
             ? new Date(value).toISOString()
             : typeof value === "number" && !Number.isFinite(value)
               ? null
@@ -250,7 +277,7 @@ function readSummary(
 
 /**
  * How many entries match all conditions, in all and per value of a field, and what the values of
- * some fields come to. An entry with several options counts in the group of each. Without the
+ * some fields come to. An entry with several options or links counts in the group of each. Without the
  * values nobody has, and with at most MAX_GROUPS groups in the order of listBaseEntries.
  */
 export function summarizeBaseEntries(
@@ -280,7 +307,9 @@ export function summarizeBaseEntries(
           `At most ${MAX_SUMMARY_FIELDS} fields.`,
         );
       }
-      const other = summarized.find(({ type }) => !isOrdered(type));
+      const other = summarized.find(
+        (field) => !isOrdered(comparedAs(field)?.type ?? "number"),
+      );
       if (other) {
         return namedInvalid(
           "summarize",
@@ -292,11 +321,15 @@ export function summarizeBaseEntries(
       if (groupBy) {
         const group = pickFields(fields, [groupBy.fieldId], "groupBy");
         if ("status" in group) return group;
-        const { id, type } = group[0]!;
+        const type = comparedAs(group[0]!)?.type;
         if (type === "long_text") {
-          return namedInvalid("groupBy", id, "A long text forms no groups.");
+          return namedInvalid(
+            "groupBy",
+            groupBy.fieldId,
+            "A long text forms no groups.",
+          );
         }
-        if (groupBy.interval && type !== "date" && !isMoment(type)) {
+        if (groupBy.interval && type && type !== "date" && !isMoment(type)) {
           return invalidQuery("interval", "Only a date or a time has periods.");
         }
       }
@@ -322,7 +355,7 @@ export function summarizeBaseEntries(
         "SELECT app.base_entry_summary($1, $2::jsonb) AS result",
         [tableId, JSON.stringify(request)],
       );
-      const { count, summary, groups } = rows[0]!.result;
+      const { count, summary, groups, hidden } = rows[0]!.result;
       const shown = groups.slice(0, MAX_GROUPS).map((group) => ({
         ...group,
         summary: readSummary(group.summary, summarized),
@@ -334,6 +367,7 @@ export function summarizeBaseEntries(
         count,
         summary: readSummary(summary, summarized),
         groups: shown,
+        ...(hidden !== undefined && { hidden }),
         moreGroups: groups.length > MAX_GROUPS,
       };
     },

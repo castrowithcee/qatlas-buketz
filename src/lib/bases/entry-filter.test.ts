@@ -1,27 +1,54 @@
 import { describe, expect, it } from "vitest";
 import { BASE_FIELD_TYPES, type BaseFieldType } from "@/lib/fields/value";
+import type { EntryField } from "./entry";
 import { checkConditions, type BaseCondition } from "./entry-filter";
 import { BASE_COMPARISONS } from "./rules";
 
 const id = (n: number) =>
   `a0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const fieldId = (type: BaseFieldType) => id(BASE_FIELD_TYPES.indexOf(type));
-const fields = BASE_FIELD_TYPES.map((type) => ({ id: fieldId(type), type }));
+/** The lookup reads a hidden field, the others below what their names tell. */
+const lookups = {
+  count: { aggregation: "count", fieldId: null, type: null },
+  sum: { aggregation: "sum", fieldId: id(1), type: "number" },
+  latest: { aggregation: "max", fieldId: id(1), type: "date" },
+  texts: { aggregation: "list", fieldId: id(1), type: "text" },
+  options: { aggregation: "list", fieldId: id(301), type: "multi_select" },
+} as const;
+const lookupId = (name: keyof typeof lookups) =>
+  id(310 + Object.keys(lookups).indexOf(name));
+const fields: EntryField[] = [
+  ...BASE_FIELD_TYPES.map((type) => ({ id: fieldId(type), type })),
+  ...Object.entries(lookups).map(([name, lookup]) => ({
+    id: lookupId(name as keyof typeof lookups),
+    type: "lookup" as const,
+    lookup,
+  })),
+];
 const option = id(100);
 const account = id(200);
-const optionIds = new Map(
-  (["single_select", "multi_select"] as const).map((type) => [
-    fieldId(type),
-    new Set([option]),
-  ]),
-);
+const linkedOption = id(101);
+const optionIds = new Map([
+  [fieldId("single_select"), new Set([option])],
+  [fieldId("multi_select"), new Set([option])],
+  [lookups.options.fieldId, new Set([linkedOption])],
+]);
 const check = (
-  type: BaseFieldType,
+  field: BaseFieldType | keyof typeof lookups,
   comparison: BaseCondition["comparison"],
   ...values: unknown[]
 ) =>
   checkConditions(
-    [{ fieldId: fieldId(type), comparison, values }],
+    [
+      {
+        fieldId:
+          field in lookups
+            ? lookupId(field as keyof typeof lookups)
+            : fieldId(field as BaseFieldType),
+        comparison,
+        values,
+      },
+    ],
     fields,
     optionIds,
   );
@@ -50,6 +77,8 @@ describe("checkConditions", () => {
       updated_at: "2027-02-28",
       created_by: account,
       updated_by: account,
+      link: account,
+      lookup: "anything",
     };
     const allowed = (type: BaseFieldType) =>
       BASE_COMPARISONS.filter(
@@ -61,7 +90,9 @@ describe("checkConditions", () => {
           ? ["eq", "ne", "contains"]
           : ["number", "date", "created_at", "updated_at"].includes(type)
             ? ["eq", "ne", "lt", "lte", "gt", "gte"]
-            : ["eq", "ne"],
+            : type === "lookup"
+              ? BASE_COMPARISONS
+              : ["eq", "ne"],
       );
     }
   });
@@ -73,6 +104,40 @@ describe("checkConditions", () => {
     expect(result("number", "lt", null)).toContain("not empty");
     expect(result("text", "contains", " ")).toContain("not empty");
     expect(result("created_at", "gte", null)).toContain("not empty");
+  });
+
+  it("compares a link by id, whether there is something with it or not", () => {
+    expect(result("link", "eq", id(999).toUpperCase(), null)).toEqual([
+      id(999),
+      null,
+    ]);
+    expect(result("link", "ne", "A")).toContain("Expected the id");
+    expect(result("link", "eq", [account])).toContain("Expected the id");
+  });
+
+  it("compares a lookup by the type of its value", () => {
+    expect(result("count", "gte", 1)).toEqual([1]);
+    expect(result("sum", "eq", null, 0.5)).toEqual([null, 0.5]);
+    expect(result("sum", "eq", "1")).toContain("Expected a number");
+    expect(result("sum", "contains", "1")).toContain("no 'contains'");
+    expect(result("latest", "lt", "2027-02-28")).toEqual(["2027-02-28"]);
+  });
+
+  it("finds one value of a list, and nothing else about it", () => {
+    expect(result("texts", "eq", "a", null)).toEqual(["a", null]);
+    expect(result("texts", "contains", "a")).toContain("no 'contains'");
+    expect(result("options", "ne", linkedOption)).toEqual([linkedOption]);
+    expect(result("options", "eq", option)).toContain("Expected the id");
+  });
+
+  it("does not tell of what type a hidden value is", () => {
+    for (const value of ["a", 1, true, "2027-02-28", ["\0"]]) {
+      expect(result("lookup", "eq", value)).toEqual([false]);
+      expect(result("lookup", "gt", value)).toEqual([false]);
+      expect(result("lookup", "contains", value)).toEqual([false]);
+    }
+    expect(result("lookup", "ne", null)).toEqual([null]);
+    expect(result("lookup", "gt", null)).toContain("not empty");
   });
 
   it("refuses values of another type and naming the field", () => {

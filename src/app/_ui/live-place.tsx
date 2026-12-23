@@ -41,7 +41,10 @@ export function takeLost(
 ) {
   const cleared = losePages(placeId);
   const rescued = () =>
-    takeRescuedTexts().map(({ text }) => ({ label: "Seite", text }));
+    takeRescuedTexts().map(({ text, isTask }) => ({
+      label: isTask ? "Beschreibung" : "Seite",
+      text,
+    }));
   const own = [...takeOwnTexts(projectKey(accountId, placeId)), ...rescued()];
   offer(own, false);
   void cleared.finally(() => offer([...own, ...rescued()], true));

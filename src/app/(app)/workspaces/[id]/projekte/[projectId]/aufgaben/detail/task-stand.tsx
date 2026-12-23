@@ -18,7 +18,9 @@ import {
   UNAVAILABLE,
   type OwnText,
 } from "@/app/_ui/own-text";
+import { loseDescription } from "@/app/_ui/open-pages";
 import { taskKey, useUnsent } from "@/app/_ui/use-save";
+import { collabTaskName } from "@/lib/pages/collab-protocol";
 import {
   restoreTaskAction,
   type RestoreAnswer,
@@ -32,10 +34,10 @@ import { Hidden, NO_ANSWER, useSend } from "./use-send";
 type Place = { accountId: string; projectId: string; taskId: string };
 
 const TellTorn = createContext(() => {});
-const Deleted = createContext(false);
+export const TaskDeleted = createContext(false);
 
-/** For what is shown outside of the task, where nothing else disables it. */
-export const useIsDeleted = () => useContext(Deleted);
+/** For what a disabled fieldset does not stop: the editor, and what is shown outside of the task. */
+export const useIsDeleted = () => useContext(TaskDeleted);
 
 /** In the place of a section whose data was gone already while the rest of the task was not. */
 export function TornStand() {
@@ -110,7 +112,7 @@ export function TaskStand({
     }
   }, [deleted]);
 
-  if (lost) return <Unavailable prefix={prefix} />;
+  if (lost) return <Unavailable {...place} prefix={prefix} />;
   if (!stand) return children;
   return (
     <div
@@ -143,7 +145,7 @@ export function TaskStand({
             if (before) setStand(before);
           }}
         >
-          <Deleted value={deleted}>{stand.children}</Deleted>
+          <TaskDeleted value={deleted}>{stand.children}</TaskDeleted>
         </TellTorn>
       </fieldset>
     </div>
@@ -212,7 +214,11 @@ function DeletedNotice({
   );
 }
 
-function Unavailable({ prefix }: { prefix: string }) {
+function Unavailable({
+  accountId,
+  taskId,
+  prefix,
+}: Place & { prefix: string }) {
   const [texts, setTexts] = useState<OwnText[]>([]);
   useEffect(() => {
     const own = takeOwnTexts(prefix);
@@ -220,7 +226,8 @@ function Unavailable({ prefix }: { prefix: string }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setTexts((all) => [...all, ...own]);
     dropPageData();
-  }, [prefix]);
+    void loseDescription(accountId, collabTaskName(taskId), "gone");
+  }, [accountId, taskId, prefix]);
   return (
     <div className="flex flex-col gap-4">
       <div role="alert">

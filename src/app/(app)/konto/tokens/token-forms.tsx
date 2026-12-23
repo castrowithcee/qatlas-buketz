@@ -4,23 +4,62 @@ import { useActionState } from "react";
 import type { ScopeOption } from "@/lib/tokens";
 import { Button } from "@/app/_ui/button";
 import { Check } from "@/app/_ui/choice";
+import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
+import { Disclosure } from "@/app/_ui/section";
+import type { TokenLimits } from "@/lib/rate-limit/values";
 import { createTokenAction, revokeTokenAction } from "./actions";
 
-export function CreateTokenForm({ workspaces }: { workspaces: ScopeOption[] }) {
+const LIMIT_FIELDS = [
+  ["requests", "Anfragen je Minute"],
+  ["changes", "Geänderte Objekte je Minute"],
+  ["concurrent", "Gleichzeitige Anfragen"],
+] as const satisfies readonly (readonly [keyof TokenLimits, string])[];
+
+/** By the names of the inputs. */
+const EMPTY: Record<string, string[]> = Object.fromEntries(
+  [
+    "name",
+    "readOnly",
+    "workspace",
+    "project",
+    "teamspace",
+    "base",
+    ...LIMIT_FIELDS.map(([name]) => name),
+  ].map((name) => [name, []]),
+);
+
+export function CreateTokenForm({
+  workspaces,
+  most,
+}: {
+  workspaces: ScopeOption[];
+  /** What the instance allows a token. */
+  most: Record<keyof TokenLimits, number>;
+}) {
   const [state, action, pending] = useActionState(createTokenAction, null);
+  // Whoever corrects one input after a refusal must not lose the restrictions without noticing.
+  const { shown, form } = useDraft(EMPTY, {
+    answer: state,
+    unsaved: state?.entered && { ...EMPTY, ...state.entered },
+    fields: (values) => values,
+  });
+  const chosen = (name: string, value: string) => ({
+    name,
+    value,
+    defaultChecked: shown[name]!.includes(value),
+  });
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form {...form} action={action} className="flex flex-col gap-4">
       <Field
         label="Name (wofür das Token dient)"
         name="name"
+        defaultValue={shown.name![0]}
         autoComplete="off"
         maxLength={60}
         required
       />
-      <Check name="readOnly" value="1">
-        Nur lesen
-      </Check>
+      <Check {...chosen("readOnly", "1")}>Nur lesen</Check>
       {workspaces.length > 0 && (
         <fieldset className="border-line rounded-box flex min-w-0 flex-col gap-1 border p-3">
           <legend className="px-1 text-sm">Beschränken auf (optional)</legend>
@@ -32,7 +71,7 @@ export function CreateTokenForm({ workspaces }: { workspaces: ScopeOption[] }) {
           </p>
           {workspaces.map((workspace) => (
             <div key={workspace.id} className="flex flex-col">
-              <Check name="workspace" value={workspace.id}>
+              <Check {...chosen("workspace", workspace.id)}>
                 Workspace {workspace.name}
               </Check>
               {workspace.projects.length +
@@ -41,7 +80,7 @@ export function CreateTokenForm({ workspaces }: { workspaces: ScopeOption[] }) {
                 0 && (
                 <div className="flex flex-col pl-8">
                   {workspace.projects.map((project) => (
-                    <Check key={project.id} name="project" value={project.id}>
+                    <Check key={project.id} {...chosen("project", project.id)}>
                       Projekt {project.name}
                       {project.archived && " (archiviert)"}
                     </Check>
@@ -49,15 +88,14 @@ export function CreateTokenForm({ workspaces }: { workspaces: ScopeOption[] }) {
                   {workspace.teamspaces.map((teamspace) => (
                     <Check
                       key={teamspace.id}
-                      name="teamspace"
-                      value={teamspace.id}
+                      {...chosen("teamspace", teamspace.id)}
                     >
                       Teamspace {teamspace.name}
                       {teamspace.archived && " (archiviert)"}
                     </Check>
                   ))}
                   {workspace.bases.map((base) => (
-                    <Check key={base.id} name="base" value={base.id}>
+                    <Check key={base.id} {...chosen("base", base.id)}>
                       Base {base.name}
                       {base.archived && " (archiviert)"}
                     </Check>
@@ -68,7 +106,38 @@ export function CreateTokenForm({ workspaces }: { workspaces: ScopeOption[] }) {
           ))}
         </fieldset>
       )}
-      {state && <Notice tone={state.tone}>{state.message}</Notice>}
+      <Disclosure
+        summary="Grenzen enger setzen (optional)"
+        summaryClass="flex text-sm"
+        reveal={LIMIT_FIELDS.some(([name]) => shown[name]!.length > 0)}
+      >
+        <p id="token-limits-hint" className="text-muted text-sm">
+          Ohne Angabe gelten die Grenzen dieser Instanz. Auch diese Angaben
+          lassen sich später nicht ändern.
+        </p>
+        {LIMIT_FIELDS.map(([name, label]) => (
+          <Field
+            key={name}
+            label={`${label} (höchstens ${most[name]})`}
+            name={name}
+            type="number"
+            min={1}
+            max={most[name]}
+            defaultValue={shown[name]![0]}
+            aria-invalid={state?.invalid?.includes(name) || undefined}
+            aria-describedby={
+              state?.invalid?.includes(name)
+                ? "token-error token-limits-hint"
+                : "token-limits-hint"
+            }
+          />
+        ))}
+      </Disclosure>
+      {state && (
+        <div id="token-error">
+          <Notice tone={state.tone}>{state.message}</Notice>
+        </div>
+      )}
       {state?.token && (
         // Only here, in the response to the creating request: the server keeps no copy.
         <code
