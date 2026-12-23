@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -24,8 +25,10 @@ import type { Finding, ScanStatus } from "@/lib/files/shown";
 import {
   attachFileAction,
   detachAttachmentAction,
+  fileUsagesAction,
   projectFilesAction,
   type AttachmentAnswer,
+  type FileUsages,
   type ProjectFiles,
 } from "../attachment-actions";
 import type { CommentTarget } from "../comment-actions";
@@ -407,7 +410,105 @@ function Attachment({
       {detach.answer?.status === "refused" && (
         <Notice tone="error">{detach.answer.message}</Notice>
       )}
+      <Usages
+        workspaceId={target.workspaceId}
+        file={item.file}
+        name={item.name}
+      />
     </li>
+  );
+}
+
+/** Which tasks and pages use the file. They load when asked for. */
+function Usages({
+  workspaceId,
+  file,
+  name,
+}: {
+  workspaceId: string;
+  file: string;
+  name: string;
+}) {
+  const [usages, setUsages] = useState<FileUsages | null>(null);
+  const [state, setState] = useState<"closed" | "loading" | "open" | "failed">(
+    "closed",
+  );
+
+  async function load(before: FileUsages | null) {
+    setState("loading");
+    const page = await fileUsagesAction(
+      workspaceId,
+      file,
+      before?.next ?? null,
+    ).catch(() => null);
+    if (!page) return setState("failed");
+    setUsages({
+      items: [...(before?.items ?? []), ...page.items],
+      hidden: before ? before.hidden : page.hidden,
+      next: page.next,
+    });
+    setState("open");
+  }
+
+  return (
+    <>
+      <Button
+        look="quiet"
+        className="self-start"
+        aria-label={`Verwendet in: „${name}“`}
+        aria-expanded={state !== "closed"}
+        disabled={state === "loading"}
+        onClick={() => {
+          if (state === "closed") void load(null);
+          else setState("closed");
+        }}
+      >
+        Verwendet in
+      </Button>
+      {state !== "closed" && (
+        <div className="flex flex-col items-start gap-2">
+          {state === "loading" && <Notice>Verwendungen werden geladen.</Notice>}
+          {state === "failed" && (
+            <Notice tone="error">
+              Die Verwendungen konnten nicht geladen werden.
+            </Notice>
+          )}
+          {usages && usages.items.length === 0 && !usages.hidden && (
+            <p className="text-muted">Wird nirgends verwendet.</p>
+          )}
+          {usages && usages.items.length > 0 && (
+            <ul
+              aria-label={`Verwendungen von „${name}“`}
+              className="flex w-full flex-col gap-1"
+            >
+              {usages.items.map((usage) => (
+                <li key={`${usage.kind} ${usage.id}`} className="break-words">
+                  <span className="text-muted">
+                    {usage.kind === "task" ? "Aufgabe: " : "Seite: "}
+                  </span>
+                  <Link href={usage.href} className="underline">
+                    {usage.title}
+                  </Link>
+                  <span className="text-muted">{` (${usage.placeName})`}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!!usages?.hidden && (
+            <p className="text-muted">
+              {usages.hidden === 1
+                ? "1 weitere Stelle, die du nicht siehst."
+                : `${usages.hidden} weitere Stellen, die du nicht siehst.`}
+            </p>
+          )}
+          {usages?.next && state === "open" && (
+            <Button look="quiet" onClick={() => void load(usages)}>
+              Weitere Verwendungen laden
+            </Button>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 

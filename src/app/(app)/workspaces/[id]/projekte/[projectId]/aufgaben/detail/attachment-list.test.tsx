@@ -12,6 +12,7 @@ import {
   fileSize,
   type AttachmentItem,
 } from "./attachment-list";
+import { fileUsagesAction } from "../attachment-actions";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -19,6 +20,7 @@ vi.mock("../attachment-actions", () => ({
   attachFileAction: vi.fn(),
   createPageFromFileAction: vi.fn(),
   detachAttachmentAction: vi.fn(),
+  fileUsagesAction: vi.fn(),
   projectFilesAction: vi.fn(),
 }));
 
@@ -228,6 +230,37 @@ describe("AttachmentList", () => {
       dataTransfer: { types: ["Files"], files: [file("z.txt")] },
     });
     expect(FakeRequest.sent).toHaveLength(1);
+  });
+
+  it("loads where a file is used only when asked", async () => {
+    vi.mocked(fileUsagesAction)
+      .mockResolvedValueOnce({
+        items: [
+          {
+            kind: "page",
+            id: "s",
+            title: "Plan",
+            placeName: "Büro",
+            href: "/workspaces/w/wissen/t/seiten/s",
+          },
+        ],
+        hidden: 1,
+        next: { kind: "page", id: "s" },
+      })
+      .mockResolvedValueOnce({ items: [], next: null });
+    show([item({})]);
+    expect(fileUsagesAction).not.toHaveBeenCalled();
+    const button = screen.getByRole("button", { name: /^Verwendet in/ });
+    await act(async () => fireEvent.click(button));
+    expect(screen.getByRole("link", { name: "Plan" })).toBeTruthy();
+    expect(screen.getByText(/1 weitere Stelle/)).toBeTruthy();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: /^Weitere Verw/ })),
+    );
+    expect(screen.getByText(/1 weitere Stelle/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Weitere Verw/ })).toBeNull();
+    fireEvent.click(button);
+    expect(screen.queryByRole("link", { name: "Plan" })).toBeNull();
   });
 
   it("writes sizes in German", () => {
