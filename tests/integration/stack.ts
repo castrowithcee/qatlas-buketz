@@ -55,7 +55,7 @@ export async function waitFor<T>(
       const value = await read();
       if (done(value) || Date.now() > deadline) return value;
     } catch (error) {
-      // A pooled keep-alive socket the server closed meanwhile fails once ("other side closed").
+      // A server that is still starting refuses connections.
       if (Date.now() > deadline) throw error;
     }
     await new Promise((resolve) => setTimeout(resolve, intervalMs));

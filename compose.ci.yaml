@@ -13,6 +13,11 @@ services:
       mailpit:
         condition: service_healthy
 
+  reader:
+    environment:
+      # The endless file of the tests is meant to end soon.
+      READER_TIMEOUT_MS: "20000"
+
   worker:
     extra_hosts:
       - "blocked.test:127.0.0.1"
