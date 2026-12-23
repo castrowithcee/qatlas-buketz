@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AppPage } from "@/app/_ui/app-page";
 import { buttonClass } from "@/app/_ui/button";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { requireSession } from "@/lib/auth/page";
 import { workspaceProjectsPath } from "@/lib/auth/routes";
 import { listMyViews } from "@/lib/views/my-tasks";
+import { sessionActor } from "../projekte/[projectId]/project";
 import {
   withParentLinks,
   withSubtasksBelow,
 } from "../projekte/[projectId]/aufgaben/hierarchy-data";
-import { sessionActor } from "../projekte/[projectId]/aufgaben/data";
 import { SavedViews } from "../projekte/[projectId]/aufgaben/saved-views";
 import { TaskList } from "../projekte/[projectId]/aufgaben/task-list";
 import {
@@ -31,6 +30,7 @@ import {
   loadMyTasks,
   myViewItems,
   openDisplay,
+  withPeople,
 } from "./data";
 
 export const metadata: Metadata = { title: "Meine Aufgaben – Buketz" };
@@ -46,25 +46,25 @@ export default async function MyTasksPage({
   const { id } = await params;
   await requireSession();
   const actor = await sessionActor();
-  const loaded = await loadMyTasks(actor, id);
+  const loaded = actor && (await loadMyTasks(actor, id));
   const views = loaded && (await listMyViews(actor, id));
   if (!loaded || !views) notFound();
   const { source, place } = loaded;
 
   if (!(await hasTasks(actor, id))) {
     return (
-      <AppPage title="Meine Aufgaben">
-        <EmptyState
-          title="Dir ist noch keine Aufgabe zugewiesen"
-          action={
-            <Link href={workspaceProjectsPath(id)} className={buttonClass()}>
-              Zu den Projekten
-            </Link>
-          }
-        >
-          Öffne ein Projekt und weise dir dort eine Aufgabe zu.
-        </EmptyState>
-      </AppPage>
+      <EmptyState
+        title="Dir ist noch keine Aufgabe zugewiesen"
+        action={
+          <Link href={workspaceProjectsPath(id)} className={buttonClass()}>
+            Zu den Projekten
+          </Link>
+        }
+      >
+        {loaded.projects.some(({ canEdit }) => canEdit)
+          ? "Lege eine Aufgabe für dich an oder weise dir in einem Projekt eine zu."
+          : "Hier steht, was dir jemand in einem Projekt zuweist."}
+      </EmptyState>
     );
   }
 
@@ -126,7 +126,11 @@ export default async function MyTasksPage({
       <>
         <SavedViews {...bar} />
         {table ? (
-          <TaskTable {...shared} groups={groups as TableGroup[]} />
+          <TaskTable
+            {...shared}
+            place={await withPeople(actor, place, groups)}
+            groups={groups as TableGroup[]}
+          />
         ) : (
           <TaskList
             {...shared}
@@ -136,5 +140,5 @@ export default async function MyTasksPage({
       </>
     );
   }
-  return <AppPage title="Meine Aufgaben">{content}</AppPage>;
+  return content;
 }

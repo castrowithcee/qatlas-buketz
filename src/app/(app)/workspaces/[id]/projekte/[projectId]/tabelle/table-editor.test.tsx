@@ -477,4 +477,55 @@ describe("over several projects", () => {
     expect(cell("t:feld.number").tagName).toBe("DIV");
     expect(cell("u:feld.text").tagName).toBe("DIV");
   });
+
+  it("keeps the rows of one task under two projects apart", () => {
+    const across: ViewSource = { ...source, acrossProjects: true };
+    const projects = ["a", "b"].map((id) => ({ id, name: `P-${id}` }));
+    const task = taskOf("t", { projects, customFields: { number: 5 } });
+    render(
+      <TaskTable
+        place={{
+          workspaceId: "w",
+          path: "/workspaces/w/aufgaben",
+          projectId: null,
+          projects: { a: { canEdit: true, members: [] } },
+        }}
+        source={across}
+        options={{
+          ...defaultView(across),
+          group: "projekt",
+          fields: ["feld.number"],
+        }}
+        more={[]}
+        groups={projects.map(({ id, name }) => ({
+          key: id,
+          name,
+          value: id,
+          filter: {},
+          count: 1,
+          more: false,
+          tasks: [task],
+        }))}
+      />,
+    );
+    const ids = [...document.querySelectorAll<HTMLElement>("[data-cell]")].map(
+      ({ dataset }) => dataset.cell,
+    );
+    expect(new Set(ids).size).toBe(4);
+    cell("b:t:titel").focus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(cell("b:t:feld.number"));
+    for (const row of ["a:t", "b:t"]) {
+      fireEvent.click(cell(`${row}:feld.number`));
+      fireEvent.change(input(), { target: { value: "7" } });
+      fireEvent.keyDown(input(), { key: "Tab" });
+      fireEvent.blur(input(), { relatedTarget: cell("a:t:titel") });
+      expect(document.activeElement).toBe(cell(`${row}:feld.number`));
+    }
+    // One value, one message.
+    expect(screen.getAllByText("Eingabe öffnen")).toHaveLength(1);
+    fireEvent.click(screen.getByText("Eingabe öffnen"));
+    fireEvent.keyDown(input(), { key: "Escape" });
+    expect(document.activeElement).toBe(cell("b:t:feld.number"));
+  });
 });

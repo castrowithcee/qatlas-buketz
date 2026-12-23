@@ -17,8 +17,6 @@ export type MyTaskProject = {
   id: string;
   name: string;
   canEdit: boolean;
-  /** Everybody who sees the project, by name. */
-  members: Person[];
   /** The custom fields of its tasks. */
   fieldIds: string[];
 };
@@ -27,7 +25,7 @@ export type MyTaskSetup = {
   /** The visible projects of the workspace that are not archived, by name. */
   projects: MyTaskProject[];
   fields: MyTaskField[];
-  /** Members of the projects and whom person fields of the account's tasks name besides. */
+  /** The account and whom the person fields of its tasks name, by name. */
   people: { id: string; name: string }[];
 };
 
@@ -56,19 +54,6 @@ export function getMyTaskSetup(
       [workspaceId],
     );
     const ids = found.rows.map(({ id }) => id);
-    const accounts = (permission: string) =>
-      `SELECT p.id AS project_id, a.id
-         FROM unnest($1::uuid[]) p(id),
-              LATERAL app.accounts_with_permission(p.id, '${permission}') a(id)`;
-    const members = await client.query<Person & { projectId: string }>(
-      `SELECT v.project_id AS "projectId", u.id, u.name, e.id IS NOT NULL AS assignable
-         FROM (${accounts("project.view")}) v
-         JOIN auth_user u ON u.id = v.id
-         LEFT JOIN (${accounts("project.edit")}) e
-           ON e.project_id = v.project_id AND e.id = v.id
-        ORDER BY lower(u.name), u.id`,
-      [ids],
-    );
     const bound = await client.query<MyTaskField & { projectId: string }>(
       `SELECT b.project_id AS "projectId", f.id AS "fieldId", f.name, f.type, f.archived,
               (SELECT COALESCE(json_agg(json_build_object(
@@ -81,8 +66,10 @@ export function getMyTaskSetup(
         ORDER BY b.position, lower(f.name), f.id`,
       [ids],
     );
-    const named = await client.query<{ id: string; name: string }>(
-      `SELECT DISTINCT u.id, u.name
+    const people = await client.query<{ id: string; name: string }>(
+      `SELECT id, name FROM auth_user WHERE id = $2
+       UNION
+       SELECT u.id, u.name
          FROM task t
          JOIN task_project tp ON tp.task_id = t.id AND tp.project_id = ANY ($1::uuid[])
          JOIN project_field b
@@ -95,9 +82,6 @@ export function getMyTaskSetup(
     return {
       projects: found.rows.map((project) => ({
         ...project,
-        members: members.rows
-          .filter(({ projectId }) => projectId === project.id)
-          .map(({ id, name, assignable }) => ({ id, name, assignable })),
         fieldIds: bound.rows
           .filter(({ projectId }) => projectId === project.id)
           .map(({ fieldId }) => fieldId),
@@ -110,14 +94,37 @@ export function getMyTaskSetup(
           ]),
         ).values(),
       ],
-      people: [
-        ...new Map(
-          [...members.rows, ...named.rows].map(({ id, name }) => [
-            id,
-            { id, name },
-          ]),
-        ).values(),
-      ].sort((a, b) => a.name.localeCompare(b.name, "de")),
+      people: people.rows.sort((a, b) => a.name.localeCompare(b.name, "de")),
     };
+  });
+}
+
+/** Everybody who sees each of the projects, by name; nobody for one the actor does not see. */
+export function getProjectPeople(
+  actor: Actor,
+  projectIds: string[],
+): Promise<Record<string, Person[]>> {
+  const found = Object.fromEntries(
+    projectIds.map((id): [string, Person[]] => [id, []]),
+  );
+  if (projectIds.length === 0) return Promise.resolve(found);
+  return withActingAccount(actor, async (client) => {
+    const accounts = (permission: string) =>
+      `SELECT p.id AS project_id, a.id
+         FROM unnest($1::uuid[]) p(id),
+              LATERAL app.accounts_with_permission(p.id, '${permission}') a(id)`;
+    const people = await client.query<Person & { projectId: string }>(
+      `SELECT v.project_id AS "projectId", u.id, u.name, e.id IS NOT NULL AS assignable
+         FROM (${accounts("project.view")}) v
+         JOIN auth_user u ON u.id = v.id
+         LEFT JOIN (${accounts("project.edit")}) e
+           ON e.project_id = v.project_id AND e.id = v.id
+        ORDER BY lower(u.name), u.id`,
+      [projectIds],
+    );
+    for (const { projectId, ...person } of people.rows) {
+      found[projectId]!.push(person);
+    }
+    return found;
   });
 }

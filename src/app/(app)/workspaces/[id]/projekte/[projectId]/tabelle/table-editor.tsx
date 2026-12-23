@@ -44,6 +44,8 @@ export type OpenCell = {
   control: Control;
 };
 
+const valueKey = ({ task, control }: OpenCell) => saveKey(task, control.name);
+
 type Editing = {
   /** What the row of a task offers to edit. */
   editedRow: (task: TableTask) => { task: EditedTask; controls: Control[] };
@@ -52,7 +54,12 @@ type Editing = {
 };
 const EditingContext = createContext<Editing | null>(null);
 const RowContext = createContext<
-  (ReturnType<Editing["editedRow"]> & { title: string }) | null
+  | (ReturnType<Editing["editedRow"]> & {
+      title: string;
+      /** Of the row, the first part of the id of its cells. */
+      row: string;
+    })
+  | null
 >(null);
 
 const CONTROLS: Record<string, string> = {
@@ -106,7 +113,11 @@ export function TableEditor({
         // At once, because phones open the keyboard only while the tap is handled.
         flushSync(() => {
           setCell(next);
-          setOpened((all) => [...all.filter(({ id }) => id !== next.id), next]);
+          // One per value: a task can have several rows.
+          setOpened((all) => [
+            ...all.filter((one) => valueKey(one) !== valueKey(next)),
+            next,
+          ]);
         });
       },
       editedRow(task) {
@@ -164,7 +175,7 @@ export function TableEditor({
         </p>
         {opened.map((one) => (
           <Unsaved
-            key={one.id}
+            key={valueKey(one)}
             cell={one}
             isOpen={one.id === openId}
             onOpen={() => editing.open(one)}
@@ -267,18 +278,20 @@ function Unsaved({
 
 /** The row of a task whose cells can be edited. */
 export function EditedRow({
+  row: id,
   task,
   className,
   children,
 }: {
+  row: string;
   task: TableTask;
   className: string;
   children: ReactNode;
 }) {
   const { editedRow } = useContext(EditingContext)!;
   const row = useMemo(
-    () => ({ ...editedRow(task), title: task.title }),
-    [editedRow, task],
+    () => ({ ...editedRow(task), title: task.title, row: id }),
+    [editedRow, task, id],
   );
   return (
     <RowContext value={row}>
@@ -296,7 +309,7 @@ export function EditedCell({
   children: ReactNode;
 }) {
   const { openId, open } = useContext(EditingContext)!;
-  const { task, controls, title } = useContext(RowContext)!;
+  const { task, controls, title, row } = useContext(RowContext)!;
   const control = controls.find(({ name }) => name === controlName(column))!;
   const rendered = valuesOfControl(control, task.values);
   const saved = useSaved({
@@ -304,7 +317,7 @@ export function EditedCell({
     value: rendered,
     version: task.version,
   });
-  const id = `${task.taskId}:${column}`;
+  const id = `${row}:${column}`;
   // While it is open, only what is on its way: the input itself shows the rest.
   const shown = openId === id && !saved.sending ? saved.confirmed : saved.value;
   return (

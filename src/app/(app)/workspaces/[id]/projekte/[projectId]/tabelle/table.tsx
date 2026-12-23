@@ -171,6 +171,12 @@ export function TaskTable({
                 </WideRow>
               )}
               {group.tasks.map((task) => {
+                // Under each of its projects a task has a row. Elsewhere the row keeps its name
+                // when a change takes the task to another group.
+                const row =
+                  options.group === "projekt"
+                    ? `${group.key}:${task.id}`
+                    : task.id;
                 const project = projectOf(place, task);
                 // A field of another project cannot be set on this task.
                 const editable = (column: string) =>
@@ -190,7 +196,7 @@ export function TaskTable({
                           task.id,
                         )}
                         scroll={false}
-                        data-cell={`${task.id}:titel`}
+                        data-cell={`${row}:titel`}
                         className="min-h-target flex flex-wrap items-center underline"
                       >
                         {task.incomplete && <IncompleteMark />}
@@ -208,7 +214,7 @@ export function TaskTable({
                             <EditedCell column={id}>{value}</EditedCell>
                           ) : (
                             <div
-                              data-cell={`${task.id}:${id}`}
+                              data-cell={`${row}:${id}`}
                               className="min-h-target flex items-center"
                             >
                               <span>{value}</span>
@@ -220,11 +226,11 @@ export function TaskTable({
                   </>
                 );
                 return project.canEdit ? (
-                  <EditedRow key={task.id} task={task} className={ROW}>
+                  <EditedRow key={row} row={row} task={task} className={ROW}>
                     {cells}
                   </EditedRow>
                 ) : (
-                  <tr key={task.id} className={ROW}>
+                  <tr key={row} className={ROW}>
                     {cells}
                   </tr>
                 );

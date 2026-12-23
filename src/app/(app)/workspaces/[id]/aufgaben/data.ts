@@ -5,6 +5,7 @@ import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import {
   countWorkspaceTaskGroups,
   getMyTaskSetup,
+  getProjectPeople,
   listWorkspaceTasksPage,
   type MyTaskProject,
   type TaskField,
@@ -17,7 +18,10 @@ import {
   type ListGroup,
   type ListTask,
 } from "../projekte/[projectId]/aufgaben/list-data";
-import type { TaskPlace } from "../projekte/[projectId]/aufgaben/place";
+import {
+  projectIdOf,
+  type TaskPlace,
+} from "../projekte/[projectId]/aufgaben/place";
 import {
   ignoredNotes,
   savedViewHref,
@@ -54,9 +58,9 @@ export const loadMyTasks = cache(async (actor: Actor, workspaceId: string) => {
     path: myTasksPath(workspaceId),
     projectId: null,
     projects: Object.fromEntries(
-      setup.projects.map(({ id, canEdit, members, fieldIds }) => [
+      setup.projects.map(({ id, canEdit, fieldIds }) => [
         id,
-        { canEdit, members, fieldIds },
+        { canEdit, members: [], fieldIds },
       ]),
     ),
   };
@@ -164,6 +168,32 @@ export async function loadMyTaskGroups(
       more: result.next !== null,
     };
   });
+}
+
+/** The place for a table with these groups: only their projects, with the people a task can name. */
+export async function withPeople(
+  actor: Actor,
+  place: TaskPlace,
+  groups: ListGroup[],
+): Promise<TaskPlace> {
+  const shown = new Set(
+    groups.flatMap(({ tasks }) =>
+      tasks.map((task) => projectIdOf(place, task)),
+    ),
+  );
+  const people = await getProjectPeople(
+    actor,
+    [...shown].filter((id) => place.projects[id]!.canEdit),
+  );
+  return {
+    ...place,
+    projects: Object.fromEntries(
+      [...shown].map((id) => [
+        id,
+        { ...place.projects[id]!, members: people[id] ?? [] },
+      ]),
+    ),
+  };
 }
 
 /** Whether any task of the workspace is assigned to the actor, whatever its status. */

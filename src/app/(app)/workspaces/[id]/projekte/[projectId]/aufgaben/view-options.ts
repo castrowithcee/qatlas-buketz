@@ -253,6 +253,8 @@ const YES_NO = [
   { id: "nein", name: "Nein" },
 ];
 
+const DEADLINE_UNTIL = "Deadline bis";
+
 function fieldFilterGroup(source: ViewSource, field: Field): FilterGroup {
   const empty = { id: emptyToken(field.type), name: "Ohne Wert" };
   const group = { id: fieldKey(field), name: fieldName(field) };
@@ -291,7 +293,7 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
           { id: "projekt", name: "Projekt", options: source.projects ?? [] },
           {
             id: "faellig",
-            name: "Fällig",
+            name: "Deadline",
             options: DUE.map(([id, , name]) => ({ id, name })),
           },
         ]
@@ -322,13 +324,16 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
     },
     {
       id: "deadline",
-      name: "Deadline",
+      name: source.acrossProjects ? DEADLINE_UNTIL : "Deadline",
       single: true,
       input: "date",
-      options: [
-        { id: "ueberfaellig", name: "Überfällig" },
-        { id: NO_VALUE, name: "Ohne Deadline" },
-      ],
+      // Over several projects the periods are a filter of their own.
+      options: source.acrossProjects
+        ? []
+        : [
+            { id: "ueberfaellig", name: "Überfällig" },
+            { id: NO_VALUE, name: "Ohne Deadline" },
+          ],
     },
     { id: "blockiert", name: "Blockiert", single: true, options: YES_NO },
     { id: "inarbeit", name: "In Bearbeitung", single: true, options: YES_NO },
@@ -361,9 +366,9 @@ function readValue(
     { optionIds: new Set(), accountIds: new Set() },
   );
   if (!checked.ok) return null;
-  return checked.value === null
-    ? emptyToken(group.input)
-    : String(checked.value);
+  if (checked.value !== null) return String(checked.value);
+  const empty = emptyToken(group.input);
+  return group.options.some(({ id }) => id === empty) ? empty : null;
 }
 
 /** What Next.js hands to a page, as URLSearchParams. */
@@ -479,7 +484,9 @@ export function filterValueName(group: FilterGroup, value: string): string {
   if (known !== undefined) return known;
   if (group.input === "date") {
     const date = value.split("-").reverse().join(".");
-    return group.id === "deadline" ? `bis ${date}` : date;
+    return group.id === "deadline" && group.name !== DEADLINE_UNTIL
+      ? `bis ${date}`
+      : date;
   }
   return group.input === "number" ? value.replace(".", ",") : value;
 }

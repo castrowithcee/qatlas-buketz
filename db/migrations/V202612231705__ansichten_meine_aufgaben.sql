@@ -5,5 +5,5 @@ ALTER TABLE app.workspace_view ADD CONSTRAINT workspace_view_kind_check
   CHECK (kind IN ('tasks', 'my_tasks'));
 ALTER TABLE app.workspace_view
   ADD COLUMN presentation text CHECK (presentation IN ('list', 'board', 'table'));
-ALTER TABLE app.workspace_view ADD CONSTRAINT workspace_view_presentation_check
+ALTER TABLE app.workspace_view ADD CONSTRAINT workspace_view_presentation_kind_check
   CHECK ((kind = 'my_tasks') = (presentation IS NOT NULL));

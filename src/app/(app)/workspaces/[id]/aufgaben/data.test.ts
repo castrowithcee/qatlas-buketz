@@ -1,12 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import { givenViews } from "@/lib/views/my-tasks";
 import {
+  filterGroups,
+  filterValueName,
   groupingOf,
   readView,
   taskQuery,
   viewGroups,
   type ViewSource,
 } from "../projekte/[projectId]/aufgaben/view-options";
+import { OPEN_TASKS_QUERY } from "@/app/_ui/open-tasks";
+import { workspaceTaskCountQuerySchema } from "@/lib/api/endpoints/aufgaben";
+import { parseQuery } from "@/lib/api/query";
 import { myViewItems, openDisplay, orderProjects } from "./data";
 
 vi.mock("@/lib/db", () => ({ withActingAccount: vi.fn() }));
@@ -43,6 +48,23 @@ describe("the filters of the own tasks", () => {
         `projekt=${PROJECT}&projekt=${ME}&faellig=heute-morgen&faellig=ohne`,
       ),
     ).toMatchObject({ project: [PROJECT], due: ["soon", "none"] });
+  });
+
+  it("take periods and a day apart, both named after the deadline", () => {
+    const groups = filterGroups(source);
+    const named = (id: string) => groups.find((group) => group.id === id)!;
+    expect(named("faellig").name).toBe("Deadline");
+    expect(named("deadline")).toMatchObject({
+      name: "Deadline bis",
+      options: [],
+    });
+    expect(filterValueName(named("deadline"), "2027-02-01")).toBe("01.02.2027");
+    expect(filterOf("deadline=2027-02-01").deadline).toEqual({
+      until: "2027-02-01",
+    });
+    for (const value of ["ueberfaellig", "ohne", ""]) {
+      expect(read(`deadline=${value}`).filters).toEqual({});
+    }
   });
 
   it("can show the closed ones alone", () => {
@@ -109,6 +131,19 @@ describe("the given views", () => {
     ]);
   });
 
+  it("show in the first one what the number in the navigation counts", () => {
+    const { groupBy, ...counted } = parseQuery(
+      workspaceTaskCountQuerySchema,
+      new URL(`http://x/?${OPEN_TASKS_QUERY}`),
+    );
+    // By project a task of two would count twice.
+    expect(groupBy).toBe("priority");
+    expect({ ...counted, assignee: [ME] }).toEqual(
+      taskQuery(items[0]!.options, source).filter,
+    );
+    expect(counted.assignee).toEqual(["me"]);
+  });
+
   it("open the first one without or with an unknown view", () => {
     for (const query of ["", `ansicht=${PROJECT}&gruppe=status`]) {
       expect(open(query)).toMatchObject({
@@ -130,7 +165,7 @@ describe("the project a task is opened in", () => {
     const known = [
       { id: "a", canEdit: false },
       { id: "b", canEdit: true },
-    ].map((one) => ({ ...one, name: one.id, members: [], fieldIds: [] }));
+    ].map((one) => ({ ...one, name: one.id, fieldIds: [] }));
     expect(
       orderProjects([{ id: "archived" }, { id: "a" }, { id: "b" }], known),
     ).toEqual([{ id: "b" }, { id: "a" }]);

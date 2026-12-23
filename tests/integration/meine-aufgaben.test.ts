@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import {
   countWorkspaceTaskGroups,
   getMyTaskSetup,
+  getProjectPeople,
   listWorkspaceTasksPage,
   type WorkspaceTaskFilter,
 } from "@/lib/tasks";
@@ -155,6 +156,20 @@ describe("the own tasks of a workspace", () => {
       "first",
       "second",
     ]);
+    expect(setup!.people).toEqual([{ id: ids.me, name: "me" }]);
+  });
+
+  it("can name the people of a project the account sees", async () => {
+    expect(
+      await getProjectPeople(actor("me"), [project.first, project.hidden]),
+    ).toEqual({
+      [project.first]: [
+        { id: ids.me, name: "me", assignable: true },
+        { id: ids.other, name: "other", assignable: true },
+      ],
+      [project.hidden]: [],
+    });
+    expect(await getProjectPeople(actor("me"), [])).toEqual({});
   });
 
   it("are nothing for another account or workspace", async () => {

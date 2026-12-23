@@ -244,7 +244,7 @@ export async function workspaceTasksSql(
   const places = await ids(
     `SELECT p.id FROM project p
       WHERE p.workspace_id = $1
-        AND CASE WHEN $2::uuid[] IS NULL THEN p.archived_at IS NULL ELSE p.id = ANY ($2) END`,
+        AND CASE WHEN $2::uuid[] IS NULL THEN p.archived_at IS NULL ELSE p.id = ANY ($2::uuid[]) END`,
     filter.project ?? null,
   );
   const statuses =

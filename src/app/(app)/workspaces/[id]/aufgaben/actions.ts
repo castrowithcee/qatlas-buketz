@@ -3,7 +3,18 @@
 import { refresh } from "next/cache";
 import { changeMyView, createMyView, removeMyView } from "@/lib/views/my-tasks";
 import { PRESENTATIONS, type Presentation } from "@/lib/views/rules";
-import { sessionActor } from "../projekte/[projectId]/aufgaben/data";
+import type { Section } from "@/lib/tasks";
+import {
+  quickAddAction,
+  type QuickAddState,
+} from "../projekte/[projectId]/aufgaben/actions";
+import {
+  loadTaskForm,
+  sessionActor,
+} from "../projekte/[projectId]/aufgaben/data";
+import { allSections } from "../projekte/[projectId]/aufgaben/list-data";
+import type { QuickAddOptions } from "../projekte/[projectId]/aufgaben/values";
+import { readProject } from "../projekte/[projectId]/project";
 import { refusal } from "../projekte/[projectId]/aufgaben/saved-view";
 import type {
   SavedViewAnswer,
@@ -93,4 +104,54 @@ export async function myViewAction(
     move: "verschoben",
   }[request.intent];
   return { ok: true, message: `Ansicht „${result.name}“ ${done}.` };
+}
+
+export type MyTaskForm =
+  | { status: "ok"; options: QuickAddOptions; sections: Section[] }
+  /** Also for a project the account does not see. */
+  | { status: "refused" };
+
+/** What the form for a new task of the account needs of the chosen project. */
+export async function myTaskFormAction(
+  workspaceId: string,
+  projectId: string,
+): Promise<MyTaskForm> {
+  const actor = await sessionActor();
+  const data = await loadTaskForm(
+    actor,
+    String(workspaceId),
+    String(projectId),
+    null,
+  );
+  if (!data?.canEdit || data.project.archived) return { status: "refused" };
+  const sections = await allSections(actor, String(projectId));
+  if (!sections) return { status: "refused" };
+  // The task goes to the account, so there is nobody to choose.
+  const options = { ...data.quickAdd, assignees: [] };
+  return { status: "ok", options, sections };
+}
+
+/** Like quickAddAction, which checks the project, for a task assigned to the account. */
+export async function addMyTaskAction(
+  previous: QuickAddState,
+  form: FormData,
+): Promise<QuickAddState> {
+  const actor = await sessionActor();
+  const project = await readProject(actor, String(form.get("projectId") ?? ""));
+  if (project?.archived) {
+    return {
+      attempt: (previous?.attempt ?? 0) + 1,
+      tone: "error",
+      message:
+        "Das Projekt ist archiviert. Nichts wurde angelegt. Wähle ein anderes Projekt.",
+      values: Object.fromEntries(
+        [...new Set(form.keys())].map((name) => [
+          name,
+          form.getAll(name).map(String),
+        ]),
+      ),
+    };
+  }
+  form.set("assignee", actor.accountId);
+  return quickAddAction(previous, form);
 }

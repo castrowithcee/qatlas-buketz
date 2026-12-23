@@ -3,7 +3,7 @@ import type { Person, Task } from "@/lib/tasks";
 /** What the actor may do with the tasks of one project. Without server code. */
 export type TaskProject = {
   canEdit: boolean;
-  /** The people a task of the project can name. */
+  /** The people a task of the project can name; only the table asks for them. */
   members: Person[];
   /** The custom fields of its tasks; without it all of the source. */
   fieldIds?: string[];

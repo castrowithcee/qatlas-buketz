@@ -20,6 +20,8 @@ export function QuickAdd({
   section,
   sections,
   status,
+  add = quickAddAction,
+  title = "",
   autoFocus,
   onOpenTask,
 }: {
@@ -32,12 +34,16 @@ export function QuickAdd({
   sections?: Choice[];
   /** The status the task gets; without it the default one. */
   status?: string;
+  /** The server action that adds the task. */
+  add?: typeof quickAddAction;
+  /** What the title starts with. */
+  title?: string;
   /** Takes the focus when the surrounding sheet opens. */
   autoFocus?: boolean;
   /** Closes the surrounding sheet, which would otherwise cover the opened task. */
   onOpenTask?: () => void;
 }) {
-  const [state, action, pending] = useActionState(quickAddAction, null);
+  const [state, action, pending] = useActionState(add, null);
   const values = state?.values ?? {};
   const value = (name: string) => values[name]?.[0] ?? "";
   return (
@@ -59,7 +65,7 @@ export function QuickAdd({
           name="title"
           required
           autoComplete="off"
-          defaultValue={value("title")}
+          defaultValue={state ? value("title") : title}
           readOnly={pending}
           autoFocus={state !== null}
           data-autofocus={autoFocus || undefined}
@@ -95,13 +101,15 @@ export function QuickAdd({
                 defaultValue={value("section")}
               />
             )}
-            <Select
-              label="Zuständig"
-              name="assignee"
-              options={options.assignees}
-              empty="Niemand"
-              defaultValue={value("assignee")}
-            />
+            {options.assignees.length > 0 && (
+              <Select
+                label="Zuständig"
+                name="assignee"
+                options={options.assignees}
+                empty="Niemand"
+                defaultValue={value("assignee")}
+              />
+            )}
             <label className="flex min-w-0 flex-col gap-1 text-sm">
               Deadline
               <input

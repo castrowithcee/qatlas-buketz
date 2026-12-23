@@ -1,0 +1,254 @@
+"use client";
+
+import { useRouter, useSelectedLayoutSegments } from "next/navigation";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
+import { Button } from "@/app/_ui/button";
+import {
+  followChanges,
+  shownIn,
+  type Connection,
+} from "@/app/_ui/follow-changes";
+import { Notice } from "@/app/_ui/form";
+import { AccessLost, ConnectionBanner, takeLost } from "@/app/_ui/live-place";
+import {
+  dropPageData,
+  handOver,
+  OfferedTexts,
+  takeHandedOver,
+  UNAVAILABLE,
+  type OwnText,
+} from "@/app/_ui/own-text";
+import { RescuedTextSheet } from "@/app/_ui/rescued-text";
+import { Sheet } from "@/app/_ui/sheet";
+import { projectKey, unsentBelow } from "@/app/_ui/use-save";
+import { myTasksPath, workspaceProjectsPath } from "@/lib/auth/routes";
+import { isTaskId } from "../projekte/[projectId]/aufgaben/detail/task-id";
+import { UndoNotice } from "../projekte/[projectId]/einstellungen/papierkorb/undo-notice";
+
+/** What list, board and table of several projects show. The stream does not say whose task it is. */
+const SHOWN = new Set([
+  "task",
+  "project",
+  "project_member",
+  "project_group",
+  "workspace_member",
+  "task_status",
+  "task_type",
+  "label",
+  "field_definition",
+  "field_option",
+  "project_field",
+]);
+
+const LoseContext = createContext<(projectId: string) => void>(() => {});
+
+/** In the place of a task whose project the account does not see. */
+export function LostTask({ projectId }: { projectId: string }) {
+  const lose = useContext(LoseContext);
+  useEffect(() => lose(projectId), [lose, projectId]);
+  return null;
+}
+
+/** The task opened from the view behind it; closing goes back in the history. */
+function TaskSheet({
+  workspaceId,
+  children,
+}: {
+  workspaceId: string;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  // Another task takes the place of the open one, so that closing still leads back to the view.
+  useEffect(() => {
+    const projects = `${workspaceProjectsPath(workspaceId)}/`;
+    function onClick(event: MouseEvent) {
+      const { button, metaKey, ctrlKey, shiftKey, altKey } = event;
+      if (button !== 0 || metaKey || ctrlKey || shiftKey || altKey) return;
+      const link = (event.target as Element).closest<HTMLAnchorElement>(
+        "a[href]",
+      );
+      if (!link || link.target) return;
+      const { pathname } = new URL(link.href);
+      if (!pathname.startsWith(projects)) return;
+      const [, area, taskId, ...rest] = pathname
+        .slice(projects.length)
+        .split("/");
+      if (area !== "aufgaben" || !isTaskId(taskId ?? "") || rest.length > 0) {
+        return;
+      }
+      // next/link leaves a prevented click alone.
+      event.preventDefault();
+      router.replace(pathname, { scroll: false });
+    }
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [workspaceId, router]);
+  return (
+    <Sheet side title="Aufgabe" footer={null} onClose={() => router.back()}>
+      {children}
+    </Sheet>
+  );
+}
+
+/**
+ * Keeps "Meine Aufgaben" and the task opened from it up to date. A project that the account loses
+ * takes only its own tasks with it.
+ */
+export function LiveTasks({
+  accountId,
+  workspaceId,
+  task,
+  children,
+}: {
+  accountId: string;
+  workspaceId: string;
+  /** The slot @task. */
+  task: ReactNode;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const [connection, setConnection] = useState<Connection>("ok");
+  const [refreshing, startRefresh] = useTransition();
+  const follower = useRef<ReturnType<typeof followChanges>>(null);
+
+  const [slot, projectId, , taskId] =
+    useSelectedLayoutSegments("task").slice(-4);
+  const inSlot = slot === "(..)projekte";
+  const isOpen = inSlot && isTaskId(taskId ?? "");
+  const openProject = isOpen ? projectId! : null;
+  const opened = useRef(openProject);
+  useLayoutEffect(() => {
+    opened.current = openProject;
+  }, [openProject]);
+  // The form for a new task is caught by the slot as well.
+  const whole = inSlot && !isOpen;
+  useEffect(() => {
+    if (whole) window.location.reload();
+  }, [whole]);
+  // The notice about a deleted task outlives its sheet.
+  const [lastProject, setLastProject] = useState(openProject);
+  if (openProject && openProject !== lastProject) setLastProject(openProject);
+
+  /** Whether the view waits for its state without a lost project. */
+  const [clearing, setClearing] = useState(false);
+  const [lost, setLost] = useState<OwnText[] | null>(null);
+  const lostTexts = useRef<OwnText[]>([]);
+  const leaving = useRef(false);
+
+  /** Only a load drops what the router remembers. The page after it offers the texts. */
+  const leave = useCallback(
+    (gone: string, wasOpen: boolean) =>
+      takeLost(accountId, gone, (texts, complete) => {
+        const all = [...lostTexts.current, ...texts];
+        setLost(all);
+        if (!complete) return;
+        lostTexts.current = all;
+        if (!handOver(accountId, all) || leaving.current) return;
+        leaving.current = true;
+        if (!wasOpen) return window.location.reload();
+        // Only the address behind the task knows the display.
+        window.addEventListener("popstate", () => window.location.reload(), {
+          once: true,
+        });
+        window.history.back();
+      }),
+    [accountId],
+  );
+
+  const lose = useCallback(
+    (gone: string, wasOpen: boolean) => {
+      const entered = unsentBelow(projectKey(accountId, gone)).length > 0;
+      if (wasOpen || entered) return leave(gone, wasOpen);
+      dropPageData();
+      setLastProject((last) => (last === gone ? null : last));
+      // Everything goes at once, also what an open cell of the table remembers.
+      setClearing(true);
+      startRefresh(() => {
+        router.refresh();
+        setClearing(false);
+      });
+    },
+    [accountId, router, leave],
+  );
+
+  useEffect(() => {
+    const following = followChanges({
+      workspaceId,
+      concerns: (change) =>
+        // What was lost is dealt with at once.
+        change.kind !== "access_lost" &&
+        (SHOWN.has(change.type) ||
+          (opened.current !== null && shownIn(opened.current)(change))),
+      refresh: () => startRefresh(() => router.refresh()),
+      onProjectLost: (gone) => lose(gone, gone === opened.current),
+      onConnection(next) {
+        setConnection(next);
+        // The whole workspace: the address behind has no page any more.
+        if (next === "lost") {
+          leave(opened.current ?? "", opened.current !== null);
+        }
+      },
+    });
+    follower.current = following;
+    return following.stop;
+  }, [workspaceId, router, lose, leave]);
+  useEffect(() => {
+    if (!refreshing) follower.current?.refreshed();
+  }, [refreshing]);
+
+  const loseOpen = useCallback((gone: string) => lose(gone, true), [lose]);
+
+  if (lost) {
+    return (
+      <AccessLost
+        texts={lost}
+        back={{
+          href: myTasksPath(workspaceId),
+          label: "Zu „Meine Aufgaben“",
+        }}
+      />
+    );
+  }
+  return (
+    <LoseContext value={loseOpen}>
+      <RescuedTextSheet />
+      <LostBefore accountId={accountId} />
+      {clearing ? <p role="status">Wird aktualisiert …</p> : children}
+      <ConnectionBanner connection={connection} />
+      {isOpen && <TaskSheet workspaceId={workspaceId}>{task}</TaskSheet>}
+      {lastProject && <UndoNotice key={lastProject} projectId={lastProject} />}
+    </LoseContext>
+  );
+}
+
+/** What was entered in a project that got lost before this load of the page. */
+function LostBefore({ accountId }: { accountId: string }) {
+  const [texts, setTexts] = useState<OwnText[] | null>(null);
+  useEffect(() => {
+    const own = takeHandedOver(accountId);
+    // Taking them changes the store, so it cannot happen while rendering.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (own) setTexts(own);
+  }, [accountId]);
+  if (!texts) return null;
+  return (
+    <section
+      aria-label={UNAVAILABLE}
+      className="border-control rounded-box flex flex-col items-start gap-3 border p-3"
+    >
+      <Notice>Ein Projekt oder eine Aufgabe ist nicht mehr verfügbar.</Notice>
+      <OfferedTexts texts={texts} />
+      <Button onClick={() => setTexts(null)}>Hinweis schließen</Button>
+    </section>
+  );
+}
