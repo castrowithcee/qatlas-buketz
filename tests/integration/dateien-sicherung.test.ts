@@ -27,6 +27,8 @@ const s3Env = {
   STORAGE_S3_BUCKET: s3.bucket,
   STORAGE_S3_ACCESS_KEY_ID: s3.accessKeyId,
   STORAGE_S3_SECRET_ACCESS_KEY: s3.secretAccessKey,
+  // The worker of the stack under test does not know this storage.
+  VIRUS_SCAN: "0",
 };
 const s3App = {
   name: `buketz-s3-app-${run}`,
@@ -53,6 +55,7 @@ function secondStack(name: string, env: Record<string, string>) {
         encoding: "utf8",
         env: {
           ...process.env,
+          VIRUS_SCAN: "0", // no stand-in for the scanner here
           MIGRATOR_PASSWORD: "migrator-of-the-new-system",
           APP_PASSWORD: "app-of-the-new-system",
           ...env,

@@ -75,6 +75,31 @@ export async function recordViewChange(
   });
 }
 
+/**
+ * The same for a version of a file, or with attachmentId for an attachment of the file. While the
+ * virus scan has not released it, only the actor gets the entry. The release writes those for the
+ * others itself.
+ */
+export async function recordFileChange(
+  client: Pick<PoolClient, "query">,
+  change: { fileId: string } & (
+    { version: number } | { attachmentId: string; kind: "upsert" | "delete" }
+  ),
+): Promise<void> {
+  const [version, attachmentId, kind] =
+    "version" in change
+      ? [change.version, null, "upsert"]
+      : [null, change.attachmentId, change.kind];
+  await runAtEnd(client, async () => {
+    await client.query("SELECT app.record_file_change($1, $2, $3, $4)", [
+      change.fileId,
+      version,
+      attachmentId,
+      kind,
+    ]);
+  });
+}
+
 export type Change = {
   type: string;
   id: string;

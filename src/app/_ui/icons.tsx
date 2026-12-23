@@ -6,6 +6,7 @@ const PATHS = {
   bell: "M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3zM6.5 14a1.6 1.6 0 0 0 3 0",
   check: "m3.5 8.5 3 3 6-7",
   chevron: "m4 6 4 4 4-4",
+  clock: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM8 5v3l2 1.5",
   close: "m4 4 8 8M12 4l-8 8",
   drag: "M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01",
   download: "M8 2.5v8M4.8 7.5 8 10.7l3.2-3.2M3 13.5h10",
