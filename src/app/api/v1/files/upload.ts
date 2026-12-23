@@ -61,6 +61,7 @@ export function answerContent<Target, Upload extends PendingUpload>(
   { readTarget, begin, release }: Steps<Target, Upload>,
 ): Promise<Response> {
   return runUpload(request, actor, {
+    maxBytes: maxFileBytes(),
     begin: async () => {
       const target = readTarget();
       // Saves the transfer where the length is known. What counts is the limit on the stream.

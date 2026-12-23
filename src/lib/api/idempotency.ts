@@ -186,6 +186,8 @@ export async function runOnce(
 
 /** What runUpload runs around the stream. Each step opens its own transaction. */
 export type UploadSteps<Upload, Content extends { sha256: string }> = {
+  /** The largest body that receive takes. A repetition is not read further either. */
+  maxBytes: number;
   /** Checks that the upload may happen and registers it, before any of the body is read. */
   begin: () => Promise<Upload>;
   /** Stores the body. */
@@ -199,9 +201,18 @@ export type UploadSteps<Upload, Content extends { sha256: string }> = {
   discard: (upload: Upload) => Promise<void>;
 };
 
-async function digest(body: AsyncIterable<Uint8Array>): Promise<string> {
+/** The checksum of the body, or null once it is larger than maxBytes. */
+async function digest(
+  body: AsyncIterable<Uint8Array>,
+  maxBytes: number,
+): Promise<string | null> {
   const hash = createHash("sha256");
-  for await (const chunk of body) hash.update(chunk);
+  let size = 0;
+  for await (const chunk of body) {
+    size += chunk.byteLength;
+    if (size > maxBytes) return null;
+    hash.update(chunk);
+  }
   return hash.digest("hex");
 }
 
@@ -233,13 +244,10 @@ export async function runUpload<Upload, Content extends { sha256: string }>(
   const body: AsyncIterable<Uint8Array> = request.body ?? new Blob([]).stream();
 
   const repeat = async (stored: Stored) => {
-    if (
-      stored.hash !== metadata &&
-      !(
-        stored.hash.startsWith(`${metadata}:`) &&
-        stored.hash === `${metadata}:${await digest(body)}`
-      )
-    ) {
+    // Read whatever the answer is: a client that is still sending would see the connection break
+    // instead of the answer.
+    const sha256 = await digest(body, steps.maxBytes);
+    if (stored.hash !== metadata && stored.hash !== `${metadata}:${sha256}`) {
       throw errors.idempotencyKeyReused();
     }
     return toResponse(stored);
