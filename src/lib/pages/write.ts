@@ -13,17 +13,22 @@ import {
   type Page,
   type PagePlace,
 } from "./read";
+import { findHidden } from "./content-titles";
 import {
-  PAGE_TITLE_MAX_LENGTH,
-  checkContent,
-  normalizePageTitle,
-} from "./rules";
+  NO_CONTENT,
+  checkEditable,
+  insertFirstContent,
+  type ContentRefusal,
+  type NewContent,
+} from "./content-write";
+import { PAGE_TITLE_MAX_LENGTH, normalizePageTitle } from "./rules";
 
-/** Every change names the version it is based on and adds a new one with its actor. */
+/**
+ * Title and type of a page. Every change names the version it is based on and adds a new one with
+ * its actor. The content has revisions of its own, see content-write.ts.
+ */
 
-export type PageRefusal =
-  | { status: "invalid"; field: string; message: string }
-  | { status: "too_large" };
+export type PageRefusal = Extract<ContentRefusal, { status: "invalid" }>;
 
 const INVALID_TYPE: PageRefusal = {
   status: "invalid",
@@ -31,34 +36,11 @@ const INVALID_TYPE: PageRefusal = {
   message: "Not an active page type of this workspace.",
 };
 
-/** Keys that are not set stay as they are. */
-export type PageChange = { title?: string; type?: string; content?: string };
-
-/** The normalized title, if one is given, or why title or content are refused. */
-function checkInput({
-  title: rawTitle,
-  content,
-}: PageChange): { status: "ok"; title?: string } | PageRefusal {
-  const title =
-    rawTitle === undefined ? undefined : normalizePageTitle(rawTitle);
-  if (title === null) {
-    return {
-      status: "invalid",
-      field: "title",
-      message: `The title is empty, longer than ${PAGE_TITLE_MAX_LENGTH} characters or holds control characters.`,
-    };
-  }
-  const checked = content === undefined ? "ok" : checkContent(content);
-  if (checked === "too_large") return { status: "too_large" };
-  if (checked === "not_storable") {
-    return {
-      status: "invalid",
-      field: "content",
-      message: "The content holds characters that cannot be stored.",
-    };
-  }
-  return { status: "ok", title };
-}
+const INVALID_TITLE: PageRefusal = {
+  status: "invalid",
+  field: "title",
+  message: `The title is empty, longer than ${PAGE_TITLE_MAX_LENGTH} characters or holds control characters.`,
+};
 
 async function isActiveType(
   client: PoolClient,
@@ -82,7 +64,8 @@ async function insertVersion(
     number: number;
     title: string;
     type: string;
-    content: string;
+    /** Only of a page that still has its content as Markdown. */
+    content: string | null;
   },
 ): Promise<void> {
   await client.query(
@@ -156,7 +139,8 @@ async function finish(
 export type CreatePageResult =
   | { status: "created"; page: Page }
   | { status: "not_found" | "forbidden" | "archived" }
-  | PageRefusal;
+  | PageRefusal
+  | Extract<ContentRefusal, { status: "unknown_target" }>;
 
 /** Creates a page with its first version at the end of its level. */
 export async function createPage(
@@ -165,18 +149,21 @@ export async function createPage(
   input: {
     title: string;
     type: string;
-    content: string;
+    /** From prepareNewContent. */
+    content?: NewContent;
     parentId?: string | null;
   },
 ): Promise<CreatePageResult> {
-  const checked = checkInput(input);
-  if (checked.status !== "ok") return checked;
-  const title = checked.title!;
+  const title = normalizePageTitle(input.title);
+  if (title === null) return INVALID_TITLE;
+  const { change, newTargets } = input.content ?? NO_CONTENT;
   return withActingAccount(actor, async (client) => {
     const may = (permission: "project.view" | "project.edit") =>
       clientHasPlacePermission(client, place.kind, place.id, permission);
     if (!(await may("project.view"))) return { status: "not_found" as const };
     if (!(await may("project.edit"))) return { status: "forbidden" as const };
+    const target = await findHidden(client, place.id, newTargets);
+    if (target) return { status: "unknown_target" as const, target };
     const found = await client.query<{ workspaceId: string; open: boolean }>(
       `SELECT workspace_id AS "workspaceId", app.lock_page_tree(workspace_id),
               app.place_is_open(id) AS open
@@ -225,8 +212,9 @@ export async function createPage(
       number: 1,
       title,
       type: input.type,
-      content: input.content,
+      content: null,
     });
+    await insertFirstContent(client, actor, { id, workspaceId }, change);
     if (parentId !== null) {
       await recordPage(client, workspaceId, place.id, parentId);
     }
@@ -244,57 +232,42 @@ export type ChangePageResult =
   | VersionConflict;
 
 /**
- * Adds a version with what is given: title and type, or the content. Without an actual change
- * there is no new one.
+ * Adds a version with the title, the type or both. What is not given stays as it is, and without an
+ * actual change there is no new version.
  */
 export async function changePage(
   actor: Actor,
   pageId: string,
-  change: PageChange & { version: number },
+  change: { version: number; title?: string; type?: string },
 ): Promise<ChangePageResult> {
-  const checked = checkInput(change);
-  if (checked.status !== "ok") return checked;
+  const newTitle =
+    change.title === undefined ? undefined : normalizePageTitle(change.title);
+  if (newTitle === null) return INVALID_TITLE;
   if (!UUID.test(pageId)) return { status: "not_found" };
   return withActingAccount(actor, async (client) => {
     // Before the row lock, so that the page does not change its place underneath.
     await lockTreeOf(client, pageId);
-    const access = await client.query<{
-      workspaceId: string;
-      placeId: string;
-      kind: PagePlace["kind"];
-    }>(
-      `SELECT p.workspace_id AS "workspaceId", p.place_id AS "placeId", pl.kind
-         FROM page p JOIN place pl ON pl.id = p.place_id WHERE p.id = $1`,
-      [pageId],
-    );
-    if (!access.rows[0]) return { status: "not_found" as const };
-    const { workspaceId, placeId, kind } = access.rows[0];
-    if (
-      !(await clientHasPlacePermission(client, kind, placeId, "project.edit"))
-    ) {
-      return { status: "forbidden" as const };
-    }
+    const access = await checkEditable(client, pageId);
+    if (access.status !== "ok") return access;
+    const { workspaceId, placeId } = access;
     const conflict = await lockVersion(client, "page", pageId, change.version);
     if (conflict) return conflict;
     const current = await client.query<{
       title: string;
       type: string;
-      content: string;
+      content: string | null;
     }>(
-      `SELECT p.title, p.type_id AS type, v.content
+      `SELECT p.title, p.type_id AS type,
+              CASE WHEN h.state_revision IS NULL THEN v.content END AS content
          FROM page p JOIN page_version v ON v.page_id = p.id AND v.number = p.version
+         JOIN page_head h ON h.page_id = p.id
         WHERE p.id = $1`,
       [pageId],
     );
     const before = current.rows[0]!;
-    const title = checked.title ?? before.title;
+    const title = newTitle ?? before.title;
     const type = change.type?.toLowerCase() ?? before.type;
-    const content = change.content ?? before.content;
-    if (
-      title === before.title &&
-      type === before.type &&
-      content === before.content
-    ) {
+    if (title === before.title && type === before.type) {
       return {
         status: "changed" as const,
         page: (await selectPage(client, pageId, PAGE_FIELDS)) as Page,
@@ -314,7 +287,7 @@ export async function changePage(
       number,
       title,
       type,
-      content,
+      content: before.content,
     });
     await client.query(
       "UPDATE page SET title = $2, type_id = $3, version = $4 WHERE id = $1",

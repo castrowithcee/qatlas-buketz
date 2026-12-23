@@ -41,7 +41,8 @@ const pageUrl = (id: string) => `/api/v1/pages/${id}`;
 
 const get = (url: string, who: Who = "manager") =>
   fetch(new URL(url, baseUrl), {
-    headers: { Authorization: `Bearer ${tokenOf(who)}` },
+    // No keep-alive, see oberflaeche-konten.test.ts.
+    headers: { Authorization: `Bearer ${tokenOf(who)}`, Connection: "close" },
   });
 const send = (
   method: "POST" | "PUT",
@@ -54,6 +55,7 @@ const send = (
     method,
     headers: {
       Authorization: `Bearer ${tokenOf(who)}`,
+      Connection: "close",
       "Content-Type": "application/json",
       "Idempotency-Key": key,
     },
@@ -102,7 +104,7 @@ const sql = (text: string) => psql("postgres", text);
 /** Hashed, the amounts are more than the output of a process may hold. */
 const state = () =>
   sql(
-    `SELECT ${["page", "page_version"]
+    `SELECT ${["page", "page_version", "page_head", "page_change"]
       .map(
         (table) =>
           `(SELECT md5(coalesce(string_agg(t::text, ';' ORDER BY t::text), '')) FROM app.${table} t WHERE workspace_id = '${ws.own}')`,
@@ -190,6 +192,7 @@ afterAll(() => {
     "postgres",
     `DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
   (SELECT id::text FROM app.api_token WHERE user_id IN (${userList}));
+DELETE FROM app.job WHERE key IN (SELECT id::text FROM app.page WHERE workspace_id = '${ws.own}');
 DELETE FROM app.workspace WHERE id IN ('${ws.own}', '${ws.other}');
 DELETE FROM app.auth_user WHERE id IN (${userList});
 SELECT 'left ' || count(*) FROM app.page WHERE workspace_id IN ('${ws.own}', '${ws.other}');`,
@@ -302,7 +305,7 @@ describe("the move to another place", () => {
     const leaf = await create("leaf", child.id);
     await ok(
       await send("PUT", `${pageUrl(leaf.id)}/content`, {
-        version: 1,
+        revision: 0,
         content: "zwei",
       }),
     );
@@ -338,7 +341,10 @@ describe("the move to another place", () => {
       sql(
         `SELECT string_agg(number::text, ',' ORDER BY number) FROM app.page_version WHERE page_id = '${leaf.id}'`,
       ),
-    ).toBe("1,2");
+    ).toBe("1");
+    expect(
+      await (await get(`${pageUrl(leaf.id)}/content`, "guest")).text(),
+    ).toBe("zwei\n");
 
     // Who reads the old place alone loses the pages and learns nothing about the new one.
     for (const page of [root, child, leaf]) {
@@ -368,7 +374,7 @@ describe("the move to another place", () => {
     ).toEqual([root, child, leaf].map(({ id }) => `upsert ${id}`).sort());
     // The history belongs to the right in the new place.
     expect(await ok(await get(pageUrl(leaf.id), "guest"))).toMatchObject({
-      version: 2,
+      version: 1,
       createdBy: null,
       updatedBy: null,
     });

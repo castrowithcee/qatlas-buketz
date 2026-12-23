@@ -4,7 +4,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
 import { API_RATE_LIMIT } from "./contract";
 import { authenticateRequest, type ApiAuth } from "./auth";
 import { logApiError, routePattern } from "./error-log";
-import { runIdempotent } from "./idempotency";
+import { runIdempotent, runPrepared } from "./idempotency";
 import { API_BASE_HEADERS, ApiError, errorResponse, errors } from "./errors";
 
 /**
@@ -25,7 +25,7 @@ export type ApiContext = {
 
 type RawParams = Record<string, string | string[] | undefined>;
 
-export type ApiRouteOptions = {
+export type ApiRouteOptions<Prepared = undefined> = {
   /**
    * "any": token or session. "session": account management, which a token may never do; a request
    * with a Bearer header is refused with 403 even if it also carries a valid session cookie.
@@ -39,18 +39,30 @@ export type ApiRouteOptions = {
    * "upload": a handler that runs through runUpload, because its body must not be held in memory.
    */
   idempotent?: false | "operations" | "upload";
+  /**
+   * Long work in front of a write that runs once per key, such as a conversion. No transaction is
+   * open meanwhile. It may read and refuse, and what it returns is given to the handler.
+   */
+  prepare?: (context: ApiContext) => Promise<Prepared>;
 };
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-export type ApiHandler = (context: ApiContext) => Promise<Response> | Response;
+export type ApiHandler<Prepared = undefined> = (
+  context: ApiContext,
+  prepared: Prepared,
+) => Promise<Response> | Response;
 
 export type ApiRoute = ((
   request: Request,
   context?: { params: Promise<RawParams> },
 ) => Promise<Response>) & {
   /** What is behind the route, for a batch that has done the checks in front of it already. */
-  inner: { options: ApiRouteOptions; handler: ApiHandler };
+  inner: {
+    options: Pick<ApiRouteOptions, "access" | "idempotent">;
+    /** Does the long work, if any, and returns the write itself. */
+    begin: (context: ApiContext) => Promise<() => Promise<Response> | Response>;
+  };
 };
 
 /**
@@ -68,10 +80,14 @@ export async function countRequests(auth: ApiAuth, count = 1): Promise<void> {
   if (!limit.allowed) throw errors.rateLimited(limit.retryAfter);
 }
 
-export function apiRoute(
-  options: ApiRouteOptions,
-  handler: ApiHandler,
+export function apiRoute<Prepared = undefined>(
+  { prepare, ...options }: ApiRouteOptions<Prepared>,
+  handler: ApiHandler<Prepared>,
 ): ApiRoute {
+  const begin = async (context: ApiContext) => {
+    const prepared = (await prepare?.(context)) as Prepared;
+    return () => handler(context, prepared);
+  };
   const answer = async (
     request: Request,
     context?: { params: Promise<RawParams> },
@@ -95,10 +111,13 @@ export function apiRoute(
         throw errors.originMismatch();
       }
       const params = (await context?.params) ?? {};
-      const execute = () => handler({ request, auth, params });
+      const open = () => begin({ request, auth, params });
+      const execute = async () => (await open())();
       const response =
         writes && options.idempotent === undefined
-          ? await runIdempotent(request, auth.actor, execute)
+          ? await (prepare
+              ? runPrepared(request, auth.actor, open)
+              : runIdempotent(request, auth.actor, execute))
           : await execute();
       for (const [name, value] of Object.entries(API_BASE_HEADERS)) {
         response.headers.set(name, value);
@@ -138,5 +157,5 @@ export function apiRoute(
     }
     return response;
   };
-  return Object.assign(route, { inner: { options, handler } });
+  return Object.assign(route, { inner: { options, begin } });
 }

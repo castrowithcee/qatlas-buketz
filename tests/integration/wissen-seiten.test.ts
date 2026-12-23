@@ -36,7 +36,12 @@ const type = {
 };
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
-type Doc = { id: string; version: number; [key: string]: unknown };
+type Doc = {
+  id: string;
+  version: number;
+  revision: number;
+  [key: string]: unknown;
+};
 type Who = Name | { token: string };
 const tokenOf = (who: Who) =>
   typeof who === "string" ? tokens[who].token : who.token;
@@ -84,16 +89,23 @@ async function refusal(response: Response, status: number, code: string) {
   expect(body.error.code).toBe(code);
   return body.error;
 }
-const create = async (body: object = {}, url = inProject(), who?: Who) =>
-  ok(
+const create = async (body: object = {}, url = inProject(), who?: Who) => {
+  const { notes, omittedNotes, ...page } = await ok(
     await send("POST", url, { title: "Plan", type: type.plan, ...body }, who),
     201,
   );
-const put = async (page: Doc, content: string, who?: Who) =>
+  expect([notes, omittedNotes]).toEqual([[], 0]);
+  return page as Doc;
+};
+/** Another version. */
+const retitle = async (page: Doc, title: string, who?: Who) =>
   ok(
-    await send("PUT", contentUrl(page.id), content, who, {
-      "If-Match": `"${page.version}"`,
-    }),
+    await send(
+      "PATCH",
+      pageUrl(page.id),
+      { version: page.version, title },
+      who,
+    ),
   );
 const read = async (id: string, who?: Who) => {
   const response = await get(contentUrl(id), who);
@@ -109,7 +121,7 @@ const sql = (text: string) => psql("postgres", text);
 /** Everything about pages in the workspace, to show that a refusal changed nothing. */
 const state = () =>
   sql(
-    `SELECT ${["page", "page_version"]
+    `SELECT ${["page", "page_version", "page_head", "page_change"]
       .map(
         (table) =>
           `(SELECT coalesce(string_agg(t::text, ';' ORDER BY t::text), '') FROM app.${table} t WHERE workspace_id = '${ws.own}')`,
@@ -118,7 +130,7 @@ const state = () =>
   );
 const versions = (id: string) =>
   sql(
-    `SELECT number || ' ' || title || ' ' || content || ' ' || created_by || ' ' || coalesce(created_by_token::text, '-')
+    `SELECT number || ' ' || title || ' ' || coalesce(content, '-') || ' ' || created_by || ' ' || coalesce(created_by_token::text, '-')
        FROM app.page_version WHERE page_id = '${id}' ORDER BY number`,
   ).split("\n");
 const tokenId = (hash: string) =>
@@ -195,6 +207,7 @@ afterAll(() => {
     "postgres",
     `DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
   (SELECT id::text FROM app.api_token WHERE user_id IN (${userList}));
+DELETE FROM app.job WHERE key IN (SELECT id::text FROM app.page WHERE workspace_id = '${ws.own}');
 DELETE FROM app.workspace WHERE id IN ('${ws.own}', '${ws.other}');
 DELETE FROM app.auth_user WHERE id IN (${userList});
 SELECT 'left ' || count(*) FROM app.page_version WHERE workspace_id IN ('${ws.own}', '${ws.other}');`,
@@ -218,6 +231,7 @@ describe("pages and versions", () => {
         title: "Ein Plan",
         type: type.plan,
         version: 1,
+        revision: 1,
         hasChildren: false,
         updatedOn: (page.updatedAt as string).slice(0, 10),
         createdBy: ids.editor,
@@ -243,15 +257,15 @@ describe("pages and versions", () => {
     }
   });
 
-  it("adds a version per change of content, title or type", async () => {
+  it("adds a version per change of title or type", async () => {
     const page = await create({ content: "alt" });
-    const written = await put(page, "neu", "manager");
+    const written = await retitle(page, "Titel", "manager");
     expect(written).toMatchObject({
       version: 2,
+      revision: 1,
       createdBy: ids.editor,
       updatedBy: ids.manager,
     });
-    expect(await read(page.id)).toBe("neu");
     const retyped = await ok(
       await send("PATCH", pageUrl(page.id), {
         version: 2,
@@ -260,25 +274,22 @@ describe("pages and versions", () => {
       }),
     );
     expect(retyped).toMatchObject({ version: 3, title: "Neu" });
-    // What is already there adds no version, neither as JSON nor as Markdown.
-    expect(await put(retyped, "neu")).toEqual(retyped);
-    const viaJson = await ok(
-      await send("PUT", contentUrl(page.id), { version: 3, content: "neu" }),
-    );
-    expect(viaJson).toEqual(retyped);
+    // What is already there adds no version.
+    expect(await retitle(retyped, " Neu ")).toEqual(retyped);
+    expect(await read(page.id)).toBe("alt\n");
     const editor = tokenId(tokens.editor.hash);
     expect(versions(page.id)).toEqual([
-      `1 Plan alt ${ids.editor} ${editor}`,
-      `2 Plan neu ${ids.manager} ${tokenId(tokens.manager.hash)}`,
-      `3 Neu neu ${ids.editor} ${editor}`,
+      `1 Plan - ${ids.editor} ${editor}`,
+      `2 Titel - ${ids.manager} ${tokenId(tokens.manager.hash)}`,
+      `3 Neu - ${ids.editor} ${editor}`,
     ]);
   });
 
   it("does not let two changes of the same version overwrite each other", async () => {
-    const page = await create({ content: "Basis" });
+    const page = await create();
     const answers = await Promise.all(
-      ["eins", "zwei"].map((content) =>
-        send("PUT", contentUrl(page.id), content, "editor", {
+      ["eins", "zwei"].map((title) =>
+        send("PATCH", pageUrl(page.id), { title }, "editor", {
           "If-Match": '"1"',
         }),
       ),
@@ -291,10 +302,10 @@ describe("pages and versions", () => {
       "version_conflict",
     );
     expect(error.currentVersion).toBe(2);
-    expect(await read(page.id)).toBe(won);
+    expect(await ok(await get(pageUrl(page.id)))).toMatchObject({ title: won });
     expect(versions(page.id)).toHaveLength(2);
     await refusal(
-      await send("PUT", contentUrl(page.id), "ohne If-Match"),
+      await send("PATCH", pageUrl(page.id), { title: "ohne If-Match" }),
       400,
       "invalid_request",
     );
@@ -303,11 +314,10 @@ describe("pages and versions", () => {
   it("repeats with the same key without a second version", async () => {
     const page = await create();
     const headers = { "Idempotency-Key": randomUUID(), "If-Match": '"1"' };
-    const url = contentUrl(page.id);
-    const first = await ok(await send("PUT", url, "a", "editor", headers));
-    expect(await ok(await send("PUT", url, "a", "editor", headers))).toEqual(
-      first,
-    );
+    const again = () =>
+      send("PATCH", pageUrl(page.id), { title: "a" }, "editor", headers);
+    const first = await ok(await again());
+    expect(await ok(await again())).toEqual(first);
     expect(versions(page.id)).toHaveLength(2);
   });
 
@@ -330,7 +340,7 @@ describe("pages and versions", () => {
         }),
         field === "content"
           ? await send("PUT", contentUrl(page.id), value, "editor", {
-              "If-Match": '"1"',
+              "If-Match": '"0"',
             })
           : await send("PATCH", pageUrl(page.id), {
               version: 1,
@@ -349,7 +359,7 @@ describe("pages and versions", () => {
         contentUrl(page.id),
         Buffer.from([0x61, 0xff]),
         "editor",
-        { "If-Match": '"1"' },
+        { "If-Match": '"0"' },
       ),
       400,
       "invalid_request",
@@ -357,15 +367,15 @@ describe("pages and versions", () => {
     expect(state()).toBe(before);
   });
 
-  it("writes in a batch", async () => {
+  it("writes in a batch, except for the content of a page that exists", async () => {
     const page = await create();
-    const response = await ok<{ results: { status: number }[] }>(
+    const response = await ok<{ results: { status: number; body: Doc }[] }>(
       await send("POST", "/api/v1/batch", {
         operations: [
           {
             method: "POST",
             path: inTeamspace(),
-            body: { title: "B", type: type.plan },
+            body: { title: "B", type: type.plan, content: "im Batch" },
           },
           {
             method: "PATCH",
@@ -375,15 +385,15 @@ describe("pages and versions", () => {
           {
             method: "PUT",
             path: contentUrl(page.id),
-            body: { version: 2, content: "im Batch" },
+            body: { revision: 0, content: "x" },
           },
         ],
       }),
     );
     expect(response.results.map(({ status }) => status)).toEqual([
-      201, 200, 200,
+      201, 200, 400,
     ]);
-    expect(await read(page.id)).toBe("im Batch");
+    expect(await read(response.results[0]!.body.id)).toBe("im Batch\n");
   });
 
   it("records every version for the members of the place", async () => {
@@ -393,9 +403,12 @@ describe("pages and versions", () => {
     const [reader, admin] = [await start("reader"), await start("admin")];
     const own = await create({ title: "Delta" });
     const shared = await create({ title: "Delta" }, inTeamspace());
-    await put(own, "x");
+    await retitle(own, "Epsilon");
+    // The job that follows the content of other pages may run now.
     const since = async (cursor: string | null, who: Who) =>
-      (await ok<Listing>(await get(`${changes}?after=${cursor}`, who))).data;
+      (
+        await ok<Listing>(await get(`${changes}?after=${cursor}`, who))
+      ).data.filter(({ id }) => [own.id, shared.id].includes(id));
     expect(await since(reader, "reader")).toEqual([
       {
         type: "page",
@@ -545,7 +558,7 @@ describe("the tree", () => {
 describe("rights", () => {
   it("a reader reads the current version, but changes nothing", async () => {
     for (const url of [inProject(), inTeamspace()]) {
-      const page = await put(await create({ content: "alt" }, url), "neu");
+      const page = await create({ content: "Text" }, url);
       const before = state();
       expect(await ok(await get(pageUrl(page.id), "reader"))).toEqual({
         ...page,
@@ -557,17 +570,17 @@ describe("rights", () => {
         updatedByToken: null,
         updatedAt: null,
       });
-      expect(await read(page.id, "reader")).toBe("neu");
+      expect(await read(page.id, "reader")).toBe("Text\n");
       for (const response of [
         await send("POST", url, { title: "X", type: type.plan }, "reader"),
         await send(
           "PATCH",
           pageUrl(page.id),
-          { version: 2, title: "X" },
+          { version: 1, title: "X" },
           "reader",
         ),
         await send("PUT", contentUrl(page.id), "X", "reader", {
-          "If-Match": '"2"',
+          "If-Match": '"1"',
         }),
       ]) {
         await refusal(response, 403, "forbidden");
@@ -628,7 +641,7 @@ describe("rights", () => {
   });
 
   it("holds in the database as well", async () => {
-    const page = await put(await create({ content: "alt" }), "neu");
+    const page = await retitle(await create({ content: "Text" }), "Neu");
     const child = await create({ parentId: page.id });
     const elsewhere = await create({}, inProject(projects[1]), "manager");
     const before = state();
