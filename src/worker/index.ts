@@ -1,14 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { closePool } from "@/lib/db";
-import { runScanRound } from "@/lib/files";
+import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
 import {
   claimNext,
   complete,
+  DELIVERY_JOB,
   enqueueUnlessPending,
   fail,
   recordHeartbeat,
   removeHeartbeat,
   type Job,
+  type JobTypes,
 } from "@/lib/jobs";
 import { errorFields, log } from "@/lib/log";
 import { handlers } from "./handlers";
@@ -20,6 +22,7 @@ const CLEANUP_INTERVAL_MS = 3_600_000;
 /** Webhooks that are served at the same time, so that a slow receiver holds up few others. */
 const MAX_DELIVERIES = 4;
 const SCAN_ROUND_INTERVAL_MS = 60_000;
+const UNREAD_ROUND_INTERVAL_MS = 30_000;
 // Read by the container healthcheck (compose.yaml): touched after each successful heartbeat.
 const ALIVE_FILE = "/tmp/worker-alive";
 
@@ -92,7 +95,7 @@ async function processJob(job: Job): Promise<void> {
  * while no job is due and tells whether there was any.
  */
 async function runJobs(
-  deliveries: boolean,
+  types: JobTypes,
   limit: number,
   idle?: () => Promise<boolean>,
 ): Promise<void> {
@@ -103,7 +106,7 @@ async function runJobs(
       continue;
     }
     try {
-      const job = await claimNext(workerId, deliveries);
+      const job = await claimNext(workerId, types);
       if (job) {
         const work = processJob(job)
           .catch((error) =>
@@ -152,7 +155,21 @@ async function main(): Promise<void> {
     await runScanRound();
     return true;
   };
-  await Promise.all([runJobs(false, 1, scan), runJobs(true, MAX_DELIVERIES)]);
+  let nextUnreadRound = 0;
+  // Catches up on file versions without text, one block after the other.
+  const unread = async () => {
+    if (Date.now() < nextUnreadRound) return false;
+    nextUnreadRound = Date.now() + UNREAD_ROUND_INTERVAL_MS;
+    if ((await queueUnreadFiles()) === 0) return false;
+    nextUnreadRound = 0;
+    return true;
+  };
+  // Other people's servers and a file that takes its whole time limit hold up nothing else.
+  await Promise.all([
+    runJobs({ except: [DELIVERY_JOB, READ_JOB] }, 1, scan),
+    runJobs({ only: DELIVERY_JOB }, MAX_DELIVERIES),
+    runJobs({ only: READ_JOB }, 1, unread),
+  ]);
 
   clearInterval(heartbeat);
   clearInterval(cleanup);
