@@ -84,11 +84,12 @@ describe("OpenAPI document", () => {
 });
 
 describe("lists", () => {
-  it("all offer TOON, other endpoints do not", () => {
+  it("all offer TOON, like summaries and nothing else", () => {
     for (const { method, path, query, responses } of endpoints) {
       const success = responses[200];
       const isList =
-        success instanceof z.ZodObject && "nextCursor" in success.shape;
+        path.endsWith("/entries/summary") ||
+        (success instanceof z.ZodObject && "nextCursor" in success.shape);
       expect(query?.shape.format === formatParam, path).toBe(isList);
       if (method !== "GET") continue;
       const content = (

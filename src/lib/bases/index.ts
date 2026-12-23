@@ -28,7 +28,25 @@ import { recordChange } from "@/lib/sync";
 import { normalizeBaseDescription, normalizeBaseName } from "./rules";
 import { ENTRY_COUNT_SQL, UUID } from "./shared";
 
+export * from "./entries";
+export type { BaseEntry } from "./entry";
+export type { BaseCondition } from "./entry-filter";
+export * from "./entry-query";
+export {
+  changeBaseField,
+  createBaseField,
+  getBaseField,
+  listBaseFields,
+  type BaseField,
+  type BaseFieldChange,
+  type BaseFieldCursor,
+  type BaseFieldPage,
+  type ChangeBaseFieldResult,
+  type CreateBaseFieldResult,
+  type NumberFormat,
+} from "./fields";
 export * from "./members";
+export * from "./options";
 export * from "./rules";
 export * from "./tables";
 
