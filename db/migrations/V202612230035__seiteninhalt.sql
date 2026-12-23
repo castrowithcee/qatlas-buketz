@@ -17,6 +17,8 @@ CREATE TABLE app.page_head (
   -- Revision of the last checkpoint.
   state_revision integer CHECK (state_revision BETWEEN 0 AND revision),
   CHECK (revision = 0 OR state_revision IS NOT NULL),
+  -- Highest revision that a version of the content covers. The log up to it may be deleted.
+  covered_revision integer CHECK (covered_revision BETWEEN 0 AND revision),
   FOREIGN KEY (page_id, workspace_id) REFERENCES app.page (id, workspace_id) ON DELETE CASCADE
 );
 
@@ -142,6 +144,66 @@ CREATE POLICY page_content_update ON app.page_content FOR UPDATE
                   WHERE p.id = page_id AND app.has_place_permission(p.place_id, 'project.edit')))
   WITH CHECK (EXISTS (SELECT 1 FROM app.page p
                        WHERE p.id = page_id AND app.has_place_permission(p.place_id, 'project.edit')));
+
+-- For the job that follows the content, which may have to tell about a page whose last writer may
+-- no longer see it. Definer: the caller names a page and nothing else, so all it can say is that
+-- this page changed. Requests act for an account and record with their own rights.
+CREATE FUNCTION app.record_page_change(page uuid) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  found_page record;
+BEGIN
+  IF app.acting_account() IS NOT NULL THEN
+    RAISE EXCEPTION 'only the worker records this' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- Locked before the head of the sequence, so that it does not move in between.
+  SELECT p.workspace_id, p.place_id, p.version INTO found_page
+    FROM app.page p WHERE p.id = page FOR SHARE;
+  IF FOUND THEN
+    PERFORM app.append_change(found_page.workspace_id, found_page.place_id, 'page', page,
+      'upsert', found_page.version, NULL);
+  END IF;
+END;
+$$;
+
+-- Cleanup by the worker, the only way to delete from the log. Per page everything up to the last
+-- checkpoint that a version covers and that no base needs any more goes, at most `batch` rows of
+-- each table. An hour more than the day of a base, for a write that is converted at that moment.
+CREATE FUNCTION app.delete_covered_page_history(batch integer) RETURNS integer
+  LANGUAGE sql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH kept AS (
+    SELECT h.page_id,
+           (SELECT max(s.revision) FROM app.page_state s
+             WHERE s.page_id = h.page_id
+               AND s.revision <= LEAST(h.state_revision, h.covered_revision,
+                     -- The oldest revision that may still be a base.
+                     COALESCE((SELECT min(c.revision) - 1 FROM app.page_change c
+                                WHERE c.page_id = h.page_id
+                                  AND c.created_at > now() - interval '25 hours'), h.revision))
+           ) AS revision
+      FROM app.page_head h
+     WHERE h.covered_revision IS NOT NULL
+  ), changes AS (
+    DELETE FROM app.page_change d
+     WHERE (d.page_id, d.revision) IN (
+       SELECT c.page_id, c.revision FROM kept k
+         JOIN app.page_change c ON c.page_id = k.page_id AND c.revision <= k.revision
+        LIMIT batch)
+    RETURNING 1
+  ), states AS (
+    DELETE FROM app.page_state d
+     WHERE (d.page_id, d.revision) IN (
+       SELECT s.page_id, s.revision FROM kept k
+         JOIN app.page_state s ON s.page_id = k.page_id AND s.revision < k.revision
+        LIMIT batch)
+    RETURNING 1
+  )
+  SELECT (SELECT count(*) FROM changes)::integer + (SELECT count(*) FROM states)::integer
+$$;
 
 -- Jobs that stand for the same work, such as following the changes of one page. One of them waits
 -- at a time, while another one may be running.

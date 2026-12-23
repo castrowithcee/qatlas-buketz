@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, psql, psqlSession } from "./stack";
+import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 
 // The content of pages: read in three formats, joined when several write, and kept from everybody
 // without the right. Everything is created and removed with SQL.
@@ -743,5 +743,182 @@ COMMIT;`,
       `DELETE FROM page_head ${own};`,
     ]);
     expect(state()).toBe(before);
+  });
+});
+
+describe("following the content", () => {
+  const changes = `/api/v1/workspaces/${ws.own}/changes`;
+  const cursor = async () =>
+    (await ok<{ nextCursor: string }>(await get(changes))).nextCursor;
+  const entries = async (after: string, id: string) =>
+    (
+      await ok<{ data: { id: string; kind: string; version: number }[] }>(
+        await get(`${changes}?after=${after}`),
+      )
+    ).data.filter((entry) => entry.id === id);
+  const followed = (id: string) =>
+    sql(
+      `SELECT revision || ' ' || content::text FROM app.page_content WHERE page_id = '${id}'`,
+    );
+  const jobs = (id: string) =>
+    sql(
+      `SELECT coalesce(string_agg(status, ','), '') FROM app.job WHERE key = '${id}' AND status <> 'done'`,
+    );
+  const due = (id: string) =>
+    sql(`UPDATE app.job SET run_at = now() WHERE key = '${id}'`);
+  /** Lets the waiting job of the page run now. */
+  async function follow(id: string) {
+    due(id);
+    expect(
+      await waitFor(
+        async () => jobs(id),
+        (left) => left === "",
+        30_000,
+        500,
+      ),
+    ).toBe("");
+  }
+
+  beforeAll(() => {
+    // The tests above used up much of the minute.
+    sql(
+      `DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
+         (SELECT id::text FROM app.api_token WHERE user_id IN (${userList}))`,
+    );
+  });
+
+  it("brings page_content and one entry after several changes", async () => {
+    const page = await create("eins");
+    await ok(await put(page.id, 1, "zwei"));
+    await ok(await put(page.id, 2, "drei", "ben"));
+    const after = await cursor();
+    await follow(page.id);
+    expect(followed(page.id)).toMatch(/^3 .*"drei"/);
+    expect(await entries(after, page.id)).toEqual([
+      expect.objectContaining({ kind: "upsert", version: 1 }),
+    ]);
+    // Never an older revision over a newer one.
+    sql(
+      `UPDATE app.page_content SET revision = 99 WHERE page_id = '${page.id}'`,
+    );
+    await ok(await put(page.id, 3, "vier"));
+    await follow(page.id);
+    expect(followed(page.id)).toMatch(/^99 .*"drei"/);
+  });
+
+  it("makes the entry without content when the last writer lost the right", async () => {
+    const token = createApiTokenValue();
+    sql(
+      `INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ('${ids.ben}', 'r ${run}', '${token.hash}', 'r')`,
+    );
+    const revoked = await create("eins");
+    await ok(await put(revoked.id, 1, "zwei", { token: token.token }));
+    const removed = await create("eins");
+    await ok(await put(removed.id, 1, "zwei", "ben"));
+    const gone = await create("eins");
+    await ok(await put(gone.id, 1, "zwei", "ben"));
+    // None of the jobs may run before the rights are gone.
+    for (const { id } of [revoked, removed, gone]) {
+      sql(
+        `UPDATE app.job SET run_at = now() + interval '1 hour' WHERE key = '${id}'`,
+      );
+    }
+    const after = await cursor();
+    sql(
+      `UPDATE app.api_token SET revoked_at = now() WHERE token_hash = '${token.hash}'`,
+    );
+    await follow(revoked.id);
+    sql(
+      `DELETE FROM app.place_member WHERE place_id = '${project}' AND user_id = '${ids.ben}'`,
+    );
+    sql(`DELETE FROM app.page WHERE id = '${gone.id}'`);
+    for (const page of [removed, gone]) await follow(page.id);
+    for (const { id } of [revoked, removed]) {
+      expect(followed(id)).toBe("");
+      expect(await entries(after, id)).toHaveLength(1);
+    }
+    expect(await entries(after, gone.id)).toEqual([]);
+    // No request can use the way of the worker.
+    expect(
+      psqlSession(
+        "buketz_app",
+        `BEGIN;
+SELECT set_config('buketz.acting_account', '${ids.anna}', true) \\g /dev/null
+SELECT app.record_page_change('${removed.id}');
+COMMIT;`,
+      ),
+    ).toContain("only the worker");
+  });
+
+  it("follows after the worker was killed", async () => {
+    let page: Page;
+    let after: string;
+    compose(["kill", "worker"]);
+    try {
+      page = await create("eins");
+      await ok(await put(page.id, 1, "zwei"));
+      after = await cursor();
+      expect(followed(page.id)).toBe("");
+      due(page.id);
+    } finally {
+      compose(["start", "worker"]);
+    }
+    await follow(page.id);
+    expect(followed(page.id)).toMatch(/^2 .*"zwei"/);
+    expect(await entries(after, page.id)).toHaveLength(1);
+  });
+
+  it("deletes only what a version covers and no base needs", async () => {
+    const page = await create("eins");
+    const own = `WHERE page_id = '${page.id}'`;
+    // Updates without anything in them, the next write then sets a checkpoint.
+    sql(
+      `UPDATE app.page_head SET revision = 499 ${own};
+INSERT INTO app.page_change (page_id, workspace_id, revision, yjs_update, blocks)
+  SELECT '${page.id}', '${ws.own}', n, '\\x0000'::bytea, '{}'::text[] FROM generate_series(2, 499) n`,
+    );
+    await ok(await put(page.id, 499, "eins zwei"));
+    await ok(await put(page.id, 500, "eins zwei drei"));
+    await ok(await put(page.id, 501, "eins zwei drei vier"));
+    const kept = () =>
+      sql(
+        `SELECT (SELECT count(*) || ' ' || min(revision) FROM app.page_change ${own})
+           || ' ' || (SELECT string_agg(revision::text, ',' ORDER BY revision) FROM app.page_state ${own})`,
+      );
+    const age = (through: number) =>
+      sql(
+        `UPDATE app.page_change SET created_at = now() - interval '48 hours' ${own} AND revision <= ${through}`,
+      );
+    const cover = (revision: number) =>
+      sql(`UPDATE app.page_head SET covered_revision = ${revision} ${own}`);
+    const clean = () => sql("SELECT app.delete_covered_page_history(10000)");
+    const all = "502 1 0,500";
+
+    age(499);
+    cover(502);
+    clean();
+    expect(kept()).toBe(all);
+    age(501);
+    sql(`UPDATE app.page_head SET covered_revision = NULL ${own}`);
+    clean();
+    expect(kept()).toBe(all);
+    cover(499);
+    clean();
+    expect(kept()).toBe(all);
+
+    cover(502);
+    const id = sql(
+      "INSERT INTO app.job (type) VALUES ('page_history.cleanup') RETURNING id",
+    ).split("\n")[0];
+    await waitFor(
+      async () => sql(`SELECT status FROM app.job WHERE id = ${id}`),
+      (status) => status === "done",
+      30_000,
+      500,
+    );
+    expect(kept()).toBe("2 501 500");
+    await refusal(await put(page.id, 500, "x"), 409, "revision_expired");
+    await ok(await put(page.id, 501, "null eins zwei drei"));
+    expect((await read(page.id)).text).toBe("null eins zwei drei vier\n");
   });
 });
