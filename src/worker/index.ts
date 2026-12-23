@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
+import { FETCH_JOB } from "@/lib/link-previews/job";
 import {
   claimNext,
   complete,
@@ -21,6 +22,8 @@ const POLL_INTERVAL_MS = 1_000;
 const CLEANUP_INTERVAL_MS = 3_600_000;
 /** Webhooks that are served at the same time, so that a slow receiver holds up few others. */
 const MAX_DELIVERIES = 4;
+/** Below what the fetcher serves at the same time. */
+const MAX_FETCHES = 2;
 const SCAN_ROUND_INTERVAL_MS = 60_000;
 const UNREAD_ROUND_INTERVAL_MS = 30_000;
 // Read by the container healthcheck (compose.yaml): touched after each successful heartbeat.
@@ -63,6 +66,7 @@ async function scheduleCleanup(): Promise<void> {
       "page_history.cleanup",
       "pages.purge",
       "notifications.cleanup",
+      "link-previews.cleanup",
     ]) {
       await enqueueUnlessPending(type);
     }
@@ -166,9 +170,10 @@ async function main(): Promise<void> {
   };
   // Other people's servers and a file that takes its whole time limit hold up nothing else.
   await Promise.all([
-    runJobs({ except: [DELIVERY_JOB, READ_JOB] }, 1, scan),
+    runJobs({ except: [DELIVERY_JOB, READ_JOB, FETCH_JOB] }, 1, scan),
     runJobs({ only: DELIVERY_JOB }, MAX_DELIVERIES),
     runJobs({ only: READ_JOB }, 1, unread),
+    runJobs({ only: FETCH_JOB }, MAX_FETCHES),
   ]);
 
   clearInterval(heartbeat);
