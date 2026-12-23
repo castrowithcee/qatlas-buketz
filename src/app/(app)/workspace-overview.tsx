@@ -6,12 +6,14 @@ import {
   workspaceGroupsPath,
   workspaceMembersPath,
   workspaceProjectsPath,
+  workspaceSettingsPath,
 } from "@/lib/auth/routes";
 import type { NavWorkspace } from "@/app/_ui/app-frame";
 
 export type OverviewWorkspace = Omit<NavWorkspace, "teamspaces"> & {
   canCreate: boolean;
   canManageMembers: boolean;
+  canManageSettings: boolean;
 };
 
 const linkClass = "inline-flex items-center text-sm underline";
@@ -66,6 +68,14 @@ export function WorkspaceOverview({
           <Link href={workspaceGroupsPath(workspace.id)} className={linkClass}>
             Gruppen
           </Link>
+          {workspace.canManageSettings && (
+            <Link
+              href={workspaceSettingsPath(workspace.id)}
+              className={linkClass}
+            >
+              Einstellungen
+            </Link>
+          )}
         </div>
         {workspace.projects.length === 0 ? (
           <p className="text-muted text-sm">
