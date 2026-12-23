@@ -27,7 +27,7 @@ export function PageHeader({
           aria-label={back.label}
           className="text-muted rounded-control -ml-3 flex size-11 shrink-0 items-center justify-center md:hidden"
         >
-          <Icon name="chevron" className="size-5 rotate-90" />
+          <Icon name="back" className="size-5" />
         </Link>
       )}
       {icon && (
