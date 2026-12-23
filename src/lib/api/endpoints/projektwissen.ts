@@ -13,6 +13,7 @@ import {
 import { versionField, type Endpoint } from "../contract";
 import { fieldsParam, listQuery } from "../query";
 import { actorSchema } from "./aufgaben";
+import { linksFieldSchema } from "./verweise";
 import {
   placeGroupEndpoints,
   projectParamsSchema,
@@ -135,7 +136,7 @@ export const pageCreationSchema = z.strictObject({
 
 export const pageParamsSchema = z.object({ pageId: z.uuid() });
 export const pageQuerySchema = z.strictObject({
-  fields: fieldsParam(PAGE_RESPONSE_FIELDS, PAGE_RESPONSE_FIELDS),
+  fields: fieldsParam([...PAGE_RESPONSE_FIELDS, "links"], PAGE_RESPONSE_FIELDS),
 });
 export const pageChangeSchema = z
   .strictObject({
@@ -641,7 +642,9 @@ export const projektwissenEndpoints: Endpoint[] = [
       "For everybody who may see its place, without the content. Without fields all of them.",
     params: pageParamsSchema,
     query: pageQuerySchema,
-    responses: { 200: pageSchema.partial() },
+    responses: {
+      200: pageSchema.extend({ links: linksFieldSchema }).partial(),
+    },
   },
   {
     method: "PATCH",

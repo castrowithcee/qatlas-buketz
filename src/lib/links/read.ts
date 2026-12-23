@@ -1,0 +1,107 @@
+import type { PoolClient } from "pg";
+import type { Actor } from "@/lib/auth/actor";
+import { withActingAccount } from "@/lib/db";
+import type { LinkKind } from "./address";
+
+/**
+ * The links of a page, task or project at both ends. Row level security shows those whose two ends
+ * the actor sees; of the others it learns the number.
+ */
+
+export type LinkDirection = "incoming" | "outgoing";
+export type LinkOrigin = "manual" | "text" | "description";
+export type Link = {
+  /** Outgoing: this object names the other one, or the link was made at it. */
+  direction: LinkDirection;
+  origin: LinkOrigin;
+  kind: LinkKind;
+  id: string;
+  title: string;
+};
+export type LinkCursor = Pick<Link, "direction" | "origin" | "kind" | "id">;
+export type LinkList = {
+  items: Link[];
+  /** Entries whose other end the actor does not see. */
+  hidden: number;
+  next: LinkCursor | null;
+};
+
+export const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Sees the object, a task in the trash or a deleted page not. */
+const VISIBLE_SQL: Record<LinkKind, string> = {
+  page: "SELECT 1 FROM page WHERE id = $1 AND deleted_at IS NULL",
+  task: "SELECT 1 FROM task WHERE id = $1 AND deleted_at IS NULL",
+  project: "SELECT 1 FROM project WHERE id = $1",
+};
+
+export async function selectLinks(
+  client: PoolClient,
+  kind: LinkKind,
+  id: string,
+  { limit, after }: { limit: number; after: LinkCursor | null },
+): Promise<LinkList> {
+  const { rows } = await client.query<Link>(
+    `WITH entries (direction, origin, kind, id) AS (
+       SELECT 'outgoing', origin, target_kind, target_id FROM link_end
+        WHERE source_kind = $1 AND source_id = $2
+       UNION
+       SELECT 'incoming', origin, source_kind, source_id FROM link_end
+        WHERE target_kind = $1 AND target_id = $2
+     )
+     SELECT e.direction, e.origin, e.kind, e.id, COALESCE(p.title, t.title, pr.name) AS title
+       FROM entries e
+       LEFT JOIN page p ON e.kind = 'page' AND p.id = e.id AND p.deleted_at IS NULL
+       LEFT JOIN task t ON e.kind = 'task' AND t.id = e.id AND t.deleted_at IS NULL
+       LEFT JOIN project pr ON e.kind = 'project' AND pr.id = e.id
+      WHERE COALESCE(p.id, t.id, pr.id) IS NOT NULL
+        AND ($3::text IS NULL OR (e.direction, e.origin, e.kind, e.id) > ($3, $4, $5, $6::uuid))
+      ORDER BY e.direction, e.origin, e.kind, e.id
+      LIMIT $7`,
+    [
+      kind,
+      id,
+      after?.direction ?? null,
+      after?.origin ?? null,
+      after?.kind ?? null,
+      after?.id ?? null,
+      limit + 1,
+    ],
+  );
+  const hidden = await client.query<{ count: number }>(
+    "SELECT app.count_hidden_links($1, $2) AS count",
+    [kind, id],
+  );
+  const items = rows.slice(0, limit);
+  const last = items.at(-1);
+  return {
+    items,
+    hidden: hidden.rows[0]!.count,
+    next:
+      last && rows.length > limit
+        ? {
+            direction: last.direction,
+            origin: last.origin,
+            kind: last.kind,
+            id: last.id,
+          }
+        : null,
+  };
+}
+
+/** Null when the actor does not see the object. */
+export function listLinks(
+  actor: Actor,
+  kind: LinkKind,
+  id: string,
+  input: { limit: number; after: LinkCursor | null },
+): Promise<LinkList | null> {
+  if (!UUID.test(id)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    const found = await client.query(VISIBLE_SQL[kind], [id]);
+    return found.rows.length === 1
+      ? selectLinks(client, kind, id.toLowerCase(), input)
+      : null;
+  });
+}

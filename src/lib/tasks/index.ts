@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import type { StatusCategory } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { recordLinkChanges, setTaskReferences } from "@/lib/links/store";
 import {
   TEXT_KEY_LENGTH,
   checkFieldValues,
@@ -605,6 +606,7 @@ export async function insertTask(
     { column: "task_id", id },
     fields.changes,
   );
+  const linked = await setTaskReferences(client, id, content.description ?? "");
   await recordHistory(client, { id, workspaceId }, [
     { field: "created", oldValue: null, newValue: content.title },
   ]);
@@ -614,6 +616,7 @@ export async function insertTask(
   const task = (await selectTask(client, id)) as Task;
   await recordTask(client, task);
   if (parentId !== undefined) await recordTasks(client, [parentId]);
+  await recordLinkChanges(client, linked);
   return { status: "created", task };
 }
 
@@ -750,6 +753,13 @@ export async function changeTask(
       );
     }
     const task = (await selectTask(client, taskId)) as Task;
+    // Before anything is recorded, because the foreign keys may wait for a target.
+    // shortcut: two tasks that start to link each other at the same moment can deadlock there, one
+    // of the two changes then fails; lock per workspace if that shows up.
+    const linked =
+      task.description === before.description
+        ? []
+        : await setTaskReferences(client, taskId, task.description);
     if (task.version !== before.version) {
       await recordHistory(
         client,
@@ -758,6 +768,7 @@ export async function changeTask(
       );
       await recordTask(client, task);
     }
+    await recordLinkChanges(client, linked);
     return { status: "changed" as const, task };
   });
 }
