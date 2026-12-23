@@ -27,7 +27,7 @@ type Change = {
 };
 
 /** Objects without a place that no view of a place shows. */
-const ELSEWHERE = new Set(["page", "file"]);
+const ELSEWHERE = new Set(["page", "file", "workspace_view"]);
 
 export function followChanges({
   workspaceId,

@@ -2,11 +2,11 @@
 //
 //   npx esbuild tests/load/measure.ts --bundle --platform=node --external:pg-native --outfile=<file>.js
 //   MEASURE_ADMIN_URL=postgres://postgres:…@host/db MEASURE_APP_URL=postgres://buketz_app:…@host/db
-//     node <file>.js fill | fill-files | measure | explain
+//     node <file>.js fill | fill-files | fill-trash | measure | explain
 //
-// fill-files adds 20000 files with 50000 characters of text each to a filled database, in a
-// workspace of their own, so that the other cases find the same as before. measure then has the
-// cases of the files too.
+// fill-files adds 20000 files with 50000 characters of text each to a filled database, fill-trash
+// 15000 deleted tasks and 5000 deleted pages, both in a workspace of their own, so that the other
+// cases find the same as before. measure then has the cases for them too.
 //
 // There is no default database. fill refuses one that holds accounts, the others one that fill
 // did not fill.
@@ -20,9 +20,16 @@ import { search, type SearchFilter } from "@/lib/search";
 import { listChanges } from "@/lib/sync";
 import {
   TASK_FIELDS,
+  countWorkspaceTaskGroups,
   listHistory,
   listTasksPage,
+  listWorkspaceTasksPage,
   type ListField,
+  type TaskCursor,
+  type TaskField,
+  type TaskOrder,
+  type WorkspaceTaskFilter,
+  type WorkspaceTaskGrouping,
 } from "@/lib/tasks";
 
 const RUNS = 21;
@@ -119,6 +126,16 @@ INSERT INTO app.label (id, workspace_id, name, position, color)
   SELECT pg_temp.id('label', n), pg_temp.id('workspace', 1), 'Label ' || n, n, 'blue' FROM generate_series(1, 20) n;
 INSERT INTO app.field_definition (id, workspace_id, name, type)
   VALUES (pg_temp.id('field', 1), pg_temp.id('workspace', 1), 'Effort', 'number');
+INSERT INTO app.field_definition (id, workspace_id, name, type)
+  VALUES (pg_temp.id('field', 2), pg_temp.id('workspace', 1), 'Channels', 'multi_select'),
+         (pg_temp.id('field', 3), pg_temp.id('workspace', 1), 'Stage', 'single_select');
+INSERT INTO app.field_option (id, workspace_id, definition_id, name, color, position)
+  SELECT pg_temp.id('option ' || f, n), pg_temp.id('workspace', 1), pg_temp.id('field', f), 'Option ' || n, 'red', n
+    FROM generate_series(2, 3) f, generate_series(1, 10) n;
+-- All in every place, the first one required in every tenth.
+INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position, required)
+  SELECT pg_temp.id('workspace', 1), pg_temp.id('place', n), pg_temp.id('field', f), 'task', f, f = 1 AND n % 10 = 0
+    FROM generate_series(1, 2000) n, generate_series(1, 3) f;
 
 -- Three quarters are done, the urgent ones almost all of them. 2 percent are in the trash.
 INSERT INTO app.task (id, workspace_id, title, description, status_id, type_id, priority, assignee_id,
@@ -149,6 +166,17 @@ INSERT INTO app.task_label (task_id, workspace_id, label_id)
 INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, number_value)
   SELECT pg_temp.id('workspace', 1), pg_temp.id('field', 1), 'number', pg_temp.id('task', n), n % 40
     FROM generate_series(1, 200000, 2) n;
+INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, option_ids)
+  SELECT pg_temp.id('workspace', 1), pg_temp.id('field', 2), 'multi_select', pg_temp.id('task', n),
+         ARRAY[pg_temp.id('option 2', 1 + n % 10), pg_temp.id('option 2', 1 + n % 7)]
+    FROM generate_series(1, 200000, 4) n;
+INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, option_id)
+  SELECT pg_temp.id('workspace', 1), pg_temp.id('field', 3), 'single_select', pg_temp.id('task', n),
+         pg_temp.id('option 3', 1 + n % 9)
+    FROM generate_series(1, 200000, 2) n;
+INSERT INTO app.task_parent (task_id, parent_id, workspace_id)
+  SELECT pg_temp.id('task', n), pg_temp.id('task', n - 1), pg_temp.id('workspace', 1)
+    FROM generate_series(11, 200000, 10) n;
 INSERT INTO app.task_dependency (task_id, blocker_id, workspace_id)
   SELECT pg_temp.id('task', n), pg_temp.id('task', n - 1 - n % 50), pg_temp.id('workspace', 1)
     FROM generate_series(100, 200000, 5) n;
@@ -273,6 +301,75 @@ COMMIT;
 VACUUM ANALYZE;
 `;
 
+// The texts are those of the tasks of FILL. Every 200th object holds the same rare word,
+// "seltenweg<n>". Tasks and pages are deleted in groups of ten, one above the others.
+const FILL_TRASH = `
+BEGIN;
+SET session_replication_role = replica;
+CREATE FUNCTION pg_temp.id(kind text, n bigint) RETURNS uuid LANGUAGE sql IMMUTABLE
+  AS $$ SELECT md5(kind || n)::uuid $$;
+INSERT INTO app.auth_user (id, name, email, email_verified)
+  SELECT pg_temp.id('account', n), 'Account ' || n, 'load-' || n || '@measure.test', true FROM generate_series(206, 207) n;
+INSERT INTO app.workspace (id, name) VALUES (pg_temp.id('workspace', 3), 'Trash');
+INSERT INTO app.workspace_setting (workspace_id) VALUES (pg_temp.id('workspace', 3));
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+  SELECT pg_temp.id('workspace', 3), pg_temp.id('account', n), r.id FROM generate_series(206, 207) n, app.role r
+   WHERE r.workspace_id IS NULL AND r.key = 'member';
+INSERT INTO app.project (id, workspace_id, name)
+  SELECT pg_temp.id('trash place', n), pg_temp.id('workspace', 3), 'Trash ' || n FROM generate_series(1, 200) n;
+INSERT INTO app.place (id, workspace_id, kind)
+  SELECT id, workspace_id, 'project' FROM app.project WHERE workspace_id = pg_temp.id('workspace', 3);
+-- Account 206 edits all of these places, account 207 five of them.
+INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
+  SELECT pg_temp.id('trash place', n), pg_temp.id('workspace', 3), pg_temp.id('account', a), r.id
+    FROM generate_series(1, 200) n, generate_series(206, 207) a, app.role r
+   WHERE r.workspace_id IS NULL AND r.key = 'project_editor' AND (a = 206 OR n <= 5);
+INSERT INTO app.task_status (id, workspace_id, name, position, category)
+  VALUES (pg_temp.id('trash status', 1), pg_temp.id('workspace', 3), 'Open', 1, 'open');
+INSERT INTO app.page_type (id, workspace_id, name, position)
+  VALUES (pg_temp.id('trash page type', 1), pg_temp.id('workspace', 3), 'Note', 1);
+
+INSERT INTO app.task (id, workspace_id, title, description, status_id, created_by, created_at, updated_at,
+                      deleted_at, deleted_by, deleted_with)
+  SELECT pg_temp.id('trash task', n), pg_temp.id('workspace', 3), 'Task ' || n || ' seltenweg' || n % 200, t.description,
+         pg_temp.id('trash status', 1), pg_temp.id('account', 206), now(), now(),
+         now() - (n / 10) * interval '20 minutes', pg_temp.id('account', 206), pg_temp.id('trash task', n - n % 10)
+    FROM generate_series(10, 15009) n JOIN app.task t ON t.id = pg_temp.id('task', n);
+INSERT INTO app.task_parent (task_id, parent_id, workspace_id)
+  SELECT pg_temp.id('trash task', n), pg_temp.id('trash task', n - n % 10), pg_temp.id('workspace', 3)
+    FROM generate_series(10, 15009) n WHERE n % 10 <> 0;
+-- 5 percent are in a second place.
+INSERT INTO app.task_project (task_id, project_id, workspace_id)
+  SELECT pg_temp.id('trash task', n), pg_temp.id('trash place', 1 + n / 10 % 200), pg_temp.id('workspace', 3)
+    FROM generate_series(10, 15009) n
+  UNION
+  SELECT pg_temp.id('trash task', n), pg_temp.id('trash place', 1 + (n / 10 + 7) % 200), pg_temp.id('workspace', 3)
+    FROM generate_series(10, 15009, 20) n;
+INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id, version, created_by,
+                      deleted_at, deleted_by, deleted_with)
+  SELECT pg_temp.id('trash page', n), pg_temp.id('workspace', 3), pg_temp.id('trash place', 1 + n / 10 % 200),
+         CASE WHEN n % 10 <> 0 THEN pg_temp.id('trash page', n - n % 10) END, n, 'Page ' || n || ' seltenweg' || n % 200,
+         pg_temp.id('trash page type', 1), 1, pg_temp.id('account', 206),
+         now() - (n / 10) * interval '50 minutes', pg_temp.id('account', 206), pg_temp.id('trash page', n - n % 10)
+    FROM generate_series(10, 5009) n;
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by)
+  SELECT p.id, p.workspace_id, 1, p.title, p.type_id, '', p.created_by
+    FROM app.page p WHERE p.workspace_id = pg_temp.id('workspace', 3);
+INSERT INTO app.page_content (page_id, workspace_id, revision, content)
+  SELECT pg_temp.id('trash page', n), pg_temp.id('workspace', 3), 0, jsonb_build_object('formatVersion', 1, 'type', 'doc',
+         'content', jsonb_build_array(jsonb_build_object('type', 'paragraph', 'content',
+           jsonb_build_array(jsonb_build_object('type', 'text', 'text', t.description)))))
+    FROM generate_series(10, 5009) n JOIN app.task t ON t.id = pg_temp.id('task', 20000 + n);
+INSERT INTO app.page_head (page_id, workspace_id)
+  SELECT id, workspace_id FROM app.page WHERE workspace_id = pg_temp.id('workspace', 3);
+SET session_replication_role = origin;
+SELECT app.search_index('project', ARRAY(SELECT pg_temp.id('trash place', n) FROM generate_series(1, 200) n));
+SELECT app.search_index('task', ARRAY(SELECT pg_temp.id('trash task', n) FROM generate_series(10, 15009) n));
+SELECT app.search_index('page', ARRAY(SELECT pg_temp.id('trash page', n) FROM generate_series(10, 5009) n));
+COMMIT;
+VACUUM ANALYZE;
+`;
+
 type Statement = { text: string; values: unknown[]; ms: number };
 let statements: Statement[] = [];
 
@@ -297,7 +394,11 @@ function recordStatements(): void {
 }
 
 /** The words are three in a row from the text of a file, undefined without files. */
-function cases(id: (kind: string, n: number) => string, words?: string) {
+function cases(
+  id: (kind: string, n: number) => string,
+  trash: boolean,
+  words?: string,
+) {
   const workspace = id("workspace", 1);
   const actors: [string, Actor][] = [
     ["5 places", { accountId: id("account", 2) }],
@@ -314,6 +415,14 @@ function cases(id: (kind: string, n: number) => string, words?: string) {
       { accountId: id("account", 202), tokenId: id("token", 2) },
     ],
   ];
+  const page: TaskField[] = [
+    "id",
+    "title",
+    "status",
+    "statusCategory",
+    "version",
+    "blocked",
+  ];
   const tasks =
     (place: number, sort: "createdAt" | "deadline", fields: ListField[]) =>
     async (actor: Actor) => {
@@ -327,6 +436,53 @@ function cases(id: (kind: string, n: number) => string, words?: string) {
       });
       return page.status === "ok" ? page.items.length : page.status;
     };
+  const all =
+    (
+      filter: WorkspaceTaskFilter,
+      {
+        sort = "createdAt",
+        descending = false,
+        fields = page,
+        after = null,
+      }: {
+        sort?: TaskOrder;
+        descending?: boolean;
+        fields?: TaskField[];
+        after?: TaskCursor | null;
+      } = {},
+    ) =>
+    async (actor: Actor) => {
+      const result = await listWorkspaceTasksPage(actor, workspace, {
+        filter,
+        sort,
+        descending,
+        limit: 50,
+        after,
+        fields,
+      });
+      return result.status === "ok" ? result.items.length : result.status;
+    };
+  const groups =
+    (groupBy: WorkspaceTaskGrouping, filter: WorkspaceTaskFilter = {}) =>
+    async (actor: Actor) => {
+      const result = await countWorkspaceTaskGroups(actor, workspace, {
+        filter,
+        groupBy,
+      });
+      if (result.status !== "ok") return result.status;
+      const sum = result.groups.reduce((total, { count }) => total + count, 0);
+      return `${sum} in ${result.groups.length}`;
+    };
+  const effort = id("field", 1);
+  const channels = id("field", 2);
+  // A handful of all tasks, and the planner cannot tell.
+  const rare: WorkspaceTaskFilter = {
+    customFields: { [effort]: [35] },
+    label: [id("label", 16)],
+    blocked: true,
+    statusCategory: ["open"],
+    priority: ["urgent"],
+  };
   const next = (filter: Parameters<typeof getNextTask>[1]) => (actor: Actor) =>
     getNextTask(actor, filter).then((task) => task?.title ?? "none");
   const changes = (after: number) => async (actor: Actor) => {
@@ -348,14 +504,6 @@ function cases(id: (kind: string, n: number) => string, words?: string) {
         .map(({ count, more }) => `${more ? "more than " : ""}${count}`)
         .join(" + ");
     };
-  const page: ListField[] = [
-    "id",
-    "title",
-    "status",
-    "statusCategory",
-    "version",
-    "blocked",
-  ];
   const operations: [string, (actor: Actor) => Promise<unknown>][] = [
     ["task list, place with 100 tasks", tasks(500, "createdAt", page)],
     ["task list, place with 5000 tasks", tasks(1, "createdAt", page)],
@@ -363,6 +511,89 @@ function cases(id: (kind: string, n: number) => string, words?: string) {
       "task list, 5000 tasks, open by deadline, all fields",
       tasks(1, "deadline", [...TASK_FIELDS]),
     ],
+    ["workspace tasks, first page", all({}, { descending: true })],
+    [
+      "workspace tasks, page in the middle",
+      all({}, { after: { key: null, id: id("task", 100_000) } }),
+    ],
+    [
+      "workspace tasks, last page",
+      all({}, { after: { key: null, id: id("task", 199_920) } }),
+    ],
+    [
+      "workspace tasks, all fields",
+      all({}, { descending: true, fields: [...TASK_FIELDS] }),
+    ],
+    [
+      "workspace tasks, open by deadline",
+      all({ statusCategory: ["open"] }, { sort: "deadline" }),
+    ],
+    [
+      "workspace tasks, by deadline, those without one",
+      all(
+        {},
+        { sort: "deadline", after: { key: null, id: id("task", 100_000) } },
+      ),
+    ],
+    [
+      "workspace tasks, by priority",
+      all({}, { sort: "priority", descending: true }),
+    ],
+    [
+      "workspace tasks, by last change",
+      all({}, { sort: "updatedAt", descending: true }),
+    ],
+    ["workspace tasks, by position", all({}, { sort: "position" })],
+    ["workspace tasks, by number", all({}, { sort: { fieldId: effort } })],
+    [
+      "workspace tasks, by several options",
+      all({}, { sort: { fieldId: channels } }),
+    ],
+    [
+      "workspace tasks, deep page by number",
+      all(
+        {},
+        {
+          sort: { fieldId: effort },
+          after: { key: "37", id: id("task", 100_000) },
+        },
+      ),
+    ],
+    ["workspace tasks, own", all({ assignee: ["me"] })],
+    [
+      "workspace tasks, of one person",
+      all({ assignee: [id("account", 6)] }, { sort: "deadline" }),
+    ],
+    ["workspace tasks, one project", all({ project: [id("place", 500)] })],
+    ["workspace tasks, overdue", all({ deadline: "overdue" })],
+    ["workspace tasks, blocked", all({ blocked: true })],
+    ["workspace tasks, claimed", all({ claimed: true })],
+    ["workspace tasks, incomplete", all({ incomplete: true })],
+    ["workspace tasks, without a label", all({ label: [null] })],
+    ["workspace tasks, without a parent", all({ parent: [null] })],
+    [
+      "workspace tasks, number or none",
+      all({ customFields: { [effort]: [39, null] } }),
+    ],
+    ["workspace tasks, rare match", all(rare)],
+    [
+      "workspace tasks, rare match by number",
+      all(rare, { sort: { fieldId: effort } }),
+    ],
+    ["workspace tasks, no match", all({ milestone: true })],
+    ["workspace counts, by status", groups("status")],
+    ["workspace counts, by project", groups("project")],
+    ["workspace counts, by section", groups("section")],
+    ["workspace counts, by deadline", groups("deadline")],
+    ["workspace counts, by option", groups({ fieldId: id("field", 3) })],
+    [
+      "workspace counts, by assignee, with label and number",
+      groups("assignee", {
+        label: [null, id("label", 1)],
+        customFields: { [effort]: [37, null] },
+      }),
+    ],
+    ["workspace counts, rare match", groups("project", rare)],
     ["next task", next({})],
     ["next task, unassigned", next({ assignee: ["none"] })],
     ["next task, own, none there", next({ assignee: ["me"] })],
@@ -474,6 +705,34 @@ function cases(id: (kind: string, n: number) => string, words?: string) {
     ["files, frequent word in titles", find("baba", { titleOnly: true })],
     ["files, without a text", find("")],
   ];
+  // Account 1 finds the deleted tasks of FILL, about 4000, the others those of FILL_TRASH.
+  const trashActors: [string, Actor][] = [
+    ["trash, 2000 places", { accountId: id("account", 1) }],
+    ...(trash
+      ? ([
+          ["trash, 200 places", { accountId: id("account", 206) }],
+          ["trash, 5 places", { accountId: id("account", 207) }],
+        ] as [string, Actor][])
+      : []),
+  ];
+  const deleted = { deleted: true };
+  const trashOperations: [string, (actor: Actor) => Promise<unknown>][] = [
+    ["trash, rare word", find("seltenweg7", deleted)],
+    ["trash, frequent word", find("baba", deleted)],
+    ["trash, word in every task", find("task", deleted)],
+    ["trash, mistyped frequent word", find("rechbuang", deleted)],
+    ["trash, word that is nowhere", find("xylophonist", deleted)],
+    ["trash, part of most texts", find("contains:ung", deleted)],
+    ["trash, exact sequence", find('"baba rechbaung"', deleted)],
+    ["trash, exclusions only", find("!baba !rechbaung", deleted)],
+    ["trash, synonyms of a rare word", find("fastrohöung", deleted)],
+    [
+      "trash, frequent word in titles",
+      find("baba", { ...deleted, titleOnly: true }),
+    ],
+    ["trash, without a text", find("", deleted)],
+    ["trash, pages only", find("", { ...deleted, kind: ["page"] })],
+  ];
   const combine = (
     list: typeof operations,
     who: typeof actors,
@@ -489,10 +748,15 @@ function cases(id: (kind: string, n: number) => string, words?: string) {
   return [
     ...combine(operations, actors),
     ...(words ? combine(fileOperations, fileActors) : []),
+    ...combine(trashOperations, trashActors),
   ];
 }
 
-async function measure(explain: boolean, words?: string): Promise<void> {
+async function measure(
+  explain: boolean,
+  trash: boolean,
+  words?: string,
+): Promise<void> {
   const only = process.argv[3] ?? "";
   recordStatements();
   const { createHash } = await import("node:crypto");
@@ -503,7 +767,7 @@ async function measure(explain: boolean, words?: string): Promise<void> {
       .replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
   console.log("| Query | Account | Result | Median ms | Maximum ms |");
   console.log("| --- | --- | --- | ---: | ---: |");
-  for (const { name, who, actor, run } of cases(id, words)) {
+  for (const { name, who, actor, run } of cases(id, trash, words)) {
     if (!`${name} ${who}`.includes(only)) continue;
     const times: number[] = [];
     let result: unknown;
@@ -540,14 +804,17 @@ async function main(): Promise<void> {
   if (
     !MEASURE_ADMIN_URL ||
     !MEASURE_APP_URL ||
-    !["fill", "fill-files", "measure", "explain"].includes(mode ?? "")
+    !["fill", "fill-files", "fill-trash", "measure", "explain"].includes(
+      mode ?? "",
+    )
   ) {
     throw new Error(
-      "Expected fill, fill-files, measure or explain, and MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
+      "Expected fill, fill-files, fill-trash, measure or explain, and MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
     );
   }
   const admin = new Client({ connectionString: MEASURE_ADMIN_URL });
   await admin.connect();
+  let trash = false;
   let words: string | undefined;
   // One by one, because VACUUM refuses to run together with others.
   const run = async (script: string) => {
@@ -560,10 +827,12 @@ async function main(): Promise<void> {
       empty: boolean;
       filled: boolean;
       files: boolean;
+      trash: boolean;
     }>(
       `SELECT NOT EXISTS (SELECT 1 FROM app.auth_user) AS empty,
               EXISTS (SELECT 1 FROM app.workspace WHERE name = $1) AS filled,
-              EXISTS (SELECT 1 FROM app.file) AS files`,
+              EXISTS (SELECT 1 FROM app.file) AS files,
+              EXISTS (SELECT 1 FROM app.workspace WHERE name = 'Trash') AS trash`,
       [MARKER],
     );
     if (mode === "fill") {
@@ -572,9 +841,15 @@ async function main(): Promise<void> {
       return;
     }
     if (!rows[0]!.filled) throw new Error("The database is not filled");
+    trash = rows[0]!.trash;
     if (mode === "fill-files") {
       if (rows[0]!.files) throw new Error("The database holds files");
       await run(FILL_FILES);
+      return;
+    }
+    if (mode === "fill-trash") {
+      if (trash) throw new Error("The database holds the trash");
+      await run(FILL_TRASH);
       return;
     }
     const { rows: files } = await admin.query<{ words: string }>(
@@ -593,7 +868,7 @@ async function main(): Promise<void> {
     DB_USER: app.username,
     DB_PASSWORD: decodeURIComponent(app.password),
   });
-  await measure(mode === "explain", words);
+  await measure(mode === "explain", trash, words);
   await closePool();
 }
 

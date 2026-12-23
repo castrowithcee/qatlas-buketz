@@ -6,7 +6,7 @@ import {
 } from "@/lib/views/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
-import { projectParamsSchema } from "./zugriff";
+import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
 const presentation = z.enum(PRESENTATIONS);
 const options = viewOptionsSchema.meta({
@@ -85,6 +85,54 @@ export const viewChangeSchema = z
     "Send at least one change besides 'version'.",
   );
 
+const taskViewOptions = z.record(z.string(), z.string()).meta({
+  description:
+    'Query parameters of GET /api/v1/workspaces/{workspaceId}/tasks to keep: its filters, sort and order, and groupBy of the task counts, each as the string sent there and checked the same way. "me" means whoever opens the view. Left out parts are the default.',
+});
+const taskViewSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  options: taskViewOptions,
+  version: z
+    .int()
+    .meta({ description: "Needed to change or remove the view." }),
+});
+
+export const TASK_VIEW_CORE_FIELDS = ["id", "name", "version"] as const;
+export const taskViewListQuerySchema = listQuery(
+  [...TASK_VIEW_CORE_FIELDS, "options"],
+  TASK_VIEW_CORE_FIELDS,
+);
+export const taskViewParamsSchema = workspaceParamsSchema.extend({
+  viewId: z.uuid(),
+});
+export const taskViewCreationSchema = z.strictObject({
+  name,
+  options: taskViewOptions,
+});
+export const taskViewChangeSchema = z
+  .strictObject({
+    version: versionField,
+    name: name.optional(),
+    options: taskViewOptions.optional(),
+    after: z.uuid().nullable().optional().meta({
+      description:
+        "Moves the view directly behind this one, null moves it to the front.",
+    }),
+  })
+  .refine(
+    (change) =>
+      Object.entries(change).some(
+        ([key, value]) => key !== "version" && value !== undefined,
+      ),
+    "Send at least one change besides 'version'.",
+  );
+
+const TASK_VIEWS = "/api/v1/workspaces/{workspaceId}/task-views";
+const TASK_VIEW = `${TASK_VIEWS}/{viewId}`;
+const TASK_VIEW_RIGHTS =
+  "A view is only its account's. A token for single projects does not reach it.";
+
 const VIEWS = "/api/v1/projects/{projectId}/views";
 const VIEW = `${VIEWS}/{viewId}`;
 const CHANGE_RIGHTS =
@@ -141,6 +189,56 @@ export const ansichtenEndpoints: Endpoint[] = [
     summary: "Delete a view",
     description: `${CHANGE_RIGHTS} Needs the version in If-Match.`,
     params: viewParamsSchema,
+    responses: { 204: null },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: TASK_VIEWS,
+    summary: "The saved task views over all projects of a workspace",
+    description: `The views of this account, in their order. ${TASK_VIEW_RIGHTS}`,
+    params: workspaceParamsSchema,
+    query: taskViewListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(taskViewSchema.partial()),
+        nextCursor: z.string().nullable(),
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: TASK_VIEWS,
+    summary: "Save a task view over all projects",
+    description: `For every member of the workspace. The view comes last. ${TASK_VIEW_RIGHTS}`,
+    params: workspaceParamsSchema,
+    body: taskViewCreationSchema,
+    responses: { 201: taskViewSchema },
+  },
+  {
+    method: "GET",
+    path: TASK_VIEW,
+    summary: "A saved task view over all projects",
+    description: TASK_VIEW_RIGHTS,
+    params: taskViewParamsSchema,
+    responses: { 200: taskViewSchema },
+  },
+  {
+    method: "PATCH",
+    path: TASK_VIEW,
+    summary: "Rename, change or move a task view over all projects",
+    description: TASK_VIEW_RIGHTS,
+    params: taskViewParamsSchema,
+    body: taskViewChangeSchema,
+    responses: { 200: taskViewSchema },
+    versioned: true,
+  },
+  {
+    method: "DELETE",
+    path: TASK_VIEW,
+    summary: "Delete a task view over all projects",
+    description: `${TASK_VIEW_RIGHTS} Needs the version in If-Match.`,
+    params: taskViewParamsSchema,
     responses: { 204: null },
     versioned: true,
   },

@@ -4,7 +4,12 @@ import type { ReactNode } from "react";
 import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/values";
 import { encodeCursor } from "@/lib/api/query";
 import type { Actor } from "@/lib/auth/actor";
-import { newPagePath, pagePath, placePagesPath } from "@/lib/auth/routes";
+import {
+  newPagePath,
+  pagePath,
+  pageVersionsPath,
+  placePagesPath,
+} from "@/lib/auth/routes";
 import {
   getPageBody,
   getPageCreation,
@@ -94,7 +99,7 @@ export async function PlacePages({
 }
 
 /** The way from the place down to a page, as links. */
-function PagePathNav({
+export function PagePathNav({
   workspaceId,
   place,
   pages,
@@ -166,6 +171,16 @@ export async function PlacePage({
       </PageCommands>
       <p className="text-muted text-sm wrap-anywhere">Typ: {page.typeName}</p>
       <LastChange {...page.lastChange} />
+      {/* The time is only there for who may see the history. */}
+      {page.lastChange.at !== null && (
+        <Link
+          href={pageVersionsPath(workspaceId, place, page.id)}
+          className={`${buttonClass()} self-start`}
+        >
+          <Icon name="clock" />
+          Versionen
+        </Link>
+      )}
       <EditablePage
         key={page.id}
         canEdit={canEdit}

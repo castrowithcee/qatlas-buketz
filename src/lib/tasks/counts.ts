@@ -6,7 +6,7 @@ import { filteredTasksSql, type TaskFilter } from "./filter";
 import type { InvalidTask } from "./index";
 import type { TaskGrouping } from "./rules";
 
-const GROUP_SQL: Record<Extract<TaskGrouping, string>, string> = {
+export const GROUP_SQL: Record<Extract<TaskGrouping, string>, string> = {
   section: "tp.section_id",
   status: "t.status_id",
   assignee: "t.assignee_id",
