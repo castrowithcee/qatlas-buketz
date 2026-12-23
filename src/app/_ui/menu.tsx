@@ -4,6 +4,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -23,9 +24,20 @@ export type MenuItem = {
   toggle?: boolean;
   /** Leads to other items: the menu stays open. */
   more?: boolean;
+  /** The menu stays open, for choosing several. */
+  keep?: boolean;
+  /** A line before this item. */
+  separated?: boolean;
+  /** Heading over the items that follow each other with the same one. */
+  group?: string;
+  /** Destroys something. */
+  danger?: boolean;
   /** Keys that do the same, in the notation of `aria-keyshortcuts`. */
   shortcut?: string;
 };
+
+/** Below this width a menu is a sheet at the bottom; the same as `max-md`. */
+const SHEET = "(width < 48rem)";
 
 /** The items of a menu, wherever they are shown. The arrows go from one to the next. */
 export function MenuItems({
@@ -35,7 +47,14 @@ export function MenuItems({
   items: MenuItem[];
   onSelect: (item: MenuItem) => void;
 }) {
-  return items.map((item) => (
+  const id = useId();
+  const runs: MenuItem[][] = [];
+  for (const item of items) {
+    const run = runs.at(-1);
+    if (run && run[0]!.group === item.group && !item.separated) run.push(item);
+    else runs.push([item]);
+  }
+  const button = (item: MenuItem) => (
     <button
       key={item.id}
       type="button"
@@ -51,14 +70,49 @@ export function MenuItems({
       aria-keyshortcuts={item.shortcut}
       disabled={item.disabled}
       onClick={() => onSelect(item)}
-      className="hover:bg-active focus-visible:bg-active min-h-target rounded-control flex w-full items-center gap-2 px-3 text-left text-sm disabled:opacity-60"
+      className={`hover:bg-hover focus-visible:bg-hover min-h-target flex w-full items-center gap-2.5 rounded-[0.375rem] px-[0.5625rem] py-1 text-left text-sm focus-visible:-outline-offset-2 disabled:opacity-60 max-md:min-h-12 max-md:gap-3.5 max-md:px-3 max-md:text-base ${item.danger ? "text-negative" : ""}`}
     >
-      {item.icon && <Icon name={item.icon} />}
+      {item.icon && (
+        <Icon
+          name={item.icon}
+          className={`size-4 ${item.danger ? "" : "text-muted"}`}
+        />
+      )}
       <span className="min-w-0 flex-1 break-words">{item.label}</span>
       {item.checked && <Icon name="check" />}
       {item.more && <Icon name="chevron" className="size-3 -rotate-90" />}
     </button>
-  ));
+  );
+  // One flat list, so that an item that stays keeps its element and with it the focus.
+  return runs.flatMap((run, at) => {
+    const { group, separated, id: first } = run[0]!;
+    const heading = `${id}-${at}`;
+    const shown =
+      group === undefined
+        ? run.map(button)
+        : [
+            <div key={`group-${first}`} role="group" aria-labelledby={heading}>
+              <div
+                id={heading}
+                role="presentation"
+                className="text-faint px-[0.5625rem] pt-1.5 pb-1 text-xs max-md:px-3 max-md:pt-2.5 max-md:text-sm"
+              >
+                {group}
+              </div>
+              {run.map(button)}
+            </div>,
+          ];
+    return separated && at > 0
+      ? [
+          <div
+            key={`separator-${first}`}
+            role="separator"
+            className="border-line mx-1 my-1 border-t"
+          />,
+          ...shown,
+        ]
+      : shown;
+  });
 }
 
 const entriesOf = (menu: HTMLElement) => [
@@ -105,15 +159,28 @@ export function MenuPopover({
   /** The menu is closed by then, unless the item leads to others. */
   onSelect: (item: MenuItem) => void;
   /** What the menu stands beside. */
-  anchor: () => { left: number; top: number; bottom: number };
+  anchor: () => { left: number; right?: number; top: number; bottom: number };
   /** Closed with a key or an item. The focus has to go somewhere. */
   onClose: () => void;
   onToggle?: (isOpen: boolean) => void;
 }) {
+  const [isOpen, setOpen] = useState(false);
   function close() {
     ref.current!.hidePopover();
     onClose();
   }
+  function place() {
+    const box = ref.current!;
+    // As a sheet the styles place it.
+    if (window.matchMedia(SHEET).matches) {
+      box.style.left = box.style.top = box.style.maxHeight = "";
+    } else placeBox(box, anchor());
+  }
+  useEffect(() => {
+    if (!isOpen) return;
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  });
   // Other items of the same menu: the focus was on one that is gone.
   const shown = items.map((item) => item.id).join();
   const before = useRef(shown);
@@ -125,7 +192,7 @@ export function MenuPopover({
       menu.contains(document.activeElement) ||
       menu.matches(":popover-open")
     ) {
-      placeBox(menu, anchor());
+      place();
       focusMenu(menu);
     }
   });
@@ -147,22 +214,33 @@ export function MenuPopover({
         if (event.key === "Tab") ref.current!.hidePopover();
         onMenuKey(event);
       }}
+      onClick={(event) => {
+        // A tap on the dimmed part above the sheet counts as one on the popover itself.
+        const menu = ref.current!;
+        if (
+          event.target === menu &&
+          event.clientY < menu.getBoundingClientRect().top
+        ) {
+          close();
+        }
+      }}
       onToggle={(event) => {
         const isOpen = event.newState === "open";
+        setOpen(isOpen);
         if (isOpen) {
-          placeBox(ref.current!, anchor());
+          place();
           if (!ref.current!.contains(document.activeElement)) {
             focusMenu(ref.current!);
           }
         }
         onToggle?.(isOpen);
       }}
-      className="border-control bg-surface text-fg rounded-box fixed m-0 max-h-[70dvh] max-w-[calc(100vw-1rem)] min-w-[min(12rem,calc(100vw-1rem))] overflow-y-auto border p-1 shadow-lg"
+      className="border-line bg-surface text-fg rounded-box max-md:backdrop:bg-scrim max-md:before:text-faint fixed m-0 max-h-[min(70dvh,28.75rem)] max-w-[min(18.125rem,calc(100vw-1rem))] min-w-[min(13.5rem,calc(100vw-1rem))] overflow-y-auto border p-[0.3125rem] shadow-lg max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-[80dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-[1.125rem] max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:px-2.5 max-md:pt-2 max-md:pb-[calc(0.875rem+env(safe-area-inset-bottom))] max-md:before:block max-md:before:px-3 max-md:before:pt-2.5 max-md:before:pb-1.5 max-md:before:text-sm max-md:before:content-[attr(aria-label)]"
     >
       <MenuItems
         items={items}
         onSelect={(item) => {
-          if (!item.more) close();
+          if (!item.more && !item.keep) close();
           onSelect(item);
         }}
       />
@@ -195,13 +273,15 @@ export function Menu({
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
+  const [isOpen, setOpen] = useState(false);
   return (
     <>
       <Button
         ref={button}
         look={look}
-        className={className}
+        className={`${look === "primary" ? "" : "aria-expanded:bg-active"} ${className ?? ""}`}
         popoverTarget={id}
+        aria-expanded={isOpen}
         aria-haspopup="menu"
         icon={icon ?? (children ? undefined : "more")}
         label={children ? undefined : label}
@@ -221,6 +301,7 @@ export function Menu({
         anchor={() => button.current!.getBoundingClientRect()}
         onClose={() => button.current!.focus()}
         onSelect={(item) => onSelect(item.id)}
+        onToggle={setOpen}
       />
     </>
   );
