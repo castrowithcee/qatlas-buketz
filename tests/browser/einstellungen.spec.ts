@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { expect, hydrated, test } from "./fixtures";
 
 const viewports = {
@@ -38,5 +39,45 @@ for (const name of ["desktop", "phone"] as const) {
     await expect(page).toHaveURL(/\/konto\/tokens$/);
     await page.getByRole("link", { name: "Zurück zur App" }).click();
     await expect(page).toHaveURL(new RegExp(`${member.project.path}$`));
+  });
+}
+
+for (const name of ["desktop", "phone"] as const) {
+  test(`downloads the workspace as a member, ${name}`, async ({
+    page,
+    member,
+  }) => {
+    await page.setViewportSize(viewports[name]);
+    await member.signIn();
+    await page.goto(member.project.path);
+    if (name === "phone") {
+      const more = page.getByRole("button", { name: "Mehr", exact: true });
+      await hydrated(more);
+      await more.click();
+    }
+    const nav =
+      name === "phone"
+        ? page.getByRole("dialog")
+        : page.getByRole("group", { name: "Seitenleiste" });
+    await nav.getByRole("link", { name: "Einstellungen", exact: true }).click();
+    await expect(page).toHaveURL(/\/einstellungen\/export$/);
+    await expect(
+      page.getByRole("link", { name: "ZIP mit Dateien herunterladen" }),
+    ).toBeVisible();
+
+    const started = page.waitForEvent("download");
+    await page.getByRole("link", { name: "JSON herunterladen" }).click();
+    // Waits for the end: an account runs one export at a time.
+    const file = await (await started).path();
+    expect(JSON.parse(await readFile(file, "utf8")).format).toBe(
+      "buketz-workspace",
+    );
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    ).toBe(0);
   });
 }
