@@ -1,0 +1,419 @@
+"use client";
+
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import type { PagePlace } from "@/lib/pages";
+import { PAGE_TITLE_MAX_LENGTH } from "@/lib/pages/rules";
+import { Button } from "./button";
+import { Select } from "./choice";
+import { Field, Notice } from "./form";
+import { Icon } from "./icons";
+import type { PageAnswer } from "./page-actions";
+import type { SheetProps } from "./page-commands";
+import { LevelRest, useLevel } from "./page-level";
+import { INDENTED, INDENTED_LEVELS, type TreePage } from "./page-tree-part";
+import { reloadPlace } from "./page-tree-store";
+import { Sheet } from "./sheet";
+
+/** The sheets of the page menu. What was entered stays through every refusal. */
+
+/** A sheet with one form. Sending waits for the answer before. */
+function FormSheet({
+  title,
+  submit,
+  error,
+  onSend,
+  onClose,
+  children,
+}: {
+  title: string;
+  /** Null: there is nothing to send. */
+  submit: string | null;
+  error: string | undefined;
+  onSend: (form: FormData) => Promise<void>;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const [busy, setBusy] = useState(false);
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    await onSend(new FormData(event.currentTarget));
+    setBusy(false);
+  }
+  return (
+    <Sheet
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Abbrechen</Button>
+          {submit && (
+            // Not disabled while it waits: that would lose the focus.
+            <Button type="submit" form={id} look="primary" aria-busy={busy}>
+              {busy ? "Wird gesendet…" : submit}
+            </Button>
+          )}
+        </>
+      }
+    >
+      {error && <Notice tone="error">{error}</Notice>}
+      <form id={id} onSubmit={send} className="flex flex-col gap-4 text-sm">
+        {children}
+      </form>
+    </Sheet>
+  );
+}
+
+/** What a sheet asks for when it opens; undefined until then. */
+function useAsked({ send, page }: SheetProps, intent: string) {
+  const [answer, setAnswer] = useState<PageAnswer>();
+  const ask = useRef(() => send(intent, page));
+  useEffect(() => {
+    let current = true;
+    void ask.current().then((result) => current && setAnswer(result));
+    return () => {
+      current = false;
+    };
+  }, []);
+  return answer;
+}
+
+export function RenameSheet({ page, send, onDone, onClose }: SheetProps) {
+  const [version, setVersion] = useState(page.version);
+  const [error, setError] = useState<string>();
+  return (
+    <FormSheet
+      title="Seite umbenennen"
+      submit="Speichern"
+      error={error}
+      onClose={onClose}
+      onSend={async (form) => {
+        const answer = await send(
+          "rename",
+          { id: page.id, version },
+          { title: String(form.get("title")) },
+        );
+        if (answer.status === "done") return onDone(answer);
+        setError(answer.message);
+        if ("now" in answer && answer.now) setVersion(answer.now.version);
+      }}
+    >
+      <Field
+        label="Titel"
+        name="title"
+        defaultValue={page.title}
+        autoComplete="off"
+        data-autofocus
+        required
+        maxLength={PAGE_TITLE_MAX_LENGTH}
+      />
+    </FormSheet>
+  );
+}
+
+export function TypeSheet(props: SheetProps) {
+  const { page, send, onDone, onClose } = props;
+  const asked = useAsked(props, "types");
+  const [version, setVersion] = useState<number>();
+  const [error, setError] = useState<string>();
+  const known = asked?.status === "types" ? asked : null;
+  return (
+    <FormSheet
+      title="Typ ändern"
+      submit={known && "Speichern"}
+      error={error ?? (asked?.status === "refused" ? asked.message : undefined)}
+      onClose={onClose}
+      onSend={async (form) => {
+        const answer = await send(
+          "retype",
+          { id: page.id, version: version ?? known!.page.version },
+          { type: String(form.get("type")) },
+        );
+        if (answer.status === "done") return onDone(answer);
+        setError(answer.message);
+        if ("now" in answer && answer.now) setVersion(answer.now.version);
+      }}
+    >
+      {!asked && <p role="status">Wird geladen…</p>}
+      {known && (
+        <Select
+          label={`Typ von „${page.title}“`}
+          name="type"
+          options={known.types}
+          defaultValue={known.page.type}
+        />
+      )}
+    </FormSheet>
+  );
+}
+
+export function ParentSheet({
+  place,
+  page,
+  parent,
+  send,
+  onDone,
+  onClose,
+}: SheetProps) {
+  const [version, setVersion] = useState(page.version);
+  const [error, setError] = useState<string>();
+  // The way to the chosen page, itself last; none for the top level.
+  const [way, setWay] = useState<string[]>([]);
+  return (
+    <FormSheet
+      title={`„${page.title}“ umhängen`}
+      submit="Umhängen"
+      error={error}
+      onClose={onClose}
+      onSend={async () => {
+        const answer = await send(
+          "move",
+          { id: page.id, version },
+          { parentId: way.at(-1) ?? "" },
+        );
+        if (answer.status === "done") return onDone(answer, { parents: way });
+        setError(answer.message);
+        if ("now" in answer && answer.now) setVersion(answer.now.version);
+        reloadPlace(place.id);
+      }}
+    >
+      <fieldset className="min-w-0">
+        <legend className="mb-1">
+          Die Seite und ihre Unterseiten liegen danach am Ende von:
+        </legend>
+        <Target
+          label="Oberste Ebene"
+          now={parent === null}
+          onChoose={() => setWay([])}
+        />
+        <TargetLevel
+          place={place}
+          moved={page.id}
+          now={parent?.id ?? null}
+          above={[]}
+          onChoose={setWay}
+        />
+      </fieldset>
+    </FormSheet>
+  );
+}
+
+function Target({
+  label,
+  now,
+  onChoose,
+}: {
+  label: string;
+  /** The page lies there already. */
+  now: boolean;
+  onChoose: () => void;
+}) {
+  return (
+    <label className="min-h-target rounded-control has-checked:bg-active has-focus-visible:outline-accent flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-2 py-1 has-checked:font-semibold has-focus-visible:outline-2">
+      <input
+        type="radio"
+        name="target"
+        required
+        disabled={now}
+        onChange={onChoose}
+        className="accent-accent size-4 min-h-0 min-w-0 shrink-0"
+      />
+      <span className="min-w-0 wrap-anywhere">
+        {label}
+        {now && <span className="text-muted"> (liegt jetzt hier)</span>}
+      </span>
+    </label>
+  );
+}
+
+/** The pages of a level as targets, without the moved one and so without all below it. */
+function TargetLevel({
+  place,
+  moved,
+  now,
+  above,
+  onChoose,
+}: {
+  place: PagePlace;
+  moved: string;
+  now: string | null;
+  above: TreePage[];
+  onChoose: (way: string[]) => void;
+}) {
+  const parent = above.at(-1) ?? null;
+  const level = useLevel(place, parent?.id ?? null);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string) => {
+    const next = new Set(open);
+    if (!next.delete(id)) next.add(id);
+    setOpen(next);
+  };
+  const items = level.items.filter(({ id }) => id !== moved);
+  return (
+    <div
+      className={
+        above.length > 0 && above.length <= INDENTED_LEVELS ? INDENTED : ""
+      }
+    >
+      <ul aria-label={parent ? `Unterseiten von ${parent.title}` : "Seiten"}>
+        {items.map((page) => {
+          const way = [...above, page];
+          return (
+            <li key={page.id}>
+              <div className="flex items-center">
+                {page.hasChildren ? (
+                  <Button
+                    look="quiet"
+                    aria-expanded={open.has(page.id)}
+                    aria-label={`Unterseiten von ${page.title}`}
+                    onClick={() => toggle(page.id)}
+                    className="shrink-0"
+                  >
+                    <Icon
+                      name="chevron"
+                      className={`size-3 ${open.has(page.id) ? "" : "-rotate-90"}`}
+                    />
+                  </Button>
+                ) : (
+                  <span className="w-target shrink-0" />
+                )}
+                <Target
+                  label={page.title}
+                  now={page.id === now}
+                  onChoose={() => onChoose(way.map(({ id }) => id))}
+                />
+              </div>
+              {page.hasChildren && open.has(page.id) && (
+                <TargetLevel
+                  place={place}
+                  moved={moved}
+                  now={now}
+                  above={way}
+                  onChoose={onChoose}
+                />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <LevelRest
+        id={parent?.id ?? place.id}
+        level={{ ...level, items }}
+        parent={parent}
+      />
+    </div>
+  );
+}
+
+const KIND = { project: "Projekt", teamspace: "Teamspace" };
+
+export function PlaceSheet(props: SheetProps) {
+  const { page, send, onDone, onClose } = props;
+  const asked = useAsked(props, "places");
+  const [targetId, setTargetId] = useState("");
+  const [shown, setShown] = useState<
+    (Extract<PageAnswer, { status: "preview" }> & { of: string }) | null
+  >(null);
+  // An answer may come after another place was chosen.
+  const preview = shown?.of === targetId ? shown : null;
+  const [error, setError] = useState<string>();
+  const places = asked?.status === "places" ? asked.places : null;
+  const target = places?.find(({ id }) => id === targetId);
+  return (
+    <FormSheet
+      title={`„${page.title}“ verschieben`}
+      submit={
+        places?.length ? (preview ? "Jetzt verschieben" : "Weiter") : null
+      }
+      error={
+        error ??
+        (preview?.message ||
+          (asked?.status === "refused" ? asked.message : undefined))
+      }
+      onClose={onClose}
+      onSend={async () => {
+        setError(undefined);
+        const answer = await send(
+          preview ? "relocate" : "preview",
+          { id: page.id, version: preview?.version ?? page.version },
+          { targetId, ...(preview && { seen: preview.seen }) },
+        );
+        if (answer.status === "done") return onDone(answer, { place: target! });
+        if (answer.status === "preview") {
+          return setShown({ ...answer, of: targetId });
+        }
+        setShown(null);
+        setError(answer.message);
+      }}
+    >
+      {!asked && <p role="status">Wird geladen…</p>}
+      {places?.length === 0 && (
+        <p>
+          Es gibt keinen anderen Ort in diesem Workspace, an dem du bearbeiten
+          darfst.
+        </p>
+      )}
+      {places && places.length > 0 && (
+        <Select
+          label="Neuer Ort"
+          name="target"
+          required
+          empty="Projekt oder Teamspace wählen"
+          options={places.map(({ id, kind, name }) => ({
+            id,
+            name: `${name} (${KIND[kind]})`,
+          }))}
+          value={targetId}
+          onChange={(event) => {
+            setTargetId(event.target.value);
+            setError(undefined);
+          }}
+        />
+      )}
+      <div aria-live="polite">
+        {preview && target && (
+          <section
+            aria-label="Vorschau"
+            className="border-line rounded-box flex flex-col gap-2 border p-3"
+          >
+            <p className="wrap-anywhere">
+              {preview.pages === 1
+                ? `1 Seite kommt nach „${target.name}“.`
+                : `${preview.pages} Seiten kommen nach „${target.name}“: diese Seite und ${preview.pages === 2 ? "1 Unterseite" : `${preview.pages - 1} Unterseiten`}.`}
+            </p>
+            {preview.newReaders.length === 0 ? (
+              <p>Niemand bekommt dadurch neu Zugriff.</p>
+            ) : (
+              <>
+                <p>Diese Personen bekommen dadurch Zugriff:</p>
+                <ul
+                  aria-label="Bekommen Zugriff"
+                  className="list-disc pl-5 wrap-anywhere"
+                >
+                  {preview.newReaders.map((reader) => (
+                    <li key={reader.id}>
+                      {reader.name} ({reader.roleName})
+                      {reader.external && <strong> Extern</strong>}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <p>
+              Wer nur den bisherigen Ort sieht, sieht sie danach nicht mehr.
+            </p>
+          </section>
+        )}
+      </div>
+    </FormSheet>
+  );
+}

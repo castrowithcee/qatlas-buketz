@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { examplePage } from "./example-page";
-import { pageToHtml, type HtmlOptions } from "./html";
+import { pageToEmbeddedHtml, pageToHtml, type HtmlOptions } from "./html";
 import { PAGE_HTML_HEADERS } from "./html-headers";
 import { createRandom, randomPage } from "./random-page";
 import { PALETTE } from "./types";
@@ -483,6 +483,43 @@ describe("pageToHtml", () => {
       }
       expect(() => render(page, { titles }), `seed ${seed}`).not.toThrow();
     }
+  });
+});
+
+describe("pageToEmbeddedHtml", () => {
+  const heading = (level: number, id: string, value: string) => ({
+    type: "heading",
+    attrs: { id, level },
+    content: [{ type: "text", text: value }],
+  });
+
+  it("puts the headings below the title and names them for jumping", () => {
+    const { html, headings } = pageToEmbeddedHtml(
+      doc(
+        heading(1, "aaaaaaaaaaaa", "Eins <b>"),
+        {
+          type: "blockquote",
+          content: [heading(5, "bbbbbbbbbbbb", "Fünf")],
+        },
+        heading(2, "aaaaaaaaaaaa", "Doppelte ID"),
+      ),
+    );
+    const root = parse(html);
+    expect(root.querySelector("h3#block-aaaaaaaaaaaa")).not.toBeNull();
+    expect(root.querySelector("h6#block-bbbbbbbbbbbb")).not.toBeNull();
+    expect(root.querySelector("h1,h2,b")).toBeNull();
+    expect(headings).toEqual([
+      { id: "block-aaaaaaaaaaaa", level: 1, text: "Eins <b>" },
+      { id: "block-bbbbbbbbbbbb", level: 5, text: "Fünf" },
+    ]);
+  });
+
+  it("lets tables and code be scrolled with the keyboard", () => {
+    const root = parse(pageToEmbeddedHtml(examplePage(), { titles }).html);
+    expect(
+      root.querySelector("div[data-block='table'][tabindex='0'] > table"),
+    ).not.toBeNull();
+    expect(root.querySelector("pre[tabindex='0']")).not.toBeNull();
   });
 });
 

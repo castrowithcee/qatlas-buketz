@@ -33,7 +33,25 @@ const SOFT = ["positive-soft", "negative-soft", "notice-soft"];
 const pairs = (fronts: string[], backs: string[]) =>
   fronts.flatMap((front) => backs.map((back) => [front, back] as const));
 
+const PAGE_COLORS = [
+  "gray",
+  "brown",
+  "orange",
+  "yellow",
+  "green",
+  "blue",
+  "purple",
+  "pink",
+  "red",
+];
+// In the content of pages a picked colour can stand on every surface, notice and highlight.
+const INKS = PAGE_COLORS.map((name) => `ink-${name}`);
+const MARKED = PAGE_COLORS.map((name) => `mark-${name}`);
+
 const TEXT = [
+  ...pairs(INKS, [...SURFACES, ...SOFT, ...MARKED]),
+  ...pairs(["fg", "muted", "accent"], MARKED),
+  ...pairs(["accent"], SOFT),
   ...pairs(
     ["fg", "muted", "accent", "positive", "negative", "notice"],
     SURFACES,

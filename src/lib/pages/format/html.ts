@@ -246,11 +246,76 @@ function inline(values: unknown[], options: HtmlOptions): ElementContent[] {
   return result;
 }
 
+export interface Heading {
+  /** ID of the element, the target of a jump. */
+  id: string;
+  /** Of the block, 1 to 6. */
+  level: number;
+  text: string;
+}
+
+const textOf = (node: ElementContent): string =>
+  node.type === "text"
+    ? node.value
+    : node.type === "element"
+      ? node.children.map(textOf).join("")
+      : "";
+
+/**
+ * Fits the checked tree into a page of the interface, below its title: headings start two levels
+ * lower, and what scrolls sideways can be reached with the keyboard. Returns the headings.
+ */
+function embed(tree: Root): Heading[] {
+  const headings: Heading[] = [];
+  function walk(element: Element): Element {
+    const depth = HEADINGS.indexOf(element.tagName) + 1;
+    if (depth) {
+      element.tagName = HEADINGS[Math.min(depth + 2, HEADINGS.length) - 1]!;
+      const { id } = element.properties;
+      const value = textOf(element).trim();
+      if (typeof id === "string" && value) {
+        headings.push({ id, level: depth, text: value });
+      }
+    }
+    element.children = element.children.map((child) =>
+      child.type === "element" ? walk(child) : child,
+    );
+    const scrolls = { tabIndex: 0, role: "group" };
+    if (element.tagName === "pre") {
+      Object.assign(element.properties, scrolls, { ariaLabel: "Code" });
+    }
+    return element.tagName === "table"
+      ? el("div", { dataBlock: "table", ariaLabel: "Tabelle", ...scrolls }, [
+          element,
+        ])
+      : element;
+  }
+  tree.children = tree.children.map((child) =>
+    child.type === "element" ? walk(child) : child,
+  );
+  return headings;
+}
+
 /**
  * HTML of the blocks of a page, as a fragment. `titles` gives the names of the objects a page points to; one
  * without a name reads as not available and is not linked.
  */
 export function pageToHtml(page: unknown, options: HtmlOptions = {}): string {
+  return toHtml(pageTree(page, options));
+}
+
+/** The same for a page of the interface, with the headings to jump to. */
+export function pageToEmbeddedHtml(
+  page: unknown,
+  options: HtmlOptions = {},
+): { html: string; headings: Heading[] } {
+  const tree = pageTree(page, options);
+  const headings = embed(tree);
+  return { html: toHtml(tree), headings };
+}
+
+/** The blocks as a tree that has passed the allow list. */
+function pageTree(page: unknown, options: HtmlOptions): Root {
   const ids = new Set<string>();
 
   function blocks(values: unknown[], level: number): ElementContent[] {
@@ -479,5 +544,5 @@ export function pageToHtml(page: unknown, options: HtmlOptions = {}): string {
 
   const content = isObject(page) ? list(page.content) : [];
   const tree: Root = { type: "root", children: blocks(content, 0) };
-  return toHtml(sanitize(tree, SCHEMA) as Root);
+  return sanitize(tree, SCHEMA) as Root;
 }

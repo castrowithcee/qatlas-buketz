@@ -9,18 +9,20 @@ import {
   type ReactNode,
 } from "react";
 import { HOME_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
-import { buttonClass } from "@/app/_ui/button";
-import { Icon } from "@/app/_ui/icons";
+import type { PagePlace } from "@/lib/pages";
+import { buttonClass } from "./button";
 import { followChanges, type Connection } from "./follow-changes";
+import { Icon } from "./icons";
+import { pagesChanged } from "./page-tree-store";
 
-/** Keeps the pages of a project up to date and says when that is not possible. */
-export function LiveProject({
+/** Keeps the pages of a project or teamspace up to date and says when that is not possible. */
+export function LivePlace({
   workspaceId,
-  projectId,
+  place,
   children,
 }: {
   workspaceId: string;
-  projectId: string;
+  place: PagePlace;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -31,19 +33,20 @@ export function LiveProject({
   useEffect(() => {
     const following = followChanges({
       workspaceId,
-      projectId,
+      placeId: place.id,
       refresh: () => startRefresh(() => router.refresh()),
+      onPages: pagesChanged,
       onConnection: setConnection,
     });
     follower.current = following;
     return following.stop;
-  }, [workspaceId, projectId, router]);
+  }, [workspaceId, place.id, router]);
 
   useEffect(() => {
     if (!refreshing) follower.current?.refreshed();
   }, [refreshing]);
 
-  if (connection === "lost") return <AccessLost />;
+  if (connection === "lost") return <AccessLost kind={place.kind} />;
   return (
     <>
       {children}
@@ -73,11 +76,27 @@ export function LiveProject({
   );
 }
 
+/** Keeps the page trees of the sidebar up to date while no place of the workspace is open. */
+export function FollowPages({ workspaceId }: { workspaceId: string }) {
+  useEffect(
+    () =>
+      followChanges({
+        workspaceId,
+        placeId: null,
+        refresh: () => {},
+        onPages: pagesChanged,
+        onConnection: () => {},
+      }).stop,
+    [workspaceId],
+  );
+  return null;
+}
+
 const BANNER =
   "border-control bg-surface text-fg rounded-box pointer-events-auto flex items-center gap-2 border p-3 text-sm shadow-lg";
 
 /** Covers the whole app, whose navigation still names what is gone. */
-function AccessLost() {
+function AccessLost({ kind }: { kind: PagePlace["kind"] }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => ref.current!.showModal(), []);
   return (
@@ -92,7 +111,11 @@ function AccessLost() {
       <h1 id="access-lost" className="text-2xl font-semibold">
         Kein Zugriff mehr
       </h1>
-      <p>Dein Zugriff auf dieses Projekt ist entfallen.</p>
+      <p>
+        Dein Zugriff auf{" "}
+        {kind === "project" ? "dieses Projekt" : "diesen Teamspace"} ist
+        entfallen.
+      </p>
       {/* A full load on purpose: the navigation must be read again. */}
       <a href={HOME_PATH} className={buttonClass("primary")}>
         Zur Startseite
