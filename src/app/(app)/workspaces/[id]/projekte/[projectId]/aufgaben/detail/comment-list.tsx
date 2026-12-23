@@ -13,7 +13,7 @@ import { buttonClass, Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
 import { SaveBar, SaveMark } from "@/app/_ui/save-state";
 import { notificationsRead } from "@/app/_ui/unread";
-import { outcomeOf, useSave } from "@/app/_ui/use-save";
+import { outcomeOf, taskKey, useSave } from "@/app/_ui/use-save";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 import {
   addCommentAction,
@@ -35,7 +35,7 @@ import { useOlder } from "@/app/_ui/use-older";
 type Place = { accountId: string; target: CommentTarget };
 
 const commentKey = ({ accountId, target }: Place, name: string) =>
-  `${accountId}:task:${target.taskId}:${name}`;
+  taskKey(accountId, target.projectId, target.taskId) + name;
 
 function formData(fields: Record<string, string>) {
   const form = new FormData();

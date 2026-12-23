@@ -14,12 +14,13 @@ export default async function TeamspaceLayout({
   params: Promise<{ id: string; teamspaceId: string }>;
 }) {
   const { id, teamspaceId } = await params;
-  const { teamspace } = await requireTeamspace(id, teamspaceId);
+  const { actor, teamspace } = await requireTeamspace(id, teamspaceId);
   const path = teamspacePath(id, teamspaceId);
 
   return (
     <LivePlace
       key={teamspaceId}
+      accountId={actor.accountId}
       workspaceId={id}
       place={{ kind: "teamspace", id: teamspaceId }}
     >

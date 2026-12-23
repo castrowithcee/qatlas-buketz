@@ -17,8 +17,10 @@ const cookies = {} as Record<Name, string>;
 const ws = { own: randomUUID(), other: randomUUID() };
 const projects = [randomUUID(), randomUUID()] as const;
 const task = randomUUID();
+const gone = randomUUID();
 const archivedField = randomUUID();
 const title = `Blatt Aufgabe ${run}`;
+const goneTitle = `Gelöschte Aufgabe ${run}`;
 
 const projectPath = `/workspaces/${ws.own}/projekte/${projects[0]}`;
 const taskPath = `${projectPath}/aufgaben/${task}`;
@@ -79,12 +81,19 @@ INSERT INTO app.field_definition (id, workspace_id, name, type, archived) VALUES
   ('${archivedField}', '${ws.own}', 'Altes Feld', 'text', true);
 INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES
   ('${ws.own}', '${projects[0]}', '${archivedField}', 'task', 1);
-BEGIN;
+${[
+  [task, title],
+  [gone, goneTitle],
+]
+  .map(
+    ([id, name]) => `BEGIN;
 WITH assigned AS (
-  INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${task}', '${projects[0]}', '${ws.own}') RETURNING task_id)
+  INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${id}', '${projects[0]}', '${ws.own}') RETURNING task_id)
 INSERT INTO app.task (id, workspace_id, title, status_id)
-  SELECT task_id, '${ws.own}', '${title}', (SELECT id FROM app.task_status WHERE workspace_id = '${ws.own}' AND category = 'open' LIMIT 1) FROM assigned;
+  SELECT task_id, '${ws.own}', '${name}', (SELECT id FROM app.task_status WHERE workspace_id = '${ws.own}' AND category = 'open' LIMIT 1) FROM assigned;
 COMMIT;`,
+  )
+  .join("\n")}`,
   );
   expect(out).not.toContain("ERROR");
 });
@@ -170,6 +179,44 @@ describe("the sheet of a task", () => {
         path,
       ).toBe(true);
     }
+  });
+});
+
+describe("a deleted task", () => {
+  const trash = (ago: string) =>
+    psql(
+      "postgres",
+      `UPDATE app.task SET deleted_at = now() - interval '${ago}', deleted_with = id WHERE id = '${gone}'`,
+    );
+  const at = (project: string, id: string) =>
+    `/workspaces/${ws.own}/projekte/${project}/aufgaben/${id}`;
+
+  it("is told to an open page only where the account can restore it", async () => {
+    trash("1 day");
+    const path = at(projects[0], gone);
+    const { body } = await intercepted(path, projectPath, "member");
+    expect(body).toMatch(/"trash":\{"version":\d+\}/);
+    expect(body).not.toContain(goneTitle);
+    // A page that was not open answers as for any address without a page.
+    expect(body).toContain("NEXT_HTTP_ERROR_FALLBACK;404");
+    expect((await get(path, "member")).status).toBe(404);
+
+    const others = [
+      [path, "reader"],
+      [path, "foreign"],
+      [at(projects[0], randomUUID()), "member"],
+      [at(projects[0], randomUUID()), "reader"],
+      [at(projects[1], gone), "member"],
+    ] as const;
+    for (const [address, who] of others) {
+      const answer = await intercepted(address, projectPath, who);
+      expect(answer.body, `${who} ${address}`).not.toContain('"trash":{');
+      expect(answer.body).not.toContain(goneTitle);
+    }
+    // Over for good, whether the worker has been there already or not.
+    trash("1000 days");
+    const late = await intercepted(path, projectPath, "member");
+    expect(late.body).not.toContain('"trash":{');
   });
 });
 
