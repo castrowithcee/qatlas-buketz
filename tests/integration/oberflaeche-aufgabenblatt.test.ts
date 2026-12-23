@@ -190,11 +190,14 @@ describe("a deleted task", () => {
     );
   const at = (project: string, id: string) =>
     `/workspaces/${ws.own}/projekte/${project}/aufgaben/${id}`;
+  // The address the click comes from names the project, not the one that is asked for.
+  const inSheet = (path: string, who: Name) =>
+    intercepted(path, path.replace(/\/aufgaben\/.*/, ""), who);
 
   it("is told to an open page only where the account can restore it", async () => {
     trash("1 day");
     const path = at(projects[0], gone);
-    const { body } = await intercepted(path, projectPath, "member");
+    const { body } = await inSheet(path, "member");
     expect(body).toMatch(/"trash":\{"version":\d+\}/);
     expect(body).not.toContain(goneTitle);
     // A page that was not open answers as for any address without a page.
@@ -209,13 +212,13 @@ describe("a deleted task", () => {
       [at(projects[1], gone), "member"],
     ] as const;
     for (const [address, who] of others) {
-      const answer = await intercepted(address, projectPath, who);
+      const answer = await inSheet(address, who);
       expect(answer.body, `${who} ${address}`).not.toContain('"trash":{');
       expect(answer.body).not.toContain(goneTitle);
     }
     // Over for good, whether the worker has been there already or not.
     trash("1000 days");
-    const late = await intercepted(path, projectPath, "member");
+    const late = await inSheet(path, "member");
     expect(late.body).not.toContain('"trash":{');
   });
 });
