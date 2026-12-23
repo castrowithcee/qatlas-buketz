@@ -1,9 +1,10 @@
 import { getSessionFor } from "@/lib/auth/access";
 import { accountActor, type Actor } from "@/lib/auth/actor";
+import type { TokenLimits } from "@/lib/rate-limit/values";
 import { authenticateApiToken, hasBearerCredential } from "@/lib/tokens";
 
 export type ApiAuth =
-  | { via: "token"; actor: Actor; readOnly: boolean }
+  | { via: "token"; actor: Actor; readOnly: boolean; limits: TokenLimits }
   | { via: "session"; actor: Actor };
 
 /**
