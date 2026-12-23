@@ -16,6 +16,8 @@ import {
   COLLAB_CLOSE,
   COLLAB_SIGN_IN_MAX_BYTES,
   collabPath,
+  type CollabMessage,
+  type CollabPresence,
 } from "@/lib/pages/collab-protocol";
 import type { PageCopy } from "@/lib/pages/collab/copy";
 import { createRandom } from "@/lib/pages/format/random-page";
@@ -43,6 +45,10 @@ const stored = vi.hoisted(() => ({
   /** Accounts that may not do everything. */
   rights: {} as Record<string, "view" | null | undefined>,
   signedOut: new Set<string>(),
+  /** Accounts that may not see the history. */
+  noHistory: new Set<string>(),
+  /** By revision: what an agent changed in it. */
+  agents: {} as Record<number, string[]>,
 }));
 const accessOf = vi.hoisted(() => (account: string): "edit" | "view" | null => {
   const right = stored.rights[account];
@@ -52,7 +58,10 @@ vi.mock("@/lib/auth/access", () => ({
   getSessionFor: async (headers: Headers) => {
     const account = /^account=(\w+)$/.exec(headers.get("cookie") ?? "")?.[1];
     return account && !stored.signedOut.has(account)
-      ? { user: { id: account }, session: { id: account } }
+      ? {
+          user: { id: account, name: `Name ${account}` },
+          session: { id: account },
+        }
       : null;
   },
 }));
@@ -66,8 +75,17 @@ vi.mock("@/lib/pages", () => ({
       workspaceId: "workspace",
       canView: accessOf(accountId) !== null,
       canEdit: accessOf(accountId) === "edit",
+      canSeeHistory: !stored.noHistory.has(accountId),
     }));
   },
+  readLiveAgentChanges: async (_id: string, after: number, upTo: number) =>
+    Object.entries(stored.agents)
+      .filter(([revision]) => +revision > after && +revision <= upTo)
+      .map(([, blocks]) => ({
+        blocks,
+        tokenName: "Nachtlauf",
+        accountName: "Name anna",
+      })),
   readLiveContent: async (_actor: unknown, id: string) => ({
     revision: stored.pages[id]!.length,
     updates: [...stored.pages[id]!],
@@ -126,6 +144,8 @@ beforeEach(() => {
   stored.beforeCheck = async () => {};
   stored.rights = { reader: "view", outsider: null };
   stored.signedOut.clear();
+  stored.noHistory = new Set(["reader"]);
+  stored.agents = {};
   stored.calls = [];
 });
 afterEach(() => {
@@ -686,6 +706,145 @@ it("survives any message", async () => {
   await soon(() => expect(ben.isSaved()).toBe(true));
   expect(storedText()).toBe("Start!");
   expect(ben.closed).toEqual([]);
+});
+
+describe("presence", () => {
+  const presenceOf = (client: TestClient) =>
+    [...client.provider.awareness!.getStates()]
+      .filter(([id]) => id !== client.provider.document.clientID)
+      .map(([, state]) => state as CollabPresence);
+  /** What the service told a client besides the page. */
+  function listen(client: TestClient) {
+    const messages: CollabMessage[] = [];
+    client.provider.on("stateless", ({ payload }: { payload: string }) =>
+      messages.push(JSON.parse(payload) as CollabMessage),
+    );
+    return messages;
+  }
+  const names = (messages: CollabMessage[]) =>
+    messages.reduce<string[]>((known, message) => {
+      if (message.type !== "names") return known;
+      const added = Object.values(message.names);
+      return message.replace ? added : [...known, ...added];
+    }, []);
+  async function heard(account: string) {
+    const client = open(account);
+    const messages = listen(client);
+    await soon(() => expect(client.isSaved()).toBe(true));
+    return { client, messages };
+  }
+  const position = { type: null, tname: FRAGMENT, item: null, assoc: 0 };
+
+  it("passes on only the cursor, and only of who may edit", async () => {
+    startWith("Start");
+    const [anna, ben, reader] = [
+      await editing("anna"),
+      await editing("ben"),
+      await editing("reader"),
+    ];
+    const cursor = { anchor: position, head: { ...position, extra: "x" } };
+    anna.provider.awareness!.setLocalState({
+      cursor,
+      user: { key: "forged", color: "red", kind: "agent", name: "Chefin" },
+      name: "Chefin",
+    });
+    reader.provider.awareness!.setLocalStateField("cursor", cursor);
+    await soon(() => {
+      const [first, second] = presenceOf(ben).toSorted(
+        (a, b) => Number(!a.cursor) - Number(!b.cursor),
+      );
+      expect(first!.cursor).toEqual({ anchor: position, head: position });
+      expect(Object.keys(first!)).toEqual(["user", "cursor"]);
+      expect(first!.user).toEqual({
+        key: expect.not.stringMatching("forged"),
+        color: expect.stringMatching(/^#/),
+        kind: "account",
+      });
+      expect(second!.cursor).toBeNull();
+    });
+    expect(JSON.stringify(presenceOf(ben))).not.toContain("Chefin");
+
+    anna.destroy();
+    await soon(() => expect(presenceOf(ben)).toHaveLength(1));
+  });
+
+  it("lets nobody change or remove the presence of another", async () => {
+    startWith("Start");
+    const [anna, ben] = [await editing("anna"), await editing("ben")];
+    // The state a provider starts with is not taken over, only what is set afterwards.
+    anna.provider.awareness!.setLocalStateField("cursor", null);
+    await soon(() => expect(presenceOf(ben)).toHaveLength(1));
+    const before = presenceOf(ben)[0]!.user;
+    const id = anna.provider.document.clientID;
+    const eve = await openRaw(url, "eve");
+    eve.signIn();
+    await soon(() => expect(eve.received.length).toBeGreaterThan(0));
+    for (const state of ["{}", "null"]) {
+      const update = encoding.createEncoder();
+      encoding.writeVarUint(update, 1);
+      encoding.writeVarUint(update, id);
+      encoding.writeVarUint(update, 1_000);
+      encoding.writeVarString(update, state);
+      const bytes = encoding.toUint8Array(update);
+      const message = encoding.createEncoder();
+      encoding.writeVarUint8Array(message, bytes);
+      eve.send([1, ...encoding.toUint8Array(message)]);
+    }
+    await new Promise((done) => setTimeout(done, 300));
+    expect(presenceOf(ben).map(({ user }) => user)).toContainEqual(before);
+  });
+
+  it("gives names only to who may see the history", async () => {
+    startWith("Start");
+    const anna = await heard("anna");
+    const reader = await heard("reader");
+    const ben = await heard("ben");
+    await soon(() => {
+      expect(names(anna.messages).toSorted()).toEqual([
+        "Name ben",
+        "Name reader",
+      ]);
+      expect(names(ben.messages).toSorted()).toEqual([
+        "Name anna",
+        "Name reader",
+      ]);
+    });
+    expect(reader.messages).toEqual([]);
+
+    stored.noHistory.add("ben");
+    collab.accessChanged("ben");
+    await soon(() => expect(names(ben.messages)).toEqual([]));
+    await editing("cara");
+    await soon(() => expect(names(anna.messages)).toContain("Name cara"));
+    expect(names(ben.messages)).toEqual([]);
+
+    stored.noHistory.delete("reader");
+    collab.accessChanged("reader");
+    await soon(() => expect(names(reader.messages)).toHaveLength(3));
+  });
+
+  it("tells what an agent changes, by name only who may see it", async () => {
+    startWith("Start");
+    // What was stored before the page was opened is not told.
+    stored.agents = { 1: ["old"] };
+    const anna = await heard("anna");
+    const reader = await heard("reader");
+    const doc = loadDoc(log());
+    doc.on("update", (update: Uint8Array) => log().push(update));
+    const block = doc.getXmlFragment(FRAGMENT).get(0) as Y.XmlElement;
+    (block.get(0) as unknown as Y.XmlText).insert(0, "!");
+    stored.agents[2] = ["aaaaaaaaaaaa"];
+    collab.pageChanged(page, log().length);
+    const agent = { type: "agent", blocks: ["aaaaaaaaaaaa"] };
+    const told = (messages: CollabMessage[]) =>
+      messages.filter(({ type }) => type === "agent");
+    await soon(() => {
+      expect(told(anna.messages)).toEqual([
+        { ...agent, by: { tokenName: "Nachtlauf", name: "Name anna" } },
+      ]);
+      expect(told(reader.messages)).toEqual([{ ...agent, by: null }]);
+    });
+  });
 });
 
 it("says that it stops, so that everybody comes back", async () => {

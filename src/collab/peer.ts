@@ -4,7 +4,11 @@ import {
   type WebSocketLike,
 } from "@hocuspocus/server";
 import type { Actor } from "@/lib/auth/actor";
-import { COLLAB_CLOSE, type CollabClose } from "@/lib/pages/collab-protocol";
+import {
+  COLLAB_CLOSE,
+  COLLAB_PRESENCE_PER_SECOND,
+  type CollabClose,
+} from "@/lib/pages/collab-protocol";
 
 /** How long a browser may take to answer that the connection ends. */
 const CLOSE_MS = 2_000;
@@ -39,10 +43,21 @@ export class Peer implements WebSocketLike {
   /** Whether it has sent what it signs in with. */
   hasAsked = false;
   /** Known once it is let in, like the next two. */
-  account?: { actor: Actor; sessionId: string };
+  account?: { actor: Actor; sessionId: string; name: string };
   /** Of the page. Known after the first answer of AccessWatch. */
   workspaceId?: string;
   canEdit = false;
+  /** Like canEdit. Who may not see the history gets no names. */
+  canSeeHistory = false;
+  /** What others get to know of it, set when it is let in. */
+  key = "";
+  color = "";
+  /** The one client ID under which it may say where its cursor is. */
+  clientId?: number;
+  /** Whether it was sent names, and whether it has missed one since. */
+  hasNames = false;
+  hasStaleNames = false;
+  private presence = { since: 0, count: 0 };
   /** Changes that build on something this browser has not sent yet, without a confirmation. */
   readonly incomplete: Uint8Array[] = [];
 
@@ -59,6 +74,20 @@ export class Peer implements WebSocketLike {
     private readonly terminate: () => void,
     private readonly onEnd: () => void,
   ) {}
+
+  /** Whether it is not known right now what it may see. */
+  get isHeld(): boolean {
+    return this.held !== null;
+  }
+
+  /** Whether another message about its presence is passed on. */
+  mayShare(): boolean {
+    const now = Date.now();
+    if (now - this.presence.since >= 1_000) {
+      this.presence = { since: now, count: 0 };
+    }
+    return ++this.presence.count <= COLLAB_PRESENCE_PER_SECOND;
+  }
 
   get readyState(): number {
     return this.socket.readyState;

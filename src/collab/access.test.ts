@@ -12,6 +12,7 @@ const everything: LiveAccess = {
   workspaceId: "w",
   canView: true,
   canEdit: true,
+  canSeeHistory: true,
 };
 const check = vi.fn<(asked: LiveConnection[]) => Promise<LiveAccess[]>>();
 const answer = async (asked: LiveConnection[]) => asked.map(() => everything);
@@ -19,7 +20,7 @@ let watch: AccessWatch;
 beforeEach(() => {
   vi.useFakeTimers();
   check.mockReset().mockImplementation(answer);
-  watch = new AccessWatch(check);
+  watch = new AccessWatch(check, () => {});
 });
 afterEach(() => {
   watch.stop();
@@ -34,7 +35,11 @@ function join(accountId: string) {
     () => {},
     () => watch.delete(peer),
   );
-  peer.account = { actor: accountActor(accountId), sessionId: accountId };
+  peer.account = {
+    actor: accountActor(accountId),
+    sessionId: accountId,
+    name: accountId,
+  };
   peer.canEdit = true;
   watch.add(peer);
   return { peer, socket };
