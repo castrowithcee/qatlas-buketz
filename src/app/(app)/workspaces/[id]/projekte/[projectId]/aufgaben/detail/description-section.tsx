@@ -29,14 +29,16 @@ export async function DescriptionSection(context: TaskContext) {
     limit: 1,
     after: null,
   });
-  if (history.status !== "ok") return description;
   return (
+    // The same around both: the editor would begin anew when the task is deleted between the two reads.
     <div className="flex min-w-0 flex-col gap-2">
       {description}
-      <TaskVersions
-        target={{ workspaceId, projectId, taskId: task.id }}
-        canEdit={canEdit}
-      />
+      {history.status === "ok" && (
+        <TaskVersions
+          target={{ workspaceId, projectId, taskId: task.id }}
+          canEdit={canEdit}
+        />
+      )}
     </div>
   );
 }

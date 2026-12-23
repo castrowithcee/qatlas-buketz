@@ -73,7 +73,8 @@ test("leaves a description as it was written, and changes only the line that is 
   await expect(field(page).getByRole("checkbox")).toHaveCount(2);
   await saved(page);
   await field(page).getByText("Letzte").click();
-  await page.goto(member.project.path);
+  await page.getByRole("link", { name: "Schließen" }).click();
+  await expect(field(page)).toHaveCount(0);
   expect(await read()).toMatchObject({
     description: WRITTEN,
     descriptionRevision: 0,
