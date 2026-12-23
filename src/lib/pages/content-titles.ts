@@ -20,13 +20,22 @@ const TITLE_SQL: Partial<Record<Target["kind"], string>> = {
 const ACCOUNT_SQL = `SELECT id, name AS title FROM auth_user
   WHERE id = ANY ($1::uuid[]) AND id IN (SELECT app.accounts_with_permission($2, 'project.view'))`;
 
-/** The titles of those objects that the actor may see from a page in the place, one query per kind. */
+/** Accounts and teamspaces are never noted as deleted for good. */
+const PURGEABLE: Target["kind"][] = ["page", "task", "project", "file"];
+
+/** Title null: deleted for good. */
+export type TargetTitle = Target & { title: string | null };
+
+/**
+ * The titles of those objects that the actor may see from a page in the place, one query per kind.
+ * Whoever is in the workspace also learns which of the others are gone for good.
+ */
 export async function selectTitles(
   client: PoolClient,
   placeId: string,
   targets: Target[],
-): Promise<(Target & { title: string })[]> {
-  const result: (Target & { title: string })[] = [];
+): Promise<TargetTitle[]> {
+  const result: TargetTitle[] = [];
   for (const [kind, ofKind] of Map.groupBy(targets, ({ kind }) => kind)) {
     const ids = ofKind.map(({ id }) => id).filter((id) => UUID.test(id));
     const statement = kind === "account" ? ACCOUNT_SQL : TITLE_SQL[kind];
@@ -40,6 +49,19 @@ export async function selectTitles(
       const title = titles.get(target.id.toLowerCase());
       if (title !== undefined) result.push({ ...target, title });
     }
+    if (!PURGEABLE.includes(kind)) continue;
+    const missing = ids.filter((id) => !titles.has(id.toLowerCase()));
+    if (missing.length === 0) continue;
+    const gone = await client.query<{ id: string }>(
+      "SELECT id FROM purged WHERE id = ANY ($1::uuid[])",
+      [missing],
+    );
+    const purged = new Set(gone.rows.map(({ id }) => id));
+    for (const target of ofKind) {
+      if (purged.has(target.id.toLowerCase())) {
+        result.push({ ...target, title: null });
+      }
+    }
   }
   return result;
 }
@@ -52,7 +74,7 @@ export async function findHidden(
 ): Promise<Target | undefined> {
   const seen = await selectTitles(client, placeId, targets);
   const keyOf = ({ kind, id }: Target) => `${kind} ${id}`;
-  const keys = new Set(seen.map(keyOf));
+  const keys = new Set(seen.filter((it) => it.title !== null).map(keyOf));
   return targets.find((target) => !keys.has(keyOf(target)));
 }
 
@@ -61,7 +83,7 @@ export async function readTargetTitles(
   actor: Actor,
   pageId: string,
   targets: Target[],
-): Promise<(Target & { title: string })[]> {
+): Promise<TargetTitle[]> {
   if (!UUID.test(pageId)) return [];
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<{ placeId: string }>(

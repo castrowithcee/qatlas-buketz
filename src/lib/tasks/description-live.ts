@@ -10,7 +10,7 @@ import {
   type Target,
 } from "@/lib/pages/collab";
 import type { PageCopy } from "@/lib/pages/collab/copy";
-import { selectTitles } from "@/lib/pages/content-titles";
+import { selectTitles, type TargetTitle } from "@/lib/pages/content-titles";
 import { UUID } from "@/lib/pages/read";
 import {
   followSoon,
@@ -146,13 +146,13 @@ async function selectSeen(
   client: PoolClient,
   taskId: string,
   targets: Target[],
-): Promise<(Target & { title: string })[]> {
+): Promise<TargetTitle[]> {
   if (targets.length === 0) return [];
   const projects = await client.query<{ id: string }>(
     "SELECT project_id AS id FROM task_project WHERE task_id = $1 ORDER BY project_id",
     [taskId],
   );
-  const result: (Target & { title: string })[] = [];
+  const result: TargetTitle[] = [];
   let left = targets;
   for (const { id } of projects.rows) {
     const seen = await selectTitles(client, id, left);
@@ -173,7 +173,7 @@ export async function readTaskTargetTitles(
   actor: Actor,
   taskId: string,
   targets: Target[],
-): Promise<(Target & { title: string })[]> {
+): Promise<TargetTitle[]> {
   if (!UUID.test(taskId)) return [];
   return withActingAccount(actor, (client) =>
     selectSeen(client, taskId, targets),
@@ -185,7 +185,7 @@ export async function readProjectTargetTitles(
   actor: Actor,
   projectId: string,
   targets: Target[],
-): Promise<(Target & { title: string })[]> {
+): Promise<TargetTitle[]> {
   if (!UUID.test(projectId)) return [];
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query("SELECT 1 FROM project WHERE id = $1", [
@@ -244,7 +244,10 @@ export function storeLiveDescription(
       return { status: "stored", revision: head.revision, updates: missed };
     }
     const seen = await selectSeen(client, taskId, newTargets);
-    const [target] = withoutSeen(newTargets, seen);
+    const [target] = withoutSeen(
+      newTargets,
+      seen.filter((it) => it.title !== null),
+    );
     if (target) return { status: "unknown_target", target };
     const { state } = copy;
     const text = await writeOut(state);

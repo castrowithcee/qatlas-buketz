@@ -245,7 +245,9 @@ describe("blocks of a page", () => {
     ]);
     editor.paste(from.copy());
     await vi.waitFor(() =>
-      expect(editor.outline()).toBe('p("nicht verfügbar") file[file=offen]()'),
+      expect(editor.outline()).toBe(
+        'p("Keine Berechtigung") file[file=offen]()',
+      ),
     );
     expect(editor.onNotice.mock.calls[0]![0]).toContain("nicht sehen");
   });

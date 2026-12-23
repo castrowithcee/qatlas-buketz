@@ -38,7 +38,7 @@ export interface RenderInput {
   /** `outline` gives only the headings. */
   as: "markdown" | "html" | "outline";
   /** The objects the reader may see, any other reads as not available. `href` is only used in HTML. */
-  titles: (Target & { title: string; href?: string })[];
+  titles: (Target & { title: string | null; href?: string })[];
   /** HTML for a page of the interface, with its headings. */
   embedded?: boolean;
 }

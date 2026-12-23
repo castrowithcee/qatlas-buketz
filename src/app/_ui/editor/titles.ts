@@ -4,7 +4,7 @@ import type { TitleKind } from "@/lib/pages/format/write-inline";
 
 export type LoadTitles = (
   targets: Target[],
-) => Promise<(Target & { title: string })[]>;
+) => Promise<(Target & { title: string | null })[]>;
 
 const WAIT_MS = 50;
 /** After these waits a failed request is made again. */
@@ -14,8 +14,8 @@ export const MAX_TITLES = 500;
 
 /** Titles of the objects a page points to, as far as the reader may see them. Each is asked for once. */
 export class PageTitles {
-  /** Undefined: not available. */
-  private readonly known = new Map<string, string | undefined>();
+  /** Undefined: not available. Null: deleted for good. */
+  private readonly known = new Map<string, string | null | undefined>();
   private waiting = new Map<string, Target>();
   private round: Promise<void> | null = null;
 

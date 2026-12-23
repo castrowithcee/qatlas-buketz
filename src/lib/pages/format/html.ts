@@ -13,7 +13,12 @@ import { isObject, MARKS, NODES } from "./schema";
 import { CALLOUT_LABELS, PALETTE, type ReferenceKind } from "./types";
 import { isAllowedUrl } from "./url";
 import { describeUnknown, textInside } from "./write";
-import { NO_TITLE, type TitleKind, type Titles } from "./write-inline";
+import {
+  DELETED_TITLE,
+  NO_TITLE,
+  type TitleKind,
+  type Titles,
+} from "./write-inline";
 
 export interface HtmlOptions {
   titles?: Titles;
@@ -147,7 +152,7 @@ function pointer(
   const title = id === undefined ? undefined : options.titles?.(kind, id);
   // Without a title the reader learns nothing about the target, not even its ID.
   if (id === undefined || typeof title !== "string" || !title.trim()) {
-    return text(NO_TITLE);
+    return text(title === null ? DELETED_TITLE : NO_TITLE);
   }
   const href = kind === "file" ? fileUrl(id) : options.href?.(kind, id);
   return isAllowedUrl(href) ? link(href, [text(title)]) : text(title);
@@ -464,7 +469,8 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
           const src = fileUrl(file!);
           children.push(el("img", { src, alt: alt ?? "", loading: "lazy" }));
         } else {
-          children.push(el("p", {}, [text(`Bild: ${NO_TITLE}`)]));
+          const gone = title === null ? DELETED_TITLE : NO_TITLE;
+          children.push(el("p", {}, [text(`Bild: ${gone}`)]));
         }
         // An alternative text that no image carries is shown instead.
         const lost = readable(node, "alt");
