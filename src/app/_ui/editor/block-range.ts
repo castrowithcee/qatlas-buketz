@@ -95,7 +95,7 @@ const NAMES: Record<string, string> = {
   columns: "Spalten",
   image: "Bild",
   file: "Datei",
-  database: "Datenbank",
+  base: "Base",
   bookmark: "Verweis",
 };
 

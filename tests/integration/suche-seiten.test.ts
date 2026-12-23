@@ -101,7 +101,7 @@ describe("the text of a page", () => {
           href: `${new URL(baseUrl).origin}/workspaces/${ws.w1}/projekte/${places.b}`,
           title: secret,
         }),
-        ...["file", "database"].map((type) =>
+        ...["file", "base"].map((type) =>
           block(type, undefined, { [type]: randomUUID(), title: secret }),
         ),
         p(

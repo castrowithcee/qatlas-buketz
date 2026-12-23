@@ -140,7 +140,7 @@ export type Block =
       }
     >
   | Leaf<"file", Id & { file: string }>
-  | Leaf<"database", Id & { database: string; view?: string }>
+  | Leaf<"base", Id & { base: string; view?: string }>
   | Leaf<
       "bookmark",
       Id &

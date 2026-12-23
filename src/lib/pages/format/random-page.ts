@@ -332,10 +332,10 @@ export function randomPage(
     }),
     () => ({ type: "file", attrs: { ...id(), file: target() } }),
     () => ({
-      type: "database",
+      type: "base",
       attrs: {
         ...id(),
-        database: target(),
+        base: target(),
         ...maybe(0.5, () => ({ view: target() })),
       },
     }),
