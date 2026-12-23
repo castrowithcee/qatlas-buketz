@@ -1,5 +1,9 @@
 import { query, withActingAccount } from "@/lib/db";
-import { recordLinkChanges, setPageReferences } from "@/lib/links";
+import {
+  recordLinkChanges,
+  setPageFileUsages,
+  setPageReferences,
+} from "@/lib/links";
 import { openPage } from "./collab";
 import { selectRevision } from "./content-sql";
 import { checkEditable } from "./content-write";
@@ -50,11 +54,12 @@ export async function followPageContent(payload: unknown): Promise<void> {
           Buffer.from(opened.page).toString(),
         ],
       );
-      // The references follow the content that stands.
+      // References and file usages follow the content that stands.
       if (stands.rowCount) {
         const { content } = JSON.parse(Buffer.from(opened.page).toString()) as {
           content?: unknown[];
         };
+        await setPageFileUsages(client, pageId, content ?? []);
         await recordLinkChanges(
           client,
           await setPageReferences(client, pageId, content ?? []),
