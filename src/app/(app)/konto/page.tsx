@@ -6,6 +6,7 @@ import { requireSession } from "@/lib/auth/page";
 import {
   ADMIN_PATH,
   API_TOKENS_PATH,
+  LICENSES_PATH,
   TOTP_SETUP_PATH,
 } from "@/lib/auth/routes";
 import { AppPage } from "@/app/_ui/app-page";
@@ -38,6 +39,9 @@ export default async function AccountPage() {
             Administration
           </Link>
         )}
+        <Link href={LICENSES_PATH} className={buttonClass()}>
+          Quellcode und Lizenzen
+        </Link>
         <SignOutButton accountId={session.user.id} />
       </div>
     </AppPage>

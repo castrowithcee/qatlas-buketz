@@ -14,7 +14,8 @@ CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
 FROM deps AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
-RUN npm run build && npm run build:worker && npm run build:collab && npm run build:converter && npm run build:cli && npm run build:reader && npm run build:fetcher
+RUN npm run build && npm run build:worker && npm run build:collab && npm run build:converter && npm run build:cli && npm run build:reader && npm run build:fetcher \
+    && node scripts/third-party-notices.mjs app THIRD-PARTY-NOTICES
 
 FROM base AS runtime
 # Release version for /api/health; a build without the argument reports "dev". Not a secret.
@@ -24,6 +25,7 @@ ENV APP_VERSION=$APP_VERSION \
     NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \
     PORT=3000
+LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
@@ -39,6 +41,7 @@ COPY --from=build --chown=node:node /app/dist/create-admin.js ./create-admin.js
 COPY --from=build --chown=node:node /app/dist/reader.mjs ./reader.mjs
 # Bundled fetcher for external link previews: the fetcher service runs node fetcher.js.
 COPY --from=build --chown=node:node /app/dist/fetcher.js ./fetcher.js
+COPY --from=build --chown=node:node /app/LICENSE /app/THIRD-PARTY-NOTICES ./
 # A new volume mounted here takes over this owner, so that app and worker can write to it.
 RUN mkdir -p /data/files && chown node:node /data/files
 USER node

@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import { classifyPath } from "@/lib/auth/routes";
 
 describe("classifyPath", () => {
-  it("leaves sign-in, reset, invitation, health and auth endpoints public", () => {
+  it("leaves sign-in, reset, invitation, licenses, health and auth endpoints public", () => {
     for (const path of [
       "/anmelden",
       "/passwort-vergessen",
       "/passwort-neu",
       "/einladung/abc",
+      "/lizenzen",
+      "/lizenzen/bibliotheken",
       "/api/health",
       "/api/auth/sign-in/email",
       "/manifest.webmanifest",
@@ -39,6 +41,8 @@ describe("classifyPath", () => {
     expect(classifyPath("/")).toBe("page");
     expect(classifyPath("/admin")).toBe("page");
     expect(classifyPath("/anmelden/weiter")).toBe("page");
+    expect(classifyPath("/lizenzen/weiter")).toBe("page");
+    expect(classifyPath("/lizenzen/bibliotheken/x")).toBe("page");
     expect(classifyPath("/einladung")).toBe("page");
     expect(classifyPath("/api/healthz")).toBe("api");
     expect(classifyPath("/api/health/details")).toBe("api");
