@@ -3,7 +3,7 @@ import { expect } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import { search, type SearchFilter } from "@/lib/search";
 import { createStorageKey } from "@/lib/storage";
-import { psqlSession } from "./stack";
+import { psqlConnection, psqlSession } from "./stack";
 
 // What the tests of the search share: accounts, places and a short way to objects in them. Everything
 // is created and removed with SQL. The operations run against the runtime role through psql-db.ts, so
@@ -59,6 +59,33 @@ export function sql(text: string): string {
   const out = psqlSession("postgres", text);
   expect(out).not.toMatch(/ERROR|FATAL/);
   return out;
+}
+
+/** A session of the owner that stays open, for transactions side by side. */
+export function openSession() {
+  const { stdin, stdout } = psqlConnection("postgres");
+  let output = "";
+  let arrived = () => {};
+  stdout!.setEncoding("utf8");
+  stdout!.on("data", (chunk: string) => {
+    output += chunk;
+    arrived();
+  });
+  return {
+    /** Returns what the statements print. */
+    async run(text: string): Promise<string> {
+      stdin!.write(`${text}\n\\echo @@\n`);
+      while (!output.includes("@@\n")) {
+        await new Promise<void>((resolve) => (arrived = resolve));
+      }
+      const end = output.indexOf("@@\n");
+      const said = output.slice(0, end).trim();
+      output = output.slice(end + 3);
+      expect(said).not.toMatch(/ERROR|FATAL/);
+      return said;
+    },
+    close: () => stdin!.end(),
+  };
 }
 
 export function setUp(): void {
