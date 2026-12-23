@@ -26,8 +26,8 @@ describe("the open view in the address", () => {
     );
     expect(options.view).toBe(id);
     expect(viewQuery(options)).toBe(`?richtung=ab&ansicht=${id}`);
-    expect(savedViewHref("w", "p", "board", options)).toBe(
-      `/workspaces/w/projekte/p/board?richtung=ab&ansicht=${id}`,
+    expect(savedViewHref("w", "p", options)).toBe(
+      `/workspaces/w/projekte/p?richtung=ab&ansicht=${id}`,
     );
   });
 
@@ -35,6 +35,29 @@ describe("the open view in the address", () => {
     const options = readView(new URLSearchParams("ansicht=x"), source);
     expect(options).toEqual(DEFAULT_VIEW);
     expect(viewQuery(options)).toBe("");
+  });
+});
+
+describe("the presentation in the address", () => {
+  const read = (query: string) => readView(new URLSearchParams(query), source);
+
+  it("is left out for the plain list and written otherwise", () => {
+    expect(viewQuery(read("darstellung=liste"))).toBe("");
+    expect(viewQuery(read("darstellung=kanban"))).toBe("?darstellung=kanban");
+    expect(viewQuery(read("darstellung=tabelle"))).toBe("?darstellung=tabelle");
+  });
+
+  it("names the list beside a saved view, which may be stored otherwise", () => {
+    expect(viewQuery(read(`darstellung=liste&ansicht=${id}`))).toBe(
+      `?darstellung=liste&ansicht=${id}`,
+    );
+    // Nothing said: the view decides.
+    expect(read(`ansicht=${id}`).presentation).toBeUndefined();
+    expect(viewQuery(read(`ansicht=${id}`))).toBe(`?ansicht=${id}`);
+  });
+
+  it("is passed over when it is none", () => {
+    expect(read("darstellung=board")).toEqual(DEFAULT_VIEW);
   });
 });
 

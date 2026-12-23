@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { DEFAULT_VIEW, type ViewSource } from "../aufgaben/view-options";
-import { FieldsButton } from "./field-sheet";
+import type { ViewSource } from "../aufgaben/view-options";
+import { FieldSheet } from "./field-sheet";
 
-const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const changed = vi.fn();
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal ??= function () {};
@@ -28,30 +27,31 @@ const source: ViewSource = {
   fields: [],
 };
 
-describe("FieldsButton", () => {
-  it("orders and chooses columns with buttons and writes the address", () => {
+describe("FieldSheet", () => {
+  it("orders and chooses columns with buttons, each step at once", () => {
     render(
-      <FieldsButton
-        path="/t"
+      <FieldSheet
         source={source}
-        options={DEFAULT_VIEW}
         columns={["status", "typ"]}
+        onChange={changed}
+        onClose={() => {}}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Felder" }));
-    const forward = screen.getByRole("button", { name: "Typ nach vorn" });
+    const forward = screen.getByRole("button", {
+      name: "Typ nach vorn",
+      hidden: true,
+    });
     fireEvent.click(forward);
     expect(document.activeElement?.getAttribute("aria-label")).toBe(
       "Typ nach vorn",
     );
-    expect(screen.getByRole("status").textContent).toBe(
+    expect(changed).toHaveBeenLastCalledWith(["typ", "status"]);
+    expect(screen.getByRole("status", { hidden: true }).textContent).toBe(
       "Typ steht jetzt an Stelle 1 von 2.",
     );
-    fireEvent.click(screen.getByRole("checkbox", { name: "Deadline" }));
-    fireEvent.click(screen.getByRole("button", { name: "Anwenden" }));
-    expect(push).toHaveBeenCalledWith(
-      "/t?felder=typ&felder=status&felder=deadline",
-      { scroll: false },
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Deadline", hidden: true }),
     );
+    expect(changed).toHaveBeenLastCalledWith(["typ", "status", "deadline"]);
   });
 });

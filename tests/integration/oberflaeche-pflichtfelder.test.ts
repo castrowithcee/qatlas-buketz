@@ -119,14 +119,19 @@ const formTag = (html: string, id: string) =>
 
 describe("required fields on the pages", () => {
   it("marks incomplete tasks in every view and filters them", async () => {
-    for (const view of [path, `${path}/board`, `${path}/tabelle`]) {
+    for (const view of [
+      path,
+      `${path}?darstellung=kanban`,
+      `${path}?darstellung=tabelle`,
+    ]) {
+      const and = view.includes("?") ? "&" : "?";
       const all = await page(view, "reader");
       expect(all, view).toContain("P-full");
       expect(marks(all), view).toBe(1);
-      const only = await page(`${view}?unvollstaendig=ja`, "reader");
+      const only = await page(`${view}${and}unvollstaendig=ja`, "reader");
       expect(only, view).toContain("P-lacking");
       expect(only, view).not.toContain("P-full");
-      const others = await page(`${view}?unvollstaendig=nein`, "reader");
+      const others = await page(`${view}${and}unvollstaendig=nein`, "reader");
       expect(others, view).toContain("P-full");
       expect(others, view).not.toContain("P-lacking");
     }

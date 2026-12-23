@@ -424,6 +424,19 @@ const SHAPES = {
       <path d="m21 21-4.3-4.3" />
     </>
   ),
+  sliders: (
+    <>
+      <path d="M21 4h-7" />
+      <path d="M10 4H3" />
+      <path d="M21 12h-9" />
+      <path d="M8 12H3" />
+      <path d="M21 20h-5" />
+      <path d="M12 20H3" />
+      <path d="M14 2v4" />
+      <path d="M8 10v4" />
+      <path d="M16 18v4" />
+    </>
+  ),
   sort: (
     <>
       <path d="m21 16-4 4-4-4" />

@@ -18,7 +18,6 @@ import {
 import { FollowPages, LivePlace } from "./live-place";
 import { addOpenPage, offerText } from "./open-pages";
 import { pagesChanged } from "./page-tree-store";
-import { takeHandedOver } from "./own-text";
 import { dropUnsent, taskKey, useSave } from "./use-save";
 
 const router = { refresh: vi.fn() };
@@ -53,6 +52,9 @@ class FakeSource extends EventTarget {
   }
 }
 
+/** What the next load of the page finds for the account. */
+const handedOver = () =>
+  JSON.parse(sessionStorage.getItem("buketz.unsent:lost:a") ?? "null");
 const source = () => FakeSource.all.at(-1)!;
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const change = (over: object = {}) => ({
@@ -322,15 +324,13 @@ describe("LivePlace", () => {
     expect(JSON.stringify(sessionStorage)).not.toContain(
       "Text von anderen und",
     );
-    // For the page after the load, and only once.
-    expect(takeHandedOver("somebody")).toBeNull();
-    expect(takeHandedOver("a")).toEqual([
+    expect(handedOver()).toEqual([
       { label: "Beschreibung", text: "und mir" },
       { label: "Angabe", text: "Ganz neu" },
     ]);
-    expect(takeHandedOver("a")).toBeNull();
-    expect(Object.keys(sessionStorage)).toEqual([
+    expect(Object.keys(sessionStorage).sort()).toEqual([
       "buketz.unsent:a:project:other:task:t:title",
+      "buketz.unsent:lost:a",
     ]);
   });
 
@@ -357,12 +357,12 @@ describe("LivePlace", () => {
     // The load would keep the text from being removed from the device.
     await wait(0);
     expect(reload).not.toHaveBeenCalled();
-    expect(takeHandedOver("a")).toBeNull();
+    expect(handedOver()).toBeNull();
     act(() => offerText({ reason: "gone", text: "Von gestern" }));
     clear();
     await wait(0);
     expect(reload).toHaveBeenCalledOnce();
-    expect(takeHandedOver("a")).toEqual([
+    expect(handedOver()).toEqual([
       { label: "Seite", text: "Mein Text" },
       { label: "Seite", text: "Von gestern" },
     ]);

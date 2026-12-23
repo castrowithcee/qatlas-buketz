@@ -23,7 +23,7 @@ const props = {
 afterEach(cleanup);
 
 describe.each([
-  ["list", <NewTaskButton key="list" {...props} />, "Neue Aufgabe"],
+  ["list", <NewTaskButton key="list" {...props} />, "Aufgabe"],
   [
     "board",
     <AddTaskProvider key="board" {...props}>

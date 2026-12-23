@@ -1,19 +1,80 @@
-/** Test helper: a browser that has a page open. */
+/** Test helper: a browser that has a page or the description of a task open. */
 
 import {
   HocuspocusProvider,
   HocuspocusProviderWebsocket,
+  type ConstructableOutgoingMessage,
 } from "@hocuspocus/provider";
 import * as Y from "yjs";
-import { COLLAB_SILENCE_MS, collabPath } from "@/lib/pages/collab-protocol";
+import {
+  COLLAB_SILENCE_MS,
+  collabPath,
+  collabTaskName,
+  collabTaskPath,
+} from "@/lib/pages/collab-protocol";
 import { FRAGMENT } from "@/lib/pages/collab/state";
 import { FORMAT_VERSION } from "@/lib/pages/format/types";
 
 export type TestClient = ReturnType<typeof openClient>;
 
-export function openClient(
+export const openClient = (
   base: string,
   pageId: string,
+  headers: Record<string, string>,
+  token?: string,
+) => open(base, collabPath(pageId), pageId, headers, token);
+
+export const openTaskClient = (
+  base: string,
+  taskId: string,
+  headers: Record<string, string>,
+  token?: string,
+) => open(base, collabTaskPath(taskId), collabTaskName(taskId), headers, token);
+
+/**
+ * After an interruption the provider alone expects a single confirmation, however many messages it
+ * sends. So it would take a change for stored that is still on its way.
+ */
+class CountingProvider extends HocuspocusProvider {
+  /** Messages with changes that are not confirmed. */
+  private onTheirWay = 0;
+
+  override get hasUnsyncedChanges() {
+    return this.onTheirWay > 0 || super.hasUnsyncedChanges;
+  }
+
+  override send(
+    message: ConstructableOutgoingMessage,
+    content: { update?: Uint8Array; encoder?: object },
+  ) {
+    // The next connection starts with everything it has to say.
+    const { webSocket } = this.configuration.websocketProvider;
+    if (webSocket?.readyState !== WebSocket.OPEN) return;
+    // Only the answer to what the service has comes as an encoder.
+    if (content.update || content.encoder) this.onTheirWay++;
+    super.send(message, content);
+  }
+
+  override decrementUnsyncedChanges() {
+    this.onTheirWay = Math.max(0, this.onTheirWay - 1);
+    super.decrementUnsyncedChanges();
+  }
+
+  override forceSync() {
+    this.onTheirWay = 0;
+    super.forceSync();
+  }
+
+  override onClose() {
+    super.onClose();
+    this.onTheirWay = 0;
+  }
+}
+
+function open(
+  base: string,
+  path: string,
+  name: string,
   headers: Record<string, string>,
   token = String(FORMAT_VERSION),
 ) {
@@ -25,16 +86,16 @@ export function openClient(
   }
   const closed: { code: number; reason: string }[] = [];
   const socket = new HocuspocusProviderWebsocket({
-    url: base.replace(/^http/, "ws").replace(/\/$/, "") + collabPath(pageId),
+    url: base.replace(/^http/, "ws").replace(/\/$/, "") + path,
     WebSocketPolyfill: Socket,
     delay: 20,
     minDelay: 20,
     maxDelay: 200,
     messageReconnectTimeout: COLLAB_SILENCE_MS,
   });
-  const provider = new HocuspocusProvider({
+  const provider = new CountingProvider({
     websocketProvider: socket,
-    name: pageId,
+    name,
     token,
     onClose: ({ event: { code, reason } }) => {
       closed.push({ code, reason });
