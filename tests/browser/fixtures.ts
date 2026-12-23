@@ -117,7 +117,8 @@ INSERT INTO app.task_comment (task_id, workspace_id, body)
 COMMIT;`);
       },
     });
-    sql(`DELETE FROM app.auth_user WHERE id = '${userId}';`);
+    sql(`DELETE FROM app.auth_user WHERE id = '${userId}';
+DELETE FROM app.auth_rate_limit WHERE key LIKE '${userId}|%';`);
   },
 });
 

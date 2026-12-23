@@ -36,6 +36,8 @@ test("mentions a person who follows the bell to the comment", async ({
   // So that the mention is not in the first page of the comments.
   colleague.addComments(title, 21);
 
+  // An open page that loses its session leaves for the sign-in and would abort the next navigation.
+  await page.goto("about:blank");
   await page.context().clearCookies();
   await colleague.signIn();
   await page.goto("/");
