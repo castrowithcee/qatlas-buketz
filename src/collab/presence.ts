@@ -10,8 +10,8 @@ import { FRAGMENT } from "@/lib/pages/collab/state";
 import type { Peer } from "./peer";
 
 /**
- * Who is on a page. What everybody gets to know goes through the awareness of the document, names
- * and agents go to each connection by itself, according to what it may see.
+ * Who is on a page or description. What everybody gets to know goes through the awareness of the
+ * document, names and agents go to each connection by itself, according to what it may see.
  */
 
 export function joinPage(peer: Peer, others: Peer[]): void {
@@ -66,7 +66,7 @@ const names = (replace: boolean, of: Peer[]): CollabMessage => ({
 
 function tell(peer: Peer, message: CollabMessage) {
   peer.send(
-    new OutgoingMessage(peer.pageId)
+    new OutgoingMessage(peer.address.name)
       .writeStateless(JSON.stringify(message))
       .toUint8Array(),
   );
