@@ -50,6 +50,8 @@ export type PageView = {
   type: string;
   typeName: string;
   version: number;
+  /** Of the content. */
+  revision: number;
   /** The pages it lies under, the top one first. */
   ancestors: { id: string; title: string }[];
   lastChange: {
@@ -80,6 +82,7 @@ export function getPageView(
          SELECT p.id, p.parent_id, p.title, up.height + 1 FROM page p JOIN up ON p.id = up.parent_id
        )
        SELECT p.id, p.title, p.type_id AS type, t.name AS "typeName", p.version,
+              h.revision,
               (SELECT COALESCE(json_agg(json_build_object('id', up.id, 'title', up.title)
                                         ORDER BY up.height DESC), '[]'::json)
                  FROM up WHERE up.height > 0) AS ancestors,
