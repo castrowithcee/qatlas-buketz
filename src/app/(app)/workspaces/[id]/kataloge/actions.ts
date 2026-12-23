@@ -16,6 +16,14 @@ import {
   type CreateEntryResult,
   type NewCatalogEntry,
 } from "@/lib/catalogs";
+import {
+  changeSynonym,
+  createSynonym,
+  deleteSynonym,
+  type ChangeSynonymResult,
+  type CreateSynonymResult,
+  type DeleteSynonymResult,
+} from "@/lib/search/synonyms";
 
 export type CatalogState = { tone: "info" | "error"; message: string } | null;
 
@@ -123,4 +131,82 @@ export async function changeEntryAction(
   }
   if (result.status === "version_conflict") refresh();
   return { tone: "error", message: MESSAGES[result.status] };
+}
+
+export type SynonymState = {
+  tone: "info" | "error";
+  message: string;
+  /** What was entered and not accepted. */
+  terms?: string;
+} | null;
+
+type SynonymRefusal = Exclude<
+  (CreateSynonymResult | ChangeSynonymResult | DeleteSynonymResult)["status"],
+  "created" | "changed" | "deleted"
+>;
+const SYNONYM_MESSAGES: Record<SynonymRefusal, string> = {
+  not_found: "Diesen Eintrag gibt es nicht.",
+  forbidden: MESSAGES.forbidden,
+  totp_required: MESSAGES.totp_required,
+  invalid_terms:
+    "Gib 2 bis 20 verschiedene Begriffe an, je Zeile einen. Jeder braucht einen Buchstaben oder eine Ziffer und darf höchstens 100 Zeichen lang sein.",
+  version_conflict: MESSAGES.version_conflict,
+};
+
+/** One term per line, so that a term may hold spaces and commas. */
+const termLines = (text: string) =>
+  text.split("\n").filter((line) => line.trim() !== "");
+
+export async function createSynonymAction(
+  _previous: SynonymState,
+  form: FormData,
+): Promise<SynonymState> {
+  const terms = field(form, "terms");
+  const result = await createSynonym(
+    await actor(),
+    field(form, "workspaceId"),
+    termLines(terms),
+  );
+  if (result.status !== "created") {
+    return { tone: "error", message: SYNONYM_MESSAGES[result.status], terms };
+  }
+  refresh();
+  return { tone: "info", message: "Synonyme angelegt." };
+}
+
+export async function changeSynonymAction(
+  _previous: SynonymState,
+  form: FormData,
+): Promise<SynonymState> {
+  const terms = field(form, "terms");
+  const result = await changeSynonym(
+    await actor(),
+    field(form, "workspaceId"),
+    field(form, "synonymId"),
+    { terms: termLines(terms), version: Number(field(form, "version")) },
+  );
+  if (result.status === "changed") {
+    refresh();
+    return { tone: "info", message: "Gespeichert." };
+  }
+  if (result.status === "version_conflict") refresh();
+  return { tone: "error", message: SYNONYM_MESSAGES[result.status], terms };
+}
+
+export async function deleteSynonymAction(
+  _previous: SynonymState,
+  form: FormData,
+): Promise<SynonymState> {
+  const result = await deleteSynonym(
+    await actor(),
+    field(form, "workspaceId"),
+    field(form, "synonymId"),
+    Number(field(form, "version")),
+  );
+  if (result.status === "version_conflict") refresh();
+  if (result.status !== "deleted") {
+    return { tone: "error", message: SYNONYM_MESSAGES[result.status] };
+  }
+  refresh();
+  return null;
 }

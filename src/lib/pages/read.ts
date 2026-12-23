@@ -23,6 +23,8 @@ export type Page = {
   title: string;
   type: string;
   version: number;
+  /** Of the content. It changes without a new version, and the other way round. */
+  revision: number;
   hasChildren: boolean;
   /** Calendar date of the current version in UTC. */
   updatedOn: string;
@@ -49,6 +51,7 @@ const FIELD_SQL: Record<PageField, string> = {
   title: "p.title",
   type: "p.type_id",
   version: "p.version",
+  revision: "(SELECT h.revision FROM page_head h WHERE h.page_id = p.id)",
   hasChildren: "EXISTS (SELECT 1 FROM page c WHERE c.parent_id = p.id)",
   updatedOn: "to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
   createdBy: forHistory("p.created_by"),
@@ -87,21 +90,6 @@ export function getPage(
   return withActingAccount(actor, (client) =>
     selectPage(client, pageId, fields),
   );
-}
-
-/** The current content; null when the actor does not see the page. */
-export function getPageContent(
-  actor: Actor,
-  pageId: string,
-): Promise<{ content: string; version: number } | null> {
-  if (!UUID.test(pageId)) return Promise.resolve(null);
-  return withActingAccount(actor, async (client) => {
-    const result = await client.query<{ content: string; version: number }>(
-      `SELECT v.content, p.version FROM ${TABLES} WHERE p.id = $1`,
-      [pageId],
-    );
-    return result.rows[0] ?? null;
-  });
 }
 
 /** Sort key of the last entry of a part of a level. */

@@ -8,9 +8,10 @@
     "node": ">=22.0.0 <23"
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "npm run build:converter && next dev",
     "build": "next build",
     "build:worker": "esbuild src/worker/index.ts --bundle --platform=node --target=node22 --format=cjs --external:pg-native --outfile=dist/worker.js",
+    "build:converter": "esbuild src/lib/pages/collab/converter.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/page-converter.js",
     "build:cli": "esbuild src/cli/create-admin.ts --bundle --platform=node --target=node22 --format=cjs --external:pg-native --outfile=dist/create-admin.js",
     "build:reader": "node scripts/build-reader.mjs",
     "start": "next start",
@@ -30,6 +31,7 @@
     "diff": "9.0.0",
     "hast-util-sanitize": "5.0.2",
     "hast-util-to-html": "9.0.7",
+    "lib0": "0.2.121",
     "next": "16.4.6",
     "nodemailer": "10.3.1",
     "parse5": "8.1.1",
@@ -45,6 +47,7 @@
     "saxes": "6.0.0",
     "unified": "11.0.5",
     "yauzl": "3.4.0",
+    "yjs": "13.6.33",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -52,6 +55,7 @@
     "@tailwindcss/postcss": "4.3.3",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
+    "@tiptap/y-tiptap": "3.3.3",
     "@types/node": "22.20.5",
     "@types/nodemailer": "8.0.2",
     "@types/pg": "8.23.1",
@@ -66,8 +70,12 @@
     "postcss": "8.5.32",
     "prettier": "3.9.10",
     "prettier-plugin-tailwindcss": "0.8.1",
+    "prosemirror-model": "1.26.0",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-view": "1.45.0",
     "tailwindcss": "4.3.3",
     "typescript": "6.0.3",
-    "vitest": "5.0.5"
+    "vitest": "5.0.5",
+    "y-protocols": "1.0.7"
   }
 }

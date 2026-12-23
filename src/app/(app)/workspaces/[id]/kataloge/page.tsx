@@ -6,10 +6,16 @@ import { getSessionActor } from "@/lib/auth/access";
 import { requireSession } from "@/lib/auth/page";
 import { TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { CATALOGS, getWorkspaceCatalogs, type Catalog } from "@/lib/catalogs";
+import { listSynonymsPage } from "@/lib/search/synonyms";
 import { AppPage } from "@/app/_ui/app-page";
 import { ColorDot } from "@/app/_ui/color";
 import { ChangeEntryForm, CreateEntryForm } from "./entry-forms";
 import { CATEGORY_LABELS } from "./labels";
+import {
+  ChangeSynonymForm,
+  CreateSynonymForm,
+  DeleteSynonymForm,
+} from "./synonym-forms";
 
 export const metadata: Metadata = { title: "Kataloge – Buketz" };
 
@@ -31,6 +37,11 @@ export default async function CatalogsPage({
   // Without membership in the workspace the page does not exist for this account.
   const data = actor && (await getWorkspaceCatalogs(actor, id));
   if (!data) notFound();
+  const synonyms = await listSynonymsPage(actor, id, {
+    limit: null,
+    after: null,
+  });
+  if (!synonyms) notFound();
   const canManage = data.denied === null;
 
   return (
@@ -95,6 +106,40 @@ export default async function CatalogsPage({
           </section>
         );
       })}
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Synonyme</h2>
+        <p className="text-muted text-sm">
+          Wörter, die in der Suche dieses Workspace füreinander stehen.
+        </p>
+        {synonyms.items.length === 0 ? (
+          <p className="text-muted text-sm">Keine.</p>
+        ) : (
+          <ul
+            aria-label="Synonyme"
+            className="divide-line border-line rounded-box divide-y border"
+          >
+            {synonyms.items.map((synonym) => (
+              <li key={synonym.id} className="flex flex-col gap-2 p-3">
+                <span className="min-w-0 wrap-anywhere">
+                  {synonym.terms.join(", ")}
+                </span>
+                {canManage && (
+                  <>
+                    <details>
+                      <summary className="min-h-target flex cursor-pointer items-center text-sm underline">
+                        Bearbeiten
+                      </summary>
+                      <ChangeSynonymForm workspaceId={id} synonym={synonym} />
+                    </details>
+                    <DeleteSynonymForm workspaceId={id} synonym={synonym} />
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {canManage && <CreateSynonymForm workspaceId={id} />}
+      </section>
     </AppPage>
   );
 }

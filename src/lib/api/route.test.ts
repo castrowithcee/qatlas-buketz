@@ -19,7 +19,14 @@ const runIdempotent = vi.fn(
   (_request: Request, _actor: object, execute: () => Promise<Response>) =>
     execute(),
 );
-vi.mock("./idempotency", () => ({ runIdempotent }));
+const runPrepared = vi.fn(
+  async (
+    _request: Request,
+    _actor: object,
+    begin: () => Promise<() => Promise<Response>>,
+  ) => (await begin())(),
+);
+vi.mock("./idempotency", () => ({ runIdempotent, runPrepared }));
 
 const { apiRoute } = await import("./route");
 const { ApiError, errors, errorResponse } = await import("./errors");
@@ -114,6 +121,18 @@ describe("apiRoute", () => {
       await call(apiRoute({ access: "any" }, ok), { method });
     }
     expect(runIdempotent).toHaveBeenCalledTimes(4);
+  });
+
+  it("hands what was prepared to the handler", async () => {
+    authenticateRequest.mockResolvedValue(token);
+    const route = apiRoute(
+      { access: "any", prepare: async ({ request }) => request.text() },
+      (_context, text) => Response.json({ text }),
+    );
+    const response = await call(route, { method: "PUT", body: "long" });
+    expect(await response.json()).toEqual({ text: "long" });
+    expect(runPrepared).toHaveBeenCalledOnce();
+    expect(route.inner.options).toEqual({ access: "any" });
   });
 
   it("hands the path parameters to the handler", async () => {

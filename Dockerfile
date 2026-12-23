@@ -14,7 +14,7 @@ CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
 FROM deps AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
-RUN npm run build && npm run build:worker && npm run build:cli && npm run build:reader
+RUN npm run build && npm run build:worker && npm run build:converter && npm run build:cli && npm run build:reader
 
 FROM base AS runtime
 # Release version for /api/health; a build without the argument reports "dev". Not a secret.
@@ -29,6 +29,8 @@ COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
 # Bundled worker (pg included), independent of the standalone file tracing.
 COPY --from=build --chown=node:node /app/dist/worker.js ./worker.js
+# Process for page conversions of app and worker, which both look for it below their working directory.
+COPY --from=build --chown=node:node /app/dist/page-converter.js ./dist/page-converter.js
 # Bundled bootstrap command: docker compose exec app node create-admin.js --email <address>
 COPY --from=build --chown=node:node /app/dist/create-admin.js ./create-admin.js
 # Bundled reader service (pdfjs included); it runs without any secret, see compose.yaml.

@@ -86,14 +86,64 @@ export async function runIdempotent(
   execute: () => Promise<Response> | Response,
 ): Promise<Response> {
   const key = requestedKey(request);
-  return runOnce(actor, key, await requestHash(request), execute, (error) =>
-    isRefusal(error) ? errorResponse(error.init) : null,
+  return runOnce(
+    actor,
+    key,
+    await requestHash(request),
+    execute,
+    refusalToStore,
   );
 }
+
+/**
+ * Like runIdempotent for a write with long work in front. begin does that work and returns the
+ * write. No transaction is open meanwhile, so requests with the same key may all do it, but only
+ * the first one writes and the others take its answer. What begin throws is answered like a refusal
+ * of the write.
+ */
+export async function runPrepared(
+  request: Request,
+  actor: Actor,
+  begin: () => Promise<() => Promise<Response> | Response>,
+): Promise<Response> {
+  const key = requestedKey(request);
+  // Before begin reads the body.
+  const hash = await requestHash(request);
+  const stored = await findStored(actor, key);
+  if (stored) {
+    if (stored.hash !== hash) throw errors.idempotencyKeyReused();
+    return toResponse(stored);
+  }
+  return runOnce(actor, key, hash, await beginSafely(begin), refusalToStore);
+}
+
+/** begin, whose error is thrown by the write that it returns. */
+export const beginSafely = (
+  begin: () => Promise<() => Promise<Response> | Response>,
+) =>
+  begin().catch((error: unknown) => () => {
+    throw error;
+  });
+
+/** An answer under the key that has not expired. */
+const findStored = (actor: Actor, key: string) =>
+  withActingAccount(actor, async (client) => {
+    const found = await client.query<Stored>(
+      `SELECT request_hash AS hash, response_status AS status, response_body AS body
+         FROM idempotency_key
+        WHERE account_id = $1 AND token_id IS NOT DISTINCT FROM $2 AND key = $3
+          AND expires_at > now()`,
+      [actor.accountId, actor.tokenId ?? null, key],
+    );
+    return found.rows[0];
+  });
 
 /** Whether the error is an answer to keep, not a fault or a matter of the moment. */
 export const isRefusal = (error: unknown): error is ApiError =>
   error instanceof ApiError && isFinal(error.init.status);
+
+const refusalToStore = (error: unknown) =>
+  isRefusal(error) ? errorResponse(error.init) : null;
 
 /**
  * Executes once per key and stores the answer. What execute throws undoes its changes; refusal
@@ -182,17 +232,6 @@ export async function runUpload<Upload, Content extends { sha256: string }>(
     .digest("hex");
   const body: AsyncIterable<Uint8Array> = request.body ?? new Blob([]).stream();
 
-  const findStored = () =>
-    withActingAccount(actor, async (client) => {
-      const found = await client.query<Stored>(
-        `SELECT request_hash AS hash, response_status AS status, response_body AS body
-           FROM idempotency_key
-          WHERE account_id = $1 AND token_id IS NOT DISTINCT FROM $2 AND key = $3
-            AND expires_at > now()`,
-        [actor.accountId, actor.tokenId ?? null, key],
-      );
-      return found.rows[0];
-    });
   const repeat = async (stored: Stored) => {
     if (
       stored.hash !== metadata &&
@@ -206,15 +245,13 @@ export async function runUpload<Upload, Content extends { sha256: string }>(
     return toResponse(stored);
   };
   const run = (hash: string, execute: () => Promise<Response>) =>
-    runOnce(actor, key, hash, execute, (error) =>
-      isRefusal(error) ? errorResponse(error.init) : null,
-    );
+    runOnce(actor, key, hash, execute, refusalToStore);
   const refuse = (error: unknown) =>
     run(metadata, async () => {
       throw error;
     });
 
-  const stored = await findStored();
+  const stored = await findStored(actor, key);
   if (stored) return repeat(stored);
 
   let upload: Upload;
@@ -225,7 +262,8 @@ export async function runUpload<Upload, Content extends { sha256: string }>(
       return await refuse(error);
     } catch (failed) {
       // The same request may have succeeded since the lookup and be the reason for the refusal.
-      const meanwhile = failed === error ? undefined : await findStored();
+      const meanwhile =
+        failed === error ? undefined : await findStored(actor, key);
       if (!meanwhile) throw failed;
       return repeat(meanwhile);
     }
