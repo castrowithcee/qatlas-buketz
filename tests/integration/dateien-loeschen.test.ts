@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { afterAll, expect, it } from "vitest";
 import { createStorageKey } from "@/lib/storage";
 import { psql, psqlConnection, psqlSession, waitFor } from "./stack";
@@ -72,7 +73,13 @@ function session() {
       expect(out).toContain(end);
       return out.slice(from, out.indexOf(end)).trim();
     },
-    end: () => proc.stdin!.end(),
+    // Resolves once its locks are gone. The calls of psql() block this process, so a session that is
+    // still to be closed would keep them waiting for ever.
+    async end() {
+      const closed = once(proc, "close");
+      proc.stdin!.end();
+      await closed;
+    },
   };
 }
 
@@ -123,8 +130,7 @@ it.each([
       expect(deleted).not.toContain("ERROR");
       expect(await written).not.toContain("ERROR");
     } finally {
-      deletion.end();
-      worker.end();
+      await Promise.all([deletion.end(), worker.end()]);
     }
     expect(
       psql(
@@ -155,8 +161,7 @@ SELECT 'open: ' || count(*) FROM app.file_text WHERE file_id = '${second}'; ROLL
       "ERROR",
     );
   } finally {
-    deletion.end();
-    worker.end();
+    await Promise.all([deletion.end(), worker.end()]);
   }
 });
 
@@ -178,8 +183,7 @@ it.each([
       expect(await worker.run(`BEGIN; SELECT ${call};`)).not.toContain("ERROR");
       expect(await worker.run(`${tried} ROLLBACK;`)).toBe(before);
     } finally {
-      deletion.end();
-      worker.end();
+      await Promise.all([deletion.end(), worker.end()]);
     }
   },
 );
