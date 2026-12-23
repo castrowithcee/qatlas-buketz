@@ -1,6 +1,7 @@
 import { readAuthEnv } from "@/lib/auth/config";
 import { errorFields, type LogFields } from "@/lib/log";
 import { withApiPool } from "@/lib/db";
+import { countAddress } from "@/lib/rate-limit/clients";
 import { hasBearerCredential } from "@/lib/tokens";
 import { authenticateRequest, type ApiAuth } from "./auth";
 import { endpoints } from "./endpoints";
@@ -121,7 +122,16 @@ export function apiRoute<Prepared = undefined>(
     let fault: LogFields | undefined;
     try {
       const auth = await authenticateRequest(request.headers);
-      if (!auth) throw errors.unauthenticated();
+      if (!auth) {
+        const refusal = await countAddress(request.headers);
+        throw refusal
+          ? errors.rateLimited(
+              refusal.seconds,
+              { name: "requests", value: refusal.capacity },
+              "Too many requests without a valid token or session.",
+            )
+          : errors.unauthenticated();
+      }
       const method = request.method.toUpperCase();
       limits = callLimits(
         auth,

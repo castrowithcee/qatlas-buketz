@@ -96,6 +96,8 @@ export const INVITATION_ACCEPT_PATH = "/einladung/annehmen";
 
 /** PWA install assets; the browser fetches them without a session (and without cookies for the manifest). */
 export const MANIFEST_PATH = "/manifest.webmanifest";
+/** There is none, but browsers ask for it on their own. */
+export const FAVICON_PATH = "/favicon.ico";
 export const APPLE_ICON_PATH = "/apple-icon";
 export const ICON_PATHS = {
   small: "/icon/192",
@@ -111,6 +113,7 @@ const PUBLIC_PAGES = new Set([
   LIBRARY_NOTICES_PATH,
   MANIFEST_PATH,
   APPLE_ICON_PATH,
+  FAVICON_PATH,
   ...Object.values(ICON_PATHS),
 ]);
 

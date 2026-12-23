@@ -91,6 +91,42 @@ describe("apiRoute", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it("limits callers it does not know by address, and only those", async () => {
+    const headers = { "x-forwarded-for": "203.0.113.9" };
+    const handler = vi.fn(ok);
+    const route = apiRoute({ access: "any" }, handler);
+    authenticateRequest.mockResolvedValue(null);
+    consumeLimits.mockResolvedValue({
+      ...everything([]),
+      allowed: false,
+      available: [0],
+    });
+    const refused = await call(route, { headers });
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("6");
+    expect((await refused.json()).error).toMatchObject({
+      code: "rate_limited",
+      limit: { name: "requests", value: 600, retryAfter: 6 },
+    });
+    expect(consumeLimits.mock.calls[0]![0]).toEqual([
+      expect.objectContaining({ key: "address:203.0.113.9:requests" }),
+    ]);
+    expect(handler).not.toHaveBeenCalled();
+
+    consumeLimits.mockImplementation(async (counters, places) =>
+      everything(counters, places),
+    );
+    for (const auth of [token, session]) {
+      authenticateRequest.mockResolvedValue(auth);
+      expect((await call(route, { headers })).status).toBe(200);
+      expect(
+        consumeLimits.mock.lastCall![0].some(({ key }) =>
+          key.startsWith("address:"),
+        ),
+      ).toBe(false);
+    }
+  });
+
   it("runs the handler for token and session and sets no-store", async () => {
     for (const auth of [token, session]) {
       authenticateRequest.mockResolvedValue(auth);
