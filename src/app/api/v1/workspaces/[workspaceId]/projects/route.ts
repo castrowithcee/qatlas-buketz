@@ -2,6 +2,7 @@ import {
   PROJECT_CORE_FIELDS,
   projectCursorSchema,
   projectListQuerySchema,
+  projectOrder,
   workspaceParamsSchema,
 } from "@/lib/api/endpoints/zugriff";
 import { errors } from "@/lib/api/errors";
@@ -27,22 +28,44 @@ export const GET = apiRoute(
       params,
       "parameter",
     );
-    const query = parseQuery(projectListQuerySchema, new URL(request.url));
-    const fields = selectFields(query.fields, PROJECT_CORE_FIELDS);
+    const {
+      limit,
+      cursor,
+      sort,
+      order,
+      fields: requested,
+      responsibleGroupId,
+      ...filter
+    } = parseQuery(projectListQuerySchema, new URL(request.url));
+    const fields = selectFields(requested, PROJECT_CORE_FIELDS);
     const page = await listProjectsPage(auth.actor, workspaceId, {
-      limit: query.limit,
-      after: query.cursor
-        ? decodeCursor(query.cursor, projectCursorSchema)
+      filter: { ...filter, responsibleGroup: responsibleGroupId },
+      sort: projectOrder(sort),
+      descending: order === "desc",
+      limit,
+      after: cursor
+        ? decodeCursor(cursor, projectCursorSchema(sort, order))
         : null,
-      responsibleGroupId: query.responsibleGroupId,
+      members: fields.includes("members"),
     });
-    if (!page) throw errors.notFound();
+    switch (page.status) {
+      case "not_found":
+        throw errors.notFound();
+      case "invalid":
+        throw errors.invalidRequest(page.message, page.field);
+      case "invalid_cursor":
+        throw errors.invalidRequest(
+          "The cursor is not valid.",
+          "cursor",
+          "Request the start again without 'cursor'.",
+        );
+    }
     return listResponse(
       request,
       page.items.map(({ roleName, ...rest }) =>
         project({ ...rest, role: roleName }, fields),
       ),
-      page.next ? encodeCursor(page.next) : null,
+      page.next ? encodeCursor({ sort, order, ...page.next }) : null,
     );
   },
 );

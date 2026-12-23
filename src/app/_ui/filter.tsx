@@ -12,6 +12,8 @@ export type FilterGroup = {
   single?: boolean;
   /** Also takes typed values besides its options. */
   input?: "text" | "number" | "date";
+  /** A typed date means all up to it. */
+  until?: boolean;
 };
 
 /** Chosen option ids per group; an empty or missing group does not filter. */

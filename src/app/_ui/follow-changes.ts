@@ -28,7 +28,12 @@ export type Change = {
 };
 
 /** Objects without a place that no view of a place shows. */
-const ELSEWHERE = new Set(["page", "file", "workspace_view"]);
+const ELSEWHERE = new Set([
+  "page",
+  "file",
+  "workspace_view",
+  "project_list_view",
+]);
 
 const placeOf = ({ projectId, teamspaceId, baseId }: Change) =>
   projectId ?? teamspaceId ?? baseId ?? null;
