@@ -5,7 +5,7 @@ import { isScanEnabled } from "@/lib/clamav";
 import { query, withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { enqueue } from "@/lib/jobs";
-import { clientHasProjectPermission } from "@/lib/permissions";
+import { clientHasPlacePermission } from "@/lib/permissions";
 import {
   createStorageKey,
   getStorage,
@@ -34,13 +34,15 @@ import { FILE_WITH_VERSION } from "./shown";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A new file in a project, or a new version of a file based on one of its versions. */
+/** A new file in a project or teamspace, or a new version of a file based on one of its versions. */
 export type UploadTarget =
   | { projectId: string; name: string }
+  | { teamspaceId: string; name: string }
   | { fileId: string; version: number; name?: string };
 
 export type UploadRefusal =
-  | { status: "not_found" | "forbidden" }
+  /** archived: an archived teamspace takes no file. */
+  | { status: "not_found" | "forbidden" | "archived" }
   | { status: "invalid"; field: string; message: string }
   | VersionConflict;
 
@@ -56,7 +58,9 @@ export function maxFileBytes(): number {
 type Destination = {
   status: "ok";
   workspaceId: string;
-  projectId: string;
+  /** One of the two is set. */
+  projectId: string | null;
+  teamspaceId: string | null;
   /** The normalized name, unset to keep the one the file has. */
   name: string | undefined;
 };
@@ -75,30 +79,54 @@ async function findDestination(
       message: `The name is empty, longer than ${FILE_NAME_MAX_LENGTH} characters or holds a slash, backslash or control character.`,
     };
   }
-  const isNew = "projectId" in target;
-  const id = isNew ? target.projectId : target.fileId;
+  const id =
+    "fileId" in target
+      ? target.fileId
+      : "projectId" in target
+        ? target.projectId
+        : target.teamspaceId;
   if (!UUID.test(id)) return { status: "not_found" };
   const found = await client.query<{
     workspaceId: string;
-    projectId: string;
+    projectId: string | null;
+    teamspaceId: string | null;
     version: number | null;
   }>(
-    isNew
-      ? `SELECT workspace_id AS "workspaceId", id AS "projectId", NULL AS version FROM project WHERE id = $1`
-      : `SELECT f.workspace_id AS "workspaceId", f.project_id AS "projectId", v.number AS version
-           FROM ${FILE_WITH_VERSION} WHERE f.id = $1`,
+    "fileId" in target
+      ? `SELECT f.workspace_id AS "workspaceId", f.project_id AS "projectId",
+                f.teamspace_id AS "teamspaceId", v.number AS version
+           FROM ${FILE_WITH_VERSION} WHERE f.id = $1`
+      : "projectId" in target
+        ? `SELECT workspace_id AS "workspaceId", id AS "projectId", NULL AS "teamspaceId",
+                  NULL AS version FROM project WHERE id = $1`
+        : `SELECT workspace_id AS "workspaceId", NULL AS "projectId", id AS "teamspaceId",
+                  NULL AS version FROM teamspace WHERE id = $1`,
     [id],
   );
   const place = found.rows[0];
   if (!place) return { status: "not_found" };
-  const { workspaceId, projectId, version } = place;
-  if (!(await clientHasProjectPermission(client, projectId, "project.edit"))) {
+  const { workspaceId, projectId, teamspaceId, version } = place;
+  if (
+    !(await clientHasPlacePermission(
+      client,
+      teamspaceId === null ? "project" : "teamspace",
+      (teamspaceId ?? projectId)!,
+      "project.edit",
+    ))
+  ) {
     return { status: "forbidden" };
   }
-  if (!isNew && version !== null && version !== target.version) {
+  if (teamspaceId !== null) {
+    const open = await client.query<{ open: boolean }>(
+      "SELECT app.place_is_open($1) AS open",
+      [teamspaceId],
+    );
+    if (!open.rows[0]!.open) return { status: "archived" };
+  }
+  if ("fileId" in target && version !== null && version !== target.version) {
     return { status: "version_conflict", currentVersion: version };
   }
-  return { status: "ok", workspaceId, projectId, name };
+  return { status: "ok", workspaceId, projectId, teamspaceId, name };
 }
 
 /** Registers a pending upload if the actor may make it, so that its content leaves a trace. */
@@ -111,12 +139,14 @@ export function beginUpload(
     if (destination.status !== "ok") return destination;
     const storageKey = createStorageKey();
     await client.query(
-      `INSERT INTO file_upload (storage_key, workspace_id, project_id, created_by, created_by_token)
-       VALUES ($1, $2, $3, $4, $5)`,
+      `INSERT INTO file_upload
+         (storage_key, workspace_id, project_id, teamspace_id, created_by, created_by_token)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
       [
         storageKey,
         destination.workspaceId,
         destination.projectId,
+        destination.teamspaceId,
         actor.accountId,
         actor.tokenId ?? null,
       ],
@@ -173,13 +203,18 @@ export function releaseUpload(
     // Before the checks: only a query that starts afterwards sees what the wait was for. Locks
     // nothing for whoever may not edit.
     if ("fileId" in target && UUID.test(target.fileId)) {
+      // The teamspace before the file, the order in which its deletion locks them.
+      await client.query(
+        "SELECT app.place_is_open(teamspace_id) FROM file WHERE id = $1 AND teamspace_id IS NOT NULL",
+        [target.fileId],
+      );
       await client.query("SELECT 1 FROM file WHERE id = $1 FOR UPDATE", [
         target.fileId,
       ]);
     }
     const destination = await findDestination(client, target);
     if (destination.status !== "ok") return destination;
-    const { workspaceId, projectId } = destination;
+    const { workspaceId, projectId, teamspaceId } = destination;
     const by = [actor.accountId, actor.tokenId ?? null];
     let { name } = destination;
     let fileId: string;
@@ -196,9 +231,10 @@ export function releaseUpload(
       fileId = randomUUID();
       await client.query(
         `INSERT INTO file
-           (id, workspace_id, project_id, name, created_by, created_by_token, only_for)
-         VALUES ($1, $2, $3, $4, $5, $6, $5)`,
-        [fileId, workspaceId, projectId, name, ...by],
+           (id, workspace_id, project_id, teamspace_id, name, created_by, created_by_token,
+            only_for)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $6)`,
+        [fileId, workspaceId, projectId, teamspaceId, name, ...by],
       );
     }
     await client.query(

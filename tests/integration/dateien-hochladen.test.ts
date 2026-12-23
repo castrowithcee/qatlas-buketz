@@ -258,6 +258,7 @@ describe("upload and download", () => {
     expect(file).toEqual({
       id: file.id,
       projectId: projects[0],
+      teamspaceId: null,
       name: "Große Datei.bin",
       contentType: "application/octet-stream",
       size: content.byteLength,

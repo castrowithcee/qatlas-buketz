@@ -27,6 +27,8 @@ export interface ChangeInput {
   /** Of the whole page, or of the blocks in `range` only. */
   markdown: string;
   range?: PageRange;
+  /** ID of the heading of a replaced section. A heading in front of the new blocks keeps it, so its address stays. */
+  keepId?: string;
   allowLoss?: Loss[];
   schema?: SchemaName;
 }
@@ -96,7 +98,7 @@ export function applyMarkdown(input: ChangeInput): ChangeResult {
     return failed({ code: "unknown_placeholder", placeholders });
   }
 
-  const content = rebuild(draft, matches, used);
+  const content = keepHeadingId(rebuild(draft, matches, used), input.keepId);
   const page = replaceBlocks(base, range, content);
   const check = checkPage(page, schema);
   if (!check.ok)
@@ -118,6 +120,14 @@ export function applyMarkdown(input: ChangeInput): ChangeResult {
     notes: read.notes,
     omittedNotes: read.omittedNotes,
   };
+}
+
+function keepHeadingId(content: UnknownNode[], id: string | undefined) {
+  const [first, ...rest] = content;
+  if (id === undefined || first?.type !== "heading") return content;
+  // The heading may stand further down, with a new one in front of it.
+  if (content.some((node) => node.attrs?.id === id)) return content;
+  return [{ ...first, attrs: { ...first.attrs, id } }, ...rest];
 }
 
 function compareLosses(losses: Loss[], allowed: Loss[]) {
