@@ -21,6 +21,9 @@ const cookies = {} as Record<Name, string>;
 const ws = { own: randomUUID(), other: randomUUID() };
 const main = randomUUID();
 const mainName = `Handbuch ${run}`;
+const base = randomUUID();
+const otherBase = randomUUID();
+const baseName = `Lager ${run}`;
 
 const sql = (query: string) => psql("postgres", query);
 const role = (key: string) =>
@@ -111,7 +114,12 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
 INSERT INTO app.teamspace (id, workspace_id, name, description) VALUES ('${main}', '${ws.own}', '${mainName}', 'Alte Beschreibung');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
   ('${main}', '${ws.own}', 'teamspace', '${ids.manager}', ${role("project_manager")}),
-  ('${main}', '${ws.own}', 'teamspace', '${ids.reader}', ${role("project_viewer")});`,
+  ('${main}', '${ws.own}', 'teamspace', '${ids.reader}', ${role("project_viewer")});
+INSERT INTO app.base (id, workspace_id, name, archived_at) VALUES
+  ('${base}', '${ws.own}', '${baseName}', NULL), ('${otherBase}', '${ws.own}', 'Archiv ${run}', now());
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ('${base}', '${ws.own}', 'base', '${ids.manager}', ${role("project_manager")}),
+  ('${otherBase}', '${ws.own}', 'base', '${ids.manager}', ${role("project_manager")});`,
   );
   expect(out).not.toContain("ERROR");
 });
@@ -258,8 +266,8 @@ describe("access", () => {
       }
     }
     // The sidebar names it on every page to those who see it, and to nobody else.
-    expect(await html("/konto", "reader")).toContain(mainName);
-    expect(await html("/konto", "plain")).not.toContain(mainName);
+    expect(await html("/hinweise", "reader")).toContain(mainName);
+    expect(await html("/hinweise", "plain")).not.toContain(mainName);
     const listed = await html(list(), "plain");
     expect(listed).not.toContain(mainName);
     expect(listed).toContain("für dich noch keine Teamspaces");
@@ -288,7 +296,9 @@ describe("the token page", () => {
     expect(after).toContain(
       `Teamspace ${mainName} (Workspace Wissen 1 ${run})`,
     );
-    expect(after).not.toContain("Alle Workspaces, Projekte und Teamspaces");
+    expect(after).not.toContain(
+      "Alle Workspaces, Projekte, Teamspaces und Bases",
+    );
 
     // What the account does not see is neither offered nor accepted.
     const own = await html(tokens, "plain");
@@ -300,5 +310,41 @@ describe("the token page", () => {
       "plain",
     );
     expect(forged.html).toContain("nicht mehr gehörst");
+  });
+
+  it("restricts a token to a base, which then reaches no other", async () => {
+    const tokens = "/konto/tokens";
+    const before = (await html(tokens)).replaceAll("<!-- -->", "");
+    expect(before).toContain(`Base ${baseName}`);
+    expect(before).toContain(`Base Archiv ${run} (archiviert)`);
+    const created = await send(tokens, form(before, 'name="readOnly"'), {
+      name: `Base ${run}`,
+      base: [base],
+    });
+    const token = created.html.match(/bkt_[A-Za-z0-9_-]{43}/)?.[0];
+    expect(token).toBeDefined();
+    expect((await html(tokens)).replaceAll("<!-- -->", "")).toContain(
+      `Base ${baseName} (Workspace Wissen 1 ${run})`,
+    );
+
+    const reached = async (id: string) =>
+      (
+        await fetch(new URL(`/api/v1/bases/${id}`, baseUrl), {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+      ).status;
+    expect(await reached(base)).toBe(200);
+    expect(await reached(otherBase)).toBe(404);
+
+    const own = await html(tokens, "plain");
+    expect(own).not.toContain(base);
+    const forged = await send(
+      tokens,
+      form(own, 'name="readOnly"'),
+      { name: "x", base: [base] },
+      "plain",
+    );
+    expect(forged.html).toContain("nicht mehr gehörst");
+    expect(forged.html).not.toMatch(/bkt_[A-Za-z0-9_-]{43}/);
   });
 });

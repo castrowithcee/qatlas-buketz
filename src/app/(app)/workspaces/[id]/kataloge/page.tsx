@@ -58,7 +58,7 @@ export default async function CatalogsPage({
       {CATALOGS.map((catalog) => {
         const entries = data.catalogs[catalog];
         return (
-          <section key={catalog} className="flex flex-col gap-3">
+          <section key={catalog} id={catalog} className="flex flex-col gap-3">
             <h2 className="text-base font-semibold">{TITLES[catalog]}</h2>
             {entries.length === 0 ? (
               <p className="text-muted text-sm">Keine.</p>
@@ -107,7 +107,7 @@ export default async function CatalogsPage({
           </section>
         );
       })}
-      <section className="flex flex-col gap-3">
+      <section id="synonyme" className="flex flex-col gap-3">
         <h2 className="text-base font-semibold">Synonyme</h2>
         <p className="text-muted text-sm">
           Wörter, die in der Suche dieses Workspace füreinander stehen.

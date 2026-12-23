@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import { appPath } from "./app-return";
+import type { NavWorkspace } from "./nav-entries";
+import { currentSetting, settingsFrame } from "./settings-nav";
+
+const workspace = (rights: Partial<NavWorkspace> = {}): NavWorkspace => ({
+  id: "w",
+  name: "Werk",
+  canManageMembers: false,
+  canManageSettings: false,
+  canCreate: false,
+  canCreateTeamspace: false,
+  projects: [],
+  teamspaces: [],
+  ...rights,
+});
+const titles = (
+  pathname: string,
+  list: NavWorkspace[],
+  admin = false,
+): string[] | null =>
+  settingsFrame(pathname, list, { admin })?.entries.map(({ title }) => title) ??
+  null;
+
+describe("settingsFrame", () => {
+  it("lists every area for an owner or admin of the workspace", () => {
+    const managed = workspace({
+      canManageMembers: true,
+      canManageSettings: true,
+      canManageCatalogs: true,
+    });
+    expect(titles("/workspaces/w/felder", [managed])).toEqual([
+      "Allgemein",
+      "Mitglieder",
+      "Gruppen",
+      "Felder",
+      "Status und Typen",
+      "Etiketten",
+      "Synonyme",
+    ]);
+  });
+
+  it("lists only what the right allows", () => {
+    const list = [workspace({ canManageMembers: true })];
+    expect(titles("/workspaces/w/gruppen/g", list)).toEqual([
+      "Mitglieder",
+      "Gruppen",
+    ]);
+  });
+
+  it("leaves a member without such a right the own account", () => {
+    const list = [workspace({ canCreate: true })];
+    expect(titles("/workspaces/w/kataloge", list)).toBeNull();
+    expect(titles("/konto", list)).toEqual([
+      "Profil",
+      "Zwei-Faktor",
+      "API-Tokens",
+    ]);
+  });
+
+  it("gives an instance admin without membership the instance alone", () => {
+    expect(titles("/admin/konten", [], true)).toEqual([
+      "Workspaces",
+      "Konten",
+      "Protokoll",
+      "Einstellungen",
+      "Virenscan",
+    ]);
+    expect(titles("/workspaces/w/mitglieder", [], true)).toBeNull();
+    expect(titles("/admin", [], false)).toBeNull();
+  });
+
+  it("leaves the pages of projects and teamspaces to the app", () => {
+    const list = [workspace({ canManageSettings: true })];
+    for (const path of [
+      "/workspaces/w/projekte/p/einstellungen",
+      "/workspaces/w/wissen/t/mitglieder",
+    ]) {
+      expect(titles(path, list)).toBeNull();
+    }
+  });
+
+  it("marks the area around the address, an anchor only when open", () => {
+    const { entries } = settingsFrame(
+      "/workspaces/w/kataloge",
+      [workspace({ canManageCatalogs: true })],
+      { admin: false },
+    )!;
+    const current = (hash: string) =>
+      currentSetting(entries, "/workspaces/w/kataloge", hash)?.title;
+    expect(current("")).toBe("Status und Typen");
+    expect(current("#synonyme")).toBe("Synonyme");
+    expect(currentSetting(entries, "/workspaces/w/felder", "")?.title).toBe(
+      "Felder",
+    );
+  });
+});
+
+describe("appPath", () => {
+  it("keeps paths of the app with their query", () => {
+    expect(appPath("/workspaces/w/projekte/p?darstellung=kanban")).toBe(
+      "/workspaces/w/projekte/p?darstellung=kanban",
+    );
+  });
+
+  it("refuses everything that leads elsewhere", () => {
+    for (const value of [
+      null,
+      "",
+      "https://evil.test/",
+      "//evil.test",
+      "/\\evil.test",
+      "/\t/evil.test",
+      "/.//evil.test",
+      "javascript:alert(1)",
+      "/api/auth/sign-out",
+    ]) {
+      expect(appPath(value), String(value)).toBeNull();
+    }
+  });
+});

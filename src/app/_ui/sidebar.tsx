@@ -2,20 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type Ref } from "react";
+import type { Ref } from "react";
 import { ADMIN_PATH } from "@/lib/auth/routes";
 import { AccountMenu, type NavAccount } from "./account-menu";
 import { Button } from "./button";
-import {
-  remember,
-  SIDEBAR_CLOSED_COOKIES,
-  type DevicePrefs,
-} from "./device-prefs";
+import type { DevicePrefs } from "./device-prefs";
 import { Icon } from "./icons";
 import { Menu } from "./menu";
 import {
   currentEntry,
-  currentPlace,
   navEntries,
   type NavCounts,
   type NavEntry,
@@ -25,7 +20,7 @@ import { ProjectLinks, TeamspaceLinks } from "./nav-places";
 import { AddPlace, useRowActions, type RowActions } from "./sidebar-actions";
 import { CountBadge, CountText } from "./nav-count";
 import { Mark } from "./workspace-mark";
-import { workspaceSettings } from "./workspace-settings";
+import { workspaceSettings } from "./settings-nav";
 
 const ROW =
   "hover:bg-hover aria-[current]:bg-active rounded-control min-h-target relative flex w-full items-center gap-2 px-2 py-1 text-sm aria-[current]:font-semibold";
@@ -181,41 +176,14 @@ export function WorkspaceSwitcher({
   );
 }
 
-function SettingsMenu({
-  workspace,
-  pathname,
-}: {
-  workspace: NavWorkspace;
-  pathname: string;
-}) {
-  const router = useRouter();
-  const pages = workspaceSettings(workspace);
-  const open = pages.find(({ href }) => currentPlace(pathname, href));
-  return (
-    <Menu
-      label={`Einstellungen von ${workspace.name}`}
-      look="quiet"
-      className={`w-full justify-start! px-2! text-left ${open ? "bg-active text-fg! font-semibold" : ""}`}
-      items={pages.map(({ title, href }) => ({
-        id: href,
-        label: title,
-        checked: open ? href === open.href : undefined,
-      }))}
-      onSelect={(href) => router.push(href)}
-    >
-      <Icon name="settings" />
-      <span className="min-w-0 flex-1">Einstellungen</span>
-    </Menu>
-  );
-}
-
 export function Sidebar({
   workspaces,
   selected,
   account,
   pathname,
   counts,
-  initialClosed,
+  closed,
+  onFold,
   collapseRef,
   onCollapse,
   onChoose,
@@ -225,17 +193,14 @@ export function Sidebar({
   account: NavAccount;
   pathname: string;
   counts: NavCounts;
-  initialClosed: DevicePrefs["closed"];
+  closed: DevicePrefs["closed"];
+  onFold: (places: keyof DevicePrefs["closed"], open: boolean) => void;
   collapseRef: Ref<HTMLButtonElement>;
   onCollapse: () => void;
   onChoose: (workspaceId: string) => void;
 }) {
-  const [closed, setClosed] = useState(initialClosed);
   const rows = useRowActions(selected, pathname);
-  function fold(places: keyof DevicePrefs["closed"], open: boolean) {
-    remember(SIDEBAR_CLOSED_COOKIES[places], open ? "0" : "1");
-    setClosed((now) => ({ ...now, [places]: !open }));
-  }
+  const settings = selected && workspaceSettings(selected)[0];
   const entries = (section: NavEntry["section"]) =>
     navEntries(selected?.id ?? null).filter(
       (entry) => entry.section === section,
@@ -298,14 +263,19 @@ export function Sidebar({
             workspace={selected}
             pathname={pathname}
             open={!closed[entry.places!]}
-            onToggle={(open) => fold(entry.places!, open)}
+            onToggle={(open) => onFold(entry.places!, open)}
             rows={rows}
           />
         ))}
         {entries("rest").length > 0 && <div>{entries("rest").map(link)}</div>}
       </div>
       <div className="border-line flex flex-col gap-0.5 border-t p-2">
-        {selected && <SettingsMenu workspace={selected} pathname={pathname} />}
+        {settings && (
+          <Link href={settings.href} className={`${ROW} text-muted`}>
+            <Icon name="settings" />
+            Einstellungen
+          </Link>
+        )}
         <AccountMenu account={account} />
       </div>
     </div>

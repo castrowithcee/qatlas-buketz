@@ -16,7 +16,7 @@ export function offered(html: string, workspaceId: string): Offered | null {
     .join("");
   const match = data.match(
     new RegExp(
-      `"id":"${workspaceId}","name":"[^"]*","canManageMembers":(true|false),"canManageSettings":(true|false),"canCreate":(true|false)`,
+      `"id":"${workspaceId}","name":"[^"]*","canManageMembers":(true|false),"canManageSettings":(true|false),"canManageCatalogs":(?:true|false),"canCreate":(true|false)`,
     ),
   );
   if (!match) return null;

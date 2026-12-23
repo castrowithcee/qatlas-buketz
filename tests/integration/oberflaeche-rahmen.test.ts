@@ -144,7 +144,7 @@ describe("the app frame", () => {
   });
 
   it("shows a project to its members, in the overview and in the sidebar", async () => {
-    for (const path of [projectsPath, "/konto"]) {
+    for (const path of [projectsPath, "/hinweise"]) {
       const html = await page(path, "manager");
       expect(html, path).toContain(`href="${projectHref}"`);
       expect(html, path).toContain(projectName);
@@ -152,8 +152,8 @@ describe("the app frame", () => {
   });
 
   it("shows every place to an owner without membership, none to such an admin", async () => {
-    // The overview, and "/konto" for the sidebar alone.
-    for (const path of [projectsPath, "/konto"]) {
+    // The overview, and "/hinweise" for the sidebar alone.
+    for (const path of [projectsPath, "/hinweise"]) {
       const owner = await page(path, "boss");
       expect(owner, path).toContain(`href="${projectHref}"`);
       expect(owner, path).toContain(`href="${teamspaceHref}"`);
@@ -186,10 +186,10 @@ describe("the app frame", () => {
 
   it("shows a foreign account neither the project nor its workspace", async () => {
     for (const who of ["foreign", "nowhere"] as const) {
-      // The start page or where it leads, and "/konto" for the sidebar alone.
+      // The start page or where it leads, and "/hinweise" for the sidebar alone.
       const start =
         who === "foreign" ? `/workspaces/${ws.other}/projekte` : "/";
-      for (const path of [start, "/konto"]) {
+      for (const path of [start, "/hinweise"]) {
         const html = await page(path, who);
         expect(html, `${who} ${path}`).not.toContain(projectName);
         expect(html, `${who} ${path}`).not.toContain(wsName);
@@ -218,7 +218,9 @@ describe("the app frame", () => {
         canCreate,
       });
       expect(main(html).includes("Projekt anlegen"), who).toBe(canCreate);
-      await page(`/workspaces/${ws.own}/kataloge`, who);
+      for (const area of ["kataloge", "felder", "gruppen"]) {
+        await page(`/workspaces/${ws.own}/${area}`, who);
+      }
     }
   });
 
