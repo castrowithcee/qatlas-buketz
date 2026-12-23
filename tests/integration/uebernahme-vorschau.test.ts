@@ -238,6 +238,7 @@ describe("uploading", () => {
       source: "github:acme/website",
       summary: null,
       execution: null,
+      reconciliation: null,
     });
     expect(
       JSON.parse(

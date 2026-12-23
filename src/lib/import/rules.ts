@@ -40,10 +40,20 @@ export const UNMAPPED_REASONS = [
 export const EXECUTION_RESULTS = [
   "created",
   "unchanged",
+  "overwritten",
   "trashed",
   "rejected",
 ] as const;
 export type ExecutionResult = (typeof EXECUTION_RESULTS)[number];
+
+/** How a task in Buketz compares with the source after the execution. */
+export const RECONCILED_OUTCOMES = [
+  "complete",
+  "different",
+  "missing",
+  "trashed",
+] as const;
+export type ReconciledOutcome = (typeof RECONCILED_OUTCOMES)[number];
 
 /** Why the execution did not take over a task or a part of it. */
 export const PROBLEM_CODES = [

@@ -1,5 +1,6 @@
 import type {
   ChangeDependencyResult,
+  ChangeTaskResult,
   IncompleteTask,
   InvalidTask,
   SetParentResult,
@@ -15,8 +16,37 @@ import type { Problem, ProblemCode } from "./rules";
  */
 
 export type Step = "task" | "links" | "comments" | "done";
-/** Ids in the source. */
-export type NewLinks = { parent: string | null; blockedBy: string[] };
+export type LinkChanges = {
+  /** Id in the source, null for none. Not set when it stays. */
+  parent?: string | null;
+  /** Ids in the source of what the task waits for from now on. */
+  added: string[];
+  /** What it no longer waits for. */
+  removed: Reference[];
+};
+
+/** Per transaction. It holds locks of the whole workspace, so that others have to wait for it. */
+export const PART = 25;
+
+/**
+ * What the next transaction does of the open tasks, which come in their order. One that is
+ * overwritten gets a transaction of its own: whoever waits for a lock on a task that others know
+ * must not hold one on another.
+ */
+export function nextPart<S extends string>(
+  open: readonly { number: number; step: S; overwrite: boolean }[],
+): { step: S; numbers: number[] } | null {
+  const first = open[0];
+  if (!first) return null;
+  const { step } = first;
+  const alone = (item: { overwrite: boolean }) =>
+    item.overwrite && step !== "comments";
+  const end = alone(first)
+    ? 1
+    : open.findIndex((item) => item.step !== step || alone(item));
+  const part = end === -1 ? open : open.slice(0, end);
+  return { step, numbers: part.map(({ number }) => number) };
+}
 
 export const problem = (
   code: ProblemCode,
@@ -25,10 +55,8 @@ export const problem = (
   message: string | null = null,
 ): Problem => ({ code, field, message, references });
 
-/** The new task that a preview tells, without what connects it to others. */
-export function taskOf(
-  changes: readonly Difference[],
-): TaskChange & { title: string } {
+/** The values that a preview tells, without what connects the task to others. */
+export function taskOf(changes: readonly Difference[]): TaskChange {
   const task: Record<string, unknown> = {};
   const customFields: Record<string, unknown> = {};
   for (const { field, newValue } of changes) {
@@ -37,52 +65,71 @@ export function taskOf(
     if (id === undefined) task[field] = newValue;
     else if (name === "customFields") customFields[id] = newValue;
   }
-  return { ...task, customFields } as TaskChange & { title: string };
+  return { ...task, customFields };
 }
 
-/** What connects the new task to others. The source names all of them. */
-export function linksOf(changes: readonly Difference[]): NewLinks {
-  const named = (field: string) =>
-    [changes.find((change) => change.field === field)?.newValue ?? []]
-      .flat()
-      .flatMap((reference) => (reference as Reference).originId ?? []);
-  return { parent: named("parent")[0] ?? null, blockedBy: named("blockedBy") };
+/** What changes in how the task is connected to others. */
+export function linksOf(changes: readonly Difference[]): LinkChanges {
+  const change = (field: string) => changes.find((c) => c.field === field);
+  const parent = change("parent");
+  const blockers = change("blockedBy");
+  const before = (blockers?.oldValue ?? []) as Reference[];
+  const after = (blockers?.newValue ?? []) as Reference[];
+  const without = (list: Reference[], other: Reference[]) =>
+    list.filter(
+      ({ taskId }) =>
+        taskId === null || !other.some((entry) => entry.taskId === taskId),
+    );
+  return {
+    ...(parent && {
+      parent: (parent.newValue as Reference | null)?.originId ?? null,
+    }),
+    added: without(after, before).flatMap(({ originId }) => originId ?? []),
+    removed: without(before, after),
+  };
 }
 
-/** What follows once the task is created. */
+/** What follows once the values of the task are written. */
 export function nextStep(
-  { parent, blockedBy }: NewLinks,
+  { parent, added }: Pick<LinkChanges, "parent" | "added">,
   hasComments: boolean,
 ): Step {
-  if (parent !== null || blockedBy.length > 0) return "links";
+  if (parent !== undefined || added.length > 0) return "links";
   return hasComments ? "comments" : "done";
 }
 
-/** Why a task could not be created. The messages repeat nothing of the source. */
-export const refusalProblems = (
-  refusal: InvalidTask | IncompleteTask,
-): Problem[] =>
-  refusal.status === "invalid"
-    ? [problem("invalid_value", refusal.field, [], refusal.message)]
-    : refusal.missing.map(({ id }) =>
+/** Why a task was not created or overwritten. The messages repeat nothing of the source. */
+export function refusalProblems(
+  refusal:
+    | InvalidTask
+    | IncompleteTask
+    | Exclude<ChangeTaskResult, { status: "changed" }>,
+): Problem[] {
+  switch (refusal.status) {
+    case "invalid":
+      return [problem("invalid_value", refusal.field, [], refusal.message)];
+    case "incomplete":
+      return refusal.missing.map(({ id }) =>
         problem(
           "incomplete",
           `customFields.${id}`,
           [],
-          "The project requires a value of this field for the status of the task.",
+          "A project of the task requires a value of this field for its status.",
         ),
       );
+    default:
+      return [problem(LINK_PROBLEM[refusal.status]!)];
+  }
+}
 
 /** What the refusal of a parent or a dependency means, null for none. */
 export const LINK_PROBLEM: Record<
-  Exclude<
-    (SetParentResult | ChangeDependencyResult)["status"],
-    "version_conflict"
-  >,
+  (SetParentResult | ChangeDependencyResult)["status"],
   ProblemCode | null
 > = {
   ok: null,
   changed: null,
+  version_conflict: "conflict",
   cycle: "cycle",
   // Both were there a moment ago.
   not_found: "trashed",

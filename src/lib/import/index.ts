@@ -4,6 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasProjectPermission } from "@/lib/permissions";
+import type { Reconciliation } from "./count";
 import type { TaskImportFile } from "./format";
 import { EXECUTION_SHOWN_SQL } from "./job";
 import {
@@ -14,10 +15,12 @@ import {
 } from "./rules";
 
 export * from "./assign";
+export type { Reconciled, Reconciliation } from "./count";
 export * from "./execute";
 export * from "./format";
 export type { InvalidMapping, MappingDecision, MappingEntry } from "./mapping";
 export * from "./preview";
+export * from "./reconciliation";
 export * from "./rules";
 
 /**
@@ -59,6 +62,8 @@ export type TaskImport = ImportState & {
   summary: ImportSummary | null;
   /** Null until the preview is executed. */
   execution: ImportExecution | null;
+  /** Null until the execution is over. */
+  reconciliation: Reconciliation | null;
 };
 export type ImportField = keyof TaskImport;
 
@@ -86,6 +91,7 @@ const FIELD_SQL: Record<ImportField, string> = {
              'newComments', COALESCE(sum(t.comments_added), 0),
              'problems', COALESCE(sum(jsonb_array_length(t.problems)), 0))
       FROM task_import_item t WHERE t.import_id = i.id) END`,
+  reconciliation: "CASE WHEN i.status = 'executed' THEN i.reconciliation END",
 };
 const columns = (sql: Record<string, string>) =>
   Object.entries(sql)

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   LINK_PROBLEM,
   linksOf,
+  nextPart,
   nextStep,
   problem,
   refusalProblems,
@@ -41,12 +42,60 @@ describe("the plan of an execution", () => {
 
   it("names links by the source and does them before the comments", () => {
     const links = linksOf(changes);
-    expect(links).toEqual({ parent: "p", blockedBy: ["x", "y"] });
+    expect(links).toEqual({ parent: "p", added: ["x", "y"], removed: [] });
     expect(nextStep(links, true)).toBe("links");
-    const none = linksOf([{ field: "parent", oldValue: null, newValue: null }]);
-    expect(none).toEqual({ parent: null, blockedBy: [] });
+    const none = linksOf([]);
+    expect(none).toEqual({ added: [], removed: [] });
     expect(nextStep(none, true)).toBe("comments");
     expect(nextStep(none, false)).toBe("done");
+  });
+
+  it("tells what an overwritten task gets and what it loses", () => {
+    const foreign = { originId: null, taskId: "t9", hidden: false };
+    const links = linksOf([
+      {
+        field: "parent",
+        oldValue: { originId: null, taskId: null, hidden: true },
+        newValue: null,
+      },
+      {
+        field: "blockedBy",
+        oldValue: [refer("a", "t1"), foreign],
+        newValue: [refer("a", "t1"), refer("b", "t2"), refer("c")],
+      },
+    ]);
+    expect(links).toEqual({
+      parent: null,
+      added: ["b", "c"],
+      removed: [foreign],
+    });
+    expect(nextStep(links, false)).toBe("links");
+    // What only goes away is gone in the first step.
+    expect(nextStep({ added: [] }, false)).toBe("done");
+  });
+
+  it("gives an overwritten task a transaction of its own", () => {
+    const open = (...items: string[]) =>
+      nextPart(
+        items.map((item, number) => ({
+          number,
+          step: item.replace("!", ""),
+          overwrite: item.endsWith("!"),
+        })),
+      );
+    expect(open()).toBeNull();
+    expect(open("task", "task", "task!", "task")).toEqual({
+      step: "task",
+      numbers: [0, 1],
+    });
+    expect(open("links!", "links", "links!")).toEqual({
+      step: "links",
+      numbers: [0],
+    });
+    expect(open("links", "comments")?.numbers).toEqual([0]);
+    expect(open("comments!", "comments", "comments!")?.numbers).toEqual([
+      0, 1, 2,
+    ]);
   });
 
   it("tells why a task or a link was refused", () => {
@@ -72,6 +121,9 @@ describe("the plan of an execution", () => {
       ["incomplete", "customFields.f2"],
     ]);
     expect(JSON.stringify(incomplete)).not.toContain("Vertraulich");
+    expect(
+      refusalProblems({ status: "version_conflict", currentVersion: 3 }),
+    ).toEqual([problem("conflict")]);
     expect([
       LINK_PROBLEM.ok,
       LINK_PROBLEM.cycle,

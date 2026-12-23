@@ -349,6 +349,7 @@ describe("executing a preview", () => {
       remaining: 0,
       created: 3,
       unchanged: 0,
+      overwritten: 0,
       trashed: 0,
       rejected: 0,
       newComments: 2,

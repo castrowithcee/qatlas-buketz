@@ -1,11 +1,12 @@
 import {
   EXECUTION_CORE_FIELDS,
   executionListQuerySchema,
+  executionSchema,
   importParamsSchema,
   previewCursorSchema,
 } from "@/lib/api/endpoints/uebernahme";
 import { errors } from "@/lib/api/errors";
-import { parseInput, requestedVersion } from "@/lib/api/input";
+import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import {
   decodeCursor,
   encodeCursor,
@@ -59,10 +60,16 @@ export const POST = apiRoute(
   { access: "any" },
   async ({ request, auth, params }) => {
     const { importId } = parseInput(importParamsSchema, params, "parameter");
+    const body = await request.clone().text();
+    const { version, overwrite } =
+      body === ""
+        ? { version: undefined, overwrite: undefined }
+        : await parseBody(executionSchema, request);
     const result = await requestExecution(
       auth.actor,
       importId,
-      requestedVersion(request),
+      requestedVersion(request, version),
+      overwrite,
     );
     switch (result.status) {
       case "requested":
@@ -74,6 +81,24 @@ export const POST = apiRoute(
           "There is no complete preview to execute.",
           undefined,
           "Read the status of the import. Wait while it is previewing, otherwise request a preview first.",
+        );
+      case "forbidden":
+        throw errors.forbidden(
+          "Overwriting tasks needs the permission to manage the project. Without overwrite, the import only creates what is new.",
+        );
+      case "already_chosen":
+        throw errors.conflict(
+          "The execution has started and goes on with the tasks that were chosen then.",
+          "overwrite",
+          "Request it without overwrite to go on. To choose others, make a new preview once it is over or has failed.",
+        );
+      case "invalid_choice":
+        throw errors.invalidRequest(
+          result.reason === "unknown"
+            ? "No task of the import has this id in the source."
+            : "The preview shows nothing to overwrite for this task, its outcome is not different.",
+          `overwrite.${result.index}`,
+          "Name only ids of tasks that the preview lists with outcome=different.",
         );
       case "version_conflict":
         throw errors.versionConflict(result.currentVersion);

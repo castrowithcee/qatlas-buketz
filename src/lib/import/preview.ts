@@ -1,20 +1,9 @@
-import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { enqueue } from "@/lib/jobs";
-import { selectTasks } from "@/lib/tasks";
-import { loadTargets, selectMapping } from "./assign";
-import {
-  addLinks,
-  differences,
-  mapTask,
-  mappingContext,
-  type CurrentTask,
-  type Difference,
-  type UnmappedValue,
-} from "./compare";
-import type { ImportedTask } from "./format";
+import type { Difference, UnmappedValue } from "./compare";
+import { startComparison, type ComparedItem } from "./comparison";
 import {
   lockImport,
   selectImportState,
@@ -23,19 +12,12 @@ import {
 } from "./index";
 import {
   listItems,
-  selectKnownTasks,
   whileCurrent,
   type ImportJob,
   type ItemPage,
   type ItemQuery,
 } from "./job";
-import {
-  checkLinks,
-  outsideReferences,
-  type ExistingLink,
-  type LinkError,
-} from "./links";
-import { resolveMapping } from "./mapping";
+import type { LinkError } from "./links";
 import type { PreviewOutcome } from "./rules";
 
 /**
@@ -45,9 +27,6 @@ import type { PreviewOutcome } from "./rules";
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Tasks per transaction. Each can carry two descriptions of 100,000 characters. */
-const PART = 200;
 
 export type RequestPreviewResult =
   | { status: "requested"; import: ImportState }
@@ -84,36 +63,6 @@ export async function requestPreview(
   });
 }
 
-async function selectLinks(
-  client: PoolClient,
-  taskIds: string[],
-  dependencies: boolean,
-): Promise<ExistingLink[]> {
-  const { rows } = await client.query<ExistingLink>(
-    "SELECT task, next, hidden FROM app.task_links_from($1::uuid[], $2)",
-    [taskIds, dependencies],
-  );
-  return rows;
-}
-
-const CURRENT_FIELDS = [
-  "id",
-  "title",
-  "description",
-  "status",
-  "type",
-  "priority",
-  "milestone",
-  "labels",
-  "assignee",
-  "planned",
-  "deadline",
-  "customFields",
-  "parent",
-  "hiddenParent",
-  "blockedBy",
-] as const satisfies readonly (keyof CurrentTask)[];
-
 /** What the preview says about one task. */
 type Result = {
   taskId: string | null;
@@ -143,120 +92,69 @@ const NOTHING: ImportSummary = {
   errors: 0,
 };
 
-async function makePreview(job: ImportJob): Promise<void> {
-  const { actor, importId } = job;
-  const start = await whileCurrent(job, "previewing", async (client, from) => {
-    const stored = (await selectMapping(client, importId))!;
-    const known = await selectKnownTasks(client, from, [
-      ...stored.tasks.map(({ id }) => id),
-      ...outsideReferences(stored.tasks),
-    ]);
-    const taskIds = [...known.values()].map(({ taskId }) => taskId);
-    return {
-      stored,
-      known,
-      links: checkLinks(stored.tasks, known, {
-        parent: await selectLinks(client, taskIds, false),
-        blockedBy: await selectLinks(client, taskIds, true),
-      }),
-    };
-  });
-  const targets = start && (await loadTargets(actor, start.stored));
-  if (!targets) return;
-  const { stored, known, links } = start;
-  const context = mappingContext(
-    resolveMapping(stored.tasks, stored.decisions, targets),
-    targets,
-  );
-  const origins = new Map(
-    [...known].map(([originId, { taskId }]) => [taskId, originId]),
-  );
-  const originOf = (taskId: string) => origins.get(taskId) ?? null;
+function outcomeOf(item: ComparedItem): PreviewOutcome {
+  if (item.taskId && !item.task) return "trashed";
+  if (item.errors.length > 0) return "invalid";
+  if (!item.task) return "new";
+  return item.changes.length > 0 ? "different" : "same";
+}
 
+/** What the execution goes by. blockedBy: ids of what the task waits for, as the version leaves it out. */
+const toStore = (item: ComparedItem) => {
+  const isNew = new Set(item.newComments);
+  const result: Result & { blockedBy: string[] } = {
+    taskId: item.taskId,
+    changes: item.changes,
+    unmapped: item.unmapped,
+    errors: item.errors,
+    comments: (item.data.comments ?? []).map(({ id }) => ({
+      id,
+      outcome: isNew.has(id) ? "new" : "imported",
+    })),
+    blockedBy: item.task?.blockedBy.map(({ id }) => id) ?? [],
+  };
+  return {
+    number: item.number,
+    outcome: outcomeOf(item),
+    version: item.task?.version ?? null,
+    result,
+  };
+};
+
+async function makePreview(job: ImportJob): Promise<void> {
+  const compareNext = await startComparison(job, "previewing");
+  if (!compareNext) return;
   const summary = { ...NOTHING };
-  for (let done = 0; done < stored.tasks.length; done += PART) {
-    const written = await whileCurrent(
+  for (let done = 0; ;) {
+    const items = await whileCurrent(
       job,
       "previewing",
       async (client, from) => {
-        const { rows } = await client.query<{
-          number: number;
-          data: ImportedTask;
-        }>(
-          `SELECT number, data FROM task_import_item
-          WHERE import_id = $1 AND number > $2 AND number <= $3 ORDER BY number`,
-          [importId, done, done + PART],
-        );
-        const current = new Map(
-          (
-            (await selectTasks(
-              client,
-              rows.flatMap(({ data }) => known.get(data.id)?.taskId ?? []),
-              CURRENT_FIELDS,
-            )) as CurrentTask[]
-          ).map((task) => [task.id, task]),
-        );
-        const comments = await client.query<{ id: string }>(
-          `SELECT origin_id AS id FROM task_origin
-          WHERE project_id = $1 AND source = $2 AND kind = 'comment'
-            AND origin_id = ANY ($3::text[])`,
-          [
-            from.projectId,
-            from.source,
-            rows.flatMap(({ data }) =>
-              (data.comments ?? []).map(({ id }) => id),
-            ),
-          ],
-        );
-        const imported = new Set(comments.rows.map(({ id }) => id));
-
-        const items = rows.map(({ number, data }) => {
-          const taskId = known.get(data.id)?.taskId ?? null;
-          const task = (taskId && current.get(taskId)) || null;
-          const mapped = mapTask(data, context);
-          const result: Result = {
-            taskId,
-            changes: [],
-            unmapped: mapped.unmapped,
-            errors: [],
-            comments: (data.comments ?? []).map(({ id }) => ({
-              id,
-              outcome: imported.has(id) ? "imported" : "new",
-            })),
-          };
-          let outcome: PreviewOutcome = "trashed";
-          const checked = links.get(data.id);
-          // Without a task it came into the trash since the start.
-          if (checked && (task || !taskId)) {
-            addLinks(mapped, checked);
-            result.errors = checked.errors;
-            result.changes = differences(mapped.values, task, originOf);
-            if (checked.errors.length > 0) outcome = "invalid";
-            else if (!task) outcome = "new";
-            else outcome = result.changes.length > 0 ? "different" : "same";
-          }
-          summary[outcome] += 1;
-          summary.unmapped += result.unmapped.length;
-          summary.errors += result.errors.length;
-          for (const comment of result.comments) {
-            summary[
-              comment.outcome === "new" ? "newComments" : "importedComments"
-            ] += 1;
-          }
-          return { number, outcome, result };
-        });
+        const items = (await compareNext(client, from, done)).map(toStore);
         await client.query(
           `UPDATE task_import_item i
-            SET outcome = r.outcome, result = r.result,
-                step = 'task', executed = NULL, problems = '[]', comments_added = 0
-           FROM jsonb_to_recordset($2::jsonb) AS r (number integer, outcome text, result jsonb)
-          WHERE i.import_id = $1 AND i.number = r.number`,
-          [importId, JSON.stringify(items)],
+              SET outcome = r.outcome, result = r.result, task_version = r.version,
+                  step = 'task', executed = NULL, problems = '[]', comments_added = 0,
+                  overwrite = false, depth = 0, comparison = NULL
+             FROM jsonb_to_recordset($2::jsonb)
+               AS r (number integer, outcome text, version integer, result jsonb)
+            WHERE i.import_id = $1 AND i.number = r.number`,
+          [job.importId, JSON.stringify(items)],
         );
-        return true;
+        return items;
       },
     );
-    if (!written) return;
+    if (!items) return;
+    if (items.length === 0) break;
+    done = items.at(-1)!.number;
+    for (const { outcome, result } of items) {
+      summary[outcome] += 1;
+      summary.unmapped += result.unmapped.length;
+      summary.errors += result.errors.length;
+      for (const { outcome } of result.comments) {
+        summary[outcome === "new" ? "newComments" : "importedComments"] += 1;
+      }
+    }
   }
   await finish(job, "previewed", { summary });
 }

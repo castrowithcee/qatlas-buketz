@@ -315,9 +315,10 @@ INSERT INTO app.task_import_item (import_id, workspace_id, number, data, outcome
   VALUES ('${taskImport}', '${data[0]!.id}', 1, '{"id": "1", "title": "V", "status": "Offen"}', 'new', '{"taskId": null}');
 INSERT INTO app.task_import (id, workspace_id, project_id, created_by, created_by_token, source, format_version, task_count, comment_count, status, expires_at)
   SELECT '${executedImport}', '${data[0]!.id}', '${projects[0]}', user_id, id, 'I', 1, 2, 0, 'executed', NULL FROM app.api_token WHERE token_hash = '${tok.u.hash}';
-INSERT INTO app.task_import_item (import_id, workspace_id, number, data, outcome, step, executed, problems) VALUES
-  ('${executedImport}', '${data[0]!.id}', 1, '{"id": "1", "title": "V"}', 'new', 'done', 'created', '[]'),
-  ('${executedImport}', '${data[0]!.id}', 2, '{"id": "2", "title": "W"}', 'invalid', 'done', 'rejected', '[{"code": "cycle", "field": "parent", "message": null, "references": ["1"]}]');
+INSERT INTO app.task_import_item (import_id, workspace_id, number, data, outcome, step, executed, problems, comparison) VALUES
+  ('${executedImport}', '${data[0]!.id}', 1, '{"id": "1", "title": "V"}', 'new', 'done', 'created', '[]', '{"outcome": "missing", "taskId": null}'),
+  ('${executedImport}', '${data[0]!.id}', 2, '{"id": "2", "title": "W"}', 'invalid', 'done', 'rejected', '[{"code": "cycle", "field": "parent", "message": null, "references": ["1"]}]', '{"outcome": "missing", "taskId": null}');
+INSERT INTO app.task_origin (workspace_id, project_id, source, origin_id, task_id) VALUES ('${data[0]!.id}', '${projects[0]}', 'I', '3', '${task}');
 WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES (gen_random_uuid(), '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
 INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
@@ -338,7 +339,9 @@ INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
           .replace("{taskId}", task)
           .replace(
             "{importId}",
-            path.endsWith("/execution") ? executedImport : taskImport,
+            /\/(execution|reconciliation|absent-tasks)$/.test(path)
+              ? executedImport
+              : taskImport,
           ),
       );
     const start = encodeCursor({ workspaceId: data[0]!.id, seq: 0 });

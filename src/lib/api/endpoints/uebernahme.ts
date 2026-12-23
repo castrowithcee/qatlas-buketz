@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   IMPORT_FORMAT_VERSION,
   IMPORT_MAX_BYTES,
+  IMPORT_MAX_TASKS,
   importFormatSchema,
 } from "@/lib/import/format";
 import {
@@ -10,18 +11,30 @@ import {
   MAPPING_KINDS,
   PREVIEW_OUTCOMES,
   PROBLEM_CODES,
+  RECONCILED_OUTCOMES,
   UNMAPPED_REASONS,
 } from "@/lib/import/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { projectParamsSchema } from "./zugriff";
 
+const counted = (
+  source: string,
+  buketz: string,
+  more: Record<string, z.ZodType> = {},
+) =>
+  z.object({
+    source: z.int().meta({ description: source }),
+    buketz: z.int().meta({ description: buketz }),
+    ...more,
+  });
+
 const stateShape = {
   id: z.uuid(),
   projectId: z.uuid(),
   status: z.enum(IMPORT_STATUSES).meta({
     description:
-      "uploaded: has no preview for its current mapping. previewing: the preview is being made. previewed: the preview is complete. executing: the tasks are being created, execution tells how far. executed: done, also when it left out something. failed: the preview could not be made or, when summary is not null, its execution stopped. A preview or an execution that makes no progress for minutes can be requested again.",
+      "uploaded: has no preview for its current mapping. previewing: the preview is being made. previewed: the preview is complete. executing: the tasks are being written and then compared with the source, execution tells how far. executed: done, also when it left out something. failed: the preview could not be made or, when summary is not null, its execution stopped. A preview or an execution that makes no progress for minutes can be requested again.",
   }),
   errorCode: z.string().nullable().meta({
     description:
@@ -71,6 +84,7 @@ export const importSchema = z.object({
       }),
       created: z.int(),
       unchanged: z.int(),
+      overwritten: z.int(),
       trashed: z.int(),
       rejected: z.int(),
       newComments: z.int(),
@@ -80,6 +94,54 @@ export const importSchema = z.object({
     .meta({
       description:
         "How far the execution is: tasks by result, comments that were added, and problems. null until the preview is executed and after a new preview or mapping.",
+    }),
+  reconciliation: z
+    .object({
+      tasks: counted(
+        "Tasks in the upload.",
+        "Those of them that are in the project now, the trash aside.",
+        {
+          different: z.int().meta({
+            description:
+              "Of those in Buketz, the ones that lack or differ in something.",
+          }),
+          missing: z.int().meta({ description: "Not in Buketz at all." }),
+          trashed: z.int().meta({ description: "In the trash." }),
+        },
+      ),
+      subtasks: counted(
+        "Uploaded tasks that name a parent.",
+        "Uploaded tasks that are below another one, where the upload says something about the parent.",
+      ),
+      dependencies: counted(
+        "Tasks named in blockedBy, each once per task.",
+        "Tasks that the uploaded ones wait for, where the upload has a blockedBy.",
+      ),
+      fieldValues: counted(
+        "Values of custom fields that are not empty. Several options of one field are one value.",
+        "Values in the fields that the upload names for the task and that its value could be mapped to.",
+      ),
+      comments: counted(
+        "Comments in the upload.",
+        "Those of them that are at a task now.",
+        {
+          deleted: z.int().meta({
+            description: "Imported and deleted in Buketz since then.",
+          }),
+        },
+      ),
+      unmapped: z.int().meta({
+        description: "Values of the source that have no counterpart in Buketz.",
+      }),
+      absentTasks: z.object({ tasks: z.int(), trashed: z.int() }).meta({
+        description:
+          "Tasks of earlier imports from the same source that this upload does not name, and further ones of them in the trash. Nothing happens to them.",
+      }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "What the upload holds and what is in Buketz, read from the tasks themselves when the execution was over. Once a complete import left nothing out, source and buketz are the same everywhere. What the account does not see and what is in the trash or connects to it does not count in Buketz. null while the import is not executed.",
     }),
 });
 export const IMPORT_FIELDS = Object.keys(importSchema.shape);
@@ -159,7 +221,47 @@ export const mappingChangeSchema = z.strictObject({
     }),
 });
 
+export const executionSchema = z.strictObject({
+  version: versionField,
+  overwrite: z
+    .union([
+      z.literal("different"),
+      z.array(z.string()).min(1).max(IMPORT_MAX_TASKS),
+    ])
+    .optional()
+    .meta({
+      description:
+        "Which tasks of earlier imports get what the source says: different for all with this outcome in the preview, or a list of their ids in the source. None without it. Needs the permission to manage the project.",
+    }),
+});
+
 const linkField = z.enum(["parent", "blockedBy"]);
+const changeSchema = z.object({
+  field: z.string().meta({
+    description: "A field of the task or customFields.<fieldId>.",
+  }),
+  oldValue: z.unknown().meta({
+    description: "In Buketz, in the form the task carries it.",
+  }),
+  newValue: z.unknown().meta({
+    description:
+      "From the source, mapped. parent and blockedBy name tasks as { originId, taskId, hidden }: taskId is null for a task that is not in Buketz yet, originId for one that is not from this source, and both are for the present parent when the account does not see it.",
+  }),
+});
+const unmappedSchema = z.object({
+  field: z.string().meta({ description: "Property in the format." }),
+  name: z.string().nullable().meta({
+    description: "Name of the custom field in the source.",
+  }),
+  value: z.unknown().meta({
+    description: "As uploaded. Untrusted content.",
+  }),
+  reason: z.enum(UNMAPPED_REASONS).meta({
+    description:
+      "not_mapped: the mapping has no target for it. invalid_value: it does not fit the type of the field, see message. trashed: it refers to a task in the trash.",
+  }),
+  message: z.string().nullable(),
+});
 const previewItemShape = {
   number: z.int().meta({ description: "From 1, in the order of the upload." }),
   id: z.string().meta({ description: "Id in the source. Untrusted content." }),
@@ -171,46 +273,14 @@ const previewItemShape = {
   taskId: z.uuid().nullable().meta({
     description: "The task of an earlier import, null for a new one.",
   }),
-  changes: z
-    .array(
-      z.object({
-        field: z.string().meta({
-          description: "A field of the task or customFields.<fieldId>.",
-        }),
-        oldValue: z.unknown().meta({
-          description: "In Buketz, in the form the task carries it.",
-        }),
-        newValue: z.unknown().meta({
-          description:
-            "From the source, mapped. parent and blockedBy name tasks as { originId, taskId, hidden }: taskId is null for a task that is not in Buketz yet, originId for one that is not from this source, and both are for the present parent when the account does not see it.",
-        }),
-      }),
-    )
-    .meta({
-      description:
-        "What differs, for a new task everything it would hold. A property that the source does not mention never differs. Empty for a task in the trash.",
-    }),
-  unmapped: z
-    .array(
-      z.object({
-        field: z.string().meta({ description: "Property in the format." }),
-        name: z.string().nullable().meta({
-          description: "Name of the custom field in the source.",
-        }),
-        value: z.unknown().meta({
-          description: "As uploaded. Untrusted content.",
-        }),
-        reason: z.enum(UNMAPPED_REASONS).meta({
-          description:
-            "not_mapped: the mapping has no target for it. invalid_value: it does not fit the type of the field, see message. trashed: it refers to a task in the trash.",
-        }),
-        message: z.string().nullable(),
-      }),
-    )
-    .meta({
-      description:
-        "Every value that would not be taken over, each option and label on its own.",
-    }),
+  changes: z.array(changeSchema).meta({
+    description:
+      "What differs, for a new task everything it would hold. A property that the source does not mention never differs. Empty for a task in the trash.",
+  }),
+  unmapped: z.array(unmappedSchema).meta({
+    description:
+      "Every value that would not be taken over, each option and label on its own.",
+  }),
   errors: z
     .array(
       z.object({
@@ -250,7 +320,7 @@ const executionItemShape = {
   title: previewItemShape.title,
   result: z.enum(EXECUTION_RESULTS).nullable().meta({
     description:
-      "null: still to come. created: a new task. unchanged: it was there already and stays as it is, also where the source differs. trashed: imported before and in the trash, nothing was changed. rejected: not created, see problems.",
+      "null: still to come. created: a new task. unchanged: it was there already and stays as it is, also where the source differs. One that was chosen to be overwritten tells the reason in problems. overwritten: it has the values that the preview showed, except for what problems names. trashed: imported before and in the trash, nothing was changed. rejected: not created, see problems.",
   }),
   taskId: z.uuid().nullable().meta({
     description: "The task, null for a rejected one.",
@@ -261,7 +331,7 @@ const executionItemShape = {
       z.object({
         code: z.enum(PROBLEM_CODES).meta({
           description:
-            "missing_reference: the other task was not created or left the project. cycle: the tasks would wait for or lie below each other. trashed: the task, or the one it refers to, is in the trash. invalid_value: the value cannot be chosen any more, see message. incomplete: a required field is empty and the status is done. conflict: somebody changed the task meanwhile, and that stays. forbidden: the account may not do this at the task. stale_preview: the task is no longer what the preview saw, make a new one.",
+            "missing_reference: the other task was not created or left the project. cycle: the tasks would wait for or lie below each other. trashed: the task, or the one it refers to, is in the trash. invalid_value: the value cannot be chosen any more, see message. incomplete: a required field is empty and the status is done. conflict: somebody changed the task or what it waits for since the preview, and that stays. forbidden: the account may not do this at the task, or no longer manages the project and may not overwrite. stale_preview: the task is no longer what the preview saw, make a new one.",
         }),
         field: z.string().nullable().meta({
           description:
@@ -275,7 +345,7 @@ const executionItemShape = {
     )
     .meta({
       description:
-        "Why the task was rejected, or what a created or unchanged one lacks.",
+        "Why the task was rejected or not overwritten, or what it lacks.",
     }),
 };
 export const EXECUTION_CORE_FIELDS = [
@@ -293,7 +363,61 @@ export const executionListQuerySchema = listQuery(
     description: "Only tasks with this result.",
   }),
 });
-/** Cursor of the preview and the execution. */
+const reconciledItemShape = {
+  number: previewItemShape.number,
+  id: previewItemShape.id,
+  title: previewItemShape.title,
+  outcome: z.enum(RECONCILED_OUTCOMES).meta({
+    description:
+      "complete: everything that the source says is in Buketz. different: something is not, see the other fields. missing: the task is not in Buketz, the execution tells why. trashed: it is in the trash.",
+  }),
+  taskId: z.uuid().nullable().meta({ description: "null for a missing one." }),
+  changes: z.array(changeSchema).meta({
+    description:
+      "What still differs, as in the preview. Empty for a missing one and in the trash.",
+  }),
+  unmapped: z.array(unmappedSchema).meta({
+    description:
+      "Every value that was not taken over because it has no counterpart, each option and label on its own.",
+  }),
+  missingReferences: z
+    .array(z.object({ field: linkField, references: z.array(z.string()) }))
+    .meta({
+      description:
+        "Ids in the source of tasks that are neither in the upload nor in Buketz.",
+    }),
+  missingComments: z.array(z.string()).meta({
+    description:
+      "Ids in the source of comments that are not in Buketz. One that was deleted there does not count.",
+  }),
+};
+export const RECONCILED_CORE_FIELDS = [
+  "number",
+  "id",
+  "outcome",
+  "taskId",
+] as const;
+export const reconciledListQuerySchema = listQuery(
+  Object.keys(reconciledItemShape),
+  RECONCILED_CORE_FIELDS,
+).extend({
+  outcome: z.enum(RECONCILED_OUTCOMES).optional().meta({
+    description: "Only tasks with this outcome.",
+  }),
+});
+
+const absentTaskShape = {
+  id: z.string().meta({ description: "Id in the source. Untrusted content." }),
+  taskId: z.uuid(),
+};
+export const ABSENT_TASK_FIELDS = Object.keys(absentTaskShape);
+export const absentTaskListQuerySchema = listQuery(
+  ABSENT_TASK_FIELDS,
+  ABSENT_TASK_FIELDS,
+);
+export const absentTaskCursorSchema = z.object({ taskId: z.uuid() });
+
+/** Cursor of the preview, the execution and the reconciliation. */
 export const previewCursorSchema = z.object({ number: z.int().min(1) });
 
 const pageShape = {
@@ -407,8 +531,15 @@ export const uebernahmeEndpoints: Endpoint[] = [
     method: "POST",
     path: `${IMPORT}/execution`,
     summary: "Execute the preview of an import",
-    description: `Needs a complete preview, and its version. The tasks are written in the background with the rights that whoever requests it here has at that time. Creates the new tasks with everything the preview names, connects them with each other and with those already there, and adds new comments under the name and time of the source. A task that is there already keeps everything it has, also where the source differs, and nothing in the trash is changed. What cannot be taken over is kept as a problem of its task and does not stop the others. The status and execution of the import tell how far it is. Request it again with the current version when it failed or makes no progress: it goes on where it stopped and creates nothing twice. A new mapping or preview after a failure gives up the rest instead: what was created then counts as present, and links it still lacks only show as differences. ${ownOnly}`,
+    description: [
+      "Needs a complete preview, and its version. The tasks are written in the background with the rights that whoever requests it here has at that time. Creates the new tasks with everything the preview names, connects them with each other and with those already there, and adds new comments under the name and time of the source. A task that is there already keeps everything it has, also where the source differs, unless overwrite names it. Nothing in the trash is changed. What cannot be taken over is kept as a problem of its task and does not stop the others. The status and execution of the import tell how far it is, its reconciliation what arrived.",
+      "overwrite needs the permission to manage the project, 403 without it. Such a task gets exactly the changes that the preview shows, emptied values, its parent and the dependencies it loses included. Everything else about it stays, its other projects and dependencies on tasks that the account does not see as well. When anybody changed the task or what it waits for since the preview, or the permission is gone by then, it stays as it is. An id that is not in the import, or whose task has not the outcome different, answers 400 and starts nothing.",
+      "Request it again with the current version and without overwrite when it failed or makes no progress: it goes on where it stopped with the tasks chosen first, and does nothing twice. Naming overwrite then answers 409. To choose others, make a new preview once the execution is over or has failed. A new mapping or preview after a failure gives up the rest instead: what was written then counts as present, and links it still lacks only show as differences.",
+      ownOnly,
+    ].join("\n\n"),
     params: importParamsSchema,
+    body: executionSchema,
+    optionalBody: true,
     responses: { 200: importStateSchema },
     versioned: true,
   },
@@ -422,6 +553,36 @@ export const uebernahmeEndpoints: Endpoint[] = [
     responses: {
       200: z.object({
         data: z.array(z.object(executionItemShape).partial()),
+        ...pageShape,
+      }),
+    },
+    errors: [409],
+  },
+  {
+    method: "GET",
+    path: `${IMPORT}/reconciliation`,
+    summary: "What of an import is in Buketz, task by task",
+    description: `Every task of the upload compared with the one in Buketz at the end of the execution, in the order of the upload. The totals are in the reconciliation of the import. Answers 409 while the import is not executed. ${ownOnly}`,
+    params: importParamsSchema,
+    query: reconciledListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(reconciledItemShape).partial()),
+        ...pageShape,
+      }),
+    },
+    errors: [409],
+  },
+  {
+    method: "GET",
+    path: `${IMPORT}/absent-tasks`,
+    summary: "Tasks of earlier imports that an import does not name",
+    description: `Tasks in the project from the same source whose id is not in the upload, as they are now, those in the trash aside. They may be gone in the source. Nothing happens to them. Answers 409 while the import is not executed. ${ownOnly}`,
+    params: importParamsSchema,
+    query: absentTaskListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(absentTaskShape).partial()),
         ...pageShape,
       }),
     },

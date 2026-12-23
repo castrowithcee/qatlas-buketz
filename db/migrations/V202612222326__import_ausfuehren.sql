@@ -20,4 +20,17 @@ ALTER TABLE app.task_import_item
   -- Why the task or a part of it was not taken over (src/lib/import/rules.ts).
   ADD COLUMN problems jsonb NOT NULL DEFAULT '[]',
   ADD COLUMN comments_added integer NOT NULL DEFAULT 0,
+  -- Whether a manager of the project chose the task of an earlier import to be overwritten.
+  ADD COLUMN overwrite boolean NOT NULL DEFAULT false,
+  -- The version of that task in the preview, then the one its overwriting made. Whatever has another
+  -- one was changed by somebody else.
+  ADD COLUMN task_version integer,
+  -- How far below the top the task will be. Parents are set from the top down, so that no cycle
+  -- arises on the way.
+  ADD COLUMN depth integer NOT NULL DEFAULT 0,
+  -- How the task in Buketz compares with the source once the execution is over.
+  ADD COLUMN comparison jsonb,
   ADD CHECK ((step = 'task') = (executed IS NULL));
+
+-- What the source and Buketz hold once the import is executed, only while it is.
+ALTER TABLE app.task_import ADD COLUMN reconciliation jsonb;
