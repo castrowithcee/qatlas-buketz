@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DragHandle } from "@/app/_ui/drag";
+import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
 import { Status } from "@/app/_ui/status";
 import { taskPath } from "@/lib/auth/routes";
@@ -53,6 +54,7 @@ export function TaskRow({
         className="flex min-w-0 flex-1 basis-40 flex-col justify-center gap-1 px-2 py-1"
       >
         <span className="break-words">
+          {task.incomplete && <IncompleteMark />}
           {task.milestone && <MilestoneMark />}
           {task.title}
         </span>

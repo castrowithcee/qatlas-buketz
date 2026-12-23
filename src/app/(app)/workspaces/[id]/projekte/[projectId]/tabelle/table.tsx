@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
+import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
 import type { Person } from "@/lib/tasks";
 import { projectTablePath, taskPath } from "@/lib/auth/routes";
@@ -201,8 +202,9 @@ export function TaskTable({
                         href={taskPath(workspaceId, projectId, task.id)}
                         scroll={false}
                         data-cell={`${task.id}:titel`}
-                        className="min-h-target flex items-center underline"
+                        className="min-h-target flex flex-wrap items-center underline"
                       >
+                        {task.incomplete && <IncompleteMark />}
                         {task.milestone && <MilestoneMark />}
                         {task.title}
                       </Link>

@@ -38,6 +38,12 @@ export function useDraft<T>(
   useLayoutEffect(() => {
     if (kept === null && ref.current) fill(ref.current, fields(latest));
   });
+  // React resets the form after its action, and a select then falls back to its first default.
+  useLayoutEffect(() => {
+    if (unsaved && ref.current) fill(ref.current, fields(unsaved));
+    // Once per answer: later input must stay.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answer]);
 
   return { shown: kept ?? latest, form: { ref, onChange: keep } };
 }

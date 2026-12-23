@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { SaveMark } from "@/app/_ui/save-state";
+import type { Fill } from "../aufgaben/actions";
 import { useTaskValue } from "../aufgaben/detail/use-task-value";
 import { ControlInput, TimeZones } from "../aufgaben/control-input";
 import { timeZones } from "../aufgaben/time-zones";
@@ -24,15 +25,17 @@ export function CellEditor({
   cell: { title, task, control },
   anchor,
   onClose,
+  onIncomplete,
 }: {
   cell: OpenCell;
   /** The cell, as long as the table shows it. */
   anchor: () => HTMLElement | null | undefined;
   /** `done`: the focus belongs back into the cell. */
   onClose: (done: boolean) => void;
+  onIncomplete: (fill: Fill) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const value = useTaskValue(task, control, true);
+  const value = useTaskValue(task, control, true, onIncomplete);
   const byKey = useRef(false);
   const tabbing = useRef(false);
 

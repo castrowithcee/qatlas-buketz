@@ -34,7 +34,12 @@ export function RenameProjectForm({
   const [state, action, pending] = useActionState(renameProjectAction, null);
   const { shown, form } = useDraft(
     { version, name },
-    { answer: state, fields: (next) => ({ name: [next.name] }) },
+    {
+      answer: state,
+      unsaved:
+        state?.entered === undefined ? null : { version, name: state.entered },
+      fields: (next) => ({ name: [next.name] }),
+    },
   );
   return (
     <form {...form} action={action} className="flex flex-col gap-2">
@@ -85,9 +90,16 @@ export function SharingForm({
   sharing: ProjectSharing;
 }) {
   const [state, action, pending] = useActionState(changeSharingAction, null);
-  const { shown, form } = useDraft(
+  const { shown, form } = useDraft<{ version: number; sharing: string }>(
     { version, sharing },
-    { answer: state, fields: (next) => ({ sharing: [next.sharing] }) },
+    {
+      answer: state,
+      unsaved:
+        state?.entered === undefined
+          ? null
+          : { version, sharing: state.entered },
+      fields: (next) => ({ sharing: [next.sharing] }),
+    },
   );
   return (
     <form {...form} action={action} className="flex flex-col gap-2">
