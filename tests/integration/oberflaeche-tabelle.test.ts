@@ -133,8 +133,7 @@ afterAll(() => {
 
 async function page(path = table, who: Name = "editor"): Promise<string> {
   const response = await fetch(new URL(path, baseUrl), {
-    // No keep-alive, see zugriff-konten.test.ts.
-    headers: { Cookie: cookies[who], Connection: "close" },
+    headers: { Cookie: cookies[who] },
     redirect: "manual",
   });
   expect(response.status, path).toBe(200);
