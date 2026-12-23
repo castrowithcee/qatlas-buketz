@@ -22,6 +22,7 @@ const task: NonNullable<ComparedItem["task"]> = {
   version: 1,
   title: "T",
   description: "",
+  descriptionRevision: 0,
   status: "s",
   type: null,
   priority: "none",

@@ -31,6 +31,13 @@ export const errorSchema = z.object({
         description:
           "What the change would remove, only with code content_would_be_lost.",
       }),
+    current: z
+      .object({ description: z.string(), descriptionRevision: z.int() })
+      .optional()
+      .meta({
+        description:
+          "The description of the task as it is now, when a change of it is refused with 409 block_conflict, revision_expired or version_conflict.",
+      }),
   }),
 });
 

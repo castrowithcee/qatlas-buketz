@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount, withTransaction } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasProjectPermission } from "@/lib/permissions";
+import { resumeDescriptions } from "./description-follow";
 import { selectEnd } from "./end";
 import { lockHierarchy } from "./hierarchy";
 import { recordHistories } from "./history";
@@ -620,6 +621,7 @@ export async function restoreTask(
     ]);
     const task = (await selectTask(client, id)) as Task;
     const affected = await selectDependentTasks(client, ids);
+    await resumeDescriptions(client, actor, all);
     // The projects that the tasks left were told of the deletion already.
     await recordTasks(client, all);
     await recordNeighbours(client, all);

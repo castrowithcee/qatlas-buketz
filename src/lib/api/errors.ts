@@ -3,7 +3,7 @@
  * and machine readable, message is for people, field names the offending input where there is one,
  * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 413, 422, 429, 503 (and 500
  * for faults). A version conflict also carries currentVersion, a refused content of a page the blocks
- * or losses it is about.
+ * or losses it is about, and a refused description of a task the one that is there now.
  */
 
 export type ApiErrorStatus =
@@ -19,10 +19,14 @@ export type ApiErrorBody = {
   } & ApiErrorDetails;
 };
 
-/** IDs and kinds, never content: a refusal is stored under its Idempotency-Key. */
+/**
+ * A refusal is stored under its Idempotency-Key like every answer, so nothing beyond what the same
+ * request gets when it succeeds. Of pages only IDs and kinds, never content.
+ */
 type ApiErrorDetails = {
   blocks?: string[];
   losses?: { id: string | null; kind: string }[];
+  current?: { description: string; descriptionRevision: number };
 };
 
 export type ApiErrorInit = {
@@ -58,6 +62,7 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
         : { currentVersion: init.currentVersion }),
       ...(init.blocks === undefined ? {} : { blocks: init.blocks }),
       ...(init.losses === undefined ? {} : { losses: init.losses }),
+      ...(init.current === undefined ? {} : { current: init.current }),
     },
   };
 }
@@ -170,7 +175,10 @@ export const errors = {
         "Not applied, because another operation of its atomic group failed.",
       next: "Correct the failed operation and send the whole group again in a new batch.",
     }),
-  versionConflict: (currentVersion: number) =>
+  versionConflict: (
+    currentVersion: number,
+    current?: ApiErrorDetails["current"],
+  ) =>
     new ApiError({
       status: 409,
       code: "version_conflict",
@@ -178,6 +186,7 @@ export const errors = {
       field: "version",
       next: "Reload the resource, reapply the change to its current version and send it with a new Idempotency-Key.",
       currentVersion,
+      current,
     }),
   cursorExpired: () =>
     new ApiError({
