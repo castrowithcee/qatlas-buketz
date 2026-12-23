@@ -216,7 +216,7 @@ describe("values that the actor does not see", () => {
   });
 
   it("do not show in the relevance or the cursor", async () => {
-    // The words of all places of the workspace serve to read mistyped words and parts of words.
+    // The words of all places of the workspace serve to read parts of words.
     const answers = () =>
       Promise.all(
         ["Funt", "contains:unt | contains:und", "Fund"].map((text) =>
@@ -247,6 +247,60 @@ describe("values that the actor does not see", () => {
     expect(await titles("geheim", "viewer")).toEqual(["Gehein"]);
     sql(`DELETE FROM app.task WHERE id = '${id}';`);
   });
+
+  // With more than 50 places the search asks for them in another way.
+  it.each([0, 60])(
+    "do not change what other forms of a word and mistyped ones find, with %i more places",
+    async (more) => {
+      sql(`INSERT INTO app.project (id, workspace_id, name)
+  SELECT gen_random_uuid(), '${ws.w1}', 'Weiteres ' || n FROM generate_series(1, ${more}) n;
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  SELECT p.id, p.workspace_id, 'project', '${accounts.viewer}', r.id FROM app.project p, app.role r
+   WHERE p.workspace_id = '${ws.w1}' AND p.name LIKE 'Weiteres %'
+     AND r.workspace_id IS NULL AND r.key = 'project_viewer';`);
+      const shown = addTask({ title: "Zettelkasten", in: ["a"] });
+      const inText = addTask({
+        title: "Notiz",
+        description: "Alte Zettelkasten",
+        in: ["a"],
+      });
+      const cases: [string, SearchFilter][] = [
+        "Zettelkastens",
+        "Zettelkastensxx",
+        "Zettelkasten",
+        "Zettelkastenn",
+        "Zettelkastensxx | Vorhandenes",
+        "contains:kastens",
+      ].flatMap((q): [string, SearchFilter][] => [
+        [q, {}],
+        [q, { titleOnly: true }],
+      ]);
+      const answers = (who: Name | keyof typeof tokens) =>
+        Promise.all(cases.map(([q, filter]) => find(q, who, filter)));
+      const before = [await answers("viewer"), await answers("onlyA")];
+      expect(before[0]![0]!.items).toHaveLength(2);
+      expect(before[0]![2]!.items).toHaveLength(0);
+      expect(before[0]![6]!.items).toHaveLength(2);
+
+      const hidden = [
+        addTask({ title: "Zettelkastens", in: ["b"] }),
+        addTask({ title: "Notiz", description: "Zettelkastens", in: ["b"] }),
+        addTask({ title: "Zettelkastens", deleted: true }),
+      ];
+      expect([await answers("viewer"), await answers("onlyA")]).toEqual(before);
+      // Whoever sees the word finds it, and what has the same stem.
+      expect(await titles("Zettelkastensxx")).toEqual([
+        "Notiz",
+        "Notiz",
+        "Zettelkasten",
+        "Zettelkastens",
+      ]);
+      sql(
+        `DELETE FROM app.task WHERE id IN (${[shown, inText, ...hidden].map((id) => `'${id}'`).join(",")});
+DELETE FROM app.project WHERE workspace_id = '${ws.w1}' AND name LIKE 'Weiteres %';`,
+      );
+    },
+  );
 });
 
 describe("person and time", () => {
