@@ -36,7 +36,7 @@ const kinds = {
   person: randomUUID(),
 };
 const list = `/workspaces/${ws}/projekte/${project}`;
-const table = `${list}/tabelle`;
+const table = `${list}?darstellung=tabelle`;
 
 beforeAll(() => {
   const secret = compose([
@@ -185,7 +185,7 @@ describe("the table", () => {
       "prioritaet",
       custom(randomUUID()),
     );
-    const html = await page(`${table}?${chosen}&sortierung=nichts`);
+    const html = await page(`${table}&${chosen}&sortierung=nichts`);
     expect(headers(html)).toEqual([
       "Titel",
       "Notiz (archiviert)",
@@ -193,18 +193,14 @@ describe("the table", () => {
       "Priorität",
     ]);
     expect(cells(html, task.high)).toEqual([`alt-${run}`, "0", "Hoch"]);
-    // The choice goes along to the other views.
-    expect(html).toContain(
-      `href="${list}?${query(custom(field.old), custom(field.number), "prioritaet").replaceAll("&", "&amp;")}"`,
-    );
-    expect(headers(await page(`${table}?felder=quatsch`))).toHaveLength(10);
-    expect(headers(await page(`${table}?felder=`))).toEqual(["Titel"]);
+    expect(headers(await page(`${table}&felder=quatsch`))).toHaveLength(10);
+    expect(headers(await page(`${table}&felder=`))).toEqual(["Titel"]);
   });
 
   it("tells empty, 0 and Nein apart, also for a reader", async () => {
     const chosen = query(custom(field.number), custom(field.check));
     for (const who of ["editor", "reader"] as const) {
-      const html = await page(`${table}?${chosen}`, who);
+      const html = await page(`${table}&${chosen}`, who);
       expect(cells(html, task.high)).toEqual(["0", "Nein"]);
       expect(cells(html, task.low)).toEqual(["–Ohne Wert", "–Ohne Wert"]);
       expect(html).toContain(`href="${list}/aufgaben/${task.low}"`);
@@ -212,13 +208,13 @@ describe("the table", () => {
   });
 
   it("sorts by the heading of a column", async () => {
-    const base = `${table}?gruppe=keine&felder=prioritaet&felder=status`;
+    const base = `${table}&gruppe=keine&felder=prioritaet&felder=status`;
     const order = (html: string) =>
       [task.high, task.low].sort((a, b) => html.indexOf(a) - html.indexOf(b));
     const plain = await page(base);
     expect(plain).not.toContain("aria-sort");
     expect(plain).toContain(
-      `href="${table}?gruppe=keine&amp;sortierung=prioritaet&amp;felder=prioritaet&amp;felder=status"`,
+      `href="${table}&amp;gruppe=keine&amp;sortierung=prioritaet&amp;felder=prioritaet&amp;felder=status"`,
     );
     const up = await page(`${base}&sortierung=prioritaet`);
     expect(up).toContain('aria-sort="ascending"');
@@ -232,23 +228,23 @@ describe("the table", () => {
     const html = await page();
     expect(groupHeads(html)).toEqual(["Planung (1)", "Ohne Abschnitt (1)"]);
     expect(html).not.toContain(`fertig-${run}`);
-    expect(await page(`${table}?zeige=erledigt`)).toContain(`fertig-${run}`);
-    const filtered = await page(`${table}?prioritaet=high&gruppe=prioritaet`);
+    expect(await page(`${table}&zeige=erledigt`)).toContain(`fertig-${run}`);
+    const filtered = await page(`${table}&prioritaet=high&gruppe=prioritaet`);
     expect(groupHeads(filtered)).toEqual(["Hoch (1)"]);
     expect(filtered).toContain(`hoch-${run}`);
     expect(filtered).not.toContain(`tief-${run}`);
-    expect(groupHeads(await page(`${table}?gruppe=keine`))).toEqual([]);
+    expect(groupHeads(await page(`${table}&gruppe=keine`))).toEqual([]);
   });
 });
 
 describe("changing values in the table", () => {
   const project = `/workspaces/${ws}/projekte/${other}`;
-  const path = `${project}/tabelle`;
+  const path = `${project}?darstellung=tabelle`;
   /** The form of one value, as the task shows it now. */
   const form = async (control: string) =>
     valueFormOf(await page(`${project}/aufgaben/${edited}`), control);
   const shown = async (column: string) =>
-    cells(await page(`${path}?felder=${column}`), edited)[0];
+    cells(await page(`${path}&felder=${column}`), edited)[0];
 
   it("offers an input for each value that can be changed, and none to a reader", async () => {
     const all = query(
@@ -259,11 +255,11 @@ describe("changing values in the table", () => {
       [...html.matchAll(/<button[^>]*data-cell="[^":]*:([^"]*)"/g)].map(
         ([, column]) => column,
       );
-    expect(buttons(await page(`${path}?${all}`))).toEqual([
+    expect(buttons(await page(`${path}&${all}`))).toEqual([
       "status",
       ...Object.values(kinds).map(custom),
     ]);
-    const read = await page(`${path}?${all}`, "reader");
+    const read = await page(`${path}&${all}`, "reader");
     expect(buttons(read)).toEqual([]);
     expect(cells(read, edited).at(-1)).toBe(`fest-${run}`);
   });
@@ -283,7 +279,7 @@ describe("changing values in the table", () => {
       const name = `field.${id}`;
       const send = async (entered: string | string[]) => {
         const answer = await postForm(
-          `${path}?felder=${custom(id)}`,
+          `${path}&felder=${custom(id)}`,
           cookies.editor,
           await form(name),
           { [name]: entered },

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Actor } from "@/lib/auth/actor";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { getProjectFields } from "@/lib/fields";
@@ -70,7 +71,9 @@ export async function allSections(actor: Actor, projectId: string) {
 }
 
 /** What the project offers to the actor; null when it does not see the project. */
-export async function loadViewSource(
+export const loadViewSource = cache(readViewSource);
+
+async function readViewSource(
   actor: Actor,
   workspaceId: string,
   projectId: string,

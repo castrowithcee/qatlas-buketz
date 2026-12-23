@@ -51,14 +51,14 @@ export function TaskRow({
       )}
       <Link
         href={taskPath(workspaceId, projectId, task.id)}
-        className="flex min-w-0 flex-1 basis-40 flex-col justify-center gap-1 px-2 py-1"
+        className="flex min-w-0 flex-1 basis-40 flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1"
       >
-        <span className="break-words">
+        <span className="min-w-0 flex-1 basis-40 break-words">
           {task.incomplete && <IncompleteMark />}
           {task.milestone && <MilestoneMark />}
           {task.title}
         </span>
-        <span className="text-muted flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="text-muted flex max-w-full flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8125rem]">
           {!canEdit && <Status {...statusOf(task, source)} />}
           <TaskFacts task={task} source={source} />
         </span>

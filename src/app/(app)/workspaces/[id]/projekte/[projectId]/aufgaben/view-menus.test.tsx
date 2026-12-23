@@ -1,0 +1,96 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { FilterChips, ViewMenus } from "./view-menus";
+import {
+  DEFAULT_VIEW,
+  viewQuery,
+  type ViewOptions,
+  type ViewSource,
+} from "./view-options";
+
+// happy-dom has no popover API. Opening and the top layer are the browser's part.
+beforeAll(() => {
+  HTMLElement.prototype.showPopover ??= () => {};
+  HTMLElement.prototype.hidePopover ??= () => {};
+});
+afterEach(cleanup);
+
+const source: ViewSource = {
+  me: "me",
+  statuses: [],
+  types: [],
+  labels: [],
+  sections: [],
+  people: Array.from({ length: 9 }, (_, n) => ({
+    id: `p${n}`,
+    name: `Person ${n}`,
+  })),
+  fields: [],
+};
+
+const changed = vi.fn();
+function Host({ start = DEFAULT_VIEW }: { start?: ViewOptions }) {
+  const [options, set] = useState(start);
+  const props = {
+    source,
+    options,
+    onChange: (next: ViewOptions) => {
+      changed(viewQuery(next));
+      set(next);
+    },
+  };
+  return (
+    <>
+      <ViewMenus {...props} />
+      <FilterChips {...props} />
+    </>
+  );
+}
+
+const within = (menu: string) => screen.getByRole("button", { name: menu });
+const item = (role: string, name: string | RegExp) =>
+  screen.getAllByRole(role, { name })[0]!;
+
+describe("the menus of the view", () => {
+  it("builds each choice on the one before", () => {
+    render(<Host />);
+    fireEvent.click(item("menuitemradio", "Tabelle"));
+    fireEvent.click(item("menuitemradio", "Deadline"));
+    fireEvent.click(item("menuitemradio", "Absteigend"));
+    fireEvent.click(item("menuitemcheckbox", "Status"));
+    expect(changed).toHaveBeenLastCalledWith(
+      "?darstellung=tabelle&sortierung=deadline&richtung=ab&felder=zustaendig&felder=prioritaet&felder=typ&felder=etikett&felder=termin&felder=deadline",
+    );
+  });
+
+  it("filters by several values of a field, searches long lists and removes", () => {
+    render(<Host />);
+    fireEvent.click(item("menuitem", "Zuständig"));
+    const search = screen.getByRole("searchbox", {
+      name: "Filter: Zuständig durchsuchen",
+    });
+    fireEvent.change(search, { target: { value: "son 3" } });
+    expect(
+      screen.queryByRole("menuitemcheckbox", { name: "Person 4" }),
+    ).toBeNull();
+    fireEvent.click(item("menuitemcheckbox", "Person 3"));
+    fireEvent.change(search, { target: { value: "" } });
+    fireEvent.click(item("menuitemcheckbox", "Ich"));
+    expect(changed).toHaveBeenLastCalledWith("?zustaendig=ich&zustaendig=p3");
+    expect(within("Filter 1")).toBeTruthy();
+    fireEvent.click(within("Filter Zuständig: Person 3, Ich entfernen"));
+    expect(changed).toHaveBeenLastCalledWith("");
+  });
+
+  it("takes a typed value", () => {
+    render(<Host />);
+    fireEvent.click(item("menuitem", "Deadline"));
+    const input = screen.getByLabelText("Deadline: eigener Wert");
+    fireEvent.change(input, { target: { value: "2027-02-01" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(changed).toHaveBeenLastCalledWith("?deadline=2027-02-01");
+    expect(item("menuitemradio", "bis 01.02.2027")).toBeTruthy();
+  });
+});
