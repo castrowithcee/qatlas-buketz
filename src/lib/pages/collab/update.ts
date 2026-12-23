@@ -8,8 +8,20 @@ import * as Y from "yjs";
 import { commonSequence, longestIncreasing } from "../format/match-sequence";
 import { NODES } from "../format/schema";
 import type { Page, UnknownNode } from "../format/types";
-import { createTypes, digestOf, itemKey, type ReadState } from "./state";
-import { updateText } from "./update-text";
+import {
+  createTypes,
+  digestOf,
+  itemKey,
+  type ReadState,
+  type YNode,
+} from "./state";
+import { MAX_DIFFERENCES, updateText } from "./update-text";
+
+/**
+ * Words that a change inserts or deletes one by one. Yjs needs longer for each the larger the page is. All texts after
+ * that are replaced from their first to their last difference.
+ */
+const MAX_WORDS = 20_000;
 
 /** What a change relies on, so that it can be told later whether it still fits. Blocks are named by `itemKey`. */
 export interface Footprint {
@@ -38,6 +50,7 @@ export function updatePage(
 ): Footprint {
   const footprint: Footprint = { touched: [], removed: [], attributes: [] };
   const nodes = new Map([...types].map(([node, type]) => [type, node]));
+  let words = MAX_WORDS;
 
   const noteRemoved = (
     node: UnknownNode,
@@ -68,11 +81,19 @@ export function updatePage(
       footprint.attributes.push({ item, name, value: is[name] });
     }
     if (holdsText(node)) {
-      updateText(element, (it) => nodes.get(it)!, contentOf(node), {
-        written: (type) =>
+      const watcher = {
+        written: (type: YNode) =>
           footprint.touched.push({ item: itemKey(type), block }),
-        removed: (gone, type) => noteRemoved(gone, itemKey(type), block, true),
-      });
+        removed: (gone: UnknownNode, type: Y.XmlElement) =>
+          noteRemoved(gone, itemKey(type), block, true),
+      };
+      const nodeOf = (it: Y.XmlElement) => nodes.get(it)!;
+      const limit = Math.min(MAX_DIFFERENCES, words);
+      const content = contentOf(node);
+      words -= Math.min(
+        words,
+        updateText(element, nodeOf, content, watcher, limit),
+      );
     } else updateChildren(element, contentOf(old), contentOf(node), block);
   };
 
@@ -150,7 +171,7 @@ function idsIn(node: UnknownNode): string[] {
  * Places before and after of what is the same child: by its ID, and parts without one, such as cells, by their content
  * and then their order. A shared type cannot change its name, so only children of one type are pairs.
  */
-function pairChildren(
+export function pairChildren(
   before: UnknownNode[],
   after: UnknownNode[],
 ): [number, number][] {

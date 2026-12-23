@@ -1,10 +1,22 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { openPage, renderPage } from "./collab";
+import {
+  openPage,
+  renderPage,
+  type Source,
+  type StoredPage,
+  type Target,
+} from "./collab";
 import { selectRevision } from "./content-sql";
 import { selectTitles } from "./content-titles";
 import type { Heading } from "./format/html";
 import { UUID } from "./read";
+
+type Opened = {
+  placeId: string;
+  page: Uint8Array<ArrayBuffer>;
+  targets: Target[];
+};
 
 export const CONTENT_FORMATS = ["markdown", "html", "json"] as const;
 export type ContentFormat = (typeof CONTENT_FORMATS)[number];
@@ -28,12 +40,35 @@ export async function readPageContent(
 } | null> {
   const opened = await openCurrent(actor, pageId, section);
   if (!opened) return null;
-  const { revision, page } = opened;
-  if (format === "json") return { revision, body: page };
+  const { revision } = opened;
+  return { revision, ...(await render(actor, opened, format, embedded)) };
+}
+
+/** The content of a version of a page in the place, in the format and as the actor may see it. */
+export async function convertContent(
+  actor: Actor,
+  placeId: string,
+  source: Source | StoredPage,
+  format: ContentFormat,
+  embedded = false,
+): Promise<{ body: Uint8Array<ArrayBuffer>; headings?: Heading[] }> {
+  const opened = await openPage(source);
+  if (!opened.ok) throw new Error("The stored page cannot be read");
+  return render(actor, { ...opened, placeId }, format, embedded);
+}
+
+async function render(
+  actor: Actor,
+  opened: Opened,
+  format: ContentFormat,
+  embedded: boolean,
+) {
+  const { page } = opened;
+  if (format === "json") return { body: page };
   const titles = await titlesOf(actor, opened);
   const rendered = await renderPage({ page, as: format, titles, embedded });
   if (!rendered.ok) throw new Error("The stored page is not valid");
-  return { revision, body: rendered.text, headings: rendered.headings };
+  return { body: rendered.text, headings: rendered.headings };
 }
 
 /** The headings of the current content; null when the actor does not see the page. */
@@ -65,10 +100,7 @@ async function openCurrent(actor: Actor, pageId: string, section?: string) {
   return { revision, placeId, page: opened.page, targets: opened.targets };
 }
 
-async function titlesOf(
-  actor: Actor,
-  { placeId, targets }: NonNullable<Awaited<ReturnType<typeof openCurrent>>>,
-) {
+async function titlesOf(actor: Actor, { placeId, targets }: Opened) {
   return targets.length === 0
     ? []
     : withActingAccount(actor, (client) =>

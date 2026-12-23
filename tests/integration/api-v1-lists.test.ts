@@ -377,7 +377,6 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
           .replace("{projectId}", projects[0]!)
           .replace("{fileId}", usedFile)
           .replace("{teamspaceId}", teamspace)
-          .replace("{pageId}", parentPage)
           .replace("{fieldId}", path.endsWith("/conversion") ? own : field)
           .replace("{taskId}", task)
           .replace("{pageId}", parentPage)

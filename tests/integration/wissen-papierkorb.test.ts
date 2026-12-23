@@ -456,6 +456,7 @@ describe("the end of the 30 days", () => {
       sql(
         `SELECT ${[
           "page_version",
+          "page_version_actor",
           "page_head",
           "page_state",
           "page_change",
