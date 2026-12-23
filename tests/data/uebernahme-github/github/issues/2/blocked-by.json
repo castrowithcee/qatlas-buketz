@@ -1,0 +1,7 @@
+[
+  {
+    "number": 3,
+    "url": "https://api.github.example.com/repos/fictional-org/garden-planner/issues/3",
+    "repository_url": "https://api.github.example.com/repos/fictional-org/garden-planner"
+  }
+]

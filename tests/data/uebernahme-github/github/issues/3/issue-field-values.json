@@ -1,0 +1,24 @@
+[
+  {
+    "issue_field_id": 12,
+    "issue_field_name": "Effort",
+    "node_id": "IFV_12",
+    "data_type": "number",
+    "value": 0,
+    "single_select_option": null,
+    "multi_select_options": null
+  },
+  {
+    "issue_field_id": 11,
+    "issue_field_name": "Team",
+    "node_id": "IFV_11",
+    "data_type": "single_select",
+    "value": "Outdoor",
+    "single_select_option": {
+      "id": 101,
+      "name": "Outdoor",
+      "color": "green"
+    },
+    "multi_select_options": null
+  }
+]
