@@ -7,8 +7,8 @@ import { enqueueAfterChange } from "@/lib/jobs";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
 import { entryActor, instant, micros, type EntryActor } from "@/lib/tasks/sql";
-import { PAGE_CONTENT_JOB } from "./content-sql";
 import { checkEditable } from "./content-write";
+import { PAGE_CONTENT_JOB } from "./content-sql";
 import {
   checkTarget,
   describeNewReaders,
