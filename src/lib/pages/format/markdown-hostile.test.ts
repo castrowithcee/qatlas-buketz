@@ -52,6 +52,7 @@ const TEXTS: Record<string, (length: number) => string> = {
   ),
   "long lists": repeat("- a\n"),
   "lines after many quotes": repeat("> a\nb\n\n"),
+  "underlined headings": repeat("a\n=\n"),
   "pipes in lines": repeat("a|b\n"),
   "a short header above long rows": repeat("|a|b|\n", "|a|\n|-|\n"),
   "a wide table": (length) =>
@@ -77,14 +78,14 @@ const TEXTS: Record<string, (length: number) => string> = {
 };
 
 /**
- * Up to MAX_REWORK the time for these grows with the square of their length. So they are compared
- * from a length on that is beyond it, where the parser has to stop.
+ * Up to MAX_REWORK the time for this one grows with the square of its length. So it is compared from
+ * a length on that is beyond it, where the parser has to stop.
  */
-const REWORKED: typeof TEXTS = {
-  "lines after a quote": repeat("a\n", "> a\n"),
-  "underlined headings": repeat("a\n=\n"),
+const REWORKED = {
+  name: "lines after a quote",
+  text: repeat("a\n", "> a\n"),
+  length: 10_000,
 };
-const REWORKED_LENGTH = 13_000;
 
 describe("hostile Markdown", () => {
   it.each([
@@ -93,11 +94,7 @@ describe("hostile Markdown", () => {
       text,
       length: LENGTH,
     })),
-    ...Object.entries(REWORKED).map(([name, text]) => ({
-      name,
-      text,
-      length: REWORKED_LENGTH,
-    })),
+    REWORKED,
   ])(
     "takes twice the time for twice the length at most: $name",
     ({ text, length }) => {
