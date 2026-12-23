@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { ProjectExport } from "./export";
 import { projectPath } from "@/lib/auth/routes";
 import { withSubtasksBelow } from "./aufgaben/hierarchy-data";
 import { loadTaskGroups, loadViewSource } from "./aufgaben/list-data";
@@ -66,6 +67,7 @@ export default async function ProjectPage({
         quickAdd={quickAdd}
         sections={sections}
       />
+      <ProjectExport projectId={projectId} />
     </>
   );
 }

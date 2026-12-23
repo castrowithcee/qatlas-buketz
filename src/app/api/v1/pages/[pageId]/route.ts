@@ -8,8 +8,11 @@ import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { parseQuery, selectFields } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
-import { throwPageRefusal } from "@/app/api/v1/pages/refusal";
-import { changePage, getPage, type PageField } from "@/lib/pages";
+import {
+  throwDeletionRefusal,
+  throwPageRefusal,
+} from "@/app/api/v1/pages/refusal";
+import { changePage, deletePage, getPage, type PageField } from "@/lib/pages";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +47,26 @@ export const PATCH = apiRoute(
         throw errors.versionConflict(result.currentVersion);
       default:
         return throwPageRefusal(result);
+    }
+  },
+);
+
+export const DELETE = apiRoute(
+  { access: "any" },
+  async ({ request, auth, params }) => {
+    const { pageId } = parseInput(pageParamsSchema, params, "parameter");
+    const result = await deletePage(
+      auth.actor,
+      pageId,
+      requestedVersion(request),
+    );
+    switch (result.status) {
+      case "deleted":
+        return Response.json({ ...result.page, subpages: result.subpages });
+      case "version_conflict":
+        throw errors.versionConflict(result.currentVersion);
+      default:
+        return throwDeletionRefusal(result);
     }
   },
 );
