@@ -2,7 +2,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { listVersions, type HistoryEntry, type TaskVersion } from "@/lib/tasks";
 
 /**
- * Which version a change of the description wrote. Entry and version are written in one
+ * Which version an entry about the description belongs to. Both are written in one
  * transaction: the entry carries its start, the version a moment in it.
  */
 const TRANSACTION_MS = 60_000;

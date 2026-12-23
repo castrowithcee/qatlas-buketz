@@ -6,6 +6,7 @@ import {
   prepareTaskChange,
   type PreparedTaskChange,
 } from "./description-write";
+import { storeTaskChange, type ChangeTaskResult } from "./index";
 import { entryActor, instant, type EntryActor } from "./sql";
 
 /**
@@ -169,4 +170,17 @@ export async function prepareRestoredVersion(
       { base: "current", savesNow: true },
     ),
   };
+}
+
+/** Both steps of restoring a version. */
+export async function restoreVersion(
+  actor: Actor,
+  taskId: string,
+  number: number,
+  version: number,
+): Promise<ChangeTaskResult> {
+  const prepared = await prepareRestoredVersion(actor, taskId, number, version);
+  if (prepared.status !== "prepared") return prepared;
+  // The other answers are only for a change that names the revision of the description.
+  return (await storeTaskChange(actor, prepared.change)) as ChangeTaskResult;
 }
