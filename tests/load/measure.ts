@@ -51,7 +51,7 @@ CREATE UNIQUE INDEX ON pg_temp.text (n);
 
 INSERT INTO app.auth_user (id, name, email, email_verified)
   SELECT pg_temp.id('account', n), 'Account ' || n, 'load-' || n || '@measure.test', true
-    FROM generate_series(1, 202) n;
+    FROM generate_series(1, 203) n;
 INSERT INTO app.workspace (id, name) VALUES (pg_temp.id('workspace', 1), '${MARKER}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   SELECT pg_temp.id('workspace', 1), u.id, r.id FROM app.auth_user u, app.role r
@@ -67,6 +67,10 @@ INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
           UNION SELECT place, 3 + (place * 7 + k * 61) % 198
             FROM generate_series(1, 2000) place, generate_series(1, 3) k) m, app.role r
    WHERE r.workspace_id IS NULL AND r.key = 'project_editor';
+-- Account 203 sees all places without their history.
+INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
+  SELECT pg_temp.id('place', n), pg_temp.id('workspace', 1), pg_temp.id('account', 203), r.id
+    FROM generate_series(1, 2000) n, app.role r WHERE r.workspace_id IS NULL AND r.key = 'project_viewer';
 -- 300 groups with a role in every place, two per place. Accounts 3 to 200 are in 25 of them each.
 -- Account 201 reaches five places and account 202 all of them, both only through groups.
 INSERT INTO app.account_group (id, workspace_id, name)
@@ -203,6 +207,7 @@ function cases(id: (kind: string, n: number) => string) {
       "2000 places, restricted token",
       { accountId: id("account", 1), tokenId: id("token", 1) },
     ],
+    ["2000 places without history", { accountId: id("account", 203) }],
     ["5 places through a group", { accountId: id("account", 201) }],
     ["2000 places through 300 groups", { accountId: id("account", 202) }],
     [

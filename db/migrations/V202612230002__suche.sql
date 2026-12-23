@@ -594,7 +594,9 @@ CREATE FUNCTION app.search(request jsonb) RETURNS jsonb
   -- A frequent word gives a row for every object.
   SET work_mem = '64MB'
   SET jit = off
-  -- Changed below, this keeps the change inside the function.
+  -- The planner takes the check of a row for much cheaper than it is and would leave it to one process.
+  SET parallel_tuple_cost = 0.001
+  -- Changed below, as is the one before. This keeps the change inside the function.
   SET enable_seqscan = on
 AS $$
 DECLARE
@@ -622,6 +624,10 @@ DECLARE
   active     uuid[]; -- the visible ones that are not archived
   places     uuid[]; -- the visible ones that the request asks for
   spaces     uuid[];
+  -- Most objects in several places are in two. A subquery would keep the rows from being checked in
+  -- parallel.
+  at_one_of  CONSTANT text := '(e.place_id = ANY (%1$s) OR e.more_place_ids[1] = ANY (%1$s)
+    OR e.more_place_ids[2:] && %1$s) IS TRUE';
   in_places  text;
   at_places  tsquery;
   sees       text;
@@ -646,6 +652,8 @@ DECLARE
   q          tsquery;
   ok         boolean;
   common     boolean;
+  few        boolean;
+  listed     text;
   telling    boolean := false; -- there is more to find than stop words
   n          integer := 0;
   i          integer;
@@ -681,13 +689,10 @@ BEGIN
     SELECT string_agg(format('''ꞌꞌ%s''', p), '|')::tsquery INTO at_places FROM unnest(places) p;
   ELSE
     -- As a test of the row only, so that the planner does not fetch the objects by their place.
-    in_places := '(e.place_id = ANY ($1)
-      OR EXISTS (SELECT 1 FROM unnest(e.more_place_ids) p WHERE p = ANY ($1))) IS TRUE';
+    in_places := format(at_one_of, '$1');
   END IF;
   sees := CASE WHEN EXISTS (SELECT unnest(places) EXCEPT SELECT unnest(history))
-    THEN '(e.is_open OR e.place_id = ANY ($2)
-      OR EXISTS (SELECT 1 FROM unnest(e.more_place_ids) p WHERE p = ANY ($2)))'
-    ELSE 'true' END;
+    THEN '(e.is_open OR ' || format(at_one_of, '$2') || ')' ELSE 'true' END;
 
   IF request -> 'archived' = 'true' THEN
     filters := filters || ' AND e.place_id <> ALL ($3)
@@ -901,10 +906,29 @@ BEGIN
         conds := conds || ' AND ' || format(like_one, CASE WHEN nots[i] THEN 'NOT' ELSE '' END, likes[i]);
       ELSE
         -- What most objects hold is quicker to tell by those that do not. A look at some decides.
-        EXECUTE format('SELECT count(*) FILTER (WHERE t.plain LIKE %L) * 2 > count(*)
-                          FROM app.search_plain t TABLESAMPLE SYSTEM (1)', likes[i]) INTO common;
-        conds := conds || ' AND ' || format(like_all, CASE WHEN nots[i] <> common THEN 'NOT' ELSE '' END,
-                                            CASE WHEN common THEN 'NOT' ELSE '' END, likes[i]);
+        EXECUTE format('SELECT x.n * 2 > x.of_all, least(x.n, x.of_all - x.n) * 100 <= $1
+                          FROM (SELECT count(*) FILTER (WHERE t.plain LIKE %L) AS n, count(*) AS of_all
+                                  FROM app.search_plain t TABLESAMPLE SYSTEM (1)) x', likes[i])
+          INTO common, few USING max_ones;
+        IF few THEN
+          -- Looked up beforehand, every process would do it again otherwise.
+          EXECUTE format($sql$
+            SELECT sum(cardinality(k.ids)) <= $1,
+                   string_agg(format('e.kind = %%L AND e.object_id = ANY (%%L)', k.kind, k.ids), ' OR ')
+              FROM (SELECT x.kind, array_agg(x.object_id) AS ids
+                      FROM (SELECT t.kind, t.object_id FROM app.search_plain t
+                             WHERE %s %s LIKE %L LIMIT $1 + 1) x
+                     GROUP BY x.kind) k
+          $sql$, plain_of, CASE WHEN common THEN 'NOT' ELSE '' END, likes[i]) INTO few, listed USING max_ones;
+        END IF;
+        IF few IS NOT FALSE THEN
+          conds := conds || format(' AND %s (%s)', CASE WHEN nots[i] <> common THEN 'NOT' ELSE '' END,
+                                   coalesce(listed, 'false'));
+        ELSE
+          conds := conds || ' AND ' || format(like_all, CASE WHEN nots[i] <> common THEN 'NOT' ELSE '' END,
+                                              CASE WHEN common THEN 'NOT' ELSE '' END, likes[i]);
+          PERFORM set_config('parallel_tuple_cost', '1', true);
+        END IF;
       END IF;
     END LOOP;
 
@@ -928,7 +952,9 @@ BEGIN
     EXECUTE format($sql$
       WITH m AS MATERIALIZED (
         SELECT e.kind, e.object_id, %1$s AS sees,
-               CASE WHEN %1$s THEN e.changed_at ELSE date_trunc('day', e.changed_at, 'UTC') END AS moment,
+               CASE WHEN %1$s THEN e.changed_at
+                 -- The day in UTC, many times as fast as date_trunc.
+                 ELSE date_bin('1 day', e.changed_at, '2000-01-01Z') END AS moment,
                app.search_score(e.title_words, $4, $5)
                  + CASE WHEN e.title LIKE ANY ($11) THEN 100 ELSE 0 END AS title_score
           FROM app.search_entry e
