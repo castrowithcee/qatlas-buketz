@@ -39,6 +39,7 @@ export function takeOwnTexts(prefix: string): OwnText[] {
 
 // Signing out drops it like unsent input.
 const handedOver = (accountId: string) => `buketz.unsent:lost:${accountId}`;
+const awaitedAt = (accountId: string) => `buketz.unsent:lost-at:${accountId}`;
 
 /**
  * Whether this document only waits for the next load. A refresh that ends meanwhile still shows its
@@ -46,10 +47,19 @@ const handedOver = (accountId: string) => `buketz.unsent:lost:${accountId}`;
  */
 let leaving = false;
 
-/** Keeps the texts across the next load of the page; false when this browser cannot. */
-export function handOver(accountId: string, texts: OwnText[]): boolean {
+/**
+ * Keeps the texts across the next load of the page; false when this browser cannot. `address` is
+ * where they are to be offered, if not wherever the load ends.
+ */
+export function handOver(
+  accountId: string,
+  texts: OwnText[],
+  address?: string,
+): boolean {
   try {
     sessionStorage.setItem(handedOver(accountId), JSON.stringify(texts));
+    if (address) sessionStorage.setItem(awaitedAt(accountId), address);
+    else if (!leaving) sessionStorage.removeItem(awaitedAt(accountId));
     leaving = true;
     return true;
   } catch {
@@ -61,8 +71,24 @@ export function handOver(accountId: string, texts: OwnText[]): boolean {
 export function takeHandedOver(accountId: string): OwnText[] | null {
   try {
     const text = sessionStorage.getItem(handedOver(accountId));
-    if (!leaving) sessionStorage.removeItem(handedOver(accountId));
+    if (!leaving) {
+      sessionStorage.removeItem(handedOver(accountId));
+      sessionStorage.removeItem(awaitedAt(accountId));
+    }
     return text === null ? null : JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The address the texts were handed over to when this is another one. WebKit cancels a refresh as
+ * soon as a load begins, and Next.js then loads the address of the refresh instead.
+ */
+export function strayedFrom(accountId: string): string | null {
+  try {
+    const address = sessionStorage.getItem(awaitedAt(accountId));
+    return address === window.location.href ? null : address;
   } catch {
     return null;
   }

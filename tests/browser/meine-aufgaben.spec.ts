@@ -135,6 +135,55 @@ test("adds a task for the account in the project it chooses", async ({
   await expect(task(page, `Neu ${run}`)).toBeVisible();
 });
 
+test("returns to the display also when the load cancels a refresh of the lost task", async ({
+  page,
+  member,
+}) => {
+  const run = member.workspace.name;
+  const second = member.addProject(`Zweites ${run}`);
+  member.addTask(`Erste ${run}`, { own: true });
+  member.addTask(`Zweite ${run}`, { own: true, to: [second.id] });
+  member.addField("Notiz");
+  await member.signIn();
+  await page.goto(`${pathOf(member.workspace)}?gruppe=status`);
+  const link = task(page, `Zweite ${run}`);
+  await hydrated(link);
+  await link.click();
+  const draft = sheetOf(page).getByRole("textbox", { name: /Neuer Kommentar/ });
+  await expect(draft).toHaveAttribute("contenteditable", "true");
+  await draft.fill("Halb fertig");
+
+  let load = () => {};
+  const loading = new Promise<void>((resolve) => (load = resolve));
+  let refreshing = false;
+  await page.route(
+    ({ pathname }) => pathname.startsWith(`/workspaces/${member.workspace.id}`),
+    async (route) => {
+      const request = route.request();
+      const headers = request.headers();
+      if (request.resourceType() === "document") {
+        load();
+        // Time for Next.js to answer the canceled refresh with a load of its own.
+        await page.waitForTimeout(1000);
+      } else if (headers["rsc"] && !headers["next-router-prefetch"]) {
+        refreshing = true;
+        await loading;
+        await page.waitForTimeout(1000);
+      }
+      await route.continue().catch(() => {});
+    },
+  );
+  member.archiveField("Notiz");
+  await expect.poll(() => refreshing).toBe(true);
+  member.loseProject(second.id);
+  await expect(
+    page.getByRole("textbox", { name: "Kommentar", exact: true }),
+  ).toHaveValue("Halb fertig");
+  await expect(page).toHaveURL(/\/aufgaben\?gruppe=status$/);
+  await expect(task(page, `Erste ${run}`)).toBeVisible();
+  await expect(page.getByText(`Zweite ${run}`)).toHaveCount(0);
+});
+
 test("lets go of a lost project alone and offers what was written in it", async ({
   page,
   member,
