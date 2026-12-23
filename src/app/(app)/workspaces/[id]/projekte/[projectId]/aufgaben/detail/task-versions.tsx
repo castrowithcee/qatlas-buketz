@@ -64,13 +64,14 @@ export function TaskVersions({
             ? "Fassungen"
             : "Fassung ansehen"}
       </Button>
-      {answer?.message && (
+      {answer?.message && !answer.chosen && (
         <Notice tone={answer.message.tone}>{answer.message.text}</Notice>
       )}
       {answer?.chosen && (
         <Chosen
           key={answer.chosen.number}
           chosen={answer.chosen}
+          message={answer.message}
           taskVersion={answer.taskVersion!}
           canEdit={canEdit}
           busy={busy}
@@ -154,11 +155,13 @@ function Meta({ version }: { version: VersionItem }) {
 
 function Chosen({
   chosen,
+  message,
   taskVersion,
   canEdit,
   busy,
 }: {
   chosen: VersionView;
+  message: NonNullable<VersionsAnswer>["message"];
   taskVersion: number;
   canEdit: boolean;
   busy: boolean;
@@ -202,6 +205,7 @@ function Chosen({
             <TitleChange
               title={[
                 { change: "removed", text: comparison.titles.from },
+                { change: "same", text: " " },
                 { change: "added", text: comparison.titles.to },
               ]}
             />
@@ -233,6 +237,8 @@ function Chosen({
           )}
         </div>
       </details>
+      {/* Next to the button it answers. */}
+      {message && <Notice tone={message.tone}>{message.text}</Notice>}
       {canEdit && !isCurrent && (
         <RestoreDisclosure>
           <div className="flex flex-col items-start gap-2 pb-3 text-sm">
