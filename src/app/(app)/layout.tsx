@@ -1,4 +1,8 @@
+import { cookies } from "next/headers";
 import { AppFrame } from "@/app/_ui/app-frame";
+import { devicePrefs } from "@/app/_ui/device-prefs";
+import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
+import { requireSession } from "@/lib/auth/page";
 import { ownWorkspaces } from "./own-workspaces";
 
 // Not an access barrier: a layout is not rendered again on navigation, every page checks itself.
@@ -7,15 +11,33 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const workspaces = await ownWorkspaces();
+  const { user } = await requireSession();
+  const [workspaces, { admin }, jar] = await Promise.all([
+    ownWorkspaces(),
+    getInstanceAdminStatus(user.id),
+    cookies(),
+  ]);
   return (
     <AppFrame
-      workspaces={workspaces.map(({ id, name, projects, teamspaces }) => ({
-        id,
-        name,
-        projects,
-        teamspaces,
-      }))}
+      account={{ id: user.id, name: user.name || user.email, admin }}
+      prefs={devicePrefs((name) => jar.get(name)?.value)}
+      workspaces={workspaces.map(
+        ({
+          id,
+          name,
+          canManageMembers,
+          canManageSettings,
+          projects,
+          teamspaces,
+        }) => ({
+          id,
+          name,
+          canManageMembers,
+          canManageSettings,
+          projects,
+          teamspaces,
+        }),
+      )}
     >
       {children}
     </AppFrame>

@@ -1,0 +1,17 @@
+import { describe, expect, it } from "vitest";
+import { devicePrefs, SIDEBAR_WIDTH_COOKIE } from "./device-prefs";
+
+const width = (value: string | undefined) =>
+  devicePrefs((name) => (name === SIDEBAR_WIDTH_COOKIE ? value : undefined))
+    .width;
+
+describe("devicePrefs", () => {
+  it("bounds a width from a cookie and ignores anything else", () => {
+    expect(width("300")).toBe(300);
+    expect(width("9999")).toBe(480);
+    expect(width("1")).toBe(208);
+    for (const value of [undefined, "", "-5", "1e9", "300px", "99999"]) {
+      expect(width(value), value).toBe(264);
+    }
+  });
+});

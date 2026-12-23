@@ -8,11 +8,12 @@ import { forgetAccount, hasUnsavedPages } from "./open-pages";
 import { Sheet } from "./sheet";
 import { dropUnsent } from "./use-save";
 
-export function SignOutButton({ accountId }: { accountId: string }) {
+/** Signing out, with the question in front if unsaved text of pages lies on this device. */
+export function useSignOut(accountId: string) {
   const [busy, setBusy] = useState(false);
   const [isAsking, setAsking] = useState(false);
 
-  async function signOut() {
+  async function proceed() {
     setAsking(false);
     setBusy(true);
     await authClient.signOut();
@@ -22,37 +23,43 @@ export function SignOutButton({ accountId }: { accountId: string }) {
     window.location.assign(SIGN_IN_PATH);
   }
 
+  return {
+    busy,
+    async signOut() {
+      if (await hasUnsavedPages(accountId)) setAsking(true);
+      else await proceed();
+    },
+    dialog: isAsking && (
+      <Sheet
+        title="Trotzdem abmelden?"
+        onClose={() => setAsking(false)}
+        footer={
+          <>
+            <Button onClick={() => setAsking(false)}>Abbrechen</Button>
+            <Button look="danger" onClick={proceed}>
+              Abmelden und Text löschen
+            </Button>
+          </>
+        }
+      >
+        <p>
+          Auf diesem Gerät liegt Text aus Seiten, der noch nicht gespeichert
+          ist. Beim Abmelden wird er gelöscht. Öffne die Seite mit Verbindung
+          noch einmal, dann wird er gespeichert.
+        </p>
+      </Sheet>
+    ),
+  };
+}
+
+export function SignOutButton({ accountId }: { accountId: string }) {
+  const { busy, signOut, dialog } = useSignOut(accountId);
   return (
     <>
-      <Button
-        disabled={busy}
-        onClick={async () => {
-          if (await hasUnsavedPages(accountId)) setAsking(true);
-          else await signOut();
-        }}
-      >
+      <Button disabled={busy} onClick={signOut}>
         Abmelden
       </Button>
-      {isAsking && (
-        <Sheet
-          title="Trotzdem abmelden?"
-          onClose={() => setAsking(false)}
-          footer={
-            <>
-              <Button onClick={() => setAsking(false)}>Abbrechen</Button>
-              <Button look="danger" onClick={signOut}>
-                Abmelden und Text löschen
-              </Button>
-            </>
-          }
-        >
-          <p>
-            Auf diesem Gerät liegt Text aus Seiten, der noch nicht gespeichert
-            ist. Beim Abmelden wird er gelöscht. Öffne die Seite mit Verbindung
-            noch einmal, dann wird er gespeichert.
-          </p>
-        </Sheet>
-      )}
+      {dialog}
     </>
   );
 }

@@ -1,0 +1,39 @@
+/*
+ * What the frame remembers on this device. Kept in cookies like the colour scheme (theme.ts), so
+ * that the server renders it right away. Their values are not trustworthy.
+ */
+
+export const WORKSPACE_COOKIE = "buketz-workspace";
+export const SIDEBAR_WIDTH_COOKIE = "buketz-sidebar-width";
+export const SIDEBAR_COLLAPSED_COOKIE = "buketz-sidebar-collapsed";
+
+/** Widths of the sidebar in pixels at the default text size; larger text widens it. */
+export const SIDEBAR_WIDTH = { min: 208, initial: 264, max: 480 } as const;
+
+export const clampWidth = (width: number) =>
+  Math.round(Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, width)));
+
+export type DevicePrefs = {
+  /** Only counts if the account has this workspace. */
+  workspaceId: string | null;
+  width: number;
+  collapsed: boolean;
+};
+
+export function devicePrefs(
+  read: (cookie: string) => string | undefined,
+): DevicePrefs {
+  const width = read(SIDEBAR_WIDTH_COOKIE);
+  return {
+    workspaceId: read(WORKSPACE_COOKIE) ?? null,
+    width:
+      width && /^\d{1,4}$/.test(width)
+        ? clampWidth(Number(width))
+        : SIDEBAR_WIDTH.initial,
+    collapsed: read(SIDEBAR_COLLAPSED_COOKIE) === "1",
+  };
+}
+
+export function remember(cookie: string, value: string) {
+  document.cookie = `${cookie}=${encodeURIComponent(value)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+}

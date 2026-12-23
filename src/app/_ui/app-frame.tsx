@@ -1,168 +1,139 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { workspaceProjectsPath } from "@/lib/auth/routes";
+import type { NavAccount } from "./account-menu";
+import { Button } from "./button";
 import {
-  HOME_PATH,
-  KNOWLEDGE_PATH,
-  newPagePath,
-  pagePath,
-  NOTIFICATIONS_PATH,
-  projectPath,
-  teamspacePath,
-} from "@/lib/auth/routes";
-import { Icon } from "./icons";
-import { FollowPages } from "./live-place";
-import { NAV_ENTRIES } from "./nav-entries";
-import { PageCommands } from "./page-commands";
-import { AddPageLink, PageTree, TreeRow } from "./page-tree";
-import { INDENTED } from "./page-tree-part";
-import { toggleNode, usePageTrees } from "./page-tree-store";
-import { UnreadBadge, UnreadText, useUnreadCount } from "./unread";
-
-export type NavWorkspace = {
-  id: string;
-  name: string;
-  projects: { id: string; name: string; archived: boolean }[];
-  /** Those in use, as far as the account may see them. */
-  teamspaces: { id: string; name: string; canEdit: boolean }[];
-};
+  remember,
+  SIDEBAR_COLLAPSED_COOKIE,
+  SIDEBAR_WIDTH_COOKIE,
+  WORKSPACE_COOKIE,
+  type DevicePrefs,
+} from "./device-prefs";
+import type { NavWorkspace } from "./nav-entries";
+import { PhoneBar } from "./phone-bar";
+import { Sidebar } from "./sidebar";
+import { SidebarGrip } from "./sidebar-grip";
+import { useUnreadCount } from "./unread";
 
 const CONTENT_ID = "inhalt";
+const IN_A_WORKSPACE = /^\/workspaces\/([^/]+)(\/|$)/;
+const TYPING =
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
-const within = (pathname: string, href: string) =>
-  pathname === href || pathname.startsWith(`${href}/`);
-
-// The teamspaces of a workspace belong to the knowledge entry, not to the start page.
-const KNOWLEDGE_PAGES = /^\/workspaces\/[^/]+\/wissen(\/|$)/;
-
-/** Below these addresses the change stream of the workspace is followed anyway (LivePlace). */
-const OPEN_PLACE = /^\/workspaces\/([^/]+)\/(?:projekte|wissen)\/[^/]+/;
-
-/** "page" on the address itself, "true" below it. */
-function currentPlace(pathname: string, href: string) {
-  if (pathname === href) return "page";
-  return within(pathname, href) ? "true" : undefined;
+/** The workspace of the address, else the one last chosen on this device, else the first. */
+function useWorkspace(
+  workspaces: NavWorkspace[],
+  pathname: string,
+  stored: string | null,
+) {
+  const find = (id: string | null | undefined) =>
+    workspaces.find((workspace) => workspace.id === id);
+  const opened = find(IN_A_WORKSPACE.exec(pathname)?.[1]);
+  const [chosen, setChosen] = useState(stored);
+  if (opened && opened.id !== chosen) setChosen(opened.id);
+  useEffect(() => {
+    if (chosen) remember(WORKSPACE_COOKIE, chosen);
+  }, [chosen]);
+  return {
+    selected: opened ?? find(chosen) ?? workspaces[0],
+    choose: setChosen,
+  };
 }
 
-/** The same for the entries of the navigation. The start page also owns the workspace pages. */
-function current(pathname: string, href: string): "page" | "true" | undefined {
-  if (pathname === href) return "page";
-  if (KNOWLEDGE_PAGES.test(pathname)) {
-    return href === KNOWLEDGE_PATH ? "true" : undefined;
+/** Width and visibility of the sidebar; Strg+B folds it, except while typing. */
+function useSidebar(prefs: DevicePrefs) {
+  const [width, setWidth] = useState(prefs.width);
+  const [collapsed, setCollapsed] = useState(prefs.collapsed);
+  const nav = useRef<HTMLElement>(null);
+  const collapseButton = useRef<HTMLButtonElement>(null);
+  const expandButton = useRef<HTMLButtonElement>(null);
+  const moveFocus = useRef(false);
+
+  function toggle() {
+    const focused = document.activeElement;
+    // The button in use disappears; the other one takes the focus.
+    moveFocus.current =
+      !!nav.current?.contains(focused) || focused === expandButton.current;
+    remember(SIDEBAR_COLLAPSED_COOKIE, collapsed ? "0" : "1");
+    setCollapsed(!collapsed);
   }
-  const base = href === HOME_PATH ? "/workspaces" : href;
-  return within(pathname, base) ? "true" : undefined;
-}
-
-function PlaceLinks({
-  label,
-  pathname,
-  places,
-}: {
-  label: string;
-  pathname: string;
-  places: { href: string; name: string }[];
-}) {
-  return (
-    <ul aria-label={label}>
-      {places.map(({ href, name }) => (
-        <li key={href}>
-          <Link
-            href={href}
-            aria-current={currentPlace(pathname, href)}
-            className="hover:bg-hover aria-[current]:bg-active text-muted aria-[current]:text-fg rounded-control min-h-target flex items-center px-2 py-1 text-sm aria-[current]:font-semibold"
-          >
-            <span className="min-w-0 wrap-anywhere">{name}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** The teamspaces of a workspace, each with its pages to fold out. */
-function TeamspaceLinks({
-  workspace,
-  pathname,
-}: {
-  workspace: NavWorkspace;
-  pathname: string;
-}) {
-  const { open } = usePageTrees();
-  const shown = workspace.teamspaces.some(({ id }) => open.has(id));
-  return (
-    <>
-      {shown && OPEN_PLACE.exec(pathname)?.[1] !== workspace.id && (
-        <FollowPages workspaceId={workspace.id} />
-      )}
-      <ul aria-label={`Wissen in ${workspace.name}`}>
-        {workspace.teamspaces.map(({ id, name, canEdit }) => {
-          const place = { kind: "teamspace", id } as const;
-          const href = teamspacePath(workspace.id, id);
-          const newPage = newPagePath(workspace.id, place);
-          // In the open tree the page itself is marked.
-          const onPage =
-            open.has(id) &&
-            pathname !== newPage &&
-            pathname.startsWith(pagePath(workspace.id, place, ""));
-          return (
-            <li key={id}>
-              <TreeRow
-                name={name}
-                href={href}
-                current={onPage ? undefined : currentPlace(pathname, href)}
-                fold={{
-                  open: open.has(id),
-                  label: `Seiten von ${name}`,
-                  onToggle: () => toggleNode(id),
-                }}
-                actions={
-                  canEdit && (
-                    <AddPageLink
-                      href={newPage}
-                      label={`Seite in ${name} anlegen`}
-                    />
-                  )
-                }
-              />
-              {open.has(id) && (
-                <PageCommands
-                  workspaceId={workspace.id}
-                  place={place}
-                  canEdit={canEdit}
-                  className={INDENTED}
-                >
-                  <PageTree
-                    workspaceId={workspace.id}
-                    place={place}
-                    canEdit={canEdit}
-                  />
-                </PageCommands>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </>
-  );
+  useEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    (collapsed ? expandButton : collapseButton).current?.focus();
+  }, [collapsed]);
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key.toLowerCase() !== "b" || !(event.ctrlKey || event.metaKey))
+        return;
+      if (event.altKey || event.shiftKey || event.defaultPrevented) return;
+      // There it makes text bold.
+      if (event.target instanceof Element && event.target.closest(TYPING))
+        return;
+      event.preventDefault();
+      toggle();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  return {
+    width,
+    setWidth,
+    collapsed,
+    toggle,
+    nav,
+    collapseButton,
+    expandButton,
+  };
 }
 
 /**
- * The frame of the signed-in pages: a sticky bar at the bottom on small screens, a sidebar with the
- * own workspaces and the pages of their teamspaces from `md` on. It holds no forms and no
- * administration.
+ * The frame of the signed-in pages: a sticky bar at the bottom on small screens, from `md` on a
+ * sidebar with the chosen workspace.
  */
 export function AppFrame({
   workspaces,
+  account,
+  prefs,
   children,
 }: {
   workspaces: NavWorkspace[];
+  account: NavAccount;
+  prefs: DevicePrefs;
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const unread = useUnreadCount(pathname);
+  const { selected, choose } = useWorkspace(
+    workspaces,
+    pathname,
+    prefs.workspaceId,
+  );
+  const {
+    width,
+    setWidth,
+    collapsed,
+    toggle,
+    nav,
+    collapseButton,
+    expandButton,
+  } = useSidebar(prefs);
+  const shared = {
+    workspaces,
+    selected,
+    account,
+    pathname,
+    unread,
+    onChoose: (id: string) => {
+      choose(id);
+      // An address of another workspace would take the choice back.
+      router.push(workspaceProjectsPath(id));
+    },
+  };
   return (
     <div className="md:bg-ground flex min-h-dvh flex-col md:flex-row">
       <a
@@ -172,75 +143,37 @@ export function AppFrame({
         Zum Inhalt springen
       </a>
       <nav
+        ref={nav}
         data-app-nav
         aria-label="Hauptnavigation"
-        className="border-line bg-bg md:bg-ground sticky bottom-0 z-10 order-last border-t pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:top-0 md:order-none md:h-dvh md:w-[16.5rem] md:shrink-0 md:overflow-y-auto md:border-t-0 md:pt-[env(safe-area-inset-top)] md:pr-0"
+        style={{ "--sidebar": `${width / 16}rem` } as React.CSSProperties}
+        className={`border-line bg-bg md:bg-ground sticky bottom-0 z-10 order-last border-t pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:top-0 md:order-none md:h-dvh md:w-(--sidebar) md:max-w-[50vw] md:shrink-0 md:flex-col md:border-t-0 md:pt-[env(safe-area-inset-top)] md:pr-0 ${collapsed ? "md:hidden" : "md:flex"}`}
       >
-        <ul className="flex md:flex-col md:p-2">
-          {NAV_ENTRIES.map((entry) => (
-            <li key={entry.href} className="min-w-0 flex-auto md:flex-none">
-              <Link
-                href={entry.href}
-                aria-current={current(pathname, entry.href)}
-                className="hover:bg-hover md:aria-[current]:bg-active text-muted aria-[current]:text-accent md:aria-[current]:text-fg md:rounded-control md:min-h-target min-w-target relative flex min-h-14 flex-col items-center justify-center gap-1 px-px py-1 text-center text-xs aria-[current]:font-semibold md:flex-row md:justify-start md:gap-2 md:px-2 md:text-sm"
-              >
-                <Icon name={entry.icon} className="size-5" />
-                <span className="max-w-full break-words">
-                  {entry.title}
-                  {entry.href === NOTIFICATIONS_PATH && (
-                    <UnreadText count={unread} />
-                  )}
-                </span>
-                {entry.href === NOTIFICATIONS_PATH && (
-                  <UnreadBadge count={unread} />
-                )}
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <div className="hidden flex-col gap-3 p-2 md:flex">
-          {workspaces.length === 0 && (
-            <p className="text-muted px-2 text-sm">Noch kein Workspace.</p>
-          )}
-          {workspaces.map((workspace) => {
-            // An archived project is listed only while it is open, so that it can be recognised.
-            const projects = workspace.projects.filter(
-              (project) =>
-                !project.archived ||
-                within(pathname, projectPath(workspace.id, project.id)),
-            );
-            return (
-              <div key={workspace.id} className="flex flex-col">
-                <p className="text-muted px-2 text-xs font-semibold wrap-anywhere">
-                  {workspace.name}
-                </p>
-                {projects.length === 0 ? (
-                  <p className="text-muted px-2 text-sm">Keine Projekte.</p>
-                ) : (
-                  <PlaceLinks
-                    label={workspace.name}
-                    pathname={pathname}
-                    places={projects.map((project) => ({
-                      href: projectPath(workspace.id, project.id),
-                      name: `${project.name}${project.archived ? " (archiviert)" : ""}`,
-                    }))}
-                  />
-                )}
-                {workspace.teamspaces.length > 0 && (
-                  <>
-                    <p className="text-muted mt-1 px-2 text-xs">Wissen</p>
-                    <TeamspaceLinks workspace={workspace} pathname={pathname} />
-                  </>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <Sidebar {...shared} collapseRef={collapseButton} onCollapse={toggle} />
+        <PhoneBar {...shared} />
+        <SidebarGrip
+          width={width}
+          onResize={setWidth}
+          onDone={(done) => remember(SIDEBAR_WIDTH_COOKIE, String(done))}
+        />
       </nav>
+      {collapsed && (
+        <div className="fixed top-[calc(env(safe-area-inset-top)+1rem)] left-[calc(env(safe-area-inset-left)+0.75rem)] z-10 hidden md:block">
+          <Button
+            ref={expandButton}
+            look="quiet"
+            icon="panelLeft"
+            label="Seitenleiste ausklappen"
+            title="Seitenleiste ausklappen (Strg+B)"
+            aria-keyshortcuts="Control+B Meta+B"
+            onClick={toggle}
+          />
+        </div>
+      )}
       <div
         id={CONTENT_ID}
         tabIndex={-1}
-        className="bg-bg md:border-line md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:my-2 md:mr-2 md:border md:pl-0"
+        className={`bg-bg md:border-line md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:my-2 md:mr-2 md:border ${collapsed ? "md:ml-2 md:pl-12" : "md:pl-0"}`}
       >
         {children}
       </div>

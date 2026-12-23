@@ -2,19 +2,31 @@
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppFrame, type NavWorkspace } from "./app-frame";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { AppFrame } from "./app-frame";
+import { devicePrefs, type DevicePrefs } from "./device-prefs";
+import type { NavWorkspace } from "./nav-entries";
 import { notificationsRead } from "./unread";
 
 const location = vi.hoisted(() => ({ pathname: "/" }));
+const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => location.pathname,
-  useRouter: () => ({}),
+  useRouter: () => router,
 }));
 vi.mock("./page-actions", () => ({ pageAction: vi.fn() }));
 
@@ -29,30 +41,66 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  router.push.mockClear();
+  for (const name of document.cookie.split("; ")) {
+    document.cookie = `${name.split("=")[0]}=; Path=/; Max-Age=0`;
+  }
 });
+
+// happy-dom has no popover API.
+beforeAll(() => {
+  HTMLElement.prototype.hidePopover ??= () => {};
+});
+
+const rights = { canManageMembers: false, canManageSettings: false };
 
 const workspaces: NavWorkspace[] = [
   {
     id: "w",
     name: "Werk",
+    ...rights,
     projects: [
       { id: "p", name: "Offen", archived: false },
       { id: "a", name: "Alt", archived: true },
     ],
     teamspaces: [{ id: "t", name: "Handbuch", canEdit: true }],
   },
-  { id: "x", name: "Leer", projects: [], teamspaces: [] },
+  { id: "x", name: "Leer", ...rights, projects: [], teamspaces: [] },
 ];
 
-function show(pathname: string, list = workspaces) {
+function show(
+  pathname: string,
+  {
+    list = workspaces,
+    admin = false,
+    prefs = {},
+  }: {
+    list?: NavWorkspace[];
+    admin?: boolean;
+    prefs?: Partial<DevicePrefs>;
+  } = {},
+) {
   location.pathname = pathname;
-  render(
-    <AppFrame workspaces={list}>
+  const frame = () => (
+    <AppFrame
+      workspaces={list}
+      account={{ id: "me", name: "Mira", admin }}
+      prefs={{ ...devicePrefs(() => undefined), ...prefs }}
+    >
       <main>Inhalt</main>
-    </AppFrame>,
+      <input aria-label="Eingabe" />
+    </AppFrame>
   );
-  return within(screen.getByRole("navigation", { name: "Hauptnavigation" }));
+  const view = render(frame());
+  const sidebar = within(screen.getByRole("group", { name: "Seitenleiste" }));
+  return Object.assign(sidebar, {
+    goTo(next: string) {
+      location.pathname = next;
+      view.rerender(frame());
+    },
+  });
 }
+const bar = () => within(screen.getByRole("list", { name: "Menüleiste" }));
 const currentOf = (element: HTMLElement) =>
   element.getAttribute("aria-current");
 
@@ -61,17 +109,25 @@ describe("AppFrame", () => {
     const nav = show("/workspaces/w/projekte/p/aufgaben/neu");
     expect(currentOf(nav.getByRole("link", { name: "Projekte" }))).toBe("true");
     expect(currentOf(nav.getByRole("link", { name: "Offen" }))).toBe("true");
-    expect(currentOf(nav.getByRole("link", { name: "Konto" }))).toBeNull();
+    expect(currentOf(nav.getByRole("link", { name: "Wissen" }))).toBeNull();
+    expect(currentOf(bar().getByRole("link", { name: "Projekte" }))).toBe(
+      "true",
+    );
   });
 
-  it("marks the page itself, and the start page only for itself and workspaces", () => {
-    const nav = show("/konto/tokens");
-    expect(currentOf(nav.getByRole("link", { name: "Konto" }))).toBe("true");
-    expect(currentOf(nav.getByRole("link", { name: "Projekte" }))).toBeNull();
-    cleanup();
-    expect(currentOf(show("/").getByRole("link", { name: "Projekte" }))).toBe(
-      "page",
-    );
+  it("leads to the pages of the chosen workspace", () => {
+    const nav = show("/konto");
+    for (const links of [nav, bar()]) {
+      expect(
+        links.getByRole("link", { name: "Projekte" }).getAttribute("href"),
+      ).toBe("/workspaces/w/projekte");
+      expect(
+        links.getByRole("link", { name: "Wissen" }).getAttribute("href"),
+      ).toBe("/workspaces/w/wissen");
+      expect(currentOf(links.getByRole("link", { name: "Projekte" }))).toBe(
+        null,
+      );
+    }
   });
 
   it("gives the teamspace pages to the knowledge entry and the teamspace", () => {
@@ -79,6 +135,128 @@ describe("AppFrame", () => {
     expect(currentOf(nav.getByRole("link", { name: "Wissen" }))).toBe("true");
     expect(currentOf(nav.getByRole("link", { name: "Handbuch" }))).toBe("true");
     expect(currentOf(nav.getByRole("link", { name: "Projekte" }))).toBeNull();
+  });
+
+  it("follows the address, then keeps that choice on this device", () => {
+    const nav = show("/konto", { prefs: { workspaceId: "x" } });
+    expect(nav.getByText("Keine Projekte.")).toBeTruthy();
+    expect(nav.queryByRole("link", { name: "Offen" })).toBeNull();
+    nav.goTo("/workspaces/w/projekte/p");
+    expect(nav.getByRole("link", { name: "Offen" })).toBeTruthy();
+    expect(document.cookie).toContain("buketz-workspace=w");
+    nav.goTo("/konto");
+    expect(nav.getByRole("link", { name: "Offen" })).toBeTruthy();
+    nav.goTo("/workspaces/x/projekte");
+    expect(document.cookie).toContain("buketz-workspace=x");
+  });
+
+  it("passes over a workspace the account cannot open", () => {
+    const nav = show("/workspaces/fremd/projekte", {
+      prefs: { workspaceId: "weg" },
+    });
+    expect(nav.getByRole("link", { name: "Offen" })).toBeTruthy();
+  });
+
+  it("changes the workspace from the menu and offers a new one to the instance admin", () => {
+    const nav = show("/");
+    expect(nav.queryByRole("menuitem", { name: /anlegen/ })).toBeNull();
+    fireEvent.click(
+      nav.getByRole("menuitemradio", { name: "Leer", hidden: true }),
+    );
+    expect(router.push).toHaveBeenCalledWith("/workspaces/x/projekte");
+    expect(nav.getByText("Keine Projekte.")).toBeTruthy();
+    cleanup();
+    fireEvent.click(
+      show("/", { admin: true }).getByRole("menuitem", {
+        name: "Workspace anlegen",
+        hidden: true,
+      }),
+    );
+    expect(router.push).toHaveBeenLastCalledWith("/admin");
+  });
+
+  it("offers only the settings the account may open", () => {
+    const names = (nav: ReturnType<typeof show>) =>
+      within(
+        nav.getByRole("menu", {
+          name: "Einstellungen von Werk",
+          hidden: true,
+        }),
+      )
+        .getAllByRole("menuitem", { hidden: true })
+        .map((item) => item.textContent);
+    expect(names(show("/"))).toEqual(["Gruppen", "Felder", "Kataloge"]);
+    cleanup();
+    const owned = [
+      { ...workspaces[0]!, canManageMembers: true, canManageSettings: true },
+    ];
+    expect(names(show("/", { list: owned }))).toEqual([
+      "Allgemein",
+      "Mitglieder",
+      "Gruppen",
+      "Felder",
+      "Kataloge",
+    ]);
+  });
+
+  it("keeps the administration of the instance from other accounts", () => {
+    const item = { name: "Instanzverwaltung", hidden: true };
+    expect(show("/").queryByRole("menuitem", item)).toBeNull();
+    cleanup();
+    expect(show("/", { admin: true }).getByRole("menuitem", item)).toBeTruthy();
+  });
+
+  it("changes the width with the arrow keys, within its bounds", () => {
+    show("/", { prefs: { width: 470 } });
+    const grip = screen.getByRole("separator", {
+      name: "Breite der Seitenleiste",
+    });
+    fireEvent.keyDown(grip, { key: "ArrowRight" });
+    expect(grip.getAttribute("aria-valuenow")).toBe("480");
+    fireEvent.keyDown(grip, { key: "ArrowLeft" });
+    expect(grip.getAttribute("aria-valuenow")).toBe("464");
+    expect(document.cookie).toContain("buketz-sidebar-width=464");
+  });
+
+  it("folds the sidebar with its button and Strg+B, but not while typing", () => {
+    const nav = show("/");
+    const expand = () =>
+      screen.queryByRole("button", { name: "Seitenleiste ausklappen" });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Eingabe" }), {
+      key: "b",
+      ctrlKey: true,
+    });
+    expect(expand()).toBeNull();
+    const button = nav.getByRole("button", { name: "Seitenleiste einklappen" });
+    button.focus();
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(expand());
+    expect(document.cookie).toContain("buketz-sidebar-collapsed=1");
+    fireEvent.keyDown(document.body, { key: "b", ctrlKey: true });
+    expect(expand()).toBeNull();
+    expect(document.cookie).toContain("buketz-sidebar-collapsed=0");
+  });
+
+  it("puts the rest of the phone behind Mehr", async () => {
+    answer.unread = 2;
+    show("/", { admin: true });
+    fireEvent.click(
+      await bar().findByRole("button", { name: /^Mehr ?, 2 ungelesen$/ }),
+    );
+    const sheet = within(screen.getByRole("dialog", { name: "Mehr" }));
+    for (const name of [
+      /^Hinweise/,
+      "Gruppen",
+      "Profil und Sicherheit",
+      "Instanzverwaltung",
+      "Workspace anlegen",
+    ]) {
+      expect(sheet.getByRole("link", { name })).toBeTruthy();
+    }
+    expect(sheet.getByRole("button", { name: "Abmelden" })).toBeTruthy();
+    fireEvent.click(sheet.getByRole("button", { name: "Leer" }));
+    expect(router.push).toHaveBeenCalledWith("/workspaces/x/projekte");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("folds out the pages of a teamspace and follows their changes", async () => {
@@ -153,14 +331,25 @@ describe("AppFrame", () => {
   });
 
   it("says when there is nothing, and offers a skip link to the content", () => {
-    expect(show("/").getByText("Keine Projekte.")).toBeTruthy();
-    cleanup();
-    const nav = show("/", []);
+    const nav = show("/", { list: [] });
     expect(nav.getByText("Noch kein Workspace.")).toBeTruthy();
+    expect(
+      nav.getByRole("link", { name: "Projekte" }).getAttribute("href"),
+    ).toBe("/");
+    expect(nav.getByRole("link", { name: "Wissen" }).getAttribute("href")).toBe(
+      "/wissen",
+    );
+    expect(nav.queryByRole("link", { name: "Workspace anlegen" })).toBeNull();
     const skip = screen.getByRole("link", { name: "Zum Inhalt springen" });
     expect(
       document.querySelector(skip.getAttribute("href")!)?.textContent,
     ).toBe("Inhalt");
+    cleanup();
+    expect(
+      show("/", { list: [], admin: true }).getByRole("link", {
+        name: "Workspace anlegen",
+      }),
+    ).toBeTruthy();
   });
 
   it("tells the unread number at the bell, asked again after reading", async () => {
