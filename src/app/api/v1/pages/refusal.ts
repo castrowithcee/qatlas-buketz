@@ -1,6 +1,5 @@
 import { errors } from "@/lib/api/errors";
 import {
-  CONTENT_MAX_BYTES,
   PAGE_MOVE_MAX_PAGES,
   type PageRefusal,
   type PlaceMoveRefusal,
@@ -23,12 +22,6 @@ export function throwPageRefusal(
       );
     case "invalid":
       throw errors.invalidRequest(refusal.message, refusal.field);
-    case "too_large":
-      throw errors.tooLarge(
-        `The content is larger than ${CONTENT_MAX_BYTES} bytes.`,
-        "content",
-        "Split the content into several pages.",
-      );
   }
 }
 
@@ -47,4 +40,17 @@ export function throwPlaceMoveRefusal(refusal: PlaceMoveRefusal): never {
     default:
       return throwPageRefusal(refusal);
   }
+}
+
+export function throwDeletionRefusal(refusal: {
+  status: "not_found" | "forbidden" | "too_many_pages";
+}): never {
+  if (refusal.status === "too_many_pages") {
+    throw errors.conflict(
+      `Nothing was changed. More than ${PAGE_MOVE_MAX_PAGES} pages would be deleted at once.`,
+      "pageId",
+      "Delete the subpages in several steps.",
+    );
+  }
+  return throwPageRefusal({ status: refusal.status });
 }

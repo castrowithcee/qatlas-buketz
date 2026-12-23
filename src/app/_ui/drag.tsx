@@ -15,6 +15,9 @@ import { Icon } from "./icons";
  * and it is picked up at its `DragHandle`. `data-drag-more` marks a list that continues beyond
  * what is shown, `data-drag-whole` one whose order is fixed, so that only the list is chosen. It is
  * never the only way: the page offers the same moves without dragging.
+ *
+ * In a tree the lists lie inside their entries. The part of an entry without them is then marked
+ * `data-drag-row`, and with `data-drag-nest` on the lists an entry can be dropped into another one.
  */
 
 export type Drop = {
@@ -22,6 +25,8 @@ export type Drop = {
   list: string;
   /** The entry shown directly before it, null at the front and in a list taken as a whole. */
   after: string | null;
+  /** Dropped into the entry named by list, to the end of what lies in it. */
+  into?: true;
 };
 
 /** How many of the entries, given by their vertical middle, stand before the pointer. */
@@ -60,6 +65,11 @@ const SIDEWAYS = 16;
 type Mark = { left: number; top: number; width: number; height?: number };
 type Found = { drop: Drop; mark: Mark };
 
+const rowOf = (item: Element) =>
+  (
+    item.querySelector(":scope > [data-drag-row]") ?? item
+  ).getBoundingClientRect();
+
 /** The drop below the pointer and the mark that shows it. */
 function locate(
   area: HTMLElement,
@@ -70,16 +80,26 @@ function locate(
   // Lists scrolled out of the area lie below what is beside it.
   const { left, right } = area.getBoundingClientRect();
   if (x < left || x > right) return null;
-  for (const element of area.querySelectorAll<HTMLElement>(
-    "[data-drag-list]",
-  )) {
+  const hit = [
+    ...area.querySelectorAll<HTMLElement>("[data-drag-list]"),
+  ].filter((one) => {
+    const box = one.getBoundingClientRect();
+    return (
+      box.height > 0 &&
+      x >= box.left &&
+      x <= box.right &&
+      y >= box.top &&
+      y <= box.bottom
+    );
+  });
+  // The innermost of nested lists.
+  const element = hit.findLast((one) => hit[0]!.contains(one));
+  // An entry does not go into itself.
+  if (element && !element.closest(`[data-drag-item="${CSS.escape(item)}"]`)) {
     const box = element.getBoundingClientRect();
-    if (box.height === 0) continue;
-    if (x < box.left || x > box.right || y < box.top || y > box.bottom)
-      continue;
     const items = [
       ...element.querySelectorAll<HTMLElement>("[data-drag-item]"),
-    ];
+    ].filter((one) => one.closest("[data-drag-list]") === element);
     if (element.dataset.dragWhole !== undefined) {
       if (items.some((one) => one.dataset.dragItem === item)) return null;
       return {
@@ -92,9 +112,25 @@ function locate(
         },
       };
     }
-    const rects = items
-      .filter((one) => one.dataset.dragItem !== item)
-      .map((one) => one.getBoundingClientRect());
+    const others = items.filter((one) => one.dataset.dragItem !== item);
+    const rects = others.map(rowOf);
+    if (element.dataset.dragNest !== undefined) {
+      const at = rects.findIndex(
+        ({ top, height }) => y > top + height / 4 && y < top + (height * 3) / 4,
+      );
+      if (at >= 0) {
+        const list = others[at]!.dataset.dragItem!;
+        const now = area
+          .querySelector(`[data-drag-item="${CSS.escape(item)}"]`)
+          ?.closest<HTMLElement>("[data-drag-list]");
+        if (now?.dataset.dragList === list) return null;
+        const { left, top, width, height } = rects[at]!;
+        return {
+          drop: { item, list, after: null, into: true },
+          mark: { left, top, width, height },
+        };
+      }
+    }
     const drop = dropOf(
       {
         id: element.dataset.dragList!,
@@ -109,8 +145,25 @@ function locate(
     );
     if (!drop) return null;
     const top =
-      rects[drop.index]?.top ?? rects[drop.index - 1]?.bottom ?? box.top;
+      rects[drop.index]?.top ??
+      others[drop.index - 1]?.getBoundingClientRect().bottom ??
+      box.top;
     return { drop, mark: { left: box.left, top, width: box.width } };
+  }
+  return null;
+}
+
+/** What scrolls up and down around the area; null for the window. */
+function scrollerOf(area: HTMLElement): HTMLElement | null {
+  for (let one = area.parentElement; one; one = one.parentElement) {
+    if (
+      one !== document.body &&
+      one !== document.documentElement &&
+      one.scrollHeight > one.clientHeight &&
+      /auto|scroll/.test(getComputedStyle(one).overflowY)
+    ) {
+      return one;
+    }
   }
   return null;
 }
@@ -149,13 +202,19 @@ export function DragArea({
     let dragging = false;
     let frame = 0;
     let found: Found | null = null;
+    const scroller = scrollerOf(area.current!);
 
     const update = () => {
       found = locate(area.current!, item, at.x, at.y);
       setMark(found?.mark ?? null);
     };
     const scroll = () => {
-      const by = at.y < EDGE ? -12 : at.y > window.innerHeight - EDGE ? 12 : 0;
+      const edges = scroller?.getBoundingClientRect() ?? {
+        top: 0,
+        bottom: window.innerHeight,
+      };
+      const by =
+        at.y < edges.top + EDGE ? -12 : at.y > edges.bottom - EDGE ? 12 : 0;
       const { left, right } = area.current!.getBoundingClientRect();
       const aside =
         at.x < left + EDGE && at.x < from.x - SIDEWAYS
@@ -163,7 +222,7 @@ export function DragArea({
           : at.x > right - EDGE && at.x > from.x + SIDEWAYS
             ? 8
             : 0;
-      if (by !== 0) window.scrollBy(0, by);
+      if (by !== 0) (scroller ?? window).scrollBy(0, by);
       if (aside !== 0) area.current!.scrollBy(aside, 0);
       if (by !== 0 || aside !== 0) update();
       frame = requestAnimationFrame(scroll);
@@ -196,8 +255,8 @@ export function DragArea({
       if (next.pointerId !== event.pointerId) return;
       end();
       if (dragging && found) {
-        const { list, after } = found.drop;
-        latest.current({ item, list, after });
+        const { item, list, after, into } = found.drop;
+        latest.current({ item, list, after, ...(into && { into }) });
       }
     };
     const cancel = (next: PointerEvent) => {
@@ -236,12 +295,17 @@ export function DragArea({
  * Where an entry is picked up. Only here a finger drags instead of scrolling. Hidden from keyboard
  * and screen reader, which cannot use it.
  */
-export function DragHandle() {
+export function DragHandle({
+  className = "min-w-target",
+}: {
+  /** Width and visibility. */
+  className?: string;
+}) {
   return (
     <span
       data-drag-handle
       aria-hidden="true"
-      className="min-h-target min-w-target text-muted flex shrink-0 cursor-grab touch-none items-center justify-center select-none"
+      className={`${className} min-h-target text-muted flex shrink-0 cursor-grab touch-none items-center justify-center select-none`}
     >
       <Icon name="drag" />
     </span>

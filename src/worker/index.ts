@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { closePool } from "@/lib/db";
-import { runScanRound } from "@/lib/files";
+import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
 import {
   claimNext,
   complete,
+  DELIVERY_JOB,
   enqueueUnlessPending,
   fail,
   recordHeartbeat,
   removeHeartbeat,
+  type Job,
+  type JobTypes,
 } from "@/lib/jobs";
 import { errorFields, log } from "@/lib/log";
 import { handlers } from "./handlers";
@@ -16,21 +19,26 @@ import { writeFileSync } from "node:fs";
 const HEARTBEAT_INTERVAL_MS = 10_000;
 const POLL_INTERVAL_MS = 1_000;
 const CLEANUP_INTERVAL_MS = 3_600_000;
+/** Webhooks that are served at the same time, so that a slow receiver holds up few others. */
+const MAX_DELIVERIES = 4;
 const SCAN_ROUND_INTERVAL_MS = 60_000;
+const UNREAD_ROUND_INTERVAL_MS = 30_000;
 // Read by the container healthcheck (compose.yaml): touched after each successful heartbeat.
 const ALIVE_FILE = "/tmp/worker-alive";
 
 const workerId = randomUUID();
 let stopping = false;
-let wake: (() => void) | undefined;
+const sleeping = new Set<() => void>();
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    wake = () => {
+    const wake = () => {
       clearTimeout(timer);
+      sleeping.delete(wake);
       resolve();
     };
+    const timer = setTimeout(wake, ms);
+    sleeping.add(wake);
   });
 }
 
@@ -51,6 +59,9 @@ async function scheduleCleanup(): Promise<void> {
       "tasks.purge",
       "files.cleanup",
       "imports.cleanup",
+      "webhooks.cleanup",
+      "page_history.cleanup",
+      "pages.purge",
       "notifications.cleanup",
     ]) {
       await enqueueUnlessPending(type);
@@ -60,14 +71,11 @@ async function scheduleCleanup(): Promise<void> {
   }
 }
 
-/** Handles one job; returns false if the queue had nothing due. */
-async function processNext(): Promise<boolean> {
-  const job = await claimNext(workerId);
-  if (!job) return false;
+async function processJob(job: Job): Promise<void> {
   try {
     const handler = handlers[job.type];
     if (!handler) throw new Error("no handler registered");
-    await handler(job.payload, job.attempts >= job.maxAttempts);
+    await handler(job.payload, job.attempts >= job.maxAttempts, () => stopping);
     await complete(job.id);
   } catch (error) {
     const outcome = await fail(job);
@@ -80,7 +88,41 @@ async function processNext(): Promise<boolean> {
       ...errorFields(error),
     });
   }
-  return true;
+}
+
+/**
+ * Claims and starts jobs until the worker stops, at most limit at the same time. idle does other work
+ * while no job is due and tells whether there was any.
+ */
+async function runJobs(
+  types: JobTypes,
+  limit: number,
+  idle?: () => Promise<boolean>,
+): Promise<void> {
+  const running = new Set<Promise<void>>();
+  while (!stopping) {
+    if (running.size >= limit) {
+      await Promise.race(running);
+      continue;
+    }
+    try {
+      const job = await claimNext(workerId, types);
+      if (job) {
+        const work = processJob(job)
+          .catch((error) =>
+            log("error", "worker queue error", errorFields(error)),
+          )
+          .finally(() => running.delete(work));
+        running.add(work);
+        continue;
+      }
+      if (await idle?.()) continue;
+    } catch (error) {
+      log("error", "worker queue error", errorFields(error));
+    }
+    await sleep(POLL_INTERVAL_MS);
+  }
+  await Promise.all(running);
 }
 
 async function main(): Promise<void> {
@@ -100,26 +142,34 @@ async function main(): Promise<void> {
     if (stopping) return;
     stopping = true;
     log("info", "worker stopping", { signal });
-    wake?.();
+    for (const wake of [...sleeping]) wake();
   };
   process.on("SIGTERM", () => stop("SIGTERM"));
   process.on("SIGINT", () => stop("SIGINT"));
 
-  // Not a job: one a minute would fill the queue table. Runs only while no job is due.
   let nextScanRound = 0;
-  while (!stopping) {
-    try {
-      if (await processNext()) continue;
-      if (Date.now() >= nextScanRound) {
-        nextScanRound = Date.now() + SCAN_ROUND_INTERVAL_MS;
-        await runScanRound();
-        continue;
-      }
-    } catch (error) {
-      log("error", "worker queue error", errorFields(error));
-    }
-    await sleep(POLL_INTERVAL_MS);
-  }
+  // Not a job: one a minute would fill the queue table. Runs only while no job is due.
+  const scan = async () => {
+    if (Date.now() < nextScanRound) return false;
+    nextScanRound = Date.now() + SCAN_ROUND_INTERVAL_MS;
+    await runScanRound();
+    return true;
+  };
+  let nextUnreadRound = 0;
+  // Catches up on file versions without text, one block after the other.
+  const unread = async () => {
+    if (Date.now() < nextUnreadRound) return false;
+    nextUnreadRound = Date.now() + UNREAD_ROUND_INTERVAL_MS;
+    if ((await queueUnreadFiles()) === 0) return false;
+    nextUnreadRound = 0;
+    return true;
+  };
+  // Other people's servers and a file that takes its whole time limit hold up nothing else.
+  await Promise.all([
+    runJobs({ except: [DELIVERY_JOB, READ_JOB] }, 1, scan),
+    runJobs({ only: DELIVERY_JOB }, MAX_DELIVERIES),
+    runJobs({ only: READ_JOB }, 1, unread),
+  ]);
 
   clearInterval(heartbeat);
   clearInterval(cleanup);

@@ -1,0 +1,27 @@
+[
+  {
+    "id": 11,
+    "name": "Team",
+    "data_type": "single_select"
+  },
+  {
+    "id": 12,
+    "name": "Effort",
+    "data_type": "number"
+  },
+  {
+    "id": 13,
+    "name": "Target date",
+    "data_type": "date"
+  },
+  {
+    "id": 14,
+    "name": "Platforms",
+    "data_type": "multi_select"
+  },
+  {
+    "id": 15,
+    "name": "Customer note",
+    "data_type": "text"
+  }
+]

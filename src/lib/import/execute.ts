@@ -14,6 +14,7 @@ import {
   type ImportedComment,
   type TaskChange,
 } from "@/lib/tasks";
+import { muteWebhooks } from "@/lib/webhooks";
 import type { Difference } from "./compare";
 import { lockImport, selectImportState, type ImportState } from "./index";
 import {
@@ -133,6 +134,7 @@ export async function runExecution(
   const job = payload as ImportJob;
   try {
     const more = await whileCurrent(job, "executing", async (client, from) => {
+      await muteWebhooks(client);
       // Two imports from the same source would otherwise create the same task at the same time.
       await client.query(
         "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",

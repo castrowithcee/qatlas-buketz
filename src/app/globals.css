@@ -42,6 +42,26 @@
   --label-purple: #9163d6;
   --label-pink: #d2559b;
 
+  /* Text and highlight colours a writer picks for the content of pages. */
+  --ink-gray: light-dark(#4a515e, #b9bfcc);
+  --ink-brown: light-dark(#74462a, #dcb08d);
+  --ink-orange: light-dark(#864600, #f4b070);
+  --ink-yellow: light-dark(#665100, #e5c75a);
+  --ink-green: light-dark(#1b5e31, #83d39d);
+  --ink-blue: light-dark(#1f4fad, #9dbbff);
+  --ink-purple: light-dark(#63339e, #caabf4);
+  --ink-pink: light-dark(#932560, #f4a1cb);
+  --ink-red: light-dark(#9a1f2c, #ffa3aa);
+  --mark-gray: light-dark(#e9ebf0, #2c313b);
+  --mark-brown: light-dark(#f3e6dc, #3a2a20);
+  --mark-orange: light-dark(#fde6d2, #40280f);
+  --mark-yellow: light-dark(#fbf0c0, #383010);
+  --mark-green: light-dark(#ddf2e2, #16331f);
+  --mark-blue: light-dark(#dfe9fd, #182a4d);
+  --mark-purple: light-dark(#ede3fb, #2d2144);
+  --mark-pink: light-dark(#fbe2ef, #3f1f31);
+  --mark-red: light-dark(#fde3e4, #421d22);
+
   --panel-width: 28rem;
 }
 
@@ -106,6 +126,248 @@ body {
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+}
+
+/* The content of a page, HTML of src/lib/pages/format/html.ts. */
+@layer components {
+  .page-content {
+    display: flow-root;
+    line-height: 1.625;
+    overflow-wrap: anywhere;
+
+    &
+      :where(
+        p,
+        ul,
+        ol,
+        blockquote,
+        pre,
+        hr,
+        aside,
+        details,
+        figure,
+        [data-block="table"],
+        [data-block="columns"]
+      ) {
+      margin-block: 0.75rem;
+    }
+    & :where(h3, h4, h5, h6) {
+      margin-block: 1.5rem 0.5rem;
+      font-weight: 600;
+      line-height: 1.4;
+      scroll-margin-top: 1rem;
+    }
+    & h3 {
+      font-size: 1.25rem;
+    }
+    & h4 {
+      font-size: 1.125rem;
+    }
+    & ul {
+      list-style: disc;
+      padding-inline-start: 1.5rem;
+    }
+    & ol {
+      list-style: decimal;
+      padding-inline-start: 1.5rem;
+    }
+    & li > :where(p, ul, ol) {
+      margin-block: 0.25rem;
+    }
+    & li[data-checked] {
+      list-style: none;
+    }
+    & li[data-checked] > span + p {
+      display: inline;
+    }
+    & a {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+    & blockquote {
+      border-inline-start: 0.25rem solid var(--control);
+      padding-inline-start: 0.75rem;
+    }
+    & hr {
+      border-top: 1px solid var(--control);
+      margin-block: 1.5rem;
+    }
+    & code {
+      font-family: ui-monospace, monospace;
+      font-size: 0.875em;
+      background: var(--active);
+      border-radius: var(--radius-control);
+      padding-inline: 0.25em;
+    }
+    & pre {
+      overflow: auto;
+      max-height: 70dvh;
+      background: var(--active);
+      border-radius: var(--radius-box);
+      padding: 0.75rem;
+      overflow-wrap: normal;
+    }
+    & pre code {
+      padding: 0;
+      background: none;
+    }
+    & [data-block="table"] {
+      overflow-x: auto;
+    }
+    & table {
+      min-width: 100%;
+      border-collapse: collapse;
+      overflow-wrap: normal;
+    }
+    & :where(th, td) {
+      border: 1px solid var(--control);
+      padding: 0.375rem 0.625rem;
+      min-width: 6rem;
+      text-align: start;
+      vertical-align: top;
+    }
+    & th {
+      font-weight: 600;
+    }
+    & aside {
+      border-inline-start: 0.25rem solid var(--accent);
+      border-radius: var(--radius-box);
+      background: var(--active);
+      padding: 0.75rem;
+
+      &[data-kind="tip"] {
+        border-color: var(--positive);
+        background: var(--positive-soft);
+      }
+      &[data-kind="warning"] {
+        border-color: var(--notice);
+        background: var(--notice-soft);
+      }
+      &[data-kind="danger"] {
+        border-color: var(--negative);
+        background: var(--negative-soft);
+      }
+    }
+    & :where(aside, details, [data-block="column"]) > :first-child {
+      margin-top: 0;
+    }
+    & :where(aside, details, [data-block="column"]) > :last-child {
+      margin-bottom: 0;
+    }
+    & details {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-box);
+      padding-inline: 0.75rem;
+    }
+    & details[open] {
+      padding-bottom: 0.75rem;
+    }
+    & summary {
+      min-height: 2.75rem;
+      align-content: center;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    & [data-block="column"] {
+      min-width: 0;
+    }
+    @media (min-width: 48rem) {
+      & [data-block="columns"] {
+        display: flex;
+        gap: 1rem;
+      }
+      & [data-block="column"] {
+        /* The second value counts where attr() cannot give a number. */
+        flex: 1 1 0;
+        flex-grow: attr(data-width type(<number>), 50);
+        min-width: 6rem;
+      }
+    }
+    & img {
+      display: inline-block;
+      max-width: 100%;
+      height: auto;
+    }
+    & figure[data-width] img {
+      width: attr(data-width %, auto);
+    }
+    & figcaption {
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+    & [data-block="unknown"] {
+      border: 1px dashed var(--control);
+      border-radius: var(--radius-box);
+      padding-inline: 0.75rem;
+    }
+    & span[data-block="unknown"] {
+      padding-inline: 0.25rem;
+    }
+
+    & [data-align="left"] {
+      text-align: left;
+    }
+    & [data-align="center"] {
+      text-align: center;
+    }
+    & [data-align="right"] {
+      text-align: right;
+    }
+    & [data-color="gray"] {
+      color: var(--ink-gray);
+    }
+    & [data-background="gray"] {
+      background: var(--mark-gray);
+    }
+    & [data-color="brown"] {
+      color: var(--ink-brown);
+    }
+    & [data-background="brown"] {
+      background: var(--mark-brown);
+    }
+    & [data-color="orange"] {
+      color: var(--ink-orange);
+    }
+    & [data-background="orange"] {
+      background: var(--mark-orange);
+    }
+    & [data-color="yellow"] {
+      color: var(--ink-yellow);
+    }
+    & [data-background="yellow"] {
+      background: var(--mark-yellow);
+    }
+    & [data-color="green"] {
+      color: var(--ink-green);
+    }
+    & [data-background="green"] {
+      background: var(--mark-green);
+    }
+    & [data-color="blue"] {
+      color: var(--ink-blue);
+    }
+    & [data-background="blue"] {
+      background: var(--mark-blue);
+    }
+    & [data-color="purple"] {
+      color: var(--ink-purple);
+    }
+    & [data-background="purple"] {
+      background: var(--mark-purple);
+    }
+    & [data-color="pink"] {
+      color: var(--ink-pink);
+    }
+    & [data-background="pink"] {
+      background: var(--mark-pink);
+    }
+    & [data-color="red"] {
+      color: var(--ink-red);
+    }
+    & [data-background="red"] {
+      background: var(--mark-red);
+    }
   }
 }
 

@@ -18,6 +18,8 @@ type Member = {
   signIn: () => Promise<void>;
   /** Adds an open task to the project. */
   addTask: (title: string) => void;
+  /** Adds another project this account may edit. */
+  addProject: (name: string) => { path: string };
 };
 
 type Colleague = {
@@ -90,6 +92,12 @@ WITH assigned AS (
 INSERT INTO app.task (id, workspace_id, title, status_id)
   SELECT task_id, '${workspace.id}', '${title}', (SELECT id FROM app.task_status WHERE workspace_id = '${workspace.id}' AND name = 'Offen') FROM assigned;
 COMMIT;`);
+      },
+      addProject(name) {
+        const id = randomUUID();
+        sql(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${id}', '${workspace.id}', '${name}');
+INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES ('${id}', '${workspace.id}', '${userId}', ${role("project_editor")});`);
+        return { path: `/workspaces/${workspace.id}/projekte/${id}` };
       },
     });
 

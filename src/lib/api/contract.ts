@@ -20,6 +20,17 @@ export const errorSchema = z.object({
     currentVersion: z.int().optional().meta({
       description: "The current version, only with code version_conflict.",
     }),
+    blocks: z
+      .array(z.string())
+      .optional()
+      .meta({ description: "IDs of the blocks of a page it is about." }),
+    losses: z
+      .array(z.object({ id: z.string().nullable(), kind: z.string() }))
+      .optional()
+      .meta({
+        description:
+          "What the change would remove, only with code content_would_be_lost.",
+      }),
   }),
 });
 
@@ -47,20 +58,20 @@ export type Endpoint = {
   markdownBody?: true;
   /**
    * Success responses by status, null for one without a body. "events": text/event-stream,
-   * "markdown": text/markdown.
+   * "page": the content of a page in one of its formats.
    */
   responses: Partial<
-    Record<200 | 201, z.ZodType | "binary" | "events" | "markdown">
+    Record<200 | 201, z.ZodType | "binary" | "events" | "page">
   > & {
     204?: null;
   };
-  /** Changes or deletes against a version: describes If-Match and 409. */
-  versioned?: true;
+  /** Changes or deletes against a version: describes If-Match and 409. "revision": the same by that name. */
+  versioned?: true | "revision";
   /**
    * Makes a write available in POST /api/v1/batch: loads its route. Only for access "any" and
    * operations that write through withActingAccount alone, because an atomic group undoes them.
    */
   batch?: () => Promise<ApiRoute>;
   /** Errors beyond those every endpoint describes: 400, 401, 403, 404, 429, for writes also 422. */
-  errors?: readonly (409 | 410 | 413 | 422)[];
+  errors?: readonly (409 | 410 | 413 | 422 | 503)[];
 };

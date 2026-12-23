@@ -9,6 +9,7 @@ import {
   projectFieldsPath,
   projectImportPath,
   projectTrashPath,
+  projectWebhooksPath,
 } from "@/lib/auth/routes";
 import { hasProjectPermission } from "@/lib/permissions";
 import { listProjectMembers } from "@/lib/projects";
@@ -36,6 +37,11 @@ export default async function ProjectSettingsPage({
   if (result.status !== "ok") notFound();
   const { members, roles, canManage } = result;
   const canEdit = await hasProjectPermission(actor, projectId, "project.edit");
+  const canAutomate = await hasProjectPermission(
+    actor,
+    projectId,
+    "project.manage",
+  );
   const groups = canManage
     ? await listPlaceGroups("project", actor, projectId)
     : null;
@@ -62,6 +68,14 @@ export default async function ProjectSettingsPage({
           className={`${buttonClass()} self-start text-sm`}
         >
           Import
+        </Link>
+      )}
+      {canAutomate && (
+        <Link
+          href={projectWebhooksPath(id, projectId)}
+          className={`${buttonClass()} self-start text-sm`}
+        >
+          Webhooks
         </Link>
       )}
       <section className="flex flex-col gap-2">

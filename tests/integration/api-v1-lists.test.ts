@@ -51,8 +51,12 @@ const get = (path: string, headers: Record<string, string> = {}) =>
 
 type Entry = { id: string; name: string; canManageMembers?: boolean };
 type Page = { data: Entry[]; nextCursor: string | null };
-async function page(path: string, token = tok.u.token): Promise<Page> {
-  const response = await get(path, bearer(token));
+async function page(
+  path: string,
+  token = tok.u.token,
+  headers: Record<string, string> = bearer(token),
+): Promise<Page> {
+  const response = await get(path, headers);
   expect(response.status, path).toBe(200);
   return response.json();
 }
@@ -261,6 +265,7 @@ describe("TOON", () => {
     const teamspace = randomUUID();
     const group = randomUUID();
     const taskImport = randomUUID();
+    const webhook = randomUUID();
     const executedImport = randomUUID();
     const parentPage = randomUUID();
     const out = psqlSession(
@@ -308,6 +313,17 @@ WITH added AS (
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
   SELECT id, workspace_id, 1, title, type_id, '' FROM added;
 COMMIT;
+BEGIN;
+WITH added AS (
+  INSERT INTO app.page (workspace_id, place_id, position, title, type_id, deleted_at)
+    SELECT workspace_id, p.place, 2, 'G', id, now()
+      FROM app.page_type, (VALUES ('${projects[0]}'::uuid), ('${teamspace}'::uuid)) p (place)
+     WHERE workspace_id = '${data[0]!.id}'
+  RETURNING id, workspace_id, title, type_id)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
+  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+COMMIT;
+INSERT INTO app.search_synonym (workspace_id, terms, keys) VALUES ('${data[0]!.id}', ARRAY['AGB', 'Bedingungen'], '{}');
 INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUES ('${data[0]!.id}', '${projects[0]}', 'S', 1);
 INSERT INTO app.saved_view (workspace_id, project_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${ids.u}', 'V', 'list', '{}', 1);
 WITH added AS (
@@ -329,6 +345,9 @@ WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES (gen_random_uuid(), '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
 INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
   SELECT task_id, '${data[0]!.id}', 'G', (SELECT id FROM app.task_status WHERE workspace_id = '${data[0]!.id}' LIMIT 1), now() FROM assigned;
+INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, secret, paused_at, pause_reason)
+  VALUES ('${webhook}', '${data[0]!.id}', '${projects[0]}', '${ids.u}', 'https://example.com/', '{task.created}', 'x', now(), 'manual');
+INSERT INTO app.webhook_delivery (webhook_id, workspace_id, event, status) VALUES ('${webhook}', '${data[0]!.id}', 'webhook.test', 'failed');
 INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${data[0]!.id}', 'G');
 INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${group}', '${data[0]!.id}', '${ids.u}');
 INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
@@ -349,6 +368,7 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
           .replace("{fieldId}", path.endsWith("/conversion") ? own : field)
           .replace("{taskId}", task)
           .replace("{groupId}", group)
+          .replace("{webhookId}", webhook)
           .replace(
             "{importId}",
             /\/(execution|reconciliation|absent-tasks)$/.test(path)
@@ -360,6 +380,10 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
     expect(lists).toContain("/api/v1/workspaces");
     for (const path of lists) {
       forgetRequests();
+      // Webhooks are only for a person.
+      const who: Record<string, string> = path.includes("/webhooks")
+        ? { Cookie: cookies.u }
+        : bearer(tok.u.token);
       // Versions are told apart by their number, mapped values by their name.
       const key = path.endsWith("/versions")
         ? "number"
@@ -375,12 +399,9 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
           : path.endsWith("/conversion")
             ? `${list}&type=number`
             : list;
-        const json = await page(`${path}?${query}`);
+        const json = await page(`${path}?${query}`, undefined, who);
         expect(json.data, path).not.toHaveLength(0);
-        const byFormat = await get(
-          `${path}?${query}&format=toon`,
-          bearer(tok.u.token),
-        );
+        const byFormat = await get(`${path}?${query}&format=toon`, who);
         expect(byFormat.status, path).toBe(200);
         expect(byFormat.headers.get("content-type")).toContain("text/toon");
         expect(byFormat.headers.get("cache-control")).toBe("no-store");

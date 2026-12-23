@@ -103,6 +103,22 @@ export function limits(source: string): Extension {
   };
   let items = 0;
   let lastItem: Token | undefined;
+  let lastItemLine = 0;
+  /** Each item and each line that begins with a new quote has a paragraph at least. */
+  const item = (line: number) => {
+    lastItemLine = line;
+    if (++items > MAX_BLOCKS / 2) {
+      throw new LimitError("too_many_blocks", line, MAX_BLOCKS);
+    }
+  };
+  const newItem = (context: TokenizeContext) => {
+    const prefix = context.events
+      .slice(-4)
+      .find(([, token]) => token.type === "listItemPrefix")?.[1];
+    if (!prefix || prefix === lastItem) return;
+    lastItem = prefix;
+    item(context.now().line);
+  };
   let lastLazyLine = 0;
 
   let definitions = 0;
@@ -139,24 +155,18 @@ export function limits(source: string): Extension {
       ...forEach(
         ">-+*0123456789[",
         check((context) => {
-          const { column, line } = context.now();
+          const { column, line, offset } = context.now();
           if (column > MAX_CONTAINER_COLUMN) {
             throw new LimitError("too_deep", line, MAX_DEPTH);
           }
+          newItem(context);
+          // A quote right in an item or quote may have no paragraph besides the one counted there.
+          if (source.charAt(offset) === ">" && line !== lastItemLine) {
+            item(line);
+          }
         }),
       ),
-      null: check((context) => {
-        const prefix = context.events
-          .slice(-4)
-          .find(([, token]) => token.type === "listItemPrefix")?.[1];
-        if (!prefix || prefix === lastItem) return;
-        lastItem = prefix;
-        // Each item has a paragraph at least.
-        if (++items > MAX_BLOCKS / 2) {
-          const { line } = context.now();
-          throw new LimitError("too_many_blocks", line, MAX_BLOCKS);
-        }
-      }),
+      null: check(newItem),
     },
     contentInitial: forEach("[", check(definition)),
     flow: {

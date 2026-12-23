@@ -11,6 +11,7 @@ export const TOTP_SETUP_PATH = "/konto/zwei-faktor";
 export const ADMIN_PATH = "/admin";
 export const ADMIN_ACCOUNTS_PATH = "/admin/konten";
 export const ADMIN_LOG_PATH = "/admin/protokoll";
+export const ADMIN_SETTINGS_PATH = "/admin/einstellungen";
 export const ADMIN_SCAN_PATH = "/admin/virenscan";
 export const API_TOKENS_PATH = "/konto/tokens";
 export function workspaceMembersPath(workspaceId: string): string {
@@ -74,6 +75,12 @@ export function projectImportPath(
 ): string {
   const base = `${projectSettingsPath(workspaceId, projectId)}/import`;
   return importId ? `${base}/${importId}` : base;
+}
+export function projectWebhooksPath(
+  workspaceId: string,
+  projectId: string,
+): string {
+  return `${projectSettingsPath(workspaceId, projectId)}/webhooks`;
 }
 export function newTaskPath(workspaceId: string, projectId: string): string {
   return `${projectPath(workspaceId, projectId)}/aufgaben/neu`;
@@ -143,4 +150,33 @@ export function teamspacePath(
   teamspaceId: string,
 ): string {
   return `${workspaceTeamspacesPath(workspaceId)}/${teamspaceId}`;
+}
+
+type Place = { kind: "project" | "teamspace"; id: string };
+
+/** Where the page tree of a place is shown. */
+export function placePagesPath(workspaceId: string, place: Place): string {
+  return place.kind === "project"
+    ? projectDocumentationPath(workspaceId, place.id)
+    : teamspacePath(workspaceId, place.id);
+}
+
+/** Of a page, and with "neu" of the form for a new one. */
+export function pagePath(
+  workspaceId: string,
+  place: Place,
+  pageId: string,
+): string {
+  const base = placePagesPath(workspaceId, place);
+  return `${place.kind === "project" ? base : `${base}/seiten`}/${pageId}`;
+}
+
+/** The form for a new page, with a parent for a subpage of it. */
+export function newPagePath(
+  workspaceId: string,
+  place: Place,
+  parentId?: string,
+): string {
+  const path = pagePath(workspaceId, place, "neu");
+  return parentId ? `${path}?unter=${parentId}` : path;
 }

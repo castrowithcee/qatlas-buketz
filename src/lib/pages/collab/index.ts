@@ -1,0 +1,54 @@
+/**
+ * The content of a page as blocks in a Yjs state. Every conversion runs in a process of its own: nothing here blocks
+ * the caller, and nothing here loads Yjs or the Markdown libraries.
+ */
+
+import { join } from "node:path";
+import type { OpenResult, RenderInput, RenderResult } from "./output";
+import type { PrepareInput, PrepareResult } from "./prepare";
+import type { MergeInput, MergeResult } from "./merge";
+import type { Source } from "./source";
+import { ProcessPool } from "./process-pool";
+
+export type { MergeInput, MergeResult } from "./merge";
+export type { OpenResult, RenderInput, RenderResult } from "./output";
+export type { Plan, PrepareInput, PrepareResult } from "./prepare";
+export type { Source, StoredChange } from "./source";
+export type { Target } from "./targets";
+export { ConversionError, type ConversionErrorCode } from "./process-pool";
+
+// App and worker start in the folder that has `dist`: the repository, or /app in the image.
+const FILE = join(
+  /* turbopackIgnore: true */ process.cwd(),
+  "dist",
+  "page-converter.js",
+);
+
+const conversions = new ProcessPool(FILE, {
+  processes: 2,
+  queue: 50,
+  timeoutMs: 30_000,
+  heapMb: 1_024,
+});
+/** A process of its own, so that no slow conversion makes someone wait who holds the lock of a page. */
+const merges = new ProcessPool(FILE, {
+  processes: 1,
+  queue: 50,
+  timeoutMs: 10_000,
+  heapMb: 1_024,
+});
+
+/** Reads a stored revision. The JSON is one of the three formats, `renderPage` makes the other two of it. */
+export const openPage = (source: Source): Promise<OpenResult> =>
+  conversions.run("openPage", source);
+
+export const renderPage = (input: RenderInput): Promise<RenderResult> =>
+  conversions.run("renderPage", input);
+
+/** Before the lock: turns Markdown into a change of the revision its author has read. */
+export const prepareWrite = (input: PrepareInput): Promise<PrepareResult> =>
+  conversions.run("prepareWrite", input);
+
+/** Under the lock, and only if the page has a newer revision than the one the change was prepared for. */
+export const mergeWrite = (input: MergeInput): Promise<MergeResult> =>
+  merges.run("mergeWrite", input);

@@ -183,6 +183,8 @@ services:
       DB_NAME: ${POSTGRES_DB}
       DB_USER: buketz_app
       DB_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in secrets.env}
+      # Decrypts the secrets that sign webhooks.
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET missing in secrets.env}
       VIRUS_SCAN: ${VIRUS_SCAN:-1}
       <<: *storage-env
     volumes:
@@ -190,6 +192,7 @@ services:
     networks:
       - default
       - scan
+      - reader
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -205,6 +208,32 @@ services:
       retries: 3
       start_period: 15s
 
+  # Opens files nobody trusts: no internet, no database, no secrets, nothing to write to.
+  # The worker does not depend on it and keeps running without it.
+  reader:
+    image: ghcr.io/castrowithcee/qatlas-buketz:${BUKETZ_VERSION:-local}
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    command: ["node", "reader.mjs"]
+    user: node
+    networks:
+      - reader
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Last limit above those of the service: two child processes of 512 MB each.
+    mem_limit: 1280m
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
 volumes:
   db-data:
   files:
@@ -212,6 +241,8 @@ volumes:
 
 networks:
   scan:
+  reader:
+    internal: true
 
 # Inline so that a stack without source code (only compose.yaml, .env and secrets.env) still gets the roles.
 configs:

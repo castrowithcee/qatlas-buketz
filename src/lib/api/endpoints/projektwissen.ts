@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { MAX_BLOCKS } from "@/lib/pages/format/limits";
+import { LOSS_KINDS } from "@/lib/pages/format/loss-kinds";
 import {
   CONTENT_MAX_BYTES,
   PAGE_MOVE_MAX_PAGES,
@@ -10,6 +12,7 @@ import {
 } from "@/lib/teamspaces/rules";
 import { versionField, type Endpoint } from "../contract";
 import { fieldsParam, listQuery } from "../query";
+import { actorSchema } from "./aufgaben";
 import {
   placeGroupEndpoints,
   projectParamsSchema,
@@ -42,10 +45,14 @@ const pageShape = {
   version: z
     .int()
     .meta({ description: "The current version, needed to change it." }),
+  revision: z.int().min(0).meta({
+    description:
+      "The current revision of the content, needed to change that. It counts apart from the version.",
+  }),
   hasChildren: z.boolean().meta({ description: "Whether it has subpages." }),
-  updatedOn: z
-    .string()
-    .meta({ description: "Date of the last change in UTC, YYYY-MM-DD." }),
+  updatedOn: z.string().meta({
+    description: "Date of the last change of title or type in UTC, YYYY-MM-DD.",
+  }),
   createdBy: z
     .uuid()
     .nullable()
@@ -140,9 +147,80 @@ export const pageChangeSchema = z
     ({ title, type }) => title !== undefined || type !== undefined,
     "Send 'title' or 'type'.",
   );
+
+const noteSchema = z.object({
+  code: z.string().meta({
+    description:
+      "Such as image_as_link, html_as_text, address_removed or unknown_directive.",
+  }),
+  line: z.int().meta({ description: "In the Markdown that was sent, from 1." }),
+});
+const notesShape = {
+  notes: z.array(noteSchema).meta({
+    description:
+      "What the Markdown said and the page does not hold as it stands there.",
+  }),
+  omittedNotes: z
+    .int()
+    .meta({ description: "Number of notes beyond the first hundred." }),
+};
+export const pageCreatedSchema = pageSchema.extend(notesShape);
+
+export const pageContentQuerySchema = z.strictObject({
+  format: z.enum(["markdown", "html", "json"]).default("markdown").meta({
+    description:
+      "markdown as it can be sent back, html to be shown, json with the blocks and their IDs.",
+  }),
+});
+const lossSchema = z.strictObject({
+  id: z.string().max(100).nullable().meta({
+    description: "ID of the block, null for an unknown block without one.",
+  }),
+  kind: z.enum(LOSS_KINDS),
+});
+const MAX_LOSSES = 2 * MAX_BLOCKS;
+export const pageContentWriteQuerySchema = z.strictObject({
+  allow_loss: z
+    .string()
+    .transform((list) =>
+      list.split(",").map((entry) => {
+        const [id, kind] = entry.split(":");
+        return { id: id || null, kind };
+      }),
+    )
+    .pipe(z.array(lossSchema).max(MAX_LOSSES))
+    .optional()
+    .meta({
+      description:
+        "For a Markdown body: what may get lost, as 'id:kind' from the losses of a refusal, comma separated.",
+    }),
+});
 export const pageContentSchema = z.strictObject({
-  version: versionField,
+  revision: z.int().min(0).max(999_999_999).optional().meta({
+    description:
+      "The revision this change is based on. Required here or in If-Match.",
+  }),
   content: contentField,
+  allow_loss: z.array(lossSchema).max(MAX_LOSSES).optional().meta({
+    description: "What may get lost, from the losses of a refusal.",
+  }),
+});
+export const pageContentWrittenSchema = z.object({
+  revision: z.int().meta({ description: "The current revision." }),
+  blocks: z
+    .array(
+      z.object({
+        id: z.string().nullable(),
+        type: z.string(),
+        change: z.enum(["added", "changed", "moved", "converted", "removed"]),
+      }),
+    )
+    .meta({ description: "What this change did, block by block." }),
+  merged: z.array(z.string()).meta({
+    description:
+      "IDs of the blocks that others changed too since the revision this change is based on. They hold both changes.",
+  }),
+  ...notesShape,
 });
 
 export const pagePositionSchema = z.strictObject({
@@ -198,6 +276,49 @@ export const pagePlacePreviewSchema = z.object({
         "Members of the target who do not see the current place and would see the pages.",
     }),
 });
+
+const trashedPageShape = {
+  id: z.uuid(),
+  title: z.string(),
+  type: pageShape.type,
+  deletedAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+  deletedBy: actorSchema,
+  restorableUntil: z.string().meta({
+    description: "ISO 8601 in UTC. After that the page is deleted for good.",
+  }),
+  deletedWith: z.uuid().nullable().meta({
+    description:
+      "The page whose deletion took this one along. Restoring that one brings back both. null when this one was deleted itself, and when the other one is not in the trash any more.",
+  }),
+  version: pageShape.version,
+};
+const PAGE_TRASH_FIELDS = Object.keys(trashedPageShape);
+export const pageTrashListQuerySchema = listQuery(
+  PAGE_TRASH_FIELDS,
+  PAGE_TRASH_FIELDS,
+);
+export const PAGE_TRASH_RESPONSE_FIELDS = PAGE_TRASH_FIELDS;
+export const pageTrashCursorSchema = z.object({
+  key: z.string().regex(/^\d{1,18}$/),
+  id: z.uuid(),
+});
+const subpagesField = z
+  .int()
+  .meta({ description: "Number of subpages at any depth that go along." });
+export const pageDeletedSchema = z.object({
+  ...trashedPageShape,
+  subpages: subpagesField,
+});
+export const pageDeletionPreviewSchema = z.object({
+  subpages: subpagesField,
+  restorableUntil: trashedPageShape.restorableUntil,
+});
+export const pageRestorationSchema = z
+  .strictObject({ version: versionField, ...targetShape })
+  .refine(
+    ({ projectId, teamspaceId }) => !(projectId && teamspaceId),
+    ONE_TARGET,
+  );
 
 export const teamspaceSchema = z.object({
   id: z.uuid(),
@@ -348,6 +469,27 @@ const TEAMSPACE_PAGES = `${TEAMSPACE}/pages`;
 const PAGE = "/api/v1/pages/{pageId}";
 const PAGE_CONTENT = `${PAGE}/content`;
 const PAGE_PLACE = `${PAGE}/place`;
+const TRASH_RULE = "Needs the permission to edit in the place.";
+function pageTrash(
+  place: "project" | "teamspace",
+  path: string,
+  params: z.ZodObject,
+): Endpoint {
+  return {
+    method: "GET",
+    path,
+    summary: `The deleted pages of a ${place}`,
+    description: `${TRASH_RULE} The last deleted page comes first. A page stays for 30 days.`,
+    params,
+    query: pageTrashListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(trashedPageShape).partial()),
+        nextCursor,
+      }),
+    },
+  };
+}
 const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once.`;
 
 /** The list and the creation, the same for each kind of place. */
@@ -373,17 +515,27 @@ function placePages(
       method: "POST",
       path,
       summary: `Create a page in a ${place}`,
-      description: `Needs the permission to edit in the ${place}. An archived one takes no page and answers 409. Returns the page without its content.`,
+      description: `Needs the permission to edit in the ${place}. An archived one takes no page and answers 409. The content is Markdown and may only point to objects the account sees. Returns the page without its content.`,
       params,
       body: pageCreationSchema,
-      responses: { 201: pageSchema },
-      errors: [409, 413],
+      responses: { 201: pageCreatedSchema },
+      errors: [409, 413, 503],
       batch: post,
     },
   ];
 }
 
 export const projektwissenEndpoints: Endpoint[] = [
+  {
+    method: "GET",
+    path: "/api/v1/pages/{pageId}/export",
+    summary: "Download a page as a Markdown file",
+    description:
+      "Needs project.view in the place of the page. Title, type and id as front matter, then the current content.",
+    params: pageParamsSchema,
+    responses: { 200: "binary" },
+    errors: [503],
+  },
   {
     method: "GET",
     path: TEAMSPACES,
@@ -550,26 +702,71 @@ export const projektwissenEndpoints: Endpoint[] = [
       (await import("@/app/api/v1/pages/[pageId]/place/route")).PUT,
   },
   {
+    method: "DELETE",
+    path: PAGE,
+    summary: "Move a page to the trash",
+    description: `Deletes the page with all its subpages. ${TRASH_RULE} Needs the version in If-Match. Until restorableUntil they can be restored, meanwhile only the trash of the place shows them. 409 for more than ${PAGE_MOVE_MAX_PAGES} pages at once.`,
+    params: pageParamsSchema,
+    responses: { 200: pageDeletedSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: `${PAGE}/deletion-preview`,
+    summary: "What deleting a page would take along",
+    description: "Refused like the deletion, changes nothing.",
+    params: pageParamsSchema,
+    responses: { 200: pageDeletionPreviewSchema },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: `${PAGE}/restore`,
+    summary: "Restore a page from the trash",
+    description: `Brings the page back with its content and versions, and with it the subpages that were deleted together with it. What had been deleted before stays in the trash. Without projectId and teamspaceId it returns where it was; a page whose parent is still in the trash stands at the top until that one is restored. With another place: ${PLACE_MOVE} 404 for a page that is not in the trash of a place the account may edit in.`,
+    params: pageParamsSchema,
+    body: pageRestorationSchema,
+    responses: { 200: pageSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: `${PAGE}/restore/preview`,
+    summary: "What restoring a page in a place would do",
+    description: `How many pages come back and who gets access to them. Changes nothing and is refused like the restoration. ${PLACE_MOVE}`,
+    params: pageParamsSchema,
+    query: pagePlacePreviewQuerySchema,
+    responses: { 200: pagePlacePreviewSchema },
+    errors: [409],
+  },
+  pageTrash(
+    "project",
+    "/api/v1/projects/{projectId}/trash/pages",
+    projectParamsSchema,
+  ),
+  pageTrash("teamspace", `${TEAMSPACE}/trash/pages`, teamspaceParamsSchema),
+  {
     method: "GET",
     path: PAGE_CONTENT,
     summary: "The content of a page",
     description:
-      "The whole content as Markdown, without the title. The ETag header holds the version and passes as If-Match of a PUT. For everybody who may see the place.",
+      "The whole content without the title, as Markdown unless format says otherwise. The ETag header holds the revision and passes as If-Match of a PUT. Objects it points to show their title only if the account may see them, otherwise 'nicht verfügbar'. For everybody who may see the place.",
     params: pageParamsSchema,
-    responses: { 200: "markdown" },
+    query: pageContentQuerySchema,
+    responses: { 200: "page" },
+    errors: [503],
   },
   {
     method: "PUT",
     path: PAGE_CONTENT,
     summary: "Replace the content of a page",
-    description: `Needs the permission to edit in its place. Send the content as ${MARKDOWN_MEDIA_TYPE} with If-Match, or as JSON with content and version. Every change adds a version, sending what is already there adds none. Returns the page without its content.`,
+    description: `Needs the permission to edit in its place. Read it as Markdown, change that and send the whole back as ${MARKDOWN_MEDIA_TYPE} with If-Match, or as JSON with content and revision. Blocks whose Markdown stays the same keep everything. The revision may be an older one for 24 hours after it was replaced, then 409 revision_expired: changes that others made since are joined with this one, and merged names the blocks both changed. 409 block_conflict changes nothing, because this change would remove, move or convert a block that others changed. 409 content_would_be_lost changes nothing and names in losses what Markdown shows only as a directive and what is missing now: send it again with what may go in allow_loss. New references may only point to objects the account sees. 413 page_too_large for more than ${MAX_BLOCKS} blocks. A change adds a revision and no version, sending what is already there adds none. The answer holds IDs, never content.`,
     params: pageParamsSchema,
+    query: pageContentWriteQuerySchema,
     body: pageContentSchema,
     markdownBody: true,
-    responses: { 200: pageSchema },
-    versioned: true,
-    errors: [413],
-    batch: async () =>
-      (await import("@/app/api/v1/pages/[pageId]/content/route")).PUT,
+    responses: { 200: pageContentWrittenSchema },
+    versioned: "revision",
+    errors: [413, 503],
   },
 ];
