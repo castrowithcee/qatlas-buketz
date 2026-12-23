@@ -10,7 +10,10 @@ import {
   entryActor,
   instant,
   micros,
+  restorableDay,
   restorableUntil,
+  utcDate,
+  utcDayKey,
   type EntryActor,
 } from "@/lib/tasks/sql";
 import { checkEditable } from "./content-write";
@@ -59,22 +62,34 @@ export type TrashedPage = {
   id: string;
   title: string;
   type: string;
-  deletedAt: string;
-  deletedBy: EntryActor;
-  /** Null while nothing ends it. */
+  /** Null without project.history, like deletedBy. */
+  deletedAt: string | null;
+  /** Calendar date in UTC. */
+  deletedOn: string;
+  deletedBy: EntryActor | null;
+  /** Null while nothing ends it. Without project.history only its day, at 00:00 UTC. */
   restorableUntil: string | null;
   /** The page whose deletion took this one along. Null when it is not in the trash any more. */
   deletedWith: string | null;
   version: number;
 };
-const COLUMNS = `p.id, p.title, p.type_id AS type, ${instant("p.deleted_at")} AS "deletedAt",
-  ${entryActor("p", "deleted_by", "deleted_token_name")} AS "deletedBy",
-  ${restorableUntil("p.workspace_id", "p.deleted_at")} AS "restorableUntil",
+const SEES =
+  "p.place_id IN (SELECT app.places_with_permission('project.history'))";
+const forHistory = (value: string) => `CASE WHEN ${SEES} THEN ${value} END`;
+const COLUMNS = `p.id, p.title, p.type_id AS type,
+  ${forHistory(instant("p.deleted_at"))} AS "deletedAt",
+  ${utcDate("p.deleted_at")} AS "deletedOn",
+  ${forHistory(entryActor("p", "deleted_by", "deleted_token_name"))} AS "deletedBy",
+  CASE WHEN ${SEES} THEN ${restorableUntil("p.workspace_id", "p.deleted_at")}
+       ELSE ${restorableDay("p.workspace_id", "p.deleted_at")} END AS "restorableUntil",
   (SELECT w.id FROM page w
     WHERE w.id = p.deleted_with AND w.id <> p.id AND w.deleted_at IS NOT NULL) AS "deletedWith",
   p.version`;
 
-/** The time of the deletion in microseconds and the id of the last page of a part. */
+/**
+ * The time of the deletion and the id of the last page of a part: in microseconds with
+ * project.history in the place, else only its day.
+ */
 export type PageTrashCursor = { key: string; id: string };
 export type ListPageTrashResult =
   | { status: "ok"; items: TrashedPage[]; next: PageTrashCursor | null }
@@ -87,11 +102,14 @@ export function listTrashedPages(
   input: { limit: number; after: PageTrashCursor | null },
 ): Promise<ListPageTrashResult> {
   return withActingAccount(actor, async (client) => {
-    const may = (permission: "project.view" | "project.edit") =>
-      clientHasPlacePermission(client, place.kind, place.id, permission);
+    const may = (
+      permission: "project.view" | "project.edit" | "project.history",
+    ) => clientHasPlacePermission(client, place.kind, place.id, permission);
     if (!(await may("project.view"))) return { status: "not_found" as const };
     if (!(await may("project.edit"))) return { status: "forbidden" as const };
-    const key = micros("p.deleted_at");
+    const key = (await may("project.history"))
+      ? micros("p.deleted_at")
+      : utcDayKey("p.deleted_at");
     const { rows } = await withTrash(client, () =>
       client.query<{ key: string; json: TrashedPage }>(
         `SELECT ${key}::text AS key,

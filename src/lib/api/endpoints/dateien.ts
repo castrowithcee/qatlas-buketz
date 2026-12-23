@@ -12,8 +12,8 @@ import {
 import { teamspaceParamsSchema } from "./projektwissen";
 import { projectParamsSchema } from "./zugriff";
 
-const editorsOnly =
-  "null unless the account may edit in the project, because only then it may see who worked when.";
+const historyOnly =
+  "null unless the account may see the history in the place, because only then it may see who worked when.";
 export const fileSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid().nullable().meta({
@@ -47,34 +47,34 @@ export const fileSchema = z.object({
   createdBy: z
     .uuid()
     .nullable()
-    .meta({ description: `Account id, ${editorsOnly}` }),
+    .meta({ description: `Account id, ${historyOnly}` }),
   createdByToken: z
     .uuid()
     .nullable()
     .meta({
-      description: `Id of the API token it was created with, if any. ${editorsOnly}`,
+      description: `Id of the API token it was created with, if any. ${historyOnly}`,
     }),
   createdAt: z
     .string()
     .nullable()
-    .meta({ description: `ISO 8601 in UTC, ${editorsOnly}` }),
+    .meta({ description: `ISO 8601 in UTC, ${historyOnly}` }),
   updatedBy: z
     .uuid()
     .nullable()
     .meta({
-      description: `Account id of the current version, ${editorsOnly}`,
+      description: `Account id of the current version, ${historyOnly}`,
     }),
   updatedByToken: z
     .uuid()
     .nullable()
     .meta({
-      description: `Id of the API token of the current version, if any. ${editorsOnly}`,
+      description: `Id of the API token of the current version, if any. ${historyOnly}`,
     }),
   updatedAt: z
     .string()
     .nullable()
     .meta({
-      description: `Time of the current version, ISO 8601 in UTC, ${editorsOnly}`,
+      description: `Time of the current version, ISO 8601 in UTC, ${historyOnly}`,
     }),
 });
 export const FILE_FIELDS = Object.keys(fileSchema.shape);

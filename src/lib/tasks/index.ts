@@ -42,7 +42,7 @@ import {
   type TaskOrder,
   type TaskSort,
 } from "./rules";
-import { DEADLINE_END_SQL, instant, micros } from "./sql";
+import { DEADLINE_END_SQL, instant, micros, utcDate, utcDayKey } from "./sql";
 
 export * from "./attachments";
 export * from "./claim";
@@ -97,7 +97,9 @@ export type Task = TaskDependencies &
     version: number;
     /** Calendar date of the last change in UTC. */
     updatedOn: string;
-    // Who worked when is only shown with project.edit, null without it.
+    /** Calendar date of the creation in UTC. */
+    createdOn: string;
+    // Who worked when is only shown with project.history, null without it.
     createdBy: string | null;
     createdByToken: string | null;
     createdAt: string | null;
@@ -111,9 +113,9 @@ const taskDate = (name: string) =>
         WHEN t.${name}_date IS NOT NULL
         THEN json_build_object('date', to_char(t.${name}_date, 'YYYY-MM-DD')) END`;
 const CAN_EDIT = "app.has_task_permission(t.id, 'project.edit')";
-/** Whether the actor may edit the task t, asked once for all fields. */
-const RIGHTS_SQL = `(SELECT ${CAN_EDIT} AS can_edit OFFSET 0) r`;
-const forEditors = (value: string) => `CASE WHEN r.can_edit THEN ${value} END`;
+/** Whether the actor may see who worked when on the task t, asked once for all fields. */
+const RIGHTS_SQL = `(SELECT app.has_task_permission(t.id, 'project.history') AS sees OFFSET 0) r`;
+const forHistory = (value: string) => `CASE WHEN r.sees THEN ${value} END`;
 
 const FIELD_SQL: Record<TaskField, string> = {
   id: "t.id",
@@ -137,11 +139,12 @@ const FIELD_SQL: Record<TaskField, string> = {
   claim: CLAIM_SQL,
   attachments: ATTACHMENT_SQL,
   version: "t.version",
-  updatedOn: "to_char(t.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
-  createdBy: forEditors("t.created_by"),
-  createdByToken: forEditors("t.created_by_token"),
-  createdAt: forEditors(instant("t.created_at")),
-  updatedAt: forEditors(instant("t.updated_at")),
+  updatedOn: utcDate("t.updated_at"),
+  createdOn: utcDate("t.created_at"),
+  createdBy: forHistory("t.created_by"),
+  createdByToken: forHistory("t.created_by_token"),
+  createdAt: forHistory(instant("t.created_at")),
+  updatedAt: forHistory(instant("t.updated_at")),
 };
 export const TASK_FIELDS = Object.keys(FIELD_SQL) as TaskField[];
 
@@ -225,15 +228,13 @@ const CREATED_KEY = micros("t.created_at");
 export function sortKey(
   sort: Exclude<TaskSort, "position">,
   descending: boolean,
-  editor: boolean,
+  exact: boolean,
 ): string {
   switch (sort) {
     case "createdAt":
       return CREATED_KEY;
     case "updatedAt":
-      return editor
-        ? micros("t.updated_at")
-        : "((t.updated_at AT TIME ZONE 'UTC')::date - DATE '1970-01-01')::bigint";
+      return exact ? micros("t.updated_at") : utcDayKey("t.updated_at");
     case "priority":
       return "array_position(enum_range(NULL::task_priority), t.priority)::bigint";
     case "deadline": {
@@ -297,7 +298,7 @@ export function listTasksPage(
                 await clientHasProjectPermission(
                   client,
                   projectId,
-                  "project.edit",
+                  "project.history",
                 ),
               ),
               type: "bigint",

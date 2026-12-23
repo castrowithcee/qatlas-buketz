@@ -207,6 +207,7 @@ describe("create, read and change", () => {
       attachments: [],
       version: 1,
       updatedOn: (task.updatedAt as string).slice(0, 10),
+      createdOn: (task.createdAt as string).slice(0, 10),
       createdBy: ids.editor,
       createdByToken: tokenId,
       createdAt: expect.stringMatching(/^\d{4}-.*Z$/),

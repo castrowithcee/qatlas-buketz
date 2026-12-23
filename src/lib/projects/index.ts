@@ -39,10 +39,12 @@ import {
   type ProjectDetails,
   type ProjectDetailsChange,
 } from "./details";
+import type { ProjectHistoryAccess } from "./history-access";
 import { normalizeProjectName } from "./name";
 import type { ProjectSharing } from "./sharing";
 
 export * from "./details";
+export * from "./history-access";
 export * from "./members";
 export * from "./sharing";
 export { normalizeProjectName, PROJECT_NAME_MAX_LENGTH } from "./name";
@@ -81,6 +83,8 @@ export type ProjectSummary = {
   customFields: FieldValues;
   /** Who shares its tasks with other projects. Null unless the actor manages the project. */
   sharing: ProjectSharing | null;
+  /** Who sees history and earlier versions. Null unless the actor manages the project. */
+  historyAccess: ProjectHistoryAccess | null;
   /** One of the groups with a role in it, whose leads manage it. */
   responsibleGroup: ResponsibleGroup | null;
   version: number;
@@ -154,6 +158,7 @@ function recordProject(
 const SUMMARY_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
        p.archived_at IS NOT NULL AS archived, p.version,
        CASE WHEN app.has_project_permission(p.id, 'project.manage') THEN p.sharing END AS sharing,
+       CASE WHEN app.has_project_permission(p.id, 'project.manage') THEN p.history_access END AS "historyAccess",
        ${fieldValuesSql("project_id", "p.id")} AS "customFields",
        ${responsibleGroupSql("p.id")} AS "responsibleGroup",
        (SELECT s.name FROM (${strongestRoleSql("p.id", "app.acting_account()")}) s) AS "roleName"`;
@@ -323,6 +328,7 @@ export type ProjectChange = ProjectDetailsChange & {
   /** Archiving an archived project keeps its first archive time. */
   archived?: true;
   sharing?: ProjectSharing;
+  historyAccess?: ProjectHistoryAccess;
   /** One of the groups with a role in it, null for none. Not for a token. */
   responsibleGroupId?: string | null;
   /** New values by field id, null empties a field. */
@@ -362,7 +368,7 @@ const DETAIL_COLUMNS: Record<ProjectDetail, string> = {
 const DETAILS = Object.keys(DETAIL_COLUMNS) as ProjectDetail[];
 
 /**
- * Renames, archives, sets who shares the tasks, the responsible group, the details and the values
+ * Renames, archives, sets who shares the tasks, who sees the history, the responsible group, the details and the values
  * of the fields of the project itself.
  * Values alone need project.edit, everything else project.manage, which is "structure and members".
  * To an account that is no member the project does not exist.
@@ -389,6 +395,7 @@ export async function changeProject(
     name === undefined &&
     change.archived === undefined &&
     change.sharing === undefined &&
+    change.historyAccess === undefined &&
     change.responsibleGroupId === undefined &&
     details.length === 0;
   const { responsibleGroupId } = change;
@@ -473,8 +480,9 @@ export async function changeProject(
                 archived_at = CASE WHEN $3::boolean THEN COALESCE(archived_at, now())
                                    ELSE archived_at END,
                 version = version + $4::integer,
-                sharing = COALESCE($5::text, sharing)${details
-                  .map((key, i) => `, ${DETAIL_COLUMNS[key]} = $${i + 6}`)
+                sharing = COALESCE($5::text, sharing),
+                history_access = COALESCE($6::text, history_access)${details
+                  .map((key, i) => `, ${DETAIL_COLUMNS[key]} = $${i + 7}`)
                   .join("")}
           WHERE id = $1`,
         [
@@ -485,6 +493,7 @@ export async function changeProject(
           // which sets the version.
           fields.changes.length > 0 || responsible === "change" ? 1 : 0,
           change.sharing ?? null,
+          change.historyAccess ?? null,
           ...details.map((key) =>
             key === "webLinks"
               ? JSON.stringify(checked.change.webLinks)
