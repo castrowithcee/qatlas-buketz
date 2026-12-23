@@ -40,7 +40,7 @@ export function TaskCard({
   return (
     <li
       data-drag-item={canEdit ? task.id : undefined}
-      className="border-line bg-surface rounded-box flex flex-col border text-sm"
+      className="border-line bg-bg rounded-box flex flex-col border text-sm"
     >
       {(task.parent || task.hiddenParent) && (
         <div className="px-3 pt-2">

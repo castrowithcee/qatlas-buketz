@@ -69,7 +69,7 @@
   --mark-pink: light-dark(#fbe2ef, #3f1f31);
   --mark-red: light-dark(#fde3e4, #421d22);
 
-  --panel-width: 28rem;
+  --panel-width: 27rem;
 
   /* Smallest target: compact for a mouse, 44px at the default text size for a finger. */
   --target: 2rem;

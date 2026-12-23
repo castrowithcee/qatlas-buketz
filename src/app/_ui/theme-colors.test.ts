@@ -73,7 +73,16 @@ const TEXT = [
 ];
 // Outlines of controls and of the focus, and the colours of the status shapes.
 const SHAPES = pairs(
-  ["control", "accent", "negative", "positive", "fg", "muted"],
+  [
+    "control",
+    "accent",
+    "negative",
+    "positive",
+    "notice",
+    "faint",
+    "fg",
+    "muted",
+  ],
   [...SURFACES, ...SOFT],
 );
 
