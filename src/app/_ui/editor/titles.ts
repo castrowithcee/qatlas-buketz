@@ -7,6 +7,8 @@ export type LoadTitles = (
 ) => Promise<(Target & { title: string })[]>;
 
 const WAIT_MS = 50;
+/** After these waits a failed request is made again. */
+const RETRY_MS = [1_000, 4_000];
 /** As many as one request may ask for. */
 export const MAX_TITLES = 500;
 
@@ -31,6 +33,18 @@ export class PageTitles {
     return this.round;
   }
 
+  /** A title that is only late must not pass for one the reader may not see. */
+  private async tryLoad(part: Target[]) {
+    for (const wait of RETRY_MS) {
+      try {
+        return await this.load(part);
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
+    }
+    return this.load(part);
+  }
+
   private async ask() {
     await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
     const asked = [...this.waiting.values()];
@@ -39,7 +53,7 @@ export class PageTitles {
     for (let from = 0; from < asked.length; from += MAX_TITLES) {
       const part = asked.slice(from, from + MAX_TITLES);
       // Without an answer they read as not available, until the page is opened again.
-      const found = await this.load(part).catch(() => []);
+      const found = await this.tryLoad(part).catch(() => []);
       for (const target of part) this.known.set(keyOf(target), undefined);
       for (const it of found) this.known.set(keyOf(it), it.title);
     }

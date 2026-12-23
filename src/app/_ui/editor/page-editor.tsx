@@ -207,6 +207,12 @@ export function PageEditor({
       {/* Stays in view on a long page. */}
       <div className="bg-bg sticky top-0 z-10 flex min-h-8 items-center py-1">
         {end !== "gone" && <SaveLook state={save} />}
+        {/* Over the text, which would jump otherwise, and gone with the next change. */}
+        {refusal && (
+          <div className="absolute inset-x-0 top-full">
+            <Notice tone="error">{refusal}</Notice>
+          </div>
+        )}
       </div>
       <div role="status" className="empty:hidden">
         {end ? (
@@ -243,7 +249,6 @@ export function PageEditor({
           es offen, bis die Verbindung wieder da ist.
         </Notice>
       )}
-      {refusal && <Notice tone="error">{refusal}</Notice>}
       {isShown && blocks >= MANY_BLOCKS && (
         <Notice>
           Diese Seite hat {blocks.toLocaleString("de-DE")} von höchstens{" "}
