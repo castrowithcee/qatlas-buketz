@@ -567,6 +567,98 @@ body {
   }
 }
 
+/* A comparison of two versions. Every change has words and a line of its own, not only a colour. */
+@layer components {
+  .page-compare {
+    & ins {
+      background: var(--positive-soft);
+      text-decoration: underline;
+    }
+    & del {
+      background: var(--negative-soft);
+      text-decoration: line-through;
+    }
+    /* Read aloud, not shown: screen readers do not announce ins and del. */
+    & :where(ins, del)::before,
+    & :where(ins, del)::after {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    & ins::before {
+      content: " eingefügt: ";
+    }
+    & del::before {
+      content: " gelöscht: ";
+    }
+    & :where(ins, del)::after {
+      content: " Ende ";
+    }
+    & span[data-change] {
+      text-decoration: underline wavy;
+    }
+    /* A row of a table takes no content of its own, its first cell does. */
+    & [data-change]:not(tr, table),
+    & tr[data-change] > :first-child {
+      outline: 2px solid var(--control);
+      outline-offset: 1px;
+    }
+    & [data-change]:not(tr, table)::before,
+    & tr[data-change] > :first-child::before {
+      margin-inline-end: 0.5rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    & [data-change="added"]:not(tr, table),
+    & tr[data-change="added"] > :first-child {
+      outline-style: solid;
+    }
+    & [data-change="added"]:not(tr, table)::before,
+    & tr[data-change="added"] > :first-child::before {
+      content: "[Neu]";
+    }
+    & [data-change="removed"]:not(tr, table),
+    & tr[data-change="removed"] > :first-child {
+      outline-style: double;
+    }
+    & [data-change="removed"]:not(tr, table)::before,
+    & tr[data-change="removed"] > :first-child::before {
+      content: "[Entfernt]";
+    }
+    & [data-change="moved"]:not(tr, table),
+    & tr[data-change="moved"] > :first-child {
+      outline-style: dashed;
+    }
+    & [data-change="moved"]:not(tr, table)::before,
+    & tr[data-change="moved"] > :first-child::before {
+      content: "[Verschoben]";
+    }
+    & [data-change="changed"]:not(tr, table),
+    & tr[data-change="changed"] > :first-child {
+      outline-style: dotted;
+    }
+    & [data-change="changed"]:not(tr, table)::before,
+    & tr[data-change="changed"] > :first-child::before {
+      content: "[Geändert]";
+    }
+    & [data-change="formatted"]:not(tr, table),
+    & tr[data-change="formatted"] > :first-child {
+      outline-style: dotted;
+    }
+    & [data-change="formatted"]:not(tr, table)::before,
+    & tr[data-change="formatted"] > :first-child::before {
+      content: "[Neu formatiert]";
+    }
+    & [data-change="moved changed"]:not(tr, table)::before,
+    & tr[data-change="moved changed"] > :first-child::before {
+      content: "[Verschoben und geändert]";
+    }
+  }
+}
+
 /* The side panel of Sheet covers the right edge; the page moves beside it. */
 @media (min-width: 64rem) {
   html:has([data-side-panel]) #inhalt {

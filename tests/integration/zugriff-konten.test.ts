@@ -600,6 +600,7 @@ COMMIT;`);
       "invitation",
       "page",
       "search_entry",
+      "search_trash_entry",
       "task",
       "task_attachment",
       "task_comment",

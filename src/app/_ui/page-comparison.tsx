@@ -1,0 +1,222 @@
+import type { PageComparison } from "@/lib/pages/collab";
+
+/** What differs between two versions, readable without colour. */
+
+type Row = PageComparison["rows"][number];
+type Changed = Exclude<Row, { change: "unchanged" }>;
+type Block = Changed["blocks"][number];
+
+const TYPES: Record<string, string> = {
+  paragraph: "Absatz",
+  heading: "Überschrift",
+  bulletList: "Aufzählung",
+  orderedList: "Nummerierte Liste",
+  taskList: "Checkliste",
+  listItem: "Listenpunkt",
+  taskItem: "Aufgabenpunkt",
+  blockquote: "Zitat",
+  codeBlock: "Code",
+  table: "Tabelle",
+  tableRow: "Tabellenzeile",
+  callout: "Hinweiskasten",
+  details: "Aufklappbereich",
+  columns: "Spalten",
+  column: "Spalte",
+  horizontalRule: "Trennlinie",
+  image: "Bild",
+  file: "Datei",
+  database: "Datenbank",
+  bookmark: "Lesezeichen",
+};
+const ATTRIBUTES: Record<string, string> = {
+  color: "Farbe",
+  background: "Hintergrundfarbe",
+  align: "Ausrichtung",
+  level: "Ebene",
+  start: "Startnummer",
+  checked: "Haken",
+  language: "Sprache",
+  kind: "Art",
+  icon: "Symbol",
+  width: "Breite",
+  colwidth: "Spaltenbreite",
+  alt: "Alternativtext",
+  caption: "Bildunterschrift",
+  href: "Adresse",
+  title: "Titel",
+};
+const WHAT: Record<Block["differs"][number], string> = {
+  type: "Art des Bausteins",
+  attributes: "Eigenschaften",
+  text: "Text",
+  format: "Formatierung",
+  content: "Inhalt",
+};
+const CHANGES: Record<Block["change"][number], string> = {
+  added: "neu",
+  removed: "entfernt",
+  moved: "verschoben",
+  changed: "geändert",
+};
+
+const typeName = (type: string) => TYPES[type] ?? "Baustein";
+
+function describe({ type, change, differs, attributes }: Block): string {
+  const details = differs.map((it) =>
+    it === "attributes"
+      ? `${WHAT[it]}: ${attributes.map((name) => ATTRIBUTES[name] ?? name).join(", ")}`
+      : WHAT[it],
+  );
+  return `${typeName(type)} ${change.map((it) => CHANGES[it]).join(" und ")}${
+    details.length > 0 ? ` (${details.join("; ")})` : ""
+  }`;
+}
+
+const LABELS: Record<Changed["change"], string> = {
+  added: "Neu",
+  removed: "Entfernt",
+  moved: "Verschoben",
+  changed: "Geändert",
+};
+
+/** Only HTML of the checked converter, as comparePages gives it. */
+function Html({ html }: { html: string }) {
+  return (
+    <div
+      className="page-content page-compare"
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
+function ChangedRow({ row }: { row: Changed }) {
+  const { change, type, before, after, blocks } = row;
+  // A moved block has a row where it was and one where it is.
+  const label =
+    change !== "moved"
+      ? LABELS[change]
+      : before !== null
+        ? "Verschoben: stand bisher hier"
+        : after !== null
+          ? "Verschoben: steht jetzt hier"
+          : LABELS.moved;
+  return (
+    <li
+      data-row={change}
+      className="border-control rounded-box flex min-w-0 flex-col gap-1 border p-3"
+    >
+      <h3 className="text-sm font-semibold">
+        {label}: {typeName(type)}
+      </h3>
+      {blocks.length > 0 && (
+        <ul className="text-muted list-disc pl-5 text-sm">
+          {blocks.map((block, index) => (
+            <li key={index}>{describe(block)}</li>
+          ))}
+        </ul>
+      )}
+      {before === null && after === null && (
+        <p className="text-muted text-sm">Inhalt nicht angezeigt.</p>
+      )}
+      {change === "changed" ? (
+        <>
+          {before !== null && (
+            <section aria-label="Vorher">
+              <h4 className="text-muted text-xs font-medium">Vorher</h4>
+              <Html html={before} />
+            </section>
+          )}
+          {after !== null && (
+            <section aria-label="Nachher">
+              <h4 className="text-muted text-xs font-medium">Nachher</h4>
+              <Html html={after} />
+            </section>
+          )}
+        </>
+      ) : (
+        <Html html={(after ?? before) || ""} />
+      )}
+    </li>
+  );
+}
+
+const count = (n: number) =>
+  n === 1 ? "1 unveränderter Baustein" : `${n} unveränderte Bausteine`;
+
+export function PageComparisonView({
+  comparison: { from, to, title, rows, omitted },
+  typeName: nameOfType,
+}: {
+  comparison: PageComparison;
+  /** Of the page type, also of one that is not in use any more. */
+  typeName: (id: string) => string;
+}) {
+  const isRetyped = from.type !== to.type;
+  const isSame =
+    !title && !isRetyped && rows.every(({ change }) => change === "unchanged");
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {title && (
+        <section
+          aria-label="Titel"
+          className="border-control rounded-box border p-3"
+        >
+          <h3 className="text-sm font-semibold">Titel geändert</h3>
+          <p className="page-content page-compare">
+            {title.map(({ change, text }, index) =>
+              change === "added" ? (
+                <ins key={index}>{text}</ins>
+              ) : change === "removed" ? (
+                <del key={index}>{text}</del>
+              ) : (
+                <span key={index}>{text}</span>
+              ),
+            )}
+          </p>
+        </section>
+      )}
+      {isRetyped && (
+        <section
+          aria-label="Typ"
+          className="border-control rounded-box border p-3"
+        >
+          <h3 className="text-sm font-semibold">Typ geändert</h3>
+          <p className="page-content page-compare">
+            <del>{nameOfType(from.type)}</del> <ins>{nameOfType(to.type)}</ins>
+          </p>
+        </section>
+      )}
+      {omitted > 0 && (
+        <p role="status" className="bg-notice-soft rounded-box p-3 text-sm">
+          Der Vergleich ist zu groß, um alles zu zeigen. Nicht angezeigte Teile:{" "}
+          {omitted}.
+        </p>
+      )}
+      {isSame && (
+        <p>Am Inhalt, am Titel und am Typ hat sich nichts geändert.</p>
+      )}
+      <ol aria-label="Unterschiede" className="flex min-w-0 flex-col gap-3">
+        {rows.map((row, index) =>
+          row.change !== "unchanged" ? (
+            <ChangedRow key={index} row={row} />
+          ) : (
+            <li key={index} className="text-muted min-w-0 text-sm">
+              {row.html === null ? (
+                <p>{count(row.count)}</p>
+              ) : (
+                <details>
+                  <summary className="min-h-target cursor-pointer content-center">
+                    {count(row.count)}
+                  </summary>
+                  <div className="text-fg text-base">
+                    <Html html={row.html} />
+                  </div>
+                </details>
+              )}
+            </li>
+          ),
+        )}
+      </ol>
+    </div>
+  );
+}
