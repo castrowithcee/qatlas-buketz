@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { filterValueName } from "@/app/_ui/display-options";
 import { givenViews } from "@/lib/views/my-tasks";
 import {
   filterGroups,
-  filterValueName,
   groupingOf,
   readView,
   taskQuery,

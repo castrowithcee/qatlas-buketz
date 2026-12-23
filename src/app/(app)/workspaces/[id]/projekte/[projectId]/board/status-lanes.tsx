@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
+import { laneId } from "@/app/_ui/lane";
 import { focusMoved } from "../aufgaben/arrange";
 import { TaskDragArea, TaskMoveMenu } from "../aufgaben/project-move";
 import { useSetStatus, useStatusChange } from "../aufgaben/status-change";
 import type { StatusChoice } from "../aufgaben/status-menu";
-import { laneId } from "./lanes";
 
 /** The columns by status: a task dropped on one gets its status. */
 export function StatusLanes({

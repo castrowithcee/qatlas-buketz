@@ -103,4 +103,25 @@ describe("Rename", () => {
     expect(alert.textContent).toBe("Schon vergeben.");
     expect(input.getAttribute("aria-describedby")).toBe(alert.id);
   });
+
+  it("takes up what was typed when it is rendered anew elsewhere", () => {
+    let text = "";
+    const draft = { read: () => text, write: (next: string) => (text = next) };
+    const field = (key: string) => (
+      <Rename
+        key={key}
+        name="Alt"
+        draft={draft}
+        save={async () => {}}
+        onClose={() => {}}
+      />
+    );
+    const { rerender } = render(field("a"));
+    fireEvent.input(screen.getByRole("textbox"), { target: { value: "Neu" } });
+    rerender(field("b"));
+    const input = screen.getByRole<HTMLInputElement>("textbox");
+    expect(input.value).toBe("Neu");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(text).toBe("");
+  });
 });

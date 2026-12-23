@@ -24,11 +24,14 @@ export function normalizeViewName(input: string): string | null {
     : null;
 }
 
-const optionsSchema = <C extends string>(columns: [C, ...C[]]) =>
+const optionsSchema = <C extends string>(
+  columns: [C, ...C[]],
+  defaults = { group: "abschnitt", sort: "reihenfolge" },
+) =>
   z
     .strictObject({
-      group: text(60).default("abschnitt"),
-      sort: text(60).default("reihenfolge"),
+      group: text(60).default(defaults.group),
+      sort: text(60).default(defaults.sort),
       descending: z.boolean().default(false),
       columns: z.enum(columns).default("status" as never),
       filters: z
@@ -48,4 +51,16 @@ export const myViewOptionsSchema = optionsSchema([
   "abschnitt",
   "projekt",
 ]);
+/** Of the project overview. */
+export const projectViewOptionsSchema = optionsSchema(["status"], {
+  group: "keine",
+  sort: "name",
+});
 export type StoredViewOptions = z.output<typeof myViewOptionsSchema>;
+export type StoredProjectViewOptions = z.output<
+  typeof projectViewOptionsSchema
+>;
+
+export const PROJECT_VIEW_PRESENTATIONS = ["table", "board"] as const;
+export type ProjectViewPresentation =
+  (typeof PROJECT_VIEW_PRESENTATIONS)[number];

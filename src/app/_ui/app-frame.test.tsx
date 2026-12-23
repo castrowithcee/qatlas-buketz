@@ -528,7 +528,13 @@ describe("AppFrame", () => {
       "Mitglieder",
       "Link kopieren",
     ]);
-    expect(names("Werk")).toEqual(["Link kopieren"]);
+    // What such a member may only read.
+    expect(names("Werk")).toEqual([
+      "Gruppen",
+      "Felder",
+      "Kataloge",
+      "Link kopieren",
+    ]);
     expect(
       nav.queryByRole("button", { name: "Neues Projekt anlegen" }),
     ).toBeNull();

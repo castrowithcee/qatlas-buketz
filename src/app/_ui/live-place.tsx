@@ -11,7 +11,12 @@ import {
 import { HOME_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
 import type { PagePlace } from "@/lib/pages";
 import { buttonClass } from "./button";
-import { followChanges, shownIn, type Connection } from "./follow-changes";
+import {
+  followChanges,
+  shownIn,
+  type Change,
+  type Connection,
+} from "./follow-changes";
 import { Icon } from "./icons";
 import { losePages, takeRescuedTexts } from "./open-pages";
 import {
@@ -45,18 +50,26 @@ export function takeLost(
   void cleared.finally(() => offer([...own, ...rescued()], true));
 }
 
-/** Keeps the pages of a project or teamspace up to date and says when that is not possible. */
+/**
+ * Keeps the pages of a project or teamspace, or a page about the whole workspace, up to date and
+ * says when that is not possible.
+ */
 export function LivePlace({
   accountId,
   workspaceId,
-  place,
+  place = null,
+  concerns,
   children,
 }: {
   accountId: string;
   workspaceId: string;
-  place: PagePlace;
+  /** Null for the whole workspace. */
+  place?: PagePlace | null;
+  /** Which changes the page shows; by default those of its place. Stable between renders. */
+  concerns?: (change: Change) => boolean;
   children: ReactNode;
 }) {
+  const placeId = place?.id ?? null;
   const router = useRouter();
   const [connection, setConnection] = useState<Connection>("ok");
   const [texts, setTexts] = useState<OwnText[]>([]);
@@ -66,15 +79,15 @@ export function LivePlace({
   useEffect(() => {
     const following = followChanges({
       workspaceId,
-      placeId: place.id,
-      concerns: shownIn(place.id),
+      placeId,
+      concerns: concerns ?? shownIn(placeId ?? ""),
       refresh: () => startRefresh(() => router.refresh()),
       onPages: pagesChanged,
       onConnection(next) {
         setConnection(next);
         if (next !== "lost") return;
         // Before the pages go away with the place.
-        takeLost(accountId, place.id, (all, complete) => {
+        takeLost(accountId, placeId ?? "", (all, complete) => {
           setTexts(all);
           // The navigation, the router and the memory of the tab still hold what is gone. The page
           // that answers the address then offers the texts. Not earlier: whatever takes them before
@@ -85,7 +98,7 @@ export function LivePlace({
     });
     follower.current = following;
     return following.stop;
-  }, [accountId, workspaceId, place.id, router]);
+  }, [accountId, workspaceId, placeId, concerns, router]);
 
   useEffect(() => {
     if (!refreshing) follower.current?.refreshed();

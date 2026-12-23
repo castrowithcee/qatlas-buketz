@@ -26,7 +26,7 @@ import { Menu, type MenuItem } from "./menu";
 import type { NavPlace, NavWorkspace } from "./nav-entries";
 import { Rename } from "./rename";
 import { Sheet } from "./sheet";
-import { workspaceSettings } from "./settings-nav";
+import { readableAreas, workspaceSettings } from "./settings-nav";
 
 type Kind = "project" | "teamspace";
 
@@ -362,6 +362,11 @@ export function useRowActions(
                   },
                 ]
               : []),
+            ...readableAreas(workspace).map(({ title, href, icon }) => ({
+              id: href,
+              label: title,
+              icon,
+            })),
             COPY,
           ]}
           onSelect={(id) => {
