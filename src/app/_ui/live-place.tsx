@@ -13,6 +13,7 @@ import type { PagePlace } from "@/lib/pages";
 import { buttonClass } from "./button";
 import { followChanges, type Connection } from "./follow-changes";
 import { Icon } from "./icons";
+import { losePages, takeRescuedTexts } from "./open-pages";
 import {
   handOver,
   OfferedTexts,
@@ -21,6 +22,7 @@ import {
   type OwnText,
 } from "./own-text";
 import { pagesChanged } from "./page-tree-store";
+import { RescuedTextSheet } from "./rescued-text";
 import { projectKey } from "./use-save";
 
 /** Keeps the pages of a project or teamspace up to date and says when that is not possible. */
@@ -50,11 +52,23 @@ export function LivePlace({
       onConnection(next) {
         setConnection(next);
         if (next !== "lost") return;
-        const own = takeOwnTexts(projectKey(accountId, place.id));
+        // Before the pages go away with the place.
+        const cleared = losePages(place.id);
+        const rescued = () =>
+          takeRescuedTexts().map(({ text }) => ({ label: "Seite", text }));
+        const own = [
+          ...takeOwnTexts(projectKey(accountId, place.id)),
+          ...rescued(),
+        ];
         setTexts(own);
         // The navigation, the router and the memory of the tab still hold what is gone. The page
         // that answers the address then offers the texts.
-        if (handOver(accountId, own)) window.location.reload();
+        void cleared.finally(() => {
+          const all = [...own, ...rescued()];
+          setTexts(all);
+          // Not earlier: whatever takes them before the load would lose them to it.
+          if (handOver(accountId, all)) window.location.reload();
+        });
       },
     });
     follower.current = following;
@@ -68,6 +82,7 @@ export function LivePlace({
   if (connection === "lost") return <AccessLost texts={texts} />;
   return (
     <>
+      <RescuedTextSheet />
       {children}
       {/* Stays above the navigation bar of small screens and hides nothing at the end of the page. */}
       <div className="pointer-events-none sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex justify-center px-4 md:bottom-4">

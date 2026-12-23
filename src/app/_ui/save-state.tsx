@@ -5,11 +5,12 @@ import { Button } from "./button";
 import { Notice } from "./form";
 import { Icon } from "./icons";
 
-/** local: kept on this device; confirmed: the server has it; failed: not accepted or no answer. */
-export type SaveState = "local" | "confirmed" | "failed";
+/** local: kept on this device; saving: on its way; confirmed: the server has it; failed: not accepted or no answer. */
+export type SaveState = "local" | "saving" | "confirmed" | "failed";
 
 const LOOK = {
   local: { icon: "save", text: "Lokal gespeichert", tone: "text-muted" },
+  saving: { icon: "save", text: "Wird gespeichert", tone: "text-muted" },
   confirmed: {
     icon: "check",
     text: "Vom Server bestätigt",
