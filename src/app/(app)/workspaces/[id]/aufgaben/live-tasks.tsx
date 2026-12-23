@@ -183,9 +183,14 @@ export function LiveTasks({
         leaving.current = true;
         if (!wasOpen) return window.location.reload();
         // Only the address behind the task knows the display.
-        window.addEventListener("popstate", () => window.location.reload(), {
-          once: true,
-        });
+        window.addEventListener(
+          "popstate",
+          () => {
+            handOver(accountId, lostTexts.current, window.location.href);
+            window.location.reload();
+          },
+          { once: true },
+        );
         window.history.back();
       }),
     [accountId],
