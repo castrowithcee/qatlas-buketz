@@ -134,6 +134,23 @@ export const claimSchema = z.object({
   claimant: actorSchema,
   expiresAt: z.string().meta({ description: "ISO 8601 in UTC." }),
 });
+export const scanStatusSchema = z
+  .enum(["pending", "clean", "unscanned", "blocked"])
+  .meta({
+    description:
+      "State of the virus scan of this version. pending: not scanned yet, only the account that uploaded it sees it. clean: scanned without a finding. unscanned: usable, but not known to be clean, because it is encrypted, beyond the limits of the scanner or was never scanned. blocked: malware was found, nobody can download it and only the account that uploaded it still sees it.",
+  });
+export const findingSchema = z
+  .object({
+    version: z.int().meta({ description: "The blocked version." }),
+    name: z.string().meta({ description: "Its name. Untrusted." }),
+    threat: z.string().meta({ description: "What the scanner found." }),
+  })
+  .nullable()
+  .meta({
+    description:
+      "The version this account uploaded last and that the virus scan blocked, until there is a newer one. The other fields show the version before, if there is one. Null for every other account.",
+  });
 export const attachmentShape = {
   id: z.uuid(),
   project: z.uuid().meta({
@@ -155,6 +172,8 @@ export const attachmentShape = {
   fileVersion: z
     .int()
     .meta({ description: "The current version of the file." }),
+  scanStatus: scanStatusSchema,
+  finding: findingSchema,
   attachedBy: actorSchema,
   attachedOn: z.string().meta({ description: "Date in UTC, YYYY-MM-DD." }),
   attachedAt: z.string().nullable().meta({
