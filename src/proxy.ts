@@ -6,6 +6,9 @@ import {
   SIGN_IN_PATH,
 } from "@/lib/auth/routes";
 import { getAuth } from "@/lib/auth/server";
+import { countAddress, countAppRequest } from "@/lib/rate-limit/clients";
+import { tooManyRequests } from "@/lib/rate-limit/refusal";
+import { limitOf } from "@/lib/rate-limit/routes";
 
 /**
  * Passes a request for a page on, with the content security policy of the document. Only scripts of
@@ -30,14 +33,21 @@ function renderPage(request: NextRequest): NextResponse {
 }
 
 /**
- * First gate for every route except /api/v1, whose handlers authenticate themselves: a session validated against the database, not just a cookie
- * that is present. Pages and operations check again on their own (see src/lib/auth/page.ts).
+ * First gate for every route except /api/v1, whose handlers authenticate themselves: a session
+ * validated against the database, not just a cookie that is present. Pages and operations check
+ * again on their own (see src/lib/auth/page.ts). It also counts every request against its limit, as
+ * far as src/lib/rate-limit/routes.ts does not leave that to somebody else.
  */
-export async function proxy(request: NextRequest): Promise<NextResponse> {
-  const kind = classifyPath(request.nextUrl.pathname);
+export async function proxy(request: NextRequest): Promise<Response> {
+  const { pathname } = request.nextUrl;
+  const kind = classifyPath(pathname);
   if (kind === "public") {
+    if (limitOf(pathname).by === "proxy") {
+      const refusal = await countAddress(request.headers);
+      if (refusal) return tooManyRequests(request.headers, refusal);
+    }
     const response = renderPage(request);
-    if (request.nextUrl.pathname.startsWith(INVITATION_PREFIX)) {
+    if (pathname.startsWith(INVITATION_PREFIX)) {
       // The path carries a one-time token: keep it out of caches and Referer headers.
       response.headers.set("Cache-Control", "no-store");
       response.headers.set("Referrer-Policy", "no-referrer");
@@ -60,8 +70,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       returnHeaders: true,
     });
 
-  let response: NextResponse;
-  if (session && (await isAccountOpen(session.user.id))) {
+  const isSignedIn = session && (await isAccountOpen(session.user.id));
+  const refusal = isSignedIn
+    ? await countAppRequest(session.user.id)
+    : await countAddress(request.headers);
+  let response: Response;
+  if (refusal) {
+    response = tooManyRequests(request.headers, refusal);
+  } else if (isSignedIn) {
     response = kind === "page" ? renderPage(request) : NextResponse.next();
   } else if (kind === "api") {
     response = NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -80,6 +96,6 @@ export const config = {
   // Uploads go past the proxy: for whatever passes it, Next.js holds the body in memory and hands on
   // only the first 10 MB. They authenticate through apiRoute like everything under /api/v1.
   matcher: [
-    "/((?!_next/static|favicon.ico|api/v1/projects/[^/]+/files$|api/v1/teamspaces/[^/]+/files$|api/v1/files/[^/]+/versions$|api/v1/tasks/[^/]+/projects/[^/]+/attachments$).*)",
+    "/((?!_next/static/|api/v1/projects/[^/]+/files$|api/v1/teamspaces/[^/]+/files$|api/v1/files/[^/]+/versions$|api/v1/tasks/[^/]+/projects/[^/]+/attachments$|api/v1/page-imports/[^/]+/archive$|api/v1/page-imports/[^/]+/files$).*)",
   ],
 };

@@ -113,7 +113,7 @@ beforeAll(async () => {
   const tokens = (["u", "ia", "other", "lim", "ui"] as const)
     .map(
       (n) =>
-        `(${q(ids[n])}, ${q(`lists ${run}`)}, ${q(tok[n].hash)}, ${q(tok[n].displayPrefix)})`,
+        `(${q(ids[n])}, ${q(`lists ${run}`)}, ${q(tok[n].hash)}, ${q(tok[n].displayPrefix)}, ${n === "lim" ? 20 : "NULL"})`,
     )
     .join(",");
   const role = (key: string) =>
@@ -128,7 +128,7 @@ beforeAll(async () => {
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ${users};
 INSERT INTO app.instance_admin (user_id) VALUES (${q(ids.ia)});
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
-INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ${tokens};
+INSERT INTO app.api_token (user_id, name, token_hash, prefix, request_limit) VALUES ${tokens};
 ${[...uWorkspaces, otherWorkspace, iaWorkspace, foreignWorkspace].map(workspace).join("\n")}
 ${uWorkspaces.map((w, i) => member(w, "u", i === 0 ? "admin" : "member")).join("\n")}
 ${member(otherWorkspace, "other", "admin")}
@@ -270,6 +270,8 @@ describe("TOON", () => {
     const taskImport = randomUUID();
     const webhook = randomUUID();
     const executedImport = randomUUID();
+    const pageImport = randomUUID();
+    const executedPageImport = randomUUID();
     const parentPage = randomUUID();
     const usedFile = randomUUID();
     const out = psqlSession(
@@ -364,6 +366,18 @@ INSERT INTO app.task_import (id, workspace_id, project_id, created_by, created_b
 INSERT INTO app.task_import_item (import_id, workspace_id, number, data, outcome, step, executed, problems, comparison) VALUES
   ('${executedImport}', '${data[0]!.id}', 1, '{"id": "1", "title": "V"}', 'new', 'done', 'created', '[]', '{"outcome": "missing", "taskId": null}'),
   ('${executedImport}', '${data[0]!.id}', 2, '{"id": "2", "title": "W"}', 'invalid', 'done', 'rejected', '[{"code": "cycle", "field": "parent", "message": null, "references": ["1"]}]', '{"outcome": "missing", "taskId": null}');
+INSERT INTO app.page_import (id, workspace_id, place_id, created_by, created_by_token, source, status, page_count, file_count)
+  SELECT p.id::uuid, '${data[0]!.id}', p.place::uuid, t.user_id, t.id, 'I', 'previewed', 1, 0
+    FROM app.api_token t, (VALUES ('${pageImport}', '${projects[0]}'), ('${randomUUID()}', '${teamspace}')) p (id, place)
+   WHERE t.token_hash = '${tok.u.hash}';
+INSERT INTO app.page_import_item (import_id, workspace_id, number, kind, path, title, source_type, outcome, result)
+  VALUES ('${pageImport}', '${data[0]!.id}', 1, 'page', 'a.md', 'A, B', 'Konzept', 'new', '{"objectId": null}');
+INSERT INTO app.page_import (id, workspace_id, place_id, created_by, created_by_token, source, status, page_count, file_count, expires_at)
+  SELECT '${executedPageImport}', '${data[0]!.id}', '${projects[0]}', user_id, id, 'J', 'executed', 1, 0, NULL FROM app.api_token WHERE token_hash = '${tok.u.hash}';
+INSERT INTO app.page_import_item (import_id, workspace_id, number, kind, path, title, outcome, result, step, executed, problems, comparison)
+  VALUES ('${executedPageImport}', '${data[0]!.id}', 1, 'page', 'a.md', 'A, B', 'invalid', '{"objectId": null}', 'done', 'rejected', '[{"code": "content_error", "field": null}]', '{"outcome": "missing", "changes": [], "openLinks": [], "openLinkCount": 0}');
+INSERT INTO app.page_import_origin (workspace_id, place_id, source, kind, path, page_id, title)
+  VALUES ('${data[0]!.id}', '${projects[0]}', 'J', 'page', 'weg.md', '${parentPage}', 'Weg');
 INSERT INTO app.task_origin (workspace_id, project_id, source, origin_id, task_id) VALUES ('${data[0]!.id}', '${projects[0]}', 'I', '3', '${task}');
 WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES (gen_random_uuid(), '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
@@ -412,9 +426,13 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
           .replace("{webhookId}", webhook)
           .replace(
             "{importId}",
-            /\/(execution|reconciliation|absent-tasks)$/.test(path)
-              ? executedImport
-              : taskImport,
+            path.startsWith("/api/v1/page-imports/")
+              ? /\/(execution|absent-entries)$/.test(path)
+                ? executedPageImport
+                : pageImport
+              : /\/(execution|reconciliation|absent-tasks)$/.test(path)
+                ? executedImport
+                : taskImport,
           ),
       );
     const start = encodeCursor({ workspaceId: data[0]!.id, seq: 0 });
@@ -426,14 +444,18 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
       const who: Record<string, string> = path.includes("/webhooks")
         ? { Cookie: cookies.u }
         : bearer(tok.u.token);
-      // Versions are told apart by their number, mapped values by their name.
-      const key = path.endsWith("/versions")
+      // Versions and the pages of an import are told apart by their number, mapped values by their name.
+      const key = /\/versions$|\/page-imports\/.+\/(preview|execution)$/.test(
+        path,
+      )
         ? "number"
-        : path.endsWith("/mapping")
-          ? "source"
-          : path.endsWith("/skipped-rows")
-            ? "line"
-            : "id";
+        : path.endsWith("/absent-entries")
+          ? "objectId"
+          : path.endsWith("/mapping")
+            ? "source"
+            : path.endsWith("/skipped-rows")
+              ? "line"
+              : "id";
       for (const list of ["limit=2", `fields=${key}`]) {
         // The changes have no entries without a position.
         const query = path.endsWith("/changes")
@@ -540,9 +562,9 @@ describe("limit per token", () => {
   it("answers 429 with Retry-After over the limit, for that token only", async () => {
     const statuses: number[] = [];
     let limited: Response | undefined;
-    for (let batch = 0; batch < 7; batch++) {
+    for (let batch = 0; batch < 3; batch++) {
       const responses = await Promise.all(
-        Array.from({ length: 20 }, () =>
+        Array.from({ length: 10 }, () =>
           get("/api/v1/me", bearer(tok.lim.token)),
         ),
       );
@@ -551,13 +573,13 @@ describe("limit per token", () => {
         if (response.status === 429) limited ??= response;
       }
     }
-    expect(statuses.filter((s) => s === 200).length).toBe(120);
-    expect(statuses.filter((s) => s === 429).length).toBe(20);
+    // It fills up again meanwhile, by one in three seconds.
+    expect(statuses.filter((s) => s === 200).length).toBeGreaterThanOrEqual(20);
     expect(limited).toBeDefined();
     const retryAfter = Number(limited!.headers.get("retry-after"));
     expect(Number.isInteger(retryAfter)).toBe(true);
     expect(retryAfter).toBeGreaterThanOrEqual(1);
-    expect(retryAfter).toBeLessThanOrEqual(60);
+    expect(retryAfter).toBeLessThanOrEqual(3);
     expect(limited!.headers.get("cache-control")).toBe("no-store");
     const body = await limited!.json();
     expect(body.error.code).toBe("rate_limited");

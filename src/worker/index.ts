@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
+import { PAGE_IMPORT_JOB } from "@/lib/import/pages/job";
 import { FETCH_JOB } from "@/lib/link-previews/job";
 import {
   claimNext,
@@ -59,6 +60,7 @@ async function scheduleCleanup(): Promise<void> {
   try {
     for (const type of [
       "idempotency.cleanup",
+      "rate_limits.cleanup",
       "changes.cleanup",
       "tasks.purge",
       "files.cleanup",
@@ -182,13 +184,19 @@ async function main(): Promise<void> {
     nextUnreadRound = 0;
     return true;
   };
-  // Other people's servers and a file that takes its whole time limit hold up nothing else.
+  // Other people's servers, a file that takes its whole time limit and a large import hold up
+  // nothing else.
   await Promise.all([
-    runJobs({ except: [DELIVERY_JOB, READ_JOB, FETCH_JOB] }, 1, scan),
+    runJobs(
+      { except: [DELIVERY_JOB, READ_JOB, FETCH_JOB, PAGE_IMPORT_JOB] },
+      1,
+      scan,
+    ),
     runJobs({ only: DELIVERY_JOB }, MAX_DELIVERIES),
     runJobs({ only: READ_JOB }, 1, unread),
     runJobs({ only: FETCH_JOB }, MAX_FETCHES),
     renewSearchIndex(),
+    runJobs({ only: PAGE_IMPORT_JOB }, 1),
   ]);
 
   clearInterval(heartbeat);

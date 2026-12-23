@@ -1,5 +1,9 @@
 import { z } from "zod";
 import {
+  DEFAULT_LIMIT_VALUES,
+  limitValuesSchema,
+} from "@/lib/rate-limit/values";
+import {
   DEFAULT_STREAM_LIMITS,
   streamLimitsSchema,
 } from "@/lib/sync/stream-limits";
@@ -28,6 +32,10 @@ export const INSTANCE_SETTINGS = {
   "sync.stream_limits": {
     schema: streamLimitsSchema,
     fallback: DEFAULT_STREAM_LIMITS,
+  },
+  "api.limits": {
+    schema: limitValuesSchema,
+    fallback: DEFAULT_LIMIT_VALUES,
   },
 } satisfies Record<string, { schema: z.ZodType; fallback: unknown }>;
 

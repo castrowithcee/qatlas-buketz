@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ignoredNotes, moveTarget, savedViewHref } from "./saved-view";
 import {
   DEFAULT_VIEW,
+  defaultView,
   readView,
   viewQuery,
   type ViewSource,
@@ -26,7 +27,7 @@ describe("the open view in the address", () => {
     );
     expect(options.view).toBe(id);
     expect(viewQuery(options)).toBe(`?richtung=ab&ansicht=${id}`);
-    expect(savedViewHref("w", "p", options)).toBe(
+    expect(savedViewHref("/workspaces/w/projekte/p", options)).toBe(
       `/workspaces/w/projekte/p?richtung=ab&ansicht=${id}`,
     );
   });
@@ -58,6 +59,21 @@ describe("the presentation in the address", () => {
 
   it("is passed over when it is none", () => {
     expect(read("darstellung=board")).toEqual(DEFAULT_VIEW);
+  });
+});
+
+describe("over several projects", () => {
+  const across = { ...source, acrossProjects: true };
+
+  it("knows no sections and no order by hand", () => {
+    const options = readView(
+      new URLSearchParams(
+        "gruppe=abschnitt&sortierung=reihenfolge&spalten=abschnitt",
+      ),
+      across,
+    );
+    expect(options).toEqual(defaultView(across));
+    expect(options).toMatchObject({ group: "keine", sort: "deadline" });
   });
 });
 

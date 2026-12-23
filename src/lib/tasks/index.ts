@@ -79,6 +79,7 @@ export {
 } from "./description-write";
 export type { TaskFilter, WorkspaceTaskFilter } from "./filter";
 export * from "./hierarchy";
+export * from "./mine";
 export { listHistory, recordHistory, type HistoryEntry } from "./history";
 export * from "./history-names";
 export { recordTaskEvent } from "./record";

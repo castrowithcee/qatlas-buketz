@@ -52,6 +52,31 @@ describe("a setting of the instance", () => {
     });
   });
 
+  it("counts with the preset limits when one of them does not fit", async () => {
+    const preset = {
+      requests: 600,
+      changes: 6000,
+      concurrent: 10,
+      search: 120,
+      exports: 30,
+      appRequests: 1200,
+    };
+    for (const value of [
+      { ...preset, requests: 1 },
+      { ...preset, concurrent: 101 },
+      { requests: 700 },
+      { ...preset, perHour: 1 },
+    ]) {
+      stored({ value, version: "v" });
+      expect(await getInstanceSetting("api.limits")).toEqual(preset);
+    }
+    stored({ value: { ...preset, search: 10 }, version: "v" });
+    expect(await getInstanceSetting("api.limits")).toEqual({
+      ...preset,
+      search: 10,
+    });
+  });
+
   it("is checked before it is stored, and stored normalized", async () => {
     expect(
       await changeInstanceSetting(actor, KEY, ["nein"], null),

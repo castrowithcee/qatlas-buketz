@@ -154,8 +154,8 @@ What has no counterpart is not taken over and shows up as `unmapped` in the prev
 
 Every request needs `Authorization: Bearer <token>`, and every write also an `Idempotency-Key` (a new UUID per
 request). Use a token that may write and the same one throughout: an import is only visible to whoever uploaded it.
-The account needs `project.edit` in the project, overwriting also `project.manage`. A token may send 120 requests per
-minute, wait after a `429`. Writes on an existing import need its current `version`, in the body or as
+The account needs `project.edit` in the project, overwriting also `project.manage`. Every answer
+names the limits in `RateLimit-Policy` and `RateLimit`, wait as long as `Retry-After` says after a `429`. Writes on an existing import need its current `version`, in the body or as
 `If-Match: "<version>"`; read it again after a `409 version_conflict`. Lists are paged with `limit` (up to 100) and
 `cursor` (the `nextCursor` of the previous page).
 

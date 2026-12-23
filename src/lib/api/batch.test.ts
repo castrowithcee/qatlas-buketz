@@ -6,8 +6,7 @@ import { batchSchema } from "./endpoints/plattform";
 const ID = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
 
 describe("findBatchable", () => {
-  const find = (method: string, path: string) =>
-    findBatchable(endpoints, method, path);
+  const find = findBatchable;
 
   it("finds a registered operation with its parameters", () => {
     expect(find("PATCH", `/api/v1/tasks/${ID}`)).toMatchObject({

@@ -1,4 +1,5 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { get } from "node:http";
 import { connect, type AddressInfo } from "node:net";
 import * as encoding from "lib0/encoding";
 import {
@@ -23,6 +24,7 @@ import type { PageCopy } from "@/lib/pages/collab/copy";
 import { createRandom } from "@/lib/pages/format/random-page";
 import { createTypes, FRAGMENT, loadDoc } from "@/lib/pages/collab/state";
 import type { LiveConnection } from "@/lib/pages";
+import { SESSION_CHECKS } from "@/lib/rate-limit/clients";
 import { createCollab, type Collab } from "./server";
 import { PageProvider, PageSocket } from "@/app/_ui/editor/page-provider";
 import { openClient, type TestClient } from "./test-client";
@@ -677,6 +679,45 @@ describe("limits", () => {
     await soon(() => expect(last.closed).toEqual([COLLAB_CLOSE.full]));
     first.destroy();
     await vi.waitFor(() => editing("cara", at), 10_000);
+  });
+
+  it("takes a number of attempts, for each session behind one address", async () => {
+    const at = await startLimited({});
+    startWith("Start");
+    /** 101 when it is let in. */
+    const attempt = (token: string) =>
+      new Promise<number>((done, fail) => {
+        const signature = createHmac("sha256", "x".repeat(32))
+          .update(token)
+          .digest("base64");
+        const attempted = get(at + collabPath(page), {
+          headers: {
+            Origin: ORIGIN,
+            Cookie: `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`,
+            "X-Forwarded-For": "203.0.113.1",
+            Connection: "Upgrade",
+            Upgrade: "websocket",
+            "Sec-WebSocket-Version": "13",
+            "Sec-WebSocket-Key": randomBytes(16).toString("base64"),
+          },
+        });
+        attempted.on("upgrade", (_, socket) => (socket.destroy(), done(101)));
+        attempted.on("response", (response) => {
+          response.resume();
+          done(response.statusCode!);
+        });
+        attempted.on("error", fail);
+      });
+    for (let n = 0; n < SESSION_CHECKS; n++) {
+      expect(await attempt("one")).toBe(101);
+    }
+    // It fills up meanwhile.
+    let last = 101;
+    for (let n = 0; n < SESSION_CHECKS && last === 101; n++) {
+      last = await attempt("one");
+    }
+    expect(last).toBe(429);
+    expect(await attempt("two")).toBe(101);
   });
 
   it("does not let strangers take the places of others", async () => {

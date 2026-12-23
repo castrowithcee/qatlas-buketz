@@ -23,11 +23,12 @@ import { devicePrefs, type DevicePrefs } from "./device-prefs";
 import type { NavWorkspace } from "./nav-entries";
 import { notificationsRead } from "./unread";
 
-const location = vi.hoisted(() => ({ pathname: "/" }));
+const location = vi.hoisted(() => ({ pathname: "/", query: "" }));
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => location.pathname,
   useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(location.query),
 }));
 vi.mock("./page-actions", () => ({ pageAction: vi.fn() }));
 const projectActions = vi.hoisted(() => ({
@@ -42,18 +43,43 @@ vi.mock("@/app/(app)/workspaces/[id]/wissen/actions", () => ({
   archiveTeamspaceAction: vi.fn(),
 }));
 
-const answer = vi.hoisted(() => ({ unread: 0 }));
+const answer = vi.hoisted(() => ({ unread: 0, open: [] as number[] }));
+class FakeSource extends EventTarget {
+  static all: FakeSource[] = [];
+  constructor(public url: string) {
+    super();
+    FakeSource.all.push(this);
+  }
+  close() {}
+  send(type: string, data: object = {}) {
+    const lastEventId = "c";
+    this.dispatchEvent(
+      new MessageEvent(type, { data: JSON.stringify(data), lastEventId }),
+    );
+  }
+}
 beforeEach(() => {
   answer.unread = 0;
+  answer.open = [];
+  FakeSource.all = [];
+  vi.stubGlobal("EventSource", FakeSource);
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Response.json({ unread: answer.unread })),
+    vi.fn(async (path: string) =>
+      Response.json(
+        path.includes("/task-counts")
+          ? { data: answer.open.map((count) => ({ value: null, count })) }
+          : { unread: answer.unread },
+      ),
+    ),
   );
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   router.push.mockClear();
+  location.query = "";
+  sessionStorage.clear();
   for (const action of Object.values(projectActions)) action.mockReset();
   for (const name of document.cookie.split("; ")) {
     document.cookie = `${name.split("=")[0]}=; Path=/; Max-Age=0`;
@@ -143,7 +169,7 @@ describe("AppFrame", () => {
   });
 
   it("leads to the pages of the chosen workspace", () => {
-    const nav = show("/konto");
+    const nav = show("/hinweise");
     for (const links of [nav, bar()]) {
       expect(
         links.getByRole("link", { name: "Projekte" }).getAttribute("href"),
@@ -165,13 +191,13 @@ describe("AppFrame", () => {
   });
 
   it("follows the address, then keeps that choice on this device", () => {
-    const nav = show("/konto", { prefs: { workspaceId: "x" } });
+    const nav = show("/hinweise", { prefs: { workspaceId: "x" } });
     expect(nav.getByText("Keine Projekte.")).toBeTruthy();
     expect(nav.queryByRole("link", { name: "Offen" })).toBeNull();
     nav.goTo("/workspaces/w/projekte/p");
     expect(nav.getByRole("link", { name: "Offen" })).toBeTruthy();
     expect(document.cookie).toContain("buketz-workspace=w");
-    nav.goTo("/konto");
+    nav.goTo("/hinweise");
     expect(nav.getByRole("link", { name: "Offen" })).toBeTruthy();
     nav.goTo("/workspaces/x/projekte");
     expect(document.cookie).toContain("buketz-workspace=x");
@@ -202,28 +228,42 @@ describe("AppFrame", () => {
     expect(router.push).toHaveBeenLastCalledWith("/admin");
   });
 
-  it("offers only the settings the account may open", () => {
-    const names = (nav: ReturnType<typeof show>) =>
-      within(
-        nav.getByRole("menu", {
-          name: "Einstellungen von Werk",
-          hidden: true,
-        }),
-      )
-        .getAllByRole("menuitem", { hidden: true })
-        .map((item) => item.textContent);
-    expect(names(show("/"))).toEqual(["Gruppen", "Felder", "Kataloge"]);
+  it("links the settings in the foot only with a right for one of them", () => {
+    const link = { name: "Einstellungen" };
+    expect(show("/").queryByRole("link", link)).toBeNull();
     cleanup();
-    const owned = [
-      { ...workspaces[0]!, canManageMembers: true, canManageSettings: true },
-    ];
-    expect(names(show("/", { list: owned }))).toEqual([
-      "Allgemein",
-      "Mitglieder",
-      "Gruppen",
-      "Felder",
-      "Kataloge",
-    ]);
+    const list = [{ ...workspaces[0]!, canManageMembers: true }];
+    expect(
+      show("/", { list }).getByRole("link", link).getAttribute("href"),
+    ).toBe("/workspaces/w/mitglieder");
+  });
+
+  it("replaces the sidebar on a settings page and leads back to the app", async () => {
+    const list = [{ ...workspaces[0]!, canManageSettings: true }];
+    location.query = "darstellung=kanban";
+    const view = show("/workspaces/w/projekte/p", { list });
+    // The settings have their own sidebar, so it is looked up anew.
+    const sidebar = () =>
+      within(screen.getByRole("group", { name: "Seitenleiste" }));
+    const link = (name: string) => sidebar().getByRole("link", { name });
+    const back = () => link("Zurück zur App").getAttribute("href");
+    location.query = "";
+    view.goTo("/workspaces/w/einstellungen");
+    await waitFor(() =>
+      expect(back()).toBe("/workspaces/w/projekte/p?darstellung=kanban"),
+    );
+    expect(sidebar().queryByRole("link", { name: "Projekte" })).toBeNull();
+    expect(currentOf(link("Allgemein"))).toBe("page");
+    view.goTo("/konto/tokens");
+    expect(back()).toBe("/workspaces/w/projekte/p?darstellung=kanban");
+    expect(currentOf(link("API-Tokens"))).toBe("page");
+  });
+
+  it("leads from a settings page opened directly to the projects", () => {
+    const nav = show("/konto");
+    expect(
+      nav.getByRole("link", { name: "Zurück zur App" }).getAttribute("href"),
+    ).toBe("/workspaces/w/projekte");
   });
 
   it("keeps the administration of the instance from other accounts", () => {
@@ -273,7 +313,6 @@ describe("AppFrame", () => {
     const sheet = within(screen.getByRole("dialog", { name: "Mehr" }));
     for (const name of [
       /^Hinweise/,
-      "Gruppen",
       "Profil und Sicherheit",
       "Instanzverwaltung",
       "Workspace anlegen",
@@ -287,17 +326,6 @@ describe("AppFrame", () => {
   });
 
   it("folds out the pages of a teamspace and follows their changes", async () => {
-    const streams: string[] = [];
-    vi.stubGlobal(
-      "EventSource",
-      class extends EventTarget {
-        constructor(url: string) {
-          super();
-          streams.push(url);
-        }
-        close() {}
-      },
-    );
     vi.stubGlobal(
       "fetch",
       vi.fn(async (path: string) =>
@@ -311,14 +339,16 @@ describe("AppFrame", () => {
         ),
       ),
     );
-    const nav = show("/konto");
+    const nav = show("/hinweise");
     const fold = nav.getByRole("button", { name: "Seiten von Handbuch" });
     expect(fold.getAttribute("aria-expanded")).toBe("false");
-    expect(streams).toEqual([]);
     act(() => fold.click());
     const page = await nav.findByRole("link", { name: "Regeln" });
     expect(page.getAttribute("href")).toBe("/workspaces/w/wissen/t/seiten/s");
-    expect(streams).toEqual(["/api/v1/workspaces/w/changes/stream"]);
+    // The one that also follows the number of open tasks.
+    expect(FakeSource.all.map(({ url }) => url)).toEqual([
+      "/api/v1/workspaces/w/changes/stream",
+    ]);
     expect(
       nav
         .getByRole("link", { name: "Seite in Handbuch anlegen" })
@@ -326,10 +356,9 @@ describe("AppFrame", () => {
     ).toBe("/workspaces/w/wissen/t/seiten/neu");
     cleanup();
 
-    // In a place of the workspace the page itself follows. The tree is still open.
+    // The tree is still open.
     const inside = show("/workspaces/w/projekte/p");
     expect(await inside.findByRole("link", { name: "Regeln" })).toBeTruthy();
-    expect(streams).toHaveLength(1);
     cleanup();
 
     // Only the page is marked, not its teamspace as well.
@@ -367,6 +396,7 @@ describe("AppFrame", () => {
       "/wissen",
     );
     expect(nav.queryByRole("link", { name: "Workspace anlegen" })).toBeNull();
+    expect(nav.queryByRole("link", { name: "Meine Aufgaben" })).toBeNull();
     const skip = screen.getByRole("link", { name: "Zum Inhalt springen" });
     expect(
       document.querySelector(skip.getAttribute("href")!)?.textContent,
@@ -395,6 +425,45 @@ describe("AppFrame", () => {
     act(() => notificationsRead([]));
     await waitFor(() =>
       expect(nav.getByRole("link", { name: "Hinweise" })).toBeTruthy(),
+    );
+  });
+
+  it("tells the open tasks of the chosen workspace and follows their changes", async () => {
+    const counted = () =>
+      vi
+        .mocked(fetch)
+        .mock.calls.map(([path]) => String(path))
+        .filter((path) => path.includes("/task-counts"));
+    const link = (links: ReturnType<typeof bar>, name: string | RegExp) =>
+      links.findByRole("link", { name });
+    answer.open = [2, 1];
+    const nav = show("/hinweise");
+    expect((await link(nav, "Meine Aufgaben")).getAttribute("href")).toBe(
+      "/workspaces/w/aufgaben",
+    );
+    const [stream] = FakeSource.all;
+    act(() => stream!.send("cursor"));
+    for (const links of [nav, bar()]) {
+      await link(links, /^Meine Aufgaben ?, 3 offen$/);
+    }
+    // A comment does not change the number, a finished task does.
+    const change = { id: "t", projectId: "p", kind: "upsert" };
+    act(() => stream!.send("change", { ...change, type: "task_comment" }));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(counted()).toHaveLength(1);
+    answer.open = [2];
+    act(() => stream!.send("change", { ...change, type: "task" }));
+    await link(nav, /^Meine Aufgaben ?, 2 offen$/);
+
+    answer.open = [];
+    nav.goTo("/workspaces/x/projekte");
+    await link(nav, "Meine Aufgaben");
+    expect(counted().every((path) => path.includes("/workspaces/w/"))).toBe(
+      true,
+    );
+    act(() => FakeSource.all.at(-1)!.send("cursor"));
+    await waitFor(() =>
+      expect(counted().at(-1)).toContain("/workspaces/x/task-counts?"),
     );
   });
 
@@ -430,7 +499,7 @@ describe("AppFrame", () => {
       "Mitglieder",
       "Link kopieren",
     ]);
-    expect(names("Werk")).toEqual(["Einstellungen", "Link kopieren"]);
+    expect(names("Werk")).toEqual(["Link kopieren"]);
     expect(
       nav.queryByRole("button", { name: "Neues Projekt anlegen" }),
     ).toBeNull();

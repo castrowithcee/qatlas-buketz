@@ -2,7 +2,8 @@
 # Open Source Edition: the images of redgate/flyway are under an EULA that forbids passing them on.
 FROM flyway/flyway:13.2.0-alpine@sha256:f3b8f682e55a0cde89a13ad432e27f9df75902da50bc9a205344475756936ae0 AS flyway
 # Only what a migration of PostgreSQL needs. The image brings many drivers and libraries under other
-# licenses, so the rest is left behind in this stage.
+# licenses, so the rest is left behind in this stage. flyway-reports looks optional but is not: without
+# it Flyway ends with 0 after a failed migration and hides the error.
 RUN mkdir -p /out/lib/flyway /out/drivers /out/licenses \
     && cd /flyway \
     && cp -p flyway README.txt /out/ \
@@ -12,7 +13,7 @@ RUN mkdir -p /out/lib/flyway /out/drivers /out/licenses \
       lib/jackson-dataformat-toml-3.*.jar /out/lib/ \
     && cp lib/flyway/flyway-commandline-*.jar lib/flyway/flyway-command-mcp-*.jar \
       lib/flyway/flyway-core-*.jar lib/flyway/flyway-database-postgresql-*.jar \
-      lib/flyway/flyway-verb-*.jar /out/lib/flyway/
+      lib/flyway/flyway-reports-*.jar lib/flyway/flyway-verb-*.jar /out/lib/flyway/
 
 FROM alpine:3.23.5@sha256:fd791d74b68913cbb027c6546007b3f0d3bc45125f797758156952bc2d6daf40 AS system
 # bash runs the launcher of Flyway and the scripts below, which rely on the GNU coreutils. The client

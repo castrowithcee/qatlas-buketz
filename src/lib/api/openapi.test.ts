@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { API_RATE_LIMIT, type Endpoint } from "./contract";
+import type { Endpoint } from "./contract";
 import { endpoints } from "./endpoints";
 import { buildOpenApiDocument } from "./openapi";
 import { formatParam } from "./query";
@@ -46,9 +46,9 @@ describe("OpenAPI document", () => {
     expect(doc.components.responses.RateLimited.headers).toHaveProperty(
       "Retry-After",
     );
-    expect(doc.info.description).toContain(
-      `${API_RATE_LIMIT.max} requests per ${API_RATE_LIMIT.window} seconds`,
-    );
+    expect(doc.info.description).toContain('"requests" 600 per minute');
+    const search = doc.paths["/api/v1/search"]!.get as { description?: string };
+    expect(search.description).toContain('the limit "search"');
     for (const path of ["/api/v1/me", "/api/v1/workspaces"].map(
       (name) => doc.paths[name]!,
     )) {

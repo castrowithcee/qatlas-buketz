@@ -10,6 +10,10 @@ describe("normalizeWorkspaceName", () => {
     expect(normalizeWorkspaceName("   ")).toBeNull();
   });
 
+  it("rejects control characters", () => {
+    expect(normalizeWorkspaceName("Acme\u0000")).toBeNull();
+  });
+
   it("rejects a name that is too long", () => {
     expect(
       normalizeWorkspaceName("x".repeat(WORKSPACE_NAME_MAX_LENGTH)),

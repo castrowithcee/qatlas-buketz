@@ -307,7 +307,9 @@ export function ViewMenus({
     ...(presentation === "board"
       ? [
           { id: "status", name: "Status" },
-          { id: "abschnitt", name: "Abschnitt" },
+          source.acrossProjects
+            ? { id: "projekt", name: "Projekt" }
+            : { id: "abschnitt", name: "Abschnitt" },
         ].map(({ id, name }) => ({
           id: `columns:${id}`,
           label: name,

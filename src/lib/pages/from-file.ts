@@ -1,11 +1,7 @@
 import type { Readable } from "node:stream";
 import type { Actor } from "@/lib/auth/actor";
 import { getDownload, getFile } from "@/lib/files";
-import {
-  isMarkdownName,
-  MARKDOWN_FILE_MAX_BYTES,
-  withoutMarkdownExtension,
-} from "@/lib/files/rules";
+import { isMarkdownName, MARKDOWN_FILE_MAX_BYTES } from "@/lib/files/rules";
 import { splitDocument } from "./collab";
 import {
   prepareNewContent,
@@ -13,7 +9,7 @@ import {
   type NewContent,
 } from "./content-write";
 import type { PagePlace } from "./read";
-import { normalizePageTitle, PAGE_TITLE_MAX_LENGTH } from "./rules";
+import { titleFromName } from "./rules";
 import { getPageCreation } from "./view";
 
 /**
@@ -55,13 +51,6 @@ async function readLimited(content: Readable): Promise<Buffer | null> {
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
-}
-
-function titleFromName(name: string): string {
-  const cut = (value: string) =>
-    normalizePageTitle(value.slice(0, PAGE_TITLE_MAX_LENGTH).toWellFormed());
-  // A file name always makes a title, ".md" alone as it is.
-  return cut(withoutMarkdownExtension(name)) ?? cut(name)!;
 }
 
 /**

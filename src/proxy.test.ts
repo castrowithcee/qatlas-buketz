@@ -1,14 +1,32 @@
 import { unstable_doesMiddlewareMatch as doesProxyMatch } from "next/experimental/testing/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { endpoints } from "@/lib/api/endpoints";
 
-vi.mock("@/lib/auth/server", () => ({ getAuth: vi.fn() }));
+const getSession = vi.fn();
+vi.mock("@/lib/auth/server", () => ({
+  getAuth: () => ({ api: { getSession } }),
+}));
+const isAccountOpen = vi.fn();
+vi.mock("@/lib/auth/account-state", () => ({ isAccountOpen }));
+const countAddress = vi.fn();
+const countAppRequest = vi.fn();
+vi.mock("@/lib/rate-limit/clients", () => ({ countAddress, countAppRequest }));
 const { config, proxy } = await import("./proxy");
 const matches = (url: string) =>
   doesProxyMatch({ config, nextConfig: {}, url });
 const example = (path: string) =>
   path.replace(/\{[^}]*\}/g, "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10");
+
+beforeEach(() => {
+  countAddress.mockReset().mockResolvedValue(null);
+  countAppRequest.mockReset().mockResolvedValue(null);
+  isAccountOpen.mockReset().mockResolvedValue(true);
+  getSession.mockReset().mockResolvedValue({
+    headers: new Headers({ "set-cookie": "refreshed=1" }),
+    response: { user: { id: "anna" } },
+  });
+});
 
 describe("proxy matcher", () => {
   it("leaves out exactly the uploads, whose body it would cut off", () => {
@@ -34,6 +52,8 @@ describe("proxy matcher", () => {
       "/api/v1/projects/1/2/files",
       "/api/v1/teamspaces/files",
       "/_next/image",
+      "/_next/staticx",
+      "/favicon.ico",
     ]) {
       expect(matches(path), path).toBe(true);
     }
@@ -54,5 +74,91 @@ describe("content security policy of pages", () => {
     expect(policy).toContain("img-src 'self' data: blob:;");
     expect(policy).not.toContain("unsafe");
     expect(await policyOf()).not.toBe(policy);
+  });
+});
+
+describe("limits", () => {
+  const REFUSAL = { seconds: 2.4, capacity: 600 };
+  const HTML = { accept: "text/html,application/xhtml+xml,*/*;q=0.8" };
+  const ask = (
+    path: string,
+    init?: ConstructorParameters<typeof NextRequest>[1],
+  ) => proxy(new NextRequest(new URL(path, "http://app.test"), init));
+  const passed = (response: Response) =>
+    response.headers.get("x-middleware-next") === "1";
+  const signOut = () =>
+    getSession.mockResolvedValue({ headers: new Headers(), response: null });
+
+  it("counts pages, Server Actions and other paths for the account of the session", async () => {
+    expect(passed(await ask("/"))).toBe(true);
+    expect(passed(await ask("/konto", { method: "POST" }))).toBe(true);
+    expect(passed(await ask("/api/none"))).toBe(true);
+    expect(countAppRequest.mock.calls).toEqual([["anna"], ["anna"], ["anna"]]);
+    expect(countAddress).not.toHaveBeenCalled();
+  });
+
+  it("counts whoever has no valid session by address", async () => {
+    signOut();
+    expect((await ask("/")).headers.get("location")).toContain("/anmelden");
+    expect((await ask("/api/none")).status).toBe(401);
+    getSession.mockResolvedValue({
+      headers: new Headers(),
+      response: { user: { id: "locked" } },
+    });
+    isAccountOpen.mockResolvedValue(false);
+    await ask("/");
+    expect(countAddress).toHaveBeenCalledTimes(3);
+    countAddress.mockResolvedValue(REFUSAL);
+    expect((await ask("/")).status).toBe(429);
+    expect(countAppRequest).not.toHaveBeenCalled();
+  });
+
+  it("counts public paths by address, but none that somebody else limits", async () => {
+    for (const path of ["/anmelden", "/einladung/x", "/icon/192"]) {
+      expect(passed(await ask(path)), path).toBe(true);
+    }
+    expect(countAddress).toHaveBeenCalledTimes(3);
+    countAddress.mockResolvedValue(REFUSAL);
+    expect((await ask("/anmelden")).status).toBe(429);
+    for (const path of [
+      "/api/health",
+      "/api/auth/get-session",
+      "/api/auth/sign-in/email",
+      "/api/v1/me",
+    ]) {
+      expect(passed(await ask(path)), path).toBe(true);
+    }
+    expect(countAddress).toHaveBeenCalledTimes(4);
+    expect(getSession).not.toHaveBeenCalled();
+  });
+
+  it("answers a browser beyond the limit with a page that loads again by itself", async () => {
+    countAppRequest.mockResolvedValue(REFUSAL);
+    const response = await ask("/konto", { headers: HTML });
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("3");
+    expect(response.headers.get("content-type")).toContain("text/html");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("content-security-policy")).toContain(
+      "default-src 'none'",
+    );
+    // The session goes on.
+    expect(response.headers.getSetCookie()).toEqual(["refreshed=1"]);
+    const html = await response.text();
+    expect(html).toContain('<meta http-equiv="refresh" content="3">');
+    expect(html).toContain("in 3 Sekunden von selbst neu");
+    expect(html).not.toContain("<script");
+  });
+
+  it("answers everything else beyond the limit with JSON", async () => {
+    countAppRequest.mockResolvedValue(REFUSAL);
+    // Next.js throws for such an answer to a Server Action, so the form does not stay silent.
+    const response = await ask("/konto", {
+      method: "POST",
+      headers: { accept: "text/x-component", "next-action": "id" },
+    });
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("3");
+    expect(await response.json()).toEqual({ error: "rate_limited" });
   });
 });

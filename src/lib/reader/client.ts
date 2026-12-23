@@ -2,9 +2,13 @@
 import {
   cleanText,
   DEFAULT_READER_URL,
+  listOutcomeSchema,
+  MAX_LIST_BYTES,
   MAX_TEXT_CHARS,
   textOutcomeSchema,
+  unreadableSchema,
   type Hint,
+  type ListOutcome,
   type TextOutcome,
 } from "./protocol";
 
@@ -43,14 +47,20 @@ export async function pingReader(baseUrl?: string): Promise<boolean> {
   }
 }
 
-export async function readText(
-  content: Uint8Array | AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>,
-  options: { hint?: Hint; baseUrl?: string; timeoutMs?: number } = {},
-): Promise<TextOutcome> {
-  const url = new URL("/text", baseOf(options.baseUrl));
-  if (options.hint) url.searchParams.set("hint", options.hint);
+type Content =
+  Uint8Array | AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>;
+type Options = { baseUrl?: string; timeoutMs?: number };
+
+/** Sends the content and reads the answer with read. All that goes wrong is worth another try. */
+async function ask<T>(
+  path: string,
+  content: Content,
+  maxBytes: number,
+  options: Options,
+  read: (answer: Buffer, isJson: boolean) => T,
+): Promise<T> {
   try {
-    const response = await fetch(url, {
+    const response = await fetch(new URL(path, baseOf(options.baseUrl)), {
       method: "POST",
       body: content as BodyInit,
       // Required by fetch for a streamed body.
@@ -71,20 +81,70 @@ export async function readText(
     for await (const chunk of response.body) {
       size += chunk.length;
       // Leaving the loop cancels the rest of the body.
-      if (size > MAX_RESPONSE_BYTES) {
-        throw new ReaderUnavailableError("answer too large");
-      }
+      if (size > maxBytes) throw new ReaderUnavailableError("answer too large");
       chunks.push(chunk);
     }
-    const outcome = textOutcomeSchema.parse(
-      JSON.parse(Buffer.concat(chunks).toString("utf8")),
+    return read(
+      Buffer.concat(chunks),
+      response.headers.get("content-type") !== "application/octet-stream",
     );
-    if (outcome.status !== "text") return outcome;
-    const text = cleanText(outcome.text);
-    return text.trim() ? { ...outcome, text } : { status: "empty" };
   } catch (error) {
     if (error instanceof ReaderUnavailableError) throw error;
     // No message of the cause: a parser error would quote the answer, that is the content.
     throw new ReaderUnavailableError("no usable answer");
   }
+}
+
+const parseJson = (answer: Buffer): unknown =>
+  JSON.parse(answer.toString("utf8"));
+
+export function readText(
+  content: Content,
+  options: Options & { hint?: Hint } = {},
+): Promise<TextOutcome> {
+  const path = options.hint ? `/text?hint=${options.hint}` : "/text";
+  return ask(path, content, MAX_RESPONSE_BYTES, options, (answer) => {
+    const outcome = textOutcomeSchema.parse(parseJson(answer));
+    if (outcome.status !== "text") return outcome;
+    const text = cleanText(outcome.text);
+    return text.trim() ? { ...outcome, text } : { status: "empty" };
+  });
+}
+
+/** The entries of an archive. Their paths are as hostile as its author wants them. */
+export const listArchive = (
+  content: Content,
+  options: Options = {},
+): Promise<ListOutcome> =>
+  ask("/list", content, MAX_LIST_BYTES, options, (answer) =>
+    listOutcomeSchema.parse(parseJson(answer)),
+  );
+
+export type EntriesOutcome =
+  | { status: "contents"; contents: Uint8Array[] }
+  | Extract<ListOutcome, { status: "unreadable" }>;
+
+/**
+ * The contents of some entries, given by their place in the list and the size told there. At most
+ * MAX_ENTRIES_PER_REQUEST with MAX_ENTRY_BYTES together.
+ */
+export function readArchiveEntries(
+  content: Content,
+  entries: readonly { index: number; size: number }[],
+  options: Options = {},
+): Promise<EntriesOutcome> {
+  const total = entries.reduce((sum, { size }) => sum + size, 0);
+  const path = `/entry?index=${entries.map(({ index }) => index).join(",")}`;
+  // The reason for a refusal is short.
+  return ask(path, content, total + 1024, options, (answer, isJson) => {
+    if (isJson) return unreadableSchema.parse(parseJson(answer));
+    if (answer.length !== total) {
+      throw new ReaderUnavailableError("answer of another size");
+    }
+    let end = 0;
+    const contents = entries.map(({ size }) =>
+      answer.subarray(end, (end += size)),
+    );
+    return { status: "contents", contents };
+  });
 }

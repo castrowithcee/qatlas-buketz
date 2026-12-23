@@ -7,6 +7,7 @@ import { PlaceMemberList } from "@/app/_ui/place-member-list";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { listPlaceGroups } from "@/lib/groups";
 import {
+  pageImportPath,
   projectFieldsPath,
   projectImportPath,
   projectTrashPath,
@@ -75,6 +76,14 @@ export default async function ProjectSettingsPage({
           className={`${buttonClass()} self-start text-sm`}
         >
           Import
+        </Link>
+      )}
+      {canEdit && (
+        <Link
+          href={pageImportPath(id, { kind: "project", id: projectId })}
+          className={`${buttonClass()} self-start text-sm`}
+        >
+          Seiten importieren
         </Link>
       )}
       {canAutomate && (

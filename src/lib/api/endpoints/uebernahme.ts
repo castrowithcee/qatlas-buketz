@@ -602,6 +602,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
       "Needs project.view. UTF-8 with byte order mark, one row per task with a column per custom field, readable again by the CSV import. Values that a spreadsheet would run as a formula start with an apostrophe. Parents and blocking tasks outside the project have columns of their own, hidden ones are only counted. Attachments are not part of it.",
     params: projectParamsSchema,
     query: taskExportQuerySchema,
+    limit: "exports",
     responses: { 200: "binary" },
   },
   {
@@ -611,6 +612,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
     description:
       "Needs project.view. One file per page with title, type and id as front matter, the current content only. Projekt.md holds status, lead, period, color and links of the project as front matter, then its description.",
     params: projectParamsSchema,
+    limit: "exports",
     responses: { 200: "binary" },
   },
   {
