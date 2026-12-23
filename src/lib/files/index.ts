@@ -2,7 +2,7 @@ import type { Readable } from "node:stream";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { clientHasProjectPermission } from "@/lib/permissions";
+import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
 import { getStorage } from "@/lib/storage";
 import {
   FILE_WITH_VERSION,
@@ -18,16 +18,21 @@ export * from "./upload";
 export { cleanUpFiles } from "./cleanup";
 
 /**
- * The files of a project. Reading and downloading needs project.view, uploading project.edit (see
- * upload.ts). Until the virus scan has released a version, everybody but its uploader keeps seeing
- * the one before, or no file at all. The storage key stays inside this module.
+ * The files of a place, a project or a teamspace. Reading and downloading needs project.view there,
+ * uploading project.edit (see upload.ts). Until the virus scan has released a version, everybody but
+ * its uploader keeps seeing the one before, or no file at all. The storage key stays inside this
+ * module.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export type FilePlace = { kind: PlaceKind; id: string };
+
 export type StoredFileInfo = {
   id: string;
-  projectId: string;
+  /** Of the two only the one of the kind of place the file lies in is set. */
+  projectId: string | null;
+  teamspaceId: string | null;
   name: string;
   /** Determined from the content. */
   contentType: string;
@@ -53,11 +58,12 @@ export type FileField = keyof StoredFileInfo;
 const instant = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 const forEditors = (value: string) =>
-  `CASE WHEN app.has_project_permission(f.project_id, 'project.edit') THEN ${value} END`;
+  `CASE WHEN app.has_place_permission(COALESCE(f.project_id, f.teamspace_id), 'project.edit') THEN ${value} END`;
 
 const FIELD_SQL: Record<FileField, string> = {
   id: "f.id",
   projectId: "f.project_id",
+  teamspaceId: "f.teamspace_id",
   name: "v.name",
   contentType: "v.content_type",
   // The driver returns bigint as text.
@@ -114,10 +120,15 @@ export type FilePage = {
 // Only the start of the name, so that the cursor stays short. Indexed in this form.
 export const NAME_KEY = "lower(left(f.name, 60))";
 
-/** The files of a project by name. Null when the actor does not see the project. */
+const PLACE_COLUMN: Record<PlaceKind, string> = {
+  project: "f.project_id",
+  teamspace: "f.teamspace_id",
+};
+
+/** The files of a place by name. Null when the actor does not see the place. */
 export function listFilesPage(
   actor: Actor,
-  projectId: string,
+  place: FilePlace,
   input: {
     limit: number;
     after: FileCursor | null;
@@ -126,7 +137,12 @@ export function listFilesPage(
 ): Promise<FilePage | null> {
   return withActingAccount(actor, async (client) => {
     if (
-      !(await clientHasProjectPermission(client, projectId, "project.view"))
+      !(await clientHasPlacePermission(
+        client,
+        place.kind,
+        place.id,
+        "project.view",
+      ))
     ) {
       return null;
     }
@@ -139,12 +155,12 @@ export function listFilesPage(
       `SELECT f.id, ${NAME_KEY} AS key,
               (SELECT row_to_json(x) FROM (SELECT ${columns(input.fields)}) x) AS json
          FROM ${FILE_WITH_VERSION}
-        WHERE f.project_id = $1
+        WHERE ${PLACE_COLUMN[place.kind]} = $1
           AND ($2::text IS NULL OR (${NAME_KEY}, f.id) > ($2::text, $3::uuid))
         ORDER BY ${NAME_KEY}, f.id
         LIMIT $4`,
       [
-        projectId,
+        place.id,
         input.after?.name ?? null,
         input.after?.id ?? null,
         input.limit + 1,
