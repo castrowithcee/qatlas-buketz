@@ -29,7 +29,7 @@ import { normalizeBaseDescription, normalizeBaseName } from "./rules";
 import { ENTRY_COUNT_SQL, UUID } from "./shared";
 
 export * from "./entries";
-export type { BaseEntry } from "./entry";
+export type { BaseEntry, BaseEntryLinks } from "./entry";
 export type { BaseCondition } from "./entry-filter";
 export * from "./entry-query";
 export {
@@ -40,9 +40,11 @@ export {
   type BaseField,
   type BaseFieldChange,
   type BaseFieldCursor,
+  type BaseFieldLink,
   type BaseFieldPage,
   type ChangeBaseFieldResult,
   type CreateBaseFieldResult,
+  type NewBaseFieldLink,
   type NumberFormat,
 } from "./fields";
 export * from "./members";

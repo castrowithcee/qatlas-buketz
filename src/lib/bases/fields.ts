@@ -21,7 +21,8 @@ import { lockBase, UUID, type Refused } from "./shared";
 /**
  * The fields of a table, in the order its managers gave them. The first one is the name of an
  * entry. Reading needs project.view in the base, writing project.manage. A field keeps its type
- * and is never removed.
+ * and is never removed. A field of type link leads to the entries of a table of the workspace, which
+ * may have a field for the other side.
  */
 
 export type NumberFormat =
@@ -37,6 +38,18 @@ const FIRST_FIELD_TYPES: readonly BaseFieldType[] = [
   "single_select",
 ];
 
+export type BaseFieldLink = {
+  /** Whether an entry takes several links. */
+  multiple: boolean;
+  /** Null when the actor may not see the table. */
+  target: {
+    baseId: string;
+    tableId: string;
+    /** The field of the other side, null without one. */
+    fieldId: string | null;
+  } | null;
+};
+
 export type BaseField = {
   id: string;
   tableId: string;
@@ -46,6 +59,8 @@ export type BaseField = {
   type: BaseFieldType;
   /** How a number is shown; null for every other type. */
   format: NumberFormat | null;
+  /** Null for every type but link. */
+  link: BaseFieldLink | null;
   required: boolean;
   /** Null when there is none. */
   defaultValue: FieldValue;
@@ -58,6 +73,12 @@ const COLUMNS = `bf.id, bf.table_id AS "tableId", bf.name, bf.description, bf.ty
               THEN json_build_object('kind', bf.number_format, 'currency', bf.currency)
             WHEN bf.number_format IS NOT NULL THEN json_build_object('kind', bf.number_format)
        END AS format,
+       CASE WHEN bf.type = 'link' THEN json_build_object('multiple', bf.multiple, 'target', (
+         SELECT CASE WHEN l.field_id = bf.id
+                       THEN json_build_object('baseId', l.target_base_id, 'tableId', l.target_table_id,
+                                              'fieldId', l.target_field_id)
+                     ELSE json_build_object('baseId', l.base_id, 'tableId', l.table_id, 'fieldId', l.field_id) END
+           FROM base_link l WHERE bf.id IN (l.field_id, l.target_field_id))) END AS link,
        bf.required, bf.default_value AS "defaultValue", bf.version, bf.position::text AS position`;
 const toField = (row: FieldRow): BaseField => ({
   id: row.id,
@@ -66,6 +87,7 @@ const toField = (row: FieldRow): BaseField => ({
   description: row.description,
   type: row.type,
   format: row.format,
+  link: row.link,
   required: row.required,
   defaultValue: row.defaultValue,
   version: row.version,
@@ -226,10 +248,27 @@ type Invalid =
   | { status: "invalid_name" | "invalid_description" | "invalid_format" }
   /** A computed field is neither required nor has a default. */
   | { status: "computed_type" }
+  /** The same goes for a link. */
+  | { status: "link_type" }
+  /** Missing for a link, or given for another type. */
+  | { status: "invalid_link" }
   | { status: "invalid_default"; message: string };
 
 export type CreateBaseFieldResult =
-  { status: "created"; field: BaseField } | Invalid | Refused;
+  | { status: "created"; field: BaseField }
+  | Invalid
+  /**
+   * unknown_target: no table of this workspace that the actor sees. The others are about the base of
+   * the other side.
+   */
+  | {
+      status:
+        | "unknown_target"
+        | "invalid_other_name"
+        | "other_forbidden"
+        | "other_archived";
+    }
+  | Refused;
 
 async function insertField(
   client: PoolClient,
@@ -241,16 +280,18 @@ async function insertField(
     description: string;
     type: BaseFieldType;
     format: [string | null, string | null];
+    /** Of a link alone. */
+    multiple?: boolean;
     required: boolean;
     defaultValue: FieldValue;
   },
   id: string = randomUUID(),
-): Promise<BaseField> {
+): Promise<string> {
   await client.query(
     `INSERT INTO base_field (id, workspace_id, base_id, table_id, name, description, type,
-                             number_format, currency, required, default_value, position)
+                             number_format, currency, required, default_value, multiple, position)
      SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text, $7::text, $8::text,
-            $9::text, $10::boolean, $11::jsonb, COALESCE(max(position), 0) + 1
+            $9::text, $10::boolean, $11::jsonb, $12::boolean, COALESCE(max(position), 0) + 1
        FROM base_field WHERE table_id = $4`,
     [
       id,
@@ -263,11 +304,21 @@ async function insertField(
       ...input.format,
       input.required,
       input.defaultValue === null ? null : JSON.stringify(input.defaultValue),
+      input.multiple ?? null,
     ],
   );
-  const field = toField((await selectBaseField(client, tableId, id))!);
-  await recordField(client, workspaceId, baseId, field);
-  return field;
+  return id;
+}
+
+/** Records the fields that were just added. Call it last. */
+async function recordNewFields(
+  client: PoolClient,
+  workspaceId: string,
+  fields: { baseId: string; id: string }[],
+) {
+  for (const { baseId, id } of fields) {
+    await recordField(client, workspaceId, baseId, { id, version: 1 });
+  }
 }
 
 /** The field every new table starts with. */
@@ -277,7 +328,7 @@ export async function addNameField(
   baseId: string,
   tableId: string,
 ): Promise<void> {
-  await insertField(client, workspaceId, baseId, tableId, {
+  const id = await insertField(client, workspaceId, baseId, tableId, {
     name: "Name",
     description: "",
     type: "text",
@@ -285,9 +336,14 @@ export async function addNameField(
     required: false,
     defaultValue: null,
   });
+  await recordNewFields(client, workspaceId, [{ baseId, id }]);
 }
 
-/** Copies fields and options to a new table under new ids, which the defaults follow. */
+/**
+ * Copies fields and options to a new table under new ids, which the defaults follow. A link leads to
+ * the same table as before, without another side there, and one within the table to the copy, with
+ * both sides. Links to a table that the actor does not see are left out.
+ */
 export async function copyFields(
   client: PoolClient,
   workspaceId: string,
@@ -296,7 +352,10 @@ export async function copyFields(
   toTableId: string,
 ): Promise<void> {
   const fields = await client.query<{ id: string }>(
-    "SELECT id FROM base_field WHERE table_id = $1 ORDER BY position, id",
+    `SELECT id FROM base_field bf
+      WHERE table_id = $1
+        AND (type <> 'link' OR EXISTS (SELECT 1 FROM base_link l WHERE bf.id IN (l.field_id, l.target_field_id)))
+      ORDER BY position, id`,
     [fromTableId],
   );
   const options = await client.query<{ id: string }>(
@@ -311,7 +370,7 @@ export async function copyFields(
   const optionIds = copies(options.rows);
   await client.query(
     `INSERT INTO base_field (id, workspace_id, base_id, table_id, name, description, type,
-                             number_format, currency, required, default_value, position)
+                             number_format, currency, required, default_value, multiple, position)
      SELECT ($3::jsonb ->> bf.id::text)::uuid, bf.workspace_id, bf.base_id, $2::uuid, bf.name,
             bf.description, bf.type, bf.number_format, bf.currency, bf.required,
             CASE WHEN bf.type = 'single_select' AND bf.default_value IS NOT NULL
@@ -320,9 +379,23 @@ export async function copyFields(
                    THEN (SELECT jsonb_agg($4::jsonb -> v.id ORDER BY v.n)
                            FROM jsonb_array_elements_text(bf.default_value) WITH ORDINALITY v(id, n))
                  ELSE bf.default_value END,
-            bf.position
-       FROM base_field bf WHERE bf.table_id = $1`,
+            bf.multiple, bf.position
+       FROM base_field bf WHERE bf.table_id = $1 AND $3::jsonb ->> bf.id::text IS NOT NULL`,
     [fromTableId, toTableId, fieldIds, optionIds],
+  );
+  await client.query(
+    `INSERT INTO base_link (field_id, workspace_id, base_id, table_id,
+                            target_base_id, target_table_id, target_field_id)
+     SELECT ($3::jsonb ->> l.field_id::text)::uuid, l.workspace_id, l.base_id, $2::uuid, l.target_base_id,
+            CASE WHEN l.target_table_id = $1 THEN $2::uuid ELSE l.target_table_id END,
+            CASE WHEN l.target_table_id = $1 THEN ($3::jsonb ->> l.target_field_id::text)::uuid END
+       FROM base_link l WHERE l.table_id = $1
+     UNION ALL
+     SELECT ($3::jsonb ->> l.target_field_id::text)::uuid, l.workspace_id, l.target_base_id, $2::uuid,
+            l.base_id, l.table_id, NULL
+       FROM base_link l
+      WHERE l.target_table_id = $1 AND l.table_id <> $1 AND l.target_field_id IS NOT NULL`,
+    [fromTableId, toTableId, fieldIds],
   );
   await client.query(
     `INSERT INTO base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, position, active)
@@ -347,7 +420,55 @@ export async function copyFields(
   }
 }
 
-/** Adds a field behind all others. */
+/** What a new field of type link leads to. */
+export type NewBaseFieldLink = {
+  /** A table of the same workspace, which may be the one of the field. */
+  tableId: string;
+  multiple: boolean;
+  /** A field of that table to add for the other side. */
+  otherSide?: { name: string; multiple: boolean };
+};
+
+/** Locks the base, and for another side also its base, in the order of their ids like every writer. */
+async function lockBothBases(
+  client: PoolClient,
+  baseId: string,
+  otherId: string | null,
+): Promise<
+  | Refused
+  | { status: "other_forbidden" | "other_archived" }
+  | { status: "ok"; workspaceId: string }
+> {
+  if (otherId === null || otherId === baseId) return lockBase(client, baseId);
+  const locked = new Map<string, Awaited<ReturnType<typeof lockBase>>>();
+  for (const id of [baseId, otherId].sort()) {
+    locked.set(id, await lockBase(client, id));
+  }
+  const own = locked.get(baseId)!;
+  const other = locked.get(otherId)!;
+  if (own.status !== "ok" || other.status === "ok") return own;
+  return {
+    status: other.status === "archived" ? "other_archived" : "other_forbidden",
+  };
+}
+
+/** The table a link is to lead to, null when the actor sees none with this id in the workspace of the base. */
+async function findTarget(
+  client: PoolClient,
+  ownBaseId: string,
+  tableId: string,
+): Promise<{ baseId: string; tableId: string } | null> {
+  if (!UUID.test(ownBaseId) || !UUID.test(tableId)) return null;
+  const { rows } = await client.query<{ baseId: string; tableId: string }>(
+    `SELECT t.base_id AS "baseId", t.id AS "tableId"
+       FROM base_table t JOIN base b ON b.workspace_id = t.workspace_id
+      WHERE t.id = $1 AND b.id = $2`,
+    [tableId, ownBaseId],
+  );
+  return rows[0] ?? null;
+}
+
+/** Adds a field behind all others, for a link also the one of its other side. */
 export async function createBaseField(
   actor: Actor,
   baseId: string,
@@ -357,6 +478,8 @@ export async function createBaseField(
     description?: string;
     type: BaseFieldType;
     format?: NumberFormat | null;
+    /** For type link, and only there. */
+    link?: NewBaseFieldLink;
     required?: boolean;
     defaultValue?: FieldValue;
   },
@@ -371,12 +494,28 @@ export async function createBaseField(
   if (isComputed(type) && (required || defaultValue !== null)) {
     return { status: "computed_type" };
   }
+  const { link } = input;
+  if ((type === "link") !== (link !== undefined)) {
+    return { status: "invalid_link" };
+  }
+  if (type === "link" && (required || defaultValue !== null)) {
+    return { status: "link_type" };
+  }
+  const otherSide = link?.otherSide;
+  const otherName = otherSide ? normalizeEntryName(otherSide.name) : null;
+  if (otherSide && otherName === null) return { status: "invalid_other_name" };
   return withActingAccount<CreateBaseFieldResult>(actor, async (client) => {
-    const base = await lockBase(client, baseId);
+    const target = link && (await findTarget(client, baseId, link.tableId));
+    const base = await lockBothBases(
+      client,
+      baseId.toLowerCase(),
+      otherSide && target ? target.baseId : null,
+    );
     if (base.status !== "ok") return base;
     if (!(await seesTable(client, baseId, tableId))) {
       return { status: "not_found" };
     }
+    if (target === null) return { status: "unknown_target" };
     const id = randomUUID();
     let checked: FieldValue = null;
     if (defaultValue !== null) {
@@ -392,14 +531,60 @@ export async function createBaseField(
       }
       checked = result.value;
     }
-    const field = await insertField(
+    await insertField(
       client,
       base.workspaceId,
       baseId,
       tableId,
-      { name, description, type, format, required, defaultValue: checked },
+      {
+        name,
+        description,
+        type,
+        format,
+        multiple: link?.multiple,
+        required,
+        defaultValue: checked,
+      },
       id,
     );
+    const added: { baseId: string; id: string }[] = [{ baseId, id }];
+    if (link && target) {
+      let otherId: string | null = null;
+      if (otherSide) {
+        otherId = await insertField(
+          client,
+          base.workspaceId,
+          target.baseId,
+          target.tableId,
+          {
+            name: otherName!,
+            description: "",
+            type,
+            format,
+            multiple: otherSide.multiple,
+            required: false,
+            defaultValue: null,
+          },
+        );
+        added.push({ baseId: target.baseId, id: otherId });
+      }
+      await client.query(
+        `INSERT INTO base_link (field_id, workspace_id, base_id, table_id,
+                                target_base_id, target_table_id, target_field_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          id,
+          base.workspaceId,
+          baseId,
+          tableId,
+          target.baseId,
+          target.tableId,
+          otherId,
+        ],
+      );
+    }
+    const field = toField((await selectBaseField(client, tableId, id))!);
+    await recordNewFields(client, base.workspaceId, added);
     return { status: "created", field };
   });
 }
@@ -410,6 +595,8 @@ export type BaseFieldChange = {
   name?: string;
   description?: string;
   format?: NumberFormat;
+  /** Of a link alone. What it leads to never changes. */
+  link?: { multiple: boolean };
   required?: boolean;
   /** Null removes it. */
   defaultValue?: FieldValue;
@@ -422,6 +609,8 @@ export type ChangeBaseFieldResult =
   | Invalid
   /** invalid_after: the field itself or none of this table. */
   | { status: "invalid_after" | "invalid_first_field" }
+  /** Of so many entries, which a field for one link cannot keep. */
+  | { status: "several_links"; entryCount: number }
   | Refused
   | VersionConflict;
 
@@ -440,7 +629,7 @@ async function keepsFirstField(
   return rows[0]!.id !== moved.id || FIRST_FIELD_TYPES.includes(rows[1]!.type);
 }
 
-/** Renames, describes, formats, requires, sets the default and moves a field. */
+/** Renames, describes, formats, limits, requires, sets the default and moves a field. */
 export async function changeBaseField(
   actor: Actor,
   baseId: string,
@@ -478,6 +667,23 @@ export async function changeBaseField(
     ) {
       return { status: "computed_type" };
     }
+    if (change.link && !before.link) return { status: "invalid_link" };
+    if (
+      before.link &&
+      (change.required || (change.defaultValue ?? null) !== null)
+    ) {
+      return { status: "link_type" };
+    }
+    const multiple = change.link?.multiple ?? before.link?.multiple ?? null;
+    // Nobody adds a link meanwhile, writers of either end wait for the lock of the base.
+    if (before.link?.multiple && !multiple) {
+      const { rows } = await client.query<{ entryCount: number }>(
+        `SELECT app.base_entries_with_several_links($1) AS "entryCount"`,
+        [before.id],
+      );
+      const { entryCount } = rows[0]!;
+      if (entryCount > 0) return { status: "several_links", entryCount };
+    }
     let defaultValue = before.defaultValue;
     if (change.defaultValue !== undefined) {
       defaultValue = null;
@@ -512,7 +718,7 @@ export async function changeBaseField(
     await client.query(
       `UPDATE base_field
           SET name = $2, description = $3, number_format = $4, currency = $5,
-              required = $6, default_value = $7::jsonb, position = $8::numeric
+              required = $6, default_value = $7::jsonb, position = $8::numeric, multiple = $9::boolean
         WHERE id = $1`,
       [
         before.id,
@@ -522,6 +728,7 @@ export async function changeBaseField(
         change.required ?? before.required,
         defaultValue === null ? null : JSON.stringify(defaultValue),
         position,
+        multiple,
       ],
     );
     const field = toField((await selectBaseField(client, tableId, before.id))!);

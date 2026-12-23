@@ -134,6 +134,43 @@ export function throwBaseFieldRefusal(result: FieldRefusal): never {
         "type",
         "Leave required and defaultValue out.",
       );
+    case "link_type":
+      throw invalid(
+        "link_type",
+        "A link is neither required nor has a default.",
+        "type",
+        "Leave required and defaultValue out.",
+      );
+    case "invalid_link":
+      throw errors.invalidRequest(
+        "A field of type link needs link, and only that type has it.",
+        "link",
+      );
+    case "unknown_target":
+      throw invalid(
+        "unknown_target",
+        "Not a table of this workspace that the account can see.",
+        "link.tableId",
+        "Name a table of a base in the same workspace.",
+      );
+    case "invalid_other_name":
+      throw errors.invalidRequest(
+        "The name is empty, too long or holds control characters.",
+        "link.otherSide.name",
+      );
+    case "other_forbidden":
+      throw errors.forbidden(
+        "The account may not manage the base of the linked table, which another side needs.",
+      );
+    case "other_archived":
+      throw archived();
+    case "several_links":
+      throw new ApiError({
+        status: 409,
+        code: "several_links",
+        message: `${result.entryCount} ${result.entryCount === 1 ? "entry has" : "entries have"} more than one link in this field.`,
+        next: "Leave at most one link in each of them, then send the change again with a new Idempotency-Key.",
+      });
     case "invalid_default":
       throw errors.invalidRequest(result.message, "defaultValue");
     case "invalid_after":

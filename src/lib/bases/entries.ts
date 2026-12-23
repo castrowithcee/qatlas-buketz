@@ -14,6 +14,7 @@ import { sameValue, type FieldValues } from "@/lib/fields/values";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChanges } from "@/lib/sync";
 import {
+  addLinks,
   ENTRY_COLUMNS,
   loadShape,
   toEntry,
@@ -28,7 +29,7 @@ import { UUID, type Refused } from "./shared";
  * Single entries of a table and writing them. Reading needs project.view in the base, writing
  * project.edit. This is the only caller of the functions that write them, app.create_base_entries
  * and app.change_base_entries: they check the right and the form of a value, everything else about
- * it is checked here.
+ * it is checked here. Only what a link leads to is up to them, because it takes the locks of both ends.
  */
 
 async function selectEntry(
@@ -42,7 +43,10 @@ async function selectEntry(
        FROM base_entry e WHERE e.table_id = $1 AND e.id = $2`,
     [tableId, entryId],
   );
-  return rows[0] ? toEntry(rows[0], await loadShape(client, tableId)) : null;
+  if (!rows[0]) return null;
+  const shape = await loadShape(client, tableId);
+  const entries = [toEntry(rows[0], shape)];
+  return (await addLinks(client, tableId, shape, entries))[0]!;
 }
 
 /** One entry; null when it does not exist in this table for the actor. */
@@ -59,7 +63,10 @@ export function getBaseEntry(
   );
 }
 
-/** New values by field id, null for an empty one. */
+/**
+ * New values by field id, null for an empty one. A list of links is set as a whole, those that the
+ * actor cannot see stay.
+ */
 type NewValues = Record<string, unknown>;
 
 export type BaseEntryCreation = {
@@ -102,6 +109,8 @@ export type WrittenBaseEntry = Written | EntryRefusal;
 type Field = {
   id: string;
   type: BaseFieldType;
+  /** Whether a link field takes several entries. */
+  multiple: boolean | null;
   required: boolean;
   defaultValue: FieldValue;
 };
@@ -147,7 +156,7 @@ async function loadRules(
   inputs: { values?: NewValues }[],
 ): Promise<Rules> {
   const fields = await client.query<Field>(
-    `SELECT id, type, required, default_value AS "defaultValue"
+    `SELECT id, type, multiple, required, default_value AS "defaultValue"
        FROM base_field WHERE table_id = $1 ORDER BY position, id`,
     [tableId],
   );
@@ -204,6 +213,9 @@ const checkValue = (
     accountIds: type === "person" ? withKept(rules.accountIds, current) : NONE,
   });
 
+/** Whole lists of entry ids by field id. */
+type Links = Record<string, string[]>;
+
 /**
  * Checks the new values of an entry. Without current it is a new one, whose other fields get their
  * defaults as long as these can still be chosen.
@@ -212,20 +224,31 @@ function checkValues(
   rules: Rules,
   raw: NewValues,
   current?: FieldValues,
-): { status: "ok"; values: FieldValues } | EntryRefusal {
+): { status: "ok"; values: FieldValues; links: Links } | EntryRefusal {
   const invalid = (fieldId: string, message: string): EntryRefusal => ({
     status: "invalid_value",
     fieldId,
     message,
   });
   const values: FieldValues = {};
+  const links: Links = {};
   for (const [key, value] of Object.entries(raw)) {
     const field = rules.fields.get(key.toLowerCase());
     if (!field) return invalid(key, "Not a field of this table.");
-    if (field.id in values) return invalid(key, "The field is named twice.");
+    if (field.id in values || field.id in links) {
+      return invalid(key, "The field is named twice.");
+    }
     const before = current?.[field.id] ?? null;
     const checked = checkValue(rules, field, value, before);
     if (!checked.ok) return invalid(key, checked.message);
+    if (field.type === "link") {
+      const targets = (checked.value ?? []) as string[];
+      if (!field.multiple && targets.length > 1) {
+        return invalid(key, "The field takes one entry.");
+      }
+      links[field.id] = targets;
+      continue;
+    }
     // One that was empty before the field became required does not hold up the change.
     if (
       checked.value === null &&
@@ -238,7 +261,7 @@ function checkValues(
       ? before
       : checked.value;
   }
-  if (current) return { status: "ok", values };
+  if (current) return { status: "ok", values, links };
   for (const field of rules.fields.values()) {
     if (field.id in values) continue;
     const preset =
@@ -250,7 +273,7 @@ function checkValues(
       return invalid(field.id, "The field is required.");
     }
   }
-  return { status: "ok", values };
+  return { status: "ok", values, links };
 }
 
 /** Whether the entry stands directly behind the other one, null for the front. */
@@ -274,15 +297,75 @@ type Change = {
   id: string;
   version: number;
   values: FieldValues;
+  links: Links;
   description?: string;
   position?: string;
 };
+type Creation = {
+  index: number;
+  id: string;
+  values: FieldValues;
+  links: Links;
+  description: string;
+};
 
-type Recorded = { id: string; version: number };
+/** What the database tells about an entry it was given, or one at the other end of a link. */
+type Outcome = {
+  id: string;
+  baseId: string;
+  /** Null at the other end. */
+  outcome:
+    | "created"
+    | "changed"
+    | "same"
+    | "conflict"
+    | keyof typeof LINK_REFUSALS
+    | null;
+  fieldId: string | null;
+  version: number;
+  /** Whether it has this version since now. */
+  written: boolean;
+};
+const OUTCOME = `entry_id AS id, place_id AS "baseId", outcome, refused_field AS "fieldId",
+            current_version AS version, written`;
+
+/** The same for an entry that is hidden and one that does not exist. */
+const LINK_REFUSALS = {
+  link_unknown:
+    "Expected only ids of entries in the linked table that the account can see.",
+  link_taken:
+    "One of the entries is linked with another one already and takes only one. Remove that link first.",
+  link_archived:
+    "The linked entries are in an archived base and cannot change.",
+};
+
+function toResult({
+  id,
+  outcome,
+  fieldId,
+  version,
+}: Outcome): WrittenBaseEntry {
+  switch (outcome) {
+    case "created":
+      return { status: "created", id, version };
+    case "changed":
+    case "same":
+    case null:
+      return { status: "changed", id, version };
+    case "conflict":
+      return { status: "version_conflict", currentVersion: version };
+    default:
+      return {
+        status: "invalid_value",
+        fieldId: fieldId!,
+        message: LINK_REFUSALS[outcome],
+      };
+  }
+}
 
 /**
- * Checks the changes against the entries as they are and writes the valid ones. Returns those that
- * made a difference.
+ * Checks the changes against the entries as they are and writes the valid ones. created are the
+ * entries that are added right after.
  */
 async function changeEntries(
   client: PoolClient,
@@ -290,7 +373,8 @@ async function changeEntries(
   rules: Rules,
   inputs: { index: number; input: BaseEntryChange & Move }[],
   results: WrittenBaseEntry[],
-): Promise<Recorded[]> {
+  created: Creation[],
+): Promise<Outcome[]> {
   const found = await client.query<{
     id: string;
     version: number;
@@ -367,29 +451,47 @@ async function changeEntries(
       id: entry.id,
       version: input.version,
       values: checked.values,
+      links: checked.links,
       description: input.description,
       position,
     });
   }
   if (changes.length === 0) return [];
-  const written = await client.query<{
-    id: string;
-    outcome: "changed" | "same" | "conflict";
-    version: number;
-  }>(
-    `SELECT entry_id AS id, outcome, current_version AS version
-       FROM app.change_base_entries($1, $2::jsonb)`,
+  // All locks at once, those of the created ones would come out of order after the changes.
+  if (created.some(({ links }) => Object.keys(links).length > 0)) {
+    await client.query("SELECT app.hold_base_entries($1, $2::jsonb)", [
+      tableId,
+      JSON.stringify(
+        [...changes, ...created].map(({ id, links }) => ({ id, links })),
+      ),
+    ]);
+  }
+  const { rows } = await client.query<Outcome>(
+    `SELECT ${OUTCOME} FROM app.change_base_entries($1, $2::jsonb)`,
     [tableId, JSON.stringify(changes)],
   );
-  const outcomes = new Map(written.rows.map((entry) => [entry.id, entry]));
+  const outcomes = new Map(rows.map((entry) => [entry.id, entry]));
   for (const { index, id } of changes) {
-    const { outcome, version } = outcomes.get(id)!;
-    results[index] =
-      outcome === "conflict"
-        ? { status: "version_conflict", currentVersion: version }
-        : { status: "changed", id, version };
+    results[index] = toResult(outcomes.get(id)!);
   }
-  return written.rows.filter(({ outcome }) => outcome === "changed");
+  return rows;
+}
+
+async function createEntries(
+  client: PoolClient,
+  tableId: string,
+  created: Creation[],
+  results: WrittenBaseEntry[],
+): Promise<Outcome[]> {
+  const { rows } = await client.query<Outcome>(
+    `SELECT ${OUTCOME} FROM app.create_base_entries($1, $2::jsonb)`,
+    [tableId, JSON.stringify(created)],
+  );
+  const outcomes = new Map(rows.map((entry) => [entry.id, entry]));
+  for (const { index, id } of created) {
+    results[index] = toResult(outcomes.get(id)!);
+  }
+  return rows;
 }
 
 type WriteResult = Refused | { status: "written"; results: WrittenBaseEntry[] };
@@ -406,11 +508,7 @@ async function writeEntries(
   const { workspaceId } = held;
   const rules = await loadRules(client, workspaceId, tableId, inputs);
   const results: WrittenBaseEntry[] = [];
-  const created: {
-    id: string;
-    values: FieldValues;
-    description: string;
-  }[] = [];
+  const created: Creation[] = [];
   const changes: { index: number; input: BaseEntryChange & Move }[] = [];
   const named = new Set<string>();
   for (const [index, input] of inputs.entries()) {
@@ -437,36 +535,45 @@ async function writeEntries(
       results[index] = checked;
       continue;
     }
-    const id = randomUUID();
     created.push({
-      id,
+      index,
+      id: randomUUID(),
       values: checked.values,
+      links: checked.links,
       description: description ?? "",
     });
-    results[index] = { status: "created", id, version: 1 };
   }
   // The changes first: they lock entries, what is new needs no lock.
-  const changed =
-    changes.length > 0
-      ? await changeEntries(client, tableId, rules, changes, results)
-      : [];
-  if (created.length > 0) {
-    await client.query("SELECT app.create_base_entries($1, $2::jsonb)", [
-      tableId,
-      JSON.stringify(created),
-    ]);
+  const outcomes = [
+    ...(changes.length > 0
+      ? await changeEntries(client, tableId, rules, changes, results, created)
+      : []),
+    ...(created.length > 0
+      ? await createEntries(client, tableId, created, results)
+      : []),
+  ];
+  // The last version of each, a created entry may be linked with one that was just changed.
+  const written = new Map<string, Map<string, number>>();
+  for (const entry of outcomes.filter((outcome) => outcome.written)) {
+    const versions = written.get(entry.baseId) ?? new Map<string, number>();
+    written.set(entry.baseId, versions.set(entry.id, entry.version));
   }
-  await recordChanges(
-    client,
-    {
-      workspaceId,
-      projectId: baseId,
-      objectType: "base_entry",
-      kind: "upsert",
-    },
-    [...changed, ...created.map(({ id }) => ({ id, version: 1 }))],
-  );
-  return { status: "written", results };
+  for (const [projectId, versions] of written) {
+    await recordChanges(
+      client,
+      { workspaceId, projectId, objectType: "base_entry", kind: "upsert" },
+      Array.from(versions, ([id, version]) => ({ id, version })),
+    );
+  }
+  const own = written.get(baseId.toLowerCase());
+  return {
+    status: "written",
+    results: results.map((result) =>
+      "id" in result
+        ? { ...result, version: own?.get(result.id) ?? result.version }
+        : result,
+    ),
+  };
 }
 
 /**

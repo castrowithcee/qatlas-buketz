@@ -31,6 +31,44 @@ const format = z
     }),
   ])
   .meta({ description: "How a number is shown. Only for type number." });
+const multiple = z.boolean().meta({
+  description: "Whether an entry takes several links in this field, or one.",
+});
+const newLink = z
+  .strictObject({
+    tableId: z.uuid().meta({
+      description:
+        "The table whose entries are linked: this one, another one of the base or one of another base of the workspace that the account may see.",
+    }),
+    multiple: multiple.default(true),
+    otherSide: z
+      .strictObject({ name, multiple: multiple.default(true) })
+      .optional()
+      .meta({
+        description:
+          "Also adds a field of type link to that table. Both show the same links and change them for both. Needs the permission to manage its base.",
+      }),
+  })
+  .meta({ description: "Needed for type link, and only there." });
+const link = z
+  .object({
+    multiple,
+    target: z
+      .object({
+        baseId: z.uuid(),
+        tableId: z.uuid(),
+        fieldId: z.uuid().nullable().meta({
+          description: "The field of the other side, null without one.",
+        }),
+      })
+      .nullable()
+      .meta({
+        description:
+          "The table whose entries are linked. null: the account may not see it. Read the field again when the changes tell that access to a base came or went.",
+      }),
+  })
+  .nullable()
+  .meta({ description: "Only for type link, null for every other." });
 const defaultValue = valueField.meta({
   description:
     "As the type of the field demands: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids. null is no default, which differs from 0 and false. Skipped when it is no longer valid.",
@@ -51,6 +89,7 @@ export const baseFieldSchema = z.object({
     .meta({ description: "Plain text, empty without one." }),
   type,
   format: format.nullable(),
+  link,
   required: z.boolean().meta({
     description:
       "An entry cannot be created without a value and the value cannot be emptied.",
@@ -72,6 +111,7 @@ export const baseFieldCreationSchema = z.strictObject({
   description: description.default(""),
   type,
   format: format.optional(),
+  link: newLink.optional(),
   required: z.boolean().default(false),
   defaultValue: defaultValue.default(null),
 });
@@ -93,6 +133,10 @@ export const baseFieldChangeSchema = z
     name: name.optional(),
     description: description.optional(),
     format: format.optional(),
+    link: z.strictObject({ multiple }).optional().meta({
+      description:
+        "Only for type link. With multiple false the answer is 409 several_links as long as entries have more than one link in the field, with their number in the message.",
+    }),
     required: z.boolean().optional(),
     defaultValue: defaultValue.optional(),
     after: after.meta({
@@ -172,7 +216,7 @@ export const baseFieldEndpoints: Endpoint[] = [
     method: "POST",
     path: FIELDS,
     summary: "Create a field",
-    description: `${RULE} The field stands behind all others and keeps its type. Types created_at, updated_at, created_by and updated_by are filled by the entry: they take neither required nor defaultValue, 400 computed_type.`,
+    description: `${RULE} The field stands behind all others and keeps its type. Types created_at, updated_at, created_by and updated_by are filled by the entry: they take neither required nor defaultValue, 400 computed_type, and neither does type link, 400 link_type. Of a table in link that the account may not see it learns the same as of one that does not exist: 400 unknown_target.`,
     params: baseFieldTableParamsSchema,
     body: baseFieldCreationSchema,
     responses: { 201: baseFieldSchema },
@@ -191,7 +235,7 @@ export const baseFieldEndpoints: Endpoint[] = [
     method: "PATCH",
     path: FIELD,
     summary: "Change a field",
-    description: `${RULE} Changes name, description, format, required, default or order, never the type. The first field has type text, url, email, number, date or single_select, otherwise 400 invalid_first_field. Returns it with its version.`,
+    description: `${RULE} Changes name, description, format, required, default, order or how many entries a link takes, never the type or what a link leads to. The first field has type text, url, email, number, date or single_select, otherwise 400 invalid_first_field. Returns it with its version.`,
     params: baseFieldParamsSchema,
     body: baseFieldChangeSchema,
     responses: { 200: baseFieldSchema },

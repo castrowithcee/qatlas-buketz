@@ -12,6 +12,9 @@ export {
 /** How many entries of a table one call may write. */
 export const MAX_WRITTEN_ENTRIES = 1000;
 
+/** How many of the linked entries of a field come with their name. */
+export const MAX_NAMED_LINKS = 100;
+
 /** How a filter compares the value of a field: eq and ne take the empty value as well. */
 export const BASE_COMPARISONS = [
   "eq",

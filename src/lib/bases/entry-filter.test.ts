@@ -50,6 +50,7 @@ describe("checkConditions", () => {
       updated_at: "2027-02-28",
       created_by: account,
       updated_by: account,
+      link: [account],
     };
     const allowed = (type: BaseFieldType) =>
       BASE_COMPARISONS.filter(
@@ -61,7 +62,9 @@ describe("checkConditions", () => {
           ? ["eq", "ne", "contains"]
           : ["number", "date", "created_at", "updated_at"].includes(type)
             ? ["eq", "ne", "lt", "lte", "gt", "gte"]
-            : ["eq", "ne"],
+            : type === "link"
+              ? []
+              : ["eq", "ne"],
       );
     }
   });
@@ -73,6 +76,10 @@ describe("checkConditions", () => {
     expect(result("number", "lt", null)).toContain("not empty");
     expect(result("text", "contains", " ")).toContain("not empty");
     expect(result("created_at", "gte", null)).toContain("not empty");
+  });
+
+  it("refuses a link even for the empty value", () => {
+    expect(result("link", "eq", null)).toContain("cannot be filtered");
   });
 
   it("refuses values of another type and naming the field", () => {

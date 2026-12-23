@@ -80,6 +80,7 @@ const filterParam = jsonParam
     description: [
       `Only entries that meet every condition, at most ${MAX_CONDITIONS}: a JSON object of fieldId to a value, a list of values, any of which may match, or an object of comparisons. Example: {"<fieldId>": ["<optionId>", null], "<fieldId>": {"gte": 10, "lt": 20}}.`,
       `eq, the same as a value or a list alone, and ne take one or up to ${MAX_CONDITION_VALUES} values, ne matches entries with none of them. null is the empty value, which differs from 0 and false: {"ne": null} matches entries with any value, {"ne": 5} also those without one.`,
+      "A field of type link cannot be filtered or sorted by.",
       "lt, lte, gt and gte take one number, date or time and never match an empty value. contains takes one or several texts and matches a text, long_text, url or email that holds one of them, regardless of case and without wildcards.",
       "A single_select or multi_select is compared by option id, also of an inactive option, and a multi_select matches when it holds one of them. person, created_by and updated_by are compared by account id, created_at and updated_at with a time as ISO 8601 or a date, which is that whole day in UTC.",
       "The whole address has to stay below about 8 KB, which holds 20 conditions and more.",
@@ -104,6 +105,7 @@ export const BASE_ENTRY_CORE_FIELDS = [
   "id",
   "name",
   "values",
+  "links",
   "version",
 ] as const;
 const ENTRY_FIELDS = Object.keys(baseEntrySchema.shape);
@@ -128,7 +130,7 @@ export const baseEntryListQuerySchema = listQuery(
     )
       .optional()
       .meta({
-        description: `Comma separated list of fields to return: ${ENTRY_FIELDS.join(", ")}, or values.<fieldId> for single values instead of all. name always comes along. Default: ${BASE_ENTRY_CORE_FIELDS.join(", ")}.`,
+        description: `Comma separated list of fields to return: ${ENTRY_FIELDS.join(", ")}, or values.<fieldId> for single values instead of all. name always comes along, and links with the values. Default: ${BASE_ENTRY_CORE_FIELDS.join(", ")}.`,
       }),
     filter: filterParam,
     sort: sortParam,
@@ -149,15 +151,19 @@ export function baseEntrySort(sort = "", order = "") {
   }));
 }
 
-/** What a checked fields parameter names, with the values to read, all without fieldIds. */
+/**
+ * What a checked fields parameter names, with the values to read, all without fieldIds. Links come
+ * along with values, which do not tell of hidden ones.
+ */
 export function baseEntryFields(requested: string | undefined) {
   const selected = selectFields(requested, BASE_ENTRY_CORE_FIELDS);
   const single = fieldIds(selected);
   const fields = ["name", ...selected.filter((name) => !isFieldName(name))];
-  if (fields.includes("values")) return { fields };
-  return single.length > 0
-    ? { fields: [...fields, "values"], fieldIds: single }
-    : { fields, fieldIds: [] };
+  if (fields.includes("values")) return { fields: [...fields, "links"] };
+  if (single.length > 0) {
+    return { fields: [...fields, "values", "links"], fieldIds: single };
+  }
+  return fields.includes("links") ? { fields } : { fields, fieldIds: [] };
 }
 
 /** A cursor belongs to the table and the order it was made in. */
@@ -186,7 +192,7 @@ export const baseEntrySummaryQuerySchema = z
       .optional()
       .meta({
         description:
-          "Also count by the values of this field, as values.<fieldId> of any type but long_text.",
+          "Also count by the values of this field, as values.<fieldId> of any type but long_text and link.",
       }),
     interval: z.enum(BASE_INTERVALS).optional().meta({
       description:

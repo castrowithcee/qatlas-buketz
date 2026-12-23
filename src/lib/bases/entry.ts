@@ -1,16 +1,30 @@
 import type { PoolClient } from "pg";
 import type { BaseFieldType } from "@/lib/fields/value";
 import type { FieldValues } from "@/lib/fields/values";
+import { MAX_NAMED_LINKS } from "./rules";
 
 /** What an entry looks like to whoever reads it, from its row in the database. */
+
+/** What an entry is linked with in one field. */
+export type BaseEntryLinks = {
+  /** The first of those in values, at most MAX_NAMED_LINKS, with their name. */
+  targets: { id: string; name: string | null }[];
+  /** How many more there are that the actor may not see. */
+  hidden: number;
+};
 
 export type BaseEntry = {
   id: string;
   tableId: string;
   /** The value of the first field as text, null when it is empty. */
   name: string | null;
-  /** By field id, computed ones included. A field that is not listed is empty. */
+  /**
+   * By field id, computed ones included. A field that is not listed is empty, one of type link may
+   * still have hidden entries.
+   */
   values: FieldValues;
+  /** By field id, without the empty ones. Only when fields of type link were read. */
+  links?: Record<string, BaseEntryLinks>;
   /** Plain text, empty when there is none. */
   description: string;
   version: number;
@@ -106,4 +120,47 @@ export function toEntry(
     description: row.description,
     version: row.version,
   };
+}
+
+/** Adds what the entries of a table are linked with in the wanted fields or in all. */
+export async function addLinks(
+  client: PoolClient,
+  tableId: string,
+  { fields }: EntryShape,
+  entries: BaseEntry[],
+  wanted?: ReadonlySet<string>,
+): Promise<BaseEntry[]> {
+  const linkIds = fields
+    .filter(({ id, type }) => type === "link" && (!wanted || wanted.has(id)))
+    .map(({ id }) => id);
+  if (linkIds.length === 0 || entries.length === 0) return entries;
+  const { rows } = await client.query<{
+    entryId: string;
+    fieldId: string;
+    ids: string[];
+    named: { id: string; name: string | number | null }[];
+    hidden: number;
+  }>(
+    `SELECT entry_id AS "entryId", field_id AS "fieldId", targets AS ids, named, hidden
+       FROM app.base_entry_links($1, $2::uuid[], $3::uuid[], $4::integer)`,
+    [tableId, entries.map(({ id }) => id), linkIds, MAX_NAMED_LINKS],
+  );
+  const linked = new Map(
+    entries.map((entry) => [
+      entry.id,
+      { ...entry, links: {} as Record<string, BaseEntryLinks> },
+    ]),
+  );
+  for (const { entryId, fieldId, ids, named, hidden } of rows) {
+    const entry = linked.get(entryId)!;
+    if (ids.length > 0) entry.values[fieldId] = ids;
+    entry.links[fieldId] = {
+      targets: named.map(({ id, name }) => ({
+        id,
+        name: name === null ? null : String(name),
+      })),
+      hidden,
+    };
+  }
+  return [...linked.values()];
 }

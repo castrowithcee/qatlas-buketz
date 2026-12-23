@@ -1,0 +1,570 @@
+-- Links between entries: a field of type link has entries of one table of the workspace as its value,
+-- which may be its own table or one of another base. With another side the target table has a field
+-- as well, and both read and write the same rows. A link is one row, never part of a document.
+--
+-- Entries that the account may not see are only told as a number, never by id, name, table or base.
+
+ALTER TABLE app.base_field
+  DROP CONSTRAINT base_field_type_check,
+  ADD CONSTRAINT base_field_type_check CHECK (type IN (
+    'text', 'number', 'date', 'checkbox', 'single_select', 'multi_select', 'person',
+    'long_text', 'url', 'email', 'created_at', 'updated_at', 'created_by', 'updated_by', 'link')),
+  -- Whether an entry may have several links in the field.
+  ADD COLUMN multiple boolean,
+  ADD CHECK ((type = 'link') = (multiple IS NOT NULL)),
+  -- The other side and those who do not see the target could not keep to it.
+  ADD CHECK (type <> 'link' OR (NOT required AND default_value IS NULL));
+GRANT UPDATE (multiple) ON app.base_field TO buketz_app;
+
+-- What a field links to. Apart from app.base_field, whose rows everybody reads who sees its base.
+CREATE TABLE app.base_link (
+  field_id        uuid NOT NULL PRIMARY KEY,
+  workspace_id    uuid NOT NULL,
+  base_id         uuid NOT NULL,
+  table_id        uuid NOT NULL,
+  target_base_id  uuid NOT NULL,
+  target_table_id uuid NOT NULL,
+  -- The field of the other side. Null: only this one shows the links.
+  target_field_id uuid UNIQUE CHECK (target_field_id <> field_id),
+  FOREIGN KEY (field_id, table_id, base_id, workspace_id)
+    REFERENCES app.base_field (id, table_id, base_id, workspace_id) ON DELETE CASCADE,
+  FOREIGN KEY (target_table_id, target_base_id, workspace_id)
+    REFERENCES app.base_table (id, base_id, workspace_id) ON DELETE CASCADE,
+  FOREIGN KEY (target_field_id, target_table_id, target_base_id, workspace_id)
+    REFERENCES app.base_field (id, table_id, base_id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX base_link_table_idx ON app.base_link (table_id);
+CREATE INDEX base_link_target_table_idx ON app.base_link (target_table_id);
+
+CREATE TABLE app.base_entry_link (
+  field_id        uuid   NOT NULL REFERENCES app.base_link (field_id) ON DELETE CASCADE,
+  base_id         uuid   NOT NULL,
+  entry_id        uuid   NOT NULL REFERENCES app.base_entry (id) ON DELETE CASCADE,
+  target_base_id  uuid   NOT NULL,
+  target_entry_id uuid   NOT NULL REFERENCES app.base_entry (id) ON DELETE CASCADE,
+  -- The place in the list of the entry and in that of the target. A list that is set counts from 1,
+  -- what the other end adds comes from the sequence and thereby stands behind.
+  position        bigint NOT NULL,
+  target_position bigint NOT NULL,
+  UNIQUE (entry_id, field_id, target_entry_id)
+);
+CREATE INDEX base_entry_link_target_idx ON app.base_entry_link (target_entry_id, field_id);
+CREATE SEQUENCE app.base_entry_link_position START 1000000 OWNED BY app.base_entry_link.position;
+
+REVOKE UPDATE, DELETE ON app.base_link FROM buketz_app;
+REVOKE INSERT, UPDATE, DELETE ON app.base_entry_link FROM buketz_app;
+REVOKE ALL ON SEQUENCE app.base_entry_link_position FROM buketz_app;
+
+ALTER TABLE app.base_link ENABLE ROW LEVEL SECURITY;
+CREATE POLICY base_link_select ON app.base_link FOR SELECT
+  USING (base_id IN (SELECT app.places_with_permission('project.view'))
+     AND target_base_id IN (SELECT app.places_with_permission('project.view')));
+CREATE POLICY base_link_insert ON app.base_link FOR INSERT
+  WITH CHECK (app.has_place_permission(base_id, 'project.manage')
+     AND app.has_place_permission(target_base_id,
+           CASE WHEN target_field_id IS NULL THEN 'project.view' ELSE 'project.manage' END));
+
+ALTER TABLE app.base_entry_link ENABLE ROW LEVEL SECURITY;
+CREATE POLICY base_entry_link_select ON app.base_entry_link FOR SELECT
+  USING (base_id IN (SELECT app.places_with_permission('project.view'))
+     AND target_base_id IN (SELECT app.places_with_permission('project.view')));
+
+-- ------------------------------------------------------------------------------------- both ends
+
+-- A link field from the view of its own table, whichever end it is.
+CREATE TYPE app.base_link_end AS (
+  field_id       uuid,
+  multiple       boolean,
+  -- app.base_link.field_id, and whether this is that field.
+  link_id        uuid,
+  outgoing       boolean,
+  other_base_id  uuid,
+  other_table_id uuid,
+  -- Null without another side.
+  other_field_id uuid,
+  other_multiple boolean,
+  -- Whether the account sees the other base, and whether that is in use.
+  visible        boolean,
+  open           boolean
+);
+
+CREATE FUNCTION app.base_link_ends(t uuid) RETURNS SETOF app.base_link_end
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT f.id, f.multiple, e.link_id, e.outgoing, e.other_base_id, e.other_table_id, o.id, o.multiple,
+         app.has_place_permission(e.other_base_id, 'project.view'), b.archived_at IS NULL
+    FROM (SELECT l.field_id, l.field_id AS link_id, true AS outgoing, l.target_base_id AS other_base_id,
+                 l.target_table_id AS other_table_id, l.target_field_id AS other_field_id
+            FROM app.base_link l WHERE l.table_id = t
+          UNION ALL
+          SELECT l.target_field_id, l.field_id, false, l.base_id, l.table_id, l.field_id
+            FROM app.base_link l WHERE l.target_table_id = t AND l.target_field_id IS NOT NULL) e
+    JOIN app.base_field f ON f.id = e.field_id
+    JOIN app.base b ON b.id = e.other_base_id
+    LEFT JOIN app.base_field o ON o.id = e.other_field_id
+   ORDER BY f.position, f.id
+$$;
+REVOKE EXECUTE ON FUNCTION app.base_link_ends(uuid) FROM PUBLIC;
+
+-- What an entry is linked with at one end. Without a search_path of its own, so that PostgreSQL can
+-- make it part of the statement.
+CREATE FUNCTION app.base_linked_entries(entry uuid, link uuid, outgoing boolean)
+  RETURNS TABLE (id uuid, place bigint)
+  LANGUAGE sql STABLE
+AS $$
+  SELECT l.target_entry_id, l.position FROM app.base_entry_link l
+   WHERE outgoing AND l.entry_id = entry AND l.field_id = link
+  UNION ALL
+  SELECT l.entry_id, l.target_position FROM app.base_entry_link l
+   WHERE NOT outgoing AND l.target_entry_id = entry AND l.field_id = link
+$$;
+REVOKE EXECUTE ON FUNCTION app.base_linked_entries(uuid, uuid, boolean) FROM PUBLIC;
+
+-- ----------------------------------------------------------------------------------------- writing
+
+-- As before, and also holds the bases of the other sides, whose entries change with those of the
+-- table. Always in the order of their ids, like whoever changes the fields of two bases.
+CREATE OR REPLACE FUNCTION app.hold_base_table(t uuid) RETURNS boolean
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  place uuid := (SELECT bt.base_id FROM app.base_table bt WHERE bt.id = t);
+  needed uuid[];
+  held uuid[] := '{}';
+BEGIN
+  IF app.has_place_permission(place, 'project.edit') IS NOT TRUE THEN
+    RETURN NULL;
+  END IF;
+  -- Again when a field with another side came while waiting.
+  LOOP
+    needed := place || ARRAY(
+      SELECT l.target_base_id FROM app.base_link l WHERE l.table_id = t AND l.target_field_id IS NOT NULL
+      UNION
+      SELECT l.base_id FROM app.base_link l WHERE l.target_table_id = t AND l.target_field_id IS NOT NULL);
+    EXIT WHEN needed <@ held;
+    PERFORM 1 FROM app.base b WHERE b.id = ANY (needed) ORDER BY b.id FOR SHARE;
+    held := needed;
+  END LOOP;
+  RETURN (SELECT b.archived_at IS NULL FROM app.base b WHERE b.id = place);
+END;
+$$;
+
+-- As before. Links are no values, they are written apart.
+CREATE OR REPLACE FUNCTION app.check_base_values(t uuid, entries jsonb) RETURNS void
+  LANGUAGE plpgsql VOLATILE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  id_form CONSTANT text := '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$';
+  accounts uuid[];
+BEGIN
+  IF EXISTS (
+    SELECT 1
+      FROM jsonb_array_elements(entries) e(entry)
+     CROSS JOIN LATERAL jsonb_each(e.entry -> 'values') v(field, value)
+      LEFT JOIN app.base_field f ON f.table_id = t AND f.id::text = v.field
+     WHERE NOT CASE
+       WHEN f.id IS NULL OR f.type IN ('created_at', 'updated_at', 'created_by', 'updated_by', 'link') THEN false
+       WHEN v.value = 'null'::jsonb THEN true
+       WHEN f.type = 'number' THEN jsonb_typeof(v.value) = 'number'
+       WHEN f.type = 'checkbox' THEN jsonb_typeof(v.value) = 'boolean'
+       WHEN f.type = 'multi_select' THEN
+         CASE WHEN jsonb_typeof(v.value) = 'array' THEN
+           jsonb_array_length(v.value) > 0
+           AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v.value) o(id)
+                            WHERE jsonb_typeof(o.id) <> 'string' OR (o.id #>> '{}') !~ id_form)
+         ELSE false END
+       WHEN jsonb_typeof(v.value) <> 'string' THEN false
+       WHEN f.type IN ('single_select', 'person') THEN (v.value #>> '{}') ~ id_form
+       WHEN f.type = 'date' THEN (v.value #>> '{}') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+       ELSE (v.value #>> '{}') ~ '\S'
+     END) THEN
+    RAISE EXCEPTION 'a value does not fit the fields of the table' USING ERRCODE = 'check_violation';
+  END IF;
+  accounts := ARRAY(
+    SELECT DISTINCT (v.value #>> '{}')::uuid
+      FROM jsonb_array_elements(entries) e(entry)
+     CROSS JOIN LATERAL jsonb_each(e.entry -> 'values') v(field, value)
+      JOIN app.base_field f ON f.table_id = t AND f.id::text = v.field AND f.type = 'person'
+     WHERE v.value <> 'null'::jsonb);
+  PERFORM 1 FROM app.auth_user u WHERE u.id = ANY (accounts) ORDER BY u.id FOR SHARE;
+  IF EXISTS (SELECT 1 FROM app.auth_user u WHERE u.id = ANY (accounts) AND u.deleted_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'the account is locked or deleted'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'account_open';
+  END IF;
+END;
+$$;
+
+-- Takes all locks for writing these entries of the table: [{ id, links? }], links by field with the
+-- ids of a whole list each. After the bases come the links with another side, so that nobody else
+-- changes their lists, and then the entries of both ends by their id. Nobody waits for a lock of an
+-- earlier step, so writing from both ends at once cannot end in a deadlock.
+CREATE FUNCTION app.hold_base_entries(t uuid, entries jsonb) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  id_form CONSTANT text := '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$';
+  ids uuid[];
+  tables uuid[] := ARRAY[t];
+  ends app.base_link_end[];
+BEGIN
+  IF app.hold_base_table(t) IS NOT TRUE THEN
+    RAISE EXCEPTION 'the account may not write entries of the table' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  ids := ARRAY(SELECT (e.entry ->> 'id')::uuid FROM jsonb_array_elements(entries) e(entry));
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(entries) e(entry) WHERE e.entry -> 'links' <> '{}') THEN
+    IF EXISTS (
+      SELECT 1
+        FROM jsonb_array_elements(entries) e(entry)
+       CROSS JOIN LATERAL jsonb_each(e.entry -> 'links') v(field, value)
+        LEFT JOIN app.base_field f ON f.table_id = t AND f.id::text = v.field AND f.type = 'link'
+       WHERE NOT CASE
+         WHEN f.id IS NULL OR jsonb_typeof(v.value) <> 'array' THEN false
+         WHEN NOT f.multiple AND jsonb_array_length(v.value) > 1 THEN false
+         ELSE (SELECT COALESCE(bool_and(jsonb_typeof(o.id) = 'string' AND (o.id #>> '{}') ~ id_form), true)
+                      AND count(DISTINCT o.id) = count(*)
+                 FROM jsonb_array_elements(v.value) o(id))
+       END) THEN
+      RAISE EXCEPTION 'a link does not fit the fields of the table' USING ERRCODE = 'check_violation';
+    END IF;
+    ends := ARRAY(
+      SELECT x FROM app.base_link_ends(t) x
+       WHERE x.other_field_id IS NOT NULL AND x.visible
+         AND EXISTS (SELECT 1 FROM jsonb_array_elements(entries) e(entry)
+                      WHERE e.entry -> 'links' ? x.field_id::text));
+    PERFORM 1 FROM app.base_link l
+      WHERE l.field_id IN (SELECT x.link_id FROM unnest(ends) x) ORDER BY l.field_id FOR NO KEY UPDATE;
+    tables := tables || ARRAY(SELECT x.other_table_id FROM unnest(ends) x);
+    ids := ids || ARRAY(
+      SELECT o.id
+        FROM jsonb_array_elements(entries) e(entry)
+       CROSS JOIN LATERAL jsonb_each(e.entry -> 'links') v(field, value)
+        JOIN unnest(ends) x ON x.field_id::text = v.field
+       CROSS JOIN LATERAL (
+         SELECT l.id FROM app.base_linked_entries((e.entry ->> 'id')::uuid, x.link_id, x.outgoing) l
+         UNION ALL
+         SELECT w.id::uuid FROM jsonb_array_elements_text(v.value) w(id)) o);
+  END IF;
+  PERFORM 1 FROM app.base_entry b
+    WHERE b.id = ANY (ids) AND b.table_id = ANY (tables) ORDER BY b.id FOR NO KEY UPDATE;
+END;
+$$;
+
+-- Sets the list of an entry at one end. Returns the entries that were added or removed, null when the
+-- list is the same as before. A list that the account does not see stays when it is emptied, and it
+-- cannot add to it. Whether an id is hidden or does not exist makes no difference, not even for the
+-- ids that are in the list. The caller holds all locks.
+CREATE FUNCTION app.set_base_links(place uuid, entry uuid, e app.base_link_end, targets uuid[]) RETURNS uuid[]
+  LANGUAGE plpgsql VOLATILE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  before uuid[];
+  added uuid[];
+  removed uuid[];
+BEGIN
+  IF NOT e.visible AND cardinality(targets) = 0 THEN
+    RETURN NULL;
+  END IF;
+  IF e.visible THEN
+    before := ARRAY(SELECT l.id FROM app.base_linked_entries(entry, e.link_id, e.outgoing) l ORDER BY l.place, l.id);
+    IF before = targets THEN
+      RETURN NULL;
+    END IF;
+  END IF;
+  added := ARRAY(SELECT unnest(targets) EXCEPT SELECT unnest(before));
+  removed := ARRAY(SELECT unnest(before) EXCEPT SELECT unnest(targets));
+  IF NOT e.visible OR cardinality(added) > (
+    SELECT count(*) FROM app.base_entry b WHERE b.id = ANY (added) AND b.table_id = e.other_table_id) THEN
+    RAISE EXCEPTION 'not an entry of the linked table'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'link_unknown';
+  END IF;
+  IF e.other_field_id IS NOT NULL AND NOT e.open AND cardinality(added || removed) > 0 THEN
+    RAISE EXCEPTION 'the base of the other side is archived'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'link_archived';
+  END IF;
+  IF e.other_multiple IS FALSE AND EXISTS (
+    SELECT 1 FROM unnest(added) a(id)
+     CROSS JOIN LATERAL app.base_linked_entries(a.id, e.link_id, NOT e.outgoing) l) THEN
+    RAISE EXCEPTION 'the other side takes one link and has it'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'link_taken';
+  END IF;
+  IF e.outgoing THEN
+    DELETE FROM app.base_entry_link l
+     WHERE l.entry_id = entry AND l.field_id = e.link_id AND l.target_entry_id = ANY (removed);
+    UPDATE app.base_entry_link l SET position = n.n
+      FROM unnest(targets) WITH ORDINALITY n(id, n)
+     WHERE l.entry_id = entry AND l.field_id = e.link_id AND l.target_entry_id = n.id AND l.position <> n.n;
+    INSERT INTO app.base_entry_link
+           (field_id, base_id, entry_id, target_base_id, target_entry_id, position, target_position)
+    SELECT e.link_id, place, entry, e.other_base_id, n.id, n.n, nextval('app.base_entry_link_position')
+      FROM unnest(targets) WITH ORDINALITY n(id, n) WHERE n.id = ANY (added);
+  ELSE
+    DELETE FROM app.base_entry_link l
+     WHERE l.target_entry_id = entry AND l.field_id = e.link_id AND l.entry_id = ANY (removed);
+    UPDATE app.base_entry_link l SET target_position = n.n
+      FROM unnest(targets) WITH ORDINALITY n(id, n)
+     WHERE l.target_entry_id = entry AND l.field_id = e.link_id AND l.entry_id = n.id AND l.target_position <> n.n;
+    INSERT INTO app.base_entry_link
+           (field_id, base_id, entry_id, target_base_id, target_entry_id, position, target_position)
+    SELECT e.link_id, e.other_base_id, n.id, place, entry, nextval('app.base_entry_link_position'), n.n
+      FROM unnest(targets) WITH ORDINALITY n(id, n) WHERE n.id = ANY (added);
+  END IF;
+  RETURN added || removed;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION app.set_base_links(uuid, uuid, app.base_link_end, uuid[]) FROM PUBLIC;
+
+-- Writes the links of entries, [{ id, links }], in the order given, each as if it were the only one.
+-- An entry with a list that is refused keeps all of its links: refused has { reason, field } by its
+-- id. The entries of both ends whose lists changed are in touched, each with the field beside it, for
+-- the caller to count their versions once.
+CREATE FUNCTION app.write_base_links(
+  t uuid, entries jsonb, OUT touched uuid[], OUT touched_fields uuid[], OUT refused jsonb
+)
+  LANGUAGE plpgsql VOLATILE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  place uuid := (SELECT bt.base_id FROM app.base_table bt WHERE bt.id = t);
+  ends app.base_link_end[];
+  given record;
+  e app.base_link_end;
+  others uuid[];
+  ids uuid[];
+  fields uuid[];
+  reason text;
+BEGIN
+  touched := '{}';
+  touched_fields := '{}';
+  refused := '{}';
+  FOR given IN
+    SELECT (v.entry ->> 'id')::uuid AS id, v.entry -> 'links' AS links
+      FROM jsonb_array_elements(entries) WITH ORDINALITY v(entry, n)
+     WHERE v.entry -> 'links' <> '{}' ORDER BY v.n
+  LOOP
+    ends := COALESCE(ends, ARRAY(SELECT x FROM app.base_link_ends(t) x));
+    ids := '{}';
+    fields := '{}';
+    BEGIN
+      FOREACH e IN ARRAY ends LOOP
+        CONTINUE WHEN NOT given.links ? e.field_id::text;
+        others := app.set_base_links(place, given.id, e, ARRAY(
+          SELECT w.id::uuid FROM jsonb_array_elements_text(given.links -> e.field_id::text) WITH ORDINALITY w(id, n)
+           ORDER BY w.n));
+        CONTINUE WHEN others IS NULL;
+        ids := ids || given.id;
+        fields := fields || e.field_id;
+        IF e.other_field_id IS NOT NULL THEN
+          ids := ids || others;
+          fields := fields || array_fill(e.other_field_id, ARRAY[cardinality(others)]);
+        END IF;
+      END LOOP;
+      touched := touched || ids;
+      touched_fields := touched_fields || fields;
+    EXCEPTION WHEN check_violation THEN
+      GET STACKED DIAGNOSTICS reason = CONSTRAINT_NAME;
+      IF reason NOT IN ('link_unknown', 'link_archived', 'link_taken') THEN
+        RAISE;
+      END IF;
+      refused := refused || jsonb_build_object(given.id, jsonb_build_object('reason', reason, 'field', e.field_id));
+    END;
+  END LOOP;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION app.write_base_links(uuid, jsonb) FROM PUBLIC;
+
+-- As before, with links next to values.
+CREATE OR REPLACE FUNCTION app.base_entry_conflicts(current_version integer, changed jsonb, change jsonb) RETURNS boolean
+  LANGUAGE sql IMMUTABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT (change ->> 'version')::integer > current_version
+      OR EXISTS (SELECT 1 FROM jsonb_object_keys(COALESCE(change -> 'values', '{}') || COALESCE(change -> 'links', '{}')
+                                                 || (change - 'values' - 'links')) k
+                  WHERE (changed ->> k)::integer > (change ->> 'version')::integer)
+$$;
+
+-- As before, with links: [{ id, values, links?, description? }]. Tells for each entry whether it is
+-- created or why its links are refused, with the field, and also names the entries of other sides,
+-- without an outcome. written: the entry has this version since now.
+DROP FUNCTION app.create_base_entries(uuid, jsonb);
+CREATE FUNCTION app.create_base_entries(t uuid, entries jsonb)
+  RETURNS TABLE (entry_id uuid, place_id uuid, outcome text, refused_field uuid, current_version integer, written boolean)
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  ids uuid[] := ARRAY(SELECT (e.entry ->> 'id')::uuid FROM jsonb_array_elements(entries) e(entry));
+  place uuid := (SELECT bt.base_id FROM app.base_table bt WHERE bt.id = t);
+  behind numeric;
+  links record;
+BEGIN
+  PERFORM app.hold_base_entries(t, entries);
+  PERFORM app.check_base_values(t, entries);
+  -- The fraction keeps apart what others add at the same time, because nobody waits here.
+  behind := (SELECT floor(COALESCE(max(b.position), 0)) + round(random()::numeric, 6)
+               FROM app.base_entry b WHERE b.table_id = t);
+  INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, description, position, created_by, updated_by)
+  SELECT (e.entry ->> 'id')::uuid, bt.workspace_id, bt.base_id, bt.id,
+         jsonb_strip_nulls(COALESCE(e.entry -> 'values', '{}')), COALESCE(e.entry ->> 'description', ''),
+         behind + e.n, app.acting_account(), app.acting_account()
+    FROM jsonb_array_elements(entries) WITH ORDINALITY e(entry, n)
+    JOIN app.base_table bt ON bt.id = t;
+  links := app.write_base_links(t, entries);
+  DELETE FROM app.base_entry b WHERE b.id IN (SELECT r.id::uuid FROM jsonb_object_keys(links.refused) r(id));
+  RETURN QUERY
+  WITH linked AS (
+    UPDATE app.base_entry b
+       SET version = b.version + 1, updated_at = now(), updated_by = app.acting_account(),
+           changed = b.changed || (SELECT jsonb_object_agg(k, b.version + 1) FROM unnest(l.keys) k)
+      FROM (SELECT x.id, array_agg(DISTINCT x.field) AS keys
+              FROM unnest(links.touched, links.touched_fields) x(id, field)
+             WHERE x.id <> ALL (ids) GROUP BY x.id) l
+     WHERE b.id = l.id
+    RETURNING b.id, b.base_id, b.version
+  )
+  SELECT c.id, place, COALESCE(links.refused #>> ARRAY[c.id::text, 'reason'], 'created'),
+         (links.refused #>> ARRAY[c.id::text, 'field'])::uuid, 1, NOT links.refused ? c.id::text
+    FROM unnest(ids) c(id)
+  UNION ALL
+  SELECT l.id, l.base_id, NULL, NULL, l.version, true FROM linked l;
+END;
+$$;
+
+-- As before, with links: [{ id, version, values?, links?, description?, position? }], and with the
+-- answer of app.create_base_entries. A list that is named is set as a whole. An entry whose links are
+-- refused stays as it is.
+DROP FUNCTION app.change_base_entries(uuid, jsonb);
+CREATE FUNCTION app.change_base_entries(t uuid, entries jsonb)
+  RETURNS TABLE (entry_id uuid, place_id uuid, outcome text, refused_field uuid, current_version integer, written boolean)
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  ids uuid[] := ARRAY(SELECT (e.entry ->> 'id')::uuid FROM jsonb_array_elements(entries) e(entry));
+  place uuid := (SELECT bt.base_id FROM app.base_table bt WHERE bt.id = t);
+  links record;
+BEGIN
+  -- Before the accounts, like app.delete_account.
+  PERFORM app.hold_base_entries(t, entries);
+  IF cardinality(ids) <> (SELECT count(*) FROM app.base_entry b WHERE b.table_id = t AND b.id = ANY (ids)) THEN
+    RAISE EXCEPTION 'not an entry of the table, or one named twice' USING ERRCODE = 'check_violation';
+  END IF;
+  PERFORM app.check_base_values(t, entries);
+  links := app.write_base_links(t, (
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('id', b.id, 'links', e.entry -> 'links') ORDER BY e.n), '[]')
+      FROM jsonb_array_elements(entries) WITH ORDINALITY e(entry, n)
+      JOIN app.base_entry b ON b.id = (e.entry ->> 'id')::uuid
+     WHERE e.entry -> 'links' <> '{}' AND NOT app.base_entry_conflicts(b.version, b.changed, e.entry)));
+  RETURN QUERY
+  WITH asked AS MATERIALIZED (
+    SELECT b.id, b.version, b.doc, b.description, b.position, e.entry -> 'values' AS named,
+           CASE WHEN app.base_entry_conflicts(b.version, b.changed, e.entry) THEN 'conflict'
+                ELSE links.refused #>> ARRAY[b.id::text, 'reason'] END AS refusal,
+           jsonb_strip_nulls(b.doc || COALESCE(e.entry -> 'values', '{}')) AS new_doc,
+           COALESCE(e.entry ->> 'description', b.description) AS new_description,
+           COALESCE((e.entry ->> 'position')::numeric, b.position) AS new_position
+      FROM jsonb_array_elements(entries) e(entry)
+      JOIN app.base_entry b ON b.id = (e.entry ->> 'id')::uuid
+  ), difference AS (
+    SELECT a.id, a.new_doc, a.new_description, a.new_position, l.keys, l.id AS linked_id,
+           ARRAY(SELECT k FROM jsonb_object_keys(a.named) k WHERE (a.doc -> k) IS DISTINCT FROM (a.new_doc -> k)
+                 UNION ALL SELECT 'description' WHERE a.new_description <> a.description
+                 UNION ALL SELECT 'position' WHERE a.new_position <> a.position) AS own_keys
+      FROM (SELECT * FROM asked x WHERE x.refusal IS NULL
+               AND (x.new_doc <> x.doc OR x.new_description <> x.description OR x.new_position <> x.position)) a
+      FULL JOIN (SELECT x.id, array_agg(DISTINCT x.field::text) AS keys
+                   FROM unnest(links.touched, links.touched_fields) x(id, field) GROUP BY x.id) l ON l.id = a.id
+  ), changed_now AS (
+    UPDATE app.base_entry b
+       SET doc = COALESCE(d.new_doc, b.doc), description = COALESCE(d.new_description, b.description),
+           position = COALESCE(d.new_position, b.position),
+           version = b.version + 1, updated_at = now(), updated_by = app.acting_account(),
+           changed = b.changed || (SELECT jsonb_object_agg(k, b.version + 1) FROM unnest(d.own_keys || d.keys) k)
+      FROM difference d
+     WHERE b.id = COALESCE(d.id, d.linked_id)
+    RETURNING b.id, b.base_id, b.version
+  )
+  SELECT COALESCE(a.id, w.id), COALESCE(w.base_id, place),
+         CASE WHEN a.id IS NULL THEN NULL
+              ELSE COALESCE(a.refusal, CASE WHEN w.id IS NULL THEN 'same' ELSE 'changed' END) END,
+         CASE WHEN a.refusal <> 'conflict' THEN (links.refused #>> ARRAY[a.id::text, 'field'])::uuid END,
+         COALESCE(w.version, a.version), w.id IS NOT NULL
+    FROM asked a FULL JOIN changed_now w ON w.id = a.id;
+END;
+$$;
+
+-- ----------------------------------------------------------------------------------------- reading
+
+-- The links of entries of a table, by entry and field, without the fields that are empty: the ids of
+-- all that the account sees in their order, the first of them with their name, which is the value of
+-- the first field, and the number of those it does not see. fields null: all. Nothing without the
+-- right to see the table.
+CREATE FUNCTION app.base_entry_links(t uuid, entries uuid[], fields uuid[], names integer)
+  RETURNS TABLE (entry_id uuid, field_id uuid, targets jsonb, named jsonb, hidden integer)
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+  SET jit = off
+AS $$
+  SELECT b.id, e.field_id, COALESCE(o.targets, '[]'), COALESCE(n.named, '[]'),
+         CASE WHEN e.visible THEN 0 ELSE o.total END
+    FROM app.base_table bt
+   CROSS JOIN LATERAL app.base_link_ends(bt.id) e
+   CROSS JOIN LATERAL (
+     SELECT f.id, f.type FROM app.base_field f
+      WHERE f.table_id = e.other_table_id ORDER BY f.position, f.id LIMIT 1) first
+    JOIN app.base_entry b ON b.id = ANY (entries) AND b.table_id = bt.id
+   CROSS JOIN LATERAL (
+     SELECT count(*)::integer AS total, jsonb_agg(l.id ORDER BY l.place, l.id) FILTER (WHERE e.visible) AS targets
+       FROM app.base_linked_entries(b.id, e.link_id, e.outgoing) l) o
+   CROSS JOIN LATERAL (
+     SELECT jsonb_agg(jsonb_build_object('id', x.id, 'name', CASE first.type
+              WHEN 'single_select' THEN (SELECT to_jsonb(p.name) FROM app.base_field_option p
+                                          WHERE p.field_id = first.id AND p.id::text = x.doc ->> first.id::text)
+              ELSE x.doc -> first.id::text END) ORDER BY l.place, l.id) AS named
+       FROM (SELECT * FROM app.base_linked_entries(b.id, e.link_id, e.outgoing) i
+              WHERE e.visible ORDER BY i.place, i.id LIMIT names) l
+       JOIN app.base_entry x ON x.id = l.id) n
+   WHERE bt.id = t AND app.has_place_permission(bt.base_id, 'project.view')
+     AND (fields IS NULL OR e.field_id = ANY (fields)) AND o.total > 0
+$$;
+
+-- How many entries have more than one link in the field, hidden ones included. Null for whoever does
+-- not manage the base.
+CREATE FUNCTION app.base_entries_with_several_links(field uuid) RETURNS integer
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT (SELECT count(*)::integer
+            FROM app.base_link_ends(f.table_id) e
+            JOIN app.base_entry b ON b.table_id = f.table_id
+           WHERE e.field_id = f.id
+             AND (SELECT count(*) FROM (SELECT 1 FROM app.base_linked_entries(b.id, e.link_id, e.outgoing) LIMIT 2) l) > 1)
+    FROM app.base_field f
+   WHERE f.id = field AND app.has_place_permission(f.base_id, 'project.manage')
+$$;
+
+-- As before. Nothing compares, orders or groups by a link yet, and its value is not in the document.
+CREATE OR REPLACE FUNCTION app.base_value_sql(field uuid, type text) RETURNS text
+  LANGUAGE plpgsql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF type = 'link' THEN
+    RAISE EXCEPTION 'a link has no value to compare' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN CASE
+    WHEN type = 'number' THEN format('(e.doc -> %L)::numeric', field)
+    WHEN type = 'checkbox' THEN format('(e.doc -> %L)::boolean', field)
+    WHEN type = 'multi_select' THEN format('(e.doc -> %L)', field)
+    WHEN type = 'date' THEN format('((e.doc ->> %L) COLLATE "C")', field)
+    WHEN type IN ('created_at', 'updated_at') THEN format('date_trunc(''milliseconds'', e.%I)', type)
+    WHEN type IN ('created_by', 'updated_by') THEN format('e.%I', type)
+    ELSE format('(e.doc ->> %L)', field)
+  END;
+END;
+$$;

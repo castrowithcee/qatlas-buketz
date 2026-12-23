@@ -53,6 +53,8 @@ export const namedInvalid = (
   message: string,
 ) => invalidQuery(field, `'${key.slice(0, 50)}': ${message}`);
 export const NOT_A_FIELD = "Not a field of this table.";
+export const LINK_NOT_SUPPORTED =
+  "A field of type link cannot be filtered, sorted, grouped or summarized.";
 
 export const isMoment = (type: BaseFieldType) =>
   type === "created_at" || type === "updated_at";
@@ -130,6 +132,7 @@ export function checkConditions(
     const field = fields.find(({ id }) => id === fieldId.toLowerCase());
     if (!field) return invalid(NOT_A_FIELD);
     const { id, type } = field;
+    if (type === "link") return invalid(LINK_NOT_SUPPORTED);
     const takesNull = comparison === "eq" || comparison === "ne";
     if (
       !takesNull &&

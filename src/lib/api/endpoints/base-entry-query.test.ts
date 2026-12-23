@@ -126,14 +126,17 @@ describe("fields", () => {
       const { fields, ...rest } = baseEntryFields(text);
       return { fields: [...new Set(fields)].sort(), ...rest };
     };
-    expect(picked()).toEqual({ fields: ["id", "name", "values", "version"] });
+    expect(picked()).toEqual({
+      fields: ["id", "links", "name", "values", "version"],
+    });
     expect(picked("id")).toEqual({ fields: ["id", "name"], fieldIds: [] });
+    expect(picked("links")).toEqual({ fields: ["links", "name"] });
     expect(picked(`id,values.${a}`)).toEqual({
-      fields: ["id", "name", "values"],
+      fields: ["id", "links", "name", "values"],
       fieldIds: [a],
     });
     expect(picked(`values,values.${a}`)).toEqual({
-      fields: ["name", "values"],
+      fields: ["links", "name", "values"],
     });
     expect(failure(() => list({ fields: "id,secret" })).field).toBe("fields");
   });

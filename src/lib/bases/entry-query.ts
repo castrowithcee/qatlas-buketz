@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { hasOptions, type BaseFieldType } from "@/lib/fields/value";
 import {
+  addLinks,
   ENTRY_COLUMNS,
   loadShape,
   toEntry,
@@ -15,6 +16,7 @@ import {
   invalidQuery,
   isMoment,
   isOrdered,
+  LINK_NOT_SUPPORTED,
   namedInvalid,
   NOT_A_FIELD,
   type BaseCondition,
@@ -79,16 +81,19 @@ async function loadConditions(
   );
 }
 
-/** The fields with these ids, each of them once. */
+/** The fields with these ids, each of them once. Links can only be read. */
 function pickFields(
   fields: EntryField[],
   ids: string[],
-  part: InvalidQuery["field"],
+  part: "sort" | "fields" | "groupBy" | "summarize",
 ): InvalidQuery | EntryField[] {
   const picked = new Set<EntryField>();
   for (const key of ids) {
     const field = fields.find(({ id }) => id === key.toLowerCase());
     if (!field) return namedInvalid(part, key, NOT_A_FIELD);
+    if (field.type === "link" && part !== "fields") {
+      return namedInvalid(part, key, LINK_NOT_SUPPORTED);
+    }
     picked.add(field);
   }
   return [...picked];
@@ -187,7 +192,13 @@ export function listBaseEntries(
     const last = page.at(-1);
     return {
       status: "ok",
-      items: page.map((row) => toEntry(row, shape, wanted)),
+      items: await addLinks(
+        client,
+        tableId,
+        shape,
+        page.map((row) => toEntry(row, shape, wanted)),
+        wanted,
+      ),
       next:
         last && rows.length > query.limit
           ? { keys: last.keys, position: last.position, id: last.id }
