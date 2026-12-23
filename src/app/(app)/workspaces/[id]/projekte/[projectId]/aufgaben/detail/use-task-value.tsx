@@ -3,7 +3,7 @@
 import { useActionState, type FormEvent } from "react";
 import { SaveBar } from "@/app/_ui/save-state";
 import { outcomeOf, useSave } from "@/app/_ui/use-save";
-import { saveValueAction } from "../actions";
+import { saveValueAction, type Fill } from "../actions";
 import {
   displayValue,
   valuesOfControl,
@@ -14,12 +14,14 @@ import { saveKey, type EditedTask } from "./edited-task";
 
 /**
  * One value of a task that is saved on its own. `form` goes to the form of its inputs, `hidden`
- * and `bar` belong into it. For `pinned` see `useSave`.
+ * and `bar` belong into it. For `pinned` see `useSave`. `onIncomplete` takes over a status that
+ * empty required fields keep from the task.
  */
 export function useTaskValue(
   task: EditedTask,
   control: Control,
   pinned = false,
+  onIncomplete?: (fill: Fill) => void,
 ) {
   const { workspaceId, projectId, taskId, version } = task;
   const { name } = control;
@@ -40,7 +42,12 @@ export function useTaskValue(
       for (const [key, texts] of Object.entries(value)) {
         for (const text of texts) form.append(key, text);
       }
-      return saveValueAction(null, form);
+      const answer = await saveValueAction(null, form);
+      if (answer.status === "refused" && answer.fill && onIncomplete) {
+        onIncomplete(answer.fill);
+        return { status: "dropped" };
+      }
+      return answer;
     },
   });
   const shown = (values: Values) => displayValue(control, values) ?? "Leer";

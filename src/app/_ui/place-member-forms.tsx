@@ -10,7 +10,12 @@ import { Field, Notice, SubmitButton } from "./form";
 // The member forms of every kind of place. `place` holds the hidden inputs that name the place,
 // the actions belong to its kind.
 
-export type MemberState = { tone: "info" | "error"; message: string } | null;
+export type MemberState = {
+  tone: "info" | "error";
+  message: string;
+  /** The role chosen, kept in the form after a refusal. */
+  enteredRole?: string;
+} | null;
 export type PrepareMemberState =
   | MemberState
   | {
@@ -113,6 +118,7 @@ export function PlaceRoleForm({
   );
   const { shown, form } = useDraft(roleId, {
     answer: state,
+    unsaved: state?.enteredRole,
     fields: (next) => ({ roleId: [next] }),
   });
   return (

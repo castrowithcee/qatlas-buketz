@@ -10,6 +10,7 @@ import { taskPath } from "@/lib/auth/routes";
 import { changeTask, createTask, getPlacement, moveTask } from "@/lib/tasks";
 import { loadTaskForm, sessionActor } from "./data";
 import { incompleteMessage } from "./incomplete";
+import { readProject } from "../project";
 import { allSections } from "./list-data";
 import { openPartsNote } from "./subtask-info";
 import {
@@ -94,10 +95,43 @@ export async function createTaskAction(
   }
 }
 
+/** What a sheet asks for before the task can get the status. */
+export type Fill = {
+  projectId: string;
+  taskId: string;
+  title: string;
+  version: number;
+  status: string;
+  controls: Control[];
+};
+
+type TaskData = NonNullable<Awaited<ReturnType<typeof loadTaskForm>>>;
+
+/** Of the fields only what `wanted` picks. Nothing about a project goes along, only the label. */
+function fillOf(
+  data: TaskData,
+  projectId: string,
+  taskId: string,
+  status: string,
+  wanted: (control: Control) => boolean,
+): Fill | undefined {
+  const controls = data.controls.filter(wanted);
+  if (!data.task || controls.length === 0) return undefined;
+  const { title, version } = data.task;
+  return { projectId, taskId, title, version, status, controls };
+}
+
+const isAmong = (missing: { id: string }[]) => (control: Control) =>
+  missing.some(({ id }) => id === control.field?.id);
+
 /** The values are those of the one control that was sent. */
 export type ValueAnswer =
   | Extract<SaveAnswer<Values>, { status: "saved" }>
-  | (Extract<SaveAnswer<Values>, { status: "refused" }> & { entered: Values });
+  | (Extract<SaveAnswer<Values>, { status: "refused" }> & {
+      entered: Values;
+      /** The status failed because of these empty fields. */
+      fill?: Fill;
+    });
 
 const KEEP = "Kopiere deine Eingabe, wenn du sie noch brauchst";
 const ATTEMPTS = 5;
@@ -198,7 +232,18 @@ export async function saveValueAction(
       case "invalid":
         return correct(result.field);
       case "incomplete":
-        return refused(incompleteMessage(result.missing, FILL_IN), entered);
+        return {
+          status: "refused",
+          message: incompleteMessage(result.missing, FILL_IN),
+          entered,
+          fill: fillOf(
+            data,
+            projectId,
+            taskId,
+            read.change.status!,
+            isAmong(result.missing),
+          ),
+        };
       case "forbidden":
         return refused(`${FORBIDDEN} ${KEEP}.`, entered);
       case "not_found":
@@ -219,6 +264,8 @@ export type StatusState = {
   status: string;
   /** The message has to be shown although all went well. */
   notice?: boolean;
+  /** The status failed because of these empty fields. */
+  fill?: Fill;
 } | null;
 
 /** Sets the status of a task of the project. */
@@ -264,12 +311,132 @@ export async function setStatusAction(
         false,
         "Dieser Status ist nicht mehr wählbar. Wähle einen anderen.",
       );
-    case "incomplete":
-      return answer(false, incompleteMessage(result.missing, FILL_IN));
+    case "incomplete": {
+      const projectId = text(form, "projectId");
+      const project = await readProject(who, projectId);
+      const data =
+        project &&
+        (await loadTaskForm(who, project.workspaceId, projectId, taskId));
+      return {
+        ...answer(false, incompleteMessage(result.missing, FILL_IN))!,
+        fill: data
+          ? fillOf(data, projectId, taskId, status, isAmong(result.missing))
+          : undefined,
+      };
+    }
     case "forbidden":
       return answer(false, `${FORBIDDEN} ${ASK}`);
     case "not_found":
       return answer(false, `${GONE} Du siehst den aktuellen Stand.`);
+  }
+}
+
+export type CompleteAnswer =
+  | { status: "saved"; notice?: string }
+  | { status: "refused"; message: string; fill?: Fill };
+
+/** Fills the fields of the sheet and sets the status in one change: both or neither. */
+export async function completeAction(
+  _previous: CompleteAnswer | null,
+  form: FormData,
+): Promise<CompleteAnswer> {
+  const refused = (message: string, fill?: Fill): CompleteAnswer => ({
+    status: "refused",
+    message,
+    fill,
+  });
+  const who = await getSessionActor(await headers());
+  if (!who) {
+    return refused(
+      "Du bist nicht mehr angemeldet. Melde dich in einem neuen Tab an und sende deine Eingabe dann erneut.",
+    );
+  }
+  const projectId = text(form, "projectId");
+  const taskId = text(form, "taskId");
+  const status = text(form, "status");
+  const names = form.getAll("fill").map(String);
+  const project = await readProject(who, projectId);
+  const load = async () =>
+    project && loadTaskForm(who, project.workspaceId, projectId, taskId);
+  const data = await load();
+  if (!data?.task) return refused(`${GONE} ${KEEP}.`);
+  if (!data.canEdit) return refused(`${FORBIDDEN} ${KEEP}. ${ASK}`);
+  const sent = (control: Control) =>
+    control.field !== undefined &&
+    !control.archived &&
+    names.includes(control.name);
+  const controls = data.controls.filter(sent);
+  if (controls.length !== names.length) {
+    return refused(
+      `Eines der Felder lässt sich nicht mehr ändern. Nichts wurde gespeichert. ${KEEP}, und lade die Seite neu.`,
+    );
+  }
+  const correct = (field: string) =>
+    refused(
+      `${invalidMessage(data.controls, field)} Nichts wurde gespeichert. Korrigiere die Angabe und sende sie erneut.`,
+    );
+  const read = toChange(controls, readValues(form, controls));
+  if (!read.ok) return correct(read.control.name);
+  const result = await changeTask(who, taskId, {
+    ...read.change,
+    status,
+    version: Number(text(form, "version")),
+  });
+  switch (result.status) {
+    case "changed": {
+      refresh();
+      const { statusCategory, openSubtasks } = result.task;
+      return {
+        status: "saved",
+        notice:
+          statusCategory === "done" && openSubtasks > 0
+            ? openPartsNote(openSubtasks)
+            : undefined,
+      };
+    }
+    case "version_conflict": {
+      refresh();
+      const now = await load();
+      if (!now?.task) return refused(`${GONE} ${KEEP}.`);
+      const missing = now.task.missingFields;
+      // What somebody else filled in meanwhile would be replaced by the next try.
+      const taken = now.controls.filter(
+        (control) =>
+          sent(control) &&
+          !isAmong(missing)(control) &&
+          (now.values[control.name] ?? []).length > 0,
+      );
+      const warning = taken.length
+        ? ` ${taken.map(({ label }) => `„${label}“`).join(", ")} wurde inzwischen ausgefüllt, deine Eingabe ersetzt den Wert.`
+        : "";
+      return refused(
+        `Die Aufgabe wurde inzwischen geändert. Nichts wurde gespeichert.${warning} Prüfe deine Eingabe und sende sie erneut.`,
+        fillOf(
+          now,
+          projectId,
+          taskId,
+          status,
+          (control) => sent(control) || isAmong(missing)(control),
+        ),
+      );
+    }
+    case "invalid":
+      return correct(result.field);
+    case "incomplete":
+      return refused(
+        "Noch sind Pflichtfelder leer. Nichts wurde gespeichert. Fülle sie aus und sende erneut.",
+        fillOf(
+          data,
+          projectId,
+          taskId,
+          status,
+          (control) => sent(control) || isAmong(result.missing)(control),
+        ),
+      );
+    case "forbidden":
+      return refused(`${FORBIDDEN} ${KEEP}. ${ASK}`);
+    case "not_found":
+      return refused(`${GONE} ${KEEP}.`);
   }
 }
 

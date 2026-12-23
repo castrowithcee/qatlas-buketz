@@ -1,5 +1,5 @@
 import { timeZones } from "../time-zones";
-import { displayValue } from "../values";
+import { displayValue, labelOf } from "../values";
 import type { TaskContext } from "./context";
 import { editedTask } from "./edited-task";
 import { ValueList } from "./value-list";
@@ -28,7 +28,7 @@ export function DetailsSection(context: TaskContext) {
           {listed.map((control) => (
             <div key={control.name}>
               <dt className="text-muted break-words">
-                {control.label}
+                {labelOf(control)}
                 {canEdit && " (archiviert)"}
               </dt>
               <dd className="break-words whitespace-pre-wrap">
