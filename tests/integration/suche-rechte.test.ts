@@ -376,6 +376,8 @@ COMMIT;`,
       "SELECT app.rebuild_search_index();",
       "SELECT app.request_search_rebuild('task');",
       "SELECT * FROM app.search_rebuild;",
+      "SELECT * FROM app.search_word_round;",
+      "SELECT app.is_search_word_used(gen_random_uuid(), 'x');",
     ]) {
       expect(acting("editor", statement), statement).toContain(
         "permission denied",
@@ -383,6 +385,9 @@ COMMIT;`,
     }
     expect(acting("editor", "SELECT app.rebuild_search_step();")).toContain(
       "only the worker renews the index",
+    );
+    expect(acting("editor", "SELECT app.remove_unused_words();")).toContain(
+      "only the worker removes words",
     );
   });
 });
