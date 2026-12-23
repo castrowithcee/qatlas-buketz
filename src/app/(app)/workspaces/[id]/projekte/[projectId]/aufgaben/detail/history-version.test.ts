@@ -13,7 +13,14 @@ const version = (
   createdAt: string | null,
   description: string,
   author: TaskVersion["author"] = ada,
-): TaskVersion => ({ number, title: "T", description, author, createdAt });
+): TaskVersion => ({
+  number,
+  title: "T",
+  description,
+  author,
+  actors: author ? [author] : [],
+  createdAt,
+});
 const entry = {
   actor: ada,
   createdAt: "2027-03-01T10:00:00.000Z",
