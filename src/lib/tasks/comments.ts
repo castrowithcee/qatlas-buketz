@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { notifyMentions } from "@/lib/notifications";
 import { recordTaskPart } from "./record";
 import { COMMENT_MAX_LENGTH, isComment } from "./rules";
 import { entryActor, instant, type EntryActor } from "./sql";
@@ -157,6 +158,7 @@ export async function addComment(
       [taskId, workspaceId, body],
     );
     const comment = (await selectComment(client, added.rows[0]!.id))!;
+    await notifyMentions(client, comment.id, body);
     await recordComment(client, comment);
     return { status: "created" as const, comment };
   });
@@ -223,6 +225,7 @@ export async function changeComment(
       input.version,
     );
     if (conflict) return conflict;
+    const before = (await selectComment(client, commentId))!.body!;
     const changed = await client.query(
       `UPDATE task_comment SET body = $2, edited_at = clock_timestamp()
         WHERE id = $1 AND body <> $2`,
@@ -230,6 +233,7 @@ export async function changeComment(
     );
     const comment = (await selectComment(client, commentId))!;
     if (changed.rowCount) {
+      await notifyMentions(client, commentId, input.body, before);
       await recordComment(client, comment);
     }
     return { status: "changed" as const, comment };
