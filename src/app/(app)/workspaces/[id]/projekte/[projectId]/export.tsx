@@ -12,7 +12,7 @@ export function ProjectExport({ projectId }: { projectId: string }) {
   const base = `/api/v1/projects/${projectId}/export`;
   return (
     <section className="flex flex-col items-start gap-2">
-      <h2 className="text-lg font-semibold">Export</h2>
+      <h2 className="text-base font-semibold">Export</h2>
       <form
         action={`${base}/tasks`}
         method="get"

@@ -392,6 +392,8 @@ body {
       padding: 0;
 
       & > button {
+        min-width: var(--target);
+        min-height: var(--target);
         display: grid;
         flex: none;
         place-items: center;
@@ -414,7 +416,7 @@ body {
         flex: 1;
         min-width: 0;
         /* In line with the button. */
-        padding-block: 0.5625rem;
+        padding-block: calc((var(--target) - 1.625rem) / 2);
         padding-inline-end: 0.75rem;
       }
       &:not([data-open]) > div > [data-block="detailsContent"] {
@@ -435,7 +437,7 @@ body {
         flex: 1;
         min-width: 0;
         /* In line with the checkbox. */
-        padding-top: 0.5625rem;
+        padding-top: calc((var(--target) - 1.625rem) / 2);
       }
     }
     & ul:has(> li > [data-content]) {
@@ -446,8 +448,8 @@ body {
       display: grid;
       flex: none;
       place-items: center;
-      width: 2.75rem;
-      height: 2.75rem;
+      width: var(--target);
+      height: var(--target);
       cursor: pointer;
     }
     & li > label > input {

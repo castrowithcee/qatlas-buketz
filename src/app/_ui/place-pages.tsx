@@ -15,6 +15,7 @@ import {
 } from "@/lib/pages";
 import { buttonClass } from "./button";
 import { EditablePage } from "./editable-page";
+import { EmptyState } from "./empty-state";
 import { Icon } from "./icons";
 import { LastChange, PageBodyView } from "./page-content";
 import { PageCommands, PageMenu } from "./page-commands";
@@ -68,15 +69,13 @@ export async function PlacePages({
   return (
     <PageCommands workspaceId={workspaceId} place={place} canEdit={canCreate}>
       {top.items.length === 0 ? (
-        <section className="border-line rounded-box flex flex-col gap-3 border p-4">
-          <h2 className="text-lg font-semibold">{empty.title}</h2>
-          <p className="text-muted text-sm">{empty.hint}</p>
-          {add("Erste Seite anlegen")}
-        </section>
+        <EmptyState title={empty.title} action={add("Erste Seite anlegen")}>
+          {empty.hint}
+        </EmptyState>
       ) : (
         <section className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold">{title}</h2>
+            <h2 className="text-base font-semibold">{title}</h2>
             {add("Neue Seite")}
           </div>
           <PageTree
@@ -114,7 +113,7 @@ function PagePathNav({
           <li key={href} className="flex min-w-0 items-center gap-2">
             <Link
               href={href}
-              className="hover:text-fg inline-flex items-center underline"
+              className="hover:text-fg min-h-target inline-flex items-center underline"
             >
               <span className="min-w-0 wrap-anywhere">{name}</span>
             </Link>

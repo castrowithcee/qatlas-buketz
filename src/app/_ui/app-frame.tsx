@@ -167,7 +167,7 @@ export function AppFrame({
     <div className="md:bg-ground flex min-h-dvh flex-col md:flex-row">
       <a
         href={`#${CONTENT_ID}`}
-        className="bg-surface text-fg border-control rounded-control fixed -top-40 left-2 z-20 inline-flex items-center border px-4 underline focus:top-[calc(env(safe-area-inset-top)+0.5rem)]"
+        className="bg-surface text-fg border-control rounded-control min-h-target fixed -top-40 left-2 z-20 inline-flex items-center border px-4 underline focus:top-[calc(env(safe-area-inset-top)+0.5rem)]"
       >
         Zum Inhalt springen
       </a>

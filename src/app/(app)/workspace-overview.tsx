@@ -16,7 +16,7 @@ export type OverviewWorkspace = Omit<NavWorkspace, "teamspaces"> & {
   canManageSettings: boolean;
 };
 
-const linkClass = "inline-flex items-center text-sm underline";
+const linkClass = "min-h-target inline-flex items-center text-sm underline";
 
 export function WorkspaceOverview({
   workspaces,
@@ -36,7 +36,7 @@ export function WorkspaceOverview({
     const archived = workspace.projects.filter((project) => project.archived);
     return (
       <section key={workspace.id} className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold wrap-anywhere">
+        <h2 className="text-base font-semibold wrap-anywhere">
           {workspace.name}
         </h2>
         <div className="flex flex-wrap gap-x-4">

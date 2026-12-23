@@ -78,7 +78,7 @@ export function Board({
   ));
   return (
     <section data-wide className="flex min-w-0 flex-col gap-2">
-      <h2 className="text-lg font-semibold">Board</h2>
+      <h2 className="text-base font-semibold">Board</h2>
       <ViewBar
         path={path}
         source={source}

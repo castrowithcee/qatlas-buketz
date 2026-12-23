@@ -45,7 +45,7 @@ export function BoardLane({
       id={laneId(key)}
       tabIndex={-1}
       aria-labelledby={headingId}
-      className="bg-active rounded-box flex w-[85%] max-w-80 shrink-0 snap-start flex-col gap-2 p-2 lg:w-72"
+      className="bg-raise rounded-box flex w-[85%] max-w-80 shrink-0 snap-start flex-col gap-2 p-2 lg:w-72"
     >
       <h3
         id={headingId}

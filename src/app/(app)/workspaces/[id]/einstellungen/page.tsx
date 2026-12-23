@@ -32,7 +32,7 @@ export default async function WorkspaceSettingsPage({
   return (
     <AppPage title={`Einstellungen: ${trash.workspaceName}`}>
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Papierkorb</h2>
+        <h2 className="text-base font-semibold">Papierkorb</h2>
         <p className="text-muted text-sm">
           So lange lassen sich gelöschte Aufgaben und Seiten wiederherstellen.
           Gerechnet wird ab dem Löschen, auch für das, was schon im Papierkorb
