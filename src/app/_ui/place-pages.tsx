@@ -23,6 +23,7 @@ import { buttonClass } from "./button";
 import { EditablePage } from "./editable-page";
 import { EmptyState } from "./empty-state";
 import { Icon } from "./icons";
+import { LinkSection } from "./link-section";
 import { LastChange, PageBodyView } from "./page-content";
 import { PageCommands, PageMenu } from "./page-commands";
 import { NewPageForm } from "./page-form";
@@ -199,6 +200,14 @@ export async function PlacePage({
       >
         <PageBodyView body={body} />
       </EditablePage>
+      <LinkSection
+        actor={actor}
+        workspaceId={workspaceId}
+        kind="page"
+        id={page.id}
+        title="Verknüpfungen"
+        addKinds={["task", "page"]}
+      />
       <RevealPage
         place={place}
         ancestors={page.ancestors.map(({ id }) => id)}

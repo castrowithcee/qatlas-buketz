@@ -31,7 +31,7 @@ export async function DescriptionSection(context: TaskContext) {
   });
   return (
     // The same around both: the editor would begin anew when the task is deleted between the two reads.
-    <div className="flex min-w-0 flex-col gap-2">
+    <div id="beschreibung" className="flex min-w-0 flex-col gap-2">
       {description}
       {history.status === "ok" && (
         <TaskVersions

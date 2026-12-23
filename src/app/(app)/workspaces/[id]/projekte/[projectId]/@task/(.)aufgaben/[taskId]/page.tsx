@@ -5,6 +5,7 @@ import {
   saveValueAction,
   setStatusAction,
 } from "../../../aufgaben/actions";
+import { changeLinkAction, searchTargetsAction } from "@/app/_ui/link-actions";
 import { arrangeAction } from "../../../aufgaben/arrange-actions";
 import { savedViewAction } from "../../../aufgaben/saved-view-actions";
 import { OpenTask } from "../../../aufgaben/detail/open-task";
@@ -22,6 +23,8 @@ void [
   savedViewAction,
   saveValueAction,
   setStatusAction,
+  changeLinkAction,
+  searchTargetsAction,
 ];
 
 /** A task opened from within the project, shown beside the view. */
