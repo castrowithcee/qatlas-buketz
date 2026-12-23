@@ -13,6 +13,7 @@ import { convertContent, type ContentFormat } from "./content-read";
 import { selectRevision } from "./content-sql";
 import { selectTitles } from "./content-titles";
 import { checkEditable } from "./content-write";
+import type { Heading } from "./format/html";
 import { UUID } from "./read";
 import {
   PAGE_TITLE_MAX_LENGTH,
@@ -142,7 +143,16 @@ export async function readPageVersion(
   pageId: string,
   number: number,
   format: ContentFormat,
-): Promise<{ status: "ok"; body: Uint8Array<ArrayBuffer> } | Refused> {
+  { embedded = false } = {},
+): Promise<
+  | {
+      status: "ok";
+      body: Uint8Array<ArrayBuffer>;
+      /** Only with embedded HTML. */
+      headings?: Heading[];
+    }
+  | Refused
+> {
   if (!UUID.test(pageId)) return { status: "not_found" };
   const found = await withActingAccount(actor, async (client) => {
     const access = await checkHistory(client, pageId);
@@ -153,8 +163,14 @@ export async function readPageVersion(
   });
   if (found.status !== "ok") return found;
   const { placeId, source } = found;
-  const { body } = await convertContent(actor, placeId, source, format);
-  return { status: "ok", body };
+  const converted = await convertContent(
+    actor,
+    placeId,
+    source,
+    format,
+    embedded,
+  );
+  return { status: "ok", ...converted };
 }
 
 /**

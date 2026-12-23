@@ -171,6 +171,24 @@ export function pagePath(
   return `${place.kind === "project" ? base : `${base}/seiten`}/${pageId}`;
 }
 
+export function pageVersionsPath(
+  workspaceId: string,
+  place: Place,
+  pageId: string,
+): string {
+  return `${pagePath(workspaceId, place, pageId)}/versionen`;
+}
+
+/** One version of a page: what it changed, or with a query what it says. */
+export function pageVersionPath(
+  workspaceId: string,
+  place: Place,
+  pageId: string,
+  number: number,
+): string {
+  return `${pageVersionsPath(workspaceId, place, pageId)}/${number}`;
+}
+
 /** The form for a new page, with a parent for a subpage of it. */
 export function newPagePath(
   workspaceId: string,
