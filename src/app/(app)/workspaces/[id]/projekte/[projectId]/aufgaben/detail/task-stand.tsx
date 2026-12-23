@@ -26,6 +26,7 @@ import {
 import { forgetDeletion } from "../../einstellungen/papierkorb/last-deletion";
 import type { Control } from "../values";
 import { enteredText } from "./entered-text";
+import { LostInput } from "./lost-input";
 import { Hidden, NO_ANSWER, useSend } from "./use-send";
 
 type Place = { accountId: string; projectId: string; taskId: string };
@@ -46,13 +47,16 @@ export function TornStand() {
  */
 export function TaskStand({
   found,
+  canEdit = true,
   controls,
   trash,
   children,
   ...place
 }: Place & {
   found: boolean;
-  /** Names what was entered; empty without the right to change the task. */
+  /** Whether a found task can be changed. If not, what was entered is only offered. */
+  canEdit?: boolean;
+  /** Names what was entered. */
   controls: Control[];
   /** Of the task in the trash. Null when it is not there or the account may not restore it. */
   trash: { version: number } | null;
@@ -121,6 +125,9 @@ export function TaskStand({
           />
         </section>
       )}
+      {found && !canEdit && (
+        <ReadOnlyInputs prefix={prefix} controls={controls} />
+      )}
       {/* Always there: another element would drop the state of everything in it. */}
       <fieldset role="none" disabled={deleted} className="min-w-0">
         <TellTorn
@@ -132,6 +139,27 @@ export function TaskStand({
         </TellTorn>
       </fieldset>
     </div>
+  );
+}
+
+/** What was entered before the right to edit ended. It is back in its place with the right. */
+function ReadOnlyInputs({
+  prefix,
+  controls,
+}: {
+  prefix: string;
+  controls: Control[];
+}) {
+  // Comments have a right of their own.
+  const inputs = useUnsent(prefix).filter(
+    ({ name }) => !name.startsWith("comment"),
+  );
+  if (inputs.length === 0) return null;
+  return (
+    <LostInput controls={controls} inputs={inputs} prefix={prefix}>
+      Du darfst diese Aufgabe nicht mehr bearbeiten. Deine Eingaben sind nicht
+      gespeichert. Kopiere sie, wenn du sie noch brauchst.
+    </LostInput>
   );
 }
 

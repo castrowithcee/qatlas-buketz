@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { COLLAB_COLORS } from "@/lib/pages/collab-protocol";
 import { THEME_COLORS } from "./theme";
 
 const css = readFileSync(
@@ -99,6 +100,10 @@ describe.each(["light", "dark"] as const)("colours in %s", (scheme) => {
 
   it.each(SHAPES)("shape --%s on --%s reaches 3:1", (front, back) => {
     expect(contrast(color(front), color(back))).toBeGreaterThanOrEqual(3);
+  });
+
+  it("knows every colour of who is on a page", () => {
+    for (const name of COLLAB_COLORS) color(`ink-${name}`);
   });
 
   it("gives the browser chrome the background", () => {

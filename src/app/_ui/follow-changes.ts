@@ -23,6 +23,7 @@ type Change = {
   id: string;
   projectId: string | null;
   teamspaceId?: string;
+  baseId?: string;
   kind: string;
 };
 
@@ -171,7 +172,8 @@ export function followChanges({
       const change = JSON.parse(event.data) as Change;
       if (lostAccess(change)) return end("lost");
       received(event);
-      const changedIn = change.projectId ?? change.teamspaceId ?? null;
+      const changedIn =
+        change.projectId ?? change.teamspaceId ?? change.baseId ?? null;
       const ofPages = change.type === "page" || change.kind === "access_lost";
       if (ofPages && changedIn) onPages(changedIn);
       if (

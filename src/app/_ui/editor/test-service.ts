@@ -22,6 +22,8 @@ export class TestService {
   /** Changes that came in, for each connection one list. */
   readonly received: Uint8Array[][] = [];
   tokens: string[] = [];
+  /** Of the own presence, how often it was set when it came in. */
+  clocks: number[] = [];
   scope: "readonly" | "read-write" = "read-write";
   isReachable = true;
   /** Whether changes are stored and confirmed. */
@@ -109,6 +111,15 @@ class FakeSocket {
       const { refusal } = service;
       if (refusal) return void setTimeout(() => this.end(refusal));
       this.answer((it) => it.writeAuthenticated(service.scope === "readonly"));
+    }
+    if (type === MessageType.Awareness) {
+      const update = decoding.createDecoder(
+        decoding.readVarUint8Array(decoder),
+      );
+      // One client with its ID and clock.
+      decoding.readVarUint(update);
+      decoding.readVarUint(update);
+      service.clocks.push(decoding.readVarUint(update));
     }
     if (type !== MessageType.Sync) return;
     if (decoding.readVarUint(decoder) === messageYjsSyncStep1) {

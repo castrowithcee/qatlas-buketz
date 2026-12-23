@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { devices, type BrowserContext, type Page } from "@playwright/test";
+import { createApiTokenValue } from "../../src/lib/tokens/token";
 import { baseUrl, psql } from "../integration/stack";
 import { expect, test } from "./fixtures";
 
@@ -34,6 +35,7 @@ async function addPage(
   expect(response.status(), await response.text()).toBe(201);
   const { id } = (await response.json()) as { id: string };
   return {
+    id,
     path: `${project.path}/dokumentation/${id}`,
     markdown: async () =>
       (await page.request.get(`/api/v1/pages/${id}/content`)).text(),
@@ -503,5 +505,45 @@ rechts
         .evaluate((box) => box.scrollWidth > box.clientWidth);
     expect(await tooWide('.ProseMirror [data-block="table"]')).toBe(true);
     expect(await tooWide("html")).toBe(false);
+  });
+});
+
+test("shows the cursor of another and what an agent writes", async ({
+  page,
+  member,
+  request,
+}) => {
+  await member.signIn();
+  const { id, path } = await addPage(page, member, "Ein Anfang.");
+  await page.goto(path);
+  const other = await page.context().newPage();
+  await other.goto(path);
+  await field(other).getByText("Ein Anfang.").click();
+  await expect(field(page).locator(".remote-cursor")).toHaveCount(1);
+  await expect(page.getByText("Auch hier: 1")).toBeVisible();
+
+  const token = createApiTokenValue();
+  psql(
+    "postgres",
+    `INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ('${member.userId}', 'Nachtlauf', '${token.hash}', 'x')`,
+  );
+  const content = `${baseUrl}/api/v1/pages/${id}/content`;
+  const headers = { Authorization: `Bearer ${token.token}` };
+  const before = await request.get(content, { headers });
+  const written = await request.put(content, {
+    headers: {
+      ...headers,
+      "Content-Type": "text/markdown",
+      "Idempotency-Key": randomUUID(),
+      "If-Match": before.headers().etag!,
+    },
+    data: `${await before.text()}\nVom Agenten.\n`,
+  });
+  expect(written.status(), await written.text()).toBe(200);
+
+  await expect(page.getByText("Agent ‚Nachtlauf‘ für Browser")).toBeVisible();
+  await expect(page.locator("[data-agent-mark]")).toHaveCount(1);
+  await expect(page.locator("[data-agent-mark]")).toHaveCount(0, {
+    timeout: 15_000,
   });
 });

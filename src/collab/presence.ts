@@ -1,0 +1,136 @@
+import { randomBytes } from "node:crypto";
+import { OutgoingMessage, type Document } from "@hocuspocus/server";
+import type { LiveAgentChange } from "@/lib/pages";
+import {
+  COLLAB_COLORS,
+  type CollabMessage,
+  type CollabPresence,
+} from "@/lib/pages/collab-protocol";
+import { FRAGMENT } from "@/lib/pages/collab/state";
+import type { Peer } from "./peer";
+
+/**
+ * Who is on a page. What everybody gets to know goes through the awareness of the document, names
+ * and agents go to each connection by itself, according to what it may see.
+ */
+
+export function joinPage(peer: Peer, others: Peer[]): void {
+  const used = (color: string) =>
+    others.filter((other) => other.color === color).length;
+  peer.key = randomBytes(9).toString("base64url");
+  peer.color = COLLAB_COLORS.reduce((best, color) =>
+    used(color) < used(best) ? color : best,
+  );
+  for (const other of others) {
+    if (!other.canSeeHistory) continue;
+    // Queued now it would go out even if the right turns out to be gone.
+    if (other.isHeld) other.hasStaleNames = true;
+    else tell(other, names(false, [peer]));
+  }
+}
+
+/** Call it whenever it was just found out what a connection may see. */
+export function shareNames(peer: Peer, others: Peer[]): void {
+  if (peer.canSeeHistory) {
+    if (peer.hasNames && !peer.hasStaleNames) return;
+    tell(peer, names(true, others));
+    peer.hasNames = true;
+    peer.hasStaleNames = false;
+  } else if (peer.hasNames) {
+    tell(peer, names(true, []));
+    peer.hasNames = false;
+  }
+}
+
+export function tellAgentChanges(
+  peers: Peer[],
+  changes: LiveAgentChange[],
+): void {
+  for (const peer of peers) {
+    for (const { blocks, tokenName, accountName } of changes) {
+      // Held, a connection is about to learn that it may see less.
+      const by =
+        peer.canSeeHistory && !peer.isHeld
+          ? { tokenName, name: accountName }
+          : null;
+      tell(peer, { type: "agent", blocks, by });
+    }
+  }
+}
+
+const names = (replace: boolean, of: Peer[]): CollabMessage => ({
+  type: "names",
+  replace,
+  names: Object.fromEntries(of.map((it) => [it.key, it.account!.name])),
+});
+
+function tell(peer: Peer, message: CollabMessage) {
+  peer.send(
+    new OutgoingMessage(peer.pageId)
+      .writeStateless(JSON.stringify(message))
+      .toUint8Array(),
+  );
+}
+
+/**
+ * Leaves of an awareness update only what the connection may say: its own presence, under one
+ * client ID, with nothing but the cursor taken from it.
+ */
+export function filterPresence(
+  peer: Peer,
+  connectionClients: Set<number>,
+  document: Document,
+  states: Map<number, Record<string, unknown>>,
+  removedClients: Set<number>,
+): void {
+  const { awareness } = document;
+  for (const id of removedClients) {
+    if (!connectionClients.has(id)) removedClients.delete(id);
+  }
+  const mayShare = states.size > 0 && peer.mayShare();
+  for (const [id, state] of states) {
+    const isFree = !awareness.getStates().has(id) || connectionClients.has(id);
+    if (
+      !mayShare ||
+      !isFree ||
+      id === awareness.clientID ||
+      id !== (peer.clientId ??= id)
+    ) {
+      states.delete(id);
+      continue;
+    }
+    const presence: CollabPresence = {
+      user: { key: peer.key, color: peer.color, kind: "account" },
+      cursor: peer.canEdit ? readCursor(state.cursor) : null,
+    };
+    states.set(id, presence);
+  }
+}
+
+function readCursor(value: unknown): CollabPresence["cursor"] {
+  const { anchor, head } = (value ?? {}) as Record<string, unknown>;
+  const positions = [readPosition(anchor), readPosition(head)];
+  return positions[0] && positions[1]
+    ? { anchor: positions[0], head: positions[1] }
+    : null;
+}
+
+/** A Yjs relative position in the fragment of the page, rebuilt from what is known of it. */
+function readPosition(value: unknown) {
+  if (typeof value !== "object" || value === null) return null;
+  const { type, tname, item, assoc } = value as Record<string, unknown>;
+  const id = (it: unknown) => {
+    const { client, clock } = (it ?? {}) as Record<string, unknown>;
+    return Number.isSafeInteger(client) && Number.isSafeInteger(clock)
+      ? { client, clock }
+      : null;
+  };
+  if (tname != null && tname !== FRAGMENT) return null;
+  const position = {
+    type: id(type),
+    tname: tname ?? null,
+    item: id(item),
+    assoc: Number.isSafeInteger(assoc) ? assoc : 0,
+  };
+  return position.type || position.tname || position.item ? position : null;
+}

@@ -9,6 +9,7 @@ export const SEARCH_KINDS = [
   "comment",
   "project",
   "teamspace",
+  "base",
   "file",
   "page",
 ] as const;

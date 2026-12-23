@@ -369,6 +369,7 @@ describe("the restriction itself", () => {
           },
         ],
         teamspaces: [],
+        bases: [],
       },
     });
     expect((await me("roP1")).readOnly).toBe(true);
@@ -379,6 +380,7 @@ describe("the restriction itself", () => {
         { id: pr.p2, name: null, workspaceId: null, workspaceName: null },
       ],
       teamspaces: [],
+      bases: [],
     });
   });
 

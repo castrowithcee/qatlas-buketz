@@ -48,6 +48,8 @@ export type LiveAccess = {
   workspaceId: string | null;
   canView: boolean;
   canEdit: boolean;
+  /** Who worked when, and with that the names of who has the page open. */
+  canSeeHistory: boolean;
 };
 
 /**
@@ -59,13 +61,37 @@ export async function checkLiveConnections(
 ): Promise<LiveAccess[]> {
   const { rows } = await queryInTime<LiveAccess>(
     `SELECT signed_in AS "isSignedIn", workspace_id AS "workspaceId",
-            may_view AS "canView", may_edit AS "canEdit"
+            may_view AS "canView", may_edit AS "canEdit", may_history AS "canSeeHistory"
        FROM app.live_access($1::uuid[], $2::uuid[], $3::uuid[])`,
     [
       connections.map(({ sessionId }) => sessionId),
       connections.map(({ accountId }) => accountId),
       connections.map(({ pageId }) => pageId),
     ],
+  );
+  return rows;
+}
+
+export type LiveAgentChange = {
+  blocks: string[];
+  tokenName: string;
+  /** Of the person the agent acts for, null for a deleted account. */
+  accountName: string | null;
+};
+
+/**
+ * What each agent has changed in the revisions after `after` up to `upTo`. With names, which the
+ * caller only passes on to who may see the history.
+ */
+export async function readLiveAgentChanges(
+  pageId: string,
+  after: number,
+  upTo: number,
+): Promise<LiveAgentChange[]> {
+  const { rows } = await queryInTime<LiveAgentChange>(
+    `SELECT blocks, token_name AS "tokenName", account_name AS "accountName"
+       FROM app.live_agent_changes($1::uuid, $2::integer, $3::integer)`,
+    [pageId, after, upTo],
   );
   return rows;
 }
