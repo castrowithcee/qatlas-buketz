@@ -537,6 +537,7 @@ describe("deleting an account", () => {
     const archived = project(ws.id, members);
     const field = randomUUID();
     const file = randomUUID();
+    const pages = { byAgent: randomUUID(), inPerson: randomUUID() };
     const tasks = {
       active: randomUUID(),
       trashed: randomUUID(),
@@ -557,12 +558,20 @@ INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, account
 INSERT INTO app.field_value (workspace_id, definition_id, type, project_id, account_id) VALUES ('${ws.id}', '${field}', 'person', '${open}', '${paul.id}');
 UPDATE app.project SET archived_at = now() WHERE id = '${archived}';
 INSERT INTO app.invitation (email, name, token_hash, expires_at, accepted_at) VALUES ('${paul.email}', '${paul.name}', '${token.hash}-alt', now(), now());
+WITH added AS (
+  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
+    SELECT p.id::uuid, t.workspace_id, '${open}', 1, 'S', t.id
+      FROM app.page_type t, unnest(ARRAY[${list(Object.values(pages))}]) p (id) WHERE t.workspace_id = '${ws.id}'
+  RETURNING id, workspace_id, title, type_id)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
+  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
 INSERT INTO app.idempotency_key (account_id, key, request_hash, response_status, response_body) VALUES
   ('${paul.id}', 'eigen', 'h', 200, '{"name":"${paul.name}"}'),
   ('${chief.id}', 'fremd', 'h', 200, '{"author":{"type":"agent","tokenName":"${paul.tokenName}","account":{"id":"${paul.id}","name":"${paul.name}"}}}');
 BEGIN;
 SELECT set_config('buketz.acting_account', '${paul.id}', true) \\g /dev/null
 INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${tasks.active}', '${ws.id}', 'in Person');
+UPDATE app.page SET deleted_at = now() WHERE id = '${pages.inPerson}';
 SELECT set_config('buketz.acting_token', '${paul.tokenId}', true) \\g /dev/null
 INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${tasks.active}', '${ws.id}', 'als Agent');
 INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${tasks.active}', '${ws.id}', 'title');
@@ -572,6 +581,7 @@ INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type,
 INSERT INTO app.task_attachment (task_id, workspace_id, project_id, file_id) VALUES ('${tasks.active}', '${ws.id}', '${open}', '${file}');
 UPDATE app.task SET description = 'neu' WHERE id = '${tasks.active}';
 UPDATE app.task SET deleted_at = now() WHERE id = '${tasks.trashed}';
+UPDATE app.page SET deleted_at = now() WHERE id = '${pages.byAgent}';
 COMMIT;`);
     // Every table that still names the person.
     const naming = () =>
@@ -588,6 +598,7 @@ COMMIT;`);
       "auth_user",
       "idempotency_key",
       "invitation",
+      "page",
       "search_entry",
       "task",
       "task_attachment",
@@ -699,6 +710,19 @@ COMMIT;`);
     expect(await read("history", "actor")).toContainEqual(agent);
     expect(await read("attachments", "attachedBy")).toEqual([agent]);
     expect(await read("versions", "author")).toContainEqual(agent);
+    const trash = await api(
+      `/api/v1/projects/${open}/trash/pages?fields=id,deletedBy`,
+      bearer(chief),
+    );
+    expect(trash.status).toBe(200);
+    const { data: trashed } = await trash.json();
+    expect(trashed).toHaveLength(2);
+    expect(trashed).toEqual(
+      expect.arrayContaining([
+        { id: pages.byAgent, deletedBy: agent },
+        { id: pages.inPerson, deletedBy: inPerson },
+      ]),
+    );
 
     // For good.
     for (const action of [

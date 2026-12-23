@@ -35,12 +35,12 @@ afterEach(() => {
 describe("listen", () => {
   it("reconnects until it is stopped and reports every connect", async () => {
     const on = { notify: vi.fn(), connect: vi.fn() };
-    const stop = listen("channel", on);
+    const stop = listen(["channel", "other"], on);
     await vi.advanceTimersByTimeAsync(0);
-    expect(clients[0]!.queries).toEqual(['LISTEN "channel"']);
+    expect(clients[0]!.queries).toEqual(['LISTEN "channel"; LISTEN "other"']);
     expect(on.connect).toHaveBeenCalledTimes(1);
-    clients[0]!.emit("notification", { payload: "id" });
-    expect(on.notify).toHaveBeenCalledWith("id");
+    clients[0]!.emit("notification", { payload: "id", channel: "other" });
+    expect(on.notify).toHaveBeenCalledWith("id", "other");
 
     reachable = false;
     clients[0]!.emit("error", new Error("lost"));
