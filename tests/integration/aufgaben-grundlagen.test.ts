@@ -180,6 +180,7 @@ describe("create, read and change", () => {
       id: task.id,
       title: "Ein Titel",
       description: "",
+      descriptionRevision: 0,
       status: status.open, // not the inactive one, which comes first
       statusCategory: "open",
       type: null,
