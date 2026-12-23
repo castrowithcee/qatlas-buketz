@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createStorageKey } from "@/lib/storage";
 import {
   accounts,
   addComment,
@@ -107,7 +108,7 @@ UPDATE app.task_comment SET body = 'betazwei', edited_at = now() WHERE id = '${c
     const id = addFile("Entwurf.pdf");
     sql(`BEGIN;
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
-  VALUES ('${id}', '${ws.w1}', 2, 'Endfassung.txt', 'text/plain', 0, repeat('0', 64), gen_random_uuid()::text);
+  VALUES ('${id}', '${ws.w1}', 2, 'Endfassung.txt', 'text/plain', 0, repeat('0', 64), '${createStorageKey()}');
 UPDATE app.file SET version = 2, name = 'Endfassung.txt' WHERE id = '${id}';
 COMMIT;
 UPDATE app.teamspace SET name = 'Endstation' WHERE id = '${places.t}';
