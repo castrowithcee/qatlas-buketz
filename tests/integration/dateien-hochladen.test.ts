@@ -133,7 +133,45 @@ async function cleanUp(): Promise<void> {
     30_000,
     500,
   );
-  expect(status).toBe("done");
+  expect(status, status === "done" ? "" : diagnosis()).toBe("done");
+}
+/** What keeps the worker from its jobs. Types and states only, no contents. */
+function diagnosis(): string {
+  const one = (text: string) => {
+    try {
+      return sql(text);
+    } catch (error) {
+      return String(error).slice(0, 300);
+    }
+  };
+  const logs = compose([
+    "logs",
+    "--no-color",
+    "--no-log-prefix",
+    "--timestamps",
+    "--tail",
+    "40",
+    "worker",
+  ]);
+  return [
+    `now ${one("SELECT clock_timestamp()")}`,
+    "jobs (id type status attempts run_at locked_at)",
+    one(`SELECT id, type, status, attempts, run_at::time(0), locked_at::time(0) FROM app.job
+          WHERE status = 'running' OR (status = 'queued' AND run_at <= now()) ORDER BY run_at LIMIT 15`),
+    "sessions",
+    one(`SELECT pid, usename, state, wait_event_type, wait_event, pg_blocking_pids(pid), now() - xact_start, left(regexp_replace(query, '\\s+', ' ', 'g'), 120)
+           FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND state IS NOT NULL`),
+    "versions to scan",
+    one(`SELECT scan_state, size, scanned_at IS NULL, scan_tried_at::time(0), count(*) FROM app.file_version
+          WHERE scan_state = 'pending' OR scanned_at IS NULL GROUP BY 1, 2, 3, 4 LIMIT 15`),
+    "heartbeats",
+    one("SELECT * FROM app.worker_heartbeat"),
+    "worker",
+    logs
+      .split("\n")
+      .map((line) => line.slice(0, 260))
+      .join("\n"),
+  ].join("\n");
 }
 
 type Raw = {
