@@ -339,6 +339,7 @@ describe("LivePlace", () => {
     const remove = addOpenPage({
       accountId: "a",
       placeId: "p",
+      name: "page",
       lose() {
         offerText({ reason: "gone", text: "Mein Text" });
         return new Promise((resolve) => (clear = resolve));

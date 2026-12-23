@@ -10,7 +10,6 @@ import {
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ValueAnswer } from "../actions";
 import type { Control, Values } from "../values";
-import { DescriptionEditor } from "./description-editor";
 import type { EditedTask } from "./edited-task";
 import { StatusCheck } from "./status-check";
 import { TitleEditor } from "./title-editor";
@@ -74,18 +73,12 @@ const title: Control = {
   kind: "line",
   required: true,
 };
-const description: Control = {
-  name: "description",
-  label: "Beschreibung (Markdown)",
-  kind: "text",
-};
 const filled: Values = {
   status: ["open"],
   labels: ["a"],
   priority: ["none"],
   "field.1": [],
   title: ["Alter Titel"],
-  description: ["Alter Text"],
 };
 // Inputs outlive the components, so every test has a task of its own.
 const taskWith = (values: Values = {}, version = 1): EditedTask => ({
@@ -727,25 +720,5 @@ describe("the texts of a task", () => {
     expect(heading()).toBe("Noch nicht fertig");
     expect(screen.getByText(/noch nicht gespeichert/)).toBeTruthy();
     expect(server.save).not.toHaveBeenCalled();
-  });
-
-  it("previews the description without HTML and foreign images", () => {
-    render(<DescriptionEditor task={taskWith()} control={description} />);
-    fireEvent.click(button("Beschreibung bearbeiten")!);
-    fireEvent.change(screen.getByRole("textbox"), {
-      target: {
-        value:
-          "**fett** <img src=x onerror=alert(1)> ![Bild](https://example.com/z.png) [böse](javascript:alert(2))",
-      },
-    });
-    fireEvent.click(screen.getByLabelText("Vorschau"));
-    expect(document.querySelector("strong")!.textContent).toBe("fett");
-    expect(document.querySelector("img")).toBeNull();
-    expect(document.querySelector('[href^="javascript"]')).toBeNull();
-    // What was entered is still there to be saved.
-    fireEvent.click(screen.getByLabelText("Schreiben"));
-    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toContain(
-      "**fett**",
-    );
   });
 });

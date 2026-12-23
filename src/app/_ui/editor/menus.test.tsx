@@ -142,11 +142,11 @@ describe("FormatBar", () => {
     const input = screen.getByRole("textbox", { name: "Adresse" });
     expect(document.activeElement).toBe(input);
     fireEvent.change(input, { target: { value: "javascript:alert(1)" } });
-    fireEvent.submit(input);
+    fireEvent.keyDown(input, { key: "Enter" });
     expect(screen.getByRole("alert").textContent).toContain("geht nicht");
     expect(editor.outline()).toBe('p("Text")');
     fireEvent.change(input, { target: { value: "example.org" } });
-    fireEvent.submit(input);
+    fireEvent.keyDown(input, { key: "Enter" });
     expect(JSON.stringify(editor.page())).toContain("https://example.org");
     expect(screen.queryByRole("textbox", { name: "Adresse" })).toBeNull();
     expect(document.activeElement).toBe(editor.view.dom);

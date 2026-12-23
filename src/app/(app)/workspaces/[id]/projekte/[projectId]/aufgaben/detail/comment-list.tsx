@@ -11,6 +11,9 @@ import {
 import { markReadAction } from "@/app/(app)/hinweise/actions";
 import { Actor, actorLabel } from "@/app/_ui/actor";
 import { buttonClass, Button } from "@/app/_ui/button";
+import { loadTaskTitlesAction } from "@/app/_ui/editor/actions";
+import { MarkdownField } from "@/app/_ui/editor/markdown-field";
+import type { LoadTitles } from "@/app/_ui/editor/titles";
 import { Notice } from "@/app/_ui/form";
 import { SaveBar, SaveMark } from "@/app/_ui/save-state";
 import { sectionClass, sectionHeading } from "@/app/_ui/section";
@@ -31,12 +34,23 @@ import {
 import { SafeMarkdown } from "../markdown";
 import type { CommentFocus, CommentItem } from "./comment-data";
 import { LostInput } from "./lost-input";
-import { MentionTextarea } from "./mention-field";
 import { OlderButton } from "@/app/_ui/older-button";
+import { useIsDeleted } from "./task-stand";
 import { useTextEditor } from "./text-editor";
 import { useOlder } from "@/app/_ui/use-older";
 
 type Place = { accountId: string; target: CommentTarget };
+
+/** What the two comment fields share. */
+const fieldProps = (target: CommentTarget) => ({
+  name: "body",
+  compact: true,
+  required: true,
+  maxLength: COMMENT_MAX_LENGTH,
+  mentions: (name: string) => mentionableAction(target, name),
+  loadTitles: (targets: Parameters<LoadTitles>[0]) =>
+    loadTaskTitlesAction(target.taskId, targets),
+});
 
 const commentKey = ({ accountId, target }: Place, name: string) =>
   taskKey(accountId, target.projectId, target.taskId) + name;
@@ -115,6 +129,7 @@ function LostComments(place: Place) {
 }
 
 function NewComment({ draft, ...place }: Place & { draft: string }) {
+  const isDeleted = useIsDeleted();
   const empty: Draft = { body: "", draft: "" };
   const [answer, action] = useActionState(addCommentAction, null);
   const save = useSave<Draft>({
@@ -135,28 +150,41 @@ function NewComment({ draft, ...place }: Place & { draft: string }) {
       action={action}
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
+        // The editor cannot say by itself that something is missing.
+        if (!save.value.body) {
+          event.currentTarget
+            .querySelector<HTMLElement>(
+              '[contenteditable="true"], textarea:not([hidden])',
+            )
+            ?.focus();
+        }
         save.save();
       }}
+      // The room for the bar of the editor goes with its focus. A button would move away under the finger.
+      onMouseDown={(event) => {
+        const isButton = (event.target as Element).closest("button");
+        if (isButton && event.currentTarget.contains(document.activeElement)) {
+          event.preventDefault();
+        }
+      }}
       // Last and at the bottom: of the window, above the bar of a phone, or of the sheet around it.
-      className="bg-bg border-line sticky bottom-[calc(var(--phone-bar,3.5rem)+1px+env(safe-area-inset-bottom))] order-last mt-auto border-t py-3 in-[dialog]:bottom-0 in-[dialog]:-mx-5 in-[dialog]:px-5 in-[dialog]:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:bottom-0 [@media(max-height:26rem)]:static"
+      className="bg-bg border-line sticky bottom-[calc(var(--phone-bar,3.5rem)+1px+env(safe-area-inset-bottom))] z-10 order-last mt-auto border-t py-3 in-[dialog]:bottom-0 in-[dialog]:-mx-5 in-[dialog]:px-5 in-[dialog]:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:bottom-0 [@media(max-height:26rem)]:static"
     >
       <Hidden fields={{ ...place.target, draft: save.value.draft || draft }} />
       <SaveBar
         save={save}
         submitLabel="Senden"
         field={
-          <MentionTextarea
+          <MarkdownField
+            {...fieldProps(place.target)}
             pinned
-            label="Neuer Kommentar (Markdown)"
+            label="Neuer Kommentar"
             placeholder="Kommentar schreiben"
-            name="body"
             rows={1}
-            required
-            maxLength={COMMENT_MAX_LENGTH}
             readOnly={save.sending}
+            disabled={isDeleted}
             value={save.value.body}
-            search={(name) => mentionableAction(place.target, name)}
-            onText={(body) =>
+            onChange={(body) =>
               save.edit(
                 body === ""
                   ? empty
@@ -280,6 +308,7 @@ function EditableText({
   /** What else can be done with the comment. */
   children: ReactNode;
 }) {
+  const isDeleted = useIsDeleted();
   const rendered: Text = { body: item.body! };
   const fields = { ...place.target, commentId: item.id };
   const [answer, action] = useActionState(changeCommentAction, null);
@@ -324,15 +353,14 @@ function EditableText({
         className={`flex-col gap-2 ${editing ? "flex" : "hidden noscript:flex"}`}
       >
         <Hidden fields={{ ...fields, base: save.base.body }} />
-        <MentionTextarea
-          label="Kommentar (Markdown)"
-          name="body"
+        <MarkdownField
+          {...fieldProps(place.target)}
+          label="Kommentar"
           rows={4}
-          required
-          maxLength={COMMENT_MAX_LENGTH}
+          active={editing}
+          disabled={isDeleted}
           value={save.value.body}
-          search={(name) => mentionableAction(place.target, name)}
-          onText={(body) => save.edit({ body })}
+          onChange={(body) => save.edit({ body })}
         />
         <SaveBar
           save={save}

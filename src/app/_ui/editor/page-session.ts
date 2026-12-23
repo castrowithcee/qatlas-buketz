@@ -8,11 +8,17 @@ import {
 } from "../local-changes";
 import { addOpenPage, offerText, type RescuedText } from "../open-pages";
 import type { SaveState } from "../save-state";
-import { COLLAB_CLOSE } from "@/lib/pages/collab-protocol";
+import {
+  COLLAB_CLOSE,
+  collabPath,
+  collabTaskName,
+  collabTaskPath,
+} from "@/lib/pages/collab-protocol";
 import { createBlockId } from "@/lib/pages/format/ids";
 import { joinChanges } from "./change-parts";
 import {
   isFinal,
+  OPEN,
   PageProvider,
   PageSocket,
   TOO_LARGE_CODE,
@@ -21,9 +27,21 @@ import { createPresence, type Presence } from "./presence";
 import { unsavedText } from "./unsaved-text";
 
 /**
- * A page that is open for writing: its document, the connection to the service, and what the service has not
- * confirmed. What was written is in memory and on the device until it is confirmed, or offered to its author once.
+ * A page or the description of a task that is open for writing: its document, the connection to the service, and what
+ * the service has not confirmed. What was written is in memory and on the device until it is confirmed, or offered to
+ * its author once.
  */
+
+export type PageTarget =
+  | { pageId: string; taskId?: undefined }
+  | {
+      /**
+       * It can come back from the trash, and the service does not say whether it is there. So its text stays when it
+       * can no longer be seen or edited, until `loseDescription` is called.
+       */
+      taskId: string;
+      pageId?: undefined;
+    };
 
 /** Shorter interruptions are not shown. */
 export const OFFLINE_AFTER_MS = 3_000;
@@ -69,6 +87,10 @@ const ENDS = new Map<number, PageEnd>([
   [COLLAB_CLOSE.pageFormat.code, "newer_page"],
 ]);
 
+type Loss = Extract<PageEnd, "read_only" | "gone">;
+const isLoss = (end: PageEnd | null): end is Loss =>
+  end === "read_only" || end === "gone";
+
 const lengthOf = (text: string) => text.replaceAll("\n", "").length;
 
 /** What was on the device is a change of this browser, although nobody typed it now. */
@@ -76,14 +98,13 @@ const RESTORED = Symbol("restored");
 
 export function openPageSession({
   accountId,
-  pageId,
   placeId,
   whoAmI,
   origin = window.location.origin,
   WebSocketPolyfill,
-}: {
+  ...target
+}: PageTarget & {
   accountId: string;
-  pageId: string;
   placeId: string;
   /** The account that a new connection would belong to. */
   whoAmI: () => Promise<string | null>;
@@ -91,6 +112,9 @@ export function openPageSession({
   WebSocketPolyfill?: unknown;
 }): PageSession {
   const id = createBlockId();
+  const isTask = target.taskId !== undefined;
+  const name = isTask ? collabTaskName(target.taskId) : target.pageId;
+  const path = isTask ? collabTaskPath(target.taskId) : collabPath(name);
   const listeners = new Set<() => void>();
   let state: PageState = {
     doc: null,
@@ -167,7 +191,7 @@ export function openPageSession({
         await writeChange({
           id,
           accountId,
-          pageId,
+          pageId: name,
           updates: joinChanges(changes),
           text,
           round: ++round,
@@ -205,8 +229,16 @@ export function openPageSession({
 
   /** Of a page that is no longer shown: closes it as soon as there is nothing left to do. */
   function finish() {
-    if (!writing && (state.end || unconfirmed().length === 0)) close();
+    if (writing || !(state.end || unconfirmed().length === 0)) return;
+    const { end } = state;
+    // Nowhere but here. For a page it was offered when that ended.
+    if (cannotWrite && unconfirmed().length > 0 && isLoss(end)) {
+      void giveUp(end);
+    } else close();
   }
+
+  const offer = (reason: RescuedText["reason"], text: string) =>
+    offerText({ reason, text, ...(isTask && { isTask }) });
 
   /** Gives up what is not confirmed: offers its text and removes it from the device. */
   function giveUp(reason: RescuedText["reason"]) {
@@ -216,7 +248,7 @@ export function openPageSession({
     ].filter(Boolean);
     close();
     found = [];
-    if (lost.length > 0) offerText({ reason, text: lost.join("\n") });
+    if (lost.length > 0) offer(reason, lost.join("\n"));
     return clear();
   }
 
@@ -224,20 +256,28 @@ export function openPageSession({
   function clear(): Promise<void> {
     cleared = (async () => {
       await writing;
-      await removePageChanges(accountId, pageId).catch(() => {});
+      await removePageChanges(accountId, name).catch(() => {});
     })();
     return cleared;
   }
 
-  function ended(end: PageEnd) {
-    if (end === "read_only" || end === "gone") {
-      void giveUp(end);
-      update({ doc: null, isOffline: false, end });
-    } else {
-      isLive = false;
-      update({ isOffline: false, end });
-    }
+  function lose(end: Loss) {
+    void giveUp(end);
+    update({ doc: null, isOffline: false, end });
     if (isReleased) finish();
+  }
+
+  function ended(end: PageEnd) {
+    if (isLoss(end) && !isTask) return lose(end);
+    isLive = false;
+    update({ isOffline: false, end });
+    if (isReleased) finish();
+  }
+
+  /** What was refused meanwhile is only sent again over a new connection. */
+  function reconnect() {
+    if (socket?.webSocket?.readyState === OPEN) socket.webSocket.close();
+    else void socket?.connect();
   }
 
   function onClose(code: number, reason: string) {
@@ -275,12 +315,12 @@ export function openPageSession({
       // It builds on something that no longer exists, so it can never be shown.
       doc.store.pendingStructs = null;
       doc.store.pendingDs = null;
-      if (before) offerText({ reason: "removed", text: before });
+      if (before) offer("removed", before);
     } else if (
       lengthOf(unsavedText(doc, [...unconfirmed()])) < lengthOf(before)
     ) {
       // Others removed the blocks it was written in.
-      offerText({ reason: "removed", text: before });
+      offer("removed", before);
     }
     update({ doc, presence, isOffline: false });
     void persist();
@@ -296,11 +336,11 @@ export function openPageSession({
         // Not while the provider is still busy with what happened.
         queueMicrotask(() => mine === attempt && handle(...args));
       };
-    const own = (socket = new PageSocket(origin, pageId, {
+    const own = (socket = new PageSocket(origin, path, {
       WebSocketPolyfill,
     }));
     const signedOut = ofThis(() => ended("signed_out"));
-    provider = new PageProvider(own, pageId, doc, {
+    provider = new PageProvider(own, name, doc, {
       onChanges: changed,
       // Somebody else may have signed in since. Nothing written here may be stored in their name.
       async mayConnect() {
@@ -331,6 +371,10 @@ export function openPageSession({
       "authenticated",
       ofThis(({ scope }: { scope: string }) => {
         if (scope === "readonly") ended("read_only");
+        else if (state.end === "read_only") {
+          update({ end: null });
+          reconnect();
+        }
       }),
     );
     provider.attach();
@@ -350,12 +394,13 @@ export function openPageSession({
   const removeOpenPage = addOpenPage({
     accountId,
     placeId,
-    async lose() {
+    name,
+    async lose(reason = "gone") {
       // Not read yet, it would be removed without being offered.
       if (isReading) {
-        found = await readChanges(accountId, pageId).catch(() => []);
+        found = await readChanges(accountId, name).catch(() => []);
       }
-      ended("gone");
+      lose(reason);
       return cleared;
     },
     async forget() {
@@ -371,7 +416,7 @@ export function openPageSession({
     isReading = true;
     await cleared;
     // Without storage there is nothing from before.
-    const changes = await readChanges(accountId, pageId).catch(() => []);
+    const changes = await readChanges(accountId, name).catch(() => []);
     if (mine !== attempt) return;
     isReading = false;
     found = changes;
@@ -391,7 +436,7 @@ export function openPageSession({
       if (!end) return;
       update({ end: null });
       // Nothing is lost where the document stays.
-      if (state.doc && socket) void socket.connect();
+      if (state.doc && socket) reconnect();
       else {
         close();
         void start();
