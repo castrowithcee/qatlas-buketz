@@ -3,7 +3,7 @@
  * text, name and value stand below each other. Whoever uses it adds `grid`.
  */
 export const propertyRow =
-  "min-h-target min-w-0 grid-cols-[minmax(0,7rem)_minmax(0,1fr)] content-center items-start py-1 text-left text-sm @max-[16rem]:grid-cols-1";
+  "min-h-target min-w-0 grid-cols-[minmax(0,7rem)_minmax(0,1fr)] content-center items-start py-1 text-left text-sm leading-[1.375rem] @max-[16rem]:grid-cols-1";
 export const propertyName = "text-muted min-w-0 pr-2 wrap-anywhere";
 /** A value that opens, as one target with its name. */
 export const propertyButton =

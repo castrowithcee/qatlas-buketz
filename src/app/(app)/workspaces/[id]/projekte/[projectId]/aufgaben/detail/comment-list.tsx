@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import { markReadAction } from "@/app/(app)/hinweise/actions";
 import { Actor, actorLabel } from "@/app/_ui/actor";
@@ -137,7 +138,7 @@ function NewComment({ draft, ...place }: Place & { draft: string }) {
         save.save();
       }}
       // Last and at the bottom: of the window, above the bar of a phone, or of the sheet around it.
-      className="bg-bg border-line sticky bottom-[calc(var(--phone-bar,3.5rem)+1px+env(safe-area-inset-bottom))] order-last mt-auto border-t py-3 in-[dialog]:bottom-0 in-[dialog]:-mx-5 in-[dialog]:px-5 in-[dialog]:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:bottom-0"
+      className="bg-bg border-line sticky bottom-[calc(var(--phone-bar,3.5rem)+1px+env(safe-area-inset-bottom))] order-last mt-auto border-t py-3 in-[dialog]:bottom-0 in-[dialog]:-mx-5 in-[dialog]:px-5 in-[dialog]:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:bottom-0 [@media(max-height:26rem)]:static"
     >
       <Hidden fields={{ ...place.target, draft: save.value.draft || draft }} />
       <SaveBar
@@ -217,11 +218,15 @@ function Comment({
         {item.body === null ? (
           <p className="text-muted text-sm">Kommentar gelöscht.</p>
         ) : item.editable ? (
-          <EditableText place={place} item={item} onChange={onChange} />
+          <EditableText place={place} item={item} onChange={onChange}>
+            {item.deletable && (
+              <Delete place={place} item={item} onChange={onChange} />
+            )}
+          </EditableText>
         ) : (
           <SafeMarkdown mentions={item.mentions}>{item.body}</SafeMarkdown>
         )}
-        {item.deletable && (
+        {item.deletable && !item.editable && (
           <Delete place={place} item={item} onChange={onChange} />
         )}
       </div>
@@ -267,10 +272,13 @@ function EditableText({
   place,
   item,
   onChange,
+  children,
 }: {
   place: Place;
   item: CommentItem;
   onChange: (item: CommentItem) => void;
+  /** What else can be done with the comment. */
+  children: ReactNode;
 }) {
   const rendered: Text = { body: item.body! };
   const fields = { ...place.target, commentId: item.id };
@@ -291,15 +299,18 @@ function EditableText({
   });
   const { form, editing, close, edit } = useTextEditor(save);
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1">
       {!editing && (
         <SafeMarkdown mentions={item.mentions}>
           {save.confirmed.body}
         </SafeMarkdown>
       )}
-      <div className="flex flex-wrap items-center gap-x-2">
-        <SaveMark state={save.state} />
-        {edit("Kommentar bearbeiten", "Bearbeiten")}
+      <div className="-ml-2 flex flex-wrap items-start gap-x-1">
+        {edit("Kommentar bearbeiten")}
+        {children}
+        <span className="min-h-target flex items-center">
+          <SaveMark state={save.state} />
+        </span>
       </div>
       <form
         ref={form}
@@ -354,7 +365,7 @@ function Delete({
     if (deleted) onChange(deleted);
   }, [deleted]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <details>
+    <details className="open:basis-full">
       <summary className={`${buttonClass("quiet")} cursor-pointer`}>
         Löschen
       </summary>

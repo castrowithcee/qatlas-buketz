@@ -95,7 +95,7 @@ export function ValueList({
             label="Angabe hinzufügen"
             look="quiet"
             icon="plus"
-            className="-ml-2 px-2"
+            className="-ml-3"
             items={collapsed.map(({ name, label }) => ({ id: name, label }))}
             onSelect={(name) => {
               // At once, so that it can open while the tap is handled.

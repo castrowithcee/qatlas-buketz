@@ -131,6 +131,12 @@ for (const width of [375, 1280]) {
     member.mayEdit(true);
     await expect(commentField(sheet)).toHaveValue(DRAFT);
     await expect(commentField(sheet)).toBeEditable();
+    const note = sheet.getByTitle("Notiz ändern");
+    await expect(note).toContainText(DRAFT);
+    await expect(
+      sheet.getByText("Deine Eingabe ist noch nicht gespeichert."),
+    ).toBeVisible();
+    await note.click();
     await expect(keptText(sheet, "Notiz")).toHaveValue(DRAFT);
     await expect(keptText(sheet, "Notiz")).toBeEditable();
     await expect(sheet.getByText(/nicht mehr (bearbeiten|komm)/)).toHaveCount(

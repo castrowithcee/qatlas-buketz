@@ -131,7 +131,7 @@ export function MentionTextarea({
         {...textarea}
         ref={field}
         id={id}
-        className={`${controlClass} ${pinned ? "field-sizing-content max-h-40 resize-none overflow-y-auto noscript:resize-y" : ""}`}
+        className={`${controlClass} ${pinned ? "field-sizing-content max-h-40 resize-none overflow-y-auto py-[0.4375rem]! placeholder:whitespace-nowrap pointer-coarse:py-[0.6875rem]! noscript:resize-y" : ""}`}
         value={value}
         aria-autocomplete="list"
         aria-haspopup="listbox"
