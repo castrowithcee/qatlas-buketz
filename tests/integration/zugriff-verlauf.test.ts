@@ -428,6 +428,46 @@ describe("without the history", () => {
         deletedBy: expect.objectContaining({ type: "agent" }),
       });
     }
+
+    // The search over the trash follows the same rule, person filter and cursor included.
+    const found = `/api/v1/search?state=deleted&place=${restricted}&fields=id,updatedAt,person,deletion`;
+    type Hits = Listed & { data: { deletion: object }[] };
+    const search = async (who: Name, more = "") =>
+      ok<Hits>(await send("GET", `${found}${more}`, who));
+    const first = await search("editor", "&limit=1");
+    expect(first.data[0]).toMatchObject({
+      updatedAt: null,
+      person: null,
+      deletion: {
+        deletedAt: null,
+        deletedBy: null,
+        deletedOn: expect.stringMatching(DATE),
+        restorableUntil: expect.stringMatching(/T00:00:00\.000Z$/),
+      },
+    });
+    const cursor = Buffer.from(first.nextCursor!, "base64url").toString();
+    expect(cursor).toMatch(/T00:00:00\.000000Z/);
+    const reached = new Set<unknown>();
+    let after: string | null = null;
+    do {
+      const part: Hits = await search(
+        "editor",
+        `&limit=1${after ? `&cursor=${after}` : ""}`,
+      );
+      for (const { id } of part.data) reached.add(id);
+      after = part.nextCursor;
+    } while (after);
+    expect([...reached].sort()).toEqual(
+      [...tasks.map(({ id }) => id), ...pages].sort(),
+    );
+    const byManager = `&person=${ids.manager}`;
+    expect((await search("editor", byManager)).data).toEqual([]);
+    const known = await search("manager", byManager);
+    expect(known.data).toHaveLength(4);
+    expect(known.data[0]!.deletion).toMatchObject({
+      deletedAt: expect.stringMatching(TIME),
+      deletedBy: expect.objectContaining({ type: "agent" }),
+    });
     await restrict("editors");
   });
 });
