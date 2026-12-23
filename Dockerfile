@@ -1,4 +1,4 @@
-# One image for app and worker: the worker service overrides the command (node worker.js).
+# One image for app, worker and fetcher: the last two override the command (node worker.js, fetcher.js).
 FROM node:22.23.4-alpine AS base
 WORKDIR /app
 
@@ -14,7 +14,7 @@ CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
 FROM deps AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
-RUN npm run build && npm run build:worker && npm run build:cli
+RUN npm run build && npm run build:worker && npm run build:cli && npm run build:fetcher
 
 FROM base AS runtime
 # Release version for /api/health; a build without the argument reports "dev". Not a secret.
@@ -31,6 +31,8 @@ COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/dist/worker.js ./worker.js
 # Bundled bootstrap command: docker compose exec app node create-admin.js --email <address>
 COPY --from=build --chown=node:node /app/dist/create-admin.js ./create-admin.js
+# Bundled fetcher for external link previews: the fetcher service runs node fetcher.js.
+COPY --from=build --chown=node:node /app/dist/fetcher.js ./fetcher.js
 # A new volume mounted here takes over this owner, so that app and worker can write to it.
 RUN mkdir -p /data/files && chown node:node /data/files
 USER node
