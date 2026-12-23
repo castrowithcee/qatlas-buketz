@@ -193,6 +193,7 @@ async function executePart(
   const { rows: items } = await client.query<Item>(
     `SELECT number, data->>'id' AS id, outcome, overwrite, task_version AS version,
             COALESCE(result->'blockedBy', '[]') AS "blockedBy",
+            (result->>'descriptionRevision')::integer AS "descriptionRevision",
             COALESCE(result->'changes', '[]') AS changes,
             COALESCE(result->'errors', '[]') AS errors,
             jsonb_array_length(COALESCE(data->'comments', '[]')) > 0 AS "hasComments"
@@ -229,6 +230,8 @@ export type Item = {
   version: number | null;
   /** Ids of what the task waited for in the preview. */
   blockedBy: string[];
+  /** Of the description in the preview. Null for a new task. */
+  descriptionRevision: number | null;
   /** For a new task all it is to hold. */
   changes: Difference[];
   errors: LinkError[];

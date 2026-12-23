@@ -55,7 +55,7 @@ const nextTaskSchema = z.object({
 
 const NEXT_TASK = "/api/v1/next-task";
 const EXECUTABLE =
-  "A task counts when its status has the category open, it is not a milestone, no open task blocks it, no task directly below it is open, also not one the account does not see, nobody has claimed it and the account may edit it. The highest priority comes first, then the earliest deadline, tasks without one last, then the oldest task.";
+  "A task counts when its status has the category open, it is not a milestone, no open task blocks it, no task directly below it is open, also not one the account does not see, nobody has claimed it, nobody has changed its description in person within the last two minutes and the account may edit it. The highest priority comes first, then the earliest deadline, tasks without one last, then the oldest task.";
 
 const CLAIM = "/api/v1/tasks/{taskId}/claim";
 const CLAIMANT =
@@ -83,7 +83,7 @@ export const agentenarbeitEndpoints: Endpoint[] = [
     path: CLAIM,
     summary: "Claim a task",
     description:
-      "Before working on it. Needs the permission to edit the task. 409 task_claimed while a claim is active, also one of the same token. A claim ends when it expires, when it is released, and at once when its claimant may no longer edit the task. The version of the task stays.",
+      "Before working on it. Needs the permission to edit the task. Also claims one whose description somebody is writing. 409 task_claimed while a claim is active, also one of the same token. A claim ends when it expires, when it is released, and at once when its claimant may no longer edit the task. The version of the task stays.",
     params: taskParamsSchema,
     body: claimDurationSchema,
     responses: { 201: claimSchema },

@@ -606,6 +606,7 @@ COMMIT;`);
       "task_comment",
       "task_history",
       "task_version",
+      "task_version_actor",
     ]);
     const versions = () =>
       scalar(

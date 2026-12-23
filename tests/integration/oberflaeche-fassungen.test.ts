@@ -205,7 +205,7 @@ describe("versions in the sheet", () => {
 
   it("leads from the entry of the history to its version", async () => {
     const task = await create("Verlauf", "eins");
-    await change(task, { description: "zwei" });
+    await change(task, { description: "zwei" }, agent());
     const page = await main(sheet(task.id));
     expect(page).toContain('data-versions="2"');
     const shown = await submit(sheet(task.id), 'data-versions="2"', {
@@ -228,6 +228,26 @@ describe("versions in the sheet", () => {
     );
     expect(answer).toContain("Nichts wurde überschrieben.");
     expect((await current(task)).description).toBe("drei");
+  });
+
+  it("compares with what the task holds and no version yet", async () => {
+    const task = await create("Offen", "eins");
+    await change(task, { description: "zwei" });
+    const list = await submit(sheet(task.id), all, { do: "open" });
+    expect(list).toContain("Fassung 1");
+    expect(list).not.toContain("(aktuell)");
+    const shown = await submit(sheet(task.id), all, { do: "show:1:current" });
+    expect(shown).toContain("Vorher: Fassung 1. Nachher: jetziger Stand.");
+    expect(shown).toContain("<ins>zwei</ins>");
+    const answer = await submit(
+      sheet(task.id),
+      all,
+      { do: "restore:1" },
+      "anna",
+      shown,
+    );
+    expect(answer).toContain("Die Fassung ist wiederhergestellt.");
+    expect((await current(task)).description).toBe("eins");
   });
 
   it("says so for a version that the task does not have", async () => {
