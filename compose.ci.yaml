@@ -11,6 +11,11 @@ services:
       mailpit:
         condition: service_healthy
 
+  reader:
+    environment:
+      # The endless file of the tests is meant to end soon.
+      READER_TIMEOUT_MS: "20000"
+
   mailpit:
     image: axllent/mailpit:v1.31.5
     ports:

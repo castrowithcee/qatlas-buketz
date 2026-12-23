@@ -53,7 +53,10 @@ export async function enqueueUnlessPending(type: string): Promise<void> {
  * waiting for or double-taking each other's rows. Abandoned running jobs are re-claimed
  * while attempts remain.
  */
-export async function claimNext(workerId: string): Promise<Job | null> {
+export async function claimNext(
+  workerId: string,
+  types: { only?: string; except?: string } = {},
+): Promise<Job | null> {
   // An abandoned job without attempts left would otherwise stay "running" forever.
   await query(
     `UPDATE job SET status = 'failed', finished_at = now(), locked_at = NULL, locked_by = NULL
@@ -75,11 +78,13 @@ export async function claimNext(workerId: string): Promise<Job | null> {
          WHERE attempts < max_attempts
            AND ((status = 'queued' AND run_at <= now())
              OR (status = 'running' AND locked_at < now() - make_interval(secs => $2)))
+           AND ($3::text IS NULL OR type = $3)
+           AND type IS DISTINCT FROM $4::text
          ORDER BY run_at, id
          FOR UPDATE SKIP LOCKED
          LIMIT 1)
       RETURNING id, type, payload, attempts, max_attempts`,
-    [workerId, LOCK_TIMEOUT_SECONDS],
+    [workerId, LOCK_TIMEOUT_SECONDS, types.only ?? null, types.except ?? null],
   );
   const row = result.rows[0];
   if (!row) return null;

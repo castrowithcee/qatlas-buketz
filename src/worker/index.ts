@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { closePool } from "@/lib/db";
+import { queueUnreadFiles } from "@/lib/files";
 import {
   claimNext,
   complete,
@@ -15,20 +16,23 @@ import { writeFileSync } from "node:fs";
 const HEARTBEAT_INTERVAL_MS = 10_000;
 const POLL_INTERVAL_MS = 1_000;
 const CLEANUP_INTERVAL_MS = 3_600_000;
+const UNREAD_ROUND_INTERVAL_MS = 30_000;
 // Read by the container healthcheck (compose.yaml): touched after each successful heartbeat.
 const ALIVE_FILE = "/tmp/worker-alive";
 
 const workerId = randomUUID();
 let stopping = false;
-let wake: (() => void) | undefined;
+const wakers = new Set<() => void>();
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    wake = () => {
+    const wake = () => {
       clearTimeout(timer);
+      wakers.delete(wake);
       resolve();
     };
+    const timer = setTimeout(wake, ms);
+    wakers.add(wake);
   });
 }
 
@@ -58,8 +62,10 @@ async function scheduleCleanup(): Promise<void> {
 }
 
 /** Handles one job; returns false if the queue had nothing due. */
-async function processNext(): Promise<boolean> {
-  const job = await claimNext(workerId);
+async function processNext(
+  types: Parameters<typeof claimNext>[1],
+): Promise<boolean> {
+  const job = await claimNext(workerId, types);
   if (!job) return false;
   try {
     const handler = handlers[job.type];
@@ -80,6 +86,31 @@ async function processNext(): Promise<boolean> {
   return true;
 }
 
+/** Works through the due jobs of the types until the worker stops; idle runs when none is due. */
+async function runLane(
+  types: Parameters<typeof claimNext>[1],
+  idle: () => Promise<boolean> = async () => false,
+): Promise<void> {
+  while (!stopping) {
+    try {
+      if ((await processNext(types)) || (await idle())) continue;
+    } catch (error) {
+      log("error", "worker queue error", errorFields(error));
+    }
+    await sleep(POLL_INTERVAL_MS);
+  }
+}
+
+let nextUnreadRound = 0;
+/** Catches up on file versions without text, one block after the other. */
+async function unreadRound(): Promise<boolean> {
+  if (Date.now() < nextUnreadRound) return false;
+  nextUnreadRound = Date.now() + UNREAD_ROUND_INTERVAL_MS;
+  if ((await queueUnreadFiles()) === 0) return false;
+  nextUnreadRound = 0;
+  return true;
+}
+
 async function main(): Promise<void> {
   log("info", "worker started", { service: "worker" });
   // Fail fast (and let the restart policy retry) if the database is unreachable at startup.
@@ -97,19 +128,16 @@ async function main(): Promise<void> {
     if (stopping) return;
     stopping = true;
     log("info", "worker stopping", { signal });
-    wake?.();
+    for (const wake of wakers) wake();
   };
   process.on("SIGTERM", () => stop("SIGTERM"));
   process.on("SIGINT", () => stop("SIGINT"));
 
-  while (!stopping) {
-    try {
-      if (await processNext()) continue;
-    } catch (error) {
-      log("error", "worker queue error", errorFields(error));
-    }
-    await sleep(POLL_INTERVAL_MS);
-  }
+  // Reading a file may take its whole time limit, so it has a lane of its own.
+  await Promise.all([
+    runLane({ except: "files.read" }),
+    runLane({ only: "files.read" }, unreadRound),
+  ]);
 
   clearInterval(heartbeat);
   clearInterval(cleanup);

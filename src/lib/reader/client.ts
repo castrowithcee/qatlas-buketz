@@ -17,16 +17,37 @@ const MAX_RESPONSE_BYTES = MAX_TEXT_CHARS * 6 + 1024;
  */
 export class ReaderUnavailableError extends Error {
   override name = "ReaderUnavailableError";
+  constructor(
+    message: string,
+    /** Set when the service answered with a status of its own. */
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
+
+const baseOf = (baseUrl?: string) =>
+  baseUrl ?? (process.env.READER_URL || DEFAULT_READER_URL);
+
+/** Whether the service answers at all. */
+export async function pingReader(baseUrl?: string): Promise<boolean> {
+  try {
+    const response = await fetch(new URL("/health", baseOf(baseUrl)), {
+      redirect: "error",
+      signal: AbortSignal.timeout(5_000),
+    });
+    await response.body?.cancel();
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function readText(
   content: Uint8Array | AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>,
   options: { hint?: Hint; baseUrl?: string; timeoutMs?: number } = {},
 ): Promise<TextOutcome> {
-  const url = new URL(
-    "/text",
-    options.baseUrl ?? (process.env.READER_URL || DEFAULT_READER_URL),
-  );
+  const url = new URL("/text", baseOf(options.baseUrl));
   if (options.hint) url.searchParams.set("hint", options.hint);
   try {
     const response = await fetch(url, {
@@ -40,7 +61,10 @@ export async function readText(
     } as RequestInit);
     if (response.status !== 200 || !response.body) {
       await response.body?.cancel();
-      throw new ReaderUnavailableError(`status ${response.status}`);
+      throw new ReaderUnavailableError(
+        `status ${response.status}`,
+        response.status,
+      );
     }
     const chunks: Uint8Array[] = [];
     let size = 0;
