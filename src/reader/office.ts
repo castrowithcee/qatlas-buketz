@@ -129,11 +129,12 @@ export async function readOffice(
   });
 
   if (kind === "pptx") {
-    for (const slide of listed) {
+    for (const [i, slide] of listed.entries()) {
       if (sink.truncated) return;
       const path = rels.get(slide.id)?.path;
       const xml = path && (await part(path));
       if (!path || !xml) throw new Unreadable("damaged");
+      sink.section(`slide:${i + 1}`);
       paragraphs(xml);
       for (const relation of (await relations(path)).values()) {
         if (!relation.type.endsWith("/notesSlide")) continue;
@@ -167,11 +168,12 @@ export async function readOffice(
     });
   }
 
-  for (const sheet of listed) {
+  for (const [i, sheet] of listed.entries()) {
     if (sink.truncated) return;
     const path = rels.get(sheet.id)?.path;
     const xml = path && (await part(path));
     if (!xml) continue;
+    sink.section(`sheet:${i + 1}`);
     sink.add(`${sheet.name}\n`);
     let type = "";
     let value = "";

@@ -40,16 +40,24 @@ type Entry = {
   isDefaultDone?: boolean;
   color?: string;
 };
-const CATALOGS = ["statuses", "task-types", "labels", "page-types"];
+const CATALOGS = [
+  "statuses",
+  "task-types",
+  "labels",
+  "page-types",
+  "project-statuses",
+];
 const own = {
   statuses: { category: "open" },
   labels: { color: "blue" },
+  "project-statuses": { color: "blue" },
 } as Record<string, object>;
 const tables = {
   statuses: "task_status",
   "task-types": "task_type",
   labels: "label",
   "page-types": "page_type",
+  "project-statuses": "project_status",
 } as Record<string, string>;
 
 const path = (catalog: string, workspace = ws.own) =>
@@ -99,6 +107,7 @@ async function refusal(response: Response, status: number, code: string) {
 const ownFields = {
   statuses: ",category,isDefaultDone",
   labels: ",color",
+  "project-statuses": ",color",
 } as Record<string, string>;
 async function list(catalog: string): Promise<Entry[]> {
   const fields = `id,name,active,version${ownFields[catalog] ?? ""}`;
@@ -202,6 +211,11 @@ describe("a new workspace", () => {
     ]);
     expect(await read("labels")).toEqual([]);
     expect(await read("page-types")).toEqual(["Notiz:true:undefined"]);
+    expect(await read("project-statuses")).toEqual(
+      ["Neu", "Im Plan", "Gefährdet", "Abgeschlossen"].map(
+        (name) => `${name}:true:undefined`,
+      ),
+    );
     expect(
       (await list("statuses"))
         .filter((s) => s.isDefaultDone)
@@ -280,7 +294,7 @@ COMMIT;`,
     for (const n of ["member", "guest", "outsider", "instance"] as const) {
       expect(as(n), n).toContain("row-level security");
     }
-    expect(as("instance").match(/seen=\d+/g)).toEqual(Array(4).fill("seen=0"));
+    expect(as("instance").match(/seen=\d+/g)).toEqual(Array(5).fill("seen=0"));
     expect(state()).toBe(before);
   });
 });

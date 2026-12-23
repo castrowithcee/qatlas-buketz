@@ -338,7 +338,10 @@ export function openPageSession({
   const removeOpenPage = addOpenPage({
     accountId,
     placeId,
-    lose: () => ended("gone"),
+    lose() {
+      ended("gone");
+      return cleared;
+    },
     async forget() {
       close();
       found = [];

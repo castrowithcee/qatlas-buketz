@@ -14,6 +14,9 @@ function literal(value: unknown): string {
   if (typeof value === "number" || typeof value === "boolean") {
     return String(value);
   }
+  if (Array.isArray(value)) {
+    return value.length ? `ARRAY[${value.map(literal).join(",")}]` : "'{}'";
+  }
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 

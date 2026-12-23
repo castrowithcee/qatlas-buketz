@@ -3,6 +3,13 @@ import {
   GROUP_DESCRIPTION_MAX_LENGTH,
   GROUP_NAME_MAX_LENGTH,
 } from "@/lib/groups/rules";
+import { COLORS } from "@/lib/catalogs/rules";
+import {
+  PROJECT_DESCRIPTION_MAX_LENGTH,
+  PROJECT_LINK_LABEL_MAX_LENGTH,
+  PROJECT_LINK_URL_MAX_LENGTH,
+  PROJECT_LINKS_MAX,
+} from "@/lib/projects/details";
 import { PROJECT_SHARING } from "@/lib/projects/sharing";
 import { versionField, type Endpoint } from "../contract";
 import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
@@ -121,8 +128,31 @@ export const PROJECT_FIELDS = [
   "sharing",
   "responsibleGroup",
   "role",
+  "statusId",
+  "lead",
+  "startDate",
+  "targetDate",
+  "color",
+  "description",
+  "webLinks",
+  "progress",
 ] as const;
 export const PROJECT_CORE_FIELDS = ["id", "name"] as const;
+
+const calendarDate = z.string().nullable();
+const projectColor = z.enum(COLORS).nullable().meta({
+  description: "A named color, its look depends on the theme.",
+});
+const projectLinks = z.array(
+  z.strictObject({
+    label: z.string().meta({
+      description: `1 to ${PROJECT_LINK_LABEL_MAX_LENGTH} characters after trimming.`,
+    }),
+    url: z.string().meta({
+      description: `An http or https address, at most ${PROJECT_LINK_URL_MAX_LENGTH} characters.`,
+    }),
+  }),
+);
 
 export const projectSchema = z.object({
   id: z.uuid(),
@@ -137,6 +167,22 @@ export const projectSchema = z.object({
   role: z.string().nullable().meta({
     description:
       "Name of the strongest project role the account holds, own, through a group or as its lead, for display. Null for an owner of the workspace who holds none.",
+  }),
+  statusId: z.uuid().nullable().meta({
+    description: "Entry of the catalog project-statuses of the workspace.",
+  }),
+  lead: z.object({ id: z.uuid(), name: z.string() }).nullable().meta({
+    description:
+      "The member who leads the project. It gives no rights and empties when the membership ends.",
+  }),
+  startDate: calendarDate.meta({ description: "YYYY-MM-DD." }),
+  targetDate: calendarDate.meta({ description: "YYYY-MM-DD." }),
+  color: projectColor,
+  description: z.string().meta({ description: "Markdown, empty without one." }),
+  webLinks: projectLinks,
+  progress: z.object({ done: z.int(), total: z.int() }).meta({
+    description:
+      "Tasks of the project that the account sees, without discarded and deleted ones.",
   }),
 });
 
@@ -170,15 +216,36 @@ export const projectChangeSchema = z
     sharing: sharingField.optional().meta({ description: SHARING }),
     responsibleGroupId: responsibleGroupIdField.optional(),
     customFields: customFieldsChangeSchema,
+    statusId: z.uuid().nullable().optional().meta({
+      description:
+        "An active project status of the workspace, null for none. A status that was deactivated since stays.",
+    }),
+    leadId: z.uuid().nullable().optional().meta({
+      description: "Account of a member of the project, null for none.",
+    }),
+    startDate: calendarDate
+      .optional()
+      .meta({ description: "YYYY-MM-DD, null for none." }),
+    targetDate: calendarDate.optional().meta({
+      description: "YYYY-MM-DD, not before the start date, null for none.",
+    }),
+    color: projectColor.optional(),
+    description: z
+      .string()
+      .optional()
+      .meta({
+        description: `Markdown, at most ${PROJECT_DESCRIPTION_MAX_LENGTH} characters.`,
+      }),
+    webLinks: projectLinks.optional().meta({
+      description: `All links, replaces the previous ones, at most ${PROJECT_LINKS_MAX}.`,
+    }),
   })
   .refine(
-    ({ name, archived, sharing, responsibleGroupId, customFields }) =>
-      name !== undefined ||
-      archived !== undefined ||
-      sharing !== undefined ||
-      responsibleGroupId !== undefined ||
-      customFields !== undefined,
-    "Send 'name', 'archived', 'sharing', 'responsibleGroupId' or 'customFields'.",
+    (change) =>
+      Object.entries(change).some(
+        ([key, value]) => key !== "version" && value !== undefined,
+      ),
+    "Send at least one change besides 'version'.",
   );
 
 const nextCursor = z.string().nullable().meta({
@@ -489,7 +556,7 @@ export const zugriffEndpoints: Endpoint[] = [
     path: "/api/v1/projects/{projectId}",
     summary: "Change a project",
     description:
-      "Renames, archives, sets who shares its tasks, the responsible group and the values of the custom fields added to the project with target project. customFields alone need the permission to edit the project, everything else, also together with customFields, the permission to manage it. Without the former responsible group somebody who may manage the project has to remain, otherwise 409. Returns the changed project with its new version.",
+      "Renames, archives, sets who shares its tasks, the responsible group, status, lead, period, color, description, web links and the values of the custom fields added to the project with target project. customFields alone need the permission to edit the project, everything else, also together with customFields, the permission to manage it. Without the former responsible group somebody who may manage the project has to remain, otherwise 409. Returns the changed project with its new version.",
     params: projectParamsSchema,
     body: projectChangeSchema,
     responses: { 200: projectSchema },

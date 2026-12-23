@@ -15,3 +15,36 @@ export function pageFile(
   const head = `---\ntitle: ${scalar(page.title)}\ntype: ${scalar(page.type)}\nid: ${scalar(page.id)}\n---\n\n`;
   return Buffer.concat([Buffer.from(head), content]);
 }
+
+/** The Markdown file of a project: what it says about itself, then its description. */
+export function projectFile(project: {
+  id: string;
+  name: string;
+  status: string | null;
+  lead: string | null;
+  startDate: string | null;
+  targetDate: string | null;
+  color: string | null;
+  links: readonly { label: string; url: string }[];
+  description: string;
+}): Buffer {
+  const line = (key: string, value: string | null) =>
+    `${key}: ${value === null ? "null" : scalar(value)}\n`;
+  const links = project.links
+    .map(
+      ({ label, url }) =>
+        `\n  - label: ${scalar(label)}\n    url: ${scalar(url)}`,
+    )
+    .join("");
+  const head = [
+    line("title", project.name),
+    line("id", project.id),
+    line("status", project.status),
+    line("lead", project.lead),
+    line("startDate", project.startDate),
+    line("targetDate", project.targetDate),
+    line("color", project.color),
+    `links:${links || " []"}\n`,
+  ].join("");
+  return Buffer.from(`---\n${head}---\n\n${project.description}`);
+}

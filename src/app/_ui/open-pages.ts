@@ -10,8 +10,8 @@ export type OpenPage = {
   accountId: string;
   /** Project or teamspace. */
   placeId: string;
-  /** The page can no longer be seen. */
-  lose: () => void;
+  /** The page can no longer be seen. Done when nothing of it is left on the device. */
+  lose: () => Promise<void>;
   /** Forgets everything not stored, without offering it. */
   forget: () => Promise<void>;
 };
@@ -45,8 +45,12 @@ export function addOpenPage(page: OpenPage): () => void {
 }
 
 /** The account can no longer see this place. */
-export function losePages(placeId: string) {
-  for (const page of pages) if (page.placeId === placeId) page.lose();
+export async function losePages(placeId: string) {
+  await Promise.all(
+    [...pages]
+      .filter((page) => page.placeId === placeId)
+      .map((page) => page.lose()),
+  );
 }
 
 async function forgetPages(accountId: string) {
@@ -74,6 +78,13 @@ export async function forgetAccount(accountId: string) {
 
 export const offerText = (text: RescuedText) => setRescued([...rescued, text]);
 export const dismissText = () => setRescued(rescued.slice(1));
+
+/** All texts not offered yet, for a place that offers them by itself. */
+export function takeRescuedTexts(): readonly RescuedText[] {
+  const texts = rescued;
+  setRescued([]);
+  return texts;
+}
 
 /** The text to offer now. One after the other, each only once. */
 export const useRescuedText = (): RescuedText | undefined =>

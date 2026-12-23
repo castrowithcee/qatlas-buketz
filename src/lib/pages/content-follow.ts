@@ -1,10 +1,25 @@
+import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
-import { recordLinkChanges, setPageReferences } from "@/lib/links";
+import {
+  recordLinkChanges,
+  setPageFileUsages,
+  setPageReferences,
+} from "@/lib/links";
 import { openPage } from "./collab";
 import { selectRevision } from "./content-sql";
 import { checkEditable } from "./content-write";
+import { readPageState, savePageState } from "./versions";
 
 /** What the worker does with the content of pages after it was written. */
+
+function parseJob(payload: unknown): { pageId: string; actor: Actor } {
+  const { pageId, accountId, tokenId } = payload as {
+    pageId: string;
+    accountId: string;
+    tokenId: string | null;
+  };
+  return { pageId, actor: { accountId, tokenId: tokenId ?? undefined } };
+}
 
 const DELETE_BATCH = 1_000;
 
@@ -15,12 +30,7 @@ const DELETE_BATCH = 1_000;
  * Throws a ConversionError when there is no time for the conversion.
  */
 export async function followPageContent(payload: unknown): Promise<void> {
-  const { pageId, accountId, tokenId } = payload as {
-    pageId: string;
-    accountId: string;
-    tokenId: string | null;
-  };
-  const actor = { accountId, tokenId: tokenId ?? undefined };
+  const { pageId, actor } = parseJob(payload);
   const stored = await withActingAccount(actor, async (client) =>
     (await checkEditable(client, pageId)).status === "ok"
       ? selectRevision(client, pageId)
@@ -50,11 +60,12 @@ export async function followPageContent(payload: unknown): Promise<void> {
           Buffer.from(opened.page).toString(),
         ],
       );
-      // The references follow the content that stands.
+      // References and file usages follow the content that stands.
       if (stands.rowCount) {
         const { content } = JSON.parse(Buffer.from(opened.page).toString()) as {
           content?: unknown[];
         };
+        await setPageFileUsages(client, pageId, content ?? []);
         await recordLinkChanges(
           client,
           await setPageReferences(client, pageId, content ?? []),
@@ -64,6 +75,19 @@ export async function followPageContent(payload: unknown): Promise<void> {
   }
   // In a transaction of its own without an account, and nothing for a page that is gone.
   await query("SELECT app.record_page_change($1)", [pageId]);
+}
+
+/**
+ * Saves a version of a page that rests or has been changed for a while, acting as who wrote last. A
+ * writer who may not edit it any more leaves it for the next change. Throws a ConversionError when
+ * there is no time for the conversion.
+ */
+export async function saveRestingPage(payload: unknown): Promise<void> {
+  const { pageId, actor } = parseJob(payload);
+  const read = await readPageState(actor, pageId);
+  if (read.status === "ok") {
+    await savePageState(actor, pageId, read.state, "automatic");
+  }
 }
 
 /** Removes the parts of the logs that no base needs and a version covers. */

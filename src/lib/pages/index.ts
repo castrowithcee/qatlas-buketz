@@ -1,7 +1,7 @@
 export * from "./content-follow";
 export * from "./content-live";
 export * from "./content-read";
-export { PAGE_CONTENT_JOB } from "./content-sql";
+export { PAGE_CONTENT_JOB, PAGE_VERSION_JOB } from "./content-sql";
 export { readTargetTitles } from "./content-titles";
 export * from "./content-write";
 export * from "./from-file";
@@ -10,5 +10,8 @@ export * from "./move";
 export * from "./read";
 export * from "./rules";
 export * from "./trash";
+export * from "./version-restore";
+export * from "./version-save";
+export * from "./versions";
 export * from "./view";
 export * from "./write";

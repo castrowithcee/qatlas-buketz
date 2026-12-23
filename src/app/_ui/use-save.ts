@@ -6,8 +6,14 @@ import type { SaveState } from "./save-state";
 /**
  * Inputs that the server has not confirmed yet. They outlive the component that shows them, and in
  * sessionStorage also a reload; closing the tab drops them. A key starts with the id of the
- * account, so that nobody else is shown them.
+ * account, so that nobody else is shown them, and goes on with the project, so that losing it finds
+ * all of its inputs.
  */
+
+export const projectKey = (accountId: string, projectId: string) =>
+  `${accountId}:project:${projectId}:`;
+export const taskKey = (accountId: string, projectId: string, taskId: string) =>
+  `${projectKey(accountId, projectId)}task:${taskId}:`;
 
 export type SaveAnswer<T> =
   /** The value as the server holds it, and the version of the object it is part of. */
@@ -99,14 +105,48 @@ export function dropUnsent() {
   }
 }
 
-/** Those of the keys whose input the server has not confirmed. */
-export function useUnsentKeys(keys: string[]): string[] {
+/** An input that the server has not confirmed; `name` is what follows the prefix in its key. */
+export type Unsent = { name: string; value: unknown; base: unknown };
+
+export function unsentBelow(prefix: string): Unsent[] {
+  const keys = new Set(entries.keys());
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith(PREFIX)) keys.add(key.slice(PREFIX.length));
+    }
+  } catch {
+    // Nothing was kept without storage.
+  }
+  return [...keys]
+    .filter((key) => key.startsWith(prefix) && isUnsent(key))
+    .map((key) => {
+      const { value, base } = read(key)!;
+      return { name: key.slice(prefix.length), value, base };
+    });
+}
+
+export function useUnsent(prefix: string): Unsent[] {
   const found = useSyncExternalStore(
     subscribe,
-    () => keys.filter(isUnsent).join("\n"),
-    () => "",
+    () => JSON.stringify(unsentBelow(prefix)),
+    () => "[]",
   );
-  return found === "" ? [] : found.split("\n");
+  return JSON.parse(found) as Unsent[];
+}
+
+export function discardUnsent(key: string) {
+  if (!read(key)?.sending) put(key, undefined);
+}
+
+/** Takes what was entered out of the store, with everything else this tab kept below the prefix. */
+export function takeUnsent(prefix: string): Unsent[] {
+  const taken = unsentBelow(prefix);
+  for (const { name } of taken) keep(prefix + name, undefined);
+  for (const key of [...entries.keys()]) {
+    if (key.startsWith(prefix)) entries.delete(key);
+  }
+  listeners.forEach((listener) => listener());
+  return taken;
 }
 
 /** The outcome of a form that the browser sent without JavaScript. */
@@ -148,11 +188,12 @@ async function answerOf<T>(
 /** One request at a time per key: the next one is based on what the last one stored. */
 async function run<T>(key: string, send: Send<T>) {
   for (;;) {
-    const sent = read<T>(key)!;
-    const { value, base } = sent;
+    const { value, base } = read<T>(key)!;
     put(key, { value, base, state: "local", sending: true });
     const answer = await answerOf(send(value, base));
-    const now = read<T>(key) ?? sent;
+    const now = read<T>(key);
+    // Taken or dropped meanwhile: nothing of it may come back.
+    if (!now) return;
     if (answer.status === "dropped") {
       put(key, undefined);
       return;
@@ -306,9 +347,7 @@ export function useSave<T>({ send, ...shows }: Saved<T> & { send: Send<T> }) {
     },
     save: start,
     /** Drops what was entered. */
-    discard() {
-      if (!read(key)?.sending) put(key, undefined);
-    },
+    discard: () => discardUnsent(key),
     /** Decides for the entered value against the current one. */
     overwrite() {
       const now = read<T>(key);

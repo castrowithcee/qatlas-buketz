@@ -1,0 +1,5 @@
+﻿"ID (Buketz CSV 1)";"Titel";"Beschreibung";"Status";"Typ";"Priorität";"Etiketten";"Zuständig";"Geplant";"Fällig";"Meilenstein";"Hauptaufgabe";"Blockiert von";"Aufwand";"Bereiche";"Geprüft";"Hauptaufgabe außerhalb";"Blockiert von außerhalb";"Verborgene Hauptaufgabe";"Verborgene Abhängigkeiten"
+"beispiel-1";"Hochbeet bauen";"Holz besorgen
+- Lärche
+- ""Schrauben""; 40 Stück";"Offen";"Aufgabe";"high";"Garten|Herbst";"Erika Beispiel";"2026-03-01";"2026-03-15T09:00:00.000Z Europe/Berlin";"ja";"";"";"2.5";"Beet, Nord|Schuppen";"nein";"";"";"";""
+"beispiel-2";"'=Erde einfüllen";"";"Offen";"";"none";"";"";"";"";"nein";"beispiel-1";"beispiel-1";"";"";"";"";"";"";""

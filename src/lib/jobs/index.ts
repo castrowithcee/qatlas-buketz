@@ -57,23 +57,24 @@ export async function enqueueUnlessPending(type: string): Promise<void> {
 }
 
 /**
- * For work that follows many changes: the job of a key runs ten seconds after the last call, at the
- * latest a minute after the first, with the payload of the last. It is tried until it succeeds. One
- * that runs already may have missed this change, so then another one waits.
+ * For work that follows many changes: the job of a key runs some time after the last call, but not
+ * later than latest after the first, with the payload of the last. It is tried until it succeeds.
+ * One that runs already may have missed this change, so then another one waits.
  */
 export async function enqueueAfterChange(
   client: Pick<PoolClient, "query">,
   type: string,
   key: string,
   payload: unknown,
+  { after, latest } = { after: "10 seconds", latest: "1 minute" },
 ): Promise<void> {
   await client.query(
     `INSERT INTO job (type, key, payload, run_at, max_attempts)
-     VALUES ($1, $2, $3::jsonb, now() + interval '10 seconds', 2147483647)
+     VALUES ($1, $2, $3::jsonb, now() + $4::interval, 2147483647)
      ON CONFLICT (type, key) WHERE status = 'queued' AND key IS NOT NULL
      DO UPDATE SET payload = excluded.payload,
-                   run_at = LEAST(excluded.run_at, job.created_at + interval '1 minute')`,
-    [type, key, JSON.stringify(payload)],
+                   run_at = LEAST(excluded.run_at, job.created_at + $5::interval)`,
+    [type, key, JSON.stringify(payload), after, latest],
   );
 }
 

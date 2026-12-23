@@ -1,5 +1,12 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MAX_WAIT_MS,
@@ -9,12 +16,16 @@ import {
   SILENCE_MS,
 } from "./follow-changes";
 import { FollowPages, LivePlace } from "./live-place";
-import { addOpenPage, dismissText, offerText } from "./open-pages";
+import { addOpenPage, offerText } from "./open-pages";
 import { pagesChanged } from "./page-tree-store";
+import { takeHandedOver } from "./own-text";
+import { dropUnsent, taskKey, useSave } from "./use-save";
 
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("./page-tree-store", () => ({ pagesChanged: vi.fn() }));
+vi.mock("./page-tree-store", () => ({
+  pagesChanged: vi.fn(),
+}));
 
 class FakeSource extends EventTarget {
   static CLOSED = 2;
@@ -60,10 +71,14 @@ function visibility(state: "hidden" | "visible") {
 }
 
 /** An open stream that has already caught up with the loading of the page. */
-async function open(kind: "project" | "teamspace" = "project") {
+async function open(
+  kind: "project" | "teamspace" = "project",
+  content?: ReactNode,
+) {
   render(
-    <LivePlace workspaceId="w" place={{ kind, id: "p" }}>
+    <LivePlace accountId="a" workspaceId="w" place={{ kind, id: "p" }}>
       Projektdaten
+      {content}
     </LivePlace>,
   );
   source().send("cursor", {}, "c1");
@@ -72,7 +87,9 @@ async function open(kind: "project" | "teamspace" = "project") {
   vi.mocked(pagesChanged).mockClear();
 }
 
+const reload = vi.fn();
 beforeEach(() => {
+  vi.spyOn(window.location, "reload").mockImplementation(reload);
   vi.useFakeTimers();
   vi.stubGlobal("EventSource", FakeSource);
   FakeSource.all = [];
@@ -83,13 +100,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   router.refresh.mockReset();
+  reload.mockReset();
+  dropUnsent();
   vi.mocked(pagesChanged).mockReset();
 });
 
 describe("LivePlace", () => {
   it("reads the page again once the stream has begun", async () => {
     render(
-      <LivePlace workspaceId="w" place={{ kind: "project", id: "p" }}>
+      <LivePlace
+        accountId="a"
+        workspaceId="w"
+        place={{ kind: "project", id: "p" }}
+      >
         x
       </LivePlace>,
     );
@@ -148,7 +171,7 @@ describe("LivePlace", () => {
       "c4",
     );
     expect(screen.getByRole("dialog").textContent).toContain(
-      "Dein Zugriff auf diesen Teamspace ist entfallen.",
+      "Nicht mehr verfügbar",
     );
   });
 
@@ -243,17 +266,78 @@ describe("LivePlace", () => {
     await wait(MAX_WAIT_MS);
     expect(screen.queryByText("Projektdaten")).toBeNull();
     expect(
-      screen.getByRole("dialog", { name: "Kein Zugriff mehr" }),
+      screen.getByRole("dialog", { name: "Nicht mehr verfügbar" }),
     ).toBeTruthy();
     expect(source().readyState).toBe(FakeSource.CLOSED);
     expect(router.refresh).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("offers what was written in the lost project once, without the texts of others", async () => {
+    const Input = ({ project, name }: { project: string; name: string }) => {
+      const save = useSave({
+        key: taskKey("a", project, "t") + name,
+        value: { [name]: ["Text von anderen"] },
+        version: 1,
+        send: () => new Promise<never>(() => {}),
+      });
+      return (
+        <input
+          aria-label={`${project} ${name}`}
+          value={save.value[name]![0]}
+          onChange={({ target }) => save.edit({ [name]: [target.value] })}
+        />
+      );
+    };
+    await open(
+      "project",
+      <>
+        <Input project="p" name="description" />
+        <Input project="p" name="field.1" />
+        <Input project="other" name="title" />
+      </>,
+    );
+    const enter = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    enter("p description", "Text von anderen und mir");
+    enter("p field.1", "Ganz neu");
+    enter("other title", "Bleibt");
+    source().send(
+      "change",
+      change({ type: "project", id: "p", kind: "access_lost" }),
+      "c2",
+    );
+    const shown = screen
+      .getAllByRole<HTMLTextAreaElement>("textbox")
+      .map(({ value }) => value);
+    expect(shown).toEqual(["und mir", "Ganz neu"]);
+    expect(document.body.textContent).not.toContain("Text von anderen");
+    await wait(0);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(JSON.stringify(sessionStorage)).not.toContain(
+      "Text von anderen und",
+    );
+    // For the page after the load, and only once.
+    expect(takeHandedOver("somebody")).toBeNull();
+    expect(takeHandedOver("a")).toEqual([
+      { label: "Beschreibung", text: "und mir" },
+      { label: "Angabe", text: "Ganz neu" },
+    ]);
+    expect(takeHandedOver("a")).toBeNull();
+    expect(Object.keys(sessionStorage)).toEqual([
+      "buketz.unsent:a:project:other:task:t:title",
+    ]);
   });
 
   it("offers text that a page of the lost place had not stored yet", async () => {
+    let clear = () => {};
     const remove = addOpenPage({
       accountId: "a",
       placeId: "p",
-      lose: () => offerText({ reason: "gone", text: "Mein Text" }),
+      lose() {
+        offerText({ reason: "gone", text: "Mein Text" });
+        return new Promise((resolve) => (clear = resolve));
+      },
       forget: async () => {},
     });
     await open();
@@ -262,12 +346,18 @@ describe("LivePlace", () => {
       change({ type: "project", id: "p", kind: "access_lost" }),
       "c2",
     );
-    const text = screen.getByLabelText("Dein Text") as HTMLTextAreaElement;
+    const text = screen.getByLabelText<HTMLTextAreaElement>("Seite");
     expect(text.value).toBe("Mein Text");
-    expect(
-      screen.getByRole("dialog", { name: "Kein Zugriff mehr" }),
-    ).toBeTruthy();
-    act(dismissText);
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    // The load would keep the text from being removed from the device.
+    await wait(0);
+    expect(reload).not.toHaveBeenCalled();
+    clear();
+    await wait(0);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(takeHandedOver("a")).toEqual([
+      { label: "Seite", text: "Mein Text" },
+    ]);
     remove();
   });
 

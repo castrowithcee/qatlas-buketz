@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dropUnsent, useSave, useSaved, type SaveAnswer } from "./use-save";
+import {
+  dropUnsent,
+  takeUnsent,
+  useSave,
+  useSaved,
+  type SaveAnswer,
+} from "./use-save";
 
 afterEach(() => {
   cleanup();
@@ -129,5 +135,27 @@ describe("useSave", () => {
     });
     place.unmount();
     expect(show(send).result.current.state).toBeUndefined();
+  });
+});
+
+describe("takeUnsent", () => {
+  it("takes what is below the prefix, and a late answer brings nothing back", async () => {
+    let answer!: (answer: SaveAnswer<string>) => void;
+    const mine = show(() => new Promise((resolve) => (answer = resolve)), {
+      key: "account:project:p:text",
+    });
+    const other = show(never, { key: "account:project:q:text" });
+    act(() => mine.result.current.edit("neu"));
+    act(() => other.result.current.edit("bleibt"));
+    act(() => mine.result.current.save());
+    let taken: unknown;
+    act(() => void (taken = takeUnsent("account:project:p:")));
+    expect(taken).toEqual([{ name: "text", value: "neu", base: "alt" }]);
+    await act(async () => answer({ status: "refused", message: "Nein." }));
+    expect(Object.keys(sessionStorage)).toEqual([
+      "buketz.unsent:account:project:q:text",
+    ]);
+    expect(mine.result.current.unsent).toBe(false);
+    expect(other.result.current.value).toBe("bleibt");
   });
 });

@@ -228,6 +228,7 @@ describe("GET /api/v1/search", () => {
     const [hit] = (await find({ q: "Sache", place: places.c })).data;
     expect(Object.keys(hit!).sort()).toEqual(
       [
+        "contentState",
         "excerpt",
         "id",
         "kind",

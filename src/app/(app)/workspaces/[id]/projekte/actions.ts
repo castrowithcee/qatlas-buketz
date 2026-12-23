@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSessionActor } from "@/lib/auth/access";
 import { projectPath, SIGN_IN_PATH } from "@/lib/auth/routes";
+import type { Color } from "@/lib/catalogs/rules";
 import {
   addProjectMember,
   changeProject,
@@ -12,10 +13,15 @@ import {
   createProject,
   findAddCandidate,
   getProject,
+  PROJECT_LINK_LABEL_MAX_LENGTH,
+  PROJECT_LINK_URL_MAX_LENGTH,
+  PROJECT_LINKS_MAX,
   PROJECT_SHARING,
   removeProjectMember,
   type AddCandidate,
   type ProjectChange,
+  type ProjectDetail,
+  type ProjectLink,
   type ProjectRole,
 } from "@/lib/projects";
 
@@ -180,6 +186,108 @@ export async function changeResponsibleGroupAction(
     { responsibleGroupId: field(form, "responsibleGroupId") || null },
     "Einstellung gespeichert.",
   );
+}
+
+/** The details as the inputs hold them, "" for none. */
+export type DetailValues = {
+  statusId: string;
+  leadId: string;
+  startDate: string;
+  targetDate: string;
+  color: string;
+  description: string;
+  links: ProjectLink[];
+};
+
+export type DetailsState = {
+  tone: "info" | "error";
+  message: string;
+  conflict?: boolean;
+  /** What was entered and what the form had been filled with, kept after a refusal. */
+  entered?: DetailValues;
+  base?: string;
+} | null;
+
+const DETAIL_MESSAGES: Record<ProjectDetail, string> = {
+  statusId: "Diesen Status kannst du nicht wählen.",
+  leadId: "Diese Leitung kannst du nicht wählen.",
+  startDate: "Der Beginn ist kein gültiges Datum.",
+  targetDate: "Der Zieltermin ist kein gültiges Datum.",
+  color: "Diese Farbe gibt es nicht.",
+  description: "Die Beschreibung ist zu lang oder enthält ungültige Zeichen.",
+  webLinks: `Jeder Link braucht eine Bezeichnung (höchstens ${PROJECT_LINK_LABEL_MAX_LENGTH} Zeichen) und eine Adresse mit http:// oder https:// (höchstens ${PROJECT_LINK_URL_MAX_LENGTH} Zeichen). Höchstens ${PROJECT_LINKS_MAX} Links.`,
+};
+
+function readLinks(form: FormData): ProjectLink[] {
+  const links: ProjectLink[] = [];
+  for (let i = 0; form.has(`linkUrl.${i}`); i++) {
+    const link = {
+      label: field(form, `linkLabel.${i}`),
+      url: field(form, `linkUrl.${i}`),
+    };
+    // A row left empty is no link.
+    if (link.label.trim() || link.url.trim()) links.push(link);
+  }
+  return links;
+}
+
+export async function changeDetailsAction(
+  _previous: DetailsState,
+  form: FormData,
+): Promise<DetailsState> {
+  const entered: DetailValues = {
+    statusId: field(form, "statusId"),
+    leadId: field(form, "leadId"),
+    startDate: field(form, "startDate"),
+    targetDate: field(form, "targetDate"),
+    color: field(form, "color"),
+    description: field(form, "description").replace(/\r\n?/g, "\n"),
+    links: readLinks(form),
+  };
+  const result = await changeProject(await actor(), field(form, "projectId"), {
+    version: Number(field(form, "version")),
+    statusId: entered.statusId || null,
+    leadId: entered.leadId || null,
+    startDate: entered.startDate || null,
+    targetDate: entered.targetDate || null,
+    color: (entered.color || null) as Color | null,
+    description: entered.description,
+    webLinks: entered.links,
+  });
+  const refused = (message: string, conflict?: boolean): DetailsState => ({
+    tone: "error",
+    message,
+    conflict,
+    entered,
+    base: field(form, "base"),
+  });
+  switch (result.status) {
+    case "changed":
+      refresh();
+      return { tone: "info", message: "Angaben gespeichert." };
+    case "version_conflict":
+      refresh();
+      return refused(
+        "Das Projekt wurde inzwischen geändert. Deine Änderungen stehen noch im Formular, alles andere zeigt den gespeicherten Stand. Prüfe die Angaben und speichere erneut.",
+        true,
+      );
+    case "invalid_status":
+      refresh();
+      return refused(
+        "Diesen Status kannst du nicht mehr wählen. Wähle einen anderen oder keinen.",
+      );
+    case "invalid_lead":
+      refresh();
+      return refused(
+        "Diese Person ist kein Projektmitglied mehr. Wähle eine andere Leitung oder keine.",
+      );
+    case "invalid_period":
+      return refused("Der Zieltermin liegt vor dem Beginn.");
+    case "invalid_detail":
+      return refused(DETAIL_MESSAGES[result.field]);
+    default:
+      return refused(FORBIDDEN);
+  }
 }
 
 const ADD_MESSAGES = {

@@ -21,6 +21,7 @@ export async function readPdf(data: Buffer, sink: TextSink): Promise<void> {
     }).promise;
     for (let i = 1; i <= document.numPages && !sink.truncated; i++) {
       const page = await document.getPage(i);
+      sink.section(`page:${i}`);
       for (const item of (await page.getTextContent()).items) {
         if ("str" in item) sink.add(item.str + (item.hasEOL ? "\n" : ""));
       }

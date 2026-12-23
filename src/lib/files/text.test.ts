@@ -55,6 +55,8 @@ describe("the job files.read", () => {
       null,
       false,
       "crashed",
+      null,
+      null,
     ]);
   });
 

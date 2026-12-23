@@ -20,7 +20,7 @@ import {
   type LimitFailure,
   type Source,
   type StateFailure,
-  type StoredChange,
+  type WrittenChange,
 } from "./source";
 import { digestOf, readState, StateError, type ReadState } from "./state";
 import { setAttribute } from "./update";
@@ -36,7 +36,7 @@ export interface MergeInput {
 export type MergeResult =
   | {
       ok: true;
-      change: StoredChange;
+      change: WrittenChange;
       /** Blocks whose own text or attributes both have changed. */
       merged: string[];
     }
@@ -65,6 +65,7 @@ export function mergeWrite(input: MergeInput): MergeResult {
       const repaired = repairIds(before);
       const conflicts = findConflicts(before, plan, theirs);
       if (conflicts) return { conflicts };
+      const json = JSON.stringify(before.page);
       Y.applyUpdate(doc, plan.update);
       if (doc.store.pendingStructs || doc.store.pendingDs) {
         throw new StateError();
@@ -78,7 +79,7 @@ export function mergeWrite(input: MergeInput): MergeResult {
       }
       const after = readState(doc, format);
       repaired.push(...repairIds(after));
-      return { page: after.page, repaired };
+      return { page: after.page, repaired, json };
     });
     if (work.conflicts) {
       return failed({ code: "block_conflict", blocks: work.conflicts });
@@ -100,7 +101,12 @@ export function mergeWrite(input: MergeInput): MergeResult {
     const stored = toStoredChange(doc, updates, blocks, current);
     if (!stored.ok) return stored;
     const merged = plan.changed.filter((id) => theirs.has(id));
-    return { ...stored, merged };
+    const change = {
+      ...stored.change,
+      before: work.json,
+      after: JSON.stringify(work.page),
+    };
+    return { ok: true, change, merged };
   });
 }
 
