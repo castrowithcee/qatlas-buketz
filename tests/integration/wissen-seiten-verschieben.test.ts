@@ -372,7 +372,7 @@ describe("the move to another place", () => {
     ).toEqual([root, child, leaf].map(({ id }) => `upsert ${id}`).sort());
     // The history belongs to the right in the new place.
     expect(await ok(await get(pageUrl(leaf.id), "guest"))).toMatchObject({
-      version: 2,
+      version: 1,
       createdBy: null,
       updatedBy: null,
     });

@@ -158,7 +158,7 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
   const file = (id: string, place: string, name: string) =>
     `INSERT INTO app.file (id, workspace_id, project_id, name) VALUES ('${id}', '${ws.own}', '${place}', '${name}');
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
-  VALUES ('${id}', '${ws.own}', 1, '${name}', 'image/png', 0, repeat('0', 64), 'inhalt/${id}');`;
+  VALUES ('${id}', '${ws.own}', 1, '${name}', 'image/png', 0, repeat('0', 64), '${id.slice(0, 2)}/${id.slice(2, 4)}/${id.replaceAll("-", "")}');`;
   const task = (id: string, title: string, deleted: string) =>
     `INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${id}', '${hidden}', '${ws.own}');
 INSERT INTO app.task (id, workspace_id, title, deleted_at, status_id)
