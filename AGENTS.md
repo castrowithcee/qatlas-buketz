@@ -18,9 +18,13 @@ Projektmanagement-Werkzeug, in dem Menschen und ihre Agenten Aufgaben und Projek
 
 ## Prüfbefehle
 
-`npm run lint` (ESLint und Prettier-Prüfung), `npm run typecheck`, `npm test`, `npm run build`. Formatieren: `npm run format`.
+Lokal, vor jedem Commit und jedem Push: `npm run lint` (ESLint und Prettier-Prüfung), `npm run typecheck` und die betroffenen Testdateien einzeln mit `npx vitest run <datei>`. Formatieren: `npm run format`.
 
-Lokal laufen nur diese schnellen Prüfungen, dazu bei Bedarf einzelne Browsertests gegen einen eigenen Stack: `BUKETZ_TEST_URL=<PUBLIC_URL> BUKETZ_COMPOSE_PROJECT=<name> npm run test:browser -- --project=chromium <datei>`. Integrations- und Browsertests laufen im Pull Request im Check `checks`, ohne den nichts auf `main` landet. Versionen entstehen nur über den Workflow `Release`, nie über einen Tag von Hand.
+`npm test`, `npm run build`, Integrationstests und der volle Browsertest laufen nur im Pull Request im Check `checks`, ohne den nichts auf `main` landet. Last- und Dauerprüfungen laufen nie lokal.
+
+Bei Bedarf laufen lokal einzelne Browsertests gegen einen eigenen Stack: `BUKETZ_TEST_URL=<PUBLIC_URL> BUKETZ_COMPOSE_PROJECT=<name> npm run test:browser -- --project=chromium <datei>`. Auf einem Rechner läuft nur ein Stack zugleich, danach wird er abgeräumt.
+
+Versionen entstehen nur über den Workflow `Release`, nie über einen Tag von Hand.
 
 ## Konventionen
 

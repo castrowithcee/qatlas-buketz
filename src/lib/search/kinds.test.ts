@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { NODES } from "@/lib/pages/format/schema";
 import { SEARCH_KINDS } from "./kinds";
 import { normalizeSynonymTerms } from "./synonym-rules";
 
@@ -31,6 +32,23 @@ describe("the kinds of objects that can be found", () => {
     expect(
       migrations.split(`app.search_rows_changed('${kind}', `).length - 1,
     ).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("the text of a page", () => {
+  // Nothing to read, or only what it points to, whose title is for those who see that.
+  const without = [
+    "horizontalRule",
+    "file",
+    "database",
+    "hardBreak",
+    "reference",
+    "mention",
+  ];
+  it.each([...NODES.keys()])("knows %s", (type) => {
+    const start = migrations.lastIndexOf("FUNCTION app.search_page_text(");
+    const body = migrations.slice(start, migrations.indexOf("\n$$;", start));
+    expect(body.includes(`'${type}'`)).toBe(!without.includes(type));
   });
 });
 

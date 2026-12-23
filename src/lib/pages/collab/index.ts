@@ -4,6 +4,7 @@
  */
 
 import { join } from "node:path";
+import type { SplitResult } from "../format/split-title";
 import type {
   OpenInput,
   OpenResult,
@@ -63,6 +64,10 @@ export const convertMarkdown = (input: {
 /** Before the lock: turns Markdown into a change of the revision its author has read. */
 export const prepareWrite = (input: PrepareInput): Promise<PrepareResult> =>
   conversions.run("prepareWrite", input);
+
+/** Takes the title out of a Markdown document that becomes a page. */
+export const splitDocument = (markdown: string): Promise<SplitResult> =>
+  conversions.run("splitTitle", markdown);
 
 /** Under the lock, and only if the page has a newer revision than the one the change was prepared for. */
 export const mergeWrite = (input: MergeInput): Promise<MergeResult> =>
