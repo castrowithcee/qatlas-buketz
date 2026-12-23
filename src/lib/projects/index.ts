@@ -33,9 +33,16 @@ import {
   strongestRoleSql,
 } from "@/lib/places";
 import { recordChange } from "@/lib/sync";
+import {
+  checkDetails,
+  type ProjectDetail,
+  type ProjectDetails,
+  type ProjectDetailsChange,
+} from "./details";
 import { normalizeProjectName } from "./name";
 import type { ProjectSharing } from "./sharing";
 
+export * from "./details";
 export * from "./members";
 export * from "./sharing";
 export { normalizeProjectName, PROJECT_NAME_MAX_LENGTH } from "./name";
@@ -52,7 +59,20 @@ export const PRODUCT_NAME = "Buketz";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type Project = {
+export type ProjectLead = { id: string; name: string };
+
+/** Tasks of the project that the actor sees, discarded and deleted ones aside. */
+export type ProjectProgress = { done: number; total: number };
+
+export type Project = ProjectSummary &
+  ProjectDetails & {
+    /** The lead by name. Gives no rights. */
+    lead: ProjectLead | null;
+    progress: ProjectProgress;
+  };
+
+/** A project without its details, for the navigation, which every page reads. */
+export type ProjectSummary = {
   id: string;
   workspaceId: string;
   name: string;
@@ -131,12 +151,46 @@ function recordProject(
   });
 }
 
-const PROJECT_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
+const SUMMARY_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
        p.archived_at IS NOT NULL AS archived, p.version,
        CASE WHEN app.has_project_permission(p.id, 'project.manage') THEN p.sharing END AS sharing,
        ${fieldValuesSql("project_id", "p.id")} AS "customFields",
        ${responsibleGroupSql("p.id")} AS "responsibleGroup",
        (SELECT s.name FROM (${strongestRoleSql("p.id", "app.acting_account()")}) s) AS "roleName"`;
+
+const PROJECT_COLUMNS = `${SUMMARY_COLUMNS},
+       p.status_id AS "statusId", p.lead_id AS "leadId",
+       (SELECT json_build_object('id', u.id, 'name', u.name)
+          FROM auth_user u WHERE u.id = p.lead_id) AS lead,
+       p.start_date::text AS "startDate", p.target_date::text AS "targetDate",
+       p.color, p.description, p.links`;
+
+/** Adds the progress, counted once for all of them. Row level security decides which tasks count. */
+async function withProgress<T extends { id: string }>(
+  client: PoolClient,
+  projects: T[],
+): Promise<(T & { progress: ProjectProgress })[]> {
+  const result = projects.length
+    ? await client.query<ProjectProgress & { id: string }>(
+        `SELECT tp.project_id AS id, count(*)::integer AS total,
+                (count(*) FILTER (WHERE s.category = 'done'))::integer AS done
+           FROM task_project tp
+           JOIN task t ON t.id = tp.task_id
+           JOIN task_status s ON s.id = t.status_id
+          WHERE tp.project_id = ANY ($1::uuid[])
+            AND t.deleted_at IS NULL AND s.category <> 'discarded'
+          GROUP BY tp.project_id`,
+        [projects.map(({ id }) => id)],
+      )
+    : { rows: [] };
+  const counted = new Map(
+    result.rows.map(({ id, done, total }) => [id, { done, total }]),
+  );
+  return projects.map((project) => ({
+    ...project,
+    progress: counted.get(project.id) ?? { done: 0, total: 0 },
+  }));
+}
 
 /**
  * The projects of a workspace that the actor sees (archived ones included, flagged): its own, for
@@ -155,7 +209,7 @@ export function listProjects(
         ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id`,
       [workspaceId],
     );
-    return result.rows;
+    return withProgress(client, result.rows);
   });
 }
 
@@ -206,7 +260,7 @@ export function listProjectsPage(
         input.responsibleGroupId ?? null,
       ],
     );
-    const rows = result.rows.slice(0, input.limit);
+    const rows = await withProgress(client, result.rows.slice(0, input.limit));
     const last = rows.at(-1);
     return {
       items: rows.map((row) => {
@@ -232,7 +286,7 @@ async function selectProject(
       WHERE p.id = $1`,
     [projectId],
   );
-  return result.rows[0] ?? null;
+  return (await withProgress(client, result.rows))[0] ?? null;
 }
 
 /** One project by id; null when it does not exist for the actor. */
@@ -244,7 +298,25 @@ export function getProject(
   return withActingAccount(actor, (client) => selectProject(client, projectId));
 }
 
-export type ProjectChange = {
+/** Who can be named lead: the members of the project, own or through a group. */
+export function listProjectLeadCandidates(
+  actor: Actor,
+  projectId: string,
+): Promise<ProjectLead[]> {
+  if (!UUID.test(projectId)) return Promise.resolve([]);
+  return withActingAccount(actor, async (client) => {
+    const result = await client.query<ProjectLead>(
+      `SELECT u.id, u.name
+         FROM auth_user u
+        WHERE u.id IN (SELECT app.project_member_accounts($1))
+        ORDER BY lower(u.name), u.id`,
+      [projectId],
+    );
+    return result.rows;
+  });
+}
+
+export type ProjectChange = ProjectDetailsChange & {
   /** The version the change is based on. */
   version: number;
   name?: string;
@@ -264,16 +336,34 @@ export type ChangeProjectResult =
         | "not_found"
         | "forbidden"
         | "invalid_name"
+        /** No active project status of the workspace, and not the one it has. */
+        | "invalid_status"
+        /** No member of the project. */
+        | "invalid_lead"
+        /** The target date lies before the start date. */
+        | "invalid_period"
         | ResponsibleGroupRefusal
         /** Without the leads of the former group nobody else would manage it. */
         | "last_manager";
     }
+  | { status: "invalid_detail"; field: ProjectDetail }
   | InvalidFieldValue
   | VersionConflict;
 
+const DETAIL_COLUMNS: Record<ProjectDetail, string> = {
+  statusId: "status_id",
+  leadId: "lead_id",
+  startDate: "start_date",
+  targetDate: "target_date",
+  color: "color",
+  description: "description",
+  links: "links",
+};
+const DETAILS = Object.keys(DETAIL_COLUMNS) as ProjectDetail[];
+
 /**
- * Renames, archives, sets who shares the tasks, the responsible group and the values of the fields
- * of the project itself.
+ * Renames, archives, sets who shares the tasks, the responsible group, the details and the values
+ * of the fields of the project itself.
  * Values alone need project.edit, everything else project.manage, which is "structure and members".
  * To an account that is no member the project does not exist.
  */
@@ -286,12 +376,21 @@ export async function changeProject(
     change.name === undefined ? undefined : normalizeProjectName(change.name);
   if (name === null) return { status: "invalid_name" };
   if (!UUID.test(projectId)) return { status: "not_found" };
+  const checked = checkDetails(change);
+  if ("invalid" in checked) {
+    return { status: "invalid_detail", field: checked.invalid };
+  }
+  const details = DETAILS.filter((key) => checked.change[key] !== undefined);
+  const { statusId, leadId } = change;
+  if (statusId && !UUID.test(statusId)) return { status: "invalid_status" };
+  if (leadId && !UUID.test(leadId)) return { status: "invalid_lead" };
   const valuesOnly =
     change.customFields !== undefined &&
     name === undefined &&
     change.archived === undefined &&
     change.sharing === undefined &&
-    change.responsibleGroupId === undefined;
+    change.responsibleGroupId === undefined &&
+    details.length === 0;
   const { responsibleGroupId } = change;
   return withActingAccount<ChangeProjectResult>(actor, async (client) => {
     if (
@@ -311,6 +410,10 @@ export async function changeProject(
       ))
     ) {
       return { status: "forbidden" as const };
+    }
+    // Before the row of the project: whoever ends the membership holds it and then takes the row.
+    if (leadId) {
+      await client.query("SELECT app.lock_assignee($1)", [leadId]);
     }
     const conflict = await lockVersion(
       client,
@@ -335,6 +438,28 @@ export async function changeProject(
     if (responsible !== "same" && responsible !== "change") {
       return { status: responsible };
     }
+    if (statusId && statusId !== before.statusId) {
+      const status = await client.query(
+        `SELECT 1 FROM project_status WHERE id = $1 AND workspace_id = $2 AND active`,
+        [statusId, before.workspaceId],
+      );
+      if (status.rows.length === 0)
+        return { status: "invalid_status" as const };
+    }
+    if (leadId && leadId !== before.leadId) {
+      const member = await client.query(
+        "SELECT 1 FROM app.project_member_accounts($1) AS a (id) WHERE a.id = $2",
+        [projectId, leadId],
+      );
+      if (member.rows.length === 0) return { status: "invalid_lead" as const };
+    }
+    const start =
+      change.startDate === undefined ? before.startDate : change.startDate;
+    const target =
+      change.targetDate === undefined ? before.targetDate : change.targetDate;
+    if (start && target && target < start) {
+      return { status: "invalid_period" as const };
+    }
     await writeFieldValues(
       client,
       before.workspaceId,
@@ -348,7 +473,9 @@ export async function changeProject(
                 archived_at = CASE WHEN $3::boolean THEN COALESCE(archived_at, now())
                                    ELSE archived_at END,
                 version = version + $4::integer,
-                sharing = COALESCE($5::text, sharing)
+                sharing = COALESCE($5::text, sharing)${details
+                  .map((key, i) => `, ${DETAIL_COLUMNS[key]} = $${i + 6}`)
+                  .join("")}
           WHERE id = $1`,
         [
           projectId,
@@ -358,6 +485,11 @@ export async function changeProject(
           // which sets the version.
           fields.changes.length > 0 || responsible === "change" ? 1 : 0,
           change.sharing ?? null,
+          ...details.map((key) =>
+            key === "links"
+              ? JSON.stringify(checked.change.links)
+              : checked.change[key],
+          ),
         ],
       );
       if (responsibleGroupId !== undefined && responsible === "change") {
@@ -378,7 +510,7 @@ export async function changeProject(
 
 export type WorkspaceProjects = {
   workspaceName: string;
-  projects: Project[];
+  projects: ProjectSummary[];
   canCreate: boolean;
 };
 
@@ -399,8 +531,8 @@ export function getWorkspaceProjects(
       [workspaceId, actor.accountId],
     );
     if (!workspace.rows[0]) return null;
-    const projects = await client.query<Project>(
-      `SELECT ${PROJECT_COLUMNS}
+    const projects = await client.query<ProjectSummary>(
+      `SELECT ${SUMMARY_COLUMNS}
          FROM project p
         WHERE p.workspace_id = $1
         ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id`,

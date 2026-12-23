@@ -475,6 +475,15 @@ describe("project operations", () => {
         sharing: "editors",
         responsibleGroup: null,
         roleName: "Verwalter",
+        statusId: null,
+        leadId: null,
+        lead: null,
+        startDate: null,
+        targetDate: null,
+        color: null,
+        description: "",
+        links: [],
+        progress: { done: 0, total: 0 },
       },
     ]);
     expect(await getProject(actor("a"), project)).toEqual(mine[0]);

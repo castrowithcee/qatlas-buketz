@@ -10,7 +10,7 @@ import {
 import { hasProjectPermission } from "@/lib/permissions";
 import { getProject } from "@/lib/projects";
 import { getTeamspace } from "@/lib/teamspaces";
-import { pageFile } from "./frontmatter";
+import { pageFile, projectFile } from "./frontmatter";
 import { safeBaseName, uniqueNames } from "./names";
 import type { Download } from "./tasks";
 import { zip } from "./zip";
@@ -18,10 +18,14 @@ import { zip } from "./zip";
 const PAGE_SIZE = 100;
 type Listed = { id: string; title: string; type: string; hasChildren: boolean };
 
-async function typeNames(actor: Actor, workspaceId: string) {
+async function names(
+  actor: Actor,
+  workspaceId: string,
+  catalog: "page-types" | "project-statuses",
+) {
   const workspace = await getWorkspaceCatalogs(actor, workspaceId);
   return new Map(
-    workspace?.catalogs["page-types"].map(({ id, name }) => [id, name]),
+    workspace?.catalogs[catalog].map(({ id, name }) => [id, name]),
   );
 }
 
@@ -58,7 +62,7 @@ export async function exportPage(
   const body = await markdownOf(
     actor,
     page as Listed,
-    await typeNames(actor, place.workspaceId),
+    await names(actor, place.workspaceId, "page-types"),
   );
   return body && { fileName: `${safeBaseName(page.title!, "Seite")}.md`, body };
 }
@@ -88,7 +92,10 @@ async function* allPages(actor: Actor, place: PagePlace) {
   }
 }
 
-/** The pages of a project as a ZIP of Markdown files; null without project.view. */
+/**
+ * The pages of a project as a ZIP of Markdown files, with Projekt.md for the project itself; null
+ * without project.view.
+ */
 export async function exportProjectPages(
   actor: Actor,
   projectId: string,
@@ -100,10 +107,17 @@ export async function exportProjectPages(
   ) {
     return null;
   }
-  const types = await typeNames(actor, project.workspaceId);
+  const types = await names(actor, project.workspaceId, "page-types");
+  const statuses = await names(actor, project.workspaceId, "project-statuses");
+  const about = projectFile({
+    ...project,
+    status: statuses.get(project.statusId ?? "") ?? null,
+    lead: project.lead?.name ?? null,
+  });
 
   async function* files() {
     const unique = uniqueNames();
+    yield { name: unique("Projekt", ".md"), data: about };
     for await (const page of allPages(actor, {
       kind: "project",
       id: projectId,

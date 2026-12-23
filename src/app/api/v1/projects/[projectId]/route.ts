@@ -21,7 +21,8 @@ export const dynamic = "force-dynamic";
 function answer(found: Project) {
   const { id, name, archived, version, customFields, sharing, roleName } =
     found;
-  const { responsibleGroup } = found;
+  const { responsibleGroup, statusId, lead, startDate, targetDate } = found;
+  const { color, description, links, progress } = found;
   return {
     id,
     name,
@@ -31,6 +32,14 @@ function answer(found: Project) {
     sharing,
     responsibleGroup,
     role: roleName,
+    statusId,
+    lead,
+    startDate,
+    targetDate,
+    color,
+    description,
+    links,
+    progress,
   };
 }
 
@@ -76,6 +85,26 @@ export const PATCH = apiRoute(
         throw errors.invalidRequest(
           "The name is empty or longer than 100 characters.",
           "name",
+        );
+      case "invalid_status":
+        throw errors.invalidRequest(
+          "'statusId' must name an active project status of the workspace.",
+          "statusId",
+        );
+      case "invalid_lead":
+        throw errors.invalidRequest(
+          "'leadId' must name a member of the project.",
+          "leadId",
+        );
+      case "invalid_period":
+        throw errors.invalidRequest(
+          "The target date lies before the start date.",
+          "targetDate",
+        );
+      case "invalid_detail":
+        throw errors.invalidRequest(
+          `The value of '${result.field}' is not valid.`,
+          result.field,
         );
       case "invalid":
         throw errors.invalidRequest(result.message, result.field);

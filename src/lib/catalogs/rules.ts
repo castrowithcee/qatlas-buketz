@@ -5,6 +5,7 @@ export const CATALOGS = [
   "task-types",
   "labels",
   "page-types",
+  "project-statuses",
 ] as const;
 export type Catalog = (typeof CATALOGS)[number];
 
@@ -24,6 +25,12 @@ export const COLORS = [
   "pink",
 ] as const;
 export type Color = (typeof COLORS)[number];
+
+/** The catalogs whose entries carry a color. */
+export const hasColor = (
+  catalog: Catalog,
+): catalog is "labels" | "project-statuses" =>
+  catalog === "labels" || catalog === "project-statuses";
 
 export const ENTRY_NAME_MAX_LENGTH = 100;
 
