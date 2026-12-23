@@ -310,7 +310,9 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
 COMMIT;
 INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUES ('${data[0]!.id}', '${projects[0]}', 'S', 1);
 INSERT INTO app.saved_view (workspace_id, project_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${ids.u}', 'V', 'list', '{}', 1);
-INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${task}', '${data[0]!.id}', 'K');
+WITH added AS (
+  INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${task}', '${data[0]!.id}', 'K') RETURNING id, task_id)
+INSERT INTO app.notification (account_id, event, task_id, comment_id) SELECT '${ids.u}', 'mention', task_id, id FROM added;
 INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${task}', '${data[0]!.id}', 'created');
 INSERT INTO app.task_import (id, workspace_id, project_id, created_by, created_by_token, source, format_version, task_count, comment_count, status)
   SELECT '${taskImport}', '${data[0]!.id}', '${projects[0]}', user_id, id, 'I', 1, 1, 0, 'previewed' FROM app.api_token WHERE token_hash = '${tok.u.hash}';

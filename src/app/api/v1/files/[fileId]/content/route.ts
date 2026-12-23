@@ -19,8 +19,11 @@ export const GET = apiRoute(
       fileContentQuerySchema,
       new URL(request.url),
     );
-    const file = await getDownload(auth.actor, fileId);
-    if (!file) throw errors.notFound();
+    const download = await getDownload(auth.actor, fileId);
+    if (download.status === "not_found") throw errors.notFound();
+    if (download.status === "blocked")
+      throw errors.fileBlocked(download.threat);
+    const { file } = download;
     // HEAD arrives here as well, and nobody would close the content then. Not Readable.toWeb: it
     // throws outside of any handler when the client leaves early.
     const body =

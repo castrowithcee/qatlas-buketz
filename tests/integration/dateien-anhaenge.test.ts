@@ -3,7 +3,14 @@ import { request as httpRequest } from "node:http";
 import { decode } from "@toon-format/toon";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
+import {
+  baseUrl,
+  compose,
+  filesScanned,
+  psql,
+  psqlSession,
+  waitFor,
+} from "./stack";
 
 // Files attached to tasks through the API. Everything is created and removed with SQL, so the
 // stack stays free of test data.
@@ -165,6 +172,12 @@ const state = () =>
       ),
     )
     .join("|");
+const scanned = () => filesScanned(ws.own);
+/** The state once no virus scan changes it any more. */
+const settled = async () => {
+  await scanned();
+  return state();
+};
 
 beforeAll(() => {
   const secret = compose([
@@ -261,6 +274,8 @@ describe("a new file", () => {
       contentType: "image/png",
       size: png.byteLength,
       fileVersion: 1,
+      scanStatus: "pending",
+      finding: null,
       attachedBy: {
         type: "agent",
         tokenName: "Agent both",
@@ -270,16 +285,17 @@ describe("a new file", () => {
       attachedAt: expect.stringMatching(/^\d{4}-.*Z$/),
     });
     // A repetition gets the first answer and stores nothing.
-    const stored = state();
+    const stored = await settled();
     expect(await ok(await post(), 201)).toEqual(attachment);
     expect(state()).toBe(stored);
 
     // Task and version stay, only the attachment is new.
-    const { task: taskId, ...inTask } = attachment;
+    const released = { ...attachment, scanStatus: "clean" };
+    const { task: taskId, ...inTask } = released;
     expect(taskId).toBe(task.id);
     expect(await readTask(task)).toEqual({ ...before, attachments: [inTask] });
     expect(await ok(await send("GET", attachmentUrl(attachment)))).toEqual(
-      attachment,
+      released,
     );
     const content = await send(
       "GET",
@@ -330,7 +346,7 @@ describe("a new file", () => {
 
   it("needs a name and a project of the task", async () => {
     const task = await createTask();
-    const before = state();
+    const before = await settled();
     for (const [url, status, code] of [
       [uploadUrl(task, "a", "x/y"), 400, "invalid_request"],
       [uploadUrl(task, "a").split("?")[0]!, 400, "invalid_request"],
@@ -359,7 +375,7 @@ describe("a new file", () => {
       });
       request.on("error", reject);
     });
-    const before = state();
+    const before = await settled();
     const pending = () =>
       sql(
         `SELECT count(*) FROM app.file_upload WHERE workspace_id = '${ws.own}'`,
@@ -392,6 +408,7 @@ describe("an existing file", () => {
   it("is attached once and stays when it is detached", async () => {
     const task = await createTask();
     const file = await createFile("a", "Bericht.pdf");
+    await scanned();
     const start = await position("reader");
     const attachment = await ok<Attachment>(await attach(task, file.id), 201);
     expect(attachment).toMatchObject({ file: file.id, name: "Bericht.pdf" });
@@ -426,7 +443,7 @@ describe("an existing file", () => {
     const task = await createTask();
     const [elsewhere, hidden] = [await createFile("c"), await createFile("b")];
     const foreign = await createFile("foreign");
-    const before = state();
+    const before = await settled();
     expect(
       await refusal(await attach(task, elsewhere.id), 400, "invalid_request"),
     ).toMatchObject({ field: "file" });
@@ -472,6 +489,7 @@ describe("the list of a task", () => {
     for (const name of ["c.txt", "a.txt", "B.txt"]) {
       await upload(task, "a", "both", name);
     }
+    await scanned();
     // In the task they keep the order in which they were attached.
     expect((await readTask(task)).attachments.map(({ name }) => name)).toEqual([
       "c.txt",
@@ -486,6 +504,7 @@ describe("the list of a task", () => {
       "name",
       "contentType",
       "size",
+      "scanStatus",
       "attachedBy",
     ]);
     const rest = `?limit=2&cursor=${first.nextCursor}`;
@@ -511,9 +530,12 @@ describe("the list of a task", () => {
 describe("rights", () => {
   it("a reader sees attachments and who made them, but changes none", async () => {
     const task = await createShared();
-    const attachment = await upload(task);
+    const { id } = await upload(task);
     const file = await createFile("a");
-    const before = state();
+    const before = await settled();
+    const attachment = await ok<Attachment>(
+      await send("GET", attachmentUrl({ id })),
+    );
     const seen = { ...attachment, attachedAt: null };
     for (const who of ["reader", "mixed", "readOnly"] as const) {
       const expected = who === "readOnly" ? attachment : seen;
@@ -541,7 +563,7 @@ describe("rights", () => {
   it("without the project neither the task nor its attachments exist", async () => {
     const task = await createTask();
     const attachment = await upload(task);
-    const before = state();
+    const before = await settled();
     for (const who of ["right", "admin", "outsider", "limited"] as const) {
       for (const response of [
         await send("GET", listUrl(task), who),
@@ -580,6 +602,7 @@ describe("a task in two projects", () => {
     const start = await position("right");
     const attachment = await upload(task);
     const file = await createFile("a");
+    await scanned();
     const second = await ok<Attachment>(await attach(task, file.id), 201);
     await send("DELETE", attachmentUrl(second));
     expect(await Promise.all(others.map(everything))).toEqual(before);
@@ -601,6 +624,7 @@ describe("a task in two projects", () => {
 
     // An attachment in the other project is theirs, and hidden from the first one in turn.
     const own = await upload(task, "b", "right");
+    await scanned();
     expect((await readTask(task, "right")).attachments).toMatchObject([
       { id: own.id, project: projects.b },
     ]);
@@ -697,7 +721,7 @@ describe("the database", () => {
     const insert = (file: string, project: Project) =>
       `INSERT INTO task_attachment (task_id, workspace_id, project_id, file_id, created_by, token_name)
 VALUES ('${task.id}', '${ws.own}', '${projects[project]}', '${file}', '${ids.right}', 'falsch');`;
-    const before = state();
+    const before = await settled();
     for (const n of [
       "right",
       "reader",

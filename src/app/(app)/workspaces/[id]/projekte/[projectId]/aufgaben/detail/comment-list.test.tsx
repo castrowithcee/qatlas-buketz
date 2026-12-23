@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { dropUnsent } from "@/app/_ui/use-save";
 import { commentItem, type CommentItem } from "./comment-data";
 import { CommentList } from "./comment-list";
-import { useOlder } from "./use-older";
+import { useOlder } from "@/app/_ui/use-older";
 import { renderHook } from "@testing-library/react";
 
 vi.mock("../comment-actions", () => ({
@@ -22,7 +22,9 @@ vi.mock("../comment-actions", () => ({
   changeCommentAction: vi.fn(),
   deleteCommentAction: vi.fn(),
   olderCommentsAction: vi.fn(),
+  mentionableAction: vi.fn(async () => []),
 }));
+vi.mock("@/app/(app)/hinweise/actions", () => ({ markReadAction: vi.fn() }));
 
 afterEach(() => {
   cleanup();
@@ -37,6 +39,7 @@ const item: CommentItem = {
     account: { id: "a", name: "Ada" },
   },
   body: "<script>alert(1)</script>\n\n[x](javascript:alert(1)) ![i](https://e.test/p.png) **fett**",
+  mentions: {},
   time: "1.1.27",
   createdAt: "2027-01-01T00:00:00.000Z",
   edited: true,
@@ -78,16 +81,21 @@ describe("CommentList", () => {
       },
     };
     const imported = (rights: { comment: boolean; manage: boolean }) =>
-      commentItem({ accountId: "a" }, rights, {
-        id: "c2",
-        task: "t",
-        author,
-        body: "Text",
-        createdAt: "2020-01-01T00:00:00.000Z",
-        editedAt: null,
-        deletedAt: null,
-        version: 1,
-      });
+      commentItem(
+        { accountId: "a" },
+        rights,
+        {
+          id: "c2",
+          task: "t",
+          author,
+          body: "Text",
+          createdAt: "2020-01-01T00:00:00.000Z",
+          editedAt: null,
+          deletedAt: null,
+          version: 1,
+        },
+        {},
+      );
     const own = imported({ comment: true, manage: false });
     expect([own.editable, own.deletable]).toEqual([false, false]);
     const managed = imported({ comment: true, manage: true });

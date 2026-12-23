@@ -4,6 +4,9 @@ const query = vi.fn();
 vi.mock("@/lib/db", () => ({ query }));
 vi.mock("@/lib/log", () => ({ log: vi.fn(), errorFields: () => ({}) }));
 const jobBacklog = vi.fn();
+const pingScanner = vi.fn();
+const isScanEnabled = vi.fn(() => true);
+vi.mock("@/lib/clamav", () => ({ pingScanner, isScanEnabled }));
 vi.mock("@/lib/jobs", () => ({
   hasRecentHeartbeat: async () => true,
   jobBacklog,
@@ -18,6 +21,20 @@ describe("checkHealth", () => {
       status: "ok",
       oldestDueJobSeconds: 9000,
       failedJobs: 3,
+    });
+  });
+
+  it("names a disturbed or turned off virus scan without turning red", async () => {
+    jobBacklog.mockResolvedValue({ oldestDueJobSeconds: 0, failedJobs: 0 });
+    pingScanner.mockRejectedValueOnce(new Error("down"));
+    expect(await checkHealth()).toMatchObject({
+      status: "ok",
+      virusScan: "error",
+    });
+    isScanEnabled.mockReturnValueOnce(false);
+    expect(await checkHealth()).toMatchObject({
+      status: "ok",
+      virusScan: "off",
     });
   });
 

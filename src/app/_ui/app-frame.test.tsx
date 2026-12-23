@@ -1,12 +1,31 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppFrame, type NavWorkspace } from "./app-frame";
+import { notificationsRead } from "./unread";
 
 const location = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => location.pathname }));
 
-afterEach(cleanup);
+const answer = vi.hoisted(() => ({ unread: 0 }));
+beforeEach(() => {
+  answer.unread = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ unread: answer.unread })),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const workspaces: NavWorkspace[] = [
   {
@@ -76,5 +95,24 @@ describe("AppFrame", () => {
     expect(
       document.querySelector(skip.getAttribute("href")!)?.textContent,
     ).toBe("Inhalt");
+  });
+
+  it("tells the unread number at the bell, asked again after reading", async () => {
+    answer.unread = 3;
+    const nav = show("/");
+    expect(
+      await nav.findByRole("link", { name: /^Hinweise ?, 3 ungelesen$/ }),
+    ).toBeTruthy();
+    answer.unread = 100;
+    act(() => notificationsRead(["n"]));
+    const full = await nav.findByRole("link", {
+      name: /^Hinweise ?, mehr als 99 ungelesen$/,
+    });
+    expect(full.textContent).toContain("99+");
+    answer.unread = 0;
+    act(() => notificationsRead([]));
+    await waitFor(() =>
+      expect(nav.getByRole("link", { name: "Hinweise" })).toBeTruthy(),
+    );
   });
 });
