@@ -23,8 +23,11 @@ import type {
 } from "./output";
 import type { PrepareInput, PrepareResult } from "./prepare";
 import type { MergeInput, MergeResult } from "./merge";
+import type { CompareInput } from "./compare";
+import type { RestoreInput, RestoreResult } from "./restore";
 import { ProcessPool } from "./process-pool";
 
+export type { PageComparison, VersionSide } from "./compare";
 export type {
   DescriptionPlan,
   DescriptionSource,
@@ -37,14 +40,16 @@ export type {
   PrepareDescriptionResult,
 } from "./description";
 export type { MergeInput, MergeResult } from "./merge";
+export type { RestoreResult } from "./restore";
 export type {
   OpenInput,
   OpenResult,
   RenderInput,
   RenderResult,
+  StoredPage,
 } from "./output";
 export type { Plan, PrepareInput, PrepareResult } from "./prepare";
-export type { Source, StoredChange } from "./source";
+export type { Source, StoredChange, WrittenChange } from "./source";
 export type { Target } from "./targets";
 export { ConversionError, type ConversionErrorCode } from "./process-pool";
 
@@ -69,7 +74,7 @@ const merges = new ProcessPool(FILE, {
   heapMb: 1_024,
 });
 
-/** Reads a stored revision. The JSON is one of the three formats, `renderPage` makes the other two of it. */
+/** Reads a stored revision or version. The JSON is one of the three formats, `renderPage` makes the other two of it. */
 export const openPage = (source: OpenInput): Promise<OpenResult> =>
   conversions.run("openPage", source);
 
@@ -85,6 +90,15 @@ export const convertMarkdown = (input: {
 /** Before the lock: turns Markdown into a change of the revision its author has read. */
 export const prepareWrite = (input: PrepareInput): Promise<PrepareResult> =>
   conversions.run("prepareWrite", input);
+
+/** Two versions with the titles of what they point to. Gives a `PageComparison` as JSON in UTF-8. */
+export const comparePages = (
+  input: CompareInput,
+): Promise<Uint8Array<ArrayBuffer>> => conversions.run("comparePages", input);
+
+/** Before the lock: turns the way back to a version into a change of the revision its author has read. */
+export const prepareRestore = (input: RestoreInput): Promise<RestoreResult> =>
+  conversions.run("prepareRestore", input);
 
 /** Takes the title out of a Markdown document that becomes a page. */
 export const splitDocument = (markdown: string): Promise<SplitResult> =>

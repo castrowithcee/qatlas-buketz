@@ -26,3 +26,33 @@ export function checkContent(
     ? "too_large"
     : "ok";
 }
+
+/** Why a version was made. */
+export const SAVE_REASONS = [
+  /** The page rested for five minutes, or its first unsaved change was half an hour ago. */
+  "automatic",
+  /** Somebody asked for it and gave it a name. */
+  "requested",
+  /** What others had changed when an agent was about to write. */
+  "before_agent",
+  /** What an agent has written. */
+  "agent",
+  "before_restore",
+  "before_conversion",
+] as const;
+export type SaveReason = (typeof SAVE_REASONS)[number];
+/** `change`: title, type or text were changed while the page had its content as Markdown. */
+export const VERSION_REASONS = ["change", ...SAVE_REASONS] as const;
+
+/** What can be different about a block that two versions of a page have. */
+export const BLOCK_DIFFERENCES = [
+  /** It is another type of block now. */
+  "type",
+  "attributes",
+  /** Words of its own text. */
+  "text",
+  /** Marks on words that stayed. */
+  "format",
+  /** Anything else in it: whole cells of a row, or the inside of an unknown block. */
+  "content",
+] as const;

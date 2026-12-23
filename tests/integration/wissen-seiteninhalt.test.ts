@@ -623,7 +623,7 @@ describe("pages from before there were blocks", () => {
            || ' ' || (md5(E'# Alt\\n\\nerster Absatz\\n\\nzweiter Absatz\\n') = min(md5(content)))
            FROM app.page_version WHERE page_id = '${id}'`,
       ),
-    ).toMatch(/^1:(\w{32}),2:\1,3:none 0 true$/);
+    ).toMatch(/^1:(\w{32}),2:\1,3:none,4:none,5:none 0 true$/);
   });
 
   it("take two first changes at once", async () => {

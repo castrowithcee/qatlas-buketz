@@ -3,45 +3,81 @@
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Menu } from "@/app/_ui/menu";
-import { useUnsentKeys } from "@/app/_ui/use-save";
+import { taskKey, useUnsent, type Unsent } from "@/app/_ui/use-save";
 import { TimeZones } from "../control-input";
 import { isEmpty, type Control } from "../values";
-import { saveKey, type EditedTask } from "./edited-task";
+import type { EditedTask } from "./edited-task";
+import { LostField } from "./lost-field";
 import { ValueForm } from "./value-form";
 
-/** The values of a task, each saved on its own. Empty ones are offered below "Hinzufügen". */
+/**
+ * The values of a task, each saved on its own. Empty ones are offered below "Hinzufügen". A field
+ * that others archive or take out of the project stays in its place while something entered in it is
+ * not saved.
+ */
 export function ValueList({
   task,
   controls,
   timeZones,
 }: {
   task: EditedTask;
+  /** The archived ones only show such an input. */
   controls: Control[];
   timeZones: string[];
 }) {
   const list = useRef<HTMLDivElement>(null);
-  const filled = controls.filter((control) => !isEmpty(control, task.values));
+  const [latest, setLatest] = useState(controls);
+  const [known, setKnown] = useState(controls);
+  if (latest !== controls) {
+    setLatest(controls);
+    setKnown(withVanished(controls, known));
+  }
+  const open = controls.filter(({ archived }) => !archived);
+  const filled = open.filter((control) => !isEmpty(control, task.values));
   // One that was emptied stays, so that it does not vanish under the hand.
   const [seen, setSeen] = useState(() => filled.map(({ name }) => name));
-  const unsent = useUnsentKeys(controls.map(({ name }) => saveKey(task, name)));
-  const collapsed = controls.filter(
+  const prefix = taskKey(task.accountId, task.projectId, task.taskId);
+  const unsent = useUnsent(prefix);
+  const isUnsent = ({ name }: Control) =>
+    unsent.some((input) => input.name === name);
+  const lost = unsent.filter(
+    ({ name }) =>
+      name.startsWith("field.") && !open.some((entry) => entry.name === name),
+  );
+  const collapsed = open.filter(
     (control) =>
       !control.missing &&
       !filled.includes(control) &&
       !seen.includes(control.name) &&
-      !unsent.includes(saveKey(task, control.name)),
+      !isUnsent(control),
+  );
+  const lostField = (input: Unsent) => (
+    <LostField
+      key={input.name}
+      controls={known}
+      input={input}
+      prefix={prefix}
+    />
   );
   return (
     <div ref={list} className="flex flex-col gap-4">
       <TimeZones names={timeZones} />
-      {controls.map((control) => (
-        <ValueForm
-          key={control.name}
-          task={task}
-          control={control}
-          collapsed={collapsed.includes(control)}
-        />
-      ))}
+      {known.map((control) =>
+        open.includes(control) ? (
+          <ValueForm
+            key={control.name}
+            task={task}
+            control={control}
+            collapsed={collapsed.includes(control)}
+          />
+        ) : (
+          lost.filter(({ name }) => name === control.name).map(lostField)
+        ),
+      )}
+      {/* After a reload nothing names a field that left the project. */}
+      {lost
+        .filter(({ name }) => !known.some((entry) => entry.name === name))
+        .map(lostField)}
       {collapsed.length > 0 && (
         <div className="noscript:hidden">
           <Menu
@@ -63,4 +99,16 @@ export function ValueList({
       )}
     </div>
   );
+}
+
+/** The current controls, with those of before that are gone behind their former neighbour. */
+function withVanished(controls: Control[], before: Control[]): Control[] {
+  const all = [...controls];
+  before.forEach(({ name }, index) => {
+    if (controls.some((control) => control.name === name)) return;
+    const neighbour = before[index - 1]?.name;
+    const at = all.findIndex((control) => control.name === neighbour);
+    all.splice(at + 1, 0, before[index]!);
+  });
+  return all;
 }

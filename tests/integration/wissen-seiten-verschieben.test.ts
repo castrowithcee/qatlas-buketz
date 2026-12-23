@@ -339,7 +339,7 @@ describe("the move to another place", () => {
       sql(
         `SELECT string_agg(number::text, ',' ORDER BY number) FROM app.page_version WHERE page_id = '${leaf.id}'`,
       ),
-    ).toBe("1");
+    ).toBe("1,2");
     expect(
       await (await get(`${pageUrl(leaf.id)}/content`, "guest")).text(),
     ).toBe("zwei\n");

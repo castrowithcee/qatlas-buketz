@@ -16,6 +16,26 @@ export const EMPTY_STATE = Uint8Array.of(0, 0);
 /** The job that follows the content of a page. Its payload names the page and who changed it last. */
 export const PAGE_CONTENT_JOB = "page_content";
 
+/** The job that saves a version of a page once it rests. Its payload is the same. */
+export const PAGE_VERSION_JOB = "page_version";
+
+/** Lets the worker save a version of what was changed. Call it with every change, whoever made it. */
+export const saveSoon = (
+  client: PoolClient,
+  actor: Actor,
+  pageId: string,
+): Promise<void> =>
+  enqueueAfterChange(client, PAGE_VERSION_JOB, pageId, jobOf(actor, pageId), {
+    after: "5 minutes",
+    latest: "30 minutes",
+  });
+
+const jobOf = (actor: Actor, pageId: string) => ({
+  pageId,
+  accountId: actor.accountId,
+  tokenId: actor.tokenId ?? null,
+});
+
 export type StoredRevision = {
   placeId: string;
   /** The revision the page has now. */
@@ -57,8 +77,8 @@ export async function selectRevision(
                    WHERE c.page_id = p.id AND c.revision > s.revision AND c.revision <= t.revision
                    ORDER BY c.revision) AS updates
        FROM page p
-       JOIN page_version v ON v.page_id = p.id AND v.number = p.version
        JOIN page_head h ON h.page_id = p.id
+       LEFT JOIN page_version v ON v.page_id = p.id AND v.number = p.title_version
       CROSS JOIN LATERAL (SELECT COALESCE($2::integer, h.revision) AS revision) t
        LEFT JOIN LATERAL (
          SELECT x.revision, x.format, x.state FROM page_state x
@@ -169,10 +189,12 @@ export async function insertChange(
   const { revision, isDue } = rows[0]!;
   if (isDue) await insertCheckpoint(client, page, revision, change.state);
   // Instead of recordChange, which would lock the changes of the whole workspace each time.
-  await enqueueAfterChange(client, PAGE_CONTENT_JOB, page.id, {
-    pageId: page.id,
-    accountId: actor.accountId,
-    tokenId: actor.tokenId ?? null,
-  });
+  await enqueueAfterChange(
+    client,
+    PAGE_CONTENT_JOB,
+    page.id,
+    jobOf(actor, page.id),
+  );
+  await saveSoon(client, actor, page.id);
   return revision;
 }
