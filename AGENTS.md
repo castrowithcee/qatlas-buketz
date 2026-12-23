@@ -11,6 +11,7 @@ Projektmanagement-Werkzeug, in dem Menschen und ihre Agenten Aufgaben und Projek
 - `src/worker/`: Einstieg des Hintergrund-Workers.
 - `src/collab/`: Einstieg des Dienstes, der Verbindungen zu offenen Seiten hält. Liest und schreibt nur über `src/lib/pages/`.
 - `src/reader/`: isolierter Dienst, der Text aus fremden Dateien liest. App und Worker importieren nur seinen Client `src/lib/reader/`, nie eine Lesebibliothek.
+- `src/fetcher/`: isolierter Dienst, der fremde Seiten für Linkvorschauen abruft. Nur der Worker spricht mit ihm, über den Client in `src/lib/link-previews/`.
 - `src/cli/`: Betriebsbefehle, wie der Worker per esbuild gebündelt und im Image ausführbar (`node create-admin.js`).
 - `src/proxy.ts`: erste Zugriffsschranke für alle Routen außer `/api/v1`; öffentliche Pfade stehen in `src/lib/auth/routes.ts`, alles andere braucht eine Sitzung. Unter `/api/v1` authentifiziert jeder Handler selbst über `apiRoute` (`src/lib/api/route.ts`).
 - Tests liegen neben dem Code (`*.test.ts`) oder in `tests/`, Browsertests mit Playwright in `tests/browser/` (`*.spec.ts`).

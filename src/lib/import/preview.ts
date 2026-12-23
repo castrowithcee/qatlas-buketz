@@ -209,11 +209,18 @@ export const listPreview = (
   importId: string,
   input: ItemQuery & {
     outcome?: PreviewOutcome;
+    /** Only tasks with a value that cannot be mapped. */
+    unmapped?: boolean;
     fields: readonly PreviewField[];
   },
 ): Promise<ItemPage<Partial<PreviewItem>>> =>
   listItems(actor, importId, input, {
     fields: Object.fromEntries(input.fields.map((f) => [f, ITEM_SQL[f]])),
     shown: "i.status = 'previewed'",
-    filter: { by: "t.outcome", value: input.outcome ?? null },
+    filter: input.unmapped
+      ? {
+          by: "(jsonb_array_length(t.result->'unmapped') > 0)::text",
+          value: "true",
+        }
+      : { by: "t.outcome", value: input.outcome ?? null },
   });

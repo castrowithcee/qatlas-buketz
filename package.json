@@ -14,6 +14,7 @@
     "build:collab": "esbuild src/collab/index.ts --bundle --platform=node --target=node22 --format=cjs --define:import.meta.url=__filename --external:pg-native --outfile=dist/collab.js",
     "build:converter": "esbuild src/lib/pages/collab/converter.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/page-converter.js",
     "build:cli": "esbuild src/cli/create-admin.ts --bundle --platform=node --target=node22 --format=cjs --external:pg-native --outfile=dist/create-admin.js",
+    "build:fetcher": "esbuild src/fetcher/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/fetcher.js",
     "build:reader": "node scripts/build-reader.mjs",
     "start": "next start",
     "lint": "eslint . && prettier --check .",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import type { AddCandidate, PlaceRole } from "@/lib/places";
 import { Button } from "./button";
 import { Select } from "./choice";
@@ -13,7 +13,8 @@ import { Field, Notice, SubmitButton } from "./form";
 export type MemberState = {
   tone: "info" | "error";
   message: string;
-  /** The role chosen, kept in the form after a refusal. */
+  /** The email address entered or the role chosen, kept in the form after a refusal. */
+  entered?: string;
   enteredRole?: string;
 } | null;
 export type PrepareMemberState =
@@ -55,14 +56,20 @@ export function AddPlaceMemberForms({
     null,
   );
   const candidate = prepared?.tone === "confirm" ? prepared : null;
+  const { shown, form } = useDraft("", {
+    answer: prepared,
+    unsaved: candidate ? null : (prepared as MemberState)?.entered,
+    fields: (next) => ({ email: [next] }),
+  });
   return (
     <div className="flex flex-col gap-4">
-      <form action={prepare} className="flex flex-col gap-4">
+      <form {...form} action={prepare} className="flex flex-col gap-4">
         <PlaceInputs place={place} />
         <Field
           label="E-Mail eines Workspace-Mitglieds"
           name="email"
           type="email"
+          defaultValue={shown}
           autoComplete="off"
           required
         />
@@ -74,28 +81,66 @@ export function AddPlaceMemberForms({
         <SubmitButton busy={preparing}>Prüfen</SubmitButton>
       </form>
       {candidate && (
-        <form
+        <ConfirmAccessForm
+          key={candidate.candidate.userId}
+          hidden={{ ...place, userId: candidate.candidate.userId }}
+          message={candidate.message}
+          roleLabel={roleLabel}
+          roles={candidate.roles}
+          defaultRoleId={candidate.candidate.defaultRoleId}
           action={add}
-          className="border-line rounded-box flex flex-col gap-4 border p-3"
-        >
-          <PlaceInputs place={place} />
-          <input
-            type="hidden"
-            name="userId"
-            value={candidate.candidate.userId}
-          />
-          <Notice>{candidate.message}</Notice>
-          <Select
-            label={roleLabel}
-            name="roleId"
-            options={candidate.roles}
-            defaultValue={candidate.candidate.defaultRoleId}
-          />
-          <SubmitButton busy={adding}>Zugriff bestätigen</SubmitButton>
-        </form>
+          busy={adding}
+          answer={added}
+        />
       )}
       {added && <Notice tone={added.tone}>{added.message}</Notice>}
     </div>
+  );
+}
+
+/** Step two of adding a person or group. */
+export function ConfirmAccessForm({
+  hidden,
+  message,
+  roleLabel,
+  roles,
+  defaultRoleId,
+  action,
+  busy,
+  answer,
+}: {
+  hidden: Record<string, string>;
+  message: string;
+  roleLabel: string;
+  roles: PlaceRole[];
+  defaultRoleId: string;
+  action: (form: FormData) => void;
+  busy: boolean;
+  answer: { enteredRole?: string } | null;
+}) {
+  // An answer from before belongs to somebody else.
+  const [before] = useState(answer);
+  const { shown, form } = useDraft(defaultRoleId, {
+    answer,
+    unsaved: answer === before ? null : answer?.enteredRole,
+    fields: (next) => ({ roleId: [next] }),
+  });
+  return (
+    <form
+      {...form}
+      action={action}
+      className="border-line rounded-box flex flex-col gap-4 border p-3"
+    >
+      <PlaceInputs place={hidden} />
+      <Notice>{message}</Notice>
+      <Select
+        label={roleLabel}
+        name="roleId"
+        options={roles}
+        defaultValue={shown}
+      />
+      <SubmitButton busy={busy}>Zugriff bestätigen</SubmitButton>
+    </form>
   );
 }
 
