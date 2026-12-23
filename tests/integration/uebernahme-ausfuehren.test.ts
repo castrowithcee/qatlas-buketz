@@ -343,7 +343,7 @@ describe("executing a preview", () => {
     { id: "later", title: "neu Später", status: "Unbekannt" },
   ];
 
-  it("creates tasks with everything the preview names, without events for webhooks", async () => {
+  it("creates tasks with everything the preview names, without events for webhooks and notifications", async () => {
     sql(`INSERT INTO app.webhook (workspace_id, project_id, account_id, url, events, secret)
       VALUES ('${ws.own}', '${project}', '${ids.manager}', 'http://127.0.0.1/', '{task.created,comment.created}', 'x')`);
     const state = await execute(await prepare(source, tasks));
@@ -352,6 +352,11 @@ describe("executing a preview", () => {
         gone AS (DELETE FROM app.webhook WHERE workspace_id = '${ws.own}' RETURNING 1)
         SELECT sent.count, (SELECT count(*) FROM gone) FROM sent`),
     ).toBe("0|1");
+    expect(
+      sql(
+        `SELECT count(*) FROM app.job WHERE type = 'notifications.deliver' AND payload ->> 'accountId' = '${ids.editor}'`,
+      ),
+    ).toBe("0");
     expect(state.execution).toEqual({
       remaining: 0,
       created: 3,

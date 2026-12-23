@@ -1,8 +1,10 @@
 import type { ActorRef } from "@/app/_ui/actor";
 import type { Actor } from "@/lib/auth/actor";
-import { taskPath } from "@/lib/auth/routes";
+import { pagePath, projectPath, taskPath } from "@/lib/auth/routes";
 import {
   listNotifications,
+  type Notification,
+  type NotificationEvent,
   type NotificationPosition,
 } from "@/lib/notifications";
 import { entryTime } from "../workspaces/[id]/projekte/[projectId]/aufgaben/detail/entry-time";
@@ -11,14 +13,70 @@ const PAGE = 20;
 
 export type NotificationItem = {
   id: string;
-  actor: ActorRef;
-  taskTitle: string;
-  createdAt: string;
+  /** Null when the account may not know who it was. */
+  actor: ActorRef | null;
+  text: string;
+  /** Only the day when the account may not know the time. */
+  dateTime: string;
   time: string;
-  /** The task at the comment. */
   href: string;
+  /** Marked as read when it is opened. A mention is once its comment is shown. */
+  readOnOpen: boolean;
   read: boolean;
 };
+
+const LABELS: Record<Exclude<NotificationEvent, "mention">, string> = {
+  assignment: "Dir zugewiesen",
+  comment: "Neuer Kommentar",
+  status: "Status geändert",
+  new_task: "Neue Aufgabe",
+  page_change: "Seite geändert",
+};
+const day = new Intl.DateTimeFormat("de-DE", {
+  dateStyle: "short",
+  timeZone: "UTC",
+});
+
+function textOf(item: Notification): string {
+  if (item.event === "mention") {
+    return `hat dich in „${item.taskTitle}“ erwähnt`;
+  }
+  const what = item.events
+    .flatMap((event) => (event === "mention" ? [] : [LABELS[event]]))
+    .join(", ");
+  const often = item.count > 1 ? ` (${item.count} Ereignisse)` : "";
+  const title = item.taskTitle ?? item.pageTitle ?? item.projectName;
+  return `${what}${often}: „${title}“`;
+}
+
+function hrefOf(item: Notification): string {
+  const { workspaceId, projectId, teamspaceId, taskId, pageId } = item;
+  if (pageId) {
+    const place = projectId
+      ? ({ kind: "project", id: projectId } as const)
+      : ({ kind: "teamspace", id: teamspaceId! } as const);
+    return pagePath(workspaceId, place, pageId);
+  }
+  if (!taskId) return projectPath(workspaceId, projectId!);
+  const task = taskPath(workspaceId, projectId!, taskId);
+  return item.commentId
+    ? `${task}?kommentar=${item.commentId}&hinweis=${item.id}`
+    : task;
+}
+
+/** What the page shows of a notification. */
+export const toItem = (item: Notification): NotificationItem => ({
+  id: item.id,
+  actor: item.actor,
+  text: textOf(item),
+  dateTime: item.createdAt ?? item.createdOn,
+  time: item.createdAt
+    ? entryTime(item.createdAt)
+    : day.format(new Date(item.createdOn)),
+  href: hrefOf(item),
+  readOnOpen: item.commentId === null,
+  read: item.readAt !== null,
+});
 
 /** A page of the notifications, the newest first. */
 export async function notificationPage(
@@ -27,15 +85,7 @@ export async function notificationPage(
 ) {
   const page = await listNotifications(actor, { limit: PAGE, after });
   return {
-    items: page.items.map((item): NotificationItem => ({
-      id: item.id,
-      actor: item.actor,
-      taskTitle: item.taskTitle,
-      createdAt: item.createdAt,
-      time: entryTime(item.createdAt),
-      href: `${taskPath(item.workspaceId, item.projectId, item.taskId)}?kommentar=${item.commentId}&hinweis=${item.id}`,
-      read: item.readAt !== null,
-    })),
+    items: page.items.map(toItem),
     next: page.next ? `${page.next.at}_${page.next.id}` : null,
   };
 }
