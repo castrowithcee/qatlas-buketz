@@ -819,7 +819,17 @@ export const trashCursorSchema = z.object({
   key: z.string().regex(/^\d{1,18}$/),
   id: z.uuid(),
 });
-export const taskRestorationSchema = z.strictObject({ version: versionField });
+const restorationTarget = z.uuid().meta({
+  description:
+    "A project of the same workspace. The tasks are in this one alone afterwards.",
+});
+export const taskRestorationSchema = z.strictObject({
+  version: versionField,
+  projectId: restorationTarget.optional(),
+});
+export const taskRestorationPreviewQuerySchema = z.strictObject({
+  projectId: restorationTarget,
+});
 
 export const sectionSchema = z.object({
   id: z.uuid(),
@@ -869,24 +879,23 @@ export const sharingPreviewQuerySchema = z.strictObject({
       "What to look at. Default: remove for a project the task is in, otherwise add. add for a project it is in tells about the tasks below that are not.",
   }),
 });
+const newReadersField = z
+  .array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      role: z.string().meta({ description: "Role in the project." }),
+      external: z.boolean().meta({ description: "A guest of the workspace." }),
+    }),
+  )
+  .meta({
+    description:
+      "Members of the project who do not see the task or one of those below yet and would see all of it.",
+  });
 export const sharingPreviewSchema = z.union([
   z.object({
     change: z.literal("add"),
-    newReaders: z
-      .array(
-        z.object({
-          id: z.uuid(),
-          name: z.string(),
-          role: z.string().meta({ description: "Role in the project." }),
-          external: z
-            .boolean()
-            .meta({ description: "A guest of the workspace." }),
-        }),
-      )
-      .meta({
-        description:
-          "Members of the project who do not see the task or one of those below yet and would see all of it.",
-      }),
+    newReaders: newReadersField,
     subtasks: subtasksField,
   }),
   z.object({
@@ -936,6 +945,8 @@ const TASK_PROJECT = `${TASK}/projects/{projectId}`;
 const SHARING_RIGHTS =
   "Adding needs the permission to edit in this project and in one the task is in, removing only in this one. A project whose sharing is managers needs the permission to manage it instead.";
 const ALL_OR_NOTHING = `When the account may not do it with one of these tasks, nothing changes: the message names those it sees and the number of the others. At most ${SUBTREE_MAX_TASKS} tasks below at once, otherwise 409.`;
+const RESTORE_ELSEWHERE =
+  "The tasks are in this project alone afterwards, also where they were in several. That needs the permission to edit in every project they leave and in this one, or to manage it where its sharing is managers. When it is missing for one, nothing changes: the message names the projects that the account sees and the number of the others. Field values stay, sections and files of the projects they leave do not come along, and an assignee who may not edit in this project is removed. 409 for an archived project.";
 const SECTIONS = "/api/v1/projects/{projectId}/sections";
 const SECTION = `${SECTIONS}/{sectionId}`;
 const COMMENTS = `${TASK}/comments`;
@@ -1084,12 +1095,30 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "POST",
     path: `${TASK}/restore`,
     summary: "Restore a task from the trash",
-    description:
-      "Brings the task back to all of its projects with its comments, history, values and dependencies, and with it the tasks below that were deleted together with it. What had been deleted before stays in the trash. Needs the permission to edit in a project of each of them, otherwise nothing changes. A task that another one took along can come back alone, without a parent until that one is restored too. 404 for a task that is not in the trash.",
+    description: `Brings the task back to all of its projects with its comments, history, values and dependencies, and with it the tasks below that were deleted together with it. What had been deleted before stays in the trash. Needs the permission to edit in a project of each of them, otherwise nothing changes. A task that another one took along can come back alone, without a parent until that one is restored too. 404 for a task that is not in the trash. With projectId: ${RESTORE_ELSEWHERE}`,
     params: taskParamsSchema,
     body: taskRestorationSchema,
     responses: { 200: taskSchema.extend(subtreeShape) },
     versioned: true,
+  },
+  {
+    method: "GET",
+    path: `${TASK}/restore/preview`,
+    summary: "What restoring a task in a project would do",
+    description: `Who would see the tasks then, and how many come back along. Refused like the restoration with projectId. ${RESTORE_ELSEWHERE}`,
+    params: taskParamsSchema,
+    query: taskRestorationPreviewQuerySchema,
+    responses: {
+      200: z.object({
+        subtasks: subtasksField,
+        newReaders: newReadersField,
+        releasesAssignee: z.boolean().meta({
+          description:
+            "Whether the assignee of the task or of one of those below may not edit in the project. It then belongs to nobody.",
+        }),
+      }),
+    },
+    errors: [409],
   },
   {
     method: "GET",

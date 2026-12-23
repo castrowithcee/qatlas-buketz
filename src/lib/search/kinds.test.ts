@@ -35,6 +35,23 @@ describe("the kinds of objects that can be found", () => {
   });
 });
 
+describe("the kinds that have a trash", () => {
+  it("are kinds with a source for it", () => {
+    const kinds = [
+      ...migrations.matchAll(
+        /CREATE FUNCTION app\.search_trash_source_(\w+)\(/g,
+      ),
+    ].map(([, kind]) => kind);
+    const registered = [
+      ...migrations.matchAll(/SET has_trash = true WHERE kind IN \(([^)]*)\)/g),
+    ].flatMap(([, list]) =>
+      [...list!.matchAll(/'([a-z_]+)'/g)].map(([, kind]) => kind),
+    );
+    expect(kinds.sort()).toEqual(registered.sort());
+    expect(SEARCH_KINDS).toEqual(expect.arrayContaining(kinds));
+  });
+});
+
 describe("the text of a page", () => {
   // Nothing to read, or only what it points to, whose title is for those who see that.
   const without = [

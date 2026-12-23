@@ -259,20 +259,27 @@ export async function previewSharing(
     };
   });
   if (result.status !== "add") return result;
+  const newReaders = await describeNewReaders(actor, projectId, result.ids);
+  if (!newReaders) return { status: "project_not_found" };
+  return { status: "add", subtasks: result.subtasks, newReaders };
+}
+
+/** These members of the project; null when the actor does not see it any more. */
+export async function describeNewReaders(
+  actor: Actor,
+  projectId: string,
+  ids: string[],
+): Promise<NewReader[] | null> {
   const list = await listProjectMembers(actor, projectId);
-  if (list.status !== "ok") return { status: "project_not_found" };
-  return {
-    status: "add",
-    subtasks: result.subtasks,
-    newReaders: list.members
-      .filter(({ userId }) => result.ids.includes(userId))
-      .map(({ userId, name, roleName, external }) => ({
-        id: userId,
-        name,
-        roleName,
-        external,
-      })),
-  };
+  if (list.status !== "ok") return null;
+  return list.members
+    .filter(({ userId }) => ids.includes(userId))
+    .map(({ userId, name, roleName, external }) => ({
+      id: userId,
+      name,
+      roleName,
+      external,
+    }));
 }
 
 export type AddToProjectResult =
