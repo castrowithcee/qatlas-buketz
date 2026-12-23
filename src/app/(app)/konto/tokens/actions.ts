@@ -10,8 +10,22 @@ import {
 } from "@/lib/tokens";
 
 export type CreateTokenState =
-  | { tone: "info"; message: string; token: string }
-  | { tone: "error"; message: string; token?: undefined }
+  | {
+      tone: "info";
+      message: string;
+      token: string;
+      invalid?: undefined;
+      entered?: undefined;
+    }
+  | {
+      tone: "error";
+      message: string;
+      token?: undefined;
+      /** Names of the limits the message is about. */
+      invalid?: string[];
+      /** What stays in the form, by the names of its inputs without the empty ones. */
+      entered: Record<string, string[]>;
+    }
   | null;
 export type RevokeTokenState = {
   tone: "info" | "error";
@@ -30,7 +44,8 @@ const CREATE_MESSAGES: Record<
   token_not_allowed: TOKEN_DENIED,
   invalid_name:
     "Der Name ist leer, länger als 60 Zeichen oder enthält Steuerzeichen.",
-  invalid_limits: "Eine Grenze des Tokens ist keine zulässige Zahl.",
+  invalid_limits:
+    "Eine Grenze des Tokens ist keine zulässige Zahl. Gib ganze Zahlen ab 1 an oder lass das Feld leer.",
   invalid_scope:
     "Die Auswahl enthält einen Workspace, ein Projekt, einen Teamspace oder eine Base, zu denen du nicht mehr gehörst. Lade die Seite neu.",
   limit_reached:
@@ -47,6 +62,12 @@ const REVOKE_MESSAGES: Record<
   not_found: "Das Token gibt es nicht.",
 };
 
+/** Empty: the value of the instance. */
+function enteredLimit(form: FormData, name: string): number | null {
+  const text = String(form.get(name) ?? "").trim();
+  return text === "" ? null : Number(text);
+}
+
 export async function createTokenAction(
   _previous: CreateTokenState,
   form: FormData,
@@ -58,9 +79,26 @@ export async function createTokenAction(
     projectIds: form.getAll("project").map(String),
     teamspaceIds: form.getAll("teamspace").map(String),
     baseIds: form.getAll("base").map(String),
+    limits: {
+      requests: enteredLimit(form, "requests"),
+      changes: enteredLimit(form, "changes"),
+      concurrent: enteredLimit(form, "concurrent"),
+    },
   });
   if (result.status !== "created") {
-    return { tone: "error", message: CREATE_MESSAGES[result.status] };
+    const entered: Record<string, string[]> = {};
+    for (const [name, value] of form) {
+      if (typeof value !== "string" || value === "" || name.startsWith("$")) {
+        continue;
+      }
+      (entered[name] ??= []).push(value);
+    }
+    return {
+      tone: "error",
+      message: CREATE_MESSAGES[result.status],
+      invalid: result.status === "invalid_limits" ? result.limits : undefined,
+      entered,
+    };
   }
   refresh();
   return {
