@@ -10,11 +10,11 @@ const LOOK = {
 } as const;
 
 const SHAPE = {
-  text: "px-3 py-1",
-  square: "size-target shrink-0",
-  // A phone shows the icon alone, on 44px.
+  text: "min-h-target min-w-target px-3 py-1",
+  // In pixels, here and on a phone: with large text they would take the room of the words.
+  square: "size-[32px] min-h-0 min-w-0 shrink-0 pointer-coarse:size-[44px]",
   compact:
-    "px-3 py-1 max-md:size-11 max-md:shrink-0 max-md:rounded-[0.6875rem] max-md:p-0",
+    "min-h-target min-w-target px-3 py-1 max-md:size-[44px] max-md:min-h-0 max-md:min-w-0 max-md:shrink-0 max-md:rounded-[0.6875rem] max-md:p-0",
 } as const;
 
 export type ButtonLook = keyof typeof LOOK;
@@ -27,7 +27,7 @@ export function buttonClass(
   look: ButtonLook = "secondary",
   shape: keyof typeof SHAPE = "text",
 ): string {
-  return `inline-flex min-h-target min-w-target max-w-full items-center justify-center gap-[0.4375rem] rounded-control text-center font-[550] disabled:opacity-60 ${SHAPE[shape]} ${LOOK[look]}`;
+  return `inline-flex max-w-full items-center justify-center gap-[0.4375rem] rounded-control text-center font-[550] disabled:opacity-60 ${SHAPE[shape]} ${LOOK[look]}`;
 }
 
 export function Button({

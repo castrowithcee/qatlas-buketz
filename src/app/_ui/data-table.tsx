@@ -39,7 +39,7 @@ export function DataTable<Row extends { id: string }>({
 }) {
   const hidden = (column: Column<Row>) => (column.keep ? "" : "max-md:hidden");
   return (
-    <div className="overflow-x-auto">
+    <div className="@container overflow-x-auto">
       <table
         role="table"
         aria-label={label}
@@ -94,12 +94,12 @@ export function DataTable<Row extends { id: string }>({
               <tr
                 key={row.id}
                 role="row"
-                className="group/row text-muted hover:bg-raise max-md:border-rule max-md:flex max-md:min-h-15 max-md:items-center max-md:gap-2 max-md:border-t max-md:hover:bg-transparent"
+                className="group/row text-muted hover:bg-raise max-md:border-rule max-md:flex max-md:min-h-15 max-md:items-center max-md:gap-2 max-md:border-t max-md:hover:bg-transparent @max-[16rem]:flex-wrap"
               >
                 <th
                   role="rowheader"
                   scope="row"
-                  className={`${CELL} pl-2 text-left font-normal max-md:min-w-0 max-md:flex-1`}
+                  className={`${CELL} pl-2 text-left font-normal max-md:min-w-0 max-md:flex-1 @max-[16rem]:basis-full!`}
                 >
                   {href ? (
                     <Link href={href(row)} className={look}>
@@ -113,7 +113,7 @@ export function DataTable<Row extends { id: string }>({
                   <td
                     key={column.key}
                     role="cell"
-                    className={`${CELL} h-11 ${hidden(column)}`}
+                    className={`${CELL} h-11 max-md:h-auto ${hidden(column)}`}
                   >
                     {column.render(row)}
                   </td>

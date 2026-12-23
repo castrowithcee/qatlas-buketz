@@ -64,6 +64,15 @@ test("shows a menu as a sheet on a narrow screen", async ({ page, member }) => {
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
 
+  // A tap beside the sheet closes it and reaches nothing behind it.
+  const behind = page.getByRole("link", { name: "Dokumentation", exact: true });
+  const at = (await behind.boundingBox())!;
+  await trigger.click();
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+  expect(new URL(page.url()).pathname).toBe(member.project.path);
+
   await trigger.click();
   await menu.getByRole("menuitemradio", { name: "In Arbeit" }).click();
   await expect(menu).toBeHidden();

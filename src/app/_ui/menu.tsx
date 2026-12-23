@@ -215,7 +215,7 @@ export function MenuPopover({
         onMenuKey(event);
       }}
       onClick={(event) => {
-        // A tap on the dimmed part above the sheet counts as one on the popover itself.
+        // The backdrop of a popover lets taps through to the page, so ::after covers it.
         const menu = ref.current!;
         if (
           event.target === menu &&
@@ -235,7 +235,7 @@ export function MenuPopover({
         }
         onToggle?.(isOpen);
       }}
-      className="border-line bg-surface text-fg rounded-box max-md:backdrop:bg-scrim max-md:before:text-faint fixed m-0 max-h-[min(70dvh,28.75rem)] max-w-[min(18.125rem,calc(100vw-1rem))] min-w-[min(13.5rem,calc(100vw-1rem))] overflow-y-auto border p-[0.3125rem] shadow-lg max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-[80dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-[1.125rem] max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:px-2.5 max-md:pt-2 max-md:pb-[calc(0.875rem+env(safe-area-inset-bottom))] max-md:before:block max-md:before:px-3 max-md:before:pt-2.5 max-md:before:pb-1.5 max-md:before:text-sm max-md:before:content-[attr(aria-label)]"
+      className="border-line bg-surface text-fg rounded-box max-md:backdrop:bg-scrim max-md:before:text-faint fixed m-0 max-h-[min(70dvh,28.75rem)] max-w-[min(18.125rem,calc(100vw-1rem))] min-w-[min(13.5rem,calc(100vw-1rem))] overflow-y-auto border p-[0.3125rem] shadow-lg max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-[80dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-[1.125rem] max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:px-2.5 max-md:pt-2 max-md:pb-[calc(0.875rem+env(safe-area-inset-bottom))] max-md:before:block max-md:before:px-3 max-md:before:pt-2.5 max-md:before:pb-1.5 max-md:before:text-sm max-md:before:content-[attr(aria-label)] max-md:after:fixed max-md:after:inset-0 max-md:after:-z-1 max-md:after:content-['']"
     >
       <MenuItems
         items={items}
