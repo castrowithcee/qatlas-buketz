@@ -18,7 +18,13 @@ const member = (userId: string, ownRoleId: string | null): PlaceMember => ({
   roleName: "Bearbeiter",
   ownRoleId,
   groups: [
-    { id: "g", name: "Marketing", roleId: "editor", roleName: "Bearbeiter" },
+    {
+      id: "g",
+      name: "Marketing",
+      roleId: "editor",
+      roleName: "Bearbeiter",
+      leads: false,
+    },
   ],
   external: false,
 });

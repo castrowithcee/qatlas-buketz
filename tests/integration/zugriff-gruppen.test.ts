@@ -317,6 +317,7 @@ describe("managing groups", () => {
         name: n,
         email: `${n}-gruppen-${run}@buketz.test`,
         external: false,
+        lead: false,
       })),
       next: { name: "ben", id: ids.ben },
     });

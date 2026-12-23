@@ -1,10 +1,34 @@
-import { groupMemberParamsSchema } from "@/lib/api/endpoints/zugriff";
-import { parseInput } from "@/lib/api/input";
+import {
+  groupMemberChangeSchema,
+  groupMemberParamsSchema,
+} from "@/lib/api/endpoints/zugriff";
+import { parseBody, parseInput } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
 import { throwGroupRefusal } from "@/app/api/v1/workspaces/[workspaceId]/groups/answer";
-import { removeGroupMember } from "@/lib/groups";
+import { changeGroupLead, removeGroupMember } from "@/lib/groups";
 
 export const dynamic = "force-dynamic";
+
+export const PATCH = apiRoute(
+  { access: "session" },
+  async ({ request, auth, params }) => {
+    const { workspaceId, groupId, accountId } = parseInput(
+      groupMemberParamsSchema,
+      params,
+      "parameter",
+    );
+    const { lead } = await parseBody(groupMemberChangeSchema, request);
+    const result = await changeGroupLead(
+      auth.actor,
+      workspaceId,
+      groupId,
+      accountId,
+      lead,
+    );
+    if (result.status !== "changed") return throwGroupRefusal(result);
+    return new Response(null, { status: 204 });
+  },
+);
 
 export const DELETE = apiRoute(
   { access: "session" },

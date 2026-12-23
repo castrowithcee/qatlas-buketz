@@ -13,6 +13,9 @@ import { fieldsParam, listQuery } from "../query";
 import {
   placeGroupEndpoints,
   projectParamsSchema,
+  responsibleGroupFilter,
+  responsibleGroupIdField,
+  responsibleGroupSchema,
   workspaceParamsSchema,
 } from "./zugriff";
 
@@ -203,6 +206,7 @@ export const teamspaceSchema = z.object({
     .string()
     .meta({ description: "Plain text, empty without one." }),
   archived: z.boolean(),
+  responsibleGroup: responsibleGroupSchema,
   version: z.int().meta({ description: "Needed to change the teamspace." }),
   role: z.string().nullable().meta({
     description:
@@ -216,6 +220,7 @@ export const teamspaceListQuerySchema = listQuery(
   TEAMSPACE_FIELDS,
   TEAMSPACE_CORE_FIELDS,
 ).extend({
+  ...responsibleGroupFilter,
   archived: z
     .enum(["true", "false"])
     .transform((value) => value === "true")
@@ -237,6 +242,20 @@ const teamspaceDescription = z.string().meta({
 export const teamspaceCreationSchema = z.strictObject({
   name: teamspaceName,
   description: teamspaceDescription.default(""),
+  responsibleGroup: z
+    .strictObject({
+      id: z.uuid().meta({
+        description: "A group of the workspace that the account belongs to.",
+      }),
+      roleId: z.uuid().meta({
+        description: "The role all members of the group get in the teamspace.",
+      }),
+    })
+    .optional()
+    .meta({
+      description:
+        "The group responsible for the teamspace, whose leads manage it. Needs a session, a token answers 403 token_not_allowed.",
+    }),
 });
 export const teamspaceParamsSchema = z.object({ teamspaceId: z.uuid() });
 export const teamspaceChangeSchema = z
@@ -247,11 +266,15 @@ export const teamspaceChangeSchema = z
     archived: z.boolean().optional().meta({
       description: "true archives the teamspace, false brings it back.",
     }),
+    responsibleGroupId: responsibleGroupIdField.optional(),
   })
   .refine(
-    ({ name, description, archived }) =>
-      name !== undefined || description !== undefined || archived !== undefined,
-    "Send 'name', 'description' or 'archived'.",
+    ({ name, description, archived, responsibleGroupId }) =>
+      name !== undefined ||
+      description !== undefined ||
+      archived !== undefined ||
+      responsibleGroupId !== undefined,
+    "Send 'name', 'description', 'archived' or 'responsibleGroupId'.",
   );
 
 const roleIdField = z
@@ -265,7 +288,7 @@ export const teamspaceMemberSchema = z.object({
       "null unless a signed-in person who manages the teamspace asks, always null for a token.",
   }),
   roleId: z.uuid().meta({
-    description: "The strongest role, own or through a group.",
+    description: "The strongest role, own, through a group or as its lead.",
   }),
   role: z.string().meta({ description: "Name of that role, for display." }),
   ownRoleId: z.uuid().nullable().meta({
@@ -279,6 +302,10 @@ export const teamspaceMemberSchema = z.object({
         name: z.string(),
         roleId: z.uuid(),
         role: z.string(),
+        leads: z.boolean().meta({
+          description:
+            "Whether the account leads the group and the group is responsible for the teamspace, so the account manages it.",
+        }),
       }),
     )
     .meta({
@@ -374,7 +401,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     path: TEAMSPACES,
     summary: "Create a teamspace",
     description:
-      "Needs the permission to create teamspaces in the workspace. The account becomes its manager.",
+      "Needs the permission to create teamspaces in the workspace. The account becomes its manager, and with responsibleGroup that group gets its role.",
     params: workspaceParamsSchema,
     body: teamspaceCreationSchema,
     responses: { 201: teamspaceSchema },
@@ -392,7 +419,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     path: TEAMSPACE,
     summary: "Change a teamspace",
     description:
-      "Renames, describes, archives or brings back. Needs the permission to manage the teamspace. Returns it with its new version.",
+      "Renames, describes, archives, brings back or sets the responsible group. Needs the permission to manage the teamspace. Without the former responsible group somebody who may manage it has to remain, otherwise 409. Returns it with its new version.",
     params: teamspaceParamsSchema,
     body: teamspaceChangeSchema,
     responses: { 200: teamspaceSchema },
