@@ -189,6 +189,10 @@ describe("LiveTasks", () => {
     expect(reload).not.toHaveBeenCalled();
     window.dispatchEvent(new Event("popstate"));
     expect(reload).toHaveBeenCalledOnce();
+    expect(handedOver()).toEqual([{ label: "Titel", text: "Mein Text" }]);
+    expect(sessionStorage.getItem("buketz.unsent:lost-at:me")).toBe(
+      window.location.href,
+    );
   });
 
   it("offers what was entered in several lost projects", async () => {
