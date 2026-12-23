@@ -98,7 +98,7 @@ describe("NotificationList", () => {
     const place = { ...bundle, taskId: null, taskTitle: null };
     expect(toItem(place)).toMatchObject({
       href: "/workspaces/w/projekte/p",
-      text: expect.stringContaining("„Haus“"),
+      text: "Aufgaben im Projekt „Haus“: Status geändert, Neuer Kommentar (21 Ereignisse)",
     });
     const page = {
       ...place,

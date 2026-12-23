@@ -45,8 +45,11 @@ function textOf(item: Notification): string {
     .flatMap((event) => (event === "mention" ? [] : [LABELS[event]]))
     .join(", ");
   const often = item.count > 1 ? ` (${item.count} Ereignisse)` : "";
-  const title = item.taskTitle ?? item.pageTitle ?? item.projectName;
-  return `${what}${often}: „${title}“`;
+  const title = item.taskTitle ?? item.pageTitle;
+  // The project stands for its tasks here.
+  return title === null
+    ? `Aufgaben im Projekt „${item.projectName}“: ${what}${often}`
+    : `${what}${often}: „${title}“`;
 }
 
 function hrefOf(item: Notification): string {
