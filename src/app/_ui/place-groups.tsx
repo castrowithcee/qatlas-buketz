@@ -1,6 +1,6 @@
 import { listGroupCandidates, listPlaceGroups } from "@/lib/groups";
 import type { Actor } from "@/lib/auth/actor";
-import type { PlaceKind } from "@/lib/permissions";
+import type { ContentPlaceKind } from "@/lib/permissions";
 import {
   AddPlaceGroupForms,
   PlaceGroupRoleForm,
@@ -13,7 +13,7 @@ export async function PlaceGroups({
   actor,
   placeId,
 }: {
-  kind: PlaceKind;
+  kind: ContentPlaceKind;
   actor: Actor;
   placeId: string;
 }) {
