@@ -38,7 +38,13 @@ export async function OpenTask({
   }
   const { canEdit, controls, values, statuses } = data;
   return (
-    <TaskStand {...place} found controls={canEdit ? controls : []} trash={null}>
+    <TaskStand
+      {...place}
+      found
+      canEdit={canEdit}
+      controls={controls}
+      trash={null}
+    >
       <TaskDetail
         actor={actor}
         workspaceId={id}

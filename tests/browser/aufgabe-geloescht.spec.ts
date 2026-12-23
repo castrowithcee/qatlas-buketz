@@ -103,6 +103,47 @@ test("keeps what is written in a field that somebody archives", async ({
   await expect(notice).toHaveCount(0);
 });
 
+for (const width of [375, 1280]) {
+  test(`keeps what is written while the right to edit is gone at ${width} pixels`, async ({
+    page,
+    member,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const title = `Aufgabe ${member.workspace.name}`;
+    member.addTask(title);
+    member.addField("Notiz");
+    await member.signIn();
+    const sheet = await openSheet(page, member.project.path, title);
+    await draftComment(sheet);
+    await sheet
+      .getByRole("button", { name: "Hinzufügen", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Notiz" }).click();
+    await keptText(sheet, "Notiz").fill(DRAFT);
+
+    member.mayEdit(false);
+    await expect(sheet.getByText(/nicht mehr bearbeiten/)).toBeVisible();
+    await expect(sheet.getByText(/nicht mehr kommentieren/)).toBeVisible();
+    await expect(sheet.getByRole("heading", { name: title })).toBeVisible();
+    for (const name of ["Notiz", "Kommentar"]) {
+      await expect(keptText(sheet, name)).toHaveValue(DRAFT);
+      await expect(keptText(sheet, name)).not.toBeEditable();
+    }
+
+    member.mayEdit(true);
+    await expect(commentField(sheet)).toHaveValue(DRAFT);
+    await expect(commentField(sheet)).toBeEditable();
+    await expect(keptText(sheet, "Notiz")).toHaveValue(DRAFT);
+    await expect(keptText(sheet, "Notiz")).toBeEditable();
+    await expect(sheet.getByText(/nicht mehr (bearbeiten|komm)/)).toHaveCount(
+      0,
+    );
+    await expect(
+      sheet.getByRole("listitem").filter({ hasText: DRAFT }),
+    ).toHaveCount(0);
+  });
+}
+
 /** What this tab keeps of inputs. */
 const keptInputs = (page: Page) =>
   page.evaluate(() =>
