@@ -46,6 +46,11 @@ export async function PlaceGroups({
                     )
                   </span>
                 </span>
+                {group.responsible && (
+                  <span className="font-semibold">
+                    Verantwortlich: Die Leitung dieser Gruppe verwaltet mit
+                  </span>
+                )}
                 {canManage ? (
                   <>
                     <PlaceGroupRoleForm

@@ -27,11 +27,13 @@ export type PlaceGroup = {
   memberCount: number;
   roleId: string;
   roleName: string;
+  /** Whether it is the one responsible for the place, whose leads manage it. */
+  responsible: boolean;
   /** Of the role in this place, not of the group. */
   version: number;
 };
 
-const COLUMNS = `g.id, g.name, pg.role_id AS "roleId", r.name AS "roleName", pg.version,
+const COLUMNS = `g.id, g.name, pg.role_id AS "roleId", r.name AS "roleName", pg.responsible, pg.version,
        (SELECT count(*)::integer FROM account_group_member m WHERE m.group_id = g.id) AS "memberCount"`;
 const FROM = `FROM place_group pg
          JOIN account_group g ON g.id = pg.group_id
