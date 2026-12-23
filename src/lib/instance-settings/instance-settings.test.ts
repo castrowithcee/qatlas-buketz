@@ -1,0 +1,55 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { query, withActingAccount } from "@/lib/db";
+import {
+  changeInstanceSetting,
+  getInstanceSetting,
+  readInstanceSetting,
+} from "./index";
+
+vi.mock("@/lib/db", () => ({ query: vi.fn(), withActingAccount: vi.fn() }));
+
+const KEY = "webhooks.allowed_networks";
+const actor = { accountId: "00000000-0000-4000-8000-000000000001" };
+const stored = (...rows: object[]) =>
+  vi.mocked(query).mockResolvedValue({ rows } as never);
+
+beforeEach(() => vi.resetAllMocks());
+
+describe("a setting of the instance", () => {
+  it("counts as preset without a row or with a value that does not fit", async () => {
+    stored();
+    expect(await readInstanceSetting(KEY)).toEqual({
+      value: [],
+      version: null,
+    });
+    for (const value of ["10.0.0.0/8", ["0.0.0.0/0"], { net: 1 }]) {
+      stored({ value, version: "v" });
+      expect(await getInstanceSetting(KEY)).toEqual([]);
+    }
+    stored({ value: ["10.0.0.0/8"], version: "v" });
+    expect(await getInstanceSetting(KEY)).toEqual(["10.0.0.0/8"]);
+  });
+
+  it("is checked before it is stored, and stored normalized", async () => {
+    expect(
+      await changeInstanceSetting(actor, KEY, ["nein"], null),
+    ).toMatchObject({ status: "invalid" });
+    expect(withActingAccount).not.toHaveBeenCalled();
+
+    const sql = vi.fn().mockResolvedValue({
+      rows: [{ result: { status: "changed" } }],
+    });
+    vi.mocked(withActingAccount).mockImplementation((_actor, run) =>
+      run({ query: sql } as never),
+    );
+    expect(
+      await changeInstanceSetting(actor, KEY, ["10.1.2.3/8", ""], "v"),
+    ).toEqual({ status: "changed" });
+    expect(sql.mock.calls[0]![1]).toEqual([KEY, '["10.0.0.0/8"]', "v"]);
+
+    vi.mocked(withActingAccount).mockRejectedValue({ code: "42501" });
+    expect(await changeInstanceSetting(actor, KEY, [], null)).toEqual({
+      status: "forbidden",
+    });
+  });
+});

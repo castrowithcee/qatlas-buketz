@@ -65,11 +65,9 @@ function post(
   for (const [name, value] of body) form.append(name, value);
   return fetch(new URL(pathname, baseUrl), {
     method: "POST",
-    // No keep-alive, see oberflaeche-konten.test.ts.
     headers: {
       Origin: new URL(baseUrl).origin,
       Cookie: cookie,
-      Connection: "close",
       ...headers,
     },
     body: form,
