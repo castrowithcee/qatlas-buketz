@@ -766,7 +766,7 @@ function cases(
         sort,
         groupBy,
         perGroup: 50,
-        rows: 1000,
+        rows: 500,
       });
       return result.status === "ok"
         ? result.groups.reduce((sum, { items }) => sum + items.length, 0)

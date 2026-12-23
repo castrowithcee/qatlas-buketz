@@ -90,8 +90,8 @@ export type ListedProjects = DisplayGroup<ProjectFilter> & {
 };
 
 const PROJECTS_PER_PAGE = 50;
-/** Above 20 groups each shows fewer projects at first, so that all together stay about this many. */
-const FIRST_ROWS = 1_000;
+/** Above 10 groups each shows fewer projects at first, so that all together stay about this many. */
+const FIRST_ROWS = 500;
 
 /**
  * The groups that are shown, each with its first projects. Every occurrence of a group key in
