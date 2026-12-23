@@ -11,7 +11,13 @@ import {
   type ChangeMemberResult,
 } from "@/lib/workspaces/members";
 
-export type MemberState = { tone: "info" | "error"; message: string } | null;
+export type MemberState = {
+  tone: "info" | "error";
+  message: string;
+  /** What was entered, kept in the form after a refusal. */
+  entered?: { email: string; name: string; roleId: string };
+  enteredRole?: string;
+} | null;
 
 const DENIED = {
   unauthenticated: "Deine Sitzung ist abgelaufen. Bitte melde dich neu an.",
@@ -64,11 +70,16 @@ export async function addMemberAction(
   _previous: MemberState,
   form: FormData,
 ): Promise<MemberState> {
-  const result = await addMember(await headers(), field(form, "workspaceId"), {
+  const entered = {
     email: field(form, "email"),
     roleId: field(form, "roleId"),
     name: field(form, "name"),
-  });
+  };
+  const result = await addMember(
+    await headers(),
+    field(form, "workspaceId"),
+    entered,
+  );
   if (result.status === "added") {
     refresh();
     return {
@@ -91,25 +102,30 @@ export async function addMemberAction(
           : ""),
     };
   }
-  return { tone: "error", message: ADD_MESSAGES[result.status] };
+  return { tone: "error", message: ADD_MESSAGES[result.status], entered };
 }
 
 export async function changeRoleAction(
   _previous: MemberState,
   form: FormData,
 ): Promise<MemberState> {
+  const roleId = field(form, "roleId");
   const result = await changeMemberRole(
     await headers(),
     field(form, "workspaceId"),
     field(form, "userId"),
-    field(form, "roleId"),
+    roleId,
   );
   if (result.status === "changed") {
     refresh();
     return { tone: "info", message: "Rolle geändert." };
   }
   if (result.status === "removed") return null;
-  return { tone: "error", message: CHANGE_MESSAGES[result.status] };
+  return {
+    tone: "error",
+    message: CHANGE_MESSAGES[result.status],
+    enteredRole: roleId,
+  };
 }
 
 export async function removeMemberAction(
