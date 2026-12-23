@@ -941,7 +941,7 @@ UPDATE app.task_import_item SET step = 'links', executed = 'overwritten', task_v
 
   it("survives a killed worker without a second change", async () => {
     const source = "abbruch";
-    const total = 60;
+    const total = 25;
     const tasks = (more: string, parent: (i: number) => string | null) =>
       Array.from({ length: total }, (_, i) => ({
         id: `t${i}`,

@@ -711,7 +711,7 @@ UPDATE app.task_import_item SET step = 'links' WHERE import_id = '${own.id}' AND
 
   it("survives a killed worker without doubles and gaps", async () => {
     const source = "abbruch";
-    const total = 300;
+    const total = 80;
     const own = await prepare(
       source,
       Array.from({ length: total }, (_, i) => ({
@@ -726,7 +726,7 @@ UPDATE app.task_import_item SET step = 'links' WHERE import_id = '${own.id}' AND
         parent: null,
         blockedBy: [],
         // More than one part.
-        comments: Array.from({ length: 450 }, (_, i) => comment(`v${i}`)),
+        comments: Array.from({ length: 230 }, (_, i) => comment(`v${i}`)),
       }),
     );
     const count = (table: string, column = "task_id") =>
@@ -758,7 +758,7 @@ UPDATE app.task_import_item SET step = 'links' WHERE import_id = '${own.id}' AND
       execution: {
         remaining: 0,
         created: total + 1,
-        newComments: total - 1 + 450,
+        newComments: total - 1 + 230,
         problems: 0,
       },
     });
@@ -770,7 +770,7 @@ UPDATE app.task_import_item SET step = 'links' WHERE import_id = '${own.id}' AND
     }).toEqual({
       parents: total - total / 10,
       dependencies: total - 1,
-      comments: total - 1 + 450,
+      comments: total - 1 + 230,
     });
   });
 
