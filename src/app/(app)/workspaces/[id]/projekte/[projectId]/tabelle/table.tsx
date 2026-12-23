@@ -4,12 +4,11 @@ import { Icon } from "@/app/_ui/icons";
 import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
 import type { Person } from "@/lib/tasks";
-import { projectTablePath, taskPath } from "@/lib/auth/routes";
+import { projectPath, taskPath } from "@/lib/auth/routes";
 import type { ListGroup } from "../aufgaben/list-data";
-import { ViewBar } from "../aufgaben/view-bar";
+import { NoTasks } from "../aufgaben/no-tasks";
 import {
   columnChoices,
-  DEFAULT_VIEW,
   defaultColumns,
   moreQuery,
   sortOfColumn,
@@ -18,7 +17,6 @@ import {
   type ViewSource,
 } from "../aufgaben/view-options";
 import { Cell, type TableTask } from "./cells";
-import { FieldsButton } from "./field-sheet";
 import { EditedCell, EditedRow, TableEditor } from "./table-editor";
 
 export type TableGroup = Omit<ListGroup, "tasks"> & { tasks: TableTask[] };
@@ -86,7 +84,7 @@ export function TaskTable({
   /** The people a task can name; null when the actor may not change tasks. */
   members: Person[] | null;
 }) {
-  const path = projectTablePath(workspaceId, projectId);
+  const path = projectPath(workspaceId, projectId);
   const choices = columnChoices(source);
   const columns = (options.fields ?? defaultColumns(source)).flatMap(
     (id) => choices.find((choice) => choice.id === id) ?? [],
@@ -96,29 +94,13 @@ export function TaskTable({
   );
   return (
     <section data-wide className="flex min-w-0 flex-col gap-2">
-      <h2 className="text-base font-semibold">Tabelle</h2>
-      <ViewBar
-        path={path}
-        source={source}
-        options={options}
-        reset={{
-          ...DEFAULT_VIEW,
-          columns: options.columns,
-          fields: options.fields,
-        }}
-        grouping
-        empty={groups.every(({ count }) => count === 0)}
-      >
-        <FieldsButton
-          path={path}
-          source={source}
-          options={options}
-          columns={columns.map(({ id }) => id)}
-        />
-      </ViewBar>
+      <h2 className="sr-only">Tabelle</h2>
+      {groups.every(({ count }) => count === 0) && (
+        <NoTasks options={options} />
+      )}
       {columns.length > 1 && (
         <p className="text-muted text-sm md:hidden">
-          Hier stehen nur die ersten Spalten. Unter „Felder“ wählst du, welche
+          Hier stehen nur die ersten Spalten. Unter „Anzeige“ wählst du, welche
           das sind.
         </p>
       )}
@@ -166,6 +148,7 @@ export function TaskTable({
                             descending: sorted && !options.descending,
                           })
                         }
+                        replace
                         scroll={false}
                         className="min-h-target flex items-center gap-1 underline md:min-w-28"
                       >

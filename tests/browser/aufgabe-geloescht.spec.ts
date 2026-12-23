@@ -191,6 +191,51 @@ for (const width of [375, 1280]) {
   });
 }
 
+test("offers the own text also when a refresh ends before the page is loaded anew", async ({
+  page,
+  member,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const title = `Geheim ${member.workspace.name}`;
+  member.addTask(title);
+  member.addField("Notiz");
+  await member.signIn();
+  const sheet = await openSheet(page, member.project.path, title);
+  await draftComment(sheet);
+
+  let load = () => {};
+  const loading = new Promise<void>((resolve) => (load = resolve));
+  let refreshing = false;
+  await page.route(
+    ({ pathname }) => pathname.startsWith(member.project.path),
+    async (route) => {
+      const request = route.request();
+      const headers = request.headers();
+      if (request.resourceType() === "document") {
+        load();
+        // Time to end the refresh and to show its answer.
+        await page.waitForTimeout(1000);
+      } else if (headers["rsc"] && !headers["next-router-prefetch"]) {
+        refreshing = true;
+        await loading;
+      }
+      // WebKit cancels the refresh once the load begins.
+      await route.continue().catch(() => {});
+    },
+  );
+  member.archiveField("Notiz");
+  await expect.poll(() => refreshing).toBe(true);
+  const loaded = page.waitForEvent("domcontentloaded");
+  member.loseProject();
+  await loaded;
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("heading", { name: "Nicht mehr verfügbar" }),
+  ).toBeVisible();
+  await expect(keptText(main, "Kommentar")).toHaveValue(DRAFT);
+  expect(await keptInputs(page)).toEqual([]);
+});
+
 test("leaves nothing but the own text of a task that nobody can restore", async ({
   page,
   member,

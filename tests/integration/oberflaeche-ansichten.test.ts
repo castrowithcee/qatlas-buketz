@@ -396,6 +396,25 @@ describe("shared views", () => {
   });
 });
 
+describe("a client that does not send the presentation", () => {
+  it("keeps it when it changes something else", async () => {
+    let view = await ok<View & { presentation: string }>(
+      await request("POST", VIEWS, "editor", {
+        name: "Brett",
+        presentation: "board",
+        options: {},
+      }),
+      201,
+    );
+    for (const body of [{ name: "Neu" }, { options: { descending: true } }]) {
+      view = await ok(await change("editor", view, body));
+      expect(view.presentation).toBe("board");
+    }
+    const { resolved } = await open("editor", view);
+    expect(resolved.query).toBe("?darstellung=kanban&richtung=ab");
+  });
+});
+
 describe("the pages", () => {
   const page = async (who: Name, query = "") =>
     (

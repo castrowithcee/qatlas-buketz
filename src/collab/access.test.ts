@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { accountActor } from "@/lib/auth/actor";
-import type { LiveAccess, LiveConnection } from "@/lib/pages";
+import type { LiveAccess } from "@/lib/pages";
 import { COLLAB_CLOSE } from "@/lib/pages/collab-protocol";
 import { AccessWatch } from "./access";
+import type { OpenConnection } from "./documents";
 import { Peer } from "./peer";
 
 vi.mock("@/lib/log", () => ({ log: vi.fn(), errorFields: () => ({}) }));
@@ -14,8 +15,8 @@ const everything: LiveAccess = {
   canEdit: true,
   canSeeHistory: true,
 };
-const check = vi.fn<(asked: LiveConnection[]) => Promise<LiveAccess[]>>();
-const answer = async (asked: LiveConnection[]) => asked.map(() => everything);
+const check = vi.fn<(asked: OpenConnection[]) => Promise<LiveAccess[]>>();
+const answer = async (asked: OpenConnection[]) => asked.map(() => everything);
 let watch: AccessWatch;
 beforeEach(() => {
   vi.useFakeTimers();
@@ -30,7 +31,7 @@ afterEach(() => {
 function join(accountId: string) {
   const socket = { readyState: 1, send: vi.fn(), close: vi.fn() };
   const peer: Peer = new Peer(
-    "page",
+    { kind: "page", id: "page", name: "page" },
     socket,
     () => {},
     () => watch.delete(peer),

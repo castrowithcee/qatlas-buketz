@@ -9,6 +9,7 @@ import {
   COLLAB_PRESENCE_PER_SECOND,
   type CollabClose,
 } from "@/lib/pages/collab-protocol";
+import type { Address } from "./documents";
 
 /** How long a browser may take to answer that the connection ends. */
 const CLOSE_MS = 2_000;
@@ -24,7 +25,7 @@ export type QueueLimit = { messages: number; bytes: number };
 /** A message that is not done yet. */
 export type Waiting = {
   message: Uint8Array;
-  /** Of the page, when it holds one. */
+  /** Of the document, when it holds one. */
   change: Uint8Array | null;
   /** Together with one before it. */
   isStored: boolean;
@@ -36,7 +37,9 @@ export type Waiting = {
 const BUNDLE_CHANGES = 200;
 const BUNDLE_BYTES = 200_000;
 
-/** A browser that has a page open, or asks for that. To Hocuspocus it is the socket. */
+/**
+ * A browser that has a page or description open, or asks for that. To Hocuspocus it is the socket.
+ */
 export class Peer implements WebSocketLike {
   /** Nothing goes in or out any more. */
   isEnded = false;
@@ -44,7 +47,7 @@ export class Peer implements WebSocketLike {
   hasAsked = false;
   /** Known once it is let in, like the next two. */
   account?: { actor: Actor; sessionId: string; name: string };
-  /** Of the page. Known after the first answer of AccessWatch. */
+  /** Of what it has open. Known after the first answer of AccessWatch. */
   workspaceId?: string;
   canEdit = false;
   /** Like canEdit. Who may not see the history gets no names. */
@@ -69,7 +72,7 @@ export class Peer implements WebSocketLike {
   private released: Promise<void> = Promise.resolve();
 
   constructor(
-    readonly pageId: string,
+    readonly address: Address,
     private readonly socket: Socket,
     private readonly terminate: () => void,
     private readonly onEnd: () => void,
@@ -153,7 +156,7 @@ export class Peer implements WebSocketLike {
   /**
    * The change that is handled now and what waits behind it, to be stored together: nothing waits
    * unless storing takes longer than writing. Empty as long as it is not known that this browser
-   * may still change the page.
+   * may still change the document.
    */
   bundle(): Waiting[] {
     if (this.isEnded || this.held || !this.canEdit) return [];
@@ -200,7 +203,7 @@ export class Peer implements WebSocketLike {
     this.canEdit = canEdit;
     this.incomplete.length = 0;
     this.send(
-      new OutgoingMessage(this.pageId)
+      new OutgoingMessage(this.address.name)
         .writeAuthenticated(!canEdit)
         .toUint8Array(),
     );

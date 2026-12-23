@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   pagePath,
-  projectBoardPath,
   projectDocumentationPath,
   projectPath,
   projectSettingsPath,
-  projectTablePath,
   taskPath,
   teamspacePath,
 } from "@/lib/auth/routes";
@@ -27,8 +25,9 @@ describe("addresses of the instance", () => {
       [pagePath(w, { kind: "project", id: p }, id), "page", id],
       [pagePath(w, { kind: "teamspace", id: p }, id), "page", id],
       [projectPath(w, p), "project", p],
-      [projectBoardPath(w, p), "project", p],
-      [projectTablePath(w, p), "project", p],
+      // Former addresses of board and table, which links in content still use.
+      [`${projectPath(w, p)}/board`, "project", p],
+      [`${projectPath(w, p)}/tabelle`, "project", p],
       [projectDocumentationPath(w, p), "project", p],
     ] as const;
     for (const [path, kind, object] of cases) {
