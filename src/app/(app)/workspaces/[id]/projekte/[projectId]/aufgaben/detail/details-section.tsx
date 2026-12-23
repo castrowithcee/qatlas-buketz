@@ -15,7 +15,7 @@ export function DetailsSection(context: TaskContext) {
   if (own.length === 0) return null;
   return (
     <section className="flex flex-col gap-4">
-      <h3 className="text-lg font-semibold">Angaben</h3>
+      <h3 className="text-base font-semibold">Angaben</h3>
       {editable.length > 0 && (
         <ValueList
           task={editedTask(context, editable)}

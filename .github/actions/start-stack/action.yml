@@ -1,0 +1,35 @@
+name: Start the stack
+description: Installs the packages and starts the compose stack of the tests with the images of this run.
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare the stack configuration
+      shell: bash .github/scripts/logged-step.sh prepare-the-stack-configuration {0}
+      run: .github/scripts/prepare-stack.sh
+
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/images.tar
+        key: images-${{ github.run_id }}
+
+    - name: Start the stack
+      shell: bash .github/scripts/logged-step.sh start-the-stack {0}
+      run: |
+        if [ -f "$RUNNER_TEMP/images.tar" ]; then
+          docker load -qi "$RUNNER_TEMP/images.tar"
+        else
+          docker compose build
+        fi
+        docker compose up -d --wait
+
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+
+    - run: npm ci
+      shell: bash .github/scripts/logged-step.sh npm-ci {0}
+    # Integration tests convert pages in their own process.
+    - run: npm run build:converter
+      shell: bash .github/scripts/logged-step.sh build-converter {0}

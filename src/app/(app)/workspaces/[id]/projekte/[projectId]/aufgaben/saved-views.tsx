@@ -172,15 +172,22 @@ export function SavedViews({
             label={`Ansicht „${view.name}“ bearbeiten`}
             look="quiet"
             items={[
-              { id: "rename", label: "Umbenennen", disabled: pending },
+              {
+                id: "rename",
+                label: "Umbenennen",
+                icon: "edit",
+                disabled: pending,
+              },
               {
                 id: "left",
                 label: "Nach links",
+                icon: "back",
                 disabled: pending || at === 0,
               },
               {
                 id: "right",
                 label: "Nach rechts",
+                icon: "forward",
                 disabled: pending || at === items.length - 1,
               },
               ...(view.shared
@@ -188,6 +195,7 @@ export function SavedViews({
                     {
                       id: "unshare",
                       label: "Teilen zurücknehmen",
+                      icon: "lock" as const,
                       disabled: pending,
                     },
                   ]
@@ -196,11 +204,19 @@ export function SavedViews({
                       {
                         id: "share",
                         label: "Für das Projekt teilen",
+                        icon: "users" as const,
                         disabled: pending,
                       },
                     ]
                   : []),
-              { id: "remove", label: "Löschen", disabled: pending },
+              {
+                id: "remove",
+                label: "Löschen",
+                icon: "trash",
+                separated: true,
+                danger: true,
+                disabled: pending,
+              },
             ]}
             onSelect={onMenu}
           />

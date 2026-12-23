@@ -17,7 +17,7 @@ export function Outline({ headings }: { headings: Heading[] }) {
             <li key={id} className={INDENT[level - top]}>
               <a
                 href={`#${id}`}
-                className="flex items-center wrap-anywhere underline"
+                className="min-h-target flex items-center wrap-anywhere underline"
               >
                 <span className="min-w-0">{text}</span>
               </a>

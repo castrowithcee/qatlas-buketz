@@ -69,13 +69,14 @@ export function Sheet({
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className={`bg-surface text-fg flex-col overflow-hidden open:flex ${
+      // The panel lies flush within the content area of AppFrame, which has a margin of 0.5rem.
+      className={`text-fg flex-col overflow-hidden open:flex ${side ? "bg-bg" : "bg-surface"} ${
         panel
-          ? "border-line fixed inset-y-0 right-0 left-auto z-30 m-0 h-dvh max-h-none w-(--panel-width) max-w-full border-l pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)]"
-          : `rounded-t-sheet backdrop:bg-scrim sm:rounded-sheet mt-auto mb-0 max-h-[88dvh] w-full max-w-none sm:m-auto ${large ? "sm:max-w-3xl" : "sm:max-w-md"}`
+          ? "border-line rounded-r-content fixed top-2 right-2 bottom-2 left-auto z-30 m-0 h-[calc(100dvh-1rem)] max-h-none w-(--panel-width) max-w-full border pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)]"
+          : `rounded-t-sheet backdrop:bg-scrim sm:rounded-sheet mt-auto mb-0 max-h-[88dvh] w-full max-w-none shadow-lg sm:m-auto ${large ? "sm:max-w-3xl" : "sm:max-w-md"} ${side ? "max-md:m-0 max-md:h-dvh max-md:max-h-none max-md:rounded-none max-md:pt-[env(safe-area-inset-top)]" : ""}`
       }`}
     >
-      <header className="border-line flex items-center justify-between gap-2 border-b py-1 pr-1 pl-4">
+      <header className="flex min-h-14 items-center justify-between gap-2 py-1 pr-3 pl-5">
         <h2
           id={titleId}
           className="min-w-0 text-base font-semibold break-words"

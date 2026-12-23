@@ -55,7 +55,7 @@ export default async function TokensPage() {
         verwalten.
       </p>
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Neues Token</h2>
+        <h2 className="text-base font-semibold">Neues Token</h2>
         {options.status === "ok" ? (
           <CreateTokenForm workspaces={options.workspaces} />
         ) : (
@@ -65,7 +65,7 @@ export default async function TokensPage() {
         )}
       </section>
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Deine Tokens</h2>
+        <h2 className="text-base font-semibold">Deine Tokens</h2>
         {result.status !== "ok" ? (
           <Notice tone="error">Die Tokens konnten nicht geladen werden.</Notice>
         ) : tokens.length === 0 ? (

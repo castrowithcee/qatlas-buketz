@@ -14,7 +14,7 @@ export type { Loss };
 const BLOCK_KINDS = new Set<string>([
   "image",
   "file",
-  "database",
+  "base",
   "bookmark",
   "callout",
   "details",

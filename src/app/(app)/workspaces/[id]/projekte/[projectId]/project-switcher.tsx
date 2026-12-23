@@ -23,7 +23,7 @@ export function ProjectSwitcher({
 
   return (
     <details onKeyDown={onKeyDown} className="md:hidden">
-      <summary className="border-control bg-surface rounded-control min-h-target flex cursor-pointer items-center justify-between gap-2 border px-4 py-2 text-sm">
+      <summary className="border-control bg-bg rounded-control min-h-target flex cursor-pointer items-center justify-between gap-2 border px-4 py-2 text-sm">
         Projekt wechseln
         <Icon name="chevron" />
       </summary>

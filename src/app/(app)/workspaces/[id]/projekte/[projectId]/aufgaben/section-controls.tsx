@@ -69,10 +69,21 @@ export function SectionMenu({ id, name, version, up, down }: SectionPlace) {
         label={`Abschnitt ${name} bearbeiten`}
         look="quiet"
         items={[
-          { id: "rename", label: "Umbenennen" },
-          { id: "up", label: "Nach oben", disabled: up === null },
-          { id: "down", label: "Nach unten", disabled: down === null },
-          { id: "remove", label: "Entfernen" },
+          { id: "rename", label: "Umbenennen", icon: "edit" },
+          { id: "up", label: "Nach oben", icon: "up", disabled: up === null },
+          {
+            id: "down",
+            label: "Nach unten",
+            icon: "down",
+            disabled: down === null,
+          },
+          {
+            id: "remove",
+            label: "Entfernen",
+            icon: "trash",
+            separated: true,
+            danger: true,
+          },
         ]}
         onSelect={(chosen) => {
           if (chosen === "up" || chosen === "down") {
