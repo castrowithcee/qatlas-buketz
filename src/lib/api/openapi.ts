@@ -115,7 +115,7 @@ function responses(endpoint: Endpoint): Json {
     };
   }
   const described = [400, 401, 403, 404, 429, ...(endpoint.errors ?? [])];
-  if (endpoint.method !== "GET") described.push(422);
+  if (endpoint.method !== "GET" && !endpoint.storesNothing) described.push(422);
   if (endpoint.versioned) described.push(409);
   for (const [status, name] of Object.entries(ERROR_RESPONSES)) {
     if (described.includes(Number(status))) {
@@ -130,7 +130,9 @@ function operation(endpoint: Endpoint): Json {
   const all = [
     ...(params ? parameters(params, "path") : []),
     ...(query ? parameters(query, "query") : []),
-    ...(endpoint.method === "GET" ? [] : [IDEMPOTENCY_PARAMETER]),
+    ...(endpoint.method === "GET" || endpoint.storesNothing
+      ? []
+      : [IDEMPOTENCY_PARAMETER]),
     ...(endpoint.versioned
       ? [
           body === "binary"
@@ -152,7 +154,7 @@ function operation(endpoint: Endpoint): Json {
     ...(body
       ? {
           requestBody: {
-            required: true,
+            required: !endpoint.optionalBody,
             content:
               body === "binary"
                 ? BINARY_CONTENT
@@ -186,7 +188,7 @@ export function buildOpenApiDocument(
         "Authenticate with 'Authorization: Bearer <token>' (token created by a person under /konto/tokens) or with the session cookie. A Bearer header decides alone, the cookie is then ignored. A token acts with the rights of its account and no more; managing tokens, accounts, memberships and roles is not possible with a token. A token may be restricted to workspaces, to single projects and teamspaces and to reading: anything outside behaves as if it did not exist, and a write with a read-only token answers 403 token_read_only. GET /api/v1/me shows the restriction.",
         `Limit: ${API_RATE_LIMIT.max} requests per ${API_RATE_LIMIT.window} seconds per token (per account for cookie calls). Beyond it the API answers 429 with a Retry-After header in seconds.`,
         `Lists: limit (1 to ${MAX_LIMIT}, default ${DEFAULT_LIMIT}), cursor (opaque, from nextCursor) and fields (comma separated, core fields without it). format=toon or Accept: ${TOON_MEDIA_TYPE} returns the same data as TOON (Token-Oriented Object Notation), which is smaller than JSON. Errors stay JSON.`,
-        "Writes: every POST, PUT, PATCH and DELETE needs an Idempotency-Key header. Repeating the same request with the same key within 24 hours returns the stored answer, refusals included, without executing again. Only a 5xx, a 429 or an authentication error is not stored, repeat those with the same key. The same key with another request answers 422 idempotency_key_reused.",
+        "Writes: every POST, PUT, PATCH and DELETE needs an Idempotency-Key header, except one that says it changes nothing. Repeating the same request with the same key within 24 hours returns the stored answer, refusals included, without executing again. Only a 5xx, a 429 or an authentication error is not stored, repeat those with the same key. The same key with another request answers 422 idempotency_key_reused.",
         "Versions: changeable resources carry an integer version. Changing or deleting one requires the version it is based on, as 'version' in the body or as If-Match. If it is outdated, the API changes nothing and answers 409 version_conflict with currentVersion.",
         "Batch: POST /api/v1/batch carries several writes at once, each with its own result. The operations that can be part of it say so.",
         "Every error has the shape of the Error schema. Every response carries Cache-Control: no-store.",

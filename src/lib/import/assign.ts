@@ -21,7 +21,7 @@ import {
 
 /**
  * The mapping of an import, read and set by the actor it belongs to. Setting it ends a preview,
- * complete or being made.
+ * complete or being made. While the import is executed it stays as it is.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -123,7 +123,7 @@ export async function listMapping(
 
 export type ChangeMappingResult =
   | { status: "changed"; import: ImportState }
-  | { status: "not_found" }
+  | { status: "not_found" | "executing" }
   | InvalidMapping
   | VersionConflict;
 
@@ -155,12 +155,15 @@ export async function changeMapping(
   return withActingAccount(actor, async (client) => {
     const refused = await lockImport(client, importId, input.version);
     if (refused) return refused;
-    await client.query(
+    // An executed import has no time limit any more.
+    const updated = await client.query(
       `UPDATE task_import
-          SET mapping = $2, status = 'uploaded', summary = NULL, error_code = NULL
-        WHERE id = $1`,
+          SET mapping = $2, status = 'uploaded', summary = NULL, error_code = NULL,
+              expires_at = COALESCE(expires_at, now() + interval '7 days')
+        WHERE id = $1 AND status <> 'executing'`,
       [importId, JSON.stringify(changed.decisions)],
     );
+    if (!updated.rowCount) return { status: "executing" as const };
     return {
       status: "changed" as const,
       import: await selectImportState(client, importId),
