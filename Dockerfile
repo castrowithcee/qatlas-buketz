@@ -1,4 +1,5 @@
-# One image for app, worker and collab, which override the command (node worker.js, node collab.js).
+# One image for app, worker, collab and reader: all but the app override the command (node worker.js, node
+# collab.js, node reader.mjs).
 FROM node:22.23.4-alpine AS base
 WORKDIR /app
 
@@ -14,7 +15,7 @@ CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
 FROM deps AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
-RUN npm run build && npm run build:worker && npm run build:collab && npm run build:converter && npm run build:cli
+RUN npm run build && npm run build:worker && npm run build:collab && npm run build:converter && npm run build:cli && npm run build:reader
 
 FROM base AS runtime
 # Release version for /api/health; a build without the argument reports "dev". Not a secret.
@@ -35,6 +36,8 @@ COPY --from=build --chown=node:node /app/dist/collab.js ./collab.js
 COPY --from=build --chown=node:node /app/dist/page-converter.js ./dist/page-converter.js
 # Bundled bootstrap command: docker compose exec app node create-admin.js --email <address>
 COPY --from=build --chown=node:node /app/dist/create-admin.js ./create-admin.js
+# Bundled reader service (pdfjs included); it runs without any secret, see compose.yaml.
+COPY --from=build --chown=node:node /app/dist/reader.mjs ./reader.mjs
 # A new volume mounted here takes over this owner, so that app and worker can write to it.
 RUN mkdir -p /data/files && chown node:node /data/files
 USER node

@@ -63,13 +63,9 @@ INSERT INTO app.auth_session (expires_at, token, updated_at, user_id) VALUES (no
   return made;
 }
 
-// No keep-alive to the app, here and in postForm: the synchronous psql calls block for so long that
-// the server closes a waiting connection, which the next fetch would still take.
-const close = { Connection: "close" };
-
 const open = (path: string, cookie: string) =>
   fetch(new URL(path, baseUrl), {
-    headers: { ...close, ...(cookie ? { Cookie: cookie } : {}) },
+    headers: cookie ? { Cookie: cookie } : {},
     redirect: "manual",
   });
 async function page(path: string, cookie = boss.cookie): Promise<string> {
@@ -143,7 +139,6 @@ const auth = (path: string, body: unknown, cookie = "") =>
   fetch(new URL(`/api/auth/${path}`, baseUrl), {
     method: "POST",
     headers: {
-      ...close,
       "Content-Type": "application/json",
       Origin: origin,
       "X-Forwarded-For": clientAddress,
@@ -170,7 +165,6 @@ const signIn = (account: Person, password: string) =>
 async function setPassword(link: string, password: string) {
   const url = new URL(link);
   const followed = await fetch(new URL(url.pathname + url.search, baseUrl), {
-    headers: close,
     redirect: "manual",
   });
   const token = new URL(
