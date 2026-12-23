@@ -1,0 +1,22 @@
+[
+  {
+    "issue_field_id": 14,
+    "issue_field_name": "Platforms",
+    "node_id": "IFV_14",
+    "data_type": "multi_select",
+    "value": "Web,Mobile",
+    "single_select_option": null,
+    "multi_select_options": [
+      {
+        "id": 141,
+        "name": "Web",
+        "color": "green"
+      },
+      {
+        "id": 142,
+        "name": "Mobile",
+        "color": "green"
+      }
+    ]
+  }
+]

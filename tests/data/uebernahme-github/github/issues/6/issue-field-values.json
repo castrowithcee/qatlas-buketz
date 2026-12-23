@@ -1,0 +1,11 @@
+[
+  {
+    "issue_field_id": 15,
+    "issue_field_name": "Customer note",
+    "node_id": "IFV_15",
+    "data_type": "text",
+    "value": "Ask the neighbours first.",
+    "single_select_option": null,
+    "multi_select_options": null
+  }
+]

@@ -1,0 +1,299 @@
+{
+  "formatVersion": 1,
+  "source": "github:fictional-org/garden-planner",
+  "tasks": [
+    {
+      "id": "issue-1",
+      "title": "Plan the spring planting",
+      "description": "Decide what goes where.\r\n\r\n- tomatoes\r\n- beans",
+      "status": "open",
+      "type": "Feature",
+      "labels": ["planning", "beds"],
+      "assignee": "sample-jonas",
+      "milestone": false,
+      "parent": null,
+      "blockedBy": [],
+      "customFields": [
+        {
+          "name": "Team",
+          "value": "Outdoor"
+        },
+        {
+          "name": "Effort",
+          "value": 5
+        },
+        {
+          "name": "Target date",
+          "value": "2031-03-14"
+        },
+        {
+          "name": "Platforms",
+          "value": null
+        },
+        {
+          "name": "Customer note",
+          "value": null
+        },
+        {
+          "name": "Additional assignees",
+          "value": "sample-mira"
+        }
+      ],
+      "comments": [
+        {
+          "id": "700101",
+          "author": "sample-jonas",
+          "createdAt": "2031-01-05T09:12:00Z",
+          "body": "Beans need poles."
+        },
+        {
+          "id": "700103",
+          "author": "sample-mira",
+          "createdAt": "2031-01-07T08:00:00Z",
+          "body": "Poles are in the shed."
+        }
+      ]
+    },
+    {
+      "id": "issue-2",
+      "title": "Order seeds",
+      "description": "",
+      "status": "open",
+      "type": "Task",
+      "labels": [],
+      "assignee": null,
+      "milestone": false,
+      "parent": "issue-1",
+      "blockedBy": ["issue-3"],
+      "customFields": [
+        {
+          "name": "Team",
+          "value": null
+        },
+        {
+          "name": "Effort",
+          "value": null
+        },
+        {
+          "name": "Target date",
+          "value": null
+        },
+        {
+          "name": "Platforms",
+          "value": ["Web", "Mobile"]
+        },
+        {
+          "name": "Customer note",
+          "value": null
+        },
+        {
+          "name": "Additional assignees",
+          "value": null
+        }
+      ],
+      "comments": []
+    },
+    {
+      "id": "issue-3",
+      "title": "Measure the beds",
+      "description": "Use the long tape.",
+      "status": "closed:completed",
+      "type": "Task",
+      "labels": ["beds"],
+      "assignee": "sample-mira",
+      "milestone": false,
+      "parent": "issue-1",
+      "blockedBy": [],
+      "customFields": [
+        {
+          "name": "Team",
+          "value": "Outdoor"
+        },
+        {
+          "name": "Effort",
+          "value": 0
+        },
+        {
+          "name": "Target date",
+          "value": null
+        },
+        {
+          "name": "Platforms",
+          "value": null
+        },
+        {
+          "name": "Customer note",
+          "value": null
+        },
+        {
+          "name": "Additional assignees",
+          "value": null
+        }
+      ],
+      "comments": [
+        {
+          "id": "700102",
+          "author": "ghost",
+          "createdAt": "2031-01-06T16:40:00Z",
+          "body": "Bed two is 3 by 1.2 metres."
+        }
+      ]
+    },
+    {
+      "id": "issue-4",
+      "title": "Build a greenhouse",
+      "description": "Too expensive for now.",
+      "status": "closed:not_planned",
+      "type": null,
+      "labels": [],
+      "assignee": null,
+      "milestone": false,
+      "parent": null,
+      "blockedBy": [],
+      "customFields": [
+        {
+          "name": "Team",
+          "value": null
+        },
+        {
+          "name": "Effort",
+          "value": null
+        },
+        {
+          "name": "Target date",
+          "value": null
+        },
+        {
+          "name": "Platforms",
+          "value": null
+        },
+        {
+          "name": "Customer note",
+          "value": null
+        },
+        {
+          "name": "Additional assignees",
+          "value": null
+        }
+      ],
+      "comments": [
+        {
+          "id": "700105",
+          "author": "sample-mira",
+          "createdAt": "2031-01-09T11:30:00Z",
+          "body": "Maybe next year."
+        }
+      ]
+    },
+    {
+      "id": "issue-6",
+      "title": "Write the watering schedule",
+      "description": "Morning or evening?",
+      "status": "open",
+      "type": "Task",
+      "labels": [],
+      "assignee": "sample-jonas",
+      "milestone": false,
+      "parent": null,
+      "blockedBy": ["issue-2"],
+      "customFields": [
+        {
+          "name": "Team",
+          "value": null
+        },
+        {
+          "name": "Effort",
+          "value": null
+        },
+        {
+          "name": "Target date",
+          "value": null
+        },
+        {
+          "name": "Platforms",
+          "value": null
+        },
+        {
+          "name": "Customer note",
+          "value": "Ask the neighbours first."
+        },
+        {
+          "name": "Additional assignees",
+          "value": null
+        }
+      ],
+      "comments": []
+    },
+    {
+      "id": "issue-7",
+      "title": "Watering plan",
+      "description": "Same as the schedule.",
+      "status": "closed:duplicate",
+      "type": null,
+      "labels": [],
+      "assignee": null,
+      "milestone": false,
+      "parent": null,
+      "blockedBy": [],
+      "customFields": [
+        {
+          "name": "Team",
+          "value": null
+        },
+        {
+          "name": "Effort",
+          "value": null
+        },
+        {
+          "name": "Target date",
+          "value": null
+        },
+        {
+          "name": "Platforms",
+          "value": null
+        },
+        {
+          "name": "Customer note",
+          "value": null
+        },
+        {
+          "name": "Additional assignees",
+          "value": null
+        }
+      ],
+      "comments": []
+    },
+    {
+      "id": "milestone-1",
+      "title": "First sowing",
+      "description": "Everything needed before sowing.",
+      "status": "open",
+      "type": null,
+      "labels": [],
+      "assignee": null,
+      "deadline": {
+        "date": "2031-04-01"
+      },
+      "milestone": true,
+      "parent": null,
+      "blockedBy": ["issue-1", "issue-2", "issue-3"],
+      "customFields": [],
+      "comments": []
+    },
+    {
+      "id": "milestone-2",
+      "title": "Winter extension",
+      "description": "",
+      "status": "closed:completed",
+      "type": null,
+      "labels": [],
+      "assignee": null,
+      "deadline": null,
+      "milestone": true,
+      "parent": null,
+      "blockedBy": ["issue-4"],
+      "customFields": [],
+      "comments": []
+    }
+  ]
+}

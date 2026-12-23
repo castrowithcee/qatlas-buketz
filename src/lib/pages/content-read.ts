@@ -3,6 +3,7 @@ import { withActingAccount } from "@/lib/db";
 import { openPage, renderPage } from "./collab";
 import { selectRevision } from "./content-sql";
 import { selectTitles } from "./content-titles";
+import type { Heading } from "./format/html";
 import { UUID } from "./read";
 
 export const CONTENT_FORMATS = ["markdown", "html", "json"] as const;
@@ -17,7 +18,13 @@ export async function readPageContent(
   actor: Actor,
   pageId: string,
   format: ContentFormat,
-): Promise<{ revision: number; body: Uint8Array<ArrayBuffer> } | null> {
+  { embedded = false } = {},
+): Promise<{
+  revision: number;
+  body: Uint8Array<ArrayBuffer>;
+  /** Only with embedded HTML. */
+  headings?: Heading[];
+} | null> {
   if (!UUID.test(pageId)) return null;
   const stored = await withActingAccount(actor, (client) =>
     selectRevision(client, pageId),
@@ -34,7 +41,7 @@ export async function readPageContent(
       : await withActingAccount(actor, (client) =>
           selectTitles(client, placeId, targets),
         );
-  const rendered = await renderPage({ page, as: format, titles });
+  const rendered = await renderPage({ page, as: format, titles, embedded });
   if (!rendered.ok) throw new Error("The stored page is not valid");
-  return { revision, body: rendered.text };
+  return { revision, body: rendered.text, headings: rendered.headings };
 }
