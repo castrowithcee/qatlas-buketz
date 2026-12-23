@@ -2,12 +2,10 @@ import { AppPage } from "@/app/_ui/app-page";
 import { LivePlace } from "@/app/_ui/live-place";
 import { TabNav } from "@/app/_ui/tab-nav";
 import { projectPath } from "@/lib/auth/routes";
-import { ownWorkspaces } from "../../../../own-workspaces";
 import { PROJECT_AREAS } from "./areas";
 import { TaskPane } from "./aufgaben/detail/task-pane";
 import { UndoNotice } from "./einstellungen/papierkorb/undo-notice";
 import { requireProject } from "./project";
-import { ProjectSwitcher } from "./project-switcher";
 
 // Not an access barrier: a layout is not rendered again on navigation, every page checks itself.
 export default async function ProjectLayout({
@@ -21,7 +19,6 @@ export default async function ProjectLayout({
 }) {
   const { id, projectId } = await params;
   const { actor, project } = await requireProject(id, projectId);
-  const workspaces = await ownWorkspaces();
 
   return (
     <LivePlace
@@ -41,14 +38,6 @@ export default async function ProjectLayout({
               .join(". ")}
           </p>
         )}
-        <ProjectSwitcher
-          projectId={projectId}
-          workspaces={workspaces.map(({ id, name, projects }) => ({
-            id,
-            name,
-            projects,
-          }))}
-        />
         <TabNav
           label="Projektbereiche"
           items={PROJECT_AREAS.map(({ title, path }) => ({

@@ -22,6 +22,8 @@ import {
   type TeamspaceChange,
 } from "@/lib/teamspaces";
 
+import type { AddedPlace } from "../projekte/actions";
+
 export type TeamspaceState = {
   tone: "info" | "error";
   message: string;
@@ -66,6 +68,21 @@ export async function createTeamspaceAction(
       ? INVALID[result.status]
       : FORBIDDEN;
   return { tone: "error", message, entered };
+}
+
+/** From the sidebar: under a default name, to be renamed in place. */
+export async function addTeamspaceAction(
+  workspaceId: string,
+): Promise<AddedPlace> {
+  const result = await createTeamspace(await actor(), workspaceId, {
+    name: "Neuer Teamspace",
+  });
+  if (result.status !== "created") {
+    return { status: "error", message: FORBIDDEN };
+  }
+  refresh();
+  const { id, name, version } = result.teamspace;
+  return { status: "created", id, name, version };
 }
 
 async function change(
@@ -118,6 +135,14 @@ export async function changeTeamspaceAction(
     { name: field(form, "name"), description: text(form, "description") },
     "Gespeichert.",
   );
+}
+
+/** The name alone; the form of the settings page would empty the description. */
+export async function renameTeamspaceAction(
+  _previous: TeamspaceState,
+  form: FormData,
+): Promise<TeamspaceState> {
+  return change(form, { name: field(form, "name") }, "Name geändert.");
 }
 
 export async function archiveTeamspaceAction(
