@@ -29,6 +29,9 @@ import { normalizeBaseDescription, normalizeBaseName } from "./rules";
 import { ENTRY_COUNT_SQL, UUID } from "./shared";
 
 export * from "./entries";
+export type { BaseEntry } from "./entry";
+export type { BaseCondition } from "./entry-filter";
+export * from "./entry-query";
 export {
   changeBaseField,
   createBaseField,

@@ -13,53 +13,23 @@ import {
 import { sameValue, type FieldValues } from "@/lib/fields/values";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChanges } from "@/lib/sync";
+import {
+  ENTRY_COLUMNS,
+  loadShape,
+  toEntry,
+  type BaseEntry,
+  type EntryRow,
+} from "./entry";
 import { seesTable } from "./fields";
 import { MAX_WRITTEN_ENTRIES, normalizeBaseDescription } from "./rules";
 import { UUID, type Refused } from "./shared";
 
 /**
- * The entries of a table. Reading needs project.view in the base, writing project.edit. This is the
- * only caller of the functions that write them, app.create_base_entries and
- * app.change_base_entries: they check the right and the form of a value, everything else about it
- * is checked here.
+ * Single entries of a table and writing them. Reading needs project.view in the base, writing
+ * project.edit. This is the only caller of the functions that write them, app.create_base_entries
+ * and app.change_base_entries: they check the right and the form of a value, everything else about
+ * it is checked here.
  */
-
-export type BaseEntry = {
-  id: string;
-  tableId: string;
-  /** The value of the first field as text, null when it is empty. */
-  name: string | null;
-  /** By field id, computed ones included. A field that is not listed is empty. */
-  values: FieldValues;
-  /** Plain text, empty when there is none. */
-  description: string;
-  version: number;
-};
-
-type EntryRow = Pick<
-  BaseEntry,
-  "id" | "tableId" | "description" | "version"
-> & {
-  doc: FieldValues;
-  createdAt: Date | string;
-  updatedAt: Date | string;
-  createdBy: string | null;
-  updatedBy: string | null;
-};
-
-/** The value of a computed field, undefined for every other type. */
-function computedValue(type: BaseFieldType, row: EntryRow) {
-  switch (type) {
-    case "created_at":
-      return new Date(row.createdAt).toISOString();
-    case "updated_at":
-      return new Date(row.updatedAt).toISOString();
-    case "created_by":
-      return row.createdBy;
-    case "updated_by":
-      return row.updatedBy;
-  }
-}
 
 async function selectEntry(
   client: PoolClient,
@@ -67,41 +37,12 @@ async function selectEntry(
   entryId: string,
 ): Promise<BaseEntry | null> {
   if (!UUID.test(entryId)) return null;
-  const entries = await client.query<EntryRow>(
-    `SELECT e.id, e.table_id AS "tableId", e.description, e.version, e.doc,
-            e.created_at AS "createdAt", e.updated_at AS "updatedAt",
-            e.created_by AS "createdBy", e.updated_by AS "updatedBy"
+  const { rows } = await client.query<EntryRow>(
+    `SELECT e.table_id AS "tableId", ${ENTRY_COLUMNS}
        FROM base_entry e WHERE e.table_id = $1 AND e.id = $2`,
     [tableId, entryId],
   );
-  const row = entries.rows[0];
-  if (!row) return null;
-  const fields = await client.query<{ id: string; type: BaseFieldType }>(
-    "SELECT id, type FROM base_field WHERE table_id = $1 ORDER BY position, id",
-    [tableId],
-  );
-  const values = { ...row.doc };
-  for (const { id, type } of fields.rows) {
-    const value = computedValue(type, row) ?? null;
-    if (value !== null) values[id] = value;
-  }
-  const first = fields.rows[0]!;
-  let name = values[first.id] ?? null;
-  if (name !== null && first.type === "single_select") {
-    const option = await client.query<{ name: string }>(
-      "SELECT name FROM base_field_option WHERE id = $1",
-      [name],
-    );
-    name = option.rows[0]?.name ?? null;
-  }
-  return {
-    id: row.id,
-    tableId: row.tableId,
-    name: name === null ? null : String(name),
-    values,
-    description: row.description,
-    version: row.version,
-  };
+  return rows[0] ? toEntry(rows[0], await loadShape(client, tableId)) : null;
 }
 
 /** One entry; null when it does not exist in this table for the actor. */
