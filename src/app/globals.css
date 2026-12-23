@@ -227,6 +227,22 @@ body {
       text-align: start;
       vertical-align: top;
     }
+    & :where(th, td)[data-width] {
+      width: attr(data-width px, auto);
+      min-width: attr(data-width px, 6rem);
+    }
+    & :where(th, td)[data-width="120"] {
+      min-width: 120px;
+    }
+    & :where(th, td)[data-width="200"] {
+      min-width: 200px;
+    }
+    & :where(th, td)[data-width="320"] {
+      min-width: 320px;
+    }
+    & :where(th, td)[data-width="480"] {
+      min-width: 480px;
+    }
     & th {
       font-weight: 600;
     }
@@ -278,10 +294,22 @@ body {
         gap: 1rem;
       }
       & [data-block="column"] {
-        /* The second value counts where attr() cannot give a number. */
-        flex: 1 1 0;
+        flex: 50 1 0;
         flex-grow: attr(data-width type(<number>), 50);
         min-width: 6rem;
+      }
+      /* What the menu offers, for browsers in which attr() cannot give a number. */
+      & [data-block="column"][data-width="25"] {
+        flex-grow: 25;
+      }
+      & [data-block="column"][data-width="33"] {
+        flex-grow: 33;
+      }
+      & [data-block="column"][data-width="67"] {
+        flex-grow: 67;
+      }
+      & [data-block="column"][data-width="75"] {
+        flex-grow: 75;
       }
     }
     & img {
@@ -314,6 +342,40 @@ body {
     }
     & [data-block="detailsSummary"] {
       font-weight: 600;
+    }
+    & [data-block="details"]:has(> button) {
+      display: flex;
+      padding: 0;
+
+      & > button {
+        display: grid;
+        flex: none;
+        place-items: center;
+        align-self: flex-start;
+        border-radius: var(--radius-box);
+
+        &::before {
+          content: "";
+          width: 0.5rem;
+          height: 0.5rem;
+          border: solid currentColor;
+          border-width: 0 2px 2px 0;
+          rotate: -45deg;
+        }
+      }
+      &[data-open] > button::before {
+        rotate: 45deg;
+      }
+      & > div {
+        flex: 1;
+        min-width: 0;
+        /* In line with the button. */
+        padding-block: 0.5625rem;
+        padding-inline-end: 0.75rem;
+      }
+      &:not([data-open]) > div > [data-block="detailsContent"] {
+        display: none;
+      }
     }
     & [data-content] > :first-child {
       margin-top: 0;
@@ -453,6 +515,14 @@ body {
       float: left;
       height: 0;
       color: var(--muted);
+      pointer-events: none;
+    }
+    & [data-block="detailsSummary"]:has(> br:only-child)::before {
+      content: "Titel";
+      float: left;
+      height: 0;
+      color: var(--muted);
+      font-weight: 400;
       pointer-events: none;
     }
   }

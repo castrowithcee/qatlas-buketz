@@ -145,9 +145,14 @@ function element(node: PmNode): DOMOutputSpec {
     case "tableRow":
       return ["tr", own, 0];
     case "tableHeader":
-      return ["th", { ...own, ...look("align") }, 0];
-    case "tableCell":
-      return ["td", { ...own, ...look("align") }, 0];
+    case "tableCell": {
+      const { colwidth } = look("colwidth") as { colwidth?: string };
+      return [
+        type === "tableHeader" ? "th" : "td",
+        { ...own, ...look("align"), "data-width": colwidth },
+        0,
+      ];
+    }
     case "horizontalRule":
       return ["hr", own];
     case "callout": {
@@ -228,7 +233,9 @@ function knownNode(name: string, spec: NodeSpec, unknown: UnknownTypes) {
     code: isCode,
     atom: spec.content === "none",
     selectable: spec.content === "none" && name !== "hardBreak",
-    defining: ["blockquote", "callout", "codeBlock", "listItem"].includes(name),
+    defining: /^(heading|blockquote|callout|codeBlock|listItem|taskItem)$/.test(
+      name,
+    ),
     isolating: /^(table|details|column)/.test(name),
     addAttributes: () => optional(names, ["checked"]),
     parseHTML: () => [

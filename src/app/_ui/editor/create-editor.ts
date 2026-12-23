@@ -3,10 +3,9 @@ import Collaboration from "@tiptap/extension-collaboration";
 import { Plugin } from "@tiptap/pm/state";
 import type * as Y from "yjs";
 import { FRAGMENT } from "@/lib/pages/collab/shape";
-import type { IssueCode } from "@/lib/pages/format/validate";
 import { BlockIds } from "./block-ids";
 import { Keyboard } from "./keyboard";
-import { pageLimits } from "./limits";
+import { pageLimits, type Refusal } from "./limits";
 import { nodeViews } from "./node-views";
 import { formatExtensions } from "./schema";
 import type { PageTitles } from "./titles";
@@ -24,7 +23,7 @@ const EmptyHint = Extension.create({
             firstChild!.type.name === "paragraph" &&
             firstChild!.childCount === 0;
           return isEmpty
-            ? { "data-placeholder": "Schreibe hier den Inhalt der Seite" }
+            ? { "data-placeholder": "Schreibe hier oder tippe / für Bausteine" }
             : ({} as Record<string, string>);
         },
       },
@@ -50,7 +49,7 @@ export function createPageEditor({
   titles: PageTitles;
   extensions?: Extensions;
   /** A change would break a limit of the format and is not made. */
-  onRefused: (code: IssueCode) => void;
+  onRefused: (code: Refusal) => void;
   /**
    * The page has something this editor cannot show. It keeps all of it, but takes no changes any more. `canRetry`: a
    * new editor may be able to.

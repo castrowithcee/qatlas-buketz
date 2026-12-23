@@ -94,7 +94,9 @@ export const BlockIds = Extension.create({
           transformPasted(slice, view) {
             // Moved inside of the page.
             if (view.dragging && !isCopying) return slice;
-            const content = withNewIds(withoutControls(slice.content));
+            const { spec } = view.state.selection.$from.parent.type;
+            const clean = withoutControls(slice.content, spec.code);
+            const content = withNewIds(clean);
             return new Slice(content, slice.openStart, slice.openEnd);
           },
         },

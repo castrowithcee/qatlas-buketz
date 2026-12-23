@@ -1,0 +1,266 @@
+"use client";
+
+import type { Editor } from "@tiptap/core";
+import { NodeSelection, Selection } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type RefObject,
+} from "react";
+import { DropMark, useDrag, type Found } from "../drag";
+import { Icon } from "../icons";
+import { MenuPopover, type MenuItem } from "../menu";
+import { moveBlocks } from "./block-commands";
+import { blockMenu, type MenuEntry } from "./block-menu";
+import { blocksAround, isItem, nodesOf, selectedBlocks } from "./block-range";
+import { applyChange, canChange } from "./change";
+import { EntryLabel } from "./entry-label";
+import { openTool, setTool } from "./tool-state";
+import { useEditorValue } from "./use-editor";
+
+const BACK = "back";
+
+/**
+ * The menu of the selected blocks as the items of one level, with the way back to the one before. `onDone` is called
+ * when something was chosen that is no further level.
+ */
+export function useBlockMenu(editor: Editor, onDone: () => void) {
+  // Everything it offers depends on the page as it is.
+  useEditorValue(editor, (state) => state);
+  const [level, setLevel] = useState(0);
+  const [path, setPath] = useState<string[]>([]);
+  const menu = blockMenu(editor.state, level);
+  let { title, entries } = menu ?? { title: "Baustein", entries: [] };
+  for (const id of path) {
+    const entry = entries.find((it) => it.id === id);
+    if (!entry?.entries) break;
+    title = entry.label;
+    entries = entry.entries();
+  }
+  const items: MenuItem[] = [
+    ...(path.length > 0 || level > 0
+      ? [{ id: BACK, label: "Zurück", icon: "back" as const, more: true }]
+      : []),
+    ...entries.map((entry) => ({
+      id: entry.id,
+      label: <EntryLabel entry={entry} />,
+      icon: entry.icon,
+      disabled: entry.disabled,
+      checked: entry.checked,
+      toggle: entry.toggle,
+      shortcut: entry.shortcut,
+      more: entry.entries !== undefined || entry.level !== undefined,
+    })),
+  ];
+
+  function select(id: string) {
+    const entry: MenuEntry | undefined = entries.find((it) => it.id === id);
+    if (id === BACK) {
+      if (path.length > 0) setPath(path.slice(0, -1));
+      else setLevel(level - 1);
+    } else if (entry?.level !== undefined) setLevel(entry.level);
+    else if (entry?.entries) setPath([...path, id]);
+    else {
+      if (entry?.change) applyChange(editor.view, entry.change);
+      onDone();
+    }
+  }
+  return { title, items, select };
+}
+
+/** Where the element of the selected blocks is in the window. */
+function rectOfSelected(view: EditorView): DOMRect {
+  const blocks = selectedBlocks(view.state);
+  const dom = blocks && view.nodeDOM(blocks.start);
+  return (dom instanceof HTMLElement ? dom : view.dom).getBoundingClientRect();
+}
+
+function BlockMenu({ editor }: { editor: Editor }) {
+  const { view } = editor;
+  const popover = useRef<HTMLDivElement>(null);
+  const { title, items, select } = useBlockMenu(editor, () => view.focus());
+  useEffect(() => popover.current!.showPopover(), []);
+  return (
+    <MenuPopover
+      ref={popover}
+      label={title}
+      items={items}
+      anchor={() => {
+        const { left, top } = rectOfSelected(view);
+        return { left, top, bottom: top + LINE };
+      }}
+      onSelect={({ id }) => select(id)}
+      onClose={() => view.focus()}
+      onToggle={(isOpen) => {
+        if (!isOpen && !view.isDestroyed) setTool(view, null);
+      }}
+    />
+  );
+}
+
+/** Height of the first line, which the handle stands beside. */
+const LINE = 28;
+/** So near to the edge of a block it is the block itself that is meant, not one inside of it. */
+const EDGE = 6;
+
+/** The selection that the block at this height would have. */
+function selectionAt(view: EditorView, x: number, y: number): Selection | null {
+  const { left, right } = view.dom.getBoundingClientRect();
+  const inside = Math.max(left + 2, Math.min(x, right - 2));
+  const place = view.posAtCoords({ left: inside, top: y });
+  if (!place) return null;
+  const { doc } = view.state;
+  const node = place.inside >= 0 ? doc.nodeAt(place.inside) : null;
+  return node?.isBlock && node.isAtom
+    ? NodeSelection.create(doc, place.inside)
+    : Selection.near(doc.resolve(place.pos));
+}
+
+/** Where the selected blocks would land when they are dropped here. */
+function locateDrop(
+  view: EditorView,
+  x: number,
+  y: number,
+): Found<number> | null {
+  const { state } = view;
+  const own = selectedBlocks(state);
+  const selection = selectionAt(view, x, y);
+  const chain: Found<number>[] = [];
+  if (!own || !selection) return null;
+  let target = selectedBlocks({ doc: state.doc, selection });
+  for (; target; target = blocksAround(target)) {
+    const { start, end } = target;
+    if (start >= own.start && end <= own.end) return null;
+    const dom = view.nodeDOM(start);
+    if (!(dom instanceof HTMLElement)) continue;
+    const { left, top, bottom, width } = dom.getBoundingClientRect();
+    const isBefore = y < (top + bottom) / 2;
+    const drop = isBefore ? start : end;
+    const canDrop =
+      canChange(state, (tr) => moveBlocks(tr, selectedBlocks(tr)!, drop)) ||
+      drop === own.start ||
+      drop === own.end;
+    if (!canDrop) continue;
+    const found = { drop, mark: { left, top: isBefore ? top : bottom, width } };
+    const isAtEdge = y < top + EDGE || y > bottom - EDGE;
+    if (chain.length === 0 || isAtEdge) chain.push(found);
+  }
+  const found = chain.at(-1);
+  const isSame = found?.drop === own.start || found?.drop === own.end;
+  return found && !isSame ? found : null;
+}
+
+/**
+ * Beside the block below the mouse: a click opens its menu, and with it the block is dragged. There is no other way to
+ * see it, so it may be smaller than what a finger needs. All it does is in the menu of the keyboard, too.
+ */
+export function BlockHandle({
+  editor,
+  area,
+}: {
+  editor: Editor;
+  /** Around the editor. */
+  area: RefObject<HTMLElement | null>;
+}) {
+  const { view } = editor;
+  const handle = useRef<HTMLButtonElement>(null);
+  const isOpen = useEditorValue(editor, (state) => openTool(state) === "block");
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(
+    null,
+  );
+  /** Of the block that the handle stands beside. */
+  const hovered = useRef<{ x: number; y: number }>(null);
+  const { mark, start } = useDrag<number>(area, (drop) => {
+    applyChange(view, (tr) => {
+      const blocks = selectedBlocks(tr);
+      return blocks !== null && moveBlocks(tr, blocks, drop);
+    });
+    setPlace(null);
+  });
+
+  useEffect(() => {
+    const host = area.current!;
+    let frame = 0;
+    const move = (event: globalThis.PointerEvent) => {
+      if (event.pointerType !== "mouse" || event.buttons !== 0) return;
+      if (handle.current?.contains(event.target as Element)) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const { clientX: x, clientY: y } = event;
+        if (view.isDestroyed || !view.editable) return setPlace(null);
+        const selection = selectionAt(view, x, y);
+        const blocks =
+          selection && selectedBlocks({ doc: view.state.doc, selection });
+        const dom = blocks && view.nodeDOM(blocks.start);
+        if (!(dom instanceof HTMLElement)) return setPlace(null);
+        const rect = dom.getBoundingClientRect();
+        // The bullet of an item stands outside of it.
+        const { left } = isItem(nodesOf(blocks!)[0]!)
+          ? dom.parentElement!.getBoundingClientRect()
+          : rect;
+        const origin = host.getBoundingClientRect();
+        hovered.current = { x: Math.max(x, rect.left + 2), y };
+        setPlace({
+          left: left - origin.left,
+          top: rect.top - origin.top,
+        });
+      });
+    };
+    const leave = () => {
+      cancelAnimationFrame(frame);
+      setPlace(null);
+    };
+    host.addEventListener("pointermove", move);
+    host.addEventListener("pointerleave", leave);
+    // The blocks move away from it while somebody writes.
+    view.dom.addEventListener("keydown", leave);
+    return () => {
+      cancelAnimationFrame(frame);
+      host.removeEventListener("pointermove", move);
+      host.removeEventListener("pointerleave", leave);
+      view.dom.removeEventListener("keydown", leave);
+    };
+  }, [area, view]);
+
+  /** Several selected blocks stay selected when the handle is beside one of them. */
+  function press(event: PointerEvent) {
+    const at = hovered.current;
+    const selection = at && selectionAt(view, at.x, at.y);
+    if (!selection) return;
+    const { state } = view;
+    const blocks = selectedBlocks({ doc: state.doc, selection });
+    const own = selectedBlocks(state);
+    const isInside =
+      blocks && own && blocks.start >= own.start && blocks.end <= own.end;
+    if (!isInside) view.dispatch(state.tr.setSelection(selection));
+    start(event, (x, y) => locateDrop(view, x, y));
+  }
+
+  return (
+    <>
+      {place && (
+        <button
+          ref={handle}
+          type="button"
+          data-block-handle
+          // The keyboard has its own way to the menu.
+          tabIndex={-1}
+          aria-label="Baustein verschieben oder ändern"
+          title="Ziehen zum Verschieben, Klicken für das Menü"
+          onPointerDown={press}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setTool(view, "block")}
+          className="text-muted hover:text-fg hover:bg-active rounded-control absolute z-10 flex h-7 min-h-0 w-8 min-w-0 -translate-x-full cursor-grab touch-none items-center justify-center"
+          style={place}
+        >
+          <Icon name="drag" />
+        </button>
+      )}
+      <DropMark mark={mark} />
+      {isOpen && <BlockMenu editor={editor} />}
+    </>
+  );
+}

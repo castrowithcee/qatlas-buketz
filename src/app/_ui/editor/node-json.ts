@@ -1,4 +1,4 @@
-import type { Mark, Node } from "@tiptap/pm/model";
+import { Mark, type Node, type Schema } from "@tiptap/pm/model";
 import { MARKS_ATTRIBUTE } from "@/lib/pages/collab/shape";
 import type { UnknownMark, UnknownNode } from "@/lib/pages/format/types";
 
@@ -32,4 +32,18 @@ export function nodeJson(node: Node): UnknownNode {
     ...(node.childCount > 0 && { content: node.children.map(nodeJson) }),
     ...(Array.isArray(marks) && { marks: marks as UnknownMark[] }),
   };
+}
+
+/** A node of the block format for the editor. */
+export function jsonNode(schema: Schema, json: UnknownNode): Node {
+  const { type, attrs, text, marks = [], content = [] } = json;
+  if (type === "text") {
+    const own = marks.map((it) => schema.markFromJSON(it));
+    return schema.text(text!, Mark.setFrom(own));
+  }
+  return schema.node(
+    type,
+    { ...attrs, ...(marks.length > 0 && { [MARKS_ATTRIBUTE]: marks }) },
+    content.map((it) => jsonNode(schema, it as UnknownNode)),
+  );
 }

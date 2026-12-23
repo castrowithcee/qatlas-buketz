@@ -12,21 +12,24 @@ import {
 import { authClient } from "@/lib/auth/client";
 import type { Heading } from "@/lib/pages/format/html";
 import { MAX_BLOCKS } from "@/lib/pages/format/limits";
-import type { IssueCode } from "@/lib/pages/format/validate";
 import { Button } from "../button";
 import type { PageDisplay } from "../editable-page";
 import { Notice } from "../form";
 import { Outline } from "../page-outline";
 import { SaveLook } from "../save-state";
 import { loadTitlesAction } from "./actions";
+import { BlockHandle } from "./block-handle";
 import { createPageEditor } from "./create-editor";
-import { countBlocks } from "./limits";
+import { FormatBar } from "./format-bar";
+import { countBlocks, type Refusal } from "./limits";
 import {
   openPageSession,
   type PageEnd,
   type PageSession,
   type PageState,
 } from "./page-session";
+import { pageTools } from "./page-tools";
+import { SlashMenu } from "./slash-menu";
 import { PageTitles } from "./titles";
 
 export type PageEditorProps = {
@@ -77,11 +80,13 @@ const END: Record<PageEnd, string> = {
 const OWN_TEXT =
   " Was du geschrieben hast, liegt auf diesem Gerät und geht nicht verloren.";
 
-const REFUSED: Partial<Record<IssueCode, string>> = {
+const REFUSED: Partial<Record<Refusal, string>> = {
   too_many_blocks: `Eine Seite hat höchstens ${MAX_BLOCKS.toLocaleString("de-DE")} Bausteine. Lege für mehr eine weitere Seite an.`,
   too_deep: "Tiefer lassen sich Bausteine nicht verschachteln.",
   paragraph_too_complex:
     "Dieser Absatz hat zu viele Auszeichnungen. Teile ihn auf.",
+  change_too_large:
+    "Das ist zu viel auf einmal. Füge es in kleineren Teilen ein.",
 };
 const NOT_POSSIBLE = "Das geht an dieser Stelle nicht.";
 
@@ -121,8 +126,11 @@ export function PageEditor({
     store.getState,
   );
 
+  const area = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<Editor>(null);
+  /** The same for the menus, once it is ready. */
+  const [ready, setReady] = useState<Editor | null>(null);
   /** Counts the editors that could not show the page, but a new one can. */
   const [round, setRound] = useState(0);
   const [cannotShow, setCannotShow] = useState(false);
@@ -134,16 +142,21 @@ export function PageEditor({
     if (!doc || cannotShow) return;
     let isGone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const titles = new PageTitles((targets) =>
+      loadTitlesAction(pageId, targets),
+    );
     const created = createPageEditor({
       element: host.current!,
       document: doc,
-      titles: new PageTitles((targets) => loadTitlesAction(pageId, targets)),
+      titles,
+      extensions: pageTools({ titles, onNotice: setRefusal }),
       onRefused: (code) => setRefusal(REFUSED[code] ?? NOT_POSSIBLE),
       onUnknown: (canRetry) => {
         if (canRetry) setRound((count) => count + 1);
         else setCannotShow(true);
       },
       onChange(changed) {
+        setReady(changed);
         setRefusal("");
         clearTimeout(timer);
         timer = setTimeout(() => {
@@ -160,6 +173,7 @@ export function PageEditor({
     return () => {
       isGone = true;
       clearTimeout(timer);
+      setReady(null);
       created.destroy();
       editor.current = null;
     };
@@ -234,7 +248,18 @@ export function PageEditor({
         </Notice>
       )}
       {isShown && <Outline headings={headings} />}
-      <div ref={host} hidden={!isShown} />
+      <div ref={area} className="relative" hidden={!isShown}>
+        {ready && isShown && isWritable && (
+          <BlockHandle editor={ready} area={area} />
+        )}
+        <div ref={host} />
+        {ready && isShown && isWritable && (
+          <>
+            <SlashMenu editor={ready} />
+            <FormatBar editor={ready} />
+          </>
+        )}
+      </div>
     </div>
   );
 }
