@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  DEFAULT_STREAM_LIMITS,
+  streamLimitsSchema,
+} from "@/lib/sync/stream-limits";
 import { allowedNetworksSchema } from "@/lib/webhooks/address";
 import { trashDaysSchema, type TrashDays } from "@/lib/workspaces/trash-days";
 
@@ -20,6 +24,10 @@ export const INSTANCE_SETTINGS = {
   "link_previews.enabled": {
     schema: z.boolean(),
     fallback: true as boolean,
+  },
+  "sync.stream_limits": {
+    schema: streamLimitsSchema,
+    fallback: DEFAULT_STREAM_LIMITS,
   },
 } satisfies Record<string, { schema: z.ZodType; fallback: unknown }>;
 

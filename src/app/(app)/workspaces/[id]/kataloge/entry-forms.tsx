@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import type { CatalogEntry } from "@/lib/catalogs";
 import {
   ENTRY_NAME_MAX_LENGTH,
+  hasColor,
   STATUS_CATEGORIES,
   type Catalog,
 } from "@/lib/catalogs/rules";
@@ -43,7 +44,7 @@ export function CreateEntryForm({
           }))}
         />
       )}
-      {catalog === "labels" && <ColorSelect />}
+      {hasColor(catalog) && <ColorSelect />}
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
       <SubmitButton busy={pending}>Anlegen</SubmitButton>
     </form>
@@ -94,7 +95,7 @@ export function ChangeEntryForm({
         required
         maxLength={ENTRY_NAME_MAX_LENGTH}
       />
-      {catalog === "labels" && <ColorSelect value={entry.color} />}
+      {hasColor(catalog) && <ColorSelect value={entry.color} />}
       <div className="flex flex-wrap gap-2">
         {/* First, so that Enter in the name field saves. */}
         {button("save", "Speichern")}

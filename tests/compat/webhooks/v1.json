@@ -1,0 +1,121 @@
+[
+  {
+    "version": 1,
+    "id": "00000000-0000-4000-8000-000000000101",
+    "type": "task.status_changed",
+    "timestamp": "2026-02-01T12:30:00.000Z",
+    "data": {
+      "project": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Garten"
+      },
+      "task": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "title": "Hochbeet bauen",
+        "status": {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "name": "Erledigt",
+          "category": "done"
+        }
+      },
+      "actor": {
+        "type": "agent",
+        "tokenName": "Planungsagent",
+        "account": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "name": "Erika Beispiel"
+        }
+      },
+      "changes": [
+        {
+          "field": "status",
+          "oldValue": "00000000-0000-4000-8000-000000000005",
+          "newValue": "00000000-0000-4000-8000-000000000003"
+        }
+      ]
+    }
+  },
+  {
+    "version": 1,
+    "id": "00000000-0000-4000-8000-000000000102",
+    "type": "task.created",
+    "timestamp": "2026-02-01T12:30:00.000Z",
+    "data": {
+      "project": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Garten"
+      },
+      "task": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "title": "Hochbeet bauen",
+        "status": {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "name": "Erledigt",
+          "category": "done"
+        }
+      },
+      "actor": {
+        "type": "account",
+        "tokenName": null,
+        "account": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "name": "Erika Beispiel"
+        }
+      },
+      "changes": []
+    }
+  },
+  {
+    "version": 1,
+    "id": "00000000-0000-4000-8000-000000000103",
+    "type": "comment.created",
+    "timestamp": "2026-02-01T12:30:00.000Z",
+    "data": {
+      "project": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Garten"
+      },
+      "task": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "title": "Hochbeet bauen",
+        "status": {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "name": "Erledigt",
+          "category": "done"
+        }
+      },
+      "actor": {
+        "type": "account",
+        "tokenName": null,
+        "account": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "name": "Erika Beispiel"
+        }
+      },
+      "comment": {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "body": "Ich bringe die Säge mit."
+      }
+    }
+  },
+  {
+    "version": 1,
+    "id": "00000000-0000-4000-8000-000000000104",
+    "type": "webhook.test",
+    "timestamp": "2026-02-01T12:30:00.000Z",
+    "data": {
+      "project": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Garten"
+      },
+      "actor": {
+        "type": "account",
+        "tokenName": null,
+        "account": {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "name": "Erika Beispiel"
+        }
+      }
+    }
+  }
+]

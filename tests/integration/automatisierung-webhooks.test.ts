@@ -1,7 +1,10 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import type { Webhook, WebhookDelivery, WebhookMessage } from "@/lib/webhooks";
+import { WEBHOOK_PAYLOAD_VERSION } from "@/lib/webhooks/rules";
+import { missingFields } from "../compat/shape";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 
 // Webhooks from the change of a task to the receiver of compose.ci.yaml, through the API and the
@@ -113,6 +116,21 @@ const arrived = (key: string, count = 1) =>
     300,
   );
 const message = ({ body }: Received) => JSON.parse(body) as WebhookMessage;
+
+/** What the published sample of this type holds and the message lacks. */
+const lacking = (type: string, received: Received) => {
+  const samples = JSON.parse(
+    readFileSync(
+      new URL(
+        `../compat/webhooks/v${WEBHOOK_PAYLOAD_VERSION}.json`,
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ) as WebhookMessage[];
+  const sample = samples.find((entry) => entry.type === type);
+  return missingFields(sample, message(received));
+};
 
 type Task = { id: string; version: number };
 const createTask = async (title: string, place = project) =>
@@ -352,6 +370,8 @@ describe("delivering", () => {
         comment: { body: "Fertig" },
       },
     });
+    expect(lacking("task.status_changed", first!)).toEqual([]);
+    expect(lacking("comment.created", second!)).toEqual([]);
     expect(first!.body + second!.body).not.toContain(hidden.id);
     const entries = await logUntil(hook, (last) => last.status !== "pending");
     expect(entries).toHaveLength(2);
@@ -389,6 +409,7 @@ INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${task.id}'
     expect(out).toBe("");
     const [only] = await arrived("rollback");
     expect(message(only!)).toMatchObject({ data: { task: { id: task.id } } });
+    expect(lacking("task.created", only!)).toEqual([]);
     expect(await log(hook)).toHaveLength(1);
   });
 
@@ -430,6 +451,7 @@ INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${task.id}'
     );
     const all = await arrived("error", 3);
     expect(message(all[2]!).type).toBe("webhook.test");
+    expect(lacking("webhook.test", all[2]!)).toEqual([]);
   });
 
   it("reaches no private address through a name and follows no redirect", async () => {

@@ -10,6 +10,7 @@ import {
   changeCatalogEntry,
   COLORS,
   createCatalogEntry,
+  hasColor,
   STATUS_CATEGORIES,
   type CatalogEntryChange,
   type ChangeEntryResult,
@@ -76,7 +77,7 @@ export async function createEntryAction(
   const input: NewCatalogEntry =
     catalog === "statuses"
       ? { catalog, name, category: choice(form, "category", STATUS_CATEGORIES) }
-      : catalog === "labels"
+      : hasColor(catalog)
         ? { catalog, name, color: choice(form, "color", COLORS) }
         : { catalog, name };
   const result = await createCatalogEntry(
@@ -116,7 +117,7 @@ export async function changeEntryAction(
       break;
     default:
       change.name = field(form, "name");
-      if (catalog === "labels") change.color = choice(form, "color", COLORS);
+      if (hasColor(catalog)) change.color = choice(form, "color", COLORS);
   }
   const result = await changeCatalogEntry(
     await actor(),

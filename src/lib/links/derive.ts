@@ -73,3 +73,33 @@ export function listBlockReferences(content: unknown[]): BlockReference[] {
   for (const node of content) visit(node, "");
   return [...found.values()];
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type BlockFile = { block: string; id: string };
+
+/** The files that the blocks of a page show with image, file or a reference, per nearest block. */
+export function listBlockFiles(content: unknown[]): BlockFile[] {
+  const found = new Map<string, BlockFile>();
+  const visit = (node: unknown, around: string) => {
+    if (!isObject(node) || !NODES.has(node.type as string)) return;
+    const attrs = isObject(node.attrs) ? node.attrs : {};
+    const block = typeof attrs.id === "string" ? attrs.id : around;
+    const file =
+      node.type === "image" || node.type === "file"
+        ? attrs.file
+        : (node.type === "reference" || node.type === "bookmark") &&
+            attrs.kind === "file"
+          ? attrs.target
+          : undefined;
+    if (typeof file === "string" && UUID.test(file)) {
+      const id = file.toLowerCase();
+      found.set(`${block} ${id}`, { block, id });
+    }
+    if (Array.isArray(node.content)) {
+      for (const child of node.content) visit(child, block);
+    }
+  };
+  for (const node of content) visit(node, "");
+  return [...found.values()];
+}

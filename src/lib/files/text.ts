@@ -88,13 +88,15 @@ async function record(
   { fileId, version }: ReadJob,
   outcome: TextOutcome,
 ): Promise<void> {
-  await query("SELECT app.record_file_text($1, $2, $3, $4, $5, $6)", [
+  await query("SELECT app.record_file_text($1, $2, $3, $4, $5, $6, $7, $8)", [
     fileId,
     version,
     outcome.status === "text" ? "read" : outcome.status,
     outcome.status === "text" ? outcome.text : null,
     outcome.status === "text" && outcome.truncated,
     outcome.status === "unreadable" ? outcome.reason : null,
+    outcome.status === "text" ? (outcome.sections?.starts ?? null) : null,
+    outcome.status === "text" ? (outcome.sections?.ids ?? null) : null,
   ]);
 }
 
