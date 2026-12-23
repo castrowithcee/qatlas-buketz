@@ -36,6 +36,8 @@ const stored = vi.hoisted(() => ({
   pages: {} as Record<string, Uint8Array[]>,
   /** Runs before a change is stored. */
   before: async () => {},
+  /** What was asked to be stored: by whom, and how many changes together. */
+  calls: [] as [account: string, changes: number][],
   /** Runs before it is answered what connections may do. */
   beforeCheck: async () => {},
   /** Accounts that may not do everything. */
@@ -75,12 +77,13 @@ vi.mock("@/lib/pages", () => ({
     updates: stored.pages[id]!.slice(revision),
   }),
   storeLiveChange: async (
-    _actor: unknown,
+    { accountId }: { accountId: string },
     id: string,
     copy: PageCopy,
     revision: number,
     changes: Uint8Array[],
   ) => {
+    stored.calls.push([accountId, changes.length]);
     await stored.before();
     const log = stored.pages[id]!;
     const missed = log.slice(revision);
@@ -123,6 +126,7 @@ beforeEach(() => {
   stored.beforeCheck = async () => {};
   stored.rights = { reader: "view", outsider: null };
   stored.signedOut.clear();
+  stored.calls = [];
 });
 afterEach(() => {
   for (const client of clients.splice(0)) client.destroy();
@@ -334,6 +338,131 @@ it("refuses another origin and other addresses", async () => {
   expect(await status(collabPath(page), "https://other.test")).toBe("refused");
   expect(await status(collabPath(page))).toBe("refused");
   expect(await status("/collab/x", ORIGIN)).toBe("refused");
+});
+
+describe("many changes", () => {
+  /** Lets nothing be stored until it is called, but the calls arrive. */
+  function block() {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    stored.before = () => promise;
+    return () => {
+      stored.before = async () => {};
+      resolve();
+    };
+  }
+  /** Confirmations that something is stored. */
+  function confirmations({ provider }: TestClient) {
+    const counted = { count: 0 };
+    provider.on("message", ({ message }: { message: { data: Uint8Array } }) => {
+      const bytes = [...new Uint8Array(message.data)];
+      if (bytes.at(-2) === 8 && bytes.at(-1) === 1) counted.count++;
+    });
+    return counted;
+  }
+  const isCalled = (times: number) =>
+    soon(() => expect(stored.calls).toHaveLength(times));
+  const arrive = () => new Promise((done) => setTimeout(done, 200));
+
+  it("are stored one by one as long as nothing waits", async () => {
+    startWith("Start");
+    const anna = await editing("anna");
+    stored.calls = [];
+    for (let n = 1; n <= 3; n++) {
+      anna.text.insert(0, "x");
+      await soon(() => expect(anna.isSaved()).toBe(true));
+    }
+    expect(stored.calls).toEqual(Array(3).fill(["anna", 1]));
+  });
+
+  it("are stored together when they wait, and each is confirmed", async () => {
+    startWith("Start");
+    const [anna, ben] = [await editing("anna"), await editing("ben")];
+    const confirmed = confirmations(anna);
+    stored.calls = [];
+    const go = block();
+    anna.text.insert(0, "x");
+    await isCalled(1);
+    for (let n = 0; n < 250; n++) {
+      anna.text.insert(0, "x");
+      if (n % 25 === 0) ben.text.insert(ben.text.length, "y");
+    }
+    await arrive();
+    expect(confirmed.count).toBe(0);
+    go();
+    await soon(() => expect(anna.isSaved() && ben.isSaved()).toBe(true));
+    expect(confirmed.count).toBe(251);
+    const changesOf = (account: string) =>
+      stored.calls.filter(([by]) => by === account).map(([, count]) => count);
+    const sum = (counts: number[]) => counts.reduce((a, b) => a + b);
+    expect(sum(changesOf("anna"))).toBe(251);
+    expect(sum(changesOf("ben"))).toBe(10);
+    expect(Math.max(...changesOf("anna"))).toBeLessThanOrEqual(200);
+    expect(stored.calls.length).toBeLessThan(20);
+    await reads(ben, `${"x".repeat(251)}Start${"y".repeat(10)}`);
+  });
+
+  it("confirms nothing after one that is refused, but all before it", async () => {
+    startWith("Start");
+    const anna = await editing("anna");
+    const confirmed = confirmations(anna);
+    const go = block();
+    anna.text.insert(0, "1");
+    await soon(() => expect(stored.calls.at(-1)).toEqual(["anna", 1]));
+    anna.text.insert(0, "2");
+    anna.text.insert(0, "3");
+    anna.provider.document.getMap("other").set("a", "b");
+    anna.text.insert(0, "4");
+    await arrive();
+    go();
+    await soon(() => expect(anna.closed).toEqual([COLLAB_CLOSE.invalidChange]));
+    expect(storedText()).toBe("321Start");
+    expect(confirmed.count).toBe(3);
+    expect(anna.provider.hasUnsyncedChanges).toBe(true);
+  });
+
+  it("does not store what waited for its turn when the session ended", async () => {
+    startWith("Start");
+    const [anna, ben] = [await editing("anna"), await editing("ben")];
+    stored.calls = [];
+    const go = block();
+    ben.text.insert(0, "y");
+    await isCalled(1);
+    anna.text.insert(0, "x");
+    await arrive();
+    stored.signedOut.add("anna");
+    collab.accessChanged("anna");
+    await soon(() =>
+      expect(anna.closed).toEqual([COLLAB_CLOSE.unauthenticated]),
+    );
+    go();
+    await soon(() => expect(ben.isSaved()).toBe(true));
+    await arrive();
+    expect(storedText()).toBe("yStart");
+    expect(stored.calls).toEqual([["ben", 1]]);
+  });
+
+  it("asks what still holds before it is the turn of a change", async () => {
+    startWith("Start");
+    const [anna, ben] = [await editing("anna"), await editing("ben")];
+    stored.calls = [];
+    const go = block();
+    ben.text.insert(0, "y");
+    await isCalled(1);
+    anna.text.insert(0, "x");
+    await arrive();
+    let answer = () => {};
+    stored.beforeCheck = () => new Promise((done) => (answer = done));
+    collab.accessChanged("anna");
+    go();
+    await soon(() => expect(ben.isSaved()).toBe(true));
+    ben.text.insert(0, "y");
+    await soon(() => expect(ben.isSaved()).toBe(true));
+    expect(storedText()).toBe("yyStart");
+    stored.beforeCheck = async () => {};
+    answer();
+    await soon(() => expect(anna.isSaved()).toBe(true));
+    expect([...storedText()].toSorted().join("")).toBe("Sarttxyy");
+  });
 });
 
 describe("a right that ends", () => {

@@ -267,7 +267,7 @@ COMMIT;`,
       editing(page, "anna"),
     ]);
     expect(reader.provider.authorizedScope).toBe("readonly");
-    reader.text.insert(0, "x");
+    reader.text.insert(0, "q");
     anna.text.insert(4, "!");
     await until("the change of anna arrives", () =>
       all(reader).includes("Text!"),
@@ -278,7 +278,7 @@ COMMIT;`,
     await until("the reader has the page", () => reader.provider.isSynced);
     expect(reader.provider.hasUnsyncedChanges).toBe(true);
     expect((await read(page)).text.trim()).toBe("Text!");
-    expect(all(anna)).not.toContain("x");
+    expect(all(anna)).not.toContain("q");
   });
 
   it("refuses who does not belong there", async () => {
@@ -373,7 +373,7 @@ describe("a right that ends while the page is open", () => {
       () => provider.authorizedScope === "readonly",
       1,
     );
-    reduced.text.insert(0, "x");
+    reduced.text.insert(0, "q");
     anna.text.insert(4, "!");
     await until("the change of anna arrives", () =>
       all(reduced).includes("Text!"),

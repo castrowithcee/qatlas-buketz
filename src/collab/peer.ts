@@ -17,6 +17,21 @@ type Socket = WebSocketLike & {
 /** How much of what a browser sent may wait here. */
 export type QueueLimit = { messages: number; bytes: number };
 
+/** A message that is not done yet. */
+export type Waiting = {
+  message: Uint8Array;
+  /** Of the page, when it holds one. */
+  change: Uint8Array | null;
+  /** Together with one before it. */
+  isStored: boolean;
+  /** It was not possible together with others. */
+  isAlone: boolean;
+};
+
+/** Changes stored together. One change may be larger. */
+const BUNDLE_CHANGES = 200;
+const BUNDLE_BYTES = 200_000;
+
 /** A browser that has a page open, or asks for that. To Hocuspocus it is the socket. */
 export class Peer implements WebSocketLike {
   /** Nothing goes in or out any more. */
@@ -31,7 +46,9 @@ export class Peer implements WebSocketLike {
   /** Changes that build on something this browser has not sent yet, without a confirmation. */
   readonly incomplete: Uint8Array[] = [];
 
-  private readonly queued: QueueLimit = { messages: 0, bytes: 0 };
+  /** In the order they came, which is the one Hocuspocus handles them in. */
+  private readonly queue: Waiting[] = [];
+  private queuedBytes = 0;
   private held: { messages: Uint8Array[]; end: () => void } | null = null;
   /** Resolves when nothing is held. */
   private released: Promise<void> = Promise.resolve();
@@ -81,17 +98,46 @@ export class Peer implements WebSocketLike {
     receiver._maxPayload = bytes;
   }
 
-  /** Counts a message until it is done. False when there is no place left. */
-  take({ byteLength }: Uint8Array, limit: QueueLimit): boolean {
-    this.queued.messages += 1;
-    this.queued.bytes += byteLength;
-    const { messages, bytes } = this.queued;
-    return messages <= limit.messages && bytes <= limit.bytes;
+  /** Keeps a message until it is done. False when there is no place left. */
+  take(
+    message: Uint8Array,
+    change: Uint8Array | null,
+    limit: QueueLimit,
+  ): boolean {
+    this.queue.push({ message, change, isStored: false, isAlone: false });
+    this.queuedBytes += message.byteLength;
+    return (
+      this.queue.length <= limit.messages && this.queuedBytes <= limit.bytes
+    );
   }
 
-  done({ byteLength }: Uint8Array): void {
-    this.queued.messages -= 1;
-    this.queued.bytes -= byteLength;
+  /** The first message is done. */
+  done(): void {
+    this.queuedBytes -= this.queue.shift()?.message.byteLength ?? 0;
+  }
+
+  /** Whether the change that is handled now was stored together with an earlier one. */
+  get isStored(): boolean {
+    return this.queue[0]!.isStored;
+  }
+
+  /**
+   * The change that is handled now and what waits behind it, to be stored together: nothing waits
+   * unless storing takes longer than writing. Empty as long as it is not known that this browser
+   * may still change the page.
+   */
+  bundle(): Waiting[] {
+    if (this.isEnded || this.held || !this.canEdit) return [];
+    const first = this.queue[0]!;
+    const parts = [first];
+    let bytes = first.change!.length;
+    for (const next of first.isAlone ? [] : this.queue.slice(1)) {
+      if (!next.change) continue;
+      bytes += next.change.length;
+      if (parts.length === BUNDLE_CHANGES || bytes > BUNDLE_BYTES) break;
+      parts.push(next);
+    }
+    return parts;
   }
 
   /**

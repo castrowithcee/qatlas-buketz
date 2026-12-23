@@ -24,7 +24,7 @@ import {
 import { FORMAT_VERSION } from "@/lib/pages/format/types";
 import { AccessWatch } from "./access";
 import { OpenPage } from "./open-page";
-import { Peer, type QueueLimit } from "./peer";
+import { Peer, type QueueLimit, type Waiting } from "./peer";
 
 const LIMITS = {
   connections: 1_000,
@@ -63,12 +63,17 @@ function end(peer: Peer, close: CollabClose): never {
   throw close;
 }
 
-/** The document a message is for, and what kind of message it is. */
-function readHeader(message: Uint8Array) {
+/** The document a message is for, what kind of message it is, and its change of the document. */
+function readMessage(message: Uint8Array) {
   try {
     const decoder = decoding.createDecoder(message);
     const address = decoding.readVarString(decoder);
-    return { address, type: decoding.readVarUint(decoder) as MessageType };
+    const type = decoding.readVarUint(decoder) as MessageType;
+    const isChange =
+      (type === MessageType.Sync || type === MessageType.SyncReply) &&
+      decoding.readVarUint(decoder) !== messageYjsSyncStep1;
+    const change = isChange ? decoding.readVarUint8Array(decoder) : null;
+    return { address, type, change };
   } catch {
     return null;
   }
@@ -163,38 +168,20 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       if (!(await context.peer.mayGoOn())) throw COLLAB_CLOSE.later;
     },
 
-    async afterHandleMessage({ context, update }) {
-      context.peer.done(update);
+    async afterHandleMessage({ context }) {
+      context.peer.done();
     },
 
-    async beforeSync({ connection, context, document, type, payload }) {
+    async beforeSync({ connection, context: { peer }, document, type }) {
       if (type === messageYjsSyncStep1) return;
       // Asked by Hocuspocus right after this. Read only it applies nothing of the message and answers
       // that it is not saved. Otherwise it finds everything applied and confirms that.
       connection.readOnly = true;
-      const { peer } = context;
-      if (!peer.canEdit) return;
       const { incomplete } = peer;
-      const status = await pages
-        .get(document.name)!
-        .store(peer.account!.actor, [...incomplete, payload])
-        .catch((error) => {
-          log("error", "change not stored", {
-            pageId: document.name,
-            ...errorFields(error),
-          });
-          return end(peer, COLLAB_CLOSE.later);
-        });
-      if (status === "incomplete") {
-        // After a new connection the browser may send what is typed before what was typed offline.
-        incomplete.push(payload);
-        const bytes = incomplete.reduce((sum, { length }) => sum + length, 0);
-        if (bytes > COLLAB_MESSAGE_MAX_BYTES) {
-          end(peer, COLLAB_CLOSE.invalidChange);
-        }
-        if (type === messageYjsUpdate) {
-          connection.send(
-            new OutgoingMessage(connection.messageAddress)
+      if (!peer.isStored && !(await store(peer, pages.get(document.name)!))) {
+        if (incomplete.length > 0 && type === messageYjsUpdate) {
+          peer.send(
+            new OutgoingMessage(peer.pageId)
               .createSyncMessage()
               .writeFirstSyncStepFor(document)
               .toUint8Array(),
@@ -202,20 +189,9 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
         }
         return;
       }
-      if (status !== "stored") {
-        log("warn", "change refused", { pageId: document.name, status });
-        end(peer, CLOSE_AFTER[status]);
-      }
       connection.readOnly = false;
-      incomplete
-        .splice(0)
-        .forEach(() =>
-          connection.send(
-            new OutgoingMessage(connection.messageAddress)
-              .writeSyncStatus(true)
-              .toUint8Array(),
-          ),
-        );
+      const confirm = new OutgoingMessage(peer.pageId).writeSyncStatus(true);
+      incomplete.splice(0).forEach(() => peer.send(confirm.toUint8Array()));
     },
 
     // Nobody shows yet who else is there, so nothing a browser says about itself is passed on.
@@ -229,6 +205,58 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       context.peer.end(COLLAB_CLOSE.later);
     },
   });
+
+  /**
+   * Stores the change that is handled now, and with it what the same browser has sent meanwhile.
+   * False when it is not stored, but the connection goes on.
+   */
+  async function store(peer: Peer, page: OpenPage): Promise<boolean> {
+    const pageId = page.document.name;
+    for (;;) {
+      if (!(await peer.mayGoOn())) throw COLLAB_CLOSE.later;
+      if (!peer.canEdit) return false;
+      let bundle: Waiting[] = [];
+      const status = await page
+        .store(peer.account!.actor, () => {
+          bundle = peer.bundle();
+          const changes = bundle.map(({ change }) => change!);
+          return changes.length > 0 ? [...peer.incomplete, ...changes] : [];
+        })
+        .catch((error) => {
+          log("error", "change not stored", { pageId, ...errorFields(error) });
+          return end(peer, COLLAB_CLOSE.later);
+        });
+      // Whether it may still do that was asked while it waited for its turn.
+      if (status === null) continue;
+      if (status === "stored") {
+        for (const waiting of bundle) waiting.isStored = true;
+        return true;
+      }
+      if (
+        bundle.length > 1 &&
+        status !== "forbidden" &&
+        status !== "not_found"
+      ) {
+        // What is wrong with one of them must not concern the others, so each is tried by itself.
+        for (const waiting of bundle) waiting.isAlone = true;
+        continue;
+      }
+      if (status !== "incomplete") {
+        log("warn", "change refused", { pageId, status });
+        end(peer, CLOSE_AFTER[status]);
+      }
+      // After a new connection the browser may send what is typed before what was typed offline.
+      peer.incomplete.push(bundle[0]!.change!);
+      const bytes = peer.incomplete.reduce(
+        (sum, { length }) => sum + length,
+        0,
+      );
+      if (bytes > COLLAB_MESSAGE_MAX_BYTES) {
+        end(peer, COLLAB_CLOSE.invalidChange);
+      }
+      return false;
+    }
+  }
 
   const connections = new WeakMap<
     object,
@@ -270,16 +298,20 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
           client.touch();
           return;
         }
-        const header = readHeader(data);
-        if (!header) return peer.end(COLLAB_CLOSE.invalidChange);
+        const read = readMessage(data);
+        if (!read) return peer.end(COLLAB_CLOSE.invalidChange);
         // One document for each socket, and one session of it.
-        if (header.address !== peer.pageId) {
+        if (read.address !== peer.pageId) {
           return peer.end(COLLAB_CLOSE.notFound);
         }
-        if (header.type === MessageType.Auth && !peer.hasAsked) {
+        if (read.type === MessageType.Auth && !peer.hasAsked) {
           peer.hasAsked = true;
         } else if (
-          !peer.take(data, peer.account ? limits.queue : limits.signInQueue)
+          !peer.take(
+            data,
+            read.change,
+            peer.account ? limits.queue : limits.signInQueue,
+          )
         ) {
           return peer.end(COLLAB_CLOSE.later);
         }

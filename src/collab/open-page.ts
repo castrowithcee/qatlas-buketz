@@ -25,12 +25,17 @@ export class OpenPage {
     private revision: number,
   ) {}
 
-  /** Stores changes in the name of the actor and then hands them out. Throws when that fails. */
+  /**
+   * Stores changes in the name of the actor and then hands them out. Throws when that fails. Which
+   * ones is asked when it is their turn. Null when there are none by then.
+   */
   store(
     actor: Actor,
-    changes: Uint8Array[],
-  ): Promise<StoreLiveResult["status"]> {
+    takeChanges: () => Uint8Array[],
+  ): Promise<StoreLiveResult["status"] | null> {
     return this.inTurn(async () => {
+      const changes = takeChanges();
+      if (changes.length === 0) return null;
       const copy =
         this.copy ??
         new PageCopy(Y.encodeStateAsUpdate(this.document), FORMAT_VERSION);
