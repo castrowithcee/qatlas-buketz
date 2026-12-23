@@ -1,0 +1,124 @@
+import type { Actor } from "@/lib/auth/actor";
+import { getWorkspaceCatalogs } from "@/lib/catalogs";
+import {
+  getPage,
+  listPages,
+  readPageContent,
+  type PageCursor,
+  type PagePlace,
+} from "@/lib/pages";
+import { hasProjectPermission } from "@/lib/permissions";
+import { getProject } from "@/lib/projects";
+import { getTeamspace } from "@/lib/teamspaces";
+import { pageFile } from "./frontmatter";
+import { safeBaseName, uniqueNames } from "./names";
+import type { Download } from "./tasks";
+import { zip } from "./zip";
+
+const PAGE_SIZE = 100;
+type Listed = { id: string; title: string; type: string; hasChildren: boolean };
+
+async function typeNames(actor: Actor, workspaceId: string) {
+  const workspace = await getWorkspaceCatalogs(actor, workspaceId);
+  return new Map(
+    workspace?.catalogs["page-types"].map(({ id, name }) => [id, name]),
+  );
+}
+
+/** The Markdown of one page; null when the actor does not see it. */
+async function markdownOf(
+  actor: Actor,
+  page: Pick<Listed, "id" | "title" | "type">,
+  types: Map<string, string>,
+): Promise<Buffer | null> {
+  const content = await readPageContent(actor, page.id, "markdown");
+  return (
+    content &&
+    pageFile({ ...page, type: types.get(page.type) ?? "" }, content.body)
+  );
+}
+
+/** One page as a Markdown file; null when the actor does not see it. */
+export async function exportPage(
+  actor: Actor,
+  pageId: string,
+): Promise<{ fileName: string; body: Buffer } | null> {
+  const page = await getPage(actor, pageId, [
+    "id",
+    "title",
+    "type",
+    "projectId",
+    "teamspaceId",
+  ]);
+  if (!page) return null;
+  const place = page.projectId
+    ? await getProject(actor, page.projectId)
+    : await getTeamspace(actor, page.teamspaceId!);
+  if (!place) return null;
+  const body = await markdownOf(
+    actor,
+    page as Listed,
+    await typeNames(actor, place.workspaceId),
+  );
+  return body && { fileName: `${safeBaseName(page.title!, "Seite")}.md`, body };
+}
+
+/** Every page of a place, level by level. */
+async function* allPages(actor: Actor, place: PagePlace) {
+  const parents: (string | null)[] = [null];
+  // The array grows while it is walked.
+  for (const parentId of parents) {
+    let after: PageCursor | null = null;
+    do {
+      const level = await listPages(actor, place, {
+        parentId,
+        limit: PAGE_SIZE,
+        after,
+        fields: ["id", "title", "type", "hasChildren"],
+      });
+      // A page that was moved or deleted meanwhile.
+      if (level.status === "unknown_parent") break;
+      if (level.status !== "ok") throw new Error("The place cannot be read");
+      for (const page of level.items as Listed[]) {
+        if (page.hasChildren) parents.push(page.id);
+        yield page;
+      }
+      after = level.next;
+    } while (after);
+  }
+}
+
+/** The pages of a project as a ZIP of Markdown files; null without project.view. */
+export async function exportProjectPages(
+  actor: Actor,
+  projectId: string,
+): Promise<Download | null> {
+  const project = await getProject(actor, projectId);
+  if (
+    !project ||
+    !(await hasProjectPermission(actor, projectId, "project.view"))
+  ) {
+    return null;
+  }
+  const types = await typeNames(actor, project.workspaceId);
+
+  async function* files() {
+    const unique = uniqueNames();
+    for await (const page of allPages(actor, {
+      kind: "project",
+      id: projectId,
+    })) {
+      const data = await markdownOf(actor, page, types);
+      if (data) {
+        yield {
+          name: unique(safeBaseName(page.title, "Seite"), ".md"),
+          data,
+        };
+      }
+    }
+  }
+  return {
+    fileName: `${safeBaseName(project.name, "Projekt")}-Dokumentation.zip`,
+    chunks: zip(files()),
+  };
+}
