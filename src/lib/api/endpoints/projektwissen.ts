@@ -12,6 +12,7 @@ import {
 } from "@/lib/teamspaces/rules";
 import { versionField, type Endpoint } from "../contract";
 import { fieldsParam, listQuery } from "../query";
+import { actorSchema } from "./aufgaben";
 import {
   placeGroupEndpoints,
   projectParamsSchema,
@@ -276,6 +277,49 @@ export const pagePlacePreviewSchema = z.object({
     }),
 });
 
+const trashedPageShape = {
+  id: z.uuid(),
+  title: z.string(),
+  type: pageShape.type,
+  deletedAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+  deletedBy: actorSchema,
+  restorableUntil: z.string().meta({
+    description: "ISO 8601 in UTC. After that the page is deleted for good.",
+  }),
+  deletedWith: z.uuid().nullable().meta({
+    description:
+      "The page whose deletion took this one along. Restoring that one brings back both. null when this one was deleted itself, and when the other one is not in the trash any more.",
+  }),
+  version: pageShape.version,
+};
+const PAGE_TRASH_FIELDS = Object.keys(trashedPageShape);
+export const pageTrashListQuerySchema = listQuery(
+  PAGE_TRASH_FIELDS,
+  PAGE_TRASH_FIELDS,
+);
+export const PAGE_TRASH_RESPONSE_FIELDS = PAGE_TRASH_FIELDS;
+export const pageTrashCursorSchema = z.object({
+  key: z.string().regex(/^\d{1,18}$/),
+  id: z.uuid(),
+});
+const subpagesField = z
+  .int()
+  .meta({ description: "Number of subpages at any depth that go along." });
+export const pageDeletedSchema = z.object({
+  ...trashedPageShape,
+  subpages: subpagesField,
+});
+export const pageDeletionPreviewSchema = z.object({
+  subpages: subpagesField,
+  restorableUntil: trashedPageShape.restorableUntil,
+});
+export const pageRestorationSchema = z
+  .strictObject({ version: versionField, ...targetShape })
+  .refine(
+    ({ projectId, teamspaceId }) => !(projectId && teamspaceId),
+    ONE_TARGET,
+  );
+
 export const teamspaceSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -425,6 +469,27 @@ const TEAMSPACE_PAGES = `${TEAMSPACE}/pages`;
 const PAGE = "/api/v1/pages/{pageId}";
 const PAGE_CONTENT = `${PAGE}/content`;
 const PAGE_PLACE = `${PAGE}/place`;
+const TRASH_RULE = "Needs the permission to edit in the place.";
+function pageTrash(
+  place: "project" | "teamspace",
+  path: string,
+  params: z.ZodObject,
+): Endpoint {
+  return {
+    method: "GET",
+    path,
+    summary: `The deleted pages of a ${place}`,
+    description: `${TRASH_RULE} The last deleted page comes first. A page stays for 30 days.`,
+    params,
+    query: pageTrashListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(trashedPageShape).partial()),
+        nextCursor,
+      }),
+    },
+  };
+}
 const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once.`;
 
 /** The list and the creation, the same for each kind of place. */
@@ -461,6 +526,16 @@ function placePages(
 }
 
 export const projektwissenEndpoints: Endpoint[] = [
+  {
+    method: "GET",
+    path: "/api/v1/pages/{pageId}/export",
+    summary: "Download a page as a Markdown file",
+    description:
+      "Needs project.view in the place of the page. Title, type and id as front matter, then the current content.",
+    params: pageParamsSchema,
+    responses: { 200: "binary" },
+    errors: [503],
+  },
   {
     method: "GET",
     path: TEAMSPACES,
@@ -626,6 +701,50 @@ export const projektwissenEndpoints: Endpoint[] = [
     batch: async () =>
       (await import("@/app/api/v1/pages/[pageId]/place/route")).PUT,
   },
+  {
+    method: "DELETE",
+    path: PAGE,
+    summary: "Move a page to the trash",
+    description: `Deletes the page with all its subpages. ${TRASH_RULE} Needs the version in If-Match. Until restorableUntil they can be restored, meanwhile only the trash of the place shows them. 409 for more than ${PAGE_MOVE_MAX_PAGES} pages at once.`,
+    params: pageParamsSchema,
+    responses: { 200: pageDeletedSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: `${PAGE}/deletion-preview`,
+    summary: "What deleting a page would take along",
+    description: "Refused like the deletion, changes nothing.",
+    params: pageParamsSchema,
+    responses: { 200: pageDeletionPreviewSchema },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: `${PAGE}/restore`,
+    summary: "Restore a page from the trash",
+    description: `Brings the page back with its content and versions, and with it the subpages that were deleted together with it. What had been deleted before stays in the trash. Without projectId and teamspaceId it returns where it was; a page whose parent is still in the trash stands at the top until that one is restored. With another place: ${PLACE_MOVE} 404 for a page that is not in the trash of a place the account may edit in.`,
+    params: pageParamsSchema,
+    body: pageRestorationSchema,
+    responses: { 200: pageSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: `${PAGE}/restore/preview`,
+    summary: "What restoring a page in a place would do",
+    description: `How many pages come back and who gets access to them. Changes nothing and is refused like the restoration. ${PLACE_MOVE}`,
+    params: pageParamsSchema,
+    query: pagePlacePreviewQuerySchema,
+    responses: { 200: pagePlacePreviewSchema },
+    errors: [409],
+  },
+  pageTrash(
+    "project",
+    "/api/v1/projects/{projectId}/trash/pages",
+    projectParamsSchema,
+  ),
+  pageTrash("teamspace", `${TEAMSPACE}/trash/pages`, teamspaceParamsSchema),
   {
     method: "GET",
     path: PAGE_CONTENT,

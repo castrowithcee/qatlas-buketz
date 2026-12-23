@@ -8,10 +8,12 @@ import {
   RETRY_MS,
   SILENCE_MS,
 } from "./follow-changes";
-import { LiveProject } from "./live-project";
+import { FollowPages, LivePlace } from "./live-place";
+import { pagesChanged } from "./page-tree-store";
 
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("./page-tree-store", () => ({ pagesChanged: vi.fn() }));
 
 class FakeSource extends EventTarget {
   static CLOSED = 2;
@@ -57,15 +59,16 @@ function visibility(state: "hidden" | "visible") {
 }
 
 /** An open stream that has already caught up with the loading of the page. */
-async function open() {
+async function open(kind: "project" | "teamspace" = "project") {
   render(
-    <LiveProject workspaceId="w" projectId="p">
+    <LivePlace workspaceId="w" place={{ kind, id: "p" }}>
       Projektdaten
-    </LiveProject>,
+    </LivePlace>,
   );
   source().send("cursor", {}, "c1");
   await wait(QUIET_MS);
   router.refresh.mockClear();
+  vi.mocked(pagesChanged).mockClear();
 }
 
 beforeEach(() => {
@@ -79,14 +82,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   router.refresh.mockReset();
+  vi.mocked(pagesChanged).mockReset();
 });
 
-describe("LiveProject", () => {
+describe("LivePlace", () => {
   it("reads the page again once the stream has begun", async () => {
     render(
-      <LiveProject workspaceId="w" projectId="p">
+      <LivePlace workspaceId="w" place={{ kind: "project", id: "p" }}>
         x
-      </LiveProject>,
+      </LivePlace>,
     );
     expect(source().url).toBe("/api/v1/workspaces/w/changes/stream");
     source().send("cursor", {}, "c1");
@@ -126,6 +130,39 @@ describe("LiveProject", () => {
     );
     await wait(QUIET_MS);
     expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows an open teamspace the same way", async () => {
+    await open("teamspace");
+    const own = { projectId: null, teamspaceId: "p" };
+    source().send("change", change({ projectId: "other" }), "c2");
+    await wait(MAX_WAIT_MS);
+    expect(router.refresh).not.toHaveBeenCalled();
+    source().send("change", change({ type: "page", ...own }), "c3");
+    await wait(QUIET_MS);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    source().send(
+      "change",
+      change({ type: "teamspace", id: "p", kind: "access_lost", ...own }),
+      "c4",
+    );
+    expect(screen.getByRole("dialog").textContent).toContain(
+      "Dein Zugriff auf diesen Teamspace ist entfallen.",
+    );
+  });
+
+  it("tells the page trees of changed pages, also of other places", async () => {
+    await open();
+    source().send("change", change(), "c2");
+    expect(pagesChanged).not.toHaveBeenCalled();
+    source().send("change", change({ type: "page", projectId: "p" }), "c3");
+    source().send(
+      "change",
+      change({ type: "page", projectId: null, teamspaceId: "t" }),
+      "c4",
+    );
+    source().send("expired", {}, "c5");
+    expect(vi.mocked(pagesChanged).mock.calls).toEqual([["p"], ["t"], [null]]);
   });
 
   it("closes in a hidden tab and continues from the last cursor", async () => {
@@ -201,5 +238,22 @@ describe("LiveProject", () => {
     await wait(RETRY_MS);
     expect(screen.getByRole("link", { name: "Zur Anmeldung" })).toBeTruthy();
     expect(FakeSource.all).toHaveLength(1);
+  });
+});
+
+describe("FollowPages", () => {
+  it("follows the pages only, and stops with the sidebar entry", async () => {
+    const { unmount } = render(<FollowPages workspaceId="w" />);
+    source().send("cursor", {}, "c1");
+    source().send(
+      "change",
+      change({ type: "page", projectId: null, teamspaceId: "t" }),
+      "c2",
+    );
+    await wait(MAX_WAIT_MS);
+    expect(vi.mocked(pagesChanged).mock.calls).toEqual([[null], ["t"]]);
+    expect(router.refresh).not.toHaveBeenCalled();
+    unmount();
+    expect(source().readyState).toBe(FakeSource.CLOSED);
   });
 });

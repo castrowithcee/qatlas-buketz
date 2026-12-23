@@ -8,13 +8,35 @@ import {
 import { getAuth } from "@/lib/auth/server";
 
 /**
+ * Passes a request for a page on, with the content security policy of the document. Only scripts of
+ * this request run, so none that stands in content, and no image is loaded from elsewhere. Next.js
+ * reads the nonce from the policy in the request and puts it on its own scripts.
+ */
+function renderPage(request: NextRequest): NextResponse {
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  // React needs eval for its error overlay in development only.
+  const dev = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
+  const policy = [
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev}`,
+    "img-src 'self' data: blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+  ].join("; ");
+  const headers = new Headers(request.headers);
+  headers.set("Content-Security-Policy", policy);
+  const response = NextResponse.next({ request: { headers } });
+  response.headers.set("Content-Security-Policy", policy);
+  return response;
+}
+
+/**
  * First gate for every route except /api/v1, whose handlers authenticate themselves: a session validated against the database, not just a cookie
  * that is present. Pages and operations check again on their own (see src/lib/auth/page.ts).
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const kind = classifyPath(request.nextUrl.pathname);
   if (kind === "public") {
-    const response = NextResponse.next();
+    const response = renderPage(request);
     if (request.nextUrl.pathname.startsWith(INVITATION_PREFIX)) {
       // The path carries a one-time token: keep it out of caches and Referer headers.
       response.headers.set("Cache-Control", "no-store");
@@ -40,7 +62,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   let response: NextResponse;
   if (session && (await isAccountOpen(session.user.id))) {
-    response = NextResponse.next();
+    response = kind === "page" ? renderPage(request) : NextResponse.next();
   } else if (kind === "api") {
     response = NextResponse.json({ error: "unauthorized" }, { status: 401 });
   } else {

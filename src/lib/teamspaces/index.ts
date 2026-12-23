@@ -51,11 +51,14 @@ export type Teamspace = {
   version: number;
   /** The strongest role the actor holds in it, own or through a group. Null for one who sees it without any. */
   roleName: string | null;
+  /** Never in an archived one. */
+  canEdit: boolean;
 };
 
 const COLUMNS = `t.id, t.workspace_id AS "workspaceId", t.name, t.description,
        t.archived_at IS NOT NULL AS archived, t.version,
        ${responsibleGroupSql("t.id")} AS "responsibleGroup",
+       t.archived_at IS NULL AND t.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit",
        (SELECT s.name FROM (${strongestRoleSql("t.id", "app.acting_account()")}) s) AS "roleName"`;
 
 async function selectTeamspace(
