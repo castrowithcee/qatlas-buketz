@@ -33,6 +33,7 @@ const tokens = {
   limited: createApiTokenValue(), // of peer, reaches only the second project
   revoked: createApiTokenValue(), // of peer, revoked during the test
   counted: createApiTokenValue(), // of peer, opens one stream and nothing else
+  full: createApiTokenValue(), // of peer, opens more streams than a token may
 };
 type Token = keyof typeof tokens;
 const ws = { main: randomUUID(), other: randomUUID() };
@@ -209,6 +210,7 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
     token("peer", ids.peer),
     token("revoked", ids.peer),
     token("counted", ids.peer),
+    token("full", ids.peer),
     token("outsider", ids.outsider),
   ].join(",")};`,
   );
@@ -419,8 +421,9 @@ DELETE FROM app.change WHERE workspace_id = '${ws.main}';`,
 
   it("holds no connection of the pool, however many are open", async () => {
     // The pool has ten.
+    const session = { Cookie: sessionCookie() };
     const many = await Promise.all(
-      Array.from({ length: 15 }, () => open(bearer("peer"))),
+      Array.from({ length: 15 }, () => open(session)),
     );
     const answers = await Promise.all(
       Array.from({ length: 12 }, () =>
@@ -435,6 +438,33 @@ DELETE FROM app.change WHERE workspace_id = '${ws.main}';`,
     for (const stream of many) {
       await until(() => versions(stream, "second").includes(version));
     }
+  });
+
+  it("ends a stream over the limit of a token, but none of the account", async () => {
+    const refused = {
+      event: "end",
+      data: { reason: "too_many_streams" },
+    };
+    const held = await Promise.all(
+      Array.from({ length: 10 }, () => open(bearer("full"))),
+    );
+    for (const { events } of held) expect(events[0]!.event).toBe("cursor");
+    const over = await open(bearer("full"));
+    expect(await ending(over)).toEqual(refused);
+    expect(over.events).toHaveLength(1);
+    for (const headers of [bearer("peer"), { Cookie: sessionCookie() }]) {
+      expect((await open(headers)).events[0]!.event).toBe("cursor");
+    }
+
+    held[0]!.leave();
+    // The server learns of it a moment later.
+    const first = await waitFor(
+      async () => (await open(bearer("full"))).events[0]!.event,
+      (event) => event === "cursor",
+      30_000,
+      500,
+    );
+    expect(first).toBe("cursor");
   });
 
   it("counts only the opening against the limit", async () => {

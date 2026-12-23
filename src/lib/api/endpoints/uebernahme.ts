@@ -609,7 +609,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
     path: "/api/v1/projects/{projectId}/export/pages",
     summary: "Download the pages of a project as a ZIP of Markdown files",
     description:
-      "Needs project.view. One file per page with title, type and id as front matter, the current content only.",
+      "Needs project.view. One file per page with title, type and id as front matter, the current content only. Projekt.md holds status, lead, period, color and links of the project as front matter, then its description.",
     params: projectParamsSchema,
     responses: { 200: "binary" },
   },

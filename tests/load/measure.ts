@@ -2,7 +2,11 @@
 //
 //   npx esbuild tests/load/measure.ts --bundle --platform=node --external:pg-native --outfile=<file>.js
 //   MEASURE_ADMIN_URL=postgres://postgres:…@host/db MEASURE_APP_URL=postgres://buketz_app:…@host/db
-//     node <file>.js fill | measure | explain
+//     node <file>.js fill | fill-files | measure | explain
+//
+// fill-files adds 20000 files with 50000 characters of text each to a filled database, in a
+// workspace of their own, so that the other cases find the same as before. measure then has the
+// cases of the files too.
 //
 // There is no default database. fill refuses one that holds accounts, the others one that fill
 // did not fill.
@@ -30,6 +34,14 @@ import {
 
 const RUNS = 21;
 const MARKER = "buketz load measurement";
+
+// Entry by entry they take many times as long as at once. As in the migrations.
+const DROP_SEARCH_INDEXES = `DROP INDEX app.search_entry_words_idx, app.search_plain_pairs_idx;`;
+const CREATE_SEARCH_INDEXES = `SET LOCAL maintenance_work_mem = '1GB';
+CREATE INDEX search_entry_words_idx ON app.search_entry USING gin (words) WITH (gin_pending_list_limit = 512);
+CREATE INDEX search_plain_pairs_idx ON app.search_plain USING gin (app.search_pairs(plain))
+  WITH (gin_pending_list_limit = 512);
+ALTER INDEX app.search_plain_pairs_idx ALTER COLUMN 1 SET STATISTICS 0;`;
 
 // Ids are hashes of a kind and a number, so that every run works on the same data.
 const FILL = `
@@ -219,10 +231,72 @@ INSERT INTO app.change_head (workspace_id, last_seq) VALUES (pg_temp.id('workspa
 SET session_replication_role = origin;
 INSERT INTO app.search_synonym (workspace_id, terms, keys)
   VALUES (pg_temp.id('workspace', 1), ARRAY['fastrohöung', 'verbaen', 'baba rechbaung'], '{}');
--- Entry by entry the index over the words takes many times as long.
-DROP INDEX app.search_entry_words_idx;
+${DROP_SEARCH_INDEXES}
 SELECT app.rebuild_search_index();
-CREATE INDEX search_entry_words_idx ON app.search_entry USING gin (words) WITH (gin_pending_list_limit = 512);
+${CREATE_SEARCH_INDEXES}
+COMMIT;
+VACUUM ANALYZE;
+`;
+
+// The words are made as in FILL, but in 200 passages of 2500 characters, of which every file takes 20:
+// as many words as there are in 1 GB of text cannot be put together one by one. Every 200th file holds
+// the same rare word, "seltendatei<n>".
+const FILL_FILES = `
+BEGIN;
+SET session_replication_role = replica;
+CREATE FUNCTION pg_temp.id(kind text, n bigint) RETURNS uuid LANGUAGE sql IMMUTABLE
+  AS $$ SELECT md5(kind || n)::uuid $$;
+CREATE TEMP TABLE word AS
+  SELECT n, s[1 + n % 30] || s[1 + n / 30 % 30] || CASE WHEN n >= 900 THEN s[1 + n / 900 % 30] ELSE '' END
+         || CASE WHEN n >= 27000 THEN 'x' ELSE '' END || (ARRAY['', 'ung', 'en', 'er', 'e', 'keit', 's'])[1 + n % 7] AS word
+    FROM generate_series(0, 30000) n,
+         string_to_array('ba rech ver auf ga lei stro mi ten kun de pla nor sche wi lu ange bot pro jek fa zie hö rü kla tra bel um satz gro', ' ') s;
+CREATE TEMP TABLE passage AS
+  SELECT p.n, left(string_agg(w.word, ' ' ORDER BY k), 2499) AS words
+    FROM (SELECT n, k, floor(50 * power(601.0::float8,
+                   (hashtextextended('file word' || n * 1000 + k, 0) & 1048575) / 1048576.0) - 50)::int AS number
+            FROM generate_series(0, 199) n, generate_series(1, 500) k) p
+    JOIN pg_temp.word w ON w.n = p.number
+   GROUP BY p.n;
+
+INSERT INTO app.auth_user (id, name, email, email_verified)
+  SELECT pg_temp.id('account', n), 'Account ' || n, 'load-' || n || '@measure.test', true FROM generate_series(204, 205) n;
+INSERT INTO app.workspace (id, name) VALUES (pg_temp.id('workspace', 2), 'Files');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+  SELECT pg_temp.id('workspace', 2), pg_temp.id('account', n), r.id FROM generate_series(204, 205) n, app.role r
+   WHERE r.workspace_id IS NULL AND r.key = 'member';
+INSERT INTO app.project (id, workspace_id, name)
+  SELECT pg_temp.id('file place', n), pg_temp.id('workspace', 2), 'Files ' || n FROM generate_series(1, 20) n;
+INSERT INTO app.place (id, workspace_id, kind)
+  SELECT id, workspace_id, 'project' FROM app.project WHERE workspace_id = pg_temp.id('workspace', 2);
+-- Account 204 edits all of these places, account 205 sees them without their history.
+INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
+  SELECT pg_temp.id('file place', n), pg_temp.id('workspace', 2), pg_temp.id('account', a), r.id
+    FROM generate_series(1, 20) n, generate_series(204, 205) a, app.role r
+   WHERE r.workspace_id IS NULL AND r.key = CASE a WHEN 204 THEN 'project_editor' ELSE 'project_viewer' END;
+
+INSERT INTO app.file (id, workspace_id, project_id, name, created_by)
+  SELECT pg_temp.id('file', n), pg_temp.id('workspace', 2), pg_temp.id('file place', 1 + n % 20),
+         'Datei ' || n || '.pdf', pg_temp.id('account', 204) FROM generate_series(1, 20000) n;
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key,
+                              created_by, created_at, scan_state, scanned_at)
+  SELECT f.id, f.workspace_id, 1, f.name, 'application/pdf', 100000, repeat('0', 64), 'load/' || f.id,
+         f.created_by, TIMESTAMPTZ '2024-01-01' + (hashtextextended(f.name, 0) & 1023) * interval '1 day', 'clean', now()
+    FROM app.file f WHERE f.workspace_id = pg_temp.id('workspace', 2);
+-- A page per passage.
+INSERT INTO app.file_text (file_id, number, state, content, section_starts, section_ids)
+  SELECT pg_temp.id('file', f.n), 1, 'read',
+         'seltendatei' || f.n % 200 || E'\\n' || string_agg(p.words, E'\\n' ORDER BY k),
+         array_agg(CASE k WHEN 1 THEN 1 ELSE length('seltendatei' || f.n % 200) + 2 + (k - 1) * 2500 END ORDER BY k), array_agg('page:' || k ORDER BY k)
+    FROM generate_series(1, 20000) f (n) CROSS JOIN generate_series(1, 20) k
+    JOIN pg_temp.passage p ON p.n = (hashtextextended('passage', f.n * 100 + k) & 1048575) % 200
+   GROUP BY f.n;
+SET session_replication_role = origin;
+${DROP_SEARCH_INDEXES}
+-- In parts, so that not all texts are sorted on disk at once.
+SELECT app.search_index('file', ARRAY(SELECT pg_temp.id('file', n) FROM generate_series(1, 20000) n WHERE n % 20 = k))
+  FROM generate_series(0, 19) k;
+${CREATE_SEARCH_INDEXES}
 COMMIT;
 VACUUM ANALYZE;
 `;
@@ -250,7 +324,8 @@ function recordStatements(): void {
   } as unknown as typeof Client.prototype.query;
 }
 
-function cases(id: (kind: string, n: number) => string) {
+/** The words are three in a row from the text of a file, undefined without files. */
+function cases(id: (kind: string, n: number) => string, words?: string) {
   const workspace = id("workspace", 1);
   const actors: [string, Actor][] = [
     ["5 places", { accountId: id("account", 2) }],
@@ -491,6 +566,14 @@ function cases(id: (kind: string, n: number) => string) {
     ["search, part of most texts", find("contains:ung")],
     ["search, synonyms of a rare word", find("fastrohöung")],
     ["search, exact sequence", find('"baba rechbaung"')],
+    ["search, exact sequence of three", find('"baba rechbaung verbaen"')],
+    // At the end of every page.
+    ["search, exact sequence in every page", find('"cell value"')],
+    ["search, without an exact sequence", find('!"baba rechbaung verbaen"')],
+    [
+      "search, one of two exact sequences",
+      find('"baba rechbaung" | "rechbaung baba"'),
+    ],
     ["search, exclusions only", find("!baba !rechbaung")],
     ["search, frequent word in titles", find("baba", { titleOnly: true })],
     [
@@ -526,12 +609,48 @@ function cases(id: (kind: string, n: number) => string) {
       find("", { page: [id("page", 40)] }),
     ],
   ];
-  return operations.flatMap(([name, run]) =>
-    actors.map(([who, actor]) => ({ name, who, actor, run })),
-  );
+  const fileActors: [string, Actor][] = [
+    ["files, 20 places", { accountId: id("account", 204) }],
+    ["files, 20 places without history", { accountId: id("account", 205) }],
+  ];
+  // "seltendatei7" is in 100 files, "baba" in all of them, "datei" in every name.
+  const fileOperations: [string, (actor: Actor) => Promise<unknown>][] = [
+    ["files, rare word", find("seltendatei7")],
+    ["files, frequent word", find("baba")],
+    ["files, word in every name", find("datei")],
+    ["files, frequent and rare word", find("baba seltendatei7")],
+    ["files, two frequent words", find("baba rechbaung")],
+    ["files, mistyped frequent word", find("rechbuang")],
+    ["files, part of rare words", find("contains:rüume")],
+    ["files, part of most texts", find("contains:ung")],
+    ["files, exact sequence", find('"baba rechbaung"')],
+    // A passage is in about every tenth file, the content type at the end of all.
+    ["files, exact sequence of three", find(`"${words}"`)],
+    ["files, exact sequence in every file", find('"application pdf"')],
+    ["files, without an exact sequence", find(`!"${words}"`)],
+    ["files, exclusions only", find("!baba !rechbaung")],
+    ["files, frequent word in titles", find("baba", { titleOnly: true })],
+    ["files, without a text", find("")],
+  ];
+  const combine = (
+    list: typeof operations,
+    who: typeof actors,
+  ): {
+    name: string;
+    who: string;
+    actor: Actor;
+    run: (actor: Actor) => Promise<unknown>;
+  }[] =>
+    list.flatMap(([name, run]) =>
+      who.map(([label, actor]) => ({ name, who: label, actor, run })),
+    );
+  return [
+    ...combine(operations, actors),
+    ...(words ? combine(fileOperations, fileActors) : []),
+  ];
 }
 
-async function measure(explain: boolean): Promise<void> {
+async function measure(explain: boolean, words?: string): Promise<void> {
   const only = process.argv[3] ?? "";
   recordStatements();
   const { createHash } = await import("node:crypto");
@@ -542,7 +661,7 @@ async function measure(explain: boolean): Promise<void> {
       .replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
   console.log("| Query | Account | Result | Median ms | Maximum ms |");
   console.log("| --- | --- | --- | ---: | ---: |");
-  for (const { name, who, actor, run } of cases(id)) {
+  for (const { name, who, actor, run } of cases(id, words)) {
     if (!`${name} ${who}`.includes(only)) continue;
     const times: number[] = [];
     let result: unknown;
@@ -579,29 +698,48 @@ async function main(): Promise<void> {
   if (
     !MEASURE_ADMIN_URL ||
     !MEASURE_APP_URL ||
-    !["fill", "measure", "explain"].includes(mode ?? "")
+    !["fill", "fill-files", "measure", "explain"].includes(mode ?? "")
   ) {
     throw new Error(
-      "Expected fill, measure or explain, and MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
+      "Expected fill, fill-files, measure or explain, and MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
     );
   }
   const admin = new Client({ connectionString: MEASURE_ADMIN_URL });
   await admin.connect();
+  let words: string | undefined;
+  // One by one, because VACUUM refuses to run together with others.
+  const run = async (script: string) => {
+    for (const statement of script.split(/;\n/)) {
+      if (statement.trim()) await admin.query(statement);
+    }
+  };
   try {
-    const { rows } = await admin.query<{ empty: boolean; filled: boolean }>(
+    const { rows } = await admin.query<{
+      empty: boolean;
+      filled: boolean;
+      files: boolean;
+    }>(
       `SELECT NOT EXISTS (SELECT 1 FROM app.auth_user) AS empty,
-              EXISTS (SELECT 1 FROM app.workspace WHERE name = $1) AS filled`,
+              EXISTS (SELECT 1 FROM app.workspace WHERE name = $1) AS filled,
+              EXISTS (SELECT 1 FROM app.file) AS files`,
       [MARKER],
     );
     if (mode === "fill") {
       if (!rows[0]!.empty) throw new Error("The database holds accounts");
-      // One by one, because VACUUM refuses to run together with others.
-      for (const statement of FILL.split(/;\n/)) {
-        if (statement.trim()) await admin.query(statement);
-      }
+      await run(FILL);
       return;
     }
     if (!rows[0]!.filled) throw new Error("The database is not filled");
+    if (mode === "fill-files") {
+      if (rows[0]!.files) throw new Error("The database holds files");
+      await run(FILL_FILES);
+      return;
+    }
+    const { rows: files } = await admin.query<{ words: string }>(
+      `SELECT array_to_string((string_to_array(split_part(plain, ' | ', 2), ' '))[2:4], ' ') AS words
+         FROM app.search_plain WHERE kind = 'file' ORDER BY object_id LIMIT 1`,
+    );
+    words = files[0]?.words;
   } finally {
     await admin.end();
   }
@@ -613,7 +751,7 @@ async function main(): Promise<void> {
     DB_USER: app.username,
     DB_PASSWORD: decodeURIComponent(app.password),
   });
-  await measure(mode === "explain");
+  await measure(mode === "explain", words);
   await closePool();
 }
 

@@ -191,6 +191,32 @@ describe("LivePlace", () => {
     expect(screen.queryByText(/Keine Verbindung/)).toBeNull();
   });
 
+  it("stays usable over the limit and tries again with growing pauses", async () => {
+    await open();
+    const full = () => source().send("end", { reason: "too_many_streams" });
+    full();
+    expect(source().readyState).toBe(FakeSource.CLOSED);
+    for (const pause of [RETRY_MS, 2 * RETRY_MS, 4 * RETRY_MS]) {
+      const known = FakeSource.all.length;
+      await wait(pause - 1);
+      expect(FakeSource.all).toHaveLength(known);
+      await wait(1);
+      expect(FakeSource.all).toHaveLength(known + 1);
+      full();
+    }
+    expect(screen.getByText(/Projektdaten/)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/Keine Verbindung/);
+
+    visibility("hidden");
+    visibility("visible");
+    expect(source().url).toMatch(/after=c1$/);
+    expect(source().readyState).not.toBe(FakeSource.CLOSED);
+    source().send("change", change(), "c2");
+    await wait(QUIET_MS);
+    expect(screen.queryByText(/Keine Verbindung/)).toBeNull();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("opens anew after a long silence", async () => {
     await open();
     await wait(SILENCE_MS);

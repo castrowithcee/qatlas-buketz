@@ -14,6 +14,8 @@ export const WEBHOOK_EVENTS = [
   "comment.created",
 ] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
+/** Of the payload. app.webhook_payload writes the same number, tests/compat holds a sample of each. */
+export const WEBHOOK_PAYLOAD_VERSION = 1;
 /** Only sent on request, whatever events the webhook is for. */
 export const TEST_EVENT = "webhook.test";
 

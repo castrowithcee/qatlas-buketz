@@ -1,3 +1,4 @@
+import type { ChangeEventHandler } from "react";
 import { COLORS, type Color } from "@/lib/catalogs/rules";
 import { Select } from "./choice";
 
@@ -25,9 +26,18 @@ const COLOR_VALUES: Record<Color, string> = {
   pink: "var(--label-pink)",
 };
 
-export function ColorSelect({ value }: { value?: Color }) {
+export function ColorSelect({
+  value,
+  ...select
+}: {
+  /** The preset choice. */
+  value?: Color;
+  empty?: string;
+  onChange?: ChangeEventHandler<HTMLSelectElement>;
+}) {
   return (
     <Select
+      {...select}
       label="Farbe"
       name="color"
       defaultValue={value}

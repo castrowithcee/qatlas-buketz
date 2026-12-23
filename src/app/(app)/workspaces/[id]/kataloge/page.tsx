@@ -24,6 +24,7 @@ const TITLES: Record<Catalog, string> = {
   "task-types": "Aufgabentypen",
   labels: "Etiketten",
   "page-types": "Seitentypen",
+  "project-statuses": "Projektstatus",
 };
 
 export default async function CatalogsPage({

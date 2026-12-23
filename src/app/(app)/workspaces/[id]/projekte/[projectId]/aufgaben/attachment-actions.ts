@@ -2,16 +2,21 @@
 
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
-import { fileCursorSchema } from "@/lib/api/endpoints/dateien";
+import {
+  fileCursorSchema,
+  fileUsageCursorSchema,
+} from "@/lib/api/endpoints/dateien";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import {
   attachFile,
   detachFile,
   listFilesPage,
+  listFileUsages,
   type FileCursor,
+  type FileUsageCursor,
 } from "@/lib/files";
-import { pagePath } from "@/lib/auth/routes";
+import { pagePath, taskPath } from "@/lib/auth/routes";
 import { createPage, prepareFilePage, type FilePageRefusal } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
 import type { NoteCode } from "@/lib/pages/format/read-context";
@@ -104,6 +109,51 @@ export async function projectFilesAction(
     page && {
       items: page.items.map(({ id, name }) => ({ id: id!, name: name! })),
       next: page.next,
+    }
+  );
+}
+
+export type FileUsages = {
+  items: {
+    kind: "page" | "task";
+    id: string;
+    title: string;
+    placeName: string;
+    href: string;
+  }[];
+  /** Only with the first page. */
+  hidden?: number;
+  next: FileUsageCursor | null;
+};
+
+/** Where a file is used; null when it cannot be read. */
+export async function fileUsagesAction(
+  workspaceId: string,
+  fileId: string,
+  after: FileUsageCursor | null,
+): Promise<FileUsages | null> {
+  const who = await sessionActor();
+  if (!who) return null;
+  const cursor = fileUsageCursorSchema.safeParse(after);
+  const list = await listFileUsages(who, fileId, {
+    limit: 25,
+    after: cursor.success ? cursor.data : null,
+  });
+  return (
+    list && {
+      ...list,
+      items: list.items.map(
+        ({ kind, id, title, placeKind, placeId, placeName }) => ({
+          kind,
+          id,
+          title,
+          placeName,
+          href:
+            kind === "task"
+              ? taskPath(workspaceId, placeId, id)
+              : pagePath(workspaceId, { kind: placeKind, id: placeId }, id),
+        }),
+      ),
     }
   );
 }

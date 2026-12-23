@@ -138,7 +138,7 @@ COMMIT;`);
 export function addFile(name: string, place: Place = "a"): string {
   const id = randomUUID();
   sql(`BEGIN;
-INSERT INTO app.file (id, workspace_id, project_id, name, created_by)
+INSERT INTO app.file (id, workspace_id, ${place === "t" ? "teamspace_id" : "project_id"}, name, created_by)
   VALUES ('${id}', '${home(place)}', '${places[place]}', ${literal(name)}, '${accounts.editor}');
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, created_by)
   VALUES ('${id}', '${home(place)}', 1, ${literal(name)}, 'application/pdf', 0, repeat('0', 64), '${createStorageKey()}', '${accounts.editor}');
