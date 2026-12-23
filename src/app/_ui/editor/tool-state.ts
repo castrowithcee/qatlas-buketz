@@ -3,7 +3,7 @@
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 
-export type Tool = "link" | "block" | null;
+export type Tool = "link" | "block" | "insert" | "format" | null;
 
 const toolKey = new PluginKey<Tool>("tool");
 

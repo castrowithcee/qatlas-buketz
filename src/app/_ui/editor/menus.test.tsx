@@ -8,9 +8,8 @@ import {
   within,
 } from "@testing-library/react";
 import { EditorView } from "@tiptap/pm/view";
-import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BlockHandle } from "./block-handle";
+import { BlockMenu } from "./block-handle";
 import { blockMenu, type MenuEntry } from "./block-menu";
 import { applyChange } from "./change";
 import { FormatBar } from "./format-bar";
@@ -52,10 +51,9 @@ afterEach(() => {
 type Opened = ReturnType<typeof openEditor>;
 
 function Tools({ editor }: Pick<Opened, "editor">) {
-  const area = useRef<HTMLDivElement>(null);
   return (
-    <div ref={area}>
-      <BlockHandle editor={editor} area={area} />
+    <div>
+      <BlockMenu editor={editor} />
       <SlashMenu editor={editor} />
       <FormatBar editor={editor} />
     </div>

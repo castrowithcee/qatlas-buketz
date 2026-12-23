@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { BrowserContext, Page } from "@playwright/test";
+import { devices, type BrowserContext, type Page } from "@playwright/test";
 import { baseUrl, psql } from "../integration/stack";
 import { expect, test } from "./fixtures";
 
@@ -341,4 +341,115 @@ Danach
   - innen
 - zwei
 `);
+});
+
+test.describe("on a phone", () => {
+  test.use({
+    viewport: devices["iPhone 13"].viewport,
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  test("inserts, formats, moves and undoes with the bar and its sheets", async ({
+    page,
+    member,
+  }) => {
+    await member.signIn();
+    const { path, markdown } = await addPage(page, member, "Eins.\n\nZwei.");
+    await page.goto(path);
+    const bar = page.getByRole("toolbar", { name: "Seite bearbeiten" });
+    const tool = (name: string) => bar.getByRole("button", { name });
+    await expect(field(page)).toContainText("Zwei.");
+    await expect(bar).toBeHidden();
+    await field(page).getByText("Zwei.").tap();
+    await expect(bar).toBeVisible();
+    await page.keyboard.press("End");
+
+    // Neither the navigation nor a tool is hidden or too small.
+    const nav = page.getByRole("navigation", { name: "Hauptnavigation" });
+    const barBox = (await bar.boundingBox())!;
+    const navBox = (await nav.boundingBox())!;
+    expect(barBox.y + barBox.height).toBeLessThanOrEqual(navBox.y + 1);
+    for (const button of await bar.getByRole("button").all()) {
+      const box = (await button.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width).toBeLessThanOrEqual(barBox.width + 1);
+    }
+
+    await tool("Einfügen").tap();
+    const insert = page.getByRole("dialog", { name: "Baustein einfügen" });
+    await insert.getByRole("searchbox", { name: "Baustein suchen" }).tap();
+    await page.keyboard.type("hinw");
+    await insert.getByRole("menuitem", { name: "Hinweis" }).tap();
+    await expect(insert).toBeHidden();
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type("Achtung");
+
+    await page.keyboard.press("Shift+Home");
+    await expect(page.getByRole("toolbar")).toHaveCount(1);
+    await tool("Format").tap();
+    const format = page.getByRole("dialog", { name: "Format" });
+    const bold = format.getByRole("button", { name: "Fett" });
+    await bold.tap();
+    await expect(bold).toHaveAttribute("aria-pressed", "true");
+    await format.getByRole("button", { name: "Fertig" }).tap();
+    await expect(field(page)).toBeFocused();
+
+    await tool("Baustein").tap();
+    await page
+      .getByRole("menuitem", { name: "Umgebender Baustein: Hinweis" })
+      .tap();
+    await page
+      .getByRole("dialog", { name: "Hinweis" })
+      .getByRole("menuitem", { name: "Nach oben verschieben" })
+      .tap();
+    await expect(field(page)).toHaveText(/Eins\.\s*.*Achtung\s*Zwei\./s);
+    await tool("Rückgängig").tap();
+    await expect(field(page)).toHaveText(/Zwei\.\s*.*Achtung/s);
+    await tool("Wiederholen").tap();
+    await expect(field(page)).toHaveText(/Achtung\s*Zwei\./s);
+    await expect(field(page)).toBeFocused();
+    await saved(page);
+    expect(withoutIds(await markdown())).toBe(
+      'Eins.\n\n:::callout{#id kind="note"}\n**Achtung**\n:::\n\nZwei.\n',
+    );
+  });
+
+  test("stacks columns and scrolls a wide table in itself", async ({
+    page,
+    member,
+  }) => {
+    await member.signIn();
+    const wide = Array.from({ length: 8 }, (_, at) => `Spalte ${at + 1}`);
+    const { path } = await addPage(
+      page,
+      member,
+      `::::columns
+:::column
+links
+:::
+
+:::column
+rechts
+:::
+::::
+
+| ${wide.join(" | ")} |
+| ${wide.map(() => "---").join(" | ")} |
+| ${wide.join(" | ")} |
+`,
+    );
+    await page.goto(path);
+    const left = (await field(page).getByText("links").boundingBox())!;
+    const right = (await field(page).getByText("rechts").boundingBox())!;
+    expect(right.y).toBeGreaterThanOrEqual(left.y + left.height);
+    expect(right.x).toBe(left.x);
+    const tooWide = (selector: string) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((box) => box.scrollWidth > box.clientWidth);
+    expect(await tooWide('.ProseMirror [data-block="table"]')).toBe(true);
+    expect(await tooWide("html")).toBe(false);
+  });
 });

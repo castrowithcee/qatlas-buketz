@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { COLLAB_CLOSE } from "@/lib/pages/collab-protocol";
 import { createTypes, FRAGMENT } from "@/lib/pages/collab/state";
-import { hasChanges, readChanges } from "../local-changes";
+import { hasChanges, readChanges, writeChange } from "../local-changes";
 import {
   dismissText,
   forgetAccount,
@@ -94,7 +94,9 @@ describe("writing", () => {
     await kept(" und mehr");
     const [change] = await readChanges("anna", pageId);
     // Never the page itself.
-    expect(new TextDecoder().decode(change!.update)).not.toContain("Anfang");
+    expect(new TextDecoder().decode(change!.updates[0])).not.toContain(
+      "Anfang",
+    );
 
     service.isStoring = true;
     service.close(COLLAB_CLOSE.later);
@@ -169,6 +171,89 @@ describe("writing", () => {
     await soon(() =>
       expect(rescued()).toEqual({ reason: "removed", text: " mein Text" }),
     );
+  });
+});
+
+describe("changes that are too large together", () => {
+  const PARTS = ["a", "b", "c", "d", "e", "f"].map((it) => it.repeat(400_000));
+
+  /** Writes all of them while there is no connection. */
+  async function writeOffline() {
+    const session = await opened(open());
+    await saved(session);
+    service.isReachable = false;
+    service.close(COLLAB_CLOSE.restart);
+    for (const part of PARTS) write(session, part);
+    await kept(PARTS.join(""));
+    return session;
+  }
+  const all = `Anfang${PARTS.join("")}`;
+
+  it("arrive one after the other when the connection is back", async () => {
+    const session = await writeOffline();
+    service.isReachable = true;
+    await saved(session);
+    expect(rescued()).toBeUndefined();
+    expect(read(service.doc) === all).toBe(true);
+    expect(service.sockets.size).toBe(1);
+    expect(service.received).toHaveLength(2);
+    expect(service.received[1]!.length).toBeGreaterThan(2);
+
+    write(session, " danach");
+    await saved(session);
+    expect(read(service.doc).endsWith("f danach")).toBe(true);
+  });
+
+  it("arrive after a reload, too", async () => {
+    await writeOffline();
+    const [change] = await readChanges("anna", pageId);
+    // Nothing but the device knows it.
+    await forgetAccount("anna");
+    await writeChange(change!);
+    service.isReachable = true;
+    const next = await opened(open());
+    await saved(next);
+    expect(read(service.doc) === all).toBe(true);
+    expect(rescued()).toBeUndefined();
+    expect(read(next.getState().doc!) === all).toBe(true);
+  });
+
+  it("wait for the confirmation of the one before", async () => {
+    const session = await writeOffline();
+    service.isStoring = false;
+    service.isReachable = true;
+    await soon(() => expect(service.received[1]).toHaveLength(1));
+    write(session, " mehr");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(service.received[1]).toHaveLength(1);
+    expect(session.getState().save).toBe("saving");
+    // What was not confirmed is still there for the next connection.
+    service.isStoring = true;
+    service.close(COLLAB_CLOSE.later);
+    await saved(session);
+    expect(read(service.doc) === `${all} mehr`).toBe(true);
+  });
+
+  it("are sent apart when they are written at once", async () => {
+    const session = await opened(open());
+    await saved(session);
+    for (const part of PARTS) write(session, part);
+    await saved(session);
+    expect(rescued()).toBeUndefined();
+    expect(service.received).toHaveLength(1);
+    expect(read(service.doc) === all).toBe(true);
+  });
+
+  it("offer the text when a single one is too large", async () => {
+    const session = await opened(open());
+    await saved(session);
+    const text = "x".repeat(1_000_001);
+    write(session, text);
+    write(session, " danach");
+    await soon(() => expect(rescued()?.reason).toBe("too_large"));
+    expect(rescued()!.text === `${text} danach`).toBe(true);
+    await opened(session);
+    expect(read(session.getState().doc!)).toBe("Anfang");
   });
 });
 
@@ -285,6 +370,33 @@ describe("a connection that ends", () => {
       await saved(session);
     },
   );
+
+  it("offers all that was not stored, also what undo has brought back", async () => {
+    const session = await opened(open());
+    const page = session.getState().doc!.getXmlFragment(FRAGMENT);
+    const paragraph = (text: string) =>
+      createTypes([{ type: "paragraph", content: [{ type: "text", text }] }]);
+    page.insert(1, paragraph("Gespeichert"));
+    await saved(session);
+    const history = new Y.UndoManager(page, { captureTimeout: 0 });
+    page.delete(1, 1);
+    await saved(session);
+
+    service.isStoring = false;
+    write(session, " geht weiter");
+    history.undo();
+    history.undo();
+    write(session, " geht weiter");
+    page.insert(page.length, paragraph("Zum Schluss"));
+    await soon(() => expect(service.received[0]!.length).toBeGreaterThan(3));
+    service.close(COLLAB_CLOSE.unknownTarget);
+    await soon(() => expect(rescued()).toBeDefined());
+    expect(rescued()!.text.split("\n")).toEqual([
+      " geht weiter",
+      "Gespeichert",
+      "Zum Schluss",
+    ]);
+  });
 
   it.each([
     ["unauthenticated", "signed_out"],

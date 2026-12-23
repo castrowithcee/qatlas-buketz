@@ -10,6 +10,7 @@ import { addOpenPage, offerText, type RescuedText } from "../open-pages";
 import type { SaveState } from "../save-state";
 import { COLLAB_CLOSE } from "@/lib/pages/collab-protocol";
 import { createBlockId } from "@/lib/pages/format/ids";
+import { joinChanges } from "./change-parts";
 import {
   isFinal,
   PageProvider,
@@ -161,7 +162,7 @@ export function openPageSession({
           id,
           accountId,
           pageId,
-          update: Y.mergeUpdates(changes),
+          updates: joinChanges(changes),
           text,
           round: ++round,
         });
@@ -260,7 +261,10 @@ export function openPageSession({
     clearTimeout(offlineTimer);
     offlineTimer = undefined;
     const before = [...found.map((it) => it.text), text].join("");
-    for (const it of found) Y.applyUpdate(doc, it.update, RESTORED);
+    // Each by itself, so that each is sent by itself when they are too large together.
+    for (const update of found.flatMap((it) => it.updates)) {
+      Y.applyUpdate(doc, update, RESTORED);
+    }
     if (doc.store.pendingStructs) {
       // It builds on something that no longer exists, so it can never be shown.
       doc.store.pendingStructs = null;

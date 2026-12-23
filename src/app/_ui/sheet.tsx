@@ -1,22 +1,11 @@
 "use client";
 
-import {
-  useEffect,
-  useId,
-  useRef,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Button } from "./button";
+import { useMedia } from "./use-media";
 
 // The breakpoint of the lg: classes below.
 const WIDE = "(min-width: 64rem)";
-
-function watchWidth(onChange: () => void) {
-  const query = window.matchMedia(WIDE);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
 
 /**
  * Modal dialog: from the bottom edge on a phone, centred on wider screens. With `side` it is a
@@ -42,11 +31,7 @@ export function Sheet({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const wide = useSyncExternalStore(
-    watchWidth,
-    () => window.matchMedia(WIDE).matches,
-    () => false,
-  );
+  const wide = useMedia(WIDE);
   const panel = side && wide;
   useEffect(() => {
     const dialog = ref.current!;
@@ -97,7 +82,9 @@ export function Sheet({
         </h2>
         <Button look="quiet" icon="close" label="Schließen" onClick={onClose} />
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
+      <div
+        className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 ${footer === null ? "pb-[max(1rem,env(safe-area-inset-bottom))]" : ""}`}
+      >
         {children}
       </div>
       {footer !== null && (

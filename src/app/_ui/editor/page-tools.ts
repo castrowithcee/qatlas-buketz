@@ -11,9 +11,11 @@ import { clipboardPlugin } from "./clipboard";
 import { enterSection, foldsPlugin, toggleSectionAtTitle } from "./folds";
 import { enterMarkdown, markdownRules } from "./markdown-rules";
 import { alignText, canHaveMarks, toggleMark } from "./marks";
+import { SeenPart } from "./seen-part";
 import { slashPlugin } from "./slash-state";
 import { clearCells, goToCell } from "./table-commands";
 import { setTool, toolPlugin } from "./tool-state";
+import { SafeUndo } from "./undo";
 
 const key = (change: Change) => (_: unknown, __: unknown, view?: EditorView) =>
   applyChange(view!, change);
@@ -67,6 +69,8 @@ export const pageTools = (
   options: Parameters<typeof clipboardPlugin>[0],
 ): Extensions => [
   UndoSteps,
+  SafeUndo.configure(options),
+  SeenPart,
   Extension.create({
     name: "pageTools",
     // Before the keys of lists and paragraphs, but behind what connects the page.

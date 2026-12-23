@@ -8,7 +8,10 @@ import {
   readSyncStep2,
 } from "y-protocols/sync";
 import * as Y from "yjs";
-import type { CollabClose } from "@/lib/pages/collab-protocol";
+import {
+  COLLAB_MESSAGE_MAX_BYTES,
+  type CollabClose,
+} from "@/lib/pages/collab-protocol";
 
 type Listener = (event: object) => void;
 
@@ -94,6 +97,9 @@ class FakeSocket {
 
   send(message: Uint8Array) {
     const { service } = this;
+    if (message.length > COLLAB_MESSAGE_MAX_BYTES) {
+      return void setTimeout(() => this.end({ code: 1009, reason: "" }));
+    }
     const decoder = decoding.createDecoder(message);
     this.name = decoding.readVarString(decoder);
     const type = decoding.readVarUint(decoder);

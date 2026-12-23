@@ -2,6 +2,7 @@ const PATHS = {
   alignCenter: "M2.5 3.5h11M4.5 8h7M3.5 12.5h9",
   alignLeft: "M2.5 3.5h11M2.5 8h7M2.5 12.5h9",
   alignRight: "M2.5 3.5h11M6.5 8h7M4.5 12.5h9",
+  redo: "M13 6H6a3.5 3.5 0 0 0 0 7h4M10 3l3 3-3 3",
   around: "M2.5 2.5h11v11h-11zM5.5 5.5h5v5h-5z",
   back: "M13 8H3M7 4 3 8l4 4",
   bold: "M5 3h4a2.4 2.4 0 0 1 0 4.8H5zM5 7.8h4.8a2.6 2.6 0 0 1 0 5.2H5z",
@@ -28,6 +29,7 @@ const PATHS = {
   text: "M3 4V3h10v1M8 3v10M6.5 13h3",
   trash: "M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.8v4M9.2 6.8v4",
   underline: "M4.5 2.5V7a3.5 3.5 0 0 0 7 0V2.5M3.5 13.5h9",
+  undo: "M3 6h7a3.5 3.5 0 0 1 0 7H6M6 3 3 6l3 3",
   up: "M8 13V3M4 7l4-4 4 4",
   account:
     "M8 8a2.8 2.8 0 1 0 0-5.6A2.8 2.8 0 0 0 8 8zM2.8 14c.6-2.6 2.6-4 5.2-4s4.6 1.4 5.2 4",

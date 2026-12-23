@@ -5,14 +5,15 @@ import {
 } from "@hocuspocus/provider";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
-import { messageYjsSyncStep1 } from "y-protocols/sync";
-import type * as Y from "yjs";
+import { messageYjsSyncStep1, writeUpdate } from "y-protocols/sync";
+import * as Y from "yjs";
 import {
   COLLAB_CLOSE,
   COLLAB_SILENCE_MS,
   collabPath,
 } from "@/lib/pages/collab-protocol";
 import { FORMAT_VERSION } from "@/lib/pages/format/types";
+import { countTogether, PART_BYTES } from "./change-parts";
 
 /** How long input is collected before it is sent. */
 const COLLECT_MS = 100;
@@ -75,7 +76,7 @@ export class PageProvider extends HocuspocusProvider {
   private changes: Uint8Array[] = [];
   /** For each message on its way that has changes: how many of `changes` it brings, counted from the first. */
   private sent: number[] = [];
-  /** Whether this connection has brought everything from before it. Until then nothing is sent by itself. */
+  /** Whether everything from before has been sent. Until then a new change waits behind it. */
   private hasCaughtUp = false;
 
   constructor(
@@ -120,13 +121,36 @@ export class PageProvider extends HocuspocusProvider {
   ) {
     // Otherwise the socket keeps it for the next connection, where nobody expects its confirmation.
     if (this.pageSocket.webSocket?.readyState !== OPEN) return;
-    // The answer to what the service has is a finished message.
     const { update, encoder } = content;
-    if (update || (encoder && hasChange(encoding.toUint8Array(encoder)))) {
+    // The answer to what the service has is a finished message.
+    const answer = encoder && encoding.toUint8Array(encoder);
+    const change = update ?? (answer && hasChange(answer) ? answer : null);
+    if (change) {
+      // Comes with the parts that are still to be sent.
+      if (update && !this.hasCaughtUp) return;
+      if (change.length > PART_BYTES) {
+        return this.sendPart(update ? (this.sent.at(-1) ?? 0) : 0);
+      }
       this.hasCaughtUp = true;
       this.sent.push(this.changes.length);
     }
     super.send(message, content);
+  }
+
+  /**
+   * Sends as many changes as fit into one message. The next part waits for the confirmation: only so much may wait at
+   * the service, and what is confirmed does not have to be sent again after an interruption.
+   */
+  private sendPart(from: number) {
+    const rest = this.changes.slice(from);
+    const count = countTogether(rest);
+    this.hasCaughtUp = count === rest.length;
+    this.sent.push(from + count);
+    const encoder = encoding.createEncoder();
+    encoding.writeVarString(encoder, this.effectiveName);
+    encoding.writeVarUint(encoder, MESSAGE_SYNC);
+    writeUpdate(encoder, Y.mergeUpdates(rest.slice(0, count)));
+    this.pageSocket.send(encoding.toUint8Array(encoder));
   }
 
   /** The service confirms messages in the order they were sent. */
@@ -134,7 +158,15 @@ export class PageProvider extends HocuspocusProvider {
     super.decrementUnsyncedChanges();
     const count = this.sent.shift() ?? 0;
     this.changes = this.changes.slice(count);
-    this.sent = this.sent.map((it) => it - count);
+    this.sent = this.sent.map((it) => Math.max(0, it - count));
+    if (
+      !this.hasCaughtUp &&
+      this.sent.length === 0 &&
+      this.changes.length > 0
+    ) {
+      this.incrementUnsyncedChanges();
+      this.sendPart(0);
+    }
     this.hooks.onChanges();
   }
 

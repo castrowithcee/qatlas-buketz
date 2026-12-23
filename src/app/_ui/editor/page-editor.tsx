@@ -17,8 +17,9 @@ import type { PageDisplay } from "../editable-page";
 import { Notice } from "../form";
 import { Outline } from "../page-outline";
 import { SaveLook } from "../save-state";
+import { useMedia } from "../use-media";
 import { loadTitlesAction } from "./actions";
-import { BlockHandle } from "./block-handle";
+import { BlockHandle, BlockMenu } from "./block-handle";
 import { createPageEditor } from "./create-editor";
 import { FormatBar } from "./format-bar";
 import { countBlocks, type Refusal } from "./limits";
@@ -31,6 +32,7 @@ import {
 import { pageTools } from "./page-tools";
 import { SlashMenu } from "./slash-menu";
 import { PageTitles } from "./titles";
+import { TOUCH, TouchBar } from "./touch-bar";
 
 export type PageEditorProps = {
   accountId: string;
@@ -126,6 +128,7 @@ export function PageEditor({
     store.getState,
   );
 
+  const isTouch = useMedia(TOUCH);
   const area = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<Editor>(null);
@@ -256,7 +259,14 @@ export function PageEditor({
         {ready && isShown && isWritable && (
           <>
             <SlashMenu editor={ready} />
-            <FormatBar editor={ready} />
+            {isTouch ? (
+              <TouchBar editor={ready} />
+            ) : (
+              <>
+                <BlockMenu editor={ready} />
+                <FormatBar editor={ready} />
+              </>
+            )}
           </>
         )}
       </div>

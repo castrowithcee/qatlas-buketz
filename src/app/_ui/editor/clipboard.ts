@@ -3,14 +3,18 @@
 import { Fragment, Slice, type Node, type Schema } from "@tiptap/pm/model";
 import { Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { keyOf, listTargets, type Target } from "@/lib/pages/collab/targets";
-import type { TitleKind } from "@/lib/pages/format/write-inline";
 import { withNewIds } from "./block-ids";
 import { isCell, isItem, isPlain, selectedBlocks } from "./block-range";
 import { asStep } from "./change";
 import { cleanHtml, type PasteNote } from "./clipboard-html";
 import { areValid, blocksIn, emptyParagraph } from "./convert";
-import { jsonNode, nodeJson } from "./node-json";
+import {
+  addedTargets,
+  HIDDEN_NOTE,
+  hiddenOf,
+  placeholderFor,
+} from "./hidden-targets";
+import { jsonNode } from "./node-json";
 import { clearCells } from "./table-commands";
 import type { PageTitles } from "./titles";
 
@@ -19,8 +23,7 @@ const NOTES: Record<PasteNote, string> = {
     "Bilder lassen sich noch nicht einfügen. An ihrer Stelle steht ein Link oder eine Beschreibung.",
   unknown:
     "Ein Baustein von einer anderen Seite ist hier nicht bekannt. Nur sein Text wurde eingefügt.",
-  hidden:
-    "Einen Teil davon kannst du auf dieser Seite nicht sehen. An seiner Stelle steht „nicht verfügbar“.",
+  hidden: HIDDEN_NOTE,
 };
 const NO_FILES =
   "Dateien und Bilder lassen sich hier noch nicht einfügen. Es wurde nichts eingefügt.";
@@ -169,48 +172,14 @@ type Options = {
   onNotice: (message: string) => void;
 };
 
-/** Puts something else in the place of what the author does not see: the service would refuse all of the change. */
-function withoutHidden(
-  content: Fragment,
-  hidden: Set<string>,
-  schema: Schema,
-): Fragment {
-  return Fragment.fromArray(
-    content.content.map((node) => {
-      if (node.isText) return node;
-      const own = nodeJson(node.copy(Fragment.empty));
-      if (!listTargets([own]).some((it) => hidden.has(keyOf(it)))) {
-        return node.isAtom
-          ? node
-          : node.copy(withoutHidden(node.content, hidden, schema));
-      }
-      const text = schema.text("nicht verfügbar");
-      return node.isInline ? text : schema.nodes.paragraph!.create(null, text);
-    }),
+const withoutHidden = (content: Fragment, hidden: Set<string>): Fragment =>
+  Fragment.fromArray(
+    content.content.map(
+      (node) =>
+        placeholderFor(node, hidden) ??
+        (node.isAtom ? node : node.copy(withoutHidden(node.content, hidden))),
+    ),
   );
-}
-
-async function findHidden(
-  view: EditorView,
-  content: Fragment,
-  titles: PageTitles,
-): Promise<Set<string>> {
-  const jsonOf = (it: Fragment) => it.content.map(nodeJson);
-  const targets = listTargets(jsonOf(content));
-  if (targets.length === 0) return new Set();
-  const present = new Set(
-    listTargets(jsonOf(view.state.doc.content)).map(keyOf),
-  );
-  const added = targets.filter((it: Target) => !present.has(keyOf(it)));
-  await titles.find(added);
-  return new Set(
-    added
-      .filter(
-        ({ kind, id }) => titles.title(kind as TitleKind, id) === undefined,
-      )
-      .map(keyOf),
-  );
-}
 
 async function insert(
   view: EditorView,
@@ -219,14 +188,13 @@ async function insert(
   { titles, onNotice }: Options,
 ) {
   let slice = given;
-  const { schema } = view.state;
-  const hasTargets =
-    listTargets(slice.content.content.map(nodeJson)).length > 0;
-  if (hasTargets) {
-    const hidden = await findHidden(view, slice.content, titles);
+  const added = addedTargets(slice.content, view.state.doc);
+  if (added.length > 0) {
+    await titles.find(added);
     if (view.isDestroyed || !view.editable) return;
+    const hidden = hiddenOf(added, titles);
     if (hidden.size > 0) {
-      const content = withoutHidden(slice.content, hidden, schema);
+      const content = withoutHidden(slice.content, hidden);
       slice = new Slice(content, slice.openStart, slice.openEnd);
       notes = [...notes, "hidden"];
     }

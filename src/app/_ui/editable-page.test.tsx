@@ -111,6 +111,24 @@ describe("EditablePage", () => {
     });
   });
 
+  it("has the bar for touch instead of the one beside the text where that is needed", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    render(show("phone"));
+    await soon(() => expect(field().textContent).toContain("Teil eins"));
+    const { editor } = field() as HTMLElement & { editor: Editor };
+    act(() => {
+      editor.view.focus();
+      editor.commands.setTextSelection({ from: 1, to: 5 });
+    });
+    const [bar, ...others] = await screen.findAllByRole("toolbar");
+    expect(bar!.getAttribute("aria-label")).toBe("Seite bearbeiten");
+    expect(others).toHaveLength(0);
+  });
+
   it("stays readable when the service cannot be reached", async () => {
     service.isReachable = false;
     render(show("offline"));

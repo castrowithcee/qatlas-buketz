@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type KeyboardEvent,
 } from "react";
 import { Button } from "../button";
 import { controlClass } from "../choice";
@@ -32,7 +31,8 @@ import {
   type MarkName,
 } from "./marks";
 import { openTool, setTool } from "./tool-state";
-import { useEditorValue } from "./use-editor";
+import { useToolbar } from "./toolbar";
+import { leaveTool, useEditorValue } from "./use-editor";
 
 const MARKS: [name: MarkName, label: string, icon: IconName, key: string][] = [
   ["bold", "Fett", "bold", "B"],
@@ -57,7 +57,14 @@ const formatOf = (state: EditorState) => ({
 });
 
 /** All buttons that change how the selected text looks. */
-export function FormatControls({ editor }: { editor: Editor }) {
+export function FormatControls({
+  editor,
+  onChosen,
+}: {
+  editor: Editor;
+  /** Something was chosen in one of the menus. */
+  onChosen?: () => void;
+}) {
   const format = JSON.parse(
     useEditorValue(editor, (state) => JSON.stringify(formatOf(state))),
   ) as ReturnType<typeof formatOf>;
@@ -82,15 +89,13 @@ export function FormatControls({ editor }: { editor: Editor }) {
           label: <EntryLabel entry={entry} />,
         }))}
         value={entries.find(({ checked }) => checked)?.id ?? ""}
-        onSelect={(id) =>
-          applyAndReturn(entries.find((it) => it.id === id)!.change!)
-        }
+        onSelect={(id) => choose(entries.find((it) => it.id === id)!.change!)}
       />
     );
   };
-  function applyAndReturn(change: Change) {
+  function choose(change: Change) {
     applyChange(view, change);
-    view.focus();
+    onChosen?.();
   }
 
   return (
@@ -127,9 +132,7 @@ export function FormatControls({ editor }: { editor: Editor }) {
         items={ALIGNMENTS}
         value={String(format.align)}
         onSelect={(id) =>
-          applyAndReturn(
-            alignText(id === "left" ? null : (id as "center" | "right")),
-          )
+          choose(alignText(id === "left" ? null : (id as "center" | "right")))
         }
       />
     </>
@@ -138,18 +141,13 @@ export function FormatControls({ editor }: { editor: Editor }) {
 
 /** Asks for the address of a link. Without a selection the address itself is written. */
 export function LinkForm({ editor }: { editor: Editor }) {
-  const { view } = editor;
   const [before] = useState(() => linkIn(editor.state));
   const [address, setAddress] = useState(before ?? "");
   const [isWrong, setWrong] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current!.focus(), []);
 
-  function finish(change?: Change) {
-    if (change) applyChange(view, change);
-    setTool(view, null);
-    view.focus();
-  }
+  const finish = (change?: Change) => leaveTool(editor, change);
   function submit(event: FormEvent) {
     event.preventDefault();
     // The form of a surrounding page is another one.
@@ -174,6 +172,7 @@ export function LinkForm({ editor }: { editor: Editor }) {
         <span>Adresse</span>
         <input
           ref={input}
+          data-autofocus
           name="address"
           inputMode="url"
           autoComplete="off"
@@ -220,21 +219,13 @@ const hasSelection = (state: EditorState) =>
   !state.selection.empty &&
   canHaveMarks(state);
 
-const EDGE_KEYS: Record<string, (at: number, count: number) => number> = {
-  ArrowRight: (at, count) => (at + 1) % count,
-  ArrowLeft: (at, count) => (at - 1 + count) % count,
-  Home: () => 0,
-  End: (_, count) => count - 1,
-};
-
 /**
  * Beside selected text. It comes right after the text, so that Tab leads into it, and Alt+F10 does from lists and
  * tables, where Tab means something else.
  */
 export function FormatBar({ editor }: { editor: Editor }) {
-  const box = useRef<HTMLDivElement>(null);
+  const { box, hasFocus, handlers } = useToolbar(editor);
   const [isPressed, setPressed] = useState(false);
-  const [hasFocus, setFocus] = useState(() => editor.view.hasFocus());
   const isLinking = useEditorValue(
     editor,
     (state) => openTool(state) === "link",
@@ -252,30 +243,18 @@ export function FormatBar({ editor }: { editor: Editor }) {
     const press = () => setPressed(true);
     const release = () => setPressed(false);
     const focus = () => {
-      setFocus(true);
       // Who goes on in the text wants no link any more.
       if (openTool(editor.state) === "link") setTool(editor.view, null);
-    };
-    const blur = ({ relatedTarget }: FocusEvent) =>
-      setFocus(box.current?.contains(relatedTarget as Element | null) ?? false);
-    const key = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "F10" || !event.altKey || !box.current) return;
-      event.preventDefault();
-      box.current.querySelector("button")?.focus();
     };
     dom.addEventListener("pointerdown", press);
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", release);
     dom.addEventListener("focus", focus);
-    dom.addEventListener("blur", blur);
-    dom.addEventListener("keydown", key);
     return () => {
       dom.removeEventListener("pointerdown", press);
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);
       dom.removeEventListener("focus", focus);
-      dom.removeEventListener("blur", blur);
-      dom.removeEventListener("keydown", key);
     };
   }, [editor]);
 
@@ -301,50 +280,22 @@ export function FormatBar({ editor }: { editor: Editor }) {
       window.removeEventListener("resize", place);
       window.visualViewport?.removeEventListener("resize", place);
     };
-  }, [editor, isShown, isLinking, range]);
+  }, [editor, box, isShown, isLinking, range]);
 
   if (!isShown) return null;
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const target = event.target as HTMLElement;
-    if (target.closest('[role="menu"], form')) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      editor.view.focus();
-      return;
-    }
-    const list = [
-      ...event.currentTarget.querySelectorAll<HTMLElement>("button"),
-    ].filter((it) => !it.closest('[role="menu"]'));
-    const at = list.indexOf(target);
-    const next = EDGE_KEYS[event.key]?.(at, list.length);
-    if (next === undefined) return;
-    event.preventDefault();
-    list[next]?.focus();
-  }
 
   return (
     <div
       ref={box}
       role={isLinking ? "group" : "toolbar"}
       aria-label={isLinking ? "Link" : "Text formatieren"}
-      onKeyDown={onKeyDown}
-      onMouseDown={(event) => {
-        // Otherwise a click takes the focus out of the text, and the bar with it.
-        if (!(event.target as Element).closest("input")) event.preventDefault();
-      }}
-      onBlur={({ relatedTarget }) => {
-        const isInside =
-          box.current?.contains(relatedTarget) ||
-          editor.view.dom.contains(relatedTarget);
-        if (!isInside) setFocus(false);
-      }}
+      {...handlers}
       className="border-control bg-surface text-fg rounded-box fixed z-30 flex max-w-[min(30rem,calc(100vw-1rem))] flex-wrap overflow-y-auto border p-1 shadow-lg"
     >
       {isLinking ? (
         <LinkForm editor={editor} />
       ) : (
-        <FormatControls editor={editor} />
+        <FormatControls editor={editor} onChosen={() => editor.view.focus()} />
       )}
     </div>
   );

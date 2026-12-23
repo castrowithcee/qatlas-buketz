@@ -78,7 +78,13 @@ function rectOfSelected(view: EditorView): DOMRect {
   return (dom instanceof HTMLElement ? dom : view.dom).getBoundingClientRect();
 }
 
-function BlockMenu({ editor }: { editor: Editor }) {
+/** Beside the selected blocks, once it was asked for. */
+export function BlockMenu({ editor }: { editor: Editor }) {
+  const isOpen = useEditorValue(editor, (state) => openTool(state) === "block");
+  return isOpen && <OpenBlockMenu editor={editor} />;
+}
+
+function OpenBlockMenu({ editor }: { editor: Editor }) {
   const { view } = editor;
   const popover = useRef<HTMLDivElement>(null);
   const { title, items, select } = useBlockMenu(editor, () => view.focus());
@@ -167,7 +173,6 @@ export function BlockHandle({
 }) {
   const { view } = editor;
   const handle = useRef<HTMLButtonElement>(null);
-  const isOpen = useEditorValue(editor, (state) => openTool(state) === "block");
   const [place, setPlace] = useState<{ left: number; top: number } | null>(
     null,
   );
@@ -260,7 +265,6 @@ export function BlockHandle({
         </button>
       )}
       <DropMark mark={mark} />
-      {isOpen && <BlockMenu editor={editor} />}
     </>
   );
 }

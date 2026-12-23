@@ -11,8 +11,8 @@ export type LocalChange = {
   id: string;
   accountId: string;
   pageId: string;
-  /** All of them as one Yjs update. */
-  update: Uint8Array;
+  /** All of them as Yjs updates, in the order they were made. */
+  updates: Uint8Array[];
   /** What was typed, for the case that the page can no longer be opened. */
   text: string;
   /** Counts how often the record was written. */
