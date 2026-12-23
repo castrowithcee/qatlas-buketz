@@ -20,12 +20,13 @@ export default async function ProjectLayout({
   params: Promise<{ id: string; projectId: string }>;
 }) {
   const { id, projectId } = await params;
-  const { project } = await requireProject(id, projectId);
+  const { actor, project } = await requireProject(id, projectId);
   const workspaces = await ownWorkspaces();
 
   return (
     <LivePlace
       key={projectId}
+      accountId={actor.accountId}
       workspaceId={id}
       place={{ kind: "project", id: projectId }}
     >

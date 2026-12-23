@@ -302,6 +302,73 @@ describe("the values of a task", () => {
   });
 });
 
+describe("a field that others take away", () => {
+  const note: Control = {
+    name: "field.2",
+    label: "Notiz",
+    kind: "text",
+    field: { id: "2", type: "text" },
+  };
+  const fields = (controls: Control[]) => (
+    <ValueList
+      task={taskWith({ "field.1": ["3"], "field.2": ["Alt"] })}
+      controls={controls}
+      timeZones={[]}
+    />
+  );
+  const lost = () => screen.queryByText(/archiviert oder aus dem Projekt/);
+  const enter = () =>
+    fireEvent.change(screen.getByLabelText("Notiz"), {
+      target: { value: "Halb fertig" },
+    });
+  const shown = () =>
+    screen
+      .getAllByRole<HTMLInputElement>("textbox")
+      .map(({ value, readOnly }) => [value, readOnly]);
+
+  it.each([
+    ["archived", [status, { ...note, archived: true }, effort]],
+    ["taken out of the project", [status, effort]],
+  ])("keeps the input in its place when it is %s", (_, left) => {
+    const { rerender } = render(fields([status, note, effort]));
+    enter();
+    rerender(fields(left));
+    expect(lost()).toBeTruthy();
+    const kept = screen.getByLabelText<HTMLTextAreaElement>("Notiz");
+    expect([kept.value, kept.readOnly]).toEqual(["Halb fertig", true]);
+    const place = kept.compareDocumentPosition(
+      screen.getByLabelText("Aufwand"),
+    );
+    expect(place).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByLabelText("Status").compareDocumentPosition(kept)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Aufwand").value).toBe("3");
+
+    rerender(fields([status, note, effort]));
+    expect(lost()).toBeNull();
+    expect(shown()).toContainEqual(["Halb fertig", false]);
+    expect(server.save).not.toHaveBeenCalled();
+  });
+
+  it("shows it also after a reload, and drops it on request", () => {
+    const first = render(fields([status, note]));
+    enter();
+    first.unmount();
+    render(fields([status]));
+    expect(shown()).toEqual([["Halb fertig", true]]);
+    fireEvent.click(button("Eingabe verwerfen")!);
+    expect(lost()).toBeNull();
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("says nothing without an input", () => {
+    const { rerender } = render(fields([status, note]));
+    rerender(fields([status]));
+    expect(lost()).toBeNull();
+  });
+});
+
 describe("the texts of a task", () => {
   const titleEditor = (task = taskWith()) => (
     <TitleEditor task={task} control={title} />

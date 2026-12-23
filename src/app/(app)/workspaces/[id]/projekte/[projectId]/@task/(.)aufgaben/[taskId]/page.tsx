@@ -6,9 +6,8 @@ import {
 } from "../../../aufgaben/actions";
 import { arrangeAction } from "../../../aufgaben/arrange-actions";
 import { savedViewAction } from "../../../aufgaben/saved-view-actions";
-import { openTask } from "../../../aufgaben/detail/open-task";
+import { OpenTask } from "../../../aufgaben/detail/open-task";
 import { isTaskId } from "../../../aufgaben/detail/task-id";
-import { TaskDetail } from "../../../aufgaben/detail/task-detail";
 
 export const metadata: Metadata = { title: "Aufgabe – Buketz" };
 
@@ -31,5 +30,5 @@ export default async function TaskInPane({
   const address = await params;
   // Such as aufgaben/neu: TaskPane loads it as a whole page.
   if (!isTaskId(address.taskId)) return null;
-  return <TaskDetail {...await openTask(address)} />;
+  return <OpenTask {...address} />;
 }
