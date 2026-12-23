@@ -10,7 +10,8 @@ import {
 } from "@/lib/search";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
-import { anyOf, authorSchema, trashedTaskSchema } from "./aufgaben";
+import { anyOf } from "../params";
+import { authorSchema, trashedTaskSchema } from "./aufgaben";
 import { workspaceParamsSchema } from "./zugriff";
 
 const kindSchema = z.enum(SEARCH_KINDS);

@@ -13,14 +13,21 @@ import {
   TASK_SORTS,
   TITLE_MAX_LENGTH,
   WORKSPACE_TASK_GROUPS,
-  normalizeTaskDate,
   type TaskGrouping,
   type TaskOrder,
-  type TaskSort,
 } from "@/lib/tasks/rules";
 import { MAX_MENTIONS, MENTION_PREFIX } from "@/lib/notifications/rules";
 import { versionField, type Endpoint } from "../contract";
 import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
+import {
+  anyOf,
+  customFieldsParam,
+  dateParam,
+  fieldName,
+  fieldOr,
+  orderParam,
+  orNone,
+} from "../params";
 import { fieldsParam, listQuery } from "../query";
 import { linksFieldSchema } from "./verweise";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
@@ -316,55 +323,6 @@ const listedShape = {
 };
 export const TASK_CORE_FIELDS = ["id", "title", "status", "version"] as const;
 
-/** Comma separated values, any of which may match. */
-export function anyOf<T extends z.ZodType<unknown, string>>(
-  value: T,
-  description: string,
-) {
-  return z
-    .string()
-    .transform((list) => list.split(","))
-    .pipe(z.array(value).max(50))
-    .optional()
-    .meta({ description: `${description} Comma separated: any of them.` });
-}
-
-const filterValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
-/** A JSON object in the query string, because the values keep their types there. */
-const customFieldsFilter = z
-  .string()
-  .transform((text, ctx) => {
-    try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      ctx.addIssue({ code: "custom", message: "Expected a JSON object." });
-      return z.NEVER;
-    }
-  })
-  .pipe(
-    z.record(
-      z.uuid(),
-      z.union([
-        filterValue.transform((value) => [value]),
-        z.array(filterValue).min(1).max(50),
-      ]),
-    ),
-  )
-  .optional()
-  .meta({
-    description:
-      'Only tasks with these values: a JSON object of fieldId to a value or a list of values, any of which may match. null matches an empty field. Example: {"<fieldId>": ["<optionId>", null]}. A multi_select matches when it holds one of the named options.',
-  });
-
-const FIELD_NAME = /^customFields\.([0-9a-fA-F-]{36})$/;
-const fieldName = z
-  .string()
-  .regex(FIELD_NAME)
-  .refine((value) => z.uuid().safeParse(value.split(".")[1]).success);
-const orderParam = z
-  .enum(["asc", "desc"])
-  .default("asc")
-  .meta({ description: "Default asc." });
 const sortParam = z
   .union([z.enum(TASK_SORTS), fieldName])
   .default("createdAt")
@@ -375,29 +333,14 @@ const sortParam = z
 
 /** What a checked sort parameter names. */
 export function taskOrder(sort: string): TaskOrder {
-  const fieldId = FIELD_NAME.exec(sort)?.[1];
-  return fieldId ? { fieldId } : (sort as TaskSort);
+  return fieldOr<TaskOrder>(sort);
 }
 
-const orNone = z.union([z.literal("none").transform(() => null), z.uuid()]);
 const UNTIL =
   "none: tasks without a deadline. YYYY-MM-DD: deadline up to and including this day in UTC. An all-day deadline counts to the end of its day in UTC.";
 const OVERDUE =
   "overdue: the status has the category open and the deadline has passed.";
-/** One of the words, or a date up to which the deadline lies. */
-function deadlineParam<T extends string>(words: readonly T[], message: string) {
-  const isWord = (value: string): value is T =>
-    (words as readonly string[]).includes(value);
-  return z
-    .string()
-    .refine(
-      (value) => isWord(value) || normalizeTaskDate({ date: value }) !== null,
-      message,
-    )
-    .transform((value) => (isWord(value) ? value : { until: value }))
-    .optional();
-}
-const deadlineFilter = deadlineParam(
+const deadlineFilter = dateParam(
   ["overdue", "none"],
   "Expected overdue, none or a date YYYY-MM-DD.",
 ).meta({ description: `${OVERDUE} ${UNTIL}` });
@@ -423,7 +366,7 @@ const taskFilterShape = {
     `Only tasks with this priority: ${PRIORITIES.join(", ")}.`,
   ),
   deadline: deadlineFilter,
-  customFields: customFieldsFilter,
+  customFields: customFieldsParam("tasks"),
   blocked: z
     .enum(["true", "false"])
     .transform((value) => value === "true")
@@ -482,8 +425,7 @@ export const taskCountQuerySchema = z.strictObject({
 
 /** What a checked groupBy parameter names. */
 export function taskGrouping<G = TaskGrouping>(groupBy: string): G {
-  const fieldId = FIELD_NAME.exec(groupBy)?.[1];
-  return (fieldId ? { fieldId } : groupBy) as G;
+  return fieldOr<G>(groupBy);
 }
 
 const PERIODS =
@@ -498,7 +440,7 @@ const workspaceFilterShape = {
     z.union([z.literal("me"), orNone]),
     "Only tasks assigned to this account: me for the own one, none for those assigned to nobody.",
   ),
-  deadline: deadlineParam(
+  deadline: dateParam(
     [...DEADLINE_PERIODS, "none"],
     `Expected ${DEADLINE_PERIODS.join(", ")}, none or a date YYYY-MM-DD.`,
   ).meta({ description: `${OVERDUE} ${PERIODS} ${UNTIL}` }),
