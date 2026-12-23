@@ -18,6 +18,8 @@ import { jsonNode } from "./node-json";
 import { clearCells } from "./table-commands";
 import type { PageTitles } from "./titles";
 
+const PASTE_WAIT_MS = 2_500;
+
 const NOTES: Record<PasteNote, string> = {
   images:
     "Bilder lassen sich noch nicht einfügen. An ihrer Stelle steht ein Link oder eine Beschreibung.",
@@ -190,7 +192,11 @@ async function insert(
   let slice = given;
   const added = addedTargets(slice.content, view.state.doc);
   if (added.length > 0) {
-    await titles.find(added);
+    // Whoever waits longer has gone on writing somewhere else. What is not known by then counts as hidden.
+    await Promise.race([
+      titles.find(added),
+      new Promise((resolve) => setTimeout(resolve, PASTE_WAIT_MS)),
+    ]);
     if (view.isDestroyed || !view.editable) return;
     const hidden = hiddenOf(added, titles);
     if (hidden.size > 0) {

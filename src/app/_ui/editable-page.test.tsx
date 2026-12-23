@@ -172,6 +172,9 @@ describe("EditablePage", () => {
     ).toBeNull();
     // The server answers that the account only reads.
     rerender(show("lost", false));
+    expect(
+      screen.getByText("Du darfst diese Seite nur noch lesen."),
+    ).toBeTruthy();
     const text = screen.getByLabelText("Dein Text") as HTMLTextAreaElement;
     expect(text.value).toContain("Verloren");
 

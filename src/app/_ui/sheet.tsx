@@ -43,7 +43,8 @@ export function Sheet({
     return () => {
       dialog.close();
       // The text of a page is one element, longer than the window. The page would jump to its beginning.
-      if (before instanceof HTMLElement) before.focus({ preventScroll: true });
+      if (before instanceof HTMLElement)
+        before.focus({ preventScroll: before.isContentEditable });
     };
   }, [panel]);
   return (

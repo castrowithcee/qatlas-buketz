@@ -183,10 +183,10 @@ test("offers what was not stored when the right to edit ends", async ({
   await offer.getByRole("button", { name: "Schließen" }).click();
   await offer.getByRole("button", { name: "Text verwerfen" }).click();
   await expect(offer).toBeHidden();
-  await expect(
-    page.getByText("Du darfst diese Seite nur noch lesen.").first(),
-  ).toBeVisible();
   await expect(field(page)).toBeHidden();
+  await expect(
+    page.getByText("Du darfst diese Seite nur noch lesen."),
+  ).toHaveCount(1);
   await expect(page.getByText("Anfang.", { exact: true })).toBeVisible();
   expect(await markdown()).toBe("Anfang.\n");
 });
