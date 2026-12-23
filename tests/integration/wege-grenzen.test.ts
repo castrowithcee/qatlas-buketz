@@ -128,7 +128,7 @@ describe("a session", () => {
       "POST",
     );
     expectRefused(action, 3);
-    expect(await action.json()).toEqual({ error: "rate_limited" });
+    expect(await action.json()).toMatchObject({ error: "rate_limited" });
 
     expect((await send("/konto", { ...as("ben"), ...HTML })).status).toBe(200);
     const agent = await send("/api/v1/me", {

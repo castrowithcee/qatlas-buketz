@@ -32,6 +32,13 @@ async function dragOver(page: Page, content: Locator, target: Locator) {
   await page.mouse.move(to.x, to.y, { steps: 2 });
 }
 
+/** In a window of its own: WebKit takes back a navigation that cuts off the refresh of the view. */
+async function openBeside(page: Page, path: string) {
+  const other = await page.context().newPage();
+  await other.goto(path);
+  return other;
+}
+
 /** Adds a page through the form, as in the page for a new one. */
 async function addPage(page: Page, path: string, title: string) {
   await page.goto(`${path}/dokumentation/neu`);
@@ -83,9 +90,9 @@ test("moves a task from the list to a project of the sidebar and back", async ({
     page.getByText(`„${title}“ liegt wieder in „${member.project.name}“.`),
   ).toBeVisible();
   await expect(link).toBeVisible();
-  await page.goto(path);
-  await expect(page.getByRole("heading", { name: goal })).toBeVisible();
-  await expect(task(page, title)).toHaveCount(0);
+  const other = await openBeside(page, path);
+  await expect(other.getByRole("heading", { name: goal })).toBeVisible();
+  await expect(task(other, title)).toHaveCount(0);
 });
 
 for (const [name, query] of [
@@ -150,14 +157,12 @@ test("asks which of its projects a task from Meine Aufgaben leaves", async ({
   await expect(
     page.getByText(`liegt jetzt in „${goal}“ statt in „Zweites ${run}“.`),
   ).toBeVisible();
-  // In a window of its own: WebKit takes back a navigation that cuts off the refresh of the view.
-  const other = await page.context().newPage();
   for (const [address, count] of [
     [member.project.path, 1],
     [path, 1],
     [second.path, 0],
   ] as const) {
-    await other.goto(address);
+    const other = await openBeside(page, address);
     await expect(
       other.getByRole("heading", { name: "Aufgaben", exact: true }),
     ).toBeAttached();

@@ -1,13 +1,11 @@
 import { readAuthEnv } from "@/lib/auth/config";
-import { INVITATION_ACCEPT_PATH } from "@/lib/auth/routes";
+import { linkLimit } from "@/lib/auth/attempts";
 import { acceptInvitation } from "@/lib/invitations";
 import { errorFields, log } from "@/lib/log";
-import { clientIp, consumeRateLimit } from "@/lib/rate-limit";
+import { takeAttempt } from "@/lib/rate-limit/attempts";
 
 export const dynamic = "force-dynamic";
 
-// Same budget as Better Auth's password reset.
-const LIMIT = { window: 900, max: 10 };
 const MAX_BODY = 4096;
 
 function reply(
@@ -31,18 +29,6 @@ export async function POST(request: Request): Promise<Response> {
     return reply(403, { error: "forbidden" });
   }
   try {
-    const limit = await consumeRateLimit(
-      `${clientIp(request.headers)}|${INVITATION_ACCEPT_PATH}`,
-      LIMIT,
-    );
-    if (!limit.allowed) {
-      return reply(
-        429,
-        { error: "rate_limited" },
-        { "X-Retry-After": String(limit.retryAfter) },
-      );
-    }
-
     const raw = await request.text();
     if (raw.length > MAX_BODY) return reply(413, { error: "too_large" });
     let body: unknown;
@@ -56,7 +42,21 @@ export async function POST(request: Request): Promise<Response> {
       return reply(400, { error: "invalid_request" });
     }
 
-    const result = await acceptInvitation(token, password);
+    const attempt = await takeAttempt([linkLimit(request.headers)]);
+    if (attempt.refusedFor > 0) {
+      return reply(
+        429,
+        { error: "rate_limited", retryAfter: attempt.refusedFor },
+        { "Retry-After": String(attempt.refusedFor) },
+      );
+    }
+    let result: Awaited<ReturnType<typeof acceptInvitation>> | undefined;
+    try {
+      result = await acceptInvitation(token, password);
+    } finally {
+      // Only a link that does not work counts.
+      if (result !== "invalid") await attempt.giveBack();
+    }
     if (result === "accepted") return reply(200, { status: "accepted" });
     return reply(400, {
       error: result === "weak_password" ? "weak_password" : "invalid",

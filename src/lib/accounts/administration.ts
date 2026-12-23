@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { checkInstanceAdmin, type InstanceAdminCheck } from "@/lib/auth/access";
-import { accountLimitKey } from "@/lib/auth/account-limit";
+import { addressCounterKeys } from "@/lib/auth/attempts";
 import { accountActor, type Actor } from "@/lib/auth/actor";
 import {
   sendPasswordResetByAdmin,
@@ -302,8 +302,8 @@ export function deleteAccount(
       [accountId],
     );
     if (result.status === "deleted") {
-      await client.query("DELETE FROM auth_rate_limit WHERE key = $1", [
-        accountLimitKey(account.rows[0]!.email),
+      await client.query("DELETE FROM rate_limit_counter WHERE key = ANY($1)", [
+        addressCounterKeys(account.rows[0]!.email),
       ]);
     }
     return result;

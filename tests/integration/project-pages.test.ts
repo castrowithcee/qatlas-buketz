@@ -171,8 +171,7 @@ afterAll(() => {
   psqlSession(
     "postgres",
     `DELETE FROM app.workspace WHERE name LIKE 'Projekte w_ ${run}';
-DELETE FROM app.auth_user WHERE id IN (${list});
-DELETE FROM app.auth_rate_limit;`,
+DELETE FROM app.auth_user WHERE id IN (${list});`,
   );
 });
 

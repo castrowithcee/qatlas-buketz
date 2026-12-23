@@ -159,6 +159,6 @@ describe("limits", () => {
     });
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("3");
-    expect(await response.json()).toEqual({ error: "rate_limited" });
+    expect(await response.json()).toMatchObject({ error: "rate_limited" });
   });
 });
