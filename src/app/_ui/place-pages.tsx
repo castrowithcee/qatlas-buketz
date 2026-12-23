@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/values";
 import { encodeCursor } from "@/lib/api/query";
 import type { Actor } from "@/lib/auth/actor";
 import { newPagePath, pagePath, placePagesPath } from "@/lib/auth/routes";
 import {
+  getPageBody,
   getPageCreation,
   getPageView,
   listPages,
@@ -12,6 +14,7 @@ import {
 } from "@/lib/pages";
 import { buttonClass } from "./button";
 import { Icon } from "./icons";
+import { LastChange, PageBodyView } from "./page-content";
 import { NewPageForm } from "./page-form";
 import { PageTree, RevealPage } from "./page-tree";
 import { PAGES_PER_PART, type TreePage } from "./page-tree-part";
@@ -125,12 +128,14 @@ export async function PlacePage({
   pageId,
 }: Where & { pageId: string }) {
   const [page, creation] = await Promise.all([
-    getPageView(actor, place, pageId),
+    getPageView(actor, place, pageId, DEFAULT_TIME_ZONE),
     getPageCreation(actor, place),
   ]);
   if (!page || !creation) notFound();
+  const body = await getPageBody(actor, page.id);
+  if (!body) notFound();
   return (
-    <article className="flex flex-col gap-2">
+    <article className="flex min-w-0 flex-col gap-2">
       <PagePathNav
         workspaceId={workspaceId}
         place={place}
@@ -138,6 +143,7 @@ export async function PlacePage({
       />
       <h2 className="text-xl font-semibold wrap-anywhere">{page.title}</h2>
       <p className="text-muted text-sm wrap-anywhere">Typ: {page.typeName}</p>
+      <LastChange {...page.lastChange} />
       {creation.canCreate && (
         <Link
           href={newPagePath(workspaceId, place, page.id)}
@@ -147,6 +153,7 @@ export async function PlacePage({
           Unterseite anlegen
         </Link>
       )}
+      <PageBodyView body={body} />
       <RevealPage
         place={place}
         ancestors={page.ancestors.map(({ id }) => id)}

@@ -188,6 +188,77 @@ describe("the page tree", () => {
   });
 });
 
+describe("the content of a page", () => {
+  /** Stored as Markdown, the way a page without any change of its blocks keeps it. */
+  const markdown = [
+    "# Zweck",
+    "",
+    "<script>alert(1)</script>",
+    "",
+    "## Ablauf",
+    "",
+    "![Fremd](https://evil.example.org/a.png)",
+  ].join("\n");
+  const id = randomUUID();
+
+  beforeAll(() => {
+    // The version is added by one who only reads history, so that no date depends on the clock.
+    const out = psqlSession(
+      "postgres",
+      `WITH added AS (
+  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, created_by)
+  VALUES ('${id}', '${ws.own}', '${teamspace}', 9, 'Inhalt ${run}', '${type.plan}', '${ids.editor}')
+  RETURNING id)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by, created_at)
+  SELECT id, '${ws.own}', 1, 'Inhalt ${run}', '${type.plan}', '${markdown}', '${ids.editor}', '2026-03-05 12:30Z'
+    FROM added;`,
+    );
+    expect(out).not.toContain("ERROR");
+  });
+
+  it("shows it checked, with its headings to jump to", async () => {
+    const shown = main(await html(inTeamspace(id), "reader"));
+    const outline = shown.match(
+      /<nav aria-label="Gliederung"[\s\S]*?<\/nav>/,
+    )![0];
+    const targets = links(outline);
+    expect(targets).toHaveLength(2);
+    for (const target of targets) {
+      expect(shown).toContain(`id="${target!.slice(1)}"`);
+    }
+    expect(shown).toMatch(/<h3 id="block-[a-z0-9]{12}">Zweck<\/h3>/);
+    expect(shown).toContain("&#x3C;script>alert(1)");
+    expect(shown).not.toContain("<img");
+  });
+
+  it("allows only its own scripts and images", async () => {
+    const response = await get(inTeamspace(id), "reader");
+    const policy = response.headers.get("content-security-policy")!;
+    expect(policy).toContain("img-src 'self' data: blob:");
+    const nonce = policy.match(/'nonce-([^']+)'/)![1];
+    const page = await response.text();
+    for (const [tag] of page.matchAll(/<script[^>]*>/g)) {
+      expect(tag).toContain(`nonce="${nonce}"`);
+    }
+  });
+
+  it("names who changed it only to whoever may read the history", async () => {
+    const seen = main(await html(inTeamspace(id)));
+    expect(seen).toContain(
+      "editor, zuletzt bearbeitet am 5. März 2026 um 13:30",
+    );
+    const read = main(await html(inTeamspace(id), "reader"));
+    expect(read).toContain("Zuletzt bearbeitet am 5. März 2026</p>");
+    expect(read).not.toContain("13:30");
+  });
+
+  it("says that a page is empty", async () => {
+    expect(main(await html(inTeamspace(pages.top)))).toContain(
+      "Diese Seite hat noch keinen Inhalt.",
+    );
+  });
+});
+
 describe("a new page", () => {
   const stored = (id: string) =>
     psql(
