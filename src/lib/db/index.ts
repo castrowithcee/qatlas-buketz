@@ -61,8 +61,8 @@ export function getPool(): Pool {
 /**
  * Half of what the shared pool has, so that the load of API clients leaves the app its connections
  * and most of the database. Every process of the app adds it to the connections the database allows
- * (100 by default): two of them, the worker and collab stay below 60, with the few of snapshot.ts
- * below 70.
+ * (100 by default): two of them, the worker and collab stay below 60, with those of snapshot.ts
+ * below 75.
  */
 const API_CONNECTIONS = 5;
 let apiPool: Pool | undefined;

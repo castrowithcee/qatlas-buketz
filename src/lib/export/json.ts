@@ -10,6 +10,15 @@ export class StreamedList {
   }
 }
 
+/** A value that is JSON text already and is written as it is, without being parsed first. */
+export class RawJson {
+  constructor(readonly text: string) {}
+
+  toJSON(): never {
+    throw new Error("Raw JSON is out of reach here");
+  }
+}
+
 /** One page of a list; next is where the following one starts, null on the last page. */
 type ReadPage<T, Cursor> = (
   after: Cursor | null,
@@ -29,35 +38,37 @@ export async function* allPages<T, Cursor>(
 }
 
 /**
- * Splits entries that belong to tasks into a list per task. The entries come task by task, and the
- * lists are read in that order, each to its end. So one read serves many tasks.
+ * Splits entries that belong to several owners, such as tasks, into a list per owner. The entries
+ * come owner by owner, and the lists are read in that order, each to its end. So one read serves many.
  */
-export function entriesByTask<T>(
-  entries: AsyncIterator<{ task: string; entry: T }>,
-): (task: string) => AsyncGenerator<T> {
-  let ahead: IteratorResult<{ task: string; entry: T }> | undefined;
-  return async function* (task) {
+export function entriesByOwner<T>(
+  entries: AsyncIterator<{ owner: string; entry: T }>,
+): (owner: string) => AsyncGenerator<T> {
+  let ahead: IteratorResult<{ owner: string; entry: T }> | undefined;
+  return async function* (owner) {
     ahead ??= await entries.next();
-    while (!ahead.done && ahead.value.task === task) {
+    while (!ahead.done && ahead.value.owner === owner) {
       yield ahead.value.entry;
       ahead = await entries.next();
     }
   };
 }
 
-const holdsList = (value: unknown): value is object =>
+const holdsPart = (value: unknown): value is object =>
   typeof value === "object" &&
   value !== null &&
   !Array.isArray(value) &&
-  Object.values(value).some((entry) => entry instanceof StreamedList);
+  Object.values(value).some(
+    (entry) => entry instanceof StreamedList || entry instanceof RawJson,
+  );
 
 /**
- * The JSON text of a value in pieces. A StreamedList is found as a property of the value, of an
- * object that is such a property next to another list, and of the entries of a list. Anywhere else
- * it is an error.
+ * The JSON text of a value in pieces. A StreamedList or RawJson is found as a property of the
+ * value, of an object that is such a property, and of the entries of a list. Anywhere else it is an
+ * error.
  */
 export async function* jsonText(value: unknown): AsyncGenerator<string> {
-  if (!holdsList(value)) {
+  if (!holdsPart(value)) {
     yield JSON.stringify(value);
     return;
   }
@@ -66,9 +77,13 @@ export async function* jsonText(value: unknown): AsyncGenerator<string> {
     if (entry === undefined) continue;
     const start = `${before}${JSON.stringify(name)}:`;
     before = ",";
-    if (holdsList(entry)) {
+    if (holdsPart(entry)) {
       yield start;
       yield* jsonText(entry);
+      continue;
+    }
+    if (entry instanceof RawJson) {
+      yield start + entry.text;
       continue;
     }
     if (!(entry instanceof StreamedList)) {
@@ -104,4 +119,23 @@ export async function* blocks(
     }
   }
   if (length > 0) yield Buffer.from(pieces.join(""));
+}
+
+/** The same for bytes: joins small ones and hands on large ones as they are. */
+export async function* gathered(
+  chunks: AsyncIterable<Buffer>,
+  size = BLOCK_BYTES,
+): AsyncGenerator<Buffer> {
+  let small: Buffer[] = [];
+  let length = 0;
+  for await (const chunk of chunks) {
+    small.push(chunk);
+    length += chunk.length;
+    if (length >= size) {
+      yield small.length === 1 ? chunk : Buffer.concat(small);
+      small = [];
+      length = 0;
+    }
+  }
+  if (length > 0) yield Buffer.concat(small);
 }

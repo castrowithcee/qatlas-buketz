@@ -25,22 +25,36 @@ class FakePool {
   async connect() {
     const calls: string[] = [];
     const own: string[] = [];
+    /** Of those the ones that the session holds, whatever becomes of its transaction. */
+    const kept: string[] = [];
     // The pool for everything else has no statement timeout.
     if ("connectionTimeoutMillis" in this.config) snapshots.push(calls);
     let open = true;
-    const free = () => own.splice(0).forEach((key) => locks.delete(key));
+    const free = (but: string[] = []) =>
+      own
+        .splice(0, own.length, ...but)
+        .filter((key) => !but.includes(key))
+        .forEach((key) => locks.delete(key));
     const client = {
       on: () => {},
-      query: async (text: string, values: string[] = []) => {
+      query: async (text: string, values: (string | string[])[] = []) => {
         if (!open) throw new Error("Client was closed");
         calls.push(text);
         if (text === "HANG") {
           return new Promise((_, reject) => (hanging = reject));
         }
         if (text === "BROKEN") throw new Error("broken");
-        if (text === "ROLLBACK") free();
+        if (text === "ROLLBACK" || text === "COMMIT") free(kept);
+        if (text.includes("pg_advisory_unlock_all")) free();
+        if (text.includes("pg_advisory_lock(")) {
+          for (const key of values[0]!) {
+            // Of others it would wait for ever.
+            expect(own).toContain(key);
+            kept.push(key);
+          }
+        }
         if (!text.includes("pg_try_advisory")) return { rows: [] };
-        const key = values[0]!;
+        const key = values[0] as string;
         const taken = !locks.has(key);
         if (taken) {
           locks.add(key);
@@ -155,6 +169,29 @@ describe("a snapshot", () => {
     await first.close();
     expect(locks.size).toBe(0);
     await (await open(OWN, ALL)).close();
+  });
+
+  it("keeps its places when it gives up its state, but not those it frees", async () => {
+    const { open, openSnapshot } = await load();
+    const snapshot = await open(OWN, ALL, { key: "long", places: 1 });
+    await snapshot.leave([ALL.key]);
+    expect([...locks].sort()).toEqual(["snapshot:long:0", "snapshot:own:0"]);
+    expect(await openSnapshot(ACTOR, [OWN])).toEqual({
+      status: "busy",
+      key: "own",
+    });
+    await snapshot.keep();
+    await snapshot.close();
+    expect(locks.size).toBe(0);
+    expect(snapshots[0]!.slice(-5)).toEqual([
+      expect.stringContaining("pg_advisory_lock("),
+      "COMMIT",
+      "SELECT 1",
+      "SELECT pg_advisory_unlock_all()",
+      "DESTROYED",
+    ]);
+    // Whoever goes on would run without a place.
+    await expect(snapshot.keep()).rejects.toThrow("Client was closed");
   });
 
   it("opens no more connections than a process may have", async () => {

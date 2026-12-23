@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { entryActor, instant, type EntryActor } from "@/lib/tasks/sql";
+import type { EntryActor } from "@/lib/tasks/sql";
 import {
   comparePages,
   openPage,
@@ -10,7 +10,11 @@ import {
   type VersionSide,
 } from "./collab";
 import { convertContent, type ContentFormat } from "./content-read";
-import { selectRevision } from "./content-sql";
+import {
+  selectRevision,
+  VERSION_COLUMNS,
+  VERSION_HAS_CONTENT,
+} from "./content-sql";
 import { selectTitles } from "./content-titles";
 import { checkEditable, lockEditable } from "./content-write";
 import type { Heading } from "./format/html";
@@ -44,12 +48,6 @@ export type PageVersion = {
   actors: EntryActor[];
   createdAt: string;
 };
-
-const COLUMNS = `v.number, v.title, v.type_id AS type, v.reason, v.name, v.format, v.revision,
-  (SELECT COALESCE(json_agg(${entryActor("a", "account_id")} ORDER BY a.position), '[]'::json)
-     FROM page_version_actor a WHERE a.page_id = v.page_id AND a.number = v.number) AS actors,
-  ${instant("v.created_at")} AS "createdAt"`;
-const HAS_CONTENT = "(v.content IS NOT NULL OR v.blocks IS NOT NULL)";
 
 type Refused = { status: "not_found" | "forbidden" };
 
@@ -86,8 +84,8 @@ export function listPageVersions(
       ? ["<", "DESC"]
       : [">", "ASC"];
     const { rows } = await client.query<PageVersion>(
-      `SELECT ${COLUMNS} FROM page_version v
-        WHERE v.page_id = $1 AND ${HAS_CONTENT}
+      `SELECT ${VERSION_COLUMNS} FROM page_version v
+        WHERE v.page_id = $1 AND ${VERSION_HAS_CONTENT}
           AND ($2::integer IS NULL OR v.number ${compare} $2)
         ORDER BY v.number ${direction}
         LIMIT $3`,
@@ -124,7 +122,7 @@ export async function selectVersion(
     `SELECT v.page_id AS id, v.title, v.type_id AS type, v.content AS markdown,
             v.blocks::text AS json
        FROM page_version v
-      WHERE v.page_id = $1 AND v.number = $2 AND ${HAS_CONTENT}`,
+      WHERE v.page_id = $1 AND v.number = $2 AND ${VERSION_HAS_CONTENT}`,
     [pageId, number],
   );
   if (!rows[0]) return null;
@@ -319,7 +317,7 @@ export function saveNamedVersion(
     const saved = await lockAndSave(client, pageId, state, "requested", name);
     if (saved.status !== "ok") return saved;
     const { rows } = await client.query<PageVersion>(
-      `SELECT ${COLUMNS} FROM page_version v WHERE v.page_id = $1 AND v.number = $2`,
+      `SELECT ${VERSION_COLUMNS} FROM page_version v WHERE v.page_id = $1 AND v.number = $2`,
       [pageId, saved.number],
     );
     return { status: "saved" as const, version: rows[0]! };

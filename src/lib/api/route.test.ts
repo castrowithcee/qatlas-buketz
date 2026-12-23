@@ -407,6 +407,7 @@ describe("limits", () => {
   it.each([
     `/api/v1/projects/${ACCOUNT}/export/tasks`,
     `/api/v1/workspaces/${ACCOUNT}/export`,
+    `/api/v1/workspaces/${ACCOUNT}/export/archive`,
   ])("keep the place of %s until its body is sent or dropped", async (path) => {
     authenticateRequest.mockResolvedValue(token);
     const parts = () =>

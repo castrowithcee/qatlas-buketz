@@ -1,5 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import { CATALOGS, listCatalogPage, type Catalog } from "@/lib/catalogs";
+import type { EntryCursor } from "@/lib/db/entries";
 import {
   listFieldsPage,
   listOptionsPage,
@@ -8,6 +9,12 @@ import {
   type NameCursor,
   type PositionCursor,
 } from "@/lib/fields";
+import { listFilesForExport, listFileVersionsForExport } from "@/lib/files";
+import {
+  listPagesForExport,
+  listPageVersionsForExport,
+  readPageForExport,
+} from "@/lib/pages";
 import { listProjectsForExport } from "@/lib/projects";
 import {
   listCommentsForExport,
@@ -15,10 +22,9 @@ import {
   listSections,
   listTasksForExport,
   listVersionsForExport,
-  type EntryCursor,
 } from "@/lib/tasks";
 import { listTeamspacesPage } from "@/lib/teamspaces";
-import { allPages, entriesByTask, StreamedList } from "./json";
+import { allPages, entriesByOwner, RawJson, StreamedList } from "./json";
 
 /**
  * The lists of the export of a workspace. Each one reads page by page, inside the snapshot and
@@ -34,6 +40,8 @@ export type ExportContext = {
    * to them is written: the snapshot itself never notices that a right has ended.
    */
   enterPlaces: (placeIds: string[]) => Promise<void>;
+  /** Learns of every version of a file that the list of files names as the current one. */
+  onFile?: (fileId: string, version: number) => void;
 };
 
 const PAGE = 100;
@@ -44,6 +52,10 @@ const TASK_PAGE = 50;
 const COMMENT_PAGE = 50;
 const HISTORY_PAGE = 200;
 const VERSION_PAGE = 20;
+const PAGE_PAGE = 20;
+/** Each one with a whole content, which can have some megabytes. */
+const PAGE_VERSION_PAGE = 4;
+const FILE_PAGE = 200;
 /** Only a change needs it. JSON has no undefined, so it is left out. */
 const WITHOUT_VERSION = { version: undefined };
 
@@ -148,12 +160,12 @@ async function* tasks({ actor, workspaceId, enterPlaces }: ExportContext) {
     const withHistory = page
       .filter(({ seesHistory }) => seesHistory)
       .map(({ task }) => task.id);
-    const comments = entriesByTask(
+    const comments = entriesByOwner(
       allPages((after: EntryCursor | null) =>
         listCommentsForExport(actor, all, { limit: COMMENT_PAGE, after }),
       ),
     );
-    const history = entriesByTask(
+    const history = entriesByOwner(
       allPages((after: EntryCursor | null) =>
         listHistoryForExport(actor, withHistory, {
           limit: HISTORY_PAGE,
@@ -161,7 +173,7 @@ async function* tasks({ actor, workspaceId, enterPlaces }: ExportContext) {
         }),
       ),
     );
-    const versions = entriesByTask(
+    const versions = entriesByOwner(
       allPages((after: EntryCursor | null) =>
         listVersionsForExport(actor, withHistory, {
           limit: VERSION_PAGE,
@@ -180,6 +192,88 @@ async function* tasks({ actor, workspaceId, enterPlaces }: ExportContext) {
   }
 }
 
+async function* pages({ actor, workspaceId, enterPlaces }: ExportContext) {
+  for await (const page of allPages(async (after: string | null) => {
+    const { items, next } = await listPagesForExport(actor, workspaceId, {
+      limit: PAGE_PAGE,
+      after,
+    });
+    return { items: [items], next };
+  })) {
+    await enterPlaces(placesOf(page.map((item) => item.page)));
+    const withHistory = page
+      .filter(({ seesHistory }) => seesHistory)
+      .map((item) => item.page.id);
+    const versions = entriesByOwner(
+      allPages((after: EntryCursor | null) =>
+        listPageVersionsForExport(actor, withHistory, {
+          limit: PAGE_VERSION_PAGE,
+          after,
+        }),
+      ),
+    );
+    for (const { page: found, seesHistory } of page) {
+      yield {
+        ...found,
+        ...rawContent(await readPageForExport(actor, found.id)),
+        versions: seesHistory
+          ? new StreamedList(withContent(versions(found.id)))
+          : null,
+      };
+    }
+  }
+}
+
+const rawContent = <T extends { content: string | null }>(found: T) => ({
+  ...found,
+  content: found.content === null ? null : new RawJson(found.content),
+});
+
+async function* withContent<T extends { content: string | null }>(
+  versions: AsyncIterable<T>,
+) {
+  for await (const version of versions) yield rawContent(version);
+}
+
+async function* files(context: ExportContext) {
+  const { actor, workspaceId, enterPlaces, onFile } = context;
+  for await (const page of allPages(async (after: string | null) => {
+    const { items, next } = await listFilesForExport(actor, workspaceId, {
+      limit: FILE_PAGE,
+      after,
+    });
+    return { items: [items], next };
+  })) {
+    await enterPlaces(placesOf(page.map(({ file }) => file)));
+    const versions = entriesByOwner(
+      allPages((after: EntryCursor | null) =>
+        listFileVersionsForExport(
+          actor,
+          page
+            .filter(({ seesVersions }) => seesVersions)
+            .map(({ file }) => file.id),
+          { limit: FILE_PAGE, after },
+        ),
+      ),
+    );
+    for (const { file, seesVersions } of page) {
+      onFile?.(file.id, file.version);
+      yield {
+        ...file,
+        versions: seesVersions ? new StreamedList(versions(file.id)) : null,
+      };
+    }
+  }
+}
+
+const placesOf = (
+  items: { projectId: string | null; teamspaceId: string | null }[],
+) => [
+  ...new Set(
+    items.map(({ projectId, teamspaceId }) => (projectId ?? teamspaceId)!),
+  ),
+];
+
 /** The lists of the document in the order in which they are written, after its head. */
 export function workspaceLists(context: ExportContext) {
   return {
@@ -190,5 +284,7 @@ export function workspaceLists(context: ExportContext) {
     projects: new StreamedList(projects(context)),
     teamspaces: new StreamedList(teamspaces(context)),
     tasks: new StreamedList(tasks(context)),
+    pages: new StreamedList(pages(context)),
+    files: new StreamedList(files(context)),
   };
 }

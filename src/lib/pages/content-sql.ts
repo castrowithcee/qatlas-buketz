@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { enqueueAfterChange } from "@/lib/jobs";
+import { entryActor, instant } from "@/lib/tasks/sql";
 import type { Source, StoredChange } from "./collab";
 import { FORMAT_VERSION } from "./format/types";
 
@@ -131,6 +132,34 @@ export async function selectSince(
   }
   return { current: stored.current, updates: stored.source.updates };
 }
+
+/**
+ * Joins to a page p with its head h that tell of the last change of title, type or content: l.at,
+ * and in w who made it, known unless the log does not show it. Title and type have an entry with who
+ * set them, the content the log of its changes. Where the actor does not see the latest change, its
+ * checkpoint still says when it was made. Who and when are for those who may see the history.
+ */
+export const LAST_CHANGE_JOINS = `
+         LEFT JOIN page_version v ON v.page_id = p.id AND v.number = p.title_version
+         LEFT JOIN page_change c ON c.page_id = p.id AND c.revision = h.revision
+         LEFT JOIN page_state s ON s.page_id = p.id AND s.revision = h.state_revision
+                               AND s.revision > 0
+        CROSS JOIN LATERAL (SELECT COALESCE(c.created_at, s.created_at) AS content) m
+        CROSS JOIN LATERAL (SELECT GREATEST(p.titled_at, m.content) AS at) l
+        CROSS JOIN LATERAL (
+          SELECT CASE WHEN m.content > p.titled_at THEN c.page_id IS NOT NULL ELSE true END AS known,
+                 CASE WHEN m.content > p.titled_at THEN c.created_by ELSE v.created_by END AS account,
+                 CASE WHEN m.content > p.titled_at THEN c.created_by_token
+                      ELSE v.created_by_token END AS token) w`;
+
+/** Of a PageVersion, from a row v of page_version. */
+export const VERSION_COLUMNS = `v.number, v.title, v.type_id AS type, v.reason, v.name, v.format, v.revision,
+  (SELECT COALESCE(json_agg(${entryActor("a", "account_id")} ORDER BY a.position), '[]'::json)
+     FROM page_version_actor a WHERE a.page_id = v.page_id AND a.number = v.number) AS actors,
+  ${instant("v.created_at")} AS "createdAt"`;
+/** An entry that only tells of a new title or type is no version. */
+export const VERSION_HAS_CONTENT =
+  "(v.content IS NOT NULL OR v.blocks IS NOT NULL)";
 
 export type PageRow = { id: string; workspaceId: string };
 

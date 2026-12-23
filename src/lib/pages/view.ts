@@ -4,6 +4,7 @@ import { clientHasPlacePermission } from "@/lib/permissions";
 import type { Claim } from "@/lib/tasks";
 import { ConversionError } from "./collab";
 import { readPageContent } from "./content-read";
+import { LAST_CHANGE_JOINS } from "./content-sql";
 import type { Heading } from "./format/html";
 import { UUID, type PagePlace } from "./read";
 
@@ -74,8 +75,6 @@ export function getPageView(
 ): Promise<PageView | null> {
   if (!UUID.test(pageId) || !UUID.test(place.id)) return Promise.resolve(null);
   return withActingAccount(actor, async (client) => {
-    // Title and type have an entry with who set them, the content the log of its changes. Where
-    // the actor does not see the latest change, its checkpoint still says when it was made.
     const { rows } = await client.query<PageView>(
       `WITH RECURSIVE up AS (
          SELECT id, parent_id, title, 0 AS height FROM page WHERE id = $1
@@ -101,18 +100,7 @@ export function getPageView(
               ) AS "lastChange"
          FROM page p JOIN page_type t ON t.id = p.type_id
          JOIN place pl ON pl.id = p.place_id
-         JOIN page_head h ON h.page_id = p.id
-         LEFT JOIN page_version v ON v.page_id = p.id AND v.number = p.title_version
-         LEFT JOIN page_change c ON c.page_id = p.id AND c.revision = h.revision
-         LEFT JOIN page_state s ON s.page_id = p.id AND s.revision = h.state_revision
-                               AND s.revision > 0
-        CROSS JOIN LATERAL (SELECT COALESCE(c.created_at, s.created_at) AS content) m
-        CROSS JOIN LATERAL (SELECT GREATEST(p.titled_at, m.content) AS at) l
-        CROSS JOIN LATERAL (
-          SELECT CASE WHEN m.content > p.titled_at THEN c.page_id IS NOT NULL ELSE true END AS known,
-                 CASE WHEN m.content > p.titled_at THEN c.created_by ELSE v.created_by END AS account,
-                 CASE WHEN m.content > p.titled_at THEN c.created_by_token
-                      ELSE v.created_by_token END AS token) w
+         JOIN page_head h ON h.page_id = p.id ${LAST_CHANGE_JOINS}
         CROSS JOIN LATERAL (
           SELECT p.place_id IN (SELECT app.places_with_permission('project.history')) AS history) x
         WHERE p.id = $1 AND pl.id = $2 AND pl.kind = $3`,

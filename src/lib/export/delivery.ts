@@ -18,6 +18,8 @@ export class ExportEnded extends Error {
 export type Delivery = AsyncIterableIterator<Buffer> & {
   /** Frees everything. Without effect once it has ended. */
   return: () => Promise<IteratorResult<Buffer>>;
+  /** From now on it may take this long. For a source whose next part keeps no snapshot open. */
+  allow: (ms: number) => void;
 };
 
 /**
@@ -62,10 +64,12 @@ export function deliver(
     return ended.freed;
   };
   const abort = () => void end(new ExportEnded("aborted"));
-  const total = setTimeout(
-    () => void end(new ExportEnded("too_long")),
-    totalMs,
-  );
+  let total: NodeJS.Timeout | undefined;
+  const allow = (ms: number) => {
+    if (ended) return;
+    clearTimeout(total);
+    total = setTimeout(() => void end(new ExportEnded("too_long")), ms);
+  };
   const wait = () => {
     stall = setTimeout(() => void end(new ExportEnded("stalled")), stallMs);
   };
@@ -75,10 +79,12 @@ export function deliver(
     return { done: true, value: undefined };
   };
 
+  allow(totalMs);
   wait();
   if (signal?.aborted) abort();
   else signal?.addEventListener("abort", abort, { once: true });
   return {
+    allow,
     async next() {
       clearTimeout(stall);
       if (ended) return over();

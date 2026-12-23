@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   allPages,
   blocks,
-  entriesByTask,
+  entriesByOwner,
+  gathered,
   jsonText,
+  RawJson,
   StreamedList,
 } from "./json";
 
@@ -51,9 +53,25 @@ describe("the JSON text", () => {
     );
   });
 
-  it("never leaves out a list that it cannot write", async () => {
+  it("takes over what is JSON already", async () => {
+    const list = new StreamedList(
+      each({ id: 1, content: new RawJson('{"b": 1, "a": [2]}') }),
+    );
+    expect(await textOf({ list, one: new RawJson("null") })).toBe(
+      '{"list":[{"id":1,"content":{"b": 1, "a": [2]}}],"one":null}',
+    );
+  });
+
+  it("never leaves out a part that it cannot write", async () => {
     const list = new StreamedList(each(1));
-    for (const value of [list, [list], { a: { b: { c: list } } }]) {
+    const raw = new RawJson("1");
+    for (const value of [
+      list,
+      [list],
+      { a: { b: { c: [list] } } },
+      raw,
+      { a: [raw] },
+    ]) {
       await expect(textOf(value)).rejects.toThrow("out of reach");
     }
   });
@@ -73,6 +91,27 @@ describe("the blocks", () => {
     expect(read).toBe(2);
     expect(String((await found.next()).value)).toBe("def");
     expect((await found.next()).done).toBe(true);
+  });
+});
+
+describe("the gathered bytes", () => {
+  it("join small chunks and pass on large ones", async () => {
+    const large = Buffer.from("groß");
+    const found = await Array.fromAsync(
+      gathered(
+        each(
+          large,
+          Buffer.from("a"),
+          Buffer.from("b"),
+          Buffer.from("cde"),
+          Buffer.from("f"),
+        ),
+        4,
+      ),
+    );
+    expect(found[0]).toBe(large);
+    expect(found.slice(1).map(String)).toEqual(["abcde", "f"]);
+    expect(await Array.fromAsync(gathered(each<Buffer>()))).toEqual([]);
   });
 });
 
@@ -96,20 +135,20 @@ describe("all pages", () => {
   });
 });
 
-describe("the entries of several tasks", () => {
-  it("go to their task and are read no further than needed", async () => {
+describe("the entries of several owners", () => {
+  it("go to their owner and are read no further than needed", async () => {
     let read = 0;
     async function* entries() {
-      for (const [task, entry] of [
+      for (const [owner, entry] of [
         ["b", 1],
         ["b", 2],
         ["d", 3],
       ] as const) {
         read += 1;
-        yield { task, entry };
+        yield { owner, entry };
       }
     }
-    const of = entriesByTask(entries());
+    const of = entriesByOwner(entries());
     expect(read).toBe(0);
     expect(await Array.fromAsync(of("a"))).toEqual([]);
     expect(read).toBe(1);
@@ -118,6 +157,6 @@ describe("the entries of several tasks", () => {
     expect(read).toBe(3);
     expect(await Array.fromAsync(of("d"))).toEqual([3]);
     expect(await Array.fromAsync(of("e"))).toEqual([]);
-    expect(await Array.fromAsync(entriesByTask(each())("a"))).toEqual([]);
+    expect(await Array.fromAsync(entriesByOwner(each())("a"))).toEqual([]);
   });
 });

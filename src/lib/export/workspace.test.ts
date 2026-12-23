@@ -1,4 +1,6 @@
+import { Readable } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fromBuffer, type Entry, type ZipFile } from "yauzl";
 import { z } from "zod";
 import { workspaceExportSchema } from "@/lib/api/endpoints/workspace-export";
 import type { HeldPermissions } from "@/lib/permissions";
@@ -10,6 +12,8 @@ const WORKSPACE = id(2);
 const person = { id: id(1), name: "Ada" };
 
 const close = vi.fn(async () => {});
+const leave = vi.fn(async () => {});
+const keep = vi.fn(async () => {});
 const openSnapshot = vi.fn();
 vi.mock("@/lib/db/snapshot", () => ({
   openSnapshot,
@@ -111,23 +115,23 @@ const task = (n: number, projects: string[]) => ({
 });
 const by = { type: "agent", tokenName: "Bot", account: person };
 const at = "2026-01-01T00:00:00.000Z";
-/** Two entries per task and page, so that pages end within a task. */
+/** Two entries per page, so that pages end within an owner. */
 const entriesOf =
   (entry: (n: number) => object) =>
   async (
     _actor: unknown,
-    tasks: string[],
+    owners: string[],
     { after }: { after: { key: string[] } | null },
   ) => {
-    asked.push(tasks);
-    const all = tasks.flatMap((task) =>
-      [1, 2, 3].map((n) => ({ task, entry: entry(n) })),
+    asked.push(owners);
+    const all = owners.flatMap((owner) =>
+      [1, 2, 3].map((n) => ({ owner, entry: entry(n) })),
     );
     const start = Number(after?.key[0] ?? 0);
     const items = all.slice(start, start + 2);
     return {
       items,
-      next: items.length === 2 ? { task: "", key: [String(start + 2)] } : null,
+      next: items.length === 2 ? { owner: "", key: [String(start + 2)] } : null,
     };
   };
 let asked: string[][];
@@ -173,6 +177,107 @@ vi.mock("@/lib/tasks", () => ({
     actors: [by],
     createdAt: null,
   })),
+}));
+const pageOf = (n: number, place: object) => ({
+  id: id(n),
+  projectId: null,
+  teamspaceId: null,
+  ...place,
+  parentId: null,
+  position: "1.5",
+  title: `S${n}`,
+  type: id(9),
+  links: [
+    { direction: "incoming", origin: "description", kind: "task", id: id(20) },
+  ],
+  hiddenLinks: 1,
+  createdOn: "2026-01-01",
+  updatedOn: "2026-01-02",
+  createdAt: null,
+  updatedAt: at,
+  createdBy: null,
+  createdByAgent: null,
+  updatedBy: person,
+  updatedByAgent: true,
+});
+const blocksOf = (text: string) => ({
+  content: JSON.stringify({
+    formatVersion: 1,
+    type: "doc",
+    content: [{ text }],
+  }),
+  contentUnreadable: false,
+});
+vi.mock("@/lib/pages", () => ({
+  listPagesForExport: async () =>
+    page(
+      { page: pageOf(40, { projectId: id(3) }), seesHistory: true },
+      { page: pageOf(41, { teamspaceId: id(5) }), seesHistory: false },
+    ),
+  readPageForExport: async (_actor: unknown, pageId: string) =>
+    blocksOf(`Stand ${pageId}`),
+  listPageVersionsForExport: entriesOf((number) => ({
+    number,
+    title: "S",
+    type: id(9),
+    reason: "automatic",
+    name: null,
+    format: 1,
+    revision: number,
+    actors: [by],
+    createdAt: at,
+    ...(number === 2
+      ? { content: null, contentUnreadable: true }
+      : blocksOf(`Version ${number}`)),
+  })),
+}));
+const content = {
+  name: "Plan.PDF",
+  contentType: "application/pdf",
+  size: 6,
+  sha256: "0".repeat(64),
+  scanStatus: "clean",
+};
+const file = (n: number, place: object) => ({
+  id: id(n),
+  projectId: null,
+  teamspaceId: null,
+  ...place,
+  ...content,
+  version: 2,
+  finding: null,
+  updatedOn: "2026-01-01",
+  createdAt: null,
+  updatedAt: null,
+  createdBy: null,
+  createdByAgent: null,
+  updatedBy: null,
+  updatedByAgent: null,
+});
+const openFileVersion = vi.fn();
+vi.mock("@/lib/files", () => ({
+  listFilesForExport: async (
+    _a: unknown,
+    _w: unknown,
+    { after }: { after: string | null },
+  ) =>
+    after === null
+      ? {
+          items: [
+            { file: file(50, { projectId: id(4) }), seesVersions: true },
+            { file: file(51, { teamspaceId: id(5) }), seesVersions: false },
+          ],
+          next: id(51),
+        }
+      : page({ file: file(52, { projectId: id(4) }), seesVersions: false }),
+  listFileVersionsForExport: entriesOf((number) => ({
+    ...content,
+    number,
+    createdBy: person,
+    createdByAgent: false,
+    createdAt: at,
+  })),
+  openFileVersion,
 }));
 const project = (n: number) => ({
   id: id(n),
@@ -234,7 +339,7 @@ beforeEach(() => {
   openSnapshot.mockReset();
   openSnapshot.mockResolvedValue({
     status: "open",
-    snapshot: { run: (fn: () => unknown) => fn(), close },
+    snapshot: { run: (fn: () => unknown) => fn(), leave, keep, close },
   });
   getWorkspaceExportHead.mockReset();
   getWorkspaceExportHead.mockResolvedValue({
@@ -281,7 +386,10 @@ describe("the export of a workspace", () => {
       document.projects[0]!.fields.map(({ defaultValue }) => defaultValue),
     ).toEqual([person, null, null]);
     expect(document.teamspaces).toMatchObject([{ id: id(5), archived: true }]);
-    expect(text).not.toContain('"version"');
+    // Except for files, where it names the content.
+    expect(text.slice(0, text.indexOf('"files":[{'))).not.toContain(
+      '"version"',
+    );
     expect(close).toHaveBeenCalledOnce();
   });
 
@@ -307,6 +415,35 @@ describe("the export of a workspace", () => {
     expect(asked).toContainEqual([id(20), id(22)]);
   });
 
+  it("gives every page and file its own versions, and null where they are not to be seen", async () => {
+    const { pages, files } = JSON.parse((await read()).text) as z.infer<
+      typeof workspaceExportSchema
+    >;
+    expect(pages).toMatchObject([
+      {
+        id: id(40),
+        content: { content: [{ text: `Stand ${id(40)}` }] },
+        contentUnreadable: false,
+        versions: [
+          { number: 1, content: { content: [{ text: "Version 1" }] } },
+          { number: 2, content: null, contentUnreadable: true },
+          { number: 3, content: { content: [{ text: "Version 3" }] } },
+        ],
+      },
+      { id: id(41), content: { formatVersion: 1 }, versions: null },
+    ]);
+    expect(
+      files.map(({ id, versions }) => [id, versions?.map((v) => v.number)]),
+    ).toEqual([
+      [id(50), [1, 2, 3]],
+      [id(51), undefined],
+      [id(52), undefined],
+    ]);
+    // The others are not even asked for.
+    expect(asked).toContainEqual([id(40)]);
+    expect(asked).toContainEqual([id(50)]);
+  });
+
   it("asks for each place before its content", async () => {
     await read();
     const places = stillHolds.mock.calls.flatMap(([, , held]) =>
@@ -321,6 +458,10 @@ describe("the export of a workspace", () => {
       [id(5)],
       // Those of a page of tasks at once.
       [id(3), id(4)],
+      [id(4)],
+      // Pages, then files.
+      [id(3), id(5)],
+      [id(4), id(5)],
       [id(4)],
     ]);
   });
@@ -360,5 +501,200 @@ describe("the export of a workspace", () => {
     getWorkspaceExportHead.mockRejectedValueOnce(new Error("broken"));
     await expect(start()).rejects.toThrow("broken");
     expect(close).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the archive of a workspace", () => {
+  const LARGE = Buffer.alloc(300_000, "x");
+  /** Opened and not yet closed. */
+  let opened: Readable[];
+  const holding = (...chunks: Buffer[]) => {
+    const content = Readable.from(chunks, { highWaterMark: 1 });
+    opened.push(content);
+    return content;
+  };
+  const start = (signal?: AbortSignal) =>
+    exportWorkspace(ACTOR, WORKSPACE, {
+      authenticated,
+      signal,
+      withFiles: true,
+    });
+  async function chunksOf(signal?: AbortSignal) {
+    const result = await start(signal);
+    if (result.status !== "ok") throw new Error(result.status);
+    return result;
+  }
+  /** What yauzl finds, by name and in the order of the archive. */
+  async function unpacked(archive: Buffer): Promise<Map<string, string>> {
+    const zip = await new Promise<ZipFile>((resolve, reject) =>
+      fromBuffer(archive, { lazyEntries: true }, (error, found) =>
+        error ? reject(error) : resolve(found),
+      ),
+    );
+    const found = new Map<string, string>();
+    return new Promise((resolve, reject) => {
+      zip.on("error", reject);
+      zip.on("end", () => resolve(found));
+      zip.on("entry", (entry: Entry) =>
+        zip.openReadStream(entry, async (error, stream) => {
+          if (error) return reject(error);
+          let text = "";
+          for await (const chunk of stream) text += chunk;
+          found.set(entry.fileName, text);
+          zip.readEntry();
+        }),
+      );
+      zip.readEntry();
+    });
+  }
+
+  beforeEach(() => {
+    opened = [];
+    leave.mockClear();
+    keep.mockClear();
+    openFileVersion.mockReset();
+    openFileVersion.mockImplementation(async () => ({
+      status: "ok",
+      name: "../Plan: neu.PDF",
+      size: 6,
+      content: holding(Buffer.from("abc"), Buffer.from("def")),
+    }));
+  });
+
+  it("holds the same document, the content of every file and an empty list", async () => {
+    const { text } = await read();
+    const { chunks, fileName } = await chunksOf();
+    expect(fileName).toBe("Büro-1-Export.zip");
+    const found = await unpacked(Buffer.concat(await Array.fromAsync(chunks)));
+    const name = "-Plan- neu.PDF";
+    expect([...found.keys()]).toEqual([
+      "export.json",
+      `files/${id(50)}/${name}`,
+      `files/${id(51)}/${name}`,
+      `files/${id(52)}/${name}`,
+      "missing.json",
+    ]);
+    const asOf = (json: string) => ({ ...JSON.parse(json), asOf: null });
+    expect(asOf(found.get("export.json")!)).toEqual(asOf(text));
+    expect(found.get(`files/${id(51)}/${name}`)).toBe("abcdef");
+    expect(found.get("missing.json")).toBe('{"files":[]}');
+    // The version that the document names, whatever is the current one by now.
+    expect(openFileVersion.mock.calls).toEqual(
+      [50, 51, 52].map((n) => [ACTOR, id(n), 2]),
+    );
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+
+  it("names what is missing and why", async () => {
+    openFileVersion
+      .mockResolvedValueOnce({ status: "blocked" })
+      .mockResolvedValueOnce({ status: "unavailable" })
+      .mockResolvedValueOnce({
+        status: "ok",
+        name: "a.txt",
+        size: 6,
+        content: holding(Buffer.from("abc")),
+      });
+    const { chunks } = await chunksOf();
+    const found = await unpacked(Buffer.concat(await Array.fromAsync(chunks)));
+    expect([...found.keys()]).toEqual([
+      "export.json",
+      `files/${id(52)}/a.txt`,
+      "missing.json",
+    ]);
+    expect(JSON.parse(found.get("missing.json")!)).toEqual({
+      files: [
+        { id: id(50), version: 2, reason: "blocked" },
+        { id: id(51), version: 2, reason: "unavailable" },
+        { id: id(52), version: 2, reason: "incomplete" },
+      ],
+    });
+  });
+
+  it("gives up the snapshot before the first file, but not its place", async () => {
+    openFileVersion.mockImplementation(async () => {
+      // The place for the snapshot goes to others, those of the account and for archives stay.
+      expect(leave).toHaveBeenCalledExactlyOnceWith(["export"]);
+      expect(close).not.toHaveBeenCalled();
+      return { status: "unavailable" };
+    });
+    const { chunks } = await chunksOf();
+    await Array.fromAsync(chunks);
+    expect(openFileVersion).toHaveBeenCalledTimes(3);
+    expect(close).toHaveBeenCalledOnce();
+    const limits = () =>
+      openSnapshot.mock.lastCall![1].map(({ key }: { key: string }) => key);
+    expect(limits()).toEqual([
+      `export:account:${ACTOR.accountId}`,
+      "export",
+      "archive",
+    ]);
+    await read();
+    expect(limits()).toEqual([`export:account:${ACTOR.accountId}`, "export"]);
+  });
+
+  it("closes the file that it reads when the reader leaves, and opens no other", async () => {
+    openFileVersion.mockImplementation(async () => ({
+      status: "ok",
+      name: "a",
+      size: 10 * LARGE.length,
+      content: holding(...Array<Buffer>(10).fill(LARGE)),
+    }));
+    const request = new AbortController();
+    const { chunks } = await chunksOf(request.signal);
+    while (opened.length === 0) await chunks.next();
+    expect(opened[0]!.destroyed).toBe(false);
+    request.abort();
+    await expect(chunks.next()).rejects.toThrow("aborted");
+    expect(opened).toHaveLength(1);
+    expect(opened[0]!.destroyed).toBe(true);
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("breaks off in the middle of a file when a right or its place is lost", async () => {
+    openFileVersion.mockImplementation(async () => ({
+      status: "ok",
+      name: "a",
+      size: 10 * LARGE.length,
+      content: holding(...Array<Buffer>(10).fill(LARGE)),
+    }));
+    const now = vi.spyOn(performance, "now");
+    let time = 0;
+    now.mockImplementation(() => (time += 2_000));
+    try {
+      for (const lose of [
+        () => (lost = [id(5)]),
+        () => authenticated.mockResolvedValue(false),
+        () => keep.mockRejectedValueOnce(new Error("places lost")),
+      ]) {
+        opened = [];
+        lost = [];
+        authenticated.mockResolvedValue(true);
+        const { chunks } = await chunksOf();
+        while (opened.length === 0) await chunks.next();
+        lose();
+        await expect(chunks.next()).rejects.toThrow(/access_lost|places lost/);
+        expect(opened).toHaveLength(1);
+        await vi.waitFor(() => expect(opened[0]!.destroyed).toBe(true));
+      }
+    } finally {
+      now.mockRestore();
+    }
+  });
+});
+
+describe("the name of a file in the archive", () => {
+  it("is safe and keeps the extension, however long the name is", async () => {
+    const { nameInArchive } = await import("./archive");
+    expect(nameInArchive("Plan.tar.gz")).toBe("Plan.tar.gz");
+    expect(nameInArchive("con.txt")).toBe("_con.txt");
+    expect(nameInArchive(".env")).toBe("Datei.env");
+    expect(nameInArchive("a. ")).toBe("a");
+    expect(nameInArchive(`${"ü".repeat(250)}.pdf`)).toBe(
+      `${"ü".repeat(50)}.pdf`,
+    );
+    for (const name of ["../../x", "a/b\\c", "C:\\x.exe", "a\u202excod.exe"]) {
+      expect(nameInArchive(name)).not.toMatch(/[/\\:\p{Cf}]|\.\./u);
+    }
   });
 });

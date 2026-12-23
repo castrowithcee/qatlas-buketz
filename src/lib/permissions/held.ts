@@ -6,6 +6,8 @@ import type { ProjectPermission } from "./catalog";
 const READING = [
   "project.view",
   "project.history",
+  // Only who may edit sees the earlier versions of a file.
+  "project.edit",
   "project.manage",
 ] as const satisfies ProjectPermission[];
 

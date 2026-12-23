@@ -148,4 +148,17 @@ describe("a delivery", () => {
     await expect(blocks.next()).rejects.toThrow("too_long");
     expectFreed();
   });
+
+  it("may be allowed more time while it runs, but not once it has ended", async () => {
+    const blocks = start({ totalMs: 100 });
+    await blocks.next();
+    await vi.advanceTimersByTimeAsync(90);
+    blocks.allow(200);
+    await vi.advanceTimersByTimeAsync(190);
+    expect(free).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10);
+    await expect(blocks.next()).rejects.toThrow("too_long");
+    blocks.allow(200);
+    expectFreed();
+  });
 });

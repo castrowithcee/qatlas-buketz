@@ -2,6 +2,11 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import {
+  selectEntries,
+  type EntryInput,
+  type EntryPage,
+} from "@/lib/db/entries";
+import {
   exportedFieldValuesSql,
   type ExportedFieldValues,
   type FieldType,
@@ -207,75 +212,6 @@ export function listTasksForExport(
   });
 }
 
-/** Where a page of entries of several tasks ended: the task of the last one and its key there. */
-export type EntryCursor = { task: string; key: string[] };
-export type EntryPage<T> = {
-  /** Task by task, in the order of the ids that were asked for. */
-  items: { task: string; entry: T }[];
-  next: EntryCursor | null;
-};
-type EntryInput = { limit: number; after: EntryCursor | null };
-
-/**
- * Entries that belong to tasks, task by task. taskIds in ascending order. Limited over all of them,
- * so neither many tasks nor one with many entries makes a page large.
- */
-async function selectEntries<Row extends object>(
-  client: PoolClient,
-  taskIds: string[],
-  { limit, after }: EntryInput,
-  source: {
-    columns: string;
-    from: string;
-    taskId: string;
-    /** Column and type of what orders the entries of a task, as its index does. */
-    key: [column: string, type: string][];
-  },
-): Promise<{ rows: (Row & EntryCursor)[]; next: EntryCursor | null }> {
-  const { columns, from, taskId, key } = source;
-  const order = key.map(([column]) => column).join(", ");
-  const read = async (where: string, values: unknown[], count: number) =>
-    (
-      await client.query<Row & EntryCursor>(
-        `SELECT ${columns}, ${taskId} AS task,
-                ARRAY[${key.map(([column]) => `${column}::text`).join(", ")}] AS key
-           FROM ${from}
-          WHERE ${where}
-          ORDER BY ${taskId}, ${order}
-          LIMIT ${count}`,
-        values,
-      )
-    ).rows;
-
-  // The rest of one task and the tasks behind it are asked for apart: only with a single task the
-  // index leads to the place where the last page ended.
-  const rows = after
-    ? await read(
-        `${taskId} = $1 AND (${order}) > (${key.map(([, type], i) => `$${i + 2}::${type}`).join(", ")})`,
-        [after.task, ...after.key],
-        limit,
-      )
-    : [];
-  const others = after
-    ? taskIds.slice(taskIds.indexOf(after.task) + 1)
-    : taskIds;
-  if (rows.length < limit && others.length > 0) {
-    rows.push(
-      ...(await read(
-        `${taskId} = ANY ($1::uuid[])`,
-        [others],
-        limit - rows.length,
-      )),
-    );
-  }
-  const last = rows.at(-1);
-  return {
-    rows,
-    next:
-      last && rows.length === limit ? { task: last.task, key: last.key } : null,
-  };
-}
-
 export type ExportedComment = Omit<Comment, "task" | "version">;
 
 /** The comments of these tasks by their time, deleted ones without their text. */
@@ -292,7 +228,7 @@ export function listCommentsForExport(
       {
         columns: COMMENT_COLUMNS,
         from: "task_comment c",
-        taskId: "c.task_id",
+        ownerId: "c.task_id",
         key: [
           ["c.created_at", "timestamptz"],
           ["c.id", "uuid"],
@@ -300,8 +236,8 @@ export function listCommentsForExport(
       },
     );
     const items = rows.map(
-      ({ task, id, author, body, createdAt, editedAt, deletedAt }) => ({
-        task,
+      ({ owner, id, author, body, createdAt, editedAt, deletedAt }) => ({
+        owner,
         entry: { id, author, body, createdAt, editedAt, deletedAt },
       }),
     );
@@ -364,7 +300,7 @@ export function listHistoryForExport(
       {
         columns: HISTORY_COLUMNS,
         from: HISTORY_FROM,
-        taskId: "h.task_id",
+        ownerId: "h.task_id",
         key: [["h.seq", "bigint"]],
       },
     );
@@ -380,7 +316,7 @@ export function listHistoryForExport(
     );
     const items = rows.map(
       ({
-        task,
+        owner,
         id,
         field,
         oldValue,
@@ -389,7 +325,7 @@ export function listHistoryForExport(
         actor: by,
         createdAt,
       }) => ({
-        task,
+        owner,
         entry: exportedEntry(
           { id, field, oldValue, newValue, hidden, actor: by, createdAt },
           visibleFields,
@@ -415,13 +351,13 @@ export function listVersionsForExport(
       {
         columns: VERSION_COLUMNS,
         from: "task_version v",
-        taskId: "v.task_id",
+        ownerId: "v.task_id",
         key: [["v.number", "integer"]],
       },
     );
     const items = rows.map(
-      ({ task, number, title, description, author, actors, createdAt }) => ({
-        task,
+      ({ owner, number, title, description, author, actors, createdAt }) => ({
+        owner,
         entry: { number, title, description, author, actors, createdAt },
       }),
     );
