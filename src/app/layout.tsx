@@ -1,8 +1,16 @@
 import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 import { cookies } from "next/headers";
 import { THEME_COOKIE, themeColor, themeOf } from "./_ui/theme";
 import { ThemeSync } from "./_ui/theme-switch";
 import "./globals.css";
+
+const sans = localFont({
+  src: "./_fonts/hanken-grotesk-variable.woff2",
+  weight: "100 900",
+  variable: "--font-hanken",
+  fallback: ["system-ui", "sans-serif"],
+});
 
 export const metadata: Metadata = {
   title: "Buketz",
@@ -36,7 +44,11 @@ export default async function RootLayout({
 }) {
   const theme = await chosenTheme();
   return (
-    <html lang="de" data-theme={theme === "system" ? undefined : theme}>
+    <html
+      lang="de"
+      className={sans.variable}
+      data-theme={theme === "system" ? undefined : theme}
+    >
       <body className="min-h-dvh font-sans antialiased">
         <ThemeSync />
         {children}

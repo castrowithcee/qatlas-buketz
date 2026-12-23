@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Writes the configuration of the compose stack of the tests and hands it to the following steps.
+set -euo pipefail
+
+cp .env.example .env
+scripts/create-secrets.sh
+# Credentials of the S3 test server, new in every job.
+s3_id="$(openssl rand -hex 16)"
+s3_secret="$(openssl rand -hex 32)"
+echo "::add-mask::$s3_secret"
+# Shell variables win over .env in compose, so PUBLIC_URL matches the published test port
+# (the origin check compares against it) without editing the template.
+{
+  echo "CI_S3_ACCESS_KEY_ID=$s3_id"
+  echo "CI_S3_SECRET_ACCESS_KEY=$s3_secret"
+  echo "CI_S3_BUCKET=buketz-ci"
+  echo "CI_S3_PORT=7070"
+  echo "COMPOSE_ENV_FILES=.env,secrets.env"
+  echo "COMPOSE_FILE=compose.yaml:compose.ci.yaml"
+  echo "CI_APP_PORT=3000"
+  echo "CI_MAILPIT_PORT=8025"
+  echo "PUBLIC_URL=http://127.0.0.1:3000"
+  echo "BUKETZ_TEST_URL=http://127.0.0.1:3000"
+  echo "BUKETZ_MAILPIT_URL=http://127.0.0.1:8025"
+} >> "$GITHUB_ENV"

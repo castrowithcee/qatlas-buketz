@@ -27,7 +27,7 @@ export function DescriptionEditor({
   return (
     <section className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-x-2">
-        <h3 className="text-lg font-semibold">Beschreibung</h3>
+        <h3 className="text-base font-semibold">Beschreibung</h3>
         <SaveMark state={description.state} />
         {edit(
           "Beschreibung bearbeiten",

@@ -166,6 +166,22 @@
       "source": "https://github.com/zloirock/core-js/tree/v3.38.1",
       "reason": "Inlined in the browser polyfills of Next.js (next/dist/build/polyfills/polyfill-nomodule.js).",
       "texts": ["packages/core-js.txt"]
+    },
+    {
+      "name": "Hanken Grotesk",
+      "version": "3.013",
+      "license": "OFL-1.1",
+      "source": "https://github.com/marcologous/hanken-grotesk",
+      "reason": "Font served by the app (src/app/_fonts).",
+      "texts": ["../../src/app/_fonts/hanken-grotesk-OFL.txt"]
+    },
+    {
+      "name": "Lucide",
+      "version": "main",
+      "license": "ISC AND MIT",
+      "source": "https://github.com/lucide-icons/lucide",
+      "reason": "Icon shapes in src/app/_ui/icons.tsx.",
+      "texts": ["packages/lucide.txt"]
     }
   ]
 }

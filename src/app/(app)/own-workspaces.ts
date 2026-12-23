@@ -44,15 +44,26 @@ export const ownWorkspaces = cache(async () => {
         {
           ...workspace,
           canCreate: data.canCreate,
+          canCreateTeamspace: knowledge?.canCreate ?? false,
           canManageSettings,
           // Only what the browser needs; the frame hands this to a client component.
-          projects: data.projects.map(({ id, name, archived }) => ({
-            id,
-            name,
-            archived,
-          })),
+          projects: data.projects.map(
+            ({ id, name, archived, version, canManage }) => ({
+              id,
+              name,
+              archived,
+              version,
+              canManage,
+            }),
+          ),
           teamspaces: (knowledge?.teamspaces ?? []).map(
-            ({ id, name, canEdit }) => ({ id, name, canEdit }),
+            ({ id, name, canEdit, version, canManage }) => ({
+              id,
+              name,
+              canEdit,
+              version,
+              canManage,
+            }),
           ),
         },
       ];

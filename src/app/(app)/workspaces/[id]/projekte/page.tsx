@@ -28,7 +28,7 @@ export default async function ProjectsPage({
   return (
     <AppPage title={`Projekte: ${data.workspaceName}`}>
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Projekte</h2>
+        <h2 className="text-base font-semibold">Projekte</h2>
         {data.projects.length === 0 ? (
           <p className="text-muted text-sm">
             Hier gibt es für dich noch keine Projekte.
@@ -59,7 +59,7 @@ export default async function ProjectsPage({
 
       {data.canCreate && (
         <section className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold">Projekt anlegen</h2>
+          <h2 className="text-base font-semibold">Projekt anlegen</h2>
           <CreateProjectForm workspaceId={id} choice={choice} />
         </section>
       )}

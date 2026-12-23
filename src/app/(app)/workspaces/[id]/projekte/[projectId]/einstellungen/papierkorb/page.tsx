@@ -26,7 +26,7 @@ export default async function ProjectTrashPage({
       >
         Zurück zu den Einstellungen
       </Link>
-      <h2 className="text-lg font-semibold">Papierkorb</h2>
+      <h2 className="text-base font-semibold">Papierkorb</h2>
       {TRASH_KINDS.map((Kind, index) => (
         <Kind
           key={index}

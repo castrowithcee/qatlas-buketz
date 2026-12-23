@@ -444,8 +444,9 @@ export function listWebhookDeliveries(
 }
 
 /**
- * Keeps the rest of the transaction from raising events. For an import: it takes over what already
- * existed, often thousands of tasks at once and comments of others, and is nothing that just happened.
+ * Keeps the rest of the transaction from raising events, for webhooks as well as for notifications
+ * (app.queue_notification). For an import: it takes over what already existed, often thousands of
+ * tasks at once and comments of others, and is nothing that just happened.
  */
 export async function muteWebhooks(
   client: Pick<PoolClient, "query">,

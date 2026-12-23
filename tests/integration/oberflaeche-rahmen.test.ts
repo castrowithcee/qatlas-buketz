@@ -113,6 +113,9 @@ afterAll(() => {
   psql("postgres", `DELETE FROM app.auth_user WHERE id IN (${list})`);
 });
 
+/** Without the navigation, which links to the overviews on every page. */
+const main = (html: string) => html.match(/<main[\s\S]*<\/main>/)![0];
+
 const projectHref = `/workspaces/${ws.own}/projekte/${project}`;
 const teamspaceHref = `/workspaces/${ws.own}/wissen/${teamspace}`;
 const createHref = `href="/workspaces/${ws.own}/projekte"`;
@@ -179,15 +182,15 @@ describe("the app frame", () => {
   });
 
   it("links catalogs, members and creating only with the right", async () => {
-    const manager = await page("/", "manager");
+    const manager = main(await page("/", "manager"));
     for (const href of [createHref, catalogsHref, membersHref]) {
       expect(manager).toContain(href);
     }
-    const plain = await page("/", "plain");
+    const plain = main(await page("/", "plain"));
     expect(plain).toContain(createHref);
     expect(plain).toContain(catalogsHref);
     expect(plain).not.toContain(membersHref);
-    const guest = await page("/", "guest");
+    const guest = main(await page("/", "guest"));
     expect(guest).toContain(catalogsHref);
     expect(guest).not.toContain(createHref);
     expect(guest).not.toContain(membersHref);

@@ -67,7 +67,7 @@ export function CommentList({
   const list = useOlder(first, (after) => olderCommentsAction(target, after));
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="text-lg font-semibold">Kommentare</h3>
+      <h3 className="text-base font-semibold">Kommentare</h3>
       <OlderButton list={list}>Ältere Kommentare laden</OlderButton>
       {list.items.length === 0 ? (
         <p className="text-muted text-sm">Noch keine Kommentare.</p>

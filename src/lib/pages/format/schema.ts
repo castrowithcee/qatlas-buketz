@@ -163,12 +163,12 @@ export const NODES = new Map<string, NodeSpec>(
       required: ["file"],
       pageOnly: true,
     },
-    database: {
+    base: {
       group: "block",
       id: true,
       content: "none",
-      attrs: { database: target, view: target },
-      required: ["database"],
+      attrs: { base: target, view: target },
+      required: ["base"],
       pageOnly: true,
     },
     bookmark: {

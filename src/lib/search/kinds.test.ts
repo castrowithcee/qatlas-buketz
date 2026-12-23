@@ -57,7 +57,7 @@ describe("the text of a page", () => {
   const without = [
     "horizontalRule",
     "file",
-    "database",
+    "base",
     "hardBreak",
     "reference",
     "mention",

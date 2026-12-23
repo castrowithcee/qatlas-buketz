@@ -48,7 +48,7 @@ function subscribe(listener: () => void) {
   return () => removeEventListener(APPLIED, listener);
 }
 
-function choose(theme: Theme) {
+export function chooseTheme(theme: Theme) {
   const age = theme === "system" ? 0 : 31_536_000;
   document.cookie = `${THEME_COOKIE}=${theme}; Path=/; Max-Age=${age}; SameSite=Lax`;
   apply(theme);
@@ -57,24 +57,35 @@ function choose(theme: Theme) {
   channel.close();
 }
 
-/** `initial` is what the server read from the cookie. */
-export function ThemeSwitch({ initial }: { initial: Theme }) {
-  const theme = useSyncExternalStore(
+/** The chosen theme; `initial` until the page is hydrated. */
+export function useTheme(initial: Theme): Theme {
+  return useSyncExternalStore(
     subscribe,
     () => themeOf(document.documentElement.dataset.theme),
     () => initial,
   );
+}
+
+/** `initial` is what the server read from the cookie. */
+export function ThemeSwitch({
+  initial,
+  name = "theme",
+}: {
+  initial: Theme;
+  name?: string;
+}) {
+  const theme = useTheme(initial);
   return (
     <Segmented
       label="Farbschema"
-      name="theme"
+      name={name}
       value={theme}
       options={[
         { id: "system", label: "Wie das System" },
         { id: "light", label: "Hell" },
         { id: "dark", label: "Dunkel" },
       ]}
-      onChange={choose}
+      onChange={chooseTheme}
     />
   );
 }

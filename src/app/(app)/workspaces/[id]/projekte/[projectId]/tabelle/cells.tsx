@@ -30,8 +30,7 @@ const personName = (source: ViewSource, id: string) =>
   source.people.find((person) => person.id === id)?.name ?? "Unbekannt";
 
 export function StatusCell({ task, source }: Props) {
-  const status = statusOf(task, source);
-  return <Status name={status.name} category={status.category} />;
+  return <Status {...statusOf(task, source)} />;
 }
 
 export function AssigneeCell({ task, source }: Props) {

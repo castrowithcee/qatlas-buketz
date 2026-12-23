@@ -102,7 +102,7 @@ export function s3TestServer() {
     const value = process.env[name];
     if (!value) {
       throw new Error(
-        `${name} is missing: the S3 tests need the server of compose.ci.yaml (COMPOSE_FILE and CI_S3_* as in .github/actions/full-check)`,
+        `${name} is missing: the S3 tests need the server of compose.ci.yaml (COMPOSE_FILE and CI_S3_* as in .github/scripts/prepare-stack.sh)`,
       );
     }
     return value;

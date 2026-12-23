@@ -188,7 +188,7 @@ function Unavailable({ prefix }: { prefix: string }) {
   return (
     <div className="flex flex-col gap-4">
       <div role="alert">
-        <h2 className="text-lg font-semibold">{UNAVAILABLE}</h2>
+        <h2 className="text-base font-semibold">{UNAVAILABLE}</h2>
       </div>
       <OfferedTexts texts={texts} />
     </div>
