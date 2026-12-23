@@ -21,7 +21,12 @@ export * from "./csv";
 export type { Reconciled, Reconciliation } from "./count";
 export * from "./execute";
 export * from "./format";
-export type { InvalidMapping, MappingDecision, MappingEntry } from "./mapping";
+export type {
+  InvalidMapping,
+  MappingDecision,
+  MappingEntry,
+  Targets,
+} from "./mapping";
 export * from "./preview";
 export * from "./reconciliation";
 export * from "./rules";

@@ -5,7 +5,11 @@ import { buttonClass } from "@/app/_ui/button";
 import { PlaceGroups } from "@/app/_ui/place-groups";
 import { PlaceMemberList } from "@/app/_ui/place-member-list";
 import { listPlaceGroups } from "@/lib/groups";
-import { projectFieldsPath, projectTrashPath } from "@/lib/auth/routes";
+import {
+  projectFieldsPath,
+  projectImportPath,
+  projectTrashPath,
+} from "@/lib/auth/routes";
 import { hasProjectPermission } from "@/lib/permissions";
 import { listProjectMembers } from "@/lib/projects";
 import { requireProject } from "../project";
@@ -50,6 +54,14 @@ export default async function ProjectSettingsPage({
           className={`${buttonClass()} self-start text-sm`}
         >
           Papierkorb
+        </Link>
+      )}
+      {canEdit && (
+        <Link
+          href={projectImportPath(id, projectId)}
+          className={`${buttonClass()} self-start text-sm`}
+        >
+          Import
         </Link>
       )}
       <section className="flex flex-col gap-2">

@@ -65,6 +65,14 @@ export function projectTrashPath(
 ): string {
   return `${projectSettingsPath(workspaceId, projectId)}/papierkorb`;
 }
+export function projectImportPath(
+  workspaceId: string,
+  projectId: string,
+  importId?: string,
+): string {
+  const base = `${projectSettingsPath(workspaceId, projectId)}/import`;
+  return importId ? `${base}/${importId}` : base;
+}
 export function newTaskPath(workspaceId: string, projectId: string): string {
   return `${projectPath(workspaceId, projectId)}/aufgaben/neu`;
 }
