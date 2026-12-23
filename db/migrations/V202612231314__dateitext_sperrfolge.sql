@@ -1,4 +1,4 @@
--- What the worker writes about the text of a file locks from the outside in, like the deletion of a
+-- What the worker writes about a file locks from the outside in, like the deletion of a
 -- workspace, project or teamspace. Otherwise each could wait for the other: the search takes new words
 -- up only while the workspace is there, and by then the version was locked already.
 
@@ -86,4 +86,58 @@ AS $$
     RETURNING 1
   )
   SELECT count(*)::integer FROM queued
+$$;
+
+-- The two that take versions up for a scan. As before, without those of a workspace being deleted: the
+-- update goes on to the search as well.
+CREATE OR REPLACE FUNCTION app.requeue_pending_scans(batch integer) RETURNS void
+  LANGUAGE sql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH due AS MATERIALIZED (
+    SELECT v.file_id, v.number FROM app.file_version v
+      JOIN app.workspace w ON w.id = v.workspace_id
+     WHERE v.scan_state = 'pending' AND app.acting_account() IS NULL
+       AND (v.scan_tried_at IS NULL OR v.scan_tried_at < clock_timestamp() - interval '10 minutes')
+       AND NOT EXISTS (
+         SELECT 1 FROM app.job j
+          WHERE j.type = 'files.scan' AND j.status IN ('queued', 'running')
+            AND j.payload ->> 'fileId' = v.file_id::text
+            AND j.payload ->> 'version' = v.number::text)
+     ORDER BY v.created_at
+     LIMIT batch
+     FOR KEY SHARE OF w SKIP LOCKED
+     FOR NO KEY UPDATE OF v SKIP LOCKED
+  ), taken AS (
+    UPDATE app.file_version v SET scan_tried_at = clock_timestamp()
+      FROM due WHERE v.file_id = due.file_id AND v.number = due.number
+    RETURNING v.file_id, v.number
+  )
+  INSERT INTO app.job (type, payload)
+    SELECT 'files.scan', jsonb_build_object('fileId', file_id, 'version', number) FROM taken
+$$;
+
+CREATE OR REPLACE FUNCTION app.claim_rescan()
+  RETURNS TABLE (file_id uuid, number integer)
+  LANGUAGE sql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  -- Materialized: a join may read a subquery again for every row, and each time take up another one.
+  WITH due AS MATERIALIZED (
+    SELECT x.file_id, x.number FROM app.file_version x
+      JOIN app.workspace w ON w.id = x.workspace_id
+     WHERE x.scan_state IN ('clean', 'unscanned') AND app.acting_account() IS NULL
+       AND (x.scanned_at IS NULL OR x.scanned_at < clock_timestamp() - interval '7 days')
+       AND (x.scan_tried_at IS NULL OR x.scan_tried_at < clock_timestamp() - interval '1 day')
+       AND NOT EXISTS (SELECT 1 FROM app.job j
+                        WHERE j.status = 'queued' AND j.run_at <= now()
+                          AND j.attempts < j.max_attempts)
+     ORDER BY x.scanned_at NULLS FIRST
+     LIMIT 1
+     FOR KEY SHARE OF w SKIP LOCKED
+     FOR NO KEY UPDATE OF x SKIP LOCKED
+  )
+  UPDATE app.file_version v SET scan_tried_at = clock_timestamp()
+    FROM due WHERE v.file_id = due.file_id AND v.number = due.number
+  RETURNING v.file_id, v.number
 $$;

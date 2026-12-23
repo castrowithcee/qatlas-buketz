@@ -17,7 +17,11 @@ afterAll(() => {
 });
 
 /** A workspace with a project, a teamspace and released files, the later ones newer. */
-function fixture(place: "project" | "teamspace" = "project", count = 1) {
+function fixture(
+  place: "project" | "teamspace" = "project",
+  count = 1,
+  state = "clean",
+) {
   const ids = {
     workspace: randomUUID(),
     project: randomUUID(),
@@ -40,7 +44,7 @@ ${files
 INSERT INTO app.file_version
   (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_state, created_at)
   VALUES ('${id}', '${ids.workspace}', 1, 'a.txt', 'text/plain', 1, repeat('0', 64), '${createStorageKey()}',
-          'clean', now() + interval '${i} seconds');`,
+          '${state}', now() + interval '${i} seconds');`,
   )
   .join("\n")}
 COMMIT;`,
@@ -155,3 +159,27 @@ SELECT 'open: ' || count(*) FROM app.file_text WHERE file_id = '${second}'; ROLL
     worker.end();
   }
 });
+
+it.each([
+  ["pending", "app.requeue_pending_scans(1000)"],
+  ["unscanned", "app.claim_rescan()"],
+])(
+  "leaves a %s version of a workspace being deleted to that",
+  async (state, call) => {
+    const { workspace, files } = fixture("project", 1, state);
+    const deletion = session();
+    const worker = session();
+    const tried = `SELECT scan_tried_at IS NULL FROM app.file_version WHERE file_id = '${files[0]}';`;
+    try {
+      await deletion.run(
+        `BEGIN; SELECT 1 FROM app.workspace WHERE id = '${workspace}' FOR UPDATE;`,
+      );
+      const before = await worker.run(tried);
+      expect(await worker.run(`BEGIN; SELECT ${call};`)).not.toContain("ERROR");
+      expect(await worker.run(`${tried} ROLLBACK;`)).toBe(before);
+    } finally {
+      deletion.end();
+      worker.end();
+    }
+  },
+);
