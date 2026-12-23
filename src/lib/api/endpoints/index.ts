@@ -9,6 +9,7 @@ import { sucheEndpoints } from "./suche";
 import { agentenarbeitEndpoints } from "./agentenarbeit";
 import { syncEndpoints } from "./sync";
 import { uebernahmeEndpoints } from "./uebernahme";
+import { seitenimportEndpoints } from "./seitenimport";
 import { betriebEndpoints } from "./betrieb";
 import { dateienEndpoints } from "./dateien";
 import { ansichtenEndpoints } from "./ansichten";
@@ -29,6 +30,7 @@ export const endpoints = collectEndpoints([
   agentenarbeitEndpoints,
   syncEndpoints,
   uebernahmeEndpoints,
+  seitenimportEndpoints,
   betriebEndpoints,
   dateienEndpoints,
   ansichtenEndpoints,

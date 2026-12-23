@@ -25,17 +25,20 @@ export function CreateTokenForm({ workspaces }: { workspaces: ScopeOption[] }) {
         <fieldset className="border-line rounded-box flex min-w-0 flex-col gap-1 border p-3">
           <legend className="px-1 text-sm">Beschränken auf (optional)</legend>
           <p className="text-muted text-sm">
-            Ohne Auswahl erreicht das Token alle deine Workspaces, Projekte und
-            Teamspaces. Wählst du einzelne Projekte oder Teamspaces, erreicht es
-            in deren Workspace nur diese. Die Beschränkung lässt sich später
-            nicht ändern.
+            Ohne Auswahl erreicht das Token alle deine Workspaces, Projekte,
+            Teamspaces und Bases. Wählst du einzelne Projekte, Teamspaces oder
+            Bases, erreicht es in deren Workspace nur diese. Die Beschränkung
+            lässt sich später nicht ändern.
           </p>
           {workspaces.map((workspace) => (
             <div key={workspace.id} className="flex flex-col">
               <Check name="workspace" value={workspace.id}>
                 Workspace {workspace.name}
               </Check>
-              {workspace.projects.length + workspace.teamspaces.length > 0 && (
+              {workspace.projects.length +
+                workspace.teamspaces.length +
+                workspace.bases.length >
+                0 && (
                 <div className="flex flex-col pl-8">
                   {workspace.projects.map((project) => (
                     <Check key={project.id} name="project" value={project.id}>
@@ -51,6 +54,12 @@ export function CreateTokenForm({ workspaces }: { workspaces: ScopeOption[] }) {
                     >
                       Teamspace {teamspace.name}
                       {teamspace.archived && " (archiviert)"}
+                    </Check>
+                  ))}
+                  {workspace.bases.map((base) => (
+                    <Check key={base.id} name="base" value={base.id}>
+                      Base {base.name}
+                      {base.archived && " (archiviert)"}
                     </Check>
                   ))}
                 </div>

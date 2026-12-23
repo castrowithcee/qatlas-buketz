@@ -12,6 +12,8 @@ import { finished } from "node:stream/promises";
 import {
   HINTS,
   listOutcomeSchema,
+  MAX_ENTRIES_PER_REQUEST,
+  MAX_LIST_BYTES,
   textOutcomeSchema,
   type Hint,
   type UnreadableReason,
@@ -91,7 +93,7 @@ function runTask(
     const maxOutput =
       task.operation === "entry"
         ? task.limits.partBytes + 1024
-        : 32 * 1024 * 1024;
+        : MAX_LIST_BYTES;
 
     let stopped: UnreadableReason | undefined;
     const stop = (reason: UnreadableReason) => {
@@ -176,9 +178,16 @@ function taskOf(url: URL, limits: Limits): Task | undefined {
     };
   }
   if (url.pathname === "/list") return { operation: "list", limits };
+  // Several at once, because each request sends the whole archive and starts a process.
   const index = url.searchParams.get("index");
-  if (url.pathname === "/entry" && index && /^\d{1,6}$/.test(index)) {
-    return { operation: "entry", index: Number(index), limits };
+  if (
+    url.pathname === "/entry" &&
+    index &&
+    /^\d{1,6}(,\d{1,6})*$/.test(index)
+  ) {
+    const indexes = index.split(",").map(Number);
+    if (indexes.length > MAX_ENTRIES_PER_REQUEST) return undefined;
+    return { operation: "entry", indexes, limits };
   }
   return undefined;
 }
