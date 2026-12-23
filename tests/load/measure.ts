@@ -182,6 +182,9 @@ VACUUM ANALYZE;
 type Statement = { text: string; values: unknown[]; ms: number };
 let statements: Statement[] = [];
 
+/** What EXPLAIN accepts, unlike BEGIN and COMMIT. */
+const HAS_PLAN = /^\s*(?:SELECT|WITH|VALUES|INSERT|UPDATE|DELETE|MERGE)\b/i;
+
 /** Times every statement that the operations send, including the way to the database. */
 function recordStatements(): void {
   const send = Client.prototype.query as (
@@ -343,7 +346,9 @@ async function measure(explain: boolean): Promise<void> {
       statements = [];
       result = await run(actor);
       if (i > 0) times.push(statements.reduce((sum, { ms }) => sum + ms, 0));
-      slowest = statements.sort((a, b) => b.ms - a.ms)[0];
+      slowest = statements
+        .filter(({ text }) => HAS_PLAN.test(text))
+        .sort((a, b) => b.ms - a.ms)[0];
     }
     times.sort((a, b) => a - b);
     const median = times[Math.floor(times.length / 2)]!;

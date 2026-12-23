@@ -1,5 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
+import { recordLinkChanges, setPageReferences } from "@/lib/links";
 import { openPage } from "./collab";
 import { selectRevision } from "./content-sql";
 import { checkEditable } from "./content-write";
@@ -38,7 +39,7 @@ export async function followPageContent(payload: unknown): Promise<void> {
       const access = await checkEditable(client, pageId);
       if (access.status !== "ok") return;
       // Another worker may have been faster with a newer revision.
-      await client.query(
+      const stands = await client.query(
         `INSERT INTO page_content (page_id, workspace_id, revision, content)
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (page_id) DO UPDATE
@@ -51,6 +52,16 @@ export async function followPageContent(payload: unknown): Promise<void> {
           Buffer.from(opened.page).toString(),
         ],
       );
+      // The references follow the content that stands.
+      if (stands.rowCount) {
+        const { content } = JSON.parse(Buffer.from(opened.page).toString()) as {
+          content?: unknown[];
+        };
+        await recordLinkChanges(
+          client,
+          await setPageReferences(client, pageId, content ?? []),
+        );
+      }
     });
   }
   // In a transaction of its own without an account, and nothing for a page that is gone.

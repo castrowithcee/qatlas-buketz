@@ -20,6 +20,7 @@ import { MAX_MENTIONS, MENTION_PREFIX } from "@/lib/notifications/rules";
 import { versionField, type Endpoint } from "../contract";
 import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
 import { fieldsParam, listQuery } from "../query";
+import { linksFieldSchema } from "./verweise";
 import { projectParamsSchema } from "./zugriff";
 
 const dateSchema = z
@@ -541,6 +542,10 @@ export const dependencyParamsSchema = taskParamsSchema.extend({
 export const taskQuerySchema = z.strictObject({
   fields: fieldsParam(TASK_FIELD_NAMES, TASK_FIELD_NAMES),
 });
+/** Of one task, which can also tell its links. */
+export const taskReadQuerySchema = z.strictObject({
+  fields: fieldsParam([...TASK_FIELD_NAMES, "links"], TASK_FIELD_NAMES),
+});
 export const taskChangeSchema = z
   .strictObject({
     version: versionField,
@@ -938,8 +943,10 @@ export const aufgabenEndpoints: Endpoint[] = [
     description:
       "For every member of a project of the task. Without fields it carries all of them.",
     params: taskParamsSchema,
-    query: taskQuerySchema,
-    responses: { 200: taskSchema.partial() },
+    query: taskReadQuerySchema,
+    responses: {
+      200: taskSchema.extend({ links: linksFieldSchema }).partial(),
+    },
   },
   {
     method: "PATCH",
