@@ -122,6 +122,5 @@ describe("hostile Markdown", () => {
       }
       expect(isInStep(), `${once} ms, then ${twice} ms`).toBe(true);
     },
-    60_000,
   );
 });

@@ -66,5 +66,5 @@ describe("reading CSV", () => {
         CSV_MAX_COLUMNS,
       );
     }
-  }, 10_000);
+  });
 });
