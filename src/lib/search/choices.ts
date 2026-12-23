@@ -58,3 +58,33 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
     };
   });
 }
+
+/** A place into which something from the trash can be put. */
+export type RestoreTarget = {
+  id: string;
+  kind: "project" | "teamspace";
+  name: string;
+  /** Whether tasks that are not in this project may be put into it. */
+  shareable: boolean;
+};
+
+/** The places of a workspace in use in which the actor may edit, by name. */
+export function listRestoreTargets(
+  actor: Actor,
+  workspaceId: string,
+): Promise<RestoreTarget[]> {
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<RestoreTarget>(
+      `SELECT p.id, p.kind, COALESCE(pr.name, ts.name) AS name,
+              CASE WHEN pr.id IS NULL THEN false ELSE app.may_share_tasks_of(pr.id) END AS shareable
+         FROM place p
+         LEFT JOIN project pr ON pr.id = p.id AND pr.archived_at IS NULL
+         LEFT JOIN teamspace ts ON ts.id = p.id AND ts.archived_at IS NULL
+        WHERE p.workspace_id = $1 AND COALESCE(pr.id, ts.id) IS NOT NULL
+          AND p.id IN (SELECT app.places_with_permission('project.edit'))
+        ORDER BY lower(COALESCE(pr.name, ts.name)), p.id`,
+      [workspaceId],
+    );
+    return rows;
+  });
+}

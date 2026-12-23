@@ -223,6 +223,7 @@ export function HitRow({
   withWorkspace,
   selected,
   onSelect,
+  actions,
 }: {
   hit: ShownHit;
   today: string;
@@ -230,6 +231,8 @@ export function HitRow({
   /** The one that the preview shows. */
   selected: boolean;
   onSelect: () => void;
+  /** Buttons of the row, such as those that restore it. */
+  actions?: ReactNode;
 }) {
   return (
     <li
@@ -267,6 +270,12 @@ export function HitRow({
         )}
         <HitFacts hit={hit} today={today} withWorkspace={withWorkspace} />
       </div>
+      {actions && (
+        // Above the link, which covers the row.
+        <div className="relative flex shrink-0 items-center gap-1 self-center">
+          {actions}
+        </div>
+      )}
     </li>
   );
 }
@@ -276,10 +285,12 @@ export function HitPreview({
   hit,
   today,
   withWorkspace,
+  actions,
 }: {
   hit: ShownHit;
   today: string;
   withWorkspace: boolean;
+  actions?: ReactNode;
 }) {
   const { kind, person, deletion } = hit;
   const who =
@@ -317,6 +328,7 @@ export function HitPreview({
             ),
         )}
       </dl>
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       {hitPath(hit) ? (
         <HitLink hit={hit} className={buttonClass("primary")}>
           {kind === "file" ? "Herunterladen" : "Öffnen"}

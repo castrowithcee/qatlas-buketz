@@ -1,4 +1,9 @@
 import type { Metadata } from "next";
+import {
+  previewRestoreAction,
+  restoreAction,
+  restoreTargetsAction,
+} from "@/app/(app)/papierkorb/actions";
 import { moreHitsAction } from "@/app/(app)/suche/actions";
 import { LostTask } from "@/app/(app)/workspaces/[id]/aufgaben/live-tasks";
 import { OpenTask } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/open-task";
@@ -11,9 +16,12 @@ import { requireSession } from "@/lib/auth/page";
 
 export const metadata: Metadata = { title: "Aufgabe – Buketz" };
 
-// The action of the page behind. Without it in this page Next.js hands a call on to that page, and
-// its answer empties the hits while the task lies beside them.
+// The actions of the page behind. Without them in this page Next.js hands a call on to that page,
+// and its answer empties the hits while the task lies beside them.
 void moreHitsAction;
+void restoreAction;
+void previewRestoreAction;
+void restoreTargetsAction;
 
 /** A task opened from the search, shown beside the hits. */
 export default async function FoundTaskInPane({

@@ -4,6 +4,7 @@ import {
   searchFilter,
   searchGroups,
   readSearch,
+  STATE,
 } from "@/app/_ui/search/address";
 import { searchCursorSchema } from "@/lib/api/endpoints/suche";
 import { decodeCursor, encodeCursor } from "@/lib/api/query";
@@ -20,9 +21,13 @@ export async function loadHits(
   actor: Actor,
   query: URLSearchParams,
   after: string | null,
+  /** The page of the trash, where the state is not to be chosen. */
+  trash = false,
 ) {
-  const groups = searchGroups(await searchChoices(actor));
-  const state = readSearch(query, groups);
+  const groups = searchGroups(await searchChoices(actor)).filter(
+    ({ id }) => !trash || id !== STATE,
+  );
+  const state = readSearch(query, groups, trash);
   const today = utcDay(Date.now());
   const { items, next, counts, notes } = await search(actor, {
     text: state.text,

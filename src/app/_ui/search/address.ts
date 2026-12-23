@@ -15,6 +15,25 @@ export type SearchState = {
   /** Chosen options per SearchGroup, without those that nothing is chosen of. */
   filters: FilterValue;
   titleOnly: boolean;
+  /** The page of the trash: always what is deleted, which its address does not say. */
+  trash?: boolean;
+};
+
+/** The kinds that have a trash, with the places into which each can be restored. */
+export const TRASH_KINDS: Partial<
+  Record<
+    SearchKind,
+    {
+      places: readonly ("project" | "teamspace")[];
+      below: [one: string, many: string];
+    }
+  >
+> = {
+  task: { places: ["project"], below: ["Unteraufgabe", "Unteraufgaben"] },
+  page: {
+    places: ["project", "teamspace"],
+    below: ["Unterseite", "Unterseiten"],
+  },
 };
 
 /** Every kind belongs to one tab. */
@@ -140,8 +159,8 @@ export function searchGroups({
   ];
 }
 
-export const inTrash = ({ filters }: SearchState) =>
-  filters[STATE]?.[0] === DELETED;
+export const inTrash = ({ filters, trash }: SearchState) =>
+  trash === true || filters[STATE]?.[0] === DELETED;
 
 export const isFiltered = ({ filters, titleOnly }: SearchState) =>
   titleOnly || Object.keys(filters).length > 0;
@@ -149,6 +168,7 @@ export const isFiltered = ({ filters, titleOnly }: SearchState) =>
 export function readSearch(
   params: URLSearchParams,
   groups: SearchGroup[],
+  trash = false,
 ): SearchState {
   const filters: FilterValue = {};
   for (const { id, options, none } of groups) {
@@ -165,6 +185,7 @@ export function readSearch(
     tab: SEARCH_TABS.find(({ id }) => id === params.get("art"))?.id ?? null,
     filters,
     titleOnly: params.get("titel") === "1",
+    ...(trash && { trash }),
   };
 }
 

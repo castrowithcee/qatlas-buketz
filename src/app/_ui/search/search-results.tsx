@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { OlderButton } from "../older-button";
 import { useOlder } from "../use-older";
 import { HitPreview, HitRow, type ShownHit } from "./hit";
+import { useRestore, type TrashActions } from "./restore";
 
 export type HitPage = {
   items: ShownHit[];
@@ -23,6 +24,7 @@ export function SearchResults({
   withWorkspace,
   heading,
   empty,
+  trashActions,
 }: {
   /** Of the list, where each hit has `data-hit`. */
   ref: Ref<HTMLUListElement>;
@@ -34,13 +36,16 @@ export function SearchResults({
   heading: ReactNode;
   /** In place of the list when there are none. */
   empty: ReactNode;
+  trashActions: TrashActions;
 }) {
   const list = useOlder(first, load);
+  const box = useRef<HTMLDivElement>(null);
+  const trash = useRestore(trashActions, list.items, box);
   const [chosen, setChosen] = useState<string>();
-  const selected = list.items.find(({ id }) => id === chosen) ?? list.items[0];
+  const selected =
+    trash.items.find(({ id }) => id === chosen) ?? trash.items[0];
 
   // The button for more goes with the last page, so the focus moves on to what it brought.
-  const box = useRef<HTMLDivElement>(null);
   const focusFrom = useRef<number>(undefined);
   useEffect(() => {
     if (list.busy || focusFrom.current === undefined) return;
@@ -55,18 +60,20 @@ export function SearchResults({
     <div className="@container flex-1">
       <div className="grid min-h-full @min-[58rem]:grid-cols-[minmax(0,1fr)_22.5rem]">
         <div ref={box} className="flex min-w-0 flex-col gap-2 p-2 pb-8 md:px-4">
-          {heading && (
+          {trash.notice}
+          {heading && selected && (
             <p className="text-muted px-2 pt-1 text-[0.8125rem]">{heading}</p>
           )}
           {selected ? (
             <ul ref={ref} aria-label="Treffer">
-              {list.items.map((hit) => (
+              {trash.items.map((hit) => (
                 <HitRow
                   key={hit.id}
                   hit={hit}
                   {...shown}
                   selected={hit === selected}
                   onSelect={() => setChosen(hit.id)}
+                  actions={trash.actionsOf(hit, "row")}
                 />
               ))}
             </ul>
@@ -78,7 +85,7 @@ export function SearchResults({
               list={{
                 ...list,
                 loadOlder: () => {
-                  focusFrom.current = list.items.length;
+                  focusFrom.current = trash.items.length;
                   void list.loadOlder();
                 },
               }}
@@ -93,11 +100,16 @@ export function SearchResults({
         >
           {selected && (
             <div className="sticky top-(--search-head) max-h-[calc(100dvh-var(--search-head))] overflow-y-auto p-6">
-              <HitPreview hit={selected} {...shown} />
+              <HitPreview
+                hit={selected}
+                {...shown}
+                actions={trash.actionsOf(selected, "preview")}
+              />
             </div>
           )}
         </aside>
       </div>
+      {trash.sheet}
     </div>
   );
 }

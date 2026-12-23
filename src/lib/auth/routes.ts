@@ -5,6 +5,7 @@ export const ACCOUNT_PATH = "/konto";
 export const KNOWLEDGE_PATH = "/wissen";
 export const NOTIFICATIONS_PATH = "/hinweise";
 export const SEARCH_PATH = "/suche";
+export const TRASH_PATH = "/papierkorb";
 export const SIGN_IN_PATH = "/anmelden";
 export const FORGOT_PASSWORD_PATH = "/passwort-vergessen";
 export const NEW_PASSWORD_PATH = "/passwort-neu";

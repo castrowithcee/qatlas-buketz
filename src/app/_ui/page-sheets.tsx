@@ -18,6 +18,7 @@ import type { PageAnswer } from "./page-actions";
 import type { SheetProps } from "./page-commands";
 import { LevelRest, useLevel } from "./page-level";
 import { INDENTED, INDENTED_LEVELS, type TreePage } from "./page-tree-part";
+import { NewReaders } from "./new-readers";
 import { reloadPlace } from "./page-tree-store";
 import { Sheet } from "./sheet";
 
@@ -404,24 +405,7 @@ export function PlaceSheet(props: SheetProps) {
                 ? `1 Seite kommt nach „${target.name}“.`
                 : `${preview.pages} Seiten kommen nach „${target.name}“: diese Seite und ${preview.pages === 2 ? "1 Unterseite" : `${preview.pages - 1} Unterseiten`}.`}
             </p>
-            {preview.newReaders.length === 0 ? (
-              <p>Niemand bekommt dadurch neu Zugriff.</p>
-            ) : (
-              <>
-                <p>Diese Personen bekommen dadurch Zugriff:</p>
-                <ul
-                  aria-label="Bekommen Zugriff"
-                  className="list-disc pl-5 wrap-anywhere"
-                >
-                  {preview.newReaders.map((reader) => (
-                    <li key={reader.id}>
-                      {reader.name} ({reader.roleName})
-                      {reader.external && <strong> Extern</strong>}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
+            <NewReaders readers={preview.newReaders} />
             <p>
               Wer nur den bisherigen Ort sieht, sieht sie danach nicht mehr.
             </p>

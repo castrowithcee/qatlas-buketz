@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { trashActions } from "@/app/(app)/papierkorb/trash-actions";
 import { SearchView } from "@/app/_ui/search/search-view";
 import { requireSession } from "@/lib/auth/page";
 import { SEARCH_PATH } from "@/lib/auth/routes";
@@ -29,6 +30,7 @@ export default async function SearchPage({
       loaded={state}
       counts={counts!}
       load={moreHitsAction}
+      trashActions={trashActions}
       {...found}
     />
   );

@@ -118,6 +118,7 @@ function show(
       notes={[]}
       load={load}
       today="2026-12-23"
+      trashActions={{ restore: vi.fn(), preview: vi.fn(), targets: vi.fn() }}
     />
   );
   const { rerender } = render(view(loaded, { items: hits, next }, count));

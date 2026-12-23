@@ -23,11 +23,13 @@ import {
   searchQuery,
   STATE,
   sumCounts as sum,
+  TRASH_KINDS,
   type SearchGroup,
   type SearchState,
 } from "./address";
 import { SearchFilters } from "./search-filters";
 import { SearchHelp } from "./search-help";
+import type { TrashActions } from "./restore";
 import { SearchResults, type HitPage } from "./search-results";
 import { useSearchAddress } from "./use-search-address";
 
@@ -45,11 +47,19 @@ const PHONE = "(width < 48rem)";
 
 const ALL_KINDS = SEARCH_TABS.flatMap(({ kinds }) => kinds);
 
+/** The page of the trash has no tab for a kind that has none. */
+const tabsOf = (trash: boolean | undefined) =>
+  trash
+    ? SEARCH_TABS.filter(({ kinds }) => kinds.some((kind) => TRASH_KINDS[kind]))
+    : SEARCH_TABS;
+
 function KindTabs({
+  tabs,
   tab,
   counts,
   onChange,
 }: {
+  tabs: typeof SEARCH_TABS;
   tab: string | null;
   counts: SearchCounts;
   onChange: (tab: string | null) => void;
@@ -60,7 +70,7 @@ function KindTabs({
       aria-label="Art"
       className="flex min-w-0 [scrollbar-width:none] gap-1 overflow-x-auto max-md:-mx-4 max-md:px-4 max-md:py-1 md:-mx-1 md:px-1 md:py-1"
     >
-      {[{ id: null, name: "Alles", kinds: ALL_KINDS }, ...SEARCH_TABS].map(
+      {[{ id: null, name: "Alles", kinds: ALL_KINDS }, ...tabs].map(
         ({ id, name, kinds }) => {
           const count = sum(counts, kinds);
           return (
@@ -93,7 +103,11 @@ function NothingFound({
   const filtered = isFiltered(state);
   const deleted = inTrash(state);
   if (!state.text && !state.tab) {
-    if (Object.keys(state.filters).length === 1 && deleted && !state.titleOnly)
+    if (
+      deleted &&
+      !state.titleOnly &&
+      Object.keys(state.filters).every((id) => id === STATE)
+    )
       return (
         <EmptyState title="Der Papierkorb ist leer">
           Was du oder andere löschen, lässt sich hier eine Zeit lang
@@ -163,6 +177,8 @@ export function SearchView({
   notes,
   load,
   today,
+  trashActions,
+  title,
 }: {
   /** Address of the page, without query. */
   path: string;
@@ -176,9 +192,13 @@ export function SearchView({
   load: (query: string, after: string) => Promise<HitPage | null>;
   /** YYYY-MM-DD in UTC */
   today: string;
+  trashActions: TrashActions;
+  /** Visible head of a page that is not the search itself. */
+  title?: ReactNode;
 }) {
   const search = useSearchAddress(path, loaded);
   const { state, text, settled, change } = search;
+  const label = loaded.trash ? "Im Papierkorb suchen" : "Alles durchsuchen";
   const query = searchQuery(loaded);
   const keysId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -241,6 +261,7 @@ export function SearchView({
         ref={head}
         className="border-line bg-bg md:rounded-t-content flex flex-col gap-1.5 border-b px-4 pt-2.5 pb-2.5 md:sticky md:top-0 md:z-5 md:px-6 md:pt-4.5"
       >
+        {title}
         <form
           role="search"
           action={path}
@@ -255,9 +276,9 @@ export function SearchView({
             ref={input}
             name="q"
             value={text}
-            aria-label="Alles durchsuchen"
+            aria-label={label}
             aria-describedby={keysId}
-            placeholder="Alles durchsuchen"
+            placeholder={label}
             autoComplete="off"
             enterKeyHint="search"
             maxLength={SEARCH_MAX_LENGTH}
@@ -292,6 +313,7 @@ export function SearchView({
           )}
         </form>
         <KindTabs
+          tabs={tabsOf(loaded.trash)}
           tab={state.tab}
           counts={counts}
           onChange={(tab) => change({ tab })}
@@ -331,6 +353,7 @@ export function SearchView({
           }
           heading={first.items.length > 0 && headingOf(loaded)}
           empty={<NothingFound state={loaded} onChange={change} />}
+          trashActions={trashActions}
         />
       </div>
     </div>

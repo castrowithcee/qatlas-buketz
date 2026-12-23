@@ -4,6 +4,7 @@ import {
   myTasksPath,
   NOTIFICATIONS_PATH,
   SEARCH_PATH,
+  TRASH_PATH,
   workspaceProjectsPath,
   workspaceTeamspacesPath,
 } from "@/lib/auth/routes";
@@ -115,6 +116,13 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     section: "places",
     bar: 3,
     places: "teamspaces",
+  },
+  {
+    title: "Papierkorb",
+    icon: "trash",
+    href: () => TRASH_PATH,
+    owns: (pathname) => within(pathname, TRASH_PATH),
+    section: "rest",
   },
 ];
 
