@@ -12,7 +12,7 @@ import {
 } from "react";
 import { DropMark, useDrag, type Found } from "../drag";
 import { Icon } from "../icons";
-import { MenuPopover, type MenuItem } from "../menu";
+import { focusMenu, MenuPopover, type MenuItem } from "../menu";
 import { moveBlocks } from "./block-commands";
 import { blockMenu, type MenuEntry } from "./block-menu";
 import { blocksAround, isItem, nodesOf, selectedBlocks } from "./block-range";
@@ -88,7 +88,11 @@ function OpenBlockMenu({ editor }: { editor: Editor }) {
   const { view } = editor;
   const popover = useRef<HTMLDivElement>(null);
   const { title, items, select } = useBlockMenu(editor, () => view.focus());
-  useEffect(() => popover.current!.showPopover(), []);
+  useEffect(() => {
+    popover.current!.showPopover();
+    // At once: as long as the text has the focus, the editor takes the Escape that closes the menu.
+    focusMenu(popover.current!);
+  }, []);
   return (
     <MenuPopover
       ref={popover}

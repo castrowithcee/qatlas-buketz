@@ -151,7 +151,9 @@ export function MenuPopover({
         const isOpen = event.newState === "open";
         if (isOpen) {
           placeBox(ref.current!, anchor());
-          focusMenu(ref.current!);
+          if (!ref.current!.contains(document.activeElement)) {
+            focusMenu(ref.current!);
+          }
         }
         onToggle?.(isOpen);
       }}
