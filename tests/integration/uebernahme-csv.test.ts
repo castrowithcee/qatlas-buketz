@@ -40,8 +40,6 @@ const send = (
   fetch(new URL(`/api/v1${url}`, baseUrl), {
     method,
     headers: {
-      // The synchronous psql calls let reused connections be closed unnoticed.
-      Connection: "close",
       Authorization: `Bearer ${tokens[who].token}`,
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       ...(method === "GET" ? {} : { "Idempotency-Key": key }),
