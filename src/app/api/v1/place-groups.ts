@@ -29,14 +29,17 @@ import {
   type PlaceGroup,
   type RemovePlaceGroupResult,
 } from "@/lib/groups";
-import type { PlaceKind } from "@/lib/permissions";
+import type { ContentPlaceKind } from "@/lib/permissions";
 import { getProject } from "@/lib/projects";
 import { getTeamspace } from "@/lib/teamspaces";
 import { z } from "zod";
 
 /** The handlers for the roles of groups, shared by the routes of projects and teamspaces. */
 
-function placeIdOf(kind: PlaceKind, params: ApiContext["params"]): string {
+function placeIdOf(
+  kind: ContentPlaceKind,
+  params: ApiContext["params"],
+): string {
   return kind === "project"
     ? parseInput(projectParamsSchema, params, "parameter").projectId
     : parseInput(teamspaceParamsSchema, params, "parameter").teamspaceId;
@@ -56,7 +59,7 @@ type Refusal = Exclude<
 
 /** Thrown, so that the transaction with its Idempotency-Key entry rolls back. */
 async function throwRefusal(
-  kind: PlaceKind,
+  kind: ContentPlaceKind,
   actor: Actor,
   placeId: string,
   result: Refusal,
@@ -101,7 +104,7 @@ async function throwRefusal(
 }
 
 export const listHandler =
-  (kind: PlaceKind) =>
+  (kind: ContentPlaceKind) =>
   async ({ request, auth, params }: ApiContext) => {
     const placeId = placeIdOf(kind, params);
     const query = parseQuery(placeGroupListQuerySchema, new URL(request.url));
@@ -122,7 +125,7 @@ export const listHandler =
   };
 
 export const addHandler =
-  (kind: PlaceKind) =>
+  (kind: ContentPlaceKind) =>
   async ({ request, auth, params }: ApiContext) => {
     const placeId = placeIdOf(kind, params);
     const body = await parseBody(placeGroupCreationSchema, request);
@@ -141,7 +144,7 @@ export const addHandler =
   };
 
 export const changeHandler =
-  (kind: PlaceKind) =>
+  (kind: ContentPlaceKind) =>
   async ({ request, auth, params }: ApiContext) => {
     const placeId = placeIdOf(kind, params);
     const groupId = groupIdOf(params);
@@ -163,7 +166,7 @@ export const changeHandler =
   };
 
 export const removeHandler =
-  (kind: PlaceKind) =>
+  (kind: ContentPlaceKind) =>
   async ({ request, auth, params }: ApiContext) => {
     const placeId = placeIdOf(kind, params);
     const groupId = groupIdOf(params);

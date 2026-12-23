@@ -59,7 +59,7 @@ const CHANGE_MESSAGES: Record<
   last_admin:
     "Die letzte Person mit dem Recht, Mitglieder zu verwalten, bleibt Mitglied und behält ihre Rolle.",
   last_project_manager:
-    "Die Person ist in mindestens einem Projekt oder Teamspace die letzte mit Verwaltungsrecht und bleibt Mitglied, bis dort eine andere Person die Verwaltung übernimmt.",
+    "Die Person ist in mindestens einem Projekt, einem Teamspace oder einer Base die letzte mit Verwaltungsrecht und bleibt Mitglied, bis dort eine andere Person die Verwaltung übernimmt.",
 };
 
 const field = (form: FormData, name: string) => String(form.get(name) ?? "");

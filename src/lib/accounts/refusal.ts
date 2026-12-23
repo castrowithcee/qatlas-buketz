@@ -22,7 +22,7 @@ export function describeLastHolder(holder: LastHolder): string[] {
     ),
     ...holder.places.map(
       ({ name, places }) =>
-        `Im Workspace „${name}“ ist das Konto der letzte aktive Verwalter von ${places === 1 ? "einem Projekt oder Teamspace" : `${places} Projekten oder Teamspaces`}. Dort muss zuerst ein anderes Mitglied Verwalter werden.`,
+        `Im Workspace „${name}“ ist das Konto der letzte aktive Verwalter von ${places === 1 ? "einem Projekt, einem Teamspace oder einer Base" : `${places} Projekten, Teamspaces oder Bases`}. Dort muss zuerst ein anderes Mitglied Verwalter werden.`,
     ),
   ];
 }

@@ -13,6 +13,7 @@ export const WORKSPACE_PERMISSIONS = [
   "workspace_settings.manage",
   "projects.create",
   "teamspaces.create",
+  "bases.create",
   // What makes an owner: the rights of a manager in every place of the workspace.
   "places.manage",
 ] as const;

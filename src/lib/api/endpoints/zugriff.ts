@@ -46,21 +46,26 @@ export const meSchema = accountSchema.extend({
           workspaces: z
             .array(z.object({ id: z.uuid(), name: reachableName }))
             .meta({
-              description: "Reachable with all their projects and teamspaces.",
+              description:
+                "Reachable with all their projects, teamspaces and bases.",
             }),
           projects: scopedPlaces.meta({
             description:
-              "Single projects; their workspace is reachable only with these and the teamspaces. What the account no longer reaches is listed here, even if it was a teamspace.",
+              "Single projects; their workspace is reachable only with these, the teamspaces and the bases. What the account no longer reaches is listed here, even if it was a teamspace or a base.",
           }),
           teamspaces: scopedPlaces.meta({
             description:
-              "Single teamspaces; their workspace is reachable only with these and the projects.",
+              "Single teamspaces; their workspace is reachable only with these, the projects and the bases.",
+          }),
+          bases: scopedPlaces.meta({
+            description:
+              "Single bases; their workspace is reachable only with these, the projects and the teamspaces.",
           }),
         })
         .nullable()
         .meta({
           description:
-            "Workspaces, projects and teamspaces the token is restricted to, null without such a restriction.",
+            "Workspaces, projects, teamspaces and bases the token is restricted to, null without such a restriction.",
         }),
     })
     .nullable()

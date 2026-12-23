@@ -1,7 +1,10 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
+import {
+  clientHasPlacePermission,
+  type ContentPlaceKind,
+} from "@/lib/permissions";
 
 /**
  * The pages of a place, a project or a teamspace, as a tree. Reading needs project.view, writing
@@ -11,7 +14,7 @@ import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type PagePlace = { kind: PlaceKind; id: string };
+export type PagePlace = { kind: ContentPlaceKind; id: string };
 
 export type Page = {
   id: string;
