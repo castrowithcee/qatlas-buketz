@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import type { CatalogEntry } from "@/lib/catalogs";
 import type { Task } from "@/lib/tasks";
 import type { Control, Values } from "../values";
+import type { CommentFocus } from "./comment-data";
 
 /** What every section of a task gets. */
 export type TaskContext = {
@@ -14,6 +15,7 @@ export type TaskContext = {
   controls: Control[];
   values: Values;
   statuses: CatalogEntry[];
+  focus?: CommentFocus;
 };
 
 /**
