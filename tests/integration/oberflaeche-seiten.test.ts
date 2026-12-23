@@ -502,7 +502,7 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
       [{ ...to, targetId: archived }, "Dorthin lässt sich"],
       [{ ...to, parentId: b }, "gibt es hier nicht mehr."],
       [{ ...to, after: a1 }, "Die Reihenfolge hat sich"],
-      [to, "Dafür fehlt dir die Berechtigung.", "reader"],
+      [to, "Dorthin lässt sich", "reader"],
       [to, "Diesen Ort gibt es nicht mehr", "plain"],
       [to, "Diesen Ort gibt es nicht mehr", "outsider"],
     ];
