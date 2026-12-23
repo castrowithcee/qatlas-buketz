@@ -12,6 +12,21 @@ export const micros = (value: string) =>
 export const DEADLINE_END_SQL =
   "COALESCE(t.deadline_at, (t.deadline_date + 1)::timestamp AT TIME ZONE 'UTC')";
 
+const DEADLINE_DAY_SQL =
+  "COALESCE(t.deadline_date, (t.deadline_at AT TIME ZONE 'UTC')::date)";
+// Subselects, so that they are evaluated once instead of per task.
+const TODAY_SQL = "(SELECT (now() AT TIME ZONE 'UTC')::date)";
+const SUNDAY_SQL =
+  "(SELECT date_trunc('week', now() AT TIME ZONE 'UTC')::date + 6)";
+
+/** The DeadlinePeriod of the task t with its status s, NULL without a deadline. */
+export const DEADLINE_PERIOD_SQL = `CASE
+  WHEN ${DEADLINE_END_SQL} < now() THEN CASE WHEN s.category = 'open' THEN 'overdue' ELSE 'past' END
+  WHEN ${DEADLINE_DAY_SQL} <= ${TODAY_SQL} THEN 'today'
+  WHEN ${DEADLINE_DAY_SQL} <= ${SUNDAY_SQL} THEN 'thisWeek'
+  WHEN ${DEADLINE_DAY_SQL} <= ${SUNDAY_SQL} + 7 THEN 'nextWeek'
+  WHEN ${DEADLINE_DAY_SQL} IS NOT NULL THEN 'later' END`;
+
 /**
  * Who made an entry. For an agent the type and the name of its token come first, so that its work
  * never reads as that of the account.

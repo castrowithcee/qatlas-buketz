@@ -3,6 +3,7 @@ import { STATUS_CATEGORIES } from "@/lib/catalogs/rules";
 import { FIELD_TYPES } from "@/lib/fields/value";
 import {
   COMMENT_MAX_LENGTH,
+  DEADLINE_PERIODS,
   DESCRIPTION_MAX_LENGTH,
   PRIORITIES,
   SECTION_NAME_MAX_LENGTH,
@@ -11,6 +12,7 @@ import {
   TASK_GROUPS,
   TASK_SORTS,
   TITLE_MAX_LENGTH,
+  WORKSPACE_TASK_GROUPS,
   normalizeTaskDate,
   type TaskGrouping,
   type TaskOrder,
@@ -21,7 +23,7 @@ import { versionField, type Endpoint } from "../contract";
 import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
 import { fieldsParam, listQuery } from "../query";
 import { linksFieldSchema } from "./verweise";
-import { projectParamsSchema } from "./zugriff";
+import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
 const dateSchema = z
   .union([
@@ -345,14 +347,16 @@ const customFieldsFilter = z
   });
 
 const FIELD_NAME = /^customFields\.([0-9a-fA-F-]{36})$/;
+const fieldName = z
+  .string()
+  .regex(FIELD_NAME)
+  .refine((value) => z.uuid().safeParse(value.split(".")[1]).success);
+const orderParam = z
+  .enum(["asc", "desc"])
+  .default("asc")
+  .meta({ description: "Default asc." });
 const sortParam = z
-  .union([
-    z.enum(TASK_SORTS),
-    z
-      .string()
-      .regex(FIELD_NAME)
-      .refine((value) => z.uuid().safeParse(value.split(".")[1]).success),
-  ])
+  .union([z.enum(TASK_SORTS), fieldName])
   .default("createdAt")
   .meta({
     description:
@@ -366,23 +370,27 @@ export function taskOrder(sort: string): TaskOrder {
 }
 
 const orNone = z.union([z.literal("none").transform(() => null), z.uuid()]);
-const deadlineFilter = z
-  .string()
-  .refine(
-    (value) =>
-      value === "overdue" ||
-      value === "none" ||
-      normalizeTaskDate({ date: value }) !== null,
-    "Expected overdue, none or a date YYYY-MM-DD.",
-  )
-  .transform((value) =>
-    value === "overdue" || value === "none" ? value : { until: value },
-  )
-  .optional()
-  .meta({
-    description:
-      "overdue: the status has the category open and the deadline has passed. none: tasks without a deadline. YYYY-MM-DD: deadline up to and including this day in UTC. An all-day deadline counts to the end of its day in UTC.",
-  });
+const UNTIL =
+  "none: tasks without a deadline. YYYY-MM-DD: deadline up to and including this day in UTC. An all-day deadline counts to the end of its day in UTC.";
+const OVERDUE =
+  "overdue: the status has the category open and the deadline has passed.";
+/** One of the words, or a date up to which the deadline lies. */
+function deadlineParam<T extends string>(words: readonly T[], message: string) {
+  const isWord = (value: string): value is T =>
+    (words as readonly string[]).includes(value);
+  return z
+    .string()
+    .refine(
+      (value) => isWord(value) || normalizeTaskDate({ date: value }) !== null,
+      message,
+    )
+    .transform((value) => (isWord(value) ? value : { until: value }))
+    .optional();
+}
+const deadlineFilter = deadlineParam(
+  ["overdue", "none"],
+  "Expected overdue, none or a date YYYY-MM-DD.",
+).meta({ description: `${OVERDUE} ${UNTIL}` });
 
 /** The filters of the list and of the counts. */
 const taskFilterShape = {
@@ -451,33 +459,66 @@ export const taskListQuerySchema = listQuery(
 ).extend({
   ...taskFilterShape,
   sort: sortParam,
-  order: z
-    .enum(["asc", "desc"])
-    .default("asc")
-    .meta({ description: "Default asc." }),
+  order: orderParam,
 });
 
 export const taskCountQuerySchema = z.strictObject({
   ...taskFilterShape,
-  groupBy: z
-    .union([
-      z.enum(TASK_GROUPS),
-      z
-        .string()
-        .regex(FIELD_NAME)
-        .refine((value) => z.uuid().safeParse(value.split(".")[1]).success),
-    ])
-    .meta({
-      description:
-        "What to count by. customFields.<fieldId> takes a single_select, person or checkbox field of the tasks in the project.",
-    }),
+  groupBy: z.union([z.enum(TASK_GROUPS), fieldName]).meta({
+    description:
+      "What to count by. customFields.<fieldId> takes a single_select, person or checkbox field of the tasks in the project.",
+  }),
 });
 
 /** What a checked groupBy parameter names. */
-export function taskGrouping(groupBy: string): TaskGrouping {
+export function taskGrouping<G = TaskGrouping>(groupBy: string): G {
   const fieldId = FIELD_NAME.exec(groupBy)?.[1];
-  return fieldId ? { fieldId } : (groupBy as TaskGrouping);
+  return (fieldId ? { fieldId } : groupBy) as G;
 }
+
+const PERIODS =
+  "past: passed, but the status is no longer open. today, thisWeek, nextWeek, later: not passed yet, on this day, later in this week, in the next one or after it. A deadline lies in exactly one of these periods. Days and weeks, Monday to Sunday, are those of UTC.";
+const workspaceFilterShape = {
+  ...taskFilterShape,
+  project: anyOf(
+    z.uuid(),
+    "Only tasks in this project, also when it is archived. Without it the tasks of all projects of the workspace that are not archived. The id of a project the account does not see finds nothing, like an unknown one.",
+  ),
+  assignee: anyOf(
+    z.union([z.literal("me"), orNone]),
+    "Only tasks assigned to this account: me for the own one, none for those assigned to nobody.",
+  ),
+  deadline: deadlineParam(
+    [...DEADLINE_PERIODS, "none"],
+    `Expected ${DEADLINE_PERIODS.join(", ")}, none or a date YYYY-MM-DD.`,
+  ).meta({ description: `${OVERDUE} ${PERIODS} ${UNTIL}` }),
+  section: anyOf(
+    orNone,
+    "Only tasks in this section of one of the projects, none for those that are in one of them without a section.",
+  ),
+};
+export const WORKSPACE_TASK_CORE_FIELDS = [
+  ...TASK_CORE_FIELDS,
+  "projects",
+] as const;
+export const workspaceTaskListQuerySchema = listQuery(
+  TASK_FIELD_NAMES,
+  WORKSPACE_TASK_CORE_FIELDS,
+).extend({
+  ...workspaceFilterShape,
+  sort: sortParam.meta({
+    description:
+      "Default createdAt. position is the order within a project, of several projects the first place counts. deadline counts an all-day deadline to the end of its day in UTC and puts tasks without one last in both directions. updatedAt has only the precision of a day unless the account may edit in every project it asks for. customFields.<fieldId> sorts by a custom field of any project the account sees, empty ones last in both directions: options by their order, accounts by name, texts by their first 100 characters.",
+  }),
+  order: orderParam,
+});
+export const workspaceTaskCountQuerySchema = z.strictObject({
+  ...workspaceFilterShape,
+  groupBy: z.union([z.enum(WORKSPACE_TASK_GROUPS), fieldName]).meta({
+    description:
+      "What to count by. A task counts in each of its projects or sections, as far as the filters let them through. customFields.<fieldId> takes a single_select, person or checkbox field of the tasks in any project the account sees.",
+  }),
+});
 
 /** A cursor belongs to the order it was made in. */
 export function taskCursorSchema(sort: string, order: string) {
@@ -864,6 +905,7 @@ export const placementChangeSchema = z
   );
 
 const TASKS = "/api/v1/projects/{projectId}/tasks";
+const WORKSPACE_TASKS = "/api/v1/workspaces/{workspaceId}/tasks";
 const TASK = "/api/v1/tasks/{taskId}";
 const DEPENDENCY = `${TASK}/blocked-by/{blockerId}`;
 const VERSIONS = `${TASK}/versions`;
@@ -917,6 +959,45 @@ export const aufgabenEndpoints: Endpoint[] = [
             value: z.union([z.string(), z.boolean()]).nullable().meta({
               description:
                 "Id of the section, status, account, task type or option, the priority, or the state of a checkbox. null: tasks without a value.",
+            }),
+            count: z.int(),
+          }),
+        ),
+      }),
+    },
+  },
+  {
+    method: "GET",
+    path: WORKSPACE_TASKS,
+    summary: "The tasks of all projects in a workspace",
+    description:
+      "For every member of the workspace: the tasks of all projects it sees, filtered and sorted, paged with limit and cursor. A task in several projects is listed once and names those the account sees, archived ones too. Several filters all have to match. Keep sort, order and filters while following a cursor.",
+    params: workspaceParamsSchema,
+    query: workspaceTaskListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(taskShape).partial()),
+        nextCursor: z.string().nullable().meta({
+          description: "Cursor of the next page, null on the last page.",
+        }),
+      }),
+    },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/task-counts",
+    summary: "Count the tasks of all projects in a workspace by group",
+    description:
+      "For every member of the workspace. Counts exactly what the list of its tasks returns with the same filters, per value of groupBy and in no meaningful order. By project and by section a task counts in each group it belongs to, so their sum can exceed the number of tasks. Groups without tasks are left out.",
+    params: workspaceParamsSchema,
+    query: workspaceTaskCountQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(
+          z.object({
+            value: z.union([z.string(), z.boolean()]).nullable().meta({
+              description:
+                "Id of the project, section, status, account, task type or option, the priority, the period of the deadline as the filter names it, or the state of a checkbox. null: tasks without a value.",
             }),
             count: z.int(),
           }),

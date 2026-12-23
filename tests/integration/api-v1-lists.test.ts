@@ -386,6 +386,7 @@ INSERT INTO app.page_reference (page_id, workspace_id, block_id, target_project_
       );
     const start = encodeCursor({ workspaceId: data[0]!.id, seq: 0 });
     expect(lists).toContain("/api/v1/workspaces");
+    expect(lists).toContain(`/api/v1/workspaces/${data[0]!.id}/tasks`);
     for (const path of lists) {
       forgetRequests();
       // Webhooks are only for a person.
