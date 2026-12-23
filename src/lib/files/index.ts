@@ -16,6 +16,7 @@ export * from "./rules";
 export * from "./scan";
 export * from "./upload";
 export { cleanUpFiles } from "./cleanup";
+export * from "./text";
 
 /**
  * The files of a place, a project or a teamspace. Reading and downloading needs project.view there,
