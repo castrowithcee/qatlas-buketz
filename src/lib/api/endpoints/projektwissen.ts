@@ -31,7 +31,7 @@ export const linkPreviewSchema = z.object({
   id: z.uuid(),
   status: z.enum(["loading", "ready", "unavailable"]),
   reason: z
-    .enum([...UNAVAILABLE_REASONS, "fetch-failed"])
+    .enum([...UNAVAILABLE_REASONS, "fetch-failed", "disabled"])
     .nullable()
     .meta({ description: "Why the page is unavailable, null otherwise." }),
   reloading: z
@@ -700,7 +700,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     path: LINK_PREVIEWS,
     summary: "Request the preview of an external address",
     description:
-      "Returns the stored preview of the address in the workspace and starts to fetch the page if there is none. Then the status is loading; read it by its id later. Only members of the workspace. New fetches are limited per token or account.",
+      "Returns the stored preview of the address in the workspace and starts to fetch the page if there is none. Then the status is loading; read it by its id later. Only members of the workspace. New fetches are limited per token or account. While the instance admin has link previews turned off, nothing is fetched: an existing preview is returned, also with reload, and without one the answer is 403 link_previews_disabled.",
     params: workspaceParamsSchema,
     body: linkPreviewRequestSchema,
     responses: { 200: linkPreviewSchema },

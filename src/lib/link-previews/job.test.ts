@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchLinkPreview } from "./job";
 
+const enabled = vi.hoisted(() => ({ value: true }));
+vi.mock("@/lib/instance-settings", () => ({
+  getInstanceSetting: async () => enabled.value,
+}));
+
 const statements: { text: string; values?: unknown[] }[] = [];
 vi.mock("@/lib/db", () => {
   const query = async (text: string, values?: unknown[]) => {
@@ -21,7 +26,17 @@ const given = () =>
   statements.filter(({ text }) => text.includes("SET pending = false"));
 
 describe("fetchLinkPreview", () => {
-  beforeEach(() => statements.splice(0));
+  beforeEach(() => {
+    statements.splice(0);
+    enabled.value = true;
+  });
+
+  it("ends the load without asking the fetcher while turned off", async () => {
+    enabled.value = false;
+    // The mocked fetcher would ask for another attempt.
+    await fetchLinkPreview({ id }, false);
+    expect(given().map(({ values }) => values)).toEqual([[id, "disabled"]]);
+  });
 
   it("leaves the preview loading while the job is tried again", async () => {
     await expect(fetchLinkPreview({ id }, false)).rejects.toThrow();

@@ -3,6 +3,7 @@ import type { Readable } from "node:stream";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import { getInstanceSetting } from "@/lib/instance-settings";
 import { enqueue } from "@/lib/jobs";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { getStorage } from "@/lib/storage";
@@ -24,7 +25,7 @@ const RELOAD_INTERVAL_SECONDS = 60;
 export type LinkPreview = {
   id: string;
   status: "loading" | "ready" | "unavailable";
-  reason: UnavailableReason | "fetch-failed" | null;
+  reason: UnavailableReason | "fetch-failed" | "disabled" | null;
   /** A ready preview is being loaded again. */
   reloading: boolean;
   title: string | null;
@@ -90,21 +91,25 @@ export type RequestResult =
   | { status: "ok"; preview: LinkPreview }
   | { status: "invalid" }
   | { status: "not_found" }
+  /** The instance admin turned fetching off and there is no preview yet. */
+  | { status: "disabled" }
   | { status: "limited"; retryAfter: number };
 
 /**
  * The preview of the address, started if there is none yet. An existing one is returned as it is,
  * unless reload asks for a new load and the last one is long enough ago.
  */
-export function requestLinkPreview(
+export async function requestLinkPreview(
   actor: Actor,
   workspaceId: string,
   address: string,
   { reload = false } = {},
 ): Promise<RequestResult> {
   const url = normalizeLinkUrl(address);
-  if (url === null) return Promise.resolve({ status: "invalid" });
-  if (!UUID.test(workspaceId)) return Promise.resolve({ status: "not_found" });
+  if (url === null) return { status: "invalid" };
+  if (!UUID.test(workspaceId)) return { status: "not_found" };
+  // Read before the transaction, so that it does not wait for a second connection.
+  const enabled = await getInstanceSetting("link_previews.enabled");
   return withActingAccount(actor, async (client) => {
     if (!(await isMember(client, workspaceId))) return { status: "not_found" };
     const existing = await select(client, workspaceId, { url });
@@ -113,6 +118,11 @@ export function requestLinkPreview(
     }
 
     // From here on a fetch is started; whatever forbids one is checked here.
+    if (!enabled) {
+      return existing
+        ? { status: "ok", preview: existing.preview }
+        : { status: "disabled" };
+    }
     const limit = await consumeRateLimit(
       `${actor.tokenId ?? actor.accountId}|/link-previews`,
       LINK_PREVIEW_RATE_LIMIT,

@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "@/lib/db";
+import { getInstanceSetting } from "@/lib/instance-settings";
 import { createStorageKey, getStorage } from "@/lib/storage";
 import { requestPreview, type PreviewAsset } from "./fetcher-client";
 
@@ -64,6 +65,9 @@ async function load(id: string): Promise<void> {
   if (url === undefined) return;
 
   // Whatever forbids fetching is checked here, before the address leaves the worker.
+  if (!(await getInstanceSetting("link_previews.enabled"))) {
+    return giveUp(id, "disabled");
+  }
   const result = await requestPreview(url);
   if (result.kind === "retry") throw new Error("The fetcher did not answer");
   if (result.kind === "unavailable") return giveUp(id, result.reason);

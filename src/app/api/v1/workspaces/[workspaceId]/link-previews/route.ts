@@ -20,6 +20,7 @@ export const POST = apiRoute(
       reload,
     });
     if (result.status === "not_found") throw errors.notFound();
+    if (result.status === "disabled") throw errors.linkPreviewsDisabled();
     if (result.status === "limited") {
       throw errors.rateLimited(result.retryAfter);
     }

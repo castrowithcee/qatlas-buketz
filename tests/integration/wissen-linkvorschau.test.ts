@@ -292,6 +292,51 @@ describe("fetching", () => {
   });
 });
 
+describe("turned off", () => {
+  const where = "key = 'link_previews.enabled'";
+  const turnOn = () =>
+    psql("postgres", `DELETE FROM app.instance_setting WHERE ${where}`);
+
+  it("fetches and stores nothing, but still shows what is there", async () => {
+    const url = page("/page", "-off");
+    const { id } = await loaded(url);
+    psql(
+      "postgres",
+      `UPDATE app.link_preview SET requested_at = now() - interval '2 minutes' WHERE id = '${id}'`,
+    );
+    try {
+      psql(
+        "postgres",
+        `INSERT INTO app.instance_setting (key, value) VALUES ('link_previews.enabled', 'false')
+          ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+      );
+      await forgetSiteLog();
+      const refused = await ask(page("/page", "-off-new"));
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toMatchObject({
+        error: { code: "link_previews_disabled" },
+      });
+      for (const reload of [false, true]) {
+        const response = await ask(url, "m1", reload);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ id, reloading: false });
+      }
+      expect((await read(id)).status).toBe(200);
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      expect(mine(await siteLog())).toEqual([]);
+      expect(
+        psql(
+          "postgres",
+          `SELECT count(*) FROM app.link_preview WHERE url = '${page("/page", "-off-new")}'`,
+        ),
+      ).toBe("0");
+    } finally {
+      turnOn();
+    }
+    expect((await loaded(page("/page", "-on-again"))).status).toBe("ready");
+  }, 120_000);
+});
+
 describe("access", () => {
   const url = page("/page", "-access");
   let id: string;
