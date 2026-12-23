@@ -214,6 +214,19 @@ const notesShape = {
 };
 export const pageCreatedSchema = pageSchema.extend(notesShape);
 
+// Not the one of the files contract, which imports this module.
+export const pageFromFileParamsSchema = z.object({ fileId: z.uuid() });
+export const pageFromFileSchema = z.strictObject({
+  type: typeField.optional().meta({
+    description:
+      "An active page type of the workspace. Without it the first one of the catalog.",
+  }),
+  parentId: z.uuid().nullable().optional().meta({
+    description:
+      "Makes it a subpage of this page of the place of the file. It stands at the end of its level.",
+  }),
+});
+
 /** Unknown values are answered like an unknown page, so they tell nothing about other pages. */
 function sectionParam() {
   return z.string().max(100).optional().meta({
@@ -762,6 +775,16 @@ function placePages(
 }
 
 export const projektwissenEndpoints: Endpoint[] = [
+  {
+    method: "POST",
+    path: "/api/v1/files/{fileId}/page",
+    summary: "Create a page from a Markdown file",
+    description: `Needs the permission to edit in the place of the file, where the page lies. Takes the current version of a file that ends in .md or .markdown, is valid UTF-8 and has at most ${CONTENT_MAX_BYTES} bytes, otherwise 400 or 413; a blocked one answers 403 file_blocked. The title comes from the front matter, else from the first heading, which the content then lacks, else from the file name. The file stays as it is, and later changes of one do not reach the other. Returns the page without its content, with notes on what it does not hold as the file says it.`,
+    params: pageFromFileParamsSchema,
+    body: pageFromFileSchema,
+    responses: { 201: pageCreatedSchema },
+    errors: [409, 413, 422, 503],
+  },
   {
     method: "GET",
     path: "/api/v1/pages/{pageId}/export",

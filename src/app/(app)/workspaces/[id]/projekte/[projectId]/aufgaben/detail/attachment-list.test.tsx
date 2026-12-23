@@ -17,6 +17,7 @@ const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("../attachment-actions", () => ({
   attachFileAction: vi.fn(),
+  createPageFromFileAction: vi.fn(),
   detachAttachmentAction: vi.fn(),
   projectFilesAction: vi.fn(),
 }));
@@ -235,5 +236,35 @@ describe("AttachmentList", () => {
       "1,5 KB",
       "5 MB",
     ]);
+  });
+});
+
+describe("a Markdown attachment", () => {
+  const markdown = {
+    name: "Plan.md",
+    contentType: "application/octet-stream",
+  };
+  const action = () =>
+    screen.queryByRole("menuitem", {
+      hidden: true,
+      name: "Als Seite übernehmen",
+    });
+
+  it("offers to become a page only to who may edit", () => {
+    show([item(markdown)]);
+    expect(action()).not.toBeNull();
+    cleanup();
+    show([item({ ...markdown, detachable: false })], false);
+    expect(action()).toBeNull();
+  });
+
+  it.each([
+    { name: "Plan.pdf", contentType: "application/pdf" },
+    { name: "bild.md", contentType: "image/png" },
+    { ...markdown, size: 1_000_001 },
+    { ...markdown, scanStatus: "blocked" as const },
+  ])("does not offer it for %o", (more) => {
+    show([item(more)]);
+    expect(action()).toBeNull();
   });
 });

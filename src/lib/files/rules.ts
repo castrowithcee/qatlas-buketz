@@ -19,6 +19,23 @@ export function normalizeFileName(input: string): string | null {
 }
 
 export const UNKNOWN_CONTENT_TYPE = "application/octet-stream";
+
+/** In bytes, the largest Markdown file that becomes a page. */
+export const MARKDOWN_FILE_MAX_BYTES = 1_000_000;
+const MARKDOWN_NAME = /\.(?:md|markdown)$/i;
+
+/** Markdown is not detected from content: a file that is no other known type, by its name. */
+export const isMarkdownName = ({
+  name,
+  contentType,
+}: {
+  name: string;
+  contentType: string;
+}) => contentType === UNKNOWN_CONTENT_TYPE && MARKDOWN_NAME.test(name);
+
+/** The name without its Markdown extension. */
+export const withoutMarkdownExtension = (name: string) =>
+  name.replace(MARKDOWN_NAME, "");
 /** How many bytes from the start detectContentType wants to see. */
 export const SNIFFED_BYTES = 4096;
 
