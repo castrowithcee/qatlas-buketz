@@ -13,6 +13,7 @@ import {
   type DevicePrefs,
 } from "./device-prefs";
 import type { NavWorkspace } from "./nav-entries";
+import { useOpenTaskCount } from "./open-tasks";
 import { PhoneBar } from "./phone-bar";
 import { Sidebar } from "./sidebar";
 import { SidebarGrip } from "./sidebar-grip";
@@ -113,6 +114,7 @@ export function AppFrame({
     pathname,
     prefs.workspaceId,
   );
+  const openTasks = useOpenTaskCount(selected?.id, pathname);
   const {
     width,
     setWidth,
@@ -127,7 +129,7 @@ export function AppFrame({
     selected,
     account,
     pathname,
-    unread,
+    counts: { unread, openTasks },
     onChoose: (id: string) => {
       choose(id);
       // An address of another workspace would take the choice back.

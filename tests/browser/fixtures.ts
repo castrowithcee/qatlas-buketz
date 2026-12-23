@@ -16,8 +16,14 @@ type Member = {
   project: { id: string; name: string; path: string };
   /** Puts a session of this account into the browser, without the sign-in form. */
   signIn: () => Promise<void>;
-  /** Adds an open task to the project and returns its address. */
-  addTask: (title: string) => string;
+  /**
+   * Adds an open task and returns its address; `own`: assigned to this account, `to`: the ids of its
+   * projects instead of the first one.
+   */
+  addTask: (
+    title: string,
+    options?: { own?: boolean; to?: string[] },
+  ) => string;
   /** Puts a task into the trash, as somebody else would; `expired`: nobody can restore it. */
   deleteTask: (title: string, expired?: boolean) => void;
   /** Changes the title of a task, as somebody else would. */
@@ -30,10 +36,10 @@ type Member = {
   archiveField: (name: string) => void;
   /** Lets this account only read the project, or edit it again, as somebody else would. */
   mayEdit: (allowed: boolean) => void;
-  /** Takes the project from this account, as somebody else would. */
-  loseProject: () => void;
+  /** Takes the project, or another one by its id, from this account, as somebody else would. */
+  loseProject: (id?: string) => void;
   /** Adds another project this account may edit. */
-  addProject: (name: string) => { path: string };
+  addProject: (name: string) => { id: string; path: string };
   /** Another workspace of this account with a project in it. */
   addWorkspace: () => { id: string; name: string; projectPath: string };
 };
@@ -102,15 +108,18 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALU
       workspace,
       project,
       signIn: () => signInAs(context, userId),
-      addTask(title) {
+      addTask(title, { own = false, to = [projectId] } = {}) {
         const id = randomUUID();
+        const places = to.map(
+          (place) => `('${id}', '${place}', '${workspace.id}')`,
+        );
         sql(`BEGIN;
 WITH assigned AS (
-  INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${id}', '${projectId}', '${workspace.id}') RETURNING task_id)
-INSERT INTO app.task (id, workspace_id, title, status_id)
-  SELECT task_id, '${workspace.id}', '${title}', (SELECT id FROM app.task_status WHERE workspace_id = '${workspace.id}' AND name = 'Offen') FROM assigned;
+  INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ${places.join(",")} RETURNING task_id)
+INSERT INTO app.task (id, workspace_id, title, status_id, assignee_id)
+  SELECT DISTINCT task_id, '${workspace.id}'::uuid, '${title}', (SELECT id FROM app.task_status WHERE workspace_id = '${workspace.id}' AND name = 'Offen'), ${own ? `'${userId}'` : "NULL"}::uuid FROM assigned;
 COMMIT;`);
-        return `${project.path}/aufgaben/${id}`;
+        return `/workspaces/${workspace.id}/projekte/${to[0]}/aufgaben/${id}`;
       },
       // Without the operations of the app, a change has to be told to the open pages here.
       deleteTask(title, expired = false) {
@@ -150,16 +159,16 @@ COMMIT;`);
           `UPDATE app.project_member SET role_id = ${role(allowed ? "project_editor" : "project_viewer")} WHERE project_id = '${projectId}' AND user_id = '${userId}';`,
         );
       },
-      loseProject() {
+      loseProject(id = projectId) {
         sql(
-          `DELETE FROM app.project_member WHERE project_id = '${projectId}' AND user_id = '${userId}';`,
+          `DELETE FROM app.project_member WHERE project_id = '${id}' AND user_id = '${userId}';`,
         );
       },
       addProject(name) {
         const id = randomUUID();
         sql(`INSERT INTO app.project (id, workspace_id, name) VALUES ('${id}', '${workspace.id}', '${name}');
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES ('${id}', '${workspace.id}', '${userId}', ${role("project_editor")});`);
-        return { path: `/workspaces/${workspace.id}/projekte/${id}` };
+        return { id, path: `/workspaces/${workspace.id}/projekte/${id}` };
       },
       addWorkspace() {
         const id = randomUUID();

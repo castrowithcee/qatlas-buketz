@@ -1,8 +1,8 @@
-import { projectPath } from "@/lib/auth/routes";
 import type { Section } from "@/lib/tasks";
 import { ArrangeProvider } from "../aufgaben/arrange";
 import type { ListGroup } from "../aufgaben/list-data";
 import { movable } from "../aufgaben/move-target";
+import { canEditAny, statusProjects, type TaskPlace } from "../aufgaben/place";
 import { StatusChangeProvider } from "../aufgaben/status-change";
 import type { QuickAddOptions } from "../aufgaben/values";
 import { NoTasks } from "../aufgaben/no-tasks";
@@ -20,29 +20,26 @@ import { StatusLanes } from "./status-lanes";
 const LANES =
   "relative -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-1 md:-mx-6 md:scroll-px-6 md:px-6 lg:snap-none";
 
-/** The tasks of the project in columns by status or section. */
+/** The tasks of a page in columns by status, section or project. */
 export function Board({
-  workspaceId,
-  projectId,
+  place,
   groups,
   source,
   options,
   more,
-  quickAdd,
-  sections,
+  quickAdd = null,
+  sections = [],
 }: {
-  workspaceId: string;
-  projectId: string;
+  place: TaskPlace;
   groups: ListGroup[];
   source: ViewSource;
   options: ViewOptions;
   /** Group keys whose further pages are shown. */
   more: string[];
-  /** Null when the actor may not add or change tasks. */
-  quickAdd: QuickAddOptions | null;
-  sections: Section[];
+  /** Of the project of the page; null when tasks cannot be added here. */
+  quickAdd?: QuickAddOptions | null;
+  sections?: Section[];
 }) {
-  const path = projectPath(workspaceId, projectId);
   const { columns } = options;
   // Within a status the project has no order of its own.
   const ordered = movable({ ...options, group: columns });
@@ -53,51 +50,60 @@ export function Board({
   const content = lanes.map((lane) => (
     <BoardLane
       key={lane.key}
-      workspaceId={workspaceId}
-      projectId={projectId}
+      place={place}
       lane={lane}
       columns={columns}
       ordered={ordered}
       groups={groups}
       sections={sections}
       source={source}
-      canEdit={quickAdd !== null}
-      moreHref={path + moreQuery(options, more, lane.key)}
-      showHref={path + (lane.show ?? "")}
+      canAdd={quickAdd !== null}
+      moreHref={place.path + moreQuery(options, more, lane.key)}
+      showHref={place.path + (lane.show ?? "")}
     />
   ));
+  const movableLanes =
+    // A task does not change its project by being moved.
+    columns === "projekt" ? (
+      <div className={LANES}>{content}</div>
+    ) : columns === "status" ? (
+      <StatusLanes versions={versions("version")} className={LANES}>
+        {content}
+      </StatusLanes>
+    ) : (
+      // Sections are those of one project.
+      <ArrangeProvider
+        projectId={place.projectId!}
+        versions={versions("placementVersion")}
+        ordered={ordered}
+        className={LANES}
+      >
+        {content}
+      </ArrangeProvider>
+    );
   return (
     <section data-wide className="flex min-w-0 flex-col gap-2">
       <h2 className="sr-only">Kanban</h2>
       {lanes.every(({ group }) => !group?.count) && (
-        <NoTasks options={options} />
+        <NoTasks options={options} narrowed={place.projectId === null} />
       )}
-      {quickAdd ? (
-        <StatusChangeProvider projectId={projectId}>
-          <AddTaskProvider
-            workspaceId={workspaceId}
-            projectId={projectId}
-            options={quickAdd}
-            sections={source.sections}
-          >
-            {columns === "status" ? (
-              <StatusLanes versions={versions("version")} className={LANES}>
-                {content}
-              </StatusLanes>
-            ) : (
-              <ArrangeProvider
-                projectId={projectId}
-                versions={versions("placementVersion")}
-                ordered={ordered}
-                className={LANES}
-              >
-                {content}
-              </ArrangeProvider>
-            )}
-          </AddTaskProvider>
-        </StatusChangeProvider>
-      ) : (
+      {!canEditAny(place) ? (
         <div className={LANES}>{content}</div>
+      ) : (
+        <StatusChangeProvider projectId={statusProjects(place, groups)}>
+          {quickAdd ? (
+            <AddTaskProvider
+              workspaceId={place.workspaceId}
+              projectId={place.projectId!}
+              options={quickAdd}
+              sections={source.sections}
+            >
+              {movableLanes}
+            </AddTaskProvider>
+          ) : (
+            movableLanes
+          )}
+        </StatusChangeProvider>
       )}
     </section>
   );

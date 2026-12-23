@@ -9,6 +9,31 @@ import { Sheet } from "@/app/_ui/sheet";
 import type { Color } from "@/lib/catalogs/rules";
 import { isTaskId } from "./task-id";
 
+/** The project of the open task, in the head of its sheet. */
+export function PaneHead({
+  href,
+  name,
+  color,
+}: {
+  href: string;
+  name: string;
+  color: Color | null;
+}) {
+  return (
+    <Link
+      href={href}
+      className="text-muted hover:text-fg min-h-target flex min-w-0 items-center gap-2 text-sm"
+    >
+      {color ? (
+        <ColorDot color={color} />
+      ) : (
+        <Icon name="projects" className="size-4" />
+      )}
+      <span className="line-clamp-2 min-w-0 wrap-anywhere">{name}</span>
+    </Link>
+  );
+}
+
 /**
  * Holds the slot @task of the project layout: a task opened from a view lies over it on a phone and
  * beside it on wide screens. Closing goes back in the history, so the view keeps its place.
@@ -69,19 +94,7 @@ export function TaskPane({
     <Sheet
       side
       title="Aufgabe"
-      head={
-        <Link
-          href={projectHref}
-          className="text-muted hover:text-fg min-h-target flex min-w-0 items-center gap-2 text-sm"
-        >
-          {color ? (
-            <ColorDot color={color} />
-          ) : (
-            <Icon name="projects" className="size-4" />
-          )}
-          <span className="line-clamp-2 min-w-0 wrap-anywhere">{name}</span>
-        </Link>
-      }
+      head={<PaneHead href={projectHref} name={name} color={color} />}
       footer={null}
       onClose={() => router.back()}
     >

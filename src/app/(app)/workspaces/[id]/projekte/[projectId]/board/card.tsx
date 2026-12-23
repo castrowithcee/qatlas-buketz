@@ -7,6 +7,7 @@ import { taskPath } from "@/lib/auth/routes";
 import { MoveMenu } from "../aufgaben/arrange";
 import type { ListTask } from "../aufgaben/list-data";
 import type { MoveChoice } from "../aufgaben/move-target";
+import { projectIdOf, projectOf, type TaskPlace } from "../aufgaben/place";
 import { ParentHint } from "../aufgaben/subtask-info";
 import {
   statusChoices,
@@ -19,30 +20,28 @@ import { StatusMoveMenu } from "./status-lanes";
 
 /** One task of the board, with what its row in the list shows. */
 export function TaskCard({
-  workspaceId,
-  projectId,
+  place,
   task,
   source,
   columns,
   moves,
-  canEdit,
 }: {
-  workspaceId: string;
-  projectId: string;
+  place: TaskPlace;
   task: ListTask;
   source: ViewSource;
   columns: ViewOptions["columns"];
   /** Where the task can go while the columns are sections. */
   moves?: MoveChoice[];
-  canEdit: boolean;
 }) {
+  const { workspaceId } = place;
+  const { canEdit } = projectOf(place, task);
   return (
     <li
-      data-drag-item={canEdit ? task.id : undefined}
+      data-drag-item={canEdit && columns !== "projekt" ? task.id : undefined}
       className="border-line bg-bg rounded-box flex flex-col border text-sm"
     >
       <Link
-        href={taskPath(workspaceId, projectId, task.id)}
+        href={taskPath(workspaceId, projectIdOf(place, task), task.id)}
         className="flex min-w-0 flex-col justify-center gap-2 px-3 py-2.5"
       >
         <span className="font-medium break-words">
@@ -71,7 +70,10 @@ export function TaskCard({
           />
         </div>
       )}
-      {canEdit && (
+      {canEdit && columns === "projekt" && (
+        <TaskStatusMenu task={task} source={source} />
+      )}
+      {canEdit && columns !== "projekt" && (
         <div className="flex flex-wrap items-center justify-between">
           <DragHandle />
           {moves ? (

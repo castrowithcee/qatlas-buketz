@@ -1,4 +1,5 @@
 import type { Actor } from "@/lib/auth/actor";
+import { projectPath } from "@/lib/auth/routes";
 import { hasProjectPermission } from "@/lib/permissions";
 import {
   listViews,
@@ -43,7 +44,7 @@ export async function loadSavedViews(
         canChange,
         version,
         presentation,
-        href: savedViewHref(workspaceId, projectId, {
+        href: savedViewHref(projectPath(workspaceId, projectId), {
           ...options,
           presentation,
           view: id,

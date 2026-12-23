@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { buttonClass } from "@/app/_ui/button";
 import type { ListGroup } from "./list-data";
 import type { MoveChoice } from "./move-target";
+import type { TaskPlace } from "./place";
 import { QuickAdd } from "./quick-add";
 import { SectionFold } from "./section-controls";
 import { TaskRow } from "./task-row";
@@ -11,8 +12,7 @@ import type { ViewSource } from "./view-options";
 
 /** One group of the list: its heading, its tasks and what can be done with the group. */
 export function TaskGroup({
-  workspaceId,
-  projectId,
+  place,
   group,
   source,
   quickAdd,
@@ -22,8 +22,7 @@ export function TaskGroup({
   movesOf,
   moreHref,
 }: {
-  workspaceId: string;
-  projectId: string;
+  place: TaskPlace;
   group: ListGroup;
   source: ViewSource;
   quickAdd: QuickAddOptions | null;
@@ -49,11 +48,9 @@ export function TaskGroup({
           {group.tasks.map((task) => (
             <TaskRow
               key={task.id}
-              workspaceId={workspaceId}
-              projectId={projectId}
+              place={place}
               task={task}
               source={source}
-              canEdit={quickAdd !== null}
               moves={movesOf?.(task.id)}
             />
           ))}
@@ -78,8 +75,8 @@ export function TaskGroup({
             Aufgabe hinzufügen
           </summary>
           <QuickAdd
-            workspaceId={workspaceId}
-            projectId={projectId}
+            workspaceId={place.workspaceId}
+            projectId={place.projectId!}
             options={quickAdd}
             section={section}
           />
