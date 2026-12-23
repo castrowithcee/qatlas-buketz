@@ -155,7 +155,7 @@ function locate(
 }
 
 /** What scrolls up and down around the area; null for the window. */
-function scrollerOf(area: HTMLElement): HTMLElement | null {
+export function scrollerOf(area: HTMLElement): HTMLElement | null {
   for (let one = area.parentElement; one; one = one.parentElement) {
     if (
       one !== document.body &&

@@ -18,6 +18,18 @@ const WHY: Record<RescuedText["reason"], string> = {
     "Während du geschrieben hast, haben andere die Stelle entfernt oder verschoben. Ein Teil deines Textes fehlt deshalb auf der Seite.",
 };
 
+const WHY_TASK: typeof WHY = {
+  read_only:
+    "Du darfst diese Aufgabe nicht mehr bearbeiten. Was du zuletzt in die Beschreibung geschrieben hast, wurde nicht mehr gespeichert.",
+  gone: "Du siehst diese Aufgabe nicht mehr. Was du zuletzt in die Beschreibung geschrieben hast, wurde nicht mehr gespeichert.",
+  refused:
+    "Deine letzten Änderungen ließen sich nicht speichern. Die Beschreibung zeigt wieder den gespeicherten Stand.",
+  too_large:
+    "Deine letzten Änderungen sind zu lang für diese Beschreibung. Sie zeigt wieder den gespeicherten Stand.",
+  removed:
+    "Während du geschrieben hast, haben andere die Stelle entfernt oder verschoben. Ein Teil deines Textes fehlt deshalb in der Beschreibung.",
+};
+
 /** Offers own text that will not be stored, once. */
 export function RescuedTextSheet() {
   const rescued = useRescuedText();
@@ -26,7 +38,7 @@ export function RescuedTextSheet() {
   return <Offer key={rescued.text} {...rescued} />;
 }
 
-function Offer({ text, reason }: RescuedText) {
+function Offer({ text, reason, isTask }: RescuedText) {
   const [state, setState] = useState<"open" | "copied" | "asking" | "failed">(
     "open",
   );
@@ -59,7 +71,7 @@ function Offer({ text, reason }: RescuedText) {
         </>
       }
     >
-      <p>{WHY[reason]}</p>
+      <p>{(isTask ? WHY_TASK : WHY)[reason]}</p>
       <TextArea label="Dein Text" readOnly value={text} rows={8} />
       {state === "copied" && <Notice>Der Text ist kopiert.</Notice>}
       {state === "asking" && (

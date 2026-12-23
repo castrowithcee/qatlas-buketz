@@ -1,6 +1,6 @@
 /**
- * Changes of pages that the service has not confirmed, in IndexedDB. Never a whole page. Each open page has a record
- * of its own, so that two windows do not overwrite each other.
+ * Changes of pages and descriptions that the service has not confirmed, in IndexedDB. Never a whole page. Each open
+ * page has a record of its own, so that two windows do not overwrite each other.
  */
 
 const DATABASE = "buketz-pages";
@@ -10,6 +10,7 @@ export type LocalChange = {
   /** Of the open page that wrote it. */
   id: string;
   accountId: string;
+  /** The ID of a page, or the name of the document of a description. */
   pageId: string;
   /** All of them as Yjs updates, in the order they were made. */
   updates: Uint8Array[];

@@ -15,6 +15,8 @@ import { allSections } from "./list-data";
 import { openPartsNote } from "./subtask-info";
 import {
   changedControls,
+  DESCRIPTION_REVISION,
+  descriptionValues,
   readBase,
   readValues,
   toChange,
@@ -193,13 +195,21 @@ export async function saveValueAction(
       if (differs(entered, base)) refresh();
       return { status: "saved", value: current, version: data.task.version };
     }
-    if (differs(current, base)) {
+    const conflict = (current: Values) => {
       refresh();
       return refused(
         `„${control.label}“ wurde inzwischen geändert. Deine Eingabe ist noch da, aber nicht gespeichert. Wähle, was gelten soll.`,
         entered,
         current,
       );
+    };
+    // With it what others wrote since is joined with what was entered.
+    const revision =
+      name === "description"
+        ? base[DESCRIPTION_REVISION]?.find((it) => /^\d{1,9}$/.test(it))
+        : undefined;
+    if (revision === undefined && differs(current, base)) {
+      return conflict(current);
     }
     const correct = (field: string) =>
       refused(
@@ -208,12 +218,21 @@ export async function saveValueAction(
       );
     const read = toChange([control], entered);
     if (!read.ok) return correct(name);
+    const { change } = read;
+    // An input has only one kind of line end. The others would count as changed.
+    if (change.description && data.task.description.includes("\r\n")) {
+      change.description = change.description.replaceAll("\n", "\r\n");
+    }
     const result = await changeTask(
       who,
       taskId,
-      { ...read.change, version: data.task.version },
-      // Its text is the one the person saw.
-      { base: { revision: data.task.descriptionRevision } },
+      { ...change, version: data.task.version },
+      {
+        base: {
+          // The text the person saw is the current one where nothing else is said.
+          revision: Number(revision ?? data.task.descriptionRevision),
+        },
+      },
     );
     switch (result.status) {
       case "changed": {
@@ -231,6 +250,7 @@ export async function saveValueAction(
         };
       }
       case "version_conflict":
+        if (result.current) return conflict(descriptionValues(result.current));
         continue;
       case "invalid":
         return correct(result.field);

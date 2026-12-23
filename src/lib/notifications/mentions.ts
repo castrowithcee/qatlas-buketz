@@ -1,10 +1,9 @@
 import type { Nodes } from "mdast";
 import type { PoolClient } from "pg";
-import remarkParse from "remark-parse";
-import { unified, type Processor } from "unified";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { LimitError, markdownLimits } from "@/lib/pages";
+import { parseMarkdown } from "@/lib/pages/format/parser";
+import { LimitError } from "@/lib/pages/format/parser-limits";
 import {
   MENTION_PREFIX,
   PERSON_NAME_MAX_LENGTH,
@@ -26,22 +25,18 @@ export type MentionablePerson = { id: string; name: string };
  */
 export function findMentions(markdown: string): string[] {
   if (!markdown.includes(MENTION_PREFIX)) return [];
-  const source = markdown.replace(/\r\n?/g, "\n");
+  // As the parser takes it.
+  const source = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const found = new Set<string>();
-  const visit = (node: Nodes) => {
-    const account = node.type === "link" ? mentionedAccount(node.url) : null;
-    if (account) found.add(account);
-    if ("children" in node) node.children.forEach(visit);
-  };
   try {
-    visit(
-      unified()
-        .use(remarkParse)
-        .use(function (this: Processor) {
-          this.data().micromarkExtensions = [markdownLimits(source)];
-        })
-        .parse(source),
-    );
+    // A stack instead of recursion, because marks may be nested thousands of times.
+    const nodes: Nodes[] = [parseMarkdown(source)];
+    while (nodes.length > 0) {
+      const node = nodes.pop()!;
+      const account = node.type === "link" ? mentionedAccount(node.url) : null;
+      if (account) found.add(account);
+      if ("children" in node) nodes.push(...node.children.toReversed());
+    }
   } catch (error) {
     if (!(error instanceof LimitError)) throw error;
     return [];
