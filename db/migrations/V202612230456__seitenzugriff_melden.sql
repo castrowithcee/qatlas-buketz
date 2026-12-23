@@ -46,6 +46,9 @@ CREATE TRIGGER page_access_ended AFTER DELETE ON app.page
   FOR EACH ROW EXECUTE FUNCTION app.notify_access('workspace_id');
 CREATE TRIGGER page_access_moved AFTER UPDATE OF place_id ON app.page
   FOR EACH ROW WHEN (OLD.place_id <> NEW.place_id) EXECUTE FUNCTION app.notify_access('workspace_id');
+CREATE TRIGGER page_access_trashed AFTER UPDATE OF deleted_at ON app.page
+  FOR EACH ROW WHEN (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL)
+  EXECUTE FUNCTION app.notify_access('workspace_id');
 
 -- What a role allows. The predefined ones count in every workspace. Definer: the runtime role sees
 -- only the workspaces of the acting account.
@@ -63,10 +66,10 @@ $$;
 CREATE TRIGGER role_permission_access AFTER UPDATE OR DELETE ON app.role_permission
   FOR EACH ROW EXECUTE FUNCTION app.notify_role_access();
 
--- What the connections to open pages may do now, one row for each, in the order asked. The same
--- answer as from the policies, but for many accounts at once, hence definer. app.account_places is
--- the body of app.account_has_place_permission, which would not be planned together with the rest
--- and takes 25 times as long.
+-- What the connections to open pages may do now, one row for each, in the order asked. A page in the
+-- trash counts as gone. The same answer as from the policies, but for many accounts at once, hence
+-- definer. app.account_places is the body of app.account_has_place_permission, which would not be
+-- planned together with the rest and takes 25 times as long.
 CREATE FUNCTION app.live_access(sessions uuid[], accounts uuid[], pages uuid[])
   RETURNS TABLE (signed_in boolean, workspace_id uuid, may_view boolean, may_edit boolean)
   LANGUAGE sql STABLE SECURITY DEFINER
@@ -79,6 +82,6 @@ AS $$
          EXISTS (SELECT 1 FROM app.account_places(c.account, 'project.view') a WHERE a.place_id = p.place_id),
          EXISTS (SELECT 1 FROM app.account_places(c.account, 'project.edit') a WHERE a.place_id = p.place_id)
     FROM unnest(sessions, accounts, pages) WITH ORDINALITY AS c (session, account, page, n)
-    LEFT JOIN app.page p ON p.id = c.page
+    LEFT JOIN app.page p ON p.id = c.page AND p.deleted_at IS NULL
    ORDER BY c.n
 $$;

@@ -382,6 +382,17 @@ describe("a right that ends while the page is open", () => {
     expect(reduced.closed).toEqual([]);
   });
 
+  it("ends every connection to a page that goes to the trash", async () => {
+    const page = await create("Text");
+    const anna = await editing(page, "anna");
+    const response = await api("DELETE", `/pages/${page}`, undefined, {
+      "If-Match": '"1"',
+    });
+    expect(response.status, await response.text()).toBe(200);
+    await until("the connection ends", () => anna.closed.length > 0, 1);
+    expect(anna.closed).toEqual([COLLAB_CLOSE.notFound]);
+  });
+
   // The one way without a trigger.
   it("ends the connection of a session that expires", async () => {
     const page = await create("Text");
