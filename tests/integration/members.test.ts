@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { offered } from "./frame";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 
 // Member management through the pages and server actions of /workspaces/<id>/mitglieder, as seen
@@ -63,6 +64,14 @@ function get(pathname: string, cookie?: string): Promise<Response> {
     headers: cookie ? { Cookie: cookie } : {},
     redirect: "manual",
   });
+}
+
+/** The start page leads on to the projects of a workspace. */
+async function home(cookie: string): Promise<string> {
+  const response = await fetch(new URL("/", baseUrl), {
+    headers: { Cookie: cookie },
+  });
+  return response.text();
 }
 
 type Fields = [string, string][];
@@ -299,12 +308,14 @@ describe("members page", () => {
     );
   });
 
-  it("links the page from the start page for admins only", async () => {
-    expect(await (await get("/", cookies.admin)).text()).toContain(path(ws.w1));
+  it("offers the page to admins only", async () => {
+    expect(offered(await home(cookies.admin), ws.w1)).toMatchObject({
+      canManageMembers: true,
+    });
     for (const n of ["member", "guest"] as const) {
-      expect(await (await get("/", cookies[n])).text(), n).not.toContain(
-        path(ws.w1),
-      );
+      expect(offered(await home(cookies[n]), ws.w1), n).toMatchObject({
+        canManageMembers: false,
+      });
     }
   });
 });
@@ -349,9 +360,7 @@ describe("adding members", () => {
     expect(await response.text()).toContain("ist jetzt Mitglied");
     expect(roleOf(ws.w1, "target")).toBe("guest");
     expect(await latestMail(email("target"), 1)).toContain(wsName("w1"));
-    expect(await (await get("/", cookies.target)).text()).toContain(
-      wsName("w1"),
-    );
+    expect(await home(cookies.target)).toContain(wsName("w1"));
 
     const again = await act(tmpl.add, cookies.admin, ws.w1, {
       email: email("target"),
@@ -500,17 +509,13 @@ describe("changing roles and removing members", () => {
   });
 
   it("removes a member, who then no longer sees the workspace in the same session", async () => {
-    expect(await (await get("/", cookies.removable)).text()).toContain(
-      wsName("w1"),
-    );
+    expect(await home(cookies.removable)).toContain(wsName("w1"));
     const response = await act(tmpl.remove, cookies.admin, ws.w1, {
       userId: ids.removable,
     });
     expect(await response.text()).toContain("Mitglied entfernt");
     expect(membershipCount(email("removable"))).toBe("0");
-    expect(await (await get("/", cookies.removable)).text()).not.toContain(
-      wsName("w1"),
-    );
+    expect(await home(cookies.removable)).not.toContain(wsName("w1"));
     expect((await get(path(ws.w1), cookies.removable)).status).toBe(404);
     // Members of the other workspace are untouched.
     expect(roleOf(ws.w2, "other")).toBe("admin");
