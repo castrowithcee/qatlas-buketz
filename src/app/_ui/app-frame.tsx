@@ -1,12 +1,14 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { workspaceProjectsPath } from "@/lib/auth/routes";
+import { HOME_PATH, workspaceProjectsPath } from "@/lib/auth/routes";
 import type { NavAccount } from "./account-menu";
+import { useAppReturn } from "./app-return";
 import { Button } from "./button";
 import {
   remember,
+  SIDEBAR_CLOSED_COOKIES,
   SIDEBAR_COLLAPSED_COOKIE,
   SIDEBAR_WIDTH_COOKIE,
   WORKSPACE_COOKIE,
@@ -15,6 +17,8 @@ import {
 import type { NavWorkspace } from "./nav-entries";
 import { useOpenTaskCount } from "./open-tasks";
 import { PhoneBar } from "./phone-bar";
+import { settingsFrame } from "./settings-nav";
+import { SettingsSidebar, SettingsTabs } from "./settings-sidebar";
 import { Sidebar } from "./sidebar";
 import { SidebarGrip } from "./sidebar-grip";
 import { useUnreadCount } from "./unread";
@@ -91,9 +95,19 @@ function useSidebar(prefs: DevicePrefs) {
   };
 }
 
+/** Folded groups live here, because the settings pages take the sidebar away for a while. */
+function useFolds(initial: DevicePrefs["closed"]) {
+  const [closed, setClosed] = useState(initial);
+  function onFold(places: keyof DevicePrefs["closed"], open: boolean) {
+    remember(SIDEBAR_CLOSED_COOKIES[places], open ? "0" : "1");
+    setClosed((now) => ({ ...now, [places]: !open }));
+  }
+  return { closed, onFold };
+}
+
 /**
  * The frame of the signed-in pages: a sticky bar at the bottom on small screens, from `md` on a
- * sidebar with the chosen workspace.
+ * sidebar with the chosen workspace. Settings pages get their own navigation in its place.
  */
 export function AppFrame({
   workspaces,
@@ -114,7 +128,17 @@ export function AppFrame({
     pathname,
     prefs.workspaceId,
   );
+  const folds = useFolds(prefs.closed);
   const openTasks = useOpenTaskCount(selected?.id, pathname);
+  const search = useSearchParams().toString();
+  const frame = settingsFrame(pathname, workspaces, account);
+  const back = useAppReturn({
+    accountId: account.id,
+    address: search ? `${pathname}?${search}` : pathname,
+    inSettings: frame !== null,
+    isSettings: (path) => settingsFrame(path, workspaces, account) !== null,
+    fallback: selected ? workspaceProjectsPath(selected.id) : HOME_PATH,
+  });
   const {
     width,
     setWidth,
@@ -151,12 +175,22 @@ export function AppFrame({
         style={{ "--sidebar": `${width / 16}rem` } as React.CSSProperties}
         className={`border-line bg-bg md:bg-ground sticky bottom-0 z-10 order-last border-t pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:top-0 md:order-none md:h-dvh md:w-(--sidebar) md:max-w-[50vw] md:shrink-0 md:flex-col md:border-t-0 md:pt-[env(safe-area-inset-top)] md:pr-0 ${collapsed ? "md:hidden" : "md:flex"}`}
       >
-        <Sidebar
-          {...shared}
-          initialClosed={prefs.closed}
-          collapseRef={collapseButton}
-          onCollapse={toggle}
-        />
+        {frame ? (
+          <SettingsSidebar
+            frame={frame}
+            pathname={pathname}
+            back={back}
+            collapseRef={collapseButton}
+            onCollapse={toggle}
+          />
+        ) : (
+          <Sidebar
+            {...shared}
+            {...folds}
+            collapseRef={collapseButton}
+            onCollapse={toggle}
+          />
+        )}
         <PhoneBar {...shared} />
         <SidebarGrip
           width={width}
@@ -182,6 +216,9 @@ export function AppFrame({
         tabIndex={-1}
         className={`bg-bg md:border-line md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:my-2 md:mr-2 md:border ${collapsed ? "md:ml-2 md:pl-12" : "md:pl-0"}`}
       >
+        {frame && (
+          <SettingsTabs frame={frame} pathname={pathname} back={back} />
+        )}
         {children}
       </div>
     </div>

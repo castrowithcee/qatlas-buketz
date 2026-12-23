@@ -266,8 +266,8 @@ describe("access", () => {
       }
     }
     // The sidebar names it on every page to those who see it, and to nobody else.
-    expect(await html("/konto", "reader")).toContain(mainName);
-    expect(await html("/konto", "plain")).not.toContain(mainName);
+    expect(await html("/hinweise", "reader")).toContain(mainName);
+    expect(await html("/hinweise", "plain")).not.toContain(mainName);
     const listed = await html(list(), "plain");
     expect(listed).not.toContain(mainName);
     expect(listed).toContain("für dich noch keine Teamspaces");

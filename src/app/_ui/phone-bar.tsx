@@ -20,7 +20,7 @@ import { useHeightVar } from "./use-height-var";
 import { ThemeSwitch } from "./theme-switch";
 import { UnreadBadge, UnreadText } from "./unread";
 import { Mark } from "./workspace-mark";
-import { workspaceSettings } from "./workspace-settings";
+import { workspaceSettings } from "./settings-nav";
 
 const ITEM =
   "text-muted aria-[current]:text-accent relative flex min-h-14 w-full min-w-target flex-col items-center justify-center gap-1 px-px py-1 text-center text-xs aria-[current]:font-semibold";
@@ -101,6 +101,7 @@ function MoreSheet({
   onClose,
 }: Props & { onClose: () => void }) {
   const workspaceId = selected?.id ?? null;
+  const settings = selected && workspaceSettings(selected)[0];
   const rest = navEntries(workspaceId).filter(
     (entry) => entry.bar === undefined,
   );
@@ -161,14 +162,7 @@ function MoreSheet({
       {rest.some((item) => !item.count) && (
         <div>{rest.filter((item) => !item.count).map(entry)}</div>
       )}
-      {selected && (
-        <section>
-          <h3 className={heading}>Einstellungen des Workspace</h3>
-          {workspaceSettings(selected).map(({ title, href }) =>
-            link(href, title),
-          )}
-        </section>
-      )}
+      {settings && <div>{link(settings.href, "Einstellungen")}</div>}
       <section className="flex flex-col">
         <h3 className={heading}>{account.name}</h3>
         <div className="px-3 pb-2">

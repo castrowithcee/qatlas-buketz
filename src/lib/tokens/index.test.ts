@@ -137,6 +137,9 @@ describe("createApiToken", () => {
       false,
       null,
       null,
+      null,
+      null,
+      null,
     ]);
     expect(JSON.stringify(calls)).not.toContain(result.token);
     expect(withActingAccount.mock.calls[0]![0]).toEqual({ accountId: ACCOUNT });
@@ -158,6 +161,9 @@ describe("createApiToken", () => {
       true,
       [],
       [PROJECT, TEAMSPACE, BASE],
+      null,
+      null,
+      null,
     ]);
 
     calls.length = 0;
@@ -168,6 +174,25 @@ describe("createApiToken", () => {
       }),
     ).toEqual({ status: "invalid_scope" });
     expect(calls.some((c) => c.text.includes("INSERT"))).toBe(false);
+  });
+
+  it("stores its own limits and refuses what is none", async () => {
+    respond = creating;
+    const limits = { requests: 30, changes: null, concurrent: 2 };
+    await tokens.createApiToken(signedIn, { ...input("Agent"), limits });
+    const insert = calls.find((c) => c.text.includes("INSERT INTO api_token"))!;
+    expect(insert.values.slice(7)).toEqual([30, null, 2]);
+
+    calls.length = 0;
+    for (const wrong of [0, -1, 1.5, 10_000_000]) {
+      expect(
+        await tokens.createApiToken(signedIn, {
+          ...input("Agent"),
+          limits: { ...limits, requests: wrong },
+        }),
+      ).toEqual({ status: "invalid_limits" });
+    }
+    expect(calls).toEqual([]);
   });
 
   it("rejects an invalid name without touching the database", async () => {
@@ -214,15 +239,24 @@ describe("revokeApiToken", () => {
 });
 
 describe("authenticateApiToken", () => {
-  it("looks up by hash only and returns account, token and read-only flag", async () => {
+  const found = {
+    user_id: ACCOUNT,
+    token_id: TOKEN_ID,
+    read_only: true,
+    request_limit: 30,
+    change_limit: null,
+    concurrency_limit: 2,
+  };
+  const limits = { requests: 30, changes: null, concurrent: 2 };
+
+  it("looks up by hash only and returns account, token, read-only flag and limits", async () => {
     const { token, hash } = createApiTokenValue();
     respond = (text) =>
-      text.includes("find_api_token")
-        ? { rows: [{ user_id: ACCOUNT, token_id: TOKEN_ID, read_only: true }] }
-        : { rows: [] };
+      text.includes("find_api_token") ? { rows: [found] } : { rows: [] };
     expect(await tokens.authenticateApiToken(token)).toEqual({
       actor: { accountId: ACCOUNT, tokenId: TOKEN_ID },
       readOnly: true,
+      limits,
     });
     expect(query).toHaveBeenCalledWith(
       expect.stringContaining("find_api_token"),
@@ -246,7 +280,7 @@ describe("authenticateApiToken", () => {
     respond = (text) => {
       if (text.includes("find_api_token")) {
         return {
-          rows: [{ user_id: ACCOUNT, token_id: TOKEN_ID, read_only: true }],
+          rows: [found],
         };
       }
       throw new Error("boom");
@@ -256,6 +290,7 @@ describe("authenticateApiToken", () => {
     ).toEqual({
       actor: { accountId: ACCOUNT, tokenId: TOKEN_ID },
       readOnly: true,
+      limits,
     });
   });
 });

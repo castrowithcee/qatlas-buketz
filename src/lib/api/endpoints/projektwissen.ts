@@ -803,6 +803,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     description:
       "Needs project.view in the place of the page. Title, type and id as front matter, then the current content.",
     params: pageParamsSchema,
+    limit: "exports",
     responses: { 200: "binary" },
     errors: [503],
   },

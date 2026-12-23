@@ -6,8 +6,6 @@ import type { ApiRoute } from "./route";
  * requests in its route handler and are turned into the description at /api/v1/openapi.json.
  */
 
-export const API_RATE_LIMIT = { window: 60, max: 120 } as const;
-
 export const errorSchema = z.object({
   error: z.object({
     code: z.string().meta({ description: "Stable, machine readable." }),
@@ -37,6 +35,21 @@ export const errorSchema = z.object({
       .meta({
         description:
           "The description of the task as it is now, when a change of it is refused with 409 block_conflict, revision_expired or version_conflict.",
+      }),
+    limit: z
+      .object({
+        name: z.string().meta({
+          description:
+            "requests, changes, search, exports, concurrent or link_previews.",
+        }),
+        value: z.int().meta({ description: "What the limit allows." }),
+        retryAfter: z
+          .int()
+          .meta({ description: "Seconds to wait, like Retry-After." }),
+      })
+      .optional()
+      .meta({
+        description: "The limit it is about, only with code rate_limited.",
       }),
   }),
 });
@@ -79,6 +92,8 @@ export type Endpoint = {
    * operations that write through withActingAccount alone, because an atomic group undoes them.
    */
   batch?: () => Promise<ApiRoute>;
+  /** A limit this call counts against besides that of all requests. The route reads it from here. */
+  limit?: "search" | "exports";
   /** Errors beyond those every endpoint describes: 400, 401, 403, 404, 429, for writes also 422. */
   errors?: readonly (409 | 410 | 413 | 422 | 503)[];
 };

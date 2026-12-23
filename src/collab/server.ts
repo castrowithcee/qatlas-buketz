@@ -13,6 +13,8 @@ import { accountActor, type Actor } from "@/lib/auth/actor";
 import { readAuthEnv } from "@/lib/auth/config";
 import { errorFields, log } from "@/lib/log";
 import type { StoreLiveResult } from "@/lib/pages";
+import { sessionOrAddressLimit } from "@/lib/rate-limit/clients";
+import { memoryLimit } from "@/lib/rate-limit/memory";
 import {
   COLLAB_CLOSE,
   COLLAB_HEARTBEAT_MS,
@@ -319,6 +321,8 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
     }
   }
 
+  /** Attempts to connect. */
+  const refusedFor = memoryLimit();
   const connections = new WeakMap<
     object,
     { peer: Peer; client: ReturnType<typeof hocuspocus.handleConnection> }
@@ -333,6 +337,15 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
           return new Response(null, { status: 403 });
         }
         if (!readAddress(url)) return new Response(null, { status: 404 });
+        const { key, capacity } = sessionOrAddressLimit(headers);
+        const seconds = refusedFor(key, capacity);
+        if (seconds > 0) {
+          // To the browser a connection that failed, so it comes back by itself.
+          return new Response(null, {
+            status: 429,
+            headers: { "Retry-After": String(Math.ceil(seconds)) },
+          });
+        }
       },
       open(socket) {
         const request = socket.request as Request;
