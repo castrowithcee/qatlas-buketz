@@ -18,7 +18,13 @@ const member = (userId: string, ownRoleId: string | null): PlaceMember => ({
   roleName: "Bearbeiter",
   ownRoleId,
   groups: [
-    { id: "g", name: "Marketing", roleId: "editor", roleName: "Bearbeiter" },
+    {
+      id: "g",
+      name: "Marketing",
+      roleId: "editor",
+      roleName: "Bearbeiter",
+      leads: false,
+    },
   ],
   external: false,
 });
@@ -55,4 +61,21 @@ it("gives controls for a membership of its own only", () => {
   expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
     "anna viewer",
   ]);
+});
+
+it("says who manages as the lead of the responsible group", () => {
+  const lead = member("cleo", null);
+  lead.groups[0]!.leads = true;
+  render(
+    <PlaceMemberList
+      members={[lead, member("ben", null)]}
+      roles={roles}
+      selfId="x"
+    />,
+  );
+  const origin = (name: string) =>
+    screen.getByRole("list", { name: `Herkunft des Zugriffs von ${name}` })
+      .textContent;
+  expect(origin("cleo")).toContain("verantwortliche Gruppe");
+  expect(origin("ben")).not.toContain("verantwortliche Gruppe");
 });
