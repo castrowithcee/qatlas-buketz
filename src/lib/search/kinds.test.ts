@@ -1,0 +1,54 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { SEARCH_KINDS } from "./kinds";
+import { normalizeSynonymTerms } from "./synonym-rules";
+
+const directory = fileURLToPath(
+  new URL("../../../db/migrations/", import.meta.url),
+);
+const migrations = readdirSync(directory)
+  .map((file) => readFileSync(directory + file, "utf8"))
+  .join("\n");
+
+describe("the kinds of objects that can be found", () => {
+  it("are those registered in the database", () => {
+    const registered = [
+      ...migrations.matchAll(
+        /INSERT INTO app\.search_kind[^;]*VALUES([^;]*);/g,
+      ),
+    ].flatMap(([, values]) =>
+      [...values!.matchAll(/'([a-z_]+)'/g)].map(([, kind]) => kind),
+    );
+    expect(registered.sort()).toEqual([...SEARCH_KINDS].sort());
+  });
+
+  it.each(SEARCH_KINDS)("%s has a source and triggers", (kind) => {
+    expect(migrations).toContain(
+      `CREATE FUNCTION app.search_source_${kind}(ids uuid[])`,
+    );
+    // Added, changed and removed at least.
+    expect(
+      migrations.split(`app.search_rows_changed('${kind}', `).length - 1,
+    ).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("normalizeSynonymTerms", () => {
+  it("trims the terms and keeps each once", () => {
+    expect(
+      normalizeSynonymTerms([" AGB ", "agb", "Allgemeine  Bedingungen"]),
+    ).toEqual(["AGB", "Allgemeine Bedingungen"]);
+  });
+  it.each([
+    [["AGB"]],
+    [["AGB", "agb"]],
+    [["AGB", "!?"]],
+    [["AGB", ""]],
+    [["AGB", "a\0"]],
+    [["AGB", "x".repeat(101)]],
+    [Array.from({ length: 21 }, (_, n) => `w${n}`)],
+  ])("refuses %j", (terms) => {
+    expect(normalizeSynonymTerms(terms)).toBeNull();
+  });
+});

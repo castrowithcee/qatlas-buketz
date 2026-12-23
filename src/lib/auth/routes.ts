@@ -11,6 +11,7 @@ export const TOTP_SETUP_PATH = "/konto/zwei-faktor";
 export const ADMIN_PATH = "/admin";
 export const ADMIN_ACCOUNTS_PATH = "/admin/konten";
 export const ADMIN_LOG_PATH = "/admin/protokoll";
+export const ADMIN_SETTINGS_PATH = "/admin/einstellungen";
 export const ADMIN_SCAN_PATH = "/admin/virenscan";
 export const API_TOKENS_PATH = "/konto/tokens";
 export function workspaceMembersPath(workspaceId: string): string {
@@ -66,6 +67,12 @@ export function projectTrashPath(
   projectId: string,
 ): string {
   return `${projectSettingsPath(workspaceId, projectId)}/papierkorb`;
+}
+export function projectWebhooksPath(
+  workspaceId: string,
+  projectId: string,
+): string {
+  return `${projectSettingsPath(workspaceId, projectId)}/webhooks`;
 }
 export function newTaskPath(workspaceId: string, projectId: string): string {
   return `${projectPath(workspaceId, projectId)}/aufgaben/neu`;
