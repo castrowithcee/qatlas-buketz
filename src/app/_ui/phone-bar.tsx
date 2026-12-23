@@ -55,7 +55,12 @@ export function PhoneBar(props: Props) {
               >
                 <Icon name={entry.icon} className="size-5" />
                 <span className="max-w-full break-words">
-                  {entry.title}
+                  {entry.short && (
+                    <span className="sr-only">
+                      {entry.title.slice(0, -entry.short.length)}
+                    </span>
+                  )}
+                  {entry.short ?? entry.title}
                   <CountText of={entry} counts={counts} />
                 </span>
                 <CountBadge of={entry} counts={counts} />

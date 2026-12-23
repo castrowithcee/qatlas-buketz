@@ -37,6 +37,8 @@ export type NavCounts = {
 
 export type NavEntry = {
   title: string;
+  /** How the title ends, all that fits into the bar of a phone. */
+  short?: string;
   icon: IconName;
   /** Of the chosen workspace; null for an account without one. */
   href: (workspaceId: string | null) => string;
@@ -72,6 +74,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
   },
   {
     title: "Meine Aufgaben",
+    short: "Aufgaben",
     icon: "taskDone",
     href: (id) => (id ? myTasksPath(id) : HOME_PATH),
     owns: (pathname) => TASK_PAGES.test(pathname),

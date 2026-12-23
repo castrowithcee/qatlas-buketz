@@ -267,7 +267,10 @@ export function SavedViews({
                           : ", nur für dich"}
                         )
                       </span>
-                      {!item.shared && <Icon name="lock" className="size-3" />}
+                      {/* Without sharing all of them are personal. */}
+                      {allTasks && !item.shared && (
+                        <Icon name="lock" className="size-3" />
+                      )}
                     </Link>
                   )}
                   {item.canChange && (

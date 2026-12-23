@@ -86,7 +86,9 @@ export function TaskFacts({
   const labels = task.labels.flatMap(
     (id) => source.labels.find((label) => label.id === id) ?? [],
   );
+  // Over several projects every task is the own one.
   const assignee =
+    !source.acrossProjects &&
     task.assignee &&
     (source.people.find(({ id }) => id === task.assignee)?.name ?? "Unbekannt");
   const progress = card ? subtaskProgress(task) : null;
