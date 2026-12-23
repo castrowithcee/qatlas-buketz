@@ -142,7 +142,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/start-stack
 
-      # Both look at the images only, so one of the jobs with a stack is enough.
+      # These look at the images only, so one of the jobs with a stack is enough.
       - name: Look for sharp and libvips in the app image
         if: matrix.browser == 'chromium'
         shell: bash .github/scripts/logged-step.sh look-for-sharp-and-libvips {0}
@@ -157,6 +157,10 @@ jobs:
         if: matrix.browser == 'chromium'
         shell: bash .github/scripts/logged-step.sh check-license-notices {0}
         run: .github/scripts/check-notices.sh
+      - name: Check that a failed migration stops the start
+        if: matrix.browser == 'chromium'
+        shell: bash .github/scripts/logged-step.sh check-failed-migration {0}
+        run: .github/scripts/check-failed-migration.sh
 
       - name: Start the browsers
         shell: bash .github/scripts/logged-step.sh start-the-browsers {0}
