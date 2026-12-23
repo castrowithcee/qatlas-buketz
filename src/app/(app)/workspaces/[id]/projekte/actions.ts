@@ -11,6 +11,7 @@ import {
   changeProjectMemberRole,
   createProject,
   findAddCandidate,
+  getProject,
   PROJECT_SHARING,
   removeProjectMember,
   type AddCandidate,
@@ -18,7 +19,13 @@ import {
   type ProjectRole,
 } from "@/lib/projects";
 
-export type ProjectState = { tone: "info" | "error"; message: string } | null;
+export type ProjectState = {
+  tone: "info" | "error";
+  message: string;
+  /** The name or sharing entered, kept in the form after a refusal. */
+  entered?: string;
+  enteredRole?: string;
+} | null;
 export type PrepareState =
   | ProjectState
   | {
@@ -31,6 +38,10 @@ export type PrepareState =
 const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";
+const SHARING_NOW = {
+  editors: "alle, die Aufgaben bearbeiten",
+  managers: "nur Verwalter",
+};
 
 /** The acting account of the session; without one the visitor is sent to the sign-in. */
 async function actor() {
@@ -44,11 +55,8 @@ export async function createProjectAction(
   form: FormData,
 ): Promise<ProjectState> {
   const workspaceId = field(form, "workspaceId");
-  const result = await createProject(
-    await actor(),
-    workspaceId,
-    field(form, "name"),
-  );
+  const entered = field(form, "name");
+  const result = await createProject(await actor(), workspaceId, entered);
   if (result.status === "created") {
     // Without it the redirect keeps the rendered layout, and the sidebar would miss the project.
     refresh();
@@ -60,6 +68,7 @@ export async function createProjectAction(
       result.status === "invalid_name"
         ? "Der Name ist leer oder länger als 100 Zeichen."
         : FORBIDDEN,
+    entered,
   };
 }
 
@@ -68,7 +77,10 @@ async function change(
   input: Omit<ProjectChange, "version">,
   done: string,
 ): Promise<ProjectState> {
-  const result = await changeProject(await actor(), field(form, "projectId"), {
+  const who = await actor();
+  const projectId = field(form, "projectId");
+  const entered = input.name ?? input.sharing;
+  const result = await changeProject(who, projectId, {
     ...input,
     version: Number(field(form, "version")),
   });
@@ -76,20 +88,26 @@ async function change(
     case "changed":
       refresh();
       return { tone: "info", message: done };
-    case "version_conflict":
+    case "version_conflict": {
       refresh();
+      const now = await getProject(who, projectId);
+      const stored = now
+        ? `Gespeichert ist jetzt der Name „${now.name}“${now.sharing ? `, Aufgaben teilen dürfen ${SHARING_NOW[now.sharing]}` : ""}. `
+        : "";
       return {
         tone: "error",
-        message:
-          "Das Projekt wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
+        message: `Das Projekt wurde inzwischen geändert. ${stored}Prüfe den Stand und versuche es erneut.`,
+        entered,
       };
+    }
     case "invalid_name":
       return {
         tone: "error",
         message: "Der Name ist leer oder länger als 100 Zeichen.",
+        entered,
       };
     default:
-      return { tone: "error", message: FORBIDDEN };
+      return { tone: "error", message: FORBIDDEN, entered };
   }
 }
 
@@ -185,18 +203,23 @@ export async function changeRoleAction(
   _previous: ProjectState,
   form: FormData,
 ): Promise<ProjectState> {
+  const roleId = field(form, "roleId");
   const result = await changeProjectMemberRole(
     await actor(),
     field(form, "projectId"),
     field(form, "userId"),
-    field(form, "roleId"),
+    roleId,
   );
   if (result.status === "changed") {
     refresh();
     return { tone: "info", message: "Rolle geändert." };
   }
   if (result.status === "removed") return null;
-  return { tone: "error", message: CHANGE_MESSAGES[result.status] };
+  return {
+    tone: "error",
+    message: CHANGE_MESSAGES[result.status],
+    enteredRole: roleId,
+  };
 }
 
 export async function removeMemberAction(
