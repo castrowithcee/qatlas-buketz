@@ -3,9 +3,11 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProjectHeader } from "./project-header";
 
+const shown = vi.hoisted(() => ({ segments: [] as string[] }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
   usePathname: () => "/workspaces/w/projekte/p",
+  useSelectedLayoutSegments: () => shown.segments,
 }));
 // The sidebar, whose parts the header shares, imports the actions of both places.
 const actions = vi.hoisted(() => () => ({
@@ -20,7 +22,10 @@ vi.mock("../actions", actions);
 vi.mock("../../wissen/actions", actions);
 vi.mock("./aufgaben/actions", () => ({}));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  shown.segments = [];
+});
 
 const header = (canManage: boolean, archived: boolean, add: boolean) =>
   render(
@@ -28,6 +33,7 @@ const header = (canManage: boolean, archived: boolean, add: boolean) =>
       workspaceId="w"
       project={{ id: "p", name: "Dach", version: 1, archived }}
       canManage={canManage}
+      canAddPages={add}
       quickAdd={
         add
           ? { options: { required: [], assignees: [], priorities: [] } }
@@ -59,5 +65,21 @@ describe("the header of a project", () => {
     expect(items()).toEqual(["Link kopieren", "Einstellungen"]);
     expect(screen.queryByRole("link", { name: "Aufgabe" })).toBeNull();
     expect(screen.getByText("Archiviert")).toBeTruthy();
+  });
+
+  it("adds pages in the documentation and leaves the heading to an open page", () => {
+    shown.segments = ["dokumentation"];
+    header(false, false, true);
+    expect(screen.getByRole("heading", { name: "Dach" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Seite" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Aufgabe" })).toBeNull();
+    cleanup();
+
+    shown.segments = ["dokumentation", "s"];
+    header(false, false, true);
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Dach",
+    ]);
   });
 });

@@ -13,6 +13,9 @@ export const SIDEBAR_CLOSED_COOKIES = {
   teamspaces: "buketz-teamspaces-closed",
 } as const;
 
+/** Whether the page tree beside a page is folded. */
+export const PAGE_TREE_CLOSED_COOKIE = "buketz-page-tree-closed";
+
 /** Widths of the sidebar in pixels at the default text size; larger text widens it. */
 export const SIDEBAR_WIDTH = { min: 208, initial: 264, max: 480 } as const;
 

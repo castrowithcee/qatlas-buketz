@@ -140,6 +140,8 @@ describe("the menu of a page", () => {
       "Typ ändern",
       "Nach oben",
       "Nach unten",
+      "Einrücken",
+      "Ausrücken",
       "Umhängen",
       "An anderen Ort verschieben",
     ]);
@@ -174,6 +176,32 @@ describe("the menu of a page", () => {
       after: `${run}a`,
     });
     expect(screen.getByRole("status").textContent).toBe("Erledigt.");
+  });
+
+  it("moves a page below the one before it and back behind its parent", async () => {
+    await show(page("a"), page("b"), page("b1", "b"), page("b2", "b"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Unterseiten von Seite b" }),
+    );
+    await settle();
+    const disabled = (id: string) =>
+      ["Einrücken", "Ausrücken"].map(
+        (name) =>
+          openMenu(id).getByRole<HTMLButtonElement>("menuitem", { name })
+            .disabled,
+      );
+    expect(disabled("a")).toEqual([true, true]);
+    expect(disabled("b1")).toEqual([true, false]);
+
+    await choose("b2", "Einrücken");
+    expect(asked.at(-1)).toMatchObject({
+      intent: "move",
+      parentId: `${run}b1`,
+    });
+    // To the end of the pages below.
+    expect(asked.at(-1)).not.toHaveProperty("after");
+    await choose("b2", "Ausrücken");
+    expect(asked.at(-1)).toMatchObject({ parentId: "", after: `${run}b` });
   });
 
   it("shows the new order at once and says why something was refused", async () => {

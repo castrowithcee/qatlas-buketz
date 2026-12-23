@@ -524,8 +524,8 @@ describe("AppFrame", () => {
       "Archivieren",
     ]);
     expect(names("Handbuch")).toEqual([
+      "Personen",
       "Einstellungen",
-      "Mitglieder",
       "Link kopieren",
     ]);
     expect(names("Werk")).toEqual(["Link kopieren"]);

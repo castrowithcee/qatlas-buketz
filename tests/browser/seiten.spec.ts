@@ -43,4 +43,13 @@ test("adds a page on a phone, moves it to another project and opens it there", a
   await hydrated(link);
   await link.tap();
   await expect(heading).toBeVisible();
+
+  // The page stays in its project, whose pages are one tap away.
+  const tree = page.getByRole("button", { name: "Seiten zeigen" });
+  await tree.tap();
+  const pages = page.getByRole("dialog", { name: "Ziel" });
+  await expect(
+    pages.getByRole("link", { name: title, exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("complementary")).toHaveCount(0);
 });

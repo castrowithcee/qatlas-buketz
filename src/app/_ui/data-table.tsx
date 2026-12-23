@@ -20,6 +20,7 @@ export function DataTable<Row extends { id: string }>({
   rows,
   columns,
   name,
+  renderName = (_row, usual) => usual,
   href,
   icon,
   subline,
@@ -30,6 +31,8 @@ export function DataTable<Row extends { id: string }>({
   /** Beside the name. */
   columns: Column<Row>[];
   name: (row: Row) => string;
+  /** What stands in the cell of the name, such as a field while renaming. */
+  renderName?: (row: Row, usual: ReactNode) => ReactNode;
   href?: (row: Row) => string;
   /** Decorative sign before the name. */
   icon?: (row: Row) => ReactNode;
@@ -90,24 +93,25 @@ export function DataTable<Row extends { id: string }>({
             );
             const look =
               "text-fg flex min-h-11 items-center gap-2.5 font-[550]";
+            const usual = href ? (
+              <Link href={href(row)} className={look}>
+                {content}
+              </Link>
+            ) : (
+              <span className={look}>{content}</span>
+            );
             return (
               <tr
                 key={row.id}
                 role="row"
-                className="group/row text-muted hover:bg-raise max-md:border-rule max-md:flex max-md:min-h-15 max-md:items-center max-md:gap-2 max-md:border-t max-md:hover:bg-transparent @max-[16rem]:flex-wrap"
+                className="group group/row text-muted hover:bg-raise max-md:border-rule max-md:flex max-md:min-h-15 max-md:items-center max-md:gap-2 max-md:border-t max-md:hover:bg-transparent @max-[16rem]:flex-wrap"
               >
                 <th
                   role="rowheader"
                   scope="row"
                   className={`${CELL} pl-2 text-left font-normal max-md:min-w-0 max-md:flex-1 @max-[16rem]:basis-full!`}
                 >
-                  {href ? (
-                    <Link href={href(row)} className={look}>
-                      {content}
-                    </Link>
-                  ) : (
-                    <span className={look}>{content}</span>
-                  )}
+                  {renderName(row, usual)}
                 </th>
                 {columns.map((column) => (
                   <td

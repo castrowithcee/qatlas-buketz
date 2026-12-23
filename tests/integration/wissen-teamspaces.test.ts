@@ -13,6 +13,7 @@ import {
   getWorkspaceTeamspaces,
   listTeamspaceMembers,
 } from "@/lib/teamspaces";
+import { listTeamspaceUse } from "@/lib/pages";
 import { listScopeOptions } from "@/lib/tokens";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
@@ -1040,6 +1041,62 @@ describe("what the pages read", () => {
     } finally {
       admin(
         `UPDATE app.project SET archived_at = NULL WHERE id = '${project}';`,
+      );
+    }
+  });
+
+  it("counts the pages and names the last change as far as each may see it", async () => {
+    const pages = [randomUUID(), randomUUID()];
+    const elsewhere = randomUUID();
+    const add = (id: string, space: string, workspace: string, day: number) =>
+      `WITH added AS (
+  INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
+    SELECT '${id}', '${workspace}', '${space}', ${day}, 'x', t.id
+      FROM app.page_type t WHERE t.workspace_id = '${workspace}' LIMIT 1
+  RETURNING id, workspace_id, title, type_id)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by, created_at)
+  SELECT id, workspace_id, 1, title, type_id, '', '${ids.manager}', '2026-03-0${day} 12:30Z' FROM added;`;
+    expect(
+      admin(
+        `${add(pages[0]!, main, ws.own, 6)}
+${add(pages[1]!, main, ws.own, 5)}
+${add(elsewhere, abroad, ws.other, 7)}`,
+      ),
+    ).not.toContain("ERROR");
+    const read = (n: Name, workspace: string = ws.own) =>
+      listTeamspaceUse(accountActor(ids[n]), workspace);
+    try {
+      expect(await read("manager")).toEqual([
+        {
+          teamspaceId: main,
+          pages: 2,
+          lastChange: {
+            on: "2026-03-06",
+            at: "2026-03-06T12:30:00.000Z",
+            by: {
+              type: "account",
+              tokenName: null,
+              account: { id: ids.manager, name: "manager" },
+            },
+          },
+        },
+      ]);
+      expect(await read("reader")).toEqual([
+        {
+          teamspaceId: main,
+          pages: 2,
+          lastChange: { on: "2026-03-06", at: null, by: null },
+        },
+      ]);
+      for (const n of without) expect(await read(n), n).toEqual([]);
+      expect(await read("manager", ws.other)).toEqual([]);
+      expect(await read("outsider", ws.other)).toMatchObject([
+        { teamspaceId: abroad, pages: 1 },
+      ]);
+      expect(await read("manager", "keine-id")).toEqual([]);
+    } finally {
+      admin(
+        `DELETE FROM app.page WHERE id IN (${list([...pages, elsewhere])});`,
       );
     }
   });

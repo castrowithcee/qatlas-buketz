@@ -28,10 +28,10 @@ import { Rename } from "./rename";
 import { Sheet } from "./sheet";
 import { workspaceSettings } from "./settings-nav";
 
-type Kind = "project" | "teamspace";
+export type Kind = "project" | "teamspace";
 
 /** What differs between the two kinds of place. */
-const KINDS = {
+export const KINDS = {
   project: {
     idField: "projectId",
     label: "Name des Projekts",
@@ -153,6 +153,19 @@ export const ARCHIVE = {
   icon: "archive",
   separated: true,
 } as const;
+
+/** The pages behind the menu of a teamspace, by their address. */
+export const teamspacePages = (workspaceId: string, teamspaceId: string) => {
+  const path = teamspacePath(workspaceId, teamspaceId);
+  return [
+    { id: `${path}/mitglieder`, label: "Personen", icon: "users" as const },
+    {
+      id: `${path}/einstellungen`,
+      label: "Einstellungen",
+      icon: "settings" as const,
+    },
+  ];
+};
 
 export function placeForm(
   kind: Kind,
@@ -330,17 +343,13 @@ export function useRowActions(
           icon: "settings",
         },
       ]),
-    teamspaceMenu: (teamspace: NavPlace) => {
-      const path = teamspacePath(workspace!.id, teamspace.id);
-      return placeMenu("teamspace", teamspace, true, [
-        {
-          id: `${path}/einstellungen`,
-          label: "Einstellungen",
-          icon: "settings",
-        },
-        { id: `${path}/mitglieder`, label: "Mitglieder", icon: "users" },
-      ]);
-    },
+    teamspaceMenu: (teamspace: NavPlace, archived = false) =>
+      placeMenu(
+        "teamspace",
+        teamspace,
+        !archived,
+        teamspacePages(workspace!.id, teamspace.id),
+      ),
     workspaceMenu: () =>
       workspace && (
         <RowMenu

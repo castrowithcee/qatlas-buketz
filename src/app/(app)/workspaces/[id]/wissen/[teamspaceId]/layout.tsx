@@ -1,9 +1,8 @@
-import Link from "next/link";
-import { AppPage } from "@/app/_ui/app-page";
+import { PlacePage } from "@/app/_ui/app-page";
 import { LivePlace } from "@/app/_ui/live-place";
-import { TabNav } from "@/app/_ui/tab-nav";
-import { teamspacePath, workspaceTeamspacesPath } from "@/lib/auth/routes";
+import { listTeamspaceMembers } from "@/lib/teamspaces";
 import { requireTeamspace } from "./teamspace";
+import { TeamspaceHeader } from "./teamspace-header";
 
 // Not an access barrier: a layout is not rendered again on navigation, every page checks itself.
 export default async function TeamspaceLayout({
@@ -15,7 +14,7 @@ export default async function TeamspaceLayout({
 }) {
   const { id, teamspaceId } = await params;
   const { actor, teamspace } = await requireTeamspace(id, teamspaceId);
-  const path = teamspacePath(id, teamspaceId);
+  const members = await listTeamspaceMembers(actor, teamspaceId);
 
   return (
     <LivePlace
@@ -24,33 +23,23 @@ export default async function TeamspaceLayout({
       workspaceId={id}
       place={{ kind: "teamspace", id: teamspaceId }}
     >
-      <AppPage title={teamspace.name}>
-        <Link
-          href={workspaceTeamspacesPath(id)}
-          className="min-h-target inline-flex items-center self-start text-sm underline"
-        >
-          Alle Teamspaces
-        </Link>
-        {(teamspace.roleName || teamspace.archived) && (
-          <p className="text-muted text-sm">
-            {[
-              teamspace.roleName && `Deine Rolle: ${teamspace.roleName}`,
-              teamspace.archived && "Der Teamspace ist archiviert",
-            ]
-              .filter(Boolean)
-              .join(". ")}
-          </p>
-        )}
-        <TabNav
-          label="Bereiche des Teamspace"
-          items={[
-            { title: "Übersicht", href: path },
-            { title: "Mitglieder", href: `${path}/mitglieder` },
-            { title: "Einstellungen", href: `${path}/einstellungen` },
-          ]}
-        />
+      <PlacePage
+        header={
+          <TeamspaceHeader
+            workspaceId={id}
+            teamspace={{
+              id: teamspaceId,
+              name: teamspace.name,
+              version: teamspace.version,
+              archived: teamspace.archived,
+            }}
+            canManage={members.status === "ok" && members.canManage}
+            canEdit={teamspace.canEdit}
+          />
+        }
+      >
         {children}
-      </AppPage>
+      </PlacePage>
     </LivePlace>
   );
 }

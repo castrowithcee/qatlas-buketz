@@ -137,7 +137,10 @@ describe("the teamspace pages", () => {
   it("lists, creates, and shows the empty state", async () => {
     const start = await html(list());
     expect(start).toContain(mainName);
-    const created = await send(list(), form(start, 'name="workspaceId"'), {
+    const add = `${list()}/neu`;
+    expect(start).toContain(`href="${add}"`);
+    const empty = form(await html(add), 'name="workspaceId"');
+    const created = await send(add, empty, {
       name: `Neu ${run}`,
       description: "Zeile eins\r\nZeile zwei",
     });
@@ -148,7 +151,7 @@ describe("the teamspace pages", () => {
     ).toBe("Zeile eins\nZeile zwei");
     expect(await html(page(id))).toContain("Noch keine Seiten");
 
-    const refused = await send(list(), form(start, 'name="workspaceId"'), {
+    const refused = await send(add, empty, {
       name: " ",
       description: "bleibt stehen",
     });
@@ -273,6 +276,7 @@ describe("access", () => {
     expect(listed).toContain("für dich noch keine Teamspaces");
     for (const who of ["stranger", "outsider"] as const) {
       expect((await get(list(), who)).status, who).toBe(404);
+      expect((await get(`${list()}/neu`, who)).status, who).toBe(404);
     }
   });
 });

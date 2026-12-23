@@ -171,7 +171,9 @@ test("moves a page to a project of the sidebar and back", async ({
   await member.signIn();
   await addPage(page, member.project.path, title);
   await page.goto(`${member.project.path}/dokumentation`);
-  const link = page.getByRole("main").getByRole("link", { name: title });
+  const link = page
+    .getByRole("main")
+    .getByRole("link", { name: title, exact: true });
   await hydrated(link);
 
   await dragOver(page, link, rowOf(page, goal));
@@ -252,8 +254,10 @@ test.describe("with a finger", () => {
     }
     await page.goto(`${member.project.path}/dokumentation`);
     const pages = page.getByRole("main");
-    const upper = pages.getByRole("link", { name: `Oben ${run}` });
-    const lower = pages.getByRole("link", { name: `Unten ${run}` });
+    const row = (name: string) =>
+      pages.getByRole("link", { name: `${name} ${run}`, exact: true });
+    const upper = row("Oben");
+    const lower = row("Unten");
     await hydrated(lower);
     const finger = await hold(page, lower);
     await finger.moveTo(await middleOf(upper));
