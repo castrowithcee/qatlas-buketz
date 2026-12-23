@@ -29,6 +29,8 @@ export type PlaceMemberGroup = {
   name: string;
   roleId: string;
   roleName: string;
+  /** Leads the group, which is responsible for the place, and so manages it. */
+  leads: boolean;
 };
 export type PlaceMember = {
   userId: string;
@@ -65,7 +67,8 @@ const ROLES_SQL = `SELECT r.id, r.name
 const MEMBER_COLUMNS = `u.id AS "userId", u.name, s.id AS "roleId", s.name AS "roleName",
               pm.role_id AS "ownRoleId", ${EXTERNAL_SQL} AS external,
               (SELECT COALESCE(json_agg(json_build_object(
-                        'id', g.id, 'name', g.name, 'roleId', r.id, 'roleName', r.name)
+                        'id', g.id, 'name', g.name, 'roleId', r.id, 'roleName', r.name,
+                        'leads', gm.lead AND pg.responsible)
                         ORDER BY lower(g.name), g.id), '[]'::json)
                  FROM place_group pg
                  JOIN account_group_member gm ON gm.group_id = pg.group_id
@@ -291,16 +294,9 @@ export async function addFirstManager(
   place: { id: string; workspaceId: string },
   actor: Actor,
 ): Promise<void> {
-  // The predefined role that carries project.manage.
   await client.query(
     `INSERT INTO place_member (place_id, workspace_id, user_id, role_id, kind)
-     SELECT $1, $2, $3, r.id, $4
-       FROM role r
-      WHERE r.workspace_id IS NULL AND r.level = 'project'
-        AND EXISTS (SELECT 1 FROM role_permission rp
-                     WHERE rp.role_id = r.id AND rp.permission = 'project.manage')
-      ORDER BY (SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id)
-      LIMIT 1`,
+     VALUES ($1, $2, $3, app.manager_role(), $4)`,
     [place.id, place.workspaceId, actor.accountId, kind],
   );
 }

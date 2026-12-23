@@ -13,6 +13,7 @@ import {
 import {
   addMemberAction,
   archiveProjectAction,
+  changeResponsibleGroupAction,
   changeRoleAction,
   changeSharingAction,
   prepareMemberAction,
@@ -117,6 +118,57 @@ export function SharingForm({
       {state && <Notice tone={state.tone}>{state.message}</Notice>}
       <Button type="submit" disabled={pending} className="text-sm">
         Speichern
+      </Button>
+    </form>
+  );
+}
+
+/** `groups` are those with a role in the project. */
+export function ResponsibleGroupForm({
+  projectId,
+  version,
+  groupId,
+  groups,
+}: {
+  projectId: string;
+  version: number;
+  /** Empty for none. */
+  groupId: string;
+  groups: { id: string; name: string }[];
+}) {
+  const [state, action, pending] = useActionState(
+    changeResponsibleGroupAction,
+    null,
+  );
+  const { shown, form } = useDraft(
+    { version, groupId },
+    {
+      answer: state,
+      unsaved:
+        state?.entered === undefined
+          ? null
+          : { version, groupId: state.entered },
+      fields: (next) => ({ responsibleGroupId: [next.groupId] }),
+    },
+  );
+  return (
+    <form {...form} action={action} className="flex flex-col gap-2">
+      <input type="hidden" name="projectId" value={projectId} />
+      <input type="hidden" name="version" value={shown.version} />
+      <Select
+        label="Verantwortliche Gruppe"
+        name="responsibleGroupId"
+        defaultValue={shown.groupId}
+        options={groups}
+        empty="Keine"
+      />
+      <p className="text-muted text-sm">
+        Wer die verantwortliche Gruppe leitet, verwaltet das Projekt. Zur Wahl
+        stehen die Gruppen mit einer Rolle im Projekt.
+      </p>
+      {state && <Notice tone={state.tone}>{state.message}</Notice>}
+      <Button type="submit" disabled={pending} className="text-sm">
+        Speichern<span className="sr-only">: Verantwortliche Gruppe</span>
       </Button>
     </form>
   );

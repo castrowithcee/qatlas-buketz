@@ -1,5 +1,6 @@
 import { errors } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
+import { throwResponsibleGroupRefusal } from "@/app/api/v1/responsible-group";
 import {
   getTeamspace,
   type addTeamspaceMember,
@@ -14,10 +15,19 @@ export function toAnswer({
   name,
   description,
   archived,
+  responsibleGroup,
   version,
   roleName,
 }: Teamspace) {
-  return { id, name, description, archived, version, role: roleName };
+  return {
+    id,
+    name,
+    description,
+    archived,
+    responsibleGroup,
+    version,
+    role: roleName,
+  };
 }
 
 type Refusal =
@@ -27,6 +37,7 @@ type Refusal =
 export function throwTeamspaceRefusal(
   result: Refusal,
   forbidden: string,
+  groupField: "responsibleGroup" | "responsibleGroupId",
 ): never {
   switch (result.status) {
     case "not_found":
@@ -45,6 +56,15 @@ export function throwTeamspaceRefusal(
       );
     case "version_conflict":
       throw errors.versionConflict(result.currentVersion);
+    case "unknown_group":
+    case "invalid_role":
+    case "role_not_assignable":
+    case "last_manager":
+      return throwResponsibleGroupRefusal(
+        "teamspace",
+        result.status,
+        groupField,
+      );
   }
 }
 

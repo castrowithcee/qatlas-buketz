@@ -2,6 +2,11 @@ import { z } from "zod";
 import { FILE_NAME_MAX_LENGTH } from "@/lib/files/rules";
 import type { Endpoint } from "../contract";
 import { fieldsParam, listQuery } from "../query";
+import {
+  attachmentShape,
+  placementParamsSchema,
+  taskParamsSchema,
+} from "./aufgaben";
 import { projectParamsSchema } from "./zugriff";
 
 const editorsOnly =
@@ -90,10 +95,39 @@ export const fileContentQuerySchema = z.strictObject({
   }),
 });
 
+export const attachmentSchema = z.object({
+  ...attachmentShape,
+  task: z.uuid().meta({ description: "Id of the task." }),
+});
+export const ATTACHMENT_FIELDS = Object.keys(attachmentSchema.shape);
+export const ATTACHMENT_CORE_FIELDS = [
+  "id",
+  "file",
+  "name",
+  "contentType",
+  "size",
+  "attachedBy",
+] as const;
+export const attachmentListQuerySchema = listQuery(
+  ATTACHMENT_FIELDS,
+  ATTACHMENT_CORE_FIELDS,
+);
+export const attachmentParamsSchema = z.object({ attachmentId: z.uuid() });
+export const attachmentCreationSchema = z.strictObject({
+  file: z.uuid().meta({
+    description: "Id of a file that lies in a project of the task.",
+  }),
+});
+
 const FILES = "/api/v1/projects/{projectId}/files";
 const FILE = "/api/v1/files/{fileId}";
 const upload =
   "The body is the content itself, neither a form nor encoded; its Content-Type is ignored. Beyond the size limit of the instance (100 MiB unless configured otherwise) the answer is 413 and nothing is kept. A repetition with the same Idempotency-Key has to send the content again and gets the first answer.";
+
+const ATTACHMENTS = "/api/v1/tasks/{taskId}/attachments";
+const ATTACHMENT = "/api/v1/attachments/{attachmentId}";
+const ATTACHMENT_RIGHTS =
+  "Needs the permission to edit in the project of the file. The version of the task stays, the changes of the workspace name the attachment in that project as task_attachment.";
 
 export const dateienEndpoints: Endpoint[] = [
   {
@@ -155,5 +189,62 @@ export const dateienEndpoints: Endpoint[] = [
     responses: { 201: fileSchema },
     versioned: true,
     errors: [413],
+  },
+  {
+    method: "GET",
+    path: ATTACHMENTS,
+    summary: "The attachments of a task",
+    description:
+      "The files attached to the task, as far as the account sees the project they lie in, without their content. Sorted by the start of the file name, paged with limit and cursor.",
+    params: taskParamsSchema,
+    query: attachmentListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(attachmentSchema.partial()),
+        nextCursor: z.string().nullable().meta({
+          description: "Cursor of the next page, null on the last page.",
+        }),
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: ATTACHMENTS,
+    summary: "Attach an existing file to a task",
+    description: `The file has to lie in a project of the task and stays there. ${ATTACHMENT_RIGHTS} 201 with the new attachment, 200 with the existing one when the file is attached already.`,
+    params: taskParamsSchema,
+    body: attachmentCreationSchema,
+    responses: { 200: attachmentSchema, 201: attachmentSchema },
+    batch: async () =>
+      (await import("@/app/api/v1/tasks/[taskId]/attachments/route")).POST,
+  },
+  {
+    method: "POST",
+    path: "/api/v1/tasks/{taskId}/projects/{projectId}/attachments",
+    summary: "Upload a file and attach it to a task",
+    description: `The file comes into the project {projectId}, which the task has to be in. Only who sees that project sees the file and its attachment. When one of the two is not possible, neither exists. ${ATTACHMENT_RIGHTS} ${upload}`,
+    params: placementParamsSchema,
+    query: fileCreationQuerySchema,
+    body: "binary",
+    responses: { 201: attachmentSchema },
+    errors: [413],
+  },
+  {
+    method: "GET",
+    path: ATTACHMENT,
+    summary: "One attachment",
+    description: "For every member of the project the file lies in.",
+    params: attachmentParamsSchema,
+    responses: { 200: attachmentSchema },
+  },
+  {
+    method: "DELETE",
+    path: ATTACHMENT,
+    summary: "Detach a file from its task",
+    description: `Ends the attachment, the file stays in its project. ${ATTACHMENT_RIGHTS}`,
+    params: attachmentParamsSchema,
+    responses: { 204: null },
+    batch: async () =>
+      (await import("@/app/api/v1/attachments/[attachmentId]/route")).DELETE,
   },
 ];
