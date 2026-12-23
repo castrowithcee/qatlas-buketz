@@ -471,7 +471,17 @@ describe("links from the text of pages", () => {
       (await changedSince(start, "manager")).data.map(({ id }) => id),
     ).toEqual(expect.arrayContaining([source.id, target.id, work.id]));
 
-    await ok(await writeContent(source, written.revision, "nothing"));
+    const { error } = await ok<{ error: { losses: object[] } }>(
+      await writeContent(source, written.revision, "nothing"),
+      409,
+    );
+    await ok(
+      await send("PUT", `${pages(source.id)}/content`, {
+        revision: written.revision,
+        content: "nothing",
+        allow_loss: error.losses,
+      }),
+    );
     await followed(pages(source.id), [`outgoing manual page ${target.id}`]);
     expect(await briefs(tasks(work.id))).toEqual([]);
   });
