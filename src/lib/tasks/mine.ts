@@ -1,5 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import type { Color } from "@/lib/catalogs/rules";
 import type { FieldOption, FieldType } from "@/lib/fields";
 import type { Person } from "./view";
 
@@ -16,6 +17,7 @@ export type MyTaskField = {
 export type MyTaskProject = {
   id: string;
   name: string;
+  color: Color | null;
   canEdit: boolean;
   /** The custom fields of its tasks. */
   fieldIds: string[];
@@ -43,9 +45,10 @@ export function getMyTaskSetup(
     const found = await client.query<{
       id: string;
       name: string;
+      color: Color | null;
       canEdit: boolean;
     }>(
-      `SELECT p.id, p.name,
+      `SELECT p.id, p.name, p.color,
               p.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit"
          FROM project p
         WHERE p.workspace_id = $1 AND p.archived_at IS NULL

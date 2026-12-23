@@ -31,7 +31,7 @@ test("mentions a person who follows the bell to the comment", async ({
   ).toBeVisible();
   await field.press("Enter");
   await field.pressSequentially("danke");
-  await sheet.getByRole("button", { name: "Kommentieren" }).click();
+  await sheet.getByRole("button", { name: "Senden", exact: true }).click();
   await expect(sheet.getByText(`@${colleague.name}`)).toBeVisible();
   // So that the mention is not in the first page of the comments.
   colleague.addComments(title, 21);

@@ -86,7 +86,12 @@ async function show(project?: string, task = <p>Inhalt der Aufgabe</p>) {
     ? ["(__SLOT__)", "(..)projekte", project, "aufgaben", TASK]
     : ["(__SLOT__)"];
   render(
-    <LiveTasks accountId="me" workspaceId="w" task={task}>
+    <LiveTasks
+      accountId="me"
+      workspaceId="w"
+      projects={[{ id: A, name: "Projekt A", color: null }]}
+      task={task}
+    >
       <a href={`/workspaces/w/projekte/${B}/aufgaben/${TASK}`}>Andere</a>
     </LiveTasks>,
   );
@@ -118,6 +123,10 @@ describe("LiveTasks", () => {
 
   it("replaces the open task with one of any project and closes by going back", async () => {
     await show(A);
+    expect(screen.getByRole("link", { name: "Projekt A" })).toHaveProperty(
+      "pathname",
+      `/workspaces/w/projekte/${A}`,
+    );
     act(() => screen.getByText("Andere").click());
     expect(next.router.replace).toHaveBeenCalledWith(
       `/workspaces/w/projekte/${B}/aufgaben/${TASK}`,

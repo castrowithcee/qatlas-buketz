@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ACCOUNT_PATH, ADMIN_PATH } from "@/lib/auth/routes";
 import type { NavAccount } from "./account-menu";
 import { Icon } from "./icons";
@@ -16,6 +16,7 @@ import {
 import { CountBadge, CountText } from "./nav-count";
 import { Sheet } from "./sheet";
 import { SignOutButton } from "./sign-out-button";
+import { useHeightVar } from "./use-height-var";
 import { ThemeSwitch } from "./theme-switch";
 import { UnreadBadge, UnreadText } from "./unread";
 import { Mark } from "./workspace-mark";
@@ -40,9 +41,11 @@ export function PhoneBar(props: Props) {
   const { selected, pathname, counts } = props;
   const [isOpen, setOpen] = useState(false);
   const workspaceId = selected?.id ?? null;
+  const bar = useRef<HTMLUListElement>(null);
+  useHeightVar(bar, "--phone-bar");
   return (
     <>
-      <ul aria-label="Menüleiste" className="flex md:hidden">
+      <ul ref={bar} aria-label="Menüleiste" className="flex md:hidden">
         {navEntries(workspaceId)
           .filter((entry) => entry.bar !== undefined)
           .sort((a, b) => a.bar! - b.bar!)

@@ -1,11 +1,30 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import { Button } from "./button";
 import { useMedia } from "./use-media";
 
 // The breakpoint of the lg: classes below.
 const WIDE = "(min-width: 64rem)";
+
+/** The place beside the close button. Undefined outside of a sheet, null until it is there. */
+const ActionsContext = createContext<HTMLElement | null | undefined>(undefined);
+
+/** Puts what belongs to the content into the head of the sheet around it; without one it stays. */
+export function SheetActions({ children }: { children: ReactNode }) {
+  const place = useContext(ActionsContext);
+  if (place === undefined) return children;
+  return place && createPortal(children, place);
+}
 
 /**
  * Modal dialog: from the bottom edge on a phone, centred on wider screens. With `side` it is a
@@ -14,6 +33,7 @@ const WIDE = "(min-width: 64rem)";
  */
 export function Sheet({
   title,
+  head,
   onClose,
   footer,
   side = false,
@@ -21,6 +41,8 @@ export function Sheet({
   children,
 }: {
   title: string;
+  /** Shown in place of the title, which then only names the dialog. */
+  head?: ReactNode;
   onClose: () => void;
   /** null: no footer. */
   footer?: ReactNode;
@@ -31,6 +53,7 @@ export function Sheet({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const [actions, setActions] = useState<HTMLElement | null>(null);
   const wide = useMedia(WIDE);
   const panel = side && wide;
   useEffect(() => {
@@ -79,16 +102,27 @@ export function Sheet({
       <header className="flex min-h-14 items-center justify-between gap-2 py-1 pr-3 pl-5">
         <h2
           id={titleId}
-          className="min-w-0 text-base font-semibold break-words"
+          className={
+            head ? "sr-only" : "min-w-0 text-base font-semibold break-words"
+          }
         >
           {title}
         </h2>
-        <Button look="quiet" icon="close" label="Schließen" onClick={onClose} />
+        {head}
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <div ref={setActions} className="contents" />
+          <Button
+            look="quiet"
+            icon="close"
+            label="Schließen"
+            onClick={onClose}
+          />
+        </div>
       </header>
       <div
-        className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 ${footer === null ? "pb-[max(1rem,env(safe-area-inset-bottom))]" : ""}`}
+        className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain ${side ? "px-5 py-2" : "p-4"} ${footer === null ? "pb-[max(1rem,env(safe-area-inset-bottom))]" : ""} has-data-pinned:scroll-pb-(--pinned-bar) has-data-pinned:pb-0`}
       >
-        {children}
+        <ActionsContext value={actions}>{children}</ActionsContext>
       </div>
       {footer !== null && (
         <footer className="border-line flex flex-wrap justify-end gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

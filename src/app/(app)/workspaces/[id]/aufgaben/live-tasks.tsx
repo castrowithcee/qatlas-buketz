@@ -31,7 +31,13 @@ import {
 import { RescuedTextSheet } from "@/app/_ui/rescued-text";
 import { Sheet } from "@/app/_ui/sheet";
 import { projectKey, unsentBelow } from "@/app/_ui/use-save";
-import { myTasksPath, workspaceProjectsPath } from "@/lib/auth/routes";
+import {
+  myTasksPath,
+  projectPath,
+  workspaceProjectsPath,
+} from "@/lib/auth/routes";
+import type { MyTaskProject } from "@/lib/tasks/mine";
+import { PaneHead } from "../projekte/[projectId]/aufgaben/detail/task-pane";
 import { isTaskId } from "../projekte/[projectId]/aufgaben/detail/task-id";
 import { UndoNotice } from "../projekte/[projectId]/einstellungen/papierkorb/undo-notice";
 
@@ -50,6 +56,8 @@ const SHOWN = new Set([
   "project_field",
 ]);
 
+type PaneProject = Pick<MyTaskProject, "id" | "name" | "color">;
+
 const LoseContext = createContext<(projectId: string) => void>(() => {});
 
 /** In the place of a task whose project the account does not see. */
@@ -62,9 +70,11 @@ export function LostTask({ projectId }: { projectId: string }) {
 /** The task opened from the view behind it; closing goes back in the history. */
 function TaskSheet({
   workspaceId,
+  project,
   children,
 }: {
   workspaceId: string;
+  project: PaneProject | undefined;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -94,7 +104,21 @@ function TaskSheet({
     return () => document.removeEventListener("click", onClick, true);
   }, [workspaceId, router]);
   return (
-    <Sheet side title="Aufgabe" footer={null} onClose={() => router.back()}>
+    <Sheet
+      side
+      title="Aufgabe"
+      head={
+        project && (
+          <PaneHead
+            href={projectPath(workspaceId, project.id)}
+            name={project.name}
+            color={project.color}
+          />
+        )
+      }
+      footer={null}
+      onClose={() => router.back()}
+    >
       {children}
     </Sheet>
   );
@@ -107,11 +131,13 @@ function TaskSheet({
 export function LiveTasks({
   accountId,
   workspaceId,
+  projects,
   task,
   children,
 }: {
   accountId: string;
   workspaceId: string;
+  projects: PaneProject[];
   /** The slot @task. */
   task: ReactNode;
   children: ReactNode;
@@ -225,7 +251,14 @@ export function LiveTasks({
       <LostBefore accountId={accountId} />
       {clearing ? <p role="status">Wird aktualisiert …</p> : children}
       <ConnectionBanner connection={connection} />
-      {isOpen && <TaskSheet workspaceId={workspaceId}>{task}</TaskSheet>}
+      {isOpen && (
+        <TaskSheet
+          workspaceId={workspaceId}
+          project={projects.find(({ id }) => id === openProject)}
+        >
+          {task}
+        </TaskSheet>
+      )}
       {lastProject && <UndoNotice key={lastProject} projectId={lastProject} />}
     </LoseContext>
   );

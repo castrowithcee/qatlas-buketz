@@ -20,7 +20,7 @@ export function LostInput({
   children: ReactNode;
 }) {
   return (
-    <div className="border-line rounded-box flex flex-col items-stretch gap-2 border p-3">
+    <div className="border-line rounded-box my-2 flex flex-col items-stretch gap-2 border p-3">
       <Notice tone="error">{children}</Notice>
       <OwnTexts texts={inputs.map((input) => enteredText(controls, input))} />
       <Button

@@ -37,6 +37,11 @@ export default async function MyTasksLayout({
         key={workspaceId}
         accountId={actor.accountId}
         workspaceId={workspaceId}
+        projects={loaded.projects.map(({ id, name, color }) => ({
+          id,
+          name,
+          color,
+        }))}
         task={task}
       >
         {children}

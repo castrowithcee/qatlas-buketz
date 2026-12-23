@@ -1,9 +1,38 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSelectedLayoutSegments } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
+import { ColorDot } from "@/app/_ui/color";
+import { Icon } from "@/app/_ui/icons";
 import { Sheet } from "@/app/_ui/sheet";
+import type { Color } from "@/lib/catalogs/rules";
 import { isTaskId } from "./task-id";
+
+/** The project of the open task, in the head of its sheet. */
+export function PaneHead({
+  href,
+  name,
+  color,
+}: {
+  href: string;
+  name: string;
+  color: Color | null;
+}) {
+  return (
+    <Link
+      href={href}
+      className="text-muted hover:text-fg min-h-target flex min-w-0 items-center gap-2 text-sm"
+    >
+      {color ? (
+        <ColorDot color={color} />
+      ) : (
+        <Icon name="projects" className="size-4" />
+      )}
+      <span className="line-clamp-2 min-w-0 wrap-anywhere">{name}</span>
+    </Link>
+  );
+}
 
 /**
  * Holds the slot @task of the project layout: a task opened from a view lies over it on a phone and
@@ -11,9 +40,14 @@ import { isTaskId } from "./task-id";
  */
 export function TaskPane({
   projectHref,
+  name,
+  color,
   children,
 }: {
   projectHref: string;
+  /** Of the project. */
+  name: string;
+  color: Color | null;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -57,7 +91,13 @@ export function TaskPane({
 
   if (!open) return null;
   return (
-    <Sheet side title="Aufgabe" footer={null} onClose={() => router.back()}>
+    <Sheet
+      side
+      title="Aufgabe"
+      head={<PaneHead href={projectHref} name={name} color={color} />}
+      footer={null}
+      onClose={() => router.back()}
+    >
       {children}
     </Sheet>
   );

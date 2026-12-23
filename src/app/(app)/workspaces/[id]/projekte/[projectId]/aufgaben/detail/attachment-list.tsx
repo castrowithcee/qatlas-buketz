@@ -15,6 +15,7 @@ import { Button, buttonClass } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
+import { sectionClass, sectionHeading } from "@/app/_ui/section";
 import { Sheet } from "@/app/_ui/sheet";
 import {
   INLINE_CONTENT_TYPES,
@@ -186,14 +187,14 @@ export function AttachmentList({
       ref={section}
       aria-label="Anhänge"
       {...drop}
-      className={`rounded-box flex flex-col gap-3 ${over ? "outline-accent bg-active outline-2 outline-offset-4 outline-dashed" : ""}`}
+      className={`rounded-box ${sectionClass} ${over ? "outline-accent bg-active outline-2 outline-offset-4 outline-dashed" : ""}`}
     >
-      <h3 className="text-base font-semibold">Anhänge</h3>
+      <h3 className={sectionHeading}>Anhänge</h3>
       {items.length === 0 && open.length === 0 && (
         <p className="text-muted text-sm">Noch keine Anhänge.</p>
       )}
       {items.length > 0 && (
-        <ul aria-label="Angehängte Dateien" className="flex flex-col gap-2">
+        <ul aria-label="Angehängte Dateien" className="flex flex-col">
           {items.map((item) => (
             <Attachment
               key={item.id}
@@ -260,7 +261,12 @@ export function AttachmentList({
       {canAttach && (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <Button icon="upload" onClick={() => input.current!.click()}>
+            <Button
+              look="quiet"
+              icon="upload"
+              className="-ml-3"
+              onClick={() => input.current!.click()}
+            >
               Datei hochladen
             </Button>
             <input
@@ -327,9 +333,9 @@ function Attachment({
   const blocked = item.scanStatus === "blocked";
   const image = INLINE_CONTENT_TYPES.has(item.contentType);
   const preview = image || item.contentType === "application/pdf";
-  const tile = "rounded-control bg-active size-14 shrink-0";
+  const tile = "rounded-control bg-active size-10 shrink-0";
   return (
-    <li className="border-line rounded-box flex flex-col gap-2 border p-3 text-sm">
+    <li className="flex flex-col gap-1 py-1.5">
       <div className="flex min-w-0 flex-wrap items-start gap-3">
         {image && !blocked && item.size <= THUMBNAIL_MAX_BYTES ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -341,12 +347,12 @@ function Attachment({
           />
         ) : (
           <span className={`${tile} flex items-center justify-center`}>
-            <Icon name="file" className="size-6" />
+            <Icon name="file" className="size-5" />
           </span>
         )}
-        <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+        <div className="flex min-w-0 flex-1 basis-40 flex-col">
           <span className="font-medium break-all">{item.name}</span>
-          <span className="text-muted">
+          <span className="text-muted text-xs">
             {`${fileSize(item.size)}, angehängt am ${day.format(new Date(item.attachedOn))}`}
           </span>
           <Actor actor={item.attachedBy} prefix="von " />
@@ -360,6 +366,7 @@ function Attachment({
       <div className="flex flex-wrap items-center gap-2">
         {preview && (
           <Button
+            look="quiet"
             aria-label={`Vorschau: „${item.name}“`}
             disabled={blocked}
             onClick={onPreview}
@@ -369,6 +376,7 @@ function Attachment({
         )}
         {blocked ? (
           <Button
+            look="quiet"
             icon="download"
             aria-label={`Herunterladen: „${item.name}“`}
             disabled
@@ -380,7 +388,7 @@ function Attachment({
             href={contentUrl(item.file)}
             download
             aria-label={`Herunterladen: „${item.name}“`}
-            className={buttonClass()}
+            className={buttonClass("quiet")}
           >
             <Icon name="download" />
             Herunterladen

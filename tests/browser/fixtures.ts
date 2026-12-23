@@ -26,6 +26,10 @@ type Member = {
   ) => string;
   /** Puts a task into the trash, as somebody else would; `expired`: nobody can restore it. */
   deleteTask: (title: string, expired?: boolean) => void;
+  /** Changes the title of a task, as somebody else would. */
+  renameTask: (title: string, next: string) => void;
+  /** Adds a label of the workspace. */
+  addLabel: (name: string) => void;
   /** Adds a text field for the tasks of the project. */
   addField: (name: string) => void;
   /** Archives a field, as somebody else would. */
@@ -125,6 +129,18 @@ UPDATE app.task SET deleted_at = now() - interval '${expired ? 1000 : 0} days', 
 SELECT app.append_change('${workspace.id}', '${projectId}', 'task', id, 'delete', NULL, NULL)
   FROM app.task WHERE workspace_id = '${workspace.id}' AND title = '${title}';
 COMMIT;`);
+      },
+      renameTask(title, next) {
+        sql(`BEGIN;
+SELECT set_config('buketz.acting_account', '${userId}', true);
+UPDATE app.task SET title = '${next}'
+ WHERE workspace_id = '${workspace.id}' AND title = '${title}';
+COMMIT;`);
+      },
+      addLabel(name) {
+        sql(
+          `INSERT INTO app.label (workspace_id, name, position, color) VALUES ('${workspace.id}', '${name}', 1, 'red');`,
+        );
       },
       addField(name) {
         const id = randomUUID();
