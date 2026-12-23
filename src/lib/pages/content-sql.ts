@@ -81,6 +81,37 @@ export async function selectRevision(
   return { placeId, current, source, isBase };
 }
 
+/**
+ * What was stored after a revision: every change since then, or the whole current state where the
+ * actor does not see all of them any more. Null when the actor does not see the page.
+ */
+export async function selectSince(
+  client: PoolClient,
+  pageId: string,
+  revision: number,
+): Promise<{ current: number; updates: Uint8Array[] } | null> {
+  const { rows } = await client.query<{
+    current: number;
+    updates: Uint8Array[];
+  }>(
+    `SELECT h.revision AS current,
+            ARRAY(SELECT c.yjs_update FROM page_change c
+                   WHERE c.page_id = h.page_id AND c.revision > $2 ORDER BY c.revision) AS updates
+       FROM page_head h WHERE h.page_id = $1`,
+    [pageId, revision],
+  );
+  const since = rows[0];
+  if (!since || since.updates.length === since.current - revision) {
+    return since ?? null;
+  }
+  const stored = await selectRevision(client, pageId);
+  if (!stored) return null;
+  if (!stored.source || !("updates" in stored.source)) {
+    throw new Error("The stored page cannot be read");
+  }
+  return { current: stored.current, updates: stored.source.updates };
+}
+
 export type PageRow = { id: string; workspaceId: string };
 
 /** The page has a checkpoint of this revision from now on. Needs the lock of its head. */

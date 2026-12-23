@@ -51,6 +51,8 @@ runs:
       shell: bash .github/scripts/logged-step.sh build {0}
     - run: npm run build:worker
       shell: bash .github/scripts/logged-step.sh build-worker {0}
+    - run: npm run build:collab
+      shell: bash .github/scripts/logged-step.sh build-collab {0}
     - run: npm run build:cli
       shell: bash .github/scripts/logged-step.sh build-cli {0}
 

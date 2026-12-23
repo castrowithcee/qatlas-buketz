@@ -165,14 +165,41 @@ export type StoreContentResult =
   | ContentRefusal;
 
 /**
- * Stores a prepared change as the next revision, joined with what others stored since its base.
- *
- * The locks: the row of the page, so that it keeps its place and nobody moves it to where the actor
- * may not edit, and then its head, which orders the changes. The lock of the tree is not needed,
- * nothing about the tree is read or changed. It would let all pages of a workspace wait for each
- * other. Who holds that lock waits at most for the row of the page, and who holds this row never
- * waits for the tree.
+ * The locks of every change of the content: the row of the page, so that it keeps its place and
+ * nobody moves it to where the actor may not edit, and then its head, which orders the changes. The
+ * lock of the tree is not needed, nothing about the tree is read or changed. It would let all pages
+ * of a workspace wait for each other. Who holds that lock waits at most for the row of the page, and
+ * who holds this row never waits for the tree.
  */
+export async function lockEditable(
+  client: PoolClient,
+  pageId: string,
+): Promise<Access> {
+  // Locks nothing without the right to edit, which the next step answers.
+  await client.query("SELECT 1 FROM page WHERE id = $1 FOR KEY SHARE", [
+    pageId,
+  ]);
+  return checkEditable(client, pageId);
+}
+
+/** The second lock, only after the first one said that the actor may edit. */
+export async function lockHead(
+  client: PoolClient,
+  pageId: string,
+): Promise<{ id: string; revision: number; stateRevision: number | null }> {
+  const { rows } = await client.query<{
+    id: string;
+    revision: number;
+    stateRevision: number | null;
+  }>(
+    `SELECT page_id AS id, revision, state_revision AS "stateRevision"
+       FROM page_head WHERE page_id = $1 FOR UPDATE`,
+    [pageId],
+  );
+  return rows[0]!;
+}
+
+/** Stores a prepared change as the next revision, joined with what others stored since its base. */
 export function storeContent(
   actor: Actor,
   pageId: string,
@@ -180,24 +207,11 @@ export function storeContent(
 ): Promise<StoreContentResult> {
   const { base, converted, change, plan, newTargets } = prepared;
   return withActingAccount(actor, async (client) => {
-    // Locks nothing without the right to edit, which the next step answers.
-    await client.query("SELECT 1 FROM page WHERE id = $1 FOR KEY SHARE", [
-      pageId,
-    ]);
-    const access = await checkEditable(client, pageId);
+    const access = await lockEditable(client, pageId);
     if (access.status !== "ok") return access;
     const target = await findHidden(client, access.placeId, newTargets);
     if (target) return { status: "unknown_target" as const, target };
-    const { rows } = await client.query<{
-      id: string;
-      revision: number;
-      stateRevision: number | null;
-    }>(
-      `SELECT page_id AS id, revision, state_revision AS "stateRevision"
-         FROM page_head WHERE page_id = $1 FOR UPDATE`,
-      [pageId],
-    );
-    const { id, revision, stateRevision } = rows[0]!;
+    const { id, revision, stateRevision } = await lockHead(client, pageId);
     if (!change) return { status: "stored" as const, revision, merged: [] };
     const page = { id, workspaceId: access.workspaceId };
     let stored = change;
