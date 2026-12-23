@@ -13,11 +13,17 @@ ALTER TABLE app.file_version
     CHECK (scan_state IN ('pending', 'clean', 'unscanned', 'blocked')),
   ADD COLUMN scanned_at timestamptz,
   ADD COLUMN threat     text,
+  -- When the worker last took the version up, so that one that fails does not come first again.
+  ADD COLUMN scan_tried_at timestamptz,
   ADD CONSTRAINT file_version_scan_check CHECK (
     (scan_state = 'blocked') = (threat IS NOT NULL)
     AND CASE scan_state WHEN 'pending' THEN scanned_at IS NULL
                         WHEN 'unscanned' THEN true
                         ELSE scanned_at IS NOT NULL END);
+
+CREATE INDEX file_version_pending_idx ON app.file_version (created_at) WHERE scan_state = 'pending';
+CREATE INDEX file_version_rescan_idx ON app.file_version (scanned_at NULLS FIRST)
+  WHERE scan_state IN ('clean', 'unscanned');
 
 -- Set while the file has no released version: the only account that sees it. No foreign key, because
 -- the file must not become visible with the end of the account.
@@ -217,6 +223,54 @@ BEGIN
   END IF;
   PERFORM app.finish_file_scan(target, version_number, result, found_threat, clock_timestamp());
 END;
+$$;
+
+-- Queues a scan for pending versions that have none waiting or running: after an outage of the
+-- scanner, or when the scan was turned off. The payload is that of src/lib/files/scan.ts.
+CREATE FUNCTION app.requeue_pending_scans(batch integer) RETURNS void
+  LANGUAGE sql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH due AS (
+    SELECT v.file_id, v.number FROM app.file_version v
+     WHERE v.scan_state = 'pending' AND app.acting_account() IS NULL
+       AND (v.scan_tried_at IS NULL OR v.scan_tried_at < clock_timestamp() - interval '10 minutes')
+       AND NOT EXISTS (
+         SELECT 1 FROM app.job j
+          WHERE j.type = 'files.scan' AND j.status IN ('queued', 'running')
+            AND j.payload ->> 'fileId' = v.file_id::text
+            AND j.payload ->> 'version' = v.number::text)
+     ORDER BY v.created_at
+     LIMIT batch
+     FOR NO KEY UPDATE SKIP LOCKED
+  ), taken AS (
+    UPDATE app.file_version v SET scan_tried_at = clock_timestamp()
+      FROM due WHERE v.file_id = due.file_id AND v.number = due.number
+    RETURNING v.file_id, v.number
+  )
+  INSERT INTO app.job (type, payload)
+    SELECT 'files.scan', jsonb_build_object('fileId', file_id, 'version', number) FROM taken
+$$;
+
+-- Takes up the next usable version that is due for another scan: never scanned ones first, then
+-- the longest ago. Nothing while a job is due, new uploads go first.
+CREATE FUNCTION app.claim_rescan()
+  RETURNS TABLE (file_id uuid, number integer)
+  LANGUAGE sql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  UPDATE app.file_version v SET scan_tried_at = clock_timestamp()
+    FROM (SELECT x.file_id, x.number FROM app.file_version x
+           WHERE x.scan_state IN ('clean', 'unscanned') AND app.acting_account() IS NULL
+             AND (x.scanned_at IS NULL OR x.scanned_at < clock_timestamp() - interval '7 days')
+             AND (x.scan_tried_at IS NULL OR x.scan_tried_at < clock_timestamp() - interval '1 day')
+             AND NOT EXISTS (SELECT 1 FROM app.job j
+                              WHERE j.status = 'queued' AND j.run_at <= now())
+           ORDER BY x.scanned_at NULLS FIRST
+           LIMIT 1
+           FOR NO KEY UPDATE SKIP LOCKED) due
+   WHERE v.file_id = due.file_id AND v.number = due.number
+  RETURNING v.file_id, v.number
 $$;
 
 -- Internal. Writes the state, moves the file and tells whom it concerns: everybody of what they see

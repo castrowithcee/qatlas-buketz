@@ -28,10 +28,13 @@ services:
     environment:
       # Written into clamd.conf by the image. Without the two alerts clamd calls a file OK that is
       # encrypted or beyond its limits. Limits not named here are the defaults of clamd.
+      # MaxFileSize must not be below MaxScanSize: clamd silently cuts a larger entry of an archive
+      # off there and calls the rest OK.
       CLAMD_CONF_AlertEncrypted: "yes"
       CLAMD_CONF_AlertExceedsMax: "yes"
       CLAMD_CONF_StreamMaxLength: ${STORAGE_MAX_FILE_BYTES:-104857600}
-      CLAMD_CONF_MaxFileSize: ${STORAGE_MAX_FILE_BYTES:-104857600}
+      CLAMD_CONF_MaxFileSize: 400M
+      CLAMD_CONF_MaxScanSize: 400M
     volumes:
       - clamav-signatures:/var/lib/clamav
     # Not in the network of the database. Fetches its signatures from the internet.

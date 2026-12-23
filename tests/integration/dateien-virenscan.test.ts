@@ -587,3 +587,70 @@ INSERT INTO task_attachment (task_id, workspace_id, project_id, file_id) VALUES 
     expect(out).toContain("editor sees 00");
   });
 });
+
+describe("after an outage of the scanner", () => {
+  const health = async () => {
+    const response = await fetch(new URL("/api/health", baseUrl));
+    const { virusScan } = (await response.json()) as { virusScan: string };
+    return { status: response.status, virusScan };
+  };
+
+  it("catches up on what waits and scans what was there before", async () => {
+    const legacy = await upload("Bestand.txt", EICAR);
+    await scanned();
+    expect(await health()).toEqual({ status: 200, virusScan: "ok" });
+    let waiting: FileInfo;
+    compose(["stop", "-t", "0", "clamav"]);
+    try {
+      expect(await health()).toEqual({ status: 200, virusScan: "error" });
+      // As if it had been uploaded before there was a scan.
+      psql(
+        "postgres",
+        `UPDATE app.file_version SET scan_state = 'unscanned', threat = NULL, scanned_at = NULL, scan_tried_at = NULL
+          WHERE file_id = '${legacy.id}';
+         UPDATE app.file SET only_for = NULL WHERE id = '${legacy.id}'`,
+      );
+      waiting = await upload("Wartet.txt", "wartet");
+      const job = `FROM app.job WHERE type = 'files.scan' AND payload ->> 'fileId' = '${waiting.id}'`;
+      // The next attempt is the last one.
+      await waitFor(
+        async () =>
+          psql(
+            "postgres",
+            `UPDATE app.job SET attempts = max_attempts - 1, run_at = now()
+              WHERE status = 'queued' AND id IN (SELECT id ${job}) RETURNING 1`,
+          ),
+        (value) => value === "1",
+        30_000,
+        200,
+      );
+      const states = await waitFor(
+        async () => psql("postgres", `SELECT string_agg(status, ',') ${job}`),
+        (value) => value === "done",
+        30_000,
+        200,
+      );
+      expect(states).toBe("done");
+    } finally {
+      compose(["up", "-d", "--no-deps", "--wait", "clamav"]);
+    }
+    // The worker starts with a round, the next one follows a minute later.
+    compose(["restart", "worker"]);
+    const state = await waitFor(
+      async () =>
+        psql(
+          "postgres",
+          `SELECT string_agg(scan_state, ',' ORDER BY name) FROM app.file_version
+            WHERE file_id IN ('${legacy.id}', '${waiting.id}')`,
+        ),
+      (value) => value === "blocked,clean",
+      90_000,
+      500,
+    );
+    expect(state).toBe("blocked,clean");
+    expect((await send("reader", "GET", fileUrl(legacy))).status).toBe(404);
+    expect(await get("reader", fileUrl(waiting))).toMatchObject({
+      scanStatus: "clean",
+    });
+  });
+});
