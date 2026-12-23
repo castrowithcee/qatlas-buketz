@@ -8,6 +8,8 @@ import { buttonClass } from "@/app/_ui/button";
 import { TrashDaysForm } from "@/app/_ui/trash-days-form";
 import { MAX_TRASH_DAYS, YEAR_TRASH_DAYS } from "@/lib/workspaces/trash-days";
 import { changeTrashLimitAction } from "./actions";
+import { apiLimitTexts } from "./api-limits";
+import { ApiLimitsForm } from "./api-limits-form";
 import { LinkPreviewsForm } from "./link-previews-form";
 import { NetworksForm } from "./networks-form";
 import { StreamLimitsForm } from "./stream-limits-form";
@@ -20,6 +22,7 @@ export default async function InstanceSettingsPage() {
   const trash = await readInstanceSetting("trash.max_days");
   const previews = await readInstanceSetting("link_previews.enabled");
   const streams = await readInstanceSetting("sync.stream_limits");
+  const limits = await readInstanceSetting("api.limits");
   return (
     <AppPage title="Einstellungen">
       <Link href={ADMIN_PATH} className={`${buttonClass("quiet")} self-start`}>
@@ -59,6 +62,13 @@ export default async function InstanceSettingsPage() {
           account={String(streams.value.account)}
           token={String(streams.value.token)}
           version={streams.version}
+        />
+      </section>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-base font-semibold">Grenzen für Anfragen</h2>
+        <ApiLimitsForm
+          values={apiLimitTexts((name) => limits.value[name])}
+          version={limits.version}
         />
       </section>
     </AppPage>
