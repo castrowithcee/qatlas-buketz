@@ -3,9 +3,11 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, runAtEnd, withActingAccount, withTransaction } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { enqueueAfterChange } from "@/lib/jobs";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
 import { entryActor, instant, micros, type EntryActor } from "@/lib/tasks/sql";
+import { PAGE_CONTENT_JOB } from "./content-sql";
 import { checkEditable } from "./content-write";
 import {
   checkTarget,
@@ -393,9 +395,32 @@ export function restorePage(
     if (page.parentId !== null && !rows.some((r) => r.id === page.parentId)) {
       await recordPage(client, workspaceId, placeId, page.parentId);
     }
+    await followMissedContent(client, actor, ids);
     await recordPages(client, workspaceId, placeId, "upsert", rows);
     return { status: "restored" as const, page };
   });
+}
+
+/** The job that follows the content passes over a page in the trash, so it is due again afterwards. */
+async function followMissedContent(
+  client: PoolClient,
+  actor: Actor,
+  ids: string[],
+): Promise<void> {
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT h.page_id AS id FROM page_head h
+      WHERE h.page_id = ANY ($1::uuid[]) AND (h.revision > 0 OR h.state_revision IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM page_content c
+                         WHERE c.page_id = h.page_id AND c.revision >= h.revision)`,
+    [ids],
+  );
+  for (const { id } of rows) {
+    await enqueueAfterChange(client, PAGE_CONTENT_JOB, id, {
+      pageId: id,
+      accountId: actor.accountId,
+      tokenId: actor.tokenId ?? null,
+    });
+  }
 }
 
 /**
