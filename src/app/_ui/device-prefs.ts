@@ -30,6 +30,12 @@ export type DevicePrefs = {
   closed: Record<keyof typeof SIDEBAR_CLOSED_COOKIES, boolean>;
 };
 
+/** The workspace last chosen on this device if the account still has it, else its first. */
+export const lastWorkspace = <Workspace extends { id: string }>(
+  workspaces: Workspace[],
+  stored: string | null,
+) => workspaces.find(({ id }) => id === stored) ?? workspaces[0];
+
 export function devicePrefs(
   read: (cookie: string) => string | undefined,
 ): DevicePrefs {

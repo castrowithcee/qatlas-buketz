@@ -43,6 +43,11 @@ function get(path: string, cookie: string): Promise<Response> {
   });
 }
 
+/** The start page leads on to the projects of a workspace. */
+function home(cookie: string): Promise<Response> {
+  return fetch(new URL("/", baseUrl), { headers: { Cookie: cookie } });
+}
+
 async function hiddenFields(html: string): Promise<[string, string][]> {
   const form = html
     .match(/<form[^>]*>[\s\S]*?<\/form>/g)
@@ -138,7 +143,7 @@ DELETE FROM app.auth_user WHERE id IN (${list});`,
 describe("workspaces through the app", () => {
   it("lists a workspace for its members", async () => {
     for (const n of ["m1", "m2", "m3"] as const) {
-      const page = await get("/", cookies[n]);
+      const page = await home(cookies[n]);
       expect(page.status, n).toBe(200);
       const html = await page.text();
       expect(html, n).toContain(wsName);
@@ -148,10 +153,10 @@ describe("workspaces through the app", () => {
 
   it("does not list it for a non-member or a member of another workspace", async () => {
     for (const n of ["plain", "other"] as const) {
-      const html = await (await get("/", cookies[n])).text();
+      const html = await (await home(cookies[n])).text();
       expect(html, n).not.toContain(wsName);
     }
-    expect(await (await get("/", cookies.other)).text()).toContain(otherWsName);
+    expect(await (await home(cookies.other)).text()).toContain(otherWsName);
   });
 
   it("shows the administration list only to an instance admin with TOTP", async () => {
@@ -206,9 +211,9 @@ describe("workspaces through the app", () => {
       ),
     ).toBe("1");
 
-    expect(await (await get("/", cookies.target)).text()).toContain(newWsName);
+    expect(await (await home(cookies.target)).text()).toContain(newWsName);
     // The instance admin sees it in the administration, not on the start page.
     expect(await (await get("/admin", cookies.ia)).text()).toContain(newWsName);
-    expect(await (await get("/", cookies.ia)).text()).not.toContain(newWsName);
+    expect(await (await home(cookies.ia)).text()).not.toContain(newWsName);
   });
 });

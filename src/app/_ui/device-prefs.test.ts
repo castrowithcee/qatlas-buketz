@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   devicePrefs,
+  lastWorkspace,
   SIDEBAR_CLOSED_COOKIES,
   SIDEBAR_WIDTH_COOKIE,
 } from "./device-prefs";
@@ -26,5 +27,14 @@ describe("devicePrefs", () => {
       projects: false,
       teamspaces: true,
     });
+  });
+
+  it("takes the remembered workspace only if the account has it", () => {
+    const own = [{ id: "a" }, { id: "b" }];
+    expect(lastWorkspace(own, "b")).toBe(own[1]);
+    for (const stored of ["foreign", null]) {
+      expect(lastWorkspace(own, stored), String(stored)).toBe(own[0]);
+    }
+    expect(lastWorkspace([], "a")).toBeUndefined();
   });
 });
