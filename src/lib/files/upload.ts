@@ -47,7 +47,8 @@ export type UploadRefusal =
   | VersionConflict;
 
 /** Only the server knows it, it must not reach a client. */
-export type PendingUpload = { storageKey: string; target: UploadTarget };
+export type PendingContent = { storageKey: string };
+export type PendingUpload = PendingContent & { target: UploadTarget };
 export type ReceivedContent = StoredFile & { contentType: string };
 
 /** The largest file this instance accepts. */
@@ -129,7 +130,45 @@ async function findDestination(
   return { status: "ok", workspaceId, projectId, teamspaceId, name };
 }
 
-/** Registers a pending upload if the actor may make it, so that its content leaves a trace. */
+/**
+ * Registers contents that are about to be written, so that they leave a trace, and returns their
+ * storage keys. What becomes of them takes the entry away in its transaction.
+ */
+export async function registerContents(
+  client: PoolClient,
+  actor: Actor,
+  place: Pick<Destination, "workspaceId" | "projectId" | "teamspaceId">,
+  count: number,
+): Promise<string[]> {
+  const keys = Array.from({ length: count }, createStorageKey);
+  await registerKeys(client, actor, place, keys);
+  return keys;
+}
+
+/** The same for contents that lie in the storage already and shall become versions of files. */
+export async function registerKeys(
+  client: PoolClient,
+  actor: Actor,
+  place: Pick<Destination, "workspaceId" | "projectId" | "teamspaceId">,
+  keys: string[],
+): Promise<void> {
+  await client.query(
+    `INSERT INTO file_upload
+       (storage_key, workspace_id, project_id, teamspace_id, created_by, created_by_token)
+     SELECT key, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid
+       FROM unnest($1::text[]) AS key`,
+    [
+      keys,
+      place.workspaceId,
+      place.projectId,
+      place.teamspaceId,
+      actor.accountId,
+      actor.tokenId ?? null,
+    ],
+  );
+}
+
+/** Registers a pending upload if the actor may make it. */
 export function beginUpload(
   actor: Actor,
   target: UploadTarget,
@@ -137,27 +176,17 @@ export function beginUpload(
   return withActingAccount(actor, async (client) => {
     const destination = await findDestination(client, target);
     if (destination.status !== "ok") return destination;
-    const storageKey = createStorageKey();
-    await client.query(
-      `INSERT INTO file_upload
-         (storage_key, workspace_id, project_id, teamspace_id, created_by, created_by_token)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [
-        storageKey,
-        destination.workspaceId,
-        destination.projectId,
-        destination.teamspaceId,
-        actor.accountId,
-        actor.tokenId ?? null,
-      ],
-    );
-    return { status: "begun" as const, upload: { storageKey, target } };
+    const [storageKey] = await registerContents(client, actor, destination, 1);
+    return {
+      status: "begun" as const,
+      upload: { storageKey: storageKey!, target },
+    };
   });
 }
 
 /** Streams the content into the storage; null when it is larger than maxFileBytes. */
 export async function receiveUpload(
-  { storageKey }: PendingUpload,
+  { storageKey }: PendingContent,
   source: AsyncIterable<Uint8Array>,
 ): Promise<ReceivedContent | null> {
   const start: Uint8Array[] = [];
@@ -284,7 +313,7 @@ export function releaseUpload(
  */
 export async function discardUpload(
   actor: Actor,
-  { storageKey }: PendingUpload,
+  { storageKey }: PendingContent,
 ): Promise<void> {
   const discarded = await withActingAccount(actor, (client) =>
     client.query("DELETE FROM file_upload WHERE storage_key = $1", [

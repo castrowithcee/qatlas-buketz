@@ -6,6 +6,7 @@ import { encodeCursor } from "@/lib/api/query";
 import type { Actor } from "@/lib/auth/actor";
 import {
   newPagePath,
+  pageImportPath,
   pagePath,
   pageVersionsPath,
   placePagesPath,
@@ -61,13 +62,21 @@ export async function PlacePages({
   const { canCreate } = creation;
   const add = (label: string) =>
     canCreate && (
-      <Link
-        href={newPagePath(workspaceId, place)}
-        className={`${buttonClass("primary")} self-start`}
-      >
-        <Icon name="plus" />
-        {label}
-      </Link>
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href={newPagePath(workspaceId, place)}
+          className={`${buttonClass("primary")} self-start`}
+        >
+          <Icon name="plus" />
+          {label}
+        </Link>
+        <Link
+          href={pageImportPath(workspaceId, place)}
+          className={`${buttonClass()} self-start`}
+        >
+          Seiten importieren
+        </Link>
+      </div>
     );
 
   // Around both, so that a message outlives the last page that left.
