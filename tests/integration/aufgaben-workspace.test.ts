@@ -632,12 +632,13 @@ SELECT count(*) FROM app.field_value WHERE ${inOwn};`,
 
   it("cannot be written through", () => {
     for (const view of VIEWS) {
-      expect(as("editor", `DELETE FROM app.${view};`)).toContain(
-        `permission denied for view ${view}`,
-      );
+      expect(
+        psql(
+          "buketz_app",
+          `SELECT has_table_privilege('app.${view}', 'SELECT'), has_table_privilege('app.${view}', 'INSERT, UPDATE, DELETE, TRUNCATE')`,
+        ),
+        view,
+      ).toBe("t|f");
     }
-    expect(
-      as("editor", "UPDATE app.visible_task SET milestone = true;"),
-    ).toContain("permission denied for view visible_task");
   });
 });
