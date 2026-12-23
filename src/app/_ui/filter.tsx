@@ -89,7 +89,7 @@ export function FilterFields({ groups, value, onChange }: FilterProps) {
     const set = (ids: string[]) => onChange({ ...value, [group.id]: ids });
     return (
       <fieldset key={group.id} className="min-w-0">
-        <legend className="text-sm font-semibold break-words">
+        <legend className="max-w-full text-sm font-semibold wrap-anywhere">
           {group.name}
         </legend>
         {group.single && (
