@@ -59,6 +59,7 @@ async function scheduleCleanup(): Promise<void> {
   try {
     for (const type of [
       "idempotency.cleanup",
+      "rate_limits.cleanup",
       "changes.cleanup",
       "tasks.purge",
       "files.cleanup",

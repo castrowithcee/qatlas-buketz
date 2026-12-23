@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { API_RATE_LIMIT, errorSchema, type Endpoint } from "./contract";
+import {
+  ACCOUNT_FACTOR,
+  DEFAULT_LIMIT_VALUES as LIMITS,
+} from "@/lib/rate-limit/values";
+import { errorSchema, type Endpoint } from "./contract";
 import { endpoints } from "./endpoints";
 import {
   DEFAULT_LIMIT,
@@ -160,9 +164,13 @@ function operation(endpoint: Endpoint): Json {
   ];
   return {
     summary,
-    description: endpoint.batch
-      ? `${description} Can be part of POST /api/v1/batch.`
-      : description,
+    description: [
+      description,
+      ...(endpoint.batch ? ["Can be part of POST /api/v1/batch."] : []),
+      ...(endpoint.limit
+        ? [`Counts against the limit "${endpoint.limit}" as well.`]
+        : []),
+    ].join(" "),
     ...(all.length > 0 ? { parameters: all } : {}),
     ...(body
       ? {
@@ -199,7 +207,8 @@ export function buildOpenApiDocument(
       description: [
         "Versioned REST API. The path prefix /api/v1 stays stable for this contract.",
         "Authenticate with 'Authorization: Bearer <token>' (token created by a person under /konto/tokens) or with the session cookie. A Bearer header decides alone, the cookie is then ignored. A token acts with the rights of its account and no more; managing tokens, accounts, memberships and roles is not possible with a token. A token may be restricted to workspaces, to single projects, teamspaces and bases and to reading: anything outside behaves as if it did not exist, and a write with a read-only token answers 403 token_read_only. GET /api/v1/me shows the restriction.",
-        `Limit: ${API_RATE_LIMIT.max} requests per ${API_RATE_LIMIT.window} seconds per token (per account for cookie calls). Beyond it the API answers 429 with a Retry-After header in seconds.`,
+        `Limits per token, unless the instance or the token sets others: "requests" ${LIMITS.requests} per minute, "changes" ${LIMITS.changes} created, changed or deleted objects per minute, "concurrent" ${LIMITS.concurrent} requests at the same time, "search" ${LIMITS.search} and "exports" ${LIMITS.exports} per minute, which count as requests too. All tokens of an account together get ${ACCOUNT_FACTOR} times as much, calls with the session cookie count on their own. A limit may be used up at once and then fills up again steadily, there is none per hour or day.`,
+        'Every response to an authenticated call names the limits it counts against, the tighter one of token and account: RateLimit-Policy with q (the limit) and w (seconds), RateLimit with r (what is left) and t (seconds until it is full again), for example RateLimit: "requests";r=599;t=1, "concurrent";r=9. Beyond a limit nothing is counted and the API answers 429 with Retry-After in seconds and error.limit. To write a lot, use POST /api/v1/batch: it counts as one request, its operations count as changes.',
         `Lists: limit (1 to ${MAX_LIMIT}, default ${DEFAULT_LIMIT}), cursor (opaque, from nextCursor) and fields (comma separated, core fields without it). format=toon or Accept: ${TOON_MEDIA_TYPE} returns the same data as TOON (Token-Oriented Object Notation), which is smaller than JSON. Errors stay JSON.`,
         "Writes: every POST, PUT, PATCH and DELETE needs an Idempotency-Key header, except one that says it changes nothing. Repeating the same request with the same key within 24 hours returns the stored answer, refusals included, without executing again. Only a 5xx, a 429 or an authentication error is not stored, repeat those with the same key. The same key with another request answers 422 idempotency_key_reused.",
         "Versions: changeable resources carry an integer version. Changing or deleting one requires the version it is based on, as 'version' in the body or as If-Match. If it is outdated, the API changes nothing and answers 409 version_conflict with currentVersion. The content of a page and the description of a task have a revision of their own and join changes instead, see their endpoints.",
@@ -255,11 +264,21 @@ export function buildOpenApiDocument(
           },
         },
         RateLimited: {
-          ...errorResponse("Too many requests (code rate_limited)."),
+          ...errorResponse(
+            "Beyond a limit, which error.limit names (code rate_limited).",
+          ),
           headers: {
             "Retry-After": {
               description: "Seconds to wait.",
               schema: { type: "integer", minimum: 1 },
+            },
+            "RateLimit-Policy": {
+              description: "The limits of this call, on every response.",
+              schema: { type: "string" },
+            },
+            RateLimit: {
+              description: "What is left of them, on every response.",
+              schema: { type: "string" },
             },
           },
         },

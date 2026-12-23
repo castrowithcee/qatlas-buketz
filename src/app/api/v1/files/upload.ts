@@ -57,11 +57,12 @@ type Steps<Target, Upload extends PendingContent> = {
  * which also keeps their refusals.
  */
 export function answerContent<Target, Upload extends PendingContent>(
-  { request, auth: { actor } }: ApiContext,
+  { request, auth: { actor }, charge }: ApiContext,
   { readTarget, begin, release }: Steps<Target, Upload>,
 ): Promise<Response> {
   return runUpload(request, actor, {
     maxBytes: maxFileBytes(),
+    charge: () => charge(1),
     begin: async () => {
       const target = readTarget();
       // Saves the transfer where the length is known. What counts is the limit on the stream.

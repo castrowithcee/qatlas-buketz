@@ -165,7 +165,7 @@ export const baseEntryEndpoints: Endpoint[] = [
     method: "POST",
     path: `${ENTRIES}/batch`,
     summary: "Create and change many entries",
-    description: `${RULE} Takes up to ${MAX_WRITTEN_ENTRIES} entries of one table and counts as one request. The valid ones are written together, a wrong one does not stop the others: the answer is 200 as soon as the call itself is valid, so read the status of each result. ${MERGE} ${COMPUTED} The order is changed with the single call. The body is at most ${ENTRIES_MAX_BYTES / 1024 / 1024} MiB, about 8 KB for each of ${MAX_WRITTEN_ENTRIES} entries, else 413: split it then into several calls.`,
+    description: `${RULE} Takes up to ${MAX_WRITTEN_ENTRIES} entries of one table and counts as one request, each entry as one change. The valid ones are written together, a wrong one does not stop the others: the answer is 200 as soon as the call itself is valid, so read the status of each result. ${MERGE} ${COMPUTED} The order is changed with the single call. The body is at most ${ENTRIES_MAX_BYTES / 1024 / 1024} MiB, about 8 KB for each of ${MAX_WRITTEN_ENTRIES} entries, else 413: split it then into several calls.`,
     params: baseFieldTableParamsSchema,
     body: baseEntryBatchSchema,
     responses: { 200: baseEntryBatchResultSchema },

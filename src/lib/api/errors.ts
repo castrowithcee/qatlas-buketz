@@ -27,7 +27,17 @@ type ApiErrorDetails = {
   blocks?: string[];
   losses?: { id: string | null; kind: string }[];
   current?: { description: string; descriptionRevision: number };
+  limit?: { name: LimitName; value: number; retryAfter: number };
 };
+
+/** The limits a 429 may be about. */
+export type LimitName =
+  | "requests"
+  | "changes"
+  | "search"
+  | "exports"
+  | "concurrent"
+  | "link_previews";
 
 export type ApiErrorInit = {
   status: ApiErrorStatus;
@@ -63,15 +73,18 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
       ...(init.blocks === undefined ? {} : { blocks: init.blocks }),
       ...(init.losses === undefined ? {} : { losses: init.losses }),
       ...(init.current === undefined ? {} : { current: init.current }),
+      ...(init.limit === undefined ? {} : { limit: init.limit }),
     },
   };
 }
+
+const wholeSeconds = (seconds: number) => Math.max(1, Math.ceil(seconds));
 
 export function errorResponse(init: ApiErrorInit): Response {
   const headers = new Headers(API_BASE_HEADERS);
   if (init.status === 401) headers.set("WWW-Authenticate", "Bearer");
   if (init.retryAfter !== undefined) {
-    headers.set("Retry-After", String(Math.max(1, Math.ceil(init.retryAfter))));
+    headers.set("Retry-After", String(wholeSeconds(init.retryAfter)));
   }
   return Response.json(errorBody(init), { status: init.status, headers });
 }
@@ -214,14 +227,24 @@ export const errors = {
       field: "Idempotency-Key",
       next: "Use a new key for a new request. Repeat a request unchanged.",
     }),
-  rateLimited: (retryAfter: number) =>
-    new ApiError({
+  rateLimited: (
+    retryAfter: number,
+    limit?: { name: LimitName; value: number },
+    message = "Too many requests.",
+    /** Another way to go on, a sentence. */
+    hint?: string,
+  ) => {
+    const seconds = wholeSeconds(retryAfter);
+    const next = `Wait ${seconds} seconds (see Retry-After) and retry.`;
+    return new ApiError({
       status: 429,
       code: "rate_limited",
-      message: "Too many requests.",
-      next: `Wait ${Math.max(1, Math.ceil(retryAfter))} seconds (see Retry-After) and retry.`,
+      message,
+      next: hint ? `${next} ${hint}` : next,
       retryAfter,
-    }),
+      ...(limit ? { limit: { ...limit, retryAfter: seconds } } : {}),
+    });
+  },
   /** Not stored, so a repetition with the same Idempotency-Key executes. */
   unavailable: (retryAfter = 5) =>
     new ApiError({
