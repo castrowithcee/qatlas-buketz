@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { INVITATION_DAYS } from "@/lib/invitations";
+import { tooManyInvitations } from "@/lib/rate-limit/wait";
 import {
   addMember,
   changeMemberRole,
@@ -27,7 +28,7 @@ const DENIED = {
 } as const;
 
 const ADD_MESSAGES: Record<
-  Exclude<AddMemberResult["status"], "added" | "invited">,
+  Exclude<AddMemberResult["status"], "added" | "invited" | "limited">,
   string
 > = {
   ...DENIED,
@@ -102,7 +103,11 @@ export async function addMemberAction(
           : ""),
     };
   }
-  return { tone: "error", message: ADD_MESSAGES[result.status], entered };
+  const message =
+    result.status === "limited"
+      ? tooManyInvitations(result.retryAfter)
+      : ADD_MESSAGES[result.status];
+  return { tone: "error", message, entered };
 }
 
 export async function changeRoleAction(

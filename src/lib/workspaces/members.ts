@@ -4,6 +4,10 @@ import { normalizeEmail } from "@/lib/auth/email";
 import { accountActor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { issueInvitation } from "@/lib/invitations";
+import {
+  withInvitationMail,
+  type InvitationLimited,
+} from "@/lib/invitations/limit";
 import { errorFields, log } from "@/lib/log";
 import { sendMail, type Mail } from "@/lib/mail";
 import { clientHasWorkspacePermission } from "@/lib/permissions";
@@ -135,7 +139,9 @@ export function addedMailText(
   };
 }
 
-export type AddMemberResult =
+export type AddMemberResult = AddedMember | InvitationLimited;
+
+type AddedMember =
   | { status: "added"; email: string; mailed: boolean }
   | { status: "invited"; email: string; replaced: boolean }
   | { status: Denied }
@@ -172,6 +178,21 @@ export async function addMember(
   if (!email) return { status: "invalid_email" };
   if (!UUID.test(input.roleId)) return { status: "invalid_role" };
 
+  return withInvitationMail(
+    workspaceId,
+    () => addOrInvite(actor, workspaceId, { ...input, email }, deliver),
+    (result) =>
+      result.status === "invited" ||
+      (result.status === "added" && result.mailed),
+  );
+}
+
+async function addOrInvite(
+  actor: string,
+  workspaceId: string,
+  { email, ...input }: { email: string; roleId: string; name?: string },
+  deliver: (mail: Mail) => Promise<void>,
+): Promise<AddedMember> {
   const outcome = await withActingAccount(
     accountActor(actor),
     async (client) => {

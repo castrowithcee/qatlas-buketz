@@ -270,7 +270,7 @@ export async function signInByForm(
 
   const account = createHash("sha256").update(email).digest("hex");
   sql(
-    `DELETE FROM app.auth_rate_limit WHERE key LIKE '${ip}|%' OR key = '${account}|/konto-anmeldung';`,
+    `DELETE FROM app.rate_limit_counter WHERE key LIKE '%:${ip}%' OR key = 'sign-in-account:${account}';`,
   );
 }
 

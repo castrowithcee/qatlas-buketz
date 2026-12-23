@@ -249,7 +249,13 @@ SET session_replication_role = origin;
 INSERT INTO app.search_synonym (workspace_id, terms, keys)
   VALUES (pg_temp.id('workspace', 1), ARRAY['fastrohöung', 'verbaen', 'baba rechbaung'], '{}');
 ${DROP_SEARCH_INDEXES}
-SELECT app.rebuild_search_index();
+SELECT app.request_search_rebuild();
+COMMIT;
+ANALYZE;
+SET synchronous_commit = off;
+`;
+const INDEX_FILL = `
+BEGIN;
 ${CREATE_SEARCH_INDEXES}
 COMMIT;
 VACUUM ANALYZE;
@@ -913,6 +919,17 @@ async function main(): Promise<void> {
     if (mode === "fill") {
       if (!rows[0]!.empty) throw new Error("The database holds accounts");
       await run(FILL);
+      // Step by step as the worker does it. In one block of SQL the server would not learn of the
+      // growing tables and keep to the plans for empty ones.
+      let left = true;
+      while (left) {
+        await admin.query("SELECT app.rebuild_search_step()");
+        const { rows } = await admin.query<{ left: boolean }>(
+          "SELECT EXISTS (SELECT 1 FROM app.search_rebuild) AS left",
+        );
+        left = rows[0]!.left;
+      }
+      await run(INDEX_FILL);
       return;
     }
     if (!rows[0]!.filled) throw new Error("The database is not filled");
