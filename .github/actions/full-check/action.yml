@@ -10,7 +10,7 @@ runs:
   using: composite
   steps:
     - name: Prepare the stack configuration
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh prepare-the-stack-configuration {0}
       # Shell variables win over .env in compose, so PUBLIC_URL matches the published test port
       # (the origin check compares against it) without editing the template.
       run: |
@@ -40,26 +40,26 @@ runs:
         cache: npm
 
     - run: npm ci
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh npm-ci {0}
     - run: npm run lint
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh lint {0}
     - run: npm run typecheck
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh typecheck {0}
     - run: npm test
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh unit-tests {0}
     - run: npm run build
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh build {0}
     - run: npm run build:worker
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh build-worker {0}
     - run: npm run build:cli
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh build-cli {0}
 
     - name: Start the stack
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh start-the-stack {0}
       run: docker compose up -d --build --wait
 
     - name: Look for sharp and libvips in the app image
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh look-for-sharp-and-libvips {0}
       run: |
         files="$(docker compose exec -T app find / -xdev 2> /dev/null)" || true
         grep -qx /app/server.js <<< "$files" || { echo "::error::cannot list the files of the app image"; exit 1; }
@@ -69,13 +69,13 @@ runs:
         fi
 
     - name: Integration tests
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh integration-tests {0}
       run: npm run test:integration
 
     # The image holds the browsers with their system packages, whose mirror is sometimes slow. The
     # tests themselves stay on the runner, because they call docker compose.
     - name: Start the browsers
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh start-the-browsers {0}
       run: |
         version="$(node -p 'require("@playwright/test/package.json").version')"
         image="mcr.microsoft.com/playwright:v$version-noble"
@@ -91,12 +91,12 @@ runs:
         echo "PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3010/" >> "$GITHUB_ENV"
 
     - name: Browser tests
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh browser-tests {0}
       run: npm run test:browser
 
     - name: Repeat new and changed tests
       if: inputs.repeat-tests-since != ''
-      shell: bash
+      shell: bash .github/scripts/logged-step.sh repeat-new-and-changed-tests {0}
       env:
         BASE: ${{ inputs.repeat-tests-since }}
       run: .github/scripts/repeat-changed-tests.sh "$BASE"
@@ -110,3 +110,9 @@ runs:
       if: always()
       shell: bash
       run: docker compose down -v
+
+    # Last, because the container logs above are longer than the part of the job log most readers get.
+    - name: Report the failed step
+      if: failure()
+      shell: bash
+      run: .github/scripts/report-failed-step.sh
