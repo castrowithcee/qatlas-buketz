@@ -339,7 +339,7 @@ $$;
 -- it again. Its revision is the one in app.task, so a task that is behind the checkpoint waits. So
 -- does one in the trash, because restoring it needs the version that the trash shows.
 
--- The next tasks by id with something to delete, and the last revision of it.
+-- The next tasks by id with something to delete, and the last revision of it. None for an account.
 CREATE FUNCTION app.covered_task_descriptions(after uuid, batch integer)
   RETURNS TABLE (task_id uuid, revision integer)
   LANGUAGE sql STABLE SECURITY DEFINER
@@ -354,8 +354,9 @@ AS $$
      SELECT max(c.revision) AS revision FROM app.task_description_change c
       WHERE c.task_id = t.id AND c.revision <= h.covered_revision
         AND c.created_at <= now() - interval '25 hours') r
-   WHERE t.version_description_revision >= r.revision
-      OR (t.description_revision >= r.revision AND t.deleted_at IS NULL)
+   WHERE app.acting_account() IS NULL
+     AND (t.version_description_revision >= r.revision
+       OR (t.description_revision >= r.revision AND t.deleted_at IS NULL))
    ORDER BY t.id LIMIT batch
 $$;
 
