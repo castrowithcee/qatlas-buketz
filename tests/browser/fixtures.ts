@@ -204,3 +204,27 @@ export async function hydrated(element: Locator) {
     )
     .toBe(true);
 }
+
+/** Lets the test take the service `collab` away and give it back, with everything else still there. */
+export async function controlService(context: BrowserContext) {
+  const cuts = new Set<() => Promise<unknown>>();
+  let isGone = false;
+  await context.routeWebSocket(/\/collab\//, (socket) => {
+    if (isGone) return socket.close({ code: 1013, reason: "later" });
+    const service = socket.connectToServer();
+    cuts.add(() =>
+      Promise.all([
+        socket.close({ code: 1012, reason: "restart" }),
+        service.close(),
+      ]),
+    );
+  });
+  return {
+    async take() {
+      isGone = true;
+      for (const cut of cuts) await cut();
+      cuts.clear();
+    },
+    giveBack: () => void (isGone = false),
+  };
+}

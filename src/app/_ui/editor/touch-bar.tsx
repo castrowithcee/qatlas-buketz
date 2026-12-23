@@ -60,7 +60,13 @@ const TOOLS: BarTool[] = [
  * At the lower edge of what is seen, right above an on-screen keyboard, as long as somebody writes. What needs more
  * room opens as a sheet from below.
  */
-export function TouchBar({ editor }: { editor: Editor }) {
+export function TouchBar({
+  editor,
+  label = "Seite bearbeiten",
+}: {
+  editor: Editor;
+  label?: string;
+}) {
   const { box, hasFocus, handlers } = useToolbar(editor);
   const holder = useRef<HTMLDivElement>(null);
   const isOpen = useEditorValue(editor, (state) => openTool(state) !== null);
@@ -79,7 +85,10 @@ export function TouchBar({ editor }: { editor: Editor }) {
     const place = () => {
       const seen = seenArea();
       const edge = seen.top + seen.height;
-      const nav = document.querySelector("[data-app-nav]");
+      // A dialog lies over the navigation.
+      const nav = holder.current!.closest("dialog")
+        ? null
+        : document.querySelector("[data-app-nav]");
       const { top = 0 } = nav?.getBoundingClientRect() ?? {};
       // On wide screens the navigation is at the side and begins at the top.
       const end = top > 0 ? Math.min(edge, top) : edge;
@@ -130,7 +139,7 @@ export function TouchBar({ editor }: { editor: Editor }) {
         <div
           ref={box}
           role="toolbar"
-          aria-label="Seite bearbeiten"
+          aria-label={label}
           {...handlers}
           className="border-line bg-surface text-fg absolute inset-x-0 bottom-0 flex touch-pan-x justify-between overflow-x-auto overscroll-contain border-t pr-[env(safe-area-inset-right)] pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--below,0px)))] pl-[env(safe-area-inset-left)]"
         >

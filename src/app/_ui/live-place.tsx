@@ -55,7 +55,10 @@ export function LivePlace({
         // Before the pages go away with the place.
         const cleared = losePages(place.id);
         const rescued = () =>
-          takeRescuedTexts().map(({ text }) => ({ label: "Seite", text }));
+          takeRescuedTexts().map(({ text, isTask }) => ({
+            label: isTask ? "Beschreibung" : "Seite",
+            text,
+          }));
         const own = [
           ...takeOwnTexts(projectKey(accountId, place.id)),
           ...rescued(),

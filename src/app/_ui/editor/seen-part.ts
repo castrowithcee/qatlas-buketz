@@ -3,6 +3,7 @@
 import { Extension, type Editor } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
+import { scrollerOf } from "../drag";
 import { seenArea } from "../place-box";
 
 /** Between the cursor and the edge, as ProseMirror has it by itself. */
@@ -64,7 +65,9 @@ export const SeenPart = Extension.create({
       if (!anchor) return;
       const by = anchor.now() - anchor.top;
       anchor = null;
-      if (Math.abs(by) >= 1) window.scrollBy(0, by);
+      if (Math.abs(by) >= 1) {
+        (scrollerOf(editor.view.dom) ?? window).scrollBy(0, by);
+      }
     });
   },
 });

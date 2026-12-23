@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getSessionActor } from "@/lib/auth/access";
 import { readTargetTitles } from "@/lib/pages";
 import { REFERENCE_KINDS } from "@/lib/pages/format/types";
+import { readProjectTargetTitles, readTaskTargetTitles } from "@/lib/tasks";
 import { MAX_TITLES, type LoadTitles } from "./titles";
 
 const TARGETS = z
@@ -16,13 +17,37 @@ const TARGETS = z
   )
   .max(MAX_TITLES);
 
-/** Titles of those objects that the account may see from this page. */
-export async function loadTitlesAction(
-  pageId: string,
+async function load(
+  read: typeof readTargetTitles,
+  id: string,
   targets: Parameters<LoadTitles>[0],
 ): ReturnType<LoadTitles> {
   const actor = await getSessionActor(await headers());
   const asked = TARGETS.safeParse(targets);
   if (!actor || !asked.success) return [];
-  return readTargetTitles(actor, String(pageId), asked.data);
+  return read(actor, String(id), asked.data);
+}
+
+/** Titles of those objects that the account may see from this page. */
+export async function loadTitlesAction(
+  pageId: string,
+  targets: Parameters<LoadTitles>[0],
+): ReturnType<LoadTitles> {
+  return load(readTargetTitles, pageId, targets);
+}
+
+/** The same for the description of a task. */
+export async function loadTaskTitlesAction(
+  taskId: string,
+  targets: Parameters<LoadTitles>[0],
+): ReturnType<LoadTitles> {
+  return load(readTaskTargetTitles, taskId, targets);
+}
+
+/** The same for the description of a task that does not exist yet. */
+export async function loadProjectTitlesAction(
+  projectId: string,
+  targets: Parameters<LoadTitles>[0],
+): ReturnType<LoadTitles> {
+  return load(readProjectTargetTitles, projectId, targets);
 }

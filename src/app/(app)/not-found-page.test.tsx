@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import "fake-indexeddb/auto";
 import {
   act,
   cleanup,
@@ -7,6 +8,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readChanges, writeChange } from "@/app/_ui/local-changes";
 import { handOver } from "@/app/_ui/own-text";
 import { dropUnsent, taskKey, useSave } from "@/app/_ui/use-save";
 import { NotFoundPage } from "./not-found-page";
@@ -39,7 +41,8 @@ async function open(pathname: string, status: number) {
   next.pathname = pathname;
   fetched.mockResolvedValue({ status });
   render(<NotFoundPage accountId="a" />);
-  await act(async () => {});
+  // The device answers later than the next turn.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 }
 const offered = () =>
   screen
@@ -89,6 +92,24 @@ describe("NotFoundPage", () => {
     await open("/workspaces/w/projekte/p/aufgaben/one", 500);
     expect(offered()).toEqual([]);
     expect(sessionStorage.length).toBe(1);
+  });
+
+  it("offers what was written in the description of the lost task and not stored", async () => {
+    const change = {
+      accountId: "a",
+      pageId: "tasks/one",
+      updates: [],
+      round: 1,
+    };
+    await writeChange({ ...change, id: "1", text: "Mein Satz" });
+    await writeChange({ ...change, id: "2", accountId: "b", text: "Fremd" });
+    await open("/workspaces/w/projekte/p/aufgaben/one", 500);
+    expect(offered()).toEqual([]);
+    cleanup();
+    await open("/workspaces/w/projekte/p/aufgaben/one", 200);
+    expect(offered()).toEqual(["Mein Satz"]);
+    expect(await readChanges("a", "tasks/one")).toEqual([]);
+    expect(await readChanges("b", "tasks/one")).toHaveLength(1);
   });
 
   // The last one: from here on this document only waits for the next load.

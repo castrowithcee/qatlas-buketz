@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import "fake-indexeddb/auto";
 import {
   act,
   cleanup,
@@ -8,6 +9,8 @@ import {
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { writeChange } from "@/app/_ui/local-changes";
+import { RescuedTextSheet } from "@/app/_ui/rescued-text";
 import { Sheet } from "@/app/_ui/sheet";
 import { dropUnsent } from "@/app/_ui/use-save";
 import type { Control } from "../values";
@@ -24,6 +27,10 @@ vi.mock("../../einstellungen/papierkorb/actions", () => ({
   restoreTaskAction: server.restore,
 }));
 vi.mock("../actions", () => ({ saveValueAction: server.save }));
+// The comment field stays the text field that it is without the editor.
+vi.mock("@/app/_ui/editor/markdown-editor", () => ({
+  MarkdownEditor: () => null,
+}));
 vi.mock("../comment-actions", () => ({ addCommentAction: server.add }));
 vi.mock("@/app/(app)/hinweise/actions", () => ({ markReadAction: vi.fn() }));
 
@@ -69,7 +76,7 @@ const stand = (
   </TaskStand>
 );
 const comment = () =>
-  screen.getByLabelText<HTMLTextAreaElement>("Neuer Kommentar (Markdown)");
+  screen.getByLabelText<HTMLTextAreaElement>("Neuer Kommentar");
 const write = (value: string) => {
   comment().focus();
   fireEvent.change(comment(), { target: { value } });
@@ -179,6 +186,32 @@ describe("TaskStand", () => {
     }
     render(stand("found"));
     expect(comment().value).toBe("");
+  });
+
+  it("offers what was not stored of the description only once the task is lost", async () => {
+    await writeChange({
+      id: "1",
+      accountId: "a",
+      pageId: "tasks/t",
+      updates: [],
+      text: "Mein Satz",
+      round: 1,
+    });
+    const page = (trash: Parameters<typeof stand>[0]) => (
+      <>
+        <RescuedTextSheet />
+        {stand(trash)}
+      </>
+    );
+    const { rerender } = render(page("found"));
+    rerender(page({ version: 4 }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByLabelText("Dein Text")).toBeNull();
+    rerender(page(null));
+    const own = await screen.findByLabelText<HTMLTextAreaElement>("Dein Text");
+    expect(own.value).toBe("Mein Satz");
+    fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text verwerfen" }));
   });
 
   it("offers what was entered once the right to change it ends, until it is back", () => {

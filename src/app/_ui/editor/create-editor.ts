@@ -3,6 +3,7 @@ import Collaboration from "@tiptap/extension-collaboration";
 import { Plugin } from "@tiptap/pm/state";
 import type * as Y from "yjs";
 import { FRAGMENT } from "@/lib/pages/collab/shape";
+import type { SchemaName } from "@/lib/pages/format/validate";
 import { BlockIds } from "./block-ids";
 import { Keyboard } from "./keyboard";
 import { pageLimits, type Refusal } from "./limits";
@@ -32,12 +33,14 @@ const EmptyHint = Extension.create({
 });
 
 /**
- * An editor of the page in the document, with everything a page can hold. Menus and more shortcuts come in as
+ * An editor of the page in the document, with everything its schema can hold. Menus and more shortcuts come in as
  * further extensions.
  */
 export function createPageEditor({
   element,
   document,
+  schema = "page",
+  label = "Inhalt der Seite",
   titles,
   extensions = [],
   onRefused,
@@ -46,6 +49,9 @@ export function createPageEditor({
 }: {
   element: HTMLElement;
   document: Y.Doc;
+  schema?: SchemaName;
+  /** Its name for a screen reader. */
+  label?: string;
   titles: PageTitles;
   extensions?: Extensions;
   /** A change would break a limit of the format and is not made. */
@@ -65,11 +71,11 @@ export function createPageEditor({
     // Without it an editor removes what it does not know, for everybody.
     enableContentCheck: true,
     extensions: [
-      ...formatExtensions(unknown),
+      ...formatExtensions(unknown, schema),
       Collaboration.configure({ fragment }),
       nodeViews(titles),
       BlockIds,
-      pageLimits(onRefused),
+      pageLimits(onRefused, schema),
       Keyboard,
       EmptyHint,
       ...extensions,
@@ -79,7 +85,7 @@ export function createPageEditor({
         class: "page-content",
         role: "textbox",
         "aria-multiline": "true",
-        "aria-label": "Inhalt der Seite",
+        "aria-label": label,
       },
     },
     onContentError: () =>

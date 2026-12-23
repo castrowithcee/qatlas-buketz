@@ -15,7 +15,8 @@ test("mentions a person who follows the bell to the comment", async ({
 
   const sheet = page.getByRole("dialog", { name: "Aufgabe", exact: true });
   const field = sheet.getByRole("textbox", { name: /Neuer Kommentar/ });
-  await hydrated(field);
+  // The editor has taken the place of the text field.
+  await expect(field).toHaveAttribute("contenteditable", "true");
   await field.pressSequentially("Schau mal @Kol");
   await expect(
     sheet.getByRole("option", { name: colleague.name }),
@@ -32,7 +33,23 @@ test("mentions a person who follows the bell to the comment", async ({
   await field.press("Enter");
   await field.pressSequentially("danke");
   await sheet.getByRole("button", { name: "Kommentieren" }).click();
-  await expect(sheet.getByText(`@${colleague.name}`)).toBeVisible();
+  const written = sheet.getByRole("listitem").filter({ hasText: "danke" });
+  await expect(written.getByText(`@${colleague.name}`)).toBeVisible();
+  await expect(field).toHaveText("");
+  // Changing it elsewhere keeps the mention.
+  await written
+    .getByRole("button", { name: "Bearbeiten", exact: true })
+    .click();
+  const change = written.getByRole("textbox", {
+    name: "Kommentar",
+    exact: true,
+  });
+  await expect(change).toHaveAttribute("contenteditable", "true");
+  await expect(change).toBeFocused();
+  await change.pressSequentially(" schön");
+  await written.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(written.getByText("danke schön")).toBeVisible();
+  await expect(written.getByText(`@${colleague.name}`)).toBeVisible();
   // So that the mention is not in the first page of the comments.
   colleague.addComments(title, 21);
 

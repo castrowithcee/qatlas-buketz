@@ -1,0 +1,161 @@
+"use client";
+
+import type { Editor, Extension } from "@tiptap/core";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type * as Y from "yjs";
+import { MAX_BLOCKS } from "@/lib/pages/format/limits";
+import type { SchemaName } from "@/lib/pages/format/validate";
+import { useMedia } from "../use-media";
+import { AgentMarks } from "./agent-marks";
+import { BlockHandle, BlockMenu } from "./block-handle";
+import { createPageEditor } from "./create-editor";
+import { FormatBar } from "./format-bar";
+import type { Refusal } from "./limits";
+import { pageTools } from "./page-tools";
+import type { Presence } from "./presence";
+import { remoteCursors } from "./remote-cursors";
+import { SlashMenu } from "./slash-menu";
+import { PageTitles, type LoadTitles } from "./titles";
+import { TOUCH, TouchBar } from "./touch-bar";
+
+const REFUSED: Partial<Record<Refusal, string>> = {
+  too_many_blocks: `Ein Text hat höchstens ${MAX_BLOCKS.toLocaleString("de-DE")} Bausteine.`,
+  too_deep: "Tiefer lassen sich Bausteine nicht verschachteln.",
+  paragraph_too_complex:
+    "Dieser Absatz hat zu viele Auszeichnungen. Teile ihn auf.",
+  change_too_large:
+    "Das ist zu viel auf einmal. Füge es in kleineren Teilen ein.",
+};
+const NOT_POSSIBLE = "Das geht an dieser Stelle nicht.";
+
+/** What the text is called where it is shown. Stays the same one. */
+export type AreaWords = {
+  /** For a screen reader. */
+  field: string;
+  toolbar: string;
+  /** Where another sentence says it better. */
+  refused?: Partial<Record<Refusal, string>>;
+};
+
+/**
+ * The text to write in with all of its tools. It knows nothing of where the document comes from or goes to, so one
+ * that is only in this browser will do.
+ */
+export function EditorArea({
+  doc,
+  presence,
+  schema,
+  words,
+  limit,
+  isWritable,
+  loadTitles,
+  agentMessage,
+  onChange,
+  onNotice,
+  onCannotShow,
+}: {
+  doc: Y.Doc;
+  /** Who else has it open. */
+  presence?: Presence;
+  schema: SchemaName;
+  words: AreaWords;
+  /** One more limit, see `textLimit`. Stays the same one. */
+  limit?: (onRefused: (code: Refusal) => void) => Extension;
+  isWritable: boolean;
+  loadTitles: LoadTitles;
+  agentMessage?: string;
+  /** Also once in the beginning. */
+  onChange?: (editor: Editor) => void;
+  /** Tells the author something about the last change. */
+  onNotice: (message: string) => void;
+  /** It has something that no editor can show. It keeps all of that, but cannot be changed here. */
+  onCannotShow: () => void;
+}) {
+  const isTouch = useMedia(TOUCH);
+  const area = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const editor = useRef<Editor>(null);
+  /** The same for the menus, once it is ready. */
+  const [ready, setReady] = useState<Editor | null>(null);
+  /** Counts the editors that could not show the text, but a new one can. */
+  const [round, setRound] = useState(0);
+
+  const load = useEffectEvent(loadTitles);
+  const notice = useEffectEvent(onNotice);
+  const cannotShow = useEffectEvent(onCannotShow);
+  const change = useEffectEvent((changed: Editor) => onChange?.(changed));
+
+  useEffect(() => {
+    const titles = new PageTitles((targets) => load(targets));
+    const refuse = (code: Refusal) =>
+      notice({ ...REFUSED, ...words.refused }[code] ?? NOT_POSSIBLE);
+    const created = createPageEditor({
+      element: host.current!,
+      document: doc,
+      schema,
+      label: words.field,
+      titles,
+      extensions: [
+        ...pageTools({ schema, titles, onNotice: (it) => notice(it) }),
+        ...(limit ? [limit(refuse)] : []),
+        ...(presence ? [remoteCursors(presence)] : []),
+      ],
+      onRefused: refuse,
+      onUnknown: (canRetry) => {
+        if (canRetry) setRound((count) => count + 1);
+        else cannotShow();
+      },
+      onChange(changed) {
+        setReady(changed);
+        change(changed);
+      },
+    });
+    editor.current = created;
+    return () => {
+      setReady(null);
+      created.destroy();
+      editor.current = null;
+    };
+  }, [doc, presence, round, schema, words, limit]);
+
+  useEffect(() => {
+    editor.current?.setEditable(isWritable, false);
+  }, [isWritable, doc, presence, round, schema, words, limit]);
+
+  return (
+    <div
+      ref={area}
+      className="relative"
+      onKeyDown={(event) => {
+        // It has closed something in the text, and must not close the sheet around it, too.
+        if (event.key === "Escape" && event.defaultPrevented) {
+          event.stopPropagation();
+        }
+      }}
+    >
+      {ready && isWritable && <BlockHandle editor={ready} area={area} />}
+      <div ref={host} />
+      {ready && presence && (
+        <AgentMarks
+          editor={ready}
+          presence={presence}
+          area={area}
+          message={agentMessage}
+        />
+      )}
+      {ready && isWritable && (
+        <>
+          <SlashMenu editor={ready} />
+          {isTouch ? (
+            <TouchBar editor={ready} label={words.toolbar} />
+          ) : (
+            <>
+              <BlockMenu editor={ready} />
+              <FormatBar editor={ready} />
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

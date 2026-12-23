@@ -13,12 +13,16 @@ async function openSheet(page: Page, projectPath: string, title: string) {
 }
 
 const commentField = (task: Locator) =>
-  task.getByRole("textbox", { name: "Neuer Kommentar (Markdown)" });
+  task.getByRole("textbox", { name: "Neuer Kommentar" });
 const keptText = (task: Locator, name: string) =>
   task.getByRole("textbox", { name, exact: true });
 
+/** The editor has taken the place of the text field, and takes input. */
+const isWritable = (field: Locator) =>
+  expect(field).toHaveAttribute("contenteditable", "true");
+
 async function draftComment(task: Locator) {
-  await hydrated(commentField(task));
+  await isWritable(commentField(task));
   await commentField(task).fill(DRAFT);
 }
 
@@ -50,7 +54,10 @@ for (const { as, width } of [
     await expect(
       task.getByRole("heading", { name: title, exact: true }),
     ).toBeVisible();
-    await expect(commentField(task)).toBeDisabled();
+    await expect(commentField(task)).toHaveAttribute(
+      "contenteditable",
+      "false",
+    );
     await expect(keptText(task, "Kommentar")).toHaveValue(DRAFT);
     await expect(keptText(task, "Kommentar")).not.toBeEditable();
     expect(
@@ -62,18 +69,18 @@ for (const { as, width } of [
     ).toBeLessThanOrEqual(0);
 
     await task.getByRole("button", { name: "Wiederherstellen" }).press("Enter");
-    await expect(commentField(task)).toBeEnabled();
+    await isWritable(commentField(task));
     await expect(task.getByText("Diese Aufgabe wurde gelöscht.")).toHaveCount(
       0,
     );
-    await expect(commentField(task)).toHaveValue(DRAFT);
+    await expect(commentField(task)).toHaveText(DRAFT);
     const comment = task.getByRole("listitem").filter({ hasText: DRAFT });
     await expect(comment).toHaveCount(0);
     await task
       .getByRole("button", { name: "Kommentieren", exact: true })
       .click();
     await expect(comment).toBeVisible();
-    await expect(commentField(task)).toHaveValue("");
+    await expect(commentField(task)).toHaveText("");
   });
 }
 
@@ -98,7 +105,7 @@ test("keeps what is written in a field that somebody archives", async ({
   await expect(notice).toBeVisible();
   await expect(keptText(sheet, "Notiz")).toHaveValue(DRAFT);
   await expect(keptText(sheet, "Notiz")).not.toBeEditable();
-  await expect(commentField(sheet)).toBeEnabled();
+  await isWritable(commentField(sheet));
   await sheet.getByRole("button", { name: "Eingabe verwerfen" }).click();
   await expect(notice).toHaveCount(0);
 });
@@ -131,8 +138,8 @@ for (const width of [375, 1280]) {
     }
 
     member.mayEdit(true);
-    await expect(commentField(sheet)).toHaveValue(DRAFT);
-    await expect(commentField(sheet)).toBeEditable();
+    await expect(commentField(sheet)).toHaveText(DRAFT);
+    await isWritable(commentField(sheet));
     await expect(keptText(sheet, "Notiz")).toHaveValue(DRAFT);
     await expect(keptText(sheet, "Notiz")).toBeEditable();
     await expect(sheet.getByText(/nicht mehr (bearbeiten|komm)/)).toHaveCount(

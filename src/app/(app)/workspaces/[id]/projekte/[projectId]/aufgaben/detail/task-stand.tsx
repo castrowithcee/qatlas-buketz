@@ -18,7 +18,9 @@ import {
   UNAVAILABLE,
   type OwnText,
 } from "@/app/_ui/own-text";
+import { loseDescription } from "@/app/_ui/open-pages";
 import { taskKey, useUnsent } from "@/app/_ui/use-save";
+import { collabTaskName } from "@/lib/pages/collab-protocol";
 import {
   restoreTaskAction,
   type RestoreAnswer,
@@ -32,6 +34,9 @@ import { Hidden, NO_ANSWER, useSend } from "./use-send";
 type Place = { accountId: string; projectId: string; taskId: string };
 
 const TellTorn = createContext(() => {});
+
+/** Whether the task lies in the trash, for an input that a disabled fieldset does not stop. */
+export const TaskDeleted = createContext(false);
 
 /** In the place of a section whose data was gone already while the rest of the task was not. */
 export function TornStand() {
@@ -106,7 +111,7 @@ export function TaskStand({
     }
   }, [deleted]);
 
-  if (lost) return <Unavailable prefix={prefix} />;
+  if (lost) return <Unavailable {...place} prefix={prefix} />;
   if (!stand) return children;
   return (
     <div ref={frame} tabIndex={-1} className="flex min-w-0 flex-col gap-4">
@@ -135,7 +140,7 @@ export function TaskStand({
             if (before) setStand(before);
           }}
         >
-          {stand.children}
+          <TaskDeleted value={deleted}>{stand.children}</TaskDeleted>
         </TellTorn>
       </fieldset>
     </div>
@@ -204,7 +209,11 @@ function Deleted({
   );
 }
 
-function Unavailable({ prefix }: { prefix: string }) {
+function Unavailable({
+  accountId,
+  taskId,
+  prefix,
+}: Place & { prefix: string }) {
   const [texts, setTexts] = useState<OwnText[]>([]);
   useEffect(() => {
     const own = takeOwnTexts(prefix);
@@ -212,7 +221,8 @@ function Unavailable({ prefix }: { prefix: string }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setTexts((all) => [...all, ...own]);
     dropPageData();
-  }, [prefix]);
+    void loseDescription(accountId, collabTaskName(taskId), "gone");
+  }, [accountId, taskId, prefix]);
   return (
     <div className="flex flex-col gap-4">
       <div role="alert">
