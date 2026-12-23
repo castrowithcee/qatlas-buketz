@@ -16,6 +16,7 @@ import {
   type TaskOrder,
   type TaskSort,
 } from "@/lib/tasks/rules";
+import { MAX_MENTIONS, MENTION_PREFIX } from "@/lib/notifications/rules";
 import { versionField, type Endpoint } from "../contract";
 import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
 import { fieldsParam, listQuery } from "../query";
@@ -114,7 +115,7 @@ const scopeField = z.enum(SUBTREE_SCOPES).optional().meta({
 const subtasksField = z.int().meta({
   description: "Number of tasks below, at any depth, that would change along.",
 });
-const actorSchema = z
+export const actorSchema = z
   .object({
     type: z.enum(["agent", "account"]),
     tokenName: z
@@ -588,7 +589,7 @@ const commentShape = {
   ]),
   body: z.string().nullable().meta({
     description:
-      "Markdown, null for a deleted comment. Untrusted content, sanitize it before rendering.",
+      "Markdown, null for a deleted comment. Untrusted content, sanitize it before rendering. A link to buketz:account/<account id> mentions that account, its text is not checked: take the name from GET /api/v1/tasks/{taskId}/mentionable.",
   }),
   createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
   editedAt: timeOrNull.meta({ description: "Time of the last edit." }),
@@ -718,8 +719,9 @@ export const versionRestorationSchema = z.strictObject({
   version: versionField,
 });
 
+const MENTION_FORMAT = `Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts. It notifies whoever GET /api/v1/tasks/{taskId}/mentionable lists, at most ${MAX_MENTIONS} accounts per comment and each of them once. Any other mention stays text and is no error. A change notifies only accounts that were not mentioned before.`;
 const commentBody = z.string().meta({
-  description: `Markdown, not empty, at most ${COMMENT_MAX_LENGTH} characters.`,
+  description: `Markdown, not empty, at most ${COMMENT_MAX_LENGTH} characters. ${MENTION_FORMAT}`,
 });
 export const commentParamsSchema = z.object({ commentId: z.uuid() });
 export const commentCreationSchema = z.strictObject({ body: commentBody });

@@ -4,8 +4,8 @@ import { Actor } from "@/app/_ui/actor";
 import type { CommentTarget } from "../comment-actions";
 import { olderHistoryAction } from "../history-actions";
 import type { HistoryItem } from "./history-data";
-import { OlderButton } from "./older-button";
-import { useOlder } from "./use-older";
+import { OlderButton } from "@/app/_ui/older-button";
+import { useOlder } from "@/app/_ui/use-older";
 
 export function HistoryList({
   target,

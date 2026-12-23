@@ -314,10 +314,13 @@ INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type,
 COMMIT;
 INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUES ('${data[0]!.id}', '${projects[0]}', 'S', 1);
 INSERT INTO app.saved_view (workspace_id, project_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${ids.u}', 'V', 'list', '{}', 1);
-INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${task}', '${data[0]!.id}', 'K');
+WITH added AS (
+  INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${task}', '${data[0]!.id}', 'K') RETURNING id, task_id)
+INSERT INTO app.notification (account_id, event, task_id, comment_id) SELECT '${ids.u}', 'mention', task_id, id FROM added;
 INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${task}', '${data[0]!.id}', 'created');
 INSERT INTO app.task_import (id, workspace_id, project_id, created_by, created_by_token, source, format_version, task_count, comment_count, status)
   SELECT '${taskImport}', '${data[0]!.id}', '${projects[0]}', user_id, id, 'I', 1, 1, 0, 'previewed' FROM app.api_token WHERE token_hash = '${tok.u.hash}';
+UPDATE app.task_import SET csv = '{"unmappedColumns": [], "missingOriginId": true, "skipped": [{"line": 2, "column": null, "name": null, "reason": "r"}, {"line": 3, "column": 1, "name": "T", "reason": "r"}, {"line": 4, "column": 1, "name": "T", "reason": "r"}]}' WHERE id = '${taskImport}';
 INSERT INTO app.task_import_item (import_id, workspace_id, number, data, outcome, result)
   VALUES ('${taskImport}', '${data[0]!.id}', 1, '{"id": "1", "title": "V", "status": "Offen"}', 'new', '{"taskId": null}');
 INSERT INTO app.task_import (id, workspace_id, project_id, created_by, created_by_token, source, format_version, task_count, comment_count, status, expires_at)
@@ -366,7 +369,9 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
         ? "number"
         : path.endsWith("/mapping")
           ? "source"
-          : "id";
+          : path.endsWith("/skipped-rows")
+            ? "line"
+            : "id";
       for (const list of ["limit=2", `fields=${key}`]) {
         // The changes have no entries without a position.
         const query = path.endsWith("/changes")
