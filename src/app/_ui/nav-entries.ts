@@ -54,6 +54,8 @@ export type NavEntry = {
   count?: keyof NavCounts;
   /** Without a workspace there is nothing to show. */
   needsWorkspace?: boolean;
+  /** From the sidebar it opens the quick search, which also has a key. */
+  quickSearch?: true;
   /** What the sidebar lists below the entry. */
   places?: "projects" | "teamspaces";
 };
@@ -74,6 +76,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     owns: (pathname) => within(pathname, SEARCH_PATH),
     section: "top",
     bar: 4,
+    quickSearch: true,
   },
   {
     title: "Hinweise",

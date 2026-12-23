@@ -8,19 +8,21 @@ import {
   type ReactNode,
 } from "react";
 import type { SearchCount } from "@/lib/search";
-import { SEARCH_MAX_COUNT, type SearchKind } from "@/lib/search/kinds";
+import type { SearchKind } from "@/lib/search/kinds";
 import { SEARCH_MAX_LENGTH, type SearchNote } from "@/lib/search/language";
 import { Button } from "../button";
 import { EmptyState } from "../empty-state";
 import { Icon } from "../icons";
 import { useHeightVar } from "../use-height-var";
 import {
+  countText,
   DELETED,
   inTrash,
   isFiltered,
   SEARCH_TABS,
   searchQuery,
   STATE,
+  sumCounts as sum,
   type SearchGroup,
   type SearchState,
 } from "./address";
@@ -41,20 +43,7 @@ const NOTES: Record<SearchNote, string> = {
 
 const PHONE = "(width < 48rem)";
 
-function sum(counts: SearchCounts, kinds: readonly SearchKind[]): SearchCount {
-  const all = kinds.map((kind) => counts[kind]);
-  return {
-    count: all.reduce((total, { count }) => total + count, 0),
-    more: all.some(({ more }) => more),
-  };
-}
 const ALL_KINDS = SEARCH_TABS.flatMap(({ kinds }) => kinds);
-
-/** Past the limit of one kind a sum says nothing but that there are many. */
-const countText = ({ count, more }: SearchCount) =>
-  more
-    ? `über ${SEARCH_MAX_COUNT.toLocaleString("de-DE")}`
-    : count.toLocaleString("de-DE");
 
 function KindTabs({
   tab,

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import {
   commentPath,
   fileContentPath,
@@ -93,7 +93,7 @@ export function HitIcon({ kind }: { kind: SearchKind }) {
 }
 
 /** Where it is, from the workspace down to the pages above it. */
-function pathText(hit: ShownHit, withWorkspace: boolean): string {
+export function pathText(hit: ShownHit, withWorkspace: boolean): string {
   return [
     ...(withWorkspace ? [hit.workspace.name] : []),
     KINDS[hit.kind].isPlace ? KINDS[hit.kind].name : hit.place.name,
@@ -188,6 +188,8 @@ export function HitLink({
   hit: ShownHit;
   className?: string;
   "data-hit"?: string;
+  tabIndex?: number;
+  onClick?: (event: MouseEvent) => void;
   onFocus?: () => void;
   children: ReactNode;
 }) {

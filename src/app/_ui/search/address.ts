@@ -1,5 +1,5 @@
-import type { SearchChoices, SearchFilter } from "@/lib/search";
-import type { SearchKind } from "@/lib/search/kinds";
+import type { SearchChoices, SearchCount, SearchFilter } from "@/lib/search";
+import { SEARCH_MAX_COUNT, type SearchKind } from "@/lib/search/kinds";
 import type { FilterValue } from "../filter";
 import type { IconName } from "../icons";
 
@@ -33,6 +33,23 @@ export const SEARCH_TABS: {
     kinds: ["project", "teamspace", "base"],
   },
 ];
+
+export function sumCounts(
+  counts: Record<SearchKind, SearchCount>,
+  kinds: readonly SearchKind[],
+): SearchCount {
+  const all = kinds.map((kind) => counts[kind]);
+  return {
+    count: all.reduce((total, { count }) => total + count, 0),
+    more: all.some(({ more }) => more),
+  };
+}
+
+/** Past the limit of one kind a sum says nothing but that there are many. */
+export const countText = ({ count, more }: SearchCount) =>
+  more
+    ? `über ${SEARCH_MAX_COUNT.toLocaleString("de-DE")}`
+    : count.toLocaleString("de-DE");
 
 export const PERIOD = "zeitraum";
 export const STATE = "zustand";
