@@ -53,6 +53,15 @@ const choose = async () => {
 };
 
 describe("ProjectList", () => {
+  it("is closed until there is something to see", async () => {
+    const { container } = show();
+    const details = container.querySelector("details")!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")?.textContent).toBe(
+      "Weitere Projekte",
+    );
+  });
+
   it("offers no removal that is not allowed and counts hidden projects", () => {
     show();
     expect(screen.getByText("2 Projekte ohne Zugriff")).toBeTruthy();

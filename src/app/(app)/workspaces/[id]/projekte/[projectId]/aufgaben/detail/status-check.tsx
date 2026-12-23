@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import type { CatalogEntry } from "@/lib/catalogs";
 import { CheckButton } from "@/app/_ui/choice";
 import { useFillSheet } from "../fill-sheet";
@@ -8,7 +7,10 @@ import type { Control } from "../values";
 import type { EditedTask } from "./edited-task";
 import { useTaskValue } from "./use-task-value";
 
-/** The checkbox above a task. It shares the state with the status below, so both agree. */
+/**
+ * The checkbox above a task. It shares the state with the status below, which shows how saving goes;
+ * only the answer to this very form stands here.
+ */
 export function StatusCheck({
   task,
   control,
@@ -25,7 +27,6 @@ export function StatusCheck({
 }) {
   const fill = useFillSheet();
   const status = useTaskValue(task, control, false, fill.open);
-  const [used, setUsed] = useState(false);
   const done =
     statuses.find(({ id }) => id === status.value.status?.[0])?.category ===
     "done";
@@ -43,12 +44,11 @@ export function StatusCheck({
           aria-label={`Erledigt: ${title}`}
           onClick={(event) => {
             event.preventDefault();
-            setUsed(true);
             status.edit({ status: [next.id] });
             status.save();
           }}
         />
-        {(used || status.answered) && (
+        {status.answered && (
           <div className="order-last basis-full">{status.bar()}</div>
         )}
       </form>

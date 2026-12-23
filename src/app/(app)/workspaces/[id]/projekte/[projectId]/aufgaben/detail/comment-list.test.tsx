@@ -112,10 +112,22 @@ describe("CommentList", () => {
     show(true);
     expect(field().value).toBe("Entwurf");
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Kommentieren" }));
+      fireEvent.click(screen.getByRole("button", { name: "Senden" }));
     });
     expect(field().value).toBe("Entwurf");
     expect(screen.getByText("Nein.")).toBeTruthy();
+  });
+
+  it("keeps the form apart from the list, pinned, with a draft after the right is lost", () => {
+    const { container, unmount } = show(true);
+    const form = container.querySelector("form[data-pinned]")!;
+    expect(form.parentElement).toBe(container);
+    fireEvent.change(field(), { target: { value: "Bleibt" } });
+    unmount();
+    show(false);
+    expect(screen.queryByLabelText(/Neuer Kommentar/)).toBeNull();
+    expect(screen.getByText(/nicht mehr kommentieren/)).toBeTruthy();
+    expect(screen.getByDisplayValue("Bleibt")).toBeTruthy();
   });
 });
 

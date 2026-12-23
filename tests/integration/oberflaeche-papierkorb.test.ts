@@ -110,11 +110,11 @@ describe("the trash of a project in the browser", () => {
     expect(await open("editor", `${base}/einstellungen`)).toContain(
       `href="${trashPath}"`,
     );
-    expect(await open("editor", task)).toContain(">Aktionen<");
+    expect(await open("editor", task)).toContain('aria-label="Aktionen"');
     expect(await open("editor", trashPath)).toContain("Keine gelöschten");
     for (const who of ["commenter", "reader"] as const) {
       expect(await open(who, `${base}/einstellungen`)).not.toContain(trashPath);
-      expect(await open(who, task)).not.toContain(">Aktionen<");
+      expect(await open(who, task)).not.toContain('aria-label="Aktionen"');
       const page = await get(who, trashPath);
       expect(await page.text()).not.toContain("Keine gelöschten");
     }
