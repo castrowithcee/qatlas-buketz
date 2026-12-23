@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs every test file added or changed since a commit several times, each run has to be green.
-# Usage: repeat-changed-tests.sh <base>
+# Usage: repeat-changed-tests.sh <base> [--list]   (--list only names the files)
 # In:    REPEAT_MAX_FILES, REPEAT_MAX_SECONDS (upper limits, what exceeds them is named in a warning)
 set -euo pipefail
 
@@ -15,6 +15,11 @@ git diff -z --name-only --no-renames --diff-filter=AM "$1" HEAD -- \
   ':(glob)src/**/*.test.ts' ':(glob)tests/**/*.test.ts' \
   ':(glob)tests/browser/**/*.spec.ts' > "$list"
 mapfile -d '' -t files < "$list"
+
+if [ "${2:-}" = --list ]; then
+  [ "${#files[@]}" -eq 0 ] || printf '%s\n' "${files[@]}"
+  exit 0
+fi
 
 if [ "${#files[@]}" -eq 0 ]; then
   echo "No new or changed tests."

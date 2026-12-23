@@ -45,7 +45,7 @@ export default async function GroupPage({
         </p>
       )}
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Mitglieder</h2>
+        <h2 className="text-base font-semibold">Mitglieder</h2>
         <p className="text-muted text-sm">
           {memberCount(members.items.length)}
         </p>
@@ -93,7 +93,7 @@ export default async function GroupPage({
         <>
           {workspace?.status === "ok" && (
             <section className="flex flex-col gap-4">
-              <h2 className="text-lg font-semibold">Mitglied aufnehmen</h2>
+              <h2 className="text-base font-semibold">Mitglied aufnehmen</h2>
               <AddGroupMemberForm
                 {...ref}
                 candidates={workspace.members
@@ -106,7 +106,7 @@ export default async function GroupPage({
             </section>
           )}
           <section className="flex flex-col gap-4">
-            <h2 className="text-lg font-semibold">Gruppe verwalten</h2>
+            <h2 className="text-base font-semibold">Gruppe verwalten</h2>
             <ChangeGroupForm
               {...ref}
               version={group.version}

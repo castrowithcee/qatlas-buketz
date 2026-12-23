@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { buttonClass } from "@/app/_ui/button";
-import { Status } from "@/app/_ui/status";
+import { Status, statusMark } from "@/app/_ui/status";
 import type { ListGroup } from "../aufgaben/list-data";
 import { moveChoices } from "../aufgaben/move-target";
 import type { ViewOptions, ViewSource } from "../aufgaben/view-options";
@@ -45,14 +45,18 @@ export function BoardLane({
       id={laneId(key)}
       tabIndex={-1}
       aria-labelledby={headingId}
-      className="bg-active rounded-box flex w-[85%] max-w-80 shrink-0 snap-start flex-col gap-2 p-2 lg:w-72"
+      className="bg-raise rounded-box flex w-[85%] max-w-80 shrink-0 snap-start flex-col gap-2 p-2 lg:w-72"
     >
       <h3
         id={headingId}
         className="min-h-target flex items-center px-1 font-semibold break-words"
       >
         {category ? (
-          <Status name={title} category={category} />
+          <Status
+            name={title}
+            category={category}
+            mark={statusMark(source.statuses, key, category)}
+          />
         ) : (
           <span className="min-w-0">{title}</span>
         )}

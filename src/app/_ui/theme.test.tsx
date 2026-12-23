@@ -11,6 +11,7 @@ import RootLayout, { generateViewport } from "../layout";
 import { THEME_COOKIE } from "./theme";
 import { THEME_CHANNEL, ThemeSwitch, ThemeSync } from "./theme-switch";
 
+vi.mock("next/font/local", () => ({ default: () => ({ variable: "" }) }));
 // What the server receives with the next request is the cookie the browser holds by then.
 vi.mock("next/headers", () => ({
   cookies: async () => ({
@@ -63,18 +64,18 @@ describe("colour scheme", () => {
     fireEvent.click(radio("Dunkel"));
     expect(root.dataset.theme).toBe("dark");
     expect(radio("Dunkel").checked).toBe(true);
-    expect(metas()).toEqual(["#0f1115", "#0f1115"]);
+    expect(metas()).toEqual(["#15171b", "#15171b"]);
     expect(await reload()).toEqual({
       theme: "dark",
-      colors: ["#0f1115", "#0f1115"],
+      colors: ["#15171b", "#15171b"],
     });
 
     fireEvent.click(radio("Wie das System"));
     expect(root.dataset.theme).toBeUndefined();
-    expect(metas()).toEqual(["#ffffff", "#0f1115"]);
+    expect(metas()).toEqual(["#ffffff", "#15171b"]);
     expect(await reload()).toEqual({
       theme: undefined,
-      colors: ["#ffffff", "#0f1115"],
+      colors: ["#ffffff", "#15171b"],
     });
   });
 

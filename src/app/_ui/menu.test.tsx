@@ -55,4 +55,45 @@ describe("Menu", () => {
     expect(onSelect).toHaveBeenCalledWith("c");
     expect(document.activeElement).toBe(trigger());
   });
+
+  it("separates, heads and marks items, and steps over what is no item", () => {
+    render(
+      <Menu
+        label="Aktionen"
+        items={[
+          { id: "a", label: "Öffnen" },
+          { id: "b", label: "Offen", group: "Status", separated: true },
+          { id: "c", label: "Erledigt", group: "Status" },
+          { id: "d", label: "Löschen", danger: true, separated: true },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+    expect(screen.getAllByRole("separator")).toHaveLength(2);
+    const group = screen.getByRole("group", { name: "Status" });
+    expect(group.querySelectorAll("button")).toHaveLength(2);
+    expect(item("Löschen").className).toContain("text-negative");
+    item("Öffnen").focus();
+    for (const name of ["Offen", "Erledigt", "Löschen"]) {
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(item(name));
+    }
+  });
+
+  it("stays open for an item that keeps it", () => {
+    const hide = vi.spyOn(HTMLElement.prototype, "hidePopover");
+    const onSelect = vi.fn();
+    render(
+      <Menu
+        label="Aktionen"
+        items={[
+          { id: "a", label: "Rot", checked: false, toggle: true, keep: true },
+        ]}
+        onSelect={onSelect}
+      />,
+    );
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Rot" }));
+    expect(onSelect).toHaveBeenCalledWith("a");
+    expect(hide).not.toHaveBeenCalled();
+  });
 });

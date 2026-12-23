@@ -1,0 +1,209 @@
+# All checks of a commit, as parallel jobs. The callers turn the results into one check.
+name: Full check
+
+on:
+  workflow_call:
+    inputs:
+      repeat-tests-since:
+        description: Commit since which new and changed tests run several times, empty to skip that
+        type: string
+        default: ""
+    outputs:
+      # The result of the call alone does not tell a skipped job from a green one.
+      results:
+        description: JSON list with the result of every job
+        value: ${{ toJSON(jobs.*.result) }}
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    name: Lint, types, unit tests and builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The checks of migrations and API compare against the last release tag.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+        shell: bash .github/scripts/logged-step.sh npm-ci {0}
+      - run: npm run lint
+        shell: bash .github/scripts/logged-step.sh lint {0}
+      - run: npm run typecheck
+        shell: bash .github/scripts/logged-step.sh typecheck {0}
+      - run: npm test
+        shell: bash .github/scripts/logged-step.sh unit-tests {0}
+
+      - name: Install oasdiff
+        shell: bash .github/scripts/logged-step.sh install-oasdiff {0}
+        run: |
+          archive="$RUNNER_TEMP/oasdiff.tar.gz"
+          curl -sSfL --retry 3 -o "$archive" \
+            https://github.com/oasdiff/oasdiff/releases/download/v1.46.0/oasdiff_1.46.0_linux_amd64.tar.gz
+          echo "f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9  $archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/oasdiff"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/oasdiff" oasdiff
+          echo "OASDIFF=$RUNNER_TEMP/oasdiff/oasdiff" >> "$GITHUB_ENV"
+      - run: node scripts/api-compat.mjs --self-test
+        shell: bash .github/scripts/logged-step.sh api-compatibility-self-test {0}
+      # Compares with the last release tag.
+      - run: node scripts/api-compat.mjs
+        shell: bash .github/scripts/logged-step.sh api-compatibility {0}
+
+      - run: npm run build
+        shell: bash .github/scripts/logged-step.sh build {0}
+      - run: npm run build:worker
+        shell: bash .github/scripts/logged-step.sh build-worker {0}
+      - run: npm run build:collab
+        shell: bash .github/scripts/logged-step.sh build-collab {0}
+      - run: npm run build:cli
+        shell: bash .github/scripts/logged-step.sh build-cli {0}
+
+      - name: Report the failed step
+        if: failure()
+        run: .github/scripts/report-failed-step.sh
+
+  images:
+    name: Images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare the stack configuration
+        shell: bash .github/scripts/logged-step.sh prepare-the-stack-configuration {0}
+        run: .github/scripts/prepare-stack.sh
+
+      - name: Build and pull the images
+        shell: bash .github/scripts/logged-step.sh build-and-pull-the-images {0}
+        run: |
+          docker compose pull -q --ignore-buildable &
+          docker compose build
+          wait $!
+          docker compose config --images | sort -u | xargs docker save -o "$RUNNER_TEMP/images.tar"
+
+      # A cache instead of an artifact, which anybody could download. If it is gone, the jobs below
+      # build the images themselves.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/images.tar
+          key: images-${{ github.run_id }}
+
+      - name: Report the failed step
+        if: failure()
+        run: .github/scripts/report-failed-step.sh
+
+  integration:
+    name: Integration tests (${{ matrix.part }}/4)
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/start-stack
+
+      - name: Integration tests
+        shell: bash .github/scripts/logged-step.sh integration-tests {0}
+        run: npm run test:integration -- --shard=${{ matrix.part }}/4
+
+      - name: Report the failure
+        if: failure()
+        run: .github/scripts/report-stack-failure.sh
+
+  browser:
+    name: Browser tests (${{ matrix.browser }})
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/start-stack
+
+      # Both look at the images only, so one of the jobs with a stack is enough.
+      - name: Look for sharp and libvips in the app image
+        if: matrix.browser == 'chromium'
+        shell: bash .github/scripts/logged-step.sh look-for-sharp-and-libvips {0}
+        run: |
+          files="$(docker compose exec -T app find / -xdev 2> /dev/null)" || true
+          grep -qx /app/server.js <<< "$files" || { echo "::error::cannot list the files of the app image"; exit 1; }
+          if grep -iE 'libvips|/node_modules/(sharp|@img)(/|$)' <<< "$files"; then
+            echo "::error::the app image contains the files above"
+            exit 1
+          fi
+      - name: Check the license notices in the images
+        if: matrix.browser == 'chromium'
+        shell: bash .github/scripts/logged-step.sh check-license-notices {0}
+        run: .github/scripts/check-notices.sh
+
+      - name: Start the browsers
+        shell: bash .github/scripts/logged-step.sh start-the-browsers {0}
+        run: .github/scripts/start-browsers.sh
+      - name: Browser tests
+        shell: bash .github/scripts/logged-step.sh browser-tests {0}
+        run: npm run test:browser -- --project=${{ matrix.browser }}
+
+      - name: Report the failure
+        if: failure()
+        run: .github/scripts/report-stack-failure.sh
+
+  repeat:
+    name: Repeat new and changed tests
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASE: ${{ inputs.repeat-tests-since }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Some of the tests compare against the last release tag.
+          fetch-depth: 0
+
+      # Decided here and not at the job, because a skipped job counts as a failure.
+      - name: Look for new and changed tests
+        id: changed
+        shell: bash .github/scripts/logged-step.sh look-for-new-and-changed-tests {0}
+        run: |
+          [ -n "$BASE" ] || exit 0
+          tests="$(.github/scripts/repeat-changed-tests.sh "$BASE" --list)"
+          echo "${tests:-No new or changed tests.}"
+          [ -z "$tests" ] || echo "any=true" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/start-stack
+        if: steps.changed.outputs.any == 'true'
+      - name: Start the browsers
+        if: steps.changed.outputs.any == 'true'
+        shell: bash .github/scripts/logged-step.sh start-the-browsers {0}
+        run: .github/scripts/start-browsers.sh
+      - name: Repeat new and changed tests
+        if: steps.changed.outputs.any == 'true'
+        shell: bash .github/scripts/logged-step.sh repeat-new-and-changed-tests {0}
+        run: .github/scripts/repeat-changed-tests.sh "$BASE"
+
+      - name: Report the failure
+        if: failure()
+        run: .github/scripts/report-stack-failure.sh

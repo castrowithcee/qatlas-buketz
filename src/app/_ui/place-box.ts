@@ -20,7 +20,7 @@ export function seenArea() {
  */
 export function placeBox(
   box: HTMLElement,
-  anchor: { left: number; top: number; bottom: number },
+  anchor: { left: number; right?: number; top: number; bottom: number },
   prefers: "below" | "above" = "below",
 ): void {
   const seen = seenArea();
@@ -38,6 +38,12 @@ export function placeBox(
   const used = Math.min(height, room);
   const top = isBelow ? anchor.bottom + GAP : anchor.top - GAP - used;
   if (height > room) box.style.maxHeight = `${room}px`;
-  box.style.left = `${Math.max(seen.left + MARGIN, Math.min(anchor.left, right - box.offsetWidth))}px`;
+  // Where it does not fit from the left edge of the anchor, it ends at its right edge.
+  const width = box.offsetWidth;
+  const left =
+    anchor.left + width > right && anchor.right !== undefined
+      ? anchor.right - width
+      : anchor.left;
+  box.style.left = `${Math.max(seen.left + MARGIN, Math.min(left, right - width))}px`;
   box.style.top = `${Math.max(seen.top + MARGIN, Math.min(top, end - used))}px`;
 }

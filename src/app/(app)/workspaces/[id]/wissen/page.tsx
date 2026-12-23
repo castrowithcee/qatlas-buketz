@@ -30,7 +30,7 @@ export default async function TeamspacesPage({
   return (
     <AppPage title={`Wissen: ${data.workspaceName}`}>
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">
+        <h2 className="text-base font-semibold">
           {archived ? "Archivierte Teamspaces" : "Teamspaces"}
         </h2>
         <Link
@@ -75,7 +75,7 @@ export default async function TeamspacesPage({
 
       {data.canCreate && !archived && (
         <section className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold">Teamspace anlegen</h2>
+          <h2 className="text-base font-semibold">Teamspace anlegen</h2>
           <CreateTeamspaceForm workspaceId={id} />
         </section>
       )}

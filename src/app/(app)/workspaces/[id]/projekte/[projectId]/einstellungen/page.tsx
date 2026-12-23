@@ -86,7 +86,7 @@ export default async function ProjectSettingsPage({
         </Link>
       )}
       <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Angaben</h2>
+        <h2 className="text-base font-semibold">Angaben</h2>
         <p className="text-sm">
           Fortschritt: {project.progress.done} von {project.progress.total}{" "}
           erledigt
@@ -116,7 +116,7 @@ export default async function ProjectSettingsPage({
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Projektmitglieder</h2>
+        <h2 className="text-base font-semibold">Projektmitglieder</h2>
         <PlaceMemberList
           members={members}
           roles={roles}
@@ -144,7 +144,7 @@ export default async function ProjectSettingsPage({
 
       {canManage && (
         <section className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold">Mitglied hinzufügen</h2>
+          <h2 className="text-base font-semibold">Mitglied hinzufügen</h2>
           <p className="text-muted text-sm">
             Nur Mitglieder des Workspace lassen sich hinzufügen. Vor der
             Bestätigung steht, wer Zugriff erhält.
@@ -157,7 +157,7 @@ export default async function ProjectSettingsPage({
 
       {canManage && (
         <section className="flex flex-col gap-4">
-          <h2 className="text-lg font-semibold">Projekt verwalten</h2>
+          <h2 className="text-base font-semibold">Projekt verwalten</h2>
           <RenameProjectForm
             projectId={projectId}
             version={project.version}
