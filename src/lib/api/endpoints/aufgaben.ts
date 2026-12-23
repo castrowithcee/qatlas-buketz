@@ -709,6 +709,7 @@ const historyShape = {
     description: "ISO 8601 in UTC. Entries of one change share it.",
   }),
 };
+export const historyEntrySchema = z.object(historyShape);
 export const HISTORY_CORE_FIELDS = [
   "id",
   "field",

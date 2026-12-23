@@ -120,6 +120,24 @@ export type ListHistoryResult =
   | { status: "ok"; items: HistoryEntry[]; next: string | null }
   | { status: "not_found" | "forbidden" | "invalid_cursor" };
 
+/** SQL for the HistoryEntry of a row of HISTORY_FROM. */
+export const HISTORY_COLUMNS = `h.id, h.field, ${entryActor("h")} AS actor,
+  CASE WHEN NOT v.hidden THEN h.old_value END AS "oldValue",
+  CASE WHEN NOT v.hidden THEN h.new_value END AS "newValue",
+  v.hidden, ${instant("h.created_at")} AS "createdAt"`;
+export const HISTORY_FROM = `task_history h
+  CROSS JOIN LATERAL (
+    SELECT CASE WHEN h.field IN ('blockedBy', 'blocks', 'parent', 'subtasks')
+           THEN NOT app.has_task_permission(
+             (COALESCE(h.new_value, h.old_value) #>> '{}')::uuid, 'project.view')
+           WHEN h.field IN ('section', 'position')
+           THEN NOT app.has_project_permission(
+             (COALESCE(h.new_value, h.old_value) ->> 'project')::uuid, 'project.view')
+           WHEN h.field = 'projects'
+           THEN NOT app.has_project_permission(
+             (COALESCE(h.new_value, h.old_value) #>> '{}')::uuid, 'project.view')
+           ELSE false END AS hidden) v`;
+
 /** The history of a task, in the order it happened or backwards. after is the id of an entry. */
 export function listHistory(
   actor: Actor,
@@ -148,22 +166,7 @@ export function listHistory(
       ? ["<", "DESC"]
       : [">", "ASC"];
     const result = await client.query<HistoryEntry>(
-      `SELECT h.id, h.field, ${entryActor("h")} AS actor,
-              CASE WHEN NOT v.hidden THEN h.old_value END AS "oldValue",
-              CASE WHEN NOT v.hidden THEN h.new_value END AS "newValue",
-              v.hidden, ${instant("h.created_at")} AS "createdAt"
-         FROM task_history h
-        CROSS JOIN LATERAL (
-          SELECT CASE WHEN h.field IN ('blockedBy', 'blocks', 'parent', 'subtasks')
-                 THEN NOT app.has_task_permission(
-                   (COALESCE(h.new_value, h.old_value) #>> '{}')::uuid, 'project.view')
-                 WHEN h.field IN ('section', 'position')
-                 THEN NOT app.has_project_permission(
-                   (COALESCE(h.new_value, h.old_value) ->> 'project')::uuid, 'project.view')
-                 WHEN h.field = 'projects'
-                 THEN NOT app.has_project_permission(
-                   (COALESCE(h.new_value, h.old_value) #>> '{}')::uuid, 'project.view')
-                 ELSE false END AS hidden) v
+      `SELECT ${HISTORY_COLUMNS} FROM ${HISTORY_FROM}
         WHERE h.task_id = $1 AND ($2::bigint IS NULL OR h.seq ${compare} $2)
         ORDER BY h.seq ${direction}
         LIMIT $3`,

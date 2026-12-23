@@ -34,7 +34,7 @@ export type Comment = {
   version: number;
 };
 
-const COLUMNS = `c.id, c.task_id AS task,
+export const COMMENT_COLUMNS = `c.id, c.task_id AS task,
   CASE WHEN c.imported_author IS NULL THEN ${entryActor("c")}
        ELSE json_build_object('type', 'import', 'name', c.imported_author,
                               'importedBy', ${entryActor("c")}) END AS author,
@@ -47,7 +47,7 @@ async function selectComment(
   commentId: string,
 ): Promise<Comment | null> {
   const result = await client.query<Comment>(
-    `SELECT ${COLUMNS} FROM task_comment c WHERE c.id = $1`,
+    `SELECT ${COMMENT_COLUMNS} FROM task_comment c WHERE c.id = $1`,
     [commentId],
   );
   return result.rows[0] ?? null;
@@ -106,7 +106,7 @@ export function listComments(
       ? ["<", "DESC"]
       : [">", "ASC"];
     const result = await client.query<Comment>(
-      `SELECT ${COLUMNS} FROM task_comment c
+      `SELECT ${COMMENT_COLUMNS} FROM task_comment c
         WHERE c.task_id = $1
           AND ($2::uuid IS NULL OR (c.created_at, c.id) ${compare}
                (SELECT l.created_at, l.id FROM task_comment l WHERE l.id = $2))

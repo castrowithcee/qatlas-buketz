@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { allPages, blocks, jsonText, StreamedList } from "./json";
+import {
+  allPages,
+  blocks,
+  entriesByTask,
+  jsonText,
+  StreamedList,
+} from "./json";
 
 async function* each<T>(...items: T[]) {
   yield* items;
@@ -87,5 +93,31 @@ describe("all pages", () => {
     await expect(allPages(async () => null).next()).rejects.toThrow(
       "cannot be read",
     );
+  });
+});
+
+describe("the entries of several tasks", () => {
+  it("go to their task and are read no further than needed", async () => {
+    let read = 0;
+    async function* entries() {
+      for (const [task, entry] of [
+        ["b", 1],
+        ["b", 2],
+        ["d", 3],
+      ] as const) {
+        read += 1;
+        yield { task, entry };
+      }
+    }
+    const of = entriesByTask(entries());
+    expect(read).toBe(0);
+    expect(await Array.fromAsync(of("a"))).toEqual([]);
+    expect(read).toBe(1);
+    expect(await Array.fromAsync(of("b"))).toEqual([1, 2]);
+    expect(await Array.fromAsync(of("c"))).toEqual([]);
+    expect(read).toBe(3);
+    expect(await Array.fromAsync(of("d"))).toEqual([3]);
+    expect(await Array.fromAsync(of("e"))).toEqual([]);
+    expect(await Array.fromAsync(entriesByTask(each())("a"))).toEqual([]);
   });
 });

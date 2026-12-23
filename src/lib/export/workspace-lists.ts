@@ -9,9 +9,16 @@ import {
   type PositionCursor,
 } from "@/lib/fields";
 import { listProjectsForExport } from "@/lib/projects";
-import { listSections } from "@/lib/tasks";
+import {
+  listCommentsForExport,
+  listHistoryForExport,
+  listSections,
+  listTasksForExport,
+  listVersionsForExport,
+  type EntryCursor,
+} from "@/lib/tasks";
 import { listTeamspacesPage } from "@/lib/teamspaces";
-import { allPages, StreamedList } from "./json";
+import { allPages, entriesByTask, StreamedList } from "./json";
 
 /**
  * The lists of the export of a workspace. Each one reads page by page, inside the snapshot and
@@ -23,15 +30,20 @@ export type ExportContext = {
   actor: Actor;
   workspaceId: string;
   /**
-   * Throws unless the actor still has access to the place. To be awaited before what belongs to one
-   * place is read: the snapshot itself never notices that a right has ended.
+   * Throws unless the actor still has access to all of the places. To be awaited before what belongs
+   * to them is written: the snapshot itself never notices that a right has ended.
    */
-  enterPlace: (placeId: string) => Promise<void>;
+  enterPlaces: (placeIds: string[]) => Promise<void>;
 };
 
 const PAGE = 100;
 /** Their descriptions can be long. */
 const PROJECT_PAGE = 20;
+const TASK_PAGE = 50;
+// Pages of what belongs to the tasks of one page. The longer an entry can be, the fewer of them.
+const COMMENT_PAGE = 50;
+const HISTORY_PAGE = 200;
+const VERSION_PAGE = 20;
 /** Only a change needs it. JSON has no undefined, so it is left out. */
 const WITHOUT_VERSION = { version: undefined };
 
@@ -96,11 +108,11 @@ async function* sections({ actor }: ExportContext, projectId: string) {
 }
 
 async function* projects(context: ExportContext) {
-  const { actor, workspaceId, enterPlace } = context;
+  const { actor, workspaceId, enterPlaces } = context;
   for await (const project of allPages((after: string | null) =>
     listProjectsForExport(actor, workspaceId, { limit: PROJECT_PAGE, after }),
   )) {
-    await enterPlace(project.id);
+    await enterPlaces([project.id]);
     yield {
       ...project,
       sections: new StreamedList(sections(context, project.id)),
@@ -109,14 +121,61 @@ async function* projects(context: ExportContext) {
   }
 }
 
-async function* teamspaces({ actor, workspaceId, enterPlace }: ExportContext) {
+async function* teamspaces({ actor, workspaceId, enterPlaces }: ExportContext) {
   for (const archived of [false, true]) {
     for await (const teamspace of allPages((after: NameCursor | null) =>
       listTeamspacesPage(actor, workspaceId, { archived, limit: PAGE, after }),
     )) {
-      await enterPlace(teamspace.id);
+      await enterPlaces([teamspace.id]);
       const { id, name, description, responsibleGroup } = teamspace;
       yield { id, name, description, archived, responsibleGroup };
+    }
+  }
+}
+
+async function* tasks({ actor, workspaceId, enterPlaces }: ExportContext) {
+  for await (const page of allPages(async (after: string | null) => {
+    const { items, next } = await listTasksForExport(actor, workspaceId, {
+      limit: TASK_PAGE,
+      after,
+    });
+    return { items: [items], next };
+  })) {
+    await enterPlaces([
+      ...new Set(page.flatMap(({ task }) => task.projects.map(({ id }) => id))),
+    ]);
+    const all = page.map(({ task }) => task.id);
+    const withHistory = page
+      .filter(({ seesHistory }) => seesHistory)
+      .map(({ task }) => task.id);
+    const comments = entriesByTask(
+      allPages((after: EntryCursor | null) =>
+        listCommentsForExport(actor, all, { limit: COMMENT_PAGE, after }),
+      ),
+    );
+    const history = entriesByTask(
+      allPages((after: EntryCursor | null) =>
+        listHistoryForExport(actor, withHistory, {
+          limit: HISTORY_PAGE,
+          after,
+        }),
+      ),
+    );
+    const versions = entriesByTask(
+      allPages((after: EntryCursor | null) =>
+        listVersionsForExport(actor, withHistory, {
+          limit: VERSION_PAGE,
+          after,
+        }),
+      ),
+    );
+    for (const { task, seesHistory } of page) {
+      yield {
+        ...task,
+        comments: new StreamedList(comments(task.id)),
+        history: seesHistory ? new StreamedList(history(task.id)) : null,
+        versions: seesHistory ? new StreamedList(versions(task.id)) : null,
+      };
     }
   }
 }
@@ -130,5 +189,6 @@ export function workspaceLists(context: ExportContext) {
     fields: new StreamedList(fields(context)),
     projects: new StreamedList(projects(context)),
     teamspaces: new StreamedList(teamspaces(context)),
+    tasks: new StreamedList(tasks(context)),
   };
 }

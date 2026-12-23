@@ -75,8 +75,104 @@ vi.mock("@/lib/fields", () => ({
     ),
   listProjectFieldAccounts: async () => [person],
 }));
+const task = (n: number, projects: string[]) => ({
+  id: id(n),
+  title: `A${n}`,
+  description: "",
+  status: id(9),
+  type: null,
+  priority: "none",
+  milestone: false,
+  labels: [],
+  planned: null,
+  deadline: { date: "2026-01-31" },
+  projects: projects.map((id) => ({ id, section: null, position: "1" })),
+  hiddenProjects: 0,
+  parent: null,
+  hiddenParent: true,
+  hiddenSubtasks: 0,
+  blockedBy: [id(20)],
+  blocks: [],
+  hiddenDependencies: { blockedBy: 1, blocks: 0 },
+  assignee: person,
+  customFields: { [id(6)]: person },
+  hiddenCustomFields: 1,
+  attachments: [id(30)],
+  links: [
+    { direction: "outgoing", origin: "manual", kind: "page", id: id(31) },
+  ],
+  hiddenLinks: 0,
+  createdOn: "2026-01-01",
+  updatedOn: "2026-01-01",
+  createdAt: null,
+  updatedAt: null,
+  createdBy: null,
+  createdByAgent: null,
+});
+const by = { type: "agent", tokenName: "Bot", account: person };
+const at = "2026-01-01T00:00:00.000Z";
+/** Two entries per task and page, so that pages end within a task. */
+const entriesOf =
+  (entry: (n: number) => object) =>
+  async (
+    _actor: unknown,
+    tasks: string[],
+    { after }: { after: { key: string[] } | null },
+  ) => {
+    asked.push(tasks);
+    const all = tasks.flatMap((task) =>
+      [1, 2, 3].map((n) => ({ task, entry: entry(n) })),
+    );
+    const start = Number(after?.key[0] ?? 0);
+    const items = all.slice(start, start + 2);
+    return {
+      items,
+      next: items.length === 2 ? { task: "", key: [String(start + 2)] } : null,
+    };
+  };
+let asked: string[][];
 vi.mock("@/lib/tasks", () => ({
   listSections: async () => page({ id: id(7), name: "Los", version: 3 }),
+  listTasksForExport: async (
+    _a: unknown,
+    _w: unknown,
+    { after }: { after: string | null },
+  ) =>
+    after === null
+      ? {
+          items: [
+            { task: task(20, [id(3), id(4)]), seesHistory: true },
+            { task: task(21, [id(4)]), seesHistory: false },
+            { task: task(22, [id(3)]), seesHistory: true },
+          ],
+          next: id(22),
+        }
+      : page({ task: task(23, [id(4)]), seesHistory: false }),
+  listCommentsForExport: entriesOf((n) => ({
+    id: id(n),
+    author: by,
+    body: n === 2 ? null : `K${n}`,
+    createdAt: at,
+    editedAt: null,
+    deletedAt: n === 2 ? at : null,
+  })),
+  listHistoryForExport: entriesOf((n) => ({
+    id: id(n),
+    field: "assignee",
+    oldValue: null,
+    newValue: person,
+    hidden: false,
+    actor: by,
+    createdAt: at,
+  })),
+  listVersionsForExport: entriesOf((number) => ({
+    number,
+    title: "A",
+    description: "",
+    author: null,
+    actors: [by],
+    createdAt: null,
+  })),
 }));
 const project = (n: number) => ({
   id: id(n),
@@ -131,6 +227,7 @@ const start = () => exportWorkspace(ACTOR, WORKSPACE, { authenticated });
 
 beforeEach(() => {
   lost = [];
+  asked = [];
   close.mockClear();
   stillHolds.mockClear();
   authenticated.mockResolvedValue(true);
@@ -172,7 +269,9 @@ describe("the export of a workspace", () => {
           )
         : schema instanceof z.ZodArray
           ? z.array(strict(schema.element as z.ZodType))
-          : schema;
+          : schema instanceof z.ZodNullable
+            ? strict(schema.unwrap() as z.ZodType).nullable()
+            : schema;
     const document = strict(workspaceExportSchema).parse(
       JSON.parse(text),
     ) as z.infer<typeof workspaceExportSchema>;
@@ -186,12 +285,44 @@ describe("the export of a workspace", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it("gives every task its own entries, and null for a history that is not to be seen", async () => {
+    const { tasks } = JSON.parse((await read()).text) as z.infer<
+      typeof workspaceExportSchema
+    >;
+    expect(tasks.map(({ id }) => id)).toEqual([id(20), id(21), id(22), id(23)]);
+    for (const { comments } of tasks) {
+      expect(comments.map(({ body }) => body)).toEqual(["K1", null, "K3"]);
+    }
+    expect(tasks.map(({ history }) => history?.length)).toEqual([
+      3,
+      undefined,
+      3,
+      undefined,
+    ]);
+    expect(
+      tasks.map(({ versions }) => versions?.map(({ number }) => number)),
+    ).toEqual([[1, 2, 3], undefined, [1, 2, 3], undefined]);
+    expect(tasks[1]).toMatchObject({ history: null, versions: null });
+    // The history is not even asked for.
+    expect(asked).toContainEqual([id(20), id(22)]);
+  });
+
   it("asks for each place before its content", async () => {
     await read();
     const places = stillHolds.mock.calls.flatMap(([, , held]) =>
-      held["project.view"]?.length === 1 ? held["project.view"] : [],
+      // The rest are the looks at everything that the account held at the start.
+      held["project.view"] && held["project.view"].length < 3
+        ? [held["project.view"]]
+        : [],
     );
-    expect(places).toEqual([id(3), id(4), id(5)]);
+    expect(places).toEqual([
+      [id(3)],
+      [id(4)],
+      [id(5)],
+      // Those of a page of tasks at once.
+      [id(3), id(4)],
+      [id(4)],
+    ]);
   });
 
   it("breaks off when a right or the credentials have ended", async () => {

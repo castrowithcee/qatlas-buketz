@@ -28,6 +28,23 @@ export async function* allPages<T, Cursor>(
   } while (after !== null);
 }
 
+/**
+ * Splits entries that belong to tasks into a list per task. The entries come task by task, and the
+ * lists are read in that order, each to its end. So one read serves many tasks.
+ */
+export function entriesByTask<T>(
+  entries: AsyncIterator<{ task: string; entry: T }>,
+): (task: string) => AsyncGenerator<T> {
+  let ahead: IteratorResult<{ task: string; entry: T }> | undefined;
+  return async function* (task) {
+    ahead ??= await entries.next();
+    while (!ahead.done && ahead.value.task === task) {
+      yield ahead.value.entry;
+      ahead = await entries.next();
+    }
+  };
+}
+
 const holdsList = (value: unknown): value is object =>
   typeof value === "object" &&
   value !== null &&

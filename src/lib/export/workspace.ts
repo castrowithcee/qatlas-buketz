@@ -95,7 +95,7 @@ export async function exportWorkspace(
       ...workspaceLists({
         actor,
         workspaceId,
-        enterPlace: (id) => demand({ "project.view": [id] }),
+        enterPlaces: (ids) => demand({ "project.view": ids }),
       }),
     };
     return {
