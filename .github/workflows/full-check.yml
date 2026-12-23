@@ -180,7 +180,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          # Some of the tests compare against the last release tag.
+          fetch-depth: 0
 
       # Decided here and not at the job, because a skipped job counts as a failure.
       - name: Look for new and changed tests
