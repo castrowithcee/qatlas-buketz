@@ -34,6 +34,7 @@ $$;
 CREATE FUNCTION app.remove_unused_words() RETURNS boolean
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
+  SET jit = off
 AS $$
 DECLARE
   max_words CONSTANT integer := 500;
