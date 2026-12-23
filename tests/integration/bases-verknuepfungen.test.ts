@@ -527,6 +527,63 @@ describe("links", () => {
     expect([version(x!), version(y!)]).toEqual([4, 2]);
   });
 
+  it("of many entries are set in one call like one after the other", async () => {
+    const { source, target } = await setup();
+    const { field, back } = await link(source, target, {}, {});
+    const [x, y, z] = await addAll(target, "X", "Y", "Z");
+    const [a, b, c] = await addAll(source, "A", "B", "C");
+    await set(target, x!, back, [c!]);
+    const write = async (...lists: [string, string[]][]) => {
+      const written = await writeBaseEntries(
+        manager,
+        source.base,
+        source.table,
+        lists.map(([id, targets]) => ({
+          id,
+          version: version(id),
+          values: { [field]: targets },
+        })),
+      );
+      if (written.status !== "written") throw new Error(written.status);
+      return written.results.map(({ status }) => status);
+    };
+    const ends = async () => [
+      await Promise.all([a, b, c].map((id) => listed(source, id!, field))),
+      await Promise.all([x, y, z].map((id) => listed(target, id!, back))),
+    ];
+    const changed = "changed";
+    expect(await write([b!, [y!, x!]], [a!, [x!, z!]], [c!, [x!, y!]])).toEqual(
+      [changed, changed, changed],
+    );
+    expect(await ends()).toEqual([
+      [
+        [x, z],
+        [y, x],
+        [x, y],
+      ],
+      [[c, b, a], [b, c], [a]],
+    ]);
+    const versions = [a, b, c, x, y, z].map((id) => version(id!));
+    // One loses a link, one only changes its order and one stays as it is.
+    await write([a!, [z!]], [b!, [x!, y!]], [c!, [x!, y!]]);
+    expect(await ends()).toEqual([
+      [[z], [x, y], [x, y]],
+      [[c, b], [b, c], [a]],
+    ]);
+    expect([a, b, c, x, y, z].map((id) => version(id!))).toEqual(
+      versions.map((before, n) => before + [1, 1, 0, 1, 0, 0][n]!),
+    );
+    // One that is refused leaves the others.
+    expect(await write([a!, [randomUUID()]], [b!, []])).toEqual([
+      "invalid_value",
+      changed,
+    ]);
+    expect(await ends()).toEqual([
+      [[z], [], [x, y]],
+      [[c], [c], [a]],
+    ]);
+  });
+
   it("without another side leave the target alone, and a changed target those that link it", async () => {
     const { source, target } = await setup();
     const { field } = await link(source, target);
@@ -1054,6 +1111,7 @@ describe("access", () => {
       `UPDATE app.base_link SET target_field_id = NULL WHERE field_id = '${field}';`,
       `DELETE FROM app.base_link WHERE field_id = '${field}';`,
       `SELECT app.write_base_links('${source.table}', '[]');`,
+      `SELECT app.set_all_base_links('${source.table}', '[]', '{}');`,
       `SELECT app.set_base_links('${source.base}', '${a}', NULL, '{}');`,
       `SELECT * FROM app.base_link_ends('${source.table}');`,
       `SELECT * FROM app.base_linked_ids('${a}', '${field}', true);`,
@@ -1166,7 +1224,10 @@ describe("over the API", () => {
     });
     expect(
       await send("GET", `${path}/entries?sort=values.${field}`),
-    ).toMatchObject({ status: 400, body: { error: { field: "sort" } } });
+    ).toMatchObject({
+      status: 200,
+      body: { data: [{ id: first.body.id }, { values: {} }] },
+    });
     // Nothing about links where a table has none.
     const other = await send(
       "GET",

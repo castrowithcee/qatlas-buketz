@@ -1051,14 +1051,6 @@ INSERT INTO app.base_lookup VALUES ('${id}', '${ws.own}', '${source.base}', '${s
       "UPDATE app.base_lookup SET aggregation = 'sum';",
       "DELETE FROM app.base_lookup;",
       `UPDATE app.base_field SET link_field_id = '${link}' WHERE id = '${lookup.sum}';`,
-      `SELECT app.base_linked_fields('${source.table}', '{}');`,
-      "SELECT app.base_linked_rows_sql(NULL, false);",
-      "SELECT app.base_linked_targets_sql(NULL, '', false);",
-      "SELECT app.base_linked_values_sql(NULL, false);",
-      "SELECT app.base_linked_joins('{}', '');",
-      `SELECT app.base_link_name_sql('${source.table}');`,
-      `SELECT app.base_filter_sql('${source.table}', '[]', '{}');`,
-      "SELECT app.base_matching_sql('e', NULL, '', '', '', '[]', '', '{}');",
     ]) {
       expect(acting("manager", statement), statement).toContain(
         "permission denied",

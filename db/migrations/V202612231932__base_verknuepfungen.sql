@@ -161,6 +161,8 @@ CREATE FUNCTION app.base_link_targets(ws uuid, kind text, ids uuid[])
   RETURNS TABLE (id uuid, name text, visible boolean)
   LANGUAGE sql STABLE
   SET search_path = pg_catalog, pg_temp
+  -- Whatever the reader of the entries sets for its own statement.
+  SET enable_nestloop = on
 AS $$
   WITH places AS MATERIALIZED (SELECT v.id FROM app.places_with_permission('project.view') v(id))
   SELECT t.id, t.title, EXISTS (SELECT 1 FROM app.task_project tp
@@ -412,6 +414,76 @@ END;
 $$;
 REVOKE EXECUTE ON FUNCTION app.set_base_links(uuid, uuid, app.base_link_end, uuid[]) FROM PUBLIC;
 
+-- Writes the links of entries, [{ id, links }], all at once, which takes a fraction of the time. Only
+-- when none can be refused and none depends on another: the entries link to visible ones of another
+-- table, or of their own without another side, which take any number of links. Otherwise it writes
+-- nothing and touched is null. The same outcome as app.set_base_links for one after the other.
+CREATE FUNCTION app.set_all_base_links(
+  t uuid, entries jsonb, ends app.base_link_end[], OUT touched uuid[], OUT touched_fields uuid[]
+)
+  LANGUAGE plpgsql VOLATILE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  own_base uuid := (SELECT bt.base_id FROM app.base_table bt WHERE bt.id = t);
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM unnest(ends) e
+     WHERE (e.outgoing AND e.other_kind = 'entry' AND e.visible
+            AND (e.other_field_id IS NULL OR e.open AND e.other_multiple AND e.other_table_id <> t)) IS NOT TRUE
+       AND EXISTS (SELECT 1 FROM jsonb_array_elements(entries) v(entry) WHERE v.entry -> 'links' ? e.field_id::text))
+    OR EXISTS (
+    SELECT 1
+      FROM (SELECT DISTINCT e.other_table_id, w.id::uuid AS id
+              FROM jsonb_array_elements(entries) v(entry)
+              JOIN unnest(ends) e ON v.entry -> 'links' ? e.field_id::text
+             CROSS JOIN LATERAL jsonb_array_elements_text(v.entry -> 'links' -> e.field_id::text) w(id)) w
+      LEFT JOIN app.base_entry b ON b.id = w.id AND b.table_id = w.other_table_id
+     WHERE b.id IS NULL) THEN
+    RETURN;
+  END IF;
+  WITH given AS MATERIALIZED (
+    SELECT (v.entry ->> 'id')::uuid AS entry, v.n, e.ordinality AS field_n, e.field_id, e.other_field_id, e.other_base_id,
+           ARRAY(SELECT w.id::uuid
+                   FROM jsonb_array_elements_text(v.entry -> 'links' -> e.field_id::text) WITH ORDINALITY w(id, n)
+                  ORDER BY w.n) AS targets,
+           ARRAY(SELECT l.target_entry_id FROM app.base_entry_link l
+                  WHERE l.entry_id = (v.entry ->> 'id')::uuid AND l.field_id = e.field_id
+                  ORDER BY l.position, l.target_id) AS before
+      FROM jsonb_array_elements(entries) WITH ORDINALITY v(entry, n)
+      JOIN unnest(ends) WITH ORDINALITY e ON v.entry -> 'links' ? e.field_id::text
+  ), lists AS MATERIALIZED (
+    SELECT * FROM given g WHERE g.targets <> g.before
+  ), removed AS (
+    DELETE FROM app.base_entry_link l
+     USING lists g CROSS JOIN LATERAL (SELECT unnest(g.before) EXCEPT SELECT unnest(g.targets)) o(id)
+     WHERE l.entry_id = g.entry AND l.field_id = g.field_id AND l.target_id = o.id
+    RETURNING l.field_id, l.target_entry_id
+  ), moved AS (
+    UPDATE app.base_entry_link l SET position = o.n
+      FROM lists g CROSS JOIN LATERAL unnest(g.targets) WITH ORDINALITY o(id, n)
+     WHERE l.entry_id = g.entry AND l.field_id = g.field_id AND l.target_id = o.id AND l.position <> o.n
+  ), added AS (
+    -- What is there already conflicts with itself.
+    INSERT INTO app.base_entry_link AS l
+           (field_id, base_id, entry_id, target_base_id, target_entry_id, position, target_position)
+    SELECT o.field_id, own_base, o.entry, o.other_base_id, o.id, o.n, nextval('app.base_entry_link_position')
+      FROM (SELECT g.field_id, g.entry, g.other_base_id, o.id, o.n
+              FROM lists g CROSS JOIN LATERAL unnest(g.targets) WITH ORDINALITY o(id, n)
+             ORDER BY g.n, g.field_n, o.n) o
+    ON CONFLICT (entry_id, field_id, target_id) DO NOTHING
+    RETURNING l.field_id, l.target_entry_id
+  )
+  SELECT COALESCE(array_agg(x.id), '{}'), COALESCE(array_agg(x.field), '{}') INTO touched, touched_fields
+    FROM (SELECT g.entry AS id, g.field_id AS field FROM lists g
+          UNION ALL
+          SELECT o.target_entry_id, e.other_field_id
+            FROM (SELECT * FROM removed UNION ALL SELECT * FROM added) o
+            JOIN unnest(ends) e ON e.field_id = o.field_id AND e.other_field_id IS NOT NULL) x;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION app.set_all_base_links(uuid, jsonb, app.base_link_end[]) FROM PUBLIC;
+
 -- Writes the links of entries, [{ id, links }], in the order given, each as if it were the only one.
 -- An entry with a list that is refused keeps all of its links: refused has { reason, field } by its
 -- id. The entries of both ends whose lists changed are in touched, each with the field beside it, for
@@ -432,15 +504,21 @@ DECLARE
   fields uuid[];
   reason text;
 BEGIN
+  refused := '{}';
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(entries) v(entry) WHERE v.entry -> 'links' <> '{}') THEN
+    ends := ARRAY(SELECT x FROM app.base_link_ends(t) x);
+    SELECT a.touched, a.touched_fields INTO touched, touched_fields FROM app.set_all_base_links(t, entries, ends) a;
+    IF touched IS NOT NULL THEN
+      RETURN;
+    END IF;
+  END IF;
   touched := '{}';
   touched_fields := '{}';
-  refused := '{}';
   FOR given IN
     SELECT (v.entry ->> 'id')::uuid AS id, v.entry -> 'links' AS links
       FROM jsonb_array_elements(entries) WITH ORDINALITY v(entry, n)
      WHERE v.entry -> 'links' <> '{}' ORDER BY v.n
   LOOP
-    ends := COALESCE(ends, ARRAY(SELECT x FROM app.base_link_ends(t) x));
     ids := '{}';
     fields := '{}';
     BEGIN

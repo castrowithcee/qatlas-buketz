@@ -250,6 +250,16 @@ AS $$
 $$;
 REVOKE EXECUTE ON FUNCTION app.base_linked_joins(app.base_linked[], text) FROM PUBLIC;
 
+-- Until the end of the calling function, joins of its statements are done by hash or merge. PostgreSQL
+-- takes a condition on a document for one that hardly any entry meets, and would then go through all
+-- values that are read through links once per entry. What is LATERAL still goes entry by entry.
+CREATE FUNCTION app.join_without_loops() RETURNS void
+  LANGUAGE sql VOLATILE
+AS $$
+  SELECT set_config('enable_nestloop', 'off', true)
+$$;
+REVOKE EXECUTE ON FUNCTION app.join_without_loops() FROM PUBLIC;
+
 -- What the fields of type lookup have at entries of the table, without those that are empty and lack
 -- nothing. hidden: targets that the account does not see. more: values beyond the first ones, which
 -- are at most this many. Nothing without the right to see the table.
@@ -258,6 +268,8 @@ CREATE FUNCTION app.base_entry_lookups(t uuid, entries uuid[], fields uuid[], mo
   LANGUAGE plpgsql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
   SET jit = off
+  -- Restores it after app.join_without_loops.
+  SET enable_nestloop = on
 AS $$
 DECLARE
   l app.base_linked;
@@ -267,6 +279,7 @@ BEGIN
   END IF;
   FOREACH l IN ARRAY app.base_linked_fields(t, fields::text[]) LOOP
     CONTINUE WHEN l.type = 'link';
+    PERFORM app.join_without_loops();
     RETURN QUERY EXECUTE format(
       'SELECT * FROM (SELECT e.id, %L::uuid, to_jsonb(%s) AS value, COALESCE(v.hidden, 0)::integer AS hidden,
                              COALESCE(v.more, 0)::integer AS more
@@ -304,7 +317,8 @@ BEGIN
     SELECT string_agg(
              CASE WHEN v.item ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
                   THEN format('(%s AT TIME ZONE ''UTC'')::date %s ($1 #>> ''{%s,%s}'')::date',
-                              CASE WHEN entry IS NULL THEN value ELSE format('%I.%I', entry, type) END, symbol, path, v.n - 1)
+                              CASE WHEN entry IS NULL THEN value ELSE format('%I.%I', entry, type) END,
+                              symbol, path, v.n - 1)
                   ELSE format('%s %s ($1 #>> ''{%s,%s}'')::timestamptz', value, symbol, path, v.n - 1)
              END, ' OR ')
       INTO matching
@@ -331,9 +345,12 @@ REVOKE EXECUTE ON FUNCTION app.base_matching_sql(text, uuid, text, text, text, j
 -- As before, with the fields of app.base_linked_fields. A link is compared by the ids it leads to and a
 -- list by its values, with eq and ne alone, and one of them is enough to match. A lookup that is
 -- hidden takes every comparison and has the empty value.
+--
+-- source is where the entry e comes from: the table, or what has one of the links asked for, each
+-- looked up by its id. That is far less than the table as a rule and no worse if not.
 DROP FUNCTION app.base_filter_sql(uuid, jsonb);
 CREATE FUNCTION app.base_filter_sql(
-  t uuid, filter jsonb, linked app.base_linked[], OUT conditions text, OUT docs jsonb[]
+  t uuid, filter jsonb, linked app.base_linked[], OUT source text, OUT conditions text, OUT docs jsonb[]
 )
   LANGUAGE plpgsql STABLE
   SET search_path = pg_catalog, pg_temp
@@ -341,12 +358,12 @@ AS $$
 DECLARE
   c record;
   matching text;
-  target text;
-  found text;
-  -- Whether the entry has a target that matches, and any at all.
-  hit text;
+  -- The links of the entry to what has a value, and those that match.
   filled text;
+  hits text;
+  ids text;
 BEGIN
+  source := 'app.base_entry e';
   conditions := '';
   docs := '{}';
   FOR c IN
@@ -372,29 +389,41 @@ BEGIN
 
     IF c.type IN ('link', 'list') THEN
       IF c.type = 'link' THEN
-        found := 'EXISTS (SELECT 1 FROM (%s) r WHERE r.entry_id = e.id AND r.visible)';
-        hit := format(found, app.base_linked_rows_sql(c.link, false, format(
-          'ARRAY(SELECT v.id::uuid FROM jsonb_array_elements_text($1 #> ''{%s}'') v(id) WHERE v.id IS NOT NULL)', c.path)));
-        filled := format(found, app.base_linked_rows_sql(c.link, false));
+        ids := format(
+          'ARRAY(SELECT v.id::uuid FROM jsonb_array_elements_text($1 #> ''{%s}'') v(id) WHERE v.id IS NOT NULL)', c.path);
+        filled := format('(%s) r WHERE r.visible', app.base_linked_rows_sql(c.link, false));
+        hits := format('(%s) r WHERE r.visible', app.base_linked_rows_sql(c.link, false, ids));
+        matching := format('r.target_id = ANY (%s)', ids);
       ELSE
-        target := app.base_value_sql((c.link).target_id, (c.link).target_type, 'x');
+        filled := app.base_value_sql((c.link).target_id, (c.link).target_type, 'x');
         SELECT m.docs, m.matching INTO docs, matching
-          FROM app.base_matching_sql('x', (c.link).target_id, (c.link).target_type, target, c.op, c.given, c.path, docs) m;
-        found := 'EXISTS (SELECT 1 FROM (%s) r JOIN app.base_entry x ON x.id = r.target_id
-                           WHERE r.entry_id = e.id AND r.visible AND (%s))';
-        hit := format(found, app.base_linked_rows_sql(c.link, false), matching);
-        filled := format(found, app.base_linked_rows_sql(c.link, false), target || ' IS NOT NULL');
+          FROM app.base_matching_sql('x', (c.link).target_id, (c.link).target_type, filled, c.op, c.given, c.path, docs) m;
+        filled := format('(%s) r JOIN app.base_entry x ON x.id = r.target_id WHERE r.visible AND %s IS NOT NULL',
+                         app.base_linked_rows_sql(c.link, false), filled);
+        hits := format('(%s) r JOIN app.base_entry x ON x.id = r.target_id WHERE r.visible AND (%s)',
+                       app.base_linked_rows_sql(c.link, false), matching);
       END IF;
-      IF c.given <@ '[null]' THEN
-        hit := NULL;
+      -- None of them under an OR, where PostgreSQL could not make a join of it.
+      IF c.op = 'ne' THEN
+        IF NOT c.given <@ '[null]' THEN
+          conditions := conditions || format(' AND NOT EXISTS (SELECT 1 FROM %s AND r.entry_id = e.id)', hits);
+        END IF;
+        IF c.given @> '[null]' THEN
+          conditions := conditions || format(' AND EXISTS (SELECT 1 FROM %s AND r.entry_id = e.id)', filled);
+        END IF;
+      ELSIF c.given <@ '[null]' THEN
+        conditions := conditions || CASE c.given WHEN '[]' THEN ' AND false'
+          ELSE format(' AND NOT EXISTS (SELECT 1 FROM %s AND r.entry_id = e.id)', filled) END;
+      ELSIF c.given @> '[null]' THEN
+        conditions := conditions || format(
+          ' AND NOT EXISTS (SELECT 1 FROM (SELECT r.entry_id FROM %s GROUP BY r.entry_id HAVING bool_or(%s) IS NOT TRUE) r
+                             WHERE r.entry_id = e.id)', filled, matching);
+      ELSIF c.type = 'link' AND source = 'app.base_entry e' THEN
+        source := format('(SELECT DISTINCT r.entry_id FROM %s) s
+          CROSS JOIN LATERAL (SELECT b.* FROM app.base_entry b WHERE b.id = s.entry_id OFFSET 0) e', hits);
+      ELSE
+        conditions := conditions || format(' AND EXISTS (SELECT 1 FROM %s AND r.entry_id = e.id)', hits);
       END IF;
-      IF NOT c.given @> '[null]' THEN
-        filled := NULL;
-      END IF;
-      -- Each on its own, which PostgreSQL makes a join of.
-      conditions := conditions || CASE c.op
-        WHEN 'eq' THEN format(' AND (%s)', COALESCE(NULLIF(concat_ws(' OR ', hit, 'NOT ' || filled), ''), 'false'))
-        ELSE COALESCE(' AND NOT ' || hit, '') || COALESCE(' AND ' || filled, '') END;
       CONTINUE;
     END IF;
 
@@ -419,8 +448,11 @@ CREATE OR REPLACE FUNCTION app.base_entry_page(t uuid, request jsonb)
   LANGUAGE plpgsql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
   SET jit = off
+  -- Restores it after app.join_without_loops.
+  SET enable_nestloop = on
 AS $$
 DECLARE
+  source     text;
   conditions text;
   docs       jsonb[];
   linked     app.base_linked[];
@@ -442,7 +474,7 @@ BEGIN
   linked := app.base_linked_fields(t, ARRAY(
     SELECT a.entry ->> 'field'
       FROM jsonb_array_elements(COALESCE(request -> 'filter', '[]') || COALESCE(request -> 'sort', '[]')) a(entry)));
-  SELECT b.conditions, b.docs INTO conditions, docs
+  SELECT b.source, b.conditions, b.docs INTO source, conditions, docs
     FROM app.base_filter_sql(t, COALESCE(request -> 'filter', '[]'), linked) b;
   FOR s IN
     SELECT f.id, COALESCE(l.type, f.type) AS type, COALESCE(l.value, app.base_value_sql(f.id, f.type)) AS value, a.n,
@@ -496,12 +528,15 @@ BEGIN
     behind, same) ELSE 'true' END;
 
   joins := app.base_linked_joins(linked, conditions || columns) || joins;
+  IF cardinality(linked) > 0 THEN
+    PERFORM app.join_without_loops();
+  END IF;
 
   -- OFFSET 0 has every key computed once per entry. Without keys the index gives the order. The
   -- documents are read again for the entries of the page alone.
   RETURN QUERY EXECUTE format($q$
     WITH hits AS MATERIALIZED (
-      SELECT h.* FROM (SELECT e.id, e.position%1$s FROM app.base_entry e%2$s WHERE e.table_id = $2%3$s%4$s) h
+      SELECT h.* FROM (SELECT e.id, e.position%1$s FROM %8$s%2$s WHERE e.table_id = $2%3$s%4$s) h
        WHERE %5$s ORDER BY %6$sh.position, h.id LIMIT ($1 ->> 'limit')::integer)
     SELECT e.id, e.version,
            CASE WHEN $1 ? 'fields'
@@ -510,9 +545,10 @@ BEGIN
                 ELSE e.doc END,
            e.description, e.created_at, e.created_by, e.updated_at, e.updated_by,
            jsonb_build_array(%7$s), h.position::text
-      FROM hits h JOIN app.base_entry e ON e.id = h.id ORDER BY %6$sh.position, h.id$q$,
+      FROM hits h CROSS JOIN LATERAL (SELECT b.* FROM app.base_entry b WHERE b.id = h.id OFFSET 0) e
+     ORDER BY %6$sh.position, h.id$q$,
     columns, joins, conditions, CASE columns WHEN '' THEN '' ELSE ' OFFSET 0' END, behind, ordering,
-    array_to_string(keys, ', '))
+    array_to_string(keys, ', '), source)
     USING request, t, docs, options;
 END;
 $$;
@@ -524,8 +560,11 @@ CREATE OR REPLACE FUNCTION app.base_entry_summary(t uuid, request jsonb) RETURNS
   LANGUAGE plpgsql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
   SET jit = off
+  -- Restores it after app.join_without_loops.
+  SET enable_nestloop = on
 AS $$
 DECLARE
+  source     text;
   conditions text;
   docs       jsonb[];
   linked     app.base_linked[];
@@ -549,7 +588,7 @@ BEGIN
     SELECT a.entry ->> 'field' FROM jsonb_array_elements(COALESCE(request -> 'filter', '[]')) a(entry)
     UNION ALL SELECT a.id FROM jsonb_array_elements_text(COALESCE(request -> 'fields', '[]')) a(id)
     UNION ALL SELECT request #>> '{group,field}'));
-  SELECT b.conditions, b.docs INTO conditions, docs
+  SELECT b.source, b.conditions, b.docs INTO source, conditions, docs
     FROM app.base_filter_sql(t, COALESCE(request -> 'filter', '[]'), linked) b;
   FOR f IN
     SELECT bf.id, COALESCE(l.type, bf.type) AS type, COALESCE(l.value, app.base_value_sql(bf.id, bf.type)) AS value, a.n,
@@ -574,11 +613,15 @@ BEGIN
     END IF;
   END LOOP;
 
+  IF cardinality(linked) > 0 THEN
+    PERFORM app.join_without_loops();
+  END IF;
+
   -- OFFSET 0 has every value read once per entry.
   EXECUTE format($q$
     SELECT jsonb_build_object('count', count(*), 'summary', jsonb_build_object(%s), 'groups', '[]'::jsonb)
-      FROM (SELECT 1%s FROM app.base_entry e%s WHERE e.table_id = $2%s OFFSET 0) e$q$,
-    array_to_string(results, ', '), columns, app.base_linked_joins(linked, conditions || columns), conditions)
+      FROM (SELECT 1%s FROM %s%s WHERE e.table_id = $2%s OFFSET 0) e$q$,
+    array_to_string(results, ', '), columns, source, app.base_linked_joins(linked, conditions || columns), conditions)
     INTO result USING request, t, docs;
   IF NOT request ? 'group' THEN
     RETURN result;
@@ -623,10 +666,10 @@ BEGIN
     ELSE 'g.key'
   END;
   grouping_sql := format($q$SELECT e.key, count(*) AS count, jsonb_build_object(%s) AS summary%s
-                          FROM (SELECT %s AS key%s FROM app.base_entry e%s WHERE e.table_id = $2%s OFFSET 0) e
+                          FROM (SELECT %s AS key%s FROM %s%s WHERE e.table_id = $2%s OFFSET 0) e
                          GROUP BY e.key$q$,
     array_to_string(results, ', '), CASE grouped.type WHEN 'link' THEN ', min(e.name) AS name' ELSE '' END,
-    key, columns || CASE grouped.type WHEN 'link' THEN ', o.name' ELSE '' END,
+    key, columns || CASE grouped.type WHEN 'link' THEN ', o.name' ELSE '' END, source,
     app.base_linked_joins(linked, conditions || columns || key) || joins, conditions);
   IF grouped.type = 'link' AND ((grouped.link).link).other_kind = 'entry' THEN
     grouping_sql := format(
@@ -642,9 +685,9 @@ BEGIN
     INTO groups USING request, t, docs, app.base_option_order(grouped.id);
   IF (grouped.link).field_id IS NOT NULL THEN
     EXECUTE format($q$
-      SELECT count(*) FROM app.base_entry e JOIN (%s) r ON r.entry_id = e.id%s
+      SELECT count(*) FROM %s JOIN (%s) r ON r.entry_id = e.id%s
        WHERE NOT r.visible AND e.table_id = $2%s$q$,
-      app.base_linked_rows_sql(grouped.link, false), app.base_linked_joins(linked, conditions), conditions)
+      source, app.base_linked_rows_sql(grouped.link, false), app.base_linked_joins(linked, conditions), conditions)
       INTO hidden USING request, t, docs;
     result := result || jsonb_build_object('hidden', hidden);
   END IF;

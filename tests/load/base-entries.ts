@@ -506,6 +506,24 @@ function linkedReads(): Case[] {
         sort: by(LOOKUP.sum, true),
       }),
     ],
+    [
+      "linked page, 3 broad filters and one value of a list or none, sorted by link, count and latest date",
+      page({
+        filter: [...filters(3, false), where(LOOKUP.marks, "eq", true, null)],
+        sort: [
+          ...by(LINK.many),
+          ...by(LOOKUP.count, true),
+          ...by(LOOKUP.latest),
+        ],
+      }),
+    ],
+    [
+      "linked page, 3 broad filters and not this link, sorted by date",
+      page({
+        filter: [...filters(3, false), where(LINK.one, "ne", popular)],
+        sort: sortBy(20),
+      }),
+    ],
     ["linked page sorted by link", page({ sort: by(LINK.many) })],
     ["linked page sorted by sum", page({ sort: by(LOOKUP.sum, true) })],
     ["linked page sorted by latest date", page({ sort: by(LOOKUP.latest) })],
@@ -528,6 +546,19 @@ function linkedReads(): Case[] {
         filter: filters(3, false),
         groupBy: { fieldId: LINK.many },
         fieldIds: [...number, LOOKUP.sum],
+      }),
+    ],
+    [
+      "linked groups by link, filtered by itself and two lookups, three lookups",
+      summary({
+        filter: [
+          ...filters(3, false),
+          where(LINK.one, "ne", rare),
+          where(LOOKUP.sum, "gte", 100),
+          where(LOOKUP.count, "gte", 1),
+        ],
+        groupBy: { fieldId: LINK.one },
+        fieldIds: [LOOKUP.sum, LOOKUP.latest, LOOKUP.hiddenSum],
       }),
     ],
     [
