@@ -312,3 +312,14 @@ describe("the filter for milestones", () => {
     expect(of("meilenstein=x")).toBeUndefined();
   });
 });
+
+describe("the filter for incomplete tasks", () => {
+  it("narrows to them or to the others", () => {
+    const of = (query: string) =>
+      taskQuery(readView(new URLSearchParams(query), source), source).filter
+        .incomplete;
+    expect(of("unvollstaendig=ja")).toBe(true);
+    expect(of("unvollstaendig=nein")).toBe(false);
+    expect(of("unvollstaendig=x")).toBeUndefined();
+  });
+});

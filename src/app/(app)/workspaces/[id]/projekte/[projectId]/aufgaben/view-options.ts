@@ -71,6 +71,7 @@ const FILTER_KEYS = [
   "blockiert",
   "inarbeit",
   "meilenstein",
+  "unvollstaendig",
 ];
 const OWN_KEYS = [
   "felder",
@@ -258,6 +259,12 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
     { id: "blockiert", name: "Blockiert", single: true, options: YES_NO },
     { id: "inarbeit", name: "In Bearbeitung", single: true, options: YES_NO },
     { id: "meilenstein", name: "Meilensteine", single: true, options: YES_NO },
+    {
+      id: "unvollstaendig",
+      name: "Unvollständig",
+      single: true,
+      options: YES_NO,
+    },
     ...source.fields.map((field) => fieldFilterGroup(source, field)),
   ];
 }
@@ -473,6 +480,9 @@ export function taskQuery(options: ViewOptions, source: ViewSource): TaskQuery {
   if (filters.blockiert) filter.blocked = filters.blockiert[0] === "ja";
   if (filters.inarbeit) filter.claimed = filters.inarbeit[0] === "ja";
   if (filters.meilenstein) filter.milestone = filters.meilenstein[0] === "ja";
+  if (filters.unvollstaendig) {
+    filter.incomplete = filters.unvollstaendig[0] === "ja";
+  }
   for (const field of source.fields) {
     const values = filters[fieldKey(field)];
     if (!values) continue;

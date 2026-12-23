@@ -1,7 +1,7 @@
 import { controlClass, Select } from "@/app/_ui/choice";
 import { FieldInput } from "@/app/_ui/field-input";
 import { Field } from "@/app/_ui/form";
-import type { Control, Values } from "./values";
+import { labelOf, type Control, type Values } from "./values";
 
 const ZONES = "time-zones";
 
@@ -27,7 +27,8 @@ export function ControlInput({
   /** The texts of the input with the name. With it, the inputs are controlled by `values`. */
   onChange?: (name: string, texts: string[]) => void;
 }) {
-  const { name, label, kind, choices = [], required, maxLength } = control;
+  const { name, kind, choices = [], required, maxLength } = control;
+  const label = labelOf(control);
   const bound = (input: string) => {
     const text = values[input]?.[0] ?? "";
     return onChange

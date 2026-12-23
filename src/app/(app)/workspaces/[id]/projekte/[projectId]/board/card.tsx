@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DragHandle } from "@/app/_ui/drag";
+import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
 import { Status } from "@/app/_ui/status";
 import { taskPath } from "@/lib/auth/routes";
@@ -59,6 +60,7 @@ export function TaskCard({
         className="flex min-w-0 flex-col justify-center gap-1 px-3 py-2"
       >
         <span className="font-medium break-words">
+          {task.incomplete && <IncompleteMark />}
           {task.milestone && <MilestoneMark />}
           {task.title}
         </span>
