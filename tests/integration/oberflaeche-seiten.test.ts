@@ -113,8 +113,8 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ('${ws.own}', '${ids.editor}', ${role("member")}), ('${ws.own}', '${ids.reader}', ${role("member")}),
   ('${ws.own}', '${ids.plain}', ${role("member")}), ('${ws.other}', '${ids.outsider}', ${role("admin")});
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${ws.own}', 'Handbuch ${run}');
-INSERT INTO app.project (id, workspace_id, name, archived_at) VALUES
-  ('${project}', '${ws.own}', 'Projekt ${run}', NULL), ('${archived}', '${ws.own}', 'Alt ${run}', now());
+INSERT INTO app.project (id, workspace_id, name) VALUES
+  ('${project}', '${ws.own}', 'Projekt ${run}'), ('${archived}', '${ws.own}', 'Alt ${run}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
   ${[
     member(teamspace, "teamspace", "editor", "project_editor"),
@@ -141,7 +141,8 @@ WITH added AS (
       FROM generate_series(1, ${MANY}) n
   RETURNING id, title)
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
-  SELECT id, '${ws.own}', 1, title, '${type.plan}', '' FROM added;`,
+  SELECT id, '${ws.own}', 1, title, '${type.plan}', '' FROM added;
+UPDATE app.project SET archived_at = now() WHERE id = '${archived}';`,
   );
   expect(out).not.toContain("ERROR");
 });
