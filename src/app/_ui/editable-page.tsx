@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useState, type ComponentType, type ReactNode } from "react";
-import type { PageEditorProps } from "./editor/page-editor";
+import { useState, type ReactNode } from "react";
 import { Notice } from "./form";
+import { useLazyComponent } from "./use-lazy-component";
 
 /** What of a page is shown: the HTML of the server, the editor, or nothing, because the page is gone. */
 export type PageDisplay = "html" | "editor" | "nothing";
+
+const loadEditor = () =>
+  import("./editor/page-editor").then(({ PageEditor }) => PageEditor);
 
 /** The content of a page. Who may edit it writes in it at once, everybody else reads the HTML. */
 export function EditablePage({
@@ -20,20 +23,11 @@ export function EditablePage({
   /** The content as HTML, also as long as the editor cannot show it. */
   children: ReactNode;
 }) {
-  const [Editor, setEditor] = useState<ComponentType<PageEditorProps>>();
-  const [hasFailed, setFailed] = useState(false);
+  const { Component: Editor, hasFailed } = useLazyComponent(
+    canEdit,
+    loadEditor,
+  );
   const [display, setDisplay] = useState<PageDisplay>("html");
-
-  // Loaded only here, and by hand: a component of next/dynamic takes the page with it when that fails.
-  useEffect(() => {
-    if (!canEdit) return;
-    let isGone = false;
-    import("./editor/page-editor").then(
-      ({ PageEditor }) => isGone || setEditor(() => PageEditor),
-      () => isGone || setFailed(true),
-    );
-    return () => void (isGone = true);
-  }, [canEdit]);
 
   return (
     <>

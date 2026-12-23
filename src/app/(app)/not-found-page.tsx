@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppPage } from "@/app/_ui/app-page";
 import { NotFoundText, notFoundTitle } from "@/app/_ui/not-found";
+import { hasKeptTexts, takeKeptTexts } from "@/app/_ui/open-pages";
 import {
   dropPageData,
   OfferedTexts,
@@ -14,6 +15,7 @@ import {
 } from "@/app/_ui/own-text";
 import { projectKey, taskKey, unsentBelow } from "@/app/_ui/use-save";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
+import { collabTaskName } from "@/lib/pages/collab-protocol";
 
 const PLACE = /^\/workspaces\/[^/]+\/projekte\/([^/]+)(?:\/aufgaben\/([^/]+))?/;
 
@@ -35,19 +37,27 @@ export function NotFoundPage({ accountId }: { accountId?: string }) {
     const [, projectId, taskId] = PLACE.exec(pathname) ?? [];
     if (!accountId || !projectId) return;
     const project = projectKey(accountId, projectId);
-    if (unsentBelow(project).length === 0) return;
+    const description = taskId ? collabTaskName(taskId) : null;
     let left = false;
-    // Whether only the task is gone: the inputs in the rest of the project stay then.
-    void fetch(`${API_V1_PREFIX}projects/${projectId}?fields=id`)
-      .then(({ status }) => {
-        if (left) return;
-        if (status === 404) offer(takeOwnTexts(project));
-        else if (status === 200 && taskId) {
-          offer(takeOwnTexts(taskKey(accountId, projectId, taskId)));
-        }
-      })
-      // Without an answer everything stays for the next load.
-      .catch(() => {});
+    async function find(accountId: string) {
+      const isKept =
+        description !== null && (await hasKeptTexts(accountId, description));
+      if (left || (!isKept && unsentBelow(project).length === 0)) return;
+      // Whether only the task is gone: the inputs in the rest of the project stay then.
+      const { status } = await fetch(
+        `${API_V1_PREFIX}projects/${projectId}?fields=id`,
+      );
+      if (left) return;
+      if (status === 404) offer(takeOwnTexts(project));
+      else if (status === 200 && taskId) {
+        offer(takeOwnTexts(taskKey(accountId, projectId!, taskId)));
+      } else return;
+      if (!isKept) return;
+      const kept = await takeKeptTexts(accountId, description);
+      offer(kept.map((text) => ({ label: "Beschreibung", text })));
+    }
+    // Without an answer everything stays for the next load.
+    find(accountId).catch(() => {});
     return () => {
       left = true;
     };

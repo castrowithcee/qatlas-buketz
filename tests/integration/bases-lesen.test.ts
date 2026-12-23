@@ -1013,11 +1013,21 @@ describe("access", () => {
       ).toContain("found 0");
     }
     for (const statement of [
-      `SELECT app.base_filter_sql('${place.table}', '[]');`,
+      `SELECT app.base_filter_sql('${place.table}', '[]', '{}');`,
+      `SELECT app.base_matching_sql('e', '${number}', 'number', '', 'eq', '[]', '', '{}');`,
       `SELECT app.base_value_sql('${number}', 'number');`,
       `SELECT app.base_option_order('${field.single_select}');`,
+      `SELECT app.base_linked_fields('${place.table}', '{}');`,
+      "SELECT app.base_linked_rows_sql(NULL, false);",
+      "SELECT app.base_linked_targets_sql(NULL, '', false);",
+      "SELECT app.base_linked_values_sql(NULL, false);",
+      "SELECT app.base_linked_joins('{}', '');",
+      `SELECT app.base_link_name_sql('${place.table}');`,
+      "SELECT app.join_without_loops();",
     ]) {
-      expect(acting("reader", statement)).toContain("permission denied");
+      expect(acting("reader", statement), statement).toContain(
+        "permission denied",
+      );
     }
     expect(
       sql(
