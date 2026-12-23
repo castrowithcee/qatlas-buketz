@@ -528,6 +528,45 @@ body {
   }
 }
 
+/* Where others are in an open page. `--who` is their colour, their name is not part of the text. */
+@layer components {
+  .remote-selection {
+    background: color-mix(in srgb, var(--who) 15%, transparent);
+    text-decoration: underline 2px var(--who);
+  }
+  .remote-cursor {
+    position: relative;
+    margin-inline: -1px;
+    border-inline-start: 2px solid var(--who);
+    pointer-events: none;
+
+    & > span {
+      position: absolute;
+      bottom: 100%;
+      inset-inline-start: -2px;
+      max-width: 12rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      border-radius: var(--radius-control);
+      padding-inline: 0.25rem;
+      background: var(--who);
+      color: var(--bg);
+      font: 500 0.75rem/1.25rem var(--font-sans);
+      text-indent: 0;
+      user-select: none;
+
+      &::before {
+        content: attr(data-name);
+      }
+    }
+    /* Near the right edge the name ends at the cursor. */
+    &[data-end] > span {
+      inset-inline: auto -2px;
+    }
+  }
+}
+
 /* The side panel of Sheet covers the right edge; the page moves beside it. */
 @media (min-width: 64rem) {
   html:has([data-side-panel]) #inhalt {

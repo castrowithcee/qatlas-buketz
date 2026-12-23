@@ -757,7 +757,7 @@ describe("presence", () => {
       expect(Object.keys(first!)).toEqual(["user", "cursor"]);
       expect(first!.user).toEqual({
         key: expect.not.stringMatching("forged"),
-        color: expect.stringMatching(/^#/),
+        color: expect.stringMatching(/^[a-z]+$/),
         kind: "account",
       });
       expect(second!.cursor).toBeNull();

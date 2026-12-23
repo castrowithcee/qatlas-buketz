@@ -58,15 +58,16 @@ export type CollabPresence = {
   cursor: { anchor: unknown; head: unknown } | null;
 };
 
+/** Names of the text colours of pages (`--ink-*`), readable in both themes. */
 export const COLLAB_COLORS = [
-  "#2f6fdb",
-  "#c2410c",
-  "#15803d",
-  "#a21caf",
-  "#0e7490",
-  "#be123c",
-  "#7c3aed",
-  "#a16207",
+  "blue",
+  "orange",
+  "green",
+  "purple",
+  "pink",
+  "brown",
+  "red",
+  "yellow",
 ] as const;
 
 /** In bytes, for a message about the own presence. A larger one is ignored. */

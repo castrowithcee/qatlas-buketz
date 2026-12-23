@@ -19,6 +19,7 @@ import { Outline } from "../page-outline";
 import { SaveLook } from "../save-state";
 import { useMedia } from "../use-media";
 import { loadTitlesAction } from "./actions";
+import { AgentMarks } from "./agent-marks";
 import { BlockHandle, BlockMenu } from "./block-handle";
 import { createPageEditor } from "./create-editor";
 import { FormatBar } from "./format-bar";
@@ -30,6 +31,8 @@ import {
   type PageState,
 } from "./page-session";
 import { pageTools } from "./page-tools";
+import { People } from "./people";
+import { remoteCursors } from "./remote-cursors";
 import { SlashMenu } from "./slash-menu";
 import { PageTitles } from "./titles";
 import { TOUCH, TouchBar } from "./touch-bar";
@@ -43,6 +46,7 @@ export type PageEditorProps = {
 
 const CLOSED: PageState = {
   doc: null,
+  presence: null,
   save: "confirmed",
   isOffline: false,
   end: null,
@@ -123,7 +127,7 @@ export function PageEditor({
     () => sessionStore({ accountId, placeId, pageId, whoAmI }),
     [accountId, placeId, pageId],
   );
-  const { doc, save, isOffline, end } = useSyncExternalStore(
+  const { doc, presence, save, isOffline, end } = useSyncExternalStore(
     store.subscribe,
     store.getState,
   );
@@ -142,7 +146,7 @@ export function PageEditor({
   const [refusal, setRefusal] = useState("");
 
   useEffect(() => {
-    if (!doc || cannotShow) return;
+    if (!doc || !presence || cannotShow) return;
     let isGone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const titles = new PageTitles((targets) =>
@@ -152,7 +156,10 @@ export function PageEditor({
       element: host.current!,
       document: doc,
       titles,
-      extensions: pageTools({ titles, onNotice: setRefusal }),
+      extensions: [
+        ...pageTools({ titles, onNotice: setRefusal }),
+        remoteCursors(presence),
+      ],
       onRefused: (code) => setRefusal(REFUSED[code] ?? NOT_POSSIBLE),
       onUnknown: (canRetry) => {
         if (canRetry) setRound((count) => count + 1);
@@ -180,7 +187,7 @@ export function PageEditor({
       created.destroy();
       editor.current = null;
     };
-  }, [doc, round, cannotShow, pageId]);
+  }, [doc, presence, round, cannotShow, pageId]);
 
   // Without a connection writing goes on, but not once it is known that it cannot be stored.
   const isWritable = end === null;
@@ -205,8 +212,9 @@ export function PageEditor({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {/* Stays in view on a long page. */}
-      <div className="bg-bg sticky top-0 z-10 flex min-h-8 items-center py-1">
+      <div className="bg-bg sticky top-0 z-10 flex min-h-11 items-center gap-2 py-1">
         {end !== "gone" && <SaveLook state={save} />}
+        {isShown && presence && <People presence={presence} />}
         {/* Over the text, which would jump otherwise, and gone with the next change. */}
         {refusal && (
           <div className="absolute inset-x-0 top-full">
@@ -261,6 +269,9 @@ export function PageEditor({
           <BlockHandle editor={ready} area={area} />
         )}
         <div ref={host} />
+        {ready && isShown && presence && (
+          <AgentMarks editor={ready} presence={presence} area={area} />
+        )}
         {ready && isShown && isWritable && (
           <>
             <SlashMenu editor={ready} />

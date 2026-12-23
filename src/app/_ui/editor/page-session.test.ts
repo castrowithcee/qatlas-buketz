@@ -457,3 +457,15 @@ describe("a connection that ends", () => {
     await opened(session);
   });
 });
+
+describe("presence", () => {
+  it("sets itself again after every connect, or the service would not take it", async () => {
+    open();
+    await soon(() => expect(Math.max(0, ...service.clocks)).toBeGreaterThan(0));
+    const before = Math.max(...service.clocks);
+    service.close(COLLAB_CLOSE.restart);
+    await soon(() =>
+      expect(Math.max(...service.clocks)).toBeGreaterThan(before),
+    );
+  });
+});

@@ -17,6 +17,7 @@ import {
   PageSocket,
   TOO_LARGE_CODE,
 } from "./page-provider";
+import { createPresence, type Presence } from "./presence";
 import { unsavedText } from "./unsaved-text";
 
 /**
@@ -43,6 +44,8 @@ export type PageEnd =
 export type PageState = {
   /** The page, as soon as all of it is there. Another one when it has to be shown anew. */
   doc: Y.Doc | null;
+  /** Who else has the page open, over the connection that brought `doc`. */
+  presence: Presence | null;
   save: SaveState;
   isOffline: boolean;
   /** No further try is made by itself. */
@@ -91,6 +94,7 @@ export function openPageSession({
   const listeners = new Set<() => void>();
   let state: PageState = {
     doc: null,
+    presence: null,
     save: "confirmed",
     isOffline: false,
     end: null,
@@ -99,6 +103,7 @@ export function openPageSession({
   let doc: Y.Doc;
   let socket: PageSocket | null = null;
   let provider: PageProvider | null = null;
+  let presence: Presence | null = null;
   let isLive = false;
   /** Counts the connections, so that an answer to an earlier one changes nothing. */
   let attempt = 0;
@@ -277,7 +282,7 @@ export function openPageSession({
       // Others removed the blocks it was written in.
       offerText({ reason: "removed", text: before });
     }
-    update({ doc, isOffline: false });
+    update({ doc, presence, isOffline: false });
     void persist();
   }
 
@@ -309,6 +314,12 @@ export function openPageSession({
         return false;
       },
     });
+    const others = (presence = createPresence(provider.awareness!));
+    provider.on("stateless", ({ payload }: { payload: string }) =>
+      others.receive(payload),
+    );
+    provider.on("close", () => others.forgetNames());
+    provider.on("authenticated", () => others.announce());
     provider.on(
       "close",
       ofThis(({ event }: { event: CloseEvent }) =>
