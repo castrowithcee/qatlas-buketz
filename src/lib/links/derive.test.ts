@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { findDescriptionLinks, listBlockReferences } from "./derive";
+import {
+  findDescriptionLinks,
+  listBlockFiles,
+  listBlockReferences,
+} from "./derive";
 
 const instance = new URL("http://buketz.localhost:27000");
 const w = "11111111-1111-4111-8111-111111111111";
@@ -88,6 +92,34 @@ describe("references of blocks", () => {
       { block: "a", kind: "page", id: id(1) },
       { block: "b", kind: "task", id: id(4) },
       { block: "e", kind: "project", id: id(6) },
+    ]);
+  });
+});
+
+describe("the files of a page", () => {
+  it("names each block that shows one, and nothing else", () => {
+    expect(
+      listBlockFiles([
+        { type: "image", attrs: { id: "a", file: id(1).toUpperCase() } },
+        { type: "file", attrs: { id: "b", file: id(1) } },
+        {
+          type: "paragraph",
+          attrs: { id: "c" },
+          content: [
+            { type: "reference", attrs: { kind: "file", target: id(2) } },
+            { type: "reference", attrs: { kind: "file", target: id(2) } },
+            { type: "reference", attrs: { kind: "page", target: id(3) } },
+          ],
+        },
+        { type: "bookmark", attrs: { id: "d", kind: "file", target: id(4) } },
+        { type: "file", attrs: { id: "e", file: "file-1" } },
+        { type: "later", content: [{ type: "file", attrs: { file: id(5) } }] },
+      ]),
+    ).toEqual([
+      { block: "a", id: id(1) },
+      { block: "b", id: id(1) },
+      { block: "c", id: id(2) },
+      { block: "d", id: id(4) },
     ]);
   });
 });

@@ -268,6 +268,7 @@ describe("TOON", () => {
     const webhook = randomUUID();
     const executedImport = randomUUID();
     const parentPage = randomUUID();
+    const usedFile = randomUUID();
     const out = psqlSession(
       "postgres",
       projects
@@ -290,7 +291,7 @@ WITH added AS (
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
   SELECT id, workspace_id, 1, title, type_id, E'# A\\n\\n# B\\n\\n# C' FROM added;
 WITH added AS (
-  INSERT INTO app.file (workspace_id, project_id, name) VALUES ('${data[0]!.id}', '${projects[0]}', 'A.txt') RETURNING id, workspace_id, name)
+  INSERT INTO app.file (id, workspace_id, project_id, name) VALUES ('${usedFile}', '${data[0]!.id}', '${projects[0]}', 'A.txt') RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
   SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '00/00/' || repeat('0', 32) FROM added;
 COMMIT;
@@ -358,7 +359,8 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
   SELECT p.id, p.workspace_id, p.kind, '${group}', r.id FROM app.place p, app.role r
    WHERE p.id IN ('${projects[0]}', '${teamspace}') AND r.workspace_id IS NULL AND r.key = 'project_viewer';
 INSERT INTO app.object_link (workspace_id, source_page_id, target_task_id) VALUES ('${data[0]!.id}', '${parentPage}', '${task}');
-INSERT INTO app.page_reference (page_id, workspace_id, block_id, target_project_id) VALUES ('${parentPage}', '${data[0]!.id}', 'b', '${projects[0]}');`,
+INSERT INTO app.page_reference (page_id, workspace_id, block_id, target_project_id) VALUES ('${parentPage}', '${data[0]!.id}', 'b', '${projects[0]}');
+INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUES ('${parentPage}', '${data[0]!.id}', 'f', '${usedFile}');`,
     );
     expect(out).not.toContain("ERROR");
     const lists = Object.entries(doc.paths)
@@ -370,6 +372,7 @@ INSERT INTO app.page_reference (page_id, workspace_id, block_id, target_project_
         path
           .replace("{workspaceId}", data[0]!.id)
           .replace("{projectId}", projects[0]!)
+          .replace("{fileId}", usedFile)
           .replace("{teamspaceId}", teamspace)
           .replace("{pageId}", parentPage)
           .replace("{fieldId}", path.endsWith("/conversion") ? own : field)
