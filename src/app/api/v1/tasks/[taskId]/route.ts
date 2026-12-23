@@ -1,7 +1,7 @@
 import {
   taskChangeSchema,
   taskParamsSchema,
-  taskQuerySchema,
+  taskReadQuerySchema,
 } from "@/lib/api/endpoints/aufgaben";
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
@@ -14,6 +14,7 @@ import {
   getTask,
   type TaskField,
 } from "@/lib/tasks";
+import { withLinks } from "@/app/api/v1/links";
 import { refuseIncomplete } from "../incomplete-refusal";
 import { refuseDeletion } from "./deletion-refusal";
 
@@ -23,14 +24,14 @@ export const GET = apiRoute(
   { access: "any" },
   async ({ request, auth, params }) => {
     const { taskId } = parseInput(taskParamsSchema, params, "parameter");
-    const { fields } = parseQuery(taskQuerySchema, new URL(request.url));
-    const task = await getTask(
+    const { fields } = parseQuery(taskReadQuerySchema, new URL(request.url));
+    return withLinks(
       auth.actor,
+      "task",
       taskId,
-      selectFields(fields, TASK_FIELDS) as TaskField[],
+      selectFields(fields, TASK_FIELDS),
+      (own) => getTask(auth.actor, taskId, own as TaskField[]),
     );
-    if (!task) throw errors.notFound();
-    return Response.json(task);
   },
 );
 

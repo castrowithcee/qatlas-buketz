@@ -510,12 +510,21 @@ describe("sign-in", () => {
   });
 
   it("accepts a TOTP code once per account, also for concurrent requests", async () => {
-    // Steps used so far: the one before the current step (set-up) and the current one (above).
+    const lastUsedStep = () =>
+      Number(
+        psql(
+          "buketz_app",
+          `SELECT t.last_used_step FROM auth_two_factor t
+             JOIN auth_user u ON u.id = t.user_id WHERE u.email = '${email}'`,
+        ),
+      );
+    // Taken from the account and not from the clock, which may have moved on to the next step.
+    const used = lastUsedStep();
     // From other addresses, so that the sign-ins stay out of the counter of the test address.
-    const verify = (jar: Jar, time: number, ip: string) =>
+    const verify = (jar: Jar, step: number, ip: string) =>
       post(
         "/api/auth/two-factor/verify-totp",
-        { code: totp(totpSecret, time) },
+        { code: totp(totpSecret, step * 30_000) },
         jar,
         undefined,
         ip,
@@ -528,27 +537,22 @@ describe("sign-in", () => {
     };
 
     const first = await challenge("198.51.100.11");
-    for (const time of [Date.now(), Date.now() - 30_000]) {
-      const rejected = await verify(first, time, "198.51.100.11");
+    for (const step of [used, used - 1]) {
+      const rejected = await verify(first, step, "198.51.100.11");
       expect(rejected.status).toBe(401);
       expect((await rejected.json()).code).toBe("INVALID_CODE");
     }
 
-    // The next step is accepted, by exactly one of two simultaneous requests.
+    // The next step is accepted, by exactly one of two simultaneous requests. Its code stays valid
+    // for at least a minute after the test above.
     const second = await challenge("198.51.100.12");
-    const next = Date.now() + 30_000;
+    const next = used + 1;
     const [a, b] = await Promise.all([
       verify(first, next, "198.51.100.11"),
       verify(second, next, "198.51.100.12"),
     ]);
     expect([a.status, b.status].sort()).toEqual([200, 401]);
-    expect(
-      psql(
-        "buketz_app",
-        `SELECT t.last_used_step FROM auth_two_factor t
-           JOIN auth_user u ON u.id = t.user_id WHERE u.email = '${email}'`,
-      ),
-    ).toBe(String(Math.floor(next / 30_000)));
+    expect(lastUsedStep()).toBe(next);
   });
 
   describe("invitations", () => {

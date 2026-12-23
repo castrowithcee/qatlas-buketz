@@ -1,17 +1,56 @@
 import {
+  PROJECT_FIELDS,
   projectChangeSchema,
   projectParamsSchema,
 } from "@/lib/api/endpoints/zugriff";
+import { projectQuerySchema } from "@/lib/api/endpoints/verweise";
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
+import { parseQuery, project, selectFields } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
 import {
   refuseTokenForGroup,
   throwResponsibleGroupRefusal,
 } from "@/app/api/v1/responsible-group";
-import { changeProject } from "@/lib/projects";
+import { changeProject, getProject, type Project } from "@/lib/projects";
+import { withLinks } from "@/app/api/v1/links";
 
 export const dynamic = "force-dynamic";
+
+/** The project as the API shows it. */
+function answer(found: Project) {
+  const { id, name, archived, version, customFields, sharing, roleName } =
+    found;
+  const { responsibleGroup } = found;
+  return {
+    id,
+    name,
+    archived,
+    version,
+    customFields,
+    sharing,
+    responsibleGroup,
+    role: roleName,
+  };
+}
+
+export const GET = apiRoute(
+  { access: "any" },
+  async ({ request, auth, params }) => {
+    const { projectId } = parseInput(projectParamsSchema, params, "parameter");
+    const { fields } = parseQuery(projectQuerySchema, new URL(request.url));
+    return withLinks(
+      auth.actor,
+      "project",
+      projectId,
+      selectFields(fields, PROJECT_FIELDS),
+      async (own) => {
+        const found = await getProject(auth.actor, projectId);
+        return found && project(answer(found), own);
+      },
+    );
+  },
+);
 
 export const PATCH = apiRoute(
   { access: "any" },
@@ -51,17 +90,6 @@ export const PATCH = apiRoute(
           "responsibleGroupId",
         );
     }
-    const { id, name, archived, customFields, sharing, roleName } =
-      result.project;
-    return Response.json({
-      id,
-      name,
-      archived,
-      version: result.project.version,
-      customFields,
-      sharing,
-      responsibleGroup: result.project.responsibleGroup,
-      role: roleName,
-    });
+    return Response.json(answer(result.project));
   },
 );

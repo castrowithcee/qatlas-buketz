@@ -146,13 +146,14 @@ export async function prepareTeamspaceMemberAction(
   _previous: PrepareMemberState,
   form: FormData,
 ): Promise<PrepareMemberState> {
+  const entered = field(form, "email");
   const result = await findTeamspaceCandidate(
     await actor(),
     field(form, "teamspaceId"),
-    field(form, "email"),
+    entered,
   );
   if (result.status !== "ok") {
-    return { tone: "error", message: ADD_MESSAGES[result.status] };
+    return { tone: "error", message: ADD_MESSAGES[result.status], entered };
   }
   const { candidate, roles } = result;
   return {
@@ -172,16 +173,21 @@ export async function addTeamspaceMemberAction(
   _previous: MemberState,
   form: FormData,
 ): Promise<MemberState> {
+  const roleId = field(form, "roleId");
   const result = await addTeamspaceMember(
     await actor(),
     field(form, "teamspaceId"),
-    { userId: field(form, "userId"), roleId: field(form, "roleId") },
+    { userId: field(form, "userId"), roleId },
   );
   if (result.status === "added") {
     refresh();
     return { tone: "info", message: "Mitglied hinzugefügt." };
   }
-  return { tone: "error", message: ADD_MESSAGES[result.status] };
+  return {
+    tone: "error",
+    message: ADD_MESSAGES[result.status],
+    enteredRole: roleId,
+  };
 }
 
 const CHANGE_MESSAGES = {
