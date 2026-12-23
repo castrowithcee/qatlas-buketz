@@ -1,10 +1,6 @@
 import type { IgnoredPart, SavedView } from "@/lib/views";
-import {
-  filterGroups,
-  viewQuery,
-  type ViewOptions,
-  type ViewSource,
-} from "./view-options";
+import type { Presentation } from "@/lib/views/rules";
+import type { FilterGroup } from "./filter";
 
 /** What the row of saved views needs to know about one. Without server code. */
 export type SavedViewItem = Pick<
@@ -16,6 +12,26 @@ export type SavedViewItem = Pick<
   /** What opening it left out, in words. */
   ignored: string[];
 };
+
+export type SavedViewRequest =
+  | {
+      intent: "create";
+      name: string;
+      presentation: Presentation;
+      /** The display options as the address writes them. */
+      query: string;
+    }
+  | ({ viewId: string; version: number } & (
+      | { intent: "rename"; name: string }
+      | { intent: "save"; presentation: Presentation; query: string }
+      | { intent: "move"; after: string | null }
+      | { intent: "share" | "unshare" | "remove" }
+    ));
+
+export type SavedViewAnswer =
+  /** viewId: the new view. left: the view is gone for this account. */
+  | { ok: true; message: string; viewId?: string; left?: boolean }
+  | { ok: false; message: string };
 
 const MESSAGES = {
   invalid_name:
@@ -31,20 +47,18 @@ const MESSAGES = {
   not_found:
     "Diese Ansicht gibt es nicht mehr. Kopiere den Namen, wenn du ihn noch brauchst, und lade die Seite neu.",
   forbidden:
-    "Dafür fehlt dir die Berechtigung. Speichere die Anzeige als eigene Ansicht oder wende dich an jemanden, der das Projekt verwaltet.",
+    "Dafür fehlt dir die Berechtigung. Speichere die Anzeige als eigene Ansicht oder wende dich an jemanden, der %s verwaltet.",
   author_gone:
     "Das Teilen lässt sich nicht zurücknehmen, weil es das anlegende Konto nicht mehr gibt. Lösche die Ansicht, wenn sie niemand mehr braucht.",
 };
 
-export const refusal = (status: keyof typeof MESSAGES) => ({
-  ok: false as const,
-  message: MESSAGES[status],
-});
+export type ViewRefusal = keyof typeof MESSAGES;
 
-/** `path` is the page that shows the views. */
-export function savedViewHref(path: string, options: ViewOptions): string {
-  return path + viewQuery(options);
-}
+/** `place` is what the views belong to, in the accusative. */
+export const refusal = (status: ViewRefusal, place: string) => ({
+  ok: false as const,
+  message: MESSAGES[status].replace("%s", place),
+});
 
 const PARTS: Record<string, string> = {
   gruppe: "die Gruppierung",
@@ -55,9 +69,8 @@ const PARTS: Record<string, string> = {
 /** Names what was left out, never by id: the thing may be gone or hidden from this account. */
 export function ignoredNotes(
   ignored: IgnoredPart[],
-  source: ViewSource,
+  groups: FilterGroup[],
 ): string[] {
-  const groups = filterGroups(source);
   return [
     ...new Set(
       ignored.map(({ key }) => {

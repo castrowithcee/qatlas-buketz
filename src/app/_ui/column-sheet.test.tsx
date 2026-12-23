@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { ViewSource } from "../aufgaben/view-options";
-import { FieldSheet } from "./field-sheet";
+import { ColumnSheet } from "./column-sheet";
 
 const changed = vi.fn();
 
@@ -17,21 +16,21 @@ beforeAll(() => {
 });
 afterEach(cleanup);
 
-const source: ViewSource = {
-  me: "a",
-  statuses: [],
-  types: [],
-  labels: [],
-  sections: [],
-  people: [],
-  fields: [],
+const choices = {
+  columns: [
+    { id: "status", name: "Status" },
+    { id: "typ", name: "Typ" },
+    { id: "deadline", name: "Deadline" },
+  ],
+  defaultColumns: ["status"],
 };
 
-describe("FieldSheet", () => {
+describe("ColumnSheet", () => {
   it("orders and chooses columns with buttons, each step at once", () => {
     render(
-      <FieldSheet
-        source={source}
+      <ColumnSheet
+        choices={choices}
+        hint="Der Titel steht immer vorn."
         columns={["status", "typ"]}
         onChange={changed}
         onClose={() => {}}

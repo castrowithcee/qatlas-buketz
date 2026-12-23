@@ -2,9 +2,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { FilterChips, ViewMenus } from "./view-menus";
+import { FilterChips, ViewMenus } from "@/app/_ui/view-menus";
 import {
   DEFAULT_VIEW,
+  displayChoices,
   viewQuery,
   type ViewOptions,
   type ViewSource,
@@ -34,7 +35,7 @@ const changed = vi.fn();
 function Host({ start = DEFAULT_VIEW }: { start?: ViewOptions }) {
   const [options, set] = useState(start);
   const props = {
-    source,
+    choices: displayChoices(source),
     options,
     onChange: (next: ViewOptions) => {
       changed(viewQuery(next));
@@ -43,7 +44,7 @@ function Host({ start = DEFAULT_VIEW }: { start?: ViewOptions }) {
   };
   return (
     <>
-      <ViewMenus {...props} />
+      <ViewMenus {...props} columnHint="" />
       <FilterChips {...props} />
     </>
   );
