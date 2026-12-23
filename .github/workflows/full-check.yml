@@ -95,7 +95,7 @@ jobs:
 
       # A cache instead of an artifact, which anybody could download. If it is gone, the jobs below
       # build the images themselves.
-      - uses: actions/cache/save@CACHESHA
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/images.tar
           key: images-${{ github.run_id }}
