@@ -10,6 +10,7 @@ import {
   AddGroupMemberForm,
   ChangeGroupForm,
   DeleteGroupButton,
+  GroupLeadForm,
   RemoveGroupMemberForm,
 } from "../group-forms";
 import { memberCount, requireGroups } from "../load";
@@ -48,6 +49,10 @@ export default async function GroupPage({
         <p className="text-muted text-sm">
           {memberCount(members.items.length)}
         </p>
+        <p className="text-muted text-sm">
+          Wer die Gruppe leitet, verwaltet alle Orte, für die die Gruppe
+          verantwortlich ist.
+        </p>
         {members.items.length > 0 && (
           <ul className="divide-line border-line rounded-box divide-y border">
             {members.items.map((member) => (
@@ -61,12 +66,23 @@ export default async function GroupPage({
                   {member.userId === session.user.id ? " (du)" : ""}
                   {member.external ? " (extern, Gast)" : ""}
                 </span>
+                {member.lead && (
+                  <span className="font-semibold">Leitung der Gruppe</span>
+                )}
                 {canManage && (
-                  <RemoveGroupMemberForm
-                    {...ref}
-                    userId={member.userId}
-                    name={member.name}
-                  />
+                  <>
+                    <GroupLeadForm
+                      {...ref}
+                      userId={member.userId}
+                      name={member.name}
+                      lead={member.lead}
+                    />
+                    <RemoveGroupMemberForm
+                      {...ref}
+                      userId={member.userId}
+                      name={member.name}
+                    />
+                  </>
                 )}
               </li>
             ))}

@@ -5,6 +5,7 @@ import {
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
+import { refuseTokenForGroup } from "@/app/api/v1/responsible-group";
 import {
   throwTeamspaceRefusal,
   toAnswer,
@@ -36,6 +37,7 @@ export const PATCH = apiRoute(
       teamspaceChangeSchema,
       request,
     );
+    refuseTokenForGroup(auth.actor, change.responsibleGroupId);
     const result = await changeTeamspace(auth.actor, teamspaceId, {
       ...change,
       version: requestedVersion(request, version),
@@ -44,6 +46,7 @@ export const PATCH = apiRoute(
       return throwTeamspaceRefusal(
         result,
         "The account may not manage this teamspace.",
+        "responsibleGroupId",
       );
     }
     return Response.json(toAnswer(result.teamspace));

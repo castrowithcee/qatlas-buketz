@@ -8,6 +8,7 @@ import { SIGN_IN_PATH, workspaceGroupsPath } from "@/lib/auth/routes";
 import {
   addGroupMember,
   changeGroup,
+  changeGroupLead,
   createGroup,
   deleteGroup,
   getGroup,
@@ -195,4 +196,38 @@ export async function removeGroupMemberAction(
     return { tone: "info", message: "Mitglied entfernt." };
   }
   return { tone: "error", message: REMOVE_MESSAGES[result.status] };
+}
+
+const LEAD_MESSAGES = {
+  not_found: `${DENIED.not_found} Lade die Seite neu.`,
+  forbidden: `${DENIED.forbidden} Bitte einen Owner darum.`,
+  totp_required: `${DENIED.totp_required} Richte sie in deinem Konto ein.`,
+  group_not_assignable:
+    "Die Leitung dieser Gruppe gibt Rechte, die du selbst nicht vergeben darfst. Ein Owner kann sie geben.",
+  unknown_member:
+    "Die Person ist kein Mitglied der Gruppe mehr. Lade die Seite neu und prüfe den Stand.",
+  last_manager:
+    "Die Person behält die Leitung, weil irgendwo nur durch sie jemand das Verwaltungsrecht hat. Gib dort zuerst einer anderen Person oder Gruppe die Rolle Verwalter.",
+} as const;
+
+export async function changeGroupLeadAction(
+  _previous: GroupState,
+  form: FormData,
+): Promise<GroupState> {
+  const lead = field(form, "lead") === "true";
+  const result = await changeGroupLead(
+    await actor(),
+    field(form, "workspaceId"),
+    field(form, "groupId"),
+    field(form, "userId"),
+    lead,
+  );
+  if (result.status === "changed") {
+    refresh();
+    return {
+      tone: "info",
+      message: lead ? "Leitung gegeben." : "Leitung beendet.",
+    };
+  }
+  return { tone: "error", message: LEAD_MESSAGES[result.status] };
 }
