@@ -53,9 +53,10 @@ DECLARE
 BEGIN
   -- Whoever changes the same object at the same time through another table is done after this, and
   -- the next statement sees what it did.
-  PERFORM 1 FROM app.search_entry e
-    WHERE e.kind = of_kind AND (ids IS NULL OR e.object_id = ANY (ids))
-    ORDER BY e.object_id FOR UPDATE;
+  -- Planned anew each time: a plan for any ids would read all entries of the kind.
+  EXECUTE 'SELECT 1 FROM app.search_entry e
+    WHERE e.kind = $1 AND ($2 IS NULL OR e.object_id = ANY ($2))
+    ORDER BY e.object_id FOR UPDATE' USING of_kind, ids;
   EXECUTE format($sql$
     WITH source AS MATERIALIZED (
       SELECT s.*, normalize(s.title, NFC) AS new_title, normalize(left(s.body, 100000), NFC) AS new_body%s
@@ -124,8 +125,9 @@ BEGIN
     )
     INSERT INTO app.search_word (workspace_id, word)
     SELECT h.workspace_id, h.word FROM held h
+     -- One by one through the index: the planner expects far more words and would read all of them.
      WHERE NOT EXISTS (SELECT 1 FROM app.search_word x
-                        WHERE x.workspace_id = h.workspace_id AND x.word = h.word)
+                        WHERE x.workspace_id = h.workspace_id AND x.word = h.word OFFSET 0)
   $sql$, more, 'search_source_' || of_kind) USING of_kind, ids, anew;
 END;
 $$;
@@ -140,9 +142,9 @@ BEGIN
     RETURN;
   END IF;
   -- For the same reason as in app.search_entry_index.
-  PERFORM 1 FROM app.search_trash_entry e
-    WHERE e.kind = of_kind AND (ids IS NULL OR e.object_id = ANY (ids))
-    ORDER BY e.object_id FOR UPDATE;
+  EXECUTE 'SELECT 1 FROM app.search_trash_entry e
+    WHERE e.kind = $1 AND ($2 IS NULL OR e.object_id = ANY ($2))
+    ORDER BY e.object_id FOR UPDATE' USING of_kind, ids;
   EXECUTE format($sql$
     WITH source AS MATERIALIZED (
       SELECT s.*, normalize(s.title, NFC) AS new_title, normalize(left(s.body, 100000), NFC) AS new_body
@@ -181,7 +183,7 @@ BEGIN
     INSERT INTO app.search_word (workspace_id, word)
     SELECT h.workspace_id, h.word FROM held h
      WHERE NOT EXISTS (SELECT 1 FROM app.search_word x
-                        WHERE x.workspace_id = h.workspace_id AND x.word = h.word)
+                        WHERE x.workspace_id = h.workspace_id AND x.word = h.word OFFSET 0)
   $sql$, 'search_trash_source_' || of_kind) USING of_kind, ids;
 END;
 $$;
@@ -218,12 +220,9 @@ DECLARE
   -- one object. Nobody may wait longer than a second for it, also on a slow machine.
   max_size CONSTANT integer := 40000;
   run      record;
-  texts    text;
+  sources  text;
   ids      uuid[];
-  batch    uuid[] := '{}';
-  one      uuid;
-  size     bigint;
-  total    bigint := 0;
+  batch    uuid[];
 BEGIN
   IF app.acting_account() IS NOT NULL THEN
     RAISE EXCEPTION 'only the worker renews the index' USING ERRCODE = 'insufficient_privilege';
@@ -253,16 +252,18 @@ BEGIN
     RETURN run.kind;
   END IF;
 
-  texts := format('SELECT s.body FROM app.%I($1) s', 'search_source_' || run.kind);
+  sources := format('SELECT s.object_id, length(s.body) AS size FROM app.%I($1) s', 'search_source_' || run.kind);
   IF run.has_trash THEN
-    texts := texts || format(' UNION ALL SELECT s.body FROM app.%I($1) s', 'search_trash_source_' || run.kind);
+    sources := sources || format(' UNION ALL SELECT s.object_id, length(s.body) FROM app.%I($1) s',
+                                 'search_trash_source_' || run.kind);
   END IF;
-  FOREACH one IN ARRAY ids LOOP
-    EXECUTE 'SELECT coalesce(sum(length(t.body)), 0) FROM (' || texts || ') t' INTO size USING ARRAY[one];
-    total := total + 1000 + size;
-    EXIT WHEN total > max_size AND cardinality(batch) > 0;
-    batch := batch || one;
-  END LOOP;
+  EXECUTE format($sql$
+    SELECT array_agg(x.id ORDER BY x.id)
+      FROM (SELECT i.id, row_number() OVER (ORDER BY i.id) AS n,
+                   sum(1000 + coalesce(t.size, 0)) OVER (ORDER BY i.id) AS total
+              FROM unnest($1) i (id) LEFT JOIN (%s) t ON t.object_id = i.id) x
+     WHERE x.n = 1 OR x.total <= $2
+  $sql$, sources) INTO batch USING ids, max_size;
 
   -- As in app.search_index. Whoever held one of them has committed, and the statements below see it.
   IF EXISTS (
