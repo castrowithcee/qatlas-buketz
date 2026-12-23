@@ -236,6 +236,35 @@ describe("a value that is chosen", () => {
     expect(line("labels").textContent).toBe("Etiketten Blau");
   });
 
+  it("narrows many people down by their name", () => {
+    const people = Array.from({ length: 12 }, (_, at) => ({
+      id: `p${at}`,
+      name: `Person ${String.fromCharCode(65 + at)}`,
+    }));
+    render(
+      list(taskWith({ assignee: ["p0"] }), [
+        {
+          name: "assignee",
+          label: "Zuständig",
+          kind: "choice",
+          choices: people,
+        },
+      ]),
+    );
+    enterText(
+      screen.getByRole("searchbox", {
+        name: "Zuständig durchsuchen",
+        hidden: true,
+      }),
+      "person l",
+    );
+    expect(
+      screen
+        .getAllByRole("menuitemradio", { hidden: true })
+        .map(({ textContent }) => textContent),
+    ).toEqual([expect.stringContaining("Person L")]);
+  });
+
   it("keeps the value seen on opening the menu as its basis", async () => {
     const { rerender } = render(list());
     toggle("Etiketten", "open");

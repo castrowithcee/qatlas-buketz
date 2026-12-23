@@ -123,6 +123,7 @@ export function ValueForm({
           ref={menu}
           id={menuId}
           label={control.label}
+          searchable
           items={menuItems(control, place.value[control.name] ?? [], statuses)}
           anchor={() =>
             trigger.current!.lastElementChild!.getBoundingClientRect()
@@ -158,6 +159,7 @@ function menuItems(
   const items: MenuItem[] = choices.map((choice) => ({
     id: choice.id,
     label: <ChoiceText control={control} choice={choice} statuses={statuses} />,
+    text: choice.name,
     checked: chosen.includes(choice.id),
     toggle: several,
     keep: several,
