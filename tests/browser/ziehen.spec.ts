@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
-import { expect, hydrated, test } from "./fixtures";
+import { expect, hydrated, openBeside, test } from "./fixtures";
 
 const sidebarOf = (page: Page) =>
   page.getByRole("group", { name: "Seitenleiste" });
@@ -32,23 +32,17 @@ async function dragOver(page: Page, content: Locator, target: Locator) {
   await page.mouse.move(to.x, to.y, { steps: 2 });
 }
 
-/** In a window of its own: WebKit takes back a navigation that cuts off the refresh of the view. */
-async function openBeside(page: Page, path: string) {
-  const other = await page.context().newPage();
-  await other.goto(path);
-  return other;
-}
-
 /** Adds a page through the form, as in the page for a new one. */
 async function addPage(page: Page, path: string, title: string) {
-  await page.goto(`${path}/dokumentation/neu`);
-  const field = page.getByLabel("Titel", { exact: true });
+  const other = await openBeside(page, `${path}/dokumentation/neu`);
+  const field = other.getByLabel("Titel", { exact: true });
   await hydrated(field);
   await field.fill(title);
-  await page.getByRole("button", { name: "Seite anlegen" }).click();
+  await other.getByRole("button", { name: "Seite anlegen" }).click();
   await expect(
-    page.getByRole("heading", { name: title, exact: true }),
+    other.getByRole("heading", { name: title, exact: true }),
   ).toBeVisible();
+  await other.close();
 }
 
 test("moves a task from the list to a project of the sidebar and back", async ({

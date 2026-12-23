@@ -353,7 +353,9 @@ describe("content of a version", () => {
     const folded = await main(path);
     expect(folded).toContain("1000 unveränderte Bausteine");
     expect(folded).not.toContain("Absatz 5<");
-    expect(folded.length).toBeLessThan(50_000);
+    // Without the page tree beside it, which grows with the pages of the project.
+    const version = folded.match(/<article[\s\S]*<\/article>/)![0];
+    expect(version.length).toBeLessThan(50_000);
     const all = await main(`${path}?alles=1`);
     expect(all).toContain("Absatz 5<");
     expect(all).toContain("<details");

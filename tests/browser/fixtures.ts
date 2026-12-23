@@ -4,6 +4,7 @@ import {
   test as base,
   type BrowserContext,
   type Locator,
+  type Page,
 } from "@playwright/test";
 import { baseUrl, compose, psqlSession } from "../integration/stack";
 
@@ -228,6 +229,13 @@ export async function hydrated(element: Locator) {
       ),
     )
     .toBe(true);
+}
+
+/** In a window of its own: WebKit takes back a navigation that cuts off the refresh of the view. */
+export async function openBeside(page: Page, path: string) {
+  const other = await page.context().newPage();
+  await other.goto(path);
+  return other;
 }
 
 /** Lets the test take the service `collab` away and give it back, with everything else still there. */
