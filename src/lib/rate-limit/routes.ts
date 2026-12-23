@@ -36,16 +36,11 @@ const LIMITED_ROUTES: LimitedRoute[] = [
     calls: "refusedFor(",
   },
   {
-    pattern: /^\/api\/auth\/get-session$/,
-    limit: "requests per session or address",
+    pattern: /^\/api\/auth(\/|$)/,
+    limit:
+      "requests per session or address, failed attempts in src/lib/auth/attempts.ts",
     by: "handler",
     calls: "countSessionCheck(",
-  },
-  {
-    pattern: /^\/api\/auth(\/|$)/,
-    limit: "rateLimit of Better Auth, per address and path",
-    by: "handler",
-    calls: "getAuth().handler(",
   },
   {
     pattern: /^\/api\/v1(\/|$)/,

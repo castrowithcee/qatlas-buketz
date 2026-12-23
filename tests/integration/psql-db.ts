@@ -97,5 +97,15 @@ export async function withActingAccount<T>(
   }
 }
 
+/** Without an account and in a transaction of its own. */
+export async function query(text: string, values?: unknown[]) {
+  const session = new Session();
+  try {
+    return await session.query(text, values);
+  } finally {
+    session.end();
+  }
+}
+
 /** There are no shared transactions here, so the end is now. */
 export const runAtEnd = (_client: unknown, work: () => Promise<void>) => work();

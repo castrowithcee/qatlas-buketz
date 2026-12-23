@@ -7,12 +7,13 @@ import {
   INVITATION_DAYS,
   type CreateInvitationResult,
 } from "@/lib/invitations";
+import { tooManyInvitations } from "@/lib/rate-limit/wait";
 import { createWorkspace, type CreateWorkspaceResult } from "@/lib/workspaces";
 
 export type InviteState = { tone: "info" | "error"; message: string } | null;
 
 const MESSAGES: Record<
-  Exclude<CreateInvitationResult["status"], "sent">,
+  Exclude<CreateInvitationResult["status"], "sent" | "limited">,
   string
 > = {
   unauthenticated: "Deine Sitzung ist abgelaufen. Bitte melde dich neu an.",
@@ -34,6 +35,9 @@ export async function inviteAccount(
     email: String(form.get("email") ?? ""),
     name: String(form.get("name") ?? ""),
   });
+  if (result.status === "limited") {
+    return { tone: "error", message: tooManyInvitations(result.retryAfter) };
+  }
   if (result.status !== "sent") {
     return { tone: "error", message: MESSAGES[result.status] };
   }
