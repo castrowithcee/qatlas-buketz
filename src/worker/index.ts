@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { closePool } from "@/lib/db";
+import { runScanRound } from "@/lib/files";
 import {
   claimNext,
   complete,
@@ -18,6 +19,7 @@ const POLL_INTERVAL_MS = 1_000;
 const CLEANUP_INTERVAL_MS = 3_600_000;
 /** Webhooks that are served at the same time, so that a slow receiver holds up few others. */
 const MAX_DELIVERIES = 4;
+const SCAN_ROUND_INTERVAL_MS = 60_000;
 // Read by the container healthcheck (compose.yaml): touched after each successful heartbeat.
 const ALIVE_FILE = "/tmp/worker-alive";
 
@@ -83,8 +85,15 @@ async function processJob(job: Job): Promise<void> {
   }
 }
 
-/** Claims and starts jobs until the worker stops, at most limit at the same time. */
-async function runJobs(deliveries: boolean, limit: number): Promise<void> {
+/**
+ * Claims and starts jobs until the worker stops, at most limit at the same time. idle does other work
+ * while no job is due and tells whether there was any.
+ */
+async function runJobs(
+  deliveries: boolean,
+  limit: number,
+  idle?: () => Promise<boolean>,
+): Promise<void> {
   const running = new Set<Promise<void>>();
   while (!stopping) {
     if (running.size >= limit) {
@@ -102,6 +111,7 @@ async function runJobs(deliveries: boolean, limit: number): Promise<void> {
         running.add(work);
         continue;
       }
+      if (await idle?.()) continue;
     } catch (error) {
       log("error", "worker queue error", errorFields(error));
     }
@@ -132,7 +142,15 @@ async function main(): Promise<void> {
   process.on("SIGTERM", () => stop("SIGTERM"));
   process.on("SIGINT", () => stop("SIGINT"));
 
-  await Promise.all([runJobs(false, 1), runJobs(true, MAX_DELIVERIES)]);
+  let nextScanRound = 0;
+  // Not a job: one a minute would fill the queue table. Runs only while no job is due.
+  const scan = async () => {
+    if (Date.now() < nextScanRound) return false;
+    nextScanRound = Date.now() + SCAN_ROUND_INTERVAL_MS;
+    await runScanRound();
+    return true;
+  };
+  await Promise.all([runJobs(false, 1, scan), runJobs(true, MAX_DELIVERIES)]);
 
   clearInterval(heartbeat);
   clearInterval(cleanup);

@@ -4,15 +4,23 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { clientHasProjectPermission } from "@/lib/permissions";
 import { getStorage } from "@/lib/storage";
+import {
+  FILE_WITH_VERSION,
+  FINDING_SQL,
+  type Finding,
+  type ScanStatus,
+} from "./shown";
 
 export * from "./attachments";
 export * from "./rules";
+export * from "./scan";
 export * from "./upload";
 export { cleanUpFiles } from "./cleanup";
 
 /**
  * The files of a project. Reading and downloading needs project.view, uploading project.edit (see
- * upload.ts). The storage key stays inside this module.
+ * upload.ts). Until the virus scan has released a version, everybody but its uploader keeps seeing
+ * the one before, or no file at all. The storage key stays inside this module.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,6 +35,9 @@ export type StoredFileInfo = {
   size: number;
   sha256: string;
   version: number;
+  scanStatus: ScanStatus;
+  /** Only for whoever uploaded it. */
+  finding: Finding | null;
   /** Calendar date of the current version in UTC. */
   updatedOn: string;
   // Who worked when is only shown with project.edit, null without it.
@@ -47,12 +58,14 @@ const forEditors = (value: string) =>
 const FIELD_SQL: Record<FileField, string> = {
   id: "f.id",
   projectId: "f.project_id",
-  name: "f.name",
+  name: "v.name",
   contentType: "v.content_type",
   // The driver returns bigint as text.
   size: "v.size::double precision",
   sha256: "v.sha256",
-  version: "f.version",
+  version: "v.number",
+  scanStatus: "v.scan_state",
+  finding: FINDING_SQL,
   updatedOn: "to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
   createdBy: forEditors("f.created_by"),
   createdByToken: forEditors("f.created_by_token"),
@@ -65,8 +78,6 @@ const FIELDS = Object.keys(FIELD_SQL) as FileField[];
 
 const columns = (fields: readonly FileField[]) =>
   fields.map((field) => `${FIELD_SQL[field]} AS "${field}"`).join(", ");
-const TABLES =
-  "file f JOIN file_version v ON v.file_id = f.id AND v.number = f.version";
 
 export async function selectFile(
   client: PoolClient,
@@ -74,7 +85,7 @@ export async function selectFile(
   fields: readonly FileField[] = FIELDS,
 ): Promise<Partial<StoredFileInfo> | null> {
   const result = await client.query<Partial<StoredFileInfo>>(
-    `SELECT ${columns(fields)} FROM ${TABLES} WHERE f.id = $1`,
+    `SELECT ${columns(fields)} FROM ${FILE_WITH_VERSION} WHERE f.id = $1`,
     [fileId],
   );
   return result.rows[0] ?? null;
@@ -127,7 +138,7 @@ export function listFilesPage(
     }>(
       `SELECT f.id, ${NAME_KEY} AS key,
               (SELECT row_to_json(x) FROM (SELECT ${columns(input.fields)}) x) AS json
-         FROM ${TABLES}
+         FROM ${FILE_WITH_VERSION}
         WHERE f.project_id = $1
           AND ($2::text IS NULL OR (${NAME_KEY}, f.id) > ($2::text, $3::uuid))
         ORDER BY ${NAME_KEY}, f.id
@@ -159,23 +170,36 @@ export type DownloadableFile = {
   open(): Promise<Readable>;
 };
 
-/** The current version of a file for its download; null when the actor does not see its place. */
+export type DownloadResult =
+  | { status: "ok"; file: DownloadableFile }
+  | { status: "not_found" }
+  /** Only told to whoever uploaded it, for everybody else the file does not exist. */
+  | { status: "blocked"; threat: string };
+
+/** The version of a file that the actor sees, for its download. */
 export async function getDownload(
   actor: Actor,
   fileId: string,
-): Promise<DownloadableFile | null> {
-  if (!UUID.test(fileId)) return null;
+): Promise<DownloadResult> {
+  if (!UUID.test(fileId)) return { status: "not_found" };
   const file = await withActingAccount(actor, async (client) => {
     const result = await client.query<
-      Omit<DownloadableFile, "open"> & { storageKey: string }
+      Omit<DownloadableFile, "open"> & {
+        storageKey: string;
+        threat: string | null;
+      }
     >(
-      `SELECT ${columns(["name", "contentType", "version"])}, v.storage_key AS "storageKey"
-         FROM ${TABLES} WHERE f.id = $1`,
+      `SELECT ${columns(["name", "contentType", "version"])}, v.storage_key AS "storageKey", v.threat
+         FROM ${FILE_WITH_VERSION} WHERE f.id = $1`,
       [fileId],
     );
     return result.rows[0];
   });
-  if (!file) return null;
-  const { storageKey, ...info } = file;
-  return { ...info, open: () => getStorage().read(storageKey) };
+  if (!file) return { status: "not_found" };
+  const { storageKey, threat, ...info } = file;
+  if (threat !== null) return { status: "blocked", threat };
+  return {
+    status: "ok",
+    file: { ...info, open: () => getStorage().read(storageKey) },
+  };
 }

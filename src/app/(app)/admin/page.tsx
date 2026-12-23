@@ -8,6 +8,7 @@ import {
   ADMIN_ACCOUNTS_PATH,
   ADMIN_LOG_PATH,
   ADMIN_SETTINGS_PATH,
+  ADMIN_SCAN_PATH,
 } from "@/lib/auth/routes";
 import { AppPage } from "@/app/_ui/app-page";
 import { buttonClass } from "@/app/_ui/button";
@@ -39,6 +40,9 @@ export default async function AdminPage() {
         </Link>
         <Link href={ADMIN_SETTINGS_PATH} className={buttonClass()}>
           Einstellungen
+        </Link>
+        <Link href={ADMIN_SCAN_PATH} className={buttonClass()}>
+          Virenscan
         </Link>
       </nav>
 

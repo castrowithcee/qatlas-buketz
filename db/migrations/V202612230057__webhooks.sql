@@ -131,7 +131,9 @@ BEGIN
                   'milestone', 'labels', 'assignee', 'planned', 'deadline', 'claim') THEN
     RETURN true;
   ELSIF field = 'attachments' THEN
-    RETURN only_in IS NOT NULL;
+    -- Not app.file_is_withheld, which lets whoever uploaded the file pass.
+    RETURN only_in IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM app.file f WHERE f.id = (value ->> 'file')::uuid AND f.only_for IS NOT NULL);
   ELSIF field LIKE 'customFields.%' THEN
     RETURN EXISTS (
       SELECT 1 FROM app.field_definition d
@@ -224,9 +226,8 @@ BEGIN
            ELSE 'task.updated' END AS event) k
        WHERE k.event = ANY (hook.events)
          AND (a.field IN ('created', 'deleted', 'restored') OR a.old_value IS DISTINCT FROM a.new_value)
-         -- As JSON, because the column does not exist in every version of the table.
          AND app.webhook_shows(hook.account_id, hook.project_id, a.field, COALESCE(a.new_value, a.old_value),
-                               (to_jsonb(a) ->> 'project_id')::uuid)
+                               a.project_id)
     ), happened AS MATERIALIZED (
       SELECT gen_random_uuid() AS id, e.event, e.task_id, e.created_by, e.token_name, e.created_at,
              min(e.seq) AS first,

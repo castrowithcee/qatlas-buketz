@@ -1,3 +1,4 @@
+import { isScanEnabled, pingScanner } from "@/lib/clamav";
 import { query } from "@/lib/db";
 import { hasRecentHeartbeat, jobBacklog } from "@/lib/jobs";
 import { errorFields, log } from "@/lib/log";
@@ -5,6 +6,8 @@ import { appVersion } from "./version";
 
 /** Worker beats every 10 s; three missed beats count as down. */
 export const WORKER_MAX_AGE_SECONDS = 30;
+// Short, a hanging scanner must not hold up the answer to the monitoring.
+const SCANNER_TIMEOUT_MS = 2_000;
 
 export type HealthReport = {
   status: "ok" | "error";
@@ -15,7 +18,20 @@ export type HealthReport = {
   oldestDueJobSeconds: number | null;
   /** Jobs that failed for good; null if unreadable. */
   failedJobs: number | null;
+  /** The virus scan; leaves status and status code alone, like the backlog. */
+  virusScan: "ok" | "off" | "error";
 };
+
+async function checkScanner(): Promise<HealthReport["virusScan"]> {
+  try {
+    if (!isScanEnabled()) return "off";
+    await pingScanner(undefined, SCANNER_TIMEOUT_MS);
+    return "ok";
+  } catch (error) {
+    log("error", "health: scanner check failed", errorFields(error));
+    return "error";
+  }
+}
 
 export async function checkHealth(): Promise<HealthReport> {
   let db: HealthReport["db"] = "ok";
@@ -59,5 +75,6 @@ export async function checkHealth(): Promise<HealthReport> {
     worker,
     version: appVersion(),
     ...backlog,
+    virusScan: await checkScanner(),
   };
 }
