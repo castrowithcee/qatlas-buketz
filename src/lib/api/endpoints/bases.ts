@@ -5,6 +5,7 @@ import {
 } from "@/lib/bases/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
+import { baseFieldEndpoints } from "./base-fields";
 import {
   teamspaceMemberChangeSchema,
   teamspaceMemberCreationSchema,
@@ -294,7 +295,7 @@ export const basesEndpoints: Endpoint[] = [
     method: "POST",
     path: TABLES,
     summary: "Create a table",
-    description: `${TABLE_RULE} The table is empty and stands behind all others.`,
+    description: `${TABLE_RULE} The table stands behind all others, without entries and with its first field Name.`,
     params: baseParamsSchema,
     body: baseTableCreationSchema,
     responses: { 201: baseTableSchema },
@@ -322,10 +323,11 @@ export const basesEndpoints: Endpoint[] = [
     method: "POST",
     path: `${TABLE}/duplicate`,
     summary: "Duplicate a table",
-    description: `${TABLE_RULE} The copy stands directly behind the table, under the name sent and without its entries.`,
+    description: `${TABLE_RULE} The copy stands directly behind the table, under the name sent, with its fields and options and without its entries.`,
     params: baseTableParamsSchema,
     body: baseTableDuplicationSchema,
     responses: { 201: baseTableSchema },
     errors: [409],
   },
+  ...baseFieldEndpoints,
 ];

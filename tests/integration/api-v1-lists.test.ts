@@ -264,6 +264,8 @@ describe("TOON", () => {
     const task = randomUUID();
     const teamspace = randomUUID();
     const base = randomUUID();
+    const table = randomUUID();
+    const column = randomUUID(); // a select of the base table
     const group = randomUUID();
     const taskImport = randomUUID();
     const webhook = randomUUID();
@@ -313,7 +315,9 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
 INSERT INTO app.base (id, workspace_id, name) VALUES ('${base}', '${data[0]!.id}', 'B, ${run}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${base}', '${data[0]!.id}', 'base', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
-INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES (gen_random_uuid(), '${data[0]!.id}', '${base}', 'T', 1);
+INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES ('${table}', '${data[0]!.id}', '${base}', 'T', 1);
+INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position) VALUES ('${column}', '${data[0]!.id}', '${base}', '${table}', 'S', 'single_select', 1);
+INSERT INTO app.base_field_option (workspace_id, base_id, table_id, field_id, name, color, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${column}', 'O', 'red', 1);
 BEGIN;
 WITH added AS (
   INSERT INTO app.page (workspace_id, place_id, position, title, type_id)
@@ -388,7 +392,15 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
           .replace("{fileId}", usedFile)
           .replace("{teamspaceId}", teamspace)
           .replace("{baseId}", base)
-          .replace("{fieldId}", path.endsWith("/conversion") ? own : field)
+          .replace("{tableId}", table)
+          .replace(
+            "{fieldId}",
+            path.includes("/bases/")
+              ? column
+              : path.endsWith("/conversion")
+                ? own
+                : field,
+          )
           .replace("{taskId}", task)
           .replace("{pageId}", parentPage)
           .replace("{groupId}", group)

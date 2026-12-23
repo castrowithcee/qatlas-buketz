@@ -5,8 +5,12 @@ import { throwResponsibleGroupRefusal } from "@/app/api/v1/responsible-group";
 import {
   getBase,
   type Base,
+  type ChangeBaseFieldOptionResult,
+  type ChangeBaseFieldResult,
   type ChangeBaseResult,
   type ChangeBaseTableResult,
+  type CreateBaseFieldOptionResult,
+  type CreateBaseFieldResult,
   type CreateBaseResult,
   type CreateBaseTableResult,
 } from "@/lib/bases";
@@ -72,6 +76,80 @@ export function throwBaseRefusal(
   }
 }
 
+const archived = () =>
+  new ApiError({
+    status: 409,
+    code: "base_archived",
+    message: "An archived base keeps its tables as they are.",
+    next: "Bring the base back first: PATCH it with archived false.",
+  });
+
+type FieldRefusal =
+  | Exclude<CreateBaseFieldResult, { status: "created" }>
+  | Exclude<ChangeBaseFieldResult, { status: "changed" }>
+  | Exclude<CreateBaseFieldOptionResult, { status: "created" }>
+  | Exclude<ChangeBaseFieldOptionResult, { status: "changed" }>;
+
+export function throwBaseFieldRefusal(result: FieldRefusal): never {
+  const invalid = (
+    code: string,
+    message: string,
+    field: string,
+    next: string,
+  ) => new ApiError({ status: 400, code, message, field, next });
+  switch (result.status) {
+    case "not_found":
+      throw errors.notFound();
+    case "forbidden":
+      throw errors.forbidden("The account may not manage this base.");
+    case "invalid_name":
+      throw invalidName();
+    case "invalid_description":
+      throw invalidDescription();
+    case "version_conflict":
+      throw errors.versionConflict(result.currentVersion);
+    case "archived":
+      throw archived();
+    case "invalid_format":
+      throw invalid(
+        "invalid_format",
+        "Only a number has a format.",
+        "format",
+        "Leave format out, or use a field of type number.",
+      );
+    case "computed_type":
+      throw invalid(
+        "computed_type",
+        "A computed field is neither required nor has a default.",
+        "type",
+        "Leave required and defaultValue out.",
+      );
+    case "invalid_default":
+      throw errors.invalidRequest(result.message, "defaultValue");
+    case "invalid_after":
+      throw invalid(
+        "invalid_after",
+        "Not another one of the same list.",
+        "after",
+        "Name another one of the same list, or null for the front.",
+      );
+    case "invalid_first_field":
+      throw invalid(
+        "invalid_first_field",
+        "The first field names the entry and cannot have this type.",
+        "after",
+        "Keep a field of type text, url, email, number, date or single_select in front.",
+      );
+    case "no_options":
+      throw new ApiError({
+        status: 409,
+        code: "no_options",
+        message: "A field of this type has no options.",
+        next: "Use a field of type single_select or multi_select.",
+      });
+  }
+}
+
 type TableRefusal =
   | Exclude<CreateBaseTableResult, { status: "created" }>
   | Exclude<ChangeBaseTableResult, { status: "changed" }>;
@@ -89,12 +167,7 @@ export function throwBaseTableRefusal(result: TableRefusal): never {
     case "version_conflict":
       throw errors.versionConflict(result.currentVersion);
     case "archived":
-      throw new ApiError({
-        status: 409,
-        code: "base_archived",
-        message: "An archived base keeps its tables as they are.",
-        next: "Bring the base back first: PATCH it with archived false.",
-      });
+      throw archived();
     case "invalid_after":
       throw new ApiError({
         status: 400,
