@@ -29,8 +29,8 @@ export function OwnTexts({ texts }: { texts: OwnText[] }) {
  */
 export function takeOwnTexts(prefix: string): OwnText[] {
   return takeUnsent(prefix).flatMap((input) => {
-    // Below a project the name still holds the task.
-    const name = input.name.replace(/^task:[^:]+:/, "");
+    // Below a place the name still holds the task, or that it is a setting.
+    const name = input.name.replace(/^(task:[^:]+|setting):/, "");
     const label = labelOf(name);
     const text = label && ownText({ ...input, name });
     return label && text ? [{ label, text }] : [];
@@ -90,6 +90,7 @@ export function OfferedTexts({ texts }: { texts: OwnText[] }) {
 
 const LABELS: Record<string, string> = {
   title: "Titel",
+  name: "Name",
   description: "Beschreibung",
   planned: "Geplant",
   deadline: "Deadline",
@@ -107,6 +108,8 @@ const CHOSEN = /^(true|false|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
 function ownText({ name, value, base }: Unsent): string {
   // Only its author changes a comment.
   if (name.startsWith("comment")) return (value as { body: string }).body;
+  // A setting.
+  if (typeof value === "string") return written(String(base), value);
   const before = base as Record<string, string[] | undefined>;
   return Object.entries(value as Record<string, string[]>)
     .map(([input, texts]) =>

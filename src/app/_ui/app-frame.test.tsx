@@ -519,13 +519,15 @@ describe("AppFrame", () => {
         .map((item) => item.textContent);
     expect(names("Offen")).toEqual([
       "Umbenennen",
-      "Einstellungen und Mitglieder",
+      "Personen einladen",
+      "Einstellungen",
+      "Exportieren",
       "Link kopieren",
       "Archivieren",
     ]);
     expect(names("Handbuch")).toEqual([
       "Personen",
-      "Einstellungen",
+      "Exportieren",
       "Link kopieren",
     ]);
     expect(names("Werk")).toEqual(["Link kopieren"]);

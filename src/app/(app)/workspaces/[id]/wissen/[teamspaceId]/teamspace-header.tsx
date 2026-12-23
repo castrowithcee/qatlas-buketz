@@ -1,12 +1,6 @@
 "use client";
 
 import { PlaceHeader } from "@/app/_ui/place-header";
-import {
-  ARCHIVE,
-  COPY,
-  RENAME,
-  teamspacePages,
-} from "@/app/_ui/sidebar-actions";
 import { workspaceTeamspacesPath } from "@/lib/auth/routes";
 
 export function TeamspaceHeader({
@@ -21,19 +15,12 @@ export function TeamspaceHeader({
   canEdit: boolean;
 }) {
   const all = workspaceTeamspacesPath(workspaceId);
-  const pages = teamspacePages(workspaceId, teamspace.id);
   return (
     <PlaceHeader
       kind="teamspace"
       workspaceId={workspaceId}
       place={teamspace}
-      items={[
-        ...(canManage ? [RENAME] : []),
-        ...pages,
-        COPY,
-        ...(canManage && !teamspace.archived ? [ARCHIVE] : []),
-      ]}
-      hrefs={Object.fromEntries(pages.map(({ id }) => [id, id]))}
+      canManage={canManage}
       back={{ href: all, label: "Zurück zum Wissen" }}
       crumb={{ href: all, label: "Wissen" }}
       canAddPages={canEdit}

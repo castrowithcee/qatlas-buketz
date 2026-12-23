@@ -15,12 +15,10 @@ export async function ImportArea({
   actor,
   workspaceId,
   place,
-  back,
 }: {
   actor: Actor;
   workspaceId: string;
   place: PagePlace;
-  back: string;
 }) {
   const rights = await getPageImportRights(actor, place);
   const result = await listPageImports(actor, place, {
@@ -30,12 +28,6 @@ export async function ImportArea({
   if (!rights || result.status !== "ok") notFound();
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <Link
-        href={back}
-        className="min-h-target flex items-center self-start text-sm underline"
-      >
-        Zurück zu den Einstellungen
-      </Link>
       <h2 className="text-base font-semibold">Seiten importieren</h2>
       <p className="text-muted text-sm">
         Aus Markdown-Dateien, etwa aus Obsidian oder einem Wissensordner, werden

@@ -2,11 +2,11 @@
 
 import { useRef } from "react";
 import { flushSync } from "react-dom";
+import { NoScriptSubmit } from "@/app/_ui/form";
 import { ControlInput } from "../control-input";
 import type { Control } from "../values";
 import type { EditedTask } from "./edited-task";
 import { useInPlace } from "./use-in-place";
-import { NoScriptSubmit } from "./value-form";
 
 /** The heading of a task, which opens as an input. */
 export function TitleEditor({

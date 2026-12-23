@@ -12,7 +12,7 @@ import { buttonClass } from "./button";
 import { Chip } from "./chip";
 import { Notice } from "./form";
 import { Icon } from "./icons";
-import { Menu, type MenuItem } from "./menu";
+import { Menu } from "./menu";
 import { PageHeader } from "./page-header";
 import { Rename } from "./rename";
 import {
@@ -22,20 +22,21 @@ import {
   copyLink,
   KINDS,
   placeForm,
+  placeItems,
   RENAME,
   useScript,
   type Kind,
 } from "./sidebar-actions";
 
-/** What of a place its layout shows: the list of its pages, one of them, or anything else. */
-function usePlaceView(kind: Kind): "pages" | "page" | "root" | "other" {
+/** What of a place its layout shows: the list of its pages, one of them, its settings, or its tasks. */
+function usePlaceView(kind: Kind): "pages" | "page" | "settings" | "tasks" {
   // Not from the address, which names a task that lies beside the page.
   const [area, below] = useSelectedLayoutSegments();
   if (area === (kind === "project" ? "dokumentation" : "seiten")) {
     return below === undefined ? "pages" : "page";
   }
-  if (area !== undefined) return "other";
-  return kind === "project" ? "root" : "pages";
+  if (area === "einstellungen") return "settings";
+  return kind === "project" ? "tasks" : "pages";
 }
 
 /**
@@ -46,8 +47,7 @@ export function PlaceHeader({
   kind,
   workspaceId,
   place,
-  items,
-  hrefs,
+  canManage,
   back,
   crumb,
   canAddPages,
@@ -56,13 +56,11 @@ export function PlaceHeader({
   kind: Kind;
   workspaceId: string;
   place: { id: string; name: string; version: number; archived: boolean };
-  items: MenuItem[];
-  /** Where the items lead that are none of the shared ones, by their id. */
-  hrefs: Record<string, string>;
+  canManage: boolean;
   back: { href: string; label: string };
   crumb?: { href: string; label: string };
   canAddPages: boolean;
-  /** The main action, except where the pages are. */
+  /** The main action where the tasks are. */
   action?: ReactNode;
 }) {
   const router = useRouter();
@@ -107,11 +105,11 @@ export function PlaceHeader({
     } else if (id === COPY.id) {
       const { tone, text } = await copyLink(home);
       tell(tone, text);
-    } else router.push(hrefs[id]!);
+    } else router.push(id);
   }
 
   // A page has its own way back.
-  const isBelow = view === "other" && kind === "teamspace";
+  const isBelow = view === "settings" && kind === "teamspace";
   const wayBack = isBelow
     ? { href: home, label: `Zurück zu ${place.name}` }
     : back;
@@ -153,7 +151,7 @@ export function PlaceHeader({
                 <Menu
                   label={`Aktionen für ${kind === "project" ? "Projekt" : "Teamspace"} ${place.name}`}
                   look="quiet"
-                  items={items}
+                  items={placeItems(kind, workspaceId, place, canManage)}
                   onSelect={(id) => void select(id)}
                 />
               )}
@@ -173,7 +171,7 @@ export function PlaceHeader({
                   <span className="max-md:sr-only">Seite</span>
                 </Link>
               )
-            : view !== "page" && action
+            : view === "tasks" && action
         }
       />
       {notice?.path === pathname && (

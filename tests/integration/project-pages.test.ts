@@ -43,6 +43,8 @@ const pagePath = (workspace: string, project: string) =>
   `${listPath(workspace)}/${project}`;
 const settingsPath = (workspace: string, project: string) =>
   `${pagePath(workspace, project)}/einstellungen`;
+const accessPath = (workspace: string, project: string) =>
+  `${settingsPath(workspace, project)}/personen`;
 
 function sign(token: string, secret: string): string {
   const signature = createHmac("sha256", secret).update(token).digest("base64");
@@ -86,8 +88,10 @@ const OWN = new Set([
   "workspaceId",
   "userId",
   "roleId",
-  "email",
   "name",
+  "who",
+  "base",
+  "value",
 ]);
 
 function act(
@@ -225,8 +229,8 @@ describe("creating a project in the UI", () => {
     expect(text).toContain(projectName);
     expect(text).toContain("Aufgaben");
     expect(text).toContain("Dokumentation");
-    const settings = await get(settingsPath(ws.w1, projectId), cookies.owner);
-    expect(await settings.text()).toContain("Mitglied hinzufügen");
+    const access = await get(accessPath(ws.w1, projectId), cookies.owner);
+    expect(await access.text()).toContain("Person oder Gruppe hinzufügen");
   });
 
   it("seeds the members of the other roles", () => {
@@ -280,53 +284,71 @@ describe("who sees the project", () => {
 
   it("shows addresses and management forms to the manager only", async () => {
     const manager = await (
-      await get(settingsPath(ws.w1, projectId), cookies.owner)
+      await get(accessPath(ws.w1, projectId), cookies.owner)
     ).text();
     expect(manager).toContain(email("reader"));
     expect(manager).toContain("extern");
-    const viewer = await (
-      await get(settingsPath(ws.w1, projectId), cookies.reader)
-    ).text();
-    expect(viewer).not.toContain(email("owner"));
-    expect(viewer).not.toContain("Entfernen");
-    expect(viewer).not.toContain("Umbenennen");
+    for (const path of [accessPath, settingsPath]) {
+      const viewer = await (
+        await get(path(ws.w1, projectId), cookies.reader)
+      ).text();
+      expect(viewer).toContain(projectName);
+      expect(viewer).not.toContain(email("owner"));
+      expect(viewer).not.toContain("<form");
+    }
   });
 });
 
 describe("only project.manage manages the project", () => {
-  it("refuses a reader, a commenter and an editor every operation", async () => {
-    const html = await (
-      await get(settingsPath(ws.w1, projectId), cookies.owner)
-    ).text();
+  it("refuses every operation to its other members, to the workspace and to a foreign account", async () => {
+    const settings = settingsPath(ws.w1, projectId);
+    const access = accessPath(ws.w1, projectId);
+    const managed = await (await get(access, cookies.owner)).text();
+    const html = await (await get(settings, cookies.owner)).text();
     const forms = {
-      prepare: template(html, ">Prüfen<"),
-      role: template(html, ">Ändern<"),
-      remove: template(html, ">Entfernen<"),
-      rename: template(html, ">Umbenennen<"),
-      archive: template(html, ">Archivieren<"),
+      add: template(managed, 'name="who"'),
+      role: template(managed, 'name="roleId"'),
+      remove: template(managed, "den Zugriff entziehen"),
+      rename: template(html, 'data-setting="name"'),
+      archive: template(html, 'name="archived"'),
     };
     const before = dbMembers(projectId);
-    const path = settingsPath(ws.w1, projectId);
-    for (const n of ["reader", "commenter", "editor"] as const) {
+    const roles = {
+      reader: "project_viewer",
+      commenter: "project_commenter",
+      editor: "project_editor",
+      plain: "project_viewer",
+      outsider: "project_viewer",
+    };
+    for (const n of Object.keys(roles) as (keyof typeof roles)[]) {
       const c = cookies[n];
-      const prepare = await act(forms.prepare, c, path, {
+      const prepare = await (
+        await act(forms.add, c, access, { projectId, who: email("newcomer") })
+      ).text();
+      expect(prepare, n).not.toContain("erhält Zugriff");
+      await act(forms.add, c, access, {
         projectId,
-        email: email("newcomer"),
+        userId: ids.newcomer,
+        roleId: prRole("project_viewer"),
       });
-      expect(await prepare.text(), n).toContain("Berechtigung");
-      await act(forms.role, c, path, {
+      for (const [who, base] of [
+        ["reader", "project_viewer"],
+        [n, roles[n]],
+      ] as const) {
+        await act(forms.role, c, access, {
+          projectId,
+          userId: ids[who],
+          roleId: prRole("project_manager"),
+          base: prRole(base),
+        });
+      }
+      await act(forms.remove, c, access, { projectId, userId: ids.owner });
+      await act(forms.rename, c, settings, {
         projectId,
-        userId: ids.reader,
-        roleId: prRole("project_manager"),
+        value: `Gehackt ${run}`,
+        base: projectName,
       });
-      await act(forms.role, c, path, {
-        projectId,
-        userId: ids[n],
-        roleId: prRole("project_manager"),
-      });
-      await act(forms.remove, c, path, { projectId, userId: ids.owner });
-      await act(forms.rename, c, path, { projectId, name: `Gehackt ${run}` });
-      await act(forms.archive, c, path, { projectId });
+      await act(forms.archive, c, settings, { projectId });
       expect(dbMembers(projectId), n).toBe(before);
     }
     expect(
@@ -340,27 +362,27 @@ describe("only project.manage manages the project", () => {
 
 describe("adding project members", () => {
   let html = "";
-  const path = () => settingsPath(ws.w1, projectId);
+  const path = () => accessPath(ws.w1, projectId);
   beforeAll(async () => {
     html = await (await get(path(), cookies.owner)).text();
   });
 
   it("refuses an account outside the workspace and shows nothing about foreign accounts", async () => {
     const response = await act(
-      template(html, ">Prüfen<"),
+      template(html, 'name="who"'),
       cookies.owner,
       path(),
       {
         projectId,
-        email: email("outsider"),
+        who: email("outsider"),
       },
     );
     expect(await response.text()).toContain("kein Mitglied des Workspace");
     // the confirmed step cannot be forced for such an account either
     const confirmHtml = await (
-      await act(template(html, ">Prüfen<"), cookies.owner, path(), {
+      await act(template(html, 'name="who"'), cookies.owner, path(), {
         projectId,
-        email: email("newcomer"),
+        who: email("newcomer"),
       })
     ).text();
     await act(
@@ -378,20 +400,25 @@ describe("adding project members", () => {
 
   it("shows who gets access, marks a guest as external and suggests Kommentator", async () => {
     // the guest is a member already, so another guest-like check goes through newcomer first
-    const known = await act(template(html, ">Prüfen<"), cookies.owner, path(), {
-      projectId,
-      email: email("guest"),
-    });
-    expect(await known.text()).toContain("schon Projektmitglied");
+    const known = await act(
+      template(html, 'name="who"'),
+      cookies.owner,
+      path(),
+      {
+        projectId,
+        who: email("guest"),
+      },
+    );
+    expect(await known.text()).toContain("schon eine eigene Rolle");
 
     psql(
       "postgres",
       `DELETE FROM app.project_member WHERE user_id = '${ids.guest}' AND project_id = '${projectId}'`,
     );
     const guest = await (
-      await act(template(html, ">Prüfen<"), cookies.owner, path(), {
+      await act(template(html, 'name="who"'), cookies.owner, path(), {
         projectId,
-        email: email("guest").toUpperCase(),
+        who: email("guest").toUpperCase(),
       })
     ).text();
     expect(guest).toContain(email("guest"));
@@ -413,9 +440,9 @@ describe("adding project members", () => {
     );
 
     const member = await (
-      await act(template(html, ">Prüfen<"), cookies.owner, path(), {
+      await act(template(html, 'name="who"'), cookies.owner, path(), {
         projectId,
-        email: email("newcomer"),
+        who: email("newcomer"),
       })
     ).text();
     expect(member).toContain(email("newcomer"));
@@ -435,13 +462,13 @@ describe("adding project members", () => {
 });
 
 describe("the last manager", () => {
-  const path = () => settingsPath(ws.w1, projectId);
+  const path = () => accessPath(ws.w1, projectId);
   let forms: { role: Fields; remove: Fields };
   beforeAll(async () => {
     const html = await (await get(path(), cookies.owner)).text();
     forms = {
-      role: template(html, ">Ändern<"),
-      remove: template(html, ">Entfernen<"),
+      role: template(html, 'name="roleId"'),
+      remove: template(html, "den Zugriff entziehen"),
     };
   });
 
@@ -451,6 +478,7 @@ describe("the last manager", () => {
         projectId,
         userId: ids.owner,
         roleId: prRole(roleKey),
+        base: prRole("project_manager"),
       });
       expect(await response.text()).toContain("letzte Person");
     }
@@ -468,6 +496,7 @@ describe("the last manager", () => {
         projectId,
         userId: ids.newcomer,
         roleId: prRole("project_manager"),
+        base: prRole("project_viewer"),
       });
       await Promise.all([
         act(forms.remove, cookies.owner, path(), {
@@ -498,13 +527,13 @@ describe("the last manager", () => {
 
 describe("removing a member", () => {
   it("lets the account no longer see the project, in the same session", async () => {
-    const path = settingsPath(ws.w1, projectId);
+    const path = accessPath(ws.w1, projectId);
     const html = await (await get(path, cookies.owner)).text();
     expect((await get(pagePath(ws.w1, projectId), cookies.editor)).status).toBe(
       200,
     );
     const response = await act(
-      template(html, ">Entfernen<"),
+      template(html, "den Zugriff entziehen"),
       cookies.owner,
       path,
       {
@@ -512,7 +541,7 @@ describe("removing a member", () => {
         userId: ids.editor,
       },
     );
-    expect(await response.text()).toContain("Projektmitglied entfernt");
+    expect(await response.text()).toContain("Zugriff entzogen");
     expect(dbMembers(projectId)).not.toContain(email("editor"));
     expect((await get(pagePath(ws.w1, projectId), cookies.editor)).status).toBe(
       404,
@@ -530,40 +559,52 @@ describe("removing a member", () => {
   });
 
   it("changes a role and renames and archives as manager", async () => {
-    const path = settingsPath(ws.w1, projectId);
-    const html = await (await get(path, cookies.owner)).text();
-    const changed = await act(template(html, ">Ändern<"), cookies.owner, path, {
+    const access = accessPath(ws.w1, projectId);
+    const role = template(
+      await (await get(access, cookies.owner)).text(),
+      'name="roleId"',
+    );
+    await act(role, cookies.owner, access, {
       projectId,
       userId: ids.reader,
       roleId: prRole("project_editor"),
+      base: prRole("project_viewer"),
     });
-    expect(await changed.text()).toContain("Rolle geändert");
     expect(dbMembers(projectId)).toContain(`${email("reader")}:project_editor`);
     // a workspace role is not accepted
-    const bad = await act(template(html, ">Ändern<"), cookies.owner, path, {
+    const bad = await act(role, cookies.owner, access, {
       projectId,
       userId: ids.reader,
+      base: prRole("project_editor"),
       roleId: psql(
         "postgres",
         "SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'admin'",
       ),
     });
-    expect(await bad.text()).toContain("Rolle gibt es für Projekte nicht");
+    expect(await bad.text()).toContain("Diese Rolle gibt es hier nicht");
+    // nor a change that rests on a role somebody else replaced meanwhile
+    const outdated = await act(role, cookies.owner, access, {
+      projectId,
+      userId: ids.reader,
+      roleId: prRole("project_commenter"),
+      base: prRole("project_viewer"),
+    });
+    expect(await outdated.text()).toContain("inzwischen geändert");
     expect(dbMembers(projectId)).toContain(`${email("reader")}:project_editor`);
 
+    const path = settingsPath(ws.w1, projectId);
+    const html = await (await get(path, cookies.owner)).text();
+
     const renamed = await act(
-      template(html, ">Umbenennen<"),
+      template(html, 'data-setting="name"'),
       cookies.owner,
       path,
-      {
-        projectId,
-        name: `${projectName} neu`,
-      },
+      { projectId, value: `${projectName} neu`, base: projectName },
     );
-    expect(await renamed.text()).toContain("Name geändert");
+    expect(await renamed.text()).toContain(`value="${projectName} neu"`);
     // the page from before the renaming carries an outdated version
     const stale = await act(
-      template(html, ">Archivieren<"),
+      template(html, 'name="archived"'),
       cookies.owner,
       path,
       { projectId },
@@ -571,7 +612,7 @@ describe("removing a member", () => {
     expect(await stale.text()).toContain("inzwischen geändert");
     const fresh = await (await get(path, cookies.owner)).text();
     const archived = await act(
-      template(fresh, ">Archivieren<"),
+      template(fresh, 'name="archived"'),
       cookies.owner,
       path,
       { projectId },
