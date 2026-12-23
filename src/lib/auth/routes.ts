@@ -65,6 +65,12 @@ export function projectTrashPath(
 ): string {
   return `${projectSettingsPath(workspaceId, projectId)}/papierkorb`;
 }
+export function projectWebhooksPath(
+  workspaceId: string,
+  projectId: string,
+): string {
+  return `${projectSettingsPath(workspaceId, projectId)}/webhooks`;
+}
 export function newTaskPath(workspaceId: string, projectId: string): string {
   return `${projectPath(workspaceId, projectId)}/aufgaben/neu`;
 }
