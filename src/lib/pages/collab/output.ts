@@ -1,6 +1,6 @@
 /** A stored page to what a reader gets. */
 
-import { pageToHtml } from "../format/html";
+import { pageToEmbeddedHtml, pageToHtml, type Heading } from "../format/html";
 import { checkPage, type Issue } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
 import type { TitleKind } from "../format/write-inline";
@@ -31,9 +31,11 @@ export interface RenderInput {
   as: "markdown" | "html";
   /** The objects the reader may see, any other reads as not available. `href` is only used in HTML. */
   titles: (Target & { title: string; href?: string })[];
+  /** HTML for a page of the interface, with its headings. */
+  embedded?: boolean;
 }
 export type RenderResult =
-  | { ok: true; text: Uint8Array<ArrayBuffer> }
+  | { ok: true; text: Uint8Array<ArrayBuffer>; headings?: Heading[] }
   /** Only Markdown needs a valid page. */
   | Failure<{ code: "invalid_page"; issues: Issue[] }>;
 
@@ -52,14 +54,24 @@ export function openPage(source: Source): OpenResult {
   });
 }
 
-export function renderPage({ page, as, titles }: RenderInput): RenderResult {
+export function renderPage({
+  page,
+  as,
+  titles,
+  embedded,
+}: RenderInput): RenderResult {
   const value: unknown = JSON.parse(new TextDecoder().decode(page));
   const known = new Map(titles.map((it) => [keyOf(it), it]));
   const find = (kind: TitleKind, id: string) => known.get(keyOf({ kind, id }));
   const title = (kind: TitleKind, id: string) => find(kind, id)?.title;
   if (as === "html") {
     const href = (kind: TitleKind, id: string) => find(kind, id)?.href;
-    const html = pageToHtml(value, { titles: title, href });
+    const options = { titles: title, href };
+    if (embedded) {
+      const { html, headings } = pageToEmbeddedHtml(value, options);
+      return { ok: true, text: encode(html), headings };
+    }
+    const html = pageToHtml(value, options);
     return { ok: true, text: encode(html) };
   }
   const check = checkPage(value);

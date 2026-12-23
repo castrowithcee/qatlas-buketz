@@ -6,7 +6,9 @@ export type ActorRef = Claim["claimant"];
 
 export function actorLabel({ type, tokenName, account }: ActorRef): string {
   if (type === "agent") {
-    return `Agent ‚${tokenName}‘ für ${account?.name ?? "gelöschtes Konto"}`;
+    // The name of another account's token is not always known.
+    const name = tokenName === null ? "" : ` ‚${tokenName}‘`;
+    return `Agent${name} für ${account?.name ?? "gelöschtes Konto"}`;
   }
   return account?.name ?? "Gelöschtes Konto";
 }

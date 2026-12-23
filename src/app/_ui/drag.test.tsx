@@ -77,6 +77,85 @@ function setup(whole?: true) {
 
 const pointer = { pointerId: 1, button: 0, clientX: 10 };
 
+describe("DragArea in a tree", () => {
+  /** a holds a1 and a2, b holds nothing. 40 pixels per row. */
+  function tree() {
+    const onDrop = vi.fn();
+    const node = (id: string, below?: React.ReactNode) => (
+      <li key={id} data-drag-item={id}>
+        <div data-drag-row>
+          <DragHandle />
+          <span>{id}</span>
+        </div>
+        {below}
+      </li>
+    );
+    render(
+      <DragArea onDrop={onDrop}>
+        <ul data-drag-list="top" data-drag-nest>
+          {node(
+            "a",
+            <div>
+              <ul data-drag-list="a" data-drag-nest>
+                {node("a1")}
+                {node("a2")}
+              </ul>
+            </div>,
+          )}
+          {node("b")}
+        </ul>
+      </DragArea>,
+    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        const rows = [...document.querySelectorAll("[data-drag-row]")];
+        const own = this.hasAttribute("data-drag-row")
+          ? [this]
+          : [...this.querySelectorAll("[data-drag-row]")];
+        const left = 12 * (this.closest("ul ul") ? 1 : 0);
+        return new DOMRect(
+          left,
+          rows.indexOf(own[0]!) * 40,
+          200 - left,
+          own.length * 40,
+        );
+      },
+    );
+    return (item: string, clientY: number, clientX = 100) => {
+      const handle = screen
+        .getByText(item)
+        .parentElement!.querySelector("[data-drag-handle]")!;
+      const at = { ...pointer, clientX, clientY };
+      fireEvent.pointerDown(handle, { ...pointer, clientY: -20 });
+      fireEvent.pointerMove(window, at);
+      fireEvent.pointerUp(window, at);
+      const calls = onDrop.mock.calls.map(([drop]) => drop);
+      onDrop.mockClear();
+      return calls;
+    };
+  }
+
+  it("drops between the rows of the innermost list", () => {
+    const drop = tree();
+    expect(drop("b", 78)).toEqual([{ item: "b", list: "a", after: "a1" }]);
+    expect(drop("a2", 2)).toEqual([{ item: "a2", list: "top", after: null }]);
+    // Beside the inner list, below the row of a: behind a with all in it.
+    expect(drop("a2", 118, 5)).toEqual([
+      { item: "a2", list: "top", after: "a" },
+    ]);
+  });
+
+  it("drops into an entry, but not where it lies already or into itself", () => {
+    const drop = tree();
+    expect(drop("b", 60)).toEqual([
+      { item: "b", list: "a1", after: null, into: true },
+    ]);
+    expect(drop("a1", 20)).toEqual([]);
+    expect(drop("a", 60)).toEqual([]);
+    expect(drop("a", 78)).toEqual([]);
+  });
+});
+
 describe("DragArea", () => {
   it("reports the list and the entry it was dropped behind", () => {
     const { onDrop, handle } = setup();

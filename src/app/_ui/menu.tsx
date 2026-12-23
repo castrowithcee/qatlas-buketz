@@ -17,6 +17,7 @@ export function Menu({
   value,
   icon,
   look,
+  className,
   children,
 }: {
   label: string;
@@ -25,6 +26,8 @@ export function Menu({
   value?: string;
   icon?: IconName;
   look?: ButtonLook;
+  /** Of the trigger. */
+  className?: string;
   /** Visible text of the trigger; without it the trigger shows an icon and is named `label`. */
   children?: ReactNode;
 }) {
@@ -80,6 +83,7 @@ export function Menu({
       <Button
         ref={button}
         look={look}
+        className={className}
         popoverTarget={id}
         aria-haspopup="menu"
         icon={icon ?? (children ? undefined : "more")}

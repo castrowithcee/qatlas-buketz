@@ -17,7 +17,7 @@ export function notificationsRead(ids: string[]) {
 /**
  * How many notifications are unread. Asked again on navigation, after reading and on return to the
  * tab. Not a server action: those run one after another and would hold up what a person does. The
- * change stream does not fit, it follows one open project and does not tell of notifications.
+ * change stream does not fit, it follows one workspace and does not tell of notifications.
  */
 export function useUnreadCount(pathname: string): number {
   const [count, setCount] = useState(0);
