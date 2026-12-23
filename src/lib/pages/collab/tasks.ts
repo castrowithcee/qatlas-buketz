@@ -1,10 +1,15 @@
 /** What the conversion process can do. Everything takes and gives plain data. */
 
+import { splitTitle } from "../format/split-title";
 import { comparePages } from "./compare";
+import { legacyState } from "./legacy";
 import { mergeWrite } from "./merge";
 import { openPage, renderPage } from "./output";
 import { prepareWrite } from "./prepare";
 import { prepareRestore } from "./restore";
+
+const convertMarkdown = (input: { pageId: string; markdown: string }) =>
+  legacyState(input.pageId, input.markdown);
 
 export const TASKS = {
   openPage,
@@ -13,5 +18,7 @@ export const TASKS = {
   prepareWrite,
   prepareRestore,
   mergeWrite,
+  convertMarkdown,
+  splitTitle,
 };
 export type Tasks = typeof TASKS;

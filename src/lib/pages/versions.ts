@@ -12,7 +12,7 @@ import {
 import { convertContent, type ContentFormat } from "./content-read";
 import { selectRevision } from "./content-sql";
 import { selectTitles } from "./content-titles";
-import { checkEditable } from "./content-write";
+import { checkEditable, lockEditable } from "./content-write";
 import type { Heading } from "./format/html";
 import { UUID } from "./read";
 import {
@@ -258,10 +258,7 @@ async function lockAndSave(
   reason: SaveReason,
   name?: string,
 ): Promise<{ status: "ok"; number: number | null } | Refused> {
-  await client.query("SELECT 1 FROM page WHERE id = $1 FOR KEY SHARE", [
-    pageId,
-  ]);
-  const access = await checkEditable(client, pageId);
+  const access = await lockEditable(client, pageId);
   if (access.status !== "ok") return access;
   const number = await saveVersion(client, pageId, state, reason, name);
   return { status: "ok", number };

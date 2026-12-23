@@ -72,3 +72,37 @@ test("attaches a PDF and previews it from this instance alone", async ({
   ).toBeVisible();
   expect(foreign).toEqual([]);
 });
+
+test("shows an attached image and the app icon without the image optimizer", async ({
+  page,
+  member,
+}) => {
+  await member.signIn();
+  const icon = await page.request.get("/icon/512");
+  expect(icon.headers()["content-type"]).toBe("image/png");
+  const optimized = await page.request.get(
+    "/_next/image?url=%2Ficon%2F512&w=640&q=75",
+  );
+  expect(optimized.status()).toBe(404);
+
+  const title = `Bild ${member.workspace.name}`;
+  member.addTask(title);
+  await page.goto(member.project.path);
+  const link = page.getByRole("link", { name: title });
+  await hydrated(link);
+  await link.click();
+  const sheet = page.getByRole("dialog", { name: "Aufgabe", exact: true });
+  await hydrated(sheet.getByRole("button", { name: "Datei hochladen" }));
+  await sheet.getByLabel("Dateien zum Hochladen").setInputFiles({
+    name: "symbol.png",
+    mimeType: "image/png",
+    buffer: await icon.body(),
+  });
+  await sheet.getByRole("button", { name: "Vorschau: „symbol.png“" }).click();
+  const image = page
+    .getByRole("dialog", { name: "symbol.png" })
+    .getByRole("img", { name: "symbol.png" });
+  await expect
+    .poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth))
+    .toBe(512);
+});

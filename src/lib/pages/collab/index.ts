@@ -4,6 +4,7 @@
  */
 
 import { join } from "node:path";
+import type { SplitResult } from "../format/split-title";
 import type {
   OpenInput,
   OpenResult,
@@ -59,6 +60,12 @@ export const openPage = (source: OpenInput): Promise<OpenResult> =>
 export const renderPage = (input: RenderInput): Promise<RenderResult> =>
   conversions.run("renderPage", input);
 
+/** The Yjs state of a page that still holds its Markdown, the same bytes every time. */
+export const convertMarkdown = (input: {
+  pageId: string;
+  markdown: string;
+}): Promise<Uint8Array> => conversions.run("convertMarkdown", input);
+
 /** Before the lock: turns Markdown into a change of the revision its author has read. */
 export const prepareWrite = (input: PrepareInput): Promise<PrepareResult> =>
   conversions.run("prepareWrite", input);
@@ -71,6 +78,10 @@ export const comparePages = (
 /** Before the lock: turns the way back to a version into a change of the revision its author has read. */
 export const prepareRestore = (input: RestoreInput): Promise<RestoreResult> =>
   conversions.run("prepareRestore", input);
+
+/** Takes the title out of a Markdown document that becomes a page. */
+export const splitDocument = (markdown: string): Promise<SplitResult> =>
+  conversions.run("splitTitle", markdown);
 
 /** Under the lock, and only if the page has a newer revision than the one the change was prepared for. */
 export const mergeWrite = (input: MergeInput): Promise<MergeResult> =>
