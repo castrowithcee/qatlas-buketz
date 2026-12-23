@@ -322,6 +322,17 @@ INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, pos
 INSERT INTO app.base_field_option (workspace_id, base_id, table_id, field_id, name, color, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${column}', 'O', 'red', 1);
 INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
   SELECT workspace_id, base_id, table_id, jsonb_build_object(field_id, id), 1 FROM app.base_field_option WHERE field_id = '${column}';
+WITH kinds (kind, target) AS (VALUES ('task', '${task}'::uuid), ('project', '${projects[0]}'), ('page', '${parentPage}')),
+fields AS (
+  INSERT INTO app.base_field (workspace_id, base_id, table_id, name, type, multiple, position)
+    SELECT '${data[0]!.id}', '${base}', '${table}', kind, 'link', true, 2 FROM kinds RETURNING id, workspace_id, base_id, table_id, name),
+links AS (
+  INSERT INTO app.base_link (field_id, workspace_id, base_id, table_id, target_kind)
+    SELECT id, workspace_id, base_id, table_id, name FROM fields)
+INSERT INTO app.base_entry_link (field_id, base_id, entry_id, target_task_id, target_project_id, target_page_id, position, target_position)
+  SELECT f.id, f.base_id, e.id, CASE kind WHEN 'task' THEN target END, CASE kind WHEN 'project' THEN target END,
+         CASE kind WHEN 'page' THEN target END, 1, 1
+    FROM fields f JOIN kinds k ON k.kind = f.name JOIN app.base_entry e ON e.table_id = f.table_id;
 BEGIN;
 WITH added AS (
   INSERT INTO app.page (workspace_id, place_id, position, title, type_id)

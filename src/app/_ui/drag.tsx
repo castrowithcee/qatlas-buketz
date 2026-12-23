@@ -207,7 +207,7 @@ function locateOutside(
 }
 
 /** What scrolls up and down around something in it; null for the window. */
-function scrollerOf(inside: Element | null): Element | null {
+export function scrollerOf(inside: Element | null): Element | null {
   for (let one = inside; one; one = one.parentElement) {
     if (
       one !== document.body &&

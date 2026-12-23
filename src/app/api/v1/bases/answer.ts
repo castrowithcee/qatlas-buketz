@@ -130,10 +130,73 @@ export function throwBaseFieldRefusal(result: FieldRefusal): never {
     case "computed_type":
       throw invalid(
         "computed_type",
-        "A computed field is neither required nor has a default.",
+        "A computed field and a lookup are neither required nor have a default.",
         "type",
         "Leave required and defaultValue out.",
       );
+    case "link_type":
+      throw invalid(
+        "link_type",
+        "A link is neither required nor has a default.",
+        "type",
+        "Leave required and defaultValue out.",
+      );
+    case "invalid_link":
+      throw errors.invalidRequest(
+        "A field of type link needs link, and only that type has it.",
+        "link",
+      );
+    case "invalid_lookup":
+      throw errors.invalidRequest(
+        "A field of type lookup needs lookup, and only that type has it.",
+        "lookup",
+      );
+    case "unknown_link_field":
+      throw invalid(
+        "unknown_link_field",
+        "Not a field of type link of this table.",
+        "lookup.linkFieldId",
+        "Name a link field of this table, or create one first.",
+      );
+    case "unknown_target_field":
+      throw invalid(
+        "unknown_target_field",
+        "Not a field of the linked table that the account can see.",
+        "lookup.fieldId",
+        "Name a field of the table that the link field leads to.",
+      );
+    case "unfit_aggregation":
+      throw invalid(
+        "unfit_aggregation",
+        "The aggregation does not fit what the field links to or the type of the field it reads.",
+        "lookup.aggregation",
+        "Use count for tasks, projects and pages, sum and average for a number, min and max for a number, a date or a time, and list for any field but a link or another lookup.",
+      );
+    case "unknown_target":
+      throw invalid(
+        "unknown_target",
+        "Not a table of this workspace that the account can see.",
+        "link.tableId",
+        "Name a table of a base in the same workspace.",
+      );
+    case "invalid_other_name":
+      throw errors.invalidRequest(
+        "The name is empty, too long or holds control characters.",
+        "link.otherSide.name",
+      );
+    case "other_forbidden":
+      throw errors.forbidden(
+        "The account may not manage the base of the linked table, which another side needs.",
+      );
+    case "other_archived":
+      throw archived();
+    case "several_links":
+      throw new ApiError({
+        status: 409,
+        code: "several_links",
+        message: `${result.entryCount} ${result.entryCount === 1 ? "entry has" : "entries have"} more than one link in this field.`,
+        next: "Leave at most one link in each of them, hidden ones and those to something in the trash included, then send the change again with a new Idempotency-Key.",
+      });
     case "invalid_default":
       throw errors.invalidRequest(result.message, "defaultValue");
     case "invalid_after":

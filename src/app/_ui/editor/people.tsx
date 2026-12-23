@@ -10,7 +10,13 @@ const Dot = ({ color }: Pick<Person, "color">) => (
 );
 
 /** Who else has the page open for writing. Opens over the page, so that nothing moves. */
-export function People({ presence }: { presence: Presence }) {
+export function People({
+  presence,
+  label = "Auch auf dieser Seite",
+}: {
+  presence: Presence;
+  label?: string;
+}) {
   const people = useSyncExternalStore(presence.subscribe, presence.getPeople);
   if (people.length === 0) return null;
   return (
@@ -22,7 +28,7 @@ export function People({ presence }: { presence: Presence }) {
         Auch hier: {people.length}
       </summary>
       <ul
-        aria-label="Auch auf dieser Seite"
+        aria-label={label}
         className="border-control bg-surface rounded-box absolute top-full right-0 z-20 flex max-h-[50dvh] w-max max-w-[min(18rem,80vw)] flex-col gap-2 overflow-y-auto border p-3"
       >
         {people.map(({ clientId, name, color }) => (

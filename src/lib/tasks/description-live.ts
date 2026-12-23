@@ -11,6 +11,7 @@ import {
 } from "@/lib/pages/collab";
 import type { PageCopy } from "@/lib/pages/collab/copy";
 import { selectTitles } from "@/lib/pages/content-titles";
+import { UUID } from "@/lib/pages/read";
 import {
   followSoon,
   insertChange,
@@ -22,7 +23,8 @@ import { DESCRIPTION_MAX_LENGTH, isDescription } from "./rules";
 
 /**
  * The description of a task that people have open, for the service `collab`, as
- * src/lib/pages/content-live.ts is for the content of a page. All task IDs are checked by the caller.
+ * src/lib/pages/content-live.ts is for the content of a page. Unless an operation does it, all task IDs are checked by
+ * the caller.
  */
 
 type Live = {
@@ -139,26 +141,58 @@ export async function readLiveDescriptionChanges(
   return live && { current: live.revision, updates: live.updates ?? [] };
 }
 
-/** The first target that the actor sees in none of the projects. Accounts depend on the project. */
-async function findUnseen(
+/** Those that the actor sees from one of the projects, with their titles. Accounts depend on the project. */
+async function selectSeen(
   client: PoolClient,
   taskId: string,
   targets: Target[],
-): Promise<Target | undefined> {
-  if (targets.length === 0) return undefined;
+): Promise<(Target & { title: string })[]> {
+  if (targets.length === 0) return [];
   const projects = await client.query<{ id: string }>(
     "SELECT project_id AS id FROM task_project WHERE task_id = $1 ORDER BY project_id",
     [taskId],
   );
+  const result: (Target & { title: string })[] = [];
   let left = targets;
   for (const { id } of projects.rows) {
     const seen = await selectTitles(client, id, left);
-    left = left.filter(
-      (target) =>
-        !seen.some((it) => it.kind === target.kind && it.id === target.id),
-    );
+    left = withoutSeen(left, seen);
+    result.push(...seen);
   }
-  return left[0];
+  return result;
+}
+
+const withoutSeen = (targets: Target[], seen: Target[]) =>
+  targets.filter(
+    (target) =>
+      !seen.some((it) => it.kind === target.kind && it.id === target.id),
+  );
+
+/** As readTargetTitles of the pages, for an open description. */
+export async function readTaskTargetTitles(
+  actor: Actor,
+  taskId: string,
+  targets: Target[],
+): Promise<(Target & { title: string })[]> {
+  if (!UUID.test(taskId)) return [];
+  return withActingAccount(actor, (client) =>
+    selectSeen(client, taskId, targets),
+  );
+}
+
+/** The same for a description that is written before its task exists. */
+export async function readProjectTargetTitles(
+  actor: Actor,
+  projectId: string,
+  targets: Target[],
+): Promise<(Target & { title: string })[]> {
+  if (!UUID.test(projectId)) return [];
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query("SELECT 1 FROM project WHERE id = $1", [
+      projectId,
+    ]);
+    return rows.length > 0 ? selectTitles(client, projectId, targets) : [];
+  });
 }
 
 /** The Markdown of the blocks as they are now. Null when no description may be like that. */
@@ -209,7 +243,8 @@ export function storeLiveDescription(
     if (!change) {
       return { status: "stored", revision: head.revision, updates: missed };
     }
-    const target = await findUnseen(client, taskId, newTargets);
+    const seen = await selectSeen(client, taskId, newTargets);
+    const [target] = withoutSeen(newTargets, seen);
     if (target) return { status: "unknown_target", target };
     const { state } = copy;
     const text = await writeOut(state);

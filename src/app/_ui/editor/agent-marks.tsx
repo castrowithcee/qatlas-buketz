@@ -60,10 +60,12 @@ export function AgentMarks({
   editor,
   presence,
   area,
+  message = "Ein Agent hat diese Seite geändert.",
 }: {
   editor: Editor;
   presence: Presence;
   area: RefObject<HTMLElement | null>;
+  message?: string;
 }) {
   const [changes, setChanges] = useState<AgentChange[]>([]);
   const [boxes, setBoxes] = useState<Box[]>([]);
@@ -117,7 +119,7 @@ export function AgentMarks({
     <>
       {/* Says it once, however much is changed while the marks are there. */}
       <p role="status" className="sr-only">
-        {isMarked && "Ein Agent hat diese Seite geändert."}
+        {isMarked && message}
       </p>
       <div aria-hidden="true" className="pointer-events-none">
         {isMarked &&

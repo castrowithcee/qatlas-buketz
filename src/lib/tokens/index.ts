@@ -155,13 +155,10 @@ export type CreateApiTokenInput = {
 
 export type CreateApiTokenResult =
   | { status: "created"; token: string; summary: ApiTokenSummary }
+  /** Names those that are wrong. */
+  | { status: "invalid_limits"; limits: string[] }
   | {
-      status:
-        | Denied
-        | "invalid_name"
-        | "invalid_limits"
-        | "invalid_scope"
-        | "limit_reached";
+      status: Denied | "invalid_name" | "invalid_scope" | "limit_reached";
     };
 
 /**
@@ -177,7 +174,12 @@ export async function createApiToken(
   const name = normalizeTokenName(input.name);
   if (!name) return { status: "invalid_name" };
   const limits = tokenLimitsSchema.safeParse(input.limits ?? NO_TOKEN_LIMITS);
-  if (!limits.success) return { status: "invalid_limits" };
+  if (!limits.success) {
+    return {
+      status: "invalid_limits",
+      limits: limits.error.issues.map(({ path }) => String(path[0])),
+    };
+  }
 
   const value = createApiTokenValue();
   return withActingAccount(who.actor, async (client) => {

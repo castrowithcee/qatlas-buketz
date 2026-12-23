@@ -5,7 +5,6 @@ export { PAGE_CONTENT_JOB, PAGE_VERSION_JOB } from "./content-sql";
 export { readTargetTitles } from "./content-titles";
 export * from "./content-write";
 export * from "./from-file";
-export { LimitError, limits as markdownLimits } from "./format/parser-limits";
 export * from "./move";
 export * from "./read";
 export * from "./rules";
