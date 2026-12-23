@@ -8,6 +8,7 @@ import { hasKeptTexts, takeKeptTexts } from "@/app/_ui/open-pages";
 import {
   dropPageData,
   OfferedTexts,
+  strayedFrom,
   takeHandedOver,
   takeOwnTexts,
   UNAVAILABLE,
@@ -29,6 +30,8 @@ export function NotFoundPage({ accountId }: { accountId?: string }) {
   const [texts, setTexts] = useState<OwnText[] | null>(null);
 
   useEffect(() => {
+    const awaited = accountId && strayedFrom(accountId);
+    if (awaited) return window.location.replace(awaited);
     // A refresh leads here, too, without a load of its own.
     dropPageData();
     const offer = (own: OwnText[] | null) =>
