@@ -380,7 +380,9 @@ describe("after an interruption", () => {
       return block.get(0) as unknown as Y.XmlText;
     };
     const early: string[] = [];
-    const socket = new PageSocket(url, page, { WebSocketPolyfill: Socket });
+    const socket = new PageSocket(url, collabPath(page), {
+      WebSocketPolyfill: Socket,
+    });
     const provider: PageProvider = new PageProvider(socket, page, doc, {
       mayConnect: async () => true,
       onChanges() {
