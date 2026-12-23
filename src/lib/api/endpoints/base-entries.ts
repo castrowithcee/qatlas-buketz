@@ -14,13 +14,13 @@ import { baseFieldTableParamsSchema } from "./base-fields";
 export const ENTRIES_MAX_BYTES = 8 * 1024 * 1024;
 
 const VALUES =
-  "by fieldId: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids or of linked entries";
+  "by fieldId: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids or of the ids of what is linked";
 const description = z.string().meta({
   description: `Plain text, at most ${BASE_DESCRIPTION_MAX_LENGTH} characters after trimming.`,
 });
 const newValues = z.record(z.uuid(), valueField);
 const changedValues = newValues.optional().meta({
-  description: `New values ${VALUES}. null empties a field, which differs from 0 and false, and is refused for a required one. Fields that are not named stay as they are. A value that is not changed can stay, even if its option became inactive. The list of a link field is set as a whole, in its order. Links to entries that the account may not see stay, and an id of one is refused like one that does not exist.`,
+  description: `New values ${VALUES}. null empties a field, which differs from 0 and false, and is refused for a required one. Fields that are not named stay as they are. A value that is not changed can stay, even if its option became inactive. The list of a link field is set as a whole, in its order. Links to what the account may not see and to what is in the trash stay behind it, and an id of these is refused like one that does not exist. In a field that takes one link a new one replaces it.`,
 });
 
 export const baseEntrySchema = z.object({
@@ -31,7 +31,7 @@ export const baseEntrySchema = z.object({
       "The value of the first field as text, of an option its name. null when it is empty.",
   }),
   values: newValues.meta({
-    description: `Values ${VALUES}. Fields of type created_at and updated_at are ISO 8601 in UTC, created_by and updated_by an account id. A field that is missing here is empty, which differs from 0 and false, but links tells whether a link field has entries that the account may not see.`,
+    description: `Values ${VALUES}. Fields of type created_at and updated_at are ISO 8601 in UTC, created_by and updated_by an account id. A field that is missing here is empty, which differs from 0 and false, but links tells whether a link field has links to what the account may not see.`,
   }),
   links: z
     .record(
@@ -40,11 +40,11 @@ export const baseEntrySchema = z.object({
         targets: z
           .array(z.object({ id: z.uuid(), name: z.string().nullable() }))
           .meta({
-            description: `The first ${MAX_NAMED_LINKS} of the entries in values, with their name.`,
+            description: `The first ${MAX_NAMED_LINKS} of those in values, with the name of the entry or project or the title of the task or page.`,
           }),
         hidden: z.int().meta({
           description:
-            "Number of further linked entries that the account may not see.",
+            "Number of further links to what the account may not see. What is in the trash is neither shown nor counted until it is restored.",
         }),
       }),
     )
@@ -143,7 +143,7 @@ const RULE =
 const MERGE =
   "The version may be an older one: what others changed since then stays, and 409 version_conflict comes only when one of the same fields, the description or the order changed after it. A change that changes nothing keeps the version.";
 const LINKS =
-  "When a link field has another side, the entries there change as well and get a new version. An entry there that takes one link and has it already is refused: remove that link first.";
+  "When a link field has another side, the entries there change as well and get a new version. An entry there that takes one link and has it already is refused: remove that link first. A linked task, project or page keeps its version.";
 const COMPUTED =
   "Fields of type created_at, updated_at, created_by and updated_by cannot be written.";
 

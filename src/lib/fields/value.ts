@@ -41,7 +41,7 @@ export const hasOptions = (type: BaseFieldType) =>
 
 /**
  * A checked value. Text, date (YYYY-MM-DD), option id and account id are strings, several options
- * and linked entries an array of ids. Null is the empty value, which is neither 0 nor false.
+ * and linked objects an array of ids. Null is the empty value, which is neither 0 nor false.
  */
 export type FieldValue = string | number | boolean | string[] | null;
 
@@ -127,16 +127,16 @@ export function checkFieldValue(
         ? valid(id)
         : invalid("Expected the id of an account in this workspace.");
     }
-    // Only the form. Which entries there are, the database tells when it writes the links.
+    // Only the form. What there is to link, the database tells when it writes the links.
     case "link": {
       if (
         !Array.isArray(raw) ||
         !raw.every((id) => typeof id === "string" && UUID.test(id))
       ) {
-        return invalid("Expected a list of entry ids.");
+        return invalid("Expected a list of ids.");
       }
       if (raw.length > MAX_LINKS) {
-        return invalid(`At most ${MAX_LINKS} entries.`);
+        return invalid(`At most ${MAX_LINKS} links.`);
       }
       const ids = new Set(raw.map((id: string) => id.toLowerCase()));
       return valid(ids.size === 0 ? null : [...ids]);

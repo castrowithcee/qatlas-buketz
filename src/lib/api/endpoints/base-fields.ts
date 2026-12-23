@@ -35,23 +35,36 @@ const multiple = z.boolean().meta({
   description: "Whether an entry takes several links in this field, or one.",
 });
 const newLink = z
-  .strictObject({
-    tableId: z.uuid().meta({
-      description:
-        "The table whose entries are linked: this one, another one of the base or one of another base of the workspace that the account may see.",
-    }),
-    multiple: multiple.default(true),
-    otherSide: z
-      .strictObject({ name, multiple: multiple.default(true) })
-      .optional()
-      .meta({
+  .discriminatedUnion("kind", [
+    z.strictObject({
+      kind: z.literal("entry"),
+      tableId: z.uuid().meta({
         description:
-          "Also adds a field of type link to that table. Both show the same links and change them for both. Needs the permission to manage its base.",
+          "The table whose entries are linked: this one, another one of the base or one of another base of the workspace that the account may see.",
       }),
-  })
-  .meta({ description: "Needed for type link, and only there." });
+      multiple: multiple.default(true),
+      otherSide: z
+        .strictObject({ name, multiple: multiple.default(true) })
+        .optional()
+        .meta({
+          description:
+            "Also adds a field of type link to that table. Both show the same links and change them for both. Needs the permission to manage its base.",
+        }),
+    }),
+    z.strictObject({
+      kind: z.enum(["task", "project", "page"]),
+      multiple: multiple.default(true),
+    }),
+  ])
+  .meta({
+    description:
+      "Needed for type link, and only there. kind is what the field links to: entries of a table, or tasks, projects or pages of the workspace.",
+  });
 const link = z
   .object({
+    kind: z.enum(["entry", "task", "project", "page"]).meta({
+      description: "What the values of the field are ids of.",
+    }),
     multiple,
     target: z
       .object({
@@ -64,7 +77,7 @@ const link = z
       .nullable()
       .meta({
         description:
-          "The table whose entries are linked. null: the account may not see it. Read the field again when the changes tell that access to a base came or went.",
+          "Of kind entry the table whose entries are linked. null: the account may not see it. Always null for every other kind. Read the field again when the changes tell that access to a base came or went.",
       }),
   })
   .nullable()
@@ -135,7 +148,7 @@ export const baseFieldChangeSchema = z
     format: format.optional(),
     link: z.strictObject({ multiple }).optional().meta({
       description:
-        "Only for type link. With multiple false the answer is 409 several_links as long as entries have more than one link in the field, with their number in the message.",
+        "Only for type link. With multiple false the answer is 409 several_links as long as entries have more than one link in the field, with their number in the message. Links that the account may not see and those to something in the trash count as well.",
     }),
     required: z.boolean().optional(),
     defaultValue: defaultValue.optional(),

@@ -169,7 +169,7 @@ export function throwBaseFieldRefusal(result: FieldRefusal): never {
         status: 409,
         code: "several_links",
         message: `${result.entryCount} ${result.entryCount === 1 ? "entry has" : "entries have"} more than one link in this field.`,
-        next: "Leave at most one link in each of them, then send the change again with a new Idempotency-Key.",
+        next: "Leave at most one link in each of them, hidden ones and those to something in the trash included, then send the change again with a new Idempotency-Key.",
       });
     case "invalid_default":
       throw errors.invalidRequest(result.message, "defaultValue");

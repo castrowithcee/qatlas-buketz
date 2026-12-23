@@ -7,7 +7,7 @@ import { MAX_NAMED_LINKS } from "./rules";
 
 /** What an entry is linked with in one field. */
 export type BaseEntryLinks = {
-  /** The first of those in values, at most MAX_NAMED_LINKS, with their name. */
+  /** The first of those in values, at most MAX_NAMED_LINKS, with their name or title. */
   targets: { id: string; name: string | null }[];
   /** How many more there are that the actor may not see. */
   hidden: number;
@@ -20,7 +20,7 @@ export type BaseEntry = {
   name: string | null;
   /**
    * By field id, computed ones included. A field that is not listed is empty, one of type link may
-   * still have hidden entries.
+   * still have hidden links.
    */
   values: FieldValues;
   /** By field id, without the empty ones. Only when fields of type link were read. */

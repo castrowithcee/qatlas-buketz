@@ -109,7 +109,7 @@ export type WrittenBaseEntry = Written | EntryRefusal;
 type Field = {
   id: string;
   type: BaseFieldType;
-  /** Whether a link field takes several entries. */
+  /** Whether a link field takes several links. */
   multiple: boolean | null;
   required: boolean;
   defaultValue: FieldValue;
@@ -213,7 +213,7 @@ const checkValue = (
     accountIds: type === "person" ? withKept(rules.accountIds, current) : NONE,
   });
 
-/** Whole lists of entry ids by field id. */
+/** Whole lists of linked ids by field id. */
 type Links = Record<string, string[]>;
 
 /**
@@ -244,7 +244,7 @@ function checkValues(
     if (field.type === "link") {
       const targets = (checked.value ?? []) as string[];
       if (!field.multiple && targets.length > 1) {
-        return invalid(key, "The field takes one entry.");
+        return invalid(key, "The field takes one link.");
       }
       links[field.id] = targets;
       continue;
@@ -329,10 +329,10 @@ type Outcome = {
 const OUTCOME = `entry_id AS id, place_id AS "baseId", outcome, refused_field AS "fieldId",
             current_version AS version, written`;
 
-/** The same for an entry that is hidden and one that does not exist. */
+/** The same for what is hidden and what does not exist. */
 const LINK_REFUSALS = {
   link_unknown:
-    "Expected only ids of entries in the linked table that the account can see.",
+    "Expected only ids of what this field links to that the account can see.",
   link_taken:
     "One of the entries is linked with another one already and takes only one. Remove that link first.",
   link_archived:

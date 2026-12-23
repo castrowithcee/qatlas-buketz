@@ -147,6 +147,7 @@ async function link(
     name: "L",
     type: "link",
     link: {
+      kind: "entry",
       tableId: target.table,
       multiple,
       ...(other && {
@@ -265,7 +266,11 @@ describe("a link field", () => {
     const { base, table } = source;
     const { field } = await link(source, target);
     const before = stateOf(source, target);
-    const to = { tableId: target.table, multiple: true };
+    const to = {
+      kind: "entry" as const,
+      tableId: target.table,
+      multiple: true,
+    };
     for (const [input, status] of [
       [{ type: "link" }, "invalid_link"],
       [{ type: "text", link: to }, "invalid_link"],
@@ -340,7 +345,7 @@ describe("a link field", () => {
     expect(await set(source, a!, field, [x!, y!])).toMatchObject({
       status: "invalid_value",
       fieldId: field,
-      message: "The field takes one entry.",
+      message: "The field takes one link.",
     });
     // One that only one side shows has the same limit.
     const { field: single } = await link(source, target);
@@ -373,15 +378,18 @@ describe("a link field", () => {
     const own = await copy(source);
     const [, l, p, c] = own.fields;
     expect(l!.link).toEqual({
+      kind: "entry",
       multiple: false,
       target: { baseId: target.base, tableId: target.table, fieldId: null },
     });
     const within = { baseId: source.base, tableId: own.table };
     expect(p!.link).toEqual({
+      kind: "entry",
       multiple: false,
       target: { ...within, fieldId: c!.id },
     });
     expect(c!.link).toEqual({
+      kind: "entry",
       multiple: true,
       target: { ...within, fieldId: p!.id },
     });
@@ -394,6 +402,7 @@ describe("a link field", () => {
       back,
     ]);
     expect((await copy(target)).fields[1]!.link).toEqual({
+      kind: "entry",
       multiple: true,
       target: { baseId: source.base, tableId: source.table, fieldId: null },
     });
@@ -657,7 +666,7 @@ describe("links", () => {
       await createBaseField(manager, source.base, source.table, {
         name: "X",
         type: "link",
-        link: { tableId: foreign.table, multiple: true },
+        link: { kind: "entry", tableId: foreign.table, multiple: true },
       }),
     ).toEqual({ status: "unknown_target" });
 
@@ -830,7 +839,11 @@ describe("access", () => {
       });
       expect(page).toMatchObject({ items: [hidden, { links: {} }] });
       const fields = await fieldsOf(source, who);
-      expect(fields.at(-1)!.link).toEqual({ multiple: true, target: null });
+      expect(fields.at(-1)!.link).toEqual({
+        kind: "entry",
+        multiple: true,
+        target: null,
+      });
       const seen = JSON.stringify([entry, page, fields]);
       for (const secret of secrets) expect(seen).not.toContain(secret);
 
@@ -855,7 +868,7 @@ describe("access", () => {
           await createBaseField(who, source.base, source.table, {
             name: "X",
             type: "link",
-            link: { tableId, multiple: true },
+            link: { kind: "entry", tableId, multiple: true },
           }),
         );
       }
@@ -926,6 +939,7 @@ describe("access", () => {
         name: "X",
         type: "link",
         link: {
+          kind: "entry",
           tableId: to.table,
           multiple: true,
           ...(both && { otherSide: { name: "Y", multiple: true } }),
@@ -1047,7 +1061,7 @@ describe("access", () => {
       `SELECT app.write_base_links('${source.table}', '[]');`,
       `SELECT app.set_base_links('${source.base}', '${a}', NULL, '{}');`,
       `SELECT * FROM app.base_link_ends('${source.table}');`,
-      `SELECT * FROM app.base_linked_entries('${a}', '${field}', true);`,
+      `SELECT * FROM app.base_linked_ids('${a}', '${field}', true);`,
     ]) {
       expect(acting("manager", statement), statement).toContain(
         "permission denied",
@@ -1084,6 +1098,7 @@ describe("over the API", () => {
       name: "Kunde",
       type: "link",
       link: {
+        kind: "entry",
         tableId: target.table,
         otherSide: { name: "Bestellungen", multiple: false },
       },

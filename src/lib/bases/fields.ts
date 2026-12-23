@@ -13,6 +13,7 @@ import {
   type CheckedValue,
   type FieldValue,
 } from "@/lib/fields/value";
+import type { LinkKind } from "@/lib/links";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
 import { normalizeBaseDescription } from "./rules";
@@ -22,7 +23,7 @@ import { lockBase, UUID, type Refused } from "./shared";
  * The fields of a table, in the order its managers gave them. The first one is the name of an
  * entry. Reading needs project.view in the base, writing project.manage. A field keeps its type
  * and is never removed. A field of type link leads to the entries of a table of the workspace, which
- * may have a field for the other side.
+ * may have a field for the other side, or to its tasks, projects or pages.
  */
 
 export type NumberFormat =
@@ -39,9 +40,11 @@ const FIRST_FIELD_TYPES: readonly BaseFieldType[] = [
 ];
 
 export type BaseFieldLink = {
+  /** What the field links to, always one of them. */
+  kind: "entry" | LinkKind;
   /** Whether an entry takes several links. */
   multiple: boolean;
-  /** Null when the actor may not see the table. */
+  /** Only for entries. Null when the actor may not see the table. */
   target: {
     baseId: string;
     tableId: string;
@@ -73,8 +76,12 @@ const COLUMNS = `bf.id, bf.table_id AS "tableId", bf.name, bf.description, bf.ty
               THEN json_build_object('kind', bf.number_format, 'currency', bf.currency)
             WHEN bf.number_format IS NOT NULL THEN json_build_object('kind', bf.number_format)
        END AS format,
-       CASE WHEN bf.type = 'link' THEN json_build_object('multiple', bf.multiple, 'target', (
-         SELECT CASE WHEN l.field_id = bf.id
+       -- Only a link to a base can be hidden, so one that is missing leads to entries.
+       CASE WHEN bf.type = 'link' THEN json_build_object(
+         'kind', COALESCE((SELECT l.target_kind FROM base_link l WHERE l.field_id = bf.id), 'entry'),
+         'multiple', bf.multiple, 'target', (
+         SELECT CASE WHEN l.target_kind <> 'entry' THEN NULL
+                     WHEN l.field_id = bf.id
                        THEN json_build_object('baseId', l.target_base_id, 'tableId', l.target_table_id,
                                               'fieldId', l.target_field_id)
                      ELSE json_build_object('baseId', l.base_id, 'tableId', l.table_id, 'fieldId', l.field_id) END
@@ -341,7 +348,7 @@ export async function addNameField(
 
 /**
  * Copies fields and options to a new table under new ids, which the defaults follow. A link leads to
- * the same table as before, without another side there, and one within the table to the copy, with
+ * the same as before, without another side there, and one within the table to the copy, with
  * both sides. Links to a table that the actor does not see are left out.
  */
 export async function copyFields(
@@ -384,14 +391,14 @@ export async function copyFields(
     [fromTableId, toTableId, fieldIds, optionIds],
   );
   await client.query(
-    `INSERT INTO base_link (field_id, workspace_id, base_id, table_id,
+    `INSERT INTO base_link (field_id, workspace_id, base_id, table_id, target_kind,
                             target_base_id, target_table_id, target_field_id)
-     SELECT ($3::jsonb ->> l.field_id::text)::uuid, l.workspace_id, l.base_id, $2::uuid, l.target_base_id,
+     SELECT ($3::jsonb ->> l.field_id::text)::uuid, l.workspace_id, l.base_id, $2::uuid, l.target_kind, l.target_base_id,
             CASE WHEN l.target_table_id = $1 THEN $2::uuid ELSE l.target_table_id END,
             CASE WHEN l.target_table_id = $1 THEN ($3::jsonb ->> l.target_field_id::text)::uuid END
        FROM base_link l WHERE l.table_id = $1
      UNION ALL
-     SELECT ($3::jsonb ->> l.target_field_id::text)::uuid, l.workspace_id, l.target_base_id, $2::uuid,
+     SELECT ($3::jsonb ->> l.target_field_id::text)::uuid, l.workspace_id, l.target_base_id, $2::uuid, 'entry',
             l.base_id, l.table_id, NULL
        FROM base_link l
       WHERE l.target_table_id = $1 AND l.table_id <> $1 AND l.target_field_id IS NOT NULL`,
@@ -421,13 +428,16 @@ export async function copyFields(
 }
 
 /** What a new field of type link leads to. */
-export type NewBaseFieldLink = {
-  /** A table of the same workspace, which may be the one of the field. */
-  tableId: string;
-  multiple: boolean;
-  /** A field of that table to add for the other side. */
-  otherSide?: { name: string; multiple: boolean };
-};
+export type NewBaseFieldLink = { multiple: boolean } & (
+  | {
+      kind: "entry";
+      /** A table of the same workspace, which may be the one of the field. */
+      tableId: string;
+      /** A field of that table to add for the other side. */
+      otherSide?: { name: string; multiple: boolean };
+    }
+  | { kind: LinkKind }
+);
 
 /** Locks the base, and for another side also its base, in the order of their ids like every writer. */
 async function lockBothBases(
@@ -501,11 +511,13 @@ export async function createBaseField(
   if (type === "link" && (required || defaultValue !== null)) {
     return { status: "link_type" };
   }
-  const otherSide = link?.otherSide;
+  const toEntries = link?.kind === "entry" ? link : undefined;
+  const otherSide = toEntries?.otherSide;
   const otherName = otherSide ? normalizeEntryName(otherSide.name) : null;
   if (otherSide && otherName === null) return { status: "invalid_other_name" };
   return withActingAccount<CreateBaseFieldResult>(actor, async (client) => {
-    const target = link && (await findTarget(client, baseId, link.tableId));
+    const target =
+      toEntries && (await findTarget(client, baseId, toEntries.tableId));
     const base = await lockBothBases(
       client,
       baseId.toLowerCase(),
@@ -548,9 +560,9 @@ export async function createBaseField(
       id,
     );
     const added: { baseId: string; id: string }[] = [{ baseId, id }];
-    if (link && target) {
+    if (link) {
       let otherId: string | null = null;
-      if (otherSide) {
+      if (target && otherSide) {
         otherId = await insertField(
           client,
           base.workspaceId,
@@ -569,16 +581,17 @@ export async function createBaseField(
         added.push({ baseId: target.baseId, id: otherId });
       }
       await client.query(
-        `INSERT INTO base_link (field_id, workspace_id, base_id, table_id,
+        `INSERT INTO base_link (field_id, workspace_id, base_id, table_id, target_kind,
                                 target_base_id, target_table_id, target_field_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [
           id,
           base.workspaceId,
           baseId,
           tableId,
-          target.baseId,
-          target.tableId,
+          link.kind,
+          target?.baseId ?? null,
+          target?.tableId ?? null,
           otherId,
         ],
       );
