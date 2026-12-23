@@ -5,6 +5,7 @@ import { withActingAccount } from "@/lib/db";
 import { clientHasProjectPermission } from "@/lib/permissions";
 import { getStorage } from "@/lib/storage";
 
+export * from "./attachments";
 export * from "./rules";
 export * from "./upload";
 export { cleanUpFiles } from "./cleanup";
@@ -100,7 +101,7 @@ export type FilePage = {
 };
 
 // Only the start of the name, so that the cursor stays short. Indexed in this form.
-const NAME_KEY = "lower(left(f.name, 60))";
+export const NAME_KEY = "lower(left(f.name, 60))";
 
 /** The files of a project by name. Null when the actor does not see the project. */
 export function listFilesPage(

@@ -297,6 +297,8 @@ WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${task}', '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
 INSERT INTO app.task (id, workspace_id, title, status_id)
   SELECT task_id, '${data[0]!.id}', 'T', (SELECT id FROM app.task_status WHERE workspace_id = '${data[0]!.id}' LIMIT 1) FROM assigned;
+INSERT INTO app.task_attachment (task_id, workspace_id, project_id, file_id)
+  SELECT '${task}', workspace_id, project_id, id FROM app.file WHERE project_id = '${projects[0]}';
 INSERT INTO app.field_definition (id, workspace_id, project_id, name, type) VALUES ('${own}', '${data[0]!.id}', '${projects[0]}', 'E', 'text');
 INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, text_value) VALUES ('${data[0]!.id}', '${task}', '${own}', 'text', 'x');
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${data[0]!.id}', 'W, ${run}');

@@ -196,18 +196,23 @@ export async function changeTeamspaceRoleAction(
   _previous: MemberState,
   form: FormData,
 ): Promise<MemberState> {
+  const roleId = field(form, "roleId");
   const result = await changeTeamspaceMemberRole(
     await actor(),
     field(form, "teamspaceId"),
     field(form, "userId"),
-    field(form, "roleId"),
+    roleId,
   );
   if (result.status === "changed") {
     refresh();
     return { tone: "info", message: "Rolle geändert." };
   }
   if (result.status === "removed") return null;
-  return { tone: "error", message: CHANGE_MESSAGES[result.status] };
+  return {
+    tone: "error",
+    message: CHANGE_MESSAGES[result.status],
+    enteredRole: roleId,
+  };
 }
 
 export async function removeTeamspaceMemberAction(

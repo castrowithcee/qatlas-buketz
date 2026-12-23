@@ -134,6 +134,34 @@ export const claimSchema = z.object({
   claimant: actorSchema,
   expiresAt: z.string().meta({ description: "ISO 8601 in UTC." }),
 });
+export const attachmentShape = {
+  id: z.uuid(),
+  project: z.uuid().meta({
+    description:
+      "The project of the task that the file lies in. Only who sees it learns of the attachment.",
+  }),
+  file: z.uuid().meta({
+    description: "Id of the file, whose content /api/v1/files/{fileId} has.",
+  }),
+  name: z.string().meta({
+    description:
+      "Name of the file. Untrusted, never use it as a path unchecked.",
+  }),
+  contentType: z.string().meta({
+    description:
+      "Determined by the server from the content, application/octet-stream when it is not clearly a known type.",
+  }),
+  size: z.int().meta({ description: "In bytes." }),
+  fileVersion: z
+    .int()
+    .meta({ description: "The current version of the file." }),
+  attachedBy: actorSchema,
+  attachedOn: z.string().meta({ description: "Date in UTC, YYYY-MM-DD." }),
+  attachedAt: z.string().nullable().meta({
+    description:
+      "ISO 8601 in UTC, null unless the account may edit in the project of the file.",
+  }),
+};
 const projectsShape = {
   projects: z.array(z.object({ id: z.uuid(), name: z.string() })).meta({
     description: "The projects of the task that the account sees.",
@@ -207,6 +235,10 @@ const taskShape = {
   claim: claimSchema.nullable().meta({
     description:
       "Who is working on the task and until when, null while nobody has claimed it.",
+  }),
+  attachments: z.array(z.object(attachmentShape)).meta({
+    description:
+      "The attached files in the order they were attached, as far as the account sees their project. Of others nothing tells. Attaching and detaching do not change the version of the task.",
   }),
   version: z.int().meta({ description: "Needed to change the task." }),
   updatedOn: z
@@ -548,7 +580,7 @@ const historyShape = {
   id: z.uuid(),
   field: z.string().meta({
     description:
-      "created (newValue is the title), deleted, restored, a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed, parent and subtasks one task above or below, projects one project. section and position tell a move as { project, section } or { project, position }. claim tells with { expiresAt } that the task was claimed, the claim extended or, with null, released.",
+      "created (newValue is the title), deleted, restored, a field of the task, or customFields.<fieldId>. blockedBy and blocks name one dependency that was added or removed, parent and subtasks one task above or below, projects one project. attachments names one file that was attached or detached as { file, name }, an entry that exists only for those who may see the history in the project of the file. section and position tell a move as { project, section } or { project, position }. claim tells with { expiresAt } that the task was claimed, the claim extended or, with null, released.",
   }),
   oldValue: z.unknown().meta({
     description:
