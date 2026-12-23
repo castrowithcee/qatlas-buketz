@@ -334,6 +334,7 @@ COMMIT;
 INSERT INTO app.search_synonym (workspace_id, terms, keys) VALUES ('${data[0]!.id}', ARRAY['AGB', 'Bedingungen'], '{}');
 INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUES ('${data[0]!.id}', '${projects[0]}', 'S', 1);
 INSERT INTO app.saved_view (workspace_id, project_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${ids.u}', 'V', 'list', '{}', 1);
+INSERT INTO app.workspace_view (workspace_id, created_by, kind, name, options, position) VALUES ('${data[0]!.id}', '${ids.u}', 'tasks', 'V', '{}', 1);
 WITH added AS (
   INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${task}', '${data[0]!.id}', 'K') RETURNING id, task_id)
 INSERT INTO app.notification (account_id, event, task_id, comment_id) SELECT '${ids.u}', 'mention', task_id, id FROM added;
@@ -391,6 +392,7 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
       );
     const start = encodeCursor({ workspaceId: data[0]!.id, seq: 0 });
     expect(lists).toContain("/api/v1/workspaces");
+    expect(lists).toContain(`/api/v1/workspaces/${data[0]!.id}/tasks`);
     for (const path of lists) {
       forgetRequests();
       // Webhooks are only for a person.

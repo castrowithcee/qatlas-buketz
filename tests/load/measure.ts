@@ -20,9 +20,16 @@ import { search, type SearchFilter } from "@/lib/search";
 import { listChanges } from "@/lib/sync";
 import {
   TASK_FIELDS,
+  countWorkspaceTaskGroups,
   listHistory,
   listTasksPage,
+  listWorkspaceTasksPage,
   type ListField,
+  type TaskCursor,
+  type TaskField,
+  type TaskOrder,
+  type WorkspaceTaskFilter,
+  type WorkspaceTaskGrouping,
 } from "@/lib/tasks";
 
 const RUNS = 21;
@@ -119,6 +126,16 @@ INSERT INTO app.label (id, workspace_id, name, position, color)
   SELECT pg_temp.id('label', n), pg_temp.id('workspace', 1), 'Label ' || n, n, 'blue' FROM generate_series(1, 20) n;
 INSERT INTO app.field_definition (id, workspace_id, name, type)
   VALUES (pg_temp.id('field', 1), pg_temp.id('workspace', 1), 'Effort', 'number');
+INSERT INTO app.field_definition (id, workspace_id, name, type)
+  VALUES (pg_temp.id('field', 2), pg_temp.id('workspace', 1), 'Channels', 'multi_select'),
+         (pg_temp.id('field', 3), pg_temp.id('workspace', 1), 'Stage', 'single_select');
+INSERT INTO app.field_option (id, workspace_id, definition_id, name, color, position)
+  SELECT pg_temp.id('option ' || f, n), pg_temp.id('workspace', 1), pg_temp.id('field', f), 'Option ' || n, 'red', n
+    FROM generate_series(2, 3) f, generate_series(1, 10) n;
+-- All in every place, the first one required in every tenth.
+INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position, required)
+  SELECT pg_temp.id('workspace', 1), pg_temp.id('place', n), pg_temp.id('field', f), 'task', f, f = 1 AND n % 10 = 0
+    FROM generate_series(1, 2000) n, generate_series(1, 3) f;
 
 -- Three quarters are done, the urgent ones almost all of them. 2 percent are in the trash.
 INSERT INTO app.task (id, workspace_id, title, description, status_id, type_id, priority, assignee_id,
@@ -149,6 +166,17 @@ INSERT INTO app.task_label (task_id, workspace_id, label_id)
 INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, number_value)
   SELECT pg_temp.id('workspace', 1), pg_temp.id('field', 1), 'number', pg_temp.id('task', n), n % 40
     FROM generate_series(1, 200000, 2) n;
+INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, option_ids)
+  SELECT pg_temp.id('workspace', 1), pg_temp.id('field', 2), 'multi_select', pg_temp.id('task', n),
+         ARRAY[pg_temp.id('option 2', 1 + n % 10), pg_temp.id('option 2', 1 + n % 7)]
+    FROM generate_series(1, 200000, 4) n;
+INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, option_id)
+  SELECT pg_temp.id('workspace', 1), pg_temp.id('field', 3), 'single_select', pg_temp.id('task', n),
+         pg_temp.id('option 3', 1 + n % 9)
+    FROM generate_series(1, 200000, 2) n;
+INSERT INTO app.task_parent (task_id, parent_id, workspace_id)
+  SELECT pg_temp.id('task', n), pg_temp.id('task', n - 1), pg_temp.id('workspace', 1)
+    FROM generate_series(11, 200000, 10) n;
 INSERT INTO app.task_dependency (task_id, blocker_id, workspace_id)
   SELECT pg_temp.id('task', n), pg_temp.id('task', n - 1 - n % 50), pg_temp.id('workspace', 1)
     FROM generate_series(100, 200000, 5) n;
@@ -314,6 +342,14 @@ function cases(id: (kind: string, n: number) => string, words?: string) {
       { accountId: id("account", 202), tokenId: id("token", 2) },
     ],
   ];
+  const page: TaskField[] = [
+    "id",
+    "title",
+    "status",
+    "statusCategory",
+    "version",
+    "blocked",
+  ];
   const tasks =
     (place: number, sort: "createdAt" | "deadline", fields: ListField[]) =>
     async (actor: Actor) => {
@@ -327,6 +363,53 @@ function cases(id: (kind: string, n: number) => string, words?: string) {
       });
       return page.status === "ok" ? page.items.length : page.status;
     };
+  const all =
+    (
+      filter: WorkspaceTaskFilter,
+      {
+        sort = "createdAt",
+        descending = false,
+        fields = page,
+        after = null,
+      }: {
+        sort?: TaskOrder;
+        descending?: boolean;
+        fields?: TaskField[];
+        after?: TaskCursor | null;
+      } = {},
+    ) =>
+    async (actor: Actor) => {
+      const result = await listWorkspaceTasksPage(actor, workspace, {
+        filter,
+        sort,
+        descending,
+        limit: 50,
+        after,
+        fields,
+      });
+      return result.status === "ok" ? result.items.length : result.status;
+    };
+  const groups =
+    (groupBy: WorkspaceTaskGrouping, filter: WorkspaceTaskFilter = {}) =>
+    async (actor: Actor) => {
+      const result = await countWorkspaceTaskGroups(actor, workspace, {
+        filter,
+        groupBy,
+      });
+      if (result.status !== "ok") return result.status;
+      const sum = result.groups.reduce((total, { count }) => total + count, 0);
+      return `${sum} in ${result.groups.length}`;
+    };
+  const effort = id("field", 1);
+  const channels = id("field", 2);
+  // A handful of all tasks, and the planner cannot tell.
+  const rare: WorkspaceTaskFilter = {
+    customFields: { [effort]: [35] },
+    label: [id("label", 16)],
+    blocked: true,
+    statusCategory: ["open"],
+    priority: ["urgent"],
+  };
   const next = (filter: Parameters<typeof getNextTask>[1]) => (actor: Actor) =>
     getNextTask(actor, filter).then((task) => task?.title ?? "none");
   const changes = (after: number) => async (actor: Actor) => {
@@ -348,14 +431,6 @@ function cases(id: (kind: string, n: number) => string, words?: string) {
         .map(({ count, more }) => `${more ? "more than " : ""}${count}`)
         .join(" + ");
     };
-  const page: ListField[] = [
-    "id",
-    "title",
-    "status",
-    "statusCategory",
-    "version",
-    "blocked",
-  ];
   const operations: [string, (actor: Actor) => Promise<unknown>][] = [
     ["task list, place with 100 tasks", tasks(500, "createdAt", page)],
     ["task list, place with 5000 tasks", tasks(1, "createdAt", page)],
@@ -363,6 +438,89 @@ function cases(id: (kind: string, n: number) => string, words?: string) {
       "task list, 5000 tasks, open by deadline, all fields",
       tasks(1, "deadline", [...TASK_FIELDS]),
     ],
+    ["workspace tasks, first page", all({}, { descending: true })],
+    [
+      "workspace tasks, page in the middle",
+      all({}, { after: { key: null, id: id("task", 100_000) } }),
+    ],
+    [
+      "workspace tasks, last page",
+      all({}, { after: { key: null, id: id("task", 199_920) } }),
+    ],
+    [
+      "workspace tasks, all fields",
+      all({}, { descending: true, fields: [...TASK_FIELDS] }),
+    ],
+    [
+      "workspace tasks, open by deadline",
+      all({ statusCategory: ["open"] }, { sort: "deadline" }),
+    ],
+    [
+      "workspace tasks, by deadline, those without one",
+      all(
+        {},
+        { sort: "deadline", after: { key: null, id: id("task", 100_000) } },
+      ),
+    ],
+    [
+      "workspace tasks, by priority",
+      all({}, { sort: "priority", descending: true }),
+    ],
+    [
+      "workspace tasks, by last change",
+      all({}, { sort: "updatedAt", descending: true }),
+    ],
+    ["workspace tasks, by position", all({}, { sort: "position" })],
+    ["workspace tasks, by number", all({}, { sort: { fieldId: effort } })],
+    [
+      "workspace tasks, by several options",
+      all({}, { sort: { fieldId: channels } }),
+    ],
+    [
+      "workspace tasks, deep page by number",
+      all(
+        {},
+        {
+          sort: { fieldId: effort },
+          after: { key: "37", id: id("task", 100_000) },
+        },
+      ),
+    ],
+    ["workspace tasks, own", all({ assignee: ["me"] })],
+    [
+      "workspace tasks, of one person",
+      all({ assignee: [id("account", 6)] }, { sort: "deadline" }),
+    ],
+    ["workspace tasks, one project", all({ project: [id("place", 500)] })],
+    ["workspace tasks, overdue", all({ deadline: "overdue" })],
+    ["workspace tasks, blocked", all({ blocked: true })],
+    ["workspace tasks, claimed", all({ claimed: true })],
+    ["workspace tasks, incomplete", all({ incomplete: true })],
+    ["workspace tasks, without a label", all({ label: [null] })],
+    ["workspace tasks, without a parent", all({ parent: [null] })],
+    [
+      "workspace tasks, number or none",
+      all({ customFields: { [effort]: [39, null] } }),
+    ],
+    ["workspace tasks, rare match", all(rare)],
+    [
+      "workspace tasks, rare match by number",
+      all(rare, { sort: { fieldId: effort } }),
+    ],
+    ["workspace tasks, no match", all({ milestone: true })],
+    ["workspace counts, by status", groups("status")],
+    ["workspace counts, by project", groups("project")],
+    ["workspace counts, by section", groups("section")],
+    ["workspace counts, by deadline", groups("deadline")],
+    ["workspace counts, by option", groups({ fieldId: id("field", 3) })],
+    [
+      "workspace counts, by assignee, with label and number",
+      groups("assignee", {
+        label: [null, id("label", 1)],
+        customFields: { [effort]: [37, null] },
+      }),
+    ],
+    ["workspace counts, rare match", groups("project", rare)],
     ["next task", next({})],
     ["next task, unassigned", next({ assignee: ["none"] })],
     ["next task, own, none there", next({ assignee: ["me"] })],
