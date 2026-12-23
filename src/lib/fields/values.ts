@@ -142,7 +142,8 @@ export type CheckedFieldValues = {
   value: FieldValue;
 }[];
 
-const sameValue = (a: FieldValue, b: FieldValue) =>
+/** Whether both mean the same. Several options have no order. */
+export const sameValue = (a: FieldValue, b: FieldValue) =>
   Array.isArray(a) && Array.isArray(b)
     ? a.length === b.length && a.every((id) => b.includes(id))
     : a === b;

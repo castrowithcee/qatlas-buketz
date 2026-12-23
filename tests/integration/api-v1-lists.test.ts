@@ -264,6 +264,8 @@ describe("TOON", () => {
     const task = randomUUID();
     const teamspace = randomUUID();
     const base = randomUUID();
+    const table = randomUUID();
+    const column = randomUUID(); // a select of the base table
     const group = randomUUID();
     const taskImport = randomUUID();
     const webhook = randomUUID();
@@ -313,7 +315,11 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
 INSERT INTO app.base (id, workspace_id, name) VALUES ('${base}', '${data[0]!.id}', 'B, ${run}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${base}', '${data[0]!.id}', 'base', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
-INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES (gen_random_uuid(), '${data[0]!.id}', '${base}', 'T', 1);
+INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES ('${table}', '${data[0]!.id}', '${base}', 'T', 1);
+INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position) VALUES ('${column}', '${data[0]!.id}', '${base}', '${table}', 'S', 'single_select', 1);
+INSERT INTO app.base_field_option (workspace_id, base_id, table_id, field_id, name, color, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${column}', 'O', 'red', 1);
+INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
+  SELECT workspace_id, base_id, table_id, jsonb_build_object(field_id, id), 1 FROM app.base_field_option WHERE field_id = '${column}';
 BEGIN;
 WITH added AS (
   INSERT INTO app.page (workspace_id, place_id, position, title, type_id)
@@ -378,8 +384,11 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
     expect(out).not.toContain("ERROR");
     const lists = Object.entries(doc.paths)
       .filter(
-        ([, item]) =>
-          item.get && "text/toon" in item.get.responses[200].content,
+        ([path, item]) =>
+          item.get &&
+          "text/toon" in item.get.responses[200].content &&
+          // Of the same kind, but no list.
+          !path.endsWith("/summary"),
       )
       .map(([path]) =>
         path
@@ -388,7 +397,15 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
           .replace("{fileId}", usedFile)
           .replace("{teamspaceId}", teamspace)
           .replace("{baseId}", base)
-          .replace("{fieldId}", path.endsWith("/conversion") ? own : field)
+          .replace("{tableId}", table)
+          .replace(
+            "{fieldId}",
+            path.includes("/bases/")
+              ? column
+              : path.endsWith("/conversion")
+                ? own
+                : field,
+          )
           .replace("{taskId}", task)
           .replace("{pageId}", parentPage)
           .replace("{groupId}", group)
@@ -432,6 +449,25 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
         expect(byFormat.headers.get("cache-control")).toBe("no-store");
         expect(decode(await byFormat.text())).toEqual(json);
       }
+    }
+    // Values by field are nested, and a summary has no page.
+    for (const path of [
+      `entries?fields=name,values.${column}`,
+      `entries/summary?groupBy=values.${column}`,
+    ]) {
+      forgetRequests();
+      const url = `/api/v1/bases/${base}/tables/${table}/${path}`;
+      const json = await page(url);
+      const toon = await get(`${url}&format=toon`, bearer(tok.u.token));
+      expect(toon.headers.get("content-type")).toContain("text/toon");
+      expect(decode(await toon.text()), path).toEqual(json);
+      expectMatches(
+        responseSchema(
+          `/api/v1/bases/{baseId}/tables/{tableId}/${path.split("?")[0]}`,
+        ),
+        json,
+        path,
+      );
     }
     // The details of a project are nested, and no core fields.
     forgetRequests();

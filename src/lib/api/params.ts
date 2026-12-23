@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizeTaskDate } from "@/lib/tasks/rules";
+import { jsonParam } from "./query";
 
 /** Query parameters that several filtered lists share. */
 
@@ -38,18 +39,8 @@ export function dateParam<T extends string>(
 }
 
 const filterValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
-/** A JSON object in the query string, because the values keep their types there. */
 export const customFieldsParam = (entries: string) =>
-  z
-    .string()
-    .transform((text, ctx) => {
-      try {
-        return JSON.parse(text) as unknown;
-      } catch {
-        ctx.addIssue({ code: "custom", message: "Expected a JSON object." });
-        return z.NEVER;
-      }
-    })
+  jsonParam
     .pipe(
       z.record(
         z.uuid(),
