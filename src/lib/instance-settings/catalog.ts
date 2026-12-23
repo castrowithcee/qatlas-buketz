@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import { allowedNetworksSchema } from "@/lib/webhooks/address";
 import { trashDaysSchema, type TrashDays } from "@/lib/workspaces/trash-days";
 
@@ -16,6 +16,10 @@ export const INSTANCE_SETTINGS = {
   "trash.max_days": {
     schema: trashDaysSchema,
     fallback: "unlimited" as TrashDays,
+  },
+  "link_previews.enabled": {
+    schema: z.boolean(),
+    fallback: true as boolean,
   },
 } satisfies Record<string, { schema: z.ZodType; fallback: unknown }>;
 

@@ -87,11 +87,15 @@ export async function projectFilesAction(
   const who = await sessionActor();
   if (!who || !(await isHere(who, target))) return null;
   const cursor = fileCursorSchema.safeParse(after);
-  const page = await listFilesPage(who, target.projectId, {
-    limit: 100,
-    after: cursor.success ? cursor.data : null,
-    fields: ["id", "name"],
-  });
+  const page = await listFilesPage(
+    who,
+    { kind: "project", id: target.projectId },
+    {
+      limit: 100,
+      after: cursor.success ? cursor.data : null,
+      fields: ["id", "name"],
+    },
+  );
   return (
     page && {
       items: page.items.map(({ id, name }) => ({ id: id!, name: name! })),
