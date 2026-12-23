@@ -1,6 +1,7 @@
 import {
   HOME_PATH,
   KNOWLEDGE_PATH,
+  myTasksPath,
   NOTIFICATIONS_PATH,
   workspaceProjectsPath,
   workspaceTeamspacesPath,
@@ -28,6 +29,12 @@ export type NavWorkspace = {
   teamspaces: (NavPlace & { canEdit: boolean })[];
 };
 
+export type NavCounts = {
+  unread: number;
+  /** Open tasks of the account in the chosen workspace. */
+  openTasks: number;
+};
+
 export type NavEntry = {
   title: string;
   icon: IconName;
@@ -39,7 +46,9 @@ export type NavEntry = {
   section: "top" | "places" | "rest";
   /** Place in the bar of a phone, ascending; without it the entry is in "Mehr". */
   bar?: number;
-  count?: "unread";
+  count?: keyof NavCounts;
+  /** Without a workspace there is nothing to show. */
+  needsWorkspace?: boolean;
   /** What the sidebar lists below the entry. */
   places?: "projects" | "teamspaces";
 };
@@ -47,11 +56,12 @@ export type NavEntry = {
 export const within = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);
 
+const TASK_PAGES = /^\/workspaces\/[^/]+\/aufgaben(\/|$)/;
 const PROJECT_PAGES = /^\/workspaces\/[^/]+\/projekte(\/|$)/;
 const KNOWLEDGE_PAGES = /^\/workspaces\/[^/]+\/wissen(\/|$)/;
 
 /** In the order of the sidebar. */
-export const NAV_ENTRIES: readonly NavEntry[] = [
+const NAV_ENTRIES: readonly NavEntry[] = [
   {
     title: "Hinweise",
     icon: "bell",
@@ -59,6 +69,16 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     owns: (pathname) => within(pathname, NOTIFICATIONS_PATH),
     section: "top",
     count: "unread",
+  },
+  {
+    title: "Meine Aufgaben",
+    icon: "taskDone",
+    href: (id) => (id ? myTasksPath(id) : HOME_PATH),
+    owns: (pathname) => TASK_PAGES.test(pathname),
+    section: "top",
+    bar: 1,
+    count: "openTasks",
+    needsWorkspace: true,
   },
   {
     title: "Projekte",
@@ -80,6 +100,9 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     places: "teamspaces",
   },
 ];
+
+export const navEntries = (workspaceId: string | null) =>
+  NAV_ENTRIES.filter((entry) => workspaceId || !entry.needsWorkspace);
 
 /** "page" on the address itself, "true" below it. */
 export function currentPlace(pathname: string, href: string) {

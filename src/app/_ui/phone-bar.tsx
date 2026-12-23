@@ -8,10 +8,12 @@ import { Icon } from "./icons";
 import {
   currentEntry,
   currentPlace,
-  NAV_ENTRIES,
+  navEntries,
+  type NavCounts,
   type NavEntry,
   type NavWorkspace,
 } from "./nav-entries";
+import { CountBadge, CountText } from "./nav-count";
 import { Sheet } from "./sheet";
 import { SignOutButton } from "./sign-out-button";
 import { ThemeSwitch } from "./theme-switch";
@@ -29,19 +31,20 @@ type Props = {
   selected: NavWorkspace | undefined;
   account: NavAccount;
   pathname: string;
-  unread: number;
+  counts: NavCounts;
   onChoose: (workspaceId: string) => void;
 };
 
 /** The bar at the bottom of a phone; what has no place in it is in the sheet behind "Mehr". */
 export function PhoneBar(props: Props) {
-  const { selected, pathname, unread } = props;
+  const { selected, pathname, counts } = props;
   const [isOpen, setOpen] = useState(false);
   const workspaceId = selected?.id ?? null;
   return (
     <>
       <ul aria-label="Menüleiste" className="flex md:hidden">
-        {NAV_ENTRIES.filter((entry) => entry.bar !== undefined)
+        {navEntries(workspaceId)
+          .filter((entry) => entry.bar !== undefined)
           .sort((a, b) => a.bar! - b.bar!)
           .map((entry) => (
             <li key={entry.title} className="min-w-0 flex-1">
@@ -51,7 +54,11 @@ export function PhoneBar(props: Props) {
                 className={ITEM}
               >
                 <Icon name={entry.icon} className="size-5" />
-                <span className="max-w-full break-words">{entry.title}</span>
+                <span className="max-w-full break-words">
+                  {entry.title}
+                  <CountText of={entry} counts={counts} />
+                </span>
+                <CountBadge of={entry} counts={counts} />
               </Link>
             </li>
           ))}
@@ -65,9 +72,9 @@ export function PhoneBar(props: Props) {
             <Icon name="menu" className="size-5" />
             <span>
               Mehr
-              <UnreadText count={unread} />
+              <UnreadText count={counts.unread} />
             </span>
-            <UnreadBadge count={unread} />
+            <UnreadBadge count={counts.unread} />
           </button>
         </li>
       </ul>
@@ -81,31 +88,30 @@ function MoreSheet({
   selected,
   account,
   pathname,
-  unread,
+  counts,
   onChoose,
   onClose,
 }: Props & { onClose: () => void }) {
   const workspaceId = selected?.id ?? null;
-  const rest = NAV_ENTRIES.filter((entry) => entry.bar === undefined);
-  const entry = (item: NavEntry) => {
-    const count = item.count === "unread" ? unread : 0;
-    return (
-      <Link
-        key={item.title}
-        href={item.href(workspaceId)}
-        aria-current={currentEntry(item, workspaceId, pathname)}
-        onClick={onClose}
-        className={`${ROW} relative`}
-      >
-        <Icon name={item.icon} />
-        <span className="min-w-0 flex-1 break-words">
-          {item.title}
-          <UnreadText count={count} />
-        </span>
-        <UnreadBadge count={count} />
-      </Link>
-    );
-  };
+  const rest = navEntries(workspaceId).filter(
+    (entry) => entry.bar === undefined,
+  );
+  const entry = (item: NavEntry) => (
+    <Link
+      key={item.title}
+      href={item.href(workspaceId)}
+      aria-current={currentEntry(item, workspaceId, pathname)}
+      onClick={onClose}
+      className={`${ROW} relative`}
+    >
+      <Icon name={item.icon} />
+      <span className="min-w-0 flex-1 break-words">
+        {item.title}
+        <CountText of={item} counts={counts} />
+      </span>
+      <CountBadge of={item} counts={counts} />
+    </Link>
+  );
   const link = (href: string, title: string) => (
     <Link
       key={href}

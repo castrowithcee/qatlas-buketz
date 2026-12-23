@@ -16,13 +16,14 @@ import { Menu } from "./menu";
 import {
   currentEntry,
   currentPlace,
-  NAV_ENTRIES,
+  navEntries,
+  type NavCounts,
   type NavEntry,
   type NavWorkspace,
 } from "./nav-entries";
 import { ProjectLinks, TeamspaceLinks } from "./nav-places";
 import { AddPlace, useRowActions, type RowActions } from "./sidebar-actions";
-import { UnreadBadge, UnreadText } from "./unread";
+import { CountBadge, CountText } from "./nav-count";
 import { Mark } from "./workspace-mark";
 import { workspaceSettings } from "./workspace-settings";
 
@@ -104,14 +105,13 @@ function EntryLink({
   entry,
   workspaceId,
   pathname,
-  unread,
+  counts,
 }: {
   entry: NavEntry;
   workspaceId: string | null;
   pathname: string;
-  unread: number;
+  counts: NavCounts;
 }) {
-  const count = entry.count === "unread" ? unread : 0;
   return (
     <Link
       href={entry.href(workspaceId)}
@@ -121,9 +121,9 @@ function EntryLink({
       <Icon name={entry.icon} />
       <span className="min-w-0 truncate">
         {entry.title}
-        <UnreadText count={count} />
+        <CountText of={entry} counts={counts} />
       </span>
-      <UnreadBadge count={count} />
+      <CountBadge of={entry} counts={counts} />
     </Link>
   );
 }
@@ -214,7 +214,7 @@ export function Sidebar({
   selected,
   account,
   pathname,
-  unread,
+  counts,
   initialClosed,
   collapseRef,
   onCollapse,
@@ -224,7 +224,7 @@ export function Sidebar({
   selected: NavWorkspace | undefined;
   account: NavAccount;
   pathname: string;
-  unread: number;
+  counts: NavCounts;
   initialClosed: DevicePrefs["closed"];
   collapseRef: Ref<HTMLButtonElement>;
   onCollapse: () => void;
@@ -237,14 +237,16 @@ export function Sidebar({
     setClosed((now) => ({ ...now, [places]: !open }));
   }
   const entries = (section: NavEntry["section"]) =>
-    NAV_ENTRIES.filter((entry) => entry.section === section);
+    navEntries(selected?.id ?? null).filter(
+      (entry) => entry.section === section,
+    );
   const link = (entry: NavEntry) => (
     <EntryLink
       key={entry.title}
       entry={entry}
       workspaceId={selected?.id ?? null}
       pathname={pathname}
-      unread={unread}
+      counts={counts}
     />
   );
   return (
