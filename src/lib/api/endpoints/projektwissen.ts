@@ -10,7 +10,11 @@ import {
 } from "@/lib/teamspaces/rules";
 import { versionField, type Endpoint } from "../contract";
 import { fieldsParam, listQuery } from "../query";
-import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
+import {
+  placeGroupEndpoints,
+  projectParamsSchema,
+  workspaceParamsSchema,
+} from "./zugriff";
 
 export const MARKDOWN_MEDIA_TYPE = "text/markdown";
 
@@ -260,8 +264,27 @@ export const teamspaceMemberSchema = z.object({
     description:
       "null unless a signed-in person who manages the teamspace asks, always null for a token.",
   }),
-  roleId: z.uuid(),
-  role: z.string().meta({ description: "Name of the role, for display." }),
+  roleId: z.uuid().meta({
+    description: "The strongest role, own or through a group.",
+  }),
+  role: z.string().meta({ description: "Name of that role, for display." }),
+  ownRoleId: z.uuid().nullable().meta({
+    description:
+      "The role of the membership of its own, null for an account that is here only through groups.",
+  }),
+  groups: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        name: z.string(),
+        roleId: z.uuid(),
+        role: z.string(),
+      }),
+    )
+    .meta({
+      description:
+        "The groups through which the account has a role here, by name.",
+    }),
   external: z
     .boolean()
     .meta({ description: "Whether the account is a guest of the workspace." }),
@@ -380,7 +403,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     path: TEAMSPACE_MEMBERS,
     summary: "The members of a teamspace",
     description:
-      "For everybody who may see it, sorted by name, paged with limit and cursor. Every page also carries the roles a member can have.",
+      "For everybody who may see it, sorted by name, paged with limit and cursor. Also accounts that are here only through a group. Every page also carries the roles a member can have.",
     params: teamspaceParamsSchema,
     query: teamspaceMemberListQuerySchema,
     responses: {
@@ -407,7 +430,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "PATCH",
     path: TEAMSPACE_MEMBER,
     summary: "Change the role of a member of a teamspace",
-    description: `${BY_A_PERSON} The last member who may manage the teamspace keeps the role, otherwise 409.`,
+    description: `${BY_A_PERSON} Concerns the membership of its own, an account that is here only through groups answers 404. The last member who may manage the teamspace keeps the role, otherwise 409.`,
     params: teamspaceMemberParamsSchema,
     body: teamspaceMemberChangeSchema,
     responses: { 204: null },
@@ -417,11 +440,16 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "DELETE",
     path: TEAMSPACE_MEMBER,
     summary: "Remove a member from a teamspace",
-    description: `${BY_A_PERSON} The last member who may manage the teamspace stays, otherwise 409.`,
+    description: `${BY_A_PERSON} Removes the membership of its own, roles through groups stay. An account that is here only through groups answers 404. The last member who may manage the teamspace stays, otherwise 409.`,
     params: teamspaceMemberParamsSchema,
     responses: { 204: null },
     errors: [409],
   },
+  ...placeGroupEndpoints(
+    `${TEAMSPACE}/groups`,
+    teamspaceParamsSchema,
+    "teamspace",
+  ),
   ...placePages(
     "project",
     PROJECT_PAGES,

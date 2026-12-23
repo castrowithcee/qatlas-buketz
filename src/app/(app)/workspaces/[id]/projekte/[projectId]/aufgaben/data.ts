@@ -7,7 +7,7 @@ import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { getProjectFields, getRequiredFields } from "@/lib/fields";
 import { getTaskView } from "@/lib/tasks";
 import { readProject } from "../project";
-import { controlsOf, quickAddOf, valuesOf } from "./values";
+import { controlsOf, quickAddOf, valuesOf, withDuties } from "./values";
 
 /** Whoever sends an action; without a session it ends at the sign in. */
 export async function sessionActor(): Promise<Actor> {
@@ -32,9 +32,12 @@ export async function loadTaskForm(
   const data = view && (await getWorkspaceCatalogs(actor, workspaceId));
   if (!view || !data) return null;
   const fields = await getProjectFields(actor, projectId, "task");
+  const required = view.task
+    ? await getRequiredFields(actor, view.task.id)
+    : [];
   // What only its other projects require has to be filled in as well before the task is done.
   const further = view.task
-    ? (await getRequiredFields(actor, view.task.id))
+    ? required
         .filter(({ id }) => !fields.some(({ fieldId }) => fieldId === id))
         .map(({ id, name, type, options }) => ({
           fieldId: id,
@@ -54,7 +57,11 @@ export async function loadTaskForm(
     people: view.people,
     fields: [...fields, ...further],
   };
-  const controls = controlsOf(source);
+  const controls = withDuties(
+    controlsOf(source),
+    required,
+    view.task?.missingFields ?? [],
+  );
   return {
     project,
     ...view,

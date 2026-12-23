@@ -3,6 +3,7 @@ import {
   projectPath,
   workspaceCatalogsPath,
   workspaceFieldsPath,
+  workspaceGroupsPath,
   workspaceMembersPath,
   workspaceProjectsPath,
 } from "@/lib/auth/routes";
@@ -62,6 +63,9 @@ export function WorkspaceOverview({
               Mitglieder
             </Link>
           )}
+          <Link href={workspaceGroupsPath(workspace.id)} className={linkClass}>
+            Gruppen
+          </Link>
         </div>
         {workspace.projects.length === 0 ? (
           <p className="text-muted text-sm">

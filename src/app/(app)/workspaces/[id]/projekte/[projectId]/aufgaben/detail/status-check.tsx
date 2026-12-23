@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { CatalogEntry } from "@/lib/catalogs";
 import { CheckButton } from "@/app/_ui/choice";
+import { useFillSheet } from "../fill-sheet";
 import type { Control } from "../values";
 import type { EditedTask } from "./edited-task";
 import { useTaskValue } from "./use-task-value";
@@ -22,7 +23,8 @@ export function StatusCheck({
     "id" | "active" | "category" | "isDefaultDone"
   >[];
 }) {
-  const status = useTaskValue(task, control);
+  const fill = useFillSheet();
+  const status = useTaskValue(task, control, false, fill.open);
   const [used, setUsed] = useState(false);
   const done =
     statuses.find(({ id }) => id === status.value.status?.[0])?.category ===
@@ -32,22 +34,25 @@ export function StatusCheck({
   );
   if (!next) return null;
   return (
-    <form {...status.form} className="contents">
-      {status.hidden}
-      <input type="hidden" name="status" value={next.id} />
-      <CheckButton
-        checked={done}
-        aria-label={`Erledigt: ${title}`}
-        onClick={(event) => {
-          event.preventDefault();
-          setUsed(true);
-          status.edit({ status: [next.id] });
-          status.save();
-        }}
-      />
-      {(used || status.answered) && (
-        <div className="order-last basis-full">{status.bar()}</div>
-      )}
-    </form>
+    <>
+      <form {...status.form} className="contents">
+        {status.hidden}
+        <input type="hidden" name="status" value={next.id} />
+        <CheckButton
+          checked={done}
+          aria-label={`Erledigt: ${title}`}
+          onClick={(event) => {
+            event.preventDefault();
+            setUsed(true);
+            status.edit({ status: [next.id] });
+            status.save();
+          }}
+        />
+        {(used || status.answered) && (
+          <div className="order-last basis-full">{status.bar()}</div>
+        )}
+      </form>
+      {fill.sheet}
+    </>
   );
 }

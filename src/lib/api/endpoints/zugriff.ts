@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  GROUP_DESCRIPTION_MAX_LENGTH,
+  GROUP_NAME_MAX_LENGTH,
+} from "@/lib/groups/rules";
 import { PROJECT_SHARING } from "@/lib/projects/sharing";
 import { versionField, type Endpoint } from "../contract";
 import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
@@ -111,7 +115,7 @@ export const projectSchema = z.object({
   }),
   role: z.string().nullable().meta({
     description:
-      "Name of the project role the account holds, for display. Null for an owner of the workspace who is no member of the project.",
+      "Name of the strongest project role the account holds, own or through a group, for display. Null for an owner of the workspace who holds none.",
   }),
 });
 
@@ -154,6 +158,258 @@ export const projectChangeSchema = z
     "Send 'name', 'archived', 'sharing' or 'customFields'.",
   );
 
+const nextCursor = z.string().nullable().meta({
+  description: "Cursor of the next page, null on the last page.",
+});
+const BY_A_MEMBER_MANAGER =
+  "Needs the permission to manage the members of the workspace, two-factor authentication and a session, a token answers 403 token_not_allowed.";
+
+export const groupSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  description: z
+    .string()
+    .meta({ description: "Plain text, empty without one." }),
+  memberCount: z.int(),
+  version: z.int().meta({
+    description:
+      "Needed to change or delete the group. Members and roles do not count for it.",
+  }),
+});
+const GROUP_FIELDS = Object.keys(groupSchema.shape);
+export const GROUP_CORE_FIELDS = ["id", "name"] as const;
+export const groupListQuerySchema = listQuery(GROUP_FIELDS, GROUP_CORE_FIELDS);
+/** The cursor of the groups, of their members and of the groups in a place. */
+export const groupCursorSchema = z.object({ name: z.string(), id: z.uuid() });
+
+const groupName = z.string().meta({
+  description: `1 to ${GROUP_NAME_MAX_LENGTH} characters after trimming, in one line.`,
+});
+const groupDescription = z.string().meta({
+  description: `Plain text, at most ${GROUP_DESCRIPTION_MAX_LENGTH} characters after trimming.`,
+});
+export const groupCreationSchema = z.strictObject({
+  name: groupName,
+  description: groupDescription.default(""),
+});
+export const groupChangeSchema = z
+  .strictObject({
+    version: versionField,
+    name: groupName.optional(),
+    description: groupDescription.optional(),
+  })
+  .refine(
+    ({ name, description }) => name !== undefined || description !== undefined,
+    "Send 'name' or 'description'.",
+  );
+export const groupParamsSchema = workspaceParamsSchema.extend({
+  groupId: z.uuid(),
+});
+
+export const groupMemberSchema = z.object({
+  id: z.uuid().meta({ description: "Id of the account." }),
+  name: z.string(),
+  email: z.string().nullable().meta({
+    description:
+      "null unless a signed-in person who manages the groups asks, always null for a token.",
+  }),
+  external: z
+    .boolean()
+    .meta({ description: "Whether the account is a guest of the workspace." }),
+});
+const GROUP_MEMBER_FIELDS = Object.keys(groupMemberSchema.shape);
+export const GROUP_MEMBER_CORE_FIELDS = ["id", "name"] as const;
+export const groupMemberListQuerySchema = listQuery(
+  GROUP_MEMBER_FIELDS,
+  GROUP_MEMBER_CORE_FIELDS,
+);
+export const groupMemberCreationSchema = z.strictObject({
+  accountId: z.uuid().meta({ description: "A member of the workspace." }),
+});
+export const groupMemberParamsSchema = groupParamsSchema.extend({
+  accountId: z.uuid(),
+});
+
+export const placeGroupSchema = z.object({
+  id: z.uuid().meta({ description: "Id of the group." }),
+  name: z.string(),
+  memberCount: z.int(),
+  roleId: z.uuid(),
+  role: z.string().meta({ description: "Name of the role, for display." }),
+  version: z.int().meta({
+    description:
+      "Of the role in this place, needed to change or remove it. Not the one of the group.",
+  }),
+});
+const PLACE_GROUP_FIELDS = Object.keys(placeGroupSchema.shape);
+export const PLACE_GROUP_CORE_FIELDS = ["id", "name", "role"] as const;
+export const placeGroupListQuerySchema = listQuery(
+  PLACE_GROUP_FIELDS,
+  PLACE_GROUP_CORE_FIELDS,
+);
+const placeRoleId = z
+  .uuid()
+  .meta({ description: "One of the roles in the list of the groups." });
+export const placeGroupCreationSchema = z.strictObject({
+  groupId: z.uuid().meta({ description: "A group of the workspace." }),
+  roleId: placeRoleId,
+});
+export const placeGroupChangeSchema = z.strictObject({
+  version: versionField,
+  roleId: placeRoleId,
+});
+
+/** The endpoints for the roles of groups in one kind of place. */
+export function placeGroupEndpoints(
+  path: string,
+  params: z.ZodObject,
+  place: "project" | "teamspace",
+): Endpoint[] {
+  const manage = `Needs the permission to manage the ${place} and a session, a token answers 403 token_not_allowed.`;
+  const groupPath = `${path}/{groupId}`;
+  const groupParams = params.extend({ groupId: z.uuid() });
+  return [
+    {
+      method: "GET",
+      path,
+      summary: `The groups with a role in a ${place}`,
+      description: `For everybody who may see the ${place}, sorted by name, paged with limit and cursor. Every page also carries the roles the account can give there.`,
+      params,
+      query: placeGroupListQuerySchema,
+      responses: {
+        200: z.object({
+          data: z.array(placeGroupSchema.partial()),
+          nextCursor,
+          roles: z.array(z.object({ id: z.uuid(), name: z.string() })).meta({
+            description: "The one with the fewest permissions first.",
+          }),
+        }),
+      },
+    },
+    {
+      method: "POST",
+      path,
+      summary: `Give a group a role in a ${place}`,
+      description: `${manage} All members of the group have the role from then on. Nobody gives a role with rights they do not hold there, otherwise 403. A group that has a role there already answers 409.`,
+      params,
+      body: placeGroupCreationSchema,
+      responses: { 201: placeGroupSchema },
+      errors: [409],
+    },
+    {
+      method: "PATCH",
+      path: groupPath,
+      summary: `Change the role of a group in a ${place}`,
+      description: `${manage} Nobody gives a role with rights they do not hold there, otherwise 403. Somebody who may manage the ${place} has to remain, otherwise 409.`,
+      params: groupParams,
+      body: placeGroupChangeSchema,
+      responses: { 200: placeGroupSchema },
+      versioned: true,
+    },
+    {
+      method: "DELETE",
+      path: groupPath,
+      summary: `Take the role in a ${place} from a group`,
+      description: `${manage} Its members lose what they had through it alone. Somebody who may manage the ${place} has to remain, otherwise 409.`,
+      params: groupParams,
+      responses: { 204: null },
+      versioned: true,
+    },
+  ];
+}
+
+const GROUPS = "/api/v1/workspaces/{workspaceId}/groups";
+const GROUP = `${GROUPS}/{groupId}`;
+const GROUP_MEMBERS = `${GROUP}/members`;
+
+const groupEndpoints: Endpoint[] = [
+  {
+    method: "GET",
+    path: GROUPS,
+    summary: "The groups of a workspace",
+    description:
+      "Accounts that hold a role in a place together. Only those the account may see, sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
+    params: workspaceParamsSchema,
+    query: groupListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(groupSchema.partial()),
+        nextCursor,
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: GROUPS,
+    summary: "Create a group",
+    description: `${BY_A_MEMBER_MANAGER} The group starts without members and roles.`,
+    params: workspaceParamsSchema,
+    body: groupCreationSchema,
+    responses: { 201: groupSchema },
+  },
+  {
+    method: "GET",
+    path: GROUP,
+    summary: "One group",
+    description: "For everybody who may see it.",
+    params: groupParamsSchema,
+    responses: { 200: groupSchema },
+  },
+  {
+    method: "PATCH",
+    path: GROUP,
+    summary: "Change a group",
+    description: `${BY_A_MEMBER_MANAGER} Renames or describes. Returns it with its new version.`,
+    params: groupParamsSchema,
+    body: groupChangeSchema,
+    responses: { 200: groupSchema },
+    versioned: true,
+  },
+  {
+    method: "DELETE",
+    path: GROUP,
+    summary: "Delete a group",
+    description: `${BY_A_MEMBER_MANAGER} Its members lose what they had through it alone. Refused with 409 if nobody else would manage one of its places.`,
+    params: groupParamsSchema,
+    responses: { 204: null },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: GROUP_MEMBERS,
+    summary: "The members of a group",
+    description:
+      "For everybody who may see the group, sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
+    params: groupParamsSchema,
+    query: groupMemberListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(groupMemberSchema.partial()),
+        nextCursor,
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: GROUP_MEMBERS,
+    summary: "Add a member to a group",
+    description: `${BY_A_MEMBER_MANAGER} The account takes the rights of every role of the group, so the caller needs them too, otherwise 403 group_not_assignable.`,
+    params: groupParamsSchema,
+    body: groupMemberCreationSchema,
+    responses: { 204: null },
+    errors: [409],
+  },
+  {
+    method: "DELETE",
+    path: `${GROUP_MEMBERS}/{accountId}`,
+    summary: "Remove a member from a group",
+    description: `${BY_A_MEMBER_MANAGER} The account loses what it had through the group alone. Refused with 409 if nobody else would manage one of its places.`,
+    params: groupMemberParamsSchema,
+    responses: { 204: null },
+    errors: [409],
+  },
+];
+
 export const zugriffEndpoints: Endpoint[] = [
   {
     method: "GET",
@@ -177,7 +433,7 @@ export const zugriffEndpoints: Endpoint[] = [
     path: "/api/v1/workspaces/{workspaceId}/projects",
     summary: "The projects of a workspace that the calling account sees",
     description:
-      "Only projects the account is a member of, also for a workspace admin, and all of them for an owner of the workspace, archived ones included. Sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
+      "Only projects the account is a member of, itself or through a group, also for a workspace admin, and all of them for an owner of the workspace, archived ones included. Sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
     params: workspaceParamsSchema,
     query: projectListQuerySchema,
     responses: { 200: projectListSchema },
@@ -193,4 +449,10 @@ export const zugriffEndpoints: Endpoint[] = [
     responses: { 200: projectSchema },
     versioned: true,
   },
+  ...groupEndpoints,
+  ...placeGroupEndpoints(
+    "/api/v1/projects/{projectId}/groups",
+    projectParamsSchema,
+    "project",
+  ),
 ];

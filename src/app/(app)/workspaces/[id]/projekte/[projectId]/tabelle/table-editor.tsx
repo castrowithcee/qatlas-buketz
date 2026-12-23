@@ -14,7 +14,9 @@ import { Notice } from "@/app/_ui/form";
 import { SaveLook } from "@/app/_ui/save-state";
 import { useSaved } from "@/app/_ui/use-save";
 import type { Person } from "@/lib/tasks";
+import type { Fill } from "../aufgaben/actions";
 import { saveKey, type EditedTask } from "../aufgaben/detail/edited-task";
+import { FillSheet } from "../aufgaben/fill-sheet";
 import {
   controlsOf,
   displayValue,
@@ -84,6 +86,17 @@ export function TableEditor({
   // Every cell that was opened, because its input can still wait to be saved.
   const [opened, setOpened] = useState<OpenCell[]>([]);
   const openId = cell?.id;
+  // The status of a cell that empty required fields keep from the task.
+  const [filling, setFilling] = useState<{ cell: string; fill: Fill } | null>(
+    null,
+  );
+  const [completed, setCompleted] = useState("");
+  function closeFill() {
+    const id = filling!.cell;
+    setFilling(null);
+    // After the sheet has put the focus back to where it was.
+    setTimeout(() => keys.focus(id));
+  }
 
   const editing = useMemo<Editing>(
     () => ({
@@ -139,6 +152,16 @@ export function TableEditor({
   return (
     <EditingContext value={editing}>
       <div className="sticky top-0 z-10 flex max-h-[40dvh] flex-col gap-2 overflow-y-auto">
+        <p
+          role="status"
+          className={
+            completed
+              ? "border-control bg-surface rounded-box border p-2 text-sm break-words"
+              : "sr-only"
+          }
+        >
+          {completed}
+        </p>
         {opened.map((one) => (
           <Unsaved
             key={one.id}
@@ -173,9 +196,26 @@ export function TableEditor({
           anchor={() =>
             region.current?.querySelector(`[data-cell="${cell.id}"]`)
           }
+          onIncomplete={(fill) => {
+            setCell(null);
+            setCompleted("");
+            setFilling({ cell: cell.id, fill });
+          }}
           onClose={(done) => {
             setCell((now) => (now?.id === cell.id ? null : now));
             if (done) keys.focus(cell.id);
+          }}
+        />
+      )}
+      {filling && (
+        <FillSheet
+          fill={filling.fill}
+          onClose={closeFill}
+          onDone={(notice) => {
+            setCompleted(
+              `„Status“ von „${filling.fill.title}“: Vom Server bestätigt. ${notice ?? ""}`,
+            );
+            closeFill();
           }}
         />
       )}
