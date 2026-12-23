@@ -10,7 +10,7 @@ import {
 } from "@/lib/search";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
-import { actorSchema, anyOf } from "./aufgaben";
+import { anyOf, authorSchema } from "./aufgaben";
 import { workspaceParamsSchema } from "./zugriff";
 
 const kindSchema = z.enum(SEARCH_KINDS);
@@ -56,7 +56,7 @@ const hitShape = {
     description:
       "ISO 8601 in UTC. null without the right to see the history of the place, except for a comment.",
   }),
-  person: actorSchema.nullable().meta({
+  person: authorSchema.nullable().meta({
     description:
       "Who made it, of a file who made its current version. null without the right to see the history of the place, except for a comment, and where nobody is recorded.",
   }),

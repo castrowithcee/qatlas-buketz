@@ -230,7 +230,9 @@ CREATE FUNCTION app.search_source_comment(ids uuid[]) RETURNS SETOF app.search_s
 AS $$
   SELECT c.id, c.workspace_id,
          ARRAY(SELECT tp.project_id FROM app.task_project tp WHERE tp.task_id = c.task_id ORDER BY 1),
-         'task', c.task_id, '', c.body, c.created_by, c.token_name,
+         -- Whoever imported it did not write it.
+         'task', c.task_id, '', c.body, CASE WHEN c.imported_author IS NULL THEN c.created_by END,
+         CASE WHEN c.imported_author IS NULL THEN c.token_name END,
          true, coalesce(c.edited_at, c.created_at), NULL::uuid, '{}'::uuid[], false
     FROM app.task_comment c JOIN app.task t ON t.id = c.task_id
    WHERE c.deleted_at IS NULL AND t.deleted_at IS NULL AND (ids IS NULL OR c.id = ANY (ids))

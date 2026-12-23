@@ -59,7 +59,7 @@ export * from "./rules";
 export * from "./search";
 export * from "./sections";
 export type { Subtree, SubtreeRefusal } from "./subtree";
-export { DEADLINE_END_SQL, type EntryActor } from "./sql";
+export { DEADLINE_END_SQL, entryActor, type EntryActor } from "./sql";
 export * from "./trash";
 export * from "./versions";
 export * from "./view";

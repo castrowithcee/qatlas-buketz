@@ -1,7 +1,7 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { PlaceKind } from "@/lib/permissions";
-import type { EntryActor } from "@/lib/tasks";
+import { entryActor, type EntryActor, type ImportedAuthor } from "@/lib/tasks";
 import {
   EXCERPT_LEAD,
   EXCERPT_LENGTH,
@@ -80,7 +80,7 @@ export type SearchHit = {
   updatedOn: string;
   // Who and when only with project.history, of a comment always. Null without it.
   updatedAt: string | null;
-  person: EntryActor | null;
+  person: EntryActor | ImportedAuthor | null;
 };
 
 export type SearchCount = {
@@ -231,12 +231,10 @@ const CONTENT_SQL = `
          to_char(e.changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "updatedOn",
          CASE WHEN h.sees THEN to_char(e.changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END
            AS "updatedAt",
-         CASE WHEN h.sees AND (e.kind = 'comment' OR num_nonnulls(e.person_id, e.token_name) > 0)
-              THEN json_build_object(
-                     'type', CASE WHEN e.token_name IS NULL THEN 'account' ELSE 'agent' END,
-                     'tokenName', e.token_name,
-                     'account', (SELECT json_build_object('id', u.id, 'name', u.name)
-                                   FROM auth_user u WHERE u.id = e.person_id)) END AS person,
+         CASE WHEN c.imported_author IS NOT NULL
+              THEN json_build_object('type', 'import', 'name', c.imported_author, 'importedBy', ${entryActor("c")})
+              WHEN h.sees AND (e.kind = 'comment' OR num_nonnulls(e.person_id, e.token_name) > 0)
+              THEN ${entryActor("e", "person_id")} END AS person,
          x.part, x.start > 1 AS "cutStart", length(e.body) >= x.start + ${EXCERPT_LENGTH} AS "cutEnd"
     FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a (hit, n)
    CROSS JOIN LATERAL jsonb_to_record(a.hit) AS h (kind text, id uuid, place uuid, sees boolean)
@@ -244,6 +242,7 @@ const CONTENT_SQL = `
     JOIN workspace w ON w.id = e.workspace_id
     JOIN place p ON p.id = h.place
     JOIN search_entry pe ON pe.kind = p.kind AND pe.object_id = p.id
+    LEFT JOIN task_comment c ON e.kind = 'comment' AND c.id = e.object_id
     LEFT JOIN search_entry o ON o.kind = e.parent_kind AND o.object_id = e.parent_id
    CROSS JOIN LATERAL (
      SELECT s.start, substr(e.body, s.start, ${EXCERPT_LENGTH}) AS part

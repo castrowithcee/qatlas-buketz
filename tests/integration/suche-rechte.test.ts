@@ -280,6 +280,25 @@ describe("person and time", () => {
     expect(viewer.get(ids.comment)!.updatedAt).toMatch(/T/);
   });
 
+  it("do not take whoever imported a comment for its author", async () => {
+    const task = addTask({ title: "Herkunft" });
+    sql(`BEGIN;
+SELECT set_config('buketz.acting_account', '${accounts.editor}', true);
+INSERT INTO app.task_comment (task_id, workspace_id, body, imported_author)
+  VALUES ('${task}', '${ws.w1}', 'Importnotiz', 'Erika aus der Quelle');
+COMMIT;`);
+    const [hit] = (await find("Importnotiz", "viewer")).items;
+    expect(hit!.person).toMatchObject({
+      type: "import",
+      name: "Erika aus der Quelle",
+      importedBy: { type: "account", account: { id: accounts.editor } },
+    });
+    expect(
+      await titles("Importnotiz", "editor", { person: [accounts.editor] }),
+    ).toEqual([]);
+    sql(`DELETE FROM app.task WHERE id = '${task}';`);
+  });
+
   it("do not show in the filter for persons, the order or the cursor", async () => {
     // Its own task too: who made it is only told with the right.
     expect(
