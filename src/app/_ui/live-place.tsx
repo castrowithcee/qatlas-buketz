@@ -11,7 +11,7 @@ import {
 import { HOME_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
 import type { PagePlace } from "@/lib/pages";
 import { buttonClass } from "./button";
-import { followChanges, type Connection } from "./follow-changes";
+import { followChanges, shownIn, type Connection } from "./follow-changes";
 import { Icon } from "./icons";
 import { losePages, takeRescuedTexts } from "./open-pages";
 import {
@@ -24,6 +24,23 @@ import {
 import { pagesChanged } from "./page-tree-store";
 import { RescuedTextSheet } from "./rescued-text";
 import { projectKey } from "./use-save";
+
+/**
+ * Takes what was entered in a lost place off this device and offers it: at once, and again when
+ * nothing more can come.
+ */
+export function takeLost(
+  accountId: string,
+  placeId: string,
+  offer: (texts: OwnText[], complete: boolean) => void,
+) {
+  const cleared = losePages(placeId);
+  const rescued = () =>
+    takeRescuedTexts().map(({ text }) => ({ label: "Seite", text }));
+  const own = [...takeOwnTexts(projectKey(accountId, placeId)), ...rescued()];
+  offer(own, false);
+  void cleared.finally(() => offer([...own, ...rescued()], true));
+}
 
 /** Keeps the pages of a project or teamspace up to date and says when that is not possible. */
 export function LivePlace({
@@ -47,27 +64,19 @@ export function LivePlace({
     const following = followChanges({
       workspaceId,
       placeId: place.id,
+      concerns: shownIn(place.id),
       refresh: () => startRefresh(() => router.refresh()),
       onPages: pagesChanged,
       onConnection(next) {
         setConnection(next);
         if (next !== "lost") return;
         // Before the pages go away with the place.
-        const cleared = losePages(place.id);
-        const rescued = () =>
-          takeRescuedTexts().map(({ text }) => ({ label: "Seite", text }));
-        const own = [
-          ...takeOwnTexts(projectKey(accountId, place.id)),
-          ...rescued(),
-        ];
-        setTexts(own);
-        // The navigation, the router and the memory of the tab still hold what is gone. The page
-        // that answers the address then offers the texts.
-        void cleared.finally(() => {
-          const all = [...own, ...rescued()];
+        takeLost(accountId, place.id, (all, complete) => {
           setTexts(all);
-          // Not earlier: whatever takes them before the load would lose them to it.
-          if (handOver(accountId, all)) window.location.reload();
+          // The navigation, the router and the memory of the tab still hold what is gone. The page
+          // that answers the address then offers the texts. Not earlier: whatever takes them before
+          // the load would lose them to it.
+          if (complete && handOver(accountId, all)) window.location.reload();
         });
       },
     });
@@ -84,39 +93,46 @@ export function LivePlace({
     <>
       <RescuedTextSheet />
       {children}
-      {/* Stays above the navigation bar of small screens and hides nothing at the end of the page. */}
-      <div className="pointer-events-none sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex justify-center px-4 md:bottom-4">
-        <div role="status">
-          {connection === "offline" && (
-            <p className={BANNER}>
-              <Icon name="warning" />
-              Keine Verbindung. Stand eventuell veraltet.
-            </p>
-          )}
-        </div>
-        {connection === "signed_out" && (
-          <p role="alert" className={BANNER}>
-            <Icon name="warning" />
-            <span>
-              Du bist abgemeldet.{" "}
-              <a href={SIGN_IN_PATH} className="underline">
-                Zur Anmeldung
-              </a>
-            </span>
-          </p>
-        )}
-      </div>
+      <ConnectionBanner connection={connection} />
     </>
   );
 }
 
-/** Keeps the page trees of the sidebar up to date while no place of the workspace is open. */
+/** Says when a page cannot be kept up to date. */
+export function ConnectionBanner({ connection }: { connection: Connection }) {
+  // Stays above the navigation bar of small screens and hides nothing at the end of the page.
+  return (
+    <div className="pointer-events-none sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex justify-center px-4 md:bottom-4">
+      <div role="status">
+        {connection === "offline" && (
+          <p className={BANNER}>
+            <Icon name="warning" />
+            Keine Verbindung. Stand eventuell veraltet.
+          </p>
+        )}
+      </div>
+      {connection === "signed_out" && (
+        <p role="alert" className={BANNER}>
+          <Icon name="warning" />
+          <span>
+            Du bist abgemeldet.{" "}
+            <a href={SIGN_IN_PATH} className="underline">
+              Zur Anmeldung
+            </a>
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Keeps the page trees of the sidebar up to date. */
 export function FollowPages({ workspaceId }: { workspaceId: string }) {
   useEffect(
     () =>
       followChanges({
         workspaceId,
-        placeId: null,
+        concerns: () => false,
         refresh: () => {},
         onPages: pagesChanged,
         onConnection: () => {},
@@ -130,7 +146,13 @@ const BANNER =
   "border-control bg-surface text-fg rounded-box pointer-events-auto flex items-center gap-2 border p-3 text-sm shadow-lg";
 
 /** Covers the whole app until the page is loaded anew. */
-function AccessLost({ texts }: { texts: OwnText[] }) {
+export function AccessLost({
+  texts,
+  back = { href: HOME_PATH, label: "Zur Startseite" },
+}: {
+  texts: OwnText[];
+  back?: { href: string; label: string };
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => ref.current!.showModal(), []);
   return (
@@ -148,8 +170,8 @@ function AccessLost({ texts }: { texts: OwnText[] }) {
         </h1>
         <OfferedTexts texts={texts} />
         {/* A full load on purpose, too. */}
-        <a href={HOME_PATH} className={buttonClass("primary")}>
-          Zur Startseite
+        <a href={back.href} className={buttonClass("primary")}>
+          {back.label}
         </a>
       </div>
     </dialog>

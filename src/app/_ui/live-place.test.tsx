@@ -388,6 +388,42 @@ describe("LivePlace", () => {
   });
 });
 
+describe("the parts of a tab", () => {
+  it("share one stream, which outlives a lost project and ends with the last part", async () => {
+    const sidebar = render(<FollowPages workspaceId="w" />);
+    await open();
+    expect(FakeSource.all).toHaveLength(1);
+    source().send("change", change(), "c2");
+    await wait(QUIET_MS);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    source().send(
+      "change",
+      change({ type: "project", id: "p", kind: "access_lost" }),
+      "c3",
+    );
+    expect(source().readyState).not.toBe(FakeSource.CLOSED);
+    sidebar.unmount();
+    expect(source().readyState).toBe(FakeSource.CLOSED);
+  });
+
+  it("read again what may be older than the stream when they come later", async () => {
+    render(<FollowPages workspaceId="w" />);
+    source().send("cursor", {}, "c1");
+    render(
+      <LivePlace
+        accountId="a"
+        workspaceId="w"
+        place={{ kind: "project", id: "p" }}
+      >
+        x
+      </LivePlace>,
+    );
+    await wait(QUIET_MS);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(FakeSource.all).toHaveLength(1);
+  });
+});
+
 describe("FollowPages", () => {
   it("follows the pages only, and stops with the sidebar entry", async () => {
     const { unmount } = render(<FollowPages workspaceId="w" />);
