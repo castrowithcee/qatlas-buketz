@@ -1,0 +1,229 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { readText } from "@/lib/reader/client";
+import type { Hint, ListOutcome } from "@/lib/reader/protocol";
+import { docx, pdf, pptx, slowPdf, xlsx, zip } from "./test-files";
+import { buildReader } from "../../scripts/build-reader.mjs";
+import { createReaderServer, type ReaderOptions } from "./server";
+
+// Every read starts a process, which takes seconds on a loaded machine.
+vi.setConfig({ testTimeout: 60_000 });
+
+let directory: string;
+let script: string;
+const servers: Server[] = [];
+
+async function start(options: Partial<ReaderOptions> = {}): Promise<string> {
+  const server = createReaderServer({ childScript: script, ...options });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+let baseUrl: string;
+const read = (data: Buffer, hint?: Hint, url = baseUrl) =>
+  readText(data, { baseUrl: url, hint });
+const unreadable = (reason: string) => ({ status: "unreadable", reason });
+
+async function expectNormalRead(url = baseUrl) {
+  expect(await read(Buffer.from("Grüße"), "text", url)).toEqual({
+    status: "text",
+    text: "Grüße",
+    truncated: false,
+  });
+}
+
+beforeAll(async () => {
+  directory = await mkdtemp(join(tmpdir(), "buketz-reader-"));
+  script = join(directory, "reader.mjs");
+  await buildReader(script);
+  baseUrl = await start();
+}, 60_000);
+
+afterAll(async () => {
+  for (const server of servers) server.close();
+  await rm(directory, { recursive: true, force: true });
+});
+
+const text = async (data: Buffer, hint?: Hint) => {
+  const outcome = await read(data, hint);
+  if (outcome.status !== "text") throw new Error(outcome.status);
+  return outcome.text;
+};
+
+describe("formats", () => {
+  it("reads PDF and DOCX", async () => {
+    expect(await text(pdf("Äpfel für Öl"))).toBe("Äpfel für Öl");
+    expect(await text(docx(["Übersicht", "Maße"]))).toBe("Übersicht\nMaße");
+  });
+
+  it("reads every sheet of a workbook", async () => {
+    const out = await text(
+      xlsx([
+        { name: "Erstes", shared: "Gemüse", inline: "Nüsse" },
+        { name: "Zweites", shared: "Käse", inline: "Süßes" },
+      ]),
+    );
+    expect(out).toBe("Erstes\nGemüse\tNüsse\t42\nZweites\nKäse\tSüßes\t42");
+  });
+
+  it("reads slides with their notes in presentation order", async () => {
+    const out = await text(
+      pptx([
+        { text: "Eröffnung", notes: "Begrüßung" },
+        { text: "Schluss", notes: "Fragen" },
+      ]),
+    );
+    expect(out).toBe("Eröffnung\nBegrüßung\nSchluss\nFragen");
+  });
+
+  it("keeps only the visible text of HTML", async () => {
+    const out = await text(
+      Buffer.from(
+        "<!doctype html><head><title>T</title></head><body><style>a{}</style><script>x()</script>" +
+          "<template>t</template><div hidden>h</div><p>Sichtbar ü</p></body>",
+      ),
+    );
+    expect(out).toBe("Sichtbar ü");
+  });
+
+  it("decodes markdown, UTF-16 and old encodings", async () => {
+    expect(await text(Buffer.from("# Über <b>"), "markdown")).toBe(
+      "# Über <b>",
+    );
+    expect(await text(Buffer.from("\ufeffÄrger", "utf16le"))).toBe("Ärger");
+    expect(await text(Buffer.from("Ärger", "latin1"))).toBe("Ärger");
+  });
+
+  it("tells files without text from unreadable ones", async () => {
+    expect(await read(pdf(""))).toEqual({ status: "empty" });
+    expect(await read(Buffer.from([0x89, 0x50, 0, 1, 2]))).toEqual({
+      status: "empty",
+    });
+    expect(await read(pdf("x", { password: true }))).toEqual(
+      unreadable("password"),
+    );
+    expect(await read(Buffer.from("%PDF-1.7\nkaputt"))).toEqual(
+      unreadable("damaged"),
+    );
+    const ole = Buffer.from("d0cf11e0a1b11ae100000000", "hex");
+    expect(await read(ole)).toEqual(unreadable("unsupported"));
+  });
+
+  it("truncates long text", async () => {
+    const url = await start({ limits: { textChars: 4 } });
+    expect(await read(Buffer.from("abcdefgh"), "text", url)).toEqual({
+      status: "text",
+      text: "abcd",
+      truncated: true,
+    });
+  });
+});
+
+describe("hostile files", () => {
+  const list = async (data: Buffer, url = baseUrl) =>
+    (await (
+      await fetch(`${url}/list`, { method: "POST", body: new Uint8Array(data) })
+    ).json()) as ListOutcome;
+
+  it("treats a path leading upwards as text only", async () => {
+    const archive = zip({ "../../etc/passwd": "inhalt" });
+    expect(await list(archive)).toMatchObject({
+      status: "entries",
+      entries: [{ path: "../../etc/passwd", size: 6 }],
+    });
+    const entry = await fetch(`${baseUrl}/entry?index=0`, {
+      method: "POST",
+      body: new Uint8Array(archive),
+    });
+    expect(await entry.text()).toBe("inhalt");
+  });
+
+  it("stops a highly compressed archive", async () => {
+    const url = await start({ limits: { inflatedBytes: 1024 * 1024 } });
+    const bomb = docx(["a".repeat(3 * 1024 * 1024)]);
+    expect(bomb.length).toBeLessThan(20_000);
+    expect(await read(bomb, undefined, url)).toEqual(unreadable("too-large"));
+    expect(await list(bomb, url)).toEqual(unreadable("too-large"));
+    await expectNormalRead(url);
+  });
+
+  it("limits the input and the number of entries", async () => {
+    const url = await start({ limits: { inputBytes: 200, entries: 1 } });
+    expect(await read(Buffer.alloc(5_000_000, "a"), "text", url)).toEqual(
+      unreadable("too-large"),
+    );
+    expect(await list(zip({ a: "", b: "" }), url)).toEqual(
+      unreadable("too-large"),
+    );
+    await expectNormalRead(url);
+  });
+
+  it("refuses external and nested entities", async () => {
+    for (const prolog of [
+      '<!DOCTYPE d [<!ENTITY x SYSTEM "file:///etc/passwd">]>',
+      '<!DOCTYPE d [<!ENTITY a "aaaaaaaaaa"><!ENTITY x "&a;&a;&a;&a;&a;">]>',
+    ]) {
+      expect(await read(docx(["&x;"], prolog))).toEqual(unreadable("damaged"));
+    }
+    await expectNormalRead();
+  });
+
+  it("does not run the script of a PDF", async () => {
+    expect(await text(pdf("Harmlos", { script: "while\\(true\\){}" }))).toBe(
+      "Harmlos",
+    );
+  });
+
+  it("ends a file that keeps the parser busy", async () => {
+    const url = await start({ timeoutMs: 4_000 });
+    expect(await read(slowPdf(), undefined, url)).toEqual(
+      unreadable("timeout"),
+    );
+    await expectNormalRead(url);
+  });
+
+  it("survives a child that hangs, grows, dies or talks nonsense", async () => {
+    const fake = async (name: string, code: string) => {
+      const path = join(directory, `${name}.mjs`);
+      await writeFile(path, code);
+      return path;
+    };
+    for (const [name, code, reason] of [
+      ["hang", "for (;;);", "timeout"],
+      [
+        "grow",
+        "const a = []; setInterval(() => a.push(Buffer.alloc(3e7, 1)), 20);",
+        "too-large",
+      ],
+      ["die", "process.kill(process.pid, 'SIGKILL');", "crashed"],
+      [
+        "lie",
+        "(await import('node:fs')).writeSync(3, 'nonsense\\n');",
+        "crashed",
+      ],
+    ] as const) {
+      const url = await start({
+        childScript: await fake(name, code),
+        // Only the hanging child is meant to meet the time limit.
+        timeoutMs: name === "hang" ? 2_000 : 30_000,
+        maxResidentBytes: 200 * 1024 * 1024,
+      });
+      expect(await read(Buffer.from("x"), "text", url)).toEqual(
+        unreadable(reason),
+      );
+    }
+    await expectNormalRead();
+  });
+
+  it("turns away more files than it handles at once", async () => {
+    const url = await start({ concurrency: 0 });
+    await expect(read(Buffer.from("x"), "text", url)).rejects.toThrow(
+      "status 503",
+    );
+  });
+});

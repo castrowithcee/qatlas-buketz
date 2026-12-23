@@ -502,7 +502,7 @@ SELECT row_to_json(f) FROM file_finding f WHERE workspace_id = '${workspace}';`,
 
     const open = (who: Name) =>
       fetch(new URL("/admin/virenscan", baseUrl), {
-        headers: { Cookie: signedIn(who), Connection: "close" },
+        headers: { Cookie: signedIn(who) },
         redirect: "manual",
       });
     expect((await open("uploader")).status).toBe(404);
