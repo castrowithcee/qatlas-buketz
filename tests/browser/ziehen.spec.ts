@@ -150,16 +150,18 @@ test("asks which of its projects a task from Meine Aufgaben leaves", async ({
   await expect(
     page.getByText(`liegt jetzt in „${goal}“ statt in „Zweites ${run}“.`),
   ).toBeVisible();
+  // In a window of its own: WebKit takes back a navigation that cuts off the refresh of the view.
+  const other = await page.context().newPage();
   for (const [address, count] of [
     [member.project.path, 1],
     [path, 1],
     [second.path, 0],
   ] as const) {
-    await page.goto(address);
+    await other.goto(address);
     await expect(
-      page.getByRole("heading", { name: "Aufgaben", exact: true }),
+      other.getByRole("heading", { name: "Aufgaben", exact: true }),
     ).toBeAttached();
-    await expect(task(page, title)).toHaveCount(count);
+    await expect(task(other, title)).toHaveCount(count);
   }
 });
 
