@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { Button, type ButtonLook } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
+import { Disclosure, sectionClass, sectionHeading } from "@/app/_ui/section";
 import { projectPath } from "@/lib/auth/routes";
 import type { CommentTarget } from "../comment-actions";
 import {
@@ -181,60 +182,64 @@ export function ProjectList({
   const chosen = answer && "targetId" in answer ? answer.targetId : undefined;
 
   return (
-    <section ref={section} className="flex flex-col gap-2 text-sm">
-      <h3 className="text-base font-semibold">Projekte</h3>
-      <ul aria-label="Projekte der Aufgabe" className="flex flex-col gap-1">
-        {projects.map((project) => (
-          <li key={project.id} className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 flex-1 basis-40 break-words">
-              {project.name}
-            </span>
-            {project.removable &&
-              button(
-                { change: "remove", targetId: project.id, intent: "preview" },
-                `remove-project-${project.id}`,
-                "Entfernen",
-                { name: `Aus „${project.name}“ entfernen` },
-              )}
-          </li>
-        ))}
-        {hidden > 0 && (
-          <li>
-            {hidden === 1
-              ? "1 Projekt ohne Zugriff"
-              : `${hidden} Projekte ohne Zugriff`}
-          </li>
+    <section ref={section} className={sectionClass}>
+      <Disclosure
+        reveal={answer !== null}
+        summary={<h3 className={sectionHeading}>Weitere Projekte</h3>}
+      >
+        <ul aria-label="Projekte der Aufgabe" className="flex flex-col gap-1">
+          {projects.map((project) => (
+            <li key={project.id} className="flex flex-wrap items-center gap-2">
+              <span className="min-w-0 flex-1 basis-40 break-words">
+                {project.name}
+              </span>
+              {project.removable &&
+                button(
+                  { change: "remove", targetId: project.id, intent: "preview" },
+                  `remove-project-${project.id}`,
+                  "Entfernen",
+                  { name: `Aus „${project.name}“ entfernen` },
+                )}
+            </li>
+          ))}
+          {hidden > 0 && (
+            <li>
+              {hidden === 1
+                ? "1 Projekt ohne Zugriff"
+                : `${hidden} Projekte ohne Zugriff`}
+            </li>
+          )}
+        </ul>
+        {targets.length > 0 && (
+          <form
+            {...share.form}
+            data-control="share-add"
+            className="flex flex-wrap items-end gap-2"
+          >
+            <Hidden fields={{ ...target, change: "add", intent: "preview" }} />
+            <div className="min-w-0 flex-1 basis-40">
+              <Select
+                label="Weiteres Projekt"
+                name="targetId"
+                required
+                empty="Projekt wählen"
+                options={targets}
+                defaultValue={chosen}
+                onChange={share.reset}
+              />
+            </div>
+            <Button type="submit" disabled={share.busy}>
+              Vorschau
+            </Button>
+          </form>
         )}
-      </ul>
-      {targets.length > 0 && (
-        <form
-          {...share.form}
-          data-control="share-add"
-          className="flex flex-wrap items-end gap-2"
-        >
-          <Hidden fields={{ ...target, change: "add", intent: "preview" }} />
-          <div className="min-w-0 flex-1 basis-40">
-            <Select
-              label="Weiteres Projekt"
-              name="targetId"
-              required
-              empty="Projekt wählen"
-              options={targets}
-              defaultValue={chosen}
-              onChange={share.reset}
-            />
-          </div>
-          <Button type="submit" disabled={share.busy}>
-            Vorschau
-          </Button>
-        </form>
-      )}
-      <div aria-live="polite">
-        {answer?.status === "refused" && (
-          <Notice tone="error">{answer.message}</Notice>
-        )}
-        {answer?.status === "preview" && preview(answer)}
-      </div>
+        <div aria-live="polite">
+          {answer?.status === "refused" && (
+            <Notice tone="error">{answer.message}</Notice>
+          )}
+          {answer?.status === "preview" && preview(answer)}
+        </div>
+      </Disclosure>
     </section>
   );
 }

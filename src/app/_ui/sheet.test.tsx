@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Sheet } from "./sheet";
+import { Sheet, SheetActions } from "./sheet";
 
 function Host() {
   const [open, setOpen] = useState(false);
@@ -79,5 +79,29 @@ describe("Sheet", () => {
       expect(screen.queryByRole("button", { name: "Fertig" })).toBeNull();
       cleanup();
     }
+  });
+
+  it("shows a head in place of its title, with the actions of its content", () => {
+    const content = (
+      <SheetActions>
+        <button type="button">Aktion</button>
+      </SheetActions>
+    );
+    const { unmount } = render(
+      <Sheet title="Aufgabe" head={<a href="/p">Projekt</a>} onClose={() => {}}>
+        {content}
+      </Sheet>,
+    );
+    const head = screen
+      .getByRole("dialog", { name: "Aufgabe" })
+      .querySelector("header")!;
+    expect(
+      [...head.querySelectorAll("a, button")].map(
+        (one) => one.textContent || one.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Projekt", "Aktion", "Schließen"]);
+    unmount();
+    render(content);
+    expect(screen.getByText("Aktion")).toBeTruthy();
   });
 });
