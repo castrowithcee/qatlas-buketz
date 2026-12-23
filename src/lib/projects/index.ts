@@ -68,15 +68,10 @@ export type ProjectLead = { id: string; name: string };
 /** Tasks of the project that the actor sees, discarded and deleted ones aside. */
 export type ProjectProgress = { done: number; total: number };
 
-export type Project = ProjectSummary &
-  ProjectDetails & {
-    /** The lead by name. Gives no rights. */
-    lead: ProjectLead | null;
-    progress: ProjectProgress;
-  };
-
-/** A project without its details, for the navigation, which every page reads. */
-export type ProjectSummary = {
+export type Project = ProjectDetails & {
+  /** The lead by name. Gives no rights. */
+  lead: ProjectLead | null;
+  progress: ProjectProgress;
   id: string;
   workspaceId: string;
   name: string;
@@ -157,15 +152,13 @@ function recordProject(
   });
 }
 
-const SUMMARY_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
+export const PROJECT_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
        p.archived_at IS NOT NULL AS archived, p.version,
        CASE WHEN app.has_project_permission(p.id, 'project.manage') THEN p.sharing END AS sharing,
        CASE WHEN app.has_project_permission(p.id, 'project.manage') THEN p.history_access END AS "historyAccess",
        ${fieldValuesSql("project_id", "p.id")} AS "customFields",
        ${responsibleGroupSql("p.id")} AS "responsibleGroup",
-       (SELECT s.name FROM (${strongestRoleSql("p.id", "app.acting_account()")}) s) AS "roleName"`;
-
-export const PROJECT_COLUMNS = `${SUMMARY_COLUMNS},
+       (SELECT s.name FROM (${strongestRoleSql("p.id", "app.acting_account()")}) s) AS "roleName",
        p.status_id AS "statusId", p.lead_id AS "leadId",
        (SELECT json_build_object('id', u.id, 'name', u.name)
           FROM auth_user u WHERE u.id = p.lead_id) AS lead,
@@ -459,7 +452,9 @@ export async function changeProject(
 export type WorkspaceProjects = {
   workspaceName: string;
   /** `canManage`: whether the account may rename and archive it. */
-  projects: (ProjectSummary & { canManage: boolean })[];
+  projects: (Pick<Project, "id" | "name" | "archived" | "version"> & {
+    canManage: boolean;
+  })[];
   canCreate: boolean;
 };
 
@@ -481,7 +476,8 @@ export function getWorkspaceProjects(
     );
     if (!workspace.rows[0]) return null;
     const projects = await client.query<WorkspaceProjects["projects"][number]>(
-      `SELECT ${SUMMARY_COLUMNS},
+      // Read on every page for all projects, so without what is asked for each of them.
+      `SELECT p.id, p.name, p.version, p.archived_at IS NOT NULL AS archived,
               p.id IN (SELECT app.places_with_permission('project.manage')) AS "canManage"
          FROM project p
         WHERE p.workspace_id = $1
