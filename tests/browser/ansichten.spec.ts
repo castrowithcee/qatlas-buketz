@@ -118,3 +118,16 @@ test("starts the board high up on a phone", async ({ page, member }) => {
     ),
   ).toBeLessThanOrEqual(0);
 });
+
+test("keeps the views in sight with large text", async ({ page, member }) => {
+  await member.signIn();
+  await page.goto(member.project.path);
+  await hydrated(page.getByRole("button", { name: "Anzeige", exact: true }));
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  const views = page.getByRole("navigation", { name: "Ansichten" });
+  await expect
+    .poll(async () => (await views.boundingBox())!.width)
+    .toBeGreaterThan(200);
+});

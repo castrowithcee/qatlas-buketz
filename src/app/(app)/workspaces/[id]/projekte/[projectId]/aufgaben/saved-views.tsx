@@ -201,8 +201,9 @@ export function SavedViews({
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex min-w-0 items-center gap-1">
-        <div className="flex min-w-0 flex-1 items-center gap-1">
+      {/* With large text the menus get a line of their own instead of squeezing out the views. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <div className="flex min-w-0 grow basis-48 items-center gap-1">
           <nav aria-label="Ansichten" className="min-w-0">
             <ul
               ref={list}
