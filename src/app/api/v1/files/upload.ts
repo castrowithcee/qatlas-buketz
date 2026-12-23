@@ -7,7 +7,7 @@ import {
   maxFileBytes,
   receiveUpload,
   releaseUpload,
-  type PendingUpload,
+  type PendingContent,
   type ReceivedContent,
   type UploadRefusal,
   type UploadTarget,
@@ -39,7 +39,7 @@ const tooLarge = () =>
     "Reduce the file and send it with a new Idempotency-Key.",
   );
 
-type Steps<Target, Upload extends PendingUpload> = {
+type Steps<Target, Upload extends PendingContent> = {
   /** Validates the rest of the request. */
   readTarget: () => Target;
   begin: (
@@ -56,7 +56,7 @@ type Steps<Target, Upload extends PendingUpload> = {
  * Answers a request whose body is the content of a file. The steps run under the Idempotency-Key,
  * which also keeps their refusals.
  */
-export function answerContent<Target, Upload extends PendingUpload>(
+export function answerContent<Target, Upload extends PendingContent>(
   { request, auth: { actor } }: ApiContext,
   { readTarget, begin, release }: Steps<Target, Upload>,
 ): Promise<Response> {
