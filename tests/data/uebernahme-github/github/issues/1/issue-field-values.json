@@ -1,0 +1,33 @@
+[
+  {
+    "issue_field_id": 11,
+    "issue_field_name": "Team",
+    "node_id": "IFV_11",
+    "data_type": "single_select",
+    "value": "Outdoor",
+    "single_select_option": {
+      "id": 101,
+      "name": "Outdoor",
+      "color": "green"
+    },
+    "multi_select_options": null
+  },
+  {
+    "issue_field_id": 12,
+    "issue_field_name": "Effort",
+    "node_id": "IFV_12",
+    "data_type": "number",
+    "value": 5,
+    "single_select_option": null,
+    "multi_select_options": null
+  },
+  {
+    "issue_field_id": 13,
+    "issue_field_name": "Target date",
+    "node_id": "IFV_13",
+    "data_type": "date",
+    "value": "2031-03-14",
+    "single_select_option": null,
+    "multi_select_options": null
+  }
+]
