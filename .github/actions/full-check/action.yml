@@ -58,6 +58,16 @@ runs:
       shell: bash
       run: docker compose up -d --build --wait
 
+    - name: Look for sharp and libvips in the app image
+      shell: bash
+      run: |
+        files="$(docker compose exec -T app find / -xdev 2> /dev/null)" || true
+        grep -qx /app/server.js <<< "$files" || { echo "::error::cannot list the files of the app image"; exit 1; }
+        if grep -iE 'libvips|/node_modules/(sharp|@img)(/|$)' <<< "$files"; then
+          echo "::error::the app image contains the files above"
+          exit 1
+        fi
+
     - name: Integration tests
       shell: bash
       run: npm run test:integration
