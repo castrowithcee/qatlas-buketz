@@ -573,6 +573,16 @@ function placePages(
 export const projektwissenEndpoints: Endpoint[] = [
   {
     method: "GET",
+    path: "/api/v1/pages/{pageId}/export",
+    summary: "Download a page as a Markdown file",
+    description:
+      "Needs project.view in the place of the page. Title, type and id as front matter, then the current content.",
+    params: pageParamsSchema,
+    responses: { 200: "binary" },
+    errors: [503],
+  },
+  {
+    method: "GET",
     path: TEAMSPACES,
     summary: "The teamspaces in a workspace",
     description:

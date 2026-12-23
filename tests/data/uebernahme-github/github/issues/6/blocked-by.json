@@ -1,0 +1,12 @@
+[
+  {
+    "number": 9,
+    "url": "https://api.github.example.com/repos/fictional-org/other-tools/issues/9",
+    "repository_url": "https://api.github.example.com/repos/fictional-org/other-tools"
+  },
+  {
+    "number": 2,
+    "url": "https://api.github.example.com/repos/fictional-org/garden-planner/issues/2",
+    "repository_url": "https://api.github.example.com/repos/fictional-org/garden-planner"
+  }
+]

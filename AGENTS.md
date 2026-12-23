@@ -1,6 +1,6 @@
 # Buketz (App)
 
-Projektmanagement-Werkzeug, in dem Menschen und ihre Agenten Aufgaben und Projektwissen gemeinsam führen. Next.js (App Router), React, TypeScript strict, Tailwind. Proprietär, alle Rechte vorbehalten (`LICENSE`).
+Projektmanagement-Werkzeug, in dem Menschen und ihre Agenten Aufgaben und Projektwissen gemeinsam führen. Next.js (App Router), React, TypeScript strict, Tailwind. Open Source unter der AGPL-3.0 (`LICENSE`).
 
 ## Ordnerschnitt
 
