@@ -387,6 +387,7 @@ describe("a right that ends while the page is open", () => {
     const anna = await editing(page, "anna");
     const response = await api("DELETE", `/pages/${page}`, undefined, {
       "If-Match": '"1"',
+      "Idempotency-Key": randomUUID(),
     });
     expect(response.status, await response.text()).toBe(200);
     await until("the connection ends", () => anna.closed.length > 0, 1);
