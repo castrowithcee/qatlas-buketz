@@ -13,7 +13,7 @@ import { buttonClass, Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
 import { SaveBar, SaveMark } from "@/app/_ui/save-state";
 import { notificationsRead } from "@/app/_ui/unread";
-import { outcomeOf, taskKey, useSave } from "@/app/_ui/use-save";
+import { outcomeOf, taskKey, useSave, useUnsent } from "@/app/_ui/use-save";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 import {
   addCommentAction,
@@ -27,6 +27,7 @@ import {
 } from "../comment-actions";
 import { SafeMarkdown } from "../markdown";
 import type { CommentFocus, CommentItem } from "./comment-data";
+import { LostInput } from "./lost-input";
 import { MentionTextarea } from "./mention-field";
 import { OlderButton } from "@/app/_ui/older-button";
 import { useTextEditor } from "./text-editor";
@@ -84,10 +85,27 @@ export function CommentList({
           ))}
         </ol>
       )}
-      {canComment && (
+      {canComment ? (
         <NewComment accountId={accountId} target={target} draft={draft} />
+      ) : (
+        <LostComments accountId={accountId} target={target} />
       )}
     </section>
+  );
+}
+
+/** What was written before the right to comment ended. It is back in its place with the right. */
+function LostComments(place: Place) {
+  const prefix = commentKey(place, "");
+  const inputs = useUnsent(prefix).filter(({ name }) =>
+    name.startsWith("comment"),
+  );
+  if (inputs.length === 0) return null;
+  return (
+    <LostInput controls={[]} inputs={inputs} prefix={prefix}>
+      Du darfst hier nicht mehr kommentieren. Dein Text ist nicht gespeichert.
+      Kopiere ihn, wenn du ihn noch brauchst.
+    </LostInput>
   );
 }
 
