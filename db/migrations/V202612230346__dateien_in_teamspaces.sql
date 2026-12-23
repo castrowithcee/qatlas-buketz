@@ -191,3 +191,15 @@ BEGIN
   END IF;
 END;
 $$;
+
+CREATE OR REPLACE FUNCTION app.search_source_file(ids uuid[]) RETURNS SETOF app.search_source
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT f.id, f.workspace_id, ARRAY[COALESCE(f.project_id, f.teamspace_id)], NULL, NULL::uuid, f.name, v.content_type, v.created_by,
+         (SELECT a.name FROM app.api_token a WHERE a.id = v.created_by_token),
+         false, v.created_at, NULL::uuid, '{}'::uuid[], false
+    FROM app.file f JOIN app.file_version v ON v.file_id = f.id AND v.number = f.version
+   -- Until a version is released, only whoever uploaded it knows of the file.
+   WHERE f.only_for IS NULL AND (ids IS NULL OR f.id = ANY (ids))
+$$;

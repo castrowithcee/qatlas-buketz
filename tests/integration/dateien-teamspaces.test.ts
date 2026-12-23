@@ -76,6 +76,13 @@ const listed = async (who: Name) =>
   (await get<{ data: FileInfo[] }>(who, `${filesUrl}?limit=100`)).data.map(
     ({ name }) => name,
   );
+const found = async (who: Name) =>
+  (
+    await get<{ data: { id: string; place: { id: string } }[] }>(
+      who,
+      `/api/v1/search?q=Plan&kind=file&workspace=${workspace}`,
+    )
+  ).data.map(({ id, place }) => [id, place.id]);
 const position = async () =>
   (await get<{ nextCursor: string }>("viewer", changesUrl)).nextCursor;
 const since = async (cursor: string, who: Name) =>
@@ -141,6 +148,7 @@ describe("files of a teamspace", () => {
   it("are read by its members and uploaded by who may edit", async () => {
     expect(file).toMatchObject({ projectId: null, teamspaceId: teamspace });
     expect(await listed("viewer")).toEqual(["Plan.txt"]);
+    expect(await found("viewer")).toEqual([[file.id, teamspace]]);
     const content = await send(
       tokens.viewer.token,
       "GET",
@@ -173,6 +181,7 @@ describe("files of a teamspace", () => {
       ).toBe(404);
     }
     expect(await since(start, "project")).toEqual([]);
+    expect(await found("project")).toEqual([]);
   });
 
   it("cannot be attached to a task", async () => {
