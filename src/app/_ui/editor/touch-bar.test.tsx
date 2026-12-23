@@ -147,10 +147,10 @@ describe("the sheets", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "Kein Baustein gefunden",
     );
-    fireEvent.submit(search);
+    fireEvent.keyDown(search, { key: "Enter" });
     expect(sheet("Baustein einfügen")).toBeTruthy();
     fireEvent.change(search, { target: { value: "h2" } });
-    fireEvent.submit(search);
+    fireEvent.keyDown(search, { key: "Enter" });
     editor.type("x");
     expect(editor.outline()).toBe('h2("x")');
   });
@@ -188,7 +188,7 @@ describe("the sheets", () => {
     });
     expect(document.activeElement).toBe(input);
     fireEvent.change(input, { target: { value: "example.org" } });
-    fireEvent.submit(input);
+    fireEvent.keyDown(input, { key: "Enter" });
     expect(JSON.stringify(editor.page())).toContain("https://example.org");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(hasFocus(editor)).toBe(true);

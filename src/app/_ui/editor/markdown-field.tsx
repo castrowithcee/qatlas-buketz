@@ -106,7 +106,7 @@ export function MarkdownField({
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="flex min-w-0 flex-col gap-1 text-sm">
+    <div className="relative flex min-w-0 flex-col gap-1 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor={id} className="break-words">
           {label}
@@ -137,24 +137,34 @@ export function MarkdownField({
         className={controlClass}
       />
       {Editor && isMounted && (
-        <Editor
-          key={held.round}
-          label={label}
-          source={value}
-          maxLength={maxLength}
-          isWritable={!disabled && !readOnly}
-          loadTitles={loadTitles}
-          mentions={mentions}
-          compact={compact}
-          onReady={takeOver}
-          onChange={(next: string) => {
-            setNotice("");
-            setHeld((it) => ({ ...it, text: next }));
-            change(next);
-          }}
-          onNotice={setNotice}
-          onCannotShow={() => setCannotShow(held.round)}
-        />
+        // Over the text field until it is ready. There, unlike hidden, it can take the focus.
+        <div
+          aria-hidden={isShown ? undefined : true}
+          className={
+            isShown
+              ? undefined
+              : "pointer-events-none absolute w-full opacity-0"
+          }
+        >
+          <Editor
+            key={held.round}
+            label={label}
+            source={value}
+            maxLength={maxLength}
+            isWritable={!disabled && !readOnly}
+            loadTitles={loadTitles}
+            mentions={mentions}
+            compact={compact}
+            onReady={takeOver}
+            onChange={(next: string) => {
+              setNotice("");
+              setHeld((it) => ({ ...it, text: next }));
+              change(next);
+            }}
+            onNotice={setNotice}
+            onCannotShow={() => setCannotShow(held.round)}
+          />
+        </div>
       )}
       {cannotShow === held.round && (
         <p>Dieser Text lässt sich nur als Markdown ändern.</p>

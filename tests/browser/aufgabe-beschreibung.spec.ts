@@ -185,7 +185,7 @@ test("keeps what is written in a task that somebody deletes, until it is back", 
   member.deleteTask(title);
   await expect(page.getByText("Diese Aufgabe wurde gelöscht.")).toBeVisible();
   await expect(field(page)).toHaveText("Halb fertig");
-  await expect(field(page)).not.toBeEditable();
+  await expect(field(page)).toHaveAttribute("contenteditable", "false");
   service.giveBack();
   await page.getByRole("button", { name: "Wiederherstellen" }).click();
   // The next try may be half a minute away.
@@ -193,7 +193,29 @@ test("keeps what is written in a task that somebody deletes, until it is back", 
     timeout: 45_000,
   });
   await expect(field(page)).toHaveText("Halb fertig");
-  await expect(field(page)).toBeEditable();
+  await expect(field(page)).toHaveAttribute("contenteditable", "true");
   await page.reload();
   await expect(field(page)).toHaveText("Halb fertig");
+});
+
+test("adds a link in a comment without sending it", async ({
+  page,
+  member,
+}) => {
+  await member.signIn();
+  await page.goto(member.addTask("Verweisen"));
+  const comment = page.getByRole("textbox", { name: "Neuer Kommentar" });
+  await expect(comment).toHaveAttribute("contenteditable", "true");
+  await comment.pressSequentially("Siehe hier");
+  for (let n = 0; n < 4; n++) await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("textbox", { name: "Adresse" }).fill("example.org");
+  await page.keyboard.press("Enter");
+  await expect(comment.getByRole("link", { name: "hier" })).toBeVisible();
+  await expect(page.getByText("Noch keine Kommentare.")).toBeVisible();
+  await page.getByRole("button", { name: "Kommentieren" }).click();
+  await expect(comment).toHaveText("");
+  await expect(
+    page.getByRole("listitem").getByRole("link", { name: "hier" }),
+  ).toHaveAttribute("href", "https://example.org");
 });

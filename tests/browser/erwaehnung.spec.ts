@@ -34,7 +34,9 @@ test("mentions a person who follows the bell to the comment", async ({
   await field.pressSequentially("danke");
   await sheet.getByRole("button", { name: "Kommentieren" }).click();
   const written = sheet.getByRole("listitem").filter({ hasText: "danke" });
-  await expect(written.getByText(`@${colleague.name}`)).toBeVisible();
+  // Not the input to change it, which holds the same.
+  const shown = written.locator("[data-markdown]");
+  await expect(shown).toHaveText(`Schau mal @${colleague.name} danke`);
   await expect(field).toHaveText("");
   // Changing it elsewhere keeps the mention.
   await written
@@ -48,8 +50,7 @@ test("mentions a person who follows the bell to the comment", async ({
   await expect(change).toBeFocused();
   await change.pressSequentially(" schön");
   await written.getByRole("button", { name: "Speichern", exact: true }).click();
-  await expect(written.getByText("danke schön")).toBeVisible();
-  await expect(written.getByText(`@${colleague.name}`)).toBeVisible();
+  await expect(shown).toHaveText(`Schau mal @${colleague.name} danke schön`);
   // So that the mention is not in the first page of the comments.
   colleague.addComments(title, 21);
 

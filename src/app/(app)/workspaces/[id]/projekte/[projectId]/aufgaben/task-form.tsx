@@ -44,7 +44,7 @@ export function TaskForm({
             <MarkdownField
               key={control.name}
               name={control.name}
-              label={labelOf(control)}
+              label={labelOf({ ...control, label: "Beschreibung" })}
               defaultValue={shown.values[control.name]?.[0] ?? ""}
               maxLength={control.maxLength!}
               rows={8}

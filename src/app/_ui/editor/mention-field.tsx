@@ -71,9 +71,10 @@ export function usePeople(
   const activeId = open ? `${listId}-${active}` : undefined;
 
   useEffect(() => {
-    if (activeId) {
-      document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
-    }
+    const option = activeId && document.getElementById(activeId);
+    if (!option) return;
+    option.parentElement!.scrollIntoView({ block: "nearest" });
+    option.scrollIntoView({ block: "nearest" });
   }, [activeId]);
 
   const said = open
@@ -117,7 +118,8 @@ export function usePeople(
             id={listId}
             role="listbox"
             aria-label="Personen erwähnen"
-            className="border-control bg-surface rounded-box max-h-60 overflow-y-auto border p-1"
+            // The margin leaves room for the bar of the editor on a phone.
+            className="border-control bg-surface rounded-box max-h-60 overflow-y-auto border p-1 pointer-coarse:scroll-mb-16"
           >
             {items.map((person, index) => (
               <li
