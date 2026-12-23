@@ -4,6 +4,7 @@ export type ScopeOption = {
   name: string;
   projects: { id: string; name: string; archived: boolean }[];
   teamspaces: { id: string; name: string; archived: boolean }[];
+  bases: { id: string; name: string; archived: boolean }[];
 };
 
 /**
@@ -17,7 +18,7 @@ export type StoredScope =
 /**
  * Turns a selection into the stored form, null when it names anything that is not offered.
  * A selected place narrows its workspace to the selected places, so a workspace selected along with
- * one of its projects or teamspaces is not kept as a whole.
+ * one of its projects, teamspaces or bases is not kept as a whole.
  */
 export function resolveScope(
   options: ScopeOption[],
@@ -25,12 +26,16 @@ export function resolveScope(
     workspaceIds: string[];
     projectIds: string[];
     teamspaceIds: string[];
+    baseIds: string[];
   },
 ): StoredScope | null {
   const workspaces = new Set(selection.workspaceIds);
   const projects = new Set(selection.projectIds);
   const teamspaces = new Set(selection.teamspaceIds);
-  if (workspaces.size + projects.size + teamspaces.size === 0) {
+  const bases = new Set(selection.baseIds);
+  const unresolved = () =>
+    workspaces.size + projects.size + teamspaces.size + bases.size;
+  if (unresolved() === 0) {
     return { workspaceIds: null, placeIds: null };
   }
   const workspaceIds: string[] = [];
@@ -39,12 +44,13 @@ export function resolveScope(
     const chosen = [
       ...option.projects.filter((p) => projects.delete(p.id)),
       ...option.teamspaces.filter((t) => teamspaces.delete(t.id)),
+      ...option.bases.filter((b) => bases.delete(b.id)),
     ];
     placeIds.push(...chosen.map((place) => place.id));
     if (workspaces.delete(option.id) && chosen.length === 0) {
       workspaceIds.push(option.id);
     }
   }
-  if (workspaces.size + projects.size + teamspaces.size > 0) return null;
+  if (unresolved() > 0) return null;
   return { workspaceIds, placeIds };
 }

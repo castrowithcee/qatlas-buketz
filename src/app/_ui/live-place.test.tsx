@@ -147,6 +147,11 @@ describe("LivePlace", () => {
       change({ type: "teamspace", projectId: null, teamspaceId: "t" }),
       "c3t",
     );
+    source().send(
+      "change",
+      change({ type: "base_table", projectId: null, baseId: "b" }),
+      "c3b",
+    );
     await wait(MAX_WAIT_MS);
     expect(router.refresh).not.toHaveBeenCalled();
     source().send(

@@ -32,6 +32,8 @@ export class AccessWatch {
     private readonly check: (
       connections: LiveConnection[],
     ) => Promise<LiveAccess[]>,
+    /** Told after what a connection may do was applied to it and it goes on. */
+    private readonly onApplied: (peer: Peer) => void,
   ) {}
 
   get count(): number {
@@ -145,7 +147,10 @@ export class AccessWatch {
     if (!access.canView) return peer.end(COLLAB_CLOSE.notFound);
     peer.workspaceId = access.workspaceId!;
     peer.setCanEdit(access.canEdit);
+    peer.canSeeHistory = access.canSeeHistory;
     // Told of another change meanwhile, which this answer may not know.
-    if (!this.due.has(peer)) peer.release();
+    if (this.due.has(peer)) return;
+    peer.release();
+    this.onApplied(peer);
   }
 }
