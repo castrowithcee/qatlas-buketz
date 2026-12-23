@@ -16,6 +16,31 @@ x-storage-env: &storage-env
   STORAGE_S3_SECRET_ACCESS_KEY: ${STORAGE_S3_SECRET_ACCESS_KEY:-}
 
 services:
+  # Virus scan of uploaded files, reached over the network only. VIRUS_SCAN=0 runs no container. App
+  # and worker do not wait for it: without the scanner new files stay hidden from everybody but
+  # their uploader.
+  clamav:
+    # Without the signatures, which come into the volume on the first start.
+    image: clamav/clamav:1.5.5_base
+    restart: unless-stopped
+    deploy:
+      replicas: ${VIRUS_SCAN:-1}
+    environment:
+      # Written into clamd.conf by the image. Without the two alerts clamd calls a file OK that is
+      # encrypted or beyond its limits. Limits not named here are the defaults of clamd.
+      # MaxFileSize must not be below MaxScanSize: clamd silently cuts a larger entry of an archive
+      # off there and calls the rest OK.
+      CLAMD_CONF_AlertEncrypted: "yes"
+      CLAMD_CONF_AlertExceedsMax: "yes"
+      CLAMD_CONF_StreamMaxLength: ${STORAGE_MAX_FILE_BYTES:-104857600}
+      CLAMD_CONF_MaxFileSize: 400M
+      CLAMD_CONF_MaxScanSize: 400M
+    volumes:
+      - clamav-signatures:/var/lib/clamav
+    # Not in the network of the database. Fetches its signatures from the internet.
+    networks:
+      - scan
+
   db:
     image: postgres:18.6-alpine
     restart: unless-stopped
@@ -125,9 +150,13 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:?MAIL_FROM missing in .env}
+      VIRUS_SCAN: ${VIRUS_SCAN:-1}
       <<: *storage-env
     volumes:
       - files:/data/files
+    networks:
+      - default
+      - scan
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -154,9 +183,13 @@ services:
       DB_NAME: ${POSTGRES_DB}
       DB_USER: buketz_app
       DB_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing in secrets.env}
+      VIRUS_SCAN: ${VIRUS_SCAN:-1}
       <<: *storage-env
     volumes:
       - files:/data/files
+    networks:
+      - default
+      - scan
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -175,6 +208,10 @@ services:
 volumes:
   db-data:
   files:
+  clamav-signatures:
+
+networks:
+  scan:
 
 # Inline so that a stack without source code (only compose.yaml, .env and secrets.env) still gets the roles.
 configs:

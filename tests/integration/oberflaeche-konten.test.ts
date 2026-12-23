@@ -16,6 +16,7 @@ const newPassword = randomBytes(18).toString("base64url");
 
 const ACCOUNTS = "/admin/konten";
 const LOG = "/admin/protokoll";
+const SCAN = "/admin/virenscan";
 const SESSION_COOKIE = "buketz.session_token";
 
 type Person = { id: string; name: string; email: string; cookie: string };
@@ -247,7 +248,7 @@ DELETE FROM app.auth_user WHERE id IN (${ids}) OR email LIKE '%-${run}@buketz.te
 
 describe("access", () => {
   it("keeps the pages from everybody but an instance admin with a second factor", async () => {
-    for (const path of [ACCOUNTS, LOG]) {
+    for (const path of [ACCOUNTS, LOG, SCAN]) {
       const anonymous = await open(path, "");
       expect(anonymous.status, path).toBe(307);
       expect(anonymous.headers.get("location")).toContain("/anmelden");

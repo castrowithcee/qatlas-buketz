@@ -4,7 +4,9 @@ import type { Endpoint } from "../contract";
 import { fieldsParam, listQuery } from "../query";
 import {
   attachmentShape,
+  findingSchema,
   placementParamsSchema,
+  scanStatusSchema,
   taskParamsSchema,
 } from "./aufgaben";
 import { projectParamsSchema } from "./zugriff";
@@ -25,9 +27,12 @@ export const fileSchema = z.object({
   sha256: z
     .string()
     .meta({ description: "Checksum of the content, lowercase hex." }),
-  version: z
-    .int()
-    .meta({ description: "The current version, needed to add a new one." }),
+  version: z.int().meta({
+    description:
+      "The current version, needed to add a new one. A new one gets a higher number, not always the next.",
+  }),
+  scanStatus: scanStatusSchema,
+  finding: findingSchema,
   updatedOn: z.string().meta({
     description: "Date of the current version in UTC, YYYY-MM-DD.",
   }),
@@ -71,6 +76,7 @@ export const FILE_CORE_FIELDS = [
   "contentType",
   "size",
   "version",
+  "scanStatus",
 ] as const;
 
 export const fileListQuerySchema = listQuery(FILE_FIELDS, FILE_CORE_FIELDS);
@@ -106,6 +112,7 @@ export const ATTACHMENT_CORE_FIELDS = [
   "name",
   "contentType",
   "size",
+  "scanStatus",
   "attachedBy",
 ] as const;
 export const attachmentListQuerySchema = listQuery(
@@ -122,7 +129,7 @@ export const attachmentCreationSchema = z.strictObject({
 const FILES = "/api/v1/projects/{projectId}/files";
 const FILE = "/api/v1/files/{fileId}";
 const upload =
-  "The body is the content itself, neither a form nor encoded; its Content-Type is ignored. Beyond the size limit of the instance (100 MiB unless configured otherwise) the answer is 413 and nothing is kept. A repetition with the same Idempotency-Key has to send the content again and gets the first answer.";
+  "The body is the content itself, neither a form nor encoded; its Content-Type is ignored. Beyond the size limit of the instance (100 MiB unless configured otherwise) the answer is 413 and nothing is kept. A repetition with the same Idempotency-Key has to send the content again and gets the first answer. The file is scanned for malware first: until then only the account that uploaded it sees it, with the scanStatus pending, and everybody else the version before or nothing. The changes of the workspace name the file once it is released, and to that account alone when it is blocked.";
 
 const ATTACHMENTS = "/api/v1/tasks/{taskId}/attachments";
 const ATTACHMENT = "/api/v1/attachments/{attachmentId}";
@@ -173,7 +180,7 @@ export const dateienEndpoints: Endpoint[] = [
     path: `${FILE}/content`,
     summary: "The content of a file",
     description:
-      "For every member of its project, the current version with its number in the ETag header. Content-Type is the type the server determined.",
+      "For every member of its project, the current version with its number in the ETag header. Content-Type is the type the server determined. A blocked file answers 403 file_blocked.",
     params: fileParamsSchema,
     query: fileContentQuerySchema,
     responses: { 200: "binary" },

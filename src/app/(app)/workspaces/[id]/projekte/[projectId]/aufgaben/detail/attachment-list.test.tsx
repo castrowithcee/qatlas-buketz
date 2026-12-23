@@ -73,6 +73,9 @@ const item = (more: Partial<AttachmentItem>): AttachmentItem => ({
   },
   attachedOn: "2027-01-02",
   detachable: true,
+  fileVersion: 1,
+  scanStatus: "clean",
+  finding: null,
   ...more,
 });
 let task = 0;
@@ -123,6 +126,42 @@ describe("AttachmentList", () => {
     ).toBeNull();
     expect(paste(document.body, [file("p.png")]).defaultPrevented).toBe(false);
     expect(FakeRequest.sent).toHaveLength(0);
+  });
+
+  it("says in words what the virus scan says", () => {
+    const finding = { version: 2, name: "neu.png", threat: "Test.Virus" };
+    show([
+      item({ id: "a1", name: "wartet.png", scanStatus: "pending" }),
+      item({ id: "a2", scanStatus: "pending", fileVersion: 2 }),
+      item({ id: "a3", scanStatus: "unscanned" }),
+      item({ id: "a4", finding }),
+    ]);
+    expect(screen.getByText(/diese Datei noch nicht/)).toBeTruthy();
+    expect(screen.getByText(/diese Version noch nicht/)).toBeTruthy();
+    expect(screen.getByText(/^Ungeprüft\./)).toBeTruthy();
+    expect(
+      screen.getByText(/„neu\.png“ enthält.*Test\.Virus.*gilt weiter/),
+    ).toBeTruthy();
+    expect(
+      screen.getAllByRole("link", { name: /^Herunterladen/ }),
+    ).toHaveLength(4);
+  });
+
+  it("offers neither preview nor download of a blocked file", () => {
+    const { container } = show([
+      item({
+        scanStatus: "blocked",
+        finding: { version: 1, name: "bild.png", threat: "Test.Virus" },
+      }),
+    ]);
+    expect(screen.getByText(/^Gesperrt:.*Test\.Virus/)).toBeTruthy();
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Herunterladen/ })).toBeNull();
+    for (const name of [/^Vorschau/, /^Herunterladen/]) {
+      expect(
+        screen.getByRole<HTMLButtonElement>("button", { name }).disabled,
+      ).toBe(true);
+    }
   });
 
   it("uploads with progress, repeats with the same key and cancels", () => {

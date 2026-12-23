@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import { isScanEnabled } from "@/lib/clamav";
 import { query, withActingAccount } from "@/lib/db";
-import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import type { VersionConflict } from "@/lib/db/version";
+import { enqueue } from "@/lib/jobs";
 import { clientHasProjectPermission } from "@/lib/permissions";
 import {
   createStorageKey,
@@ -11,7 +13,7 @@ import {
   StorageTooLargeError,
   type StoredFile,
 } from "@/lib/storage";
-import { recordChange } from "@/lib/sync";
+import { recordFileChange } from "@/lib/sync";
 import { selectFile, type StoredFileInfo } from "./index";
 import {
   detectContentType,
@@ -19,12 +21,15 @@ import {
   normalizeFileName,
   SNIFFED_BYTES,
 } from "./rules";
+import type { ScanJob } from "./scan";
+import { FILE_WITH_VERSION } from "./shown";
 
 /**
  * An upload runs in steps, because no transaction may stay open while the content arrives:
  * beginUpload registers it as pending, receiveUpload streams it into the storage, releaseUpload
  * makes it a version after checking everything again. Whoever does not get that far calls
- * discardUpload. If the process dies in between, cleanUpFiles does it later.
+ * discardUpload. If the process dies in between, cleanUpFiles does it later. Others see the version
+ * once the worker has scanned it (scan.ts), or at once when the scan is turned off.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -80,7 +85,8 @@ async function findDestination(
   }>(
     isNew
       ? `SELECT workspace_id AS "workspaceId", id AS "projectId", NULL AS version FROM project WHERE id = $1`
-      : `SELECT workspace_id AS "workspaceId", project_id AS "projectId", version FROM file WHERE id = $1`,
+      : `SELECT f.workspace_id AS "workspaceId", f.project_id AS "projectId", v.number AS version
+           FROM ${FILE_WITH_VERSION} WHERE f.id = $1`,
     [id],
   );
   const place = found.rows[0];
@@ -153,8 +159,10 @@ export type ReleaseResult =
   { status: "released"; file: StoredFileInfo } | UploadRefusal;
 
 /**
- * Turns the pending upload into the first or next version. Rights and version are checked again,
- * they may have changed while the content arrived. Throws when the upload is no longer pending.
+ * Turns the pending upload into the first or next version, whose virus scan is pending then. Rights
+ * and version are checked again, they may have changed while the content arrived. A version of
+ * somebody else that is still pending is no conflict, that would tell of it: both get their number.
+ * Throws when the upload is no longer pending.
  */
 export function releaseUpload(
   actor: Actor,
@@ -162,6 +170,13 @@ export function releaseUpload(
   content: ReceivedContent,
 ): Promise<ReleaseResult> {
   return withActingAccount(actor, async (client) => {
+    // Before the checks: only a query that starts afterwards sees what the wait was for. Locks
+    // nothing for whoever may not edit.
+    if ("fileId" in target && UUID.test(target.fileId)) {
+      await client.query("SELECT 1 FROM file WHERE id = $1 FOR UPDATE", [
+        target.fileId,
+      ]);
+    }
     const destination = await findDestination(client, target);
     if (destination.status !== "ok") return destination;
     const { workspaceId, projectId } = destination;
@@ -171,28 +186,26 @@ export function releaseUpload(
     let number = 1;
     if ("fileId" in target) {
       fileId = target.fileId;
-      const conflict = await lockVersion(
-        client,
-        "file",
-        fileId,
-        target.version,
+      const next = await client.query<{ number: number }>(
+        "SELECT app.next_file_version($1) AS number",
+        [fileId],
       );
-      if (conflict) return conflict;
-      number = target.version + 1;
+      number = next.rows[0]!.number;
       name ??= (await selectFile(client, fileId, ["name"]))!.name!;
     } else {
       fileId = randomUUID();
       await client.query(
-        `INSERT INTO file (id, workspace_id, project_id, name, created_by, created_by_token)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
+        `INSERT INTO file
+           (id, workspace_id, project_id, name, created_by, created_by_token, only_for)
+         VALUES ($1, $2, $3, $4, $5, $6, $5)`,
         [fileId, workspaceId, projectId, name, ...by],
       );
     }
     await client.query(
       `INSERT INTO file_version
          (file_id, workspace_id, number, name, content_type, size, sha256, storage_key,
-          created_by, created_by_token)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          created_by, created_by_token, scan_state)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending')`,
       [
         fileId,
         workspaceId,
@@ -205,12 +218,6 @@ export function releaseUpload(
         ...by,
       ],
     );
-    if (number > 1) {
-      await client.query(
-        "UPDATE file SET name = $2, version = $3 WHERE id = $1",
-        [fileId, name, number],
-      );
-    }
     // After the version, which tells the trigger that the content stays. The cleanup may have been
     // faster, then its content is about to be deleted.
     const released = await client.query(
@@ -220,15 +227,17 @@ export function releaseUpload(
     if (released.rowCount !== 1) {
       throw new Error("The upload is no longer pending");
     }
+    if (isScanEnabled()) {
+      const job: ScanJob = { fileId, version: number };
+      await enqueue("files.scan", job, { client });
+    } else {
+      await client.query("SELECT app.release_unscanned_file($1, $2)", [
+        fileId,
+        number,
+      ]);
+    }
     const file = (await selectFile(client, fileId)) as StoredFileInfo;
-    await recordChange(client, {
-      workspaceId,
-      projectId,
-      objectType: "file",
-      objectId: file.id,
-      kind: "upsert",
-      version: file.version,
-    });
+    await recordFileChange(client, { fileId, version: number });
     return { status: "released" as const, file };
   });
 }
