@@ -538,6 +538,11 @@ describe("limits", () => {
       line: MAX_BLOCKS / 2 + 3,
       limit: MAX_BLOCKS,
     });
+    expect(error("> a\n\n".repeat(MAX_BLOCKS))).toEqual({
+      code: "too_many_blocks",
+      line: MAX_BLOCKS + 1,
+      limit: MAX_BLOCKS,
+    });
     expect(error(`a\n\n${"*a* ".repeat(MAX_PARAGRAPH_SYNTAX)}`)).toEqual({
       code: "paragraph_too_complex",
       line: 3,
@@ -631,6 +636,26 @@ describe("pages at a limit", () => {
     expect(check(items(MAX_BLOCKS / 2))).toMatchObject({
       issues: [{ code: "too_many_blocks", limit: MAX_BLOCKS }],
     });
+  }, 30_000);
+
+  it("the most blocks, as quotes on their own and in items", () => {
+    const quote = { type: "blockquote", content: [paragraph("b")] };
+    const code = {
+      type: "codeBlock",
+      content: [text("> a\n".repeat(20_000))],
+    };
+    comesBack([
+      code,
+      ...Array.from({ length: MAX_BLOCKS / 2 - 1 }, () => quote),
+    ]);
+    const item = { type: "listItem", content: [paragraph("a"), quote] };
+    const count = Math.floor((MAX_BLOCKS - 1) / 4);
+    comesBack([
+      {
+        type: "bulletList",
+        content: Array.from({ length: count }, () => item),
+      },
+    ]);
   }, 30_000);
 
   it("the most levels, each with a column and a style", () => {
