@@ -79,6 +79,7 @@ export function SaveBar({
   save,
   editor = false,
   submitLabel,
+  field,
   trigger,
   onDiscard = save.discard,
   current,
@@ -100,6 +101,8 @@ export function SaveBar({
   editor?: boolean;
   /** Names the submit button, which is then offered also before anything is entered. */
   submitLabel?: string;
+  /** An input that is sent: the button named by `submitLabel` stands beside it. */
+  field?: ReactNode;
   /**
    * For an input that opens in place and saves by itself: what opens it, and takes the focus back.
    * The mark stands beside it, and the bar only offers what to do with an input that is not saved.
@@ -117,6 +120,27 @@ export function SaveBar({
   function discard() {
     keepFocus();
     onDiscard();
+  }
+  if (field) {
+    return (
+      <div ref={bar} tabIndex={-1} className="flex flex-col gap-1">
+        {save.message && <Notice tone="error">{save.message}</Notice>}
+        <div className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">{field}</div>
+          <Button type="submit" disabled={save.sending} onClick={keepFocus}>
+            {save.state === "failed" ? "Erneut senden" : submitLabel}
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2">
+          <SaveMark state={save.state} />
+          {save.unsent && (
+            <Button look="quiet" onClick={discard} disabled={save.sending}>
+              Abbrechen
+            </Button>
+          )}
+        </div>
+      </div>
+    );
   }
   return (
     <div ref={bar} tabIndex={-1} className="flex flex-col gap-2 empty:hidden">

@@ -120,7 +120,7 @@ export function Sheet({
         </div>
       </header>
       <div
-        className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain ${side ? "px-5 py-2" : "p-4"} ${footer === null ? "pb-[max(1rem,env(safe-area-inset-bottom))]" : ""}`}
+        className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain ${side ? "px-5 py-2" : "p-4"} ${footer === null ? "pb-[max(1rem,env(safe-area-inset-bottom))]" : ""} has-data-pinned:scroll-pb-(--pinned-bar) has-data-pinned:pb-0`}
       >
         <ActionsContext value={actions}>{children}</ActionsContext>
       </div>

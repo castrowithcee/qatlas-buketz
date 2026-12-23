@@ -69,9 +69,7 @@ for (const { as, width } of [
     await expect(commentField(task)).toHaveValue(DRAFT);
     const comment = task.getByRole("listitem").filter({ hasText: DRAFT });
     await expect(comment).toHaveCount(0);
-    await task
-      .getByRole("button", { name: "Kommentieren", exact: true })
-      .click();
+    await task.getByRole("button", { name: "Senden", exact: true }).click();
     await expect(comment).toBeVisible();
     await expect(commentField(task)).toHaveValue("");
   });

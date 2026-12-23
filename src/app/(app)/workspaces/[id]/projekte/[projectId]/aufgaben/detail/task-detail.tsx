@@ -25,7 +25,7 @@ export function TaskDetail(context: TaskContext) {
   const title = control("title");
   return (
     // The key resets what is open when another task takes the place of this one.
-    <article key={task.id} className="flex min-w-0 flex-col gap-4">
+    <article key={task.id} className="flex min-w-0 flex-1 flex-col gap-4">
       <header className="flex flex-col gap-2">
         <ParentLine {...context} />
         <div className="flex flex-wrap items-start gap-x-2">

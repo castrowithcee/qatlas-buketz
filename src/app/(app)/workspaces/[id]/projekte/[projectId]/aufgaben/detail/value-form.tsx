@@ -20,12 +20,14 @@ export function ValueForm({
   control,
   statuses,
   collapsed,
+  late,
 }: {
   task: EditedTask;
   control: Control;
   statuses: StatusEntry[];
   /** Hidden, but still there without JavaScript, which could not add it. */
   collapsed: boolean;
+  late?: string;
 }) {
   const fill = useFillSheet();
   const place = useInPlace(task, control, fill.open);
@@ -88,6 +90,7 @@ export function ValueForm({
                 control={control}
                 values={place.value}
                 statuses={statuses}
+                late={late}
               />
             </span>
           </button>

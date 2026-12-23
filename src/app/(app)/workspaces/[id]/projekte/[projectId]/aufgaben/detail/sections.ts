@@ -14,8 +14,8 @@ export const TASK_SECTIONS: readonly TaskSection[] = [
   DescriptionSection,
   SubtasksSection,
   DependenciesSection,
-  ProjectsSection,
   AttachmentsSection,
   CommentsSection,
+  ProjectsSection,
   HistorySection,
 ];

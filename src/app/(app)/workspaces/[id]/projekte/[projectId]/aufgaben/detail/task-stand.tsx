@@ -113,7 +113,11 @@ export function TaskStand({
   if (lost) return <Unavailable prefix={prefix} />;
   if (!stand) return children;
   return (
-    <div ref={frame} tabIndex={-1} className="flex min-w-0 flex-col gap-4">
+    <div
+      ref={frame}
+      tabIndex={-1}
+      className="flex min-w-0 flex-1 flex-col gap-4"
+    >
       {deleted && (
         <section
           ref={notice}
@@ -133,7 +137,7 @@ export function TaskStand({
         <ReadOnlyInputs prefix={prefix} controls={controls} />
       )}
       {/* Always there: another element would drop the state of everything in it. */}
-      <fieldset role="none" disabled={deleted} className="min-w-0">
+      <fieldset role="none" disabled={deleted} className="contents">
         <TellTorn
           value={() => {
             if (before) setStand(before);

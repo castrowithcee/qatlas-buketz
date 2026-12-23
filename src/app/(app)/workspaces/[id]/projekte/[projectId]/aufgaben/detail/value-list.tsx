@@ -21,12 +21,14 @@ export function ValueList({
   controls,
   statuses,
   timeZones,
+  late,
 }: {
   task: EditedTask;
   /** The archived ones only show such an input. */
   controls: Control[];
   statuses: StatusEntry[];
   timeZones: string[];
+  late?: string;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const [latest, setLatest] = useState(controls);
@@ -76,6 +78,7 @@ export function ValueList({
             task={task}
             control={control}
             statuses={statuses}
+            late={late}
             collapsed={collapsed.includes(control)}
           />
         ) : (

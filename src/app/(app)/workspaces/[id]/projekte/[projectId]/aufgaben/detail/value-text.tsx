@@ -45,10 +45,13 @@ export function ValueText({
   control,
   values,
   statuses,
+  late,
 }: {
   control: Control;
   values: Values;
   statuses: StatusEntry[];
+  /** The deadline as shown while it is overdue. */
+  late?: string;
 }): ReactNode {
   const text = displayValue(control, values);
   if (!text) {
@@ -56,6 +59,11 @@ export function ValueText({
       <Chip tone="notice">Fehlt</Chip>
     ) : (
       <span className="text-muted">Leer</span>
+    );
+  }
+  if (control.name === "deadline" && text === late) {
+    return (
+      <span className="text-negative font-medium">{`${text}, überfällig`}</span>
     );
   }
   const id = values[control.name]?.[0];

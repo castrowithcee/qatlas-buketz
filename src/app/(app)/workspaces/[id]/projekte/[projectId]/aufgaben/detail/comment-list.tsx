@@ -12,7 +12,9 @@ import { Actor, actorLabel } from "@/app/_ui/actor";
 import { buttonClass, Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
 import { SaveBar, SaveMark } from "@/app/_ui/save-state";
+import { sectionClass, sectionHeading } from "@/app/_ui/section";
 import { notificationsRead } from "@/app/_ui/unread";
+import { useHeightVar } from "@/app/_ui/use-height-var";
 import { outcomeOf, taskKey, useSave, useUnsent } from "@/app/_ui/use-save";
 import { COMMENT_MAX_LENGTH } from "@/lib/tasks/rules";
 import {
@@ -67,30 +69,32 @@ export function CommentList({
 }) {
   const list = useOlder(first, (after) => olderCommentsAction(target, after));
   return (
-    <section className="flex flex-col gap-3">
-      <h3 className="text-base font-semibold">Kommentare</h3>
-      <OlderButton list={list}>Ältere Kommentare laden</OlderButton>
-      {list.items.length === 0 ? (
-        <p className="text-muted text-sm">Noch keine Kommentare.</p>
-      ) : (
-        <ol className="flex flex-col gap-3">
-          {list.items.toReversed().map((item) => (
-            <Comment
-              key={item.id}
-              place={{ accountId, target }}
-              item={item}
-              onChange={list.replace}
-              focus={focus?.commentId === item.id ? focus : undefined}
-            />
-          ))}
-        </ol>
-      )}
-      {canComment ? (
+    <>
+      <section className={sectionClass}>
+        <h3 className={sectionHeading}>Kommentare</h3>
+        <OlderButton list={list}>Ältere Kommentare laden</OlderButton>
+        {list.items.length === 0 ? (
+          <p className="text-muted">Noch keine Kommentare.</p>
+        ) : (
+          <ol className="flex flex-col">
+            {list.items.toReversed().map((item) => (
+              <Comment
+                key={item.id}
+                place={{ accountId, target }}
+                item={item}
+                onChange={list.replace}
+                focus={focus?.commentId === item.id ? focus : undefined}
+              />
+            ))}
+          </ol>
+        )}
+        {!canComment && <LostComments accountId={accountId} target={target} />}
+      </section>
+      {/* Beside the section, so that it can stay at the bottom of the whole task. */}
+      {canComment && (
         <NewComment accountId={accountId} target={target} draft={draft} />
-      ) : (
-        <LostComments accountId={accountId} target={target} />
       )}
-    </section>
+    </>
   );
 }
 
@@ -120,40 +124,52 @@ function NewComment({ draft, ...place }: Place & { draft: string }) {
     send: (value) =>
       addCommentAction(null, formData({ ...place.target, ...value })),
   });
+  const bar = useRef<HTMLFormElement>(null);
+  useHeightVar(bar, "--pinned-bar");
   return (
     <form
+      ref={bar}
+      data-pinned
       data-control="comment-new"
       action={action}
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
         save.save();
       }}
-      className="flex flex-col gap-2"
+      // Last and at the bottom: of the window, above the bar of a phone, or of the sheet around it.
+      className="bg-bg border-line sticky bottom-[calc(var(--phone-bar,3.5rem)+1px+env(safe-area-inset-bottom))] order-last mt-auto border-t py-3 in-[dialog]:bottom-0 in-[dialog]:-mx-5 in-[dialog]:px-5 in-[dialog]:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:bottom-0"
     >
       <Hidden fields={{ ...place.target, draft: save.value.draft || draft }} />
-      <MentionTextarea
-        label="Neuer Kommentar (Markdown)"
-        name="body"
-        rows={3}
-        required
-        maxLength={COMMENT_MAX_LENGTH}
-        readOnly={save.sending}
-        value={save.value.body}
-        search={(name) => mentionableAction(place.target, name)}
-        onText={(body) =>
-          save.edit(
-            body === ""
-              ? empty
-              : {
-                  body,
-                  draft:
-                    save.value.draft ||
-                    `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-                },
-          )
+      <SaveBar
+        save={save}
+        submitLabel="Senden"
+        field={
+          <MentionTextarea
+            pinned
+            label="Neuer Kommentar (Markdown)"
+            placeholder="Kommentar schreiben"
+            name="body"
+            rows={1}
+            required
+            maxLength={COMMENT_MAX_LENGTH}
+            readOnly={save.sending}
+            value={save.value.body}
+            search={(name) => mentionableAction(place.target, name)}
+            onText={(body) =>
+              save.edit(
+                body === ""
+                  ? empty
+                  : {
+                      body,
+                      draft:
+                        save.value.draft ||
+                        `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+                    },
+              )
+            }
+          />
         }
       />
-      <SaveBar save={save} submitLabel="Kommentieren" />
     </form>
   );
 }
@@ -174,9 +190,9 @@ function Comment({
     <li
       ref={ref}
       tabIndex={focus ? -1 : undefined}
-      className={`border-line rounded-box flex flex-col gap-2 border p-3 transition-colors duration-700 motion-reduce:transition-none ${lit ? "bg-notice-soft border-accent" : ""}`}
+      className={`rounded-box -mx-2 flex flex-col gap-1 border p-2 transition-colors duration-700 motion-reduce:transition-none ${lit ? "bg-notice-soft border-accent" : "border-transparent"}`}
     >
-      <div className="flex flex-wrap items-center gap-x-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-2">
         {item.author.type === "import" ? (
           <>
             <span className="min-w-0 break-words">{item.author.name}</span>
@@ -185,25 +201,30 @@ function Comment({
             </span>
           </>
         ) : (
-          <Actor actor={item.author} />
+          <span className="font-semibold">
+            <Actor actor={item.author} />
+          </span>
         )}
-        <time dateTime={item.createdAt} className="text-muted">
+        <time dateTime={item.createdAt} className="text-muted text-xs">
           {item.time}
         </time>
         {item.body !== null && item.edited && (
-          <span className="text-muted">bearbeitet</span>
+          <span className="text-muted text-xs">bearbeitet</span>
         )}
       </div>
-      {item.body === null ? (
-        <p className="text-muted text-sm">Kommentar gelöscht.</p>
-      ) : item.editable ? (
-        <EditableText place={place} item={item} onChange={onChange} />
-      ) : (
-        <SafeMarkdown mentions={item.mentions}>{item.body}</SafeMarkdown>
-      )}
-      {item.deletable && (
-        <Delete place={place} item={item} onChange={onChange} />
-      )}
+      {/* Below the name: beside the avatar and the gap after it. */}
+      <div className="flex min-w-0 flex-col gap-1 pl-[1.875rem]">
+        {item.body === null ? (
+          <p className="text-muted text-sm">Kommentar gelöscht.</p>
+        ) : item.editable ? (
+          <EditableText place={place} item={item} onChange={onChange} />
+        ) : (
+          <SafeMarkdown mentions={item.mentions}>{item.body}</SafeMarkdown>
+        )}
+        {item.deletable && (
+          <Delete place={place} item={item} onChange={onChange} />
+        )}
+      </div>
     </li>
   );
 }

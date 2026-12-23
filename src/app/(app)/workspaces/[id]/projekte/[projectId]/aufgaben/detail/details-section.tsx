@@ -1,6 +1,6 @@
 import { propertyName, propertyRow } from "@/app/_ui/property";
 import { timeZones } from "../time-zones";
-import { labelOf } from "../values";
+import { deadlineText, displayValue, labelOf } from "../values";
 import type { TaskContext } from "./context";
 import { editedTask } from "./edited-task";
 import { ValueList } from "./value-list";
@@ -27,6 +27,15 @@ export function DetailsSection(context: TaskContext) {
   const editable = own.filter(({ archived }) => canEdit && !archived);
   const listed = own.filter((control) => !editable.includes(control));
   if (own.length === 0) return null;
+  const { task } = context;
+  const deadline = own.find(({ name }) => name === "deadline");
+  // By its text, so that a value just changed is not marked before the server has judged it.
+  const late =
+    deadline &&
+    task.deadline &&
+    deadlineText(task.deadline, task.statusCategory).overdue
+      ? (displayValue(deadline, values) ?? undefined)
+      : undefined;
   return (
     <section aria-label="Angaben" className="@container flex flex-col">
       {editable.length > 0 && (
@@ -35,6 +44,7 @@ export function DetailsSection(context: TaskContext) {
           controls={own}
           statuses={statuses}
           timeZones={timeZones()}
+          late={late}
         />
       )}
       {listed.length > 0 && (
@@ -50,6 +60,7 @@ export function DetailsSection(context: TaskContext) {
                   control={control}
                   values={values}
                   statuses={statuses}
+                  late={late}
                 />
               </dd>
             </div>
