@@ -1,0 +1,200 @@
+// @vitest-environment happy-dom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  AttachmentList,
+  fileSize,
+  type AttachmentItem,
+} from "./attachment-list";
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("../attachment-actions", () => ({
+  attachFileAction: vi.fn(),
+  detachAttachmentAction: vi.fn(),
+  projectFilesAction: vi.fn(),
+}));
+
+class FakeRequest {
+  static sent: FakeRequest[] = [];
+  upload: { onprogress?: (event: object) => void } = {};
+  onloadend?: () => void;
+  status = 0;
+  responseText = "";
+  url = "";
+  key = "";
+  aborted = false;
+  open(_method: string, url: string) {
+    this.url = url;
+  }
+  setRequestHeader(_name: string, value: string) {
+    this.key = value;
+  }
+  send() {
+    FakeRequest.sent.push(this);
+  }
+  abort() {
+    this.aborted = true;
+    this.onloadend?.();
+  }
+  answer(status: number, body = "{}") {
+    this.status = status;
+    this.responseText = body;
+    this.onloadend?.();
+  }
+}
+
+beforeEach(() => {
+  FakeRequest.sent = [];
+  refresh.mockClear();
+  vi.stubGlobal("XMLHttpRequest", FakeRequest);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const item = (more: Partial<AttachmentItem>): AttachmentItem => ({
+  id: "a1",
+  file: "f1",
+  name: "bild.png",
+  contentType: "image/png",
+  size: 2048,
+  attachedBy: {
+    type: "agent",
+    tokenName: "Bot",
+    account: { id: "a", name: "Ada" },
+  },
+  attachedOn: "2027-01-02",
+  detachable: true,
+  ...more,
+});
+let task = 0;
+const show = (items: AttachmentItem[], canAttach = true) =>
+  render(
+    <article>
+      <AttachmentList
+        accountId="a"
+        target={{ workspaceId: "w", projectId: "p", taskId: `t${++task}` }}
+        items={items}
+        canAttach={canAttach}
+        maxBytes={10}
+      />
+    </article>,
+  );
+const file = (name: string, content = "x") => new File([content], name);
+const choose = (...files: File[]) =>
+  fireEvent.change(screen.getByLabelText("Dateien zum Hochladen"), {
+    target: { files },
+  });
+const paste = (at: Element, files: File[], types: string[] = ["Files"]) => {
+  const event = new Event("paste", { bubbles: true, cancelable: true });
+  Object.assign(event, { clipboardData: { files, types } });
+  act(() => void at.dispatchEvent(event));
+  return event;
+};
+
+describe("AttachmentList", () => {
+  it("previews images and PDF only, names an agent and offers a reader no change", () => {
+    const { container } = show(
+      [
+        item({ detachable: false }),
+        item({ id: "a2", name: "x.svg", contentType: "image/svg+xml" }),
+        item({ id: "a3", name: "y.pdf", contentType: "application/pdf" }),
+      ].map((entry) => ({ ...entry, detachable: false })),
+      false,
+    );
+    expect(screen.getAllByText("von Agent ‚Bot‘ für Ada")).toHaveLength(3);
+    expect(container.querySelectorAll("img")).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Vorschau/ })).toHaveLength(
+      2,
+    );
+    expect(
+      screen.getAllByRole("link", { name: /^Herunterladen/ }),
+    ).toHaveLength(3);
+    expect(
+      screen.queryByRole("button", { name: /Lösen|hochladen/ }),
+    ).toBeNull();
+    expect(paste(document.body, [file("p.png")]).defaultPrevented).toBe(false);
+    expect(FakeRequest.sent).toHaveLength(0);
+  });
+
+  it("uploads with progress, repeats with the same key and cancels", () => {
+    show([]);
+    choose(file("a b.txt"));
+    const [first] = FakeRequest.sent;
+    expect(first!.url).toContain("/projects/p/attachments?name=a%20b.txt");
+    act(() =>
+      first!.upload.onprogress!({
+        lengthComputable: true,
+        loaded: 1,
+        total: 2,
+      }),
+    );
+    expect(screen.getByText("50 %")).toBeTruthy();
+    act(() => first!.answer(0));
+    expect(screen.getByRole("alert").textContent).toContain("unterbrochen");
+    fireEvent.click(screen.getByRole("button", { name: "Erneut senden" }));
+    const second = FakeRequest.sent[1]!;
+    expect(second.key).toBe(first!.key);
+    fireEvent.click(screen.getByRole("button", { name: /^Abbrechen/ }));
+    expect(second.aborted).toBe(true);
+    expect(screen.queryByText("a b.txt")).toBeNull();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("explains a refusal and does not send what is too large", () => {
+    show([]);
+    choose(file("klein.txt"), file("groß.bin", "x".repeat(11)));
+    expect(FakeRequest.sent).toHaveLength(1);
+    expect(screen.getByRole("alert").textContent).toContain("zu groß");
+    act(() => FakeRequest.sent[0]!.answer(403));
+    expect(screen.getByText("Dafür fehlt dir die Berechtigung.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Erneut senden" })).toBeNull();
+    for (const button of screen.getAllByRole("button", {
+      name: /^Verwerfen/,
+    })) {
+      fireEvent.click(button);
+    }
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("takes pasted files, but leaves text in an input and other dialogs alone", () => {
+    show([]);
+    const elsewhere = document.body.appendChild(
+      document.createElement("input"),
+    );
+    paste(elsewhere, [file("a.png")]);
+    const inside = screen
+      .getByRole("region", { name: "Anhänge" })
+      .appendChild(document.createElement("textarea"));
+    paste(inside, [file("a.png")], ["text/plain", "Files"]);
+    paste(inside, [], ["text/plain"]);
+    expect(FakeRequest.sent).toHaveLength(0);
+    expect(paste(document.body, [file("a.png")]).defaultPrevented).toBe(true);
+    expect(FakeRequest.sent).toHaveLength(1);
+    elsewhere.remove();
+  });
+
+  it("uploads dropped files", () => {
+    show([]);
+    fireEvent.drop(screen.getByRole("region", { name: "Anhänge" }), {
+      dataTransfer: { types: ["Files"], files: [file("z.txt")] },
+    });
+    expect(FakeRequest.sent).toHaveLength(1);
+  });
+
+  it("writes sizes in German", () => {
+    expect([0, 1536, 5 * 1024 * 1024].map(fileSize)).toEqual([
+      "0 B",
+      "1,5 KB",
+      "5 MB",
+    ]);
+  });
+});

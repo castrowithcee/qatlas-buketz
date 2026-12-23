@@ -260,7 +260,15 @@ INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, vers
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
   SELECT id, workspace_id, n, title, type_id, '' FROM app.page, generate_series(1, 2) n
    WHERE id IN (${list(Object.values(places))});
-COMMIT;`,
+INSERT INTO app.file (id, workspace_id, project_id, name)
+  SELECT id, workspace_id, id, 'x' FROM app.project WHERE id IN (${list(Object.values(places))});
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  SELECT id, workspace_id, 1, name, 'x', 0, repeat('0', 64), concat_ws('/', substr(id::text, 1, 2), substr(id::text, 3, 2), replace(id::text, '-', '')) FROM app.file
+   WHERE id IN (${list(Object.values(places))});
+COMMIT;
+INSERT INTO app.task_attachment (task_id, workspace_id, project_id, file_id)
+  SELECT task_id, workspace_id, project_id, project_id FROM app.task_project
+   WHERE task_id IN (${list(Object.values(tasks))});`,
   );
   expect(out).not.toContain("ERROR");
 });
@@ -381,6 +389,17 @@ describe("what the policies show", () => {
         "project.view",
       ]),
     ),
+    ...assignments.flatMap(([t, p]) =>
+      [
+        ["task", tasks[t]],
+        ["place", places[p]],
+      ].map((asked) => [
+        "task_attachment",
+        `${tasks[t]} ${places[p]}`,
+        ...asked,
+        "project.view",
+      ]),
+    ),
     ["task_dependency", tasks.t2, "task", tasks.t2, "project.view"],
     ["task_dependency", tasks.t2, "task", tasks.t1, "project.view"],
     ["task_parent", tasks.t2, "task", tasks.t2, "project.view"],
@@ -422,6 +441,7 @@ describe("what the policies show", () => {
   UNION ALL SELECT 'task_dependency', task_id::text FROM app.task_dependency WHERE task_id ${ownTasks}
   UNION ALL SELECT 'task_parent', task_id::text FROM app.task_parent WHERE task_id ${ownTasks}
   UNION ALL SELECT 'task_project', concat_ws(' ', task_id, project_id) FROM app.task_project WHERE task_id ${ownTasks}
+  UNION ALL SELECT 'task_attachment', concat_ws(' ', task_id, project_id) FROM app.task_attachment WHERE task_id ${ownTasks}
   UNION ALL SELECT 'change', concat_ws(' ', object_id, project_id) FROM app.change WHERE object_id ${ownTasks}
   UNION ALL SELECT 'place', id::text FROM app.place WHERE id ${ownPlaces}
   UNION ALL SELECT 'place_group', concat_ws(' ', place_id, group_id) FROM app.place_group WHERE place_id ${ownPlaces}
@@ -458,6 +478,7 @@ SELECT count(*), count(*) FILTER (WHERE single.key IS NULL), count(*) FILTER (WH
       `SELECT 'task', id FROM app.task WHERE id ${ownTasks}
 UNION ALL SELECT 'task_project', task_id FROM app.task_project WHERE task_id ${ownTasks}
 UNION ALL SELECT 'comment', task_id FROM app.task_comment WHERE task_id ${ownTasks}
+UNION ALL SELECT 'attachment', task_id FROM app.task_attachment WHERE task_id ${ownTasks}
 UNION ALL SELECT 'page', id FROM app.page WHERE id ${ownPlaces}
 UNION ALL SELECT 'change', object_id FROM app.change WHERE object_id ${ownTasks};
 DELETE FROM app.task WHERE id ${ownTasks} RETURNING 'deleted', id;`,
