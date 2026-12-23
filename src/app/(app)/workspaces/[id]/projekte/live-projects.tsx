@@ -17,6 +17,7 @@ const SHOWN = new Set([
   "field_definition",
   "field_option",
   "project_field",
+  "project_list_view",
 ]);
 const isShown = ({ type }: Change) => SHOWN.has(type);
 

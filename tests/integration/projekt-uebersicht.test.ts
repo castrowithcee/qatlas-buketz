@@ -529,7 +529,16 @@ ROLLBACK;`,
         version: 2,
         options: { columns: "projekt" },
       }),
-    ).toEqual({ status: "invalid_options" });
+    ).toEqual({ status: "invalid_options", ignored: [] });
+    expect(
+      await changeProjectView(actor("editor"), ws.own, view.id, {
+        version: 2,
+        options: { sort: "unbekannt" },
+      }),
+    ).toEqual({
+      status: "invalid_options",
+      ignored: [{ key: "sortierung", value: "unbekannt" }],
+    });
     expect(
       await removeProjectView(actor("editor"), ws.own, view.id, 2),
     ).toEqual({ status: "removed" });
@@ -610,5 +619,111 @@ ${join}`
       }
       await removeProjectView(actor("owner"), ws.own, left!.id, left!.version);
     }
+  });
+
+  const VIEWS = () => `/api/v1/workspaces/${ws.own}/project-views`;
+  const send = (
+    method: "GET" | "POST" | "PATCH" | "DELETE",
+    path: string,
+    who: Who,
+    body?: object,
+    headers: Record<string, string> = {},
+  ) =>
+    fetch(new URL(path, baseUrl), {
+      method,
+      headers: {
+        Authorization: `Bearer ${tokens[who].token}`,
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...(method === "GET" ? {} : { "Idempotency-Key": randomUUID() }),
+        ...headers,
+      },
+      body: body && JSON.stringify(body),
+    });
+  async function answer<T>(response: Response, status = 200): Promise<T> {
+    const body = await response.json();
+    expect(response.status, JSON.stringify(body)).toBe(status);
+    return body;
+  }
+  const changes = `/api/v1/workspaces/${ws.own}/changes`;
+  const cursor = async (who: Who) =>
+    (await answer<{ nextCursor: string }>(await send("GET", changes, who)))
+      .nextCursor;
+  const about = async (who: Who, after: string, id: string) =>
+    (
+      await answer<{ data: { type: string; id: string; kind: string }[] }>(
+        await send("GET", `${changes}?limit=100&after=${after}`, who),
+      )
+    ).data
+      .filter((entry) => entry.type === "project_list_view" && entry.id === id)
+      .map(({ kind }) => kind);
+
+  it("are managed through the API", async () => {
+    const view = await answer<ProjectView>(
+      await send("POST", VIEWS(), "editor", {
+        name: "API",
+        presentation: "board",
+        options: { sort: "zieltermin" },
+      }),
+      201,
+    );
+    const one = `${VIEWS()}/${view.id}`;
+    expect(await answer(await send("GET", one, "editor"))).toMatchObject({
+      workspaceId: ws.own,
+      resolved: { query: expect.stringContaining("?"), ignored: [] },
+    });
+    expect(await answer(await send("GET", VIEWS(), "editor"))).toEqual({
+      data: [{ id: view.id, name: "API", shared: false, version: 1 }],
+      nextCursor: null,
+    });
+    await answer(await send("GET", one, "guest"), 404);
+    await answer(await send("GET", one, "outsider"), 404);
+    await answer(await send("GET", VIEWS(), "outsider"), 404);
+    await answer(await send("GET", VIEWS(), "single"), 404);
+    await answer(
+      await send("PATCH", one, "editor", { version: 9, name: "x" }),
+      409,
+    );
+    expect(
+      (
+        await send("DELETE", one, "editor", undefined, {
+          "If-Match": "1",
+        })
+      ).status,
+    ).toBe(204);
+  });
+
+  it("tell of their changes only to who may see them", async () => {
+    const who = ["editor", "guest", "single"] as const;
+    const since = async () =>
+      Object.fromEntries(
+        await Promise.all(who.map(async (w) => [w, await cursor(w)] as const)),
+      ) as Record<(typeof who)[number], string>;
+    const seen = async (after: Awaited<ReturnType<typeof since>>, id: string) =>
+      Promise.all(who.map((w) => about(w, after[w], id)));
+
+    let after = await since();
+    const view = await create("editor", "Still");
+    expect(await seen(after, view.id)).toEqual([["upsert"], [], []]);
+
+    after = await since();
+    const shared = await change("editor", view, { shared: true });
+    expect(await seen(after, view.id)).toEqual([["upsert"], ["upsert"], []]);
+
+    const whileShared = after;
+    after = await since();
+    const back = await change("editor", shared, { shared: false });
+    expect(await seen(after, view.id)).toEqual([
+      ["delete", "upsert"],
+      ["delete"],
+      [],
+    ]);
+    // The history does not tell the others of the view that became personal.
+    expect(await about("guest", whileShared.guest, view.id)).toEqual([
+      "delete",
+    ]);
+
+    after = await since();
+    await removeProjectView(actor("editor"), ws.own, view.id, back.version);
+    expect(await seen(after, view.id)).toEqual([["delete"], [], []]);
   });
 });

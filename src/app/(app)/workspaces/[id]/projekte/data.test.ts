@@ -17,6 +17,7 @@ const source: ProjectSource = {
 };
 const view = (options: object): ProjectView => ({
   id: VIEW,
+  workspaceId: VIEW,
   name: "Von mir",
   shared: true,
   own: false,

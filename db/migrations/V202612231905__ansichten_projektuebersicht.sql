@@ -87,3 +87,60 @@ END;
 $$;
 CREATE TRIGGER workspace_member_project_list_views BEFORE DELETE ON app.workspace_member
   FOR EACH ROW EXECUTE FUNCTION app.remove_personal_project_list_views();
+
+-- Entries about such a view belong to no project. Like those about a saved view they name the
+-- author of a personal one.
+ALTER TABLE app.change DROP CONSTRAINT change_check;
+ALTER TABLE app.change ADD CONSTRAINT change_check CHECK (
+  CASE WHEN kind IN ('access_lost', 'access_gained') THEN account_id IS NOT NULL
+       WHEN object_type = 'workspace_view' THEN account_id IS NOT NULL
+       ELSE account_id IS NULL
+            OR object_type IN ('saved_view', 'project_list_view', 'file', 'task_attachment') END);
+
+-- For recordProjectViewChange in src/lib/sync.
+CREATE FUNCTION app.record_project_list_view_change(
+  ws uuid, object uuid, change_kind text, object_version integer, only_for uuid
+) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NOT (app.is_workspace_member(ws) AND app.token_covers_workspace(ws)) THEN
+    RAISE EXCEPTION 'no access to the workspace' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF change_kind NOT IN ('upsert', 'delete') THEN
+    RAISE EXCEPTION 'access entries arise from the membership only' USING ERRCODE = 'check_violation';
+  END IF;
+  PERFORM app.append_change(
+    ws, NULL, 'project_list_view', object, change_kind, object_version, only_for);
+END;
+$$;
+
+-- As before, with the views of the project overview: none for a token for single projects, and the
+-- upserts of a shared one only while it is shared.
+ALTER POLICY change_select ON app.change
+  USING (
+    CASE
+      WHEN kind = 'access_lost' THEN
+        account_id = (SELECT app.acting_account())
+        AND CASE WHEN project_id IS NULL THEN app.token_reaches_workspace(workspace_id)
+                 ELSE app.token_covers_project(project_id) END
+      WHEN account_id <> (SELECT app.acting_account()) THEN false
+      WHEN object_type = 'workspace_view' THEN
+        app.is_workspace_member(workspace_id) AND app.token_covers_workspace(workspace_id)
+      WHEN object_type = 'project_list_view' THEN
+        app.is_workspace_member(workspace_id) AND app.token_covers_workspace(workspace_id)
+        AND (kind <> 'upsert' OR account_id IS NOT NULL
+             OR object_id IN (SELECT v.id FROM app.project_list_view v WHERE v.shared))
+      WHEN object_type = 'saved_view' AND kind = 'upsert' AND account_id IS NULL THEN
+        project_id IN (SELECT app.places_with_permission('project.view'))
+        AND object_id IN (SELECT v.id FROM app.saved_view v WHERE v.shared)
+      WHEN project_id IS NOT NULL THEN
+        project_id IN (SELECT app.places_with_permission('project.view'))
+      WHEN object_type = 'workspace_member' AND object_id <> (SELECT app.acting_account()) THEN
+        app.has_workspace_permission(workspace_id, 'members.manage')
+      WHEN object_type = 'group' THEN
+        object_id IN (SELECT app.visible_groups())
+        OR app.has_workspace_permission(workspace_id, 'members.manage')
+      ELSE app.is_workspace_member(workspace_id)
+    END);

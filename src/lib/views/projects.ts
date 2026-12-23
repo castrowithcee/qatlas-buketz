@@ -1,10 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
+import { loadProjectSource } from "@/app/(app)/workspaces/[id]/projekte/data";
+import { projectViewQuery } from "@/app/(app)/workspaces/[id]/projekte/view-options";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasWorkspacePermission } from "@/lib/permissions";
+import { recordProjectViewChange } from "@/lib/sync";
+import { resolveProjectOptions, type IgnoredPart } from "./content";
 import {
   normalizeViewName,
   projectViewOptionsSchema,
@@ -14,7 +18,7 @@ import {
 import { reaches, UUID } from "./workspace";
 
 /**
- * Saved views of the project overview of a workspace, without entries in the changes. A personal
+ * Saved views of the project overview of a workspace. A personal
  * view exists only for the account that created it, a shared one for every member. Sharing needs
  * projects.create; a shared view is changed by its author and by whoever holds
  * workspace_settings.manage. A view the actor does not see answers like one that does not exist.
@@ -25,6 +29,7 @@ import { reaches, UUID } from "./workspace";
 
 export type ProjectView = {
   id: string;
+  workspaceId: string;
   name: string;
   shared: boolean;
   /** Created by the actor. */
@@ -35,12 +40,11 @@ export type ProjectView = {
   options: StoredProjectViewOptions;
   version: number;
 };
-type Row = ProjectView & { hasAuthor: boolean; position: string };
+type Row = ProjectView & { createdBy: string | null; position: string };
 
 /** $1 is the workspace, $2 the acting account. */
-const SELECT = `SELECT id, name, shared, presentation, options, version,
-       position::text AS position,
-       created_by IS NOT NULL AS "hasAuthor",
+const SELECT = `SELECT id, workspace_id AS "workspaceId", name, shared, presentation, options,
+       version, position::text AS position, created_by AS "createdBy",
        COALESCE(created_by = $2, false) AS own,
        COALESCE(created_by = $2, false)
          OR (shared AND app.has_workspace_permission($1, 'workspace_settings.manage')) AS "canChange"
@@ -48,6 +52,7 @@ const SELECT = `SELECT id, name, shared, presentation, options, version,
 
 const toView = (row: Row): ProjectView => ({
   id: row.id,
+  workspaceId: row.workspaceId,
   name: row.name,
   shared: row.shared,
   own: row.own,
@@ -101,10 +106,123 @@ export function listProjectViews(
   });
 }
 
-type Invalid = { status: "invalid_name" | "invalid_options" | "not_found" };
+export type ProjectViewCursor = { position: string; id: string };
+export type ProjectViewPage = {
+  items: ProjectView[];
+  next: ProjectViewCursor | null;
+};
+
+/** listProjectViews page by page. */
+export function listProjectViewsPage(
+  actor: Actor,
+  workspaceId: string,
+  input: { limit: number; after: ProjectViewCursor | null },
+): Promise<ProjectViewPage | null> {
+  return withActingAccount(actor, async (client) => {
+    if (!(await reaches(client, workspaceId))) return null;
+    const result = await client.query<Row>(
+      `${SELECT} AND ($3::numeric IS NULL OR (position, id) > ($3::numeric, $4::uuid))
+        ORDER BY project_list_view.position, id LIMIT $5`,
+      [
+        workspaceId,
+        actor.accountId,
+        input.after?.position ?? null,
+        input.after?.id ?? null,
+        input.limit + 1,
+      ],
+    );
+    const page = result.rows.slice(0, input.limit);
+    const last = page.at(-1);
+    return {
+      items: page.map(toView),
+      next:
+        last && result.rows.length > input.limit
+          ? { position: last.position, id: last.id }
+          : null,
+    };
+  });
+}
+
+export function getProjectView(
+  actor: Actor,
+  workspaceId: string,
+  viewId: string,
+): Promise<ProjectView | null> {
+  return withActingAccount(actor, async (client) => {
+    const row = await selectView(client, actor, workspaceId, viewId);
+    return row && toView(row);
+  });
+}
+
+export type ResolvedProjectView = {
+  view: ProjectView;
+  options: ReturnType<typeof resolveProjectOptions>["options"];
+  /** The query of the address that shows the view, with "?" or empty. */
+  query: string;
+  ignored: IgnoredPart[];
+};
+
+/** The view as it opens for the actor: what no longer exists is left out and named. */
+export async function resolveProjectView(
+  actor: Actor,
+  workspaceId: string,
+  viewId: string,
+): Promise<ResolvedProjectView | null> {
+  const view = await getProjectView(actor, workspaceId, viewId);
+  const source = view && (await loadProjectSource(actor, workspaceId));
+  if (!view || !source) return null;
+  const { options, ignored } = resolveProjectOptions(view.options, source);
+  const query = projectViewQuery({
+    ...options,
+    presentation: view.presentation,
+  });
+  return { view, options, query, ignored };
+}
+
+type InvalidOptions = {
+  status: "invalid_options";
+  /** The parts the workspace does not offer, none when the shape is wrong. */
+  ignored: IgnoredPart[];
+};
+type Invalid = InvalidOptions | { status: "invalid_name" | "not_found" };
+
+/** New content is taken only when the display options of the overview understand all of it. */
+async function checkOptions(
+  actor: Actor,
+  workspaceId: string,
+  input: unknown,
+): Promise<
+  | { status: "ok"; options: StoredProjectViewOptions }
+  | InvalidOptions
+  | { status: "not_found" }
+> {
+  const source = await loadProjectSource(actor, workspaceId);
+  if (!source) return { status: "not_found" };
+  const parsed = projectViewOptionsSchema.safeParse(input);
+  if (!parsed.success) return { status: "invalid_options", ignored: [] };
+  const { ignored } = resolveProjectOptions(parsed.data, source);
+  return ignored.length > 0
+    ? { status: "invalid_options", ignored }
+    : { status: "ok", options: parsed.data };
+}
+
+const record = (
+  client: PoolClient,
+  row: Pick<Row, "id" | "workspaceId" | "createdBy">,
+  shared: boolean,
+  version: number | null,
+  kind: "upsert" | "delete" = "upsert",
+) =>
+  recordProjectViewChange(client, {
+    workspaceId: row.workspaceId,
+    viewId: row.id,
+    kind,
+    version,
+    onlyFor: shared ? null : row.createdBy,
+  });
 
 /** Adds a personal view behind all others. */
-export function createProjectView(
+export async function createProjectView(
   actor: Actor,
   workspaceId: string,
   input: {
@@ -113,14 +231,19 @@ export function createProjectView(
     options: unknown;
   },
 ): Promise<{ status: "created"; view: ProjectView } | Invalid> {
+  // Judged in this order: access, name, options. The options need transactions of their own.
+  const reached = await withActingAccount(actor, (client) =>
+    reaches(client, workspaceId),
+  );
+  if (!reached) return { status: "not_found" };
+  const name = normalizeViewName(input.name);
+  if (name === null) return { status: "invalid_name" };
+  const checked = await checkOptions(actor, workspaceId, input.options);
+  if (checked.status !== "ok") return checked;
   return withActingAccount(actor, async (client) => {
     if (!(await reaches(client, workspaceId))) {
       return { status: "not_found" as const };
     }
-    const name = normalizeViewName(input.name);
-    if (name === null) return { status: "invalid_name" as const };
-    const parsed = projectViewOptionsSchema.safeParse(input.options);
-    if (!parsed.success) return { status: "invalid_options" as const };
     await lockViewOrder(client, workspaceId);
     const id = randomUUID();
     await client.query(
@@ -135,10 +258,11 @@ export function createProjectView(
         actor.accountId,
         name,
         input.presentation,
-        JSON.stringify(parsed.data),
+        JSON.stringify(checked.options),
       ],
     );
     const row = (await selectView(client, actor, workspaceId, id))!;
+    await record(client, row, false, row.version);
     return { status: "created" as const, view: toView(row) };
   });
 }
@@ -157,7 +281,7 @@ export type ChangeProjectViewResult =
  * shares it or takes the sharing back. A foreign view that is no longer shared is personal to its
  * author again, and the actor does not see it any more.
  */
-export function changeProjectView(
+export async function changeProjectView(
   actor: Actor,
   workspaceId: string,
   viewId: string,
@@ -170,21 +294,19 @@ export function changeProjectView(
     shared?: boolean;
   },
 ): Promise<ChangeProjectViewResult> {
+  // Judged before the input, so that a hidden view answers like a missing one.
+  if (!(await getProjectView(actor, workspaceId, viewId))) {
+    return { status: "not_found" };
+  }
+  const name =
+    change.name === undefined ? undefined : normalizeViewName(change.name);
+  if (name === null) return { status: "invalid_name" };
+  const checked =
+    change.options === undefined
+      ? undefined
+      : await checkOptions(actor, workspaceId, change.options);
+  if (checked && checked.status !== "ok") return checked;
   return withActingAccount(actor, async (client) => {
-    // Judged before the input, so that a hidden view answers like a missing one.
-    if (!(await selectView(client, actor, workspaceId, viewId))) {
-      return { status: "not_found" as const };
-    }
-    const name =
-      change.name === undefined ? undefined : normalizeViewName(change.name);
-    if (name === null) return { status: "invalid_name" as const };
-    const parsed =
-      change.options === undefined
-        ? undefined
-        : projectViewOptionsSchema.safeParse(change.options);
-    if (parsed && !parsed.success) {
-      return { status: "invalid_options" as const };
-    }
     await lockViewOrder(client, workspaceId);
     const before = await selectView(client, actor, workspaceId, viewId);
     if (!before) return { status: "not_found" as const };
@@ -201,7 +323,7 @@ export function changeProjectView(
       return { status: "forbidden" as const };
     }
     const unshare = change.shared === false && before.shared;
-    if (unshare && !before.hasAuthor) {
+    if (unshare && before.createdBy === null) {
       return { status: "author_gone" as const };
     }
     const conflict = await lockVersion(
@@ -233,7 +355,7 @@ export function changeProjectView(
         before.id,
         name ?? before.name,
         change.presentation ?? before.presentation,
-        JSON.stringify(parsed ? parsed.data : before.options),
+        JSON.stringify(checked ? checked.options : before.options),
         position,
         before.shared || share,
       ],
@@ -245,7 +367,12 @@ export function changeProjectView(
         [before.id],
       );
       const { version } = result.rows[0]!;
+      // For everybody else the view is gone, without telling its version.
+      await record(client, row, true, null, "delete");
       row = { ...row, shared: false, canChange: row.own, version };
+      await record(client, row, false, version);
+    } else if (row.version !== before.version) {
+      await record(client, row, row.shared, row.version);
     }
     return { status: "changed" as const, view: toView(row) };
   });
@@ -271,6 +398,7 @@ export function removeProjectView(
     );
     if (conflict) return conflict;
     await client.query("DELETE FROM project_list_view WHERE id = $1", [row.id]);
+    await record(client, row, row.shared, row.version, "delete");
     return { status: "removed" as const };
   });
 }
