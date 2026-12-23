@@ -323,9 +323,20 @@ describe("runUpload", () => {
     rows.clear();
     steps.begin.mockRejectedValueOnce(errors.notFound());
     await runUpload(upload("x"), actor, steps);
-    const { request, left } = inParts(10);
-    expect((await runUpload(request, actor, steps)).status).toBe(404);
-    expect(left()).toBe(0);
+    // Once stored before the lookup, once between that and begin.
+    for (const meanwhile of [false, true]) {
+      if (meanwhile) {
+        rows.clear();
+        steps.begin.mockImplementationOnce(async () => {
+          steps.begin.mockRejectedValueOnce(errors.notFound());
+          await runUpload(upload("x"), actor, steps);
+          throw errors.notFound();
+        });
+      }
+      const { request, left } = inParts(10);
+      expect((await runUpload(request, actor, steps)).status).toBe(404);
+      expect(left()).toBe(0);
+    }
   });
 
   it("answers with the success that made its own refusal, not with that", async () => {

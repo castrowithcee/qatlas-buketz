@@ -254,8 +254,9 @@ export async function runUpload<Upload, Content extends { sha256: string }>(
   };
   const run = (hash: string, execute: () => Promise<Response>) =>
     runOnce(actor, key, hash, execute, refusalToStore);
-  const refuse = (error: unknown) =>
+  const refuse = (error: unknown, first = () => {}) =>
     run(metadata, async () => {
+      first();
       throw error;
     });
 
@@ -267,7 +268,11 @@ export async function runUpload<Upload, Content extends { sha256: string }>(
     upload = await steps.begin();
   } catch (error) {
     try {
-      return await refuse(error);
+      let isRepetition = true;
+      const response = await refuse(error, () => (isRepetition = false));
+      // The same refusal may have been stored since the lookup.
+      if (isRepetition) await digest(body, steps.maxBytes);
+      return response;
     } catch (failed) {
       // The same request may have succeeded since the lookup and be the reason for the refusal.
       const meanwhile =
