@@ -39,6 +39,19 @@ describe("a setting of the instance", () => {
     expect(await getInstanceSetting("trash.max_days")).toBe(365);
   });
 
+  it("limits the streams as preset when a number does not fit", async () => {
+    const preset = { account: 30, token: 10 };
+    for (const value of [{ account: 0, token: 10 }, { account: 30 }, 5]) {
+      stored({ value, version: "v" });
+      expect(await getInstanceSetting("sync.stream_limits")).toEqual(preset);
+    }
+    stored({ value: { account: 5, token: 1 }, version: "v" });
+    expect(await getInstanceSetting("sync.stream_limits")).toEqual({
+      account: 5,
+      token: 1,
+    });
+  });
+
   it("is checked before it is stored, and stored normalized", async () => {
     expect(
       await changeInstanceSetting(actor, KEY, ["nein"], null),

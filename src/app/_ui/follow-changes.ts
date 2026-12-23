@@ -104,6 +104,7 @@ export function followChanges({
     offline ??= setTimeout(() => onConnection("offline"), OFFLINE_AFTER_MS);
   }
 
+  /** Only after an event: a stream over the limit opens as well, just to end. */
   function alive() {
     const back = !connected;
     connected = true;
@@ -154,7 +155,6 @@ export function followChanges({
       interrupted();
       open();
     }, SILENCE_MS);
-    stream.onopen = alive;
     stream.onerror = () => {
       interrupted();
       // Otherwise the browser connects again by itself.
@@ -180,8 +180,18 @@ export function followChanges({
     });
     stream.addEventListener("end", (event) => {
       const { reason } = JSON.parse(event.data) as { reason: string };
+      if (reason === "too_many_streams") return wait();
       end(reason === "access_lost" ? "lost" : "signed_out");
     });
+  }
+
+  /** Other windows of the account hold every stream it may have. */
+  function wait() {
+    source?.close();
+    source = null;
+    interrupted();
+    retry = setTimeout(open, delay);
+    delay = Math.min(delay * 2, RETRY_MAX_MS);
   }
 
   /** The browser does not say why it gave up, so the changes call is asked. */
