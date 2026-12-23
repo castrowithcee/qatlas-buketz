@@ -8,5 +8,6 @@ export const SEARCH_KINDS = [
   "project",
   "teamspace",
   "file",
+  "page",
 ] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];

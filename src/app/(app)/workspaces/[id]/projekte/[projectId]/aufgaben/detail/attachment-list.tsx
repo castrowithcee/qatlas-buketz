@@ -15,7 +15,11 @@ import { Select } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { Sheet } from "@/app/_ui/sheet";
-import { INLINE_CONTENT_TYPES } from "@/lib/files/rules";
+import {
+  INLINE_CONTENT_TYPES,
+  isMarkdownName,
+  MARKDOWN_FILE_MAX_BYTES,
+} from "@/lib/files/rules";
 import type { Finding, ScanStatus } from "@/lib/files/shown";
 import {
   attachFileAction,
@@ -32,6 +36,7 @@ import {
   useUploads,
   type Upload,
 } from "./uploads";
+import { PageFromFile } from "./page-from-file";
 import { ScanNote } from "./scan-note";
 import { Hidden, NO_ANSWER, useSend } from "./use-send";
 
@@ -391,6 +396,13 @@ function Attachment({
             </Button>
           </form>
         )}
+        {/* detachable tells that the account may edit in the place of the file. */}
+        {item.detachable &&
+          !blocked &&
+          item.size <= MARKDOWN_FILE_MAX_BYTES &&
+          isMarkdownName(item) && (
+            <PageFromFile file={item.file} name={item.name} />
+          )}
       </div>
       {detach.answer?.status === "refused" && (
         <Notice tone="error">{detach.answer.message}</Notice>

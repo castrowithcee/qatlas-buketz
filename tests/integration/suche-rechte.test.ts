@@ -67,6 +67,7 @@ describe("who finds what", () => {
     ["editor", everything], // both workspaces at once
     ["viewer", [...inA, "Handbuch"]],
     ["none", []],
+    ["stranger", []],
     ["admin", inA],
     ["outsider", ["Fund x geheim", "Fund x geheim: Fund fremd"]],
     ["onlyA", inA],

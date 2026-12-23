@@ -182,7 +182,15 @@ describe("GET /api/v1/search", () => {
     );
     expect(await titles({ q, archived: "true" })).toEqual([]);
     expect(await titles({ q, archived: "false" })).toHaveLength(5);
-    for (const name of ["workspace", "place", "person", "status", "label"]) {
+    for (const name of [
+      "workspace",
+      "place",
+      "person",
+      "status",
+      "label",
+      "pageType",
+      "page",
+    ]) {
       expect(await titles({ q, [name]: randomUUID() }), name).toEqual([]);
     }
   });
@@ -199,6 +207,7 @@ describe("GET /api/v1/search", () => {
       file: one,
       project: none,
       teamspace: none,
+      page: none,
     });
     expect((await find({ q: '"Sache' })).notes).toEqual(["unclosed_quote"]);
     expect((await find({ q: "!" })).notes).toContain("no_terms");
@@ -223,8 +232,10 @@ describe("GET /api/v1/search", () => {
         "id",
         "kind",
         "parent",
+        "path",
         "person",
         "place",
+        "section",
         "title",
         "titleMatches",
         "updatedOn",
@@ -277,7 +288,9 @@ describe("GET /api/v1/search", () => {
         ...change,
       });
     for (const [query, field] of [
-      ["kind=page", "kind.0"],
+      ["kind=pages", "kind.0"],
+      ["pageType=abc", "pageType.0"],
+      ["page=abc", "page.0"],
       ["workspace=abc", "workspace.0"],
       ["from=2026-02-30", "from"],
       ["from=0000-01-01", "from"],
@@ -313,7 +326,7 @@ describe("GET /api/v1/search", () => {
       expect(
         Object.values(result.counts!).map(({ count }) => count),
         who,
-      ).toEqual([0, 0, 0, 0, 0]);
+      ).toEqual([0, 0, 0, 0, 0, 0]);
     }
   });
 });

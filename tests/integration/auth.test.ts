@@ -453,16 +453,23 @@ describe("sign-in", () => {
     // Set up but not confirmed yet.
     expect((await request("/admin", { jar })).status).toBe(307);
 
+    // The code of the previous step, which leaves the current one to the next test. It expires when
+    // the next step begins, so both requests have to fit into this one.
+    const left = 30_000 - (Date.now() % 30_000);
+    if (left < 10_000) {
+      await new Promise((resolve) => setTimeout(resolve, left + 100));
+    }
+    const code = totp(totpSecret, Date.now() - 30_000);
     const verify = await post(
       "/api/auth/two-factor/verify-totp",
-      { code: totp(totpSecret, Date.now() - 30_000) },
+      { code },
       jar,
     );
     expect(verify.status).toBe(200);
     // The same code does not confirm anything a second time.
     const replayed = await post(
       "/api/auth/two-factor/verify-totp",
-      { code: totp(totpSecret, Date.now() - 30_000) },
+      { code },
       jar,
       undefined,
       // Better Auth allows three TOTP verifications per address within ten seconds.
