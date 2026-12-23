@@ -42,7 +42,8 @@ export function DataTable<Row extends { id: string }>({
 }) {
   const hidden = (column: Column<Row>) => (column.keep ? "" : "max-md:hidden");
   return (
-    <div className="@container overflow-x-auto">
+    // Positioned, so that hidden text scrolls in here instead of widening the page.
+    <div className="@container relative overflow-x-auto">
       <table
         role="table"
         aria-label={label}
