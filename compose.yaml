@@ -151,6 +151,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:?MAIL_FROM missing in .env}
       VIRUS_SCAN: ${VIRUS_SCAN:-1}
+      SOURCE_URL: ${SOURCE_URL:-}
       <<: *storage-env
     volumes:
       - files:/data/files

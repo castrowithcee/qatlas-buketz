@@ -1,4 +1,5 @@
 // Bundles the reader service. A script instead of a command line, because the tests build it too.
+import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
@@ -17,9 +18,11 @@ export function buildReader(outfile) {
       js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);',
     },
     logLevel: "warning",
+    metafile: true,
   });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  await buildReader("dist/reader.mjs");
+  const { metafile } = await buildReader("dist/reader.mjs");
+  writeFileSync("dist/reader.meta.json", JSON.stringify(metafile));
 }

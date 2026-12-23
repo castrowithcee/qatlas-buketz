@@ -87,6 +87,10 @@ runs:
           exit 1
         fi
 
+    - name: Check the license notices in the images
+      shell: bash .github/scripts/logged-step.sh check-license-notices {0}
+      run: .github/scripts/check-notices.sh
+
     - name: Integration tests
       shell: bash .github/scripts/logged-step.sh integration-tests {0}
       run: npm run test:integration
