@@ -57,7 +57,7 @@ links
 
 ::file[bericht_final.pdf]{#block0000038 file="file-3"}
 
-::database[Kontakte]{#block0000039 database="database-1" view="view-1"}
+::base[Kontakte]{#block0000039 base="base-1" view="view-1"}
 
 ::bookmark[Plan \[Entwurf\]]{#block0000040 page="page-2"}
 

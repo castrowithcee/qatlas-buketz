@@ -280,7 +280,7 @@ describe("the example page with every block", () => {
       loss(30, "columns"),
       loss(37, "image"),
       loss(38, "file"),
-      loss(39, "database"),
+      loss(39, "base"),
       loss(40, "bookmark"),
       loss(41, "bookmark"),
       loss(42, "unsupported"),

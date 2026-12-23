@@ -15,7 +15,7 @@ const WITH_ID = [
   "columns",
   "image",
   "file",
-  "database",
+  "base",
   "bookmark",
 ];
 
