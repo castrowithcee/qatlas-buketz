@@ -16,6 +16,7 @@ import {
   selectFields,
 } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
+import { refuseTokenForGroup } from "@/app/api/v1/responsible-group";
 import {
   throwTeamspaceRefusal,
   toAnswer,
@@ -38,6 +39,7 @@ export const GET = apiRoute(
       archived: query.archived ?? false,
       limit: query.limit,
       after: query.cursor ? decodeCursor(query.cursor, nameCursorSchema) : null,
+      responsibleGroupId: query.responsibleGroupId,
     });
     if (!page) throw errors.notFound();
     return listResponse(
@@ -57,11 +59,13 @@ export const POST = apiRoute(
       "parameter",
     );
     const body = await parseBody(teamspaceCreationSchema, request);
+    refuseTokenForGroup(auth.actor, body.responsibleGroup);
     const result = await createTeamspace(auth.actor, workspaceId, body);
     if (result.status !== "created") {
       return throwTeamspaceRefusal(
         result,
         "The account may not create teamspaces in this workspace.",
+        "responsibleGroup",
       );
     }
     return Response.json(toAnswer(result.teamspace), { status: 201 });

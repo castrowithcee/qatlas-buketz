@@ -5,6 +5,10 @@ import {
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
+import {
+  refuseTokenForGroup,
+  throwResponsibleGroupRefusal,
+} from "@/app/api/v1/responsible-group";
 import { changeProject } from "@/lib/projects";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +21,7 @@ export const PATCH = apiRoute(
       projectChangeSchema,
       request,
     );
+    refuseTokenForGroup(auth.actor, change.responsibleGroupId);
     const result = await changeProject(auth.actor, projectId, {
       ...change,
       version: requestedVersion(request, version),
@@ -37,6 +42,14 @@ export const PATCH = apiRoute(
         throw errors.invalidRequest(result.message, result.field);
       case "version_conflict":
         throw errors.versionConflict(result.currentVersion);
+      case "unknown_group":
+      case "role_not_assignable":
+      case "last_manager":
+        return throwResponsibleGroupRefusal(
+          "project",
+          result.status,
+          "responsibleGroupId",
+        );
     }
     const { id, name, archived, customFields, sharing, roleName } =
       result.project;
@@ -47,6 +60,7 @@ export const PATCH = apiRoute(
       version: result.project.version,
       customFields,
       sharing,
+      responsibleGroup: result.project.responsibleGroup,
       role: roleName,
     });
   },

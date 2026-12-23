@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { buttonClass } from "@/app/_ui/button";
 import { PlaceGroups } from "@/app/_ui/place-groups";
 import { PlaceMemberList } from "@/app/_ui/place-member-list";
+import { listPlaceGroups } from "@/lib/groups";
 import {
   projectFieldsPath,
   projectTrashPath,
@@ -18,6 +19,7 @@ import {
   ChangeRoleForm,
   RemoveMemberForm,
   RenameProjectForm,
+  ResponsibleGroupForm,
   SharingForm,
 } from "./forms";
 
@@ -39,6 +41,9 @@ export default async function ProjectSettingsPage({
     projectId,
     "project.manage",
   );
+  const groups = canManage
+    ? await listPlaceGroups("project", actor, projectId)
+    : null;
 
   return (
     <>
@@ -112,6 +117,14 @@ export default async function ProjectSettingsPage({
             version={project.version}
             name={project.name}
           />
+          {groups?.status === "ok" && groups.groups.length > 0 && (
+            <ResponsibleGroupForm
+              projectId={projectId}
+              version={project.version}
+              groupId={project.responsibleGroup?.id ?? ""}
+              groups={groups.groups}
+            />
+          )}
           {project.sharing && (
             <SharingForm
               projectId={projectId}

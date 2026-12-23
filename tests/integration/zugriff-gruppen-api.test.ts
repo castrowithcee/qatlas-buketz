@@ -243,6 +243,7 @@ describe("groups over the API", () => {
           name: `Rollen ${run}`,
           roleId: roles.editor,
           role: expect.any(String),
+          leads: false,
         },
       ],
     });
@@ -288,6 +289,7 @@ describe("groups over the API", () => {
       ["DELETE", group(id)],
       ["POST", `${group(id)}/members`, { accountId: ids.anna }],
       ["DELETE", `${group(id)}/members/${ids.anna}`],
+      ["PATCH", `${group(id)}/members/${ids.anna}`, { lead: true }],
     ] as const;
     const placeWrites = [`projects/${project}`, `teamspaces/${space}`].flatMap(
       (place) =>
@@ -380,5 +382,118 @@ describe("groups over the API", () => {
         "not_found",
       );
     }
+  });
+
+  it("names leads and the responsible group, and lists by it", async () => {
+    const [id, foreign] = [await createGroup("Team"), await createGroup("Zu")];
+    admin(`INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES
+  ('${id}', '${ws.own}', '${ids.anna}'), ('${id}', '${ws.own}', '${ids.lead}');
+DELETE FROM app.place_group WHERE place_id = '${project}';`);
+    const leadership = (n: Name, lead: boolean) =>
+      call("PATCH", `${group(id)}/members/${ids[n]}`, as("admin"), { lead });
+    await expectStatus(leadership("anna", true), 204);
+    await expectStatus(leadership("plain", true), 404, "not_found");
+    const members = await expectStatus(
+      call("GET", `${group(id)}/members?fields=id,lead`, as("admin")),
+      200,
+    );
+    expect(members.body.data).toEqual([
+      { id: ids.anna, lead: true },
+      { id: ids.lead, lead: false },
+    ]);
+
+    const projects = `/workspaces/${ws.own}/projects`;
+    const { body: before } = await expectStatus(
+      call("GET", `${projects}?fields=id,version`, bearer("lead")),
+      200,
+    );
+    const version = before.data[0].version as number;
+    const name = (who: Credential, responsibleGroupId: string | null) =>
+      call("PATCH", `/projects/${project}`, who, {
+        version,
+        responsibleGroupId,
+      });
+    // Without a role there a group is refused like one that does not exist.
+    const refusals = [];
+    for (const target of [id, randomUUID()]) {
+      const { body } = await expectStatus(name(as("lead"), target), 400);
+      refusals.push(body.error);
+    }
+    expect(refusals[0]).toMatchObject({ field: "responsibleGroupId" });
+    expect(refusals[0].message).toBe(refusals[1].message);
+    const given = await expectStatus(
+      call("POST", `/projects/${project}/groups`, as("lead"), {
+        groupId: id,
+        roleId: roles.viewer,
+      }),
+      201,
+    );
+    expect(given.body.responsible).toBe(false);
+    await expectStatus(name(bearer("lead"), id), 403, "token_not_allowed");
+    await expectStatus(name(as("anna"), id), 403, "forbidden");
+    const named = await expectStatus(name(as("lead"), id), 200);
+    const team = { id, name: `Team ${run}` };
+    expect(named.body).toMatchObject({
+      responsibleGroup: team,
+      version: version + 1,
+    });
+    const renamed = await expectStatus(
+      call("PATCH", `/projects/${project}`, bearer("anna"), {
+        version: version + 1,
+        name: `Umbenannt ${run}`,
+      }),
+      200,
+    );
+    expect(renamed.body).toMatchObject({
+      responsibleGroup: team,
+      role: "Verwalter",
+    });
+    // Whoever manages members alone gives nobody these rights any more.
+    await expectStatus(leadership("lead", true), 403, "group_not_assignable");
+
+    const teamspaces = `/workspaces/${ws.own}/teamspaces`;
+    const create = (who: Credential, group: string) =>
+      call("POST", teamspaces, who, {
+        name: `Team ${run}`,
+        responsibleGroup: { id: group, roleId: roles.editor },
+      });
+    await expectStatus(create(bearer("lead"), id), 403, "token_not_allowed");
+    const unknown = [];
+    for (const target of [foreign, randomUUID()]) {
+      const { body } = await expectStatus(create(as("lead"), target), 400);
+      unknown.push(body.error.message);
+    }
+    expect(unknown[0]).toBe(unknown[1]);
+    const created = await expectStatus(create(as("lead"), id), 201);
+    expect(created.body.responsibleGroup).toEqual(team);
+
+    const listed = async (path: string, n: Name, target = id) => {
+      const { body } = await expectStatus(
+        call("GET", `${path}?responsibleGroupId=${target}`, bearer(n)),
+        200,
+      );
+      return body.data.map((entry: { id: string }) => entry.id);
+    };
+    expect(await listed(projects, "anna")).toEqual([project]);
+    expect(await listed(teamspaces, "anna")).toEqual([created.body.id]);
+    expect(await listed(projects, "plain")).toEqual([]);
+    expect(await listed(projects, "lead", randomUUID())).toEqual([]);
+
+    const ended = await expectStatus(
+      call("PATCH", `/teamspaces/${created.body.id}`, as("anna"), {
+        version: 1,
+        responsibleGroupId: null,
+      }),
+      200,
+    );
+    expect(ended.body).toMatchObject({ responsibleGroup: null, version: 2 });
+    await expectStatus(
+      call("PATCH", `/teamspaces/${created.body.id}`, as("anna"), {
+        version: 2,
+        name: "x",
+      }),
+      403,
+      "forbidden",
+    );
   });
 });
