@@ -65,6 +65,12 @@ export interface StoredChange {
   blocks: string[];
 }
 
+/** A change with the pages around it, as JSON like that of `openPage`, for the versions. */
+export interface WrittenChange extends StoredChange {
+  before: string;
+  after: string;
+}
+
 export function toStoredChange(
   doc: Y.Doc,
   updates: Uint8Array[],

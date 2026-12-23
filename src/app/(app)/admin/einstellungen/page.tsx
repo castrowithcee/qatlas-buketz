@@ -10,6 +10,7 @@ import { MAX_TRASH_DAYS, YEAR_TRASH_DAYS } from "@/lib/workspaces/trash-days";
 import { changeTrashLimitAction } from "./actions";
 import { LinkPreviewsForm } from "./link-previews-form";
 import { NetworksForm } from "./networks-form";
+import { StreamLimitsForm } from "./stream-limits-form";
 
 export const metadata: Metadata = { title: "Einstellungen – Buketz" };
 
@@ -18,6 +19,7 @@ export default async function InstanceSettingsPage() {
   const allowed = await readInstanceSetting("webhooks.allowed_networks");
   const trash = await readInstanceSetting("trash.max_days");
   const previews = await readInstanceSetting("link_previews.enabled");
+  const streams = await readInstanceSetting("sync.stream_limits");
   return (
     <AppPage title="Einstellungen">
       <Link href={ADMIN_PATH} className={`${buttonClass("quiet")} self-start`}>
@@ -50,6 +52,14 @@ export default async function InstanceSettingsPage() {
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Link-Vorschau</h2>
         <LinkPreviewsForm enabled={previews.value} version={previews.version} />
+      </section>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Laufende Aktualisierung</h2>
+        <StreamLimitsForm
+          account={String(streams.value.account)}
+          token={String(streams.value.token)}
+          version={streams.version}
+        />
       </section>
     </AppPage>
   );

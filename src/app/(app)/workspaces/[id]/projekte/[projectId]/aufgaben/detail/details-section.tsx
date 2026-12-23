@@ -19,7 +19,7 @@ export function DetailsSection(context: TaskContext) {
       {editable.length > 0 && (
         <ValueList
           task={editedTask(context, editable)}
-          controls={editable}
+          controls={own}
           timeZones={timeZones()}
         />
       )}

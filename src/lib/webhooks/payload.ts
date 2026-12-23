@@ -1,5 +1,9 @@
 import type { HistoryEntry } from "@/lib/tasks";
-import type { TEST_EVENT, WebhookEvent } from "./rules";
+import type {
+  TEST_EVENT,
+  WEBHOOK_PAYLOAD_VERSION,
+  WebhookEvent,
+} from "./rules";
 
 /**
  * What a receiver gets, version 1. The database writes it (app.webhook_payload), only the test comes
@@ -7,7 +11,7 @@ import type { TEST_EVENT, WebhookEvent } from "./rules";
  */
 
 type Message<Type, Data> = {
-  version: 1;
+  version: typeof WEBHOOK_PAYLOAD_VERSION;
   /** The same in every attempt, also in the header webhook-id. */
   id: string;
   type: Type;

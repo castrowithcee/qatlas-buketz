@@ -109,6 +109,27 @@ export const fileContentQuerySchema = z.strictObject({
   }),
 });
 
+export const fileUsageSchema = z.object({
+  kind: z.enum(["page", "task"]),
+  id: z.uuid(),
+  title: z.string(),
+  placeKind: z.enum(["project", "teamspace"]),
+  placeId: z.uuid().meta({
+    description:
+      "Where the page lies; for a task the project of the attachment.",
+  }),
+  placeName: z.string(),
+});
+export const FILE_USAGE_FIELDS = Object.keys(fileUsageSchema.shape);
+export const fileUsageListQuerySchema = listQuery(
+  FILE_USAGE_FIELDS,
+  FILE_USAGE_FIELDS,
+);
+export const fileUsageCursorSchema = fileUsageSchema.pick({
+  kind: true,
+  id: true,
+});
+
 export const attachmentSchema = z.object({
   ...attachmentShape,
   task: z.uuid().meta({ description: "Id of the task." }),
@@ -221,6 +242,27 @@ export const dateienEndpoints: Endpoint[] = [
     params: fileParamsSchema,
     query: fileContentQuerySchema,
     responses: { 200: "binary" },
+  },
+  {
+    method: "GET",
+    path: `${FILE}/usages`,
+    summary: "Where a file is used",
+    description:
+      "For everybody who may see the file: the tasks it is attached to and the pages that show it, as far as the account sees them. Sorted by kind and id, paged with limit and cursor. A usage gives no access: of the others only the number is told, in hidden, on the first page. Deleted tasks and pages are left out until they are restored. The pages follow a change of their content after a few seconds.",
+    params: fileParamsSchema,
+    query: fileUsageListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(fileUsageSchema.partial()),
+        nextCursor: z.string().nullable().meta({
+          description: "Cursor of the next page, null on the last page.",
+        }),
+        hidden: z.int().optional().meta({
+          description:
+            "Only on the first page: usages the account does not see. Nothing else is told about them.",
+        }),
+      }),
+    },
   },
   {
     method: "POST",

@@ -167,13 +167,13 @@ INSERT INTO app.task_history (task_id, workspace_id, created_by, field, old_valu
 
 -- Place 1 holds 5000 pages, one of them above all others. The others are trees of 100 with five
 -- subpages each.
-INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id, version, created_by)
+INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id, version, title_version, created_by)
   SELECT pg_temp.id('page', n), pg_temp.id('workspace', 1),
          pg_temp.id('place', CASE WHEN n % 40 = 0 THEN 1 ELSE 1 + n % 2000 END),
          CASE WHEN n % 40 = 0 AND n > 40 THEN pg_temp.id('page', 40)
               WHEN n % 40 <> 0 AND n > 2000 THEN pg_temp.id('page', n % 2000 + (n / 2000 - 1) / 5 * 2000) END,
          n, 'Page ' || n || ' ' || split_part(words, ' ', 3),
-         pg_temp.id('page type', 1 + n % 4), 2, pg_temp.id('account', 1)
+         pg_temp.id('page type', 1 + n % 4), 2, 2, pg_temp.id('account', 1)
     FROM generate_series(1, 200000) n JOIN pg_temp.text USING (n);
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by, created_at)
   SELECT p.id, p.workspace_id, v, p.title, p.type_id, repeat('Synthetic text. ', 50), p.created_by,

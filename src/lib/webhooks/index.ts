@@ -13,6 +13,7 @@ import {
   normalizeEvents,
   normalizeWebhookUrl,
   TEST_EVENT,
+  WEBHOOK_PAYLOAD_VERSION,
   WEBHOOK_URL_MAX_LENGTH,
   type DeliveryError,
   type DeliveryStatus,
@@ -387,7 +388,7 @@ export function testWebhook(
     );
     const { project, account } = rows[0]!;
     const message: WebhookMessage = {
-      version: 1,
+      version: WEBHOOK_PAYLOAD_VERSION,
       id: randomUUID(),
       type: TEST_EVENT,
       timestamp: new Date().toISOString(),

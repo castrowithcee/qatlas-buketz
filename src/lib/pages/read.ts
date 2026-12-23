@@ -53,20 +53,21 @@ const FIELD_SQL: Record<PageField, string> = {
   version: "p.version",
   revision: "(SELECT h.revision FROM page_head h WHERE h.page_id = p.id)",
   hasChildren: "EXISTS (SELECT 1 FROM page c WHERE c.parent_id = p.id)",
-  updatedOn: "to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
+  updatedOn: "to_char(p.titled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')",
   createdBy: forHistory("p.created_by"),
   createdByToken: forHistory("p.created_by_token"),
   createdAt: forHistory(instant("p.created_at")),
   updatedBy: forHistory("v.created_by"),
   updatedByToken: forHistory("v.created_by_token"),
-  updatedAt: forHistory(instant("v.created_at")),
+  updatedAt: forHistory(instant("p.titled_at")),
 };
 export const PAGE_FIELDS = Object.keys(FIELD_SQL) as PageField[];
 
 const columns = (fields: readonly PageField[]) =>
   fields.map((field) => `${FIELD_SQL[field]} AS "${field}"`).join(", ");
-const TABLES = `page p JOIN page_version v ON v.page_id = p.id AND v.number = p.version
-  JOIN place pl ON pl.id = p.place_id`;
+// Only who may see the history sees that entry.
+const TABLES = `page p JOIN place pl ON pl.id = p.place_id
+  LEFT JOIN page_version v ON v.page_id = p.id AND v.number = p.title_version`;
 
 export async function selectPage(
   client: PoolClient,

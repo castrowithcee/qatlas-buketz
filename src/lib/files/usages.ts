@@ -1,0 +1,98 @@
+import type { Actor } from "@/lib/auth/actor";
+import { withActingAccount } from "@/lib/db";
+
+/**
+ * Where a file is used: the tasks it is attached to and the pages that show it. Row level security
+ * shows those the actor sees; of the others it learns the number. A usage gives no access.
+ */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type FileUsage = {
+  kind: "page" | "task";
+  id: string;
+  title: string;
+  /** Where it lies; of a task the project of the attachment. */
+  placeKind: "project" | "teamspace";
+  placeId: string;
+  placeName: string;
+};
+export type FileUsageCursor = Pick<FileUsage, "kind" | "id">;
+export type FileUsagePage = {
+  items: FileUsage[];
+  /** Only on the first page: counting them takes as long as there are usages. */
+  hidden?: number;
+  next: FileUsageCursor | null;
+};
+
+/** By kind and id, so that a page of the list reads no more than it shows. Null when the file is not seen. */
+export function listFileUsages(
+  actor: Actor,
+  fileId: string,
+  { limit, after }: { limit: number; after: FileUsageCursor | null },
+): Promise<FileUsagePage | null> {
+  if (!UUID.test(fileId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    const file = await client.query("SELECT 1 FROM file WHERE id = $1", [
+      fileId,
+    ]);
+    if (!file.rowCount) return null;
+    // One extra row tells whether another page follows.
+    const { rows } = await client.query<FileUsage>(
+      `SELECT * FROM (
+         (SELECT 'page' AS kind, p.id, p.title,
+                 CASE WHEN pr.id IS NULL THEN 'teamspace' ELSE 'project' END AS "placeKind",
+                 p.place_id AS "placeId", COALESCE(pr.name, ts.name) AS "placeName"
+            FROM (SELECT DISTINCT page_id FROM page_file_usage
+                   WHERE file_id = $1
+                     AND ($2::text IS NULL OR ($2 = 'page' AND page_id > $3::uuid))
+                   ORDER BY page_id LIMIT $4) u
+            JOIN page p ON p.id = u.page_id AND p.deleted_at IS NULL
+            LEFT JOIN project pr ON pr.id = p.place_id
+            LEFT JOIN teamspace ts ON ts.id = p.place_id)
+         UNION ALL
+         (SELECT 'task', t.id, t.title, 'project', a.project_id, pr.name
+            FROM task_attachment a
+            JOIN task t ON t.id = a.task_id AND t.deleted_at IS NULL
+            JOIN project pr ON pr.id = a.project_id
+           WHERE a.file_id = $1
+             AND ($2::text IS NULL OR $2 = 'page' OR a.task_id > $3::uuid)
+           ORDER BY a.task_id LIMIT $4)
+       ) x
+       ORDER BY kind, id LIMIT $4`,
+      [fileId, after?.kind ?? null, after?.id ?? null, limit + 1],
+    );
+    const items = rows.slice(0, limit);
+    const last = items.at(-1);
+    const next =
+      last && rows.length > limit ? { kind: last.kind, id: last.id } : null;
+    if (after) return { items, next };
+    const hidden = await client.query<{ count: number }>(
+      "SELECT app.count_hidden_file_usages($1) AS count",
+      [fileId],
+    );
+    return { items, next, hidden: hidden.rows[0]!.count };
+  });
+}
+
+/**
+ * Whether each file is used by a task or by a page other than the given ones, also by what the actor
+ * does not see and what is in the trash. Files the actor does not see are not in the answer. Only
+ * for operations of the server: the answer about hidden places must not reach a client as such.
+ */
+export function filesUsedOutside(
+  actor: Actor,
+  fileIds: readonly string[],
+  pageIds: readonly string[],
+): Promise<Map<string, boolean>> {
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ id: string; used: boolean }>(
+      "SELECT file_id AS id, used FROM app.files_used_outside($1, $2)",
+      [
+        fileIds.filter((id) => UUID.test(id)),
+        pageIds.filter((id) => UUID.test(id)),
+      ],
+    );
+    return new Map(rows.map(({ id, used }) => [id, used]));
+  });
+}

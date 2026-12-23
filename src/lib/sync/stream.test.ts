@@ -10,9 +10,13 @@ vi.mock("@/lib/db/listen", () => ({
     return () => {};
   },
 }));
+vi.mock("@/lib/instance-settings", () => ({
+  getInstanceSetting: async () => ({ account: 20, token: 2 }),
+}));
 const log = vi.fn();
 vi.mock("@/lib/log", () => ({ log, errorFields: () => ({}) }));
 
+const { eventStreamResponse } = await import("@/lib/api/event-stream");
 const { HEARTBEAT_MS, READS_AT_ONCE, openChangeStream } =
   await import("./stream");
 
@@ -232,6 +236,70 @@ describe("openChangeStream", () => {
     notified.notify(ACTOR.accountId);
     await settled();
     expect(listChanges).toHaveBeenCalledTimes(reads);
+  });
+
+  it("refuses a stream over the limit until another one is closed", async () => {
+    const ofToken = async (tokenId?: string) => {
+      const opened = await openChangeStream({ ...ACTOR, tokenId }, WORKSPACE, {
+        after: null,
+        authenticated: async () => true,
+      });
+      if (opened.status !== "ok") throw new Error(opened.status);
+      return opened.follow(new AbortController().signal);
+    };
+    const first = await ofToken("a");
+    const others = [await ofToken("a"), await ofToken("b"), await ofToken()];
+    for (const stream of [first, ...others]) {
+      expect((await stream.next()).value).toMatchObject([{ type: "cursor" }]);
+    }
+    const refused = await ofToken("a");
+    expect((await refused.next()).value).toEqual([
+      { type: "end", reason: "too_many_streams" },
+    ]);
+    expect((await refused.next()).done).toBe(true);
+
+    await first.return(undefined);
+    const again = await ofToken("a");
+    expect((await again.next()).value).toMatchObject([{ type: "cursor" }]);
+    for (const stream of [again, ...others]) await stream.return(undefined);
+  });
+
+  it("gives the place back however a stream ends", async () => {
+    const ends: ((signedOut: () => void) => Promise<void> | void)[] = [
+      () => {},
+      (signOut) => signOut(),
+      () => void listChanges.mockRejectedValueOnce(new Error("gone")),
+      () => void listChanges.mockResolvedValueOnce({ status: "not_found" }),
+    ];
+    for (let i = 0; i < 100; i++) {
+      let signedIn = true;
+      const { stream, abort } = await open(null, async () => signedIn);
+      const response = eventStreamResponse(
+        (signal) => {
+          signal.addEventListener("abort", () => abort.abort());
+          return stream;
+        },
+        ({ type }) => ({ event: type, data: {} }),
+      );
+      const reader = response.body!.getReader();
+      expect(new TextDecoder().decode((await reader.read()).value)).toContain(
+        "event: cursor",
+      );
+      const next = reader.read();
+      await settled();
+      if (i % 4 === 0) await reader.cancel();
+      else {
+        await ends[i % 4]!(() => (signedIn = false));
+        notified.notify(WORKSPACE);
+        while (!(await reader.read()).done);
+      }
+      await next;
+    }
+    const all = await Promise.all(Array.from({ length: 20 }, () => open()));
+    for (const { stream } of all) {
+      expect((await stream.next()).value).toMatchObject([{ type: "cursor" }]);
+    }
+    await Promise.all(all.map(({ stream }) => stream.return(undefined)));
   });
 
   it("leaves most of the pool to others, however many streams wake up", async () => {

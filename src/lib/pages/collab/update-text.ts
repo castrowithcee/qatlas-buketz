@@ -17,14 +17,15 @@ import {
 } from "./state";
 
 /** Beyond this two texts are not compared word by word, and all between their common start and end is replaced. */
-const MAX_DIFFERENCES = 1_000;
+export const MAX_DIFFERENCES = 1_000;
 
 /** Neighbouring characters with the same marks, or one inline object, which counts as one character. */
-interface Run {
+export interface Run {
   from: number;
   to: number;
   text?: string;
   formats?: Record<string, unknown>;
+  marks?: UnknownNode["marks"];
   node?: UnknownNode;
 }
 /** A text or inline object of the document and where it began before the change. */
@@ -34,7 +35,7 @@ interface Span {
   to: number;
 }
 /** `null` for a part that stays. */
-interface Part {
+export interface Part {
   was: [number, number];
   is: [number, number] | null;
   at: number;
@@ -47,12 +48,14 @@ export interface TextWatcher {
   removed(node: UnknownNode, element: Y.XmlElement): void;
 }
 
+/** Returns the number of words that differed. */
 export function updateText(
   parent: Y.XmlElement,
   nodeOf: (element: Y.XmlElement) => UnknownNode,
   content: UnknownNode[],
   watcher: TextWatcher,
-) {
+  limit: number,
+): number {
   const spans: Span[] = [];
   const before: Run[] = [];
   let end = 0;
@@ -70,19 +73,14 @@ export function updateText(
     spans.push({ type, from, to: end });
   }
 
-  const after: Run[] = [];
-  end = 0;
-  for (const node of content) {
-    const from = end;
-    if (node.type === "text") {
-      end += node.text!.length;
-      const formats = toFormats(node.marks);
-      after.push({ from, to: end, text: node.text, formats });
-    } else after.push({ from, to: ++end, node });
-  }
-
+  const after = toRuns(content);
+  const [wasText, isText] = [flatten(before), flatten(after)];
+  const compared = compareWords(before, after, limit);
+  const parts = compared.parts.flatMap((part) =>
+    part.is ? trim(part, wasText, isText) : part,
+  );
   // From the end, so that every place before stays where it was.
-  for (const { was, is, at } of compare(before, after).reverse()) {
+  for (const { was, is, at } of parts.reverse()) {
     if (is) {
       remove(spans, was, parent, nodeOf, watcher);
       insert(spans, was[0], cut(after, is), parent, watcher);
@@ -90,17 +88,33 @@ export function updateText(
       format(spans, before, after, was, at - was[0]);
     }
   }
+  return compared.differences;
 }
 
-function compare(before: Run[], after: Run[]): Part[] {
+export function toRuns(content: UnknownNode[]): Run[] {
+  let end = 0;
+  return content.map((node) => {
+    const from = end;
+    if (node.type !== "text") return { from, to: ++end, node };
+    end += node.text!.length;
+    const { text, marks } = node;
+    return { from, to: end, text, marks, formats: toFormats(marks) };
+  });
+}
+
+/** What stays and what is replaced, in whole words. With more differences than `limit` everything is. */
+export function compareWords(
+  before: Run[],
+  after: Run[],
+  limit: number,
+): { parts: Part[]; differences: number } {
   const [a, b] = [toTokens(before), toTokens(after)];
-  const patch = diffArrays(a, b, { maxEditLength: MAX_DIFFERENCES }) ?? [
+  const patch = diffArrays(a, b, { maxEditLength: limit }) ?? [
     { value: a, removed: true, added: false },
     { value: b, removed: false, added: true },
   ];
-  const [wasText, isText] = [flatten(before), flatten(after)];
   const parts: Part[] = [];
-  let [left, right] = [0, 0];
+  let [left, right, differences] = [0, 0, 0];
   let open: Part | undefined;
   for (const { value, added, removed } of patch) {
     const length = value.reduce((sum, token) => sum + lengthOf(token), 0);
@@ -112,15 +126,14 @@ function compare(before: Run[], after: Run[]): Part[] {
         open = { was: [left, left], is: [right, right], at: right };
         parts.push(open);
       }
+      differences += value.length;
       if (removed) open.was[1] += length;
       else open.is![1] += length;
     }
     if (!added) left += length;
     if (!removed) right += length;
   }
-  return parts.flatMap((part) =>
-    part.is ? trim(part, wasText, isText) : part,
-  );
+  return { parts, differences };
 }
 
 /** Common characters at both ends of a change stay as well. */
@@ -182,7 +195,8 @@ function toTokens(runs: Run[]): string[] {
 const lengthOf = (token: string) => (token[0] === "\0" ? 1 : token.length);
 
 /** The parts of the runs between two places. */
-function cut(runs: Run[], [from, to]: [number, number]): Run[] {
+export function cut(runs: Run[], [from, to]: [number, number]): Run[] {
+  if (from === to) return [];
   return runs
     .filter((run) => run.from < to && run.to > from)
     .map((run) => ({

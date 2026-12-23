@@ -1,5 +1,12 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MAX_WAIT_MS,
@@ -10,10 +17,14 @@ import {
 } from "./follow-changes";
 import { FollowPages, LivePlace } from "./live-place";
 import { pagesChanged } from "./page-tree-store";
+import { takeHandedOver } from "./own-text";
+import { dropUnsent, taskKey, useSave } from "./use-save";
 
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("./page-tree-store", () => ({ pagesChanged: vi.fn() }));
+vi.mock("./page-tree-store", () => ({
+  pagesChanged: vi.fn(),
+}));
 
 class FakeSource extends EventTarget {
   static CLOSED = 2;
@@ -59,10 +70,14 @@ function visibility(state: "hidden" | "visible") {
 }
 
 /** An open stream that has already caught up with the loading of the page. */
-async function open(kind: "project" | "teamspace" = "project") {
+async function open(
+  kind: "project" | "teamspace" = "project",
+  content?: ReactNode,
+) {
   render(
-    <LivePlace workspaceId="w" place={{ kind, id: "p" }}>
+    <LivePlace accountId="a" workspaceId="w" place={{ kind, id: "p" }}>
       Projektdaten
+      {content}
     </LivePlace>,
   );
   source().send("cursor", {}, "c1");
@@ -71,7 +86,9 @@ async function open(kind: "project" | "teamspace" = "project") {
   vi.mocked(pagesChanged).mockClear();
 }
 
+const reload = vi.fn();
 beforeEach(() => {
+  vi.spyOn(window.location, "reload").mockImplementation(reload);
   vi.useFakeTimers();
   vi.stubGlobal("EventSource", FakeSource);
   FakeSource.all = [];
@@ -82,13 +99,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   router.refresh.mockReset();
+  reload.mockReset();
+  dropUnsent();
   vi.mocked(pagesChanged).mockReset();
 });
 
 describe("LivePlace", () => {
   it("reads the page again once the stream has begun", async () => {
     render(
-      <LivePlace workspaceId="w" place={{ kind: "project", id: "p" }}>
+      <LivePlace
+        accountId="a"
+        workspaceId="w"
+        place={{ kind: "project", id: "p" }}
+      >
         x
       </LivePlace>,
     );
@@ -147,7 +170,7 @@ describe("LivePlace", () => {
       "c4",
     );
     expect(screen.getByRole("dialog").textContent).toContain(
-      "Dein Zugriff auf diesen Teamspace ist entfallen.",
+      "Nicht mehr verfügbar",
     );
   });
 
@@ -191,6 +214,32 @@ describe("LivePlace", () => {
     expect(screen.queryByText(/Keine Verbindung/)).toBeNull();
   });
 
+  it("stays usable over the limit and tries again with growing pauses", async () => {
+    await open();
+    const full = () => source().send("end", { reason: "too_many_streams" });
+    full();
+    expect(source().readyState).toBe(FakeSource.CLOSED);
+    for (const pause of [RETRY_MS, 2 * RETRY_MS, 4 * RETRY_MS]) {
+      const known = FakeSource.all.length;
+      await wait(pause - 1);
+      expect(FakeSource.all).toHaveLength(known);
+      await wait(1);
+      expect(FakeSource.all).toHaveLength(known + 1);
+      full();
+    }
+    expect(screen.getByText(/Projektdaten/)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/Keine Verbindung/);
+
+    visibility("hidden");
+    visibility("visible");
+    expect(source().url).toMatch(/after=c1$/);
+    expect(source().readyState).not.toBe(FakeSource.CLOSED);
+    source().send("change", change(), "c2");
+    await wait(QUIET_MS);
+    expect(screen.queryByText(/Keine Verbindung/)).toBeNull();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("opens anew after a long silence", async () => {
     await open();
     await wait(SILENCE_MS);
@@ -216,10 +265,66 @@ describe("LivePlace", () => {
     await wait(MAX_WAIT_MS);
     expect(screen.queryByText("Projektdaten")).toBeNull();
     expect(
-      screen.getByRole("dialog", { name: "Kein Zugriff mehr" }),
+      screen.getByRole("dialog", { name: "Nicht mehr verfügbar" }),
     ).toBeTruthy();
     expect(source().readyState).toBe(FakeSource.CLOSED);
     expect(router.refresh).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("offers what was written in the lost project once, without the texts of others", async () => {
+    const Input = ({ project, name }: { project: string; name: string }) => {
+      const save = useSave({
+        key: taskKey("a", project, "t") + name,
+        value: { [name]: ["Text von anderen"] },
+        version: 1,
+        send: () => new Promise<never>(() => {}),
+      });
+      return (
+        <input
+          aria-label={`${project} ${name}`}
+          value={save.value[name]![0]}
+          onChange={({ target }) => save.edit({ [name]: [target.value] })}
+        />
+      );
+    };
+    await open(
+      "project",
+      <>
+        <Input project="p" name="description" />
+        <Input project="p" name="field.1" />
+        <Input project="other" name="title" />
+      </>,
+    );
+    const enter = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    enter("p description", "Text von anderen und mir");
+    enter("p field.1", "Ganz neu");
+    enter("other title", "Bleibt");
+    source().send(
+      "change",
+      change({ type: "project", id: "p", kind: "access_lost" }),
+      "c2",
+    );
+    const shown = screen
+      .getAllByRole<HTMLTextAreaElement>("textbox")
+      .map(({ value }) => value);
+    expect(shown).toEqual(["und mir", "Ganz neu"]);
+    expect(document.body.textContent).not.toContain("Text von anderen");
+    expect(reload).toHaveBeenCalledOnce();
+    expect(JSON.stringify(sessionStorage)).not.toContain(
+      "Text von anderen und",
+    );
+    // For the page after the load, and only once.
+    expect(takeHandedOver("somebody")).toBeNull();
+    expect(takeHandedOver("a")).toEqual([
+      { label: "Beschreibung", text: "und mir" },
+      { label: "Angabe", text: "Ganz neu" },
+    ]);
+    expect(takeHandedOver("a")).toBeNull();
+    expect(Object.keys(sessionStorage)).toEqual([
+      "buketz.unsent:a:project:other:task:t:title",
+    ]);
   });
 
   it("offers the sign-in after signing out", async () => {

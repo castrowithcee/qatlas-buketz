@@ -1,0 +1,49 @@
+{
+  "formatVersion": 1,
+  "source": "beispiel:garten/planung",
+  "tasks": [
+    {
+      "id": "1",
+      "title": "Hochbeet bauen",
+      "description": "Holz besorgen und **zuschneiden**.",
+      "status": "Offen",
+      "type": "Aufgabe",
+      "priority": "high",
+      "labels": ["Garten", "Herbst"],
+      "assignee": "Erika Beispiel",
+      "planned": { "date": "2026-03-01" },
+      "deadline": {
+        "at": "2026-03-15T09:00:00.000Z",
+        "timeZone": "Europe/Berlin"
+      },
+      "milestone": true,
+      "parent": null,
+      "blockedBy": [],
+      "customFields": [
+        { "name": "Aufwand", "value": 2.5 },
+        { "name": "Bereiche", "value": ["Beet", "Schuppen"] },
+        { "name": "Geprüft", "value": false },
+        { "name": "Notiz", "value": "vor dem Frost" },
+        { "name": "Leer", "value": null }
+      ],
+      "comments": [
+        {
+          "id": "k1",
+          "author": "Max Muster",
+          "createdAt": "2026-02-01T12:30:00.000Z",
+          "body": "Ich bringe die Säge mit."
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "title": "Erde einfüllen",
+      "type": null,
+      "assignee": null,
+      "planned": null,
+      "deadline": null,
+      "parent": "1",
+      "blockedBy": ["1"]
+    }
+  ]
+}

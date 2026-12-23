@@ -11,6 +11,7 @@ import {
 import { recordChange } from "@/lib/sync";
 import {
   CATALOGS,
+  hasColor,
   normalizeEntryName,
   type Catalog,
   type Color,
@@ -20,8 +21,8 @@ import {
 export * from "./rules";
 
 /**
- * The catalogs of a workspace: task statuses, task types, labels and page types. Every member
- * reads them, changing them needs workspace_catalog.manage and a confirmed TOTP. Entries are
+ * The catalogs of a workspace: task statuses, task types, labels, page types and project statuses.
+ * Every member reads them, changing them needs workspace_catalog.manage and a confirmed TOTP. Entries are
  * deactivated, never deleted: an inactive one stays readable where it is used and must not be
  * offered for new objects.
  */
@@ -37,6 +38,7 @@ const DEFINITIONS: Record<Catalog, { table: string; columns: string }> = {
   "task-types": { table: "task_type", columns: "" },
   labels: { table: "label", columns: ", c.color" },
   "page-types": { table: "page_type", columns: "" },
+  "project-statuses": { table: "project_status", columns: ", c.color" },
 };
 
 export type CatalogEntry = {
@@ -48,7 +50,7 @@ export type CatalogEntry = {
   category?: StatusCategory;
   /** Statuses only: the one status of the workspace that the checkbox of a task sets. */
   isDefaultDone?: boolean;
-  /** Labels only. */
+  /** Labels and project statuses only. */
   color?: Color;
 };
 
@@ -217,7 +219,7 @@ async function recordEntries(
 /** What only one catalog knows comes with it; the category of a status never changes. */
 export type NewCatalogEntry =
   | { catalog: "statuses"; name: string; category: StatusCategory }
-  | { catalog: "labels"; name: string; color: Color }
+  | { catalog: "labels" | "project-statuses"; name: string; color: Color }
   | { catalog: "task-types" | "page-types"; name: string };
 
 export type CreateEntryResult =
@@ -236,7 +238,7 @@ export async function createCatalogEntry(
   const own: [string, string] | null =
     input.catalog === "statuses"
       ? ["category", input.category]
-      : input.catalog === "labels"
+      : input.catalog === "labels" || input.catalog === "project-statuses"
         ? ["color", input.color]
         : null;
   return withActingAccount(actor, async (client) => {
@@ -270,7 +272,7 @@ export type CatalogEntryChange = {
   after?: string | null;
   /** Statuses only: takes the role over from the status that had it. */
   isDefaultDone?: true;
-  /** Labels only. */
+  /** Labels and project statuses only. */
   color?: Color;
 };
 
@@ -350,7 +352,7 @@ export async function changeCatalogEntry(
       changed.push(...(await clearDefaultDone(client, workspaceId)));
       own.push(["is_default_done", true]);
     }
-    if (change.color && catalog === "labels") own.push(["color", change.color]);
+    if (change.color && hasColor(catalog)) own.push(["color", change.color]);
     await client.query(
       `UPDATE ${table} SET name = $2, active = $3, position = $4::numeric
               ${own.map(([column], i) => `, ${column} = $${i + 5}`).join("")}

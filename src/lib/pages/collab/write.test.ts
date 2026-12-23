@@ -66,7 +66,13 @@ function race(
     plan: b.plan!,
     changedBlocks: a.change!.blocks,
   });
-  const page = () => pageOf(after(current, merged(result).change.update));
+  const page = () => {
+    const { change } = merged(result);
+    const joined = pageOf(after(current, change.update));
+    expect(JSON.parse(change.before)).toEqual(pageOf(current));
+    expect(JSON.parse(change.after)).toEqual(joined);
+    return joined;
+  };
   return { a, b, current, result, page };
 }
 const swap = (from: string, to: string) => (markdown: string) => {
@@ -96,6 +102,8 @@ describe("a change of one author", () => {
       page,
     );
     expect(result.converted).toBeNull();
+    expect(JSON.parse(result.change!.before)).toEqual(pageOf(base));
+    expect(JSON.parse(result.change!.after)).toEqual(page);
     return { ...result, page, size: sizeOf(result.change!.update) };
   };
 
