@@ -231,7 +231,7 @@ CREATE FUNCTION app.requeue_pending_scans(batch integer) RETURNS void
   LANGUAGE sql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
-  WITH due AS (
+  WITH due AS MATERIALIZED (
     SELECT v.file_id, v.number FROM app.file_version v
      WHERE v.scan_state = 'pending' AND app.acting_account() IS NULL
        AND (v.scan_tried_at IS NULL OR v.scan_tried_at < clock_timestamp() - interval '10 minutes')
@@ -259,17 +259,21 @@ CREATE FUNCTION app.claim_rescan()
   LANGUAGE sql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
+  -- Materialized: a join may read a subquery again for every row, and each time take up another one.
+  WITH due AS MATERIALIZED (
+    SELECT x.file_id, x.number FROM app.file_version x
+     WHERE x.scan_state IN ('clean', 'unscanned') AND app.acting_account() IS NULL
+       AND (x.scanned_at IS NULL OR x.scanned_at < clock_timestamp() - interval '7 days')
+       AND (x.scan_tried_at IS NULL OR x.scan_tried_at < clock_timestamp() - interval '1 day')
+       AND NOT EXISTS (SELECT 1 FROM app.job j
+                        WHERE j.status = 'queued' AND j.run_at <= now()
+                          AND j.attempts < j.max_attempts)
+     ORDER BY x.scanned_at NULLS FIRST
+     LIMIT 1
+     FOR NO KEY UPDATE SKIP LOCKED
+  )
   UPDATE app.file_version v SET scan_tried_at = clock_timestamp()
-    FROM (SELECT x.file_id, x.number FROM app.file_version x
-           WHERE x.scan_state IN ('clean', 'unscanned') AND app.acting_account() IS NULL
-             AND (x.scanned_at IS NULL OR x.scanned_at < clock_timestamp() - interval '7 days')
-             AND (x.scan_tried_at IS NULL OR x.scan_tried_at < clock_timestamp() - interval '1 day')
-             AND NOT EXISTS (SELECT 1 FROM app.job j
-                              WHERE j.status = 'queued' AND j.run_at <= now())
-           ORDER BY x.scanned_at NULLS FIRST
-           LIMIT 1
-           FOR NO KEY UPDATE SKIP LOCKED) due
-   WHERE v.file_id = due.file_id AND v.number = due.number
+    FROM due WHERE v.file_id = due.file_id AND v.number = due.number
   RETURNING v.file_id, v.number
 $$;
 
