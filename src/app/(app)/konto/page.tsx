@@ -42,7 +42,7 @@ export default async function AccountPage() {
         <Link href={LICENSES_PATH} className={buttonClass()}>
           Quellcode und Lizenzen
         </Link>
-        <SignOutButton />
+        <SignOutButton accountId={session.user.id} />
       </div>
     </AppPage>
   );
