@@ -315,7 +315,7 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
 WITH added AS (
   INSERT INTO app.file (workspace_id, teamspace_id, name) VALUES ('${data[0]!.id}', '${teamspace}', 'B.txt') RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
-  SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '00/00/' || repeat('1', 32) FROM added;
+  SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '11/11/' || repeat('1', 32) FROM added;
 COMMIT;
 INSERT INTO app.search_synonym (workspace_id, terms, keys) VALUES ('${data[0]!.id}', ARRAY['AGB', 'Bedingungen'], '{}');
 INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUES ('${data[0]!.id}', '${projects[0]}', 'S', 1);

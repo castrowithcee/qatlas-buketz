@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createStorageKey } from "@/lib/storage";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, filesScanned, psql, psqlSession } from "./stack";
 
@@ -202,7 +203,7 @@ describe("files of a teamspace", () => {
 
   it("show a pending or blocked upload to the uploader alone", async () => {
     const pending = randomUUID();
-    const key = `00/00/${pending.replaceAll("-", "")}`;
+    const key = createStorageKey();
     // As an upload waiting for the scanner, which the worker leaves alone for a while.
     psql(
       "postgres",
