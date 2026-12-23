@@ -21,7 +21,7 @@ export default async function ProjectLayout({
 }) {
   const { id, projectId } = await params;
   const { actor, project } = await requireProject(id, projectId);
-  // For the main action; null for an account that may not add tasks.
+  // For the main action; an archived project has none.
   const loaded = await loadViewSource(actor, id, projectId);
 
   return (
@@ -44,7 +44,7 @@ export default async function ProjectLayout({
             // Who may see the sharing setting manages the project.
             canManage={project.sharing !== null}
             quickAdd={
-              loaded?.quickAdd
+              loaded?.quickAdd && !project.archived
                 ? {
                     options: loaded.quickAdd,
                     sections: loaded.source.sections,
