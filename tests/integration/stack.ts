@@ -6,31 +6,41 @@ import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 export const baseUrl = process.env.BUKETZ_TEST_URL ?? "http://127.0.0.1:27010";
 const project = process.env.BUKETZ_COMPOSE_PROJECT;
 
-export function compose(
-  args: string[],
-  options: { input?: string } = {},
-): string {
-  const prefix = project ? ["-p", project] : [];
-  return execFileSync("docker", ["compose", ...prefix, ...args], {
+function docker(args: string[], options: { input?: string } = {}): string {
+  return execFileSync("docker", args, {
     encoding: "utf8",
     input: options.input,
     stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
   });
 }
 
-// Runs inside the db container; passwords stay in its environment and never reach this process.
-export function psql(role: "postgres" | "buketz_app", sql: string): string {
+export function compose(
+  args: string[],
+  options: { input?: string } = {},
+): string {
+  const prefix = project ? ["-p", project] : [];
+  return docker(["compose", ...prefix, ...args], options);
+}
+
+// "docker compose exec" takes several times as long to start as "docker exec", and the tests make
+// thousands of calls. No test recreates the database container of the stack under test.
+let dbContainer: string | undefined;
+function inDatabase(role: "postgres" | "buketz_app", command: string) {
+  dbContainer ??= compose(["ps", "-q", "db"]).trim();
   const password = role === "buketz_app" ? 'PGPASSWORD="$APP_PASSWORD" ' : "";
-  return compose([
+  return [
     "exec",
-    "-T",
-    "db",
+    "-i",
+    dbContainer,
     "sh",
     "-c",
-    `${password}psql -h 127.0.0.1 -U ${role} -d "$POSTGRES_DB" -tAq -c "$1"`,
-    "sh",
-    sql,
-  ]).trim();
+    `${password}psql -h 127.0.0.1 -U ${role} -d "$POSTGRES_DB" -tAq ${command}`,
+  ];
+}
+
+// Runs inside the db container; passwords stay in its environment and never reach this process.
+export function psql(role: "postgres" | "buketz_app", sql: string): string {
+  return docker([...inDatabase(role, '-c "$1"'), "sh", sql]).trim();
 }
 
 export async function waitFor<T>(
@@ -58,18 +68,7 @@ export function psqlSession(
   role: "postgres" | "buketz_app",
   sql: string,
 ): string {
-  const password = role === "buketz_app" ? 'PGPASSWORD="$APP_PASSWORD" ' : "";
-  return compose(
-    [
-      "exec",
-      "-T",
-      "db",
-      "sh",
-      "-c",
-      `${password}psql -h 127.0.0.1 -U ${role} -d "$POSTGRES_DB" -tAq -f - 2>&1`,
-    ],
-    { input: sql },
-  ).trim();
+  return docker(inDatabase(role, "-f - 2>&1"), { input: sql }).trim();
 }
 
 // A long-lived psql session, by default of the runtime role, for tests that run domain operations:
@@ -77,22 +76,9 @@ export function psqlSession(
 export function psqlConnection(
   role: "postgres" | "buketz_app" = "buketz_app",
 ): ChildProcess {
-  const password = role === "buketz_app" ? 'PGPASSWORD="$APP_PASSWORD" ' : "";
-  const prefix = project ? ["-p", project] : [];
-  return spawn(
-    "docker",
-    [
-      "compose",
-      ...prefix,
-      "exec",
-      "-T",
-      "db",
-      "sh",
-      "-c",
-      `${password}psql -h 127.0.0.1 -U ${role} -d "$POSTGRES_DB" -tAq 2>&1`,
-    ],
-    { stdio: ["pipe", "pipe", "ignore"] },
-  );
+  return spawn("docker", inDatabase(role, "2>&1"), {
+    stdio: ["pipe", "pipe", "ignore"],
+  });
 }
 
 /** The S3 server of compose.ci.yaml, seen from this process and from inside the stack. */
