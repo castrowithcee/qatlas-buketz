@@ -62,7 +62,7 @@ const germanDate = (date: string) => date.split("-").reverse().join(".");
 function TargetDate({ project: { targetDate } }: Pick<Props, "project">) {
   if (!targetDate) return <Empty />;
   return isTargetOverdue(targetDate) ? (
-    <span className="text-negative font-medium">
+    <span className="text-negative font-medium whitespace-nowrap">
       {germanDate(targetDate)}, überfällig
     </span>
   ) : (
@@ -88,7 +88,7 @@ export function CardFacts({ project }: Pick<Props, "project">) {
   return (
     <>
       <ProjectProgress project={project} />
-      <span className="text-muted flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8125rem] empty:hidden">
+      <span className="text-muted flex w-full flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8125rem] empty:hidden">
         {targetDate && (
           <span
             className={`inline-flex items-center gap-1 ${overdue && "text-negative font-medium"}`}
@@ -125,7 +125,7 @@ export function ProjectCell({
       return project.lead ? (
         <span className="flex items-center gap-2">
           <Avatar name={project.lead.name} id={project.lead.id} />
-          <span className="min-w-0 break-words">{project.lead.name}</span>
+          <span className="whitespace-nowrap">{project.lead.name}</span>
         </span>
       ) : (
         <Empty />

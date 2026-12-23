@@ -29,8 +29,9 @@ function ProjectCard({
       data-drag-item={row.canManage ? row.id : undefined}
       className="border-line bg-bg rounded-box group/card relative flex flex-col items-start gap-2 border p-3 text-sm"
     >
-      <div className="flex w-full items-start gap-1">
-        <div className="min-w-0 flex-1">
+      <div className="flex w-full flex-wrap items-start justify-end gap-1">
+        {/* With large text the actions go below the name. */}
+        <div className="min-w-[min(100%,8rem)] flex-1">
           <ProjectName id={row.id}>
             {/* The whole card leads to the project, what lies on it stays usable. */}
             <Link

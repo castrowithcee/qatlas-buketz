@@ -9,9 +9,10 @@ export function Progress({
   /** Said when there is nothing to do. */
   empty: string;
 }) {
-  if (total === 0) return <span className="text-muted">{empty}</span>;
+  if (total === 0)
+    return <span className="text-muted md:whitespace-nowrap">{empty}</span>;
   return (
-    <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 tabular-nums">
+    <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 tabular-nums md:flex-nowrap md:whitespace-nowrap">
       <span
         aria-hidden="true"
         className="bg-active h-1.5 w-18 shrink-0 overflow-hidden rounded-full"

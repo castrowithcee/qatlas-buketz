@@ -157,7 +157,7 @@ export function DataTable<Row extends { id: string }>({
   const width = 1 + columns.length + (menu ? 1 : 0);
   const hidden = (column: Column<Row>) => (column.keep ? "" : "max-md:hidden");
   return (
-    <div className="@container overflow-x-auto">
+    <div className="@container relative overflow-x-auto">
       <table
         role="table"
         aria-label={label}
@@ -202,7 +202,7 @@ export function DataTable<Row extends { id: string }>({
                   <span className="min-w-0">
                     <span className="block break-words">{name(row)}</span>
                     {below && (
-                      <span className="text-muted block truncate text-[0.8125rem] font-normal md:hidden">
+                      <span className="text-muted block text-[0.8125rem] font-normal break-words md:hidden">
                         {below}
                       </span>
                     )}

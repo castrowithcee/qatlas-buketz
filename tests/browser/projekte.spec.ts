@@ -225,7 +225,7 @@ test("shows rows with a subline and menus as sheets on a phone", async ({
   await page.goto(overview(member.workspace));
 
   const line = row(page, name);
-  await expect(line.getByRole("rowheader")).toContainText("15.01.2999");
+  await expect(line.getByRole("rowheader")).toContainText("15. Jan. 2999");
   await expect(line.getByRole("cell").filter({ hasText: "Neu" })).toBeVisible();
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 
