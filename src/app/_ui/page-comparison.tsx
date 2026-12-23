@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { PageComparison } from "@/lib/pages/collab";
 
 /** What differs between two versions, readable without colour. */
@@ -101,13 +102,7 @@ function ChangedRow({ row }: { row: Changed }) {
           ? "Verschoben: steht jetzt hier"
           : LABELS.moved;
   return (
-    <li
-      data-row={change}
-      className="border-control rounded-box flex min-w-0 flex-col gap-1 border p-3"
-    >
-      <h3 className="text-sm font-semibold">
-        {label}: {typeName(type)}
-      </h3>
+    <ChangeCard change={change} heading={`${label}: ${typeName(type)}`}>
       {blocks.length > 0 && (
         <ul className="text-muted list-disc pl-5 text-sm">
           {blocks.map((block, index) => (
@@ -119,24 +114,87 @@ function ChangedRow({ row }: { row: Changed }) {
         <p className="text-muted text-sm">Inhalt nicht angezeigt.</p>
       )}
       {change === "changed" ? (
-        <>
-          {before !== null && (
-            <section aria-label="Vorher">
-              <h4 className="text-muted text-xs font-medium">Vorher</h4>
-              <Html html={before} />
-            </section>
-          )}
-          {after !== null && (
-            <section aria-label="Nachher">
-              <h4 className="text-muted text-xs font-medium">Nachher</h4>
-              <Html html={after} />
-            </section>
-          )}
-        </>
+        <Sides
+          before={before === null ? null : <Html html={before} />}
+          after={after === null ? null : <Html html={after} />}
+        />
       ) : (
         <Html html={(after ?? before) || ""} />
       )}
+    </ChangeCard>
+  );
+}
+
+/** One changed part of a comparison, of a page or of the text of a task. */
+export function ChangeCard({
+  change,
+  heading,
+  children,
+}: {
+  change: Changed["change"];
+  heading: string;
+  children: ReactNode;
+}) {
+  return (
+    <li
+      data-row={change}
+      className="border-control rounded-box flex min-w-0 flex-col gap-1 border p-3"
+    >
+      <h3 className="text-sm font-semibold">{heading}</h3>
+      {children}
     </li>
+  );
+}
+
+/** A changed part as it was and as it is. */
+export function Sides({
+  before,
+  after,
+}: {
+  before: ReactNode;
+  after: ReactNode;
+}) {
+  return (
+    <>
+      {before !== null && (
+        <section aria-label="Vorher">
+          <h4 className="text-muted text-xs font-medium">Vorher</h4>
+          {before}
+        </section>
+      )}
+      {after !== null && (
+        <section aria-label="Nachher">
+          <h4 className="text-muted text-xs font-medium">Nachher</h4>
+          {after}
+        </section>
+      )}
+    </>
+  );
+}
+
+export function TitleChange({
+  title,
+}: {
+  title: NonNullable<PageComparison["title"]>;
+}) {
+  return (
+    <section
+      aria-label="Titel"
+      className="border-control rounded-box border p-3"
+    >
+      <h3 className="text-sm font-semibold">Titel geändert</h3>
+      <p className="page-content page-compare">
+        {title.map(({ change, text }, index) =>
+          change === "added" ? (
+            <ins key={index}>{text}</ins>
+          ) : change === "removed" ? (
+            <del key={index}>{text}</del>
+          ) : (
+            <span key={index}>{text}</span>
+          ),
+        )}
+      </p>
+    </section>
   );
 }
 
@@ -156,25 +214,7 @@ export function PageComparisonView({
     !title && !isRetyped && rows.every(({ change }) => change === "unchanged");
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {title && (
-        <section
-          aria-label="Titel"
-          className="border-control rounded-box border p-3"
-        >
-          <h3 className="text-sm font-semibold">Titel geändert</h3>
-          <p className="page-content page-compare">
-            {title.map(({ change, text }, index) =>
-              change === "added" ? (
-                <ins key={index}>{text}</ins>
-              ) : change === "removed" ? (
-                <del key={index}>{text}</del>
-              ) : (
-                <span key={index}>{text}</span>
-              ),
-            )}
-          </p>
-        </section>
-      )}
+      {title && <TitleChange title={title} />}
       {isRetyped && (
         <section
           aria-label="Typ"
