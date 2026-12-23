@@ -2,7 +2,7 @@
 
 import * as Y from "yjs";
 import { assignBlockIds } from "../format/ids";
-import { markdownToPage } from "../format/read";
+import { markdownToPage, type SourcePlace } from "../format/read";
 import { NODES } from "../format/schema";
 import {
   FORMAT_VERSION,
@@ -10,7 +10,7 @@ import {
   type Page,
   type UnknownNode,
 } from "../format/types";
-import { checkPage } from "../format/validate";
+import { checkPage, type SchemaName } from "../format/validate";
 import { blockIdFrom } from "./repair";
 import { createTypes, FRAGMENT } from "./state";
 
@@ -18,10 +18,23 @@ import { createTypes, FRAGMENT } from "./state";
 const CLIENT_ID = 1;
 
 /**
- * The Yjs state of the text. It depends on nothing but both arguments: an agent reads the page and writes later on
+ * The Yjs state of the text. It depends on nothing but the arguments: an agent reads the page and writes later on
  * the state it has read, which until then is stored nowhere.
  */
-export function legacyState(pageId: string, markdown: string): Uint8Array {
+export function legacyState(
+  pageId: string,
+  markdown: string,
+  schema?: SchemaName,
+): Uint8Array {
+  return encodePage(readAnyText(pageId, markdown, schema).page);
+}
+
+/** `places` is `null` if the text could not be read and stands in one code block. */
+export function readAnyText(
+  pageId: string,
+  markdown: string,
+  schema?: SchemaName,
+): { page: Page; places: SourcePlace[] | null } {
   let count = 0;
   const createId = () => blockIdFrom(`${pageId}:${count++}`);
   const toPage = (content: UnknownNode[]) =>
@@ -30,23 +43,26 @@ export function legacyState(pageId: string, markdown: string): Uint8Array {
         { formatVersion: FORMAT_VERSION, type: "doc", content },
         createId,
       ),
+      schema,
     );
 
-  const read = markdownToPage(markdown);
-  let result = read.ok
-    ? toPage((read.page.content ?? []).map(withoutPlaceholders))
-    : undefined;
-  if (!result?.ok) {
-    // The text was accepted before there were limits. As code it stays readable, and nothing of it is missing.
-    const text = markdown
-      .toWellFormed()
-      .replace(/\r\n?/g, "\n")
-      .replace(/(?![\n\t])\p{Cc}/gu, "");
-    count = 0;
-    result = toPage([{ type: "codeBlock", content: [{ type: "text", text }] }]);
-    if (!result.ok) throw new Error("A code block takes any text.");
+  const read = markdownToPage(markdown, schema);
+  if (read.ok) {
+    const { content = [] } = read.page;
+    const result = toPage(content.map(withoutPlaceholders));
+    if (result.ok) return { page: result.page, places: read.places };
   }
-  return encodePage(result.page);
+  // The text was accepted before there were limits. As code it stays readable, and nothing of it is missing.
+  const text = markdown
+    .toWellFormed()
+    .replace(/\r\n?/g, "\n")
+    .replace(/(?![\n\t])\p{Cc}/gu, "");
+  count = 0;
+  const code = toPage([
+    { type: "codeBlock", content: [{ type: "text", text }] },
+  ]);
+  if (!code.ok) throw new Error("A code block takes any text.");
+  return { page: code.page, places: null };
 }
 
 /** The author wrote `::unsupported` as text, there is no block it could stand for. */

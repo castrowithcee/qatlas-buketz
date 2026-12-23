@@ -6,7 +6,7 @@
 import { isDeepStrictEqual } from "node:util";
 import * as Y from "yjs";
 import { FORMAT_VERSION } from "../format/types";
-import { checkPage, type Issue } from "../format/validate";
+import { checkPage, type Issue, type SchemaName } from "../format/validate";
 import type { Plan } from "./prepare";
 import { repairIds } from "./repair";
 import {
@@ -31,6 +31,7 @@ export interface MergeInput {
   plan: Plan;
   /** `blocks` of every change since the base. */
   changedBlocks: string[];
+  schema?: SchemaName;
 }
 
 export type MergeResult =
@@ -84,7 +85,7 @@ export function mergeWrite(input: MergeInput): MergeResult {
       return failed({ code: "block_conflict", blocks: work.conflicts });
     }
 
-    const check = checkPage(work.page);
+    const check = checkPage(work.page, input.schema);
     if (!check.ok) {
       const { issues } = check;
       const limit = blockLimit(issues);

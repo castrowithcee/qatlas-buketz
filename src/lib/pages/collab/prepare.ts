@@ -14,6 +14,7 @@ import {
   START,
   type Position,
 } from "../format/sections";
+import type { SchemaName } from "../format/validate";
 import { repairIds } from "./repair";
 import {
   blockLimit,
@@ -40,7 +41,8 @@ export interface PrepareInput {
   section?: string;
   /** Inserts there instead of replacing. */
   position?: Position;
-  allowLoss?: Loss[];
+  allowLoss?: Loss[] | "all";
+  schema?: SchemaName;
 }
 
 /** Only for `mergeWrite`. */
@@ -110,7 +112,7 @@ function locate(
 
 export function prepareWrite(input: PrepareInput): PrepareResult {
   return guarded((): PrepareResult => {
-    const { base, markdown, allowLoss } = input;
+    const { base, markdown, allowLoss, schema } = input;
     const { doc, format, converted } = openSource(base);
     const updates = recordUpdates(doc);
     // One transaction, so that Yjs reports one change.
@@ -127,6 +129,7 @@ export function prepareWrite(input: PrepareInput): PrepareResult {
         range,
         keepId,
         allowLoss,
+        schema,
       });
       if (!result.ok) return result;
       const fragment = doc.getXmlFragment(FRAGMENT);

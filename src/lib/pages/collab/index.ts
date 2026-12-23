@@ -6,6 +6,16 @@
 import { join } from "node:path";
 import type { SplitResult } from "../format/split-title";
 import type {
+  FindBaseInput,
+  FindBaseResult,
+  DescriptionSource,
+  MergeDescriptionInput,
+  MergeDescriptionResult,
+  OpenDescriptionResult,
+  PrepareDescriptionInput,
+  PrepareDescriptionResult,
+} from "./description";
+import type {
   OpenInput,
   OpenResult,
   RenderInput,
@@ -15,6 +25,17 @@ import type { PrepareInput, PrepareResult } from "./prepare";
 import type { MergeInput, MergeResult } from "./merge";
 import { ProcessPool } from "./process-pool";
 
+export type {
+  DescriptionPlan,
+  DescriptionSource,
+  FindBaseInput,
+  FindBaseResult,
+  MergeDescriptionInput,
+  MergeDescriptionResult,
+  OpenDescriptionResult,
+  PrepareDescriptionInput,
+  PrepareDescriptionResult,
+} from "./description";
 export type { MergeInput, MergeResult } from "./merge";
 export type {
   OpenInput,
@@ -72,3 +93,30 @@ export const splitDocument = (markdown: string): Promise<SplitResult> =>
 /** Under the lock, and only if the page has a newer revision than the one the change was prepared for. */
 export const mergeWrite = (input: MergeInput): Promise<MergeResult> =>
   merges.run("mergeWrite", input);
+
+/** The Yjs state of a description that has no log yet, the same bytes every time. */
+export const convertDescription = (input: {
+  taskId: string;
+  text: string;
+}): Promise<Uint8Array> => conversions.run("descriptionState", input);
+
+/** The exact text of a stored revision. */
+export const openDescription = (
+  source: DescriptionSource,
+): Promise<OpenDescriptionResult> => conversions.run("openDescription", source);
+
+/** Before the lock: which revision an author most likely has read who does not say so. */
+export const findDescriptionBase = (
+  input: FindBaseInput,
+): Promise<FindBaseResult> => conversions.run("findDescriptionBase", input);
+
+/** Before the lock: turns a whole text into a change of the revision its author has read. */
+export const prepareDescription = (
+  input: PrepareDescriptionInput,
+): Promise<PrepareDescriptionResult> =>
+  conversions.run("prepareDescription", input);
+
+/** Under the lock, and only if the task has a newer revision than the one the change was prepared for. */
+export const mergeDescription = (
+  input: MergeDescriptionInput,
+): Promise<MergeDescriptionResult> => merges.run("mergeDescription", input);

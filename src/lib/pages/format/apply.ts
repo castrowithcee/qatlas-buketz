@@ -29,7 +29,7 @@ export interface ChangeInput {
   range?: PageRange;
   /** ID of the heading of a replaced section. A heading in front of the new blocks keeps it, so its address stays. */
   keepId?: string;
-  allowLoss?: Loss[];
+  allowLoss?: Loss[] | "all";
   schema?: SchemaName;
 }
 
@@ -130,7 +130,8 @@ function keepHeadingId(content: UnknownNode[], id: string | undefined) {
   return [{ ...first, attrs: { ...first.attrs, id } }, ...rest];
 }
 
-function compareLosses(losses: Loss[], allowed: Loss[]) {
+function compareLosses(losses: Loss[], allowed: Loss[] | "all") {
+  if (allowed === "all") return { refused: [], unusedAllowances: [] };
   const keyOf = ({ id, kind }: Loss) => JSON.stringify([id, kind]);
   const isAllowed = new Set(allowed.map(keyOf));
   const isLost = new Set(losses.map(keyOf));
