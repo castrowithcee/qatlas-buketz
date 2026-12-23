@@ -1,5 +1,7 @@
 /** What the conversion process can do. Everything takes and gives plain data. */
 
+import { analyzeDocuments } from "@/lib/import/pages/analyze";
+import { linkDocuments } from "@/lib/import/pages/linked";
 import { splitTitle } from "../format/split-title";
 import { comparePages } from "./compare";
 import {
@@ -28,6 +30,8 @@ export const TASKS = {
   mergeWrite,
   convertMarkdown,
   splitTitle,
+  analyzeDocuments,
+  linkDocuments,
   compactDescription,
   descriptionState,
   findDescriptionBase,

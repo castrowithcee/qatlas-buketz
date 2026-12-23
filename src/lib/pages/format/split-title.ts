@@ -20,12 +20,13 @@ export type SplitResult =
     };
 
 // Only a block whose lines look like YAML, so that a page starting with a thematic break loses nothing.
-const FRONT_MATTER =
+export const FRONT_MATTER =
   /^---[ \t]*\n(?=(?:#.*\n)*\w[\w-]*[ \t]*:)((?:(?:\w[\w-]*[ \t]*:.*|[ \t]+.*|-[ \t].*|#.*|)\n)*?)(?:---|\.\.\.)[ \t]*(?:\n|$)/;
 
-/** The `title` of the front matter as far as it is a scalar in one line. */
-function frontMatterTitle(block: string): string | null {
-  const value = /^title[ \t]*:[ \t]+(.*?)[ \t]*$/m.exec(block)?.[1];
+/** A top level key of the front matter as far as it is a scalar in one line. */
+export function frontMatterValue(block: string, key: string): string | null {
+  const line = new RegExp(`^${key}[ \\t]*:[ \\t]+(.*?)[ \\t]*$`, "m");
+  const value = line.exec(block)?.[1];
   if (!value) return null;
   const double = /^("(?:\\.|[^"\\])*")(?:[ \t]+#.*)?$/.exec(value);
   if (double) {
@@ -69,7 +70,7 @@ export function splitTitle(input: string): SplitResult {
     const { code, line, limit } = error;
     return { ok: false, error: { code, line, ...(limit && { limit }) } };
   }
-  const named = front && frontMatterTitle(front[1]!);
+  const named = front && frontMatterValue(front[1]!, "title");
   const fromFront = named ? normalizePageTitle(named) : null;
   const fromHeading = heading ? normalizePageTitle(textOf(heading)) : null;
   const title = fromFront ?? fromHeading;
