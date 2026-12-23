@@ -147,7 +147,11 @@ export function EditorArea({
         <>
           <SlashMenu editor={ready} />
           {isTouch ? (
-            <TouchBar editor={ready} label={words.toolbar} />
+            <TouchBar
+              editor={ready}
+              label={words.toolbar}
+              isLast={schema === "page"}
+            />
           ) : (
             <>
               <BlockMenu editor={ready} />

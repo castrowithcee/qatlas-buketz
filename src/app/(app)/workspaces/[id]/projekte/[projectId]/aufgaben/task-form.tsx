@@ -31,7 +31,8 @@ export function TaskForm({
     <form
       key={state?.attempt ?? 0}
       action={action}
-      className="flex flex-col gap-4"
+      // The button at the end has to get out from behind the bar of the editor.
+      className="flex flex-col gap-4 pointer-coarse:pb-16"
     >
       <input type="hidden" name="workspaceId" value={workspaceId} />
       <input type="hidden" name="projectId" value={projectId} />

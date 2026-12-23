@@ -63,9 +63,12 @@ const TOOLS: BarTool[] = [
 export function TouchBar({
   editor,
   label = "Seite bearbeiten",
+  isLast = true,
 }: {
   editor: Editor;
   label?: string;
+  /** Nothing comes below the text. Otherwise what does would jump with the bar, and a tap on it would miss. */
+  isLast?: boolean;
 }) {
   const { box, hasFocus, handlers } = useToolbar(editor);
   const holder = useRef<HTMLDivElement>(null);
@@ -134,7 +137,7 @@ export function TouchBar({
   return (
     <>
       {/* The last line has to get out from behind the bar. */}
-      <div aria-hidden="true" className="h-16" />
+      {isLast && <div aria-hidden="true" className="h-16" />}
       <div ref={holder} className="fixed top-0 left-0 z-20 h-0 w-full">
         <div
           ref={box}
