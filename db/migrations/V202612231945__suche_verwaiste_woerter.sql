@@ -1,5 +1,5 @@
 -- Words that no object holds any more leave app.search_word within a day. The worker calls
--- app.remove_unused_words, which looks at a few hundred words at a time.
+-- app.remove_unused_words, which looks at a hundred words at a time.
 --
 -- app.search_index adds a word only if it is missing, and holds the lock of its INSERT on app.search_word
 -- until its transaction ends. Words are therefore taken away under a lock that excludes this one: what
@@ -37,7 +37,8 @@ CREATE FUNCTION app.remove_unused_words() RETURNS boolean
   SET jit = off
 AS $$
 DECLARE
-  max_words CONSTANT integer := 500;
+  -- As many may be looked up again under the lock, while nobody can write.
+  max_words CONSTANT integer := 100;
   done   record;
   spaces uuid[];
   words  text[];
