@@ -45,7 +45,11 @@ export function useDraft<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answer]);
 
-  return { shown: kept ?? latest, form: { ref, onChange: keep } };
+  /** For a change that no input event tells about, or that the form holds in its state. */
+  const edit = (change: (current: T) => T) =>
+    setKept((current) => change(current ?? latest));
+
+  return { shown: kept ?? latest, form: { ref, onChange: keep }, edit };
 }
 
 /** Changes what differs only, so that focus and cursor stay where they are. */

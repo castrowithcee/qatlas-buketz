@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { buttonClass } from "@/app/_ui/button";
 import { PlaceGroups } from "@/app/_ui/place-groups";
 import { PlaceMemberList } from "@/app/_ui/place-member-list";
+import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { listPlaceGroups } from "@/lib/groups";
 import {
   projectFieldsPath,
@@ -12,8 +13,9 @@ import {
   projectWebhooksPath,
 } from "@/lib/auth/routes";
 import { hasProjectPermission } from "@/lib/permissions";
-import { listProjectMembers } from "@/lib/projects";
+import { listProjectLeadCandidates, listProjectMembers } from "@/lib/projects";
 import { requireProject } from "../project";
+import { ProjectDetailsForm } from "./details-form";
 import {
   AddMemberForms,
   ArchiveProjectForm,
@@ -45,6 +47,10 @@ export default async function ProjectSettingsPage({
   const groups = canManage
     ? await listPlaceGroups("project", actor, projectId)
     : null;
+  const catalogs = canManage ? await getWorkspaceCatalogs(actor, id) : null;
+  const leads = canManage
+    ? await listProjectLeadCandidates(actor, projectId)
+    : [];
 
   return (
     <>
@@ -78,6 +84,36 @@ export default async function ProjectSettingsPage({
           Webhooks
         </Link>
       )}
+      <section className="flex flex-col gap-4">
+        <h2 className="text-lg font-semibold">Angaben</h2>
+        <p className="text-sm">
+          Fortschritt: {project.progress.done} von {project.progress.total}{" "}
+          erledigt
+        </p>
+        {catalogs && (
+          <ProjectDetailsForm
+            projectId={projectId}
+            version={project.version}
+            details={{
+              statusId: project.statusId ?? "",
+              leadId: project.leadId ?? "",
+              startDate: project.startDate ?? "",
+              targetDate: project.targetDate ?? "",
+              color: project.color ?? "",
+              description: project.description,
+              links: project.links,
+            }}
+            statuses={catalogs.catalogs["project-statuses"]
+              .filter((s) => s.active || s.id === project.statusId)
+              .map((s) => ({
+                id: s.id,
+                name: s.active ? s.name : `${s.name} (deaktiviert)`,
+              }))}
+            leads={leads}
+          />
+        )}
+      </section>
+
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">Projektmitglieder</h2>
         <PlaceMemberList
