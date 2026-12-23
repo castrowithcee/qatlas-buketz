@@ -166,7 +166,7 @@ test("offers the own text also when a refresh ends before the page is loaded ane
 
   let load = () => {};
   const loading = new Promise<void>((resolve) => (load = resolve));
-  const refreshes: Promise<unknown>[] = [];
+  let refreshing = false;
   await page.route(
     ({ pathname }) => pathname.startsWith(member.project.path),
     async (route) => {
@@ -174,20 +174,18 @@ test("offers the own text also when a refresh ends before the page is loaded ane
       const headers = request.headers();
       if (request.resourceType() === "document") {
         load();
-        await Promise.all(refreshes);
-        // Time to show the answer.
-        await page.waitForTimeout(500);
+        // Time to end the refresh and to show its answer.
+        await page.waitForTimeout(1000);
       } else if (headers["rsc"] && !headers["next-router-prefetch"]) {
-        refreshes.push(
-          page.waitForEvent("requestfinished", (ended) => ended === request),
-        );
+        refreshing = true;
         await loading;
       }
-      await route.continue();
+      // WebKit cancels the refresh once the load begins.
+      await route.continue().catch(() => {});
     },
   );
   member.archiveField("Notiz");
-  await expect.poll(() => refreshes.length).toBeGreaterThan(0);
+  await expect.poll(() => refreshing).toBe(true);
   const loaded = page.waitForEvent("domcontentloaded");
   member.loseProject();
   await loaded;
