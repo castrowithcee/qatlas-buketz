@@ -311,7 +311,7 @@ describe("the webhook payload", () => {
   it("may gain fields but lose and retype none", () => {
     const sample = { a: "x", b: [{ c: null }], d: { e: 1 } };
     expect(
-      missingFields(sample, { ...sample, b: [{ c: null, f: 1 }], g: 2 }),
+      missingFields(sample, { ...sample, b: [{ c: 2, f: 1 }], g: 2 }),
     ).toEqual([]);
     expect(missingFields(sample, { a: 1, b: [{}], d: null })).toEqual([
       "$.a: string became number",
