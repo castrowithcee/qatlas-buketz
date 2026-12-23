@@ -124,6 +124,17 @@ describe("FormatBar", () => {
     expect(document.activeElement).toBe(editor.view.dom);
   });
 
+  it("is reached with a key that comes before the bar", () => {
+    const editor = open(p("Text"));
+    fireEvent.keyDown(editor.view.dom, { key: "F10", altKey: true });
+    act(() => editor.select("Text", "Text"));
+    expect(document.activeElement!.getAttribute("aria-label")).toBe("Fett");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    act(() => void editor.editor.commands.setTextSelection(1));
+    act(() => editor.select("Text", "Text"));
+    expect(document.activeElement).toBe(editor.view.dom);
+  });
+
   it("asks for the address of a link and takes only an allowed one", () => {
     const editor = open(p("Text"));
     act(() => editor.select("Text", "Text"));
