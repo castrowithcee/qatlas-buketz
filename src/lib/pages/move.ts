@@ -168,6 +168,29 @@ async function endOfLevel(
   return rows[0]!.position;
 }
 
+export type PageMoveTarget = PagePlace & { name: string };
+
+/** The other places of the workspace the page can move to: in use, and the actor may edit there. */
+export function listPageMoveTargets(
+  actor: Actor,
+  pageId: string,
+): Promise<PageMoveTarget[]> {
+  if (!UUID.test(pageId)) return Promise.resolve([]);
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<PageMoveTarget>(
+      `SELECT pl.id, pl.kind, COALESCE(pr.name, ts.name) AS name
+         FROM page p JOIN place pl ON pl.workspace_id = p.workspace_id AND pl.id <> p.place_id
+         LEFT JOIN project pr ON pr.id = pl.id AND pr.archived_at IS NULL
+         LEFT JOIN teamspace ts ON ts.id = pl.id AND ts.archived_at IS NULL
+        WHERE p.id = $1 AND COALESCE(pr.id, ts.id) IS NOT NULL
+          AND pl.id IN (SELECT app.places_with_permission('project.edit'))
+        ORDER BY lower(COALESCE(pr.name, ts.name)), pl.id`,
+      [pageId],
+    );
+    return rows;
+  });
+}
+
 export type PlaceMoveRefusal =
   | AccessRefusal
   /** No place of this workspace that the actor sees. */

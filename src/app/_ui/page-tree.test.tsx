@@ -13,7 +13,11 @@ import { PAGES_PER_PART } from "./page-tree-part";
 import { pagesChanged } from "./page-tree-store";
 
 const location = vi.hoisted(() => ({ pathname: "/" }));
-vi.mock("next/navigation", () => ({ usePathname: () => location.pathname }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => location.pathname,
+  useRouter: () => ({}),
+}));
+vi.mock("./page-actions", () => ({ pageAction: vi.fn() }));
 
 /** The pages of the place in the order of their level. */
 type Stored = { id: string; title: string; parent: string | null };
@@ -37,6 +41,7 @@ function answer(url: URL) {
     data: level.slice(from, to).map(({ id, title }) => ({
       id,
       title,
+      version: 1,
       hasChildren: pages.some((page) => page.parent === id),
     })),
     nextCursor: to < level.length ? String(to) : null,
@@ -60,7 +65,7 @@ const titles = () =>
 const fold = (id: string) =>
   screen.getByRole("button", { name: `Unterseiten von Seite ${id}` });
 const tree = (props: Partial<Parameters<typeof PageTree>[0]> = {}) => (
-  <PageTree workspaceId="w" place={place} canCreate={false} {...props} />
+  <PageTree workspaceId="w" place={place} canEdit={false} {...props} />
 );
 async function show(element = tree()) {
   const result = render(element);
@@ -97,7 +102,9 @@ describe("PageTree", () => {
     await show(
       tree({
         first: {
-          items: [{ id: `${run}-a`, title: "Seite a", hasChildren: true }],
+          items: [
+            { id: `${run}-a`, title: "Seite a", version: 1, hasChildren: true },
+          ],
           next: null,
         },
       }),
@@ -118,21 +125,17 @@ describe("PageTree", () => {
     expect(titles()).toEqual(["Seite a"]);
   });
 
-  it("marks the current page and offers actions only to who may add pages", async () => {
+  it("marks the current page and offers a reader no actions", async () => {
     pages = [page("a"), page("b")];
     location.pathname = `/workspaces/w/wissen/${place.id}/seiten/${run}-b`;
-    const { rerender } = await show();
+    await show();
     expect(
       screen
         .getAllByRole("link")
         .map((link) => link.getAttribute("aria-current")),
     ).toEqual([null, "page"]);
-    rerender(tree({ canCreate: true }));
-    expect(
-      screen
-        .getByRole("link", { name: "Unterseite zu Seite a anlegen" })
-        .getAttribute("href"),
-    ).toBe(`/workspaces/w/wissen/${place.id}/seiten/neu?unter=${run}-a`);
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(document.querySelector("[data-drag-handle]")).toBeNull();
   });
 
   it("loads a long level part by part and keeps its length on a change", async () => {

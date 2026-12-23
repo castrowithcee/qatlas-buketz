@@ -8,6 +8,7 @@ import { newPagePath, pagePath, placePagesPath } from "@/lib/auth/routes";
 import {
   getPageBody,
   getPageCreation,
+  getPageSteps,
   getPageView,
   listPages,
   type PagePlace,
@@ -15,9 +16,10 @@ import {
 import { buttonClass } from "./button";
 import { Icon } from "./icons";
 import { LastChange, PageBodyView } from "./page-content";
+import { PageCommands, PageMenu } from "./page-commands";
 import { NewPageForm } from "./page-form";
 import { PageTree, RevealPage } from "./page-tree";
-import { PAGES_PER_PART, type TreePage } from "./page-tree-part";
+import { PAGES_PER_PART, TREE_FIELDS, type TreePage } from "./page-tree-part";
 
 // The page views of projects and teamspaces. The calling page has checked the place and that it
 // belongs to the workspace of the address.
@@ -45,7 +47,7 @@ export async function PlacePages({
     listPages(actor, place, {
       limit: PAGES_PER_PART,
       after: null,
-      fields: ["id", "title", "hasChildren"],
+      fields: TREE_FIELDS,
     }),
   ]);
   if (!creation || top.status !== "ok") notFound();
@@ -61,31 +63,33 @@ export async function PlacePages({
       </Link>
     );
 
-  if (top.items.length === 0) {
-    return (
-      <section className="border-line rounded-box flex flex-col gap-3 border p-4">
-        <h2 className="text-lg font-semibold">{empty.title}</h2>
-        <p className="text-muted text-sm">{empty.hint}</p>
-        {add("Erste Seite anlegen")}
-      </section>
-    );
-  }
+  // Around both, so that a message outlives the last page that left.
   return (
-    <section className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">{title}</h2>
-        {add("Neue Seite")}
-      </div>
-      <PageTree
-        workspaceId={workspaceId}
-        place={place}
-        canCreate={canCreate}
-        first={{
-          items: top.items as TreePage[],
-          next: top.next && encodeCursor(top.next),
-        }}
-      />
-    </section>
+    <PageCommands workspaceId={workspaceId} place={place} canEdit={canCreate}>
+      {top.items.length === 0 ? (
+        <section className="border-line rounded-box flex flex-col gap-3 border p-4">
+          <h2 className="text-lg font-semibold">{empty.title}</h2>
+          <p className="text-muted text-sm">{empty.hint}</p>
+          {add("Erste Seite anlegen")}
+        </section>
+      ) : (
+        <section className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">{title}</h2>
+            {add("Neue Seite")}
+          </div>
+          <PageTree
+            workspaceId={workspaceId}
+            place={place}
+            canEdit={canCreate}
+            first={{
+              items: top.items as TreePage[],
+              next: top.next && encodeCursor(top.next),
+            }}
+          />
+        </section>
+      )}
+    </PageCommands>
   );
 }
 
@@ -132,7 +136,12 @@ export async function PlacePage({
     getPageCreation(actor, place),
   ]);
   if (!page || !creation) notFound();
-  const body = await getPageBody(actor, page.id);
+  const { canCreate: canEdit } = creation;
+  const parent = page.ancestors.at(-1) ?? null;
+  const [body, steps] = await Promise.all([
+    getPageBody(actor, page.id),
+    canEdit ? getPageSteps(actor, place, page.id, parent?.id ?? null) : null,
+  ]);
   if (!body) notFound();
   return (
     <article className="flex min-w-0 flex-col gap-2">
@@ -141,18 +150,22 @@ export async function PlacePage({
         place={place}
         pages={page.ancestors}
       />
-      <h2 className="text-xl font-semibold wrap-anywhere">{page.title}</h2>
+      <PageCommands workspaceId={workspaceId} place={place} canEdit={canEdit}>
+        <div className="flex items-start gap-1">
+          <h2 className="min-h-target min-w-0 content-center text-xl font-semibold wrap-anywhere">
+            {page.title}
+          </h2>
+          {steps && (
+            <PageMenu
+              page={{ id: page.id, title: page.title, version: page.version }}
+              steps={steps}
+              parent={parent}
+            />
+          )}
+        </div>
+      </PageCommands>
       <p className="text-muted text-sm wrap-anywhere">Typ: {page.typeName}</p>
       <LastChange {...page.lastChange} />
-      {creation.canCreate && (
-        <Link
-          href={newPagePath(workspaceId, place, page.id)}
-          className={`${buttonClass()} self-start text-sm`}
-        >
-          <Icon name="plus" />
-          Unterseite anlegen
-        </Link>
-      )}
       <PageBodyView body={body} />
       <RevealPage
         place={place}

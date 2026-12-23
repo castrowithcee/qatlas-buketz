@@ -2,39 +2,38 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, type ReactNode } from "react";
-import { newPagePath, pagePath } from "@/lib/auth/routes";
-import type { PagePlace } from "@/lib/pages";
-import { Button } from "./button";
-import { Notice } from "./form";
+import { useEffect, type ReactNode } from "react";
+import { pagePath } from "@/lib/auth/routes";
+import type { PagePlace, PageSteps } from "@/lib/pages";
+import { DragArea, DragHandle } from "./drag";
 import { Icon } from "./icons";
-import type { LevelPart, TreePage } from "./page-tree-part";
+import { PageMenu, usePageCommands } from "./page-commands";
+import { LevelRest, useLevel } from "./page-level";
 import {
-  loadMore,
-  revealPage,
-  showLevel,
-  toggleNode,
-  usePageTrees,
-} from "./page-tree-store";
-
-/** Deeper levels are not indented further, so that titles keep their room. */
-const INDENTED_LEVELS = 4;
-/** In pixels: with large text the indents would take the room of the titles. */
-export const INDENTED = "ml-[12px]";
+  INDENTED,
+  INDENTED_LEVELS,
+  type LevelPart,
+  type TreePage,
+} from "./page-tree-part";
+import { revealPage, toggleNode, usePageTrees } from "./page-tree-store";
 
 type TreeProps = {
   workspaceId: string;
   place: PagePlace;
-  /** Whether the account may add pages. */
-  canCreate: boolean;
+  /** Whether the account may add, change and move pages. */
+  canEdit: boolean;
 };
 
-/** One line of a tree: the fold, the link and what can be done there. */
+/**
+ * One line of a tree: the fold, the link and what can be done there. Widths are in pixels, for the
+ * same reason as the indents.
+ */
 export function TreeRow({
   name,
   href,
   current,
   fold,
+  draggable = false,
   actions,
 }: {
   name: string;
@@ -42,17 +41,26 @@ export function TreeRow({
   current: "page" | "true" | undefined;
   /** Null for a page without subpages. */
   fold: { open: boolean; label: string; onToggle: () => void } | null;
+  /** Whether it is an entry of a drag list. */
+  draggable?: boolean;
   actions?: ReactNode;
 }) {
   return (
-    <div className="group hover:bg-active has-[[aria-current]]:bg-active has-[[aria-current]]:border-accent rounded-control flex items-center border-l-4 border-transparent">
+    <div
+      data-drag-row
+      className="group hover:bg-active has-[[aria-current]]:bg-active has-[[aria-current]]:border-accent rounded-control flex items-center border-l-4 border-transparent"
+    >
+      {/* A finger finds no room for it in the sidebar and uses the menu there. */}
+      {draggable && (
+        <DragHandle className="relative -mr-3 w-6 opacity-0 group-hover:opacity-100 pointer-coarse:mr-0 pointer-coarse:w-[44px] pointer-coarse:opacity-100 pointer-coarse:in-data-app-nav:hidden" />
+      )}
       {fold ? (
         <button
           type="button"
           aria-expanded={fold.open}
           aria-label={fold.label}
           onClick={fold.onToggle}
-          className="rounded-control text-muted hover:text-fg flex shrink-0 items-center justify-center"
+          className="rounded-control text-muted hover:text-fg flex min-w-[44px] shrink-0 items-center justify-center"
         >
           <Icon
             name="chevron"
@@ -60,7 +68,7 @@ export function TreeRow({
           />
         </button>
       ) : (
-        <span className="text-muted w-target flex shrink-0 justify-center">
+        <span className="text-muted flex w-[44px] shrink-0 justify-center">
           <Icon name="file" />
         </span>
       )}
@@ -95,15 +103,23 @@ export function AddPageLink({ href, label }: { href: string; label: string }) {
 
 function PageNode({
   page,
+  steps,
+  parents,
   depth,
   ...tree
-}: TreeProps & { page: TreePage; depth: number }) {
-  const { workspaceId, place, canCreate } = tree;
+}: TreeProps & {
+  page: TreePage;
+  steps: PageSteps;
+  /** The pages it lies under, the top one first. */
+  parents: TreePage[];
+  depth: number;
+}) {
+  const { workspaceId, place, canEdit } = tree;
   const pathname = usePathname();
   const open = usePageTrees().open.has(page.id);
   const href = pagePath(workspaceId, place, page.id);
   return (
-    <li>
+    <li data-drag-item={canEdit ? page.id : undefined}>
       <TreeRow
         name={page.title}
         href={href}
@@ -117,90 +133,76 @@ function PageNode({
               }
             : null
         }
+        draggable={canEdit}
         actions={
-          canCreate && (
-            <AddPageLink
-              href={newPagePath(workspaceId, place, page.id)}
-              label={`Unterseite zu ${page.title} anlegen`}
-            />
+          canEdit && (
+            <span className="shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+              <PageMenu page={page} steps={steps} parent={parents.at(-1)} />
+            </span>
           )
         }
       />
       {page.hasChildren && open && (
-        <PageLevel {...tree} parent={page} depth={depth + 1} />
+        <PageLevel {...tree} parents={[...parents, page]} depth={depth + 1} />
       )}
     </li>
   );
 }
 
 function PageLevel({
-  parent,
+  parents,
   first,
   depth,
   ...tree
 }: TreeProps & {
-  /** The page above it; null for the top pages of the place. */
-  parent: TreePage | null;
+  /** The pages above it, the top one first; none for the top pages of the place. */
+  parents: TreePage[];
   first?: LevelPart;
   depth: number;
 }) {
-  const { kind, id: placeId } = tree.place;
-  const id = parent?.id ?? placeId;
-  const level = usePageTrees().levels.get(id);
-  // Only the first rendering counts: from then on the level is kept up to date here.
-  const rendered = useRef(first);
-  useEffect(
-    () => showLevel({ kind, id: placeId }, id, rendered.current),
-    [kind, placeId, id],
-  );
-
-  const items = level?.items ?? first?.items ?? [];
-  const next = level ? level.next : first?.next;
-  const what = parent ? "Unterseiten" : "Seiten";
+  const parent = parents.at(-1) ?? null;
+  const id = parent?.id ?? tree.place.id;
+  const level = useLevel(tree.place, parent?.id ?? null, first);
+  const { items, next } = level;
   return (
     <div className={depth > 0 && depth <= INDENTED_LEVELS ? INDENTED : ""}>
-      {items.length > 0 ? (
-        <ul aria-label={parent ? `Unterseiten von ${parent.title}` : "Seiten"}>
-          {items.map((page) => (
-            <PageNode key={page.id} {...tree} page={page} depth={depth} />
+      {items.length > 0 && (
+        <ul
+          aria-label={parent ? `Unterseiten von ${parent.title}` : "Seiten"}
+          data-drag-list={id}
+          data-drag-nest
+          data-drag-more={next ? "" : undefined}
+        >
+          {items.map((page, at) => (
+            <PageNode
+              key={page.id}
+              {...tree}
+              page={page}
+              steps={{
+                up: at === 0 ? undefined : (items[at - 2]?.id ?? null),
+                down: items[at + 1]?.id,
+              }}
+              parents={parents}
+              depth={depth}
+            />
           ))}
         </ul>
-      ) : (
-        !level?.failed && (
-          <p role="status" className="text-muted px-3 py-2 text-sm">
-            {next === undefined ? "Wird geladen…" : `Keine ${what}.`}
-          </p>
-        )
       )}
-      {level?.failed && (
-        <Notice tone="error">
-          Die {what} ließen sich nicht laden. Prüfe die Verbindung und versuche
-          es erneut.
-        </Notice>
-      )}
-      {(level?.failed || (items.length > 0 && next)) && (
-        <Button
-          look="quiet"
-          aria-busy={level?.busy}
-          onClick={() => loadMore(id)}
-          className="text-sm noscript:hidden"
-        >
-          {level?.busy
-            ? "Wird geladen…"
-            : level?.failed
-              ? "Erneut laden"
-              : `Weitere ${what} laden`}
-          {parent && <span className="sr-only">{` (${parent.title})`}</span>}
-        </Button>
-      )}
+      <LevelRest id={id} level={level} parent={parent} />
     </div>
   );
+}
+
+/** Pages can be dragged to another position or into another page. The menu offers the same. */
+function PageDragArea({ children }: { children: ReactNode }) {
+  const { move } = usePageCommands();
+  return <DragArea onDrop={move}>{children}</DragArea>;
 }
 
 /**
  * The pages of a place. Subpages are loaded when their page is opened, long levels part by part,
  * and changes of others appear while something follows the changes of the workspace (LivePlace,
- * FollowPages).
+ * FollowPages). Whoever may edit needs PageCommands around it.
  */
 export function PageTree({
   first,
@@ -209,7 +211,8 @@ export function PageTree({
   /** What the server rendered of the top level. */
   first?: LevelPart;
 }) {
-  return <PageLevel {...tree} parent={null} first={first} depth={0} />;
+  const top = <PageLevel {...tree} parents={[]} first={first} depth={0} />;
+  return tree.canEdit ? <PageDragArea>{top}</PageDragArea> : top;
 }
 
 /** On the view of a page: the trees of its place open down to it. */

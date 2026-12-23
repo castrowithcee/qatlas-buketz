@@ -47,7 +47,9 @@ export function getPageCreation(
 export type PageView = {
   id: string;
   title: string;
+  type: string;
   typeName: string;
+  version: number;
   /** The pages it lies under, the top one first. */
   ancestors: { id: string; title: string }[];
   lastChange: {
@@ -77,7 +79,7 @@ export function getPageView(
          UNION ALL
          SELECT p.id, p.parent_id, p.title, up.height + 1 FROM page p JOIN up ON p.id = up.parent_id
        )
-       SELECT p.id, p.title, t.name AS "typeName",
+       SELECT p.id, p.title, p.type_id AS type, t.name AS "typeName", p.version,
               (SELECT COALESCE(json_agg(json_build_object('id', up.id, 'title', up.title)
                                         ORDER BY up.height DESC), '[]'::json)
                  FROM up WHERE up.height > 0) AS ancestors,
@@ -112,6 +114,44 @@ export function getPageView(
       [pageId, place.id, place.kind, timeZone],
     );
     return rows[0] ?? null;
+  });
+}
+
+/** Where one step up and down in its level leads; without the step there is none. */
+export type PageSteps = {
+  /** The page it then stands behind, null for the front. */
+  up?: string | null;
+  down?: string;
+};
+
+/** The steps of a page that lies below the parent; null: at the top of the place. */
+export function getPageSteps(
+  actor: Actor,
+  place: PagePlace,
+  pageId: string,
+  parentId: string | null,
+): Promise<PageSteps> {
+  return withActingAccount(actor, async (client) => {
+    // Two conditions, so that each uses its partial index.
+    const level =
+      parentId === null
+        ? "s.place_id = $2 AND s.parent_id IS NULL"
+        : "s.parent_id = $2";
+    const { rows } = await client.query<{ before: string[]; next: string }>(
+      `SELECT ARRAY(SELECT s.id FROM page s
+                     WHERE ${level} AND (s.position, s.id) < (p.position, p.id)
+                     ORDER BY s.position DESC, s.id DESC LIMIT 2)::text[] AS before,
+              (SELECT s.id FROM page s
+                WHERE ${level} AND (s.position, s.id) > (p.position, p.id)
+                ORDER BY s.position, s.id LIMIT 1) AS next
+         FROM page p WHERE p.id = $1`,
+      [pageId, parentId ?? place.id],
+    );
+    const { before, next } = rows[0] ?? { before: [], next: null };
+    return {
+      ...(before.length > 0 && { up: before[1] ?? null }),
+      ...(next && { down: next }),
+    };
   });
 }
 

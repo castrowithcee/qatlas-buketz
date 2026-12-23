@@ -12,7 +12,11 @@ import { AppFrame, type NavWorkspace } from "./app-frame";
 import { notificationsRead } from "./unread";
 
 const location = vi.hoisted(() => ({ pathname: "/" }));
-vi.mock("next/navigation", () => ({ usePathname: () => location.pathname }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => location.pathname,
+  useRouter: () => ({}),
+}));
+vi.mock("./page-actions", () => ({ pageAction: vi.fn() }));
 
 const answer = vi.hoisted(() => ({ unread: 0 }));
 beforeEach(() => {

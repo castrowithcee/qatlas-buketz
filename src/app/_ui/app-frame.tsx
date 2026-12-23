@@ -15,7 +15,9 @@ import {
 import { Icon } from "./icons";
 import { FollowPages } from "./live-place";
 import { NAV_ENTRIES } from "./nav-entries";
-import { AddPageLink, INDENTED, PageTree, TreeRow } from "./page-tree";
+import { PageCommands } from "./page-commands";
+import { AddPageLink, PageTree, TreeRow } from "./page-tree";
+import { INDENTED } from "./page-tree-part";
 import { toggleNode, usePageTrees } from "./page-tree-store";
 import { UnreadBadge, UnreadText, useUnreadCount } from "./unread";
 
@@ -126,13 +128,18 @@ function TeamspaceLinks({
                 }
               />
               {open.has(id) && (
-                <div className={INDENTED}>
+                <PageCommands
+                  workspaceId={workspace.id}
+                  place={place}
+                  canEdit={canEdit}
+                  className={INDENTED}
+                >
                   <PageTree
                     workspaceId={workspace.id}
                     place={place}
-                    canCreate={canEdit}
+                    canEdit={canEdit}
                   />
-                </div>
+                </PageCommands>
               )}
             </li>
           );

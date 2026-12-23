@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { API_V1_PREFIX } from "@/lib/auth/routes";
 import type { PagePlace } from "@/lib/pages";
 import { MAX_WAIT_MS, QUIET_MS } from "./follow-changes";
-import { PAGES_PER_PART, type LevelPart } from "./page-tree-part";
+import { PAGES_PER_PART, TREE_FIELDS, type LevelPart } from "./page-tree-part";
 
 /**
  * The page trees of this tab: which nodes are open and what was loaded of each level. All trees of a
@@ -94,7 +94,7 @@ async function readPart(
 ): Promise<LevelPart> {
   const query = new URLSearchParams({
     limit: String(PAGES_PER_PART),
-    fields: "id,title,hasChildren",
+    fields: TREE_FIELDS.join(),
   });
   if (id !== place.id) query.set("parent", id);
   if (cursor) query.set("cursor", cursor);
@@ -208,7 +208,32 @@ export function revealPage(
   const siblings = trees.levels.get(parent)?.items ?? [];
   if (siblings.some(({ id }) => id === pageId)) return;
   // All levels: a first subpage changes the row of the page above it.
-  reloadShown(({ id }) => id === place.id);
+  reloadPlace(place.id);
+}
+
+/** Loads the shown levels of a place again at once, after a change made in this tab. */
+export function reloadPlace(placeId: string) {
+  reloadShown(({ id }) => id === placeId);
+}
+
+/** The version of a page as the trees show it. */
+export function shownVersion(placeId: string, pageId: string) {
+  for (const [id, { shown, place }] of loadings) {
+    if (shown === 0 || place.id !== placeId) continue;
+    const page = trees.levels.get(id)?.items.find((one) => one.id === pageId);
+    if (page) return page.version;
+  }
+}
+
+/** Shows a page where it was just put, below the last of the pages above it. */
+export function showMoved(
+  place: PagePlace,
+  ancestors: string[],
+  pageId: string,
+) {
+  loadingOf(place, ancestors.at(-1) ?? place.id).sought = pageId;
+  set({ open: new Set([...trees.open, ...ancestors]) });
+  reloadPlace(place.id);
 }
 
 let changed = new Set<string | null>();
