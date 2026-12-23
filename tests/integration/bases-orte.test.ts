@@ -867,6 +867,8 @@ describe("the changes of the workspace", () => {
     });
     const gained = { ...entry("base", id, null), kind: "access_gained" };
     const later = [
+      // The field "Name" the table starts with.
+      entry("base_field", expect.any(String), 1),
       entry("base_table", table.id, 1),
       entry("base_table", table.id, 2),
       entry("base", id, 2),

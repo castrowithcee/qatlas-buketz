@@ -63,6 +63,16 @@ export const formatParam = z
     description: `Format of a successful answer, overrides the Accept header. toon (also with Accept: ${TOON_MEDIA_TYPE}) carries the same data in fewer characters. Default: json. Errors are always JSON.`,
   });
 
+/** JSON in the query string, where values keep their types. To be piped into a schema. */
+export const jsonParam = z.string().transform((text, ctx) => {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    ctx.addIssue({ code: "custom", message: "Expected a JSON object." });
+    return z.NEVER;
+  }
+});
+
 /** The query parameters every list accepts; a list with filters extends the schema. */
 export function listQuery(allowed: readonly string[], core: readonly string[]) {
   return z.strictObject({
@@ -133,12 +143,15 @@ export function decodeCursor<S extends z.ZodType>(
   } catch {
     // Falls through to the same error as a well-formed but foreign cursor.
   }
-  throw errors.invalidRequest(
+  throw invalidCursor(parameter);
+}
+
+export const invalidCursor = (parameter = "cursor") =>
+  errors.invalidRequest(
     "The cursor is not valid.",
     parameter,
     `Request the start again without '${parameter}'.`,
   );
-}
 
 /** Cursor of a list in the order of a numeric position (src/lib/db/position.ts). */
 export const positionCursorSchema = z.object({
@@ -177,7 +190,14 @@ export function listResponse(
   nextCursor: string | null,
   more: Record<string, unknown> = {},
 ): Response {
-  const body = { data, nextCursor, ...more };
+  return formattedResponse(request, { data, nextCursor, ...more });
+}
+
+/** The same for an answer that is no list, but offers formatParam. */
+export function formattedResponse(
+  request: Request,
+  body: Record<string, unknown>,
+): Response {
   if (!wantsFormat(request, "toon", TOON_MEDIA_TYPE))
     return Response.json(body);
   return new Response(encode(body), {

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { controlClass } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
+import { sectionClass, sectionHeading } from "@/app/_ui/section";
 import type { DependentTask } from "@/lib/tasks";
 import type { CommentTarget } from "../comment-actions";
 import { searchTasksAction, type SearchAnswer } from "../dependency-actions";
@@ -95,25 +96,25 @@ export function SubtaskList({
       <Hidden
         fields={{ ...target, ...fields, intent, version: String(version) }}
       />
-      <Button type="submit" disabled={move.busy} aria-label={name}>
+      <Button type="submit" look="quiet" disabled={move.busy} aria-label={name}>
         {label}
       </Button>
     </form>
   );
 
   return (
-    <section className="flex flex-col gap-2 text-sm">
-      <h3 className="text-base font-semibold">Unteraufgaben</h3>
+    <section className={sectionClass}>
+      <h3 className={sectionHeading}>Unteraufgaben</h3>
       {progress && <p className="text-muted">{progress} abgeschlossen</p>}
       {done && counts.openSubtasks > 0 && (
         <Notice>{openPartsNote(counts.openSubtasks)}</Notice>
       )}
       {progress && (
-        <ul aria-label="Unteraufgaben" className="flex flex-col gap-1">
+        <ul aria-label="Unteraufgaben" className="flex flex-col">
           {entries.map((entry) => {
             const closed = entry.statusCategory !== "open";
             const row = (
-              <div className="flex flex-wrap items-center gap-x-2">
+              <div className="min-h-target flex flex-wrap items-center gap-x-2">
                 {entry.check && (
                   <TaskCheck
                     taskId={entry.id}
@@ -127,7 +128,7 @@ export function SubtaskList({
                   {entry.href ? (
                     <Link
                       href={entry.href}
-                      className="min-h-target inline-flex items-center underline"
+                      className="min-h-target inline-flex items-center hover:underline"
                     >
                       {entry.title}
                     </Link>
@@ -161,10 +162,11 @@ export function SubtaskList({
             className="flex flex-wrap items-end gap-2"
           >
             <Hidden fields={target} />
-            <label className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
-              <span>Neue Unteraufgabe</span>
+            <label className="flex min-w-0 flex-1 basis-40 flex-col">
+              <span className="sr-only">Neue Unteraufgabe</span>
               <input
                 name="title"
+                placeholder="Unteraufgabe hinzufügen"
                 required
                 autoComplete="off"
                 readOnly={add.busy}
@@ -173,9 +175,12 @@ export function SubtaskList({
                 onChange={({ target: { value } }) => setTyped(value)}
               />
             </label>
-            <Button type="submit" disabled={add.busy}>
-              Anlegen
-            </Button>
+            {/* Enter sends; the button joins once there is something to send. */}
+            <span className={title ? "" : "hidden noscript:inline"}>
+              <Button type="submit" disabled={add.busy}>
+                Anlegen
+              </Button>
+            </span>
           </form>
           <div aria-live="polite">
             {add.answer?.status === "refused" && (

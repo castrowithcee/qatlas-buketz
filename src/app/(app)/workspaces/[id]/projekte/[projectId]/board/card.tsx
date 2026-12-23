@@ -7,7 +7,7 @@ import { taskPath } from "@/lib/auth/routes";
 import { MoveMenu } from "../aufgaben/arrange";
 import type { ListTask } from "../aufgaben/list-data";
 import type { MoveChoice } from "../aufgaben/move-target";
-import { ParentHint, subtaskProgress } from "../aufgaben/subtask-info";
+import { ParentHint } from "../aufgaben/subtask-info";
 import {
   statusChoices,
   statusOf,
@@ -36,14 +36,30 @@ export function TaskCard({
   moves?: MoveChoice[];
   canEdit: boolean;
 }) {
-  const progress = subtaskProgress(task);
   return (
     <li
       data-drag-item={canEdit ? task.id : undefined}
       className="border-line bg-bg rounded-box flex flex-col border text-sm"
     >
+      <Link
+        href={taskPath(workspaceId, projectId, task.id)}
+        className="flex min-w-0 flex-col justify-center gap-2 px-3 py-2.5"
+      >
+        <span className="font-medium break-words">
+          {task.incomplete && <IncompleteMark />}
+          {task.milestone && <MilestoneMark />}
+          {task.title}
+        </span>
+        <span className="text-muted flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[0.8125rem] empty:hidden">
+          {/* A column by status says it already. */}
+          {!canEdit && columns !== "status" && (
+            <Status {...statusOf(task, source)} />
+          )}
+          <TaskFacts task={task} source={source} card />
+        </span>
+      </Link>
       {(task.parent || task.hiddenParent) && (
-        <div className="px-3 pt-2">
+        <div className="px-3 pb-1">
           <ParentHint
             parent={task.parent}
             hidden={task.hiddenParent}
@@ -55,24 +71,6 @@ export function TaskCard({
           />
         </div>
       )}
-      <Link
-        href={taskPath(workspaceId, projectId, task.id)}
-        className="flex min-w-0 flex-col justify-center gap-1 px-3 py-2"
-      >
-        <span className="font-medium break-words">
-          {task.incomplete && <IncompleteMark />}
-          {task.milestone && <MilestoneMark />}
-          {task.title}
-        </span>
-        <span className="text-muted flex flex-wrap items-center gap-x-3 gap-y-1">
-          {/* A column by status says it already. */}
-          {!canEdit && columns !== "status" && (
-            <Status {...statusOf(task, source)} />
-          )}
-          {progress && <span>Unteraufgaben: {progress} abgeschlossen</span>}
-          <TaskFacts task={task} source={source} />
-        </span>
-      </Link>
       {canEdit && (
         <div className="flex flex-wrap items-center justify-between">
           <DragHandle />

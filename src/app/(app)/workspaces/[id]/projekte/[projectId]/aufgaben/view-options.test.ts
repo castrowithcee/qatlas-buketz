@@ -168,16 +168,15 @@ describe("filter", () => {
     });
   });
 
-  it("names the active filters and the address without each", () => {
+  it("names the filtered fields with their values", () => {
     const view = read(`zustaendig=ich&deadline=2026-03-01&${f(54)}=${id(61)}`);
-    expect(activeFilters(view, source).map((a) => a.name)).toEqual([
+    expect(
+      activeFilters(view, source).map((a) => `${a.name}: ${a.values}`),
+    ).toEqual([
       "Zuständig: Ich",
       "Deadline: bis 01.03.2026",
       "single_select (archiviert): B (deaktiviert)",
     ]);
-    expect(activeFilters(view, source)[0]!.query).toBe(
-      `?deadline=2026-03-01&${f(54)}=${id(61)}`,
-    );
   });
 });
 
@@ -281,9 +280,6 @@ describe("columns of the table", () => {
     const query = `?felder=${f(54)}&felder=status&prioritaet=high`;
     expect(viewQuery(read(query.slice(1)))).toBe(query);
     expect(viewQuery(read("felder="))).toBe("?felder=");
-    expect(activeFilters(read(query.slice(1)), source)[0]!.query).toBe(
-      `?felder=${f(54)}&felder=status`,
-    );
   });
 
   it("offers archived fields but does not show them by default", () => {

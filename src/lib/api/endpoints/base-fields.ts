@@ -1,0 +1,233 @@
+import { z } from "zod";
+import { BASE_DESCRIPTION_MAX_LENGTH } from "@/lib/bases/rules";
+import { COLORS } from "@/lib/catalogs/rules";
+import { BASE_FIELD_TYPES } from "@/lib/fields/value";
+import { versionField, type Endpoint } from "../contract";
+import { valueField } from "../custom-fields";
+import { listQuery } from "../query";
+
+/** The fields of a table of a base and their options, part of the area of the bases. */
+
+const name = z
+  .string()
+  .meta({ description: "1 to 100 characters after trimming." });
+const description = z.string().meta({
+  description: `Plain text, at most ${BASE_DESCRIPTION_MAX_LENGTH} characters after trimming.`,
+});
+const type = z.enum(BASE_FIELD_TYPES);
+const color = z
+  .enum(COLORS)
+  .meta({ description: "A named color, its look depends on the theme." });
+const currency = z
+  .string()
+  .regex(/^[A-Z]{3}$/)
+  .meta({ description: "ISO 4217 code." });
+const format = z
+  .discriminatedUnion("kind", [
+    z.strictObject({ kind: z.enum(["plain", "percent"]) }),
+    z.strictObject({
+      kind: z.literal("currency"),
+      currency,
+    }),
+  ])
+  .meta({ description: "How a number is shown. Only for type number." });
+const defaultValue = valueField.meta({
+  description:
+    "As the type of the field demands: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids. null is no default, which differs from 0 and false. Skipped when it is no longer valid.",
+});
+const after = z.uuid().nullable().optional();
+const nextCursor = z.string().nullable().meta({
+  description: "Cursor of the next page, null on the last page.",
+});
+const listSchema = (entry: z.ZodObject) =>
+  z.object({ data: z.array(entry.partial()), nextCursor });
+
+export const baseFieldSchema = z.object({
+  id: z.uuid(),
+  tableId: z.uuid(),
+  name: z.string(),
+  description: z
+    .string()
+    .meta({ description: "Plain text, empty without one." }),
+  type,
+  format: format.nullable(),
+  required: z.boolean().meta({
+    description:
+      "An entry cannot be created without a value and the value cannot be emptied.",
+  }),
+  defaultValue,
+  version: z.int().meta({ description: "Needed to change the field." }),
+});
+export const BASE_FIELD_CORE_FIELDS = ["id", "name", "type"] as const;
+export const baseFieldListQuerySchema = listQuery(
+  Object.keys(baseFieldSchema.shape),
+  BASE_FIELD_CORE_FIELDS,
+);
+export const baseFieldCursorSchema = z.object({
+  position: z.string().regex(/^-?\d+(\.\d+)?$/),
+  id: z.uuid(),
+});
+export const baseFieldCreationSchema = z.strictObject({
+  name,
+  description: description.default(""),
+  type,
+  format: format.optional(),
+  required: z.boolean().default(false),
+  defaultValue: defaultValue.default(null),
+});
+export const baseFieldTableParamsSchema = z.object({
+  baseId: z.uuid(),
+  tableId: z.uuid(),
+});
+export const baseFieldParamsSchema = baseFieldTableParamsSchema.extend({
+  fieldId: z.uuid(),
+});
+const isChange = (change: object) =>
+  Object.entries(change).some(
+    ([key, value]) => key !== "version" && value !== undefined,
+  );
+const NO_CHANGE = "Send at least one change besides 'version'.";
+export const baseFieldChangeSchema = z
+  .strictObject({
+    version: versionField,
+    name: name.optional(),
+    description: description.optional(),
+    format: format.optional(),
+    required: z.boolean().optional(),
+    defaultValue: defaultValue.optional(),
+    after: after.meta({
+      description:
+        "Another field of this table to stand directly behind, null for the front.",
+    }),
+  })
+  .refine(isChange, NO_CHANGE);
+
+export const baseFieldOptionSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  color,
+  active: z.boolean().meta({
+    description:
+      "An inactive option stays readable in existing values, but cannot be chosen anymore.",
+  }),
+  version: z.int().meta({ description: "Needed to change the option." }),
+});
+export const BASE_FIELD_OPTION_CORE_FIELDS = [
+  "id",
+  "name",
+  "color",
+  "active",
+] as const;
+export const baseFieldOptionListQuerySchema = listQuery(
+  Object.keys(baseFieldOptionSchema.shape),
+  BASE_FIELD_OPTION_CORE_FIELDS,
+);
+export const baseFieldOptionCreationSchema = z.strictObject({
+  name,
+  color: color.default("gray"),
+});
+export const baseFieldOptionParamsSchema = baseFieldParamsSchema.extend({
+  optionId: z.uuid(),
+});
+export const baseFieldOptionChangeSchema = z
+  .strictObject({
+    version: versionField,
+    name: name.optional(),
+    color: color.optional(),
+    active: z.boolean().optional(),
+    after: after.meta({
+      description:
+        "Another option of this field to stand directly behind, null for the front.",
+    }),
+  })
+  .refine(isChange, NO_CHANGE);
+
+const FIELDS = "/api/v1/bases/{baseId}/tables/{tableId}/fields";
+const FIELD = `${FIELDS}/{fieldId}`;
+const OPTIONS = `${FIELD}/options`;
+const OPTION = `${OPTIONS}/{optionId}`;
+const RULE =
+  "Needs the permission to manage the base. An archived base answers 409 base_archived.";
+const fields = () =>
+  import("@/app/api/v1/bases/[baseId]/tables/[tableId]/fields/route");
+const field = () =>
+  import("@/app/api/v1/bases/[baseId]/tables/[tableId]/fields/[fieldId]/route");
+const options = () =>
+  import("@/app/api/v1/bases/[baseId]/tables/[tableId]/fields/[fieldId]/options/route");
+const option = () =>
+  import("@/app/api/v1/bases/[baseId]/tables/[tableId]/fields/[fieldId]/options/[optionId]/route");
+
+export const baseFieldEndpoints: Endpoint[] = [
+  {
+    method: "GET",
+    path: FIELDS,
+    summary: "The fields of a table",
+    description:
+      "For everybody who may see the base, in their order, paged with limit and cursor. The first one is the name of an entry. Without fields only id, name and type are returned.",
+    params: baseFieldTableParamsSchema,
+    query: baseFieldListQuerySchema,
+    responses: { 200: listSchema(baseFieldSchema) },
+  },
+  {
+    method: "POST",
+    path: FIELDS,
+    summary: "Create a field",
+    description: `${RULE} The field stands behind all others and keeps its type. Types created_at, updated_at, created_by and updated_by are filled by the entry: they take neither required nor defaultValue, 400 computed_type.`,
+    params: baseFieldTableParamsSchema,
+    body: baseFieldCreationSchema,
+    responses: { 201: baseFieldSchema },
+    errors: [409],
+    batch: async () => (await fields()).POST,
+  },
+  {
+    method: "GET",
+    path: FIELD,
+    summary: "One field",
+    description: "For everybody who may see the base.",
+    params: baseFieldParamsSchema,
+    responses: { 200: baseFieldSchema },
+  },
+  {
+    method: "PATCH",
+    path: FIELD,
+    summary: "Change a field",
+    description: `${RULE} Changes name, description, format, required, default or order, never the type. The first field has type text, url, email, number, date or single_select, otherwise 400 invalid_first_field. Returns it with its version.`,
+    params: baseFieldParamsSchema,
+    body: baseFieldChangeSchema,
+    responses: { 200: baseFieldSchema },
+    versioned: true,
+    batch: async () => (await field()).PATCH,
+  },
+  {
+    method: "GET",
+    path: OPTIONS,
+    summary: "The options of a field",
+    description:
+      "For everybody who may see the base, inactive ones included, in their order, paged with limit and cursor.",
+    params: baseFieldParamsSchema,
+    query: baseFieldOptionListQuerySchema,
+    responses: { 200: listSchema(baseFieldOptionSchema) },
+  },
+  {
+    method: "POST",
+    path: OPTIONS,
+    summary: "Create an option",
+    description: `${RULE} Only a field of type single_select or multi_select has options, otherwise 409 no_options.`,
+    params: baseFieldParamsSchema,
+    body: baseFieldOptionCreationSchema,
+    responses: { 201: baseFieldOptionSchema },
+    errors: [409],
+    batch: async () => (await options()).POST,
+  },
+  {
+    method: "PATCH",
+    path: OPTION,
+    summary: "Change an option",
+    description: `${RULE} Renames, recolors, moves or (de)activates it. Returns it with its version.`,
+    params: baseFieldOptionParamsSchema,
+    body: baseFieldOptionChangeSchema,
+    responses: { 200: baseFieldOptionSchema },
+    versioned: true,
+    batch: async () => (await option()).PATCH,
+  },
+];

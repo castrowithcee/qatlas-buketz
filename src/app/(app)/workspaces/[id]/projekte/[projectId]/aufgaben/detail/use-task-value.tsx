@@ -51,6 +51,11 @@ export function useTaskValue(
     },
   });
   const shown = (values: Values) => displayValue(control, values) ?? "Leer";
+  const told = {
+    save,
+    current: save.current && shown(save.current),
+    own: save.current && shown(save.value),
+  };
   return {
     ...save,
     /** Whether the page shows the outcome of this very form, sent without JavaScript. */
@@ -71,13 +76,10 @@ export function useTaskValue(
         <input type="hidden" name="base" value={JSON.stringify(save.base)} />
       </>
     ),
+    /** What `SaveBar` needs, for a place that renders it itself. */
+    told,
     bar: (more: { editor?: boolean; onDiscard?: () => void } = {}) => (
-      <SaveBar
-        save={save}
-        current={save.current && shown(save.current)}
-        own={save.current && shown(save.value)}
-        {...more}
-      />
+      <SaveBar {...told} {...more} />
     ),
   };
 }

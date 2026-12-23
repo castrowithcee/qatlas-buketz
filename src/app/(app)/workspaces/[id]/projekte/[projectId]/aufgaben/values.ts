@@ -433,9 +433,22 @@ export function displayValue(control: Control, values: Values): string | null {
 /** Whether there is nothing to show for the control. */
 export const isEmpty = (control: Control, values: Values) =>
   displayValue(control, values) === null ||
-  (control.name === "priority" && values.priority?.[0] === "none");
+  (control.name === "priority" && values.priority?.[0] === "none") ||
+  (control.name === "milestone" && values.milestone?.[0] === "false");
 
 const germanDate = (date: string) => date.split("-").reverse().join(".");
+
+/** The day of a date in few words, with the year only when it is not the current one. */
+export function shortDate(value: TaskDate, now = new Date()): string {
+  const day =
+    "date" in value ? value.date : toLocalTime(value.at, value.timeZone).date;
+  return new Intl.DateTimeFormat("de-DE", {
+    day: "numeric",
+    month: "short",
+    year: day.startsWith(`${now.getUTCFullYear()}-`) ? undefined : "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${day}T00:00:00Z`));
+}
 
 /** The deadline of a task in a view. Overdue as the filter counts it: open and its end is over. */
 export function deadlineText(

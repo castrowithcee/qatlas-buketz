@@ -9,8 +9,11 @@ export function PageHeader({
   menu,
   action,
   back,
+  titleField,
 }: {
   title: string;
+  /** Shown in place of the title, such as the field that renames. */
+  titleField?: ReactNode;
   /** Decorative sign before the title. */
   icon?: ReactNode;
   menu?: ReactNode;
@@ -37,9 +40,11 @@ export function PageHeader({
             {icon}
           </span>
         )}
-        <h1 className="max-w-full min-w-0 text-xl leading-[1.625rem] font-[650] tracking-tight break-words">
-          {title}
-        </h1>
+        {titleField ?? (
+          <h1 className="max-w-full min-w-0 text-xl leading-[1.625rem] font-[650] tracking-tight break-words">
+            {title}
+          </h1>
+        )}
         {menu}
         {action && <div className="ml-auto shrink-0 pl-2">{action}</div>}
       </div>

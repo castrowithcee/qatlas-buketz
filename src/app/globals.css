@@ -164,6 +164,18 @@ body {
     }
   }
 
+  /* A bar pinned at the bottom of the content must not hide a focused element either. */
+  html:has(main [data-pinned]) {
+    scroll-padding-bottom: var(--pinned-bar, 5rem);
+  }
+  @media (max-width: 47.99rem) {
+    html:has([data-app-nav]):has(main [data-pinned]) {
+      scroll-padding-bottom: calc(
+        var(--pinned-bar, 5rem) + 5rem + env(safe-area-inset-bottom)
+      );
+    }
+  }
+
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;

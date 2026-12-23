@@ -63,7 +63,7 @@ const commentId = (body: string) =>
   );
 /** The visible text of the history. */
 const history = (html: string) =>
-  (html.match(/>Verlauf<\/h3>(<ol[\s\S]*?<\/ol>)/)?.[1] ?? "").replace(
+  (html.match(/>Verlauf<\/h3>[\s\S]*?(<ol[\s\S]*?<\/ol>)/)?.[1] ?? "").replace(
     /<[^>]*>/g,
     " ",
   );

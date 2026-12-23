@@ -247,6 +247,85 @@ describe("bases over the API", () => {
     );
   });
 
+  it("adds and changes fields and options, also in a batch", async () => {
+    const table = await ok<Table>(
+      send("POST", `bases/${base}/tables`, "manager", { name: "Felder" }),
+      201,
+    );
+    const path = `bases/${base}/tables/${table.id}/fields`;
+    const price = await ok<{ id: string; version: number; format: object }>(
+      send("POST", path, "manager", {
+        name: "Preis",
+        type: "number",
+        format: { kind: "currency", currency: "EUR" },
+        defaultValue: 0,
+      }),
+      201,
+    );
+    expect(price.format).toEqual({ kind: "currency", currency: "EUR" });
+    const color = await ok<{ id: string }>(
+      send("POST", path, "manager", { name: "Farbe", type: "single_select" }),
+      201,
+    );
+    const option = await ok<{ id: string; version: number; color: string }>(
+      send("POST", `${path}/${color.id}/options`, "manager", { name: "Rot" }),
+      201,
+    );
+    expect(option.color).toBe("gray");
+    await refused(
+      send("POST", `${path}/${color.id}/options`, "manager", {
+        name: "x",
+        color: "#f00",
+      }),
+      400,
+      "invalid_request",
+    );
+    await ok(
+      send("PATCH", `${path}/${color.id}/options/${option.id}`, "manager", {
+        version: option.version,
+        active: false,
+      }),
+    );
+    await refused(
+      send("POST", `${path}/${price.id}/options`, "manager", { name: "x" }),
+      409,
+      "no_options",
+    );
+    await refused(
+      send("POST", path, "manager", {
+        name: "x",
+        type: "created_at",
+        required: true,
+      }),
+      400,
+      "computed_type",
+    );
+    const batch = await ok<{ results: { status: number }[] }>(
+      send("POST", "batch", "manager", {
+        operations: [
+          {
+            method: "POST",
+            path: `/api/v1/${path}`,
+            body: { name: "Web", type: "url" },
+          },
+          {
+            method: "PATCH",
+            path: `/api/v1/${path}/${price.id}`,
+            body: { version: price.version, name: "Betrag" },
+          },
+        ],
+      }),
+    );
+    expect(batch.results.map(({ status }) => status)).toEqual([201, 200]);
+    const list = await ok<{ data: { name: string }[] }>(send("GET", path));
+    expect(list.data.map(({ name }) => name)).toEqual([
+      "Name",
+      "Betrag",
+      "Farbe",
+      "Web",
+    ]);
+  });
+
   it("refuses a token for members and groups", async () => {
     for (const path of ["members", "groups"]) {
       await refused(

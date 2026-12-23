@@ -10,12 +10,15 @@ import {
   type RefObject,
 } from "react";
 import { Button, type ButtonLook } from "./button";
+import { controlClass } from "./choice";
 import { Icon, type IconName } from "./icons";
 import { placeBox } from "./place-box";
 
 export type MenuItem = {
   id: string;
   label: ReactNode;
+  /** What a search looks at when the label is not a text. */
+  text?: string;
   disabled?: boolean;
   icon?: IconName;
   /** One of several that can be chosen. */
@@ -35,6 +38,8 @@ export type MenuItem = {
   /** Keys that do the same, in the notation of `aria-keyshortcuts`. */
   shortcut?: string;
 };
+
+const SEARCH_FROM = 10;
 
 /** Below this width a menu is a sheet at the bottom; the same as `max-md`. */
 const SHEET = "(width < 48rem)";
@@ -68,6 +73,7 @@ export function MenuItems({
       aria-checked={item.checked}
       aria-haspopup={item.more ? "menu" : undefined}
       aria-keyshortcuts={item.shortcut}
+      data-keep={item.keep || undefined}
       disabled={item.disabled}
       onClick={() => onSelect(item)}
       className={`hover:bg-hover focus-visible:bg-hover min-h-target flex w-full items-center gap-2.5 rounded-[0.375rem] px-[0.5625rem] py-1 text-left text-sm focus-visible:-outline-offset-2 disabled:opacity-60 max-md:min-h-12 max-md:gap-3.5 max-md:px-3 max-md:text-base ${item.danger ? "text-negative" : ""}`}
@@ -151,6 +157,8 @@ export function MenuPopover({
   anchor,
   onClose,
   onToggle,
+  searchable = false,
+  footer,
 }: {
   ref: RefObject<HTMLDivElement | null>;
   id?: string;
@@ -163,8 +171,26 @@ export function MenuPopover({
   /** Closed with a key or an item. The focus has to go somewhere. */
   onClose: () => void;
   onToggle?: (isOpen: boolean) => void;
+  /** From about ten choices on, a field above them narrows them down. */
+  searchable?: boolean;
+  /** Below the items, such as a field for a typed value. */
+  footer?: ReactNode;
 }) {
   const [isOpen, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const choice = (item: MenuItem) =>
+    item.checked !== undefined || item.more === true;
+  const search = searchable && items.filter(choice).length >= SEARCH_FROM;
+  const wanted = search ? query.trim().toLowerCase() : "";
+  const visible = wanted
+    ? items.filter(
+        (item) =>
+          !choice(item) ||
+          (item.text ?? String(item.label)).toLowerCase().includes(wanted),
+      )
+    : items;
+  // Fields beside the items make it more than a menu.
+  const composite = search || Boolean(footer);
   function close() {
     ref.current!.hidePopover();
     onClose();
@@ -188,6 +214,12 @@ export function MenuPopover({
     if (before.current === shown) return;
     before.current = shown;
     const menu = ref.current!;
+    // An item that stays open for more keeps the focus where it is.
+    const active = document.activeElement;
+    if (menu.contains(active) && active!.hasAttribute("data-keep")) {
+      place();
+      return;
+    }
     if (
       menu.contains(document.activeElement) ||
       menu.matches(":popover-open")
@@ -196,12 +228,23 @@ export function MenuPopover({
       focusMenu(menu);
     }
   });
+  const list = (
+    <MenuItems
+      items={visible}
+      onSelect={(item) => {
+        if (!item.more && !item.keep) close();
+        // What leads elsewhere starts the search anew.
+        if (item.checked === undefined) setQuery("");
+        onSelect(item);
+      }}
+    />
+  );
   return (
     <div
       ref={ref}
       id={id}
       popover="auto"
-      role="menu"
+      role={composite ? "dialog" : "menu"}
       aria-label={label}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -211,7 +254,13 @@ export function MenuPopover({
           close();
           return;
         }
-        if (event.key === "Tab") ref.current!.hidePopover();
+        if (event.target instanceof HTMLInputElement) {
+          // The keys belong to the field; only the search hands on to the items.
+          if (event.target.type !== "search" || event.key !== "ArrowDown") {
+            return;
+          }
+        }
+        if (event.key === "Tab" && !composite) ref.current!.hidePopover();
         onMenuKey(event);
       }}
       onClick={(event) => {
@@ -227,6 +276,7 @@ export function MenuPopover({
       onToggle={(event) => {
         const isOpen = event.newState === "open";
         setOpen(isOpen);
+        if (!isOpen) setQuery("");
         if (isOpen) {
           place();
           if (!ref.current!.contains(document.activeElement)) {
@@ -237,13 +287,25 @@ export function MenuPopover({
       }}
       className="border-line bg-surface text-fg rounded-box max-md:backdrop:bg-scrim max-md:before:text-faint fixed m-0 max-h-[min(70dvh,28.75rem)] max-w-[min(18.125rem,calc(100vw-1rem))] min-w-[min(13.5rem,calc(100vw-1rem))] overflow-y-auto border p-[0.3125rem] shadow-lg max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-[80dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-[1.125rem] max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:px-2.5 max-md:pt-2 max-md:pb-[calc(0.875rem+env(safe-area-inset-bottom))] max-md:before:block max-md:before:px-3 max-md:before:pt-2.5 max-md:before:pb-1.5 max-md:before:text-sm max-md:before:content-[attr(aria-label)] max-md:after:fixed max-md:after:inset-0 max-md:after:-z-1 max-md:after:content-['']"
     >
-      <MenuItems
-        items={items}
-        onSelect={(item) => {
-          if (!item.more && !item.keep) close();
-          onSelect(item);
-        }}
-      />
+      {search && (
+        <input
+          type="search"
+          aria-label={`${label} durchsuchen`}
+          placeholder="Suchen"
+          autoComplete="off"
+          value={query}
+          className={`${controlClass} mb-1 w-full`}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      )}
+      {composite ? (
+        <div role="menu" aria-label={label}>
+          {list}
+        </div>
+      ) : (
+        list
+      )}
+      {footer && <div className="px-1 pt-2 pb-1">{footer}</div>}
     </div>
   );
 }
@@ -258,6 +320,9 @@ export function Menu({
   look,
   className,
   children,
+  onToggle,
+  searchable,
+  footer,
 }: {
   label: string;
   items: MenuItem[];
@@ -269,6 +334,9 @@ export function Menu({
   className?: string;
   /** Visible text of the trigger; without it the trigger shows an icon and is named `label`. */
   children?: ReactNode;
+  onToggle?: (isOpen: boolean) => void;
+  searchable?: boolean;
+  footer?: ReactNode;
 }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -301,7 +369,12 @@ export function Menu({
         anchor={() => button.current!.getBoundingClientRect()}
         onClose={() => button.current!.focus()}
         onSelect={(item) => onSelect(item.id)}
-        onToggle={setOpen}
+        onToggle={(open) => {
+          setOpen(open);
+          onToggle?.(open);
+        }}
+        searchable={searchable}
+        footer={footer}
       />
     </>
   );

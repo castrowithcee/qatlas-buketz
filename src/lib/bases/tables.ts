@@ -5,9 +5,10 @@ import { withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasPlacePermission } from "@/lib/permissions";
+import { addNameField, copyFields } from "./fields";
 import { recordChange } from "@/lib/sync";
 import { normalizeBaseDescription, normalizeBaseName } from "./rules";
-import { ENTRY_COUNT_SQL, UUID } from "./shared";
+import { ENTRY_COUNT_SQL, lockBase, UUID, type Refused } from "./shared";
 
 /**
  * The tables of a base, in the order its managers gave them. Reading needs project.view in the base,
@@ -113,33 +114,6 @@ export function listBaseTables(
   });
 }
 
-type Refused = { status: "not_found" | "forbidden" | "archived" };
-
-/**
- * Locks the base for a change of its tables, or tells why there is none. The lock orders these
- * changes, because a position is judged by other rows, and keeps the base from being archived
- * meanwhile. Adding rows that refer to the base does not wait for it.
- */
-async function lockBase(
-  client: PoolClient,
-  baseId: string,
-): Promise<Refused | { status: "ok"; workspaceId: string }> {
-  const may = (permission: "project.view" | "project.manage") =>
-    clientHasPlacePermission(client, "base", baseId, permission);
-  if (!(await may("project.view"))) return { status: "not_found" };
-  if (!(await may("project.manage"))) return { status: "forbidden" };
-  const { rows } = await client.query<{
-    workspaceId: string;
-    archived: boolean;
-  }>(
-    `SELECT workspace_id AS "workspaceId", archived_at IS NOT NULL AS archived
-       FROM base WHERE id = $1 FOR NO KEY UPDATE`,
-    [baseId],
-  );
-  const { workspaceId, archived } = rows[0]!;
-  return archived ? { status: "archived" } : { status: "ok", workspaceId };
-}
-
 const positionIn = (
   client: PoolClient,
   baseId: string,
@@ -167,12 +141,16 @@ const recordTable = (
     version,
   });
 
-/** Adds a table behind another one, null for the front. The caller holds the lock of the base. */
+/**
+ * Adds a table behind another one, null for the front, and fills it with its fields. The caller
+ * holds the lock of the base.
+ */
 async function addTable(
   client: PoolClient,
   workspaceId: string,
   baseId: string,
   input: { name: string; description: string; behind: string | null },
+  addFields: (tableId: string) => Promise<void>,
 ): Promise<BaseTable> {
   const id = randomUUID();
   await client.query(
@@ -188,6 +166,7 @@ async function addTable(
     ],
   );
   const table = toTable((await selectTable(client, baseId, id))!);
+  await addFields(id);
   await recordTable(client, workspaceId, table);
   return table;
 }
@@ -197,7 +176,7 @@ export type CreateBaseTableResult =
   | { status: "invalid_name" | "invalid_description" }
   | Refused;
 
-/** Adds an empty table behind all others. */
+/** Adds a table behind all others, with its first field "Name" and no entries. */
 export async function createBaseTable(
   actor: Actor,
   baseId: string,
@@ -214,16 +193,21 @@ export async function createBaseTable(
       "SELECT id FROM base_table WHERE base_id = $1 ORDER BY position DESC, id DESC LIMIT 1",
       [baseId],
     );
-    const table = await addTable(client, base.workspaceId, baseId, {
-      name,
-      description,
-      behind: rows[0]?.id ?? null,
-    });
+    const table = await addTable(
+      client,
+      base.workspaceId,
+      baseId,
+      { name, description, behind: rows[0]?.id ?? null },
+      (id) => addNameField(client, base.workspaceId, baseId, id),
+    );
     return { status: "created", table };
   });
 }
 
-/** Adds a copy of a table directly behind it, under another name and without its entries. */
+/**
+ * Adds a copy of a table directly behind it, under another name, with its fields and options but
+ * without its entries.
+ */
 export async function duplicateBaseTable(
   actor: Actor,
   baseId: string,
@@ -237,11 +221,13 @@ export async function duplicateBaseTable(
     if (base.status !== "ok") return base;
     const original = await selectTable(client, baseId, tableId);
     if (!original) return { status: "not_found" };
-    const table = await addTable(client, base.workspaceId, baseId, {
-      name,
-      description: original.description,
-      behind: original.id,
-    });
+    const table = await addTable(
+      client,
+      base.workspaceId,
+      baseId,
+      { name, description: original.description, behind: original.id },
+      (id) => copyFields(client, base.workspaceId, baseId, original.id, id),
+    );
     return { status: "created", table };
   });
 }
