@@ -235,9 +235,9 @@ ${DROP_SEARCH_INDEXES}
 SELECT app.request_search_rebuild();
 COMMIT;
 ANALYZE;
--- In the steps of the worker.
 SET synchronous_commit = off;
-DO $$ BEGIN WHILE EXISTS (SELECT 1 FROM app.search_rebuild) LOOP PERFORM app.rebuild_search_step(); COMMIT; END LOOP; END $$;
+`;
+const INDEX_FILL = `
 BEGIN;
 ${CREATE_SEARCH_INDEXES}
 COMMIT;
@@ -844,6 +844,17 @@ async function main(): Promise<void> {
     if (mode === "fill") {
       if (!rows[0]!.empty) throw new Error("The database holds accounts");
       await run(FILL);
+      // Step by step as the worker does it. In one block of SQL the server would not learn of the
+      // growing tables and keep to the plans for empty ones.
+      let left = true;
+      while (left) {
+        await admin.query("SELECT app.rebuild_search_step()");
+        const { rows } = await admin.query<{ left: boolean }>(
+          "SELECT EXISTS (SELECT 1 FROM app.search_rebuild) AS left",
+        );
+        left = rows[0]!.left;
+      }
+      await run(INDEX_FILL);
       return;
     }
     if (!rows[0]!.filled) throw new Error("The database is not filled");
