@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  createContext,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -28,6 +30,15 @@ import { Hidden, NO_ANSWER, useSend } from "./use-send";
 
 type Place = { accountId: string; projectId: string; taskId: string };
 
+const TellTorn = createContext(() => {});
+
+/** In the place of a section whose data was gone already while the rest of the task was not. */
+export function TornStand() {
+  const tell = useContext(TellTorn);
+  useLayoutEffect(tell);
+  return null;
+}
+
 /**
  * Keeps an open task on the screen when a refresh does not find it any more. While it lies in the
  * trash and may be restored, its last state stays, only to be read. The server tells nothing else
@@ -49,14 +60,19 @@ export function TaskStand({
   children: ReactNode;
 }) {
   const [stand, setStand] = useState(found ? { children, controls } : null);
+  const [before, setBefore] = useState(stand);
+  const [seen, setSeen] = useState(stand?.children);
   const [lost, setLost] = useState(false);
   if (found) {
-    if (stand?.children !== children) {
+    if (seen !== children) {
+      setSeen(children);
+      setBefore(stand);
       setStand({ children, controls });
       setLost(false);
     }
   } else if (!trash && stand) {
     setStand(null);
+    setBefore(null);
     setLost(true);
   }
   const prefix = taskKey(place.accountId, place.projectId, place.taskId);
@@ -64,11 +80,11 @@ export function TaskStand({
 
   const frame = useRef<HTMLDivElement>(null);
   const notice = useRef<HTMLElement>(null);
-  const before = useRef(deleted);
+  const wasDeleted = useRef(deleted);
   const focused = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    if (deleted === before.current || !frame.current) return;
-    before.current = deleted;
+    if (deleted === wasDeleted.current || !frame.current) return;
+    wasDeleted.current = deleted;
     const at = document.activeElement;
     const within = frame.current.contains(at);
     // Elsewhere, such as in the view beside the task, the focus stays.
@@ -107,7 +123,13 @@ export function TaskStand({
       )}
       {/* Always there: another element would drop the state of everything in it. */}
       <fieldset role="none" disabled={deleted} className="min-w-0">
-        {stand.children}
+        <TellTorn
+          value={() => {
+            if (before) setStand(before);
+          }}
+        >
+          {stand.children}
+        </TellTorn>
       </fieldset>
     </div>
   );

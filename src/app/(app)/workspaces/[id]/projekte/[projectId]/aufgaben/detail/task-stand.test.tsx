@@ -12,7 +12,7 @@ import { Sheet } from "@/app/_ui/sheet";
 import { dropUnsent } from "@/app/_ui/use-save";
 import type { Control } from "../values";
 import { CommentList } from "./comment-list";
-import { TaskStand } from "./task-stand";
+import { TaskStand, TornStand } from "./task-stand";
 
 const server = vi.hoisted(() => ({ restore: vi.fn(), add: vi.fn() }));
 vi.mock("../../einstellungen/papierkorb/actions", () => ({
@@ -70,6 +70,23 @@ const write = (value: string) => {
 };
 
 describe("TaskStand", () => {
+  it("keeps the last whole state when the deletion comes in the middle of a refresh", () => {
+    const { rerender } = render(stand("found"));
+    write("Halb fertig");
+    const place = { accountId: "a", projectId: "p", taskId: "t" };
+    rerender(
+      <TaskStand {...place} found controls={controls} trash={null}>
+        <h2>Titel von anderen</h2>
+        <TornStand />
+      </TaskStand>,
+    );
+    expect(comment().value).toBe("Halb fertig");
+    rerender(stand({ version: 4 }));
+    expect(comment().closest("fieldset")!.disabled).toBe(true);
+    rerender(stand("found"));
+    expect(comment().value).toBe("Halb fertig");
+  });
+
   it("keeps a deleted task to read, and brings it back with what was entered", async () => {
     const { rerender } = render(stand("found"));
     const heading = screen.getByRole("heading", { name: "Titel von anderen" });
