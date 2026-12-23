@@ -11,6 +11,7 @@ import { legacyState, readAnyText } from "./legacy";
 import { mergeWrite } from "./merge";
 import { prepareWrite, type Plan } from "./prepare";
 import { repairIds } from "./repair";
+import { MARKDOWN } from "./shape";
 import {
   failed,
   guarded,
@@ -24,8 +25,6 @@ import { loadDoc, readState, StateError } from "./state";
 import { apply, diffText, rebase, withoutShared, type Hunk } from "./text-diff";
 import { isTextOf, writeText } from "./text-output";
 
-/** Name of the shared map, whose only key is `text`. No change of a client may touch it. */
-export const MARKDOWN = "markdown";
 /** Only for the conversion, which has to give the same bytes every time. */
 const CLIENT_ID = 1;
 

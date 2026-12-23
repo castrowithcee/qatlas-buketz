@@ -1,7 +1,19 @@
-/** What the browser and the service `collab` agree on for an open page. Without imports, both load it. */
+/**
+ * What the browser and the service `collab` agree on for an open page or description of a task.
+ * Without imports, both load it.
+ */
 
 /** One connection is for one page. The document inside of it is named by the same ID. */
 export const collabPath = (pageId: string) => `/collab/${pageId}`;
+
+/**
+ * The same for the description of a task. Its blocks are those of the smaller schema, in the same
+ * format and the same place of the document. When the task goes to the trash, the connection only
+ * reads until the task is back. What was not confirmed by then is not asked for again.
+ */
+export const collabTaskPath = (taskId: string) => `/collab/tasks/${taskId}`;
+/** Of the document inside of it. */
+export const collabTaskName = (taskId: string) => `tasks/${taskId}`;
 
 /** In bytes. A larger message ends the connection with code 1009. */
 export const COLLAB_MESSAGE_MAX_BYTES = 1_000_000;

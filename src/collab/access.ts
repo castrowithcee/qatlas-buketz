@@ -1,6 +1,7 @@
 import { errorFields, log } from "@/lib/log";
-import type { LiveAccess, LiveConnection } from "@/lib/pages";
+import type { LiveAccess } from "@/lib/pages";
 import { COLLAB_CLOSE } from "@/lib/pages/collab-protocol";
+import type { Address, OpenConnection } from "./documents";
 import type { Peer } from "./peer";
 
 /** Connections per query. One query runs at a time, however many have to be asked about. */
@@ -30,7 +31,7 @@ export class AccessWatch {
 
   constructor(
     private readonly check: (
-      connections: LiveConnection[],
+      connections: OpenConnection[],
     ) => Promise<LiveAccess[]>,
     /** Told after what a connection may do was applied to it and it goes on. */
     private readonly onApplied: (peer: Peer) => void,
@@ -39,9 +40,9 @@ export class AccessWatch {
   get count(): number {
     return this.peers.size;
   }
-  countOf(pageId: string): number {
+  countOf({ name }: Address): number {
     let count = 0;
-    for (const peer of this.peers) if (peer.pageId === pageId) count++;
+    for (const peer of this.peers) if (peer.address.name === name) count++;
     return count;
   }
   forEach(work: (peer: Peer) => void): void {
@@ -122,10 +123,10 @@ export class AccessWatch {
     let answers: LiveAccess[];
     try {
       answers = await this.check(
-        peers.map(({ account, pageId }) => ({
+        peers.map(({ account, address }) => ({
           accountId: account!.actor.accountId,
           sessionId: account!.sessionId,
-          pageId,
+          address,
         })),
       );
     } catch (error) {
