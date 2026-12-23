@@ -137,6 +137,7 @@ INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id, vers
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by)
   SELECT id, workspace_id, v, title, type_id, repeat('Synthetic text. ', 50), created_by
     FROM app.page, generate_series(1, 2) v;
+INSERT INTO app.page_head (page_id, workspace_id) SELECT id, workspace_id FROM app.page;
 
 -- Two changes per object. One in a thousand concerns the workspace itself.
 INSERT INTO app.change (workspace_id, seq, project_id, object_type, object_id, kind, version)

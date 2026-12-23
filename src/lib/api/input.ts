@@ -36,19 +36,20 @@ export async function parseBody<S extends z.ZodType>(
 
 /**
  * The version a change is based on: 'version' in the body or the If-Match header, one of them is
- * required.
+ * required. The content of a page calls it 'revision'.
  */
 export function requestedVersion(
   request: Request,
   bodyVersion?: number,
+  field: "version" | "revision" = "version",
 ): number {
   const header = request.headers.get("if-match");
   if (header === null) {
     if (bodyVersion !== undefined) return bodyVersion;
     throw errors.invalidRequest(
-      "The version this change is based on is missing.",
-      "version",
-      "Read the resource and send its version as 'version' or If-Match.",
+      `The ${field} this change is based on is missing.`,
+      field,
+      `Read the resource and send its ${field} as '${field}' or If-Match.`,
     );
   }
   const match = /^(?:"(\d{1,9})"|(\d{1,9}))$/.exec(header.trim());
@@ -61,8 +62,8 @@ export function requestedVersion(
   const version = Number(match[1] ?? match[2]);
   if (bodyVersion !== undefined && bodyVersion !== version) {
     throw errors.invalidRequest(
-      "'version' and If-Match name different versions.",
-      "version",
+      `'${field}' and If-Match name different ${field}s.`,
+      field,
     );
   }
   return version;
