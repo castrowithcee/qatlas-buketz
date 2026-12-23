@@ -13,7 +13,11 @@ import { dropUnsent } from "@/app/_ui/use-save";
 import type { FieldType, FieldValue } from "@/lib/fields/value";
 import type { ValueAnswer } from "../aufgaben/actions";
 import type { Values } from "../aufgaben/values";
-import { DEFAULT_VIEW, type ViewSource } from "../aufgaben/view-options";
+import {
+  DEFAULT_VIEW,
+  defaultView,
+  type ViewSource,
+} from "../aufgaben/view-options";
 import type { TableTask } from "./cells";
 import { TaskTable } from "./table";
 
@@ -94,12 +98,20 @@ const table = (
   canEdit = true,
 ) => (
   <TaskTable
-    workspaceId="w"
-    projectId="p"
+    place={{
+      workspaceId: "w",
+      path: "/workspaces/w/projekte/p",
+      projectId: "p",
+      projects: {
+        p: {
+          canEdit,
+          members: [{ id: "me", name: "Anna", assignable: true }],
+        },
+      },
+    }}
     source={source}
     options={{ ...DEFAULT_VIEW, group: "status", fields }}
     more={[]}
-    members={canEdit ? [{ id: "me", name: "Anna", assignable: true }] : null}
     groups={Object.entries(groups).map(([key, tasks]) => ({
       key,
       name: key,
@@ -418,5 +430,102 @@ describe("the arrow keys", () => {
     expect(at()).toBe("u:prioritaet");
     rerender(table({ a: [taskOf("t")], b: [] }, fields));
     expect(at()).toBe("t:prioritaet");
+  });
+});
+
+describe("over several projects", () => {
+  it("gives each task the project, rights and fields of its own", () => {
+    const across: ViewSource = { ...source, acrossProjects: true };
+    const of = (id: string, projectId: string) =>
+      taskOf(id, { projects: [{ id: projectId, name: `P-${projectId}` }] });
+    render(
+      <TaskTable
+        place={{
+          workspaceId: "w",
+          path: "/workspaces/w/aufgaben",
+          projectId: null,
+          projects: {
+            a: { canEdit: true, members: [], fieldIds: ["text"] },
+            b: { canEdit: false, members: [] },
+          },
+        }}
+        source={across}
+        options={{
+          ...defaultView(across),
+          fields: ["projekt", "feld.text", "feld.number"],
+        }}
+        more={[]}
+        groups={[
+          {
+            key: "alle",
+            name: "Aufgaben",
+            value: null,
+            filter: {},
+            count: 2,
+            more: false,
+            tasks: [of("t", "a"), of("u", "b")],
+          },
+        ]}
+      />,
+    );
+    expect(cell("t:titel").getAttribute("href")).toBe(
+      "/workspaces/w/projekte/a/aufgaben/t",
+    );
+    expect(cell("t:projekt").textContent).toBe("P-a");
+    expect(cell("t:projekt").tagName).toBe("DIV");
+    expect(cell("t:feld.text").tagName).toBe("BUTTON");
+    expect(cell("t:feld.number").tagName).toBe("DIV");
+    expect(cell("u:feld.text").tagName).toBe("DIV");
+  });
+
+  it("keeps the rows of one task under two projects apart", () => {
+    const across: ViewSource = { ...source, acrossProjects: true };
+    const projects = ["a", "b"].map((id) => ({ id, name: `P-${id}` }));
+    const task = taskOf("t", { projects, customFields: { number: 5 } });
+    render(
+      <TaskTable
+        place={{
+          workspaceId: "w",
+          path: "/workspaces/w/aufgaben",
+          projectId: null,
+          projects: { a: { canEdit: true, members: [] } },
+        }}
+        source={across}
+        options={{
+          ...defaultView(across),
+          group: "projekt",
+          fields: ["feld.number"],
+        }}
+        more={[]}
+        groups={projects.map(({ id, name }) => ({
+          key: id,
+          name,
+          value: id,
+          filter: {},
+          count: 1,
+          more: false,
+          tasks: [task],
+        }))}
+      />,
+    );
+    const ids = [...document.querySelectorAll<HTMLElement>("[data-cell]")].map(
+      ({ dataset }) => dataset.cell,
+    );
+    expect(new Set(ids).size).toBe(4);
+    cell("b:t:titel").focus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(cell("b:t:feld.number"));
+    for (const row of ["a:t", "b:t"]) {
+      fireEvent.click(cell(`${row}:feld.number`));
+      fireEvent.change(input(), { target: { value: "7" } });
+      fireEvent.keyDown(input(), { key: "Tab" });
+      fireEvent.blur(input(), { relatedTarget: cell("a:t:titel") });
+      expect(document.activeElement).toBe(cell(`${row}:feld.number`));
+    }
+    // One value, one message.
+    expect(screen.getAllByText("Eingabe öffnen")).toHaveLength(1);
+    fireEvent.click(screen.getByText("Eingabe öffnen"));
+    fireEvent.keyDown(input(), { key: "Escape" });
+    expect(document.activeElement).toBe(cell("b:t:feld.number"));
   });
 });

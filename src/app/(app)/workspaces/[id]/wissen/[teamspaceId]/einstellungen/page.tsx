@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { buttonClass } from "@/app/_ui/button";
+import { pageImportPath } from "@/lib/auth/routes";
+import { getPageImportRights } from "@/lib/import/pages";
 import { listTeamspaceMembers } from "@/lib/teamspaces";
 import { ArchiveTeamspaceForm, ChangeTeamspaceForm } from "../../forms";
 import { requireTeamspace } from "../teamspace";
@@ -16,9 +20,21 @@ export default async function TeamspaceSettingsPage({
   const result = await listTeamspaceMembers(actor, teamspaceId);
   if (result.status !== "ok") notFound();
 
+  const place = { kind: "teamspace" as const, id: teamspaceId };
+  // Also for who may edit but not manage.
+  const importLink = (await getPageImportRights(actor, place)) && (
+    <Link
+      href={pageImportPath(id, place)}
+      className={`${buttonClass()} self-start text-sm`}
+    >
+      Seiten importieren
+    </Link>
+  );
+
   if (!result.canManage) {
     return (
       <section className="flex flex-col gap-2">
+        {importLink}
         <h2 className="text-base font-semibold">Einstellungen</h2>
         <p className="text-muted text-sm">
           Ändern kann nur, wer den Teamspace verwaltet.
@@ -36,6 +52,7 @@ export default async function TeamspaceSettingsPage({
   }
   return (
     <>
+      {importLink}
       <section className="flex flex-col gap-4">
         <h2 className="text-base font-semibold">Einstellungen</h2>
         <ChangeTeamspaceForm

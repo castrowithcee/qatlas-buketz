@@ -95,9 +95,11 @@ describe("MarkdownField", () => {
       await settle();
       fireEvent.click(screen.getByText("Als Markdown schreiben"));
       expect(textarea().value).toBe(start);
+      expect(document.activeElement).toBe(textarea());
       fireEvent.click(screen.getByText("Mit Editor schreiben"));
-      await editor();
+      const written = await editor();
       await settle();
+      expect(document.activeElement).toBe(written.view.dom);
       expect(textarea().value).toBe(start);
       expect(onChange).not.toHaveBeenCalled();
     },

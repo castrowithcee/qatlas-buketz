@@ -24,19 +24,28 @@ export function normalizeViewName(input: string): string | null {
     : null;
 }
 
-export const viewOptionsSchema = z
-  .strictObject({
-    group: text(60).default("abschnitt"),
-    sort: text(60).default("reihenfolge"),
-    descending: z.boolean().default(false),
-    columns: z.enum(["status", "abschnitt"]).default("status"),
-    filters: z
-      .record(text(60), z.array(text(500)).min(1).max(200))
-      .refine((filters) => Object.keys(filters).length <= 100)
-      .default({}),
-    fields: z.array(text(60)).max(200).nullable().default(null),
-  })
-  .refine((options) => JSON.stringify(options).length <= OPTIONS_MAX_LENGTH, {
-    message: `At most ${OPTIONS_MAX_LENGTH} characters as JSON.`,
-  });
-export type StoredViewOptions = z.output<typeof viewOptionsSchema>;
+const optionsSchema = <C extends string>(columns: [C, ...C[]]) =>
+  z
+    .strictObject({
+      group: text(60).default("abschnitt"),
+      sort: text(60).default("reihenfolge"),
+      descending: z.boolean().default(false),
+      columns: z.enum(columns).default("status" as never),
+      filters: z
+        .record(text(60), z.array(text(500)).min(1).max(200))
+        .refine((filters) => Object.keys(filters).length <= 100)
+        .default({}),
+      fields: z.array(text(60)).max(200).nullable().default(null),
+    })
+    .refine((options) => JSON.stringify(options).length <= OPTIONS_MAX_LENGTH, {
+      message: `At most ${OPTIONS_MAX_LENGTH} characters as JSON.`,
+    });
+
+export const viewOptionsSchema = optionsSchema(["status", "abschnitt"]);
+/** Of "Meine Aufgaben", whose board can also have a column per project. */
+export const myViewOptionsSchema = optionsSchema([
+  "status",
+  "abschnitt",
+  "projekt",
+]);
+export type StoredViewOptions = z.output<typeof myViewOptionsSchema>;

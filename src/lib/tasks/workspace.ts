@@ -29,7 +29,12 @@ import {
   type TaskOrder,
   type WorkspaceTaskGrouping,
 } from "./rules";
-import { DEADLINE_END_SQL, DEADLINE_PERIOD_SQL, micros } from "./sql";
+import {
+  DEADLINE_END_SQL,
+  DEADLINE_PERIOD_SQL,
+  DUE_GROUP_SQL,
+  micros,
+} from "./sql";
 
 /**
  * The tasks of all projects in a workspace that the actor sees, each of them once. They are found
@@ -290,7 +295,11 @@ export type CountWorkspaceTasksResult =
 export function countWorkspaceTaskGroups(
   actor: Actor,
   workspaceId: string,
-  input: { filter: WorkspaceTaskFilter; groupBy: WorkspaceTaskGrouping },
+  input: {
+    filter: WorkspaceTaskFilter;
+    /** "due" is for the pages only. */
+    groupBy: WorkspaceTaskGrouping | "due";
+  },
 ): Promise<CountWorkspaceTasksResult> {
   return withActingAccount(actor, async (client) => {
     if (!(await start(client, workspaceId))) {
@@ -337,7 +346,7 @@ async function groupOf(
   client: PoolClient,
   workspaceId: string,
   matching: WorkspaceTasksSql,
-  groupBy: WorkspaceTaskGrouping,
+  groupBy: WorkspaceTaskGrouping | "due",
   parameter: Parameter,
 ): Promise<string | null> {
   if (typeof groupBy === "object") {
@@ -351,6 +360,8 @@ async function groupOf(
     return group && `SELECT ${group.key} AS value ${matching.from(group.join)}`;
   }
   switch (groupBy) {
+    case "due":
+      return `SELECT ${DUE_GROUP_SQL} AS value ${matching.from()}`;
     case "deadline":
       return `SELECT ${DEADLINE_PERIOD_SQL} AS value ${matching.from()}`;
     case "project":

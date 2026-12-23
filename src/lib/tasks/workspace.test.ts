@@ -44,6 +44,7 @@ const FULL = {
   incomplete: true,
   section: [ID, null],
   parent: [ID, null],
+  due: ["soon" as const],
 };
 
 /** PostgreSQL refuses a statement with a parameter that it does not use. */
@@ -90,7 +91,7 @@ describe("the statements for the tasks of a workspace", () => {
 
   it("use every parameter for each group and type of field", async () => {
     for (const filter of [{}, FULL]) {
-      for (const groupBy of WORKSPACE_TASK_GROUPS) {
+      for (const groupBy of [...WORKSPACE_TASK_GROUPS, "due" as const]) {
         const { status } = await countWorkspaceTaskGroups(actor, ID, {
           filter,
           groupBy,

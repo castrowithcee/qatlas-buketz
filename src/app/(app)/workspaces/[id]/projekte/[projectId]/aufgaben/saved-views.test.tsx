@@ -12,7 +12,6 @@ import {
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
-vi.mock("./saved-view-actions", () => ({ savedViewAction: vi.fn() }));
 
 // happy-dom has no popover API.
 beforeAll(() => {
@@ -38,7 +37,7 @@ const item = (id: string, canChange: boolean): SavedViewItem => ({
   canChange,
   version: 1,
   presentation: "board",
-  href: savedViewHref("w", "p", {
+  href: savedViewHref("/workspaces/w/projekte/p", {
     ...DEFAULT_VIEW,
     presentation: "board",
     view: id,
@@ -49,8 +48,8 @@ const item = (id: string, canChange: boolean): SavedViewItem => ({
 const show = (options: Partial<ViewOptions>) =>
   render(
     <SavedViews
-      workspaceId="w"
-      projectId="p"
+      path="/workspaces/w/projekte/p"
+      act={vi.fn()}
       source={source}
       options={{ ...DEFAULT_VIEW, presentation: "list", ...options }}
       items={[item("mine", false), item("ours", true)]}

@@ -7,6 +7,7 @@ import { taskPath } from "@/lib/auth/routes";
 import { MoveMenu } from "./arrange";
 import type { ListTask } from "./list-data";
 import type { MoveChoice } from "./move-target";
+import { projectIdOf, projectOf, type TaskPlace } from "./place";
 import { SubtaskTree } from "./subtask-tree";
 import { TaskCheck } from "./task-check";
 import { statusOf, TaskFacts, TaskStatusMenu } from "./task-facts";
@@ -14,22 +15,19 @@ import type { ViewSource } from "./view-options";
 
 /** One task of the list: only what it has is shown. */
 export function TaskRow({
-  workspaceId,
-  projectId,
+  place,
   task,
   source,
-  canEdit,
   moves,
 }: {
-  workspaceId: string;
-  projectId: string;
+  place: TaskPlace;
   task: ListTask;
   source: ViewSource;
-  canEdit: boolean;
   /** Where the task can go; present while it can be moved. */
   moves?: MoveChoice[];
 }) {
   const { statuses } = source;
+  const { canEdit } = projectOf(place, task);
   const done = task.statusCategory === "done";
   const next = statuses.find((status) =>
     done ? status.active && status.category === "open" : status.isDefaultDone,
@@ -50,7 +48,7 @@ export function TaskRow({
         />
       )}
       <Link
-        href={taskPath(workspaceId, projectId, task.id)}
+        href={taskPath(place.workspaceId, projectIdOf(place, task), task.id)}
         className="flex min-w-0 flex-1 basis-40 flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1"
       >
         <span className="min-w-0 flex-1 basis-40 break-words">
@@ -67,7 +65,7 @@ export function TaskRow({
       {moves && (
         <MoveMenu taskId={task.id} title={task.title} choices={moves} />
       )}
-      <SubtaskTree workspaceId={workspaceId} task={task} />
+      <SubtaskTree workspaceId={place.workspaceId} task={task} />
     </li>
   );
 }

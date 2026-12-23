@@ -23,6 +23,9 @@ export function workspaceMembersPath(workspaceId: string): string {
 export function workspaceGroupsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/gruppen`;
 }
+export function myTasksPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/aufgaben`;
+}
 export function workspaceProjectsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/projekte`;
 }
@@ -155,6 +158,20 @@ export function placePagesPath(workspaceId: string, place: Place): string {
   return place.kind === "project"
     ? projectDocumentationPath(workspaceId, place.id)
     : teamspacePath(workspaceId, place.id);
+}
+
+/** The imports of Markdown collections as pages of a place, or one of them. */
+export function pageImportPath(
+  workspaceId: string,
+  place: Place,
+  importId?: string,
+): string {
+  const settings =
+    place.kind === "project"
+      ? projectSettingsPath(workspaceId, place.id)
+      : `${teamspacePath(workspaceId, place.id)}/einstellungen`;
+  const base = `${settings}/seiten-import`;
+  return importId ? `${base}/${importId}` : base;
 }
 
 /** Of a page, and with "neu" of the form for a new one. */

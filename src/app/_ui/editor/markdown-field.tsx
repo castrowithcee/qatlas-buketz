@@ -2,6 +2,7 @@
 
 import type { Editor as TextEditor } from "@tiptap/core";
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "../button";
 import { controlClass } from "../choice";
 import { useLazyComponent } from "../use-lazy-component";
@@ -116,7 +117,11 @@ export function MarkdownField({
       look="quiet"
       icon={pinned ? "code" : undefined}
       label={pinned ? other : undefined}
-      onClick={() => setRaw(!isRaw)}
+      onClick={() => {
+        flushSync(() => setRaw(!isRaw));
+        // The editor takes the focus from the text field once it is ready.
+        input.current!.focus();
+      }}
     >
       {pinned ? undefined : other}
     </Button>

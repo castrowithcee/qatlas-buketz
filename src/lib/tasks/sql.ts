@@ -45,6 +45,14 @@ export const DEADLINE_PERIOD_SQL = `CASE
   WHEN ${DEADLINE_DAY_SQL} <= ${SUNDAY_SQL} + 7 THEN 'nextWeek'
   WHEN ${DEADLINE_DAY_SQL} IS NOT NULL THEN 'later' END`;
 
+/** The DueGroup of the task t with its status s. */
+export const DUE_GROUP_SQL = `CASE
+  WHEN ${DEADLINE_END_SQL} IS NULL THEN 'none'
+  WHEN ${DEADLINE_END_SQL} < now() THEN CASE WHEN s.category = 'open' THEN 'overdue' ELSE 'past' END
+  WHEN ${DEADLINE_DAY_SQL} <= ${TODAY_SQL} + 1 THEN 'soon'
+  WHEN ${DEADLINE_DAY_SQL} <= ${TODAY_SQL} + 7 THEN 'week'
+  ELSE 'later' END`;
+
 /**
  * Who made an entry. For an agent the type and the name of its token come first, so that its work
  * never reads as that of the account.

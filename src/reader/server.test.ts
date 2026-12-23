@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { readText } from "@/lib/reader/client";
+import { listArchive, readArchiveEntries, readText } from "@/lib/reader/client";
 import type { Hint, ListOutcome } from "@/lib/reader/protocol";
 import { docx, pdf, pptx, slowPdf, xlsx, zip } from "./test-files";
 import { buildReader } from "../../scripts/build-reader.mjs";
@@ -147,6 +147,72 @@ describe("formats", () => {
       text: "abcd",
       truncated: true,
     });
+  });
+});
+
+describe("archives", () => {
+  const options = () => ({ baseUrl });
+
+  it("gives several entries in one request, in the order asked for", async () => {
+    const archive = zip({ "a.md": "Äpfel", leer: "", "b/c.md": "zwei" });
+    const listed = await listArchive(archive, options());
+    if (listed.status !== "entries") throw new Error(listed.status);
+    expect(listed.entries.map(({ path, size }) => [path, size])).toEqual([
+      ["a.md", 6],
+      ["leer", 0],
+      ["b/c.md", 4],
+    ]);
+    const read = async (indexes: number[]) => {
+      const outcome = await readArchiveEntries(
+        archive,
+        indexes.map((index) => ({ index, size: listed.entries[index]!.size })),
+        options(),
+      );
+      if (outcome.status !== "contents") return outcome.reason;
+      return outcome.contents.map((content) => Buffer.from(content).toString());
+    };
+    expect(await read([2, 0, 1])).toEqual(["zwei", "Äpfel", ""]);
+    expect(await read([1])).toEqual([""]);
+    await expect(
+      readArchiveEntries(archive, [{ index: 0, size: 5 }], options()),
+    ).rejects.toThrow("another size");
+  });
+
+  it("counts the entries of a request together", async () => {
+    const baseUrl = await start({ limits: { partBytes: 1_500 } });
+    const archive = zip({ a: "a".repeat(1_000), b: "b".repeat(1_000) });
+    const entry = (index: number) => ({ index, size: 1_000 });
+    expect(
+      await readArchiveEntries(archive, [entry(0), entry(1)], { baseUrl }),
+    ).toEqual(unreadable("too-large"));
+    expect(
+      await readArchiveEntries(archive, [entry(1)], { baseUrl }),
+    ).toMatchObject({ status: "contents" });
+  });
+
+  it("gives nothing of an entry that is larger than the archive says", async () => {
+    const archive = zip({ a: "a".repeat(100_000) });
+    // The size in the directory at the end, which is all that the list knows.
+    archive.writeUInt32LE(10, archive.indexOf("PK\x01\x02", 0, "latin1") + 24);
+    expect(await listArchive(archive, options())).toMatchObject({
+      entries: [{ size: 10 }],
+    });
+    expect(
+      await readArchiveEntries(archive, [{ index: 0, size: 10 }], options()),
+    ).toEqual(unreadable("damaged"));
+  });
+
+  it("does not open what is encrypted or no archive", async () => {
+    const archive = zip({ a: "geheim" }, { encrypted: true });
+    expect(await listArchive(archive, options())).toMatchObject({
+      entries: [{ encrypted: true }],
+    });
+    expect(
+      await readArchiveEntries(archive, [{ index: 0, size: 6 }], options()),
+    ).toEqual(unreadable("password"));
+    expect(await listArchive(Buffer.from("kein ZIP"), options())).toEqual(
+      unreadable("damaged"),
+    );
   });
 });
 
