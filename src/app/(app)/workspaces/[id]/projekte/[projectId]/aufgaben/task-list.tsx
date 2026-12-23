@@ -73,7 +73,7 @@ export function TaskList({
   });
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-base font-semibold">Aufgaben</h2>
+      <h2 className="sr-only">Aufgaben</h2>
       <ViewBar
         path={path}
         source={source}
@@ -83,7 +83,6 @@ export function TaskList({
           columns: options.columns,
           fields: options.fields,
         }}
-        grouping
         empty={groups.every(({ count }) => count === 0)}
       />
       <StatusChangeProvider projectId={projectId}>

@@ -27,10 +27,10 @@ describe("the display sheet", () => {
         source={source}
         options={DEFAULT_VIEW}
         reset={DEFAULT_VIEW}
-        grouping
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Anzeige" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Tabelle" }));
     fireEvent.change(screen.getByLabelText("Gruppierung"), {
       target: { value: "status" },
     });
@@ -41,7 +41,7 @@ describe("the display sheet", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Erledigte" }));
     fireEvent.click(screen.getByRole("button", { name: "Anwenden" }));
     expect(push).toHaveBeenCalledWith(
-      "/p?gruppe=status&sortierung=deadline&richtung=ab&zeige=erledigt",
+      "/p?darstellung=tabelle&gruppe=status&sortierung=deadline&richtung=ab&zeige=erledigt",
       { scroll: false },
     );
   });

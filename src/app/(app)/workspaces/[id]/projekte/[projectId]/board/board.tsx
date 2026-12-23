@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { projectBoardPath } from "@/lib/auth/routes";
+import { projectPath } from "@/lib/auth/routes";
 import { buttonClass } from "@/app/_ui/button";
 import type { Section } from "@/lib/tasks";
 import { ArrangeProvider } from "../aufgaben/arrange";
@@ -52,7 +52,7 @@ export function Board({
   quickAdd: QuickAddOptions | null;
   sections: Section[];
 }) {
-  const path = projectBoardPath(workspaceId, projectId);
+  const path = projectPath(workspaceId, projectId);
   const { columns } = options;
   // Within a status the project has no order of its own.
   const ordered = movable({ ...options, group: columns });
@@ -78,7 +78,7 @@ export function Board({
   ));
   return (
     <section data-wide className="flex min-w-0 flex-col gap-2">
-      <h2 className="text-base font-semibold">Board</h2>
+      <h2 className="sr-only">Kanban</h2>
       <ViewBar
         path={path}
         source={source}
@@ -89,7 +89,6 @@ export function Board({
           group: options.group,
           fields: options.fields,
         }}
-        grouping={false}
         empty={lanes.every(({ group }) => !group?.count)}
       >
         <nav aria-label="Spalten nach" className="flex flex-wrap items-center">

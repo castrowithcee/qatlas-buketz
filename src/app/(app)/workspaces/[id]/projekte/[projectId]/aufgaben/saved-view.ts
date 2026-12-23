@@ -1,8 +1,4 @@
-import {
-  projectBoardPath,
-  projectPath,
-  projectTablePath,
-} from "@/lib/auth/routes";
+import { projectPath } from "@/lib/auth/routes";
 import type { IgnoredPart, SavedView } from "@/lib/views";
 import {
   filterGroups,
@@ -14,7 +10,7 @@ import {
 /** What the row of saved views needs to know about one. Without server code. */
 export type SavedViewItem = Pick<
   SavedView,
-  "id" | "name" | "shared" | "canChange" | "version"
+  "id" | "name" | "shared" | "canChange" | "version" | "presentation"
 > & {
   /** The address that shows the view as it is stored. */
   href: string;
@@ -22,19 +18,12 @@ export type SavedViewItem = Pick<
   ignored: string[];
 };
 
-const PATHS: Record<SavedView["presentation"], typeof projectPath> = {
-  list: projectPath,
-  board: projectBoardPath,
-  table: projectTablePath,
-};
-
 export function savedViewHref(
   workspaceId: string,
   projectId: string,
-  presentation: SavedView["presentation"],
   options: ViewOptions,
 ): string {
-  return PATHS[presentation](workspaceId, projectId) + viewQuery(options);
+  return projectPath(workspaceId, projectId) + viewQuery(options);
 }
 
 const PARTS: Record<string, string> = {

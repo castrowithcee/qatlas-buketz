@@ -16,7 +16,6 @@ export function ViewBar({
   source,
   options,
   reset,
-  grouping,
   empty,
   children,
 }: {
@@ -26,15 +25,17 @@ export function ViewBar({
   options: ViewOptions;
   /** The default display of the view. */
   reset: ViewOptions;
-  /** Whether the view can be grouped. */
-  grouping: boolean;
   /** Whether there is no task to show. */
   empty: boolean;
   /** Further controls of the view. */
   children?: ReactNode;
 }) {
-  // Resetting the display does not close the saved view.
-  const home = { ...reset, view: options.view };
+  // Resetting the display neither closes the saved view nor changes the presentation.
+  const home = {
+    ...reset,
+    presentation: options.presentation,
+    view: options.view,
+  };
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -42,8 +43,7 @@ export function ViewBar({
           path={path}
           source={source}
           options={options}
-          reset={reset}
-          grouping={grouping}
+          reset={home}
         />
         {viewQuery(options) !== viewQuery(home) && (
           <Link

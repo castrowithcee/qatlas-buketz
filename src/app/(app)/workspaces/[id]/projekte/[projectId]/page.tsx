@@ -1,23 +1,19 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProjectExport } from "./export";
-import { projectPath } from "@/lib/auth/routes";
-import { withSubtasksBelow } from "./aufgaben/hierarchy-data";
+import { withParentLinks, withSubtasksBelow } from "./aufgaben/hierarchy-data";
 import { loadTaskGroups, loadViewSource } from "./aufgaben/list-data";
 import { TaskList } from "./aufgaben/task-list";
 import { loadSavedViews } from "./aufgaben/saved-view-data";
 import { SavedViews } from "./aufgaben/saved-views";
-import { TaskViewNav } from "./aufgaben/task-view-nav";
-import {
-  MORE_PARAM,
-  readView,
-  toSearchParams,
-  viewQuery,
-} from "./aufgaben/view-options";
+import { MORE_PARAM, readView, toSearchParams } from "./aufgaben/view-options";
+import { Board } from "./board/board";
 import { requireProject } from "./project";
+import { TaskTable, type TableGroup } from "./tabelle/table";
 
 export const metadata: Metadata = { title: "Projekt – Buketz" };
 
+/** The tasks of the project, in the presentation the address or the open view asks for. */
 export default async function ProjectPage({
   params,
   searchParams,
@@ -29,7 +25,7 @@ export default async function ProjectPage({
   const { actor } = await requireProject(id, projectId);
   const loaded = await loadViewSource(actor, id, projectId);
   if (!loaded) notFound();
-  const { source, quickAdd, sections } = loaded;
+  const { source, quickAdd, sections, members } = loaded;
   const query = toSearchParams(await searchParams);
   const saved = await loadSavedViews(
     actor,
@@ -40,30 +36,63 @@ export default async function ProjectPage({
   );
   const { options } = saved;
   const more = query.getAll(MORE_PARAM);
+  const shared = { workspaceId: id, projectId, source, options, more };
+  const bar = <SavedViews workspaceId={id} projectId={projectId} {...saved} />;
+
+  if (options.presentation === "board") {
+    const groups = await loadTaskGroups(
+      actor,
+      projectId,
+      source,
+      { ...options, group: options.columns },
+      more,
+      true,
+    );
+    if (!groups) notFound();
+    return (
+      <>
+        {bar}
+        <Board
+          {...shared}
+          groups={await withParentLinks(actor, projectId, groups)}
+          quickAdd={quickAdd}
+          sections={sections}
+        />
+      </>
+    );
+  }
+
+  if (options.presentation === "table") {
+    const groups = await loadTaskGroups(
+      actor,
+      projectId,
+      source,
+      options,
+      more,
+      false,
+      ["type", "planned", "customFields"],
+    );
+    if (!groups) notFound();
+    return (
+      <>
+        {bar}
+        <TaskTable
+          {...shared}
+          groups={groups as TableGroup[]}
+          members={quickAdd && members}
+        />
+      </>
+    );
+  }
+
   const groups = await loadTaskGroups(actor, projectId, source, options, more);
   if (!groups) notFound();
-
   return (
     <>
-      <TaskViewNav
-        workspaceId={id}
-        projectId={projectId}
-        current={projectPath}
-        query={viewQuery(options)}
-      />
-      <SavedViews
-        workspaceId={id}
-        projectId={projectId}
-        presentation="list"
-        {...saved}
-      />
+      {bar}
       <TaskList
-        workspaceId={id}
-        projectId={projectId}
+        {...shared}
         groups={await withSubtasksBelow(actor, projectId, groups)}
-        source={source}
-        options={options}
-        more={more}
         quickAdd={quickAdd}
         sections={sections}
       />

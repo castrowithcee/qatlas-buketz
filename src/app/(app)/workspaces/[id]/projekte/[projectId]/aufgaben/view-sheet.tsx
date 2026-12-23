@@ -6,6 +6,7 @@ import { Button } from "@/app/_ui/button";
 import { Segmented, Select } from "@/app/_ui/choice";
 import { FilterFields } from "@/app/_ui/filter";
 import { Sheet } from "@/app/_ui/sheet";
+import type { Presentation } from "@/lib/views/rules";
 import {
   filterGroups,
   groupChoices,
@@ -16,7 +17,7 @@ import {
 } from "./view-options";
 
 /**
- * "Anzeige": grouping, sorting and filters of a view. The choice is collected in the sheet and
+ * "Anzeige": presentation, grouping, sorting and filters of a view. The choice is collected in the sheet and
  * written into the address at once.
  */
 export function ViewButton({
@@ -24,7 +25,6 @@ export function ViewButton({
   source,
   options,
   reset,
-  grouping,
 }: {
   /** Address of the view without query. */
   path: string;
@@ -32,8 +32,6 @@ export function ViewButton({
   options: ViewOptions;
   /** The default display of the view. */
   reset: ViewOptions;
-  /** Whether the view can be grouped. */
-  grouping: boolean;
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState<ViewOptions | null>(null);
@@ -65,7 +63,20 @@ export function ViewButton({
             </>
           }
         >
-          {grouping && (
+          <Segmented
+            label="Darstellung"
+            name="darstellung"
+            options={[
+              { id: "list", label: "Liste" },
+              { id: "board", label: "Kanban" },
+              { id: "table", label: "Tabelle" },
+            ]}
+            value={draft.presentation ?? "list"}
+            onChange={(id) =>
+              setDraft({ ...draft, presentation: id as Presentation })
+            }
+          />
+          {draft.presentation !== "board" && (
             <Select
               label="Gruppierung"
               options={groupChoices(source)}
