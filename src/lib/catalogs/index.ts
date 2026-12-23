@@ -154,6 +154,9 @@ export function getWorkspaceCatalogs(
       "SELECT name FROM workspace WHERE id = $1",
       [workspaceId],
     );
+    // The workspace may have been deleted since the access check.
+    const name = workspace.rows[0]?.name;
+    if (name === undefined) return null;
     const catalogs = {} as Record<Catalog, CatalogEntry[]>;
     for (const catalog of CATALOGS) {
       const rows = await selectEntries(
@@ -165,7 +168,7 @@ export function getWorkspaceCatalogs(
       );
       catalogs[catalog] = rows.map(toEntry);
     }
-    return { workspaceName: workspace.rows[0]!.name, catalogs, denied };
+    return { workspaceName: name, catalogs, denied };
   });
 }
 

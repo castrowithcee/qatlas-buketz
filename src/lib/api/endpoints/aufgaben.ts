@@ -21,7 +21,7 @@ import {
 import { MAX_MENTIONS, MENTION_PREFIX } from "@/lib/notifications/rules";
 import { versionField, type Endpoint } from "../contract";
 import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
-import { fieldsParam, listQuery } from "../query";
+import { fieldsParam, jsonParam, listQuery } from "../query";
 import { linksFieldSchema } from "./verweise";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
@@ -331,16 +331,7 @@ export function anyOf<T extends z.ZodType<unknown, string>>(
 
 const filterValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 /** A JSON object in the query string, because the values keep their types there. */
-const customFieldsFilter = z
-  .string()
-  .transform((text, ctx) => {
-    try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      ctx.addIssue({ code: "custom", message: "Expected a JSON object." });
-      return z.NEVER;
-    }
-  })
+const customFieldsFilter = jsonParam
   .pipe(
     z.record(
       z.uuid(),

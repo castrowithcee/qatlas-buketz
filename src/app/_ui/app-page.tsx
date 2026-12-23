@@ -16,3 +16,27 @@ export function AppPage({
     </main>
   );
 }
+
+/**
+ * A page of a place with areas: header, tabs and content stand close together over the whole width.
+ * The content keeps a readable width, unless it is marked `data-wide`.
+ */
+export function PlacePage({
+  header,
+  tabs,
+  children,
+}: {
+  header: ReactNode;
+  tabs: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <main className="flex w-full min-w-0 flex-col">
+      <div className="px-4 py-1 md:px-6 md:py-2.5">{header}</div>
+      {tabs}
+      <div className="flex w-full max-w-2xl min-w-0 flex-col gap-6 p-4 has-[[data-wide]]:max-w-none has-[[data-wide]]:gap-2 has-[[data-wide]]:pt-2 md:px-6">
+        {children}
+      </div>
+    </main>
+  );
+}

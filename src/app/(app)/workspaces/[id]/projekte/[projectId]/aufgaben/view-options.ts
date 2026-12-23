@@ -8,11 +8,12 @@ import {
 } from "@/lib/fields/value";
 import type { TaskFilter, TaskGroup, TaskGrouping } from "@/lib/tasks";
 import { PRIORITIES, type TaskOrder, type TaskSort } from "@/lib/tasks/rules";
+import { PRESENTATIONS, type Presentation } from "@/lib/views/rules";
 import { choicesOf, PRIORITY_LABELS, type Choice } from "./values";
 
 /**
  * The display options of the tasks of a project: the one place where the address and the filter
- * meet. It knows no presentation, list, board and table use it alike.
+ * meet. List, board and table use it alike.
  */
 
 /** What the project offers to filter, group and sort by; only what the actor sees. */
@@ -41,6 +42,8 @@ export type ViewOptions = {
   filters: FilterValue;
   /** Columns of the table beside the title, in their order; null for the default. */
   fields: string[] | null;
+  /** Without it the address leaves the presentation to the open saved view. */
+  presentation?: Presentation;
   /** The open saved view; it travels with the display, which may differ from it. */
   view?: string;
 };
@@ -82,9 +85,18 @@ const OWN_KEYS = [
   ...FILTER_KEYS,
 ];
 const isOwn = (key: string) =>
-  OWN_KEYS.includes(key) || key === VIEW_PARAM || key.startsWith(FIELD_PREFIX);
+  OWN_KEYS.includes(key) ||
+  key === VIEW_PARAM ||
+  key === PRESENTATION_PARAM ||
+  key.startsWith(FIELD_PREFIX);
 
 const VIEW_PARAM = "ansicht";
+const PRESENTATION_PARAM = "darstellung";
+const PRESENTATION_VALUES: Record<Presentation, string> = {
+  list: "liste",
+  board: "kanban",
+  table: "tabelle",
+};
 const VIEW_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -323,7 +335,11 @@ export function readView(
     }
   }
   const view = params.get(VIEW_PARAM);
+  const presentation = PRESENTATIONS.find(
+    (one) => PRESENTATION_VALUES[one] === params.get(PRESENTATION_PARAM),
+  );
   return {
+    ...(presentation && { presentation }),
     ...(view && VIEW_ID.test(view) && { view: view.toLowerCase() }),
     group: chosen("gruppe", groupChoices(source), DEFAULT_VIEW.group),
     sort: chosen("sortierung", sortChoices(source), DEFAULT_VIEW.sort),
@@ -345,6 +361,11 @@ export function viewQuery(
   const query = new URLSearchParams(
     [...current].filter(([key]) => !isOwn(key)),
   );
+  // The list is the default, but beside a saved view it has to be said.
+  const { presentation } = options;
+  if (presentation && (presentation !== "list" || options.view)) {
+    query.append(PRESENTATION_PARAM, PRESENTATION_VALUES[presentation]);
+  }
   if (options.group !== DEFAULT_VIEW.group) {
     query.append("gruppe", options.group);
   }
@@ -383,46 +404,28 @@ export const moreQuery = (options: ViewOptions, more: string[], key: string) =>
     new URLSearchParams([...more, key].map((one) => [MORE_PARAM, one])),
   );
 
-export type ActiveFilter = {
-  key: string;
-  value: string;
-  /** Such as "Status: Offen". */
-  name: string;
-  /** The query without this filter. */
-  query: string;
-};
+/** How a chosen value reads; typed ones are not among the options of the group. */
+export function filterValueName(group: FilterGroup, value: string): string {
+  const known = group.options.find(({ id }) => id === value)?.name;
+  if (known !== undefined) return known;
+  if (group.input === "date") {
+    const date = value.split("-").reverse().join(".");
+    return group.id === "deadline" ? `bis ${date}` : date;
+  }
+  return group.input === "number" ? value.replace(".", ",") : value;
+}
 
+/** The filtered fields in the order of the filters, each with its chosen values in words. */
 export function activeFilters(
   options: ViewOptions,
   source: ViewSource,
-  current?: URLSearchParams,
-): ActiveFilter[] {
-  return filterGroups(source).flatMap((group) =>
-    (options.filters[group.id] ?? []).map((value) => {
-      const known = group.options.find(({ id }) => id === value)?.name;
-      const typed =
-        group.input === "date"
-          ? value.split("-").reverse().join(".")
-          : group.input === "number"
-            ? value.replace(".", ",")
-            : value;
-      return {
-        key: group.id,
-        value,
-        name: `${group.name}: ${known ?? (group.id === "deadline" ? `bis ${typed}` : typed)}`,
-        query: viewQuery(
-          {
-            ...options,
-            filters: {
-              ...options.filters,
-              [group.id]: options.filters[group.id]!.filter((v) => v !== value),
-            },
-          },
-          current,
-        ),
-      };
-    }),
-  );
+): { key: string; name: string; values: string }[] {
+  return filterGroups(source).flatMap((group) => {
+    const chosen = options.filters[group.id];
+    if (!chosen?.length) return [];
+    const values = chosen.map((value) => filterValueName(group, value));
+    return [{ key: group.id, name: group.name, values: values.join(", ") }];
+  });
 }
 
 function fieldValue(type: FieldType, me: string, value: string): FieldValue {

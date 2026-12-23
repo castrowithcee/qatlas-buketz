@@ -72,6 +72,7 @@ export async function savedViewAction(
     if (!loaded) return null;
     const options = readView(new URLSearchParams(query), loaded.source);
     delete options.view;
+    delete options.presentation;
     return options;
   };
   const content = async (input: {

@@ -3,18 +3,12 @@ import type { Section } from "@/lib/tasks";
 import { ArrangeProvider } from "./arrange";
 import type { ListGroup } from "./list-data";
 import { movable, moveChoices, sectionPlaces } from "./move-target";
-import { NewTaskButton } from "./new-task-button";
 import { NewSection, SectionMenu } from "./section-controls";
 import { StatusChangeProvider } from "./status-change";
 import { TaskGroup } from "./task-group";
 import type { QuickAddOptions } from "./values";
-import { ViewBar } from "./view-bar";
-import {
-  DEFAULT_VIEW,
-  moreQuery,
-  type ViewOptions,
-  type ViewSource,
-} from "./view-options";
+import { NoTasks } from "./no-tasks";
+import { moreQuery, type ViewOptions, type ViewSource } from "./view-options";
 
 /** The tasks of the project page in the display the address asks for. */
 export function TaskList({
@@ -72,20 +66,11 @@ export function TaskList({
     );
   });
   return (
-    <section className="flex flex-col gap-2">
-      <h2 className="text-base font-semibold">Aufgaben</h2>
-      <ViewBar
-        path={path}
-        source={source}
-        options={options}
-        reset={{
-          ...DEFAULT_VIEW,
-          columns: options.columns,
-          fields: options.fields,
-        }}
-        grouping
-        empty={groups.every(({ count }) => count === 0)}
-      />
+    <section data-wide className="flex min-w-0 flex-col gap-2">
+      <h2 className="sr-only">Aufgaben</h2>
+      {groups.every(({ count }) => count === 0) && (
+        <NoTasks options={options} />
+      )}
       <StatusChangeProvider projectId={projectId}>
         {bySection && quickAdd ? (
           <ArrangeProvider projectId={projectId} versions={versions}>
@@ -96,14 +81,6 @@ export function TaskList({
           list
         )}
       </StatusChangeProvider>
-      {quickAdd && (
-        <NewTaskButton
-          workspaceId={workspaceId}
-          projectId={projectId}
-          options={quickAdd}
-          sections={source.sections}
-        />
-      )}
     </section>
   );
 }

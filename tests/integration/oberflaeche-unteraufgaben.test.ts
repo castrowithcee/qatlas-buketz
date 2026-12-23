@@ -195,7 +195,7 @@ describe("subtasks in list and board", () => {
   };
 
   // The last case above has set the main task to done, which only shows on request.
-  it.each(["?zeige=erledigt", "/board?zeige=erledigt"])(
+  it.each(["?zeige=erledigt", "?darstellung=kanban&zeige=erledigt"])(
     "shows progress and names no hidden task at %s",
     async (path) => {
       const html = await page(path);
@@ -204,7 +204,7 @@ describe("subtasks in list and board", () => {
       expect(html).not.toContain(titles.secretPart);
       expect(html).not.toContain(titles.secretMain);
       expect(html).toContain(
-        path.startsWith("/board")
+        path.includes("kanban")
           ? "Hauptaufgabe ohne Zugriff"
           : "1 Unteraufgabe ohne Zugriff",
       );
@@ -222,7 +222,7 @@ describe("subtasks in list and board", () => {
   });
 
   it("leads from a card to its main task", async () => {
-    expect(await page("/board?zeige=erledigt")).toMatch(
+    expect(await page("?darstellung=kanban&zeige=erledigt")).toMatch(
       new RegExp(`Hauptaufgabe:</span><a [^>]*href="${pathOf(tasks.main)}"`),
     );
   });

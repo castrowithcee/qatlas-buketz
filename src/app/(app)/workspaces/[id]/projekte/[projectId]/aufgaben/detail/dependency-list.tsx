@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Button } from "@/app/_ui/button";
+import { Button, buttonClass } from "@/app/_ui/button";
 import { controlClass } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
+import { Icon } from "@/app/_ui/icons";
+import { Disclosure, sectionClass, sectionHeading } from "@/app/_ui/section";
 import type { DependentTask, HiddenDependencies } from "@/lib/tasks";
 import type { CommentTarget } from "../comment-actions";
 import {
@@ -67,24 +69,34 @@ export function DependencyList({
       <Hidden
         fields={{ ...target, otherId: other.id, direction, intent, query }}
       />
-      <Button type="submit" disabled={change.busy} aria-label={name}>
-        {label}
-      </Button>
+      {intent === "remove" ? (
+        <Button
+          type="submit"
+          look="quiet"
+          icon="close"
+          label={name}
+          disabled={change.busy}
+        />
+      ) : (
+        <Button type="submit" disabled={change.busy} aria-label={name}>
+          {label}
+        </Button>
+      )}
     </form>
   );
 
   const list = (direction: Direction, tasks: Dependency[]) =>
     tasks.length + hidden[direction] > 0 && (
       <section className="flex flex-col gap-1">
-        <h4 className="text-muted">{TITLE[direction]}</h4>
-        <ul className="flex flex-col gap-1">
+        <h4 className="text-muted text-[0.8125rem]">{TITLE[direction]}</h4>
+        <ul className="flex flex-col">
           {tasks.map((other) => (
             <li key={other.id} className="flex flex-wrap items-center gap-2">
               <span className="min-w-0 flex-1 basis-40 break-words">
                 {other.href ? (
                   <Link
                     href={other.href}
-                    className="min-h-target inline-flex items-center underline"
+                    className="min-h-target inline-flex items-center hover:underline"
                   >
                     {other.title}
                   </Link>
@@ -143,14 +155,24 @@ export function DependencyList({
   );
 
   return (
-    <section className="flex flex-col gap-2 text-sm">
-      <h3 className="text-base font-semibold">Abhängigkeiten</h3>
+    <section className={sectionClass}>
+      <h3 className={sectionHeading}>Abhängigkeiten</h3>
       {blocked && <p className="font-medium">Blockiert</p>}
       {list("blockedBy", blockedBy)}
       {list("blocks", blocks)}
       {refusal && <Notice tone="error">{refusal.message}</Notice>}
       {canEdit && (
-        <>
+        <Disclosure
+          reveal={search.answer !== null || refusal !== null}
+          summaryClass={`${buttonClass("quiet")} -ml-3`}
+          chevron={false}
+          summary={
+            <>
+              <Icon name="plus" />
+              Verbinden
+            </>
+          }
+        >
           <form
             {...search.form}
             data-control="dependency-search"
@@ -189,7 +211,7 @@ export function DependencyList({
           {found?.more && (
             <Notice>Es gibt weitere Treffer. Gib mehr vom Titel ein.</Notice>
           )}
-        </>
+        </Disclosure>
       )}
     </section>
   );

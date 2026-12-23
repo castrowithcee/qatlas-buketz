@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { flushSync } from "react-dom";
 import { controlClass } from "@/app/_ui/choice";
 import { mentionMarkdown } from "@/lib/notifications/rules";
@@ -26,12 +33,15 @@ export function MentionTextarea({
   value,
   onText,
   search,
+  pinned = false,
   ...textarea
 }: {
   label: string;
   value: string;
   onText: (value: string) => void;
   search: (name: string) => Promise<Person[]>;
+  /** At the bottom edge: the name only for screen readers, the list above, one line that grows. */
+  pinned?: boolean;
 } & Omit<ComponentProps<"textarea">, "value" | "onChange">) {
   const id = useId();
   const listId = `${id}-list`;
@@ -45,6 +55,16 @@ export function MentionTextarea({
   useEffect(() => {
     latest.current = search;
   });
+
+  // Where the browser cannot grow the field by itself.
+  useLayoutEffect(() => {
+    const element = field.current!;
+    if (!pinned || window.CSS?.supports?.("field-sizing", "content")) return;
+    element.style.height = "auto";
+    // Without a box, such as in a sheet that is not open yet, there is nothing to measure.
+    if (!element.scrollHeight) return;
+    element.style.height = `${element.scrollHeight + element.offsetHeight - element.clientHeight}px`;
+  }, [pinned, value]);
 
   const wanted = query && query.start !== dismissed ? query.text : null;
   useEffect(() => {
@@ -101,13 +121,17 @@ export function MentionTextarea({
   }
 
   return (
-    <div className="flex flex-col gap-1 text-sm">
-      <label htmlFor={id}>{label}</label>
+    <div
+      className={`flex gap-1 text-sm ${pinned ? "flex-col-reverse" : "flex-col"}`}
+    >
+      <label htmlFor={id} className={pinned ? "sr-only" : undefined}>
+        {label}
+      </label>
       <textarea
         {...textarea}
         ref={field}
         id={id}
-        className={controlClass}
+        className={`${controlClass} ${pinned ? "field-sizing-content max-h-40 resize-none overflow-y-auto py-[0.4375rem]! placeholder:whitespace-nowrap pointer-coarse:py-[0.6875rem]! noscript:resize-y" : ""}`}
         value={value}
         aria-autocomplete="list"
         aria-haspopup="listbox"
@@ -161,7 +185,10 @@ export function MentionTextarea({
           ))}
         </ul>
       )}
-      <p role="status" className={open ? "sr-only" : "text-muted"}>
+      <p
+        role="status"
+        className={open ? "sr-only" : "text-muted empty:absolute"}
+      >
         {open
           ? `${items.length} ${items.length === 1 ? "Person" : "Personen"} zur Auswahl`
           : answered && !wanted!.includes(" ")

@@ -32,6 +32,10 @@ import { Hidden, NO_ANSWER, useSend } from "./use-send";
 type Place = { accountId: string; projectId: string; taskId: string };
 
 const TellTorn = createContext(() => {});
+const Deleted = createContext(false);
+
+/** For what is shown outside of the task, where nothing else disables it. */
+export const useIsDeleted = () => useContext(Deleted);
 
 /** In the place of a section whose data was gone already while the rest of the task was not. */
 export function TornStand() {
@@ -109,7 +113,11 @@ export function TaskStand({
   if (lost) return <Unavailable prefix={prefix} />;
   if (!stand) return children;
   return (
-    <div ref={frame} tabIndex={-1} className="flex min-w-0 flex-col gap-4">
+    <div
+      ref={frame}
+      tabIndex={-1}
+      className="flex min-w-0 flex-1 flex-col gap-4"
+    >
       {deleted && (
         <section
           ref={notice}
@@ -117,7 +125,7 @@ export function TaskStand({
           aria-label="Gelöschte Aufgabe"
           className="border-control rounded-box flex flex-col gap-3 border p-3"
         >
-          <Deleted
+          <DeletedNotice
             {...place}
             version={trash.version}
             prefix={prefix}
@@ -129,13 +137,13 @@ export function TaskStand({
         <ReadOnlyInputs prefix={prefix} controls={controls} />
       )}
       {/* Always there: another element would drop the state of everything in it. */}
-      <fieldset role="none" disabled={deleted} className="min-w-0">
+      <fieldset role="none" disabled={deleted} className="contents">
         <TellTorn
           value={() => {
             if (before) setStand(before);
           }}
         >
-          {stand.children}
+          <Deleted value={deleted}>{stand.children}</Deleted>
         </TellTorn>
       </fieldset>
     </div>
@@ -163,7 +171,7 @@ function ReadOnlyInputs({
   );
 }
 
-function Deleted({
+function DeletedNotice({
   projectId,
   taskId,
   version,
