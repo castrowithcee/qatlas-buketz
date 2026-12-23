@@ -72,7 +72,7 @@ function PlaceLinks({
           <Link
             href={href}
             aria-current={currentPlace(pathname, href)}
-            className="hover:bg-active aria-[current]:bg-active aria-[current]:border-accent rounded-control flex items-center border-l-4 border-transparent px-2 py-1 text-sm aria-[current]:font-semibold"
+            className="hover:bg-hover aria-[current]:bg-active text-muted aria-[current]:text-fg rounded-control min-h-target flex items-center px-2 py-1 text-sm aria-[current]:font-semibold"
           >
             <span className="min-w-0 wrap-anywhere">{name}</span>
           </Link>
@@ -164,7 +164,7 @@ export function AppFrame({
   const pathname = usePathname();
   const unread = useUnreadCount(pathname);
   return (
-    <div className="flex min-h-dvh flex-col md:flex-row">
+    <div className="md:bg-ground flex min-h-dvh flex-col md:flex-row">
       <a
         href={`#${CONTENT_ID}`}
         className="bg-surface text-fg border-control rounded-control fixed -top-40 left-2 z-20 inline-flex items-center border px-4 underline focus:top-[calc(env(safe-area-inset-top)+0.5rem)]"
@@ -174,7 +174,7 @@ export function AppFrame({
       <nav
         data-app-nav
         aria-label="Hauptnavigation"
-        className="border-line bg-surface sticky bottom-0 z-10 order-last border-t pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:top-0 md:order-none md:h-dvh md:w-64 md:shrink-0 md:overflow-y-auto md:border-t-0 md:border-r md:pt-[env(safe-area-inset-top)] md:pr-0"
+        className="border-line bg-bg md:bg-ground sticky bottom-0 z-10 order-last border-t pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:top-0 md:order-none md:h-dvh md:w-[16.5rem] md:shrink-0 md:overflow-y-auto md:border-t-0 md:pt-[env(safe-area-inset-top)] md:pr-0"
       >
         <ul className="flex md:flex-col md:p-2">
           {NAV_ENTRIES.map((entry) => (
@@ -182,7 +182,7 @@ export function AppFrame({
               <Link
                 href={entry.href}
                 aria-current={current(pathname, entry.href)}
-                className="hover:bg-active aria-[current]:bg-active aria-[current]:border-accent md:rounded-control md:min-h-target relative flex min-h-14 min-w-[44px] flex-col items-center justify-center gap-1 border-t-4 border-transparent px-px py-1 text-center text-xs aria-[current]:font-semibold md:flex-row md:justify-start md:gap-2 md:border-t-0 md:border-l-4 md:px-2 md:text-sm"
+                className="hover:bg-hover md:aria-[current]:bg-active text-muted aria-[current]:text-accent md:aria-[current]:text-fg md:rounded-control md:min-h-target min-w-target relative flex min-h-14 flex-col items-center justify-center gap-1 px-px py-1 text-center text-xs aria-[current]:font-semibold md:flex-row md:justify-start md:gap-2 md:px-2 md:text-sm"
               >
                 <Icon name={entry.icon} className="size-5" />
                 <span className="max-w-full break-words">
@@ -240,7 +240,7 @@ export function AppFrame({
       <div
         id={CONTENT_ID}
         tabIndex={-1}
-        className="min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pl-0"
+        className="bg-bg md:border-line md:rounded-content min-w-0 flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:my-2 md:mr-2 md:border md:pl-0"
       >
         {children}
       </div>

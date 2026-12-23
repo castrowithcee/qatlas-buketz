@@ -28,7 +28,15 @@ function contrast(a: string, b: string): number {
   return (high! + 0.05) / (low! + 0.05);
 }
 
-const SURFACES = ["bg", "surface", "active"];
+const SURFACES = [
+  "bg",
+  "ground",
+  "surface",
+  "raise",
+  "hover",
+  "active",
+  "accent-soft",
+];
 const SOFT = ["positive-soft", "negative-soft", "notice-soft"];
 const pairs = (fronts: string[], backs: string[]) =>
   fronts.flatMap((front) => backs.map((back) => [front, back] as const));
@@ -53,7 +61,7 @@ const TEXT = [
   ...pairs(["fg", "muted", "accent"], MARKED),
   ...pairs(["accent"], SOFT),
   ...pairs(
-    ["fg", "muted", "accent", "positive", "negative", "notice"],
+    ["fg", "muted", "faint", "accent", "positive", "negative", "notice"],
     SURFACES,
   ),
   ...pairs(["fg", "muted"], SOFT),

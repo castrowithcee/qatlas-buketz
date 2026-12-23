@@ -301,7 +301,7 @@ export function PageMenu({
         look="quiet"
         icon="actions"
         // In pixels: with large text it would take the room of the title.
-        className="min-w-[44px]! shrink-0 px-0!"
+        className="min-w-[32px]! shrink-0 px-0! pointer-coarse:min-w-[44px]!"
         items={used ? items : []}
         onSelect={(chosen) => items.find(({ id }) => id === chosen)!.run()}
       />
