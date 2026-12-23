@@ -1,5 +1,10 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
-import { expect, test as base, type Locator } from "@playwright/test";
+import {
+  expect,
+  test as base,
+  type BrowserContext,
+  type Locator,
+} from "@playwright/test";
 import { baseUrl, compose, psqlSession } from "../integration/stack";
 
 export { expect };
@@ -15,14 +20,43 @@ type Member = {
   addTask: (title: string) => void;
 };
 
+type Colleague = {
+  name: string;
+  signIn: () => Promise<void>;
+  /** Adds later comments of the member to a task. */
+  addComments: (title: string, count: number) => void;
+};
+
 function sql(statements: string) {
   expect(psqlSession("postgres", statements)).not.toContain("ERROR");
 }
 
 let secret: string | undefined;
 
+async function signInAs(context: BrowserContext, userId: string) {
+  secret ??= compose([
+    "exec",
+    "-T",
+    "app",
+    "printenv",
+    "BETTER_AUTH_SECRET",
+  ]).trim();
+  const token = randomBytes(24).toString("hex");
+  sql(
+    `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${userId}');`,
+  );
+  const signature = createHmac("sha256", secret).update(token).digest("base64");
+  await context.addCookies([
+    {
+      name: "buketz.session_token",
+      value: encodeURIComponent(`${token}.${signature}`),
+      url: baseUrl,
+    },
+  ]);
+}
+
 /** A new account that may edit its own project, removed again after the test. */
-export const test = base.extend<{ member: Member }>({
+export const test = base.extend<{ member: Member; colleague: Colleague }>({
   member: async ({ context }, provide) => {
     const run = randomBytes(4).toString("hex");
     const userId = randomUUID();
@@ -47,29 +81,7 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALU
       userId,
       workspace,
       project,
-      async signIn() {
-        secret ??= compose([
-          "exec",
-          "-T",
-          "app",
-          "printenv",
-          "BETTER_AUTH_SECRET",
-        ]).trim();
-        const token = randomBytes(24).toString("hex");
-        sql(
-          `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${userId}');`,
-        );
-        const signature = createHmac("sha256", secret)
-          .update(token)
-          .digest("base64");
-        await context.addCookies([
-          {
-            name: "buketz.session_token",
-            value: encodeURIComponent(`${token}.${signature}`),
-            url: baseUrl,
-          },
-        ]);
-      },
+      signIn: () => signInAs(context, userId),
       addTask(title) {
         const id = randomUUID();
         sql(`BEGIN;
@@ -83,6 +95,29 @@ COMMIT;`);
 
     sql(`DELETE FROM app.workspace WHERE id = '${workspace.id}';
 DELETE FROM app.auth_user WHERE id = '${userId}';
+DELETE FROM app.auth_rate_limit WHERE key LIKE '${userId}|%';`);
+  },
+  /** A second member of the project of `member`. */
+  colleague: async ({ context, member }, provide) => {
+    const userId = randomUUID();
+    const name = `Kollegin ${userId.slice(0, 8)}`;
+    sql(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${userId}', '${name}', '${userId}@buketz.test', true);
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${member.workspace.id}', '${userId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'member'));
+INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES ('${member.project.id}', '${member.workspace.id}', '${userId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_editor'));`);
+    await provide({
+      name,
+      signIn: () => signInAs(context, userId),
+      addComments(title, count) {
+        // The trigger takes the author from the acting account.
+        sql(`BEGIN;
+SELECT set_config('buketz.acting_account', '${member.userId}', true);
+INSERT INTO app.task_comment (task_id, workspace_id, body)
+  SELECT id, workspace_id, 'Später ' || n FROM app.task, generate_series(1, ${count}) n
+   WHERE workspace_id = '${member.workspace.id}' AND title = '${title}';
+COMMIT;`);
+      },
+    });
+    sql(`DELETE FROM app.auth_user WHERE id = '${userId}';
 DELETE FROM app.auth_rate_limit WHERE key LIKE '${userId}|%';`);
   },
 });

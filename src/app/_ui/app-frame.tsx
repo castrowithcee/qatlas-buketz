@@ -6,11 +6,13 @@ import type { ReactNode } from "react";
 import {
   HOME_PATH,
   KNOWLEDGE_PATH,
+  NOTIFICATIONS_PATH,
   projectPath,
   teamspacePath,
 } from "@/lib/auth/routes";
 import { Icon } from "./icons";
 import { NAV_ENTRIES } from "./nav-entries";
+import { UnreadBadge, UnreadText, useUnreadCount } from "./unread";
 
 export type NavWorkspace = {
   id: string;
@@ -82,6 +84,7 @@ export function AppFrame({
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const unread = useUnreadCount(pathname);
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
       <a
@@ -97,14 +100,22 @@ export function AppFrame({
       >
         <ul className="flex md:flex-col md:p-2">
           {NAV_ENTRIES.map((entry) => (
-            <li key={entry.href} className="min-w-0 flex-1 md:flex-none">
+            <li key={entry.href} className="min-w-0 flex-auto md:flex-none">
               <Link
                 href={entry.href}
                 aria-current={current(pathname, entry.href)}
-                className="hover:bg-active aria-[current]:bg-active aria-[current]:border-accent md:rounded-control md:min-h-target flex min-h-14 flex-col items-center justify-center gap-1 border-t-4 border-transparent px-1 py-1 text-center text-xs aria-[current]:font-semibold md:flex-row md:justify-start md:gap-2 md:border-t-0 md:border-l-4 md:px-2 md:text-sm"
+                className="hover:bg-active aria-[current]:bg-active aria-[current]:border-accent md:rounded-control md:min-h-target relative flex min-h-14 min-w-[44px] flex-col items-center justify-center gap-1 border-t-4 border-transparent px-px py-1 text-center text-xs aria-[current]:font-semibold md:flex-row md:justify-start md:gap-2 md:border-t-0 md:border-l-4 md:px-2 md:text-sm"
               >
                 <Icon name={entry.icon} className="size-5" />
-                <span className="max-w-full break-words">{entry.title}</span>
+                <span className="max-w-full break-words">
+                  {entry.title}
+                  {entry.href === NOTIFICATIONS_PATH && (
+                    <UnreadText count={unread} />
+                  )}
+                </span>
+                {entry.href === NOTIFICATIONS_PATH && (
+                  <UnreadBadge count={unread} />
+                )}
               </Link>
             </li>
           ))}
