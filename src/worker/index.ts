@@ -15,6 +15,7 @@ import {
   type JobTypes,
 } from "@/lib/jobs";
 import { errorFields, log } from "@/lib/log";
+import { rebuildSearchStep } from "@/lib/search/rebuild";
 import { handlers } from "./handlers";
 import { writeFileSync } from "node:fs";
 
@@ -132,6 +133,18 @@ async function runJobs(
   await Promise.all(running);
 }
 
+/** Not a job: it can take an hour, and where it is stands in the database. */
+async function renewSearchIndex(): Promise<void> {
+  while (!stopping) {
+    try {
+      if (await rebuildSearchStep()) continue;
+    } catch (error) {
+      log("error", "search rebuild failed", errorFields(error));
+    }
+    await sleep(POLL_INTERVAL_MS);
+  }
+}
+
 async function main(): Promise<void> {
   log("info", "worker started", { service: "worker" });
   // Fail fast (and let the restart policy retry) if the database is unreachable at startup.
@@ -182,6 +195,7 @@ async function main(): Promise<void> {
     runJobs({ only: DELIVERY_JOB }, MAX_DELIVERIES),
     runJobs({ only: READ_JOB }, 1, unread),
     runJobs({ only: FETCH_JOB }, MAX_FETCHES),
+    renewSearchIndex(),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
   ]);
 

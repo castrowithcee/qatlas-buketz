@@ -1,6 +1,9 @@
 import {
   LINK_CORE_FIELDS,
+  LINKING_ENTRY_CORE_FIELDS,
   linkCursorSchema,
+  linkingEntryCursorSchema,
+  linkingEntryListQuerySchema,
   linkListQuerySchema,
   pageLinkParamsSchema,
   taskLinkParamsSchema,
@@ -18,6 +21,7 @@ import {
 } from "@/lib/api/query";
 import type { ApiContext } from "@/lib/api/route";
 import type { Actor } from "@/lib/auth/actor";
+import { listLinkingEntries } from "@/lib/bases";
 import {
   addLink,
   listLinks,
@@ -49,6 +53,31 @@ export function listHandler(kind: LinkKind) {
     });
     if (!list) throw errors.notFound();
     const fields = selectFields(query.fields, LINK_CORE_FIELDS);
+    return listResponse(
+      request,
+      list.items.map((item) => project(item, fields)),
+      list.next ? encodeCursor(list.next) : null,
+      { hidden: list.hidden },
+    );
+  };
+}
+
+export function listEntriesHandler(kind: LinkKind) {
+  return async ({ request, auth, params }: ApiContext) => {
+    const query = parseQuery(linkingEntryListQuerySchema, new URL(request.url));
+    const list = await listLinkingEntries(
+      auth.actor,
+      kind,
+      idOf(kind, params),
+      {
+        limit: query.limit,
+        after: query.cursor
+          ? decodeCursor(query.cursor, linkingEntryCursorSchema)
+          : null,
+      },
+    );
+    if (!list) throw errors.notFound();
+    const fields = selectFields(query.fields, LINKING_ENTRY_CORE_FIELDS);
     return listResponse(
       request,
       list.items.map((item) => project(item, fields)),

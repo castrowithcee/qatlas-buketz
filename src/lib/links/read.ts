@@ -97,6 +97,16 @@ export async function selectLinks(
   };
 }
 
+export async function seesObject(
+  client: PoolClient,
+  kind: LinkKind,
+  id: string,
+): Promise<boolean> {
+  if (!UUID.test(id)) return false;
+  const { rows } = await client.query(VISIBLE_SQL[kind], [id]);
+  return rows.length === 1;
+}
+
 /** Null when the actor does not see the object. */
 export function listLinks(
   actor: Actor,
@@ -104,11 +114,9 @@ export function listLinks(
   id: string,
   input: { limit: number; after: LinkCursor | null },
 ): Promise<LinkList | null> {
-  if (!UUID.test(id)) return Promise.resolve(null);
-  return withActingAccount(actor, async (client) => {
-    const found = await client.query(VISIBLE_SQL[kind], [id]);
-    return found.rows.length === 1
+  return withActingAccount(actor, async (client) =>
+    (await seesObject(client, kind, id))
       ? selectLinks(client, kind, id.toLowerCase(), input)
-      : null;
-  });
+      : null,
+  );
 }

@@ -83,6 +83,55 @@ function list(
   };
 }
 
+const named = z.object({ id: z.uuid(), name: z.string() });
+const linkingEntryShape = {
+  id: z.uuid(),
+  name: z.string().nullable().meta({
+    description: "The name of the entry, null when it is empty.",
+  }),
+  table: named,
+  base: named,
+  field: named.meta({
+    description:
+      "The field with the link. An entry that links in several fields is listed for each.",
+  }),
+};
+const LINKING_ENTRY_FIELDS = Object.keys(linkingEntryShape);
+export const LINKING_ENTRY_CORE_FIELDS = LINKING_ENTRY_FIELDS;
+export const linkingEntryListQuerySchema = listQuery(
+  LINKING_ENTRY_FIELDS,
+  LINKING_ENTRY_CORE_FIELDS,
+);
+export const linkingEntryCursorSchema = z.object({
+  fieldId: z.uuid(),
+  entryId: z.uuid(),
+});
+
+function entryList(
+  what: "task" | "page" | "project",
+  path: string,
+  params: z.ZodObject,
+): Endpoint {
+  return {
+    method: "GET",
+    path,
+    summary: `The entries of bases that link to a ${what}`,
+    description: `For everybody who sees the ${what}, paged with limit and cursor. The links are made in the entries, and the ${what} keeps its version. Of entries in a base that the account does not see only the number is told, in hidden.`,
+    params,
+    query: linkingEntryListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(linkingEntryShape).partial()),
+        nextCursor,
+        hidden: z.int().meta({
+          description:
+            "Links from entries of bases that the account does not see. Nothing else is told about them.",
+        }),
+      }),
+    },
+  };
+}
+
 const RIGHTS =
   "Needs the permission to edit at one of the two ends and sight of both. Both keep their version, the changes of the workspace name them both.";
 
@@ -119,6 +168,21 @@ export const verweiseEndpoints: Endpoint[] = [
   list("task", "/api/v1/tasks/{taskId}/links", z.object({ taskId: z.uuid() })),
   list("page", "/api/v1/pages/{pageId}/links", z.object({ pageId: z.uuid() })),
   list("project", "/api/v1/projects/{projectId}/links", projectParamsSchema),
+  entryList(
+    "task",
+    "/api/v1/tasks/{taskId}/base-entries",
+    z.object({ taskId: z.uuid() }),
+  ),
+  entryList(
+    "page",
+    "/api/v1/pages/{pageId}/base-entries",
+    z.object({ pageId: z.uuid() }),
+  ),
+  entryList(
+    "project",
+    "/api/v1/projects/{projectId}/base-entries",
+    projectParamsSchema,
+  ),
   ...manual(
     "/api/v1/tasks/{taskId}/links/{kind}/{linkedId}",
     taskLinkParamsSchema,

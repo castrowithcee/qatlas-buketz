@@ -190,7 +190,7 @@ describe("createApiToken", () => {
           ...input("Agent"),
           limits: { ...limits, requests: wrong },
         }),
-      ).toEqual({ status: "invalid_limits" });
+      ).toEqual({ status: "invalid_limits", limits: ["requests"] });
     }
     expect(calls).toEqual([]);
   });
