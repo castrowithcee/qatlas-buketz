@@ -9,6 +9,7 @@ import { OlderButton } from "./older-button";
 import { olderVersionsAction } from "./page-version-actions";
 import { VersionMeta, versionName, versionTime } from "./page-version-meta";
 import { useOlder } from "./use-older";
+import { VersionCard } from "./version-card";
 
 type Part = { items: PageVersion[]; next: number | null };
 
@@ -64,10 +65,7 @@ export function PageVersionList({
         {list.items.map(({ id, version }) => {
           const label = `${versionName(version)}, ${versionTime(version)}`;
           return (
-            <li
-              key={id}
-              className="border-line rounded-box flex min-w-0 flex-col gap-2 border p-3"
-            >
+            <VersionCard key={id}>
               <label className="min-h-target flex min-w-0 items-center gap-2 font-medium">
                 <input
                   type="checkbox"
@@ -97,7 +95,7 @@ export function PageVersionList({
                   Ansehen
                 </Link>
               </div>
-            </li>
+            </VersionCard>
           );
         })}
       </ol>

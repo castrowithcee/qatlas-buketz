@@ -8,6 +8,7 @@ export async function HistorySection({
   workspaceId,
   projectId,
   task,
+  canEdit,
 }: TaskContext) {
   const page = await historyPage(actor, task.id, null);
   if (!page) return null;
@@ -15,6 +16,7 @@ export async function HistorySection({
     <HistoryList
       target={{ workspaceId, projectId, taskId: task.id }}
       first={page}
+      canEdit={canEdit}
     />
   );
 }
