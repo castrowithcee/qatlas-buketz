@@ -2,14 +2,16 @@
 // throwaway, migrated database. One value per row (rows, and rowsx with indexes over the values),
 // one JSONB document per entry (doc with GIN, docx with an index per filtered field as well) and
 // documents plus rows for the filtered fields only (mix). Links are rows in one table for all.
+// Besides the flat base there is one of ten linked tables; its cases start with "relation".
 //
 //   npx esbuild tests/load/base-storage.ts --bundle --platform=node --external:pg-native --outfile=<file>.js
 //   MEASURE_ADMIN_URL=postgres://postgres:…@host/db MEASURE_APP_URL=postgres://buketz_app:…@host/db
 //     node <file>.js fill | measure [part of a case name]
 //
 // fill refuses a database that holds accounts, measure one that fill did not fill. Sizes come from
-// MEASURE_BIG, MEASURE_SMALL, MEASURE_SMALL_ENTRIES, MEASURE_SEED and MEASURE_RUNS. Writes are rolled
-// back, so their times do not include the commit.
+// MEASURE_BIG, MEASURE_SMALL, MEASURE_SMALL_ENTRIES, MEASURE_SEED and MEASURE_RUNS. With
+// MEASURE_ONLY_RELATIONS=1 the flat base stays tiny (for "measure relation"). Writes are rolled back,
+// so their times do not include the commit.
 import { createHash } from "node:crypto";
 import { Client } from "pg";
 import type { Actor } from "@/lib/auth/actor";
@@ -17,7 +19,9 @@ import { actingStatements } from "@/lib/db/acting";
 
 const env = (name: string, fallback: number) =>
   Number(process.env[name] ?? fallback);
-const BIG = env("MEASURE_BIG", 100_000);
+const MAIN = env("MEASURE_BIG", 100_000);
+/** Entries of the flat base. */
+const BIG = env("MEASURE_ONLY_RELATIONS", 0) ? 1000 : MAIN;
 const SMALL = env("MEASURE_SMALL", 2000);
 const SMALL_ENTRIES = env("MEASURE_SMALL_ENTRIES", 20);
 const SEED = env("MEASURE_SEED", 1);
@@ -60,6 +64,32 @@ const field = (n: number, base = 0) => uuid(`field${base}:${n}`);
 const option = (n: number, k: number) => uuid(`opt${n}:${k}`);
 const entry = (base: number, seq: number) => uuid(`entry${base}:${seq}`);
 
+/** The linked base and the one its table 1 links into, which account 2 cannot see. */
+const REL_BASE = uuid("relbase");
+const OTHER_BASE = uuid("relother");
+const OTHER_TABLE = 11;
+const tableSize = (t: number) =>
+  t === 1 ? MAIN : Math.floor(MAIN / (t === 2 ? 5 : 20));
+/** Field k (1 to 8) of table t is number 100 * t + k, a relation field 100 * t + 9 and up. */
+const REL_TYPES = [
+  "text",
+  "number",
+  "number",
+  "date",
+  "single_select",
+  "multi_select",
+  "checkbox",
+  "person",
+];
+const RELATIONS: [number, number][] = [
+  [1, 109],
+  [1, 110],
+  [1, 111],
+  [2, 209],
+  ...[4, 5, 6, 7, 8, 9].map((t): [number, number] => [t, 100 * t + 9]),
+];
+const relField = (n: number) => uuid(`relfield${n}`);
+
 const VALUE = `COALESCE(to_jsonb(v.text_value), to_jsonb(v.number_value), to_jsonb(v.date_value),
   to_jsonb(v.boolean_value), to_jsonb(v.option_id), to_jsonb(v.option_ids), to_jsonb(v.account_id))`;
 
@@ -70,16 +100,16 @@ function schema(): string[] {
     "CREATE SCHEMA measure",
     `CREATE TABLE measure.field (
        id uuid PRIMARY KEY, workspace_id uuid NOT NULL, base_id uuid NOT NULL,
-       field_no int NOT NULL, type text NOT NULL, UNIQUE (base_id, field_no))`,
+       field_no int NOT NULL, type text NOT NULL, table_no int NOT NULL DEFAULT 0, UNIQUE (base_id, field_no))`,
     `CREATE TABLE measure.link (
        base_id uuid NOT NULL, entry_id uuid NOT NULL, field_no int NOT NULL,
-       target_base_id uuid NOT NULL, target_id uuid NOT NULL,
+       target_base_id uuid NOT NULL, target_id uuid NOT NULL, table_no int NOT NULL DEFAULT 0,
        PRIMARY KEY (entry_id, field_no, target_id))`,
   ];
   for (const v of VARIANTS) {
     statements.push(`CREATE TABLE measure.${v}_entry (
       id uuid PRIMARY KEY, workspace_id uuid NOT NULL, base_id uuid NOT NULL, seq int NOT NULL,
-      version int NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now()
+      table_no int NOT NULL DEFAULT 0, version int NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now()
       ${hasDoc(v) ? ", doc jsonb NOT NULL DEFAULT '{}'" : ""})`);
     if (!hasValues(v)) continue;
     // As app.field_value, with long_text as a type of its own.
@@ -101,10 +131,18 @@ function schema(): string[] {
 
 /** Built after the data is in. */
 function indexes(): string[] {
-  const statements = ["CREATE INDEX ON measure.link (target_id, field_no)"];
+  // The indexes on table_no are partial, so that they leave the plans of the flat base alone.
+  const statements = [
+    "CREATE INDEX ON measure.link (target_id, field_no)",
+    `CREATE INDEX ON measure.link (base_id, table_no, field_no)
+       INCLUDE (entry_id, target_id, target_base_id) WHERE table_no > 0`,
+  ];
   for (const v of VARIANTS) {
     const e = `measure.${v}_entry`;
-    statements.push(`CREATE INDEX ON ${e} (base_id, seq)`);
+    statements.push(
+      `CREATE INDEX ON ${e} (base_id, seq)`,
+      `CREATE INDEX ON ${e} (base_id, table_no, seq) WHERE table_no > 0`,
+    );
     if (hasValues(v)) {
       const t = `measure.${v}_value`;
       statements.push(
@@ -142,6 +180,16 @@ function indexes(): string[] {
     }
     if (v === "docx") {
       statements.push(...[11, 19, 20, 39, 40].map(expressionIndex));
+      // What the relation cases compare by range or sort by.
+      for (const expression of [
+        docNumber(102, "doc"),
+        docText(104, "doc"),
+        docText(204, "doc"),
+      ]) {
+        statements.push(
+          `CREATE INDEX ON ${e} (base_id, table_no, ${expression}, id) WHERE table_no > 0`,
+        );
+      }
     }
   }
   return statements;
@@ -224,7 +272,14 @@ function data(): string[] {
        SELECT ${ws}, u.id, r.id FROM app.auth_user u, app.role r WHERE r.workspace_id IS NULL AND r.key = 'member'`,
     `INSERT INTO app.project (id, workspace_id, name)
        SELECT ${id("'db' || n")}, ${ws}, 'Base ' || n FROM generate_series(0, ${SMALL}) n`,
+    `INSERT INTO app.project (id, workspace_id, name) VALUES
+       ('${REL_BASE}', ${ws}, 'Linked base'), ('${OTHER_BASE}', ${ws}, 'Other base')`,
     `INSERT INTO app.place (id, workspace_id, kind) SELECT id, workspace_id, 'project' FROM app.project`,
+    `INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
+       SELECT m.base::uuid, ${ws}, md5(m.account)::uuid, r.id
+         FROM (VALUES ('${REL_BASE}', 'account1', 'project_manager'), ('${OTHER_BASE}', 'account1', 'project_manager'),
+                      ('${REL_BASE}', 'account2', 'project_editor')) m(base, account, role)
+         JOIN app.role r ON r.workspace_id IS NULL AND r.key = m.role`,
     // Account 1 sees everything, account 2 the big base and every tenth of the small ones.
     `INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
        SELECT ${id("'db' || n")}, ${ws}, ${id("'account1'")}, r.id FROM generate_series(0, ${SMALL}) n, app.role r
@@ -236,12 +291,25 @@ function data(): string[] {
        SELECT ${id("'field' || d || ':' || t.n")}, ${ws}, ${id("'db' || d")}, t.n, t.type
          FROM generate_series(0, ${SMALL}) d, (${types}) t
         WHERE d = 0 OR t.n IN (${SMALL_FIELDS.join()})`,
+    `INSERT INTO measure.field (id, workspace_id, base_id, table_no, field_no, type)
+       SELECT ${id("'relfield' || n")}, ${ws},
+              CASE WHEN t = ${OTHER_TABLE} THEN '${OTHER_BASE}'::uuid ELSE '${REL_BASE}'::uuid END, t, n, type
+         FROM (SELECT t, 100 * t + k AS n, (ARRAY['${REL_TYPES.join("','")}'])[k] AS type
+                 FROM generate_series(1, ${OTHER_TABLE}) t, generate_series(1, 8) k
+               UNION ALL
+               SELECT t, n, 'relation' FROM (VALUES ${RELATIONS.map(([t, n]) => `(${t}, ${n})`).join()}) r(t, n)) x`,
     `CREATE TEMP TABLE e AS
-       SELECT ${id("'entry' || d || ':' || n")} AS id, d, ${id("'db' || d")} AS base_id, n AS seq
+       SELECT ${id("'entry' || d || ':' || n")} AS id, d, ${id("'db' || d")} AS base_id, n AS seq, 0 AS table_no
          FROM generate_series(0, ${SMALL}) d,
               generate_series(1, CASE WHEN d = 0 THEN ${BIG} ELSE ${SMALL_ENTRIES} END) n`,
-    `INSERT INTO measure.rows_entry (id, workspace_id, base_id, seq)
-       SELECT id, ${ws}, base_id, seq FROM e`,
+    ...Array.from({ length: OTHER_TABLE }, (_, i) => i + 1).map(
+      (t) =>
+        `INSERT INTO e SELECT ${id(`'rel${t}:' || n`)}, -${t},
+           '${t === OTHER_TABLE ? OTHER_BASE : REL_BASE}'::uuid, n, ${t}
+           FROM generate_series(1, ${tableSize(t)}) n`,
+    ),
+    `INSERT INTO measure.rows_entry (id, workspace_id, base_id, seq, table_no)
+       SELECT id, ${ws}, base_id, seq, table_no FROM e`,
     `INSERT INTO measure.rows_value ${value}
        SELECT ${ws}, base_id, definition_id, type, entry_id,
          CASE type WHEN 'text' THEN ${word("k || 'a'")} || ' ' || ${word("k || 'b'")}
@@ -282,6 +350,23 @@ function data(): string[] {
          JOIN measure.rows_value b ON b.entry_id = a.entry_id AND b.definition_id = ${id("'field0:12'")}
          JOIN measure.rows_value c ON c.entry_id = a.entry_id AND c.definition_id = ${id("'field0:13'")}
         WHERE a.definition_id = ${id("'field0:11'")}`,
+    `INSERT INTO measure.rows_value ${value}
+       SELECT ${ws}, base_id, definition_id, type, entry_id,
+         CASE WHEN type = 'text' THEN ${word("k || 'a'")} || ' ' || ${word("k || 'b'")} END,
+         CASE WHEN type = 'number' THEN floor(${pick("k")} * 10000) END,
+         CASE WHEN type = 'date' THEN DATE '2024-01-01' + floor(${pick("k")} * 1000)::int END,
+         CASE WHEN type = 'checkbox' THEN ${pick("k")} < 0.3 END,
+         CASE WHEN type = 'single_select' THEN ${choice("field_no", "k")} END,
+         CASE WHEN type = 'multi_select'
+              THEN (SELECT array_agg(DISTINCT ${choice("field_no", "k || ':' || i")})
+                      FROM generate_series(1, 1 + floor(${pick("k || 'n'")} * 3)::int) i) END,
+         CASE WHEN type = 'person' THEN ${id(`'account' || (1 + floor(${pick("k")} * 20)::int)`)} END
+         FROM (SELECT e.base_id, e.id AS entry_id, f.id AS definition_id, f.type, f.field_no,
+                      'rel:' || e.seq || ':' || f.field_no AS k
+                 FROM e JOIN measure.field f ON f.base_id = e.base_id AND f.table_no = e.table_no
+                WHERE e.table_no > 0 AND f.type <> 'relation') x
+        WHERE field_no % 100 IN (2, 4, 5) OR ${pick("k || 'empty'")} >= 0.1`,
+    ...relationLinks(),
     `CREATE UNIQUE INDEX fill_value_idx ON measure.rows_value (entry_id, definition_id)`,
     `ANALYZE measure.rows_value`,
     `INSERT INTO measure.rows_value (workspace_id, base_id, definition_id, type, entry_id, number_value)
@@ -300,8 +385,8 @@ function data(): string[] {
   for (const v of VARIANTS.slice(1)) {
     statements.push(
       hasDoc(v)
-        ? `INSERT INTO measure.${v}_entry (id, workspace_id, base_id, seq, doc)
-             SELECT e.id, ${ws}, e.base_id, e.seq, d.doc FROM e JOIN d USING (id)`
+        ? `INSERT INTO measure.${v}_entry (id, workspace_id, base_id, seq, table_no, doc)
+             SELECT e.id, ${ws}, e.base_id, e.seq, e.table_no, d.doc FROM e JOIN d USING (id)`
         : `INSERT INTO measure.${v}_entry SELECT * FROM measure.rows_entry`,
     );
     if (v === "rowsx") {
@@ -312,12 +397,61 @@ function data(): string[] {
     if (v === "mix") {
       statements.push(
         `INSERT INTO measure.mix_value SELECT v.* FROM measure.rows_value v
-           JOIN measure.field f ON f.id = v.definition_id WHERE f.field_no IN (${FILTERED.join()})`,
+           JOIN measure.field f ON f.id = v.definition_id
+           WHERE f.field_no IN (${FILTERED.join()}) OR (f.table_no > 0 AND f.field_no % 100 IN (2, 4, 5))`,
       );
     }
   }
   statements.push("SET session_replication_role = origin");
   return statements;
+}
+
+function relationLinks(): string[] {
+  const pick = (key: string) => `pg_temp.pick(${key})`;
+  // Entry n of table \`from\` links the entry \`target\` of table \`to\`.
+  const link = (
+    from: number,
+    fieldNo: number,
+    to: number,
+    target: string,
+    where = "true",
+    series = "",
+  ) =>
+    `INSERT INTO measure.link (base_id, table_no, entry_id, field_no, target_base_id, target_id)
+       SELECT '${REL_BASE}'::uuid, ${from}, md5('rel${from}:' || n)::uuid, ${fieldNo},
+              '${to === OTHER_TABLE ? OTHER_BASE : REL_BASE}'::uuid, md5('rel${to}:' || (${target}))::uuid
+         FROM generate_series(1, ${tableSize(from)}) n${series} WHERE ${where}
+       ON CONFLICT DO NOTHING`;
+  const any = (to: number, key: string) =>
+    `1 + floor(${pick(key)} * ${tableSize(to)})::int`;
+  return [
+    // One of the 20000, the first ones far more often.
+    link(
+      1,
+      109,
+      2,
+      `1 + floor(power(${pick("'one' || n")}, 2) * ${tableSize(2)})::int`,
+    ),
+    link(
+      1,
+      110,
+      3,
+      any(3, "'many' || n || ':' || i"),
+      `i <= 1 + floor(${pick("'count' || n")} * 3)::int`,
+      ", generate_series(1, 3) i",
+    ),
+    link(
+      1,
+      111,
+      OTHER_TABLE,
+      any(OTHER_TABLE, "'other' || n"),
+      `${pick("'has other' || n")} < 0.5`,
+    ),
+    link(2, 209, 4, any(4, "'chain' || n")),
+    ...[4, 5, 6, 7, 8, 9].map((t) =>
+      link(t, 100 * t + 9, t + 1, any(t + 1, `'next${t}:' || n`)),
+    ),
+  ];
 }
 
 async function fill(admin: Client): Promise<void> {
@@ -775,6 +909,251 @@ function writes(payload: string): [string, (v: Variant) => Write | null][] {
   return list;
 }
 
+// ------------------------------------------------------------------------------------- relations
+
+/** One field of an entry as a join: from the value rows, or from the document. */
+function side(v: Variant, alias: string, n: number) {
+  const values = hasValues(v);
+  return {
+    table: `measure.${v}_${values ? "value" : "entry"} ${alias}`,
+    of: (id: string) =>
+      values
+        ? `${alias}.entry_id = ${id} AND ${alias}.definition_id = '${relField(n)}'`
+        : `${alias}.id = ${id}`,
+    number: values ? `${alias}.number_value` : docNumber(n, `${alias}.doc`),
+    group: values ? `${alias}.option_id::text` : `${alias}.doc->>'${n}'`,
+    month: values
+      ? `to_char(${alias}.date_value, 'YYYY-MM')`
+      : `left(${alias}.doc->>'${n}', 7)`,
+    is: (k: number) =>
+      values
+        ? `${alias}.option_id = '${option(n, k)}'`
+        : `${alias}.doc @> '{"${n}":"${option(n, k)}"}'`,
+  };
+}
+
+const linkOf = (table: number, fieldNo: number, alias = "l") =>
+  `${alias}.base_id = '${REL_BASE}' AND ${alias}.table_no = ${table} AND ${alias}.field_no = ${fieldNo}`;
+
+/** The first 100 entries of a table that meet the condition, by their date (field 4). */
+function relPage(v: Variant, table: number, where: (id: string) => string) {
+  const sort = 100 * table + 4;
+  return hasValues(v)
+    ? `SELECT s.entry_id AS id, s.date_value::text AS key FROM measure.${v}_value s
+        WHERE s.base_id = '${REL_BASE}' AND s.definition_id = '${relField(sort)}' AND ${where("s.entry_id")}
+        ORDER BY s.date_value, s.entry_id LIMIT 100`
+    : `SELECT e.id, ${docText(sort)} AS key FROM measure.${v}_entry e
+        WHERE e.base_id = '${REL_BASE}' AND e.table_no = ${table} AND ${where("e.id")}
+        ORDER BY ${docText(sort)}, e.id LIMIT 100`;
+}
+
+/** Table 1 by a condition on the entry it links in fieldNo. */
+function filterByTarget(
+  v: Variant,
+  fieldNo: number,
+  target: number,
+  k: number,
+): string {
+  const t = side(v, "t", target);
+  return relPage(
+    v,
+    1,
+    (
+      id,
+    ) => `EXISTS (SELECT 1 FROM measure.link l JOIN ${t.table} ON ${t.of("l.target_id")}
+      WHERE ${linkOf(1, fieldNo)} AND l.entry_id = ${id} AND ${t.is(k)})`,
+  );
+}
+
+/** Table 2 by a condition on any entry of table 1 that links it. */
+function filterBySource(v: Variant): string {
+  const a = side(v, "a", 102);
+  return relPage(
+    v,
+    2,
+    (
+      id,
+    ) => `EXISTS (SELECT 1 FROM measure.link l JOIN ${a.table} ON ${a.of("l.entry_id")}
+      WHERE ${linkOf(1, 109)} AND l.target_id = ${id} AND ${a.number} >= 9900)`,
+  );
+}
+
+function filterTwoHops(v: Variant): string {
+  const t = side(v, "t", 405);
+  return relPage(
+    v,
+    1,
+    (id) => `EXISTS (SELECT 1 FROM measure.link l
+      JOIN measure.link m ON m.entry_id = l.target_id AND ${linkOf(2, 209, "m")}
+      JOIN ${t.table} ON ${t.of("m.target_id")}
+      WHERE ${linkOf(1, 109)} AND l.entry_id = ${id} AND ${t.is(2)})`,
+  );
+}
+
+/** Sum of field 102 and number of the entries of table 1, per linked entry of fieldNo. */
+function perTarget(v: Variant, fieldNo: number, restrict = ""): string {
+  const a = side(v, "a", 102);
+  return `SELECT l.target_id, sum(${a.number}) AS total, count(*) AS n
+    FROM measure.link l JOIN ${a.table} ON ${a.of("l.entry_id")}
+    WHERE ${linkOf(1, fieldNo)}${restrict} GROUP BY l.target_id`;
+}
+
+function totalsOfPage(v: Variant): string {
+  return `WITH p AS (${relPage(v, 2, () => "true")})
+    SELECT p.id, x.total, x.n FROM p
+      LEFT JOIN (${perTarget(v, 109, " AND l.target_id IN (SELECT id FROM p)")}) x ON x.target_id = p.id
+     ORDER BY p.key, p.id`;
+}
+
+function sortByTotal(v: Variant): string {
+  return `SELECT e.id, x.total, x.n FROM measure.${v}_entry e
+    LEFT JOIN (${perTarget(v, 109)}) x ON x.target_id = e.id
+    WHERE e.base_id = '${REL_BASE}' AND e.table_no = 2
+    ORDER BY COALESCE(x.total, 0) DESC, e.id LIMIT 100`;
+}
+
+/** Sum of field 102 of table 1, grouped by a field of the entry linked in fieldNo. */
+function chartThroughLink(
+  v: Variant,
+  fieldNo: number,
+  by: number,
+  what: "group" | "month",
+): string {
+  const t = side(v, "t", by);
+  return `SELECT ${t[what]} AS g, sum(x.total) AS total, sum(x.n) AS n
+    FROM (${perTarget(v, fieldNo)}) x JOIN ${t.table} ON ${t.of("x.target_id")}
+    GROUP BY 1 ORDER BY 1`;
+}
+
+/** Sum of field 102 of table 1, grouped by its own select (105) or month (104). */
+function chartOwn(v: Variant, what: "group" | "month"): string {
+  const by = what === "group" ? 105 : 104;
+  if (!hasValues(v)) {
+    const g = side(v, "e", by)[what];
+    return `SELECT ${g} AS g, sum(${docNumber(102)}) AS total, count(*) AS n FROM measure.${v}_entry e
+      WHERE e.base_id = '${REL_BASE}' AND e.table_no = 1 GROUP BY 1 ORDER BY 1`;
+  }
+  const g = side(v, "g", by);
+  const a = side(v, "a", 102);
+  return `SELECT ${g[what]} AS g, sum(${a.number}) AS total, count(*) AS n
+    FROM ${g.table} JOIN ${a.table} ON ${a.of("g.entry_id")}
+    WHERE g.base_id = '${REL_BASE}' AND g.definition_id = '${relField(by)}' GROUP BY 1 ORDER BY 1`;
+}
+
+/** Asked once per query, as a function that reads with the owner's rights would have to. */
+const otherVisible = `(SELECT app.has_place_permission('${OTHER_BASE}', 'project.view'))`;
+
+function filterIntoOther(v: Variant): string {
+  const t = side(v, "t", 100 * OTHER_TABLE + 5);
+  return relPage(
+    v,
+    1,
+    (
+      id,
+    ) => `EXISTS (SELECT 1 FROM measure.link l JOIN ${t.table} ON ${t.of("l.target_id")}
+      WHERE ${linkOf(1, 111)} AND l.entry_id = ${id} AND ${t.is(2)} AND ${otherVisible})`,
+  );
+}
+
+function countIntoOther(v: Variant): string {
+  return `WITH p AS (${relPage(v, 1, () => "true")})
+    SELECT l.entry_id AS id, count(*) AS n FROM measure.link l
+     WHERE ${linkOf(1, 111)} AND l.entry_id IN (SELECT id FROM p) AND ${otherVisible}
+     GROUP BY 1 ORDER BY 1`;
+}
+
+/** Name, statement and whether only account 1 may find anything. */
+const RELATION_READS: [string, (v: Variant) => string, boolean?][] = [
+  [
+    "relation: filter by a field of the one target",
+    (v) => filterByTarget(v, 109, 205, 2),
+  ],
+  ["relation: filter by any linking entry", filterBySource],
+  ["relation: filter over n to m", (v) => filterByTarget(v, 110, 305, 2)],
+  ["relation: filter over two relations", filterTwoHops],
+  ["relation: sum and count for a page", totalsOfPage],
+  ["relation: sort all by the sum", sortByTotal],
+  [
+    "relation: sum over n to m by select of the target",
+    (v) => chartThroughLink(v, 110, 305, "group"),
+  ],
+  ["relation: chart by select", (v) => chartOwn(v, "group")],
+  ["relation: chart by month", (v) => chartOwn(v, "month")],
+  [
+    "relation: chart by select of the target",
+    (v) => chartThroughLink(v, 109, 205, "group"),
+  ],
+  [
+    "relation: chart by month of the target",
+    (v) => chartThroughLink(v, 109, 204, "month"),
+  ],
+  ["relation: filter through the hidden base", filterIntoOther, true],
+  ["relation: count links into the hidden base", countIntoOther, true],
+];
+
+/** Links are the same rows in every form, what differs is the entry whose version they move. */
+function relationWrites(): [string, (v: Variant) => Write][] {
+  const source = uuid("rel1:500");
+  const target = uuid("rel3:1");
+  const insert = (v: Variant, targets: string, where: string) =>
+    `INSERT INTO measure.link (base_id, table_no, entry_id, field_no, target_base_id, target_id)
+       SELECT s.base_id, 1, s.id, 110, t.base_id, t.id
+         FROM measure.${v}_entry s JOIN measure.${v}_entry t ON ${targets}
+        WHERE ${where} ON CONFLICT DO NOTHING`;
+  const bump = (v: Variant, where: string) =>
+    sql(`UPDATE measure.${v}_entry SET version = version + 1 WHERE ${where}`);
+  const first = `base_id = '${REL_BASE}' AND table_no = 1 AND seq <= 1000`;
+  return [
+    [
+      "relation: add and remove one link",
+      (v) => ({
+        run: [
+          sql(
+            `${insert(v, `t.id = '${target}'`, `s.id = '${source}'`)} RETURNING target_id`,
+          ),
+          bump(v, `id = '${source}'`),
+          sql(`DELETE FROM measure.link
+                 WHERE entry_id = '${source}' AND field_no = 110 AND target_id = '${target}' RETURNING target_id`),
+          bump(v, `id = '${source}'`),
+        ],
+        check: sql(
+          `SELECT count(*) FROM measure.link WHERE entry_id = '${source}'`,
+        ),
+      }),
+    ],
+    [
+      "relation: add 1000 links",
+      (v) => ({
+        run: [
+          sql(
+            insert(
+              v,
+              `t.base_id = s.base_id AND t.table_no = 3 AND t.seq = 1 + s.seq % ${tableSize(3)}`,
+              `s.base_id = '${REL_BASE}' AND s.table_no = 1 AND s.seq <= 1000`,
+            ),
+          ),
+          bump(v, first),
+        ],
+        check: sql(`SELECT count(*) FROM measure.link l WHERE ${linkOf(1, 110)}
+                      AND entry_id IN (SELECT id FROM measure.${v}_entry WHERE ${first})`),
+      }),
+    ],
+    [
+      "relation: create a table",
+      () => ({
+        run: [
+          sql(`INSERT INTO measure.field (id, workspace_id, base_id, table_no, field_no, type)
+                 SELECT md5('new table' || k)::uuid, '${WORKSPACE}', '${REL_BASE}', 12, 1200 + k,
+                        (ARRAY['${REL_TYPES.join("','")}'])[k] FROM generate_series(1, 8) k`),
+        ],
+        check: sql(
+          `SELECT count(*) FROM measure.field WHERE base_id = '${REL_BASE}' AND table_no = 12`,
+        ),
+      }),
+    ],
+  ];
+}
+
 // ------------------------------------------------------------------------------------- measuring
 
 type Outcome = {
@@ -905,6 +1284,7 @@ async function line(
   name: string,
   account: string,
   one: (v: Variant) => Promise<Outcome | null>,
+  hidden = false,
 ): Promise<void> {
   const outcomes: (Outcome | null)[] = [];
   for (const v of VARIANTS) {
@@ -923,6 +1303,10 @@ async function line(
   );
   if (new Set(done.map((o) => o.result)).size > 1) {
     throw new Error(`The forms disagree: ${name}, ${account}`);
+  }
+  // Also guards against a case that is empty for everybody and so proves nothing.
+  if (hidden && done.some((o) => o.rows > 0 !== (account === "all"))) {
+    throw new Error(`Wrong view of the hidden base: ${name}, ${account}`);
   }
 }
 
@@ -962,19 +1346,19 @@ async function run(admin: Client, app: Client, only: string): Promise<void> {
   ];
   // The operators of jsonb and of full text are not leakproof, so row level security keeps them away
   // from the indexes. This is what a SECURITY DEFINER function does that checks the base once.
-  const checkedOnce = (permission: string): Reader => [
+  const checkedOnce = (permission: string, base = BIG_BASE): Reader => [
     "part, right checked once",
     { accountId: uuid("account2") },
     admin,
     [
-      sql(`DO $$ BEGIN IF NOT app.has_place_permission('${BIG_BASE}', '${permission}')
+      sql(`DO $$ BEGIN IF NOT app.has_place_permission('${base}', '${permission}')
              THEN RAISE EXCEPTION 'not allowed'; END IF; END $$`),
     ],
   ];
   const checked = checkedOnce("project.view");
   const everyone = [...actors, checked];
   console.log(
-    `${BIG} entries in the big base, ${SMALL} small ones with ${SMALL_ENTRIES}, seed ${SEED}. Times in ms: median / p95 / max of ${RUNS} runs.\n`,
+    `${BIG} entries in the big base, ${SMALL} small ones with ${SMALL_ENTRIES}, linked tables of ${MAIN}, ${tableSize(2)} and ${tableSize(3)}, seed ${SEED}. Times in ms: median / p95 / max of ${RUNS} runs.\n`,
   );
   await sizes(admin);
   console.log("");
@@ -984,17 +1368,22 @@ async function run(admin: Client, app: Client, only: string): Promise<void> {
     name: string,
     statement: (v: Variant) => string,
     who = actors,
+    hidden = false,
   ) => {
     if (!name.includes(only)) return;
     for (const [account, actor, client, before] of who) {
-      await line(name, account, (v) =>
-        measure(
-          client,
-          actor,
-          { run: [...before, sql(statement(v))] },
-          nothing,
-          false,
-        ),
+      await line(
+        name,
+        account,
+        (v) =>
+          measure(
+            client,
+            actor,
+            { run: [...before, sql(statement(v))] },
+            nothing,
+            false,
+          ),
+        hidden,
       );
     }
   };
@@ -1098,6 +1487,36 @@ async function run(admin: Client, app: Client, only: string): Promise<void> {
       });
     }
   }
+  const linked = [...actors, checkedOnce("project.view", REL_BASE)];
+  for (const [name, statement, hidden] of RELATION_READS) {
+    await read(name, statement, linked, hidden);
+  }
+  for (const [name, write] of relationWrites()) {
+    if (!name.includes(only)) continue;
+    // A table is created with the right to manage, which account 2 does not have.
+    const who = name.endsWith("table")
+      ? actors.slice(0, 1)
+      : [...actors, checkedOnce("project.edit", REL_BASE)];
+    for (const [account, actor, client, before] of who) {
+      await line(name, account, async (v) => {
+        const w = write(v);
+        const vacuum = async () => {
+          for (const table of [`${v}_entry`, "link", "field"]) {
+            await admin.query(`VACUUM ANALYZE measure.${table}`);
+          }
+        };
+        const outcome = await measure(
+          client,
+          actor,
+          { ...w, run: [...before, ...w.run] },
+          vacuum,
+          false,
+        );
+        await vacuum();
+        return outcome;
+      });
+    }
+  }
   if (plans.length)
     console.log(`\n## Plans above 500 ms\n\n${plans.join("\n\n")}`);
 }
@@ -1114,7 +1533,7 @@ async function main(): Promise<void> {
       "Expected fill or measure, and MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
     );
   }
-  if (BIG < 1000 || SMALL < 2 || SMALL_ENTRIES < 3) {
+  if (MAIN < 1000 || SMALL < 2 || SMALL_ENTRIES < 3) {
     throw new Error(
       "MEASURE_BIG >= 1000, MEASURE_SMALL >= 2 and MEASURE_SMALL_ENTRIES >= 3",
     );
