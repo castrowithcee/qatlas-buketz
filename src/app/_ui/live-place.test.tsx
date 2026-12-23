@@ -108,6 +108,31 @@ afterEach(() => {
 });
 
 describe("LivePlace", () => {
+  it("follows the whole workspace for what its page shows", async () => {
+    render(
+      <LivePlace
+        accountId="a"
+        workspaceId="w"
+        concerns={({ type }) => type === "project"}
+      >
+        x
+      </LivePlace>,
+    );
+    source().send("cursor", {}, "c1");
+    await wait(QUIET_MS);
+    router.refresh.mockClear();
+    source().send("change", change(), "c2");
+    await wait(QUIET_MS);
+    expect(router.refresh).not.toHaveBeenCalled();
+    source().send(
+      "change",
+      change({ type: "project", id: "p", kind: "access_lost" }),
+      "c3",
+    );
+    await wait(QUIET_MS);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("reads the page again once the stream has begun", async () => {
     render(
       <LivePlace

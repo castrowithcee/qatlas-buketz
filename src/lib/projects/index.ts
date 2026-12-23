@@ -46,6 +46,7 @@ export * from "./details";
 export * from "./history-access";
 export * from "./members";
 export * from "./overview";
+export * from "./overview-choices";
 export * from "./overview-rules";
 export * from "./sharing";
 export { normalizeProjectName, PROJECT_NAME_MAX_LENGTH } from "./name";
