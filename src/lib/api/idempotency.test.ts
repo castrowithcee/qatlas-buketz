@@ -287,24 +287,50 @@ describe("runUpload", () => {
     expect(steps.receive).not.toHaveBeenCalled();
   });
 
-  it("reads the body before it answers a repetition, up to the limit", async () => {
-    /** An upload of parts of 10 bytes, and how many of them were not read. */
-    const inParts = (count: number, name?: string) => {
-      let left = count;
-      const body = new ReadableStream<Uint8Array>(
-        {
-          pull(controller) {
-            if (left === 0) return controller.close();
-            left -= 1;
-            controller.enqueue(new Uint8Array(10));
-          },
+  /** An upload of parts of 10 bytes, and how many of them were not read. */
+  function inParts(count: number, name?: string) {
+    let left = count;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (left === 0) return controller.close();
+          left -= 1;
+          controller.enqueue(new Uint8Array(10));
         },
-        { highWaterMark: 0 },
-      );
-      const { url, method, headers } = upload("", "k", name);
-      const init = { method, headers, body, duplex: "half" };
-      return { request: new Request(url, init), left: () => left };
-    };
+      },
+      { highWaterMark: 0 },
+    );
+    const { url, method, headers } = upload("", "k", name);
+    const init = { method, headers, body, duplex: "half" };
+    return { request: new Request(url, init), left: () => left };
+  }
+
+  it("reads the body before it answers the first refusal, up to the limit", async () => {
+    const steps = storage();
+    for (const [error, count, unread] of [
+      [errors.notFound(), 10, 0],
+      [errors.forbidden(), 20, 9],
+      // The announced length was enough to refuse it.
+      [errors.tooLarge("m", "body", "n"), 20, 20],
+    ] as const) {
+      rows.clear();
+      const { request, left } = inParts(count);
+      let unreadAtBegin = 0;
+      steps.begin.mockImplementationOnce(async () => {
+        unreadAtBegin = left();
+        throw error;
+      });
+      const { status } = await runUpload(request, actor, steps);
+      expect([status, unreadAtBegin, left()]).toEqual([
+        error.init.status,
+        count,
+        unread,
+      ]);
+    }
+    expect(steps.receive).not.toHaveBeenCalled();
+  });
+
+  it("reads the body before it answers a repetition, up to the limit", async () => {
     const steps = storage();
     await runUpload(upload("x"), actor, steps);
     for (const [count, name, unread] of [
