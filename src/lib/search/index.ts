@@ -84,10 +84,13 @@ export type SearchHit = {
   /** Untrusted, from the first match on. Null without a text. */
   excerpt: Excerpt | null;
   /**
-   * The heading, with its text, of the section of the page that holds the excerpt. Null before the
-   * first heading and when the text itself has no match.
+   * The section that holds the excerpt: of a page the heading with its text, of a file its page,
+   * slide or sheet (page:3, slide:2, sheet:1). Null before the first one and when the text itself
+   * has no match.
    */
   section: { id: string; text: string } | null;
+  /** Of a file: whether the text of its current version is still being read. Null for other kinds. */
+  contentState: "pending" | "read" | "unreadable" | null;
   /** Calendar date of the last change in UTC. */
   updatedOn: string;
   // Who and when only with project.history, of a comment always. Null without it.
@@ -272,7 +275,15 @@ const CONTENT_SQL = `
               WHEN h.sees AND (e.kind = 'comment' OR num_nonnulls(e.person_id, e.token_name) > 0)
               THEN ${entryActor("e", "person_id")} END AS person,
          CASE WHEN s.heading IS NOT NULL THEN json_build_object('id', s.heading, 'text',
-           split_part(substr(e.body, s.heading_at, ${HEADING_LENGTH}), chr(10), 1)) END AS section,
+           CASE WHEN e.kind = 'file' AND s.heading LIKE 'page:%' THEN 'Seite ' || split_part(s.heading, ':', 2)
+                WHEN e.kind = 'file' AND s.heading LIKE 'slide:%' THEN 'Folie ' || split_part(s.heading, ':', 2)
+                ELSE split_part(substr(e.body, s.heading_at, ${HEADING_LENGTH}), chr(10), 1) END) END AS section,
+         -- A file without text is read all the same.
+         CASE WHEN e.kind = 'file' THEN (
+           SELECT CASE ft.state WHEN 'read' THEN 'read' WHEN 'empty' THEN 'read'
+                    WHEN 'unreadable' THEN 'unreadable' ELSE 'pending' END
+             FROM file fi LEFT JOIN file_text ft ON ft.file_id = fi.id AND ft.number = fi.version
+            WHERE fi.id = e.object_id) END AS "contentState",
          substr(e.body, x.start, least(${EXCERPT_LENGTH}, s.until - x.start)) AS part,
          x.start > s.start AS "cutStart", s.until >= x.start + ${EXCERPT_LENGTH} + 1 AS "cutEnd"
     FROM hit h
@@ -284,11 +295,14 @@ const CONTENT_SQL = `
     LEFT JOIN search_entry o ON o.kind = e.parent_kind AND o.object_id = e.parent_id
    CROSS JOIN LATERAL (
      SELECT coalesce(regexp_instr(e.body, $2::text, 1, 1, 0, 'i'), 0) AS at OFFSET 0) f
-    LEFT JOIN search_section t ON f.at > 0 AND t.kind = e.kind AND t.object_id = e.object_id
+    LEFT JOIN search_section t ON (f.at > 0 OR e.kind = 'file') AND t.kind = e.kind AND t.object_id = e.object_id
    CROSS JOIN LATERAL (
      SELECT coalesce(t.starts[b.n], 1) AS start,
-            -- The end of the text or the line break before the next part, exclusive.
-            least(length(e.body) + 1, t.starts[b.n + 1] - 1) AS until,
+            -- The end of the text or the line break before the next part, exclusive. Without a match
+            -- the content type of a file, its last part, is left out.
+            least(length(e.body) + 1,
+                  CASE WHEN f.at = 0 THEN nullif(t.starts[cardinality(t.starts)], 1)
+                       ELSE t.starts[b.n + 1] END - 1) AS until,
             t.headings[b.n] AS heading, t.starts[array_position(t.headings, t.headings[b.n])] AS heading_at
        FROM (SELECT width_bucket(f.at, t.starts) AS n) b) s
    CROSS JOIN LATERAL (SELECT greatest(s.start, f.at - ${EXCERPT_LEAD}) AS start) x
