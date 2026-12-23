@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { findDescriptionLinks, listBlockReferences } from "./derive";
+
+const instance = new URL("http://buketz.localhost:27000");
+const w = "11111111-1111-4111-8111-111111111111";
+const p = "22222222-2222-4222-8222-222222222222";
+const id = (digit: number) =>
+  `${digit}${digit}${digit}${digit}${digit}${digit}${digit}${digit}-0000-4000-8000-000000000000`;
+const path = (digit: number) =>
+  `/workspaces/${w}/projekte/${p}/aufgaben/${id(digit)}`;
+const url = (digit: number) => `${instance.origin}${path(digit)}`;
+const found = (markdown: string) =>
+  findDescriptionLinks(markdown, instance).map((target) => target.id);
+
+describe("links of a description", () => {
+  it("finds every way to write a link, each target once", () => {
+    const markdown = [
+      `[one](${url(1)}) and <${url(2)}> and ${url(3)}.`,
+      `[root](${path(4)}) [ref][r] [again](${url(1)})`,
+      `| a |\n|---|\n| [cell](${url(5)}) |`,
+      `[r]: ${url(6)}`,
+    ].join("\n\n");
+    expect(found(markdown).sort()).toEqual([1, 2, 3, 4, 5, 6].map(id));
+    expect(found(markdown.replaceAll("\n", "\r\n"))).toHaveLength(6);
+  });
+
+  it("takes none from code, images, plain paths or other instances", () => {
+    expect(
+      found(
+        [
+          `\`${url(1)}\``,
+          `\`\`\`\n[x](${url(2)})\n\`\`\``,
+          `    ${url(3)}`,
+          `![image](${url(4)})`,
+          `see ${path(5)}`,
+          `[x](http://other.localhost:27000${path(6)})`,
+          `[unused]: ${url(7)}`,
+        ].join("\n\n"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("finds none in a text beyond the limits of the parser", () => {
+    expect(found(`${"> ".repeat(200)}${url(1)}`)).toEqual([]);
+  });
+});
+
+describe("references of blocks", () => {
+  const reference = (kind: string, target: string) => ({
+    type: "reference",
+    attrs: { kind, target },
+  });
+
+  it("names the block around each one, and leaves out other kinds", () => {
+    expect(
+      listBlockReferences([
+        {
+          type: "paragraph",
+          attrs: { id: "a" },
+          content: [
+            reference("page", id(1).toUpperCase()),
+            reference("page", id(1)),
+            reference("teamspace", id(2)),
+            reference("file", id(3)),
+          ],
+        },
+        { type: "bookmark", attrs: { id: "b", kind: "task", target: id(4) } },
+        { type: "bookmark", attrs: { id: "c", href: url(5) } },
+        {
+          type: "table",
+          attrs: { id: "d" },
+          content: [
+            {
+              type: "tableRow",
+              attrs: { id: "e" },
+              content: [
+                {
+                  type: "tableCell",
+                  content: [reference("project", id(6))],
+                },
+              ],
+            },
+          ],
+        },
+        { type: "later", content: [reference("page", id(7))] },
+      ]),
+    ).toEqual([
+      { block: "a", kind: "page", id: id(1) },
+      { block: "b", kind: "task", id: id(4) },
+      { block: "e", kind: "project", id: id(6) },
+    ]);
+  });
+});

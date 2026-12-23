@@ -75,3 +75,46 @@ export async function changeAllowedNetworksAction(
       };
   }
 }
+
+export type LinkPreviewsState = {
+  tone: "info" | "error";
+  message: string;
+  /** Kept in the form after a refusal, after a conflict with the version the message showed. */
+  entered?: { enabled: boolean; version: string | null };
+} | null;
+
+export async function changeLinkPreviewsAction(
+  _previous: LinkPreviewsState,
+  form: FormData,
+): Promise<LinkPreviewsState> {
+  const session = await requireInstanceAdmin();
+  const enabled = form.get("enabled") !== null;
+  const version = String(form.get("version") ?? "") || null;
+  const entered = { enabled, version };
+  const result = await changeInstanceSetting(
+    accountActor(session.user.id),
+    "link_previews.enabled",
+    enabled,
+    version,
+  );
+  switch (result.status) {
+    case "changed":
+      refresh();
+      return { tone: "info", message: "Gespeichert." };
+    case "conflict": {
+      const current = await readInstanceSetting("link_previews.enabled");
+      return {
+        tone: "error",
+        message: `Die Einstellung wurde inzwischen geändert. Gespeichert ist: ${current.value ? "an" : "aus"}. Erneutes Speichern ersetzt das.`,
+        entered: { enabled, version: current.version },
+      };
+    }
+    // A boolean is always valid, so only the permission can be missing.
+    default:
+      return {
+        tone: "error",
+        message: "Dafür fehlt dir die Berechtigung.",
+        entered,
+      };
+  }
+}

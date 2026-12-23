@@ -103,6 +103,13 @@ export const errors = {
         "Administration needs an account with two-factor authentication.",
       next: "Sign in as the account and set up two-factor authentication.",
     }),
+  linkPreviewsDisabled: () =>
+    new ApiError({
+      status: 403,
+      code: "link_previews_disabled",
+      message: "Link previews are turned off on this instance.",
+      next: "Ask an instance admin to turn link previews on.",
+    }),
   // Only for whoever uploaded the file, it does not exist for anybody else.
   fileBlocked: (threat: string) =>
     new ApiError({
