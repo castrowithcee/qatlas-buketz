@@ -19,7 +19,7 @@ const when = (value: Date | null) =>
 const GONE = "nicht mehr erreichbar";
 
 function scopeText(scope: TokenScope | null): string {
-  if (!scope) return "Alle Workspaces, Projekte und Teamspaces";
+  if (!scope) return "Alle Workspaces, Projekte, Teamspaces und Bases";
   return [
     ...scope.workspaces.map((w) => `Workspace ${w.name ?? GONE}`),
     ...scope.projects.map((p) =>
