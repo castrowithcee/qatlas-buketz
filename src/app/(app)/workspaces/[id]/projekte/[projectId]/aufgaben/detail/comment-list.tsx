@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, type FormEvent } from "react";
-import { Actor } from "@/app/_ui/actor";
+import { Actor, actorLabel } from "@/app/_ui/actor";
 import { buttonClass, Button } from "@/app/_ui/button";
 import { controlClass } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
@@ -141,7 +141,16 @@ function Comment({
   return (
     <li className="border-line rounded-box flex flex-col gap-2 border p-3">
       <div className="flex flex-wrap items-center gap-x-2 text-sm">
-        <Actor actor={item.author} />
+        {item.author.type === "import" ? (
+          <>
+            <span className="min-w-0 break-words">{item.author.name}</span>
+            <span className="text-muted">
+              {`importiert durch ${actorLabel(item.author.importedBy)}`}
+            </span>
+          </>
+        ) : (
+          <Actor actor={item.author} />
+        )}
         <time dateTime={item.createdAt} className="text-muted">
           {item.time}
         </time>

@@ -165,7 +165,7 @@ function operation(endpoint: Endpoint): Json {
     ...(body
       ? {
           requestBody: {
-            required: true,
+            required: !endpoint.optionalBody,
             content:
               body === "binary"
                 ? BINARY_CONTENT

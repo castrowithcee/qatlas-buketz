@@ -56,7 +56,7 @@ export function mappingContext(entries: readonly MappingEntry[], to: Targets) {
 }
 export type MappingContext = ReturnType<typeof mappingContext>;
 
-const isBlank = (value: unknown) =>
+export const isBlank = (value: unknown) =>
   value === null ||
   (typeof value === "string" && value.trim() === "") ||
   (Array.isArray(value) && value.length === 0);

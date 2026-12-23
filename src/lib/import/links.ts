@@ -85,6 +85,44 @@ export function components(
   return component;
 }
 
+/** A task of the source in Buketz, or as it will be there. */
+const nodesOf = (known: ReadonlyMap<string, KnownTask>) => (id: string) =>
+  known.get(id)?.taskId ?? `new:${id}`;
+
+/**
+ * How many tasks lie above each one once those with a parent, or null for none, have it. The others
+ * keep what they have. In this order no task comes below another one that still has to leave it.
+ */
+export function parentDepths(
+  tasks: readonly Pick<LinkedTask, "id" | "parent">[],
+  known: ReadonlyMap<string, KnownTask>,
+  existing: readonly ExistingLink[],
+): Map<string, number> {
+  const nodeOf = nodesOf(known);
+  const parents = new Map(existing.map(({ task, next }) => [task, next]));
+  for (const { id, parent } of tasks) {
+    if (parent === null) parents.delete(nodeOf(id));
+    else if (parent !== undefined && !known.get(parent)?.trashed) {
+      parents.set(nodeOf(id), nodeOf(parent));
+    }
+  }
+  const depths = new Map<string, number>();
+  const depthOf = (start: string) => {
+    const path: string[] = [];
+    let at: string | undefined = start;
+    for (; at !== undefined && !depths.has(at); at = parents.get(at)) {
+      depths.set(at, 0); // Ends a cycle, which the execution refuses later.
+      path.push(at);
+    }
+    let depth = at === undefined ? -1 : depths.get(at)!;
+    for (const node of path.reverse()) depths.set(node, ++depth);
+    return depth;
+  };
+  return new Map(
+    tasks.map(({ id }) => [id, depths.get(nodeOf(id)) ?? depthOf(nodeOf(id))]),
+  );
+}
+
 /** Everything the tasks refer to that is not one of them. */
 export function outsideReferences(tasks: readonly LinkedTask[]): string[] {
   const own = new Set(tasks.map(({ id }) => id));
@@ -107,7 +145,7 @@ export function checkLinks(
   existing: Record<LinkProperty, readonly ExistingLink[]>,
 ): Map<string, CheckedLinks> {
   const own = new Set(tasks.map(({ id }) => id));
-  const nodeOf = (id: string) => known.get(id)?.taskId ?? `new:${id}`;
+  const nodeOf = nodesOf(known);
   const written = tasks.filter(({ id }) => !known.get(id)?.trashed);
   const result = new Map<string, CheckedLinks>(
     written.map(({ id }) => [id, { errors: [], trashed: [] }]),

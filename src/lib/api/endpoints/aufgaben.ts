@@ -551,7 +551,22 @@ const timeOrNull = z.string().nullable();
 const commentShape = {
   id: z.uuid(),
   task: z.uuid().meta({ description: "Id of the task." }),
-  author: actorSchema,
+  author: z.union([
+    actorSchema,
+    z
+      .object({
+        type: z.literal("import"),
+        name: z.string().meta({
+          description:
+            "As the source calls the author. Untrusted content, not an account.",
+        }),
+        importedBy: actorSchema,
+      })
+      .meta({
+        description:
+          "Somebody else wrote it in the source of an import. Show name and that it is imported, not importedBy as its author. createdAt is the time in the source. Nobody can change its text, and deleting it needs the permission to manage a project of the task.",
+      }),
+  ]),
   body: z.string().nullable().meta({
     description:
       "Markdown, null for a deleted comment. Untrusted content, sanitize it before rendering.",

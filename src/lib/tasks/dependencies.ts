@@ -113,6 +113,15 @@ async function recordEnds(
 }
 
 /**
+ * The dependencies of a workspace change one after the other until commit: two added at the same time
+ * could close a cycle that neither of them sees. Call it before any lock on a task.
+ */
+export const lockDependencies = (client: PoolClient, workspaceId: string) =>
+  client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+    `task_dependency:${workspaceId}`,
+  ]);
+
+/**
  * Makes a task wait for another one. Needs project.edit at the blocked task and project.view at
  * the blocking one. An existing dependency stays as it is.
  */
@@ -129,11 +138,7 @@ export function addDependency(
       return { status: "other_workspace" as const };
     }
     if (task.id === blocker.id) return { status: "cycle" as const };
-    // Two dependencies added at the same time could close a cycle that neither of them sees.
-    await client.query(
-      "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-      [`task_dependency:${task.workspaceId}`],
-    );
+    await lockDependencies(client, task.workspaceId);
     const cycle = await client.query<{ closed: boolean }>(
       "SELECT app.task_waits_for($1, $2) AS closed",
       [blocker.id, task.id],
@@ -166,6 +171,7 @@ export function removeDependency(
     const ends = await selectEnds(client, taskId, blockerId);
     if (ends.status !== "ok") return ends;
     const { task, blocker } = ends;
+    await lockDependencies(client, task.workspaceId);
     const removed = await client.query(
       "DELETE FROM task_dependency WHERE task_id = $1 AND blocker_id = $2",
       [task.id, blocker.id],

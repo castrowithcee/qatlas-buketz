@@ -4,20 +4,30 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasProjectPermission } from "@/lib/permissions";
+import type { Reconciliation } from "./count";
 import type { TaskImportFile } from "./format";
-import type { ImportStatus, PreviewOutcome } from "./rules";
+import { EXECUTION_SHOWN_SQL } from "./job";
+import {
+  EXECUTION_RESULTS,
+  type ExecutionResult,
+  type ImportStatus,
+  type PreviewOutcome,
+} from "./rules";
 
 export * from "./assign";
+export type { Reconciled, Reconciliation } from "./count";
+export * from "./execute";
 export * from "./format";
 export type { InvalidMapping, MappingDecision, MappingEntry } from "./mapping";
 export * from "./preview";
+export * from "./reconciliation";
 export * from "./rules";
 
 /**
  * Imports of tasks into a project. An import belongs to the actor that uploaded it, the account in
  * person or one of its tokens, and is only reached with project.edit in its project. To everybody
- * else it does not exist. Nothing here writes a task, and because nobody else sees an import, it is
- * not recorded as a change of the workspace either.
+ * else it does not exist, and because nobody else sees an import, it is not recorded as a change of
+ * the workspace either. Only its execution writes tasks.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -41,10 +51,19 @@ export type ImportSummary = Record<
   PreviewOutcome | "newComments" | "importedComments" | "unmapped" | "errors",
   number
 >;
+/** How far the execution is: tasks by what became of them, and what it left out. */
+export type ImportExecution = Record<
+  ExecutionResult | "remaining" | "newComments" | "problems",
+  number
+>;
 export type TaskImport = ImportState & {
   source: string;
   /** Null while there is no complete preview for the current mapping. */
   summary: ImportSummary | null;
+  /** Null until the preview is executed. */
+  execution: ImportExecution | null;
+  /** Null until the execution is over. */
+  reconciliation: Reconciliation | null;
 };
 export type ImportField = keyof TaskImport;
 
@@ -65,6 +84,14 @@ const FIELD_SQL: Record<ImportField, string> = {
   ...STATE_SQL,
   source: "i.source",
   summary: "i.summary",
+  execution: `CASE WHEN ${EXECUTION_SHOWN_SQL} THEN (
+    SELECT json_build_object(
+             'remaining', count(*) FILTER (WHERE t.step <> 'done'),
+             ${EXECUTION_RESULTS.map((result) => `'${result}', count(*) FILTER (WHERE t.executed = '${result}')`).join(", ")},
+             'newComments', COALESCE(sum(t.comments_added), 0),
+             'problems', COALESCE(sum(jsonb_array_length(t.problems)), 0))
+      FROM task_import_item t WHERE t.import_id = i.id) END`,
+  reconciliation: "CASE WHEN i.status = 'executed' THEN i.reconciliation END",
 };
 const columns = (sql: Record<string, string>) =>
   Object.entries(sql)
@@ -221,7 +248,7 @@ export async function getImport(
 export type DiscardImportResult =
   { status: "discarded" } | { status: "not_found" } | VersionConflict;
 
-/** Deletes an import with everything uploaded. */
+/** Deletes an import with everything uploaded. Ends its execution, what that created stays. */
 export async function discardImport(
   actor: Actor,
   importId: string,
@@ -237,9 +264,14 @@ export async function discardImport(
 }
 
 /**
- * Deletes imports that were not executed in time, with everything uploaded. For the worker: it acts
- * for no account, and to such a transaction the policies show nothing but these.
+ * Deletes imports that were not executed in time and those of deleted accounts, with everything
+ * uploaded. For the worker: it acts for no account, and to such a transaction the policies show
+ * nothing but these.
  */
 export async function deleteExpiredImports(): Promise<void> {
-  await query("DELETE FROM task_import WHERE expires_at <= now()");
+  await query(
+    `DELETE FROM task_import
+      WHERE expires_at <= now()
+         OR created_by IN (SELECT id FROM auth_user WHERE deleted_at IS NOT NULL)`,
+  );
 }
