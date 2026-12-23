@@ -217,8 +217,9 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Seite anlegen" }).tap();
     const heading = page.getByRole("heading", { name: "Verlegt", exact: true });
     await expect(heading).toBeVisible();
+    await expect(page).toHaveURL(/\/dokumentation\/[0-9a-f-]{36}$/);
     member.deletePage("Verlegt");
-    await page.goto(member.project.path);
+    // By its link: WebKit drops a load that a script starts while the page still refreshes.
     const bar = page.getByRole("list", { name: "Menüleiste" });
     await bar.getByRole("link", { name: "Suchen", exact: true }).tap();
     await expect(page).toHaveURL(/\/suche$/);
