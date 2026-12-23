@@ -8,17 +8,19 @@ import { Icon } from "./icons";
 import {
   currentEntry,
   currentPlace,
-  NAV_ENTRIES,
+  navEntries,
+  type NavCounts,
   type NavEntry,
   type NavWorkspace,
 } from "./nav-entries";
+import { CountBadge, CountText } from "./nav-count";
 import { Sheet } from "./sheet";
 import { SignOutButton } from "./sign-out-button";
 import { useHeightVar } from "./use-height-var";
 import { ThemeSwitch } from "./theme-switch";
 import { UnreadBadge, UnreadText } from "./unread";
 import { Mark } from "./workspace-mark";
-import { workspaceSettings } from "./workspace-settings";
+import { workspaceSettings } from "./settings-nav";
 
 const ITEM =
   "text-muted aria-[current]:text-accent relative flex min-h-14 w-full min-w-target flex-col items-center justify-center gap-1 px-px py-1 text-center text-xs aria-[current]:font-semibold";
@@ -30,13 +32,13 @@ type Props = {
   selected: NavWorkspace | undefined;
   account: NavAccount;
   pathname: string;
-  unread: number;
+  counts: NavCounts;
   onChoose: (workspaceId: string) => void;
 };
 
 /** The bar at the bottom of a phone; what has no place in it is in the sheet behind "Mehr". */
 export function PhoneBar(props: Props) {
-  const { selected, pathname, unread } = props;
+  const { selected, pathname, counts } = props;
   const [isOpen, setOpen] = useState(false);
   const workspaceId = selected?.id ?? null;
   const bar = useRef<HTMLUListElement>(null);
@@ -44,7 +46,8 @@ export function PhoneBar(props: Props) {
   return (
     <>
       <ul ref={bar} aria-label="Menüleiste" className="flex md:hidden">
-        {NAV_ENTRIES.filter((entry) => entry.bar !== undefined)
+        {navEntries(workspaceId)
+          .filter((entry) => entry.bar !== undefined)
           .sort((a, b) => a.bar! - b.bar!)
           .map((entry) => (
             <li key={entry.title} className="min-w-0 flex-1">
@@ -54,7 +57,16 @@ export function PhoneBar(props: Props) {
                 className={ITEM}
               >
                 <Icon name={entry.icon} className="size-5" />
-                <span className="max-w-full break-words">{entry.title}</span>
+                <span className="max-w-full break-words">
+                  {entry.short && (
+                    <span className="sr-only">
+                      {entry.title.slice(0, -entry.short.length)}
+                    </span>
+                  )}
+                  {entry.short ?? entry.title}
+                  <CountText of={entry} counts={counts} />
+                </span>
+                <CountBadge of={entry} counts={counts} />
               </Link>
             </li>
           ))}
@@ -68,9 +80,9 @@ export function PhoneBar(props: Props) {
             <Icon name="menu" className="size-5" />
             <span>
               Mehr
-              <UnreadText count={unread} />
+              <UnreadText count={counts.unread} />
             </span>
-            <UnreadBadge count={unread} />
+            <UnreadBadge count={counts.unread} />
           </button>
         </li>
       </ul>
@@ -84,31 +96,31 @@ function MoreSheet({
   selected,
   account,
   pathname,
-  unread,
+  counts,
   onChoose,
   onClose,
 }: Props & { onClose: () => void }) {
   const workspaceId = selected?.id ?? null;
-  const rest = NAV_ENTRIES.filter((entry) => entry.bar === undefined);
-  const entry = (item: NavEntry) => {
-    const count = item.count === "unread" ? unread : 0;
-    return (
-      <Link
-        key={item.title}
-        href={item.href(workspaceId)}
-        aria-current={currentEntry(item, workspaceId, pathname)}
-        onClick={onClose}
-        className={`${ROW} relative`}
-      >
-        <Icon name={item.icon} />
-        <span className="min-w-0 flex-1 break-words">
-          {item.title}
-          <UnreadText count={count} />
-        </span>
-        <UnreadBadge count={count} />
-      </Link>
-    );
-  };
+  const settings = selected && workspaceSettings(selected)[0];
+  const rest = navEntries(workspaceId).filter(
+    (entry) => entry.bar === undefined,
+  );
+  const entry = (item: NavEntry) => (
+    <Link
+      key={item.title}
+      href={item.href(workspaceId)}
+      aria-current={currentEntry(item, workspaceId, pathname)}
+      onClick={onClose}
+      className={`${ROW} relative`}
+    >
+      <Icon name={item.icon} />
+      <span className="min-w-0 flex-1 break-words">
+        {item.title}
+        <CountText of={item} counts={counts} />
+      </span>
+      <CountBadge of={item} counts={counts} />
+    </Link>
+  );
   const link = (href: string, title: string) => (
     <Link
       key={href}
@@ -150,14 +162,7 @@ function MoreSheet({
       {rest.some((item) => !item.count) && (
         <div>{rest.filter((item) => !item.count).map(entry)}</div>
       )}
-      {selected && (
-        <section>
-          <h3 className={heading}>Einstellungen des Workspace</h3>
-          {workspaceSettings(selected).map(({ title, href }) =>
-            link(href, title),
-          )}
-        </section>
-      )}
+      {settings && <div>{link(settings.href, "Einstellungen")}</div>}
       <section className="flex flex-col">
         <h3 className={heading}>{account.name}</h3>
         <div className="px-3 pb-2">

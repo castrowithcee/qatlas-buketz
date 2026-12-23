@@ -28,10 +28,10 @@ export function TaskCheck({
   done: boolean;
   nextStatus: string;
 }) {
-  const { action, projectId, remember } = useStatusChange();
+  const { action, projectOf, remember } = useStatusChange();
   return (
     <form action={action} onSubmit={remember} className="contents">
-      <input type="hidden" name="projectId" value={projectId} />
+      <input type="hidden" name="projectId" value={projectOf(taskId)} />
       <input type="hidden" name="taskId" value={taskId} />
       <input type="hidden" name="version" value={version} />
       <input type="hidden" name="status" value={nextStatus} />

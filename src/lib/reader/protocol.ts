@@ -6,6 +6,11 @@ export const MAX_TEXT_CHARS = 1_000_000;
 export const MAX_ARCHIVE_ENTRIES = 10_000;
 /** Matches the default of STORAGE_MAX_FILE_BYTES. */
 export const MAX_INPUT_BYTES = 100 * 1024 * 1024;
+/** Of one entry of an archive, and of the entries of one request together. */
+export const MAX_ENTRY_BYTES = 64 * 1024 * 1024;
+export const MAX_ENTRIES_PER_REQUEST = 1_000;
+/** Of the entries of an archive as JSON. */
+export const MAX_LIST_BYTES = 32 * 1024 * 1024;
 export const DEFAULT_READER_URL = "http://reader:3000";
 
 export const UNREADABLE_REASONS = [
@@ -28,7 +33,7 @@ export function hintFromName(name: string): Hint | undefined {
   return /\.(txt|csv|log)$/i.test(name) ? "text" : undefined;
 }
 
-const unreadable = z.object({
+export const unreadableSchema = z.object({
   status: z.literal("unreadable"),
   reason: z.enum(UNREADABLE_REASONS),
 });
@@ -47,7 +52,7 @@ export const textOutcomeSchema = z.discriminatedUnion("status", [
       .optional(),
   }),
   z.object({ status: z.literal("empty") }),
-  unreadable,
+  unreadableSchema,
 ]);
 export type TextOutcome = z.infer<typeof textOutcomeSchema>;
 
@@ -66,7 +71,7 @@ export const listOutcomeSchema = z.discriminatedUnion("status", [
       )
       .max(MAX_ARCHIVE_ENTRIES),
   }),
-  unreadable,
+  unreadableSchema,
 ]);
 export type ListOutcome = z.infer<typeof listOutcomeSchema>;
 

@@ -37,8 +37,20 @@ describe("withActingAccount", () => {
     vi.resetModules();
     const calls: [string, unknown[] | undefined][] = [];
     const release = vi.fn();
+    const pools: { max: number; used: number }[] = [];
     vi.doMock("pg", () => ({
       Pool: class {
+        own: (typeof pools)[number];
+        constructor({ max }: { max: number }) {
+          this.own = { max, used: 0 };
+          pools.push(this.own);
+        }
+        on() {}
+        async query(text: string, values?: unknown[]) {
+          this.own.used += 1;
+          calls.push([text, values]);
+          return { rows: [] };
+        }
         connect = async () => ({
           query: async (text: string, values?: unknown[]) => {
             calls.push([text, values]);
@@ -53,7 +65,7 @@ describe("withActingAccount", () => {
     vi.stubEnv("DB_NAME", "buketz");
     vi.stubEnv("DB_USER", "buketz_app");
     vi.stubEnv("DB_PASSWORD", "secret");
-    return { db: await import("@/lib/db"), calls, release };
+    return { db: await import("@/lib/db"), calls, release, pools };
   }
 
   afterEach(() => {
@@ -159,6 +171,40 @@ describe("withActingAccount", () => {
     ).rejects.toThrow("later");
     expect(calls.map(([text]) => text)).not.toContain("COMMIT");
     expect(calls.at(-1)).toEqual(["ROLLBACK", undefined]);
+  });
+
+  it("runs a statement inside a shared transaction on its connection", async () => {
+    const { db, calls, pools } = await load();
+    await db.withSharedTransaction({ accountId: account }, () =>
+      db.query("INSIDE"),
+    );
+    expect(calls.map(([text]) => text.split(" ")[0])).toEqual([
+      "BEGIN",
+      "SELECT",
+      "INSIDE",
+      "COMMIT",
+    ]);
+    expect(pools).toEqual([{ max: 10, used: 0 }]);
+    await db.query("OUTSIDE");
+    expect(pools).toEqual([{ max: 10, used: 1 }]);
+  });
+
+  it("gives API clients fewer connections of their own", async () => {
+    const { db, pools } = await load();
+    await db.query("APP");
+    await db.withApiPool(async () => {
+      await db.query("API");
+      await db.withActingAccount({ accountId: account }, () =>
+        Promise.resolve(),
+      );
+      // For libraries that keep the pool.
+      expect(db.getPool()).toBeDefined();
+    });
+    await db.query("APP");
+    expect(pools).toEqual([
+      { max: 10, used: 2 },
+      { max: 5, used: 1 },
+    ]);
   });
 
   it("rejects an id that is not a uuid before touching the database", async () => {

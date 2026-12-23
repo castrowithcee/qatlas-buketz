@@ -7,7 +7,7 @@ import {
   maxFileBytes,
   receiveUpload,
   releaseUpload,
-  type PendingUpload,
+  type PendingContent,
   type ReceivedContent,
   type UploadRefusal,
   type UploadTarget,
@@ -39,7 +39,7 @@ const tooLarge = () =>
     "Reduce the file and send it with a new Idempotency-Key.",
   );
 
-type Steps<Target, Upload extends PendingUpload> = {
+type Steps<Target, Upload extends PendingContent> = {
   /** Validates the rest of the request. */
   readTarget: () => Target;
   begin: (
@@ -56,12 +56,13 @@ type Steps<Target, Upload extends PendingUpload> = {
  * Answers a request whose body is the content of a file. The steps run under the Idempotency-Key,
  * which also keeps their refusals.
  */
-export function answerContent<Target, Upload extends PendingUpload>(
-  { request, auth: { actor } }: ApiContext,
+export function answerContent<Target, Upload extends PendingContent>(
+  { request, auth: { actor }, charge }: ApiContext,
   { readTarget, begin, release }: Steps<Target, Upload>,
 ): Promise<Response> {
   return runUpload(request, actor, {
     maxBytes: maxFileBytes(),
+    charge: () => charge(1),
     begin: async () => {
       const target = readTarget();
       // Saves the transfer where the length is known. What counts is the limit on the stream.

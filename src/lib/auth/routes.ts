@@ -23,6 +23,9 @@ export function workspaceMembersPath(workspaceId: string): string {
 export function workspaceGroupsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/gruppen`;
 }
+export function myTasksPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/aufgaben`;
+}
 export function workspaceProjectsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/projekte`;
 }
@@ -93,6 +96,8 @@ export const INVITATION_ACCEPT_PATH = "/einladung/annehmen";
 
 /** PWA install assets; the browser fetches them without a session (and without cookies for the manifest). */
 export const MANIFEST_PATH = "/manifest.webmanifest";
+/** There is none, but browsers ask for it on their own. */
+export const FAVICON_PATH = "/favicon.ico";
 export const APPLE_ICON_PATH = "/apple-icon";
 export const ICON_PATHS = {
   small: "/icon/192",
@@ -108,6 +113,7 @@ const PUBLIC_PAGES = new Set([
   LIBRARY_NOTICES_PATH,
   MANIFEST_PATH,
   APPLE_ICON_PATH,
+  FAVICON_PATH,
   ...Object.values(ICON_PATHS),
 ]);
 
@@ -155,6 +161,20 @@ export function placePagesPath(workspaceId: string, place: Place): string {
   return place.kind === "project"
     ? projectDocumentationPath(workspaceId, place.id)
     : teamspacePath(workspaceId, place.id);
+}
+
+/** The imports of Markdown collections as pages of a place, or one of them. */
+export function pageImportPath(
+  workspaceId: string,
+  place: Place,
+  importId?: string,
+): string {
+  const settings =
+    place.kind === "project"
+      ? projectSettingsPath(workspaceId, place.id)
+      : `${teamspacePath(workspaceId, place.id)}/einstellungen`;
+  const base = `${settings}/seiten-import`;
+  return importId ? `${base}/${importId}` : base;
 }
 
 /** Of a page, and with "neu" of the form for a new one. */

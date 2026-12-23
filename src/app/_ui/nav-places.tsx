@@ -15,9 +15,6 @@ import { INDENTED } from "./page-tree-part";
 import { toggleNode, usePageTrees } from "./page-tree-store";
 import { AddFirst, type RowActions } from "./sidebar-actions";
 
-/** Below these addresses the change stream of the workspace is followed anyway (LivePlace). */
-const OPEN_PLACE = /^\/workspaces\/([^/]+)\/(?:projekte|wissen)\/[^/]+/;
-
 export function ProjectLinks({
   workspace,
   pathname,
@@ -94,9 +91,7 @@ export function TeamspaceLinks({
   const shown = workspace.teamspaces.some(({ id }) => open.has(id));
   return (
     <>
-      {shown && OPEN_PLACE.exec(pathname)?.[1] !== workspace.id && (
-        <FollowPages workspaceId={workspace.id} />
-      )}
+      {shown && <FollowPages workspaceId={workspace.id} />}
       <ul aria-label={`Wissen in ${workspace.name}`}>
         {workspace.teamspaces.map((teamspace) => {
           const { id, name, canEdit } = teamspace;

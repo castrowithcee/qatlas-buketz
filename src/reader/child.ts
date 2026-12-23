@@ -1,16 +1,16 @@
 /**
- * One file per process: the input on stdin, the result on fd 3 as a JSON line, for an entry followed
- * by its bytes. stdout and stderr are discarded, so no library can log content.
+ * One file per process: the input on stdin, the result on fd 3 as a JSON line, for entries followed
+ * by their bytes. stdout and stderr are discarded, so no library can log content.
  */
 import { createWriteStream } from "node:fs";
 import type { Hint } from "@/lib/reader/protocol";
 import { Unreadable, type Limits } from "./limits";
-import { listEntries, readEntry, readText } from "./read";
+import { listEntries, readEntries, readText } from "./read";
 
 export type Task = { limits: Limits } & (
   | { operation: "text"; hint?: Hint }
   | { operation: "list" }
-  | { operation: "entry"; index: number }
+  | { operation: "entry"; indexes: number[] }
 );
 
 export async function runChild(task: Task): Promise<void> {
@@ -26,7 +26,7 @@ export async function runChild(task: Task): Promise<void> {
     } else if (task.operation === "list") {
       head = await listEntries(data, task.limits);
     } else {
-      bytes = await readEntry(data, task.index, task.limits);
+      bytes = await readEntries(data, task.indexes, task.limits);
       head = { status: "bytes" };
     }
   } catch (error) {

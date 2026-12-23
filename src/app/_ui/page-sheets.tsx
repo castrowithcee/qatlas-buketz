@@ -207,14 +207,19 @@ export function ParentSheet({
   );
 }
 
-function Target({
+export function Target({
   label,
   now,
+  chosen,
+  required = true,
   onChoose,
 }: {
   label: string;
   /** The page lies there already. */
   now: boolean;
+  /** Chosen from the start. */
+  chosen?: boolean;
+  required?: boolean;
   onChoose: () => void;
 }) {
   return (
@@ -222,7 +227,8 @@ function Target({
       <input
         type="radio"
         name="target"
-        required
+        required={required}
+        defaultChecked={chosen}
         disabled={now}
         onChange={onChoose}
         className="accent-accent size-4 min-h-0 min-w-0 shrink-0"
@@ -236,16 +242,20 @@ function Target({
 }
 
 /** The pages of a level as targets, without the moved one and so without all below it. */
-function TargetLevel({
+export function TargetLevel({
   place,
   moved,
   now,
   above,
+  chosen,
+  required,
   onChoose,
 }: {
   place: PagePlace;
   moved: string;
   now: string | null;
+  chosen?: string | null;
+  required?: boolean;
   above: TreePage[];
   onChoose: (way: string[]) => void;
 }) {
@@ -289,6 +299,8 @@ function TargetLevel({
                 <Target
                   label={page.title}
                   now={page.id === now}
+                  chosen={page.id === chosen}
+                  required={required}
                   onChoose={() => onChoose(way.map(({ id }) => id))}
                 />
               </div>
@@ -297,6 +309,8 @@ function TargetLevel({
                   place={place}
                   moved={moved}
                   now={now}
+                  chosen={chosen}
+                  required={required}
                   above={way}
                   onChoose={onChoose}
                 />

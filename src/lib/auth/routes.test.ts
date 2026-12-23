@@ -17,6 +17,7 @@ describe("classifyPath", () => {
       "/icon/192",
       "/icon/512",
       "/icon/maskable",
+      "/favicon.ico",
     ]) {
       expect(classifyPath(path), path).toBe("public");
     }

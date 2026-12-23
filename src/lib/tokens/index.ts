@@ -2,6 +2,11 @@ import { getSessionFor } from "@/lib/auth/access";
 import { accountActor, type Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
 import type { PlaceKind } from "@/lib/permissions";
+import {
+  NO_TOKEN_LIMITS,
+  tokenLimitsSchema,
+  type TokenLimits,
+} from "@/lib/rate-limit/values";
 import type { PoolClient } from "pg";
 import { normalizeTokenName } from "./name";
 import { resolveScope, type ScopeOption } from "./scope";
@@ -45,6 +50,7 @@ export type ApiTokenSummary = {
   readOnly: boolean;
   /** Null: everything the account reaches. */
   scope: TokenScope | null;
+  limits: TokenLimits;
   prefix: string;
   createdAt: Date;
   lastUsedAt: Date | null;
@@ -73,7 +79,9 @@ const SCOPE_COLUMNS = `t.read_only AS "readOnly",
   ) END AS scope`;
 
 const SUMMARY_COLUMNS = `t.id, t.name, t.prefix, t.created_at AS "createdAt",
-  t.last_used_at AS "lastUsedAt", t.revoked_at AS "revokedAt", ${SCOPE_COLUMNS}`;
+  t.last_used_at AS "lastUsedAt", t.revoked_at AS "revokedAt",
+  json_build_object('requests', t.request_limit, 'changes', t.change_limit,
+                    'concurrent', t.concurrency_limit) AS limits, ${SCOPE_COLUMNS}`;
 
 type Denied = "unauthenticated" | "token_not_allowed";
 
@@ -141,11 +149,20 @@ export type CreateApiTokenInput = {
   projectIds: string[];
   teamspaceIds: string[];
   baseIds: string[];
+  /** Tighter than those of the instance, which stay the upper bound. */
+  limits?: TokenLimits;
 };
 
 export type CreateApiTokenResult =
   | { status: "created"; token: string; summary: ApiTokenSummary }
-  | { status: Denied | "invalid_name" | "invalid_scope" | "limit_reached" };
+  | {
+      status:
+        | Denied
+        | "invalid_name"
+        | "invalid_limits"
+        | "invalid_scope"
+        | "limit_reached";
+    };
 
 /**
  * Creates a token for the signed-in account. The returned plain value is the only copy. The
@@ -159,6 +176,8 @@ export async function createApiToken(
   if (!who.ok) return { status: who.reason };
   const name = normalizeTokenName(input.name);
   if (!name) return { status: "invalid_name" };
+  const limits = tokenLimitsSchema.safeParse(input.limits ?? NO_TOKEN_LIMITS);
+  if (!limits.success) return { status: "invalid_limits" };
 
   const value = createApiTokenValue();
   return withActingAccount(who.actor, async (client) => {
@@ -180,8 +199,9 @@ export async function createApiToken(
     if (!scope) return { status: "invalid_scope" as const };
     const inserted = await client.query<ApiTokenSummary>(
       `INSERT INTO api_token AS t
-         (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+         (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids,
+          request_limit, change_limit, concurrency_limit)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING ${SUMMARY_COLUMNS}`,
       [
         who.actor.accountId,
@@ -191,6 +211,9 @@ export async function createApiToken(
         input.readOnly,
         scope.workspaceIds,
         scope.placeIds,
+        limits.data.requests,
+        limits.data.changes,
+        limits.data.concurrent,
       ],
     );
     return {
@@ -278,27 +301,37 @@ export async function getActingToken(
 }
 
 /**
- * The actor behind a presented token and whether it may only read, or null for an unknown, malformed or revoked one. The
- * lookup goes through the hash only; the plain token is never stored, logged or put in an error.
+ * The actor behind a presented token, whether it may only read and its own limits, or null for an
+ * unknown, malformed or revoked one. The lookup goes through the hash only; the plain token is never stored, logged or put in an error.
  * Revocation takes effect with the next call because nothing is cached.
  */
 export async function authenticateApiToken(
   presented: string,
-): Promise<{ actor: Actor; readOnly: boolean } | null> {
+): Promise<{ actor: Actor; readOnly: boolean; limits: TokenLimits } | null> {
   if (!isApiTokenFormat(presented)) return null;
   const found = await query<{
     user_id: string;
     token_id: string;
     read_only: boolean;
-  }>("SELECT user_id, token_id, read_only FROM app.find_api_token($1)", [
-    hashApiToken(presented),
-  ]);
+    request_limit: number | null;
+    change_limit: number | null;
+    concurrency_limit: number | null;
+  }>(
+    `SELECT user_id, token_id, read_only, request_limit, change_limit, concurrency_limit
+       FROM app.find_api_token($1)`,
+    [hashApiToken(presented)],
+  );
   const row = found.rows[0];
   if (!row) return null;
   await touchLastUsed(row.user_id, row.token_id);
   return {
     actor: { accountId: row.user_id, tokenId: row.token_id },
     readOnly: row.read_only,
+    limits: {
+      requests: row.request_limit,
+      changes: row.change_limit,
+      concurrent: row.concurrency_limit,
+    },
   };
 }
 

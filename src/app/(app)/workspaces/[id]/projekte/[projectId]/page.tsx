@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { projectPath } from "@/lib/auth/routes";
 import { ProjectExport } from "./export";
 import { withParentLinks, withSubtasksBelow } from "./aufgaben/hierarchy-data";
 import { loadTaskGroups, loadViewSource } from "./aufgaben/list-data";
 import { TaskList } from "./aufgaben/task-list";
+import type { TaskPlace } from "./aufgaben/place";
+import { savedViewAction } from "./aufgaben/saved-view-actions";
 import { loadSavedViews } from "./aufgaben/saved-view-data";
 import { SavedViews } from "./aufgaben/saved-views";
 import { MORE_PARAM, readView, toSearchParams } from "./aufgaben/view-options";
@@ -37,8 +40,20 @@ export default async function ProjectPage({
   );
   const { options } = saved;
   const more = query.getAll(MORE_PARAM);
-  const shared = { workspaceId: id, projectId, source, options, more };
-  const views = { workspaceId: id, projectId, source, ...saved };
+  const path = projectPath(id, projectId);
+  const place: TaskPlace = {
+    workspaceId: id,
+    path,
+    projectId,
+    projects: { [projectId]: { canEdit: quickAdd !== null, members } },
+  };
+  const shared = { place, source, options, more };
+  const views = {
+    path,
+    act: savedViewAction.bind(null, projectId),
+    source,
+    ...saved,
+  };
   const bar = <SavedViews {...views} />;
 
   if (options.presentation === "board") {
@@ -84,11 +99,7 @@ export default async function ProjectPage({
     return (
       <>
         {bar}
-        <TaskTable
-          {...shared}
-          groups={groups as TableGroup[]}
-          members={quickAdd && members}
-        />
+        <TaskTable {...shared} groups={groups as TableGroup[]} />
       </>
     );
   }

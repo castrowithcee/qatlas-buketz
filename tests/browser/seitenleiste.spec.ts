@@ -20,7 +20,7 @@ test("follows a link into another workspace and keeps it", async ({
   await expect
     .poll(() => page.evaluate(() => document.cookie))
     .toContain(other.id);
-  await page.goto("/konto");
+  await page.goto("/hinweise");
   await expect(switcher(other.name)).toBeVisible();
 });
 
