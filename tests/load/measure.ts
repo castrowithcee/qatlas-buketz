@@ -16,6 +16,11 @@ import { PAGE_CORE_FIELDS } from "@/lib/api/endpoints/projektwissen";
 import type { Actor } from "@/lib/auth/actor";
 import { closePool, withActingAccount } from "@/lib/db";
 import { listPages } from "@/lib/pages";
+import {
+  countProjectGroups,
+  listProjectsPage,
+  type ProjectOrder,
+} from "@/lib/projects";
 import { search, type SearchFilter } from "@/lib/search";
 import { listChanges } from "@/lib/sync";
 import {
@@ -78,8 +83,16 @@ INSERT INTO app.workspace (id, name) VALUES (pg_temp.id('workspace', 1), '${MARK
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   SELECT pg_temp.id('workspace', 1), u.id, r.id FROM app.auth_user u, app.role r
    WHERE r.workspace_id IS NULL AND r.key = 'member';
-INSERT INTO app.project (id, workspace_id, name)
-  SELECT pg_temp.id('place', n), pg_temp.id('workspace', 1), 'Project ' || n FROM generate_series(1, 2000) n;
+INSERT INTO app.project_status (id, workspace_id, name, position, color)
+  SELECT pg_temp.id('project status', n), pg_temp.id('workspace', 1), 'State ' || n, n, 'gray'
+    FROM generate_series(1, 4) n;
+-- A tenth is without a status, a lead or a target each. The lead is one of the members below.
+INSERT INTO app.project (id, workspace_id, name, status_id, lead_id, target_date)
+  SELECT pg_temp.id('place', n), pg_temp.id('workspace', 1), 'Project ' || n,
+         CASE WHEN n % 10 <> 0 THEN pg_temp.id('project status', 1 + n % 4) END,
+         CASE WHEN n % 10 <> 1 THEN pg_temp.id('account', 3 + (n * 7 + 61) % 198) END,
+         CASE WHEN n % 10 <> 2 THEN DATE '2026-01-01' + (n % 700) END
+    FROM generate_series(1, 2000) n;
 INSERT INTO app.place (id, workspace_id, kind) SELECT id, workspace_id, 'project' FROM app.project;
 -- Account 1 is in all places, account 2 in five, the others make up three members per place.
 INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
@@ -733,6 +746,31 @@ function cases(
     ["trash, without a text", find("", deleted)],
     ["trash, pages only", find("", { ...deleted, kind: ["page"] })],
   ];
+  const projects = (sort: ProjectOrder) => async (actor: Actor) => {
+    const result = await listProjectsPage(actor, workspace, {
+      sort,
+      limit: 50,
+      after: null,
+    });
+    return result.status === "ok" ? result.items.length : result.status;
+  };
+  const projectActors: [string, Actor][] = [
+    ["2000 places", { accountId: id("account", 1) }],
+  ];
+  const projectOperations: [string, (actor: Actor) => Promise<unknown>][] = [
+    ["project overview, by name", projects("name")],
+    ["project overview, by progress", projects("progress")],
+    [
+      "project counts, by status",
+      async (actor) => {
+        const result = await countProjectGroups(actor, workspace, {
+          filter: {},
+          groupBy: "status",
+        });
+        return result.status === "ok" ? result.groups.length : result.status;
+      },
+    ],
+  ];
   const combine = (
     list: typeof operations,
     who: typeof actors,
@@ -747,6 +785,7 @@ function cases(
     );
   return [
     ...combine(operations, actors),
+    ...combine(projectOperations, projectActors),
     ...(words ? combine(fileOperations, fileActors) : []),
     ...combine(trashOperations, trashActors),
   ];

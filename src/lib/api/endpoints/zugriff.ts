@@ -11,9 +11,26 @@ import {
   PROJECT_LINKS_MAX,
 } from "@/lib/projects/details";
 import { PROJECT_HISTORY_ACCESS } from "@/lib/projects/history-access";
+import {
+  PROJECT_ARCHIVE_FILTERS,
+  PROJECT_GROUPS,
+  PROJECT_SORTS,
+  TARGET_DATE_PERIODS,
+  type ProjectGrouping,
+  type ProjectOrder,
+} from "@/lib/projects/overview-rules";
 import { PROJECT_SHARING } from "@/lib/projects/sharing";
 import { versionField, type Endpoint } from "../contract";
 import { customFieldsChangeSchema, customFieldsSchema } from "../custom-fields";
+import {
+  anyOf,
+  customFieldsParam,
+  dateParam,
+  fieldName,
+  fieldOr,
+  orderParam,
+  orNone,
+} from "../params";
 import { listQuery } from "../query";
 
 export const accountSchema = z.object({
@@ -200,15 +217,101 @@ export const projectSchema = z.object({
   }),
 });
 
-export const projectCursorSchema = z.object({ name: z.string(), id: z.uuid() });
+const meOrNone = z.union([z.literal("me"), orNone]);
+
+/** The filters of the list and of the counts. */
+const projectFilterShape = {
+  status: anyOf(
+    orNone,
+    "Only projects with this project status, none for those without one.",
+  ),
+  lead: anyOf(
+    meOrNone,
+    "Only projects led by this account: me for the own one, none for those without a lead.",
+  ),
+  member: anyOf(
+    z.union([z.literal("me"), z.uuid()]),
+    "Only projects this account is a member of, itself or through a group: me for the own one.",
+  ),
+  responsibleGroupId: anyOf(
+    orNone,
+    "Only projects this group is responsible for, none for those without a responsible group. Among those the account sees, so a group that it does not see or that does not exist finds none.",
+  ),
+  targetDate: dateParam(
+    TARGET_DATE_PERIODS,
+    "Expected overdue, none or a date YYYY-MM-DD.",
+  ).meta({
+    description:
+      "overdue: the target date is before today in UTC. none: projects without a target date. YYYY-MM-DD: target date up to and including this day.",
+  }),
+  archive: z.enum(PROJECT_ARCHIVE_FILTERS).optional().meta({
+    description:
+      "Only projects that are not archived (active), only archived ones, or all. Default all.",
+  }),
+  customFields: customFieldsParam("projects"),
+};
+const projectSort = z.union([z.enum(PROJECT_SORTS), fieldName]);
+
+/** What a checked sort parameter names. */
+export const projectOrder = (sort: string) => fieldOr<ProjectOrder>(sort);
+/** What a checked groupBy parameter names. */
+export const projectGrouping = (groupBy: string) =>
+  fieldOr<ProjectGrouping>(groupBy);
+
+/** A cursor belongs to the order it was made in. */
+export function projectCursorSchema(sort: string, order: string) {
+  return z.object({
+    sort: z.literal(sort),
+    order: z.literal(order),
+    key: z.string().nullable(),
+    id: z.uuid(),
+  });
+}
+
+const PROJECT_LIST_FIELDS = [...PROJECT_FIELDS, "members"];
 
 export const projectListQuerySchema = listQuery(
-  PROJECT_FIELDS,
+  PROJECT_LIST_FIELDS,
   PROJECT_CORE_FIELDS,
-).extend(responsibleGroupFilter);
+).extend({
+  ...projectFilterShape,
+  sort: projectSort.default("name").meta({
+    description:
+      "Default name. status is the order of the catalog, lead the name of the lead, progress the share of done tasks, without any for a project without tasks. customFields.<fieldId> sorts by a custom field of the projects: options by their order, accounts by name, texts by their first 100 characters. Missing values come last in both directions.",
+  }),
+  order: orderParam,
+});
+
+export const projectCountQuerySchema = z.strictObject({
+  ...projectFilterShape,
+  groupBy: z.union([z.enum(PROJECT_GROUPS), fieldName]).meta({
+    description:
+      "What to count by. customFields.<fieldId> takes a single_select, person or checkbox field of the projects.",
+  }),
+});
+
+export const projectCountSchema = z.object({
+  data: z.array(
+    z.object({
+      value: z.union([z.string(), z.boolean()]).nullable().meta({
+        description:
+          "Id or checkbox state; null for the projects without a value.",
+      }),
+      count: z.int(),
+    }),
+  ),
+});
 
 export const projectListSchema = z.object({
-  data: z.array(projectSchema.partial()),
+  data: z.array(
+    projectSchema
+      .extend({
+        members: z
+          .array(z.object({ id: z.uuid(), name: z.string() }))
+          .meta({ description: "The members, own or through a group." }),
+      })
+      .partial(),
+  ),
   nextCursor: z.string().nullable().meta({
     description: "Cursor of the next page, null on the last page.",
   }),
@@ -563,10 +666,20 @@ export const zugriffEndpoints: Endpoint[] = [
     path: "/api/v1/workspaces/{workspaceId}/projects",
     summary: "The projects of a workspace that the calling account sees",
     description:
-      "Only projects the account is a member of, itself or through a group, also for a workspace admin, and all of them for an owner of the workspace, archived ones included, or with responsibleGroupId those a group is responsible for. Sorted by name, paged with limit and cursor. Without fields only id and name are returned.",
+      "Only projects the account is a member of, itself or through a group, also for a workspace admin, and all of them for an owner of the workspace, archived ones included unless archive says otherwise. Several filters all have to match. Sorted by name unless sort says otherwise, paged with limit and cursor. A cursor belongs to its sort and order. Without fields only id and name are returned.",
     params: workspaceParamsSchema,
     query: projectListQuerySchema,
     responses: { 200: projectListSchema },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/workspaces/{workspaceId}/project-counts",
+    summary: "How many projects fall into each group",
+    description:
+      "Counts the projects of the list with the same filters, by status, lead, responsible group or a custom field. Empty groups are left out.",
+    params: workspaceParamsSchema,
+    query: projectCountQuerySchema,
+    responses: { 200: projectCountSchema },
   },
   {
     method: "PATCH",

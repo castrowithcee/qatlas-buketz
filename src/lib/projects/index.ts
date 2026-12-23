@@ -13,7 +13,6 @@ import {
 import {
   addNewResponsibleGroup,
   checkResponsibleGroup,
-  isResponsibleSql,
   lockNewResponsibleGroup,
   lockResponsibleGroup,
   responsibleGroupSql,
@@ -46,6 +45,8 @@ import type { ProjectSharing } from "./sharing";
 export * from "./details";
 export * from "./history-access";
 export * from "./members";
+export * from "./overview";
+export * from "./overview-rules";
 export * from "./sharing";
 export { normalizeProjectName, PROJECT_NAME_MAX_LENGTH } from "./name";
 
@@ -163,7 +164,7 @@ const SUMMARY_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
        ${responsibleGroupSql("p.id")} AS "responsibleGroup",
        (SELECT s.name FROM (${strongestRoleSql("p.id", "app.acting_account()")}) s) AS "roleName"`;
 
-const PROJECT_COLUMNS = `${SUMMARY_COLUMNS},
+export const PROJECT_COLUMNS = `${SUMMARY_COLUMNS},
        p.status_id AS "statusId", p.lead_id AS "leadId",
        (SELECT json_build_object('id', u.id, 'name', u.name)
           FROM auth_user u WHERE u.id = p.lead_id) AS lead,
@@ -171,7 +172,7 @@ const PROJECT_COLUMNS = `${SUMMARY_COLUMNS},
        p.color, p.description, p.web_links AS "webLinks"`;
 
 /** Adds the progress, counted once for all of them. Row level security decides which tasks count. */
-async function withProgress<T extends { id: string }>(
+export async function withProgress<T extends { id: string }>(
   client: PoolClient,
   projects: T[],
 ): Promise<(T & { progress: ProjectProgress })[]> {
@@ -215,69 +216,6 @@ export function listProjects(
       [workspaceId],
     );
     return withProgress(client, result.rows);
-  });
-}
-
-/** Sort key of the last entry of a page: lower-cased name, then id. */
-export type ProjectPageCursor = { name: string; id: string };
-
-export type ProjectPage = {
-  items: Project[];
-  /** Where the next page starts; null on the last page. */
-  next: ProjectPageCursor | null;
-};
-
-/**
- * One page of the projects of a workspace that the actor sees, archived ones included, sorted by
- * lower(name), id, or of those a group is responsible for. Null when the actor is no member of the
- * workspace or its token does not reach it.
- */
-export function listProjectsPage(
-  actor: Actor,
-  workspaceId: string,
-  input: {
-    limit: number;
-    after: ProjectPageCursor | null;
-    responsibleGroupId?: string;
-  },
-): Promise<ProjectPage | null> {
-  if (!UUID.test(workspaceId)) return Promise.resolve(null);
-  return withActingAccount(actor, async (client) => {
-    const member = await client.query<{ allowed: boolean }>(
-      "SELECT app.is_workspace_member($1) AS allowed",
-      [workspaceId],
-    );
-    if (!member.rows[0]?.allowed) return null;
-    // One extra row tells whether another page follows.
-    const result = await client.query<Project & { sortName: string }>(
-      `SELECT ${PROJECT_COLUMNS}, lower(p.name) AS "sortName"
-         FROM project p
-        WHERE p.workspace_id = $1
-          AND ($2::text IS NULL OR (lower(p.name), p.id) > ($2::text, $3::uuid))
-          AND ${isResponsibleSql("p.id", "$5")}
-        ORDER BY lower(p.name), p.id
-        LIMIT $4`,
-      [
-        workspaceId,
-        input.after?.name ?? null,
-        input.after?.id ?? null,
-        input.limit + 1,
-        input.responsibleGroupId ?? null,
-      ],
-    );
-    const rows = await withProgress(client, result.rows.slice(0, input.limit));
-    const last = rows.at(-1);
-    return {
-      items: rows.map((row) => {
-        const item: Project & { sortName?: string } = { ...row };
-        delete item.sortName;
-        return item;
-      }),
-      next:
-        result.rows.length > input.limit && last
-          ? { name: last.sortName, id: last.id }
-          : null,
-    };
   });
 }
 

@@ -309,13 +309,17 @@ export async function projectTaskAccounts(
   return result.rows;
 }
 
-// Filter and order of the tasks of a project or a workspace. Archived fields and inactive options
-// count too, because existing values refer to them.
+// Filter and order of the tasks of a project or a workspace, or of the projects of a workspace.
+// Archived fields and inactive options count too, because existing values refer to them.
 
-/** Whose fields count: those of one project, or of any project in a workspace that the actor sees. */
-export type FieldScope = { projectId: string } | { workspaceId: string };
+/**
+ * Whose fields count: those of one project, or of any project in a workspace that the actor sees.
+ * With target "project" those of the projects themselves instead of their tasks.
+ */
+export type FieldScope =
+  { projectId: string } | { workspaceId: string; target?: "project" };
 
-/** The fields of the tasks in the scope, at least those of the given ids. */
+/** The fields of the scope, at least those of the given ids. */
 async function taskFields(
   client: Client,
   scope: FieldScope,
@@ -329,8 +333,12 @@ async function taskFields(
        FROM field_definition f
       WHERE f.workspace_id = $1 AND f.id = ANY ($2::uuid[])
         AND EXISTS (SELECT 1 FROM project_field b
-                     WHERE b.definition_id = f.id AND b.target = 'task')`,
-    [scope.workspaceId, fieldIds.filter((id) => UUID.test(id))],
+                     WHERE b.definition_id = f.id AND b.target = $3)`,
+    [
+      scope.workspaceId,
+      fieldIds.filter((id) => UUID.test(id)),
+      scope.target ?? "task",
+    ],
   );
   return result.rows;
 }
@@ -343,7 +351,9 @@ const taskField = async (client: Client, scope: FieldScope, fieldId: string) =>
 export const notInScope = (scope: FieldScope) =>
   "projectId" in scope
     ? "Not a field of the tasks in this project."
-    : "Not a field of the tasks in a project the account sees.";
+    : scope.target === "project"
+      ? "Not a field of a project the account sees."
+      : "Not a field of the tasks in a project the account sees.";
 
 /** Adds a parameter to the statement and returns its placeholder. */
 export type Parameter = (value: unknown) => string;
@@ -412,14 +422,14 @@ const FILTER_TYPE: Record<FieldType, string> = {
 /** The view of field_value for the tasks of a whole workspace. */
 const WORKSPACE_VALUES = "visible_task_value";
 
-/** SQL condition for a task that has one of the values of the filter. */
+/** SQL condition for a task, or a project, that has one of the values of the filter. */
 export function fieldFilterSql(
   { field, values }: FieldFilter,
-  taskId: string,
+  objectId: string,
   parameter: Parameter,
-  { wholeWorkspace = false } = {},
+  { wholeWorkspace = false, owner = "task_id" as ValueOwner["column"] } = {},
 ): string {
-  const of = `SELECT 1 FROM ${wholeWorkspace ? WORKSPACE_VALUES : "field_value"} v WHERE v.task_id = ${taskId} AND v.definition_id = ${parameter(field.id)}::uuid`;
+  const of = `SELECT 1 FROM ${wholeWorkspace ? WORKSPACE_VALUES : "field_value"} v WHERE v.${owner} = ${objectId} AND v.definition_id = ${parameter(field.id)}::uuid`;
   const filled = values.filter((value) => value !== null);
   const column = `v.${VALUE_COLUMN[field.type]}`;
   const list = `${parameter(filled)}::${FILTER_TYPE[field.type]}[]`;
@@ -427,7 +437,7 @@ export function fieldFilterSql(
     field.type === "multi_select"
       ? `${column} && ${list}`
       : `${column} = ANY (${list})`;
-  // A task has one row per field at most, so none that differs means a match or no value.
+  // An object has one row per field at most, so none that differs means a match or no value.
   return values.includes(null)
     ? `NOT EXISTS (${of} AND (${matches}) IS NOT TRUE)`
     : `EXISTS (${of} AND ${matches})`;
@@ -454,6 +464,21 @@ export async function fieldGroupSql(
   if (!field || !GROUP_TYPES.includes(field.type)) return null;
   return `(SELECT to_jsonb(v.${VALUE_COLUMN[field.type]}) FROM field_value v
       WHERE v.task_id = ${taskId} AND v.definition_id = ${parameter(field.id)}::uuid)`;
+}
+
+/** The value of a project to group by. Null when no visible project has such a field. */
+export async function projectFieldGroup(
+  client: Client,
+  workspaceId: string,
+  fieldId: string,
+  projectId: string,
+  parameter: Parameter,
+): Promise<string | null> {
+  const scope = { workspaceId, target: "project" } as const;
+  const field = await taskField(client, scope, fieldId);
+  if (!field || !GROUP_TYPES.includes(field.type)) return null;
+  return `(SELECT v.${VALUE_COLUMN[field.type]} FROM field_value v
+      WHERE v.project_id = ${projectId} AND v.definition_id = ${parameter(field.id)}::uuid)`;
 }
 
 /** What a query over all tasks of a workspace joins for a field, a lookup per task takes too long. */
@@ -525,6 +550,21 @@ const SORT_VALUE: Record<
   },
 };
 
+/** The sort value of the one object, as a lookup of its own. */
+function lookupSort(
+  field: BoundField,
+  owner: ValueOwner["column"],
+  objectId: string,
+  parameter: Parameter,
+): FieldSort {
+  const { value, type, join } = SORT_VALUE[field.type];
+  return {
+    key: `(SELECT ${value} FROM field_value v ${join?.("field_option") ?? ""}
+       WHERE v.${owner} = ${objectId} AND v.definition_id = ${parameter(field.id)}::uuid)`,
+    type,
+  };
+}
+
 /** The order of the tasks of a project by a field. Null when the project has no such field. */
 export async function fieldSort(
   client: Client,
@@ -534,13 +574,20 @@ export async function fieldSort(
   parameter: Parameter,
 ): Promise<FieldSort | null> {
   const field = await taskField(client, { projectId }, fieldId);
-  if (!field) return null;
-  const { value, type, join } = SORT_VALUE[field.type];
-  return {
-    key: `(SELECT ${value} FROM field_value v ${join?.("field_option") ?? ""}
-       WHERE v.task_id = ${taskId} AND v.definition_id = ${parameter(field.id)}::uuid)`,
-    type,
-  };
+  return field ? lookupSort(field, "task_id", taskId, parameter) : null;
+}
+
+/** The order of the projects of a workspace by a field of theirs. */
+export async function projectFieldSort(
+  client: Client,
+  workspaceId: string,
+  fieldId: string,
+  projectId: string,
+  parameter: Parameter,
+): Promise<FieldSort | null> {
+  const scope = { workspaceId, target: "project" } as const;
+  const field = await taskField(client, scope, fieldId);
+  return field ? lookupSort(field, "project_id", projectId, parameter) : null;
 }
 
 /** The same for the tasks of a workspace. */
