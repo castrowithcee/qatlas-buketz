@@ -229,6 +229,7 @@ describe("GET /api/v1/search", () => {
     expect(Object.keys(hit!).sort()).toEqual(
       [
         "contentState",
+        "deletion",
         "excerpt",
         "id",
         "kind",
@@ -243,7 +244,7 @@ describe("GET /api/v1/search", () => {
         "workspace",
       ].sort(),
     );
-    expect(hit).toMatchObject({ titleMatches: [[0, 5]] });
+    expect(hit).toMatchObject({ titleMatches: [[0, 5]], deletion: null });
     const only = await find({ q: "Sache", fields: "id,updatedAt" });
     for (const entry of only.data) {
       expect(Object.keys(entry).sort()).toEqual(["id", "updatedAt"]);
@@ -297,6 +298,7 @@ describe("GET /api/v1/search", () => {
       ["from=0000-01-01", "from"],
       ["until=tomorrow", "until"],
       ["archived=yes", "archived"],
+      ["state=trash", "state"],
       ["limit=0", "limit"],
       ["fields=score", "fields"],
       ["unknown=1", "unknown"],
