@@ -30,7 +30,7 @@ export function readAuthEnv(
   return { publicUrl, secret: readAuthSecret(env) };
 }
 
-/** The secret alone, for the worker, which has no public address. */
+/** The secret alone, for whoever needs no public address. */
 export function readAuthSecret(
   env: Record<string, string | undefined> = process.env,
 ): string {
