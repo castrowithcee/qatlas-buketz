@@ -6,8 +6,8 @@
 //   BUKETZ_TEST_URL=<PUBLIC_URL> BUKETZ_COMPOSE_PROJECT=<name> COMPOSE_ENV_FILES=.env,secrets.env
 //     node <dir>/page-writes.js      (from the folder with compose.yaml)
 //
-// WRITES sets the writes per account and page set (default 5). A token may make 120 requests a
-// minute and every write takes two, so more than 25 ends in 429.
+// WRITES sets the writes per account and page set (default 5). A token may make 600 requests a
+// minute by default and every write takes two, so more than 140 may end in 429.
 import { randomBytes, randomUUID } from "node:crypto";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, psql } from "../integration/stack";
@@ -47,9 +47,7 @@ COMMIT;`,
 
 function cleanUp(): void {
   sql(
-    `DELETE FROM app.auth_rate_limit WHERE split_part(key, '|', 1) IN
-  (SELECT id::text FROM app.api_token WHERE user_id IN (${users}));
-DELETE FROM app.job WHERE key IN (SELECT id::text FROM app.page WHERE workspace_id = '${workspace}');
+    `DELETE FROM app.job WHERE key IN (SELECT id::text FROM app.page WHERE workspace_id = '${workspace}');
 DELETE FROM app.workspace WHERE id = '${workspace}';
 DELETE FROM app.auth_user WHERE id IN (${users});`,
   );
