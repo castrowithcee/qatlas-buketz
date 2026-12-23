@@ -5,7 +5,7 @@ import { SearchView } from "@/app/_ui/search/search-view";
 import { requireSession } from "@/lib/auth/page";
 import { SEARCH_PATH } from "@/lib/auth/routes";
 import { currentActor } from "../own-workspaces";
-import { toSearchParams } from "../workspaces/[id]/projekte/[projectId]/aufgaben/view-options";
+import { toSearchParams } from "@/app/_ui/display-options";
 import { moreHitsAction } from "./actions";
 import { loadHits } from "./data";
 

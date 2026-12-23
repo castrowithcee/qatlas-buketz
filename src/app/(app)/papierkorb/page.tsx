@@ -6,7 +6,7 @@ import { requireSession } from "@/lib/auth/page";
 import { TRASH_PATH } from "@/lib/auth/routes";
 import { currentActor } from "../own-workspaces";
 import { loadHits } from "../suche/data";
-import { toSearchParams } from "../workspaces/[id]/projekte/[projectId]/aufgaben/view-options";
+import { toSearchParams } from "@/app/_ui/display-options";
 import { moreTrashAction } from "./actions";
 import { trashActions } from "./trash-actions";
 
