@@ -99,7 +99,6 @@ export class PageProvider extends HocuspocusProvider {
         (await hooks.mayConnect())
           ? String(FORMAT_VERSION)
           : new Promise<never>(() => {}),
-      awareness: null,
       flushDelay: COLLECT_MS,
     });
   }

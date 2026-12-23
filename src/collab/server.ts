@@ -1,5 +1,10 @@
 import { createServer, type Server } from "node:http";
-import { Hocuspocus, MessageType, OutgoingMessage } from "@hocuspocus/server";
+import {
+  Hocuspocus,
+  MessageType,
+  OutgoingMessage,
+  type Connection,
+} from "@hocuspocus/server";
 import crossws from "crossws/adapters/node";
 import * as decoding from "lib0/decoding";
 import { messageYjsSyncStep1, messageYjsUpdate } from "y-protocols/sync";
@@ -11,6 +16,7 @@ import { errorFields, log } from "@/lib/log";
 import {
   checkLiveAccess,
   checkLiveConnections,
+  readLiveAgentChanges,
   readLiveContent,
   type StoreLiveResult,
 } from "@/lib/pages";
@@ -18,6 +24,7 @@ import {
   COLLAB_CLOSE,
   COLLAB_HEARTBEAT_MS,
   COLLAB_MESSAGE_MAX_BYTES,
+  COLLAB_PRESENCE_MAX_BYTES,
   COLLAB_SIGN_IN_MAX_BYTES,
   type CollabClose,
 } from "@/lib/pages/collab-protocol";
@@ -25,6 +32,12 @@ import { FORMAT_VERSION } from "@/lib/pages/format/types";
 import { AccessWatch } from "./access";
 import { OpenPage } from "./open-page";
 import { Peer, type QueueLimit, type Waiting } from "./peer";
+import {
+  filterPresence,
+  joinPage,
+  shareNames,
+  tellAgentChanges,
+} from "./presence";
 
 const LIMITS = {
   connections: 1_000,
@@ -93,11 +106,33 @@ export type Collab = {
 export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
   const limits = { ...LIMITS, ...overrides };
   const { origin } = readAuthEnv().publicUrl;
-  const watch = new AccessWatch(checkLiveConnections);
+  const watch = new AccessWatch(checkLiveConnections, (peer) =>
+    shareNames(peer, othersOn(peer.pageId, peer)),
+  );
   /** In the order they came. */
   const strangers = new Set<Peer>();
   /** By ID. A document without an entry could not be loaded. */
   const pages = new Map<string, OpenPage>();
+
+  /** Who else is let in to a page. */
+  function othersOn(pageId: string, but?: Peer) {
+    const others: Peer[] = [];
+    watch.forEach((peer) => {
+      if (peer.pageId === pageId && peer !== but) others.push(peer);
+    });
+    return others;
+  }
+
+  /** Tells everybody on the page what agents have changed in the revisions that just came. */
+  async function reportAgents(pageId: string, after: number, upTo: number) {
+    try {
+      const changes = await readLiveAgentChanges(pageId, after, upTo);
+      tellAgentChanges(othersOn(pageId), changes);
+    } catch (error) {
+      // Only the mark is lost, the change itself is there.
+      log("error", "agent changes not told", errorFields(error));
+    }
+  }
 
   const hocuspocus = new Hocuspocus<Context>({
     quiet: true,
@@ -130,6 +165,7 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       peer.canEdit = admitted.canEdit;
       peer.limitMessage(COLLAB_MESSAGE_MAX_BYTES);
       watch.add(peer);
+      joinPage(peer, othersOn(peer.pageId, peer));
       connectionConfig.readOnly = !admitted.canEdit;
     },
 
@@ -143,7 +179,11 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
         document.transact(() => {
           for (const update of content.updates) Y.applyUpdate(document, update);
         });
-        const page = new OpenPage(document, content.revision);
+        const page = new OpenPage(
+          document,
+          content.revision,
+          (after, upTo) => void reportAgents(documentName, after, upTo),
+        );
         pages.set(documentName, page);
         document.on("destroy", () => {
           if (pages.get(documentName) === page) pages.delete(documentName);
@@ -194,10 +234,21 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       incomplete.splice(0).forEach(() => peer.send(confirm.toUint8Array()));
     },
 
-    // Nobody shows yet who else is there, so nothing a browser says about itself is passed on.
-    async beforeHandleAwareness({ states, removedClients }) {
-      states.clear();
-      removedClients.clear();
+    async beforeHandleAwareness({
+      states,
+      removedClients,
+      document,
+      context,
+      transactionOrigin,
+    }) {
+      const origin = transactionOrigin as { connection: Connection };
+      filterPresence(
+        context!.peer,
+        document.getClients(origin.connection),
+        document,
+        states,
+        removedClients,
+      );
     },
 
     async onDisconnect({ context }) {
@@ -304,6 +355,12 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
         if (read.address !== peer.pageId) {
           return peer.end(COLLAB_CLOSE.notFound);
         }
+        if (
+          read.type === MessageType.Awareness &&
+          data.length > COLLAB_PRESENCE_MAX_BYTES
+        ) {
+          return;
+        }
         if (read.type === MessageType.Auth && !peer.hasAsked) {
           peer.hasAsked = true;
         } else if (
@@ -390,7 +447,8 @@ async function admit(
   headers: Headers,
   pageId: string,
 ): Promise<
-  { actor: Actor; sessionId: string; canEdit: boolean } | CollabClose
+  | { actor: Actor; sessionId: string; name: string; canEdit: boolean }
+  | CollabClose
 > {
   const session = await getSessionFor(headers);
   if (!session) return COLLAB_CLOSE.unauthenticated;
@@ -398,5 +456,10 @@ async function admit(
   const access = await checkLiveAccess(actor, pageId);
   if (access === null) return COLLAB_CLOSE.notFound;
   if (access === "newer_format") return COLLAB_CLOSE.pageFormat;
-  return { actor, sessionId: session.session.id, canEdit: access === "edit" };
+  return {
+    actor,
+    sessionId: session.session.id,
+    name: session.user.name,
+    canEdit: access === "edit",
+  };
 }
