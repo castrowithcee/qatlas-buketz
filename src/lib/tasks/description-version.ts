@@ -10,8 +10,6 @@ import { enqueueAfterChange } from "@/lib/jobs";
 /** The job that saves a version of the description. Its payload only names the task. */
 export const TASK_VERSION_JOB = "task_version";
 
-const DELETE_BATCH = 100;
-
 /** Lets the worker save what was changed. Call it with every change that is not saved at once. */
 export const saveSoon = (client: PoolClient, taskId: string): Promise<void> =>
   enqueueAfterChange(
@@ -54,16 +52,4 @@ export async function saveRestingDescription(payload: unknown): Promise<void> {
     "SELECT app.record_description_change($1) WHERE app.save_task_description($1, true)",
     [taskId],
   );
-}
-
-/** Removes the parts of the logs that no base needs and a version covers. */
-export async function deleteCoveredDescriptions(): Promise<void> {
-  let tasks: number;
-  do {
-    const { rows } = await query<{ tasks: number }>(
-      "SELECT app.delete_covered_task_descriptions($1) AS tasks",
-      [DELETE_BATCH],
-    );
-    tasks = rows[0]!.tasks;
-  } while (tasks > 0);
 }

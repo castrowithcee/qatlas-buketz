@@ -56,6 +56,19 @@ export function descriptionState(input: {
   return Y.encodeStateAsUpdate(doc);
 }
 
+export type CompactDescriptionResult =
+  { ok: true; state: Uint8Array } | Failure<StateFailure>;
+
+/** A checkpoint and the changes after it as one state of the same format, without the text they removed. */
+export function compactDescription(
+  updates: Uint8Array[],
+): CompactDescriptionResult {
+  return guarded(() => ({
+    ok: true,
+    state: Y.encodeStateAsUpdate(loadDoc(updates)),
+  }));
+}
+
 function toStored(source: DescriptionSource): {
   stored: StoredSource;
   converted: Uint8Array | null;

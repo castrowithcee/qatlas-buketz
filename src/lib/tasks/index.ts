@@ -62,8 +62,11 @@ export * from "./dependencies";
 export { followTaskDescription } from "./description-follow";
 export { IS_BEING_WRITTEN_SQL, TASK_DESCRIPTION_JOB } from "./description-sql";
 export {
-  TASK_VERSION_JOB,
+  DESCRIPTION_CLEANUP_JOB,
   deleteCoveredDescriptions,
+} from "./description-cleanup";
+export {
+  TASK_VERSION_JOB,
   saveRestingDescription,
 } from "./description-version";
 export {

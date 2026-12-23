@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { UnknownNode } from "../format/types";
 import {
+  compactDescription,
   descriptionState,
   findDescriptionBase,
   mergeDescription,
@@ -355,6 +356,48 @@ describe("mergeDescription", () => {
     expect(result).toMatchObject({
       ok: true,
       text: `${"*b* ".repeat(200)}${base} ${"*c* ".repeat(200)}`,
+    });
+  });
+});
+
+describe("compactDescription", () => {
+  const compact = (source: Stored): Stored => {
+    const result = compactDescription(source.updates);
+    if (!result.ok) throw new Error(result.error.code);
+    return { ...source, updates: [result.state] };
+  };
+  const holds = ({ updates }: Stored, text: string) =>
+    updates.some((update) => Buffer.from(update).includes(text));
+
+  it("keeps the text and the blocks, but not what was removed", () => {
+    const start = stored("* eins\n* Geheimnis\n\nzwei\n");
+    const removed = send(start, "* eins\n\nzwei\n").source;
+    const last = retype(removed, "zwei", "drei");
+    expect(holds(last, "Geheimnis")).toBe(true);
+    const short = compact(last);
+    expect(textOf(short)).toBe("* eins\n\ndrei\n");
+    expect(blocksOf(short).page).toEqual(blocksOf(last).page);
+    expect(holds(short, "Geheimnis")).toBe(false);
+  });
+
+  it("takes the place of the changes below later ones", () => {
+    const start = send(stored("eins\n\nzwei"), "eins X\n\nzwei").source;
+    const later = send(start, "eins X\n\nzwei\n\ndrei").source;
+    const rest = later.updates.slice(start.updates.length);
+    const joined = {
+      ...start,
+      updates: [...compact(start).updates, ...rest],
+    };
+    expect(textOf(joined)).toBe("eins X\n\nzwei\n\ndrei");
+    expect(blocksOf(joined).page).toEqual(blocksOf(later).page);
+  });
+
+  it("refuses a log with a gap", () => {
+    const start = send(stored("eins"), "eins zwei").source;
+    const { updates } = send(start, "eins zwei drei").source;
+    expect(compactDescription(updates.slice(2))).toEqual({
+      ok: false,
+      error: { code: "invalid_state" },
     });
   });
 });

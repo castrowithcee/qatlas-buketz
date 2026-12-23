@@ -68,6 +68,8 @@ CREATE TABLE app.task_description_change (
 );
 CREATE INDEX task_description_change_created_by_idx ON app.task_description_change (created_by);
 CREATE INDEX task_description_change_created_by_token_idx ON app.task_description_change (created_by_token);
+-- For the cleanup, which leaves few old ones.
+CREATE INDEX task_description_change_created_at_idx ON app.task_description_change (created_at);
 
 -- Whether an update of a task does nothing but bring its description to a newer revision. Such a
 -- text was written before and is no change of the task: version and time stay, so that nobody who
@@ -328,67 +330,111 @@ BEGIN
 END;
 $$;
 
--- Removes the changes and checkpoints that no base needs any more and that the versions cover, of at
--- most `batch` tasks. Returns how many tasks there were. As with the pages, the newest checkpoint
--- that every base reaches stays, and so does what follows it.
+-- The rest is for the job that shortens the logs. A change may go once a version covers it and it is
+-- older than a day, for which its predecessor may still be a base. A checkpoint takes the place of
+-- all up to one revision. The job makes it in between, so that nothing is locked meanwhile.
 --
 -- Whoever names the version of a task may have read any revision since version_description_revision.
 -- When the rest does not reach back to that, the task gets a new version, so that they have to read
 -- it again. Its revision is the one in app.task, so a task that is behind the checkpoint waits. So
 -- does one in the trash, because restoring it needs the version that the trash shows.
---
--- A task that somebody works on is left for the next time. Only the sequences of the workspaces are
--- waited for, and those come last.
-CREATE FUNCTION app.delete_covered_task_descriptions(batch integer) RETURNS integer
+
+-- The next tasks by id with something to delete, and the last revision of it.
+CREATE FUNCTION app.covered_task_descriptions(after uuid, batch integer)
+  RETURNS TABLE (task_id uuid, revision integer)
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT t.id, r.revision
+    FROM (SELECT DISTINCT c.task_id FROM app.task_description_change c
+           WHERE c.created_at <= now() - interval '25 hours' AND (after IS NULL OR c.task_id > after)) d
+    JOIN app.task t ON t.id = d.task_id
+    JOIN app.task_description_head h ON h.task_id = t.id
+   CROSS JOIN LATERAL (
+     SELECT max(c.revision) AS revision FROM app.task_description_change c
+      WHERE c.task_id = t.id AND c.revision <= h.covered_revision
+        AND c.created_at <= now() - interval '25 hours') r
+   WHERE t.version_description_revision >= r.revision
+      OR (t.description_revision >= r.revision AND t.deleted_at IS NULL)
+   ORDER BY t.id LIMIT batch
+$$;
+
+-- What the revision consists of: the last checkpoint before it and every change since. Null when it
+-- has a checkpoint itself. Only for the worker, everybody else is subject to the policies.
+CREATE FUNCTION app.task_description_updates(of_task uuid, up_to integer) RETURNS bytea[]
+  LANGUAGE plpgsql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  base record;
+  changes bytea[];
+BEGIN
+  IF app.acting_account() IS NOT NULL THEN
+    RAISE EXCEPTION 'only the worker reads this' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  SELECT s.revision, s.state INTO base FROM app.task_description_state s
+   WHERE s.task_id = of_task AND s.revision <= up_to ORDER BY s.revision DESC LIMIT 1;
+  IF base.revision = up_to THEN
+    RETURN NULL;
+  END IF;
+  changes := ARRAY(SELECT c.yjs_update FROM app.task_description_change c
+                    WHERE c.task_id = of_task AND c.revision > base.revision AND c.revision <= up_to
+                    ORDER BY c.revision);
+  IF cardinality(changes) IS DISTINCT FROM up_to - base.revision THEN
+    RAISE EXCEPTION 'the log of the description has a gap';
+  END IF;
+  RETURN array_prepend(base.state, changes);
+END;
+$$;
+
+-- Removes everything up to the revision, for which `checkpoint` is the state unless there is one.
+-- Returns whether it did: a task that somebody works on is left for the next time, and so is one for
+-- which the revision does not hold any more. Only the sequence of the workspace is waited for, and it
+-- comes last.
+CREATE FUNCTION app.delete_covered_task_description(of_task uuid, up_to integer, checkpoint bytea)
+  RETURNS boolean
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
-  -- Both of one length: the tasks and the checkpoint of each that stays.
-  tasks uuid[];
-  kept integer[];
-  renewed uuid[];
+  is_behind boolean;
+  new_version integer;
 BEGIN
-  SELECT array_agg(d.id), array_agg(d.revision) INTO tasks, kept
-    FROM (
-      SELECT t.id, k.revision
-        FROM app.task_description_head h
-        JOIN app.task t ON t.id = h.task_id
-       CROSS JOIN LATERAL (
-         SELECT max(s.revision) AS revision FROM app.task_description_state s
-          WHERE s.task_id = h.task_id
-            AND s.revision <= LEAST(h.covered_revision,
-                  -- The oldest revision that may still be a base.
-                  COALESCE((SELECT min(c.revision) - 1 FROM app.task_description_change c
-                             WHERE c.task_id = h.task_id
-                               AND c.created_at > now() - interval '25 hours'), h.revision))) k
-       WHERE EXISTS (SELECT 1 FROM app.task_description_state s
-                      WHERE s.task_id = h.task_id AND s.revision < h.state_revision)
-         AND EXISTS (SELECT 1 FROM app.task_description_state s
-                      WHERE s.task_id = h.task_id AND s.revision < k.revision)
-         AND (t.version_description_revision >= k.revision
-           OR (t.description_revision >= k.revision AND t.deleted_at IS NULL))
-       LIMIT batch
-         FOR NO KEY UPDATE OF t SKIP LOCKED
-    ) d;
-  IF tasks IS NULL THEN
-    RETURN 0;
+  IF app.acting_account() IS NOT NULL THEN
+    RAISE EXCEPTION 'only the worker deletes this' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  SELECT t.version_description_revision < up_to INTO is_behind
+    FROM app.task t JOIN app.task_description_head h ON h.task_id = t.id
+   WHERE t.id = of_task AND h.covered_revision >= up_to
+     AND (t.version_description_revision >= up_to
+       OR (t.description_revision >= up_to AND t.deleted_at IS NULL))
+     FOR NO KEY UPDATE OF t, h SKIP LOCKED;
+  IF NOT FOUND
+     -- Somebody else was faster.
+     OR NOT EXISTS (SELECT 1 FROM app.task_description_change c
+                     WHERE c.task_id = of_task AND c.revision = up_to)
+     OR EXISTS (SELECT 1 FROM app.task_description_change c
+                 WHERE c.task_id = of_task AND c.revision <= up_to
+                   AND c.created_at > now() - interval '25 hours') THEN
+    RETURN false;
   END IF;
 
-  WITH behind AS (
-    UPDATE app.task t SET version_description_revision = t.description_revision
-      FROM unnest(tasks, kept) d (id, revision)
-     WHERE t.id = d.id AND t.version_description_revision < d.revision
-    RETURNING t.id
-  )
-  SELECT array_agg(b.id) INTO renewed FROM behind b;
-  DELETE FROM app.task_description_change c USING unnest(tasks, kept) d (id, revision)
-   WHERE c.task_id = d.id AND c.revision <= d.revision;
-  DELETE FROM app.task_description_state s USING unnest(tasks, kept) d (id, revision)
-   WHERE s.task_id = d.id AND s.revision < d.revision;
-  PERFORM app.append_task_change(r.id, 'task', r.id, 'upsert', r.version)
-     FROM (SELECT t.id, t.version FROM app.task t WHERE t.id = ANY (renewed)
-            ORDER BY t.workspace_id, t.id) r;
-  RETURN cardinality(tasks);
+  IF NOT EXISTS (SELECT 1 FROM app.task_description_state s
+                  WHERE s.task_id = of_task AND s.revision = up_to) THEN
+    INSERT INTO app.task_description_state (task_id, workspace_id, revision, format, state)
+    SELECT s.task_id, s.workspace_id, up_to, s.format, checkpoint
+      FROM app.task_description_state s
+     WHERE s.task_id = of_task AND s.revision < up_to ORDER BY s.revision DESC LIMIT 1;
+    UPDATE app.task_description_head h SET state_revision = up_to
+     WHERE h.task_id = of_task AND h.state_revision < up_to;
+  END IF;
+  DELETE FROM app.task_description_change c WHERE c.task_id = of_task AND c.revision <= up_to;
+  DELETE FROM app.task_description_state s WHERE s.task_id = of_task AND s.revision < up_to;
+  IF is_behind THEN
+    UPDATE app.task t SET version_description_revision = t.description_revision WHERE t.id = of_task
+    RETURNING t.version INTO new_version;
+    PERFORM app.append_task_change(of_task, 'task', of_task, 'upsert', new_version);
+  END IF;
+  RETURN true;
 END;
 $$;

@@ -6,6 +6,7 @@
 import { join } from "node:path";
 import type { SplitResult } from "../format/split-title";
 import type {
+  CompactDescriptionResult,
   FindBaseInput,
   FindBaseResult,
   DescriptionSource,
@@ -114,6 +115,12 @@ export const convertDescription = (input: {
   taskId: string;
   text: string;
 }): Promise<Uint8Array> => conversions.run("descriptionState", input);
+
+/** One checkpoint for the last one and the changes after it. */
+export const compactDescription = (
+  updates: Uint8Array[],
+): Promise<CompactDescriptionResult> =>
+  conversions.run("compactDescription", updates);
 
 /** The exact text of a stored revision. */
 export const openDescription = (

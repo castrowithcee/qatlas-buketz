@@ -3,6 +3,7 @@
 import { splitTitle } from "../format/split-title";
 import { comparePages } from "./compare";
 import {
+  compactDescription,
   descriptionState,
   findDescriptionBase,
   mergeDescription,
@@ -27,6 +28,7 @@ export const TASKS = {
   mergeWrite,
   convertMarkdown,
   splitTitle,
+  compactDescription,
   descriptionState,
   findDescriptionBase,
   mergeDescription,

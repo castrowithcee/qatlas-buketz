@@ -105,6 +105,10 @@ async function loadBase(
     isGuess && from < current
       ? await selectChanges(client, stored.id, from, current)
       : [];
+  // The log was shortened since the version was read, and the task has a new one.
+  if (isGuess && changes.length !== current - from) {
+    return { status: "revision_expired" };
+  }
   return { status: "ok", revision: from, source, changes };
 }
 

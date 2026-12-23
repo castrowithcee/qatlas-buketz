@@ -1,6 +1,7 @@
 import { LINK_BACKFILL_JOB, backfillTaskLinks } from "@/lib/links";
 import {
   deleteCoveredDescriptions,
+  DESCRIPTION_CLEANUP_JOB,
   followTaskDescription,
   purgeTrashedTasks,
   saveRestingDescription,
@@ -14,5 +15,5 @@ export const aufgabenHandlers: JobHandlers = {
   [LINK_BACKFILL_JOB]: backfillTaskLinks,
   [TASK_DESCRIPTION_JOB]: followTaskDescription,
   [TASK_VERSION_JOB]: saveRestingDescription,
-  "task_descriptions.cleanup": deleteCoveredDescriptions,
+  [DESCRIPTION_CLEANUP_JOB]: deleteCoveredDescriptions,
 };
