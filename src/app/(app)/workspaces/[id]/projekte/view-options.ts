@@ -234,7 +234,7 @@ export type ProjectQuery = {
   descending: boolean;
 };
 
-/** What listProjectsPage and countProjectGroups take for these options. */
+/** What the project operations take for these options. */
 export function projectQuery(
   options: DisplayOptions,
   source: ProjectSource,
@@ -277,7 +277,7 @@ export function projectQuery(
   };
 }
 
-/** What countProjectGroups has to group by. Without groups any will do, the total is their sum. */
+/** What the projects are grouped and counted by. Without groups any will do, the total is their sum. */
 export function projectGrouping(
   { group }: DisplayOptions,
   { fields }: ProjectSource,

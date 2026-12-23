@@ -9,6 +9,13 @@ import {
   vi,
 } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
+import {
+  countProjectGroups,
+  listProjectGroups,
+  listProjectsPage,
+  type ProjectGrouping,
+  type ProjectOrder,
+} from "@/lib/projects";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import {
   changeProjectView,
@@ -379,6 +386,85 @@ describe("the project overview", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/toon");
     expect(await response.text()).toContain("Charlie");
+  });
+});
+
+describe("the groups of the project overview", () => {
+  const groupings: (ProjectGrouping | null)[] = [
+    null,
+    "status",
+    "lead",
+    "responsibleGroup",
+    { fieldId: field },
+  ];
+  const sorts: ProjectOrder[] = ["name", "progress", "lead"];
+
+  it("agree with the list and its counts, also for a guest", async () => {
+    for (const who of ["owner", "guest"] as const) {
+      const actor = { accountId: ids[who] };
+      for (const sort of sorts) {
+        for (const groupBy of groupings) {
+          const input = { sort, descending: true };
+          const listed = await listProjectsPage(actor, ws.own, {
+            ...input,
+            limit: 20,
+            after: null,
+            members: true,
+          });
+          const found = await listProjectGroups(actor, ws.own, {
+            ...input,
+            groupBy,
+            perGroup: 20,
+            rows: 100,
+            members: true,
+          });
+          if (listed.status !== "ok" || found.status !== "ok") {
+            throw new Error(`${listed.status} ${found.status}`);
+          }
+          const counted =
+            groupBy &&
+            (await countProjectGroups(actor, ws.own, { filter: {}, groupBy }));
+          if (counted && counted.status !== "ok") {
+            throw new Error(counted.status);
+          }
+          const groups = counted
+            ? counted.groups
+            : [{ value: null, count: listed.items.length }];
+          expect(
+            found.groups.map(({ value, count }) => ({ value, count })),
+          ).toEqual(expect.arrayContaining(groups));
+          expect(found.groups).toHaveLength(groups.length);
+          // Every group holds its projects as the list has them, in its order.
+          const items = found.groups.flatMap(({ items }) => items);
+          expect(items).toHaveLength(listed.items.length);
+          for (const group of found.groups) {
+            expect(group.items).toEqual(
+              listed.items.filter(({ id }) =>
+                group.items.some((item) => item.id === id),
+              ),
+            );
+          }
+        }
+      }
+    }
+  });
+
+  it("show fewer projects when there are many groups, and more on demand", async () => {
+    const found = await listProjectGroups({ accountId: ids.owner }, ws.own, {
+      groupBy: "lead",
+      perGroup: 50,
+      rows: 1,
+      more: { null: 5 },
+    });
+    if (found.status !== "ok") throw new Error(found.status);
+    expect(
+      Object.fromEntries(
+        found.groups.map(({ value, count, items }) => [
+          String(value),
+          [count, items.length],
+        ]),
+      ),
+    ).toEqual({ [ids.editor]: [1, 1], [ids.guest]: [1, 1], null: [2, 2] });
   });
 });
 

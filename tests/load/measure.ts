@@ -18,7 +18,11 @@ import { closePool, withActingAccount } from "@/lib/db";
 import { listPages } from "@/lib/pages";
 import {
   countProjectGroups,
+  getProjectChoices,
+  getWorkspaceProjects,
+  listProjectGroups,
   listProjectsPage,
+  type ProjectGrouping,
   type ProjectOrder,
 } from "@/lib/projects";
 import { search, type SearchFilter } from "@/lib/search";
@@ -754,12 +758,44 @@ function cases(
     });
     return result.status === "ok" ? result.items.length : result.status;
   };
+  // As the page of the overview reads them.
+  const grouped =
+    (sort: ProjectOrder, groupBy: ProjectGrouping | null) =>
+    async (actor: Actor) => {
+      const result = await listProjectGroups(actor, workspace, {
+        sort,
+        groupBy,
+        perGroup: 50,
+        rows: 1000,
+      });
+      return result.status === "ok"
+        ? result.groups.reduce((sum, { items }) => sum + items.length, 0)
+        : result.status;
+    };
   const projectActors: [string, Actor][] = [
     ["2000 places", { accountId: id("account", 1) }],
   ];
   const projectOperations: [string, (actor: Actor) => Promise<unknown>][] = [
     ["project overview, by name", projects("name")],
     ["project overview, by progress", projects("progress")],
+    ...([null, "status", "lead"] as const).flatMap((groupBy) =>
+      (["name", "progress"] as const).map(
+        (sort): [string, (actor: Actor) => Promise<unknown>] => [
+          `project page, ${groupBy ? `grouped by ${groupBy}` : "no groups"}, by ${sort}`,
+          grouped(sort, groupBy),
+        ],
+      ),
+    ),
+    [
+      "project choices",
+      async (actor) =>
+        (await getProjectChoices(actor, workspace))?.people.length,
+    ],
+    [
+      "workspace projects",
+      async (actor) =>
+        (await getWorkspaceProjects(actor, workspace))?.projects.length,
+    ],
     [
       "project counts, by status",
       async (actor) => {

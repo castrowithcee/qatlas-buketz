@@ -151,6 +151,22 @@ async function matchingSql(
   };
 }
 
+/**
+ * done, total and the share of done tasks of each project of the workspace that has any, as
+ * withProgress counts them but for all at once: under the policy of the tasks every one of them
+ * would ask for its own visibility.
+ */
+const progressJoin = (workspace: string) => `LEFT JOIN (
+    SELECT tp.project_id,
+           count(*)::integer AS total,
+           (count(*) FILTER (WHERE s.category = 'done'))::integer AS done,
+           (count(*) FILTER (WHERE s.category = 'done'))::numeric / count(*) AS share
+      FROM visible_task t
+      JOIN task_project tp ON tp.task_id = t.id
+      JOIN task_status s ON s.id = t.status_id
+     WHERE t.workspace_id = ${workspace} AND s.category <> 'discarded'
+     GROUP BY tp.project_id) progress ON progress.project_id = p.id`;
+
 type Order = {
   key: string;
   type: "text" | "bigint" | "numeric" | "double precision";
@@ -202,23 +218,45 @@ async function orderOf(
         nullable: true,
       };
     case "progress":
-      // The share of the done tasks, counted as withProgress does, but for all projects at once:
-      // under the policy of the tasks every one of them would ask for its own visibility.
       return {
         key: "progress.share",
         type: "numeric",
         nullable: true,
-        join: `LEFT JOIN (
-            SELECT tp.project_id,
-                   (count(*) FILTER (WHERE s.category = 'done'))::numeric / count(*) AS share
-              FROM visible_task t
-              JOIN task_project tp ON tp.task_id = t.id
-              JOIN task_status s ON s.id = t.status_id
-             WHERE t.workspace_id = ${workspace} AND s.category <> 'discarded'
-             GROUP BY tp.project_id) progress ON progress.project_id = p.id`,
+        join: progressJoin(workspace),
       };
   }
 }
+
+const GROUP_SQL: Record<Extract<ProjectGrouping, string>, string> = {
+  status: "p.status_id",
+  lead: "p.lead_id",
+  responsibleGroup:
+    "(SELECT pg.group_id FROM place_group pg WHERE pg.place_id = p.id AND pg.responsible)",
+};
+
+const unknownSort = (workspaceId: string): InvalidFieldValue => ({
+  status: "invalid",
+  field: "sort",
+  message: notInScope({ workspaceId, target: "project" }),
+});
+
+/** The expression over p that a grouping goes by; null when there is no such field. */
+const groupOf = (
+  client: PoolClient,
+  workspaceId: string,
+  groupBy: ProjectGrouping,
+  parameter: Parameter,
+) =>
+  typeof groupBy === "object"
+    ? projectFieldGroup(client, workspaceId, groupBy.fieldId, "p.id", parameter)
+    : Promise.resolve(GROUP_SQL[groupBy]);
+
+const UNKNOWN_GROUPING: InvalidFieldValue = {
+  status: "invalid",
+  field: "groupBy",
+  message:
+    "Not a single_select, person or checkbox field of a project the account sees.",
+};
 
 /** The members of each project, own or through a group, by name. */
 async function membersOf(
@@ -283,13 +321,7 @@ export function listProjectsPage(
       sort,
       parameter,
     );
-    if (!order) {
-      return {
-        status: "invalid",
-        field: "sort",
-        message: notInScope({ workspaceId, target: "project" }),
-      };
-    }
+    if (!order) return unknownSort(workspaceId);
 
     const compare = descending ? "<" : ">";
     let behind = "";
@@ -351,13 +383,6 @@ export type CountProjectGroupsResult =
   | { status: "not_found" }
   | InvalidFieldValue;
 
-const GROUP_SQL: Record<Extract<ProjectGrouping, string>, string> = {
-  status: "p.status_id",
-  lead: "p.lead_id",
-  responsibleGroup:
-    "(SELECT pg.group_id FROM place_group pg WHERE pg.place_id = p.id AND pg.responsible)",
-};
-
 /** How many projects of listProjectsPage with the same filter fall into each group, empty ones left out. */
 export function countProjectGroups(
   actor: Actor,
@@ -377,24 +402,8 @@ export function countProjectGroups(
     );
     if (matching.status === "invalid") return matching;
     const { groupBy } = input;
-    const group =
-      typeof groupBy === "object"
-        ? await projectFieldGroup(
-            client,
-            workspaceId,
-            groupBy.fieldId,
-            "p.id",
-            parameter,
-          )
-        : GROUP_SQL[groupBy];
-    if (!group) {
-      return {
-        status: "invalid",
-        field: "groupBy",
-        message:
-          "Not a single_select, person or checkbox field of a project the account sees.",
-      };
-    }
+    const group = await groupOf(client, workspaceId, groupBy, parameter);
+    if (!group) return UNKNOWN_GROUPING;
     const result = await client.query<ProjectGroup>(
       `SELECT to_jsonb(g.value) AS value, count(*)::integer AS count
          FROM (SELECT ${group} AS value ${matching.sql(parameter(workspaceId))}) g
@@ -403,5 +412,123 @@ export function countProjectGroups(
       values,
     );
     return { status: "ok", groups: result.rows };
+  });
+}
+
+export type ListProjectGroupsResult =
+  | {
+      status: "ok";
+      /** Only those with projects, in no particular order of the groups. */
+      groups: (ProjectGroup & { items: OverviewProject[] })[];
+    }
+  | { status: "not_found" }
+  | InvalidFieldValue;
+
+/**
+ * The groups of countProjectGroups, each with its first projects in the order of listProjectsPage,
+ * read at once. Without groupBy all are one group with the value null.
+ */
+export function listProjectGroups(
+  actor: Actor,
+  workspaceId: string,
+  input: {
+    filter?: ProjectFilter;
+    sort?: ProjectOrder;
+    descending?: boolean;
+    groupBy: ProjectGrouping | null;
+    /** At most so many projects of each group. */
+    perGroup: number;
+    /** With many groups each gets its share of these, at least one project. */
+    rows: number;
+    /** Further projects by group, keyed by String(value). */
+    more?: Record<string, number>;
+    /** Whether to tell who the members are. */
+    members?: boolean;
+  },
+): Promise<ListProjectGroupsResult> {
+  return withActingAccount<ListProjectGroupsResult>(actor, async (client) => {
+    if (!(await start(client, workspaceId))) return { status: "not_found" };
+    const { descending = false, filter = {}, sort = "name", groupBy } = input;
+    const values: unknown[] = [];
+    const parameter: Parameter = (value) => `$${values.push(value)}`;
+    const matching = await matchingSql(
+      client,
+      actor,
+      workspaceId,
+      filter,
+      parameter,
+    );
+    if (matching.status === "invalid") return matching;
+    const workspace = parameter(workspaceId);
+    const order = await orderOf(
+      client,
+      workspaceId,
+      workspace,
+      sort,
+      parameter,
+    );
+    if (!order) return unknownSort(workspaceId);
+    const group =
+      groupBy === null
+        ? "NULL::text"
+        : await groupOf(client, workspaceId, groupBy, parameter);
+    if (!group) return UNKNOWN_GROUPING;
+
+    // For the few projects of a single group withProgress is faster than counting all at once.
+    const countAll = groupBy !== null || sort === "progress";
+    const direction = descending ? "DESC" : "ASC";
+    const { rows } = await client.query<{
+      id: string;
+      value: ProjectGroup["value"];
+      count: number;
+      done: number;
+      total: number;
+    }>(
+      `SELECT s.id, to_jsonb(s.value) AS value, s.count, s.done, s.total
+         FROM (SELECT r.*, count(*) FILTER (WHERE r.n = 1) OVER () AS groups
+                 FROM (SELECT k.id, k.value, k.done, k.total,
+                              count(*) OVER (PARTITION BY k.value)::integer AS count,
+                              row_number() OVER (PARTITION BY k.value
+                                ORDER BY k.key ${direction} NULLS LAST, k.id ${direction}) AS n
+                         FROM (SELECT p.id, ${group} AS value, ${order.key} AS key,
+                                      ${countAll ? "COALESCE(progress.done, 0)" : "0"} AS done,
+                                      ${countAll ? "COALESCE(progress.total, 0)" : "0"} AS total
+                                 ${matching.sql(workspace, countAll ? progressJoin(workspace) : "")}) k) r) s
+        WHERE s.n <= LEAST(${parameter(input.perGroup)}::bigint,
+                           GREATEST(${parameter(input.rows)}::bigint / s.groups, 1))
+                     + COALESCE((${parameter(JSON.stringify(input.more ?? {}))}::jsonb
+                                   ->> COALESCE(s.value::text, 'null'))::bigint, 0)
+        ORDER BY s.value, s.n`,
+      values,
+    );
+
+    const ids = rows.map(({ id }) => id);
+    const selected = await client.query<Project>(
+      `SELECT ${PROJECT_COLUMNS}
+         FROM project p
+        WHERE p.id = ANY ($1::uuid[])`,
+      [ids],
+    );
+    const projects = new Map(
+      (countAll
+        ? selected.rows
+        : await withProgress(client, selected.rows)
+      ).map((p) => [p.id, p]),
+    );
+    const members = input.members ? await membersOf(client, ids) : null;
+    const groups = new Map<
+      ProjectGroup["value"],
+      ProjectGroup & { items: OverviewProject[] }
+    >();
+    for (const { id, value, count, done, total } of rows) {
+      const found = groups.get(value) ?? { value, count, items: [] };
+      groups.set(value, found);
+      found.items.push({
+        ...projects.get(id)!,
+        ...(countAll && { progress: { done, total } }),
+        ...(members && { members: members.get(id) ?? [] }),
+      });
+    }
+    return { status: "ok", groups: [...groups.values()] };
   });
 }

@@ -1,13 +1,15 @@
 import { cache } from "react";
-import type { DisplayGroup, DisplayOptions } from "@/app/_ui/display-options";
-import { loadGroups } from "@/app/_ui/load-groups";
+import {
+  NO_VALUE,
+  type DisplayGroup,
+  type DisplayOptions,
+} from "@/app/_ui/display-options";
 import { ignoredNotes, type SavedViewItem } from "@/app/_ui/saved-view";
 import type { Actor } from "@/lib/auth/actor";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import {
-  countProjectGroups,
   getProjectChoices,
-  listProjectsPage,
+  listProjectGroups,
   type OverviewProject,
   type ProjectFilter,
 } from "@/lib/projects";
@@ -87,6 +89,10 @@ export type ListedProjects = DisplayGroup<ProjectFilter> & {
   more: boolean;
 };
 
+const PROJECTS_PER_PAGE = 50;
+/** Above 20 groups each shows fewer projects at first, so that all together stay about this many. */
+const FIRST_ROWS = 1_000;
+
 /**
  * The groups that are shown, each with its first projects. Every occurrence of a group key in
  * `more` adds one more page to that group. Empty groups are left out, except with `empty`.
@@ -100,30 +106,31 @@ export async function loadProjectGroups(
   { empty, members }: { empty: boolean; members: boolean },
 ): Promise<ListedProjects[] | null> {
   const { filter, sort, descending } = projectQuery(options, source);
-  const counted = await countProjectGroups(actor, workspaceId, {
+  const extra: Record<string, number> = {};
+  for (const key of more) {
+    // From the address, and jsonb takes no arbitrary text.
+    if (!/^[\w-]{1,60}$/.test(key)) continue;
+    // The keys of the groups without a value and of the one without grouping.
+    const value = key === NO_VALUE || key === "alle" ? "null" : key;
+    extra[value] = (extra[value] ?? 0) + PROJECTS_PER_PAGE;
+  }
+  const listed = await listProjectGroups(actor, workspaceId, {
     filter,
-    groupBy: projectGrouping(options, source),
+    sort,
+    descending,
+    groupBy:
+      options.group === "keine" ? null : projectGrouping(options, source),
+    perGroup: PROJECTS_PER_PAGE,
+    rows: FIRST_ROWS,
+    more: extra,
+    members,
   });
-  if (counted.status !== "ok") return null;
-  const groups = projectGroups(options, source, counted.groups).filter(
-    ({ count }) => empty || count > 0,
-  );
-  return loadGroups(
-    groups,
-    more,
-    { projects: [] as OverviewProject[], more: false },
-    async (group, limit) => {
-      const page = await listProjectsPage(actor, workspaceId, {
-        filter: group.filter,
-        sort,
-        descending,
-        limit,
-        after: null,
-        members,
-      });
-      return page.status === "ok"
-        ? { projects: page.items, more: page.next !== null }
-        : null;
-    },
-  );
+  if (listed.status !== "ok") return null;
+  return projectGroups(options, source, listed.groups)
+    .filter(({ count }) => empty || count > 0)
+    .map((group) => {
+      const found = listed.groups.find(({ value }) => value === group.value);
+      const projects = found?.items ?? [];
+      return { ...group, projects, more: projects.length < group.count };
+    });
 }
