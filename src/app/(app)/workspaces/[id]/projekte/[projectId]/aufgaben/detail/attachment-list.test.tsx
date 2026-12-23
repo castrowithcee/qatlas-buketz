@@ -247,7 +247,18 @@ describe("AttachmentList", () => {
         hidden: 1,
         next: { kind: "page", id: "s" },
       })
-      .mockResolvedValueOnce({ items: [], next: null });
+      .mockResolvedValueOnce({
+        items: [
+          {
+            kind: "task",
+            id: "a",
+            title: "Bau",
+            placeName: "Büro",
+            href: "/workspaces/w/projekte/p/aufgaben/a",
+          },
+        ],
+        next: null,
+      });
     show([item({})]);
     expect(fileUsagesAction).not.toHaveBeenCalled();
     const button = screen.getByRole("button", { name: /^Verwendet in/ });
@@ -259,6 +270,9 @@ describe("AttachmentList", () => {
     );
     expect(screen.getByText(/1 weitere Stelle/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Weitere Verw/ })).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("link", { name: "Bau" }),
+    );
     fireEvent.click(button);
     expect(screen.queryByRole("link", { name: "Plan" })).toBeNull();
   });

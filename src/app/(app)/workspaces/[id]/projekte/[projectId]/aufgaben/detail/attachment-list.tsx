@@ -433,8 +433,17 @@ function Usages({
   const [state, setState] = useState<"closed" | "loading" | "open" | "failed">(
     "closed",
   );
+  const list = useRef<HTMLUListElement>(null);
+  // The button for more goes with the last page, so the focus moves on to what it brought.
+  const focusFrom = useRef<number | null>(null);
+  useEffect(() => {
+    if (focusFrom.current === null) return;
+    list.current?.querySelectorAll("a")[focusFrom.current]?.focus();
+    focusFrom.current = null;
+  }, [usages]);
 
   async function load(before: FileUsages | null) {
+    if (state === "loading") return;
     setState("loading");
     const page = await fileUsagesAction(
       workspaceId,
@@ -442,6 +451,7 @@ function Usages({
       before?.next ?? null,
     ).catch(() => null);
     if (!page) return setState("failed");
+    if (before) focusFrom.current = before.items.length;
     setUsages({
       items: [...(before?.items ?? []), ...page.items],
       hidden: before ? before.hidden : page.hidden,
@@ -457,10 +467,9 @@ function Usages({
         className="self-start"
         aria-label={`Verwendet in: „${name}“`}
         aria-expanded={state !== "closed"}
-        disabled={state === "loading"}
         onClick={() => {
           if (state === "closed") void load(null);
-          else setState("closed");
+          else if (state !== "loading") setState("closed");
         }}
       >
         Verwendet in
@@ -478,6 +487,7 @@ function Usages({
           )}
           {usages && usages.items.length > 0 && (
             <ul
+              ref={list}
               aria-label={`Verwendungen von „${name}“`}
               className="flex w-full flex-col gap-1"
             >
@@ -501,7 +511,7 @@ function Usages({
                 : `${usages.hidden} weitere Stellen, die du nicht siehst.`}
             </p>
           )}
-          {usages?.next && state === "open" && (
+          {usages?.next && (
             <Button look="quiet" onClick={() => void load(usages)}>
               Weitere Verwendungen laden
             </Button>
