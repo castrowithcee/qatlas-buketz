@@ -2,6 +2,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { PlaceKind } from "@/lib/permissions";
 import { entryActor, type EntryActor, type ImportedAuthor } from "@/lib/tasks";
+import { instant, restorableUntil } from "@/lib/tasks/sql";
 import {
   EXCERPT_LEAD,
   EXCERPT_LENGTH,
@@ -21,7 +22,8 @@ export type { Excerpt, TextMatch } from "./excerpt";
 
 /**
  * The search over all workspaces of the account. app.search finds the objects and checks the rights,
- * what is shown of them is read under row level security.
+ * what is shown of them is read under row level security. What is in the trash has an index and a
+ * way of its own, app.search_trash, and is only for those who may edit where it was.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -34,6 +36,11 @@ export const SEARCH_MAX_COUNT = 1000;
  * exist and one that the actor does not see both match nothing.
  */
 export type SearchFilter = {
+  /**
+   * What is in the trash instead of everything else, the last deleted first. person, from and until
+   * then ask who deleted it and when.
+   */
+  deleted?: boolean;
   workspace?: string[];
   /** Projects and teamspaces. */
   place?: string[];
@@ -67,6 +74,24 @@ export type SearchCursor = {
   byText: boolean;
 };
 
+/** What the trash knows of a deleted object. */
+export type Deletion = {
+  deletedAt: string;
+  deletedBy: EntryActor;
+  /** Null while nothing ends it, as is daysLeft. */
+  restorableUntil: string | null;
+  /** Rounded up, so 1 on the last day. */
+  daysLeft: number | null;
+  /** Number of objects below that come back with it, hidden ones included. */
+  below: number;
+  /** The one whose deletion took this one along. Null when the actor may not restore that one. */
+  deletedWith: string | null;
+  /** Where it was and the actor sees it. */
+  places: { id: string; kind: PlaceKind; name: string }[];
+  hiddenPlaces: number;
+  version: number;
+};
+
 export type SearchHit = {
   kind: SearchKind;
   id: string;
@@ -75,7 +100,7 @@ export type SearchHit = {
   titleMatches: TextMatch[];
   /** What the object is a part of, such as the task of a comment. */
   parent: { kind: SearchKind; id: string } | null;
-  /** The pages above a page, from the top one on. Null for other kinds. */
+  /** The pages above a page, from the top one on. Null for other kinds and in the trash. */
   path: { id: string; title: string }[] | null;
   pageType: { id: string; name: string } | null;
   workspace: { id: string; name: string };
@@ -91,11 +116,13 @@ export type SearchHit = {
   section: { id: string; text: string } | null;
   /** Of a file: whether the text of its current version is still being read. Null for other kinds. */
   contentState: "pending" | "read" | "unreadable" | null;
-  /** Calendar date of the last change in UTC. */
+  /** Calendar date of the last change in UTC, for a deleted object of its deletion. */
   updatedOn: string;
-  // Who and when only with project.history, of a comment always. Null without it.
+  // Who and when only with project.history, of a comment and of a deletion always. Null without it.
   updatedAt: string | null;
   person: EntryActor | ImportedAuthor | null;
+  /** Null for everything that is not in the trash. */
+  deletion: Deletion | null;
 };
 
 export type SearchCount = {
@@ -115,20 +142,15 @@ export type SearchPage = {
 };
 
 type Found = {
-  hits: {
-    kind: SearchKind;
-    id: string;
-    place: string;
-    sees: boolean;
-    score: number;
-    at: string;
-  }[];
+  /** With what CONTENT_SQL or TRASH_SQL take from it as well. */
+  hits: { kind: SearchKind; id: string; score: number; at: string }[];
   counts: Partial<Record<SearchKind, number>>;
   marks: string[];
   byText: boolean;
 };
 
-type Row = Omit<SearchHit, "titleMatches" | "excerpt"> & {
+type Row = Omit<SearchHit, "titleMatches" | "excerpt" | "deletion"> & {
+  deletion?: Deletion;
   ownTitle: boolean;
   part: string;
   cutStart: boolean;
@@ -179,7 +201,7 @@ export function search(
       ? { hits: [], counts: {}, marks: [], byText: false }
       : (
           await client.query<{ found: Found }>(
-            "SELECT app.search($1::jsonb) AS found",
+            `SELECT app.${filter.deleted ? "search_trash" : "search"}($1::jsonb) AS found`,
             [request],
           )
         ).rows[0]!.found;
@@ -190,7 +212,7 @@ export function search(
       hits.length === 0
         ? []
         : (
-            await client.query<Row>(CONTENT_SQL, [
+            await client.query<Row>(filter.deleted ? TRASH_SQL : CONTENT_SQL, [
               JSON.stringify(hits),
               pattern?.sql ?? null,
             ])
@@ -199,6 +221,7 @@ export function search(
       items: rows.map(
         ({ ownTitle, part, cutStart, cutEnd, ...hit }): SearchHit => ({
           ...hit,
+          deletion: hit.deletion ?? null,
           titleMatches: ownTitle
             ? findMatches(hit.title, pattern?.js ?? null)
             : [],
@@ -306,4 +329,47 @@ const CONTENT_SQL = `
             t.headings[b.n] AS heading, t.starts[array_position(t.headings, t.headings[b.n])] AS heading_at
        FROM (SELECT width_bucket(f.at, t.starts) AS n) b) s
    CROSS JOIN LATERAL (SELECT greatest(s.start, f.at - ${EXCERPT_LEAD}) AS start) x
+   ORDER BY h.n`;
+
+// Under the policy of app.search_trash_entry, which asks for project.edit and for the end anew.
+const TRASH_SQL = `
+  WITH hit AS (
+    SELECT a.n, h.*
+      FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a (hit, n)
+     CROSS JOIN LATERAL jsonb_to_record(a.hit) AS h (kind text, id uuid, place uuid, places uuid[],
+       "hiddenPlaces" integer, below integer, "deletedWith" uuid)
+  )
+  SELECT e.kind, e.object_id AS id, e.title, true AS "ownTitle", NULL AS parent, NULL AS path,
+         (SELECT json_build_object('id', t.id, 'name', t.name) FROM page_type t WHERE t.id = e.type_id)
+           AS "pageType",
+         json_build_object('id', w.id, 'name', w.name) AS workspace,
+         json_build_object('id', p.id, 'kind', p.kind, 'name', pe.title, 'archived', pe.archived) AS place,
+         to_char(e.deleted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "updatedOn",
+         ${instant("e.deleted_at")} AS "updatedAt",
+         ${entryActor("e", "deleted_by", "deleted_token_name")} AS person,
+         NULL AS section, NULL AS "contentState",
+         json_build_object(
+           'deletedAt', ${instant("e.deleted_at")},
+           'deletedBy', ${entryActor("e", "deleted_by", "deleted_token_name")},
+           'restorableUntil', ${restorableUntil("e.workspace_id", "e.deleted_at")},
+           'daysLeft', ceil(extract(epoch FROM
+             NULLIF(app.trash_until(e.workspace_id, e.deleted_at), 'infinity') - now()) / 86400)::integer,
+           'below', h.below,
+           'deletedWith', h."deletedWith",
+           'places', (
+             SELECT COALESCE(json_agg(json_build_object('id', q.id, 'kind', q.kind, 'name', qe.title)
+                                      ORDER BY lower(qe.title), q.id), '[]')
+               FROM place q JOIN search_entry qe ON qe.kind = q.kind AND qe.object_id = q.id
+              WHERE q.id = ANY (h.places)),
+           'hiddenPlaces', h."hiddenPlaces",
+           'version', e.version) AS deletion,
+         substr(e.body, x.start, ${EXCERPT_LENGTH}) AS part,
+         x.start > 1 AS "cutStart", length(e.body) >= x.start + ${EXCERPT_LENGTH} AS "cutEnd"
+    FROM hit h
+    JOIN search_trash_entry e ON e.kind = h.kind AND e.object_id = h.id
+    JOIN workspace w ON w.id = e.workspace_id
+    JOIN place p ON p.id = h.place
+    JOIN search_entry pe ON pe.kind = p.kind AND pe.object_id = p.id
+   CROSS JOIN LATERAL (
+     SELECT greatest(1, coalesce(regexp_instr(e.body, $2::text, 1, 1, 0, 'i'), 0) - ${EXCERPT_LEAD}) AS start) x
    ORDER BY h.n`;
