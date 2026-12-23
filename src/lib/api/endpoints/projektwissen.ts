@@ -7,12 +7,17 @@ import {
   PAGE_TITLE_MAX_LENGTH,
 } from "@/lib/pages/rules";
 import {
+  UNAVAILABLE_REASONS,
+  URL_MAX_LENGTH,
+} from "@/lib/link-previews/protocol";
+import {
   TEAMSPACE_DESCRIPTION_MAX_LENGTH,
   TEAMSPACE_NAME_MAX_LENGTH,
 } from "@/lib/teamspaces/rules";
 import { versionField, type Endpoint } from "../contract";
 import { fieldsParam, listQuery } from "../query";
 import { actorSchema } from "./aufgaben";
+import { linksFieldSchema } from "./verweise";
 import {
   placeGroupEndpoints,
   projectParamsSchema,
@@ -23,6 +28,47 @@ import {
 } from "./zugriff";
 
 export const MARKDOWN_MEDIA_TYPE = "text/markdown";
+
+export const linkPreviewSchema = z.object({
+  id: z.uuid(),
+  status: z.enum(["loading", "ready", "unavailable"]),
+  reason: z
+    .enum([...UNAVAILABLE_REASONS, "fetch-failed", "disabled"])
+    .nullable()
+    .meta({ description: "Why the page is unavailable, null otherwise." }),
+  reloading: z
+    .boolean()
+    .meta({ description: "A ready preview is being loaded again." }),
+  title: z.string().nullable(),
+  description: z.string().nullable(),
+  siteName: z.string().nullable(),
+  hasImage: z.boolean(),
+  hasIcon: z.boolean(),
+  fetchedOn: z
+    .string()
+    .nullable()
+    .meta({ description: "Date of the last load in UTC, YYYY-MM-DD." }),
+});
+
+const addressField = z.string().max(URL_MAX_LENGTH).meta({
+  description:
+    "An http or https address on port 80 or 443, without user or password. The fragment is ignored.",
+});
+export const linkPreviewRequestSchema = z.strictObject({
+  url: addressField,
+  reload: z.boolean().optional().meta({
+    description: "Load an existing preview again, at most once a minute.",
+  }),
+});
+export const linkPreviewParamsSchema = z.object({
+  workspaceId: z.uuid(),
+  previewId: z.uuid(),
+});
+export const linkPreviewAssetParamsSchema = linkPreviewParamsSchema.extend({
+  asset: z.enum(["image", "icon"]),
+});
+
+const LINK_PREVIEWS = "/api/v1/workspaces/{workspaceId}/link-previews";
 
 const historyOnly =
   "null unless the account may see the history in the place, because only then it may see who worked when.";
@@ -135,7 +181,7 @@ export const pageCreationSchema = z.strictObject({
 
 export const pageParamsSchema = z.object({ pageId: z.uuid() });
 export const pageQuerySchema = z.strictObject({
-  fields: fieldsParam(PAGE_RESPONSE_FIELDS, PAGE_RESPONSE_FIELDS),
+  fields: fieldsParam([...PAGE_RESPONSE_FIELDS, "links"], PAGE_RESPONSE_FIELDS),
 });
 export const pageChangeSchema = z
   .strictObject({
@@ -674,7 +720,9 @@ export const projektwissenEndpoints: Endpoint[] = [
       "For everybody who may see its place, without the content. Without fields all of them.",
     params: pageParamsSchema,
     query: pageQuerySchema,
-    responses: { 200: pageSchema.partial() },
+    responses: {
+      200: pageSchema.extend({ links: linksFieldSchema }).partial(),
+    },
   },
   {
     method: "PATCH",
@@ -791,5 +839,32 @@ export const projektwissenEndpoints: Endpoint[] = [
     responses: { 200: pageContentWrittenSchema },
     versioned: "revision",
     errors: [413, 503],
+  },
+  {
+    method: "POST",
+    path: LINK_PREVIEWS,
+    summary: "Request the preview of an external address",
+    description:
+      "Returns the stored preview of the address in the workspace and starts to fetch the page if there is none. Then the status is loading; read it by its id later. Only members of the workspace. New fetches are limited per token or account. While the instance admin has link previews turned off, nothing is fetched: an existing preview is returned, also with reload, and without one the answer is 403 link_previews_disabled.",
+    params: workspaceParamsSchema,
+    body: linkPreviewRequestSchema,
+    responses: { 200: linkPreviewSchema },
+  },
+  {
+    method: "GET",
+    path: `${LINK_PREVIEWS}/{previewId}`,
+    summary: "Read a link preview",
+    description:
+      "The stored preview; never fetches the page. 404 without one. Only members of the workspace.",
+    params: linkPreviewParamsSchema,
+    responses: { 200: linkPreviewSchema },
+  },
+  {
+    method: "GET",
+    path: `${LINK_PREVIEWS}/{previewId}/{asset}`,
+    summary: "The picture or icon of a link preview",
+    description: "The stored content. 404 without one.",
+    params: linkPreviewAssetParamsSchema,
+    responses: { 200: "binary" },
   },
 ];

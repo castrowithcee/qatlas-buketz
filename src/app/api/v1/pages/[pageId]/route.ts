@@ -12,6 +12,7 @@ import {
   throwDeletionRefusal,
   throwPageRefusal,
 } from "@/app/api/v1/pages/refusal";
+import { withLinks } from "@/app/api/v1/links";
 import { changePage, deletePage, getPage, type PageField } from "@/lib/pages";
 
 export const dynamic = "force-dynamic";
@@ -21,13 +22,13 @@ export const GET = apiRoute(
   async ({ request, auth, params }) => {
     const { pageId } = parseInput(pageParamsSchema, params, "parameter");
     const { fields } = parseQuery(pageQuerySchema, new URL(request.url));
-    const page = await getPage(
+    return withLinks(
       auth.actor,
+      "page",
       pageId,
-      selectFields(fields, PAGE_RESPONSE_FIELDS) as PageField[],
+      selectFields(fields, PAGE_RESPONSE_FIELDS),
+      (own) => getPage(auth.actor, pageId, own as PageField[]),
     );
-    if (!page) throw errors.notFound();
-    return Response.json(page);
   },
 );
 

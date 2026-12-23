@@ -1,4 +1,4 @@
-# One image for app, worker and reader: the latter two override the command (node worker.js, node reader.mjs).
+# One image for app, worker, reader and fetcher: the last three override the command.
 FROM node:22.23.4-alpine AS base
 WORKDIR /app
 
@@ -14,7 +14,7 @@ CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
 FROM deps AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
-RUN npm run build && npm run build:worker && npm run build:converter && npm run build:cli && npm run build:reader
+RUN npm run build && npm run build:worker && npm run build:converter && npm run build:cli && npm run build:reader && npm run build:fetcher
 
 FROM base AS runtime
 # Release version for /api/health; a build without the argument reports "dev". Not a secret.
@@ -35,6 +35,8 @@ COPY --from=build --chown=node:node /app/dist/page-converter.js ./dist/page-conv
 COPY --from=build --chown=node:node /app/dist/create-admin.js ./create-admin.js
 # Bundled reader service (pdfjs included); it runs without any secret, see compose.yaml.
 COPY --from=build --chown=node:node /app/dist/reader.mjs ./reader.mjs
+# Bundled fetcher for external link previews: the fetcher service runs node fetcher.js.
+COPY --from=build --chown=node:node /app/dist/fetcher.js ./fetcher.js
 # A new volume mounted here takes over this owner, so that app and worker can write to it.
 RUN mkdir -p /data/files && chown node:node /data/files
 USER node

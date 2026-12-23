@@ -1,0 +1,66 @@
+import type { PoolClient } from "pg";
+import { readAuthEnv } from "@/lib/auth/config";
+import { runAtEnd } from "@/lib/db";
+import type { LinkKind } from "./address";
+import { findDescriptionLinks, listBlockReferences } from "./derive";
+
+/** Keeps the derived links in step with the texts and tells the changes about both ends. */
+
+type Client = Pick<PoolClient, "query">;
+export type ChangedEnd = { kind: LinkKind; id: string };
+
+/**
+ * Records that the links of these objects changed, for those who follow them, without a new version.
+ * Each entry names its own object only. Call it last, like recordChange.
+ */
+export async function recordLinkChanges(
+  client: Client,
+  ends: ChangedEnd[],
+): Promise<void> {
+  if (ends.length === 0) return;
+  await runAtEnd(client, async () => {
+    await client.query("SELECT app.record_link_changes($1, $2)", [
+      ends.map(({ kind }) => kind),
+      ends.map(({ id }) => id),
+    ]);
+  });
+}
+
+/**
+ * Derives the references of a task from its description, in the transaction that writes it. Returns
+ * the other ends that changed, for recordLinkChanges.
+ */
+export async function setTaskReferences(
+  client: Client,
+  taskId: string,
+  description: string,
+): Promise<ChangedEnd[]> {
+  // Every address of an object holds this, so a text without it needs no parsing.
+  const targets = description.includes("/workspaces/")
+    ? findDescriptionLinks(description, readAuthEnv().publicUrl)
+    : [];
+  const { rows } = await client.query<ChangedEnd>(
+    `SELECT end_kind AS kind, end_id AS id FROM app.set_task_references($1, $2, $3)`,
+    [taskId, targets.map(({ kind }) => kind), targets.map(({ id }) => id)],
+  );
+  return rows;
+}
+
+/** The same for the blocks of a page. */
+export async function setPageReferences(
+  client: Client,
+  pageId: string,
+  content: unknown[],
+): Promise<ChangedEnd[]> {
+  const found = listBlockReferences(content);
+  const { rows } = await client.query<ChangedEnd>(
+    `SELECT end_kind AS kind, end_id AS id FROM app.set_page_references($1, $2, $3, $4)`,
+    [
+      pageId,
+      found.map(({ block }) => block),
+      found.map(({ kind }) => kind),
+      found.map(({ id }) => id),
+    ],
+  );
+  return rows;
+}
