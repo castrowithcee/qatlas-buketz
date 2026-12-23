@@ -87,11 +87,14 @@ describe("Rename", () => {
     }
   });
 
-  it("ignores Enter while the input method composes", () => {
+  it("leaves Enter and Escape to the input method while it composes", () => {
     const { save, input } = open();
     type(input, "Neu");
-    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    for (const key of ["Enter", "Escape"]) {
+      fireEvent.keyDown(input, { key, isComposing: true });
+    }
     expect(save).not.toHaveBeenCalled();
+    expect(outer).not.toHaveBeenCalled();
     expect(screen.queryByRole("textbox")).not.toBeNull();
   });
 

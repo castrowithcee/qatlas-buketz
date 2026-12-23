@@ -249,8 +249,10 @@ export function MenuPopover({
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           // A surrounding sheet must stay open.
-          event.preventDefault();
           event.stopPropagation();
+          // The input method takes back what it composes.
+          if (event.nativeEvent.isComposing) return;
+          event.preventDefault();
           close();
           return;
         }
