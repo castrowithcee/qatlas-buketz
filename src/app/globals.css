@@ -176,6 +176,16 @@ body {
     }
   }
 
+  /* The bar of the editor takes its place while somebody writes elsewhere, and room below it within it. */
+  @media (max-width: 47.99rem), (pointer: coarse) {
+    :root:has(.ProseMirror-focused:not([data-pinned] *)) [data-pinned] {
+      display: none;
+    }
+    [data-pinned]:has(.ProseMirror-focused) {
+      padding-bottom: 3.75rem !important;
+    }
+  }
+
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -471,7 +481,10 @@ body {
       min-height: 0;
       accent-color: var(--accent);
     }
+  }
 
+  /* Also for Markdown that is shown without the rest of these styles. */
+  :is(.page-content, [data-markdown]) {
     & [data-align="left"] {
       text-align: left;
     }
@@ -568,7 +581,7 @@ body {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
-    &[data-placeholder] > p:first-child::before {
+    & > p[data-placeholder]::before {
       content: attr(data-placeholder);
       float: left;
       height: 0;

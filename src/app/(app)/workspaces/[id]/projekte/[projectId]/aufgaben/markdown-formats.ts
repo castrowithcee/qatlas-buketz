@@ -1,0 +1,178 @@
+import type { Nodes, Parents, PhrasingContent, Root, RootContent } from "mdast";
+import type { ContainerDirective, TextDirective } from "mdast-util-directive";
+import { MAX_BLOCKS } from "@/lib/pages/format/limits";
+import { LimitError } from "@/lib/pages/format/parser-limits";
+import { MARKS, NODES } from "@/lib/pages/format/schema";
+import { isAllowedUrl } from "@/lib/pages/format/url";
+
+type Checks = Record<string, (value: unknown) => boolean>;
+type Attributes = TextDirective["attributes"];
+
+/** Only the named attributes whose value the format allows, as `data-` attributes for the style sheet. */
+const lookOf = (
+  checks: Checks,
+  attributes: Attributes,
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(attributes ?? {}).flatMap(([name, value]) =>
+      Object.hasOwn(checks, name) && value && checks[name]!(value)
+        ? [[`data-${name === "text" ? "color" : name}`, value]]
+        : [],
+    ),
+  );
+
+const element = (
+  node: TextDirective,
+  hName: string,
+  hProperties: Record<string, string | string[]> = {},
+) => ({ ...node, data: { hName, hProperties } });
+
+/**
+ * Shows what the editor writes beyond usual Markdown. Only the names and values of this file get a look, everything
+ * else stays readable as its source, and no HTML or style of the author is passed on.
+ */
+export function showFormats(
+  tree: Root,
+  source: string,
+  mentions: Record<string, string>,
+) {
+  let cells = 0;
+  const sourceOf = ({ position }: Nodes) =>
+    source.slice(position!.start.offset, position!.end.offset);
+  const inline = (node: Nodes): PhrasingContent => ({
+    type: "text",
+    value: sourceOf(node).replace(/\n[\s>]*/g, " "),
+  });
+  const block = (node: Nodes): RootContent => ({
+    type: "paragraph",
+    data: { hProperties: { className: ["whitespace-pre-wrap"] } },
+    children: [{ type: "text", value: sourceOf(node) }],
+  });
+
+  const directive = (node: TextDirective): Nodes | Nodes[] => {
+    const { name, attributes, children } = node;
+    // Without brackets and braces it is text such as `10:30`.
+    if (sourceOf(node).length === name.length + 1) return inline(node);
+    switch (name) {
+      case "u":
+      case "code":
+        return element(node, name);
+      case "br":
+        return { type: "break" };
+      case "color":
+        return element(
+          node,
+          "span",
+          lookOf(MARKS.get("color")!.attrs!, attributes),
+        );
+      case "style": {
+        const look = lookOf(NODES.get("paragraph")!.attrs!, attributes);
+        return element(node, "span", {
+          ...look,
+          ...("data-align" in look && { className: ["inline-block", "w-4/5"] }),
+        });
+      }
+      case "ref":
+        return children;
+      case "web": {
+        const href = attributes?.href ?? "";
+        const label: PhrasingContent[] =
+          children.length > 0 ? children : [{ type: "text", value: href }];
+        return isAllowedUrl(href)
+          ? { type: "link", url: href, children: label }
+          : label;
+      }
+      case "mention": {
+        const account = attributes?.account?.toLowerCase();
+        return account && Object.hasOwn(mentions, account)
+          ? {
+              ...element(node, "span", {
+                className: [
+                  "bg-active",
+                  "rounded-control",
+                  "px-1",
+                  "font-semibold",
+                ],
+              }),
+              children: [{ type: "text", value: `@${mentions[account]}` }],
+            }
+          : children;
+      }
+      default:
+        return inline(node);
+    }
+  };
+
+  const container = (node: ContainerDirective): Nodes | Nodes[] => {
+    if (node.name === "table") return node.children;
+    if (node.name !== "style") return block(node);
+    const hProperties = lookOf(NODES.get("paragraph")!.attrs!, node.attributes);
+    return node.children.map((child) =>
+      child.type === "paragraph" || child.type === "heading"
+        ? { ...child, data: { hProperties } }
+        : child,
+    );
+  };
+
+  const replace = (node: Nodes): Nodes | Nodes[] => {
+    switch (node.type) {
+      case "textDirective":
+        return directive(node);
+      case "leafDirective":
+        return node.name === "blank"
+          ? { type: "paragraph", children: [{ type: "break" }] }
+          : block(node);
+      case "containerDirective":
+        return container(node);
+      case "footnoteReference":
+        return inline(node);
+      case "footnoteDefinition":
+        return block(node);
+      case "table": {
+        const width = node.children.reduce(
+          (longest, row) => Math.max(longest, row.children.length),
+          node.align?.length ?? 1,
+        );
+        // Every row is filled up to the width, which may be far more than the text has.
+        cells += node.children.length * width;
+        if (cells > MAX_BLOCKS) {
+          throw new LimitError("too_many_blocks", 1, MAX_BLOCKS);
+        }
+        return node;
+      }
+      case "listItem": {
+        // GFM wants text behind the box, the editor writes a task without any.
+        const [first, ...rest] = node.children;
+        const [text, ...more] =
+          first?.type === "paragraph" ? first.children : [];
+        const box =
+          more.length === 0 && text?.type === "text"
+            ? /^\[([ x])\]$/.exec(text.value)
+            : null;
+        return box && node.checked == null
+          ? { ...node, checked: box[1] === "x", children: rest }
+          : node;
+      }
+      default:
+        return node;
+    }
+  };
+
+  // A stack instead of recursion, because marks may be nested thousands of times.
+  const parents: Parents[] = [tree];
+  while (parents.length > 0) {
+    const parent = parents.pop()!;
+    const waiting: Nodes[] = parent.children.toReversed();
+    const children: Nodes[] = [];
+    while (waiting.length > 0) {
+      const next = replace(waiting.pop()!);
+      // Unwrapped ones are looked at in turn.
+      if (Array.isArray(next)) waiting.push(...next.toReversed());
+      else {
+        children.push(next);
+        if ("children" in next) parents.push(next);
+      }
+    }
+    parent.children = children as never;
+  }
+}

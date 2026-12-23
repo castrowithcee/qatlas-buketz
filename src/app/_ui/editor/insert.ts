@@ -10,6 +10,7 @@ import {
 import type { Change } from "./change";
 import {
   emptyParagraph,
+  hasBlock,
   itemType,
   replaceBlocks,
   textblocksIn,
@@ -41,6 +42,7 @@ export const insertBlock =
   (target: Target): Change =>
   (tr) => {
     const { schema } = tr.doc.type;
+    if (!hasBlock(schema, target)) return false;
     const paragraph = emptyParagraph(schema);
     const block =
       target.type === "paragraph"

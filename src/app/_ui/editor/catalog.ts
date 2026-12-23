@@ -3,7 +3,8 @@
 import type { IconName } from "../icons";
 import { selectedBlocks, type FindBlocks } from "./block-range";
 import type { Change } from "./change";
-import { convertBlocks, type Target } from "./convert";
+import type { Schema } from "@tiptap/pm/model";
+import { convertBlocks, hasBlock, type Target } from "./convert";
 import { insertBlock } from "./insert";
 
 export type CatalogBlock = {
@@ -12,6 +13,7 @@ export type CatalogBlock = {
   /** What else somebody may look for, in lower case. */
   words: string[];
   icon: IconName;
+  target: Target;
   /** A new one at the cursor. */
   insert: Change;
   /** What is there already becomes such a block. Missing where a block holds nothing. */
@@ -29,6 +31,7 @@ const block = (
   label,
   words,
   icon,
+  target,
   insert: insertBlock(target),
   ...(target.type !== "horizontalRule" && {
     convert: (find = selectedBlocks) => convertBlocks(target, find),
@@ -147,6 +150,10 @@ export const CATALOG: CatalogBlock[] = [
     "divider",
   ),
 ];
+
+/** Those that the schema has. */
+export const catalogOf = (schema: Schema): CatalogBlock[] =>
+  CATALOG.filter(({ target }) => hasBlock(schema, target));
 
 /** The blocks that fit to what was typed, the best first. */
 export function searchCatalog(query: string): CatalogBlock[] {

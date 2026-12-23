@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SafeMarkdown } from "../markdown";
+import { SafeMarkdown } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/markdown";
 import { MentionTextarea } from "./mention-field";
 
 beforeEach(() => vi.useFakeTimers());
@@ -29,12 +29,15 @@ function Field({
 }) {
   const [value, setValue] = useState("");
   return (
-    <MentionTextarea
-      label="Text"
-      value={value}
-      onText={setValue}
-      search={search}
-    />
+    <>
+      <label htmlFor="text">Text</label>
+      <MentionTextarea
+        id="text"
+        value={value}
+        onText={setValue}
+        search={search}
+      />
+    </>
   );
 }
 

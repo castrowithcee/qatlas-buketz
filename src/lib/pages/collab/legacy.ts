@@ -1,16 +1,10 @@
 /** Format 0: pages that still hold their Markdown. */
 
 import * as Y from "yjs";
-import { assignBlockIds } from "../format/ids";
-import { markdownToPage, type SourcePlace } from "../format/read";
-import { NODES } from "../format/schema";
-import {
-  FORMAT_VERSION,
-  PLACEHOLDER,
-  type Page,
-  type UnknownNode,
-} from "../format/types";
-import { checkPage, type SchemaName } from "../format/validate";
+import type { SourcePlace } from "../format/read";
+import type { Page } from "../format/types";
+import type { SchemaName } from "../format/validate";
+import { readMarkdownText } from "./read-text";
 import { blockIdFrom } from "./repair";
 import { createTypes, FRAGMENT } from "./state";
 
@@ -35,46 +29,10 @@ export function readAnyText(
   markdown: string,
   schema?: SchemaName,
 ): { page: Page; places: SourcePlace[] | null } {
-  let count = 0;
-  const createId = () => blockIdFrom(`${pageId}:${count++}`);
-  const toPage = (content: UnknownNode[]) =>
-    checkPage(
-      assignBlockIds(
-        { formatVersion: FORMAT_VERSION, type: "doc", content },
-        createId,
-      ),
-      schema,
-    );
-
-  const read = markdownToPage(markdown, schema);
-  if (read.ok) {
-    const { content = [] } = read.page;
-    const result = toPage(content.map(withoutPlaceholders));
-    if (result.ok) return { page: result.page, places: read.places };
-  }
-  // The text was accepted before there were limits. As code it stays readable, and nothing of it is missing.
-  const text = markdown
-    .toWellFormed()
-    .replace(/\r\n?/g, "\n")
-    .replace(/(?![\n\t])\p{Cc}/gu, "");
-  count = 0;
-  const code = toPage([
-    { type: "codeBlock", content: [{ type: "text", text }] },
-  ]);
-  if (!code.ok) throw new Error("A code block takes any text.");
-  return { page: code.page, places: null };
-}
-
-/** The author wrote `::unsupported` as text, there is no block it could stand for. */
-function withoutPlaceholders(node: UnknownNode): UnknownNode {
-  if (node.type === PLACEHOLDER) {
-    const { id, label } = node.attrs as { id?: string; label: string };
-    const text = `::${PLACEHOLDER}[${label}]${id ? `{#${id}}` : ""}`;
-    return { type: "paragraph", content: [{ type: "text", text }] };
-  }
-  if (NODES.get(node.type)?.content === "inline" || !node.content) return node;
-  const content = (node.content as UnknownNode[]).map(withoutPlaceholders);
-  return { ...node, content };
+  return readMarkdownText(markdown, schema, () => {
+    let count = 0;
+    return () => blockIdFrom(`${pageId}:${count++}`);
+  });
 }
 
 function encodePage(page: Page): Uint8Array {

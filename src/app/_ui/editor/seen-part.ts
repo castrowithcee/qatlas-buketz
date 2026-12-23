@@ -3,30 +3,62 @@
 import { Extension, type Editor } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
+import { scrollerOf } from "../drag";
 import { seenArea } from "../place-box";
 
 /** Between the cursor and the edge, as ProseMirror has it by itself. */
 const GAP = 5;
 
-const coverKey = new PluginKey("cover");
-const coverPlugin = () =>
-  new Plugin({
+/** The bar that is pinned over the end of what the editor stands in, as `[data-pinned]` in the style sheet. */
+const pinnedOver = (dom: Element): number =>
+  dom.closest("[data-pinned]")
+    ? 0
+    : (document.querySelector<HTMLElement>("[data-pinned]")?.offsetHeight ?? 0);
+
+const coverKey = new PluginKey<{ top: number; bottom: number }>("cover");
+const coverPlugin = () => {
+  let dom: Element | null = null;
+  const cover = { top: 0, bottom: 0 };
+  const bottom = () => cover.bottom + (dom ? pinnedOver(dom) : 0);
+  return new Plugin({
     key: coverKey,
+    state: { init: () => cover, apply: () => cover },
+    view(view) {
+      dom = view.dom;
+      return {};
+    },
     // Read each time the cursor is brought into view.
     props: {
-      scrollThreshold: { left: 0, right: 0, top: 0, bottom: 0 },
-      scrollMargin: { left: GAP, right: GAP, top: GAP, bottom: GAP },
+      scrollThreshold: {
+        left: 0,
+        right: 0,
+        get top() {
+          return cover.top;
+        },
+        get bottom() {
+          return bottom();
+        },
+      },
+      scrollMargin: {
+        left: GAP,
+        right: GAP,
+        get top() {
+          return cover.top + GAP;
+        },
+        get bottom() {
+          return bottom() + GAP;
+        },
+      },
     },
   });
+};
 
 /** How much of the window hides the cursor. ProseMirror takes the seen part for one that begins at its top. */
 export function setCover(
   state: EditorState,
-  { top, bottom }: { top: number; bottom: number },
+  cover: { top: number; bottom: number },
 ) {
-  const { props } = coverKey.get(state)!;
-  Object.assign(props.scrollThreshold!, { top, bottom });
-  Object.assign(props.scrollMargin!, { top: top + GAP, bottom: bottom + GAP });
+  Object.assign(coverKey.getState(state)!, cover);
 }
 
 /** Something in the text that has to stay where it is: the cursor, or without one in view the first block that is. */
@@ -64,7 +96,9 @@ export const SeenPart = Extension.create({
       if (!anchor) return;
       const by = anchor.now() - anchor.top;
       anchor = null;
-      if (Math.abs(by) >= 1) window.scrollBy(0, by);
+      if (Math.abs(by) >= 1) {
+        (scrollerOf(editor.view.dom.parentElement) ?? window).scrollBy(0, by);
+      }
     });
   },
 });

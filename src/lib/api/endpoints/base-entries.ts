@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
+  MAX_LOOKUP_VALUES,
+  MAX_NAMED_LINKS,
   MAX_WRITTEN_ENTRIES,
 } from "@/lib/bases/rules";
 import { errorSchema, versionField, type Endpoint } from "../contract";
@@ -13,13 +15,13 @@ import { baseFieldTableParamsSchema } from "./base-fields";
 export const ENTRIES_MAX_BYTES = 8 * 1024 * 1024;
 
 const VALUES =
-  "by fieldId: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids";
+  "by fieldId: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids or of the ids of what is linked";
 const description = z.string().meta({
   description: `Plain text, at most ${BASE_DESCRIPTION_MAX_LENGTH} characters after trimming.`,
 });
 const newValues = z.record(z.uuid(), valueField);
 const changedValues = newValues.optional().meta({
-  description: `New values ${VALUES}. null empties a field, which differs from 0 and false, and is refused for a required one. Fields that are not named stay as they are. A value that is not changed can stay, even if its option became inactive.`,
+  description: `New values ${VALUES}. null empties a field, which differs from 0 and false, and is refused for a required one. Fields that are not named stay as they are. A value that is not changed can stay, even if its option became inactive. The list of a link field is set as a whole, in its order. Links to what the account may not see and to what is in the trash stay behind it, and an id of these is refused like one that does not exist. In a field that takes one link a new one replaces it.`,
 });
 
 export const baseEntrySchema = z.object({
@@ -29,9 +31,55 @@ export const baseEntrySchema = z.object({
     description:
       "The value of the first field as text, of an option its name. null when it is empty.",
   }),
-  values: newValues.meta({
-    description: `Values ${VALUES}. Fields of type created_at and updated_at are ISO 8601 in UTC, created_by and updated_by an account id. A field that is missing here is empty, which differs from 0 and false.`,
-  }),
+  values: z
+    .record(
+      z.uuid(),
+      z.union([
+        valueField,
+        z.array(z.union([z.string(), z.number(), z.boolean()])),
+      ]),
+    )
+    .meta({
+      description: `Values ${VALUES}. Fields of type created_at and updated_at are ISO 8601 in UTC, created_by and updated_by an account id. A lookup has a number, the smallest or largest value as its type demands, or a list of values in the order of the links, without empty ones. An average has at most 10 decimals, and only a count is 0 without links. A field that is missing here is empty, which differs from 0 and false, but links and lookups tell whether there are links to what the account may not see.`,
+    }),
+  links: z
+    .record(
+      z.uuid(),
+      z.object({
+        targets: z
+          .array(z.object({ id: z.uuid(), name: z.string().nullable() }))
+          .meta({
+            description: `The first ${MAX_NAMED_LINKS} of those in values, with the name of the entry or project or the title of the task or page.`,
+          }),
+        hidden: z.int().meta({
+          description:
+            "Number of further links to what the account may not see. What is in the trash is neither shown nor counted until it is restored.",
+        }),
+      }),
+    )
+    .optional()
+    .meta({
+      description:
+        "By fieldId for the fields of type link that are not empty. Missing when the table has no such field.",
+    }),
+  lookups: z
+    .record(
+      z.uuid(),
+      z.object({
+        hidden: z.int().meta({
+          description:
+            "Number of linked entries, tasks, projects or pages that the account may not see. They do not count in the value.",
+        }),
+        more: z.int().meta({
+          description: `Number of further values of a list, which holds the first ones, at most ${MAX_LOOKUP_VALUES} and about 100,000 characters.`,
+        }),
+      }),
+    )
+    .optional()
+    .meta({
+      description:
+        "By fieldId for the fields of type lookup whose value lacks something. Missing when the table has no such field.",
+    }),
   description: z
     .string()
     .meta({ description: "Plain text, empty without one." }),
@@ -121,15 +169,17 @@ const RULE =
   "Needs the permission to edit in the base. An archived base answers 409 base_archived.";
 const MERGE =
   "The version may be an older one: what others changed since then stays, and 409 version_conflict comes only when one of the same fields, the description or the order changed after it. A change that changes nothing keeps the version.";
+const LINKS =
+  "When a link field has another side, the entries there change as well and get a new version. An entry there that takes one link and has it already is refused: remove that link first. A linked task, project or page keeps its version.";
 const COMPUTED =
-  "Fields of type created_at, updated_at, created_by and updated_by cannot be written.";
+  "Fields of type created_at, updated_at, created_by, updated_by and lookup cannot be written.";
 
 export const baseEntryEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: ENTRIES,
     summary: "Create an entry",
-    description: `${RULE} The entry stands behind all others. ${COMPUTED}`,
+    description: `${RULE} The entry stands behind all others. ${LINKS} ${COMPUTED}`,
     params: baseFieldTableParamsSchema,
     body: baseEntryCreationSchema,
     responses: { 201: baseEntrySchema },
@@ -151,7 +201,7 @@ export const baseEntryEndpoints: Endpoint[] = [
     method: "PATCH",
     path: ENTRY,
     summary: "Change an entry",
-    description: `${RULE} Changes values, description or order. ${MERGE} ${COMPUTED} Returns it with its version.`,
+    description: `${RULE} Changes values, description or order. ${MERGE} ${LINKS} ${COMPUTED} Returns it with its version.`,
     params: baseEntryParamsSchema,
     body: baseEntryChangeSchema,
     responses: { 200: baseEntrySchema },
@@ -165,7 +215,7 @@ export const baseEntryEndpoints: Endpoint[] = [
     method: "POST",
     path: `${ENTRIES}/batch`,
     summary: "Create and change many entries",
-    description: `${RULE} Takes up to ${MAX_WRITTEN_ENTRIES} entries of one table and counts as one request, each entry as one change. The valid ones are written together, a wrong one does not stop the others: the answer is 200 as soon as the call itself is valid, so read the status of each result. ${MERGE} ${COMPUTED} The order is changed with the single call. The body is at most ${ENTRIES_MAX_BYTES / 1024 / 1024} MiB, about 8 KB for each of ${MAX_WRITTEN_ENTRIES} entries, else 413: split it then into several calls.`,
+    description: `${RULE} Takes up to ${MAX_WRITTEN_ENTRIES} entries of one table and counts as one request, each entry as one change. The valid ones are written together, a wrong one does not stop the others: the answer is 200 as soon as the call itself is valid, so read the status of each result. ${MERGE} ${LINKS} Links are set in the order of the entries sent. ${COMPUTED} The order is changed with the single call. The body is at most ${ENTRIES_MAX_BYTES / 1024 / 1024} MiB, about 8 KB for each of ${MAX_WRITTEN_ENTRIES} entries, else 413: split it then into several calls.`,
     params: baseFieldTableParamsSchema,
     body: baseEntryBatchSchema,
     responses: { 200: baseEntryBatchResultSchema },

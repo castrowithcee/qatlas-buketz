@@ -7,7 +7,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type FormEvent,
+  type KeyboardEvent,
 } from "react";
 import { Button } from "../button";
 import { controlClass } from "../choice";
@@ -139,6 +139,16 @@ export function FormatControls({
   );
 }
 
+/** Whether Enter was pressed in an input, which then does nothing to a form around it. */
+export function isEnter(event: KeyboardEvent): boolean {
+  const { key, nativeEvent, target } = event;
+  if (key !== "Enter" || nativeEvent.isComposing) return false;
+  if (!(target instanceof HTMLInputElement)) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  return true;
+}
+
 /** Asks for the address of a link. Without a selection the address itself is written. */
 export function LinkForm({ editor }: { editor: Editor }) {
   const [before] = useState(() => linkIn(editor.state));
@@ -148,10 +158,7 @@ export function LinkForm({ editor }: { editor: Editor }) {
   useEffect(() => input.current!.focus(), []);
 
   const finish = (change?: Change) => leaveTool(editor, change);
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    // The form of a surrounding page is another one.
-    event.stopPropagation();
+  function submit() {
     if (!address.trim()) return finish(before ? setLink(null) : undefined);
     const href = toAddress(address);
     if (href) finish(setLink(href));
@@ -159,9 +166,10 @@ export function LinkForm({ editor }: { editor: Editor }) {
   }
 
   return (
-    <form
-      onSubmit={submit}
+    // No form: the editor may stand in one, and Chromium keeps the submit of a form within another from React.
+    <div
       onKeyDown={(event) => {
+        if (isEnter(event)) return submit();
         if (event.key !== "Escape") return;
         event.stopPropagation();
         finish();
@@ -173,7 +181,6 @@ export function LinkForm({ editor }: { editor: Editor }) {
         <input
           ref={input}
           data-autofocus
-          name="address"
           inputMode="url"
           autoComplete="off"
           autoCapitalize="none"
@@ -188,7 +195,7 @@ export function LinkForm({ editor }: { editor: Editor }) {
           }}
         />
       </label>
-      <Button type="submit" look="primary">
+      <Button look="primary" onClick={submit}>
         Übernehmen
       </Button>
       {before && (
@@ -210,7 +217,7 @@ export function LinkForm({ editor }: { editor: Editor }) {
           https://example.org
         </p>
       )}
-    </form>
+    </div>
   );
 }
 
