@@ -152,7 +152,7 @@ export function movePage(
   });
 }
 
-async function endOfLevel(
+export async function endOfLevel(
   client: PoolClient,
   placeId: string,
   parentId: string | null,
@@ -185,6 +185,29 @@ type Transfer = {
   archived: boolean;
 };
 
+/** Whether the actor may put pages of the workspace into the place, and whether it is archived. */
+export async function checkTarget(
+  client: PoolClient,
+  workspaceId: string,
+  target: PagePlace,
+): Promise<
+  | { status: "ok"; archived: boolean }
+  | { status: "place_not_found" | "place_forbidden" }
+> {
+  const may = (permission: "project.view" | "project.edit") =>
+    clientHasPlacePermission(client, target.kind, target.id, permission);
+  if (!(await may("project.view"))) return { status: "place_not_found" };
+  const place = await client.query<{ archived: boolean }>(
+    `SELECT COALESCE((SELECT archived_at IS NOT NULL FROM project WHERE id = $1),
+                     (SELECT archived_at IS NOT NULL FROM teamspace WHERE id = $1)) AS archived
+       FROM place WHERE id = $1 AND workspace_id = $2`,
+    [target.id, workspaceId],
+  );
+  if (!place.rows[0]) return { status: "place_not_found" };
+  if (!(await may("project.edit"))) return { status: "place_forbidden" };
+  return { status: "ok", archived: place.rows[0].archived };
+}
+
 /** What moving to the place would take along, or why it may not happen. Writes and locks nothing. */
 async function selectTransfer(
   client: PoolClient,
@@ -193,17 +216,8 @@ async function selectTransfer(
 ): Promise<Transfer | PlaceMoveRefusal> {
   const source = await selectSource(client, pageId);
   if (source.status !== "ok") return source;
-  const may = (permission: "project.view" | "project.edit") =>
-    clientHasPlacePermission(client, target.kind, target.id, permission);
-  if (!(await may("project.view"))) return { status: "place_not_found" };
-  const place = await client.query<{ archived: boolean }>(
-    `SELECT COALESCE((SELECT archived_at IS NOT NULL FROM project WHERE id = $1),
-                     (SELECT archived_at IS NOT NULL FROM teamspace WHERE id = $1)) AS archived
-       FROM place WHERE id = $1 AND workspace_id = $2`,
-    [target.id, source.workspaceId],
-  );
-  if (!place.rows[0]) return { status: "place_not_found" };
-  if (!(await may("project.edit"))) return { status: "place_forbidden" };
+  const place = await checkTarget(client, source.workspaceId, target);
+  if (place.status !== "ok") return place;
   const { rows } = await client.query<{ id: string }>(
     `WITH RECURSIVE below (id) AS (
        SELECT $1::uuid
@@ -220,7 +234,7 @@ async function selectTransfer(
     source,
     ids: stays ? [] : rows.map(({ id }) => id),
     pages: rows.length,
-    archived: !stays && place.rows[0].archived,
+    archived: !stays && place.archived,
   };
 }
 
@@ -254,20 +268,41 @@ export async function previewPageMove(
     if (transfer.ids.length === 0) {
       return { status: "ok" as const, pages: transfer.pages, readers: [] };
     }
-    // Owners see every place, so they are never new.
-    const { rows } = await client.query<{ id: string }>(
-      `SELECT app.accounts_with_permission($1, 'project.view') AS id
-       EXCEPT SELECT app.accounts_with_permission($2, 'project.view')`,
-      [target.id, transfer.source.placeId],
-    );
     return {
       status: "ok" as const,
       pages: transfer.pages,
-      readers: rows.map(({ id }) => id),
+      readers: await selectNewReaders(
+        client,
+        target.id,
+        transfer.source.placeId,
+      ),
     };
   });
   if (result.status !== "ok") return result;
-  const { pages, readers } = result;
+  return describeNewReaders(actor, target, result.pages, result.readers);
+}
+
+/** Who sees the target but not the other place. */
+export async function selectNewReaders(
+  client: PoolClient,
+  targetId: string,
+  placeId: string,
+): Promise<string[]> {
+  // Owners see every place, so they are never new.
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT app.accounts_with_permission($1, 'project.view') AS id
+     EXCEPT SELECT app.accounts_with_permission($2, 'project.view')`,
+    [targetId, placeId],
+  );
+  return rows.map(({ id }) => id);
+}
+
+export async function describeNewReaders(
+  actor: Actor,
+  target: PagePlace,
+  pages: number,
+  readers: string[],
+): Promise<PageMovePreview> {
   if (readers.length === 0) return { status: "ok", pages, newReaders: [] };
   const list = await listPlaceMembers(target.kind, actor, target.id);
   if (list.status !== "ok") return { status: "place_not_found" };
@@ -314,6 +349,7 @@ export function movePageToPlace(
       );
       if (!open.rows[0]!.open) return { status: "archived" as const };
       const position = await endOfLevel(client, target.id, null);
+      await client.query("SELECT app.detach_trashed_subpages($1)", [ids]);
       // One statement: parent and subpages are compared when all rows have their new place.
       const moved = await client.query<{ id: string; version: number }>(
         `UPDATE page SET place_id = $2,
