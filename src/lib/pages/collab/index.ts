@@ -45,6 +45,12 @@ export const openPage = (source: Source): Promise<OpenResult> =>
 export const renderPage = (input: RenderInput): Promise<RenderResult> =>
   conversions.run("renderPage", input);
 
+/** The Yjs state of a page that still holds its Markdown, the same bytes every time. */
+export const convertMarkdown = (input: {
+  pageId: string;
+  markdown: string;
+}): Promise<Uint8Array> => conversions.run("convertMarkdown", input);
+
 /** Before the lock: turns Markdown into a change of the revision its author has read. */
 export const prepareWrite = (input: PrepareInput): Promise<PrepareResult> =>
   conversions.run("prepareWrite", input);

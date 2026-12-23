@@ -1,8 +1,18 @@
 /** What the conversion process can do. Everything takes and gives plain data. */
 
+import { legacyState } from "./legacy";
 import { mergeWrite } from "./merge";
 import { openPage, renderPage } from "./output";
 import { prepareWrite } from "./prepare";
 
-export const TASKS = { openPage, renderPage, prepareWrite, mergeWrite };
+const convertMarkdown = (input: { pageId: string; markdown: string }) =>
+  legacyState(input.pageId, input.markdown);
+
+export const TASKS = {
+  openPage,
+  renderPage,
+  prepareWrite,
+  mergeWrite,
+  convertMarkdown,
+};
 export type Tasks = typeof TASKS;
