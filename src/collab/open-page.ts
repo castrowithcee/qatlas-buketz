@@ -8,6 +8,7 @@ import {
 } from "@/lib/pages";
 import { PageCopy } from "@/lib/pages/collab/copy";
 import { FORMAT_VERSION } from "@/lib/pages/format/types";
+import type { Peer } from "./peer";
 
 /**
  * A page that somebody has open. Its document only ever holds what is stored: Hocuspocus sends
@@ -56,7 +57,7 @@ export class OpenPage {
       const connections = this.document.getConnections();
       const actors = new Map(
         connections.map(({ context }) => {
-          const { actor } = context as { actor: Actor };
+          const { actor } = (context as { peer: Peer }).peer.account!;
           return [actor.accountId, actor];
         }),
       );

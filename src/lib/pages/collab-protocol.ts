@@ -6,11 +6,31 @@ export const collabPath = (pageId: string) => `/collab/${pageId}`;
 /** In bytes. A larger message ends the connection with code 1009. */
 export const COLLAB_MESSAGE_MAX_BYTES = 1_000_000;
 
-/** Why the service ends a connection. The browser comes back by itself only after the first two. */
+/**
+ * In bytes, for everything sent before the answer to the sign-in. A larger message ends the
+ * connection with code 1009, too much in total with `later`.
+ */
+export const COLLAB_SIGN_IN_MAX_BYTES = 128_000;
+
+/** How often the service sends a sign of life. */
+export const COLLAB_HEARTBEAT_MS = 30_000;
+/**
+ * For `messageReconnectTimeout` of the provider, which otherwise takes the connection for dead after
+ * 30 seconds of silence. Two signs of life may get lost.
+ */
+export const COLLAB_SILENCE_MS = 75_000;
+
+/**
+ * Why the service ends a connection. The browser comes back by itself only after the first two.
+ * Without ending it, the service repeats the answer to the sign-in when the right to edit is gone or
+ * back: the provider emits `authenticated` with the scope `readonly` or `read-write` once more.
+ */
 export const COLLAB_CLOSE = {
   restart: { code: 1012, reason: "restart" },
   /** Something failed here, such as storing a change. Nothing that came after it is confirmed. */
   later: { code: 1013, reason: "later" },
+  /** This page or the service has as many connections as it takes. The page is read without one. */
+  full: { code: 4429, reason: "full" },
   unauthenticated: { code: 4401, reason: "unauthenticated" },
   /** The right to edit is gone. A new connection only reads. */
   forbidden: { code: 4403, reason: "forbidden" },

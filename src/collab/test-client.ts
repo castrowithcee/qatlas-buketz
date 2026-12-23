@@ -5,7 +5,7 @@ import {
   HocuspocusProviderWebsocket,
 } from "@hocuspocus/provider";
 import * as Y from "yjs";
-import { collabPath } from "@/lib/pages/collab-protocol";
+import { COLLAB_SILENCE_MS, collabPath } from "@/lib/pages/collab-protocol";
 import { FRAGMENT } from "@/lib/pages/collab/state";
 import { FORMAT_VERSION } from "@/lib/pages/format/types";
 
@@ -30,6 +30,7 @@ export function openClient(
     delay: 20,
     minDelay: 20,
     maxDelay: 200,
+    messageReconnectTimeout: COLLAB_SILENCE_MS,
   });
   const provider = new HocuspocusProvider({
     websocketProvider: socket,

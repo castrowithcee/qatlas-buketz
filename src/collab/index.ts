@@ -24,12 +24,17 @@ getPool().on("error", (error) =>
 );
 
 const collab = createCollab();
-const stopListening = listen("buketz_pages", {
-  notify: (payload) => {
+// On one connection: a change that follows on the end of a right is then told after it.
+const stopListening = listen(["buketz_pages", "buketz_access"], {
+  notify: (payload, channel) => {
+    if (channel === "buketz_access") return collab.accessChanged(payload);
     const [pageId, revision] = payload.split(" ");
     collab.pageChanged(pageId!, Number(revision));
   },
-  connect: collab.catchUp,
+  connect: () => {
+    collab.accessChanged();
+    collab.catchUp();
+  },
 });
 const round = setInterval(collab.catchUp, ROUND_MS);
 

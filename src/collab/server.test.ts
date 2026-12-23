@@ -1,12 +1,26 @@
-import { randomUUID } from "node:crypto";
-import type { AddressInfo } from "node:net";
+import { randomBytes, randomUUID } from "node:crypto";
+import { connect, type AddressInfo } from "node:net";
 import * as encoding from "lib0/encoding";
-import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import * as Y from "yjs";
-import { COLLAB_CLOSE, collabPath } from "@/lib/pages/collab-protocol";
+import {
+  COLLAB_CLOSE,
+  COLLAB_SIGN_IN_MAX_BYTES,
+  collabPath,
+} from "@/lib/pages/collab-protocol";
 import type { PageCopy } from "@/lib/pages/collab/copy";
 import { createRandom } from "@/lib/pages/format/random-page";
 import { createTypes, FRAGMENT, loadDoc } from "@/lib/pages/collab/state";
+import type { LiveConnection } from "@/lib/pages";
 import { createCollab, type Collab } from "./server";
 import { openClient, type TestClient } from "./test-client";
 
@@ -22,16 +36,36 @@ const stored = vi.hoisted(() => ({
   pages: {} as Record<string, Uint8Array[]>,
   /** Runs before a change is stored. */
   before: async () => {},
+  /** Runs before it is answered what connections may do. */
+  beforeCheck: async () => {},
+  /** Accounts that may not do everything. */
+  rights: {} as Record<string, "view" | null | undefined>,
+  signedOut: new Set<string>(),
 }));
+const accessOf = vi.hoisted(() => (account: string): "edit" | "view" | null => {
+  const right = stored.rights[account];
+  return right === undefined ? "edit" : right;
+});
 vi.mock("@/lib/auth/access", () => ({
   getSessionFor: async (headers: Headers) => {
     const account = /^account=(\w+)$/.exec(headers.get("cookie") ?? "")?.[1];
-    return account ? { user: { id: account } } : null;
+    return account && !stored.signedOut.has(account)
+      ? { user: { id: account }, session: { id: account } }
+      : null;
   },
 }));
 vi.mock("@/lib/pages", () => ({
   checkLiveAccess: async ({ accountId }: { accountId: string }) =>
-    accountId === "outsider" ? null : accountId === "reader" ? "view" : "edit",
+    accessOf(accountId),
+  checkLiveConnections: async (connections: LiveConnection[]) => {
+    await stored.beforeCheck();
+    return connections.map(({ accountId, sessionId }) => ({
+      isSignedIn: !stored.signedOut.has(sessionId),
+      workspaceId: "workspace",
+      canView: accessOf(accountId) !== null,
+      canEdit: accessOf(accountId) === "edit",
+    }));
+  },
   readLiveContent: async (_actor: unknown, id: string) => ({
     revision: stored.pages[id]!.length,
     updates: [...stored.pages[id]!],
@@ -72,29 +106,60 @@ beforeAll(async () => {
   vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
-  collab = createCollab();
-  await new Promise<void>((done) => collab.server.listen(0, done));
-  const { port } = collab.server.address() as AddressInfo;
-  url = `http://127.0.0.1:${port}`;
+  ({ collab, url } = await start());
 });
 afterAll(() => collab.stop());
 
-const clients: TestClient[] = [];
+async function start(limits?: Parameters<typeof createCollab>[0]) {
+  const collab = createCollab(limits);
+  await new Promise<void>((done) => collab.server.listen(0, done));
+  const { port } = collab.server.address() as AddressInfo;
+  return { collab, url: `http://127.0.0.1:${port}` };
+}
+
+const clients: { destroy: () => void }[] = [];
+beforeEach(() => {
+  stored.before = async () => {};
+  stored.beforeCheck = async () => {};
+  stored.rights = { reader: "view", outsider: null };
+  stored.signedOut.clear();
+});
 afterEach(() => {
   for (const client of clients.splice(0)) client.destroy();
-  stored.before = async () => {};
 });
 
-function open(account: string, token?: string) {
+function open(account: string, token?: string, at = url) {
   const headers = { Cookie: `account=${account}`, Origin: ORIGIN };
-  const client = openClient(url, page, headers, token);
+  const client = openClient(at, page, headers, token);
   clients.push(client);
   return client;
 }
-async function editing(account: string) {
-  const client = open(account);
+async function editing(account: string, at = url) {
+  const client = open(account, undefined, at);
   await soon(() => expect(client.isSaved()).toBe(true));
   return client;
+}
+/** A connection that says only what it is told to. */
+async function openRaw(at = url, account = "") {
+  const headers = { Cookie: `account=${account}`, Origin: ORIGIN };
+  const address = at.replace("http", "ws") + collabPath(page);
+  const socket = new WebSocket(address, { headers } as never);
+  socket.binaryType = "arraybuffer";
+  clients.push({ destroy: () => socket.close() });
+  const closed: number[] = [];
+  const received: number[][] = [];
+  socket.onclose = ({ code }) => closed.push(code);
+  socket.onmessage = ({ data }) => received.push([...new Uint8Array(data)]);
+  await new Promise((done) => (socket.onopen = done));
+  const send = (bytes: number[], address = page) => {
+    const encoder = encoding.createEncoder();
+    encoding.writeVarString(encoder, address);
+    encoding.writeUint8Array(encoder, Uint8Array.from(bytes));
+    socket.send(encoding.toUint8Array(encoder));
+  };
+  // Of the protocol: sign in, with format 1.
+  const signIn = () => send([2, 0, 1, "1".charCodeAt(0)]);
+  return { socket, closed, received, send, signIn };
 }
 function startWith(text: string) {
   const doc = new Y.Doc();
@@ -157,7 +222,9 @@ it("hands out nothing that could not be stored, and takes it again later", async
 
 it("keeps everything when several write at once", async () => {
   startWith("-");
-  const writers = await Promise.all(["anna", "ben", "cara"].map(editing));
+  const writers = await Promise.all(
+    ["anna", "ben", "cara"].map((account) => editing(account)),
+  );
   for (let round = 0; round < 10; round++) {
     writers.forEach(({ text }, n) => text.insert(text.length, "abc"[n]!));
     // As another writer that only the database knows of.
@@ -267,6 +334,197 @@ it("refuses another origin and other addresses", async () => {
   expect(await status(collabPath(page), "https://other.test")).toBe("refused");
   expect(await status(collabPath(page))).toBe("refused");
   expect(await status("/collab/x", ORIGIN)).toBe("refused");
+});
+
+describe("a right that ends", () => {
+  it.each([
+    [
+      "the session",
+      (): void => void stored.signedOut.add("ben"),
+      "unauthenticated",
+    ],
+    ["the page", (): void => void (stored.rights.ben = null), "notFound"],
+  ] as const)("ends the connection without %s", async (_, take, close) => {
+    startWith("Start");
+    const [anna, ben] = [await editing("anna"), await editing("ben")];
+    take();
+    collab.accessChanged("ben");
+    await soon(() => expect(ben.closed).toEqual([COLLAB_CLOSE[close]]));
+    expect(anna.closed).toEqual([]);
+  });
+
+  it("leaves reading when only editing ended, and gives it back", async () => {
+    startWith("Start");
+    const [anna, ben] = [await editing("anna"), await editing("ben")];
+    const { provider } = ben;
+    stored.rights.ben = "view";
+    collab.accessChanged("workspace");
+    await soon(() => expect(provider.authorizedScope).toBe("readonly"));
+    ben.text.insert(0, "x");
+    anna.text.insert(5, "!");
+    await reads(ben, "xStart!");
+    expect(storedText()).toBe("Start!");
+    delete stored.rights.ben;
+    collab.accessChanged("workspace");
+    await soon(() => expect(provider.authorizedScope).toBe("read-write"));
+    ben.text.insert(0, "y");
+    await reads(anna, "yxStart!");
+    expect(ben.closed).toEqual([]);
+  });
+
+  it("lets nothing out to who may have lost it, and nothing in", async () => {
+    startWith("Start");
+    const [anna, ben] = [await editing("anna"), await editing("ben")];
+    const seen = vi.fn();
+    ben.provider.document.on("update", seen);
+    let answer = () => {};
+    stored.beforeCheck = () => new Promise((done) => (answer = done));
+    collab.accessChanged("ben");
+    anna.text.insert(5, "!");
+    await soon(() => expect(anna.isSaved()).toBe(true));
+    // Another change of the rights, while the first question has no answer yet.
+    collab.accessChanged("ben");
+    stored.beforeCheck = async () => {};
+    answer();
+    await reads(ben, "Start!");
+
+    stored.beforeCheck = () => new Promise((done) => (answer = done));
+    collab.accessChanged("ben");
+    seen.mockClear();
+    anna.text.insert(6, "?");
+    await soon(() => expect(anna.isSaved()).toBe(true));
+    ben.text.insert(0, "x");
+    seen.mockClear();
+    await new Promise((done) => setTimeout(done, 100));
+    stored.signedOut.add("ben");
+    answer();
+    await soon(() =>
+      expect(ben.closed).toEqual([COLLAB_CLOSE.unauthenticated]),
+    );
+    expect(seen).not.toHaveBeenCalled();
+    expect(storedText()).toBe("Start!?");
+  });
+
+  it("is noticed when it ends during the sign-in", async () => {
+    startWith("Start");
+    await editing("anna");
+    // Let in, and only then asked about once more.
+    stored.beforeCheck = async () => void stored.signedOut.add("ben");
+    const ben = open("ben");
+    await soon(() =>
+      expect(ben.closed).toEqual([COLLAB_CLOSE.unauthenticated]),
+    );
+    expect(ben.provider.document.getXmlFragment(FRAGMENT).length).toBe(0);
+  });
+});
+
+describe("limits", () => {
+  const started: Collab[] = [];
+  const startLimited = async (limits: Parameters<typeof start>[0]) => {
+    const { collab, url } = await start(limits);
+    started.push(collab);
+    return url;
+  };
+  afterEach(() => Promise.all(started.splice(0).map((it) => it.stop())));
+
+  it("takes a number of connections, for each page and at all", async () => {
+    const at = await startLimited({ connections: 3, connectionsPerPage: 2 });
+    startWith("One");
+    const first = await editing("anna", at);
+    await editing("ben", at);
+    const third = open("cara", undefined, at);
+    await soon(() => expect(third.closed).toEqual([COLLAB_CLOSE.full]));
+    startWith("Two");
+    await editing("anna", at);
+    const last = open("ben", undefined, at);
+    await soon(() => expect(last.closed).toEqual([COLLAB_CLOSE.full]));
+    first.destroy();
+    await vi.waitFor(() => editing("cara", at), 10_000);
+  });
+
+  it("does not let strangers take the places of others", async () => {
+    const at = await startLimited({ strangers: 3, signInMs: 60_000 });
+    startWith("Start");
+    const strangers: Awaited<ReturnType<typeof openRaw>>[] = [];
+    for (let n = 0; n < 4; n++) strangers.push(await openRaw(at));
+    await soon(() => expect(strangers[0]!.closed).toEqual([1006]));
+    await editing("anna", at);
+    const isClosed = strangers.map(({ closed }) => closed.length > 0);
+    expect(isClosed).toEqual([true, true, false, false]);
+  });
+
+  it("gives a stranger some time to sign in", async () => {
+    const at = await startLimited({ signInMs: 300 });
+    startWith("Start");
+    const anna = await editing("anna", at);
+    const stranger = await openRaw(at);
+    await soon(() => expect(stranger.closed).toEqual([1013]));
+    expect(anna.closed).toEqual([]);
+  });
+
+  it("takes less from strangers", async () => {
+    startWith("Start");
+    const large = await openRaw();
+    large.send(Array(COLLAB_SIGN_IN_MAX_BYTES).fill(0));
+    await soon(() => expect(large.closed).toEqual([1009]));
+    const many = await openRaw();
+    for (let n = 0; n < 101; n++) many.send([0, 0, 1, 0]);
+    await soon(() => expect(many.closed).toEqual([1013]));
+
+    const anna = await editing("anna");
+    anna.text.insert(5, "x".repeat(COLLAB_SIGN_IN_MAX_BYTES));
+    await soon(() => expect(anna.isSaved()).toBe(true));
+    expect(anna.closed).toEqual([]);
+  });
+
+  it("lets only so many changes wait for the database", async () => {
+    const at = await startLimited({ queue: { messages: 20, bytes: 1_000 } });
+    startWith("Start");
+    const anna = await editing("anna", at);
+    let answer = () => {};
+    stored.before = () => new Promise((done) => (answer = done));
+    for (let n = 0; n < 20; n++) anna.text.insert(0, "x");
+    await soon(() => expect(anna.closed[0]).toEqual(COLLAB_CLOSE.later));
+    stored.before = async () => {};
+    answer();
+  });
+
+  it("has one document for each connection", async () => {
+    startWith("Start");
+    const other = randomUUID();
+    stored.pages[other] = stored.pages[page]!;
+    for (const address of [other, `${page}\0session`]) {
+      const raw = await openRaw(url, "anna");
+      raw.signIn();
+      await soon(() => expect(raw.received.length).toBeGreaterThan(0));
+      raw.send([2, 0, 1, "1".charCodeAt(0)], address);
+      await soon(() => expect(raw.closed).toEqual([4404]));
+    }
+  });
+
+  it("shows that it is there, and drops who is not", async () => {
+    const at = await startLimited({ heartbeatMs: 200 });
+    startWith("Start");
+    const anna = await editing("anna", at);
+    const silent = await openRaw(at, "ben");
+    silent.signIn();
+    // Answers the pings of the WebSocket by itself, but not this one.
+    await soon(() => expect(silent.received).toContainEqual([9]));
+    await soon(() => expect(silent.closed).toEqual([1013]));
+
+    const { hostname, port } = new URL(at);
+    const gone = connect(Number(port), hostname);
+    clients.push(gone);
+    const isDropped = vi.fn();
+    gone.on("close", isDropped).on("error", () => {});
+    gone.write(
+      `GET ${collabPath(page)} HTTP/1.1\r\nHost: x\r\nOrigin: ${ORIGIN}\r\nConnection: Upgrade\r\n` +
+        `Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${randomBytes(16).toString("base64")}\r\n\r\n`,
+    );
+    gone.resume();
+    await soon(() => expect(isDropped).toHaveBeenCalled());
+    expect(anna.closed).toEqual([]);
+  });
 });
 
 it("survives any message", async () => {

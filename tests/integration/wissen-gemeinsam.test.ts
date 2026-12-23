@@ -17,6 +17,12 @@ const names = [
   "agent", // edits the project, over the API
   "reader", // reads the project
   "outsider", // member of the workspace, but not of the project
+  // Edit the project, until each of them loses that in another way.
+  "removed",
+  "reduced",
+  "grouped", // through a group
+  "leaving",
+  "expiring",
 ] as const;
 type Name = (typeof names)[number];
 const byName = <T>(make: (n: Name) => T) =>
@@ -30,6 +36,7 @@ const token = createApiTokenValue();
 const workspace = randomUUID();
 const project = randomUUID();
 const type = randomUUID();
+const group = randomUUID();
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
 let secret: string;
@@ -101,9 +108,13 @@ function open(
   clients.push(client);
   return client;
 }
-async function until(what: string, done: () => boolean | Promise<boolean>) {
-  const met = await waitFor(async () => done(), Boolean, 30_000, 25);
-  expect(met, `${what} within 30 seconds`).toBe(true);
+async function until(
+  what: string,
+  done: () => boolean | Promise<boolean>,
+  seconds = 30,
+) {
+  const met = await waitFor(async () => done(), Boolean, seconds * 1_000, 25);
+  expect(met, `${what} within ${seconds} seconds`).toBe(true);
 }
 async function editing(page: string, who: Name) {
   const client = open(page, { Cookie: cookieOf(who) });
@@ -116,6 +127,9 @@ const xmlOf = ({ provider }: TestClient) =>
 const all = (client: TestClient) => xmlOf(client).replace(/<[^>]*>/g, " ");
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
+const role = (key: string) =>
+  `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
+
 beforeAll(() => {
   secret = compose([
     "exec",
@@ -124,8 +138,6 @@ beforeAll(() => {
     "printenv",
     "BETTER_AUTH_SECRET",
   ]).trim();
-  const role = (key: string) =>
-    `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
   const session = (who: keyof typeof sessions, account: Name, ends: string) =>
     `('${randomUUID()}', now() + interval '${ends}', '${sessions[who]}', now(), '${ids[account]}')`;
   const out = psqlSession(
@@ -148,6 +160,10 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
       ["ben", "editor"],
       ["agent", "editor"],
       ["reader", "viewer"],
+      ["removed", "editor"],
+      ["reduced", "editor"],
+      ["leaving", "editor"],
+      ["expiring", "editor"],
     ] as const
   )
     .map(
@@ -155,6 +171,11 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
         `('${project}', '${workspace}', 'project', '${ids[n]}', ${role(`project_${key}`)})`,
     )
     .join(",")};
+INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${workspace}', 'G');
+INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
+  VALUES ('${project}', '${workspace}', 'project', '${group}', ${role("project_editor")});
+INSERT INTO app.account_group_member (group_id, workspace_id, user_id)
+  VALUES ('${group}', '${workspace}', '${ids.grouped}');
 INSERT INTO app.page_type (id, workspace_id, name, position) VALUES ('${type}', '${workspace}', 'Plan', 2);
 INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ('${ids.agent}', 'gemeinsam ${run}', '${token.hash}', 'x');`,
   );
@@ -299,6 +320,81 @@ COMMIT;`,
   });
 });
 
+describe("a right that ends while the page is open", () => {
+  it.each([
+    [
+      "removed",
+      "membership in the workspace",
+      `DELETE FROM app.workspace_member WHERE user_id = '${ids.removed}'`,
+      COLLAB_CLOSE.notFound,
+    ],
+    [
+      "grouped",
+      "membership in the group",
+      `DELETE FROM app.account_group_member WHERE user_id = '${ids.grouped}'`,
+      COLLAB_CLOSE.notFound,
+    ],
+    [
+      "leaving",
+      "session",
+      `DELETE FROM app.auth_session WHERE user_id = '${ids.leaving}'`,
+      COLLAB_CLOSE.unauthenticated,
+    ],
+  ] as const)("ends the connection of %s with the %s", async (...way) => {
+    const [who, , sql, close] = way;
+    const page = await create("Text");
+    const [client, anna] = await Promise.all([
+      editing(page, who),
+      editing(page, "anna"),
+    ]);
+    psql("postgres", sql);
+    await until("the connection ends", () => client.closed.length > 0, 1);
+    expect(client.closed).toEqual([close]);
+    await append(page, "Absatz vom Agenten");
+    await until("others go on", () => all(anna).includes("Agenten"));
+    expect(all(client)).not.toContain("Agenten");
+    expect(anna.closed).toEqual([]);
+  });
+
+  it("leaves reading to who may no longer edit", async () => {
+    const page = await create("Text");
+    const [reduced, anna] = await Promise.all([
+      editing(page, "reduced"),
+      editing(page, "anna"),
+    ]);
+    const { provider } = reduced;
+    expect(provider.authorizedScope).toBe("read-write");
+    psql(
+      "postgres",
+      `UPDATE app.place_member SET role_id = ${role("project_viewer")} WHERE user_id = '${ids.reduced}'`,
+    );
+    await until(
+      "it only reads",
+      () => provider.authorizedScope === "readonly",
+      1,
+    );
+    reduced.text.insert(0, "x");
+    anna.text.insert(4, "!");
+    await until("the change of anna arrives", () =>
+      all(reduced).includes("Text!"),
+    );
+    expect((await read(page)).text.trim()).toBe("Text!");
+    expect(reduced.closed).toEqual([]);
+  });
+
+  // The one way without a trigger.
+  it("ends the connection of a session that expires", async () => {
+    const page = await create("Text");
+    const client = await editing(page, "expiring");
+    psql(
+      "postgres",
+      `UPDATE app.auth_session SET expires_at = now() - interval '1 second' WHERE user_id = '${ids.expiring}'`,
+    );
+    await until("the connection ends", () => client.closed.length > 0);
+    expect(client.closed).toEqual([COLLAB_CLOSE.unauthenticated]);
+  });
+});
+
 describe("a service that stops", () => {
   const container = () => compose(["ps", "-aq", "collab"]).trim();
   // Not with compose() of the stack, the people go on writing meanwhile.
@@ -370,7 +466,7 @@ describe("a service that stops", () => {
       Number(
         psql(
           "postgres",
-          `SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE query = 'LISTEN "buketz_pages"'`,
+          `SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE query LIKE 'LISTEN "buketz_pages"%'`,
         ),
       ),
     ).toBeGreaterThan(0);

@@ -1,5 +1,5 @@
 import type { Actor } from "@/lib/auth/actor";
-import { withActingAccount } from "@/lib/db";
+import { queryInTime, withActingAccount } from "@/lib/db";
 import { convertMarkdown, type Target } from "./collab";
 import type { PageCopy } from "./collab/copy";
 import {
@@ -35,6 +35,39 @@ export function checkLiveAccess(
     if (rows[0] && rows[0].format > FORMAT_VERSION) return "newer_format";
     return status === "ok" ? "edit" : "view";
   });
+}
+
+export type LiveConnection = {
+  accountId: string;
+  sessionId: string;
+  pageId: string;
+};
+export type LiveAccess = {
+  isSignedIn: boolean;
+  /** Null when there is no such page any more. */
+  workspaceId: string | null;
+  canView: boolean;
+  canEdit: boolean;
+};
+
+/**
+ * Whether sessions still count and what their accounts may do with the pages now, in the order
+ * asked. One query for all of them. Fails when the database does not answer in time.
+ */
+export async function checkLiveConnections(
+  connections: LiveConnection[],
+): Promise<LiveAccess[]> {
+  const { rows } = await queryInTime<LiveAccess>(
+    `SELECT signed_in AS "isSignedIn", workspace_id AS "workspaceId",
+            may_view AS "canView", may_edit AS "canEdit"
+       FROM app.live_access($1::uuid[], $2::uuid[], $3::uuid[])`,
+    [
+      connections.map(({ sessionId }) => sessionId),
+      connections.map(({ accountId }) => accountId),
+      connections.map(({ pageId }) => pageId),
+    ],
+  );
+  return rows;
 }
 
 /** The current revision, to be applied as one. Null when the actor does not see the page. */
