@@ -9,6 +9,9 @@ const rowOf = (page: Page, name: string) =>
   sidebarOf(page).getByRole("link", { name, exact: true });
 const task = (page: Page, title: string) =>
   page.getByRole("main").getByRole("link", { name: title });
+/** The innermost entry around a link. A tree has entries in entries. */
+const entryAround = (link: Locator) =>
+  link.locator("xpath=ancestor::*[@data-drag-item][1]");
 const label = (page: Page) => page.locator("[data-drag-label]");
 const undo = (page: Page) => page.getByRole("button", { name: "Rückgängig" });
 
@@ -19,9 +22,9 @@ async function middleOf(element: Locator) {
 
 /** Takes the entry around `content` by its handle and holds it over the target. */
 async function dragOver(page: Page, content: Locator, target: Locator) {
-  const entry = page.locator("[data-drag-item]").filter({ has: content });
   await content.hover();
-  const from = await middleOf(entry.locator("[data-drag-handle]").first());
+  const handle = entryAround(content).locator("[data-drag-handle]").first();
+  const from = await middleOf(handle);
   const to = await middleOf(target);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -211,8 +214,7 @@ test.describe("with a finger", () => {
       });
     const from = await middleOf(element);
     await send("touchStart", from);
-    const entry = page.locator("[data-drag-item]").filter({ has: element });
-    await expect(entry.last()).toHaveCSS("opacity", "0.5");
+    await expect(entryAround(element)).toHaveCSS("opacity", "0.5");
     return {
       async moveTo({ x, y }: { x: number; y: number }) {
         for (const part of [0.25, 0.5, 0.75, 1]) {
