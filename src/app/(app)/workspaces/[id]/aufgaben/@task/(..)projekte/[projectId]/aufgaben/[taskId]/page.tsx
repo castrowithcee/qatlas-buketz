@@ -11,6 +11,7 @@ import {
   saveValueAction,
   setStatusAction,
 } from "../../../../../../projekte/[projectId]/aufgaben/actions";
+import { moveToProjectAction } from "../../../../../../projekte/[projectId]/aufgaben/project-move-actions";
 import { OpenTask } from "../../../../../../projekte/[projectId]/aufgaben/detail/open-task";
 import { isTaskId } from "../../../../../../projekte/[projectId]/aufgaben/detail/task-id";
 import {
@@ -24,6 +25,7 @@ export const metadata: Metadata = { title: "Aufgabe – Buketz" };
 // and its answer empties the view while the task lies beside it.
 void [
   addMyTaskAction,
+  moveToProjectAction,
   myTaskFormAction,
   myViewAction,
   saveValueAction,

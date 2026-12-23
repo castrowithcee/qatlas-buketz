@@ -488,6 +488,26 @@ export type ProjectMove = {
   scope?: SubtreeScope;
 };
 
+/** An archived one can only be left. */
+export type MoveProject = { id: string; name: string; archived: boolean };
+
+/** The projects of the workspace between which the actor may move tasks. */
+export function listMoveProjects(
+  actor: Actor,
+  workspaceId: string,
+): Promise<MoveProject[]> {
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<MoveProject>(
+      `SELECT p.id, p.name, p.archived_at IS NOT NULL AS archived
+         FROM project p
+        WHERE p.workspace_id = $1 AND app.may_share_tasks_of(p.id)
+        ORDER BY lower(p.name), p.id`,
+      [workspaceId],
+    );
+    return rows;
+  });
+}
+
 type MoveRefusal =
   | SharingRefusal
   | { status: "same_project" }

@@ -108,6 +108,7 @@ export function BoardLane({
               task={task}
               source={source}
               columns={columns}
+              project={columns === "projekt" ? key : undefined}
               moves={
                 canEdit && columns === "abschnitt"
                   ? moveChoices(groups, sections, key, task.id, ordered)

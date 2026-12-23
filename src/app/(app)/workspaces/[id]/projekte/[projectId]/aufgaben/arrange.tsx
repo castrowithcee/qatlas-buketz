@@ -8,11 +8,11 @@ import {
   useEffect,
   type ReactNode,
 } from "react";
-import { DragArea, type Drop } from "@/app/_ui/drag";
+import type { Drop } from "@/app/_ui/drag";
 import { Notice } from "@/app/_ui/form";
-import { Menu } from "@/app/_ui/menu";
 import { arrangeAction, type ArrangeState } from "./arrange-actions";
 import { END, FRONT, type Move, type MoveChoice } from "./move-target";
+import { TaskDragArea, TaskMoveMenu } from "./project-move";
 
 type Arrange = {
   state: ArrangeState;
@@ -102,13 +102,9 @@ export function ArrangeProvider({
           <Notice tone="error">{failed}</Notice>
         </div>
       )}
-      {versions ? (
-        <DragArea onDrop={drop} className={className}>
-          {children}
-        </DragArea>
-      ) : (
-        children
-      )}
+      <TaskDragArea onDrop={versions ? drop : undefined} className={className}>
+        {children}
+      </TaskDragArea>
     </Context>
   );
 }
@@ -125,21 +121,18 @@ export function MoveMenu({
 }) {
   const { move } = useArrange();
   return (
-    <span data-drag-menu className="contents">
-      <Menu
-        label={`Verschieben: ${title}`}
-        look="quiet"
-        icon="move"
-        items={choices.map(({ id, label, disabled }) => ({
-          id,
-          label,
-          disabled,
-        }))}
-        onSelect={(chosen) => {
-          const choice = choices.find(({ id }) => id === chosen)!;
-          move(taskId, { section: choice.section, after: choice.after });
-        }}
-      />
-    </span>
+    <TaskMoveMenu
+      entry={taskId}
+      title={title}
+      items={choices.map(({ id, label, disabled }) => ({
+        id,
+        label,
+        disabled,
+      }))}
+      onSelect={(chosen) => {
+        const choice = choices.find(({ id }) => id === chosen)!;
+        move(taskId, { section: choice.section, after: choice.after });
+      }}
+    />
   );
 }

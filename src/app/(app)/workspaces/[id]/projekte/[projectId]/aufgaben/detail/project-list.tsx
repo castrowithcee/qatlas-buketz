@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { Button, type ButtonLook } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
+import { NewReaders } from "@/app/_ui/new-readers";
 import { Disclosure, sectionClass, sectionHeading } from "@/app/_ui/section";
 import { projectPath } from "@/lib/auth/routes";
 import type { CommentTarget } from "../comment-actions";
@@ -124,23 +125,7 @@ export function ProjectList({
           </>
         )}
         {shown.seen !== null && adding && (
-          <>
-            {shown.newReaders.length === 0 ? (
-              <p>Niemand kommt neu dazu.</p>
-            ) : (
-              <>
-                <p>Diese Personen können dann neu lesen:</p>
-                <ul aria-label="Neu lesen können" className="list-disc pl-5">
-                  {shown.newReaders.map((reader) => (
-                    <li key={reader.id} className="break-words">
-                      {reader.name} ({reader.roleName})
-                      {reader.external && <strong> Extern</strong>}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </>
+          <NewReaders readers={shown.newReaders} />
         )}
         {shown.seen !== null && !adding && (
           <>

@@ -1,77 +1,20 @@
 "use client";
 
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PagePlace } from "@/lib/pages";
 import { PAGE_TITLE_MAX_LENGTH } from "@/lib/pages/rules";
 import { Button } from "./button";
 import { Select } from "./choice";
-import { Field, Notice } from "./form";
+import { Field } from "./form";
+import { FormSheet } from "./form-sheet";
 import { Icon } from "./icons";
 import type { PageAnswer } from "./page-actions";
 import type { SheetProps } from "./page-commands";
 import { LevelRest, useLevel } from "./page-level";
 import { INDENTED, INDENTED_LEVELS, type TreePage } from "./page-tree-part";
 import { reloadPlace } from "./page-tree-store";
-import { Sheet } from "./sheet";
 
 /** The sheets of the page menu. What was entered stays through every refusal. */
-
-/** A sheet with one form. Sending waits for the answer before. */
-function FormSheet({
-  title,
-  submit,
-  error,
-  onSend,
-  onClose,
-  children,
-}: {
-  title: string;
-  /** Null: there is nothing to send. */
-  submit: string | null;
-  error: string | undefined;
-  onSend: (form: FormData) => Promise<void>;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const id = useId();
-  const [busy, setBusy] = useState(false);
-  async function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    await onSend(new FormData(event.currentTarget));
-    setBusy(false);
-  }
-  return (
-    <Sheet
-      title={title}
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose}>Abbrechen</Button>
-          {submit && (
-            // Not disabled while it waits: that would lose the focus.
-            <Button type="submit" form={id} look="primary" aria-busy={busy}>
-              {busy ? "Wird gesendet…" : submit}
-            </Button>
-          )}
-        </>
-      }
-    >
-      {error && <Notice tone="error">{error}</Notice>}
-      <form id={id} onSubmit={send} className="flex flex-col gap-4 text-sm">
-        {children}
-      </form>
-    </Sheet>
-  );
-}
 
 /** What a sheet asks for when it opens; undefined until then. */
 function useAsked({ send, page }: SheetProps, intent: string) {

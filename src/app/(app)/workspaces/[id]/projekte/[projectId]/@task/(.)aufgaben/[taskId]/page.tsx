@@ -7,6 +7,7 @@ import {
   setStatusAction,
 } from "../../../aufgaben/actions";
 import { arrangeAction } from "../../../aufgaben/arrange-actions";
+import { moveToProjectAction } from "../../../aufgaben/project-move-actions";
 import { savedViewAction } from "../../../aufgaben/saved-view-actions";
 import { OpenTask } from "../../../aufgaben/detail/open-task";
 import { isTaskId } from "../../../aufgaben/detail/task-id";
@@ -19,6 +20,7 @@ void [
   archiveProjectAction,
   renameProjectAction,
   arrangeAction,
+  moveToProjectAction,
   quickAddAction,
   savedViewAction,
   saveValueAction,

@@ -5,6 +5,7 @@ import {
   countWorkspaceTaskGroups,
   getMyTaskSetup,
   getProjectPeople,
+  listMoveProjects,
   listWorkspaceTasksPage,
   type WorkspaceTaskFilter,
 } from "@/lib/tasks";
@@ -157,6 +158,17 @@ describe("the own tasks of a workspace", () => {
       "second",
     ]);
     expect(setup!.people).toEqual([{ id: ids.me, name: "me" }]);
+  });
+
+  it("can move between the projects the account may edit in", async () => {
+    const between = (who: Name) => listMoveProjects(actor(who), ws.own);
+    expect(await between("me")).toEqual([
+      { id: project.archived, name: "archived", archived: true },
+      { id: project.first, name: "first", archived: false },
+      { id: project.second, name: "second", archived: false },
+    ]);
+    expect((await between("other")).map(({ name }) => name)).toEqual(["first"]);
+    expect(await between("stranger")).toEqual([]);
   });
 
   it("can name the people of a project the account sees", async () => {

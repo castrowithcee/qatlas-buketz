@@ -3,6 +3,8 @@ import { ArrangeProvider } from "../aufgaben/arrange";
 import type { ListGroup } from "../aufgaben/list-data";
 import { movable } from "../aufgaben/move-target";
 import { canEditAny, statusProjects, type TaskPlace } from "../aufgaben/place";
+import { TaskDragArea } from "../aufgaben/project-move";
+import { ProjectMoves } from "../aufgaben/project-moves";
 import { StatusChangeProvider } from "../aufgaben/status-change";
 import type { QuickAddOptions } from "../aufgaben/values";
 import { NoTasks } from "../aufgaben/no-tasks";
@@ -63,9 +65,9 @@ export function Board({
     />
   ));
   const movableLanes =
-    // A task does not change its project by being moved.
+    // The columns are no targets: only the sidebar offers all projects.
     columns === "projekt" ? (
-      <div className={LANES}>{content}</div>
+      <TaskDragArea className={LANES}>{content}</TaskDragArea>
     ) : columns === "status" ? (
       <StatusLanes versions={versions("version")} className={LANES}>
         {content}
@@ -90,20 +92,26 @@ export function Board({
       {!canEditAny(place) ? (
         <div className={LANES}>{content}</div>
       ) : (
-        <StatusChangeProvider projectId={statusProjects(place, groups)}>
-          {quickAdd ? (
-            <AddTaskProvider
-              workspaceId={place.workspaceId}
-              projectId={place.projectId!}
-              options={quickAdd}
-              sections={source.sections}
-            >
-              {movableLanes}
-            </AddTaskProvider>
-          ) : (
-            movableLanes
-          )}
-        </StatusChangeProvider>
+        <ProjectMoves
+          place={place}
+          groups={groups}
+          byProject={columns === "projekt"}
+        >
+          <StatusChangeProvider projectId={statusProjects(place, groups)}>
+            {quickAdd ? (
+              <AddTaskProvider
+                workspaceId={place.workspaceId}
+                projectId={place.projectId!}
+                options={quickAdd}
+                sections={source.sections}
+              >
+                {movableLanes}
+              </AddTaskProvider>
+            ) : (
+              movableLanes
+            )}
+          </StatusChangeProvider>
+        </ProjectMoves>
       )}
     </section>
   );
