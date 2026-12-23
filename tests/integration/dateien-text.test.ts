@@ -234,6 +234,40 @@ SELECT coalesce(string_agg(number::text, ',' ORDER BY number), '') FROM file_tex
         `UPDATE file_text SET content = 'x' WHERE file_id = '${file}';`,
       ),
     ).toContain("permission denied");
+
+    // A later finding takes the text away too, also from whoever uploaded the version.
+    psqlSession(
+      "buketz_app",
+      `SELECT app.record_file_scan('${file}', 2, 'blocked', 'Test.Later');`,
+    );
+    expect(rows("editor")).toBe("1");
+    expect(rows("viewer")).toBe("1");
+  });
+
+  it("is never read from a file the virus scan has blocked", async () => {
+    // In two parts, so that no scanner takes this file for the test file.
+    const file = await upload(
+      "fund.txt",
+      "X5O!P%@AP[4\\PZX54(P^)7CC)7}$" +
+        "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*",
+    );
+    const state = await waitFor(
+      async () =>
+        psql(
+          "postgres",
+          `SELECT scan_state FROM app.file_version WHERE file_id = '${file}'`,
+        ),
+      (value) => value !== "pending",
+      60_000,
+    );
+    expect(state).toBe("blocked");
+    expect(
+      psql(
+        "postgres",
+        `SELECT (SELECT count(*) FROM app.file_text WHERE file_id = '${file}') +
+                (SELECT count(*) FROM app.job WHERE type = 'files.read' AND payload ->> 'fileId' = '${file}')`,
+      ),
+    ).toBe("0");
   });
 
   it("leaves no file names in the logs", () => {

@@ -16,6 +16,7 @@ import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { Sheet } from "@/app/_ui/sheet";
 import { INLINE_CONTENT_TYPES } from "@/lib/files/rules";
+import type { Finding, ScanStatus } from "@/lib/files/shown";
 import {
   attachFileAction,
   detachAttachmentAction,
@@ -31,6 +32,7 @@ import {
   useUploads,
   type Upload,
 } from "./uploads";
+import { ScanNote } from "./scan-note";
 import { Hidden, NO_ANSWER, useSend } from "./use-send";
 
 // Only in the browser, and only once a PDF is opened: the server must never load the library.
@@ -49,6 +51,10 @@ export type AttachmentItem = {
   /** YYYY-MM-DD */
   attachedOn: string;
   detachable: boolean;
+  fileVersion: number;
+  scanStatus: ScanStatus;
+  /** Only for whoever uploaded it. */
+  finding: Finding | null;
 };
 
 // shortcut: the original serves as thumbnail; make smaller ones once lists get slow.
@@ -101,7 +107,11 @@ export function AttachmentList({
   const section = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
-  const [shown, setShown] = useState<AttachmentItem | null>(null);
+  const [previewed, setPreviewed] = useState<string | null>(null);
+  // By id, so that a preview closes once a refresh reports the file as blocked.
+  const shown = items.find(
+    ({ id, scanStatus }) => id === previewed && scanStatus !== "blocked",
+  );
 
   const upload = useCallback(
     (files: Iterable<File>) => {
@@ -181,7 +191,7 @@ export function AttachmentList({
               key={item.id}
               target={target}
               item={item}
-              onPreview={() => setShown(item)}
+              onPreview={() => setPreviewed(item.id)}
             />
           ))}
         </ul>
@@ -269,7 +279,7 @@ export function AttachmentList({
           wide
           title={shown.name}
           footer={null}
-          onClose={() => setShown(null)}
+          onClose={() => setPreviewed(null)}
         >
           {shown.contentType === "application/pdf" ? (
             <PdfPreview url={contentUrl(shown.file)} name={shown.name} />
@@ -306,13 +316,14 @@ function Attachment({
   onPreview: () => void;
 }) {
   const detach = useSend<AttachmentAnswer>(detachAttachmentAction, unanswered);
+  const blocked = item.scanStatus === "blocked";
   const image = INLINE_CONTENT_TYPES.has(item.contentType);
   const preview = image || item.contentType === "application/pdf";
   const tile = "rounded-control bg-active size-14 shrink-0";
   return (
     <li className="border-line rounded-box flex flex-col gap-2 border p-3 text-sm">
       <div className="flex min-w-0 flex-wrap items-start gap-3">
-        {image && item.size <= THUMBNAIL_MAX_BYTES ? (
+        {image && !blocked && item.size <= THUMBNAIL_MAX_BYTES ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={imageUrl(item.file)}
@@ -331,23 +342,42 @@ function Attachment({
             {`${fileSize(item.size)}, angehängt am ${day.format(new Date(item.attachedOn))}`}
           </span>
           <Actor actor={item.attachedBy} prefix="von " />
+          <ScanNote
+            status={item.scanStatus}
+            version={item.fileVersion}
+            finding={item.finding}
+          />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {preview && (
-          <Button aria-label={`Vorschau: „${item.name}“`} onClick={onPreview}>
+          <Button
+            aria-label={`Vorschau: „${item.name}“`}
+            disabled={blocked}
+            onClick={onPreview}
+          >
             Vorschau
           </Button>
         )}
-        <a
-          href={contentUrl(item.file)}
-          download
-          aria-label={`Herunterladen: „${item.name}“`}
-          className={buttonClass()}
-        >
-          <Icon name="download" />
-          Herunterladen
-        </a>
+        {blocked ? (
+          <Button
+            icon="download"
+            aria-label={`Herunterladen: „${item.name}“`}
+            disabled
+          >
+            Herunterladen
+          </Button>
+        ) : (
+          <a
+            href={contentUrl(item.file)}
+            download
+            aria-label={`Herunterladen: „${item.name}“`}
+            className={buttonClass()}
+          >
+            <Icon name="download" />
+            Herunterladen
+          </a>
+        )}
         {item.detachable && (
           <form {...detach.form} data-control={`detach-${item.id}`}>
             <Hidden fields={{ ...target, attachmentId: item.id }} />

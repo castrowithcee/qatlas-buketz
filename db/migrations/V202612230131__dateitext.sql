@@ -24,18 +24,20 @@ CREATE TABLE app.file_text (
 -- Only the functions below write, for the worker.
 REVOKE INSERT, UPDATE, DELETE ON app.file_text FROM buketz_app;
 ALTER TABLE app.file_text ENABLE ROW LEVEL SECURITY;
--- The subselect is subject to the policy of app.file_version: whoever sees a version sees its text.
-CREATE POLICY file_text_select ON app.file_text FOR SELECT
-  USING (EXISTS (SELECT 1 FROM app.file_version v
-                  WHERE v.file_id = file_text.file_id AND v.number = file_text.number));
-
 -- The one place that says which versions are read.
 CREATE FUNCTION app.file_version_is_readable(v app.file_version) RETURNS boolean
   LANGUAGE sql STABLE
   SET search_path = pg_catalog, pg_temp
-AS $$ SELECT true $$;
+AS $$ SELECT v.scan_state IN ('clean', 'unscanned') $$;
 
--- The job of a new version, in the transaction that makes it. The payload is that of
+-- The subselect is subject to the policy of app.file_version: whoever sees a version sees its text,
+-- unless a later scan has blocked it.
+CREATE POLICY file_text_select ON app.file_text FOR SELECT
+  USING (EXISTS (SELECT 1 FROM app.file_version v
+                  WHERE v.file_id = file_text.file_id AND v.number = file_text.number
+                    AND app.file_version_is_readable(v)));
+
+-- The job of a version, in the transaction that releases it. Every version starts pending. The payload is that of
 -- src/lib/files/text.ts.
 CREATE FUNCTION app.queue_file_read() RETURNS trigger
   LANGUAGE plpgsql
@@ -47,8 +49,9 @@ BEGIN
   RETURN NULL;
 END;
 $$;
-CREATE TRIGGER file_version_read AFTER INSERT ON app.file_version
-  FOR EACH ROW WHEN (app.file_version_is_readable(NEW))
+CREATE TRIGGER file_version_read AFTER UPDATE OF scan_state ON app.file_version
+  FOR EACH ROW
+  WHEN (app.file_version_is_readable(NEW) AND NOT app.file_version_is_readable(OLD))
   EXECUTE FUNCTION app.queue_file_read();
 
 -- What the worker needs to read a version; no row when there is nothing to do.

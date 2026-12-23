@@ -9,8 +9,9 @@ export async function CommentsSection({
   workspaceId,
   projectId,
   task,
+  focus,
 }: TaskContext) {
-  const page = await commentPage(actor, task.id, null);
+  const page = await commentPage(actor, task.id, null, focus?.commentId);
   if (!page) return null;
   return (
     <CommentList
@@ -19,6 +20,7 @@ export async function CommentsSection({
       first={{ items: page.items, next: page.next }}
       canComment={page.rights.comment}
       draft={randomUUID()}
+      focus={focus}
     />
   );
 }

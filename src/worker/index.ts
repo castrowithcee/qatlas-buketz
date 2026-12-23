@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { closePool } from "@/lib/db";
-import { queueUnreadFiles } from "@/lib/files";
+import { queueUnreadFiles, runScanRound } from "@/lib/files";
 import {
   claimNext,
   complete,
@@ -16,6 +16,7 @@ import { writeFileSync } from "node:fs";
 const HEARTBEAT_INTERVAL_MS = 10_000;
 const POLL_INTERVAL_MS = 1_000;
 const CLEANUP_INTERVAL_MS = 3_600_000;
+const SCAN_ROUND_INTERVAL_MS = 60_000;
 const UNREAD_ROUND_INTERVAL_MS = 30_000;
 // Read by the container healthcheck (compose.yaml): touched after each successful heartbeat.
 const ALIVE_FILE = "/tmp/worker-alive";
@@ -53,6 +54,7 @@ async function scheduleCleanup(): Promise<void> {
       "tasks.purge",
       "files.cleanup",
       "imports.cleanup",
+      "notifications.cleanup",
     ]) {
       await enqueueUnlessPending(type);
     }
@@ -101,6 +103,15 @@ async function runLane(
   }
 }
 
+let nextScanRound = 0;
+/** Not a job: one a minute would fill the queue table. */
+async function scanRound(): Promise<boolean> {
+  if (Date.now() < nextScanRound) return false;
+  nextScanRound = Date.now() + SCAN_ROUND_INTERVAL_MS;
+  await runScanRound();
+  return true;
+}
+
 let nextUnreadRound = 0;
 /** Catches up on file versions without text, one block after the other. */
 async function unreadRound(): Promise<boolean> {
@@ -135,7 +146,7 @@ async function main(): Promise<void> {
 
   // Reading a file may take its whole time limit, so it has a lane of its own.
   await Promise.all([
-    runLane({ except: "files.read" }),
+    runLane({ except: "files.read" }, scanRound),
     runLane({ only: "files.read" }, unreadRound),
   ]);
 

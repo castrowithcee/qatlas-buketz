@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { findMentions } from "./mentions";
+import { mentionMarkdown, mentionedAccount } from "./rules";
+
+const a = "0b8f4c1e-6d0a-4a55-9b1c-2f6f3f0f8a01";
+const b = "0b8f4c1e-6d0a-4a55-9b1c-2f6f3f0f8a02";
+const mention = (id: string, name = "Anna") =>
+  `[@${name}](buketz:account/${id})`;
+
+describe("mentions in Markdown", () => {
+  it("are inline links to an account, each account once", () => {
+    expect(
+      findMentions(
+        `> - **${mention(a)}** und ${mention(b)}\r\n\r\n${mention(a.toUpperCase(), "Chef")}`,
+      ),
+    ).toEqual([a, b]);
+  });
+
+  it("are none in code, as an image, escaped or without an id", () => {
+    for (const text of [
+      "Hallo @Anna",
+      `\`${mention(a)}\``,
+      `\`\`\`\n${mention(a)}\n\`\`\``,
+      `    ${mention(a)}`,
+      `!${mention(a)}`,
+      `\\${mention(a)}`,
+      `<!-- ${mention(a)} -->`,
+      `buketz:account/${a}`,
+      mention("anna"),
+      `[@Anna](https://example.com/buketz:account/${a})`,
+    ]) {
+      expect(findMentions(text), text).toEqual([]);
+    }
+  });
+
+  it("carry any name", () => {
+    for (const name of ["A](x) [b", "`c`", "\\", "<b>&amp;*_~", "a\nb"]) {
+      expect(findMentions(mentionMarkdown({ id: a, name })), name).toEqual([a]);
+    }
+  });
+
+  it("do not make a hostile text expensive", () => {
+    const started = performance.now();
+    for (const part of ["*[", "<!--", "[a]("]) {
+      expect(findMentions(mention(a) + part.repeat(12_000))).toEqual([]);
+    }
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
+  it("know the account of an address", () => {
+    expect(mentionedAccount(`buketz:account/${a.toUpperCase()}`)).toBe(a);
+    expect(mentionedAccount(`buketz:account/${a}/x`)).toBeNull();
+    expect(mentionedAccount(`https://example.com/${a}`)).toBeNull();
+  });
+});

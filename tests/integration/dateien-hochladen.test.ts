@@ -3,7 +3,14 @@ import { request as httpRequest, type ClientRequest } from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createStorageKey } from "@/lib/storage";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
+import {
+  baseUrl,
+  compose,
+  filesScanned,
+  psql,
+  psqlSession,
+  waitFor,
+} from "./stack";
 
 // Files through the API against the storage of the stack. Everything is created and removed with
 // SQL and the cleanup of the worker, so the stack stays free of test data.
@@ -108,6 +115,12 @@ const state = () =>
     sql("SELECT count(*) FROM app.file_removal"),
     storedCount(),
   ].join("|");
+const scanned = () => filesScanned(ws.own);
+/** The state once no virus scan changes it any more. */
+const settled = async () => {
+  await scanned();
+  return state();
+};
 /** Runs the job of the worker once and waits for its end. */
 async function cleanUp(): Promise<void> {
   const id = psql(
@@ -250,6 +263,8 @@ describe("upload and download", () => {
       size: content.byteLength,
       sha256: sha256(content),
       version: 1,
+      scanStatus: "pending",
+      finding: null,
       updatedOn: (file.updatedAt as string).slice(0, 10),
       createdBy: ids.editor,
       createdByToken: token,
@@ -258,7 +273,11 @@ describe("upload and download", () => {
       updatedByToken: token,
       updatedAt: expect.stringMatching(/^\d{4}-.*Z$/),
     });
-    expect(await ok(await get(fileUrl(file.id)))).toEqual(file);
+    await scanned();
+    expect(await ok(await get(fileUrl(file.id)))).toEqual({
+      ...file,
+      scanStatus: "clean",
+    });
     expect(await ok(await get(`${fileUrl(file.id)}?fields=name,size`))).toEqual(
       { name: file.name, size: content.byteLength },
     );
@@ -300,6 +319,7 @@ describe("upload and download", () => {
 
   it("adds a version under the same id", async () => {
     const file = await upload("Plan.txt", "eins");
+    await scanned();
     const second = await ok(await addVersion(file, "zwei!", "manager"), 201);
     expect(second).toMatchObject({
       id: file.id,
@@ -310,6 +330,7 @@ describe("upload and download", () => {
       createdBy: ids.editor,
       updatedBy: ids.manager,
     });
+    await scanned();
     const third = await ok(
       await addVersion(second, "drei", "editor", "?name=Neu.txt"),
       201,
@@ -335,7 +356,7 @@ describe("upload and download", () => {
     expect(Number(storedCount())).toBe(count + 1);
     expect(pendingCount()).toBe("0");
 
-    const before = state();
+    const before = await settled();
     await refusal(await addVersion(file, "alt"), 409, "version_conflict");
     await refusal(
       await post(`${fileUrl(file.id)}/versions`, "ohne"),
@@ -346,7 +367,7 @@ describe("upload and download", () => {
   });
 
   it("refuses a name that is none", async () => {
-    const before = state();
+    const before = await settled();
     for (const name of ["", "../x", "a\r\nX-Evil: 1", "x".repeat(256)]) {
       const response = await post(withName(filesOf(), name), "x");
       const error = await refusal(response, 400, "invalid_request");
@@ -364,6 +385,7 @@ describe("upload and download", () => {
     const [reader, admin] = [await start("reader"), await start("admin")];
     const file = await upload("Delta.txt");
     await ok(await addVersion(file, "neu"), 201);
+    await scanned();
     const since = async (cursor: string, who: Who) =>
       (await ok<Page>(await get(`${changes}?after=${cursor}`, who))).data;
     const entry = {
@@ -383,6 +405,7 @@ describe("upload and download", () => {
     for (const name of ["b.txt", "A.txt", "c.txt"]) {
       await upload(name, name, projects[1], limited);
     }
+    await scanned();
     type Page = { data: FileInfo[]; nextCursor: string | null };
     const list = async (query: string) =>
       ok<Page>(await get(`${filesOf(projects[1])}?${query}`, limited));
@@ -398,6 +421,7 @@ describe("upload and download", () => {
       "contentType",
       "size",
       "version",
+      "scanStatus",
     ]);
     const seen: FileInfo[] = [];
     let cursor = "";
@@ -420,20 +444,29 @@ describe("delivery", () => {
   const PNG = Buffer.from("\x89PNG\r\n\x1a\n\0\0\0\rIHDR....", "latin1");
 
   it("never shows active content inline, whatever it calls itself", async () => {
-    for (const [name, content] of [
+    const sent = [
       ["seite.html", "<!doctype html><script>alert(1)</script>"],
       ["bild.svg", '<svg xmlns="http://www.w3.org/2000/svg" onload="x()"/>'],
       ["daten.xml", '<?xml version="1.0"?><a/>'],
       ["skript.js", "alert(1)"],
       ["bild.png", "<html><script>alert(1)</script></html>"],
       ["bild.gif", "GIF89a/*<script>alert(1)</script>*/"],
-    ] as const) {
-      const file = await ok(
-        await post(withName(filesOf(), name), content, "editor", {
+    ] as const;
+    const files = [];
+    for (const [name, content] of sent) {
+      const response = await post(
+        withName(filesOf(), name),
+        content,
+        "editor",
+        {
           "Content-Type": name.endsWith("png") ? "image/png" : "text/html",
-        }),
-        201,
+        },
       );
+      files.push(await ok(response, 201));
+    }
+    await scanned();
+    for (const [index, [name, content]] of sent.entries()) {
+      const file = files[index]!;
       const response = await download(file, "reader", "?disposition=inline");
       expect(response.headers.get("content-type"), name).toBe(
         "application/octet-stream",
@@ -452,6 +485,7 @@ describe("delivery", () => {
   it("shows an image inline when asked, whatever it calls itself", async () => {
     const file = await upload("eigentlich.html", PNG);
     expect(file.contentType).toBe("image/png");
+    await scanned();
     const inline = await download(file, "reader", "?disposition=inline");
     expect(inline.headers.get("content-type")).toBe("image/png");
     expect(inline.headers.get("content-disposition")).toMatch(/^inline;/);
@@ -491,7 +525,7 @@ describe("Idempotency-Key", () => {
     expect(Number(storedCount())).toBe(count + 1);
     expect(pendingCount()).toBe("0");
 
-    const before = state();
+    const before = await settled();
     for (const response of [
       await post(url, "anderer Inhalt", "editor", key),
       await post(withName(filesOf(), "anders.bin"), content, "editor", key),
@@ -556,7 +590,7 @@ describe("what does not become a file", () => {
   const limit = 100 * MB;
 
   it("refuses more than the limit and keeps nothing of it", async () => {
-    const before = state();
+    const before = await settled();
     // Announced: refused before anything is sent.
     const announced = open(url, { "Content-Length": String(limit + 1) });
     announced.request.flushHeaders();
@@ -580,7 +614,7 @@ describe("what does not become a file", () => {
   });
 
   it("removes a broken off upload at once, announced or not", async () => {
-    const before = state();
+    const before = await settled();
     for (const headers of [
       {},
       // More than ever comes.
@@ -625,7 +659,7 @@ describe("what does not become a file", () => {
   });
 
   it("asks for the right again at the end", async () => {
-    const before = state();
+    const before = await settled();
     const role = (key: string) =>
       sql(
         `UPDATE app.project_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')
@@ -645,7 +679,7 @@ describe("what does not become a file", () => {
   });
 
   it("cannot be released after the cleanup was faster", async () => {
-    const before = state();
+    const before = await settled();
     const { request, answer } = open(url);
     request.write("Anfang");
     const key = await pendingKey();
@@ -734,9 +768,10 @@ describe("cleanup by the worker", () => {
 describe("rights", () => {
   it("a reader downloads, but uploads nothing", async () => {
     const file = await upload("Lesen.txt", "lesbar");
-    const before = state();
+    const before = await settled();
     expect(await ok(await get(fileUrl(file.id), "reader"))).toEqual({
       ...file,
+      scanStatus: "clean",
       // Who worked when stays with those who may edit.
       createdBy: null,
       createdByToken: null,
@@ -774,7 +809,7 @@ describe("rights", () => {
 
   it("without the project it does not exist", async () => {
     const file = await upload("Verborgen.txt");
-    const before = state();
+    const before = await settled();
     for (const who of ["admin", "outsider", limited] as const) {
       for (const response of [
         await get(filesOf(), who),
@@ -808,7 +843,7 @@ describe("rights", () => {
       `INSERT INTO app.file_upload (storage_key, workspace_id, project_id, created_by)
        VALUES ('${pending}', '${ws.own}', '${projects[0]}', '${ids.editor}')`,
     );
-    const before = state();
+    const before = await settled();
     const as = (n: Name, statements: string) =>
       psqlSession(
         "buketz_app",
@@ -829,10 +864,10 @@ COMMIT;`,
       expect(as(n, seen), n).toContain(`sees ${counts}`);
     }
     const add = (by: Name, key: string) =>
-      `INSERT INTO file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, created_by)
-VALUES ('${file.id}', '${ws.own}', 3, 'X', 'x', 0, repeat('0', 64), '${key}', '${ids[by]}');`;
+      `INSERT INTO file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, created_by, scan_state)
+VALUES ('${file.id}', '${ws.own}', 3, 'X', 'x', 0, repeat('0', 64), '${key}', '${ids[by]}', 'pending');`;
     const insert = (by: Name) =>
-      `INSERT INTO file (workspace_id, project_id, name, created_by) VALUES ('${ws.own}', '${projects[0]}', 'X', '${ids[by]}');`;
+      `INSERT INTO file (workspace_id, project_id, name, created_by, only_for) VALUES ('${ws.own}', '${projects[0]}', 'X', '${ids[by]}', '${ids[by]}');`;
     const begin = (by: Name) =>
       `INSERT INTO file_upload (storage_key, workspace_id, project_id, created_by)
 VALUES ('${createStorageKey()}', '${ws.own}', '${projects[0]}', '${ids[by]}');`;
