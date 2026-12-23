@@ -361,7 +361,9 @@ export function PlaceSheet(props: SheetProps) {
           { id: page.id, version: preview?.version ?? page.version },
           { targetId, ...(preview && { seen: preview.seen }) },
         );
-        if (answer.status === "done") return onDone(answer, { place: target! });
+        if (answer.status === "done") {
+          return onDone(answer, { place: target!, parents: [] });
+        }
         if (answer.status === "preview") {
           return setShown({ ...answer, of: targetId });
         }
@@ -395,38 +397,81 @@ export function PlaceSheet(props: SheetProps) {
       )}
       <div aria-live="polite">
         {preview && target && (
-          <section
-            aria-label="Vorschau"
-            className="border-line rounded-box flex flex-col gap-2 border p-3"
-          >
-            <p className="wrap-anywhere">
-              {preview.pages === 1
-                ? `1 Seite kommt nach „${target.name}“.`
-                : `${preview.pages} Seiten kommen nach „${target.name}“: diese Seite und ${preview.pages === 2 ? "1 Unterseite" : `${preview.pages - 1} Unterseiten`}.`}
-            </p>
-            {preview.newReaders.length === 0 ? (
-              <p>Niemand bekommt dadurch neu Zugriff.</p>
-            ) : (
-              <>
-                <p>Diese Personen bekommen dadurch Zugriff:</p>
-                <ul
-                  aria-label="Bekommen Zugriff"
-                  className="list-disc pl-5 wrap-anywhere"
-                >
-                  {preview.newReaders.map((reader) => (
-                    <li key={reader.id}>
-                      {reader.name} ({reader.roleName})
-                      {reader.external && <strong> Extern</strong>}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            <p>
-              Wer nur den bisherigen Ort sieht, sieht sie danach nicht mehr.
-            </p>
-          </section>
+          <MovePreview preview={preview} name={target.name} />
         )}
+      </div>
+    </FormSheet>
+  );
+}
+
+function MovePreview({
+  preview: { pages, newReaders },
+  name,
+}: {
+  preview: Extract<PageAnswer, { status: "preview" }>;
+  /** Of the target. */
+  name: string;
+}) {
+  return (
+    <section
+      aria-label="Vorschau"
+      className="border-line rounded-box flex flex-col gap-2 border p-3"
+    >
+      <p className="wrap-anywhere">
+        {pages === 1
+          ? `1 Seite kommt nach „${name}“.`
+          : `${pages} Seiten kommen nach „${name}“: diese Seite und ${pages === 2 ? "1 Unterseite" : `${pages - 1} Unterseiten`}.`}
+      </p>
+      {newReaders.length === 0 ? (
+        <p>Niemand bekommt dadurch neu Zugriff.</p>
+      ) : (
+        <>
+          <p>Diese Personen bekommen dadurch Zugriff:</p>
+          <ul
+            aria-label="Bekommen Zugriff"
+            className="list-disc pl-5 wrap-anywhere"
+          >
+            {newReaders.map((reader) => (
+              <li key={reader.id}>
+                {reader.name} ({reader.roleName})
+                {reader.external && <strong> Extern</strong>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p>Wer nur den bisherigen Ort sieht, sieht sie danach nicht mehr.</p>
+    </section>
+  );
+}
+
+/** Asks before a page that was dropped into another place moves there. */
+export function DropSheet({ page, drop, send, onDone, onClose }: SheetProps) {
+  const { target, parents, fields } = drop!;
+  const [preview, setPreview] = useState(drop!.preview);
+  const [error, setError] = useState<string>();
+  return (
+    <FormSheet
+      title={`„${page.title}“ verschieben`}
+      submit="Jetzt verschieben"
+      error={error ?? (preview.message || undefined)}
+      onClose={onClose}
+      onSend={async () => {
+        setError(undefined);
+        const answer = await send(
+          "relocate",
+          { id: page.id, version: preview.version },
+          { ...fields, targetId: target.id, seen: preview.seen },
+        );
+        if (answer.status === "done") {
+          return onDone(answer, { place: target, parents });
+        }
+        if (answer.status === "preview") return setPreview(answer);
+        setError(answer.message);
+      }}
+    >
+      <div aria-live="polite">
+        <MovePreview preview={preview} name={target.name} />
       </div>
     </FormSheet>
   );

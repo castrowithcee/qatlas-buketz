@@ -125,19 +125,21 @@ export function MoveMenu({
 }) {
   const { move } = useArrange();
   return (
-    <Menu
-      label={`Verschieben: ${title}`}
-      look="quiet"
-      icon="move"
-      items={choices.map(({ id, label, disabled }) => ({
-        id,
-        label,
-        disabled,
-      }))}
-      onSelect={(chosen) => {
-        const choice = choices.find(({ id }) => id === chosen)!;
-        move(taskId, { section: choice.section, after: choice.after });
-      }}
-    />
+    <span data-drag-menu className="contents">
+      <Menu
+        label={`Verschieben: ${title}`}
+        look="quiet"
+        icon="move"
+        items={choices.map(({ id, label, disabled }) => ({
+          id,
+          label,
+          disabled,
+        }))}
+        onSelect={(chosen) => {
+          const choice = choices.find(({ id }) => id === chosen)!;
+          move(taskId, { section: choice.section, after: choice.after });
+        }}
+      />
+    </span>
   );
 }

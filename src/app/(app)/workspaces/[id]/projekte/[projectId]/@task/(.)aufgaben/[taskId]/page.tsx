@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageAction } from "@/app/_ui/page-actions";
 import { archiveProjectAction, renameProjectAction } from "../../../../actions";
 import {
   quickAddAction,
@@ -22,6 +23,8 @@ void [
   savedViewAction,
   saveValueAction,
   setStatusAction,
+  // Of the sidebar.
+  pageAction,
 ];
 
 /** A task opened from within the project, shown beside the view. */

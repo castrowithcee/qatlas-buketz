@@ -21,6 +21,7 @@ import { settingsFrame } from "./settings-nav";
 import { SettingsSidebar, SettingsTabs } from "./settings-sidebar";
 import { Sidebar } from "./sidebar";
 import { SidebarGrip } from "./sidebar-grip";
+import { UndoHost } from "./undo";
 import { useUnreadCount } from "./unread";
 
 const CONTENT_ID = "inhalt";
@@ -221,6 +222,7 @@ export function AppFrame({
         )}
         {children}
       </div>
+      <UndoHost />
     </div>
   );
 }

@@ -66,12 +66,14 @@ export function StatusMoveMenu({
 }) {
   const setStatus = useSetStatus();
   return (
-    <Menu
-      label={`Verschieben: ${title}`}
-      look="quiet"
-      icon="move"
-      items={choices.map(({ id, name }) => ({ id, label: `Nach „${name}“` }))}
-      onSelect={(status) => setStatus(taskId, version, status)}
-    />
+    <span data-drag-menu className="contents">
+      <Menu
+        label={`Verschieben: ${title}`}
+        look="quiet"
+        icon="move"
+        items={choices.map(({ id, name }) => ({ id, label: `Nach „${name}“` }))}
+        onSelect={(status) => setStatus(taskId, version, status)}
+      />
+    </span>
   );
 }

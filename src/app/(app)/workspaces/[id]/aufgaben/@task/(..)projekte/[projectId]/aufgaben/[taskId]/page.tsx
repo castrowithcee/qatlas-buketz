@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageAction } from "@/app/_ui/page-actions";
 import { requireSession } from "@/lib/auth/page";
 import {
   addMyTaskAction,
@@ -27,6 +28,8 @@ void [
   myViewAction,
   saveValueAction,
   setStatusAction,
+  // Of the sidebar.
+  pageAction,
 ];
 
 /** A task opened from "Meine Aufgaben", shown beside the view. */

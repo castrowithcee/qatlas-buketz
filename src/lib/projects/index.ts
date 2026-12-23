@@ -520,7 +520,7 @@ export async function changeProject(
 export type WorkspaceProjects = {
   workspaceName: string;
   /** `canManage`: whether the account may rename and archive it. */
-  projects: (ProjectSummary & { canManage: boolean })[];
+  projects: (ProjectSummary & { canManage: boolean; canEdit: boolean })[];
   canCreate: boolean;
 };
 
@@ -543,7 +543,9 @@ export function getWorkspaceProjects(
     if (!workspace.rows[0]) return null;
     const projects = await client.query<WorkspaceProjects["projects"][number]>(
       `SELECT ${SUMMARY_COLUMNS},
-              p.id IN (SELECT app.places_with_permission('project.manage')) AS "canManage"
+              p.id IN (SELECT app.places_with_permission('project.manage')) AS "canManage",
+              p.archived_at IS NULL
+                AND p.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit"
          FROM project p
         WHERE p.workspace_id = $1
         ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id`,
