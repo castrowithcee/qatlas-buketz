@@ -25,9 +25,9 @@ const DELETE_BATCH = 1_000;
 
 /**
  * Brings page_content up to the current revision, acting as who wrote last, and then tells the
- * changes of the workspace about the page. A writer who may not edit it any more leaves the content
- * for the next change; the entry carries none and is made anyway. Both steps may be repeated.
- * Throws a ConversionError when there is no time for the conversion.
+ * changes of the workspace about the page and whoever watches it. A writer who may not edit it any
+ * more leaves the content for the next change; the entry carries none and is made anyway. All steps
+ * may be repeated. Throws a ConversionError when there is no time for the conversion.
  */
 export async function followPageContent(payload: unknown): Promise<void> {
   const { pageId, actor } = parseJob(payload);
@@ -73,8 +73,9 @@ export async function followPageContent(payload: unknown): Promise<void> {
       }
     });
   }
-  // In a transaction of its own without an account, and nothing for a page that is gone.
+  // Each in a transaction of its own without an account, and nothing for a page that is gone.
   await query("SELECT app.record_page_change($1)", [pageId]);
+  await query("SELECT app.notify_page_content($1)", [pageId]);
 }
 
 /**

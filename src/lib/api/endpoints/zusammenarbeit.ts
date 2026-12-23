@@ -2,30 +2,66 @@ import { z } from "zod";
 import {
   MAX_UNREAD_COUNT,
   NOTIFICATION_DAYS,
+  NOTIFICATION_EVENTS,
   PERSON_NAME_MAX_LENGTH,
+  WATCH_STATES,
 } from "@/lib/notifications/rules";
 import type { Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { actorSchema, taskParamsSchema } from "./aufgaben";
+import { pageParamsSchema } from "./projektwissen";
+import { projectParamsSchema } from "./zugriff";
 
 const nextCursor = z.string().nullable().meta({
   description: "Cursor of the next page, null on the last page.",
 });
 
+const historyOnly =
+  "null unless the account may see the history there, because only then it may know who acted when. For a mention, and for a task whose last event is a comment, it is always told.";
 const notificationShape = {
   id: z.uuid(),
-  event: z.enum(["mention"]).meta({
-    description: "mention: the comment mentions this account.",
+  event: z.enum(NOTIFICATION_EVENTS).meta({
+    description:
+      "The last thing that happened. mention: a comment mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed.",
   }),
-  actor: actorSchema,
+  events: z.array(z.enum(NOTIFICATION_EVENTS)).meta({
+    description: "Everything that happened, each kind once.",
+  }),
+  count: z.int().meta({ description: "How often something happened." }),
+  actor: actorSchema.nullable().meta({
+    description: `Who did the last thing. ${historyOnly}`,
+  }),
   workspaceId: z.uuid(),
-  projectId: z.uuid().meta({
-    description: "A project of the task that the account sees.",
+  projectId: z.uuid().nullable().meta({
+    description:
+      "The project it is about. For a task or page a project where the account sees it, null for a page in a teamspace.",
   }),
-  taskId: z.uuid(),
-  taskTitle: z.string(),
-  commentId: z.uuid(),
-  createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+  projectName: z
+    .string()
+    .nullable()
+    .meta({ description: "The name of that project." }),
+  teamspaceId: z.uuid().nullable().meta({
+    description: "The teamspace the page lies in, null otherwise.",
+  }),
+  taskId: z.uuid().nullable().meta({
+    description:
+      "The task it is about, null otherwise. Without a task and a page it is about the project.",
+  }),
+  taskTitle: z.string().nullable(),
+  pageId: z.uuid().nullable().meta({
+    description: "The page it is about, null otherwise.",
+  }),
+  pageTitle: z.string().nullable(),
+  commentId: z.uuid().nullable().meta({
+    description: "The comment with the mention, null for everything else.",
+  }),
+  createdOn: z.string().meta({
+    description: "Calendar date in UTC of the last thing that happened.",
+  }),
+  createdAt: z
+    .string()
+    .nullable()
+    .meta({ description: `Its time, ISO 8601 in UTC. ${historyOnly}` }),
   readAt: z.string().nullable().meta({
     description: "ISO 8601 in UTC, null while it is unread.",
   }),
@@ -33,10 +69,17 @@ const notificationShape = {
 export const NOTIFICATION_CORE_FIELDS = [
   "id",
   "event",
+  "events",
+  "count",
   "actor",
+  "projectId",
+  "projectName",
   "taskId",
   "taskTitle",
+  "pageId",
+  "pageTitle",
   "commentId",
+  "createdOn",
   "createdAt",
   "readAt",
 ] as const;
@@ -62,6 +105,13 @@ export const notificationsReadSchema = z.strictObject({
   }),
 });
 
+export const watchSchema = z.strictObject({
+  state: z.enum(WATCH_STATES).meta({
+    description:
+      "watching: tell about it. muted: tell about nothing but mentions and assignments. none: tell only the person responsible.",
+  }),
+});
+
 const personShape = { id: z.uuid(), name: z.string() };
 const PERSON_FIELDS = ["id", "name"] as const;
 export const MENTIONABLE_CORE_FIELDS = PERSON_FIELDS;
@@ -81,14 +131,55 @@ export const mentionableCursorSchema = z.object({
 
 const NOTIFICATIONS = "/api/v1/notifications";
 const VISIBLE =
-  "Only those of this account, and only while the account and the token see the task: without access, and while the task is in the trash, they do not exist.";
+  "Only those of this account, and only while the account and the token see the task, page or project: without access, and while it is in the trash, they do not exist.";
+
+const WATCHED = [
+  {
+    kind: "task",
+    params: taskParamsSchema,
+    told: "Comments and changes of the status. Whoever is responsible for the task is told without watching it.",
+  },
+  {
+    kind: "page",
+    params: pageParamsSchema,
+    told: "Changes of title, type and content.",
+  },
+  {
+    kind: "project",
+    params: projectParamsSchema,
+    told: "New tasks. Muting a project also mutes its pages, and those of its tasks that the account sees in no other project that is not muted, even if it watches them.",
+  },
+] as const;
+const watchEndpoints = WATCHED.flatMap(({ kind, params, told }): Endpoint[] => {
+  const path = `/api/v1/${kind}s/{${kind}Id}/watch`;
+  return [
+    {
+      method: "GET",
+      path,
+      summary: `Whether the account watches the ${kind}`,
+      description:
+        "Personal: nobody else learns of it. none unless it was set.",
+      params,
+      responses: { 200: watchSchema },
+    },
+    {
+      method: "PUT",
+      path,
+      summary: `Watch or mute the ${kind}`,
+      description: `For the account, whether it acts itself or through an agent. Needs nothing but to see the ${kind}. ${told} Muted, the account still hears of mentions and assignments.`,
+      params,
+      body: watchSchema,
+      responses: { 200: watchSchema },
+    },
+  ];
+});
 
 export const zusammenarbeitEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: NOTIFICATIONS,
     summary: "The notifications of the account",
-    description: `The newest first. ${VISIBLE} They are deleted ${NOTIFICATION_DAYS} days after they arose, and with the comment they tell of.`,
+    description: `The newest first, without the right to see the history by day. ${VISIBLE} Each mention has its own, which goes with its comment. Everything else about one task, page or project is one notification as long as that is unread, and somebody who changes many tasks at once is told of with their project. Nobody is told what they did in person, but what their agents did. They are deleted ${NOTIFICATION_DAYS} days after the last thing they tell of.`,
     query: notificationListQuerySchema,
     responses: {
       200: z.object({
@@ -121,6 +212,7 @@ export const zusammenarbeitEndpoints: Endpoint[] = [
       }),
     },
   },
+  ...watchEndpoints,
   {
     method: "GET",
     path: "/api/v1/tasks/{taskId}/mentionable",
