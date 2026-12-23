@@ -25,6 +25,11 @@ export type ViewSource = {
   labels: CatalogEntry[];
   sections: Choice[];
   people: Choice[];
+  /**
+   * Set on a page over several projects: there are no sections and no order by hand, and each task
+   * names its project.
+   */
+  acrossProjects?: boolean;
   fields: Pick<
     ProjectFieldWithOptions,
     "fieldId" | "name" | "type" | "archived" | "options"
@@ -56,6 +61,12 @@ export const DEFAULT_VIEW: ViewOptions = {
   filters: {},
   fields: null,
 };
+
+/** What an address without options shows. */
+export const defaultView = ({ acrossProjects }: ViewSource): ViewOptions =>
+  acrossProjects
+    ? { ...DEFAULT_VIEW, group: "keine", sort: "deadline" }
+    : DEFAULT_VIEW;
 
 const FIELD_PREFIX = "feld.";
 const NO_VALUE = "ohne";
@@ -134,14 +145,18 @@ const named = (entries: CatalogEntry[] | Field["options"]): Choice[] =>
   );
 
 export const groupChoices = (source: ViewSource): Choice[] => [
-  ...Object.entries(GROUPS).map(([id, name]) => ({ id, name })),
+  ...Object.entries(GROUPS).flatMap(([id, name]) =>
+    source.acrossProjects && id === "abschnitt" ? [] : [{ id, name }],
+  ),
   ...source.fields
     .filter(({ type }) => GROUPABLE.includes(type))
     .map((field) => ({ id: fieldKey(field), name: fieldName(field) })),
 ];
 
 export const sortChoices = (source: ViewSource): Choice[] => [
-  ...Object.entries(SORTS).map(([id, [, name]]) => ({ id, name })),
+  ...Object.entries(SORTS).flatMap(([id, [, name]]) =>
+    source.acrossProjects && id === "reihenfolge" ? [] : [{ id, name }],
+  ),
   ...source.fields.map((field) => ({
     id: fieldKey(field),
     name: fieldName(field),
@@ -158,8 +173,12 @@ const BUILT_IN_COLUMNS = {
   deadline: "Deadline",
 };
 
+/** Only over several projects. */
+export const PROJECT_COLUMN = { id: "projekt", name: "Projekt" };
+
 /** What the table can show beside the title. */
 export const columnChoices = (source: ViewSource): Choice[] => [
+  ...(source.acrossProjects ? [PROJECT_COLUMN] : []),
   ...Object.entries(BUILT_IN_COLUMNS).map(([id, name]) => ({ id, name })),
   ...source.fields.map((field) => ({
     id: fieldKey(field),
@@ -168,6 +187,7 @@ export const columnChoices = (source: ViewSource): Choice[] => [
 ];
 
 export const defaultColumns = (source: ViewSource): string[] => [
+  ...(source.acrossProjects ? [PROJECT_COLUMN.id] : []),
   ...Object.keys(BUILT_IN_COLUMNS),
   ...source.fields.filter(({ archived }) => !archived).map(fieldKey),
 ];
@@ -334,6 +354,7 @@ export function readView(
       filters[group.id] = group.single ? [values[0]!] : [...new Set(values)];
     }
   }
+  const defaults = defaultView(source);
   const view = params.get(VIEW_PARAM);
   const presentation = PRESENTATIONS.find(
     (one) => PRESENTATION_VALUES[one] === params.get(PRESENTATION_PARAM),
@@ -341,10 +362,13 @@ export function readView(
   return {
     ...(presentation && { presentation }),
     ...(view && VIEW_ID.test(view) && { view: view.toLowerCase() }),
-    group: chosen("gruppe", groupChoices(source), DEFAULT_VIEW.group),
-    sort: chosen("sortierung", sortChoices(source), DEFAULT_VIEW.sort),
+    group: chosen("gruppe", groupChoices(source), defaults.group),
+    sort: chosen("sortierung", sortChoices(source), defaults.sort),
     descending: params.get("richtung") === "ab",
-    columns: params.get("spalten") === "abschnitt" ? "abschnitt" : "status",
+    columns:
+      !source.acrossProjects && params.get("spalten") === "abschnitt"
+        ? "abschnitt"
+        : "status",
     filters,
     fields: readColumns(params, source),
   };

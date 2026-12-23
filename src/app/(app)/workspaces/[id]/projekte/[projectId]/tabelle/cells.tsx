@@ -29,6 +29,10 @@ export function Empty() {
 const personName = (source: ViewSource, id: string) =>
   source.people.find((person) => person.id === id)?.name ?? "Unbekannt";
 
+export function ProjectCell({ task }: Props) {
+  return task.projects?.map(({ name }) => name).join(", ") || <Empty />;
+}
+
 export function StatusCell({ task, source }: Props) {
   return <Status {...statusOf(task, source)} />;
 }
@@ -78,6 +82,7 @@ export function FieldCell({ task, source, field }: Props & { field: Field }) {
 }
 
 const BUILT_IN = {
+  projekt: ProjectCell,
   status: StatusCell,
   zustaendig: AssigneeCell,
   prioritaet: PriorityCell,

@@ -13,7 +13,7 @@ import { sessionActor } from "./data";
 import { loadViewSource } from "./list-data";
 import { readView } from "./view-options";
 
-export type SavedViewRequest = { projectId: string } & (
+export type SavedViewRequest =
   | {
       intent: "create";
       name: string;
@@ -26,8 +26,7 @@ export type SavedViewRequest = { projectId: string } & (
       | { intent: "save"; presentation: Presentation; query: string }
       | { intent: "move"; after: string | null }
       | { intent: "share" | "unshare" | "remove" }
-    ))
-);
+    ));
 
 export type SavedViewAnswer =
   /** viewId: the new view. left: the view is gone for this account. */
@@ -60,10 +59,10 @@ const no = (status: keyof typeof MESSAGES): SavedViewAnswer => ({
 
 /** Creating and removing leave the refresh to the client, which changes the address first. */
 export async function savedViewAction(
+  projectId: string,
   request: SavedViewRequest,
 ): Promise<SavedViewAnswer> {
   const actor = await sessionActor();
-  const { projectId } = request;
 
   const optionsOf = async (query: string) => {
     const project = await readProject(actor, projectId);

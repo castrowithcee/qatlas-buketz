@@ -51,6 +51,8 @@ export type ListTask = Pick<
   | "openSubtasks"
 > & {
   placementVersion: number;
+  /** Read on a page over several projects. */
+  projects?: Task["projects"];
   /** The visible tasks below those of the list, where it folds them out. */
   below?: SubtaskNode[];
   /** Where the parent can be opened, for the board. */

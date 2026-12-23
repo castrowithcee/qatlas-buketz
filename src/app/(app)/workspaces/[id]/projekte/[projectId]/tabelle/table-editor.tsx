@@ -13,10 +13,15 @@ import { Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
 import { SaveLook } from "@/app/_ui/save-state";
 import { useSaved } from "@/app/_ui/use-save";
-import type { Person } from "@/lib/tasks";
 import type { Fill } from "../aufgaben/actions";
 import { saveKey, type EditedTask } from "../aufgaben/detail/edited-task";
 import { FillSheet } from "../aufgaben/fill-sheet";
+import {
+  canEditAny,
+  projectIdOf,
+  projectOf,
+  type TaskPlace,
+} from "../aufgaben/place";
 import {
   controlsOf,
   displayValue,
@@ -67,19 +72,15 @@ const controlName = (column: string) =>
  * change can move a task to another group or out of the view, and nothing entered goes with it.
  */
 export function TableEditor({
-  workspaceId,
-  projectId,
+  place,
   source,
-  members,
   children,
 }: {
-  workspaceId: string;
-  projectId: string;
+  place: TaskPlace;
   source: ViewSource;
-  /** The people a task can name; null when the actor may not change tasks. */
-  members: Person[] | null;
   children: ReactNode;
 }) {
+  const changeable = canEditAny(place);
   const region = useRef<HTMLDivElement>(null);
   const keys = useCellKeys(region);
   const [cell, setCell] = useState<OpenCell | null>(null);
@@ -109,7 +110,7 @@ export function TableEditor({
         });
       },
       editedRow(task) {
-        const known = members ?? [];
+        const { members: known, fieldIds } = projectOf(place, task);
         const named = [
           task.assignee,
           ...Object.values(task.customFields).flat(),
@@ -127,18 +128,17 @@ export function TableEditor({
               )
               .map((person) => ({ ...person, assignable: false })),
           ],
-          fields: source.fields.map((field) => ({
-            ...field,
-            defaultValue: null,
-          })),
+          fields: source.fields
+            .filter(({ fieldId }) => fieldIds?.includes(fieldId) ?? true)
+            .map((field) => ({ ...field, defaultValue: null })),
         };
         const controls = controlsOf(form);
         return {
           controls,
           task: {
             accountId: source.me,
-            workspaceId,
-            projectId,
+            workspaceId: place.workspaceId,
+            projectId: projectIdOf(place, task),
             taskId: task.id,
             version: task.version,
             values: valuesOf(form, controls),
@@ -146,7 +146,7 @@ export function TableEditor({
         };
       },
     }),
-    [openId, source, members, workspaceId, projectId],
+    [openId, source, place],
   );
 
   return (
@@ -172,9 +172,9 @@ export function TableEditor({
         ))}
       </div>
       <p className="text-muted text-sm">
-        {members && "Wähle einen Wert, um ihn zu ändern. "}
+        {changeable && "Wähle einen Wert, um ihn zu ändern. "}
         <span className="max-md:hidden">
-          {members
+          {changeable
             ? "Pfeiltasten wechseln die Zelle, Eingabe öffnet und bestätigt, Escape bricht ab."
             : "Pfeiltasten wechseln die Zelle."}
         </span>

@@ -16,21 +16,21 @@ import { Icon } from "@/app/_ui/icons";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { Rename } from "@/app/_ui/rename";
 import { Sheet } from "@/app/_ui/sheet";
-import { projectPath } from "@/lib/auth/routes";
 import {
   PRESENTATIONS,
   VIEW_NAME_MAX_LENGTH,
   type Presentation,
 } from "@/lib/views/rules";
 import { moveTarget, savedViewHref, type SavedViewItem } from "./saved-view";
-import {
-  savedViewAction,
-  type SavedViewAnswer,
-  type SavedViewRequest,
-} from "./saved-view-actions";
+import type { SavedViewAnswer, SavedViewRequest } from "./saved-view-actions";
 import { PRESENTATION } from "./presentations";
 import { FilterChips, ViewMenus, type Lanes } from "./view-menus";
-import { viewQuery, type ViewOptions, type ViewSource } from "./view-options";
+import {
+  defaultView,
+  viewQuery,
+  type ViewOptions,
+  type ViewSource,
+} from "./view-options";
 
 const NO_ANSWER: SavedViewAnswer = {
   ok: false,
@@ -50,8 +50,8 @@ type Removal = { id: string; name: string; version: number };
  * differs from the open view.
  */
 export function SavedViews({
-  workspaceId,
-  projectId,
+  path: home,
+  act,
   source,
   options: loaded,
   lanes,
@@ -59,8 +59,10 @@ export function SavedViews({
   unavailable,
   canShare,
 }: {
-  workspaceId: string;
-  projectId: string;
+  /** Address of the page, without query. */
+  path: string;
+  /** The server action that changes the saved views of this page. */
+  act: (request: SavedViewRequest) => Promise<SavedViewAnswer>;
   source: ViewSource;
   options: ViewOptions;
   lanes?: Lanes;
@@ -81,8 +83,7 @@ export function SavedViews({
   const view = items.find(({ id }) => id === options.view);
   const presentation = options.presentation ?? "list";
   const here = (changes: Partial<ViewOptions>) =>
-    savedViewHref(workspaceId, projectId, { ...options, ...changes });
-  const home = projectPath(workspaceId, projectId);
+    savedViewHref(home, { ...options, ...changes });
   const query = viewQuery({
     ...options,
     presentation: undefined,
@@ -90,7 +91,7 @@ export function SavedViews({
   });
   const changed = view
     ? here({ view: view.id }) !== view.href
-    : here({ view: undefined }) !== home;
+    : here({ view: undefined }) !== savedViewHref(home, defaultView(source));
 
   // Scrolls the bar alone; scrollIntoView would move the page as well.
   useEffect(() => {
@@ -106,7 +107,7 @@ export function SavedViews({
   function change(next: ViewOptions) {
     startTransition(() => {
       setOptions(next);
-      router.replace(savedViewHref(workspaceId, projectId, next), {
+      router.replace(savedViewHref(home, next), {
         scroll: false,
       });
     });
@@ -115,7 +116,7 @@ export function SavedViews({
   function send(request: SavedViewRequest) {
     setAnswer(null);
     start(async () => {
-      const result = await savedViewAction(request).catch(() => NO_ANSWER);
+      const result = await act(request).catch(() => NO_ANSWER);
       setAnswer(result);
       if (!result.ok) return;
       setRemoval(null);
@@ -135,7 +136,6 @@ export function SavedViews({
   const create = (shown: Presentation) =>
     send({
       intent: "create",
-      projectId,
       name: NEW_NAME,
       presentation: shown,
       query,
@@ -143,7 +143,7 @@ export function SavedViews({
 
   function onMenu(item: SavedViewItem, chosen: string) {
     const { id, name, version } = item;
-    const target = { projectId, viewId: id, version };
+    const target = { viewId: id, version };
     setAnswer(null);
     if (chosen === "rename") setRenaming(id);
     else if (chosen === "remove") setRemoval({ id, name, version });
@@ -157,9 +157,8 @@ export function SavedViews({
   }
 
   async function rename(item: SavedViewItem, name: string) {
-    const result = await savedViewAction({
+    const result = await act({
       intent: "rename",
-      projectId,
       viewId: item.id,
       version: item.version,
       name,
@@ -339,7 +338,6 @@ export function SavedViews({
                   onClick={() =>
                     send({
                       intent: "save",
-                      projectId,
                       viewId: view.id,
                       version: view.version,
                       presentation,
@@ -381,7 +379,6 @@ export function SavedViews({
                 onClick={() =>
                   send({
                     intent: "remove",
-                    projectId,
                     viewId: removal.id,
                     // After a refusal the current version is on the page.
                     version:

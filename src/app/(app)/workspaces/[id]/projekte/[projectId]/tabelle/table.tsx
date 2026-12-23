@@ -3,14 +3,15 @@ import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
 import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
-import type { Person } from "@/lib/tasks";
-import { projectPath, taskPath } from "@/lib/auth/routes";
+import { taskPath } from "@/lib/auth/routes";
 import type { ListGroup } from "../aufgaben/list-data";
 import { NoTasks } from "../aufgaben/no-tasks";
+import { projectIdOf, projectOf, type TaskPlace } from "../aufgaben/place";
 import {
   columnChoices,
   defaultColumns,
   moreQuery,
+  PROJECT_COLUMN,
   sortOfColumn,
   viewQuery,
   type ViewOptions,
@@ -64,27 +65,22 @@ function WideRow({
   );
 }
 
-/** The tasks of the project as a table with the columns the address asks for. */
+/** The tasks of a page as a table with the columns the address asks for. */
 export function TaskTable({
-  workspaceId,
-  projectId,
+  place,
   groups,
   source,
   options,
   more,
-  members,
 }: {
-  workspaceId: string;
-  projectId: string;
+  place: TaskPlace;
   groups: TableGroup[];
   source: ViewSource;
   options: ViewOptions;
   /** Group keys whose further pages are shown. */
   more: string[];
-  /** The people a task can name; null when the actor may not change tasks. */
-  members: Person[] | null;
 }) {
-  const path = projectPath(workspaceId, projectId);
+  const { path } = place;
   const choices = columnChoices(source);
   const columns = (options.fields ?? defaultColumns(source)).flatMap(
     (id) => choices.find((choice) => choice.id === id) ?? [],
@@ -104,14 +100,11 @@ export function TaskTable({
           das sind.
         </p>
       )}
-      <TableEditor
-        workspaceId={workspaceId}
-        projectId={projectId}
-        source={source}
-        members={members}
-      >
+      <TableEditor place={place} source={source}>
         <table className="w-full table-fixed border-collapse text-sm md:table-auto">
-          <caption className="sr-only">Aufgaben des Projekts</caption>
+          <caption className="sr-only">
+            {place.projectId ? "Aufgaben des Projekts" : "Aufgaben"}
+          </caption>
           <thead>
             <tr className="border-line border-b">
               <th
@@ -178,11 +171,24 @@ export function TaskTable({
                 </WideRow>
               )}
               {group.tasks.map((task) => {
+                const project = projectOf(place, task);
+                // A field of another project cannot be set on this task.
+                const editable = (column: string) =>
+                  project.canEdit &&
+                  column !== PROJECT_COLUMN.id &&
+                  !archived.includes(column) &&
+                  (!column.startsWith("feld.") ||
+                    !project.fieldIds ||
+                    project.fieldIds.includes(column.slice("feld.".length)));
                 const cells = (
                   <>
                     <th scope="row" className={`${CELL} font-normal`}>
                       <Link
-                        href={taskPath(workspaceId, projectId, task.id)}
+                        href={taskPath(
+                          place.workspaceId,
+                          projectIdOf(place, task),
+                          task.id,
+                        )}
                         scroll={false}
                         data-cell={`${task.id}:titel`}
                         className="min-h-target flex flex-wrap items-center underline"
@@ -198,7 +204,7 @@ export function TaskTable({
                       );
                       return (
                         <td key={id} className={`${CELL} ${onPhone(index)}`}>
-                          {members && !archived.includes(id) ? (
+                          {editable(id) ? (
                             <EditedCell column={id}>{value}</EditedCell>
                           ) : (
                             <div
@@ -213,7 +219,7 @@ export function TaskTable({
                     })}
                   </>
                 );
-                return members ? (
+                return project.canEdit ? (
                   <EditedRow key={task.id} task={task} className={ROW}>
                     {cells}
                   </EditedRow>

@@ -120,6 +120,13 @@ export function TaskFacts({
           {overdue}
         </Sign>
       )}
+      {task.projects && (
+        <Sign
+          full={`Projekt: ${task.projects.map(({ name }) => name).join(", ")}`}
+        >
+          {task.projects.map(({ name }) => name).join(", ")}
+        </Sign>
+      )}
       {task.priority !== "none" && (
         <Sign full={`Priorität: ${PRIORITY_LABELS[task.priority]}`}>
           <Chip

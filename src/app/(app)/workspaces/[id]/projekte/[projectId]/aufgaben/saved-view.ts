@@ -1,4 +1,3 @@
-import { projectPath } from "@/lib/auth/routes";
 import type { IgnoredPart, SavedView } from "@/lib/views";
 import {
   filterGroups,
@@ -18,12 +17,9 @@ export type SavedViewItem = Pick<
   ignored: string[];
 };
 
-export function savedViewHref(
-  workspaceId: string,
-  projectId: string,
-  options: ViewOptions,
-): string {
-  return projectPath(workspaceId, projectId) + viewQuery(options);
+/** `path` is the page that shows the views. */
+export function savedViewHref(path: string, options: ViewOptions): string {
+  return path + viewQuery(options);
 }
 
 const PARTS: Record<string, string> = {

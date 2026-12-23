@@ -1,8 +1,8 @@
-import { projectPath } from "@/lib/auth/routes";
 import type { Section } from "@/lib/tasks";
 import { ArrangeProvider } from "./arrange";
 import type { ListGroup } from "./list-data";
 import { movable, moveChoices, sectionPlaces } from "./move-target";
+import { statusProjects, type TaskPlace } from "./place";
 import { NewSection, SectionMenu } from "./section-controls";
 import { StatusChangeProvider } from "./status-change";
 import { TaskGroup } from "./task-group";
@@ -10,29 +10,26 @@ import type { QuickAddOptions } from "./values";
 import { NoTasks } from "./no-tasks";
 import { moreQuery, type ViewOptions, type ViewSource } from "./view-options";
 
-/** The tasks of the project page in the display the address asks for. */
+/** The tasks of a page in the display the address asks for. */
 export function TaskList({
-  workspaceId,
-  projectId,
+  place: at,
   groups,
   source,
   options,
   more,
-  quickAdd,
-  sections,
+  quickAdd = null,
+  sections = [],
 }: {
-  workspaceId: string;
-  projectId: string;
+  place: TaskPlace;
   groups: ListGroup[];
   source: ViewSource;
   options: ViewOptions;
   /** Group keys whose further pages are shown. */
   more: string[];
-  /** Null when the actor may not add or change tasks. */
-  quickAdd: QuickAddOptions | null;
-  sections: Section[];
+  /** Of the project of the page; null when tasks cannot be added here. */
+  quickAdd?: QuickAddOptions | null;
+  sections?: Section[];
 }) {
-  const path = projectPath(workspaceId, projectId);
   const bySection = options.group === "abschnitt";
   const moving = quickAdd !== null && movable(options);
   const versions = moving
@@ -48,8 +45,7 @@ export function TaskList({
     return (
       <TaskGroup
         key={group.key}
-        workspaceId={workspaceId}
-        projectId={projectId}
+        place={at}
         group={group}
         source={source}
         quickAdd={quickAdd}
@@ -61,7 +57,7 @@ export function TaskList({
             ? (taskId) => moveChoices(groups, sections, group.key, taskId)
             : undefined
         }
-        moreHref={path + moreQuery(options, more, group.key)}
+        moreHref={at.path + moreQuery(options, more, group.key)}
       />
     );
   });
@@ -71,9 +67,9 @@ export function TaskList({
       {groups.every(({ count }) => count === 0) && (
         <NoTasks options={options} />
       )}
-      <StatusChangeProvider projectId={projectId}>
+      <StatusChangeProvider projectId={statusProjects(at, groups)}>
         {bySection && quickAdd ? (
-          <ArrangeProvider projectId={projectId} versions={versions}>
+          <ArrangeProvider projectId={at.projectId!} versions={versions}>
             {list}
             <NewSection />
           </ArrangeProvider>
