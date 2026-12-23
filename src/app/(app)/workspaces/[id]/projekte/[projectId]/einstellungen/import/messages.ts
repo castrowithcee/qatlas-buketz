@@ -1,5 +1,11 @@
 import type { CsvAttribute } from "@/lib/import/columns";
-import type { ImportStatus, MappingKind } from "@/lib/import/rules";
+import type {
+  ExecutionResult,
+  ImportStatus,
+  MappingKind,
+  PreviewOutcome,
+  ProblemCode,
+} from "@/lib/import/rules";
 
 export const ATTRIBUTE_LABELS: Record<CsvAttribute, string> = {
   title: "Titel",
@@ -33,6 +39,34 @@ export const STATUS_LABELS: Record<ImportStatus, string> = {
   executing: "Import läuft",
   executed: "Importiert",
   failed: "Fehlgeschlagen",
+};
+
+export const OUTCOME_LABELS: Record<PreviewOutcome, string> = {
+  new: "Neu",
+  same: "Gleich",
+  different: "Abweichend",
+  invalid: "Ungültig",
+  trashed: "Im Papierkorb",
+};
+
+export const RESULT_LABELS: Record<ExecutionResult, string> = {
+  created: "Neu angelegt",
+  overwritten: "Überschrieben",
+  unchanged: "Unverändert",
+  trashed: "Im Papierkorb, nicht übernommen",
+  rejected: "Nicht übernommen",
+};
+
+export const PROBLEM_LABELS: Record<ProblemCode, string> = {
+  missing_reference: "Eine genannte Aufgabe fehlt.",
+  cycle: "Das ergäbe einen Kreis.",
+  trashed: "Eine betroffene Aufgabe liegt im Papierkorb.",
+  invalid_value: "Der Wert wird nicht angenommen.",
+  incomplete: "Ein Pflichtfeld ist leer.",
+  conflict:
+    "Inzwischen hat jemand die Aufgabe geändert. Sie bleibt, wie sie ist.",
+  forbidden: "Dafür fehlt die Berechtigung.",
+  stale_preview: "Die Vorschau war veraltet.",
 };
 
 // The operations word their reasons for the API. A reason that is not listed gets the fallback.
@@ -162,7 +196,7 @@ export function germanReason(reason: string): string {
   return "Der Wert wird nicht angenommen.";
 }
 
-const PROPERTIES: Record<string, string> = {
+export const PROPERTIES: Record<string, string> = {
   source: "Quelle",
   id: "Kennung",
   title: "Titel",

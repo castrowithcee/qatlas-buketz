@@ -540,11 +540,18 @@ export const listExecution = (
   importId: string,
   input: ItemQuery & {
     result?: ExecutionResult;
+    /** Only tasks that were not taken over, in whole or in part. */
+    leftOut?: boolean;
     fields: readonly ExecutionField[];
   },
 ): Promise<ItemPage<Partial<ExecutionItem>>> =>
   listItems(actor, importId, input, {
     fields: Object.fromEntries(input.fields.map((f) => [f, ITEM_SQL[f]])),
     shown: EXECUTION_SHOWN_SQL,
-    filter: { by: "t.executed", value: input.result ?? null },
+    filter: input.leftOut
+      ? {
+          by: "(t.executed IN ('rejected', 'trashed') OR t.problems <> '[]')::text",
+          value: "true",
+        }
+      : { by: "t.executed", value: input.result ?? null },
   });

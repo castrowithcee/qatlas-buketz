@@ -17,8 +17,11 @@ import { requireProject } from "../../../project";
 import { choiceOf, keyField } from "../form-values";
 import { germanReason, STATUS_LABELS } from "../messages";
 import { Steps, type Step } from "../steps";
+import { AutoRefresh } from "./auto-refresh";
 import { DiscardForm } from "./discard-form";
 import { MappingForm, type MappingRow } from "./mapping-form";
+import { PreviewSection } from "./preview-section";
+import { ResultSection } from "./result-section";
 
 export const metadata: Metadata = { title: "Import – Buketz" };
 
@@ -44,7 +47,13 @@ export default async function ImportJobPage({
   const job = await getImport(actor, importId);
   if (!job || job.projectId !== projectId) notFound();
   const query = await searchParams;
-  const locked = job.status === "executing" || job.status === "executed";
+  // An execution that failed keeps its numbers, a failed preview has none.
+  const executed =
+    job.status === "executing" ||
+    job.status === "executed" ||
+    (job.status === "failed" && job.execution !== null);
+  const one = (value: string | string[] | undefined) =>
+    typeof value === "string" ? value : null;
 
   return (
     <>
@@ -55,9 +64,9 @@ export default async function ImportJobPage({
         Zurück zum Import
       </Link>
       <h2 className="text-lg font-semibold break-all">Import: {job.source}</h2>
-      <Steps current={STEP[job.status]} />
+      <Steps current={executed ? "Ergebnis" : STEP[job.status]} />
       <p className="text-muted text-sm">
-        {job.taskCount} Aufgaben und {job.commentCount} Kommentare.{" "}
+        Aufgaben: {job.taskCount}, Kommentare: {job.commentCount}.{" "}
         {STATUS_LABELS[job.status]}.
       </p>
       <Warnings
@@ -66,19 +75,52 @@ export default async function ImportJobPage({
         base={projectImportPath(id, projectId, job.id)}
         after={Number(query.zeilen) || null}
       />
-      {job.status === "failed" && (
-        <Notice tone="error">
-          Das ist fehlgeschlagen. Fordere die Vorschau erneut an.
+      {(job.status === "previewing" || job.status === "executing") && (
+        <AutoRefresh />
+      )}
+      {job.status === "previewing" && (
+        <Notice>
+          Die Vorschau wird berechnet. Sie erscheint hier von selbst.
         </Notice>
       )}
-      {!locked && (
-        <Mapping
+      {job.status === "failed" && !executed && (
+        <Notice tone="error">
+          Die Vorschau ist fehlgeschlagen. Fordere sie erneut an.
+        </Notice>
+      )}
+      {job.status === "previewed" && (
+        <PreviewSection
           actor={actor}
           workspaceId={id}
           projectId={projectId}
           job={job}
-          page={Number(query.seite) || 1}
+          filter={one(query.filter) ?? "all"}
+          after={Number(query.nach) || null}
         />
+      )}
+      {executed && (
+        <ResultSection
+          actor={actor}
+          workspaceId={id}
+          projectId={projectId}
+          job={job}
+          after={Number(query.probleme) || null}
+          absentAfter={one(query.fehlend)}
+        />
+      )}
+      {!executed && (
+        <details open={job.status !== "previewed" || query.seite !== undefined}>
+          <summary className="min-h-target flex items-center text-sm underline">
+            Zuordnung ansehen und ändern
+          </summary>
+          <Mapping
+            actor={actor}
+            workspaceId={id}
+            projectId={projectId}
+            job={job}
+            page={Number(query.seite) || 1}
+          />
+        </details>
       )}
       <DiscardForm
         workspaceId={id}
@@ -209,7 +251,7 @@ async function Mapping({
           ? "Die Datei nennt nichts, was zugeordnet werden muss."
           : open === 0
             ? "Keine Werte offen."
-            : `${open} Werte sind offen und werden nicht übernommen.`}
+            : `Offene Werte: ${open}. Sie werden nicht übernommen.`}
       </p>
       <MappingForm
         key={current}

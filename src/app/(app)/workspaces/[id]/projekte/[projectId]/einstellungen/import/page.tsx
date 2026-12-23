@@ -23,7 +23,13 @@ export default async function ImportPage({
     after: null,
   });
   if (result.status !== "ok") notFound();
-  const open = result.items.filter(({ status }) => status !== "executed");
+  const groups = [
+    ["Offene Importe", result.items.filter((i) => i.status !== "executed")],
+    [
+      "Abgeschlossene Importe",
+      result.items.filter((i) => i.status === "executed"),
+    ],
+  ] as const;
 
   return (
     <>
@@ -40,27 +46,30 @@ export default async function ImportPage({
         projectId={projectId}
         timeZones={timeZones()}
       />
-      {open.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h3 className="text-base font-semibold">Offene Importe</h3>
-          <ul className="flex flex-col">
-            {open.map((item) => (
-              <li key={item.id}>
-                <Link
-                  href={projectImportPath(id, projectId, item.id)}
-                  className="min-h-target flex flex-col justify-center text-sm underline"
-                >
-                  <span className="break-all">{item.source}</span>
-                  <span className="text-muted">
-                    {item.taskCount} Aufgaben, {STATUS_LABELS[item.status]},
-                    angelegt am{" "}
-                    {new Date(item.createdAt).toLocaleDateString("de-DE")}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {groups.map(
+        ([heading, items]) =>
+          items.length > 0 && (
+            <section key={heading} className="flex flex-col gap-2">
+              <h3 className="text-base font-semibold">{heading}</h3>
+              <ul className="flex flex-col">
+                {items.map((item) => (
+                  <li key={item.id}>
+                    <Link
+                      href={projectImportPath(id, projectId, item.id)}
+                      className="min-h-target flex flex-col justify-center text-sm underline"
+                    >
+                      <span className="break-all">{item.source}</span>
+                      <span className="text-muted">
+                        Aufgaben: {item.taskCount}, {STATUS_LABELS[item.status]}
+                        , angelegt am{" "}
+                        {new Date(item.createdAt).toLocaleDateString("de-DE")}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ),
       )}
     </>
   );

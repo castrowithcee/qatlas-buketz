@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { csvImportSchema } from "@/lib/api/endpoints/uebernahme";
 import { getSessionActor } from "@/lib/auth/access";
 import { projectImportPath, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { hasProjectPermission } from "@/lib/permissions";
 import {
   analyzeCsv,
   changeMapping,
@@ -16,10 +17,12 @@ import {
   CsvError,
   decodeCsv,
   discardImport,
+  getImport,
   IMPORT_FORMAT_VERSION,
   IMPORT_MAX_BYTES,
   importFormatSchema,
   refusedImport,
+  requestExecution,
   requestPreview,
   type CsvDelimiter,
 } from "@/lib/import";
@@ -192,6 +195,63 @@ export async function mappingAction(
   refresh();
   if (result.status !== "requested") return refused(MESSAGES[result.status]);
   return { tone: "info", message: "Die Vorschau ist angefordert." };
+}
+
+const STALE =
+  "Die Vorschau ist veraltet, weil sich der Import geändert hat. Lade die Seite neu, prüfe die Vorschau und starte erneut.";
+const NEEDS_MANAGER = "Überschreiben darf nur ein Projektverwalter.";
+
+/**
+ * Starts the execution, or goes on with one that stopped. A refusal keeps the page as it is, so that
+ * the message and the chosen tasks stay. Without overwriting nothing is chosen.
+ */
+export async function executeAction(
+  _previous: ImportFormState,
+  form: FormData,
+): Promise<ImportFormState> {
+  const current = await actor();
+  const importId = field(form, "importId");
+  const refused = (message: string): ImportFormState => ({
+    tone: "error",
+    message,
+  });
+  const job = await getImport(current, importId);
+  if (!job) return refused(GONE);
+  const chosen = form.getAll("chosen").map(String);
+  const overwrite =
+    form.get("all") !== null
+      ? "different"
+      : chosen.length > 0
+        ? chosen
+        : undefined;
+  if (
+    overwrite &&
+    !(await hasProjectPermission(current, job.projectId, "project.manage"))
+  ) {
+    return refused(NEEDS_MANAGER);
+  }
+  const result = await requestExecution(
+    current,
+    importId,
+    Number(field(form, "version")),
+    overwrite,
+  );
+  if (result.status !== "requested") {
+    return refused(
+      {
+        not_found: GONE,
+        not_previewed: STALE,
+        version_conflict: STALE,
+        invalid_choice: STALE,
+        forbidden: NEEDS_MANAGER,
+        already_chosen:
+          "Der Import läuft schon mit einer Auswahl. Lade die Seite neu.",
+      }[result.status],
+    );
+  }
+  redirect(
+    projectImportPath(field(form, "workspaceId"), job.projectId, importId),
+  );
 }
 
 export async function discardAction(
