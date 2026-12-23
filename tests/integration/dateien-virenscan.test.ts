@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { crc32, deflateRawSync } from "node:zlib";
 import {
   afterAll,
@@ -174,6 +174,27 @@ const since = async (cursor: string, who: Name) =>
   ).data.map(({ type, id, kind, version }) => [type, id, kind, version]);
 
 const scanned = () => filesScanned(workspace);
+
+/** The cookie of a new session, for the pages. */
+function signedIn(who: Name): string {
+  const secret = compose([
+    "exec",
+    "-T",
+    "app",
+    "printenv",
+    "BETTER_AUTH_SECRET",
+  ]);
+  const session = randomBytes(24).toString("hex");
+  const signature = createHmac("sha256", secret.trim())
+    .update(session)
+    .digest("base64");
+  psql(
+    "postgres",
+    `INSERT INTO app.auth_session (expires_at, token, updated_at, user_id)
+     VALUES (now() + interval '1 hour', '${session}', now(), '${ids[who]}')`,
+  );
+  return `buketz.session_token=${encodeURIComponent(`${session}.${signature}`)}`;
+}
 
 beforeAll(() => {
   const role = (key: string) =>
@@ -478,6 +499,21 @@ SELECT row_to_json(f) FROM file_finding f WHERE workspace_id = '${workspace}';`,
       });
     }
     expect(log("uploader")).toBe("");
+
+    const open = (who: Name) =>
+      fetch(new URL("/admin/virenscan", baseUrl), {
+        headers: { Cookie: signedIn(who), Connection: "close" },
+        redirect: "manual",
+      });
+    expect((await open("uploader")).status).toBe(404);
+    const page = await open("admin");
+    expect(page.status).toBe(200);
+    const html = (await page.text()).replaceAll("<!-- -->", "");
+    expect(html).toContain(`Schadsoftware: ${THREAT}`);
+    expect(html).toContain(`Workspace: Virenscan ${run}`);
+    expect(html).toContain("Konto: uploader");
+    expect(html).toContain("Signaturen vom");
+    expect(html).not.toMatch(/Einzeln|Gepackt|Verseucht|Sauber\.txt/);
     expect((await send("admin", "GET", fileUrl(alone))).status).toBe(404);
   });
 
