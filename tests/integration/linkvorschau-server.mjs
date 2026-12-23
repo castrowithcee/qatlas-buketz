@@ -33,7 +33,8 @@ const routes = {
   "/icon.png": () => [200, { "Content-Type": "image/png" }, PNG],
   "/redirect": () => redirect("/page"),
   "/redirect-private": () => redirect("http://127.0.0.1/"),
-  "/redirect-internal": () => redirect("http://db/"),
+  // A name the fetcher can resolve, on the network it shares with the worker.
+  "/redirect-internal": () => redirect("http://worker/"),
   "/set-cookie": () => redirect("/page", { "Set-Cookie": "session=1; Path=/" }),
   "/svg-page": () => html(page("/image.svg")),
   "/image.svg": () => [200, { "Content-Type": "image/svg+xml" }, SVG],

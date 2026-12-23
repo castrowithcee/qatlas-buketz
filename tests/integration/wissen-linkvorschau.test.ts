@@ -217,8 +217,8 @@ describe("fetching", () => {
     expect((await loaded(page("/redirect-private"))).reason).toBe(
       "blocked-address",
     );
-    expect(["blocked-address", "dns-failed"]).toContain(
-      (await loaded(page("/redirect-internal"))).reason,
+    expect((await loaded(page("/redirect-internal"))).reason).toBe(
+      "blocked-address",
     );
   }, 120_000);
 
