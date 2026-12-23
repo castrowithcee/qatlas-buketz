@@ -164,8 +164,6 @@ async function call(method: string, path: string, n: Name, body?: object) {
   const response = await fetch(new URL(`/api/v1${path}`, baseUrl), {
     method,
     headers: {
-      // The psql calls in between block for longer than the server keeps a connection.
-      Connection: "close",
       Authorization: `Bearer ${tokens[n].token}`,
       ...(method === "GET" ? {} : { "Idempotency-Key": randomUUID() }),
       ...(body ? { "Content-Type": "application/json" } : {}),

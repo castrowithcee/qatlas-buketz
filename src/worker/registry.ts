@@ -1,7 +1,11 @@
-/** lastAttempt: the job is not tried again when the handler fails. */
+/**
+ * lastAttempt: the job is not tried again when the handler fails. stopping: whether the worker is
+ * about to end, for a handler that can stop early without losing anything.
+ */
 export type JobHandler = (
   payload: unknown,
   lastAttempt: boolean,
+  stopping: () => boolean,
 ) => Promise<void>;
 export type JobHandlers = Record<string, JobHandler>;
 
