@@ -8,6 +8,7 @@ import {
   restoreVersionAction,
   saveVersionAction,
 } from "./page-version-actions";
+import { RestoreDisclosure } from "./restore-disclosure";
 
 export type PageAddress = {
   workspaceId: string;
@@ -76,10 +77,7 @@ export function RestoreForm({
           {answer.message}
         </Notice>
       )}
-      <details className="border-line rounded-box border px-3">
-        <summary className="min-h-target cursor-pointer content-center font-medium wrap-anywhere">
-          Wiederherstellen…
-        </summary>
+      <RestoreDisclosure>
         <form
           action={action}
           data-restore
@@ -105,7 +103,7 @@ export function RestoreForm({
             {busy ? "Wird wiederhergestellt…" : "Version wiederherstellen"}
           </Button>
         </form>
-      </details>
+      </RestoreDisclosure>
     </div>
   );
 }
