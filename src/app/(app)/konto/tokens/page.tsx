@@ -32,6 +32,9 @@ function scopeText(scope: TokenScope | null): string {
         ? `Teamspace ${GONE}`
         : `Teamspace ${t.name} (Workspace ${t.workspaceName ?? GONE})`,
     ),
+    ...scope.bases.map(
+      (b) => `Base ${b.name ?? GONE} (Workspace ${b.workspaceName ?? GONE})`,
+    ),
   ].join(", ");
 }
 

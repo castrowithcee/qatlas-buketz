@@ -23,6 +23,8 @@ export class OpenPage {
   constructor(
     readonly document: Document,
     private revision: number,
+    /** Told which revisions were just handed out. */
+    private readonly onApplied: (after: number, upTo: number) => void,
   ) {}
 
   /**
@@ -98,7 +100,9 @@ export class OpenPage {
       },
       { source: "local", skipStoreHooks: true },
     );
+    const after = this.revision;
     this.revision = revision;
+    if (revision > after) this.onApplied(after, revision);
   }
 
   private inTurn<T>(work: () => Promise<T>): Promise<T> {

@@ -13,11 +13,17 @@ import { dropUnsent } from "@/app/_ui/use-save";
 import type { Control } from "../values";
 import { CommentList } from "./comment-list";
 import { TaskStand, TornStand } from "./task-stand";
+import { TitleEditor } from "./title-editor";
 
-const server = vi.hoisted(() => ({ restore: vi.fn(), add: vi.fn() }));
+const server = vi.hoisted(() => ({
+  restore: vi.fn(),
+  add: vi.fn(),
+  save: vi.fn(),
+}));
 vi.mock("../../einstellungen/papierkorb/actions", () => ({
   restoreTaskAction: server.restore,
 }));
+vi.mock("../actions", () => ({ saveValueAction: server.save }));
 vi.mock("../comment-actions", () => ({ addCommentAction: server.add }));
 vi.mock("@/app/(app)/hinweise/actions", () => ({ markReadAction: vi.fn() }));
 
@@ -173,6 +179,76 @@ describe("TaskStand", () => {
     }
     render(stand("found"));
     expect(comment().value).toBe("");
+  });
+
+  it("offers what was entered once the right to change it ends, until it is back", () => {
+    const place = { accountId: "a", projectId: "p", taskId: "t" };
+    const task = {
+      ...place,
+      workspaceId: "w",
+      version: 1,
+      values: { title: ["Alt"] },
+    };
+    const allowed = (canEdit: boolean, canComment: boolean) => (
+      <TaskStand
+        {...place}
+        found
+        canEdit={canEdit}
+        controls={controls}
+        trash={null}
+      >
+        {canEdit && <TitleEditor task={task} control={controls[0]!} />}
+        <CommentList
+          accountId="a"
+          target={{ workspaceId: "w", projectId: "p", taskId: "t" }}
+          first={{ items: [], next: null }}
+          canComment={canComment}
+          draft="d"
+        />
+      </TaskStand>
+    );
+    const boxes = () =>
+      screen
+        .getAllByRole<HTMLTextAreaElement>("textbox")
+        .map(({ value, readOnly }) => [value, readOnly]);
+    const notices = () =>
+      screen.queryAllByRole("alert").map(({ textContent }) => textContent);
+
+    const { rerender, unmount } = render(allowed(true, true));
+    rerender(allowed(false, false));
+    expect(notices()).toEqual([]);
+    rerender(allowed(true, true));
+    write("Halb fertig");
+    fireEvent.click(screen.getByTitle("Titel ändern"));
+    fireEvent.change(screen.getByLabelText("Titel"), {
+      target: { value: "Neu" },
+    });
+
+    rerender(allowed(false, true));
+    expect(notices()).toEqual([expect.stringMatching(/nicht mehr bearbeiten/)]);
+    expect(boxes()).toEqual([
+      ["Neu", true],
+      ["Halb fertig", false],
+    ]);
+    rerender(allowed(false, false));
+    expect(notices()).toHaveLength(2);
+    expect(boxes()).toEqual([
+      ["Neu", true],
+      ["Halb fertig", true],
+    ]);
+
+    unmount();
+    const again = render(allowed(false, false));
+    expect(notices()).toHaveLength(2);
+    again.rerender(allowed(true, true));
+    expect(notices()).toEqual([]);
+    expect(boxes()).toEqual([
+      ["Neu", false],
+      ["Halb fertig", false],
+    ]);
+    expect([server.save, server.add].flatMap(({ mock }) => mock.calls)).toEqual(
+      [],
+    );
   });
 
   it("does not hold up the 404 of a task that was not open", () => {

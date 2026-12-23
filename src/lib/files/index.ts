@@ -2,7 +2,10 @@ import type { Readable } from "node:stream";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
+import {
+  clientHasPlacePermission,
+  type ContentPlaceKind,
+} from "@/lib/permissions";
 import { getStorage } from "@/lib/storage";
 import {
   FILE_WITH_VERSION,
@@ -28,7 +31,7 @@ export * from "./text";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type FilePlace = { kind: PlaceKind; id: string };
+export type FilePlace = { kind: ContentPlaceKind; id: string };
 
 export type StoredFileInfo = {
   id: string;
@@ -122,7 +125,7 @@ export type FilePage = {
 // Only the start of the name, so that the cursor stays short. Indexed in this form.
 export const NAME_KEY = "lower(left(f.name, 60))";
 
-const PLACE_COLUMN: Record<PlaceKind, string> = {
+const PLACE_COLUMN: Record<ContentPlaceKind, string> = {
   project: "f.project_id",
   teamspace: "f.teamspace_id",
 };

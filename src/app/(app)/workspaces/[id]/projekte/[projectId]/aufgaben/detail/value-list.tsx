@@ -7,7 +7,7 @@ import { taskKey, useUnsent, type Unsent } from "@/app/_ui/use-save";
 import { TimeZones } from "../control-input";
 import { isEmpty, type Control } from "../values";
 import type { EditedTask } from "./edited-task";
-import { LostField } from "./lost-field";
+import { LostInput } from "./lost-input";
 import { ValueForm } from "./value-form";
 import type { StatusEntry } from "./value-text";
 
@@ -56,12 +56,15 @@ export function ValueList({
       !control.missing && !seen.includes(control.name) && !isUnsent(control),
   );
   const lostField = (input: Unsent) => (
-    <LostField
+    <LostInput
       key={input.name}
       controls={known}
-      input={input}
+      inputs={[input]}
       prefix={prefix}
-    />
+    >
+      Dieses Feld wurde archiviert oder aus dem Projekt entfernt. Deine Eingabe
+      ist nicht gespeichert. Kopiere sie, wenn du sie noch brauchst.
+    </LostInput>
   );
   return (
     <div ref={list} className="flex flex-col">

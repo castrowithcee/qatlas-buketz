@@ -91,7 +91,9 @@ export async function clientWorkspaceAdministrationDenied(
 }
 
 /** What holds content and has members. The names are those of app.place. */
-export type PlaceKind = "project" | "teamspace";
+export type PlaceKind = "project" | "teamspace" | "base";
+/** The kinds that take pages and files. A base holds tables instead. */
+export type ContentPlaceKind = Exclude<PlaceKind, "base">;
 
 /**
  * Whether the acting account of the transaction holds the permission in the place (which also needs
