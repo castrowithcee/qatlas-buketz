@@ -80,6 +80,33 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** The same for a view that may hold tasks of every workspace. */
+function showAnywhere(open?: { workspace: string; project: string }) {
+  next.slot = open
+    ? [
+        "(__SLOT__)",
+        "(..)workspaces",
+        open.workspace,
+        "projekte",
+        open.project,
+        "aufgaben",
+        TASK,
+      ]
+    : ["(__SLOT__)"];
+  render(
+    <LiveTasks
+      accountId="me"
+      projects={[{ id: A, name: "Projekt A", color: null }]}
+      back={{ href: "/suche", label: "Zur Suche" }}
+      task={<p>Inhalt der Aufgabe</p>}
+    >
+      <a href={`/workspaces/v/projekte/${B}/aufgaben/${TASK}?kommentar=c`}>
+        Andere
+      </a>
+    </LiveTasks>,
+  );
+}
+
 /** With the task of a project beside the view, once the stream has caught up. */
 async function show(project?: string, task = <p>Inhalt der Aufgabe</p>) {
   next.slot = project
@@ -90,6 +117,7 @@ async function show(project?: string, task = <p>Inhalt der Aufgabe</p>) {
       accountId="me"
       workspaceId="w"
       projects={[{ id: A, name: "Projekt A", color: null }]}
+      back={{ href: "/workspaces/w/aufgaben", label: "Zu „Meine Aufgaben“" }}
       task={task}
     >
       <a href={`/workspaces/w/projekte/${B}/aufgaben/${TASK}`}>Andere</a>
@@ -192,5 +220,41 @@ describe("LiveTasks", () => {
       "Mein Text",
     );
     expect(screen.getByText("Andere")).toBeTruthy();
+  });
+});
+
+describe("LiveTasks without a workspace", () => {
+  it("follows nothing until a task is open", () => {
+    const made = vi.spyOn(FakeSource.prototype, "addEventListener");
+    showAnywhere();
+    expect(made).not.toHaveBeenCalled();
+    expect(sheet()).toBeNull();
+  });
+
+  it("follows the workspace of the open task, but only for that task", async () => {
+    showAnywhere({ workspace: "w", project: A });
+    expect(sheet()).not.toBeNull();
+    expect(screen.getByRole("link", { name: "Projekt A" })).toHaveProperty(
+      "pathname",
+      `/workspaces/w/projekte/${A}`,
+    );
+    FakeSource.last.send("cursor");
+    await wait(QUIET_MS);
+    next.router.refresh.mockClear();
+    change({ projectId: B });
+    await wait(QUIET_MS);
+    expect(next.router.refresh).not.toHaveBeenCalled();
+    change({ type: "task_comment", projectId: A });
+    await wait(QUIET_MS);
+    expect(next.router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces the open task with one of another workspace, at its comment", () => {
+    showAnywhere({ workspace: "w", project: A });
+    act(() => screen.getByText("Andere").click());
+    expect(next.router.replace).toHaveBeenCalledWith(
+      `/workspaces/v/projekte/${B}/aufgaben/${TASK}?kommentar=c`,
+      { scroll: false },
+    );
   });
 });

@@ -14,3 +14,6 @@ export const SEARCH_KINDS = [
   "page",
 ] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
+
+/** More objects of a kind than this are only "more than". The same number as in app.search. */
+export const SEARCH_MAX_COUNT = 1000;

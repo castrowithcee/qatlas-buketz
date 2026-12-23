@@ -304,6 +304,26 @@ describe("AppFrame", () => {
     expect(document.cookie).toContain("buketz-sidebar-collapsed=0");
   });
 
+  it("leads to the search from the top of the sidebar and the fourth place of the bar", () => {
+    const nav = show("/suche");
+    const link = nav.getByRole("link", { name: "Suchen" });
+    expect(link.getAttribute("href")).toBe("/suche");
+    expect(currentOf(link)).toBe("page");
+    const inBar = bar().getAllByRole("listitem");
+    expect(inBar.map(({ textContent }) => textContent)).toEqual([
+      "Meine Aufgaben",
+      "Projekte",
+      "Wissen",
+      "Suchen",
+      "Mehr",
+    ]);
+    // Also for an account without a workspace.
+    cleanup();
+    expect(
+      show("/", { list: [] }).getByRole("link", { name: "Suchen" }),
+    ).toBeTruthy();
+  });
+
   it("puts the rest of the phone behind Mehr", async () => {
     answer.unread = 2;
     show("/", { admin: true });

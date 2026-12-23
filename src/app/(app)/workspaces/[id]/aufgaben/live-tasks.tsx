@@ -31,11 +31,7 @@ import {
 import { RescuedTextSheet } from "@/app/_ui/rescued-text";
 import { Sheet } from "@/app/_ui/sheet";
 import { projectKey, unsentBelow } from "@/app/_ui/use-save";
-import {
-  myTasksPath,
-  projectPath,
-  workspaceProjectsPath,
-} from "@/lib/auth/routes";
+import { projectPath } from "@/lib/auth/routes";
 import type { MyTaskProject } from "@/lib/tasks/mine";
 import { PaneHead } from "../projekte/[projectId]/aufgaben/detail/task-pane";
 import { isTaskId } from "../projekte/[projectId]/aufgaben/detail/task-id";
@@ -67,20 +63,26 @@ export function LostTask({ projectId }: { projectId: string }) {
   return null;
 }
 
+const TASK_ADDRESS =
+  /^\/workspaces\/([^/]+)\/projekte\/[^/]+\/aufgaben\/([^/]+)$/;
+
 /** The task opened from the view behind it; closing goes back in the history. */
 function TaskSheet({
   workspaceId,
+  only,
   project,
   children,
 }: {
+  /** Of the open task. */
   workspaceId: string;
+  /** The workspace whose tasks the view behind catches, undefined for all. */
+  only: string | undefined;
   project: PaneProject | undefined;
   children: ReactNode;
 }) {
   const router = useRouter();
   // Another task takes the place of the open one, so that closing still leads back to the view.
   useEffect(() => {
-    const projects = `${workspaceProjectsPath(workspaceId)}/`;
     function onClick(event: MouseEvent) {
       const { button, metaKey, ctrlKey, shiftKey, altKey } = event;
       if (button !== 0 || metaKey || ctrlKey || shiftKey || altKey) return;
@@ -88,21 +90,16 @@ function TaskSheet({
         "a[href]",
       );
       if (!link || link.target) return;
-      const { pathname } = new URL(link.href);
-      if (!pathname.startsWith(projects)) return;
-      const [, area, taskId, ...rest] = pathname
-        .slice(projects.length)
-        .split("/");
-      if (area !== "aufgaben" || !isTaskId(taskId ?? "") || rest.length > 0) {
-        return;
-      }
+      const { pathname, search } = new URL(link.href);
+      const [, inWorkspace, taskId] = TASK_ADDRESS.exec(pathname) ?? [];
+      if (!isTaskId(taskId ?? "") || (only && only !== inWorkspace)) return;
       // next/link leaves a prevented click alone.
       event.preventDefault();
-      router.replace(pathname, { scroll: false });
+      router.replace(pathname + search, { scroll: false });
     }
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [workspaceId, router]);
+  }, [only, router]);
   return (
     <Sheet
       side
@@ -125,19 +122,23 @@ function TaskSheet({
 }
 
 /**
- * Keeps "Meine Aufgaben" and the task opened from it up to date. A project that the account loses
- * takes only its own tasks with it.
+ * Keeps a view of tasks from several projects and the task opened from it up to date. A project that
+ * the account loses takes only its own tasks with it. Without a workspace the view may hold anything,
+ * then only what concerns the open task is followed.
  */
 export function LiveTasks({
   accountId,
-  workspaceId,
+  workspaceId: only,
   projects,
+  back,
   task,
   children,
 }: {
   accountId: string;
-  workspaceId: string;
+  workspaceId?: string;
   projects: PaneProject[];
+  /** The way out when the account loses what it had open. */
+  back: { href: string; label: string };
   /** The slot @task. */
   task: ReactNode;
   children: ReactNode;
@@ -147,11 +148,12 @@ export function LiveTasks({
   const [refreshing, startRefresh] = useTransition();
   const follower = useRef<ReturnType<typeof followChanges>>(null);
 
-  const [slot, projectId, , taskId] =
-    useSelectedLayoutSegments("task").slice(-4);
-  const inSlot = slot === "(..)projekte";
+  const segments = useSelectedLayoutSegments("task");
+  const [slot, projectId, , taskId] = segments.slice(-4);
+  const inSlot = slot === (only ? "(..)projekte" : "projekte");
   const isOpen = inSlot && isTaskId(taskId ?? "");
   const openProject = isOpen ? projectId! : null;
+  const workspaceId = only ?? (isOpen ? segments.at(-5)! : null);
   const opened = useRef(openProject);
   useLayoutEffect(() => {
     opened.current = openProject;
@@ -208,12 +210,13 @@ export function LiveTasks({
   );
 
   useEffect(() => {
+    if (!workspaceId) return;
     const following = followChanges({
       workspaceId,
       concerns: (change) =>
         // What was lost is dealt with at once.
         change.kind !== "access_lost" &&
-        (SHOWN.has(change.type) ||
+        ((only !== undefined && SHOWN.has(change.type)) ||
           (opened.current !== null && shownIn(opened.current)(change))),
       refresh: () => startRefresh(() => router.refresh()),
       onProjectLost: (gone) => lose(gone, gone === opened.current),
@@ -227,7 +230,7 @@ export function LiveTasks({
     });
     follower.current = following;
     return following.stop;
-  }, [workspaceId, router, lose, leave]);
+  }, [workspaceId, only, router, lose, leave]);
   useEffect(() => {
     if (!refreshing) follower.current?.refreshed();
   }, [refreshing]);
@@ -235,25 +238,18 @@ export function LiveTasks({
   const loseOpen = useCallback((gone: string) => lose(gone, true), [lose]);
 
   if (lost) {
-    return (
-      <AccessLost
-        texts={lost}
-        back={{
-          href: myTasksPath(workspaceId),
-          label: "Zu „Meine Aufgaben“",
-        }}
-      />
-    );
+    return <AccessLost texts={lost} back={back} />;
   }
   return (
     <LoseContext value={loseOpen}>
       <RescuedTextSheet />
       <LostBefore accountId={accountId} />
       {clearing ? <p role="status">Wird aktualisiert …</p> : children}
-      <ConnectionBanner connection={connection} />
+      {workspaceId && <ConnectionBanner connection={connection} />}
       {isOpen && (
         <TaskSheet
-          workspaceId={workspaceId}
+          workspaceId={workspaceId!}
+          only={only}
           project={projects.find(({ id }) => id === openProject)}
         >
           {task}

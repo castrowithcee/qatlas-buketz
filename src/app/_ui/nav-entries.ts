@@ -3,6 +3,7 @@ import {
   KNOWLEDGE_PATH,
   myTasksPath,
   NOTIFICATIONS_PATH,
+  SEARCH_PATH,
   workspaceProjectsPath,
   workspaceTeamspacesPath,
 } from "@/lib/auth/routes";
@@ -66,6 +67,14 @@ const KNOWLEDGE_PAGES = /^\/workspaces\/[^/]+\/wissen(\/|$)/;
 
 /** In the order of the sidebar. */
 const NAV_ENTRIES: readonly NavEntry[] = [
+  {
+    title: "Suchen",
+    icon: "search",
+    href: () => SEARCH_PATH,
+    owns: (pathname) => within(pathname, SEARCH_PATH),
+    section: "top",
+    bar: 4,
+  },
   {
     title: "Hinweise",
     icon: "bell",
