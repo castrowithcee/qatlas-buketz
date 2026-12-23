@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { projectPath } from "@/lib/auth/routes";
 import { buttonClass } from "@/app/_ui/button";
-import { openTask } from "../detail/open-task";
+import { OpenTask } from "../detail/open-task";
 import { isTaskId } from "../detail/task-id";
-import { TaskDetail } from "../detail/task-detail";
 
 export const metadata: Metadata = { title: "Aufgabe – Buketz" };
 
@@ -16,7 +15,7 @@ export default async function TaskPage({
   params: Promise<{ id: string; projectId: string; taskId: string }>;
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const task = await openTask(await params);
+  const address = await params;
   const uuid = (value: unknown) =>
     typeof value === "string" && isTaskId(value) ? value : null;
   const { kommentar, hinweis } = await searchParams;
@@ -27,12 +26,12 @@ export default async function TaskPage({
   return (
     <>
       <Link
-        href={projectPath(task.workspaceId, task.projectId)}
+        href={projectPath(address.id, address.projectId)}
         className={`${buttonClass()} self-start`}
       >
         Schließen
       </Link>
-      <TaskDetail {...task} focus={focus} />
+      <OpenTask {...address} focus={focus} />
     </>
   );
 }

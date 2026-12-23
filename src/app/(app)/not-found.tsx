@@ -1,10 +1,7 @@
-import { AppPage } from "@/app/_ui/app-page";
-import { NotFoundText, notFoundTitle } from "@/app/_ui/not-found";
+import { currentActor } from "./own-workspaces";
+import { NotFoundPage } from "./not-found-page";
 
-export default function NotFound() {
-  return (
-    <AppPage title={notFoundTitle}>
-      <NotFoundText />
-    </AppPage>
-  );
+export default async function NotFound() {
+  const actor = await currentActor();
+  return <NotFoundPage accountId={actor?.accountId} />;
 }

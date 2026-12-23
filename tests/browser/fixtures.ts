@@ -16,8 +16,16 @@ type Member = {
   project: { id: string; name: string; path: string };
   /** Puts a session of this account into the browser, without the sign-in form. */
   signIn: () => Promise<void>;
-  /** Adds an open task to the project. */
-  addTask: (title: string) => void;
+  /** Adds an open task to the project and returns its address. */
+  addTask: (title: string) => string;
+  /** Puts a task into the trash, as somebody else would; `expired`: nobody can restore it. */
+  deleteTask: (title: string, expired?: boolean) => void;
+  /** Adds a text field for the tasks of the project. */
+  addField: (name: string) => void;
+  /** Archives a field, as somebody else would. */
+  archiveField: (name: string) => void;
+  /** Takes the project from this account, as somebody else would. */
+  loseProject: () => void;
   /** Adds another project this account may edit. */
   addProject: (name: string) => { path: string };
 };
@@ -92,6 +100,33 @@ WITH assigned AS (
 INSERT INTO app.task (id, workspace_id, title, status_id)
   SELECT task_id, '${workspace.id}', '${title}', (SELECT id FROM app.task_status WHERE workspace_id = '${workspace.id}' AND name = 'Offen') FROM assigned;
 COMMIT;`);
+        return `${project.path}/aufgaben/${id}`;
+      },
+      // Without the operations of the app, a change has to be told to the open pages here.
+      deleteTask(title, expired = false) {
+        sql(`BEGIN;
+UPDATE app.task SET deleted_at = now() - interval '${expired ? 1000 : 0} days', deleted_with = id
+ WHERE workspace_id = '${workspace.id}' AND title = '${title}';
+SELECT app.append_change('${workspace.id}', '${projectId}', 'task', id, 'delete', NULL, NULL)
+  FROM app.task WHERE workspace_id = '${workspace.id}' AND title = '${title}';
+COMMIT;`);
+      },
+      addField(name) {
+        const id = randomUUID();
+        sql(`INSERT INTO app.field_definition (id, workspace_id, name, type) VALUES ('${id}', '${workspace.id}', '${name}', 'text');
+INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES ('${workspace.id}', '${projectId}', '${id}', 'task', 1);`);
+      },
+      archiveField(name) {
+        sql(`BEGIN;
+UPDATE app.field_definition SET archived = true WHERE workspace_id = '${workspace.id}' AND name = '${name}';
+SELECT app.append_change('${workspace.id}', NULL, 'field_definition', id, 'upsert', NULL, NULL)
+  FROM app.field_definition WHERE workspace_id = '${workspace.id}' AND name = '${name}';
+COMMIT;`);
+      },
+      loseProject() {
+        sql(
+          `DELETE FROM app.project_member WHERE project_id = '${projectId}' AND user_id = '${userId}';`,
+        );
       },
       addProject(name) {
         const id = randomUUID();
