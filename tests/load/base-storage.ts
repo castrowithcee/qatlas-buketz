@@ -1,9 +1,9 @@
-// Compares three ways to store the values of large databases, in its own schema "measure" of a
+// Compares three ways to store the values of large bases, in its own schema "measure" of a
 // throwaway, migrated database. One value per row (rows, and rowsx with indexes over the values),
 // one JSONB document per entry (doc with GIN, docx with an index per filtered field as well) and
 // documents plus rows for the filtered fields only (mix). Links are rows in one table for all.
 //
-//   npx esbuild tests/load/database-storage.ts --bundle --platform=node --external:pg-native --outfile=<file>.js
+//   npx esbuild tests/load/base-storage.ts --bundle --platform=node --external:pg-native --outfile=<file>.js
 //   MEASURE_ADMIN_URL=postgres://postgres:…@host/db MEASURE_APP_URL=postgres://buketz_app:…@host/db
 //     node <file>.js fill | measure [part of a case name]
 //
@@ -23,14 +23,14 @@ const SMALL_ENTRIES = env("MEASURE_SMALL_ENTRIES", 20);
 const SEED = env("MEASURE_SEED", 1);
 const RUNS = env("MEASURE_RUNS", 11);
 const TIMEOUT = "60s";
-const MARKER = "buketz database storage measurement";
+const MARKER = "buketz base storage measurement";
 
 const VARIANTS = ["rows", "rowsx", "doc", "docx", "mix"] as const;
 type Variant = (typeof VARIANTS)[number];
 const hasValues = (v: Variant) => v === "rows" || v === "rowsx" || v === "mix";
 const hasDoc = (v: Variant) => v === "doc" || v === "docx" || v === "mix";
 
-/** The fields of the big database. The small ones have those in SMALL_FIELDS. */
+/** The fields of the big base. The small ones have those in SMALL_FIELDS. */
 const FIELDS: [number, number, string][] = [
   [1, 8, "text"],
   [9, 10, "long_text"],
@@ -55,11 +55,10 @@ const uuid = (key: string) =>
     .digest("hex")
     .replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
 const WORKSPACE = uuid("workspace");
-const BIG_DB = uuid("db0");
-const field = (n: number, database = 0) => uuid(`field${database}:${n}`);
+const BIG_BASE = uuid("db0");
+const field = (n: number, base = 0) => uuid(`field${base}:${n}`);
 const option = (n: number, k: number) => uuid(`opt${n}:${k}`);
-const entry = (database: number, seq: number) =>
-  uuid(`entry${database}:${seq}`);
+const entry = (base: number, seq: number) => uuid(`entry${base}:${seq}`);
 
 const VALUE = `COALESCE(to_jsonb(v.text_value), to_jsonb(v.number_value), to_jsonb(v.date_value),
   to_jsonb(v.boolean_value), to_jsonb(v.option_id), to_jsonb(v.option_ids), to_jsonb(v.account_id))`;
@@ -70,23 +69,23 @@ function schema(): string[] {
   const statements = [
     "CREATE SCHEMA measure",
     `CREATE TABLE measure.field (
-       id uuid PRIMARY KEY, workspace_id uuid NOT NULL, database_id uuid NOT NULL,
-       field_no int NOT NULL, type text NOT NULL, UNIQUE (database_id, field_no))`,
+       id uuid PRIMARY KEY, workspace_id uuid NOT NULL, base_id uuid NOT NULL,
+       field_no int NOT NULL, type text NOT NULL, UNIQUE (base_id, field_no))`,
     `CREATE TABLE measure.link (
-       database_id uuid NOT NULL, entry_id uuid NOT NULL, field_no int NOT NULL,
-       target_database_id uuid NOT NULL, target_id uuid NOT NULL,
+       base_id uuid NOT NULL, entry_id uuid NOT NULL, field_no int NOT NULL,
+       target_base_id uuid NOT NULL, target_id uuid NOT NULL,
        PRIMARY KEY (entry_id, field_no, target_id))`,
   ];
   for (const v of VARIANTS) {
     statements.push(`CREATE TABLE measure.${v}_entry (
-      id uuid PRIMARY KEY, workspace_id uuid NOT NULL, database_id uuid NOT NULL, seq int NOT NULL,
+      id uuid PRIMARY KEY, workspace_id uuid NOT NULL, base_id uuid NOT NULL, seq int NOT NULL,
       version int NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now()
       ${hasDoc(v) ? ", doc jsonb NOT NULL DEFAULT '{}'" : ""})`);
     if (!hasValues(v)) continue;
     // As app.field_value, with long_text as a type of its own.
     statements.push(`CREATE TABLE measure.${v}_value (
       id uuid NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY, workspace_id uuid NOT NULL,
-      database_id uuid NOT NULL, definition_id uuid NOT NULL, type text NOT NULL, entry_id uuid NOT NULL,
+      base_id uuid NOT NULL, definition_id uuid NOT NULL, type text NOT NULL, entry_id uuid NOT NULL,
       text_value text, number_value double precision, date_value date, boolean_value boolean,
       option_id uuid, option_ids uuid[], account_id uuid,
       CHECK (num_nonnulls(text_value, number_value, date_value, boolean_value, option_id, option_ids, account_id) = 1),
@@ -105,7 +104,7 @@ function indexes(): string[] {
   const statements = ["CREATE INDEX ON measure.link (target_id, field_no)"];
   for (const v of VARIANTS) {
     const e = `measure.${v}_entry`;
-    statements.push(`CREATE INDEX ON ${e} (database_id, seq)`);
+    statements.push(`CREATE INDEX ON ${e} (base_id, seq)`);
     if (hasValues(v)) {
       const t = `measure.${v}_value`;
       statements.push(
@@ -155,7 +154,7 @@ const docText = (n: number, doc = "e.doc") => `((${doc}->>'${n}') COLLATE "C")`;
 function expressionIndex(n: number): string {
   const expression =
     n === 19 || n === 20 ? docText(n, "doc") : docNumber(n, "doc");
-  return `CREATE INDEX ON measure.docx_entry (database_id, ${expression}, id)`;
+  return `CREATE INDEX ON measure.docx_entry (base_id, ${expression}, id)`;
 }
 
 /** The same checks for every form, in the manner of the app: sets for reading, one call per row for writing. */
@@ -163,7 +162,7 @@ function policies(): string[] {
   const visible = (column: string) =>
     `${column} IN (SELECT app.places_with_permission('project.view'))`;
   const may = (permission: string) =>
-    `app.has_place_permission(database_id, '${permission}')`;
+    `app.has_place_permission(base_id, '${permission}')`;
   const tables = VARIANTS.flatMap((v) => [
     `${v}_entry`,
     ...(hasValues(v) ? [`${v}_value`] : []),
@@ -174,8 +173,8 @@ function policies(): string[] {
     const right = table === "field" ? "project.manage" : "project.edit";
     const read =
       table === "link"
-        ? `${visible("database_id")} AND ${visible("target_database_id")}`
-        : visible("database_id");
+        ? `${visible("base_id")} AND ${visible("target_base_id")}`
+        : visible("base_id");
     statements.push(
       `ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`,
       `ALTER TABLE ${t} FORCE ROW LEVEL SECURITY`,
@@ -202,13 +201,13 @@ function data(): string[] {
   const choice = (n: string, key: string) =>
     id(`'opt' || ${n} || ':' || floor(power(10.0::float8, ${pick(key)}))::int`);
   const ws = `'${WORKSPACE}'::uuid`;
-  const big = `'${BIG_DB}'::uuid`;
+  const big = `'${BIG_BASE}'::uuid`;
   const fan = `CASE WHEN n = 1 THEN 1 WHEN n <= 101 THEN 2 WHEN n <= 10101 THEN 3 END`;
   const types = FIELDS.map(
     ([from, to, type]) =>
       `SELECT n, '${type}' AS type FROM generate_series(${from}, ${to}) n`,
   ).join(" UNION ALL ");
-  const value = `(workspace_id, database_id, definition_id, type, entry_id, text_value, number_value,
+  const value = `(workspace_id, base_id, definition_id, type, entry_id, text_value, number_value,
     date_value, boolean_value, option_id, option_ids, account_id)`;
   const statements = [
     "SET session_replication_role = replica",
@@ -224,27 +223,27 @@ function data(): string[] {
     `INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
        SELECT ${ws}, u.id, r.id FROM app.auth_user u, app.role r WHERE r.workspace_id IS NULL AND r.key = 'member'`,
     `INSERT INTO app.project (id, workspace_id, name)
-       SELECT ${id("'db' || n")}, ${ws}, 'Database ' || n FROM generate_series(0, ${SMALL}) n`,
+       SELECT ${id("'db' || n")}, ${ws}, 'Base ' || n FROM generate_series(0, ${SMALL}) n`,
     `INSERT INTO app.place (id, workspace_id, kind) SELECT id, workspace_id, 'project' FROM app.project`,
-    // Account 1 sees everything, account 2 the big database and every tenth of the small ones.
+    // Account 1 sees everything, account 2 the big base and every tenth of the small ones.
     `INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
        SELECT ${id("'db' || n")}, ${ws}, ${id("'account1'")}, r.id FROM generate_series(0, ${SMALL}) n, app.role r
         WHERE r.workspace_id IS NULL AND r.key = 'project_manager'
        UNION ALL
        SELECT ${id("'db' || n")}, ${ws}, ${id("'account2'")}, r.id FROM generate_series(0, ${SMALL}) n, app.role r
         WHERE r.workspace_id IS NULL AND r.key = 'project_editor' AND (n = 0 OR n % 10 = 1)`,
-    `INSERT INTO measure.field (id, workspace_id, database_id, field_no, type)
+    `INSERT INTO measure.field (id, workspace_id, base_id, field_no, type)
        SELECT ${id("'field' || d || ':' || t.n")}, ${ws}, ${id("'db' || d")}, t.n, t.type
          FROM generate_series(0, ${SMALL}) d, (${types}) t
         WHERE d = 0 OR t.n IN (${SMALL_FIELDS.join()})`,
     `CREATE TEMP TABLE e AS
-       SELECT ${id("'entry' || d || ':' || n")} AS id, d, ${id("'db' || d")} AS database_id, n AS seq
+       SELECT ${id("'entry' || d || ':' || n")} AS id, d, ${id("'db' || d")} AS base_id, n AS seq
          FROM generate_series(0, ${SMALL}) d,
               generate_series(1, CASE WHEN d = 0 THEN ${BIG} ELSE ${SMALL_ENTRIES} END) n`,
-    `INSERT INTO measure.rows_entry (id, workspace_id, database_id, seq)
-       SELECT id, ${ws}, database_id, seq FROM e`,
+    `INSERT INTO measure.rows_entry (id, workspace_id, base_id, seq)
+       SELECT id, ${ws}, base_id, seq FROM e`,
     `INSERT INTO measure.rows_value ${value}
-       SELECT ${ws}, database_id, definition_id, type, entry_id,
+       SELECT ${ws}, base_id, definition_id, type, entry_id,
          CASE type WHEN 'text' THEN ${word("k || 'a'")} || ' ' || ${word("k || 'b'")}
                    WHEN 'long_text' THEN (SELECT string_agg(${word("k || ':' || i")}, ' ' ORDER BY i)
                                             FROM generate_series(1, 40) i) END,
@@ -256,28 +255,28 @@ function data(): string[] {
               THEN (SELECT array_agg(DISTINCT ${choice("field_no", "k || ':' || i")})
                       FROM generate_series(1, 1 + floor(${pick("k || 'n'")} * 3)::int) i) END,
          CASE WHEN type = 'person' THEN ${id(`'account' || (1 + floor(${pick("k")} * 20)::int)`)} END
-         FROM (SELECT e.database_id, e.id AS entry_id, f.id AS definition_id, f.type, f.field_no,
+         FROM (SELECT e.base_id, e.id AS entry_id, f.id AS definition_id, f.type, f.field_no,
                       e.d || ':' || e.seq || ':' || f.field_no AS k
-                 FROM e JOIN measure.field f ON f.database_id = e.database_id
+                 FROM e JOIN measure.field f ON f.base_id = e.base_id
                 WHERE f.type <> 'relation' AND f.field_no < 39) x
         WHERE field_no IN (11, 12, 13, 19, 20, 29) OR ${pick("k || 'empty'")} >= 0.1`,
-    // Field 37 links up to two entries of small databases.
-    `INSERT INTO measure.link (database_id, entry_id, field_no, target_database_id, target_id)
+    // Field 37 links up to two entries of small bases.
+    `INSERT INTO measure.link (base_id, entry_id, field_no, target_base_id, target_id)
        SELECT ${big}, ${id("'entry0:' || n")}, 37, ${id("'db' || d")}, ${id("'entry' || d || ':' || s")}
          FROM (SELECT n, 2 + floor(${pick("'to' || n || ':' || i")} * ${SMALL - 1})::int AS d,
                       1 + floor(${pick("'at' || n || ':' || i")} * ${SMALL_ENTRIES})::int AS s
                  FROM generate_series(1, ${BIG}) n, generate_series(1, 2) i
                 WHERE ${pick("'has' || n || ':' || i")} < 0.6) x
        ON CONFLICT DO NOTHING`,
-    // Field 38 links one entry: the first three of small database 1 take 1, 100 and 10000 of them.
-    `INSERT INTO measure.link (database_id, entry_id, field_no, target_database_id, target_id)
+    // Field 38 links one entry: the first three of small base 1 take 1, 100 and 10000 of them.
+    `INSERT INTO measure.link (base_id, entry_id, field_no, target_base_id, target_id)
        SELECT ${big}, ${id("'entry0:' || n")}, 38, ${id("'db' || d")}, ${id("'entry' || d || ':' || s")}
          FROM (SELECT n,
                       CASE WHEN ${fan} IS NULL THEN 2 + floor(${pick("'to' || n")} * ${SMALL - 1})::int ELSE 1 END AS d,
                       COALESCE(${fan}, 1 + floor(${pick("'at' || n")} * ${SMALL_ENTRIES})::int) AS s
                  FROM generate_series(1, ${BIG}) n) x`,
-    `INSERT INTO measure.rows_value (workspace_id, database_id, definition_id, type, entry_id, number_value)
-       SELECT a.workspace_id, a.database_id, ${id("'field0:39'")}, 'number', a.entry_id,
+    `INSERT INTO measure.rows_value (workspace_id, base_id, definition_id, type, entry_id, number_value)
+       SELECT a.workspace_id, a.base_id, ${id("'field0:39'")}, 'number', a.entry_id,
               a.number_value * b.number_value + c.number_value
          FROM measure.rows_value a
          JOIN measure.rows_value b ON b.entry_id = a.entry_id AND b.definition_id = ${id("'field0:12'")}
@@ -285,10 +284,10 @@ function data(): string[] {
         WHERE a.definition_id = ${id("'field0:11'")}`,
     `CREATE UNIQUE INDEX fill_value_idx ON measure.rows_value (entry_id, definition_id)`,
     `ANALYZE measure.rows_value`,
-    `INSERT INTO measure.rows_value (workspace_id, database_id, definition_id, type, entry_id, number_value)
-       SELECT ${ws}, l.database_id, ${id("'field0:40'")}, 'number', l.entry_id, t.number_value
+    `INSERT INTO measure.rows_value (workspace_id, base_id, definition_id, type, entry_id, number_value)
+       SELECT ${ws}, l.base_id, ${id("'field0:40'")}, 'number', l.entry_id, t.number_value
          FROM measure.link l
-         JOIN measure.field f ON f.database_id = l.target_database_id AND f.field_no = 11
+         JOIN measure.field f ON f.base_id = l.target_base_id AND f.field_no = 11
          JOIN measure.rows_value t ON t.entry_id = l.target_id AND t.definition_id = f.id
         WHERE l.field_no = 38`,
     "DROP INDEX measure.fill_value_idx",
@@ -301,8 +300,8 @@ function data(): string[] {
   for (const v of VARIANTS.slice(1)) {
     statements.push(
       hasDoc(v)
-        ? `INSERT INTO measure.${v}_entry (id, workspace_id, database_id, seq, doc)
-             SELECT e.id, ${ws}, e.database_id, e.seq, d.doc FROM e JOIN d USING (id)`
+        ? `INSERT INTO measure.${v}_entry (id, workspace_id, base_id, seq, doc)
+             SELECT e.id, ${ws}, e.base_id, e.seq, d.doc FROM e JOIN d USING (id)`
         : `INSERT INTO measure.${v}_entry SELECT * FROM measure.rows_entry`,
     );
     if (v === "rowsx") {
@@ -410,14 +409,14 @@ function matching(
       ? ` AND (s.date_value, s.entry_id) > ('${cursor.date}'::date, '${cursor.id}'::uuid)`
       : "";
     return `SELECT s.entry_id AS id, s.date_value::text AS key FROM measure.${v}_value s
-      WHERE s.database_id = '${BIG_DB}' AND s.definition_id = '${field(20)}'${after}${exists(v, list, "s.entry_id")}
+      WHERE s.base_id = '${BIG_BASE}' AND s.definition_id = '${field(20)}'${after}${exists(v, list, "s.entry_id")}
       ORDER BY s.date_value, s.entry_id${end}`;
   }
   const after = cursor
     ? ` AND (${docText(20)}, e.id) > ('${cursor.date}', '${cursor.id}'::uuid)`
     : "";
   return `SELECT e.id, ${docText(20)} AS key FROM measure.${v}_entry e
-    WHERE e.database_id = '${BIG_DB}' AND e.doc ? '20'${after}${docWhere(list)}
+    WHERE e.base_id = '${BIG_BASE}' AND e.doc ? '20'${after}${docWhere(list)}
     ORDER BY ${docText(20)}, e.id${end}`;
 }
 
@@ -443,7 +442,7 @@ function groups(v: Variant, n: 29 | 33, list: Filter[]): string {
         ? ["v0.option_id", ""]
         : ["o", " CROSS JOIN unnest(v0.option_ids) o"];
     return `SELECT ${value}::text AS g, count(*) FROM measure.${v}_value v0${from}
-      WHERE v0.database_id = '${BIG_DB}' AND v0.definition_id = '${field(n)}'${exists(v, list, "v0.entry_id")}
+      WHERE v0.base_id = '${BIG_BASE}' AND v0.definition_id = '${field(n)}'${exists(v, list, "v0.entry_id")}
       GROUP BY 1 ORDER BY 1`;
   }
   const [value, from] =
@@ -451,7 +450,7 @@ function groups(v: Variant, n: 29 | 33, list: Filter[]): string {
       ? [`e.doc->>'29'`, ""]
       : ["o", ` CROSS JOIN jsonb_array_elements_text(e.doc->'33') o`];
   return `SELECT ${value} AS g, count(*) FROM measure.${v}_entry e${from}
-    WHERE e.database_id = '${BIG_DB}' AND e.doc ? '${n}'${docWhere(list)} GROUP BY 1 ORDER BY 1`;
+    WHERE e.base_id = '${BIG_BASE}' AND e.doc ? '${n}'${docWhere(list)} GROUP BY 1 ORDER BY 1`;
 }
 
 function fullText(v: Variant, term: string): string {
@@ -459,9 +458,9 @@ function fullText(v: Variant, term: string): string {
   const hit =
     v === "rows" || v === "rowsx"
       ? `SELECT DISTINCT v.entry_id AS id FROM measure.${v}_value v
-          WHERE v.database_id = '${BIG_DB}' AND v.type IN ('text', 'long_text')
+          WHERE v.base_id = '${BIG_BASE}' AND v.type IN ('text', 'long_text')
             AND to_tsvector('simple', v.text_value) @@ ${query}`
-      : `SELECT e.id FROM measure.${v}_entry e WHERE e.database_id = '${BIG_DB}'
+      : `SELECT e.id FROM measure.${v}_entry e WHERE e.base_id = '${BIG_BASE}'
             AND jsonb_to_tsvector('simple', e.doc, '["string"]') @@ ${query}`;
   return `SELECT id, count(*) OVER () AS total FROM (${hit}) h ORDER BY id LIMIT 100`;
 }
@@ -470,10 +469,10 @@ function fullText(v: Variant, term: string): string {
 function sortStored(v: Variant, n: 39 | 40): string {
   return hasValues(v)
     ? `SELECT entry_id AS id, number_value AS x FROM measure.${v}_value
-        WHERE database_id = '${BIG_DB}' AND definition_id = '${field(n)}' AND number_value IS NOT NULL
+        WHERE base_id = '${BIG_BASE}' AND definition_id = '${field(n)}' AND number_value IS NOT NULL
         ORDER BY number_value DESC, entry_id DESC LIMIT 100`
     : `SELECT e.id, ${docNumber(n)} AS x FROM measure.${v}_entry e
-        WHERE e.database_id = '${BIG_DB}' AND e.doc ? '${n}'
+        WHERE e.base_id = '${BIG_BASE}' AND e.doc ? '${n}'
         ORDER BY ${docNumber(n)} DESC, e.id DESC LIMIT 100`;
 }
 
@@ -492,10 +491,10 @@ function sortComputedFormula(v: Variant): string {
          FROM measure.${v}_value a
          JOIN measure.${v}_value b ON b.entry_id = a.entry_id AND b.definition_id = '${field(12)}'
          JOIN measure.${v}_value c ON c.entry_id = a.entry_id AND c.definition_id = '${field(13)}'
-        WHERE a.database_id = '${BIG_DB}' AND a.definition_id = '${field(11)}'
+        WHERE a.base_id = '${BIG_BASE}' AND a.definition_id = '${field(11)}'
         ORDER BY x DESC, id DESC LIMIT 100`
     : `SELECT e.id, ${formulaDoc} AS x FROM measure.${v}_entry e
-        WHERE e.database_id = '${BIG_DB}' AND e.doc ?& ARRAY['11', '12', '13']
+        WHERE e.base_id = '${BIG_BASE}' AND e.doc ?& ARRAY['11', '12', '13']
         ORDER BY x DESC, e.id DESC LIMIT 100`;
 }
 
@@ -504,7 +503,7 @@ function sortComputedLookup(v: Variant): string {
   const [join, value] =
     v === "rows" || v === "rowsx"
       ? [
-          `JOIN measure.field f ON f.database_id = l.target_database_id AND f.field_no = 11
+          `JOIN measure.field f ON f.base_id = l.target_base_id AND f.field_no = 11
            JOIN measure.${v}_value t ON t.entry_id = l.target_id AND t.definition_id = f.id`,
           "t.number_value",
         ]
@@ -513,7 +512,7 @@ function sortComputedLookup(v: Variant): string {
           docNumber(11, "t.doc"),
         ];
   return `SELECT l.entry_id AS id, ${value} AS x FROM measure.link l ${join}
-    WHERE l.database_id = '${BIG_DB}' AND l.field_no = 38 AND ${value} IS NOT NULL
+    WHERE l.base_id = '${BIG_BASE}' AND l.field_no = 38 AND ${value} IS NOT NULL
     ORDER BY x DESC, id DESC LIMIT 100`;
 }
 
@@ -534,7 +533,7 @@ function pageDerived(v: Variant, stored: boolean): string {
     : `(SELECT ${rows ? "t.number_value" : docNumber(11, "t.doc")} FROM measure.link l
           ${
             rows
-              ? `JOIN measure.field f ON f.database_id = l.target_database_id AND f.field_no = 11
+              ? `JOIN measure.field f ON f.base_id = l.target_base_id AND f.field_no = 11
                  JOIN measure.${v}_value t ON t.entry_id = l.target_id AND t.definition_id = f.id`
               : `JOIN measure.${v}_entry t ON t.id = l.target_id`
           }
@@ -554,10 +553,10 @@ function setValue(
   column: "number" | "text" | "option",
   literal: string,
   ids: string,
-  database = 0,
+  base = 0,
 ): Sql[] {
   const statements: Sql[] = [];
-  const db = uuid(`db${database}`);
+  const db = uuid(`db${base}`);
   if (hasDoc(v)) {
     const json = column === "number" ? literal : `"${literal}"`;
     statements.push(
@@ -570,10 +569,10 @@ function setValue(
     const target = column === "option" ? "option_id" : `${column}_value`;
     statements.push(
       sql(
-        `DELETE FROM measure.${v}_value WHERE definition_id = '${field(n, database)}' AND entry_id IN (${ids})`,
+        `DELETE FROM measure.${v}_value WHERE definition_id = '${field(n, base)}' AND entry_id IN (${ids})`,
       ),
-      sql(`INSERT INTO measure.${v}_value (workspace_id, database_id, definition_id, type, entry_id, ${target})
-             SELECT '${WORKSPACE}', '${db}', '${field(n, database)}', '${type}', e.id, '${literal}'
+      sql(`INSERT INTO measure.${v}_value (workspace_id, base_id, definition_id, type, entry_id, ${target})
+             SELECT '${WORKSPACE}', '${db}', '${field(n, base)}', '${type}', e.id, '${literal}'
                FROM measure.${v}_entry e WHERE e.id IN (${ids})`),
     );
   }
@@ -599,7 +598,7 @@ function state(v: Variant, ids: string): Sql {
 }
 
 const bigEntries = (v: Variant, count: number) =>
-  `SELECT id FROM measure.${v}_entry WHERE database_id = '${BIG_DB}' AND seq <= ${count}`;
+  `SELECT id FROM measure.${v}_entry WHERE base_id = '${BIG_BASE}' AND seq <= ${count}`;
 const one = (id: string) => `'${id}'`;
 
 function writes(payload: string): [string, (v: Variant) => Write | null][] {
@@ -632,8 +631,8 @@ function writes(payload: string): [string, (v: Variant) => Write | null][] {
             sql(
               `DELETE FROM measure.${v}_value WHERE entry_id = '${changed}' AND definition_id = '${field(39)}'`,
             ),
-            sql(`INSERT INTO measure.${v}_value (workspace_id, database_id, definition_id, type, entry_id, number_value)
-                   VALUES ('${WORKSPACE}', '${BIG_DB}', '${field(39)}', 'number', '${changed}', (${result}))`),
+            sql(`INSERT INTO measure.${v}_value (workspace_id, base_id, definition_id, type, entry_id, number_value)
+                   VALUES ('${WORKSPACE}', '${BIG_BASE}', '${field(39)}', 'number', '${changed}', (${result}))`),
           );
         }
         return { run, check: state(v, one(changed)) };
@@ -650,8 +649,8 @@ function writes(payload: string): [string, (v: Variant) => Write | null][] {
       "new field",
       () => ({
         run: [
-          sql(`INSERT INTO measure.field (id, workspace_id, database_id, field_no, type)
-                 VALUES ('${uuid("new field")}', '${WORKSPACE}', '${BIG_DB}', 41, 'text')`),
+          sql(`INSERT INTO measure.field (id, workspace_id, base_id, field_no, type)
+                 VALUES ('${uuid("new field")}', '${WORKSPACE}', '${BIG_BASE}', 41, 'text')`),
         ],
       }),
     ],
@@ -667,9 +666,9 @@ function writes(payload: string): [string, (v: Variant) => Write | null][] {
         if (v !== "mix") return null;
         return {
           run: [
-            sql(`INSERT INTO measure.mix_value (workspace_id, database_id, definition_id, type, entry_id, number_value)
-                   SELECT workspace_id, database_id, '${field(14)}', 'number', id, (doc->>'14')::float8
-                     FROM measure.mix_entry WHERE database_id = '${BIG_DB}' AND doc ? '14'`),
+            sql(`INSERT INTO measure.mix_value (workspace_id, base_id, definition_id, type, entry_id, number_value)
+                   SELECT workspace_id, base_id, '${field(14)}', 'number', id, (doc->>'14')::float8
+                     FROM measure.mix_entry WHERE base_id = '${BIG_BASE}' AND doc ? '14'`),
           ],
         };
       },
@@ -685,21 +684,21 @@ function writes(payload: string): [string, (v: Variant) => Write | null][] {
         if (hasDoc(v)) {
           run.push(
             sql(`UPDATE measure.${v}_entry SET doc = jsonb_set(doc, '{11}', to_jsonb(doc->>'11')),
-                        version = version + 1 WHERE database_id = '${BIG_DB}' AND doc ? '11'`),
+                        version = version + 1 WHERE base_id = '${BIG_BASE}' AND doc ? '11'`),
           );
         }
         if (hasValues(v)) {
           run.push(
             sql(`WITH gone AS (DELETE FROM measure.${v}_value
-                   WHERE database_id = '${BIG_DB}' AND definition_id = '${field(11)}' RETURNING *)
-                 INSERT INTO measure.${v}_value (workspace_id, database_id, definition_id, type, entry_id, text_value)
-                 SELECT workspace_id, database_id, definition_id, 'text', entry_id, number_value::text FROM gone`),
+                   WHERE base_id = '${BIG_BASE}' AND definition_id = '${field(11)}' RETURNING *)
+                 INSERT INTO measure.${v}_value (workspace_id, base_id, definition_id, type, entry_id, text_value)
+                 SELECT workspace_id, base_id, definition_id, 'text', entry_id, number_value::text FROM gone`),
           );
         }
         if (!hasDoc(v)) {
           run.push(
             sql(
-              `UPDATE measure.${v}_entry SET version = version + 1 WHERE database_id = '${BIG_DB}'`,
+              `UPDATE measure.${v}_entry SET version = version + 1 WHERE base_id = '${BIG_BASE}'`,
             ),
           );
         }
@@ -712,8 +711,8 @@ function writes(payload: string): [string, (v: Variant) => Write | null][] {
         const items = "jsonb_array_elements($1::jsonb) x";
         const run = [
           sql(
-            `INSERT INTO measure.${v}_entry (id, workspace_id, database_id, seq${hasDoc(v) ? ", doc" : ""})
-               SELECT (x->>'id')::uuid, '${WORKSPACE}', '${BIG_DB}', (x->>'seq')::int${hasDoc(v) ? ", x->'doc'" : ""}
+            `INSERT INTO measure.${v}_entry (id, workspace_id, base_id, seq${hasDoc(v) ? ", doc" : ""})
+               SELECT (x->>'id')::uuid, '${WORKSPACE}', '${BIG_BASE}', (x->>'seq')::int${hasDoc(v) ? ", x->'doc'" : ""}
                  FROM ${items}`,
             [payload],
           ),
@@ -723,9 +722,9 @@ function writes(payload: string): [string, (v: Variant) => Write | null][] {
             `CASE WHEN f.type = '${type}' THEN ${expression} END`;
           run.push(
             sql(
-              `INSERT INTO measure.${v}_value (workspace_id, database_id, definition_id, type, entry_id, text_value,
+              `INSERT INTO measure.${v}_value (workspace_id, base_id, definition_id, type, entry_id, text_value,
                    number_value, date_value, boolean_value, option_id, option_ids, account_id)
-                 SELECT '${WORKSPACE}', '${BIG_DB}', f.id, f.type, (x->>'id')::uuid,
+                 SELECT '${WORKSPACE}', '${BIG_BASE}', f.id, f.type, (x->>'id')::uuid,
                    CASE WHEN f.type IN ('text', 'long_text') THEN kv.value #>> '{}' END,
                    ${when("number", "(kv.value #>> '{}')::float8")},
                    ${when("date", "(kv.value #>> '{}')::date")},
@@ -734,7 +733,7 @@ function writes(payload: string): [string, (v: Variant) => Write | null][] {
                    ${when("multi_select", "ARRAY(SELECT jsonb_array_elements_text(kv.value))::uuid[]")},
                    ${when("person", "(kv.value #>> '{}')::uuid")}
                    FROM ${items} CROSS JOIN LATERAL jsonb_each(x->'doc') kv
-                   JOIN measure.field f ON f.database_id = '${BIG_DB}' AND f.field_no = kv.key::int
+                   JOIN measure.field f ON f.base_id = '${BIG_BASE}' AND f.field_no = kv.key::int
                    ${v === "mix" ? `WHERE f.field_no IN (${FILTERED.join()})` : ""}`,
               [payload],
             ),
@@ -744,13 +743,13 @@ function writes(payload: string): [string, (v: Variant) => Write | null][] {
           run,
           check: state(
             v,
-            `SELECT id FROM measure.${v}_entry WHERE database_id = '${BIG_DB}' AND seq > ${BIG}`,
+            `SELECT id FROM measure.${v}_entry WHERE base_id = '${BIG_BASE}' AND seq > ${BIG}`,
           ),
         };
       },
     ],
   ];
-  // The first three entries of small database 1 are linked by 1, 100 and 10000 entries.
+  // The first three entries of small base 1 are linked by 1, 100 and 10000 entries.
   [1, 100, 10_000].forEach((referrers, i) => {
     const target = entry(1, i + 1);
     const refs = `SELECT entry_id FROM measure.link WHERE target_id = '${target}' AND field_no = 38`;
@@ -844,9 +843,7 @@ async function measure(
     outcome.result = JSON.stringify(first.results);
     outcome.rows = first.results.length;
     slowest = first.times.indexOf(Math.max(...first.times));
-    // Ten runs of what takes this long would not fit into the job; the cell says so.
-    const runs = first.times.reduce((a, b) => a + b, 0) > 15_000 ? 3 : RUNS;
-    for (let i = 0; i < runs; i++) {
+    for (let i = 0; i < RUNS; i++) {
       if (everyRun) await after();
       const run = await once(client, actor, write, { check: false });
       outcome.times.push(run.times.reduce((a, b) => a + b, 0));
@@ -892,8 +889,7 @@ function cell(o: Outcome | null): string {
   if (o.timedOut) return `> ${TIMEOUT.replace("s", " s")}`;
   const at = (q: number) =>
     o.times[Math.ceil(q * o.times.length) - 1]!.toFixed(1);
-  const note = o.times.length < RUNS ? ` (n=${o.times.length})` : "";
-  return `${at(0.5)} / ${at(0.95)} / ${at(1)}${note}`;
+  return `${at(0.5)} / ${at(0.95)} / ${at(1)}`;
 }
 
 const plans: string[] = [];
@@ -965,19 +961,20 @@ async function run(admin: Client, app: Client, only: string): Promise<void> {
     ["part", { accountId: uuid("account2") }, app, []],
   ];
   // The operators of jsonb and of full text are not leakproof, so row level security keeps them away
-  // from the indexes. This is what a SECURITY DEFINER function does that checks the database once.
-  const checked: Reader = [
+  // from the indexes. This is what a SECURITY DEFINER function does that checks the base once.
+  const checkedOnce = (permission: string): Reader => [
     "part, right checked once",
     { accountId: uuid("account2") },
     admin,
     [
-      sql(`DO $$ BEGIN IF NOT app.has_place_permission('${BIG_DB}', 'project.view')
-             THEN RAISE EXCEPTION 'not visible'; END IF; END $$`),
+      sql(`DO $$ BEGIN IF NOT app.has_place_permission('${BIG_BASE}', '${permission}')
+             THEN RAISE EXCEPTION 'not allowed'; END IF; END $$`),
     ],
   ];
+  const checked = checkedOnce("project.view");
   const everyone = [...actors, checked];
   console.log(
-    `${BIG} entries in the big database, ${SMALL} small ones with ${SMALL_ENTRIES}, seed ${SEED}. Times in ms: median / p95 / max of ${RUNS} runs.\n`,
+    `${BIG} entries in the big base, ${SMALL} small ones with ${SMALL_ENTRIES}, seed ${SEED}. Times in ms: median / p95 / max of ${RUNS} runs.\n`,
   );
   await sizes(admin);
   console.log("");
@@ -1064,35 +1061,42 @@ async function run(admin: Client, app: Client, only: string): Promise<void> {
   const { rows: items } = await admin.query<{ payload: string }>(
     `SELECT jsonb_agg(jsonb_build_object('id', md5('import' || seq)::uuid, 'seq', ${BIG} + seq,
               'doc', doc) ORDER BY seq)::text AS payload
-       FROM measure.doc_entry WHERE database_id = $1 AND seq <= 10000`,
-    [BIG_DB],
+       FROM measure.doc_entry WHERE base_id = $1 AND seq <= 10000`,
+    [BIG_BASE],
   );
-  const [account, actor] = actors[0]!;
   for (const [name, write] of writes(items[0]!.payload)) {
     if (!name.includes(only)) continue;
     const heavy = /convert|import|10000|filterable/.test(name);
-    await line(name, account, async (v) => {
-      const w = write(v);
-      if (!w) return null;
-      const vacuum = async () => {
-        for (const table of [
-          `${v}_entry`,
-          ...(hasValues(v) ? [`${v}_value`] : []),
-          "field",
-        ]) {
-          await admin.query(`VACUUM ANALYZE measure.${table}`);
-        }
-      };
-      const outcome = await measure(
-        w.admin ? admin : app,
-        w.admin ? null : actor,
-        w,
-        vacuum,
-        heavy,
-      );
-      await vacuum();
-      return outcome;
-    });
+    // A new field takes the right to manage, which account 2 does not have.
+    const who =
+      name === "new field"
+        ? actors.slice(0, 1)
+        : [...actors, checkedOnce("project.edit")];
+    for (const [account, actor, client, before] of who) {
+      await line(name, account, async (v) => {
+        const w = write(v);
+        // An index is built by the owner alone, whoever asks for it.
+        if (!w || (w.admin && account !== "all")) return null;
+        const vacuum = async () => {
+          for (const table of [
+            `${v}_entry`,
+            ...(hasValues(v) ? [`${v}_value`] : []),
+            "field",
+          ]) {
+            await admin.query(`VACUUM ANALYZE measure.${table}`);
+          }
+        };
+        const outcome = await measure(
+          w.admin ? admin : client,
+          w.admin ? null : actor,
+          { ...w, run: [...before, ...w.run] },
+          vacuum,
+          heavy,
+        );
+        await vacuum();
+        return outcome;
+      });
+    }
   }
   if (plans.length)
     console.log(`\n## Plans above 500 ms\n\n${plans.join("\n\n")}`);
