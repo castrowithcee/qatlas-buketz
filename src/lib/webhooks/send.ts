@@ -1,10 +1,9 @@
 import { request as requestHttp } from "node:http";
 import { request as requestHttps } from "node:https";
-import type { BlockList } from "node:net";
 import {
+  type AddressCheck,
   AddressError,
   guardedLookup,
-  isAllowedAddress,
   literalAddress,
 } from "./address";
 import type { DeliveryError } from "./rules";
@@ -43,7 +42,7 @@ export function send(
   address: string,
   headers: Record<string, string>,
   body: string,
-  allowed: BlockList,
+  allows: AddressCheck,
   timeoutMs = SEND_TIMEOUT_MS,
 ): Promise<Outcome> {
   const startedAt = performance.now();
@@ -62,7 +61,7 @@ export function send(
       });
     // No name is looked up for an address, so nothing else would check it.
     const literal = literalAddress(url);
-    if (literal !== null && !isAllowedAddress(literal, allowed)) {
+    if (literal !== null && !allows(literal)) {
       return finish("address");
     }
     const request = (url.protocol === "https:" ? requestHttps : requestHttp)(
@@ -71,7 +70,7 @@ export function send(
         method: "POST",
         // A connection of its own, whose address was just checked.
         agent: false,
-        lookup: guardedLookup(allowed),
+        lookup: guardedLookup(allows),
         signal: AbortSignal.timeout(timeoutMs),
         headers: {
           "content-type": "application/json",

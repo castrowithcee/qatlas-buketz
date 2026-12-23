@@ -3,13 +3,10 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { getInstanceSetting } from "@/lib/instance-settings";
 import { DELIVERY_JOB, enqueue } from "@/lib/jobs";
 import { clientHasProjectPermission } from "@/lib/permissions";
-import {
-  isAllowedAddress,
-  literalAddress,
-  readAllowedNetworks,
-} from "./address";
+import { blockList, isAllowedAddress, literalAddress } from "./address";
 import type { WebhookMessage } from "./payload";
 import {
   MAX_WEBHOOKS,
@@ -124,7 +121,10 @@ const selectWebhook = async (
  * Names are only judged when a message goes out, because they can resolve to something else by then.
  * An address in the URL itself is refused at once.
  */
-function checkUrl(raw: string): { url: string } | InvalidWebhook {
+function checkUrl(
+  raw: string,
+  allowed: readonly string[],
+): { url: string } | InvalidWebhook {
   const invalid = (message: string): InvalidWebhook => ({
     status: "invalid",
     field: "url",
@@ -137,7 +137,7 @@ function checkUrl(raw: string): { url: string } | InvalidWebhook {
     );
   }
   const address = literalAddress(new URL(url));
-  return address === null || isAllowedAddress(address, readAllowedNetworks())
+  return address === null || isAllowedAddress(address, blockList(allowed))
     ? { url }
     : invalid(
         "Addresses in private networks and on the server itself are not allowed.",
@@ -216,10 +216,12 @@ export async function createWebhook(
   projectId: string,
   input: { url: string; events: readonly WebhookEvent[] },
 ): Promise<CreateWebhookResult> {
+  // Not inside the transaction: it takes a connection of its own.
+  const allowed = await getInstanceSetting("webhooks.allowed_networks");
   return withActingAccount(actor, async (client) => {
     const refused = await refusal(client, actor, projectId);
     if (refused) return refused;
-    const address = checkUrl(input.url);
+    const address = checkUrl(input.url, allowed);
     if ("status" in address) return address;
     const chosen = checkEvents(input.events);
     if ("status" in chosen) return chosen;
@@ -276,6 +278,7 @@ export async function changeWebhook(
     version: number;
   },
 ): Promise<ChangeWebhookResult> {
+  const allowed = await getInstanceSetting("webhooks.allowed_networks");
   return withActingAccount(actor, async (client) => {
     const refused = await refusal(client, actor, projectId);
     if (refused) return refused;
@@ -294,7 +297,7 @@ export async function changeWebhook(
     const address =
       change.url === undefined || change.url === before.url
         ? before
-        : checkUrl(change.url);
+        : checkUrl(change.url, allowed);
     if ("status" in address) return address;
     const chosen =
       change.events === undefined ? before : checkEvents(change.events);

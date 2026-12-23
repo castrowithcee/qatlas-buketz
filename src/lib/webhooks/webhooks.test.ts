@@ -2,9 +2,11 @@ import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  allowedNetworksSchema,
+  blockList,
   guardedLookup,
   isAllowedAddress,
-  readAllowedNetworks,
+  readNetwork,
 } from "./address";
 import { normalizeEvents, normalizeWebhookUrl, retryDelay } from "./rules";
 import { send } from "./send";
@@ -15,10 +17,8 @@ import {
   signatureHeaders,
 } from "./signature";
 
-const none = readAllowedNetworks({});
-const loopback = readAllowedNetworks({
-  WEBHOOK_ALLOWED_NETWORKS: "127.0.0.0/8, fd00::/8",
-});
+const none = blockList([]);
+const unlocked = blockList(["10.1.0.0/16", "fd00::/8"]);
 
 describe("the addresses a webhook may reach", () => {
   it("are public ones only", () => {
@@ -54,15 +54,80 @@ describe("the addresses a webhook may reach", () => {
     }
   });
 
-  it("can be extended by the operator, network by network", () => {
-    expect(isAllowedAddress("127.0.0.1", loopback)).toBe(true);
-    expect(isAllowedAddress("fd12::1", loopback)).toBe(true);
-    expect(isAllowedAddress("10.0.0.1", loopback)).toBe(false);
-    for (const value of ["10.0.0.0", "10.0.0.0/33", "intern/8", "true"]) {
-      expect(() =>
-        readAllowedNetworks({ WEBHOOK_ALLOWED_NETWORKS: value }),
-      ).toThrow("WEBHOOK_ALLOWED_NETWORKS");
+  it("can be extended by the instance, network by network", () => {
+    expect(isAllowedAddress("10.1.2.3", unlocked)).toBe(true);
+    expect(isAllowedAddress("::ffff:10.1.2.3", unlocked)).toBe(true);
+    expect(isAllowedAddress("fd12::1", unlocked)).toBe(true);
+    expect(isAllowedAddress("10.2.0.1", unlocked)).toBe(false);
+  });
+
+  it("never include the server itself, link local or multicast", () => {
+    // Wider than the schema accepts, so only the block itself can refuse.
+    const all = blockList(["0.0.0.0/0", "::/0"]);
+    for (const address of [
+      "0.0.0.0",
+      "127.0.0.1",
+      "169.254.169.254",
+      "224.0.0.1",
+      "::",
+      "::1",
+      "fe80::1",
+      "fe80::1%eth0",
+      "fd00:ec2::254",
+      "ff02::1",
+      "::ffff:127.0.0.1",
+      "::ffff:a9fe:a9fe",
+    ]) {
+      expect(isAllowedAddress(address, all), address).toBe(false);
     }
+  });
+});
+
+describe("the allowed networks as entered", () => {
+  it("are written the usual way, once each", () => {
+    expect(
+      allowedNetworksSchema.parse([
+        " 192.168.1.77/24 ",
+        "",
+        "192.168.1.0/24",
+        "FD00:0:0:0:0:0:0:1/8",
+        "10.0.0.0/8",
+        "2001:db8:1:2:3:4:5:6/49",
+      ]),
+    ).toEqual(["192.168.1.0/24", "fd00::/8", "10.0.0.0/8", "2001:db8:1::/49"]);
+  });
+
+  it("are refused when they are wrong, too wide or blocked anyway", () => {
+    for (const [text, problem] of [
+      ["10.0.0.0", "not_a_network"],
+      ["10.0.0.0/33", "not_a_network"],
+      ["intern/8", "not_a_network"],
+      ["fe80::1%eth0/64", "not_a_network"],
+      ["0.0.0.0/0", "too_broad"],
+      ["10.0.0.0/7", "too_broad"],
+      ["::/0", "too_broad"],
+      ["::/7", "mapped"],
+      ["::ffff:10.0.0.0/104", "mapped"],
+      ["127.0.0.1/32", "always_blocked"],
+      ["169.254.169.254/32", "always_blocked"],
+      ["224.1.0.0/16", "always_blocked"],
+      ["::1/128", "always_blocked"],
+      ["fe80::/64", "always_blocked"],
+      ["fd00:ec2::254/128", "always_blocked"],
+    ]) {
+      expect(readNetwork(text!), text).toEqual({ problem });
+    }
+  });
+
+  it("name the line of an issue and are limited in number", () => {
+    const issues = (entries: string[]) =>
+      allowedNetworksSchema
+        .safeParse(entries)
+        .error?.issues.map(({ path, message }) => [path[0], message]);
+    expect(issues(["10.0.0.0/8", "", "nein"])).toEqual([[2, "not_a_network"]]);
+    expect(
+      issues(Array.from({ length: 21 }, (_, i) => `10.${i}.0.0/16`)),
+    ).toEqual([[undefined, "too_many"]]);
   });
 });
 
@@ -149,8 +214,11 @@ describe("sending", () => {
     server.closeAllConnections();
     server.close();
   });
-  const post = (url: string, allowed = loopback) =>
-    send(url, { "webhook-id": "1" }, "{}", allowed, 300);
+  // No setting opens loopback, where the server of this test listens.
+  const loopback = (address: string): boolean => address === "127.0.0.1";
+  const closed = (address: string) => isAllowedAddress(address, none);
+  const post = (url: string, allows = loopback) =>
+    send(url, { "webhook-id": "1" }, "{}", allows, 300);
 
   it("judges the status and follows no redirect", async () => {
     for (const [status, error] of [
@@ -179,21 +247,21 @@ describe("sending", () => {
     const blocked = { responseStatus: null, durationMs: 0, error: "address" };
     const port = base.split(":")[1];
     for (const host of ["127.0.0.1", "localhost", "[::1]"]) {
-      expect(await post(`http://${host}:${port}/200`, none), host).toEqual(
+      expect(await post(`http://${host}:${port}/200`, closed), host).toEqual(
         blocked,
       );
     }
     // A name is judged by what it resolves to at this moment.
-    const resolved = (allowed: typeof none) =>
+    const resolved = (allows: typeof closed) =>
       new Promise((done) =>
-        guardedLookup(allowed)("localhost", { family: 4 }, (error, address) =>
+        guardedLookup(allows)("localhost", { family: 4 }, (error, address) =>
           done(error ? "refused" : address),
         ),
       );
     expect(await resolved(loopback)).toBe("127.0.0.1");
-    expect(await resolved(none)).toBe("refused");
+    expect(await resolved(closed)).toBe("refused");
     // The same answer as for a name that does not exist.
-    expect(await post("http://name.invalid/", none)).toEqual(blocked);
+    expect(await post("http://name.invalid/", closed)).toEqual(blocked);
     expect(paths).toEqual([]);
   });
 

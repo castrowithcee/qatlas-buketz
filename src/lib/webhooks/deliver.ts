@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { accountActor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
+import { getInstanceSetting } from "@/lib/instance-settings";
 import { DELIVERY_JOB } from "@/lib/jobs";
-import { readAllowedNetworks } from "./address";
+import { blockList, isAllowedAddress } from "./address";
 import { retryDelay, TEST_EVENT } from "./rules";
 import { send, type Outcome } from "./send";
 import { decryptWebhookSecret, signatureHeaders } from "./signature";
@@ -34,7 +35,12 @@ async function attempt(id: string, due: Due): Promise<Outcome> {
     return { responseStatus: null, durationMs: 0, error: "secret" };
   }
   const headers = signatureHeaders(secret, id, due.body, new Date());
-  return send(due.url, headers, due.body, readAllowedNetworks());
+  const allowed = blockList(
+    await getInstanceSetting("webhooks.allowed_networks"),
+  );
+  return send(due.url, headers, due.body, (address) =>
+    isAllowedAddress(address, allowed),
+  );
 }
 
 /** Sends the next message; false when nothing is due for this run. */

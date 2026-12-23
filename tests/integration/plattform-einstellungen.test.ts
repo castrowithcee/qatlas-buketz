@@ -1,0 +1,72 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { expect, it } from "vitest";
+import { createApiTokenValue } from "@/lib/tokens/token";
+import { psqlSession } from "./stack";
+
+// The database itself decides who changes a setting of the instance. One session with a key of its
+// own, so the settings of the stack stay as they are.
+const run = randomBytes(4).toString("hex");
+const key = `test.settings-${run}`;
+const admin = randomUUID();
+const other = randomUUID();
+const tokenId = randomUUID();
+const { hash, displayPrefix } = createApiTokenValue();
+
+const change = (
+  account: string,
+  value: number,
+  { token = "", expected = "NULL" } = {},
+) => `BEGIN;
+SELECT set_config('buketz.acting_account', '${account}', true), set_config('buketz.acting_token', '${token}', true) \\g /dev/null
+SELECT app.change_instance_setting('${key}', '${value}', ${expected}) ->> 'status';
+COMMIT;`;
+
+it("lets only an instance admin in person with a second factor change a setting", () => {
+  const out = psqlSession(
+    "postgres",
+    `INSERT INTO app.auth_user (id, name, email, email_verified, two_factor_enabled) VALUES
+  ('${admin}', 'admin', 'settings-admin-${run}@buketz.test', true, true),
+  ('${other}', 'other', 'settings-other-${run}@buketz.test', true, true);
+INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES
+  ('s', 'b', '${admin}', false), ('s', 'b', '${other}', true);
+INSERT INTO app.instance_admin (user_id) VALUES ('${admin}');
+INSERT INTO app.api_token (id, user_id, name, token_hash, prefix) VALUES
+  ('${tokenId}', '${admin}', 'Agent ${run}', '${hash}', '${displayPrefix}');
+SET ROLE buketz_app;
+\\echo unconfirmed
+${change(admin, 1)}
+RESET ROLE;
+UPDATE app.auth_two_factor SET verified = true WHERE user_id = '${admin}';
+SET ROLE buketz_app;
+\\echo ordinary
+${change(other, 2)}
+\\echo token
+${change(admin, 3, { token: tokenId })}
+\\echo admin
+${change(admin, 4)}
+\\echo stale
+${change(admin, 5)}
+\\echo direct
+INSERT INTO app.instance_setting (key, value) VALUES ('${key}-x', '6');
+UPDATE app.instance_setting SET value = '7' WHERE key = '${key}';
+DELETE FROM app.instance_setting WHERE key = '${key}';
+\\echo stored
+SELECT value FROM app.instance_setting WHERE key = '${key}';
+RESET ROLE;
+DELETE FROM app.instance_setting WHERE key = '${key}';
+DELETE FROM app.auth_user WHERE id IN ('${admin}', '${other}');`,
+  );
+  const part = (name: string, next: string) =>
+    out.slice(out.indexOf(`${name}\n`), out.indexOf(`${next}\n`));
+  expect(part("unconfirmed", "ordinary")).toContain("only an instance admin");
+  expect(part("ordinary", "token")).toContain("only an instance admin");
+  expect(part("token", "admin")).toContain("only an instance admin");
+  expect(part("admin", "stale")).toContain("changed");
+  expect(part("stale", "direct")).toContain("conflict");
+  expect(
+    part("direct", "stored").match(
+      /permission denied for table instance_setting/g,
+    ),
+  ).toHaveLength(3);
+  expect(out.slice(out.indexOf("stored\n"))).toBe("stored\n4");
+});

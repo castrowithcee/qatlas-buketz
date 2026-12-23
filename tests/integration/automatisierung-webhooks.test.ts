@@ -25,6 +25,9 @@ const project = randomUUID();
 const hiddenProject = randomUUID();
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 const sql = (text: string) => psql("postgres", text);
+const NETWORKS = "key = 'webhooks.allowed_networks'";
+/** The setting of the stack before this file, empty without a row. */
+let networksBefore = "";
 
 const RECEIVER = `http://127.0.0.1:${process.env.CI_WEBHOOK_PORT ?? "8090"}`;
 /** The address of the receiver as the worker sees it. The query must not appear in any log. */
@@ -163,12 +166,32 @@ INSERT INTO app.api_token (id, user_id, name, token_hash, prefix) VALUES
   ('${managerToken.id}', '${ids.manager}', 'Verwalter ${run}', '${managerToken.hash}', '${managerToken.displayPrefix}');`,
   );
   expect(out).not.toContain("ERROR");
+
+  // The receiver alone, as the worker reaches it.
+  const receiver = compose([
+    "exec",
+    "-T",
+    "worker",
+    "node",
+    "-e",
+    "require('node:dns').lookup('webhook-receiver', 4, (e, a) => console.log(a))",
+  ]).trim();
+  networksBefore = sql(
+    `WITH before AS (SELECT value FROM app.instance_setting WHERE ${NETWORKS})
+     INSERT INTO app.instance_setting (key, value) VALUES ('webhooks.allowed_networks', '["${receiver}/32"]')
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value
+     RETURNING (SELECT value FROM before)`,
+  );
 });
 
 afterAll(() => {
+  const restore = networksBefore
+    ? `UPDATE app.instance_setting SET value = '${networksBefore}' WHERE ${NETWORKS};`
+    : `DELETE FROM app.instance_setting WHERE ${NETWORKS};`;
   const out = psqlSession(
     "postgres",
-    `DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
+    `${restore}
+DELETE FROM app.auth_rate_limit WHERE key LIKE '%|/api/v1' AND split_part(key, '|', 1) IN
   (${userList}, '${token.id}', '${managerToken.id}');
 DELETE FROM app.job WHERE type = 'webhooks.deliver'
    AND payload ->> 'webhookId' IN (SELECT id::text FROM app.webhook WHERE workspace_id = '${workspace}');
