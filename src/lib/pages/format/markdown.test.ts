@@ -552,7 +552,7 @@ describe("limits", () => {
       code: "too_complex",
       line: expect.any(Number),
     });
-  }, 30_000);
+  });
 
   it("counts cells before it fills up rows", () => {
     const table = `${"|a".repeat(3_000)}|\n|${"-|".repeat(3_000)}\n`;
@@ -561,7 +561,7 @@ describe("limits", () => {
       line: 1,
       limit: MAX_BLOCKS,
     });
-  }, 30_000);
+  });
 });
 
 /** What the check of a page accepts, Markdown must bring back. */
@@ -636,7 +636,7 @@ describe("pages at a limit", () => {
     expect(check(items(MAX_BLOCKS / 2))).toMatchObject({
       issues: [{ code: "too_many_blocks", limit: MAX_BLOCKS }],
     });
-  }, 30_000);
+  });
 
   it("the most blocks, as quotes on their own and in items", () => {
     const quote = { type: "blockquote", content: [paragraph("b")] };
@@ -656,7 +656,7 @@ describe("pages at a limit", () => {
         content: Array.from({ length: count }, () => item),
       },
     ]);
-  }, 30_000);
+  });
 
   it("the most levels, each with a column and a style", () => {
     const nested = (levels: number) => {
@@ -692,7 +692,7 @@ describe("pages at a limit", () => {
       { type: "image", attrs: image },
       paragraph({ type: "weblink", attrs: { href: "/a", title: odd } }),
     ]);
-  }, 30_000);
+  });
 
   it("any number of line breaks, also inside of a mark", () => {
     const lines = (...types: Mark["type"][]) =>
@@ -706,7 +706,7 @@ describe("pages at a limit", () => {
       paragraph(...lines()),
       paragraph(...lines("bold", "underline")),
     ]);
-  }, 30_000);
+  });
 
   it("titles of any length, which it cuts", () => {
     const refs = Array.from({ length: 100 }, (): Inline => ({

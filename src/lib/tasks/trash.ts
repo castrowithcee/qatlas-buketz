@@ -13,7 +13,13 @@ import {
   recordTaskIn,
   recordTasks,
 } from "./record";
-import { entryActor, instant, micros, type EntryActor } from "./sql";
+import {
+  entryActor,
+  instant,
+  micros,
+  restorableUntil,
+  type EntryActor,
+} from "./sql";
 import {
   expectAll,
   lockTasks,
@@ -26,8 +32,8 @@ import {
 
 /**
  * The trash for tasks. The database hides a deleted task from everybody and everything, only the
- * operations here reach it, and only with project.edit. After 30 days (app.trash_until) the worker
- * deletes it for good.
+ * operations here reach it, and only with project.edit. When the time its workspace keeps the trash
+ * is over (app.trash_until), the worker deletes it for good.
  *
  * Deleting takes everything below the task along, and restoring brings back what one deletion
  * took. What had been deleted before stays in the trash.
@@ -53,14 +59,15 @@ export type TrashedTask = {
   title: string;
   deletedAt: string;
   deletedBy: EntryActor;
-  restorableUntil: string;
+  /** Null while nothing ends it. */
+  restorableUntil: string | null;
   /** The task whose deletion took this one along. Null when the actor may not restore that one. */
   deletedWith: string | null;
   version: number;
 };
 const COLUMNS = `t.id, t.title, ${instant("t.deleted_at")} AS "deletedAt",
   ${entryActor("t", "deleted_by", "deleted_token_name")} AS "deletedBy",
-  ${instant("app.trash_until(t.deleted_at)")} AS "restorableUntil",
+  ${restorableUntil("t.workspace_id", "t.deleted_at")} AS "restorableUntil",
   CASE WHEN t.deleted_with <> t.id AND app.has_task_trash_permission(t.deleted_with)
        THEN t.deleted_with END AS "deletedWith", t.version`;
 
@@ -195,13 +202,15 @@ export function previewDeletion(
   actor: Actor,
   taskId: string,
 ): Promise<
-  { status: "ok"; subtasks: number; restorableUntil: string } | DeletionRefusal
+  | { status: "ok"; subtasks: number; restorableUntil: string | null }
+  | DeletionRefusal
 > {
   return withActingAccount(actor, async (client) => {
     const found = await selectDeletion(client, taskId);
     if (found.status !== "ok") return found;
-    const { rows } = await client.query<{ until: string }>(
-      `SELECT ${instant("app.trash_until(now())")} AS until`,
+    const { rows } = await client.query<{ until: string | null }>(
+      `SELECT ${restorableUntil("$1", "now()")} AS until`,
+      [found.workspaceId],
     );
     return {
       status: "ok" as const,
@@ -356,13 +365,14 @@ export async function restoreTask(
 }
 
 /**
- * Deletes for good what has been in the trash for 30 days. For the worker: it acts for no account,
- * and to such a transaction the policies show nothing but these tasks.
+ * Deletes for good what has been in the trash for as long as its workspace keeps it. For the
+ * worker: it acts for no account, and to such a transaction the policies show nothing but these
+ * tasks.
  */
 export async function purgeTrashedTasks(): Promise<void> {
   const expired = await query<{ id: string }>(
     `SELECT id FROM task
-      WHERE deleted_at IS NOT NULL AND app.trash_until(deleted_at) <= now()
+      WHERE deleted_at IS NOT NULL AND app.trash_until(workspace_id, deleted_at) <= now()
       ORDER BY deleted_at`,
   );
   // One transaction each: recording locks the sequence of the workspace.
@@ -370,7 +380,7 @@ export async function purgeTrashedTasks(): Promise<void> {
     await withTransaction(async (client) => {
       const projectIds = await selectProjectIds(client, id);
       const gone = await client.query<{ workspaceId: string; version: number }>(
-        `DELETE FROM task WHERE id = $1 AND app.trash_until(deleted_at) <= now()
+        `DELETE FROM task WHERE id = $1 AND app.trash_until(workspace_id, deleted_at) <= now()
          RETURNING workspace_id AS "workspaceId", version`,
         [id],
       );

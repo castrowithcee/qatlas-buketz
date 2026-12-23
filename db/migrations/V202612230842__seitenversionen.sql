@@ -213,6 +213,36 @@ CREATE POLICY page_version_actor_select ON app.page_version_actor FOR SELECT
                   WHERE p.id = page_version_actor.page_id
                     AND p.place_id IN (SELECT app.places_with_permission('project.history'))));
 
+-- As before, with the entry of the title found by its own number.
+CREATE OR REPLACE FUNCTION app.search_source_page(ids uuid[]) RETURNS TABLE (
+    object_id uuid, workspace_id uuid, place_ids uuid[], parent_kind text, parent_id uuid, title text, body text,
+    person_id uuid, token_name text, is_open boolean, changed_at timestamptz, status_id uuid, label_ids uuid[],
+    archived boolean, type_id uuid, starts integer[], headings text[])
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT p.id, p.workspace_id, ARRAY[p.place_id], NULL, NULL::uuid, p.title, coalesce(t.body, ''),
+         last.created_by, (SELECT a.name FROM app.api_token a WHERE a.id = last.created_by_token),
+         false, last.created_at, NULL::uuid, '{}'::uuid[], false,
+         p.type_id, coalesce(t.starts, '{}'), coalesce(t.headings, '{}')
+    FROM app.page p
+    LEFT JOIN app.page_content c ON c.page_id = p.id
+    LEFT JOIN LATERAL app.search_page_text(c.content) t ON true
+   CROSS JOIN LATERAL (
+     SELECT x.created_at, x.created_by, x.created_by_token FROM (
+       (SELECT 1 AS n, g.created_at, g.created_by, g.created_by_token FROM app.page_change g
+         WHERE g.page_id = p.id AND g.revision <= c.revision ORDER BY g.revision DESC LIMIT 1)
+       UNION ALL
+       SELECT 2, v.created_at, v.created_by, v.created_by_token FROM app.page_version v
+        WHERE v.page_id = p.id AND v.number = p.title_version
+       UNION ALL
+       -- A new page is there a moment before its first version.
+       SELECT 3, p.created_at, p.created_by, p.created_by_token) x
+     ORDER BY x.created_at DESC, x.n LIMIT 1) last
+   -- The trash holds the pages below a deleted one as well.
+   WHERE p.deleted_at IS NULL AND (ids IS NULL OR p.id = ANY (ids))
+$$;
+
 -- What was changed before there were such versions gets one as well.
 INSERT INTO app.job (type, key, payload, max_attempts)
 SELECT 'page_version', h.page_id::text,

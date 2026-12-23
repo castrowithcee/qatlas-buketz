@@ -516,8 +516,9 @@ const trashedPageShape = {
   type: pageShape.type,
   deletedAt: z.string().meta({ description: "ISO 8601 in UTC." }),
   deletedBy: actorSchema,
-  restorableUntil: z.string().meta({
-    description: "ISO 8601 in UTC. After that the page is deleted for good.",
+  restorableUntil: z.string().nullable().meta({
+    description:
+      "ISO 8601 in UTC. After that the page is deleted for good. null when the workspace keeps its trash without an end.",
   }),
   deletedWith: z.uuid().nullable().meta({
     description:
@@ -714,7 +715,7 @@ function pageTrash(
     method: "GET",
     path,
     summary: `The deleted pages of a ${place}`,
-    description: `${TRASH_RULE} The last deleted page comes first. A page stays for 30 days.`,
+    description: `${TRASH_RULE} The last deleted page comes first. The workspace sets how long a page stays, 30 days unless changed.`,
     params,
     query: pageTrashListQuerySchema,
     responses: {

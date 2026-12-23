@@ -28,7 +28,7 @@
     "@aws-sdk/client-s3": "3.1190.0",
     "@aws-sdk/lib-storage": "3.1190.0",
     "@toon-format/toon": "4.4.0",
-    "better-auth": "1.7.15",
+    "better-auth": "1.7.31",
     "diff": "9.0.0",
     "hast-util-sanitize": "5.0.2",
     "hast-util-to-html": "9.0.7",
