@@ -146,6 +146,8 @@ export function followChanges({
   }
 
   function open() {
+    // A late answer in giveUp may come before a retry that was planned meanwhile.
+    clearTimeout(retry);
     const after = cursor ? `?after=${encodeURIComponent(cursor)}` : "";
     const stream = new EventSource(`${address}/stream${after}`);
     source = stream;
