@@ -34,6 +34,6 @@ test("signs in through the form", async ({ page, member }) => {
   const account = createHash("sha256").update(member.email).digest("hex");
   psqlSession(
     "postgres",
-    `DELETE FROM app.auth_rate_limit WHERE key LIKE '${ip}|%' OR key = '${account}|/konto-anmeldung';`,
+    `DELETE FROM app.rate_limit_counter WHERE key LIKE '%:${ip}%' OR key = 'sign-in-account:${account}';`,
   );
 });

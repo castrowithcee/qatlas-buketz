@@ -256,8 +256,7 @@ afterAll(async () => {
     "postgres",
     `DELETE FROM app.invitation WHERE email LIKE '%-${run}@buketz.test';
 DELETE FROM app.workspace WHERE name LIKE '% ${run}';
-DELETE FROM app.auth_user WHERE id IN (${list}) OR email LIKE '%-${run}@buketz.test';
-DELETE FROM app.auth_rate_limit;`,
+DELETE FROM app.auth_user WHERE id IN (${list}) OR email LIKE '%-${run}@buketz.test';`,
   );
   if (mailIds.length > 0) {
     await fetch(`${mailpitUrl}/api/v1/messages`, {

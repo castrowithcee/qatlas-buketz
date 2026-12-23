@@ -1,24 +1,35 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { authClient } from "@/lib/auth/client";
 import { FORGOT_PASSWORD_PATH } from "@/lib/auth/routes";
+import { tooManyAttempts } from "@/lib/rate-limit/wait";
 import { Button } from "../_ui/button";
 import { Field, Notice, SubmitButton } from "../_ui/form";
 
 type Step = "password" | "totp" | "backup";
 
-function errorText(status: number): string {
-  if (status === 429) {
-    return "Zu viele Versuche. Bitte warte einige Minuten und versuche es dann erneut.";
+/** The same for an address with and without an account. */
+function errorText(error: { status: number }, step: Step): ReactNode {
+  if (error.status !== 429) {
+    return "Die Anmeldung ist fehlgeschlagen. Prüfe deine Eingaben.";
   }
-  return "Die Anmeldung ist fehlgeschlagen. Prüfe deine Eingaben.";
+  if (step !== "password") return tooManyAttempts(error);
+  return (
+    <>
+      {tooManyAttempts(error)} Schneller geht es über{" "}
+      <Link href={FORGOT_PASSWORD_PATH} className="underline">
+        Passwort vergessen
+      </Link>
+      .
+    </>
+  );
 }
 
 export function SignInForm() {
   const [step, setStep] = useState<Step>("password");
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<ReactNode>();
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -32,7 +43,7 @@ export function SignInForm() {
           email: String(form.get("email")),
           password: String(form.get("password")),
         });
-        if (error) return setError(errorText(error.status));
+        if (error) return setError(errorText(error, step));
         if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
           return setStep("totp");
         }
@@ -42,7 +53,7 @@ export function SignInForm() {
           step === "totp"
             ? await authClient.twoFactor.verifyTotp({ code })
             : await authClient.twoFactor.verifyBackupCode({ code });
-        if (error) return setError(errorText(error.status));
+        if (error) return setError(errorText(error, step));
       }
       // Full navigation on purpose: nothing from before the sign-in stays in memory.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination

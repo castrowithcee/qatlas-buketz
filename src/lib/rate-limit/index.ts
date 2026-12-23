@@ -3,8 +3,8 @@ import type { PoolClient } from "pg";
 import { query } from "@/lib/db";
 
 /**
- * Request limits outside Better Auth, counted in its table auth_rate_limit so that all app
- * processes share them. Keys end in a path that Better Auth never uses ("<ip>|/einladung/…").
+ * Fixed windows, counted in the table auth_rate_limit so that all app processes share them. For what
+ * has to count in the transaction of its caller; everything else uses counting.ts.
  */
 
 export type RateLimitRule = { window: number; max: number };
@@ -50,9 +50,9 @@ function ipv6Network64(ip: string): string {
 }
 
 /**
- * Counts a request, or several at once as cost, in a fixed window and tells whether it stays within the rule. For these
- * keys last_request holds the start of the window; Better Auth prunes rows whose value is older
- * than its longest window, which is at least as long as any rule used here.
+ * Counts a request, or several at once as cost, in a fixed window and tells whether it stays within the rule.
+ * last_request holds the start of the window; app.delete_unused_rate_limits removes rows older than an
+ * hour, so no window may be longer.
  */
 export async function consumeRateLimit(
   key: string,

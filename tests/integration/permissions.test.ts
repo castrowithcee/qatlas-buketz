@@ -98,8 +98,7 @@ afterAll(() => {
     `DELETE FROM app.invitation WHERE email IN (${list(addresses)});
 DELETE FROM app.workspace WHERE id IN (${list([ids.w1, ids.w2])});
 DELETE FROM app.instance_admin WHERE user_id = '${ids.ia}';
-DELETE FROM app.auth_user WHERE email IN (${list(addresses)});
-DELETE FROM app.auth_rate_limit;`,
+DELETE FROM app.auth_user WHERE email IN (${list(addresses)});`,
   );
 });
 
