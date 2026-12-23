@@ -64,6 +64,12 @@ export const PATCH = apiRoute(
         return Response.json(result.import);
       case "not_found":
         throw errors.notFound();
+      case "executing":
+        throw errors.conflict(
+          "The import is being executed.",
+          undefined,
+          "Read its execution and wait until the status is executed. Request the execution again when it makes no progress.",
+        );
       case "invalid":
         throw errors.invalidRequest(result.message, result.field);
       case "version_conflict":
