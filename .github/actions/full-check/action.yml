@@ -51,6 +51,8 @@ runs:
       shell: bash
     - run: npm run build:worker
       shell: bash
+    - run: npm run build:collab
+      shell: bash
     - run: npm run build:cli
       shell: bash
 
