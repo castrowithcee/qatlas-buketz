@@ -24,6 +24,8 @@ type Member = {
   addField: (name: string) => void;
   /** Archives a field, as somebody else would. */
   archiveField: (name: string) => void;
+  /** Lets this account only read the project, or edit it again, as somebody else would. */
+  mayEdit: (allowed: boolean) => void;
   /** Takes the project from this account, as somebody else would. */
   loseProject: () => void;
   /** Adds another project this account may edit. */
@@ -122,6 +124,11 @@ UPDATE app.field_definition SET archived = true WHERE workspace_id = '${workspac
 SELECT app.append_change('${workspace.id}', NULL, 'field_definition', id, 'upsert', NULL, NULL)
   FROM app.field_definition WHERE workspace_id = '${workspace.id}' AND name = '${name}';
 COMMIT;`);
+      },
+      mayEdit(allowed) {
+        sql(
+          `UPDATE app.project_member SET role_id = ${role(allowed ? "project_editor" : "project_viewer")} WHERE project_id = '${projectId}' AND user_id = '${userId}';`,
+        );
       },
       loseProject() {
         sql(
