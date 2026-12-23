@@ -66,7 +66,9 @@ const show = (pageId: string, canEdit = true) => (
     <EditablePage
       canEdit={canEdit}
       accountId="anna"
+      placeKind="project"
       placeId="place"
+      maxFileBytes={10}
       pageId={pageId}
     >
       <p>HTML vom Server</p>

@@ -55,13 +55,17 @@ const change = (scope: string, key: string, more: Partial<Upload>) =>
     ),
   );
 
+export function subscribeUploads(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+export const uploadsOf = (scope: string) => uploads.get(scope) ?? NONE;
+
 export function useUploads(scope: string) {
   return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => uploads.get(scope) ?? NONE,
+    subscribeUploads,
+    () => uploadsOf(scope),
     () => NONE,
   );
 }

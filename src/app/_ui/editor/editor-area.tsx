@@ -9,6 +9,9 @@ import { useMedia } from "../use-media";
 import { AgentMarks } from "./agent-marks";
 import { BlockHandle, BlockMenu } from "./block-handle";
 import { createPageEditor } from "./create-editor";
+import type { FilesConfig } from "./files/plugin";
+import { FilesSheet } from "./files/sheet";
+import { keepFilesOut } from "./files/keep-out";
 import { FormatBar } from "./format-bar";
 import type { Refusal } from "./limits";
 import { pageTools } from "./page-tools";
@@ -49,6 +52,7 @@ export function EditorArea({
   schema,
   words,
   limit,
+  files,
   isWritable,
   loadTitles,
   agentMessage,
@@ -63,6 +67,8 @@ export function EditorArea({
   words: AreaWords;
   /** One more limit, see `textLimit`. Stays the same one. */
   limit?: (onRefused: (code: Refusal) => void) => Extension;
+  /** Stays the same one. Without it no files can be attached. */
+  files?: FilesConfig;
   isWritable: boolean;
   loadTitles: LoadTitles;
   agentMessage?: string;
@@ -99,7 +105,12 @@ export function EditorArea({
       hint: words.hint,
       titles,
       extensions: [
-        ...pageTools({ schema, titles, onNotice: (it) => notice(it) }),
+        ...pageTools({
+          schema,
+          titles,
+          files,
+          onNotice: (it) => notice(it),
+        }),
         ...(limit ? [limit(refuse)] : []),
         ...(presence ? [remoteCursors(presence)] : []),
       ],
@@ -119,16 +130,17 @@ export function EditorArea({
       created.destroy();
       editor.current = null;
     };
-  }, [doc, presence, round, schema, words, limit]);
+  }, [doc, presence, round, schema, words, limit, files]);
 
   useEffect(() => {
     editor.current?.setEditable(isWritable, false);
-  }, [isWritable, doc, presence, round, schema, words, limit]);
+  }, [isWritable, doc, presence, round, schema, words, limit, files]);
 
   return (
     <div
       ref={area}
       className="relative"
+      {...keepFilesOut}
       onKeyDown={(event) => {
         // It has closed something in the text, and must not close the sheet around it, too.
         if (event.key === "Escape" && event.defaultPrevented) {
@@ -149,6 +161,7 @@ export function EditorArea({
       {ready && isWritable && (
         <>
           <SlashMenu editor={ready} />
+          <FilesSheet editor={ready} />
           {isTouch ? (
             <TouchBar
               editor={ready}

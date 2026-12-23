@@ -36,11 +36,14 @@ export function FilePicker({
   place,
   maxBytes,
   onPick,
+  onFiles,
 }: {
   accountId: string;
   place: UploadPlace;
   maxBytes: number;
   onPick: (file: PickedFile) => void;
+  /** With it new files from the device are handed over instead of being uploaded here. */
+  onFiles?: (files: File[]) => void;
 }) {
   const url = placeFilesUrl(place);
   const scope = `${accountId}:${place.kind}:${place.id}`;
@@ -124,8 +127,12 @@ export function FilePicker({
         hidden
         aria-label="Dateien zum Hochladen"
         onChange={(event) => {
-          for (const file of event.target.files ?? []) {
-            startUpload(scope, url, file, settled, maxBytes);
+          const chosen = [...(event.target.files ?? [])];
+          if (onFiles) onFiles(chosen);
+          else {
+            for (const file of chosen) {
+              startUpload(scope, url, file, settled, maxBytes);
+            }
           }
           // The same file can be chosen again.
           event.target.value = "";

@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { Button } from "../button";
 import { controlClass } from "../choice";
 import { useLazyComponent } from "../use-lazy-component";
+import { keepFilesOut } from "./files/keep-out";
 import { MentionTextarea, type SearchPeople } from "./mention-field";
 import type { LoadTitles } from "./titles";
 
@@ -128,7 +129,10 @@ export function MarkdownField({
     </Button>
   );
   return (
-    <div className="relative flex min-w-0 flex-col gap-1 text-sm">
+    <div
+      className="relative flex min-w-0 flex-col gap-1 text-sm"
+      {...keepFilesOut}
+    >
       <div
         className={
           pinned

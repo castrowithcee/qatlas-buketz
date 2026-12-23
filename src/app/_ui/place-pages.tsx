@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/values";
 import { encodeCursor } from "@/lib/api/query";
 import type { Actor } from "@/lib/auth/actor";
+import { maxFileBytes } from "@/lib/files/upload";
 import {
   newPagePath,
   pageImportPath,
@@ -194,8 +195,10 @@ export async function PlacePage({
         key={page.id}
         canEdit={canEdit}
         accountId={actor.accountId}
+        placeKind={place.kind}
         placeId={place.id}
         pageId={page.id}
+        maxFileBytes={maxFileBytes()}
       >
         <PageBodyView body={body} />
       </EditablePage>

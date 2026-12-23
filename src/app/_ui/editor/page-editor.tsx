@@ -1,9 +1,10 @@
 "use client";
 
 import type { Editor } from "@tiptap/core";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Heading } from "@/lib/pages/format/html";
 import { MAX_BLOCKS } from "@/lib/pages/format/limits";
+import type { UploadPlace } from "../uploads/uploads";
 import type { PageDisplay } from "../editable-page";
 import { Outline } from "../page-outline";
 import { loadTitlesAction } from "./actions";
@@ -11,8 +12,10 @@ import { LiveEditor, type LiveWords } from "./live-editor";
 
 export type PageEditorProps = {
   accountId: string;
+  placeKind: UploadPlace["kind"];
   placeId: string;
   pageId: string;
+  maxFileBytes: number;
   onDisplay: (display: PageDisplay) => void;
 };
 
@@ -56,10 +59,21 @@ function headingsOf(editor: Editor): Heading[] {
 /** The page to write in. */
 export function PageEditor(props: PageEditorProps) {
   const [headings, setHeadings] = useState<Heading[]>([]);
+  const { accountId, placeKind, placeId, pageId, maxFileBytes } = props;
+  const files = useMemo(
+    () => ({
+      accountId,
+      pageId,
+      place: { kind: placeKind, id: placeId },
+      maxBytes: maxFileBytes,
+    }),
+    [accountId, placeKind, placeId, pageId, maxFileBytes],
+  );
   return (
     <LiveEditor
       {...props}
       schema="page"
+      files={files}
       words={WORDS}
       loadTitles={(targets) => loadTitlesAction(props.pageId, targets)}
       outline={<Outline headings={headings} />}
