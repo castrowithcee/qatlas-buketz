@@ -22,6 +22,8 @@ export const LOCK_TIMEOUT_SECONDS = 300;
 /** Sends what is due for a webhook. Other people's servers take part, so it runs apart from the rest. */
 export const DELIVERY_JOB = "webhooks.deliver";
 
+const UNIQUE_VIOLATION = "23505";
+
 export async function enqueue(
   type: string,
   payload: unknown = {},
@@ -48,6 +50,27 @@ export async function enqueueUnlessPending(type: string): Promise<void> {
     `INSERT INTO job (type) SELECT $1::text
       WHERE NOT EXISTS (SELECT 1 FROM job WHERE type = $1 AND status IN ('queued', 'running'))`,
     [type],
+  );
+}
+
+/**
+ * For work that follows many changes: the job of a key runs ten seconds after the last call, at the
+ * latest a minute after the first, with the payload of the last. It is tried until it succeeds. One
+ * that runs already may have missed this change, so then another one waits.
+ */
+export async function enqueueAfterChange(
+  client: Pick<PoolClient, "query">,
+  type: string,
+  key: string,
+  payload: unknown,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO job (type, key, payload, run_at, max_attempts)
+     VALUES ($1, $2, $3::jsonb, now() + interval '10 seconds', 2147483647)
+     ON CONFLICT (type, key) WHERE status = 'queued' AND key IS NOT NULL
+     DO UPDATE SET payload = excluded.payload,
+                   run_at = LEAST(excluded.run_at, job.created_at + interval '1 minute')`,
+    [type, key, JSON.stringify(payload)],
   );
 }
 
@@ -117,12 +140,18 @@ export async function fail(job: Job): Promise<"retry" | "failed"> {
     return "failed";
   }
   const delaySeconds = Math.min(2 ** job.attempts * 5, 3600);
-  await query(
-    `UPDATE job SET status = 'queued', locked_at = NULL, locked_by = NULL,
-                    run_at = now() + make_interval(secs => $2)
-      WHERE id = $1`,
-    [job.id, delaySeconds],
-  );
+  try {
+    await query(
+      `UPDATE job SET status = 'queued', locked_at = NULL, locked_by = NULL,
+                      run_at = now() + make_interval(secs => $2)
+        WHERE id = $1`,
+      [job.id, delaySeconds],
+    );
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== UNIQUE_VIOLATION) throw error;
+    // Another job with its key waits already and does the same work.
+    await complete(job.id);
+  }
   return "retry";
 }
 
