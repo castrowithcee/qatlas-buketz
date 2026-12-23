@@ -349,6 +349,7 @@ export function movePageToPlace(
       );
       if (!open.rows[0]!.open) return { status: "archived" as const };
       const position = await endOfLevel(client, target.id, null);
+      await client.query("SELECT app.detach_trashed_subpages($1)", [ids]);
       // One statement: parent and subpages are compared when all rows have their new place.
       const moved = await client.query<{ id: string; version: number }>(
         `UPDATE page SET place_id = $2,
