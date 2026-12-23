@@ -201,9 +201,7 @@ describe("the app frame", () => {
   it("explains a missing workspace and a missing project", async () => {
     expect(await page("/", "nowhere")).toContain("in keinem Workspace");
     expect(await startOf("plain")).toBe(projectsPath);
-    expect(await page(projectsPath, "plain")).toContain(
-      "Noch kein Projekt für dich",
-    );
+    expect(await page(projectsPath, "plain")).toContain("Womit fangt ihr an?");
   });
 
   it("offers catalogs, members and creating only with the right", async () => {
@@ -218,7 +216,9 @@ describe("the app frame", () => {
         canCreate,
       });
       expect(main(html).includes("Projekt anlegen"), who).toBe(canCreate);
-      for (const area of ["kataloge", "felder", "gruppen"]) {
+      // Who may manage the groups needs a second factor to open them.
+      const areas = canManageMembers ? [] : ["gruppen"];
+      for (const area of ["kataloge", "felder", ...areas]) {
         await page(`/workspaces/${ws.own}/${area}`, who);
       }
     }
