@@ -24,6 +24,7 @@ const token = createApiTokenValue();
 // Own database passwords: they come from the new system, never from the backup.
 const targetEnv = {
   ...process.env,
+  VIRUS_SCAN: "0", // no stand-in for the scanner here
   MIGRATOR_PASSWORD: randomBytes(16).toString("hex"),
   APP_PASSWORD: randomBytes(16).toString("hex"),
 };

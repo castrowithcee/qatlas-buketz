@@ -103,6 +103,14 @@ export const errors = {
         "Administration needs an account with two-factor authentication.",
       next: "Sign in as the account and set up two-factor authentication.",
     }),
+  // Only for whoever uploaded the file, it does not exist for anybody else.
+  fileBlocked: (threat: string) =>
+    new ApiError({
+      status: 403,
+      code: "file_blocked",
+      message: `The virus scan blocked the file: ${threat}.`,
+      next: "Upload a clean version of the file.",
+    }),
   // Must tell nothing about the places, their names or number.
   groupNotAssignable: () =>
     new ApiError({

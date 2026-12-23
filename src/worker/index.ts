@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { closePool } from "@/lib/db";
+import { runScanRound } from "@/lib/files";
 import {
   claimNext,
   complete,
@@ -15,6 +16,7 @@ import { writeFileSync } from "node:fs";
 const HEARTBEAT_INTERVAL_MS = 10_000;
 const POLL_INTERVAL_MS = 1_000;
 const CLEANUP_INTERVAL_MS = 3_600_000;
+const SCAN_ROUND_INTERVAL_MS = 60_000;
 // Read by the container healthcheck (compose.yaml): touched after each successful heartbeat.
 const ALIVE_FILE = "/tmp/worker-alive";
 
@@ -104,9 +106,16 @@ async function main(): Promise<void> {
   process.on("SIGTERM", () => stop("SIGTERM"));
   process.on("SIGINT", () => stop("SIGINT"));
 
+  // Not a job: one a minute would fill the queue table. Runs only while no job is due.
+  let nextScanRound = 0;
   while (!stopping) {
     try {
       if (await processNext()) continue;
+      if (Date.now() >= nextScanRound) {
+        nextScanRound = Date.now() + SCAN_ROUND_INTERVAL_MS;
+        await runScanRound();
+        continue;
+      }
     } catch (error) {
       log("error", "worker queue error", errorFields(error));
     }
