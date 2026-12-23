@@ -11,6 +11,7 @@ import type { Change } from "./change";
 import { applyChange } from "./change";
 import { createPageEditor } from "./create-editor";
 import { pageTools } from "./page-tools";
+import { textLimit } from "./text-limit";
 import { PageTitles, type LoadTitles } from "./titles";
 
 const editors: Editor[] = [];
@@ -71,7 +72,10 @@ export const table = (...rows: string[][]) =>
 export function openEditor(
   content: unknown[],
   loadTitles: LoadTitles = async () => [],
+  /** With it the editor of a description that is no longer than this. */
+  maxLength?: number,
 ) {
+  const schema = maxLength === undefined ? "page" : "text";
   const doc = new Y.Doc();
   doc.getXmlFragment(FRAGMENT).insert(0, createTypes(content));
   const element = document.body.appendChild(document.createElement("div"));
@@ -81,8 +85,12 @@ export function openEditor(
   const editor = createPageEditor({
     element,
     document: doc,
+    schema,
     titles,
-    extensions: pageTools({ titles, onNotice }),
+    extensions: [
+      ...pageTools({ schema, titles, onNotice }),
+      ...(maxLength === undefined ? [] : [textLimit(maxLength)(onRefused)]),
+    ],
     onRefused,
     onUnknown: () => {
       throw new Error("The editor cannot show the page");
@@ -93,7 +101,7 @@ export function openEditor(
   const { view } = editor;
   const page = () => {
     const { page: stored } = readState(doc, 1);
-    const check = checkPage(stored);
+    const check = checkPage(stored, schema);
     if (!check.ok) throw new Error(JSON.stringify(check.issues));
     return stored.content as UnknownNode[];
   };

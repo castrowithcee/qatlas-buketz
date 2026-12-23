@@ -16,6 +16,14 @@ describe("mentions in Markdown", () => {
     ).toEqual([a, b]);
   });
 
+  it("are found in everything that is shown formatted", () => {
+    expect(
+      findMentions(
+        `| Wer |\n| --- |\n| ${mention(a)} |\n\n- [ ] :u[${mention(b)}]`,
+      ),
+    ).toEqual([a, b]);
+  });
+
   it("are none in code, as an image, escaped or without an id", () => {
     for (const text of [
       "Hallo @Anna",

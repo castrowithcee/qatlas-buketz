@@ -153,13 +153,14 @@ test("lets go of a lost project alone and offers what was written in it", async 
   await hydrated(link);
   await link.click();
   const draft = sheetOf(page).getByRole("textbox", { name: /Neuer Kommentar/ });
-  await hydrated(draft);
+  // The editor has taken the place of the text field.
+  await expect(draft).toHaveAttribute("contenteditable", "true");
   await draft.fill("Halb fertig");
 
   member.loseProject(third.id);
   await expect(page.getByText(`Dritte ${run}`)).toHaveCount(0);
   await expectOpen(page, 2);
-  await expect(draft).toHaveValue("Halb fertig");
+  await expect(draft).toHaveText("Halb fertig");
 
   member.loseProject(second.id);
   await expect(page).toHaveURL(/\/aufgaben\?gruppe=status$/);

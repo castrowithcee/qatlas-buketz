@@ -29,6 +29,16 @@ export function markKey(mark: Mark): string {
   return JSON.stringify([mark.type, ...attrs.toSorted()]);
 }
 
+/** Equal for equal values, whatever the order of their keys. */
+export const sortedJson = (value: unknown): string =>
+  JSON.stringify(value, (_, it: unknown) =>
+    isObject(it)
+      ? Object.fromEntries(
+          Object.entries(it).toSorted(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : it,
+  );
+
 /** Takes known inline objects only. */
 export function canonicalInline(nodes: Inline[]): Inline[] {
   const result: Inline[] = [];

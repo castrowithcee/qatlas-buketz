@@ -43,9 +43,10 @@ export function useSignOut(accountId: string) {
         }
       >
         <p>
-          Auf diesem Gerät liegt Text aus Seiten, der noch nicht gespeichert
-          ist. Beim Abmelden wird er gelöscht. Öffne die Seite mit Verbindung
-          noch einmal, dann wird er gespeichert.
+          Auf diesem Gerät liegt Text aus Seiten oder Beschreibungen von
+          Aufgaben, der noch nicht gespeichert ist. Beim Abmelden wird er
+          gelöscht. Öffne die Seite oder Aufgabe mit Verbindung noch einmal,
+          dann wird er gespeichert.
         </p>
       </Sheet>
     ),

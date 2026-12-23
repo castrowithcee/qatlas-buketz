@@ -70,6 +70,7 @@ type Entry = Choice & { active: boolean };
 type ShownTask = {
   title: string;
   description: string;
+  descriptionRevision?: number;
   status: string;
   type: string | null;
   priority: Priority;
@@ -229,11 +230,20 @@ const texts = (value: FieldValue): string[] =>
 export const inputNames = ({ name, kind }: Control) =>
   kind === "moment" ? [`${name}.date`, `${name}.time`, `${name}.zone`] : [name];
 
+/** The revision of the description that was read. Goes along with it, but is no input. */
+export const DESCRIPTION_REVISION = "description.revision";
+
 /** Only the values of this control. */
-export const valuesOfControl = (control: Control, values: Values): Values =>
-  Object.fromEntries(
-    inputNames(control).map((name) => [name, values[name] ?? []]),
-  );
+export const valuesOfControl = (control: Control, values: Values): Values => {
+  const revision = values[DESCRIPTION_REVISION];
+  return {
+    ...Object.fromEntries(
+      inputNames(control).map((name) => [name, values[name] ?? []]),
+    ),
+    ...(control.name === "description" &&
+      revision && { [DESCRIPTION_REVISION]: revision }),
+  };
+};
 
 function dateValues(name: string, date: TaskDate | null): Values {
   const local =
@@ -249,6 +259,17 @@ function dateValues(name: string, date: TaskDate | null): Values {
   };
 }
 
+/** A description as its input shows it, with the revision if that is known. */
+export const descriptionValues = ({
+  description,
+  descriptionRevision,
+}: Pick<ShownTask, "description" | "descriptionRevision">): Values => ({
+  description: texts(description),
+  ...(descriptionRevision !== undefined && {
+    [DESCRIPTION_REVISION]: [String(descriptionRevision)],
+  }),
+});
+
 /** What the form shows before anything is entered. */
 export function valuesOf(source: FormSource, controls: Control[]): Values {
   const { task } = source;
@@ -257,7 +278,8 @@ export function valuesOf(source: FormSource, controls: Control[]): Values {
   );
   const values: Values = {
     title: texts(task?.title ?? null),
-    description: texts(task?.description ?? null),
+    description: [],
+    ...(task && descriptionValues(task)),
     status: texts(task?.status ?? first?.id ?? null),
     type: texts(task?.type ?? null),
     priority: [task?.priority ?? "none"],

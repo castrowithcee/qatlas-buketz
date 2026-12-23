@@ -294,6 +294,43 @@ describe("editing a task", () => {
     });
   });
 
+  it("joins a description with what others wrote since the page was read", async () => {
+    const task = await create({
+      title: "Gemeinsam",
+      description: "Eins.\r\n\r\nZwei.",
+    });
+    const path = taskPath(task.id);
+    const html = await page(path);
+    await api("PATCH", `/tasks/${task.id}`, {
+      description: "Eins.\r\n\r\nZwei, neu.",
+      descriptionRevision: task.descriptionRevision,
+    });
+    const joined = await save(
+      path,
+      "description",
+      { description: "Eins, neu.\r\n\r\nZwei." },
+      html,
+    );
+    expect(joined).toContain("Vom Server bestätigt");
+    const { description } = await read(task.id);
+    expect(description).toBe("Eins, neu.\r\n\r\nZwei, neu.");
+
+    // What others changed is not rebuilt without a choice.
+    const refused = await save(
+      path,
+      "description",
+      { description: "Eins.\r\n\r\n# Zwei." },
+      html,
+    );
+    expect(refused).toContain("wurde inzwischen geändert");
+    expect((await read(task.id)).description).toBe(description);
+    const chosen = valueFormOf(refused, "description");
+    expect(await (await submit(path, chosen)).text()).toContain(
+      "Vom Server bestätigt",
+    );
+    expect((await read(task.id)).description).toBe("Eins.\r\n\r\n# Zwei.");
+  });
+
   it("names what is not valid and keeps what was entered", async () => {
     const task = await create({ title: "Prüfung" });
     const path = taskPath(task.id);

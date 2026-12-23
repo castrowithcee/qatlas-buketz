@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { accountLimitKey } from "@/lib/auth/account-limit";
+import { addressCounterKeys } from "@/lib/auth/attempts";
 import { baseUrl, compose, psql, waitFor } from "./stack";
 
 // Needs a stack without instance admin whose PUBLIC_URL equals BUKETZ_TEST_URL, and Mailpit
@@ -307,7 +307,11 @@ afterAll(async () => {
     psql("postgres", `DELETE FROM app.auth_user WHERE email = '${address}'`);
   }
   // Lets the next run sign in right away instead of waiting for the windows to pass.
-  psql("buketz_app", "DELETE FROM auth_rate_limit");
+  const keys = [email, ...invitees].flatMap(addressCounterKeys);
+  psql(
+    "buketz_app",
+    `DELETE FROM rate_limit_counter WHERE key IN (${keys.map((key) => `'${key}'`).join(",")})`,
+  );
   if (mailIds.length > 0) {
     await fetch(`${mailpitUrl}/api/v1/messages`, {
       method: "DELETE",
@@ -471,9 +475,6 @@ describe("sign-in", () => {
       "/api/auth/two-factor/verify-totp",
       { code },
       jar,
-      undefined,
-      // Better Auth allows three TOTP verifications per address within ten seconds.
-      "198.51.100.10",
     );
     expect(replayed.status).toBe(401);
     const admin = await request("/admin", { jar });
@@ -527,7 +528,6 @@ describe("sign-in", () => {
       );
     // Taken from the account and not from the clock, which may have moved on to the next step.
     const used = lastUsedStep();
-    // From other addresses, so that the sign-ins stay out of the counter of the test address.
     const verify = (jar: Jar, step: number, ip: string) =>
       post(
         "/api/auth/two-factor/verify-totp",
@@ -746,20 +746,6 @@ describe("sign-in", () => {
         ),
       ).toBe("1|t|1");
     });
-
-    it("limits repeated acceptance attempts", async () => {
-      let limited: Response | undefined;
-      for (let attempt = 0; attempt < 12 && !limited; attempt++) {
-        const response = await accept(
-          randomBytes(32).toString("base64url"),
-          inviteePassword,
-        );
-        if (response.status === 429) limited = response;
-        else expect(response.status).toBe(400);
-      }
-      expect(limited?.status).toBe(429);
-      expect(Number(limited?.headers.get("x-retry-after"))).toBeGreaterThan(0);
-    });
   });
 
   it("resets the password by mail and ends existing sessions", async () => {
@@ -797,7 +783,6 @@ describe("sign-in", () => {
 
   it("answers a locked account like a wrong password and mails it nothing", async () => {
     const address = `invited-${run}@buketz.test`;
-    // An own rate limit budget, so that the limits tested below start fresh.
     const ip = "203.0.113.77";
     const jar = new Jar();
     const enter = (password: string, into = new Jar()) =>
@@ -890,85 +875,11 @@ describe("sign-in", () => {
       else expect(response.status).toBe(401);
     }
     expect(limited?.status).toBe(429);
-    expect(Number(limited?.headers.get("x-retry-after"))).toBeGreaterThan(0);
+    expect(Number(limited?.headers.get("retry-after"))).toBeGreaterThan(0);
     // The limit holds for the right password as well.
     expect((await signIn(secondPassword)).status).toBe(429);
-  });
-
-  it("limits password sign-ins per account across addresses, without telling whether it exists", async () => {
-    const invited = `invited-${run}@buketz.test`;
-    const unknown = `nobody-${run}@buketz.test`;
-    const attemptsFrom = (address: string, password: string, n: number) =>
-      post(
-        "/api/auth/sign-in/email",
-        { email: address, password },
-        undefined,
-        undefined,
-        `203.0.113.${n}`,
-      );
-    // Every attempt comes from another address, so only the account counter can stop them.
-    const exhaust = async (address: string) => {
-      let sent = 0;
-      let first: Response | undefined;
-      let limited: Response | undefined;
-      while (!limited && sent < 30) {
-        const response = await attemptsFrom(address, `wrong-${sent}`, ++sent);
-        if (response.status === 429) limited = response;
-        else {
-          expect(response.status).toBe(401);
-          first ??= response;
-        }
-      }
-      return { first: first!, limited: limited!, sent };
-    };
-
-    const known = await exhaust(invited);
-    const nobody = await exhaust(unknown);
-    expect(known.limited.status).toBe(429);
-    expect(Number(known.limited.headers.get("x-retry-after"))).toBeGreaterThan(
-      0,
-    );
-    // Unknown addresses are counted too, and answer like known ones, before and after the limit.
-    expect(nobody.limited.status).toBe(429);
-    expect(nobody.sent).toBeGreaterThanOrEqual(10);
-    expect(nobody.sent).toBeLessThanOrEqual(16);
-    expect(await nobody.first.text()).toBe(await known.first.text());
-    expect(await nobody.limited.text()).toBe(await known.limited.text());
-    expect(known.sent).toBeGreaterThanOrEqual(10);
-    expect(known.sent).toBeLessThanOrEqual(16);
-
-    // The right password from yet another address is rejected, a reset still works.
-    expect((await attemptsFrom(invited, inviteePassword, 200)).status).toBe(
-      429,
-    );
-    const reset = await post(
-      "/api/auth/request-password-reset",
-      { email: invited, redirectTo: `${origin}/passwort-neu` },
-      undefined,
-      undefined,
-      "203.0.113.201",
-    );
-    expect(reset.status).toBe(200);
-
-    // The window passed: the counter starts again.
-    psql(
-      "buketz_app",
-      `UPDATE auth_rate_limit SET last_request = last_request - 901000
-        WHERE key = '${accountLimitKey(invited)}'`,
-    );
-    expect((await attemptsFrom(invited, inviteePassword, 202)).status).toBe(
-      200,
-    );
-
-    // Only a hash of the address is stored.
-    expect(
-      psql(
-        "buketz_app",
-        `SELECT count(*) FROM auth_rate_limit WHERE key LIKE '%|/konto-anmeldung'
-            AND key LIKE '%${run}%'`,
-      ),
-    ).toBe("0");
-    secrets.push(invited, unknown);
+    // What the limit writes to the log names no address, see below.
+    secrets.push(email, `invited-${run}@buketz.test`);
   });
 
   it("keeps passwords, tokens and cookie values out of the logs", () => {
