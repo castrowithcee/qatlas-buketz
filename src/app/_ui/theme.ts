@@ -9,7 +9,7 @@ export type Theme = (typeof THEMES)[number];
 export const THEME_COOKIE = "buketz-theme";
 
 /** --bg of globals.css; the browser chrome cannot read it from there. */
-export const THEME_COLORS = { light: "#ffffff", dark: "#0f1115" } as const;
+export const THEME_COLORS = { light: "#ffffff", dark: "#15171b" } as const;
 
 export const themeOf = (value: string | undefined): Theme =>
   THEMES.find((theme) => theme === value) ?? "system";

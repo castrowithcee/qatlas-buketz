@@ -188,7 +188,7 @@ export function AttachmentList({
       {...drop}
       className={`rounded-box flex flex-col gap-3 ${over ? "outline-accent bg-active outline-2 outline-offset-4 outline-dashed" : ""}`}
     >
-      <h3 className="text-lg font-semibold">Anhänge</h3>
+      <h3 className="text-base font-semibold">Anhänge</h3>
       {items.length === 0 && open.length === 0 && (
         <p className="text-muted text-sm">Noch keine Anhänge.</p>
       )}

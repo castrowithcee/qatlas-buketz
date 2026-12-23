@@ -35,7 +35,7 @@ export default async function MembersPage({
   return (
     <AppPage title={`Mitglieder: ${workspaceName}`}>
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Mitglieder</h2>
+        <h2 className="text-base font-semibold">Mitglieder</h2>
         <p className="text-muted text-sm">
           Ein Owner verwaltet jedes Projekt und jeden Teamspace, auch ohne
           Mitglied darin zu sein. Nur ein Owner ernennt oder entfernt Owner.
@@ -69,7 +69,7 @@ export default async function MembersPage({
       </section>
 
       <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Hinzufügen</h2>
+        <h2 className="text-base font-semibold">Hinzufügen</h2>
         <p className="text-muted text-sm">
           Ein bestehendes Konto wird sofort Mitglied. Eine unbekannte Adresse
           erhält eine Einladung, die Mitgliedschaft entsteht bei der Annahme.
@@ -78,7 +78,7 @@ export default async function MembersPage({
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Offene Einladungen</h2>
+        <h2 className="text-base font-semibold">Offene Einladungen</h2>
         {invitations.length === 0 ? (
           <p className="text-muted text-sm">Keine.</p>
         ) : (

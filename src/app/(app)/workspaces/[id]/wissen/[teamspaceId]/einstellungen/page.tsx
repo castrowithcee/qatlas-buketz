@@ -19,7 +19,7 @@ export default async function TeamspaceSettingsPage({
   if (!result.canManage) {
     return (
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Einstellungen</h2>
+        <h2 className="text-base font-semibold">Einstellungen</h2>
         <p className="text-muted text-sm">
           Ändern kann nur, wer den Teamspace verwaltet.
         </p>
@@ -37,7 +37,7 @@ export default async function TeamspaceSettingsPage({
   return (
     <>
       <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Einstellungen</h2>
+        <h2 className="text-base font-semibold">Einstellungen</h2>
         <ChangeTeamspaceForm
           teamspaceId={teamspaceId}
           version={teamspace.version}
@@ -46,7 +46,7 @@ export default async function TeamspaceSettingsPage({
         />
       </section>
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Archiv</h2>
+        <h2 className="text-base font-semibold">Archiv</h2>
         <ArchiveTeamspaceForm
           teamspaceId={teamspaceId}
           version={teamspace.version}

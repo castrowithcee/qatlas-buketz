@@ -175,11 +175,11 @@ function writeBlock(input: Block | UnknownNode, titles?: Titles): Flow {
       const title = writeTitle(titles?.("file", file));
       return raw(`::file[${title}]${writeAttributes({ id, file })}`);
     }
-    case "database": {
-      const { id, database, view } = node.attrs;
-      const title = writeTitle(titles?.("database", database));
-      const attributes = writeAttributes({ id, database, view });
-      return raw(`::database[${title}]${attributes}`);
+    case "base": {
+      const { id, base, view } = node.attrs;
+      const title = writeTitle(titles?.("base", base));
+      const attributes = writeAttributes({ id, base, view });
+      return raw(`::base[${title}]${attributes}`);
     }
     case "bookmark": {
       const { attrs } = node;

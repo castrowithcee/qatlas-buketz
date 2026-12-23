@@ -226,7 +226,7 @@ export function PageCommands({
           </p>
           {message && message.look !== "hidden" && (
             <div
-              className={`bg-surface rounded-box sticky top-0 z-10 mb-2 ${message.look === "info" ? "border-line border p-3" : ""}`}
+              className={`bg-raise rounded-box sticky top-0 z-10 mb-2 ${message.look === "info" ? "border-line border p-3" : ""}`}
             >
               <Notice tone={message.look}>{message.text}</Notice>
             </div>
@@ -267,30 +267,46 @@ export function PageMenu({
     {
       id: "rename",
       label: "Umbenennen",
+      icon: "edit" as const,
       run: () => open("rename", page, parent),
     },
-    { id: "add", label: "Unterseite anlegen", run: () => addBelow(page) },
-    { id: "type", label: "Typ ändern", run: () => open("type", page, parent) },
+    {
+      id: "add",
+      label: "Unterseite anlegen",
+      icon: "plus" as const,
+      run: () => addBelow(page),
+    },
+    {
+      id: "type",
+      label: "Typ ändern",
+      icon: "file" as const,
+      run: () => open("type", page, parent),
+    },
     {
       id: "up",
       label: "Nach oben",
+      icon: "up" as const,
+      separated: true,
       disabled: steps.up === undefined,
       run: () => step(steps.up),
     },
     {
       id: "down",
       label: "Nach unten",
+      icon: "down" as const,
       disabled: steps.down === undefined,
       run: () => step(steps.down),
     },
     {
       id: "parent",
       label: "Umhängen",
+      icon: "move" as const,
       run: () => open("parent", page, parent),
     },
     {
       id: "place",
       label: "An anderen Ort verschieben",
+      icon: "projects" as const,
       run: () => open("place", page, parent),
     },
   ];
@@ -301,7 +317,7 @@ export function PageMenu({
         look="quiet"
         icon="actions"
         // In pixels: with large text it would take the room of the title.
-        className="min-w-[44px]! shrink-0 px-0!"
+        className="min-w-[32px]! shrink-0 px-0! pointer-coarse:min-w-[44px]!"
         items={used ? items : []}
         onSelect={(chosen) => items.find(({ id }) => id === chosen)!.run()}
       />

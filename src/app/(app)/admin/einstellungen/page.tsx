@@ -26,7 +26,7 @@ export default async function InstanceSettingsPage() {
         Zur Administration
       </Link>
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Papierkorb</h2>
+        <h2 className="text-base font-semibold">Papierkorb</h2>
         <p className="text-muted text-sm">
           So lange darf ein Workspace Gelöschtes höchstens aufbewahren. Wählt
           ein Workspace länger, gilt für ihn diese Obergrenze.
@@ -43,18 +43,18 @@ export default async function InstanceSettingsPage() {
         />
       </section>
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Webhooks</h2>
+        <h2 className="text-base font-semibold">Webhooks</h2>
         <NetworksForm
           networks={allowed.value.join("\n")}
           version={allowed.version}
         />
       </section>
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Link-Vorschau</h2>
+        <h2 className="text-base font-semibold">Link-Vorschau</h2>
         <LinkPreviewsForm enabled={previews.value} version={previews.version} />
       </section>
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Laufende Aktualisierung</h2>
+        <h2 className="text-base font-semibold">Laufende Aktualisierung</h2>
         <StreamLimitsForm
           account={String(streams.value.account)}
           token={String(streams.value.token)}

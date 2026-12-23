@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu } from "@/app/_ui/menu";
-import { Status } from "@/app/_ui/status";
+import { Status, type StatusMark } from "@/app/_ui/status";
 import type { StatusCategory } from "@/lib/catalogs";
 import { useSetStatus } from "./status-change";
 
@@ -9,6 +9,7 @@ export type StatusChoice = {
   id: string;
   name: string;
   category: StatusCategory;
+  mark: StatusMark;
 };
 
 /** Shows the status of a task and changes it to any other active one. */
@@ -32,16 +33,16 @@ export function StatusMenu({
       label={`Status von ${title}`}
       look="quiet"
       value={current.id}
-      items={choices.map(({ id, name, category }) => ({
+      items={choices.map(({ id, ...status }) => ({
         id,
-        label: <Status name={name} category={category} />,
+        label: <Status {...status} />,
       }))}
       onSelect={(status) => {
         if (status !== current.id) setStatus(taskId, version, status);
       }}
     >
       <span className="sr-only">{`Status von ${title}: `}</span>
-      <Status name={current.name} category={current.category} />
+      <Status {...current} />
     </Menu>
   );
 }

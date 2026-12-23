@@ -37,7 +37,7 @@ export default async function ProjectWebhooksPage({
         Zurück zu den Einstellungen
       </Link>
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Webhooks</h2>
+        <h2 className="text-base font-semibold">Webhooks</h2>
         <p className="text-muted text-sm">
           Buketz meldet gewählte Ereignisse des Projekts signiert an eine
           Adresse, zum Beispiel an Make oder n8n.
@@ -49,7 +49,7 @@ export default async function ProjectWebhooksPage({
         />
       </section>
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Neuer Webhook</h2>
+        <h2 className="text-base font-semibold">Neuer Webhook</h2>
         <CreateWebhookForm projectId={projectId} />
       </section>
     </>

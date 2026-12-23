@@ -1,4 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -29,6 +36,17 @@ function pkg(name: string, manifest: object, files: Record<string, string>) {
 }
 
 describe("third-party notices", () => {
+  it("has every text of the parts without a package", () => {
+    const dir = join(__dirname, "../scripts/licenses");
+    const { extra } = JSON.parse(
+      readFileSync(join(dir, "overrides.json"), "utf8"),
+    ) as { extra: { texts: string[] }[] };
+    const missing = extra
+      .flatMap((entry) => entry.texts)
+      .filter((file) => !existsSync(join(dir, file)));
+    expect(missing).toEqual([]);
+  });
+
   it("names each package without a license or a license text", () => {
     const found = problems([
       pkg("unlicensed", {}, { LICENSE: "text" }),

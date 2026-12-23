@@ -1,4 +1,5 @@
 import { Actor } from "@/app/_ui/actor";
+import { statusMark } from "@/app/_ui/status";
 import type { ListTask } from "./list-data";
 import { StatusMenu, type StatusChoice } from "./status-menu";
 import { deadlineText, PRIORITY_LABELS } from "./values";
@@ -15,12 +16,15 @@ export const statusOf = (
   id: task.status,
   name: statuses.find(({ id }) => id === task.status)?.name ?? "",
   category: task.statusCategory,
+  mark: statusMark(statuses, task.status, task.statusCategory),
 });
 
 /** The statuses a task can get. */
 export const statusChoices = ({ statuses }: ViewSource): StatusChoice[] =>
   statuses.flatMap(({ id, name, active, category }) =>
-    active && category ? [{ id, name, category }] : [],
+    active && category
+      ? [{ id, name, category, mark: statusMark(statuses, id, category) }]
+      : [],
   );
 
 export function TaskStatusMenu({ task, source }: Props) {

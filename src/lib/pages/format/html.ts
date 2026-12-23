@@ -492,11 +492,11 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
           "Datei",
           pointer("file", nodeAttr(node, "file"), options),
         );
-      case "database":
+      case "base":
         return labelled(
-          "database",
-          "Datenbank",
-          pointer("database", nodeAttr(node, "database"), options),
+          "base",
+          "Base",
+          pointer("base", nodeAttr(node, "base"), options),
         );
       case "bookmark": {
         const attrs = attrsOf(node);

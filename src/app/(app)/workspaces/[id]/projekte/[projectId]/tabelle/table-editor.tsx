@@ -156,7 +156,7 @@ export function TableEditor({
           role="status"
           className={
             completed
-              ? "border-control bg-surface rounded-box border p-2 text-sm break-words"
+              ? "border-control bg-bg rounded-box border p-2 text-sm break-words"
               : "sr-only"
           }
         >
@@ -246,7 +246,7 @@ function Unsaved({
         role="status"
         className={
           saved.notice
-            ? "border-control bg-surface rounded-box border p-2 text-sm break-words"
+            ? "border-control bg-bg rounded-box border p-2 text-sm break-words"
             : "sr-only"
         }
       >
@@ -254,7 +254,7 @@ function Unsaved({
           `${name}: Vom Server bestätigt. ${saved.notice ?? ""}`}
       </p>
       {saved.unsent && !saved.sending && !isOpen && (
-        <div className="border-control bg-surface rounded-box flex flex-col items-start gap-2 border p-2">
+        <div className="border-control bg-bg rounded-box flex flex-col items-start gap-2 border p-2">
           <Notice tone={saved.state === "failed" ? "error" : "info"}>
             {`${name}: ${saved.message ?? "Deine Eingabe ist noch nicht gespeichert."}`}
           </Notice>
