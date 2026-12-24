@@ -28,6 +28,8 @@ import {
   setPageColumnWidth,
 } from "./column-commands";
 import { openImageSheet } from "./files/open";
+import { linkEntries } from "./links/actions";
+import { linkTargetAt } from "./links/convert";
 import {
   addColumn,
   addRow,
@@ -263,6 +265,20 @@ function pageColumnEntries(state: EditorState): MenuEntry[] {
   ];
 }
 
+function linkMenuEntries(state: EditorState): MenuEntry[] {
+  const found = linkTargetAt(state);
+  const entries = found ? linkEntries(state, found) : [];
+  if (entries.length === 0) return [];
+  return [
+    {
+      id: "link",
+      label: "Link darstellen",
+      icon: "link",
+      entries: () => entries,
+    },
+  ];
+}
+
 /**
  * The entries for the selected blocks. With a level those for a block around them, such as the callout a paragraph
  * stands in. What is not possible is disabled.
@@ -318,6 +334,7 @@ export function blockMenu(
             : [],
         ),
     },
+    ...(level === 0 ? linkMenuEntries(state) : []),
     ...(level === 0 ? tableEntries(state) : []),
     ...(own?.type.name === "columns" || level === 0
       ? pageColumnEntries(state)

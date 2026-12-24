@@ -1,5 +1,6 @@
 "use server";
 
+import { readTextLinkPreviews } from "@/lib/link-previews";
 import { createHash } from "node:crypto";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
@@ -202,6 +203,7 @@ export async function changeCommentAction(
         comment,
         names,
         await readTextTargetTitles(who, taskId, [comment.body!]),
+        await readTextLinkPreviews(who, taskId, [comment.body!]),
       ),
     };
   }

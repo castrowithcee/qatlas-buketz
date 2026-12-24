@@ -39,4 +39,26 @@ export function listTargets(content: unknown[]): Target[] {
   return [...result.values()];
 }
 
+/** The foreign addresses that weblinks and bookmarks show, each once, as they are stored. */
+export function listLinkAddresses(content: unknown[]): string[] {
+  const result = new Set<string>();
+  const stack = content.toReversed();
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!isObject(node) || !NODES.has(node.type as string)) continue;
+    const href = isObject(node.attrs) ? node.attrs.href : undefined;
+    if (
+      (node.type === "weblink" || node.type === "bookmark") &&
+      typeof href === "string" &&
+      /^https?:/i.test(href)
+    ) {
+      result.add(href);
+    }
+    if (Array.isArray(node.content)) {
+      for (const child of node.content.toReversed()) stack.push(child);
+    }
+  }
+  return [...result];
+}
+
 export const keyOf = ({ kind, id }: Target) => `${kind} ${id}`;

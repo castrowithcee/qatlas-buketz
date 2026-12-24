@@ -7,6 +7,7 @@ import { FRAGMENT } from "@/lib/pages/collab/shape";
 import type { SchemaName } from "@/lib/pages/format/validate";
 import { BlockIds } from "./block-ids";
 import { Keyboard } from "./keyboard";
+import type { LinkPreviews } from "./links/previews";
 import { pageLimits, type Refusal } from "./limits";
 import { nodeViews } from "./node-views";
 import { formatExtensions } from "./schema";
@@ -49,6 +50,7 @@ export function createPageEditor({
   hint = "Schreibe hier oder tippe / für Bausteine",
   titles,
   fileStates,
+  previews,
   extensions = [],
   onRefused,
   onUnknown,
@@ -63,6 +65,7 @@ export function createPageEditor({
   hint?: string;
   titles: PageTitles;
   fileStates?: FileStates;
+  previews?: LinkPreviews;
   extensions?: Extensions;
   /** A change would break a limit of the format and is not made. */
   onRefused: (code: Refusal) => void;
@@ -83,7 +86,7 @@ export function createPageEditor({
     extensions: [
       ...formatExtensions(unknown, schema),
       Collaboration.configure({ fragment }),
-      nodeViews(titles, fileStates),
+      nodeViews(titles, fileStates, previews),
       BlockIds,
       pageLimits(onRefused, schema),
       Keyboard,
