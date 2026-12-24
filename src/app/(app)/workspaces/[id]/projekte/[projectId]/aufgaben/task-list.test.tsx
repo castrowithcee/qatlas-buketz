@@ -519,3 +519,83 @@ describe("the menu of a task", () => {
     expect(screen.getByText("„Titel a“ ist wiederhergestellt.")).toBeTruthy();
   });
 });
+
+describe("a task swiped with a finger", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(width < 48rem)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const swipe = async (id: string, by: number) => {
+    const link = screen.getByRole("link", { name: `Titel ${id}` });
+    const touches = (clientX: number) => ({
+      touches: [{ clientX, clientY: 0 }],
+    });
+    fireEvent.touchStart(link, touches(150));
+    fireEvent.touchMove(link, touches(150 + by));
+    const word = document.querySelector("[data-swipe-layer]")?.textContent;
+    await act(async () => {
+      fireEvent.touchEnd(link, { touches: [] });
+    });
+    return word;
+  };
+
+  it("is checked off, which can be taken back", async () => {
+    actions.setStatusAction.mockResolvedValue({
+      ok: true,
+      message: "Status geändert.",
+      taskId: "a",
+      status: "done",
+      version: 4,
+    });
+    show([group("s1", "Planung", "s1", [task("a", { status: "doing" })])]);
+    expect(await swipe("a", 100)).toBe("Erledigt");
+    expect(sent(actions.setStatusAction)).toEqual({
+      projectId: "p",
+      taskId: "a",
+      version: "3",
+      status: "done",
+    });
+    expect(screen.getByText("„Titel a“ ist erledigt.")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+    });
+    expect(sent(actions.setStatusAction)).toEqual({
+      projectId: "p",
+      taskId: "a",
+      version: "4",
+      status: "doing",
+    });
+    expect(
+      screen.getByText("„Titel a“ hat wieder den Status von vorher."),
+    ).toBeTruthy();
+  });
+
+  it("says why it is refused and offers nothing to take back", async () => {
+    actions.setStatusAction.mockResolvedValue({
+      ok: false,
+      message: "Es fehlt etwas.",
+      taskId: "a",
+      status: "done",
+    });
+    show(bySection());
+    await swipe("a", 100);
+    expect(screen.getByText("Es fehlt etwas.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
+  });
+
+  it("is opened again, and offers a reader nothing", async () => {
+    const done = task("a", { status: "done", statusCategory: "done" });
+    show([group("s1", "Planung", "s1", [done])]);
+    expect(await swipe("a", 20)).toBe("Wieder offen");
+    expect(actions.setStatusAction).not.toHaveBeenCalled();
+    cleanup();
+    show(bySection(), { canEdit: false });
+    expect(await swipe("a", 100)).toBeUndefined();
+    expect(await swipe("a", -100)).toBeUndefined();
+  });
+});

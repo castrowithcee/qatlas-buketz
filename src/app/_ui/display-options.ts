@@ -5,6 +5,7 @@ import {
   type FieldType,
   type FieldValue,
 } from "@/lib/fields/value";
+import type { ScheduleRule } from "@/lib/tasks/schedule";
 import { filterConditions, type BaseFilter } from "@/lib/bases/entry-filter";
 import type { BaseInterval } from "@/lib/bases/rules";
 import type { BaseSummary } from "@/lib/bases/view-options";
@@ -39,6 +40,10 @@ export type DisplayOptions = {
   fields: string[] | null;
   /** Set widths of the columns, in CSS pixels at the default text size. */
   widths?: Record<string, number>;
+  /** What moving a task in a Gantt chart does to those that wait for it; left out for "none". */
+  rule?: ScheduleRule;
+  /** Whether Saturday and Sunday count for nothing there; left out for "no". */
+  skipWeekends?: boolean;
   /** Without it the address leaves the presentation to the open saved view. */
   presentation?: Presentation;
   /** The open saved view; it travels with the display, which may differ from it. */
@@ -100,7 +105,15 @@ const PRESENTATION_VALUES: Record<Presentation, string> = {
   board: "kanban",
   table: "tabelle",
   calendar: "kalender",
+  gantt: "gantt",
 };
+const RULE_PARAM = "abhaengige";
+const RULE_VALUES: Record<Exclude<ScheduleRule, "none">, string> = {
+  overlap: "ueberschneidung",
+  gap: "abstand",
+};
+const WEEKENDS_PARAM = "wochenenden";
+const WITHOUT_WEEKENDS = "ohne";
 const OPTION_KEYS = [
   "felder",
   "breite",
@@ -108,6 +121,8 @@ const OPTION_KEYS = [
   "spalten",
   "sortierung",
   "richtung",
+  RULE_PARAM,
+  WEEKENDS_PARAM,
   VIEW_PARAM,
   PRESENTATION_PARAM,
 ];
@@ -307,6 +322,9 @@ export function readDisplay(
   }
   const view = params.get(VIEW_PARAM)?.toLowerCase();
   const widths = readWidths(params, choices);
+  const rule = (["overlap", "gap"] as const).find(
+    (one) => RULE_VALUES[one] === params.get(RULE_PARAM),
+  );
   const presentation = choices.presentations.find(
     (one) => PRESENTATION_VALUES[one] === params.get(PRESENTATION_PARAM),
   );
@@ -320,6 +338,12 @@ export function readDisplay(
     filters,
     fields: readColumns(params, choices),
     ...(widths && { widths }),
+    ...(choices.presentations.includes("gantt") && {
+      ...(rule && { rule }),
+      ...(params.get(WEEKENDS_PARAM) === WITHOUT_WEEKENDS && {
+        skipWeekends: true,
+      }),
+    }),
   };
 }
 
@@ -368,6 +392,9 @@ export function displayQuery(
   for (const [id, width] of Object.entries(options.widths ?? {}).sort()) {
     query.append("breite", `${id}:${width}`);
   }
+  const { rule = "none", skipWeekends } = options;
+  if (rule !== "none") query.append(RULE_PARAM, RULE_VALUES[rule]);
+  if (skipWeekends) query.append(WEEKENDS_PARAM, WITHOUT_WEEKENDS);
   const fields = Object.keys(options.filters)
     .filter((key) => key.startsWith(FIELD_PREFIX))
     .sort();

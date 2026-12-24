@@ -138,11 +138,22 @@ export const HISTORY_FROM = `task_history h
              (COALESCE(h.new_value, h.old_value) #>> '{}')::uuid, 'project.view')
            ELSE false END AS hidden) v`;
 
+/** Entries about the text of a task and about the task itself; all others are about its details. */
+const CONTENT_FIELDS = ["created", "title", "description"];
+
 /** The history of a task, in the order it happened or backwards. after is the id of an entry. */
 export function listHistory(
   actor: Actor,
   taskId: string,
-  input: { descending: boolean; limit: number; after: string | null },
+  input: {
+    descending: boolean;
+    limit: number;
+    after: string | null;
+    /** Whether the page begins with the entry `after` itself. */
+    including?: boolean;
+    /** All entries without it. */
+    about?: "content" | "details";
+  },
 ): Promise<ListHistoryResult> {
   if (!UUID.test(taskId)) return Promise.resolve({ status: "not_found" });
   return withActingAccount(actor, async (client) => {
@@ -167,10 +178,17 @@ export function listHistory(
       : [">", "ASC"];
     const result = await client.query<HistoryEntry>(
       `SELECT ${HISTORY_COLUMNS} FROM ${HISTORY_FROM}
-        WHERE h.task_id = $1 AND ($2::bigint IS NULL OR h.seq ${compare} $2)
+        WHERE h.task_id = $1 AND ($2::bigint IS NULL OR h.seq ${compare}${input.including ? "=" : ""} $2)
+          AND ($4::boolean IS NULL OR (h.field = ANY ($5::text[])) = $4)
         ORDER BY h.seq ${direction}
         LIMIT $3`,
-      [taskId, last, input.limit + 1],
+      [
+        taskId,
+        last,
+        input.limit + 1,
+        input.about ? input.about === "content" : null,
+        CONTENT_FIELDS,
+      ],
     );
     const items = result.rows.slice(0, input.limit);
     return {

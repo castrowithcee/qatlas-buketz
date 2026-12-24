@@ -44,6 +44,20 @@ describe("saved view options", () => {
     expect(query).toContain("zustaendig=ich");
   });
 
+  it("keeps what moving a task in a Gantt chart does", () => {
+    const stored = viewOptionsSchema.parse({ rule: "gap", skipWeekends: true });
+    const { options, query, ignored } = resolveOptions(stored, source);
+    expect(ignored).toEqual([]);
+    expect(options).toEqual(stored);
+    expect(query).toBe("?abhaengige=abstand&wochenenden=ohne");
+    // A view from before says nothing about it, and nobody else has to.
+    expect(viewOptionsSchema.parse({})).not.toHaveProperty("rule");
+    expect(viewOptionsSchema.safeParse({ rule: "later" }).success).toBe(false);
+    expect(projectViewOptionsSchema.safeParse({ rule: "gap" }).success).toBe(
+      false,
+    );
+  });
+
   it("keeps the filter for milestones", () => {
     const stored = viewOptionsSchema.parse({
       filters: { meilenstein: ["ja"] },

@@ -17,7 +17,7 @@ const presentation = z.enum(PRESENTATIONS).meta({
 });
 const options = viewOptionsSchema.meta({
   description:
-    'Display options of the tasks as in the address of the app: group, sort, descending, columns of the board, filters (parameter to values, "ich" means whoever opens the view), the columns of the table (fields) and the widths of its columns in pixels at the default text size (widths, column to number). Custom fields are named feld.<fieldId>. Left out parts are the default.',
+    'Display options of the tasks as in the address of the app: group, sort, descending, columns of the board, filters (parameter to values, "ich" means whoever opens the view), the columns of the table (fields) and the widths of its columns in pixels at the default text size (widths, column to number). For a Gantt chart, what moving a task in time there does: rule and skipWeekends as in POST /api/v1/tasks/{taskId}/schedule. Custom fields are named feld.<fieldId>. Left out parts are the default.',
 });
 const name = z.string().meta({
   description: `1 to ${VIEW_NAME_MAX_LENGTH} characters after trimming, in one line.`,

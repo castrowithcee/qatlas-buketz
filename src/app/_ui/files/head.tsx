@@ -45,6 +45,7 @@ export function FileHead({
         <Link
           href={above.href}
           aria-label={`Zurück zu ${above.name}`}
+          data-edge-back
           {...(above.zone && dropZone(above.zone))}
           className="text-muted rounded-control flex size-[44px] shrink-0 items-center justify-center md:hidden"
         >

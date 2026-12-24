@@ -12,6 +12,7 @@ import {
 import { GroupTitle } from "@/app/_ui/group-title";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
+import { RowSwipe } from "@/app/_ui/swipe-row";
 import type { BaseEntry } from "@/lib/bases";
 import { cellId } from "./cell-editor";
 import { entryName, entryPreview } from "./entry-text";
@@ -91,23 +92,25 @@ function EntryMenu({
 }) {
   const { fields, people } = useSource();
   return (
-    <Menu
-      label={`Aktionen für ${entryName(entry, fields, people)}`}
-      look="quiet"
-      items={[
-        { id: "open", label: "Eintrag öffnen", icon: "eye" },
-        ...(canChoose
-          ? [
-              {
-                id: "mark",
-                label: isChosen ? "Nicht mehr auswählen" : "Auswählen",
-                icon: "check" as const,
-              },
-            ]
-          : []),
-      ]}
-      onSelect={(id) => (id === "mark" ? onMark(line, false) : onOpen(entry))}
-    />
+    <RowSwipe>
+      <Menu
+        label={`Aktionen für ${entryName(entry, fields, people)}`}
+        look="quiet"
+        items={[
+          { id: "open", label: "Eintrag öffnen", icon: "eye" },
+          ...(canChoose
+            ? [
+                {
+                  id: "mark",
+                  label: isChosen ? "Nicht mehr auswählen" : "Auswählen",
+                  icon: "check" as const,
+                },
+              ]
+            : []),
+        ]}
+        onSelect={(id) => (id === "mark" ? onMark(line, false) : onOpen(entry))}
+      />
+    </RowSwipe>
   );
 }
 

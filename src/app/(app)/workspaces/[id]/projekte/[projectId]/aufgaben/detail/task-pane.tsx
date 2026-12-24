@@ -53,14 +53,14 @@ export function TaskPane({
   const router = useRouter();
   // Next puts a marker for the slot itself in front.
   const [area, taskId] = useSelectedLayoutSegments("task").slice(-2);
-  const [behind, behindTask] = useSelectedLayoutSegments();
+  const [behind, behindTask, below] = useSelectedLayoutSegments();
   const inSlot = area === "(.)aufgaben";
-  // Another page below aufgaben/, such as the form for a new task, is no task; and that form is
-  // no view that a task could lie over.
+  // Another page below aufgaben/, such as the form for a new task, is no task; and neither that form
+  // nor the history of a task is a view that a task could lie over.
   const whole =
     inSlot &&
     (!isTaskId(taskId ?? "") ||
-      (behind === "aufgaben" && behindTask === "neu"));
+      (behind === "aufgaben" && (behindTask === "neu" || below !== undefined)));
   const open = inSlot && !whole;
 
   useEffect(() => {

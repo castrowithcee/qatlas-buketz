@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import { fileAction } from "@/app/_ui/files/actions";
 import { pageAction } from "@/app/_ui/page-actions";
+import {
+  olderPageHistoryAction,
+  olderPageVersionsAction,
+  restoreVersionAction,
+  saveVersionAction,
+} from "@/app/_ui/page-version-actions";
 import { archiveProjectAction, renameProjectAction } from "../../../../actions";
 import {
   quickAddAction,
@@ -12,6 +18,10 @@ import { arrangeAction } from "../../../aufgaben/arrange-actions";
 import { moveDeadlineAction } from "../../../aufgaben/deadline-actions";
 import { moveToProjectAction } from "../../../aufgaben/project-move-actions";
 import { savedViewAction } from "../../../aufgaben/saved-view-actions";
+import {
+  linkTasksAction,
+  rescheduleAction,
+} from "../../../aufgaben/schedule-actions";
 import { addSubtaskAction } from "../../../aufgaben/subtask-actions";
 import {
   deleteTaskAction,
@@ -34,13 +44,19 @@ void [
   dayTasksAction,
   deleteTaskAction,
   fileAction,
+  linkTasksAction,
   moveDeadlineAction,
   moveToProjectAction,
+  olderPageHistoryAction,
+  olderPageVersionsAction,
   previewDeletionAction,
   quickAddAction,
+  rescheduleAction,
   restoreTaskAction,
+  restoreVersionAction,
   savedViewAction,
   saveValueAction,
+  saveVersionAction,
   setStatusAction,
   changeLinkAction,
   searchTargetsAction,

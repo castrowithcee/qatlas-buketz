@@ -480,7 +480,7 @@ describe("deleting a page", () => {
 
   it("asks before subpages go along, again when their number changed", async () => {
     await show(page("a"), page("a1", "a"));
-    location.pathname = `/workspaces/w/wissen/${place.id}/seiten/${run}a1/versionen`;
+    location.pathname = `/workspaces/w/wissen/${place.id}/seiten/${run}a1/verlauf`;
     answer = () => ({
       status: "deletion",
       message: "",

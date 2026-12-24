@@ -1,12 +1,15 @@
 import { Actor } from "@/app/_ui/actor";
 import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
+import { historyPath, taskPath } from "@/lib/auth/routes";
 import { DEFAULT_TIME_ZONE } from "../values";
 import type { TaskContext } from "./context";
 import { editedTask } from "./edited-task";
+import { seesHistory } from "./history-access";
 import { ParentLine } from "./parent-line";
 import { TASK_SECTIONS } from "./sections";
 import { StatusCheck } from "./status-check";
+import { TaskHistoryLink } from "./task-history-link";
 import { TaskMenu } from "./task-menu";
 import { TitleEditor } from "./title-editor";
 
@@ -49,6 +52,11 @@ export function TaskDetail(context: TaskContext) {
             <h2 className="min-w-0 flex-1 basis-40 py-1 text-lg leading-6 font-[650] wrap-anywhere">
               {task.title}
             </h2>
+          )}
+          {seesHistory(task) && (
+            <TaskHistoryLink
+              href={historyPath(taskPath(workspaceId, projectId, task.id))}
+            />
           )}
           <TaskMenu
             workspaceId={workspaceId}

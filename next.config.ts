@@ -23,6 +23,13 @@ const nextConfig: NextConfig = {
         "wissen/:teamspaceId/mitglieder",
         "wissen/:teamspaceId/einstellungen/personen",
       ],
+      ...[
+        "projekte/:projectId/dokumentation/:pageId",
+        "wissen/:teamspaceId/seiten/:pageId",
+      ].flatMap((page) => [
+        [`${page}/versionen`, `${page}/verlauf`],
+        [`${page}/versionen/:number`, `${page}/verlauf?bis=:number`],
+      ]),
     ].map(([source, destination]) => ({
       source: `/workspaces/:id/${source}`,
       destination: `/workspaces/:id/${destination}`,

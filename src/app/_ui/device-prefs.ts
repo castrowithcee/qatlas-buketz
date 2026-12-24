@@ -20,6 +20,9 @@ export const PAGE_TREE_CLOSED_COOKIE = "buketz-page-tree-closed";
 /** Whether the outline of a page is a column beside it. */
 export const OUTLINE_PINNED_COOKIE = "buketz-outline-pinned";
 
+/** How much time a Gantt chart shows at once, see scaleOf. */
+export const GANTT_SCALE_COOKIE = "buketz-gantt-scale";
+
 /** Widths of the sidebar in pixels at the default text size; larger text widens it. */
 export const SIDEBAR_WIDTH = { min: 208, initial: 264, max: 480 } as const;
 
