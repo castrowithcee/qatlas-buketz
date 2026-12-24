@@ -313,10 +313,12 @@ describe("changing a page over the API", () => {
     // In its place it reads like the change of any other editor.
     const seen = await ok(call("member", "GET", `/pages/${page.id}`));
     expect(seen).toMatchObject({ title: "Neues Angebot", parentId: other.id });
-    const { data } = await ok<{ data: { title: string }[] }>(
-      call("member", "GET", `/pages/${page.id}/versions`),
-    );
-    expect(JSON.stringify(data)).toContain(ids.guest);
+    // A page without a saved content has the change of a title in its history, but no version yet.
+    expect(
+      sql(
+        `SELECT title, created_by FROM app.page_version WHERE page_id = '${page.id}' ORDER BY number DESC LIMIT 1`,
+      ),
+    ).toBe(`Neues Angebot|${ids.guest}`);
     expect(
       await changeSharedPage(actor("friend"), page.id, {
         version: after.version,
