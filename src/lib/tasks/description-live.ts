@@ -10,7 +10,9 @@ import {
   type Target,
 } from "@/lib/pages/collab";
 import type { PageCopy } from "@/lib/pages/collab/copy";
+import { listTargets } from "@/lib/pages/collab/targets";
 import { selectTitles, type TargetTitle } from "@/lib/pages/content-titles";
+import { markdownToPage } from "@/lib/pages/format/read";
 import { UUID } from "@/lib/pages/read";
 import {
   followSoon,
@@ -178,6 +180,25 @@ export async function readTaskTargetTitles(
   return withActingAccount(actor, (client) =>
     selectSeen(client, taskId, targets),
   );
+}
+
+/** The titles of what Markdown texts of the task refer to, for who reads them. */
+export async function readTextTargetTitles(
+  actor: Actor,
+  taskId: string,
+  texts: string[],
+): Promise<TargetTitle[]> {
+  const content = texts
+    // Parsing is only worth it where a reference can be.
+    .filter((text) => text.includes(":ref["))
+    .flatMap((text) => {
+      const read = markdownToPage(text, "text");
+      return read.ok ? (read.page.content ?? []) : [];
+    });
+  const targets = listTargets(content);
+  return targets.length === 0
+    ? []
+    : readTaskTargetTitles(actor, taskId, targets);
 }
 
 /** The same for a description that is written before its task exists. */

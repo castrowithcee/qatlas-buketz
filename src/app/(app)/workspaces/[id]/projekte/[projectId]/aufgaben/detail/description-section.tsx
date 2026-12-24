@@ -1,4 +1,4 @@
-import { listVersions } from "@/lib/tasks";
+import { listVersions, readTextTargetTitles } from "@/lib/tasks";
 import { SafeMarkdown } from "../markdown";
 import type { TaskContext } from "./context";
 import { Description } from "./description-editor";
@@ -19,7 +19,13 @@ export async function DescriptionSection(context: TaskContext) {
       }
     >
       {task.description !== "" && (
-        <SafeMarkdown>{task.description}</SafeMarkdown>
+        <SafeMarkdown
+          titles={await readTextTargetTitles(actor, task.id, [
+            task.description,
+          ])}
+        >
+          {task.description}
+        </SafeMarkdown>
       )}
     </Description>
   );

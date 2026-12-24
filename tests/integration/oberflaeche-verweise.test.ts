@@ -194,4 +194,30 @@ describe("links in the interface", () => {
     expect(asReader).toContain("Gelöscht");
     expect(asReader).not.toContain(secret);
   });
+
+  it("shows a named task with its current title and status only to who sees it", async () => {
+    const target = await create(`/api/v1/projects/${closed}/tasks`, {
+      title: `Vorher${run}`,
+      description: "",
+    });
+    const source = await create(`/api/v1/projects/${open}/pages`, {
+      title: `Nennung${run}`,
+      type,
+      content: `Siehe :ref[x]{task="${target}"}.`,
+    });
+    psql(
+      "postgres",
+      `UPDATE app.task SET title = 'Nachher${run}' WHERE id = '${target}'`,
+    );
+
+    const asManager = await view("manager", pagePath(source));
+    expect(asManager).toContain(`Nachher${run}`);
+    expect(asManager).toContain('data-status="">Offen<');
+    const asReader = await view("reader", pagePath(source));
+    expect(asReader).toContain("Keine Berechtigung");
+    expect(asReader).not.toContain(`Nachher${run}`);
+    expect(asReader).not.toContain("data-status");
+    const markdown = await api("GET", `/api/v1/pages/${source}/content`);
+    expect(markdown).not.toContain("Offen");
+  });
 });

@@ -128,3 +128,18 @@ describe("SafeMarkdown", () => {
     expect(html(text)).not.toContain("<table");
   });
 });
+
+describe("a reference", () => {
+  it("shows what the reader may see instead of the text of the source", () => {
+    const shown = renderToStaticMarkup(
+      <SafeMarkdown
+        titles={[{ kind: "task", id: "a", title: "Bauen", status: "Offen" }]}
+      >
+        {':ref[alt]{task="a"} und :ref[geheim]{page="b"}'}
+      </SafeMarkdown>,
+    );
+    expect(shown.replace(/<[^>]*>/g, "")).toBe(
+      "Bauen Offen und Keine Berechtigung",
+    );
+  });
+});

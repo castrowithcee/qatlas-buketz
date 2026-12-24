@@ -24,6 +24,8 @@ export interface HtmlOptions {
   titles?: Titles;
   /** Address of an object in the UI. Without one, its title stands without a link. Files need none. */
   href?: (kind: TitleKind, id: string) => string | undefined;
+  /** The status of a task the reader may see, behind its title. */
+  statuses?: (id: string) => string | undefined;
   /**
    * For a comparison: what happened to a node, in small letters. Added and removed text becomes `ins` and `del`,
    * everything else gets `data-change`. Headings have no `id` then, because both states may stand on one page.
@@ -65,7 +67,7 @@ const SCHEMA: Schema = {
     "*": [["dataChange", /^[a-z ]{1,50}$/]],
     ...Object.fromEntries(HEADINGS.map((tag) => [tag, ["id", ...styled]])),
     p: styled,
-    span: ["dataBlock", "dataKind", ...colors],
+    span: ["dataBlock", "dataKind", "dataStatus", ...colors],
     a: ["href", "title", ["rel", "noopener", "noreferrer"]],
     img: [["src", FILE_URL], "alt", ["loading", "lazy"]],
     ul: ["dataBlock"],
@@ -155,7 +157,11 @@ function pointer(
     return text(title === null ? DELETED_TITLE : NO_TITLE);
   }
   const href = kind === "file" ? fileUrl(id) : options.href?.(kind, id);
-  return isAllowedUrl(href) ? link(href, [text(title)]) : text(title);
+  const shown = isAllowedUrl(href) ? link(href, [text(title)]) : text(title);
+  const status = kind === "task" ? options.statuses?.(id) : undefined;
+  if (!status) return shown;
+  const state = el("span", { dataStatus: "" }, [text(status)]);
+  return el("span", {}, [shown, text(" "), state]);
 }
 
 const reference = (node: Node, options: HtmlOptions) => {

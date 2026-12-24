@@ -13,6 +13,7 @@ import { Actor, actorLabel } from "@/app/_ui/actor";
 import { buttonClass, Button } from "@/app/_ui/button";
 import { loadTaskTitlesAction } from "@/app/_ui/editor/actions";
 import { MarkdownField } from "@/app/_ui/editor/markdown-field";
+import { findFrom } from "@/app/_ui/editor/reference-search";
 import type { LoadTitles } from "@/app/_ui/editor/titles";
 import { Notice } from "@/app/_ui/form";
 import { SaveBar, SaveMark } from "@/app/_ui/save-state";
@@ -50,6 +51,7 @@ const fieldProps = (target: CommentTarget) => ({
   mentions: (name: string) => mentionableAction(target, name),
   loadTitles: (targets: Parameters<LoadTitles>[0]) =>
     loadTaskTitlesAction(target.taskId, targets),
+  findTargets: findFrom("task", target.taskId),
 });
 
 const commentKey = ({ accountId, target }: Place, name: string) =>
@@ -252,7 +254,9 @@ function Comment({
             )}
           </EditableText>
         ) : (
-          <SafeMarkdown mentions={item.mentions}>{item.body}</SafeMarkdown>
+          <SafeMarkdown mentions={item.mentions} titles={item.references}>
+            {item.body}
+          </SafeMarkdown>
         )}
         {item.deletable && !item.editable && (
           <Delete place={place} item={item} onChange={onChange} />
@@ -330,7 +334,7 @@ function EditableText({
   return (
     <div className="flex flex-col gap-1">
       {!editing && (
-        <SafeMarkdown mentions={item.mentions}>
+        <SafeMarkdown mentions={item.mentions} titles={item.references}>
           {save.confirmed.body}
         </SafeMarkdown>
       )}

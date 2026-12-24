@@ -10,7 +10,9 @@ import { UUID } from "./read";
  */
 const TITLE_SQL: Partial<Record<Target["kind"], string>> = {
   page: "SELECT id, title FROM page WHERE id = ANY ($1::uuid[])",
-  task: "SELECT id, title FROM task WHERE id = ANY ($1::uuid[]) AND deleted_at IS NULL",
+  task: `SELECT t.id, t.title, s.name AS status FROM task t
+    LEFT JOIN task_status s ON s.id = t.status_id
+    WHERE t.id = ANY ($1::uuid[]) AND t.deleted_at IS NULL`,
   project: "SELECT id, name AS title FROM project WHERE id = ANY ($1::uuid[])",
   teamspace:
     "SELECT id, name AS title FROM teamspace WHERE id = ANY ($1::uuid[])",
@@ -23,8 +25,8 @@ const ACCOUNT_SQL = `SELECT id, name AS title FROM auth_user
 /** Accounts and teamspaces are never noted as deleted for good. */
 const PURGEABLE: Target["kind"][] = ["page", "task", "project", "file"];
 
-/** Title null: deleted for good. */
-export type TargetTitle = Target & { title: string | null };
+/** Title null: deleted for good. Only tasks have a status. */
+export type TargetTitle = Target & { title: string | null; status?: string };
 
 /**
  * The titles of those objects that the actor may see from a page in the place, one query per kind.
@@ -40,14 +42,17 @@ export async function selectTitles(
     const ids = ofKind.map(({ id }) => id).filter((id) => UUID.test(id));
     const statement = kind === "account" ? ACCOUNT_SQL : TITLE_SQL[kind];
     if (!statement || ids.length === 0) continue;
-    const { rows } = await client.query<{ id: string; title: string }>(
-      statement,
-      kind === "account" ? [ids, placeId] : [ids],
-    );
-    const titles = new Map(rows.map(({ id, title }) => [id, title]));
+    const { rows } = await client.query<{
+      id: string;
+      title: string;
+      status?: string | null;
+    }>(statement, kind === "account" ? [ids, placeId] : [ids]);
+    const titles = new Map(rows.map((row) => [row.id, row]));
     for (const target of ofKind) {
-      const title = titles.get(target.id.toLowerCase());
-      if (title !== undefined) result.push({ ...target, title });
+      const row = titles.get(target.id.toLowerCase());
+      if (!row) continue;
+      const { title, status } = row;
+      result.push({ ...target, title, ...(status && { status }) });
     }
     if (!PURGEABLE.includes(kind)) continue;
     const missing = ids.filter((id) => !titles.has(id.toLowerCase()));
