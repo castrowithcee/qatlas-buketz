@@ -184,10 +184,11 @@ test("keeps the views in their place while the page comes to life", async ({
     await released;
     await route.continue();
   });
+  // Another font would move the views as well.
+  await page.route("**/*.woff2", (route) => route.abort());
   await page.goto(base.path, { waitUntil: "commit" });
   const all = view(page, "Alle Einträge");
   await expect(all).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
   const before = await all.boundingBox();
   expect(
     await all.evaluate((link) =>
@@ -195,8 +196,8 @@ test("keeps the views in their place while the page comes to life", async ({
     ),
   ).toBe(false);
   release();
-  await hydrated(all);
-  await openHeading(page, "Bestand");
+  await hydrated(button(page, "Weine"));
+  await hydrated(button(page, "Aktionen für Tabelle Weine"));
   expect(await all.boundingBox()).toEqual(before);
 });
 
