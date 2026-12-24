@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import type { TeamPlaceKind } from "@/lib/permissions";
+import type { PlaceKind, TeamPlaceKind } from "@/lib/permissions";
 import { normalizeLinks, PROJECT_LINKS_MAX } from "@/lib/projects/details";
 import { Button } from "./button";
 import { controlClass } from "./choice";
@@ -38,7 +38,13 @@ type One = SettingPlace & {
 };
 
 /** The hidden inputs that name the place to its actions. */
-export const placeInputs = ({ kind, id }: Place): Record<string, string> => ({
+export const placeInputs = ({
+  kind,
+  id,
+}: {
+  kind: PlaceKind;
+  id: string;
+}): Record<string, string> => ({
   [`${kind}Id`]: id,
 });
 

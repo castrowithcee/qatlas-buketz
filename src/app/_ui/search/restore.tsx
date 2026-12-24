@@ -16,8 +16,9 @@ import { Notice } from "../form";
 import { Menu, type MenuItem } from "../menu";
 import type { ShownFiles } from "../moving-files";
 import { MovingFiles } from "../moving-files-note";
-import { NewReaders } from "../new-readers";
+import { LosingReaders, NewReaders } from "../new-readers";
 import { reloadPlace } from "../page-tree-store";
+import { placeLabel } from "../place-names";
 import { Sheet } from "../sheet";
 import { TRASH_KINDS } from "./address";
 import type { ShownHit } from "./hit";
@@ -42,6 +43,8 @@ export type RestorePreview = {
   below: number;
   newReaders: Parameters<typeof NewReaders>[0]["readers"];
   releasesAssignee: boolean;
+  /** Only of pages. */
+  losingReaders?: Parameters<typeof LosingReaders>[0]["readers"];
   /** Only of pages that go to another place. */
   files?: ShownFiles;
   /** Why it has to be confirmed again. */
@@ -124,10 +127,11 @@ function TargetMenu({
               group: GROUPS[kind],
               label: former.has(id) ? (
                 <>
-                  {name} <span className="text-muted">(bisher)</span>
+                  {placeLabel(kind, name)}{" "}
+                  <span className="text-muted">(bisher)</span>
                 </>
               ) : (
-                name
+                placeLabel(kind, name)
               ),
             }));
   const name = `An anderem Ort wiederherstellen: ${hit.title}`;
@@ -239,6 +243,9 @@ function RestoreSheet({
                 : `, mit ${shown.below} ${shown.below === 1 ? one : many}.`}
             </p>
             <NewReaders readers={shown.newReaders} />
+            {shown.losingReaders && (
+              <LosingReaders readers={shown.losingReaders} />
+            )}
             {files && (
               <MovingFiles
                 files={files}

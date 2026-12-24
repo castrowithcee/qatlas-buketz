@@ -1,5 +1,5 @@
 import type { PlaceGroup } from "@/lib/groups";
-import type { TeamPlaceKind } from "@/lib/permissions";
+import type { PlaceKind, TeamPlaceKind } from "@/lib/permissions";
 import type { PlaceMember, PlaceRole } from "@/lib/places";
 
 /** A person or group with access to a place, as its row shows it. */
@@ -27,6 +27,7 @@ const HERE = {
   project: "dieses Projekt",
   teamspace: "diesen Teamspace",
   base: "diese Base",
+  personal: "diesen Bereich",
 } as const;
 const TASKS =
   " Kann jemand nicht mehr bearbeiten, endet auch die Zuständigkeit für Aufgaben.";
@@ -62,7 +63,7 @@ export function groupEntry(
 }
 
 export function memberEntry(
-  place: TeamPlaceKind,
+  place: PlaceKind,
   member: PlaceMember,
   roles: PlaceRole[],
   selfId: string,
@@ -70,6 +71,8 @@ export function memberEntry(
   const { name, groups, ownRoleId } = member;
   const tasks = place === "project" ? TASKS : "";
   const through = groups.map((group) => `„${group.name}“`).join(", ");
+  // Only the owner of a personal area has a role there without a membership.
+  const isOwner = place === "personal" && ownRoleId === null;
   return {
     kind: "user",
     id: member.userId,
@@ -89,7 +92,7 @@ export function memberEntry(
         : []),
     ],
     roleId: ownRoleId,
-    roleName: member.roleName,
+    roleName: isOwner ? "Eigentümer" : member.roleName,
     roles,
     removing: through
       ? `${name} verliert die eigene Rolle. Über ${through} bleibt der Zugriff auf ${HERE[place]} bestehen.${tasks}`

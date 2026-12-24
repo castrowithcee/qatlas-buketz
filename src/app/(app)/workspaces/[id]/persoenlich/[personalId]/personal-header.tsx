@@ -1,0 +1,118 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSelectedLayoutSegments } from "next/navigation";
+import { useRef } from "react";
+import { buttonClass } from "@/app/_ui/button";
+import { Icon } from "@/app/_ui/icons";
+import { Menu } from "@/app/_ui/menu";
+import { PageHeader } from "@/app/_ui/page-header";
+import { UploadList } from "@/app/_ui/uploads/upload-list";
+import {
+  placeFilesUrl,
+  removeUpload,
+  startUpload,
+  useUploads,
+  type Upload,
+} from "@/app/_ui/uploads/uploads";
+import {
+  newPagePath,
+  personalPath,
+  placeSettingsPath,
+} from "@/lib/auth/routes";
+
+/** Name of a personal area with its actions, for its layout. The server decides what is allowed. */
+export function PersonalHeader({
+  workspaceId,
+  personal,
+  maxFileBytes,
+}: {
+  workspaceId: string;
+  personal: {
+    id: string;
+    name: string;
+    canEdit: boolean;
+    canManage: boolean;
+  };
+  maxFileBytes: number;
+}) {
+  const router = useRouter();
+  const [area] = useSelectedLayoutSegments();
+  const input = useRef<HTMLInputElement>(null);
+  const place = { kind: "personal" as const, id: personal.id };
+  const home = personalPath(workspaceId, personal.id);
+  const scope = `personal-files:${personal.id}`;
+  const url = placeFilesUrl(place);
+  const uploads = useUploads(scope);
+  const isOverview = area === undefined;
+
+  function settled(upload?: Upload) {
+    if (upload) removeUpload(scope, upload.key);
+    router.refresh();
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <PageHeader
+        title={personal.name}
+        titleHref={isOverview ? undefined : home}
+        hasOwnTitle={area === "seiten"}
+        back={
+          area === "einstellungen"
+            ? { href: home, label: `Zurück zu ${personal.name}` }
+            : undefined
+        }
+        action={
+          isOverview && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Link
+                href={placeSettingsPath(workspaceId, place, "/personen")}
+                title={personal.canManage ? "Einladen" : "Wer Zugriff hat"}
+                className={buttonClass("quiet", "compact")}
+              >
+                <Icon name="users" />
+                <span className="max-md:sr-only">
+                  {personal.canManage ? "Einladen" : "Wer Zugriff hat"}
+                </span>
+              </Link>
+              {personal.canEdit && (
+                <Menu
+                  label="Anlegen"
+                  look="primary"
+                  items={[
+                    { id: "page", label: "Seite", icon: "page" },
+                    { id: "file", label: "Datei", icon: "upload" },
+                  ]}
+                  onSelect={(id) => {
+                    if (id === "page") {
+                      router.push(newPagePath(workspaceId, place));
+                    } else input.current!.click();
+                  }}
+                >
+                  <Icon name="plus" />
+                  <span className="max-md:sr-only">Anlegen</span>
+                </Menu>
+              )}
+            </div>
+          )
+        }
+      />
+      {/* Without accept, so that a phone offers camera, photo library and files. */}
+      <input
+        ref={input}
+        type="file"
+        multiple
+        hidden
+        aria-label="Dateien zum Hochladen"
+        onChange={(event) => {
+          for (const file of event.target.files ?? []) {
+            startUpload(scope, url, file, settled, maxFileBytes);
+          }
+          // The same file can be chosen again.
+          event.target.value = "";
+        }}
+      />
+      <UploadList scope={scope} url={url} uploads={uploads} settled={settled} />
+    </div>
+  );
+}

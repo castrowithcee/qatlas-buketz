@@ -352,6 +352,7 @@ describe("the sheets", () => {
     newReaders: [
       { id: "u", name: "Leonie", roleName: "Leser", external: true },
     ],
+    losingReaders: [],
   });
 
   it("moves to another place only after what that does was shown", async () => {
@@ -638,6 +639,9 @@ describe("dragging a page", () => {
       seen: "s1",
       pages: 1,
       newReaders: [],
+      losingReaders: [
+        { id: "v", name: "Jonas", roleName: "Bearbeiter", external: false },
+      ],
       files: {
         moving: 0,
         left: [],

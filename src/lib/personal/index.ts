@@ -25,6 +25,8 @@ export type Personal = {
   owner: { id: string; name: string } | null;
   roleName: string;
   canEdit: boolean;
+  /** Read-only although the role of the actor may edit: the owner may not have an area now. */
+  ownerLost: boolean;
   /** Whether the actor may invite others. */
   canManage: boolean;
 };
@@ -34,7 +36,11 @@ const COLUMNS = `pe.id, pe.workspace_id AS "workspaceId", app.personal_name(pe.i
        (SELECT json_build_object('id', u.id, 'name', u.name) FROM auth_user u WHERE u.id = pe.owner_id) AS owner,
        (SELECT s.name FROM (${strongestRoleSql("pe.id", "app.acting_account()")}) s) AS "roleName",
        pe.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit",
-       pe.id IN (SELECT app.places_with_permission('project.manage')) AS "canManage"`;
+       pe.id IN (SELECT app.places_with_permission('project.manage')) AS "canManage",
+       pe.id NOT IN (SELECT app.places_with_permission('project.edit'))
+         AND app.role_has_permission(
+               (SELECT s.id FROM (${strongestRoleSql("pe.id", "app.acting_account()")}) s),
+               'project.edit') AS "ownerLost"`;
 
 async function selectPersonal(
   client: PoolClient,

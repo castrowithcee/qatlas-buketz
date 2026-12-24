@@ -24,14 +24,14 @@ export const TRASH_KINDS: Partial<
   Record<
     SearchKind,
     {
-      places: readonly ("project" | "teamspace")[];
+      places: readonly ("project" | "teamspace" | "personal")[];
       below: [one: string, many: string];
     }
   >
 > = {
   task: { places: ["project"], below: ["Unteraufgabe", "Unteraufgaben"] },
   page: {
-    places: ["project", "teamspace"],
+    places: ["project", "teamspace", "personal"],
     below: ["Unterseite", "Unterseiten"],
   },
 };
@@ -86,6 +86,7 @@ const PLACE_GROUPS = [
   { kind: "project", name: "Projekte" },
   { kind: "teamspace", name: "Teamspaces" },
   { kind: "base", name: "Bases" },
+  { kind: "personal", name: "Persönliche Bereiche" },
 ];
 
 export type SearchGroup = {

@@ -25,6 +25,8 @@ const EMPTY: Record<string, string[]> = Object.fromEntries(
     "project",
     "teamspace",
     "base",
+    "personal",
+    "excludesPersonal",
     ...LIMIT_FIELDS.map(([name]) => name),
   ].map((name) => [name, []]),
 );
@@ -65,9 +67,10 @@ export function CreateTokenForm({
           <legend className="px-1 text-sm">Beschränken auf (optional)</legend>
           <p className="text-muted text-sm">
             Ohne Auswahl erreicht das Token alle deine Workspaces, Projekte,
-            Teamspaces und Bases. Wählst du einzelne Projekte, Teamspaces oder
-            Bases, erreicht es in deren Workspace nur diese. Die Beschränkung
-            lässt sich später nicht ändern.
+            Teamspaces, Bases und persönlichen Bereiche. Wählst du einzelne
+            Projekte, Teamspaces, Bases oder persönliche Bereiche, erreicht es
+            in deren Workspace nur diese. Die Beschränkung lässt sich später
+            nicht ändern.
           </p>
           {workspaces.map((workspace) => (
             <div key={workspace.id} className="flex flex-col">
@@ -76,7 +79,8 @@ export function CreateTokenForm({
               </Check>
               {workspace.projects.length +
                 workspace.teamspaces.length +
-                workspace.bases.length >
+                workspace.bases.length +
+                workspace.personal.length >
                 0 && (
                 <div className="flex flex-col pl-8">
                   {workspace.projects.map((project) => (
@@ -100,12 +104,27 @@ export function CreateTokenForm({
                       {base.archived && " (archiviert)"}
                     </Check>
                   ))}
+                  {workspace.personal.map((area) => (
+                    <Check key={area.id} {...chosen("personal", area.id)}>
+                      {area.name}
+                    </Check>
+                  ))}
                 </div>
               )}
             </div>
           ))}
         </fieldset>
       )}
+      <div className="flex flex-col">
+        <Check {...chosen("excludesPersonal", "1")}>
+          Persönliche Bereiche ausschließen
+        </Check>
+        <p className="text-muted pl-8 text-sm">
+          Gilt für deinen eigenen Bereich und die, zu denen du eingeladen bist,
+          auch für spätere. Zusammen mit der Auswahl eines persönlichen Bereichs
+          geht das nicht.
+        </p>
+      </div>
       <Disclosure
         summary="Grenzen enger setzen (optional)"
         summaryClass="flex text-sm"

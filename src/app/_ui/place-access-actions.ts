@@ -13,7 +13,7 @@ import {
   listPlaceGroups,
   removePlaceGroup,
 } from "@/lib/groups";
-import type { TeamPlaceKind } from "@/lib/permissions";
+import type { PlaceKind } from "@/lib/permissions";
 import {
   addPlaceMember,
   changePlaceMemberRole,
@@ -52,13 +52,15 @@ const LAST_MANAGER = {
 
 const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 
-type Place = { kind: TeamPlaceKind; id: string };
+type Place = { kind: PlaceKind; id: string };
 const placeOf = (form: FormData): Place =>
   form.has("projectId")
     ? { kind: "project", id: field(form, "projectId") }
     : form.has("baseId")
       ? { kind: "base", id: field(form, "baseId") }
-      : { kind: "teamspace", id: field(form, "teamspaceId") };
+      : form.has("personalId")
+        ? { kind: "personal", id: field(form, "personalId") }
+        : { kind: "teamspace", id: field(form, "teamspaceId") };
 
 type Holder = { kind: "user" | "group"; id: string };
 const holderOf = (form: FormData): Holder =>
@@ -106,12 +108,15 @@ async function findCandidate(
     entered,
   });
   const name = entered.trim().toLowerCase();
-  const [group, another] = (
-    (await listGroupCandidates(kind, who, id)) ?? []
-  ).filter((candidate) => candidate.name.toLowerCase() === name);
+  // A personal area takes people only.
+  const candidates =
+    kind === "personal" ? [] : await listGroupCandidates(kind, who, id);
+  const [group, another] = (candidates ?? []).filter(
+    (candidate) => candidate.name.toLowerCase() === name,
+  );
   // Names are not unique, and the wrong group must not get access.
   if (another) return refused(MESSAGES.ambiguous_group);
-  if (group) {
+  if (group && kind !== "personal") {
     const list = await listPlaceGroups(kind, who, id, {
       limit: 1,
       after: null,
@@ -133,7 +138,13 @@ async function findCandidate(
     };
   }
   const found = await findAddCandidate(kind, who, id, entered);
-  if (found.status !== "ok") return refused(MESSAGES[found.status]);
+  if (found.status !== "ok") {
+    return refused(
+      kind === "personal" && found.status === "invalid_email"
+        ? "Gib die E-Mail-Adresse einer Person aus dem Workspace an."
+        : MESSAGES[found.status],
+    );
+  }
   const { candidate, roles } = found;
   return {
     candidate: {
@@ -161,7 +172,7 @@ export async function addAccessAction(
   const holder = holderOf(form);
   const roleId = field(form, "roleId");
   const result =
-    holder.kind === "group"
+    holder.kind === "group" && place.kind !== "personal"
       ? await addPlaceGroup(place.kind, who, place.id, {
           groupId: holder.id,
           roleId,
@@ -189,6 +200,7 @@ export async function addAccessAction(
 /** The own role of a person or group here. Its version is null for a person, who has none. */
 async function ownRole(who: Actor, place: Place, { kind, id }: Holder) {
   if (kind === "group") {
+    if (place.kind === "personal") return null;
     const list = await listPlaceGroups(place.kind, who, place.id);
     const group =
       list.status === "ok" && list.groups.find((entry) => entry.id === id);
@@ -232,7 +244,7 @@ export async function saveRoleAction(
       return refused(MESSAGES.version_conflict, now.roleId);
     }
     const result =
-      now.version === null
+      now.version === null || place.kind === "personal"
         ? await changePlaceMemberRole(
             place.kind,
             who,
@@ -265,7 +277,7 @@ export async function removeAccessAction(
   const place = placeOf(form);
   const holder = holderOf(form);
   const result =
-    holder.kind === "group"
+    holder.kind === "group" && place.kind !== "personal"
       ? await removePlaceGroup(
           place.kind,
           who,

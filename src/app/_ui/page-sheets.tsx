@@ -9,11 +9,13 @@ import { Field } from "./form";
 import { FormSheet } from "./form-sheet";
 import { Icon } from "./icons";
 import { MovingFiles } from "./moving-files-note";
+import { LosingReaders } from "./new-readers";
 import type { PageAnswer } from "./page-actions";
 import type { SheetProps } from "./page-commands";
 import { LevelRest, useLevel } from "./page-level";
 import { INDENTED, INDENTED_LEVELS, type TreePage } from "./page-tree-part";
 import { reloadPlace } from "./page-tree-store";
+import { placeLabel } from "./place-names";
 
 /** The sheets of the page menu. What was entered stays through every refusal. */
 
@@ -316,11 +318,7 @@ export function TargetLevel({
   );
 }
 
-const KIND = {
-  project: "Projekt",
-  teamspace: "Teamspace",
-  personal: "privat",
-};
+const KIND = { project: "Projekt", teamspace: "Teamspace" };
 
 export function PlaceSheet(props: SheetProps) {
   const { page, send, onDone, onClose } = props;
@@ -380,10 +378,17 @@ export function PlaceSheet(props: SheetProps) {
           label="Neuer Ort"
           name="target"
           required
-          empty="Projekt oder Teamspace wählen"
+          empty={
+            places.some(({ kind }) => kind === "personal")
+              ? "Ort wählen"
+              : "Projekt oder Teamspace wählen"
+          }
           options={places.map(({ id, kind, name }) => ({
             id,
-            name: `${name} (${KIND[kind]})`,
+            name:
+              kind === "personal"
+                ? placeLabel(kind, name)
+                : `${name} (${KIND[kind]})`,
           }))}
           value={targetId}
           onChange={(event) => {
@@ -414,7 +419,7 @@ const canCopy = ({ files }: Preview) =>
   files.copyable > 0 && !files.isTooMuchToCopy;
 
 function MovePreview({
-  preview: { pages, newReaders, files },
+  preview: { pages, newReaders, losingReaders, files },
   name,
   ...choice
 }: {
@@ -452,7 +457,7 @@ function MovePreview({
           </ul>
         </>
       )}
-      <p>Wer nur den bisherigen Ort sieht, sieht sie danach nicht mehr.</p>
+      <LosingReaders readers={losingReaders} />
       <MovingFiles files={files} {...choice} />
     </section>
   );

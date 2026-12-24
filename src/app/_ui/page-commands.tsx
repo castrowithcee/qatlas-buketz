@@ -112,7 +112,9 @@ const placeOf = ({
   id,
   name,
 }: DropZone): (PagePlace & { name: string }) | null =>
-  kind === "project" || kind === "teamspace" ? { kind, id, name } : null;
+  kind === "project" || kind === "teamspace" || kind === "personal"
+    ? { kind, id, name }
+    : null;
 
 /** Without after to the end of the level. */
 const positionFields = (parents: string[], after?: string | null) => ({

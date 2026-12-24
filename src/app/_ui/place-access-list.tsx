@@ -9,7 +9,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import type { TeamPlaceKind } from "@/lib/permissions";
+import type { PlaceKind } from "@/lib/permissions";
 import { Avatar } from "./actor";
 import { Button } from "./button";
 import { controlClass, Select } from "./choice";
@@ -30,7 +30,7 @@ import { SaveBar, SaveMark } from "./save-state";
 import { placeInputs } from "./setting";
 import { outcomeOf, projectKey, useSave } from "./use-save";
 
-type Place = { kind: TeamPlaceKind; id: string };
+type Place = { kind: PlaceKind; id: string };
 
 /** Adds a person or group through one input: first it says who gets access, then with a role. */
 export function AddAccess({
@@ -43,6 +43,7 @@ export function AddAccess({
 }) {
   const [state, action, pending] = useActionState(addAccessAction, null);
   const id = useId();
+  const isPersonal = place.kind === "personal";
   const candidate = state?.candidate;
   const { shown, form } = useDraft("", {
     answer: state,
@@ -60,9 +61,13 @@ export function AddAccess({
         <HiddenInputs values={placeInputs(place)} />
         <input
           name="who"
-          aria-label="Person oder Gruppe hinzufügen"
+          aria-label={
+            isPersonal ? "Person hinzufügen" : "Person oder Gruppe hinzufügen"
+          }
           aria-describedby={`${id}-hint`}
-          placeholder="E-Mail-Adresse oder Gruppe"
+          placeholder={
+            isPersonal ? "E-Mail-Adresse" : "E-Mail-Adresse oder Gruppe"
+          }
           list={`${id}-groups`}
           defaultValue={shown}
           autoComplete="off"
@@ -82,8 +87,10 @@ export function AddAccess({
           id={`${id}-hint`}
           className="text-muted w-full text-[0.8125rem] leading-[1.125rem]"
         >
-          Personen aus dem Workspace über ihre E-Mail-Adresse, Gruppen über
-          ihren Namen. Bevor jemand Zugriff erhält, siehst du, wer dazukommt.
+          {isPersonal
+            ? "Personen aus dem Workspace über ihre E-Mail-Adresse."
+            : "Personen aus dem Workspace über ihre E-Mail-Adresse, Gruppen über ihren Namen."}{" "}
+          Bevor jemand Zugriff erhält, siehst du, wer dazukommt.
         </p>
       </form>
       {candidate && (

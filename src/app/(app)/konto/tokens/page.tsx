@@ -20,9 +20,15 @@ const when = (value: Date | null) =>
 
 const GONE = "nicht mehr erreichbar";
 
-function scopeText(scope: TokenScope | null): string {
-  if (!scope) return "Alle Workspaces, Projekte, Teamspaces und Bases";
-  return [
+function scopeText(
+  scope: TokenScope | null,
+  excludesPersonal: boolean,
+): string {
+  const without = excludesPersonal ? ", ohne persönliche Bereiche" : "";
+  if (!scope) {
+    return `Alle Workspaces, Projekte, Teamspaces und Bases${without}`;
+  }
+  const places = [
     ...scope.workspaces.map((w) => `Workspace ${w.name ?? GONE}`),
     ...scope.projects.map((p) =>
       p.name === null
@@ -37,7 +43,13 @@ function scopeText(scope: TokenScope | null): string {
     ...scope.bases.map(
       (b) => `Base ${b.name ?? GONE} (Workspace ${b.workspaceName ?? GONE})`,
     ),
+    ...scope.personal.map((p) =>
+      p.name === null
+        ? `Persönlicher Bereich ${GONE}`
+        : `${p.name} (Workspace ${p.workspaceName ?? GONE})`,
+    ),
   ].join(", ");
+  return `${places}${without}`;
 }
 
 /** Null without limits of its own. */
@@ -97,7 +109,7 @@ export default async function TokensPage() {
                   </span>
                   <span className="break-words">
                     {token.readOnly ? "Nur lesen" : "Lesen und schreiben"}:{" "}
-                    {scopeText(token.scope)}
+                    {scopeText(token.scope, token.excludesPersonal)}
                   </span>
                   {limitsText(token.limits) && (
                     <span>{limitsText(token.limits)}</span>
