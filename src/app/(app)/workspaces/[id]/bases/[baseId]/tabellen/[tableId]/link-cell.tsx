@@ -122,7 +122,7 @@ function Targets({
   }, [isEmpty, of, entry.id, field.id, workspaceId, baseId, tableId]);
   if (isEmpty || held?.of !== of) return fallback;
   return (
-    <ul className="flex flex-wrap items-center gap-1">
+    <ul className="flex max-h-72 flex-wrap items-center gap-1 overflow-y-auto">
       {held.targets.map(({ id, name, href }) => {
         const chip = <Chip>{name ?? "Ohne Namen"}</Chip>;
         return (
