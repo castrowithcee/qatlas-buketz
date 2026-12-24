@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseUrl, compose, psql, waitFor } from "./stack";
+import { baseUrl, compose, psql, startWorker, waitFor } from "./stack";
 
 async function health(): Promise<{
   status: number;
@@ -100,7 +100,7 @@ describe("compose stack", () => {
         virusScan: "ok",
       });
     } finally {
-      compose(["start", "worker"]);
+      await startWorker();
     }
 
     const recovered = await waitFor(

@@ -13,6 +13,7 @@ import { readSearch, searchFilter, searchGroups, STATE } from "./address";
 import type { ShownHit } from "./hit";
 import type { RestorePreview, TrashActions } from "./restore";
 import { SearchView, type SearchCounts } from "./search-view";
+import { offerUndo, UndoHost } from "../undo";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
@@ -95,6 +96,11 @@ function actions() {
   return {
     restore: vi.fn<TrashActions["restore"]>(async () => ({
       status: "restored",
+      version: 5,
+    })),
+    takeBack: vi.fn<TrashActions["takeBack"]>(async () => ({
+      ok: true,
+      message: "",
     })),
     preview: vi.fn<TrashActions["preview"]>(async () => preview),
     targets: vi.fn<TrashActions["targets"]>(async () => [...targets]),
@@ -342,4 +348,31 @@ it("takes away what is not in the trash any more", async () => {
   expect(
     screen.getByText("Es liegt nicht mehr in deinem Papierkorb."),
   ).toBeDefined();
+});
+
+it("restores with a swipe and can put it back", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(width < 48rem)",
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const trash = show([hit("Alt")]);
+  render(<UndoHost />);
+  const title = document.querySelector("[data-hit]")!;
+  const touches = (clientX: number) => ({ touches: [{ clientX, clientY: 0 }] });
+  fireEvent.touchStart(title, touches(150));
+  fireEvent.touchMove(title, touches(250));
+  expect(document.querySelector("[data-swipe-layer]")!.textContent).toBe(
+    "Wiederherstellen",
+  );
+  fireEvent.touchEnd(title, { touches: [] });
+  await settle();
+  expect(trash.restore).toHaveBeenCalledOnce();
+  await click(screen.getByRole("button", { name: "Rückgängig" }));
+  expect(trash.takeBack).toHaveBeenCalledExactlyOnceWith({
+    kind: "task",
+    id: "Alt",
+    version: 5,
+  });
+  offerUndo(null);
 });

@@ -7,6 +7,7 @@ import type { NavAccount } from "./account-menu";
 import { useAppReturn } from "./app-return";
 import { Button } from "./button";
 import { CONTENT_ID } from "./content-id";
+import { EdgeBack } from "./edge-back";
 import {
   lastWorkspace,
   remember,
@@ -234,6 +235,7 @@ export function AppFrame({
         />
       )}
       <UndoHost />
+      <EdgeBack />
     </div>
   );
 }

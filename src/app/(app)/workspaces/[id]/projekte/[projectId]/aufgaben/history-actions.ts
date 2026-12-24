@@ -1,19 +1,19 @@
 "use server";
 
-import { headers } from "next/headers";
-import { getSessionActor } from "@/lib/auth/access";
+import type { HistoryFilter, HistoryPart } from "@/app/_ui/history/items";
 import type { CommentTarget } from "./comment-actions";
-import { loadTaskForm } from "./data";
-import { historyPage } from "./detail/history-data";
-import { isTaskId } from "./detail/task-id";
+import { taskHistory } from "./detail/history-data";
+import { taskWithHistory } from "./detail/history-access";
+import { sessionActor } from "./task-request";
 
-/** The history before the entry with the id `after`; null when it cannot be read. */
+/** The part of the history that begins after `after`; null when it cannot be read. */
 export async function olderHistoryAction(
   { workspaceId, projectId, taskId }: CommentTarget,
+  filter: HistoryFilter,
   after: string,
-) {
-  const who = await getSessionActor(await headers());
-  if (!who || !isTaskId(String(after))) return null;
-  const data = await loadTaskForm(who, workspaceId, projectId, taskId);
-  return data?.task ? historyPage(who, data.task.id, after) : null;
+): Promise<HistoryPart | null> {
+  const actor = await sessionActor();
+  const data =
+    actor && (await taskWithHistory(actor, workspaceId, projectId, taskId));
+  return data ? taskHistory(actor, data.task.id, filter, String(after)) : null;
 }

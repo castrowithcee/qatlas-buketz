@@ -76,6 +76,7 @@ export function SettingsTabs({ frame, pathname, back }: Props) {
       <div className="flex min-w-0 items-center gap-2 px-4">
         <Link
           href={back}
+          data-edge-back
           className="min-h-target flex shrink-0 items-center gap-2 text-sm"
         >
           <Icon name="back" />

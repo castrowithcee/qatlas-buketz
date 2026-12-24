@@ -13,6 +13,7 @@ import { Menu } from "@/app/_ui/menu";
 import { flatList } from "@/app/_ui/property";
 import { Rename } from "@/app/_ui/rename";
 import { useScript } from "@/app/_ui/sidebar-actions";
+import { RowSwipe } from "@/app/_ui/swipe-row";
 import { ENTRY_NAME_MAX_LENGTH } from "@/lib/catalogs/rules";
 import { changeBaseFieldAction } from "../../../../field-actions";
 import { useOfferMainAction } from "../../../main-action";
@@ -168,31 +169,37 @@ export function FieldList({
                 {canManage && (
                   <span data-drag-menu className="flex shrink-0">
                     {script && (
-                      <Menu
-                        label={`Aktionen für Feld ${field.name}`}
-                        look="quiet"
-                        items={[
-                          { id: "edit", label: "Bearbeiten", icon: "sliders" },
-                          { id: "rename", label: "Umbenennen", icon: "edit" },
-                          {
-                            id: "up",
-                            label: "Nach oben",
-                            icon: "up",
-                            disabled: index === 0,
-                          },
-                          {
-                            id: "down",
-                            label: "Nach unten",
-                            icon: "down",
-                            disabled: index === fields.length - 1,
-                          },
-                        ]}
-                        onSelect={(id) => {
-                          if (id === "edit") setEditing(field.id);
-                          else if (id === "rename") setRenaming(field);
-                          else void move(field, { command: id });
-                        }}
-                      />
+                      <RowSwipe>
+                        <Menu
+                          label={`Aktionen für Feld ${field.name}`}
+                          look="quiet"
+                          items={[
+                            {
+                              id: "edit",
+                              label: "Bearbeiten",
+                              icon: "sliders",
+                            },
+                            { id: "rename", label: "Umbenennen", icon: "edit" },
+                            {
+                              id: "up",
+                              label: "Nach oben",
+                              icon: "up",
+                              disabled: index === 0,
+                            },
+                            {
+                              id: "down",
+                              label: "Nach unten",
+                              icon: "down",
+                              disabled: index === fields.length - 1,
+                            },
+                          ]}
+                          onSelect={(id) => {
+                            if (id === "edit") setEditing(field.id);
+                            else if (id === "rename") setRenaming(field);
+                            else void move(field, { command: id });
+                          }}
+                        />
+                      </RowSwipe>
                     )}
                   </span>
                 )}

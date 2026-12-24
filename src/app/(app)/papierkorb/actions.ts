@@ -11,12 +11,12 @@ import type {
 import { seenFiles, shownFiles } from "@/app/_ui/moving-files";
 import type { HitPage } from "@/app/_ui/search/search-results";
 import type { Actor } from "@/lib/auth/actor";
-import { previewFileRestoration, restoreFiles } from "@/lib/files";
-import { previewPageRestoration, restorePage } from "@/lib/pages";
+import { deleteFiles, previewFileRestoration, restoreFiles } from "@/lib/files";
+import { deletePage, previewPageRestoration, restorePage } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
-import { restorePlace } from "@/lib/places";
+import { deletePlace, restorePlace } from "@/lib/places";
 import { listRestoreTargets, type RestoreTarget } from "@/lib/search";
-import { previewTaskRestoration, restoreTask } from "@/lib/tasks";
+import { deleteTask, previewTaskRestoration, restoreTask } from "@/lib/tasks";
 import { currentActor } from "../own-workspaces";
 import { loadHits } from "../suche/data";
 
@@ -208,7 +208,9 @@ export async function previewRestoreAction(
 
 export async function restoreAction(
   input: Restoration,
-): Promise<{ status: "restored" } | RestorePreview | RestoreRefusal> {
+): Promise<
+  { status: "restored"; version: number } | RestorePreview | RestoreRefusal
+> {
   const actor = await currentActor();
   if (!actor) return refused(SIGNED_OUT);
   const place = placeRestorationSchema.safeParse(input);
@@ -217,7 +219,7 @@ export async function restoreAction(
     const result = await restorePlace(kind, actor, id, version);
     if (result.status !== "restored") return refusalOf(result);
     refresh();
-    return { status: "restored" };
+    return { status: "restored", version: result.place.version };
   }
   const parsed = restorationSchema.safeParse(input);
   if (!parsed.success) return refused(INVALID);
@@ -234,8 +236,10 @@ export async function restoreAction(
     }
   }
   let result;
+  let restored = version;
   if (kind === "task") {
     result = await restoreTask(actor, id, version, targetId);
+    if (result.status === "restored") restored = result.task.version;
   } else {
     const target = targetId ? await targetOf(actor, parsed.data) : undefined;
     if (targetId && !target) return refused(NO_TARGET);
@@ -245,10 +249,47 @@ export async function restoreAction(
         ? await restoreFiles(actor, [id], target)
         : await reading(restorePage(actor, id, version, target, { copyLeft }));
     if (result.status === "refused") return result;
+    if ("page" in result) restored = result.page.version;
   }
   if (result.status !== "restored") return refusalOf(result);
   refresh();
-  return { status: "restored" };
+  return { status: "restored", version: restored };
+}
+
+/** Deletes again what was just restored, unless it was changed since. */
+export async function takeBackRestoreAction(
+  input: Pick<Restoration, "kind" | "id" | "version">,
+): Promise<{ ok: boolean; message: string }> {
+  const actor = await currentActor();
+  if (!actor) return { ok: false, message: SIGNED_OUT };
+  const place = placeRestorationSchema.safeParse(input);
+  const parsed = restorationSchema
+    .pick({ kind: true, id: true, version: true })
+    .safeParse(input);
+  let status;
+  if (place.success) {
+    const { kind, id, version } = place.data;
+    ({ status } = await deletePlace(kind, actor, id, version));
+  } else if (parsed.success) {
+    const { kind, id, version } = parsed.data;
+    ({ status } =
+      kind === "task"
+        ? await deleteTask(actor, id, version)
+        : kind === "page"
+          ? await deletePage(actor, id, version)
+          : await deleteFiles(actor, [id]));
+  } else return { ok: false, message: INVALID };
+  refresh();
+  if (status === "deleted") {
+    return { ok: true, message: "Es liegt wieder im Papierkorb." };
+  }
+  return {
+    ok: false,
+    message:
+      status === "version_conflict"
+        ? "Es wurde inzwischen geändert und bleibt deshalb wiederhergestellt."
+        : "Das lässt sich nicht mehr zurücknehmen. Es bleibt wiederhergestellt.",
+  };
 }
 
 /** The places into which something of this workspace can be restored. */

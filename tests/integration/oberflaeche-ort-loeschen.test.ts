@@ -162,6 +162,18 @@ describe.each(KINDS)("a %s", (kind) => {
     const [status, html] = await open(page(kind, id), "member");
     expect(status).toBe(200);
     expect(html).toContain(name);
+
+    // Restored by accident, for example with a swipe.
+    for (const who of ["member", ...WITHOUT] as const) {
+      expect(await act("takeBackRestoreAction", who, restoration)).toContain(
+        '"ok":false',
+      );
+    }
+    expect(isTrashed(id)).toBe(false);
+    expect(
+      await act("takeBackRestoreAction", "manager", restoration),
+    ).toContain('"ok":true');
+    expect(isTrashed(id)).toBe(true);
   });
 
   it("comes back from the message about its deletion, once", async () => {

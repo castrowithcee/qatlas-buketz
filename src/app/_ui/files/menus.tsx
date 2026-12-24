@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fileContentPath } from "@/lib/auth/routes";
 import { Button } from "../button";
 import { download } from "../download";
 import { Menu, type MenuItem } from "../menu";
+import { RowPulled } from "../swipe-row";
 import { useFileCommands } from "./commands";
 import { PLACE_GROUPS, type Spot, type Subject } from "./subject";
 
@@ -23,6 +24,7 @@ export function FileMenu({
     useFileCommands();
   // A folder may hold hundreds of rows, so the items come with the first click.
   const [used, setUsed] = useState(false);
+  const isPulled = useContext(RowPulled);
   const isFile = subject.kind === "file";
   const mayEdit = canEdit(subject);
   const items: (MenuItem & { run: () => void })[] = [
@@ -94,7 +96,7 @@ export function FileMenu({
         icon="actions"
         // In pixels: with large text it would take the room of the title.
         className="min-w-[32px]! shrink-0 px-0! pointer-coarse:min-w-[44px]!"
-        items={used ? items : []}
+        items={used || isPulled ? items : []}
         onSelect={(chosen) => items.find(({ id }) => id === chosen)!.run()}
       />
     </span>

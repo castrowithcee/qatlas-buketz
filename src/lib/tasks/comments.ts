@@ -88,7 +88,13 @@ export type ListCommentsResult =
 export function listComments(
   actor: Actor,
   taskId: string,
-  input: { descending: boolean; limit: number; after: string | null },
+  input: {
+    descending: boolean;
+    limit: number;
+    after: string | null;
+    /** Whether the page begins with the comment `after` itself. */
+    including?: boolean;
+  },
 ): Promise<ListCommentsResult> {
   if (!UUID.test(taskId)) return Promise.resolve({ status: "not_found" });
   return withActingAccount(actor, async (client) => {
@@ -109,7 +115,7 @@ export function listComments(
     const result = await client.query<Comment>(
       `SELECT ${COMMENT_COLUMNS} FROM task_comment c
         WHERE c.task_id = $1
-          AND ($2::uuid IS NULL OR (c.created_at, c.id) ${compare}
+          AND ($2::uuid IS NULL OR (c.created_at, c.id) ${compare}${input.including ? "=" : ""}
                (SELECT l.created_at, l.id FROM task_comment l WHERE l.id = $2))
         ORDER BY c.created_at ${direction}, c.id ${direction}
         LIMIT $3`,

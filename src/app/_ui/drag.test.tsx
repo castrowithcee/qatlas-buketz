@@ -9,6 +9,7 @@ import {
   dropZone,
   type Drop,
 } from "./drag";
+import { takeTouch } from "./touch";
 
 afterEach(() => {
   cleanup();
@@ -448,6 +449,18 @@ describe("DragArea beyond itself", () => {
       vi.runAllTimers();
       expect(onDrop).toHaveBeenCalledOnce();
       expect(onDrop.mock.calls[0]![0]).toMatchObject({ list: "p" });
+    });
+
+    it("is not picked up while the finger swipes", () => {
+      vi.useFakeTimers();
+      const { onDrop } = setup();
+      fireEvent.pointerDown(link(), touch);
+      expect(takeTouch()).toBe(true);
+      vi.advanceTimersByTime(500);
+      expect(isKept("touchmove")).toBe(false);
+      fireEvent.pointerUp(window, touch);
+      vi.runAllTimers();
+      expect(onDrop).not.toHaveBeenCalled();
     });
 
     it("opens the menu when it was held without travel", () => {

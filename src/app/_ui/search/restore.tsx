@@ -20,6 +20,8 @@ import { LosingReaders, NewReaders } from "../new-readers";
 import { reloadPlace } from "../page-tree-store";
 import { placeLabel } from "../place-names";
 import { Sheet } from "../sheet";
+import { RowSwipe } from "../swipe-row";
+import { offerUndo } from "../undo";
 import { TRASH_KINDS } from "./address";
 import { hitPath, type ShownHit } from "./hit";
 
@@ -65,7 +67,13 @@ export type RestoreRefusal = {
 export type TrashActions = {
   restore: (
     input: Restoration,
-  ) => Promise<{ status: "restored" } | RestorePreview | RestoreRefusal>;
+  ) => Promise<
+    { status: "restored"; version: number } | RestorePreview | RestoreRefusal
+  >;
+  /** Puts back into the trash what `restore` took out, with the version it had then. */
+  takeBack: (
+    input: Pick<Restoration, "kind" | "id" | "version">,
+  ) => Promise<{ ok: boolean; message: string }>;
   preview: (input: Restoration) => Promise<RestorePreview | RestoreRefusal>;
   /** Null when they cannot be read. */
   targets: (workspaceId: string) => Promise<RestoreTarget[] | null>;
@@ -349,6 +357,7 @@ export function useRestore(
     hit: ShownHit,
     target?: RestoreTarget,
     confirmed?: Pick<Restoration, "seen" | "copyLeft">,
+    canUndo = false,
   ) {
     if (sending.current) return null;
     sending.current = true;
@@ -363,6 +372,20 @@ export function useRestore(
     sending.current = false;
     setBusy(undefined);
     if (answer.status === "restored") {
+      const undoable = () => {
+        if (!canUndo) return;
+        const { version } = answer;
+        const { kind, id, title } = hit;
+        offerUndo({
+          text: `„${title}“ ist wiederhergestellt.`,
+          undo: async () => {
+            const back = await actions.takeBack({ kind, id, version });
+            if (back.ok && kind === "page") reloadPlace(place.id);
+            return back;
+          },
+        });
+      };
+      const place = target ?? hit.place;
       if (isPlace(hit)) {
         drop(hit);
         setDone({
@@ -370,9 +393,9 @@ export function useRestore(
           place: null,
           href: hitPath({ ...hit, deletion: null })!,
         });
+        undoable();
         return null;
       }
-      const place = target ?? hit.place;
       const { id: workspaceId } = hit.workspace;
       let href = taskPath(workspaceId, place.id, hit.id);
       if (hit.kind !== "task" && place.kind !== "base") {
@@ -382,6 +405,7 @@ export function useRestore(
       }
       drop(hit);
       setDone({ hit, place, href });
+      undoable();
       return null;
     }
     if (answer.status === "preview") return answer;
@@ -420,6 +444,15 @@ export function useRestore(
               look={look}
               load={actions.targets}
               onChoose={(target) => setChosen({ hit, target })}
+            />
+          )}
+          {look === "row" && (
+            <RowSwipe
+              right={{
+                icon: "restore",
+                label: "Wiederherstellen",
+                run: () => void send(hit, undefined, undefined, true),
+              }}
             />
           )}
         </>

@@ -38,6 +38,12 @@
   --notice: light-dark(#7c4a03, #efc06f);
   --notice-soft: light-dark(#fcf1dc, #34280f);
 
+  /* What a swiped row uncovers. */
+  --swipe: light-dark(#5b6575, #4a5260);
+  --swipe-positive: light-dark(#177a4b, #1d7a4d);
+  --swipe-negative: light-dark(#c0362c, #b23a31);
+  --swipe-fg: light-dark(#ffffff, #ffffff);
+
   /* Label colours: mid tones that stand out on the light and the dark background. */
   --label-gray: #7c8493;
   --label-red: #dc4a4a;
@@ -113,6 +119,10 @@
   --color-notice: var(--notice);
   --color-notice-soft: var(--notice-soft);
   --color-mark-yellow: var(--mark-yellow);
+  --color-swipe: var(--swipe);
+  --color-swipe-positive: var(--swipe-positive);
+  --color-swipe-negative: var(--swipe-negative);
+  --color-swipe-fg: var(--swipe-fg);
 
   --radius-control: 0.4375rem;
   --radius-box: 0.625rem;
