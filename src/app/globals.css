@@ -920,6 +920,19 @@ html:has(dialog[data-open-as="whole"]) {
     overflow-wrap: anywhere;
     tab-size: 2;
   }
+  .formula-syntax,
+  .formula-example {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    overflow-wrap: anywhere;
+  }
+  .formula-syntax {
+    color: var(--ink-purple);
+  }
+  .formula-example {
+    font-size: 0.78125rem;
+    line-height: 1.75;
+    white-space: pre-wrap;
+  }
   .formula-function {
     color: var(--ink-purple);
     font-weight: 600;

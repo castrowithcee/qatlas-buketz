@@ -12,7 +12,10 @@ export type ChipLook = {
   state: "present" | "hidden" | "deleted" | "wrong" | "text";
 };
 
-const TYPE_ICONS = { ...BASE_FIELD_TYPE_ICONS, formula: "formula" } as const;
+export const TYPE_ICONS = {
+  ...BASE_FIELD_TYPE_ICONS,
+  formula: "formula",
+} as const;
 export const CHIP_ICONS: IconName[] = [
   ...new Set<IconName>([...Object.values(TYPE_ICONS), "lock", "warning"]),
 ];

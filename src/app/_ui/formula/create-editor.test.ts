@@ -421,6 +421,29 @@ describe("inserting", () => {
     expect(editor.at()).toBe(8);
   });
 
+  it("steps over a bracket that is closed already", () => {
+    const type = (editor: ReturnType<typeof edit>) => {
+      const { from, to } = editor.view.state.selection;
+      return editor.view.someProp("handleTextInput", (handle) =>
+        handle(editor.view, from, to, ")", () => editor.view.state.tr),
+      );
+    };
+    const editor = edit("ROUND(SUM(1))");
+    editor.select(11);
+    expect(type(editor)).toBe(true);
+    expect(editor.at()).toBe(12);
+    expect(editor.text()).toBe("ROUND(SUM(1))");
+    for (const [text, at] of [
+      ["ROUND(SUM(1)", 11],
+      ['ROUND("a)")', 8],
+      ["ROUND(1)", 8],
+    ] as const) {
+      const other = edit(text);
+      other.select(at);
+      expect(type(other)).toBeFalsy();
+    }
+  });
+
   it("keeps values apart, each as a step of its own", () => {
     const editor = edit();
     insertField(editor.view, [PRICE]);

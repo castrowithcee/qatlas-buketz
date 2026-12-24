@@ -10,22 +10,29 @@ import {
   useState,
 } from "react";
 import type { FormulaError, FormulaPlace } from "@/lib/formulas";
+import { Button } from "../button";
 import { Icon } from "../icons";
+import { Announce } from "./announce";
 import { CHIP_ICONS } from "./chip";
 import { createFormulaEditor } from "./create-editor";
+import { replaceRange } from "./insert";
 import { formulaState, setErrors, setPlace } from "./state";
 
-const TOO_LONG =
-  "Eine Formel hat höchstens 10.000 Zeichen. Diese Änderung wurde nicht übernommen.";
+type Message = Pick<FormulaError, "message"> & Partial<FormulaError>;
+const TOO_LONG: Message = {
+  message:
+    "Eine Formel hat höchstens 10.000 Zeichen. Diese Änderung wurde nicht übernommen.",
+};
 const NONE: FormulaError[] = [];
 
-/** Where a formula is written, with its fields as chips and its first error below. */
+/** Where a formula is written, with its fields as chips, its first error below and what mends it. */
 export function FormulaInput({
   label,
   placeholder = "Zum Beispiel {Preis} * {Bestand}",
   stored,
   place: { schema, tableId },
   errors = NONE,
+  isChoosing = false,
   onReady,
   onChange,
 }: {
@@ -37,6 +44,8 @@ export function FormulaInput({
   place: FormulaPlace;
   /** Those that the check does not know, about the text that was last given to `onChange`. */
   errors?: FormulaError[];
+  /** There is a list to choose from, so that what is typed is not mended yet. */
+  isChoosing?: boolean;
   /** The cursor is where the text ends. */
   onReady?: (editor: Editor) => void;
   /** After every change of the text or the fields. `formulaState` and `storedFormula` tell what it says. */
@@ -46,7 +55,7 @@ export function FormulaInput({
   const field = useRef<HTMLDivElement>(null);
   const icons = useRef<HTMLSpanElement>(null);
   const editor = useRef<Editor>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
   const place = useMemo(() => ({ schema, tableId }), [schema, tableId]);
 
   const create = useEffectEvent(() =>
@@ -67,7 +76,7 @@ export function FormulaInput({
   const read = useEffectEvent((changed: Editor) => {
     const { errors, analysis } = formulaState(changed.state);
     const isEmpty = analysis.written.text.trim() === "";
-    setMessage((isEmpty ? undefined : errors[0]?.message) ?? null);
+    setMessage((isEmpty ? undefined : errors[0]) ?? null);
   });
   const change = useEffectEvent((changed: Editor) => onChange?.(changed));
   const ready = useEffectEvent((created: Editor) => {
@@ -99,6 +108,13 @@ export function FormulaInput({
     setErrors(editor.current!.view, errors);
   }, [errors]);
 
+  const { suggestion, start, end } = message ?? {};
+  const replacement = suggestion?.replacement;
+  const text =
+    message &&
+    (suggestion && replacement === undefined
+      ? `${message.message}. ${suggestion.text}`
+      : message.message);
   return (
     <div className="min-w-0">
       <span ref={icons} hidden>
@@ -112,18 +128,35 @@ export function FormulaInput({
         ref={field}
         className="border-control bg-bg has-[:focus-visible]:outline-accent rounded-box border has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-1"
       />
-      <p
-        id={id}
-        role="status"
-        className="text-negative mt-2 flex min-h-6 items-start gap-1.5 text-[0.8125rem]"
-      >
-        {message && (
-          <>
-            <Icon name="warning" className="mt-0.5 size-4" />
-            <span>{message}</span>
-          </>
+      <div className="mt-2 flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem]">
+        <p
+          id={id}
+          className="text-negative flex min-w-0 items-start gap-1.5 wrap-anywhere empty:hidden"
+        >
+          {message && (
+            <>
+              <Icon name="warning" className="mt-0.5 size-4" />
+              <span>{text}</span>
+            </>
+          )}
+        </p>
+        {suggestion && replacement !== undefined && !isChoosing && (
+          <Button
+            // Keeps the keyboard of a phone.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() =>
+              replaceRange(
+                editor.current!.view,
+                { start: start!, end: end! },
+                replacement,
+              )
+            }
+          >
+            {suggestion.text}
+          </Button>
         )}
-      </p>
+      </div>
+      <Announce text={text ?? ""} />
     </div>
   );
 }

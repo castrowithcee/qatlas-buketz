@@ -1,7 +1,7 @@
 import { TextSelection, type EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { FORMULA_FUNCTIONS } from "@/lib/formulas";
-import { toText, type FieldPath } from "./document";
+import { textSlice, toDocument, toText, type FieldPath } from "./document";
 import { applyStep, formulaState } from "./state";
 
 /** What a list of suggestions needs to know, and how it writes what was chosen. */
@@ -107,4 +107,38 @@ export function insertField(
   ]);
   applyStep(view, tr);
   view.focus();
+}
+
+/** Other text in place of a stretch of the formula, such as one that mends an error. */
+export function replaceRange(
+  view: EditorView,
+  range: { start: number; end: number },
+  text: string,
+) {
+  const { written } = formulaState(view.state).analysis;
+  const { from, to } = toDocument(written, range);
+  const { tr, schema } = view.state;
+  tr.replace(from, to, textSlice(schema, text));
+  tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(to)));
+  applyStep(view, tr);
+  view.focus();
+}
+
+/** A bracket that is closed already is stepped over, because a phone has no arrow keys. */
+export function typeOver(
+  view: EditorView,
+  from: number,
+  to: number,
+  text: string,
+): boolean {
+  const { state } = view;
+  if (text !== ")" || from !== to) return false;
+  if (target(state, {}).next !== ")" || cursorIn(state)?.isInText) return false;
+  const isOpen = formulaState(state).analysis.pieces.some(
+    (piece) => piece.kind === "bracket" && piece.partner === null,
+  );
+  if (isOpen) return false;
+  const next = TextSelection.create(state.doc, to + 1);
+  view.dispatch(state.tr.setSelection(next).scrollIntoView());
+  return true;
 }

@@ -85,7 +85,8 @@ export function setErrors(view: EditorView, errors: FormulaError[]) {
   });
 }
 
-const classOf = (piece: FormulaPiece): string | null => {
+/** How a part of a formula is shown. */
+export const classOf = (piece: FormulaPiece): string | null => {
   switch (piece.kind) {
     case "bracket":
       return `formula-bracket-${piece.depth % 3}`;
@@ -206,7 +207,8 @@ function matchingBrackets(state: EditorState): Decoration[] {
   });
 }
 
-const isUndo = (tr: Transaction) => tr.getMeta("history$") !== undefined;
+/** Also when it is done again. */
+export const isUndo = (tr: Transaction) => tr.getMeta("history$") !== undefined;
 
 /** Keeps what the formula says next to its document, shows it, and turns names in braces into chips. */
 export function formulaPlugin({
@@ -239,11 +241,14 @@ export function formulaPlugin({
       apply(tr, before) {
         const message = tr.getMeta(key) as Message | undefined;
         if (!tr.docChanged && !message) return before;
-        const analysis = analyse(
-          tr.doc,
-          message?.place ?? before.analysis.place,
-          before.analysis,
-        );
+        const analysis =
+          tr.docChanged || message?.place
+            ? analyse(
+                tr.doc,
+                message?.place ?? before.analysis.place,
+                before.analysis,
+              )
+            : before.analysis;
         // Another look of the text that is being composed would end the composition.
         if (tr.getMeta("composition") !== undefined) {
           const { checked } = analysis;

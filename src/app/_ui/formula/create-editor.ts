@@ -7,6 +7,7 @@ import type { IconName } from "../icons";
 import { analyse, keepMeaning } from "./analysis";
 import { formulaClipboard } from "./clipboard";
 import { readStored } from "./document";
+import { typeOver } from "./insert";
 import { formulaNodes } from "./nodes";
 import { formulaPlugin } from "./state";
 
@@ -73,6 +74,7 @@ export function createFormulaEditor({
       }),
     ],
     editorProps: {
+      handleTextInput: typeOver,
       attributes: {
         class: "formula-text",
         role: "textbox",
