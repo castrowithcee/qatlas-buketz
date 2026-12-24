@@ -115,7 +115,8 @@ test("builds an inventory alone on a phone", async ({ page, member }) => {
     await hydrated(button(main, "Feld"));
     await button(main, "Feld").click();
     await sheet.getByLabel("Name", { exact: true }).fill(field);
-    await sheet.getByLabel("Typ", { exact: true }).selectOption(type);
+    // The options count as text of the label.
+    await sheet.getByLabel(/^Typ/).selectOption(type);
     if (field === "Preis") {
       await sheet.getByLabel("Zahlenformat").selectOption("Betrag");
     }
@@ -163,7 +164,7 @@ test("builds an inventory alone on a phone", async ({ page, member }) => {
     }
     await button(entry, /^Art /).click();
     const editor = editorOf(page, "Art");
-    await editor.getByLabel("Art", { exact: true }).selectOption(kind);
+    await editor.getByLabel(/^Art/).selectOption(kind);
     // A choice is saved without a button.
     await expect(editor).toBeHidden();
     await expect(button(entry, /^Art /)).toContainText(kind);
