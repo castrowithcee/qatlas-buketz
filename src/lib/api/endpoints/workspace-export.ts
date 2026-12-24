@@ -22,6 +22,7 @@ import {
   pageVersionSchema,
   teamspaceSchema,
 } from "./projektwissen";
+import { symbolSchema } from "./symbol-schema";
 import { linkSchema } from "./verweise";
 import { projectSchema, workspaceParamsSchema } from "./zugriff";
 
@@ -30,6 +31,23 @@ import { projectSchema, workspaceParamsSchema } from "./zugriff";
 const personSchema = z.object({ id: z.uuid(), name: z.string() });
 const valueWithPerson = z.union([valueField, personSchema]);
 const hiddenCount = z.int().min(0);
+
+const symbolField = symbolSchema
+  .pick({ icon: true, color: true, showsImage: true })
+  .extend({
+    image: z
+      .object({
+        contentType: symbolSchema.shape.image.unwrap().shape.contentType,
+        data: z.base64().meta({ description: "The content as Base64." }),
+      })
+      .nullable()
+      .meta({
+        description:
+          "Also there while the icon is shown. null without one, and nothing tells of one that the virus scan has not released.",
+      }),
+  })
+  .nullable()
+  .meta({ description: "What stands beside the name, null without a symbol." });
 
 // The entries of the lists of the API, without the versions, which only a change needs.
 const catalogs = Object.fromEntries(
@@ -44,6 +62,7 @@ const catalogs = Object.fromEntries(
 const exportedProjectSchema = projectSchema
   .omit({ personalAreaId: true, version: true, role: true, progress: true })
   .extend({
+    symbol: symbolField,
     customFields: z.record(z.uuid(), valueWithPerson).meta({
       description:
         "Values of the custom fields of the project itself by field id, also of archived ones. An account is an object with id and name, an option its id. A field that is missing here is empty.",
@@ -245,6 +264,7 @@ const exportedPageSchema = pageSchema
         "Date of the last change of title, type or content in UTC. updatedAt, updatedBy and updatedByAgent are about the same change.",
     }),
     ...placeShape,
+    symbol: symbolField,
     links: z.array(linkSchema.omit({ title: true })).meta({
       description:
         "What the page is linked with, in both directions, as far as the account sees the other end. Those of the text follow a change of it after a few seconds.",
@@ -314,7 +334,11 @@ export const workspaceExportSchema = z.object({
   asOf: z.iso.datetime().meta({
     description: "All content is as it was at this moment.",
   }),
-  workspace: z.object({ id: z.uuid(), name: z.string() }),
+  workspace: z.object({
+    id: z.uuid(),
+    name: z.string(),
+    symbol: symbolField,
+  }),
   exportedBy: personSchema.meta({
     description: "The account whose rights decided about the content.",
   }),
@@ -354,7 +378,11 @@ export const workspaceExportSchema = z.object({
     .array(exportedProjectSchema)
     .meta({ description: "By id, archived ones included." }),
   teamspaces: z
-    .array(teamspaceSchema.omit({ version: true, role: true }))
+    .array(
+      teamspaceSchema
+        .omit({ version: true, role: true })
+        .extend({ symbol: symbolField }),
+    )
     .meta({ description: "Archived ones last." }),
   tasks: z.array(exportedTaskSchema).meta({
     description:
@@ -389,7 +417,7 @@ export const workspaceExportEndpoints: Endpoint[] = [
     method: "GET",
     path: EXPORT,
     summary: "Download a workspace as JSON",
-    description: `For every member of the workspace, with a session or a token. Contains what the account may read, a token only the places it reaches: rights to administer the workspace open no project. The document has the format ${WORKSPACE_EXPORT_FORMAT} in version ${WORKSPACE_EXPORT_FORMAT_VERSION}. It holds catalogs, custom fields, projects, teamspaces, tasks with their comments, pages with their blocks, the folders for files, and files without their contents, which only the archive has. The history and the earlier versions of a task, a page or a file are only there for who may see them in its place, for a task in one of its projects. Otherwise they are null and the last change is a date without person and time. Of tasks, projects, fields and linked objects that the account does not see, a task or a page tells the number at most. A text stays as it was written, also where somebody typed an id or an address into it. Personal areas and their projects are not part of it, not even the own ones, and notIncluded does not count them. A link to a page or task there counts as hidden, like a task there that blocks another one or is its parent. Bases and what is in the trash are not part of it, notIncluded tells how many bases, hidden projects and hidden teamspaces are missing. Persons appear with id and name only, agents with the name of their token. All of it is one state of the database, changes during the download do not appear. The download is only complete when it ends as valid JSON: ${ENDING} and after an hour. ${PLACES}`,
+    description: `For every member of the workspace, with a session or a token. Contains what the account may read, a token only the places it reaches: rights to administer the workspace open no project. The document has the format ${WORKSPACE_EXPORT_FORMAT} in version ${WORKSPACE_EXPORT_FORMAT_VERSION}. It holds catalogs, custom fields, projects, teamspaces, tasks with their comments, pages with their blocks, the symbols of the workspace, its projects, teamspaces and pages, the folders for files, and files without their contents, which only the archive has. The history and the earlier versions of a task, a page or a file are only there for who may see them in its place, for a task in one of its projects. Otherwise they are null and the last change is a date without person and time. Of tasks, projects, fields and linked objects that the account does not see, a task or a page tells the number at most. A text stays as it was written, also where somebody typed an id or an address into it. Personal areas and their projects are not part of it, not even the own ones, and notIncluded does not count them. A link to a page or task there counts as hidden, like a task there that blocks another one or is its parent. Bases and what is in the trash are not part of it, notIncluded tells how many bases, hidden projects and hidden teamspaces are missing. Persons appear with id and name only, agents with the name of their token. All of it is one state of the database, changes during the download do not appear. The download is only complete when it ends as valid JSON: ${ENDING} and after an hour. ${PLACES}`,
     params: workspaceParamsSchema,
     limit: "exports",
     streamed: true,

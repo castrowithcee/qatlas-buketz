@@ -4,6 +4,8 @@ import {
   clientHasPlacePermission,
   type ProjectPermission,
 } from "@/lib/permissions";
+import { selectSymbolsOf } from "@/lib/symbols/read";
+import type { PageSymbol } from "@/lib/symbols/rules";
 import { ConversionError } from "./collab";
 import { readPageContent } from "./content-read";
 import type { Heading } from "./format/html";
@@ -58,8 +60,9 @@ export type PageView = {
   /** Of the content. */
   revision: number;
   hasChildren: boolean;
+  symbol: PageSymbol | null;
   /** The pages it lies under, the top one first. */
-  ancestors: { id: string; title: string }[];
+  ancestors: { id: string; title: string; symbol: PageSymbol | null }[];
   lastChange: LastChange;
 };
 
@@ -91,7 +94,20 @@ export function getPageView(
         WHERE p.id = $1 AND pl.id = $2 AND pl.kind = $3`,
       [pageId, place.id, place.kind, timeZone],
     );
-    return rows[0] ?? null;
+    const page = rows[0];
+    if (!page) return null;
+    const symbolOf = await selectSymbolsOf(client, [
+      page.id,
+      ...page.ancestors.map(({ id }) => id),
+    ]);
+    return {
+      ...page,
+      symbol: symbolOf(page.id),
+      ancestors: page.ancestors.map((one) => ({
+        ...one,
+        symbol: symbolOf(one.id),
+      })),
+    };
   });
 }
 

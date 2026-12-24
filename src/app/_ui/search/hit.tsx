@@ -18,6 +18,7 @@ import { Actor, actorLabel } from "../actor";
 import { buttonClass } from "../button";
 import { Chip } from "../chip";
 import { Icon, type IconName } from "../icons";
+import { InlineSign, SymbolTile, useShownSymbol } from "../symbol";
 import { SHARED_NAME, utcDay } from "./address";
 import { Marked } from "./marked";
 
@@ -97,7 +98,14 @@ export function HitTitle({ hit }: { hit: ShownHit }) {
   return hit.kind === "comment" ? <>Kommentar zu „{title}“</> : title;
 }
 
-export function HitIcon({ kind }: { kind: SearchKind }) {
+export function HitIcon({ hit }: { hit: ShownHit }) {
+  const { kind, id, title, symbol } = hit;
+  const known = useShownSymbol(id) ?? symbol;
+  if (known && kind !== "task" && kind !== "comment" && kind !== "file") {
+    return (
+      <SymbolTile kind={kind} id={id} name={title} symbol={known} size="list" />
+    );
+  }
   return (
     <span className="bg-raise text-muted group-data-selected:@min-[58rem]:bg-active flex size-8 shrink-0 items-center justify-center rounded-[0.5625rem]">
       <Icon name={KINDS[kind].icon} />
@@ -114,6 +122,24 @@ export function pathText(hit: ShownHit, withWorkspace: boolean): string {
       : (hit.place?.name ?? SHARED_NAME),
     ...(hit.path ?? []).map(({ title }) => title),
   ].join(" / ");
+}
+
+/** The same with the symbol of the place. */
+export function HitPath({
+  hit,
+  withWorkspace,
+}: {
+  hit: ShownHit;
+  withWorkspace: boolean;
+}) {
+  const { kind, place } = hit;
+  if (KINDS[kind].isPlace || !place) return pathText(hit, withWorkspace);
+  return (
+    <>
+      <InlineSign kind={place.kind} id={place.id} className="size-3.5" />
+      {pathText(hit, withWorkspace)}
+    </>
+  );
 }
 
 const URGENT_DAYS = 7;
@@ -168,7 +194,7 @@ export function HitFacts({
 }) {
   const person = personText(hit);
   const facts = [
-    pathText(hit, withWorkspace),
+    <HitPath key="path" hit={hit} withWorkspace={withWorkspace} />,
     hit.section?.text,
     hit.deletion
       ? `Gelöscht${person ? ` von ${person}` : ""}, ${dayText(hit.updatedOn, today)}`
@@ -250,7 +276,7 @@ export function HitRow({
       }}
       className="rounded-box has-[[data-hit]:focus-visible]:outline-accent data-selected:@min-[58rem]:bg-raise group relative flex gap-3 px-2 py-2.5 has-[[data-hit]:focus-visible]:outline-2 has-[[data-hit]:focus-visible]:-outline-offset-2 md:scroll-mt-(--search-head)"
     >
-      <HitIcon kind={hit.kind} />
+      <HitIcon hit={hit} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex flex-wrap items-baseline gap-x-3">
           <HitLink
@@ -318,7 +344,7 @@ export function HitPreview({
           <HitTitle hit={hit} />
         </h2>
         <p className="text-muted text-[0.8125rem] wrap-anywhere">
-          {pathText(hit, withWorkspace)}
+          <HitPath hit={hit} withWorkspace={withWorkspace} />
         </p>
       </div>
       <HitState hit={hit} />

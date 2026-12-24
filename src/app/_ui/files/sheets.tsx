@@ -1,19 +1,13 @@
 "use client";
 
-import {
-  useEffect,
-  useEffectEvent,
-  useState,
-  type ComponentProps,
-} from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { UsageSummary } from "@/lib/files";
 import { FILE_NAME_MAX_LENGTH } from "@/lib/files/rules";
-import { Select } from "../choice";
 import { Field } from "../form";
 import { FormSheet } from "../form-sheet";
 import { NewReaders } from "../new-readers";
 import { Target } from "../page-sheets";
-import { placeLabel } from "../place-names";
+import { PlacePicker } from "../place-picker";
 import type { FileAnswer } from "./actions";
 import { useFileCommands } from "./commands";
 import { FolderLevel } from "./folder-level";
@@ -21,8 +15,6 @@ import { placeOf, type Spot, type Subject } from "./subject";
 import { USAGE_NOUNS } from "./usages";
 
 // The sheets of the menus of files. What was entered stays through every refusal.
-
-const PLACE_KINDS = { project: "Projekt", teamspace: "Teamspace" };
 
 /** Which boards, pages and tasks use the files, as far as the account sees them. */
 function UsageNote({ usages }: { usages: UsageSummary }) {
@@ -232,10 +224,14 @@ export function MoveSheet({
         if (next.status === "preview") setShown({ of: placeId, answer: next });
       }}
     >
-      <PlaceSelect
+      <PlacePicker
+        label="Ort"
+        name="place"
+        places={places}
+        empty="Ort wählen"
         value={placeId}
-        onChange={(event) => {
-          setPlaceId(event.target.value);
+        onChange={(id) => {
+          setPlaceId(id);
           setFolderId(null);
           setError(undefined);
         }}
@@ -312,6 +308,7 @@ export function UploadSheet({
   onClose: () => void;
 }) {
   const { places, upload } = useFileCommands();
+  const [error, setError] = useState<string>();
   return (
     <FormSheet
       title={
@@ -320,42 +317,22 @@ export function UploadSheet({
           : `${files.length} Dateien hochladen`
       }
       submit="Hochladen"
-      error={undefined}
+      error={error}
       onClose={onClose}
       onSend={async (form) => {
         const place = places.find(({ id }) => id === form.get("place"));
         if (place) upload(files, { place, folderId: null });
+        else setError("Wähle zuerst einen Ort.");
       }}
     >
-      <PlaceSelect
-        data-autofocus
-        required
-        empty={
-          places.some(({ kind }) => kind === "personal")
-            ? "Ort wählen"
-            : "Projekt oder Teamspace wählen"
-        }
+      <PlacePicker
+        label="Ort"
+        name="place"
+        places={places}
+        empty="Ort wählen"
+        autoFocus
+        onChange={() => setError(undefined)}
       />
     </FormSheet>
-  );
-}
-
-function PlaceSelect(
-  select: Omit<ComponentProps<typeof Select>, "label" | "name" | "options">,
-) {
-  const { places } = useFileCommands();
-  return (
-    <Select
-      label="Ort"
-      name="place"
-      options={places.map(({ id, kind, name }) => ({
-        id,
-        name:
-          kind === "personal"
-            ? placeLabel(kind, name)
-            : `${name} (${PLACE_KINDS[kind]})`,
-      }))}
-      {...select}
-    />
   );
 }

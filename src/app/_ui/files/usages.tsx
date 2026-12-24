@@ -8,6 +8,7 @@ import {
 } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/attachment-actions";
 import { Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
+import { InlineSign } from "@/app/_ui/symbol";
 
 export const USAGE_NOUNS = {
   board: "Board",
@@ -101,6 +102,9 @@ export function FileUsages({
               <span className="text-muted">
                 {`${USAGE_NOUNS[usage.kind]}: `}
               </span>
+              {usage.symbol && (
+                <InlineSign kind="page" id={usage.id} symbol={usage.symbol} />
+              )}
               {usage.href ? (
                 <Link
                   href={usage.href}

@@ -3,6 +3,8 @@ import type { Actor } from "@/lib/auth/actor";
 import type { StatusCategory } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
 import type { PagePlace } from "@/lib/pages";
+import { selectSymbolsOf } from "@/lib/symbols/read";
+import type { PageSymbol } from "@/lib/symbols/rules";
 import type { LinkKind } from "./address";
 import { headingAbove } from "./derive";
 import { selectLinks, seesObject, type Link } from "./read";
@@ -22,6 +24,8 @@ export type LinkEntry = {
   kind: LinkKind;
   id: string;
   title: string;
+  /** Of a page. */
+  symbol: PageSymbol | null;
   /** Linked by hand, the only links that can be removed. */
   manual: boolean;
   /** Null when no text names it. */
@@ -87,6 +91,7 @@ export function getLinkOverview(
          JOIN place pl ON pl.id = p.place_id WHERE p.id = ANY ($1::uuid[])`,
       [[...idsOf("page"), ...idsOf("board")]],
     );
+    const symbolOf = await selectSymbolsOf(client, idsOf("page"));
     const tasks = await client.query<
       TaskStatus & { taskId: string; projectId: string | null }
     >(
@@ -124,6 +129,7 @@ export function getLinkOverview(
           kind: link.kind,
           id: link.id,
           title: link.title,
+          symbol: symbolOf(link.id),
           manual: false,
           named: null,
           place: page ? { kind: page.placeKind, id: page.placeId } : null,

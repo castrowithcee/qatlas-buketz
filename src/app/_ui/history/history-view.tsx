@@ -76,7 +76,13 @@ export function HistoryView({
   list,
   compare,
 }: {
-  object: { href: string; name: string; icon: IconName };
+  object: {
+    href: string;
+    name: string;
+    icon: IconName;
+    /** In place of the icon. */
+    sign?: ReactNode;
+  };
   /** Of this page. */
   path: string;
   query: Query;
@@ -128,7 +134,7 @@ export function HistoryView({
           href={object.href}
           className="text-muted hover:text-fg min-h-target ml-1 flex min-w-0 items-center gap-1.5 text-sm"
         >
-          <Icon name={object.icon} />
+          {object.sign ?? <Icon name={object.icon} />}
           <span className="truncate">{object.name}</span>
         </HistoryBack>
       </header>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PagePlace } from "@/lib/pages";
 import { PAGE_TITLE_MAX_LENGTH } from "@/lib/pages/rules";
 import { Button } from "./button";
@@ -16,7 +16,8 @@ import type { SheetProps } from "./page-commands";
 import { LevelRest, useLevel } from "./page-level";
 import { INDENTED, INDENTED_LEVELS, type TreePage } from "./page-tree-part";
 import { reloadPlace } from "./page-tree-store";
-import { placeLabel } from "./place-names";
+import { PlacePicker } from "./place-picker";
+import { Sign } from "./symbol";
 
 /** The sheets of the page menu. What was entered stays through every refusal. */
 
@@ -219,9 +220,12 @@ export function Target({
   now,
   chosen,
   required = true,
+  sign,
   onChoose,
 }: {
   label: string;
+  /** Before the label, decorative. */
+  sign?: ReactNode;
   /** The page lies there already. */
   now: boolean;
   /** Chosen from the start. */
@@ -240,6 +244,7 @@ export function Target({
         onChange={onChoose}
         className="accent-accent size-4 min-h-0 min-w-0 shrink-0"
       />
+      {sign}
       <span className="min-w-0 wrap-anywhere">
         {label}
         {now && <span className="text-muted"> (liegt jetzt hier)</span>}
@@ -305,6 +310,14 @@ export function TargetLevel({
                 )}
                 <Target
                   label={page.title}
+                  sign={
+                    <Sign
+                      kind="page"
+                      id={page.id}
+                      symbol={page.symbol}
+                      icon="file"
+                    />
+                  }
                   now={page.id === now}
                   chosen={page.id === chosen}
                   required={required}
@@ -335,8 +348,6 @@ export function TargetLevel({
   );
 }
 
-const KIND = { project: "Projekt", teamspace: "Teamspace" };
-
 export function PlaceSheet(props: SheetProps) {
   const { page, send, onDone, onClose } = props;
   const asked = useAsked(props, "places");
@@ -363,6 +374,7 @@ export function PlaceSheet(props: SheetProps) {
       }
       onClose={onClose}
       onSend={async () => {
+        if (!target) return setError("Wähle zuerst einen Ort.");
         setError(undefined);
         const answer = await send(
           preview ? "relocate" : "preview",
@@ -374,7 +386,7 @@ export function PlaceSheet(props: SheetProps) {
           },
         );
         if (answer.status === "done") {
-          return onDone(answer, { place: target!, parents: [] });
+          return onDone(answer, { place: target, parents: [] });
         }
         if (answer.status === "preview") {
           return setShown({ ...answer, of: targetId });
@@ -391,25 +403,14 @@ export function PlaceSheet(props: SheetProps) {
         </p>
       )}
       {places && places.length > 0 && (
-        <Select
+        <PlacePicker
           label="Neuer Ort"
           name="target"
-          required
-          empty={
-            places.some(({ kind }) => kind === "personal")
-              ? "Ort wählen"
-              : "Projekt oder Teamspace wählen"
-          }
-          options={places.map(({ id, kind, name }) => ({
-            id,
-            name:
-              kind === "personal"
-                ? placeLabel(kind, name)
-                : `${name} (${KIND[kind]})`,
-          }))}
+          empty="Ort wählen"
+          places={places}
           value={targetId}
-          onChange={(event) => {
-            setTargetId(event.target.value);
+          onChange={(id) => {
+            setTargetId(id);
             setCopyLeft(false);
             setError(undefined);
           }}

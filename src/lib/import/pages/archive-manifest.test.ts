@@ -38,9 +38,25 @@ const manifest = (change: object = {}) => ({
 const read = (value: unknown) =>
   readManifest(new TextEncoder().encode(JSON.stringify(value)));
 
+const symbol = (n: number) => ({
+  icon: "wine",
+  color: "#8c2f3f",
+  showsImage: true,
+  image: `pages/page-${n}/symbol.png`,
+});
+
 describe("the manifest of an archive of pages", () => {
   it("is taken as the export writes it", () => {
     expect(read(manifest())).toMatchObject({ status: "ok" });
+    const pages = [
+      { ...page(1), symbol: symbol(1) },
+      { ...page(2), symbol: { ...symbol(2), color: null, image: null } },
+      { ...page(3), symbol: null },
+    ];
+    expect(read(manifest({ pages }))).toMatchObject({
+      status: "ok",
+      manifest: { pages },
+    });
   });
 
   it.each([
@@ -77,6 +93,25 @@ describe("the manifest of an archive of pages", () => {
       { files: [file(1), { ...file(2), path: file(1).path }] },
     ],
     ["a page without a title", { pages: [{ ...page(1), title: " " }] }],
+    [
+      "the image of another page",
+      { pages: [page(1), { ...page(2), symbol: symbol(1) }] },
+    ],
+    [
+      "an image that is none",
+      {
+        pages: [
+          {
+            ...page(1),
+            symbol: { ...symbol(1), image: "pages/page-1/symbol.svg" },
+          },
+        ],
+      },
+    ],
+    [
+      "a color that is none",
+      { pages: [{ ...page(1), symbol: { ...symbol(1), color: "red" } }] },
+    ],
     ["a name with a path", { files: [{ ...file(1), name: "../a" }] }],
     [
       "a missing file with a path",
@@ -115,9 +150,9 @@ describe("the entries of an archive of pages", () => {
     "files/file-1/Plan 1.txt",
     "manifest.json",
   ];
-  const check = (entries: string[]) =>
+  const check = (entries: string[], change: object = {}) =>
     checkEntries(
-      manifest() as PageArchiveManifest,
+      manifest(change) as PageArchiveManifest,
       entries.map((path) => ({
         path,
         size: 1,
@@ -134,6 +169,11 @@ describe("the entries of an archive of pages", () => {
     expect(check([...paths.slice(1), "./manifest.json"])).toBe(
       "archive_entries",
     );
+    const pages = [{ ...page(1), symbol: symbol(1) }, page(2, "page-1")];
+    const image = "pages/page-1/symbol.png";
+    expect(check([...paths, image], { pages })).toBeNull();
+    expect(check(paths, { pages })).toBe("archive_entries");
+    expect(check([...paths, image])).toBe("archive_entries");
   });
 
   it.each(["../a", "/a", "a\\b", "C:/a", "files/file-1/../../../a"])(

@@ -449,6 +449,8 @@ INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
 INSERT INTO app.object_link (workspace_id, source_page_id, target_task_id) VALUES ('${data[0]!.id}', '${parentPage}', '${task}');
 INSERT INTO app.page_reference (page_id, workspace_id, block_id, target_project_id) VALUES ('${parentPage}', '${data[0]!.id}', 'b', '${projects[0]}');
 INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUES ('${parentPage}', '${data[0]!.id}', 'f', '${usedFile}');
+INSERT INTO app.symbol (workspace_id, project_id, page_id, icon, color) VALUES
+  ('${data[0]!.id}', NULL, NULL, 'wine', NULL), ('${data[0]!.id}', '${projects[0]}', NULL, NULL, '#4a7fe0'), ('${data[0]!.id}', NULL, '${parentPage}', 'leaf', '#3f9b57');
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${closed}', '${data[0]!.id}', 'Z, ${run}');
 BEGIN;
 WITH added AS (

@@ -7,8 +7,12 @@ import { Check } from "@/app/_ui/choice";
 import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { Disclosure } from "@/app/_ui/section";
+import { Named } from "@/app/_ui/symbol";
 import type { TokenLimits } from "@/lib/rate-limit/values";
 import { createTokenAction, revokeTokenAction } from "./actions";
+
+const archivedText = ({ archived }: { archived: boolean }) =>
+  archived ? " (archiviert)" : "";
 
 const LIMIT_FIELDS = [
   ["requests", "Anfragen je Minute"],
@@ -76,7 +80,11 @@ export function CreateTokenForm({
           {workspaces.map((workspace) => (
             <div key={workspace.id} className="flex flex-col">
               <Check {...chosen("workspace", workspace.id)}>
-                Workspace {workspace.name}
+                <Named
+                  kind="workspace"
+                  id={workspace.id}
+                  name={`Workspace ${workspace.name}`}
+                />
               </Check>
               {workspace.projects.length +
                 workspace.teamspaces.length +
@@ -91,8 +99,11 @@ export function CreateTokenForm({
                         key={project.id}
                         {...chosen("project", project.id)}
                       >
-                        Projekt {project.name}
-                        {project.archived && " (archiviert)"}
+                        <Named
+                          kind="project"
+                          id={project.id}
+                          name={`Projekt ${project.name}${archivedText(project)}`}
+                        />
                       </Check>
                     ))}
                   {workspace.teamspaces.map((teamspace) => (
@@ -100,14 +111,20 @@ export function CreateTokenForm({
                       key={teamspace.id}
                       {...chosen("teamspace", teamspace.id)}
                     >
-                      Teamspace {teamspace.name}
-                      {teamspace.archived && " (archiviert)"}
+                      <Named
+                        kind="teamspace"
+                        id={teamspace.id}
+                        name={`Teamspace ${teamspace.name}${archivedText(teamspace)}`}
+                      />
                     </Check>
                   ))}
                   {workspace.bases.map((base) => (
                     <Check key={base.id} {...chosen("base", base.id)}>
-                      Base {base.name}
-                      {base.archived && " (archiviert)"}
+                      <Named
+                        kind="base"
+                        id={base.id}
+                        name={`Base ${base.name}${archivedText(base)}`}
+                      />
                     </Check>
                   ))}
                   {workspace.personal.map((area) => (

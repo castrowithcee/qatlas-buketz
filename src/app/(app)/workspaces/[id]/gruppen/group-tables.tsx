@@ -10,6 +10,7 @@ import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
 import { Sheet } from "@/app/_ui/sheet";
+import { Sign, type SignKind } from "@/app/_ui/symbol";
 import {
   changeGroupLeadAction,
   removeGroupMemberAction,
@@ -332,7 +333,9 @@ export function GroupMemberTable({
 export type GroupPlaceRow = {
   id: string;
   name: string;
+  /** In words. */
   kind: string;
+  place: SignKind;
   role: string;
   /** Where the role is changed. */
   href: string;
@@ -345,6 +348,7 @@ export function GroupPlaceTable({ places }: { places: GroupPlaceRow[] }) {
       rows={places}
       name={(place) => place.name}
       renderName={(place, usual) => <Link href={place.href}>{usual}</Link>}
+      icon={({ id, place }) => <Sign kind={place} id={id} />}
       subline={(place) => place.kind}
       columns={[
         { key: "kind", title: "Art", render: (place) => place.kind },

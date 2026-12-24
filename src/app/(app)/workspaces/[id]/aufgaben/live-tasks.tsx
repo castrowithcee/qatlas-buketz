@@ -112,6 +112,7 @@ function TaskSheet({
         project && (
           <PaneHead
             href={projectPath(workspaceId, project.id)}
+            id={project.id}
             name={project.name}
             color={project.color}
           />

@@ -4,6 +4,7 @@ import { Plugin } from "@tiptap/pm/state";
 import type { NodeViewConstructor } from "@tiptap/pm/view";
 import { listLinkAddresses, listTargets } from "@/lib/pages/collab/targets";
 import { pageToHtml } from "@/lib/pages/format/html";
+import { withSymbols } from "../symbol-html";
 import { nodeJson } from "./node-json";
 import type { FileStates } from "./files/states";
 import type { LinkPreviews } from "./links/previews";
@@ -89,6 +90,7 @@ const atomView =
       const html = pageToHtml(
         { type: "doc", content: [json] },
         {
+          symbols: titles.symbol,
           titles: titles.title,
           statuses: titles.status,
           places: titles.place,
@@ -100,7 +102,7 @@ const atomView =
       );
       shownState = watched === undefined ? undefined : states?.state(watched);
       const { content } = Object.assign(document.createElement("template"), {
-        innerHTML: html,
+        innerHTML: withSymbols(html),
       });
       // An object among text comes in a paragraph.
       const source =

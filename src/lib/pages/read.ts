@@ -5,6 +5,8 @@ import {
   clientHasPlacePermission,
   type ContentPlaceKind,
 } from "@/lib/permissions";
+import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
+import type { PageSymbol } from "@/lib/symbols/rules";
 import type { Claim } from "@/lib/tasks";
 
 /**
@@ -54,9 +56,12 @@ export type LastChange = {
   /** Also null when the log does not show who changed the content. */
   by: Claim["claimant"] | null;
 };
-/** Only read when it is asked for. */
-export type PageField = keyof Page | "lastChange";
-type PageFields = Page & { lastChange: LastChange };
+type PageFields = Page & {
+  // Only read when they are asked for.
+  lastChange: LastChange;
+  symbol: PageSymbol | null;
+};
+export type PageField = keyof PageFields;
 
 const instant = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
@@ -120,9 +125,10 @@ const FIELD_SQL: Record<PageField, string> = {
   updatedByToken: forHistory("v.created_by_token"),
   updatedAt: forHistory(instant("p.titled_at")),
   lastChange: lastChangeSql("'UTC'"),
+  symbol: pageSymbolSql("p.id"),
 };
 export const PAGE_FIELDS = (Object.keys(FIELD_SQL) as PageField[]).filter(
-  (field) => field !== "lastChange",
+  (field) => field !== "lastChange" && field !== "symbol",
 );
 
 const columns = (fields: readonly PageField[]) =>
@@ -228,7 +234,9 @@ export function listPages(
     const last = items.at(-1);
     return {
       status: "ok" as const,
-      items: items.map(({ json }) => json),
+      items: items.map(({ json }) =>
+        json.symbol ? { ...json, symbol: pageSymbol(json.symbol) } : json,
+      ),
       next:
         last && result.rows.length > input.limit
           ? { position: last.key, id: last.id }
