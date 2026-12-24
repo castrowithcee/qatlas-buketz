@@ -413,6 +413,7 @@ describe("the preview", () => {
     expect(views.get(everybodys)).toEqual({
       id: everybodys,
       name: "Teuer",
+      baseId: goods.base,
       tableId: goods.table,
       shared: true,
       parts: expect.arrayContaining([

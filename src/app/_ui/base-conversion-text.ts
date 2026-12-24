@@ -1,4 +1,8 @@
-import type { BaseConversionDenied, ConvertBaseFieldResult } from "@/lib/bases";
+import type {
+  BaseConversionDenied,
+  BaseFieldConversion,
+  ConvertBaseFieldResult,
+} from "@/lib/bases";
 import { BASE_FIELD_TYPE_LABELS } from "./field-type-labels";
 
 /** Why the type of a field of a base does not change, for the preview as for the start. */
@@ -33,4 +37,18 @@ export function conversionRefusalText(
         : "Dieser Typ lässt sich nicht umwandeln. Lege dafür ein neues Feld an.";
     }
   }
+}
+
+const number = (value: number) => value.toLocaleString("de-DE");
+
+/** How far a conversion is, for the window, the list of fields and the headings of a table. */
+export function conversionStateText({
+  status,
+  done,
+  total,
+}: BaseFieldConversion): string {
+  const progress = `${number(done)} von ${number(total)}`;
+  return status === "blocked"
+    ? `Umwandlung angehalten, ${progress}`
+    : `Wird umgewandelt, ${progress}`;
 }

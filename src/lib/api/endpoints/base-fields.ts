@@ -504,6 +504,7 @@ export const baseConversionPreviewSchema = z.object({
         z.object({
           id: z.uuid(),
           name: z.string(),
+          baseId: z.uuid(),
           tableId: z.uuid(),
           shared: z.boolean(),
           parts: z.array(

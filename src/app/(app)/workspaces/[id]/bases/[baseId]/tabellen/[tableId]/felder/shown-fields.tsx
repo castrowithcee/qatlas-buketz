@@ -11,6 +11,8 @@ import {
   listLackingBaseFields,
   type BaseField,
 } from "@/lib/bases";
+import { FIRST_FIELD_TYPES } from "@/lib/bases/fields";
+import { BASE_CONVERSIONS } from "@/lib/fields/conversion-rules";
 import { getFormulaFields } from "@/lib/bases/formula-editing";
 import { hasOptions } from "@/lib/fields/value";
 import { FormulaSchema } from "@/lib/formulas";
@@ -76,7 +78,7 @@ export async function loadShownFields(
     reached?.status === "ok" ? reached.fields : [],
   );
   const fields = await Promise.all(
-    page.items.map(async (field) => ({
+    page.items.map(async (field, index) => ({
       id: field.id,
       name: field.name,
       description: field.description,
@@ -85,6 +87,11 @@ export async function loadShownFields(
       required: field.required,
       defaultValue: field.defaultValue,
       version: field.version,
+      conversion: field.conversion,
+      // The first field names the entries.
+      targets: BASE_CONVERSIONS[field.type].filter(
+        (to) => index > 0 || FIRST_FIELD_TYPES.includes(to),
+      ),
       formula: manages ? (field.formula?.stored ?? null) : null,
       written: field.formula?.text ? (
         <FormulaText text={field.formula.text} place={{ schema, tableId }} />

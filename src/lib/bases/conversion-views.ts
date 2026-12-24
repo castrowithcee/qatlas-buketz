@@ -14,6 +14,8 @@ import {
 export type AffectedView = {
   id: string;
   name: string;
+  /** Of another base where that reads the field. */
+  baseId: string;
   tableId: string;
   shared: boolean;
   /** What the view leaves out then, of its filter, sort, group and summaries. */
@@ -115,7 +117,7 @@ export async function findAffectedViews(
     }
   }
   const { rows: seen } = await client.query<Omit<AffectedView, "parts">>(
-    `SELECT id, name, table_id AS "tableId", shared FROM base_view
+    `SELECT id, name, base_id AS "baseId", table_id AS "tableId", shared FROM base_view
       WHERE id = ANY ($1::uuid[]) ORDER BY position, id`,
     [[...parts.keys()]],
   );
