@@ -1,0 +1,614 @@
+{
+  "format": "buketz-workspace",
+  "formatVersion": 1,
+  "asOf": "2026-01-01T00:00:00.000Z",
+  "workspace": {
+    "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000002",
+    "name": "Garten"
+  },
+  "exportedBy": {
+    "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+    "name": "Ada"
+  },
+  "notIncluded": {
+    "projects": 1,
+    "teamspaces": 0,
+    "bases": 2
+  },
+  "catalogs": {
+    "statuses": [
+      {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000009",
+        "name": "E",
+        "active": true,
+        "category": "open",
+        "isDefaultDone": false
+      }
+    ],
+    "task-types": [
+      {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000009",
+        "name": "E",
+        "active": true
+      }
+    ],
+    "labels": [
+      {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000009",
+        "name": "E",
+        "active": true,
+        "color": "red"
+      }
+    ],
+    "page-types": [
+      {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000009",
+        "name": "E",
+        "active": true
+      }
+    ],
+    "project-statuses": [
+      {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000009",
+        "name": "E",
+        "active": true,
+        "color": "red"
+      }
+    ]
+  },
+  "fields": [
+    {
+      "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000006",
+      "projectId": null,
+      "name": "Wer",
+      "type": "person",
+      "archived": true,
+      "options": [
+        {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000009",
+          "name": "E",
+          "active": true,
+          "color": "red"
+        }
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000003",
+      "name": "P3",
+      "archived": false,
+      "statusId": "0b0c9a52-6f0e-4f0a-8f5b-000000000009",
+      "lead": {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+        "name": "Ada"
+      },
+      "startDate": "2026-01-02",
+      "targetDate": "2026-01-31",
+      "color": "teal",
+      "description": "# Ziel",
+      "webLinks": [
+        {
+          "label": "Plan",
+          "url": "https://example.com/"
+        }
+      ],
+      "responsibleGroup": {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000040",
+        "name": "Team"
+      },
+      "sharing": "editors",
+      "historyAccess": "editors",
+      "customFields": {
+        "0b0c9a52-6f0e-4f0a-8f5b-000000000006": {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+          "name": "Ada"
+        },
+        "0b0c9a52-6f0e-4f0a-8f5b-000000000008": ["a"]
+      },
+      "sections": [
+        {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000007",
+          "name": "Los"
+        }
+      ],
+      "fields": [
+        {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000003",
+          "fieldId": "0b0c9a52-6f0e-4f0a-8f5b-000000000006",
+          "target": "task",
+          "required": false,
+          "defaultValue": {
+            "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+            "name": "Ada"
+          }
+        },
+        {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000003",
+          "fieldId": "0b0c9a52-6f0e-4f0a-8f5b-000000000006",
+          "target": "task",
+          "required": false,
+          "defaultValue": null
+        }
+      ]
+    }
+  ],
+  "teamspaces": [
+    {
+      "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000005",
+      "name": "T",
+      "description": "Wissen",
+      "archived": true,
+      "responsibleGroup": null
+    }
+  ],
+  "tasks": [
+    {
+      "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000020",
+      "title": "A20",
+      "description": "Text",
+      "status": "0b0c9a52-6f0e-4f0a-8f5b-000000000009",
+      "type": "0b0c9a52-6f0e-4f0a-8f5b-000000000009",
+      "priority": "none",
+      "milestone": false,
+      "labels": ["0b0c9a52-6f0e-4f0a-8f5b-000000000009"],
+      "planned": {
+        "date": "2026-01-02"
+      },
+      "deadline": {
+        "at": "2026-03-04T10:00:00.000Z",
+        "timeZone": "Europe/Berlin"
+      },
+      "projects": [
+        {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000003",
+          "section": "0b0c9a52-6f0e-4f0a-8f5b-000000000007",
+          "position": "1.5"
+        }
+      ],
+      "hiddenProjects": 0,
+      "parent": "0b0c9a52-6f0e-4f0a-8f5b-000000000021",
+      "hiddenParent": false,
+      "hiddenSubtasks": 0,
+      "blockedBy": ["0b0c9a52-6f0e-4f0a-8f5b-000000000021"],
+      "blocks": [],
+      "hiddenDependencies": {
+        "blockedBy": 1,
+        "blocks": 0
+      },
+      "assignee": {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+        "name": "Ada"
+      },
+      "customFields": {
+        "0b0c9a52-6f0e-4f0a-8f5b-000000000006": {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+          "name": "Ada"
+        }
+      },
+      "hiddenCustomFields": 1,
+      "attachments": ["0b0c9a52-6f0e-4f0a-8f5b-000000000030"],
+      "links": [
+        {
+          "direction": "outgoing",
+          "origin": "manual",
+          "kind": "page",
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000031"
+        }
+      ],
+      "hiddenLinks": 0,
+      "createdOn": "2026-01-01",
+      "updatedOn": "2026-01-01",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "createdBy": {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+        "name": "Ada"
+      },
+      "createdByAgent": true,
+      "comments": [
+        {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+          "author": {
+            "type": "account",
+            "tokenName": null,
+            "account": {
+              "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+              "name": "Ada"
+            }
+          },
+          "body": "K1",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "editedAt": null,
+          "deletedAt": null
+        },
+        {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000002",
+          "author": {
+            "type": "agent",
+            "tokenName": "Bot",
+            "account": {
+              "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+              "name": "Ada"
+            }
+          },
+          "body": null,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "editedAt": null,
+          "deletedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000003",
+          "author": {
+            "type": "import",
+            "name": "Grace",
+            "importedBy": {
+              "type": "account",
+              "tokenName": null,
+              "account": {
+                "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+                "name": "Ada"
+              }
+            }
+          },
+          "body": "K",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "editedAt": "2026-01-01T00:00:00.000Z",
+          "deletedAt": null
+        }
+      ],
+      "history": [
+        {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+          "field": "assignee",
+          "oldValue": null,
+          "newValue": {
+            "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+            "name": "Ada"
+          },
+          "hidden": false,
+          "actor": {
+            "type": "agent",
+            "tokenName": "Bot",
+            "account": {
+              "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+              "name": "Ada"
+            }
+          },
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000002",
+          "field": "customFields",
+          "oldValue": null,
+          "newValue": null,
+          "hidden": true,
+          "actor": {
+            "type": "account",
+            "tokenName": null,
+            "account": {
+              "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+              "name": "Ada"
+            }
+          },
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "versions": [
+        {
+          "number": 1,
+          "title": "A",
+          "description": "",
+          "author": {
+            "type": "account",
+            "tokenName": null,
+            "account": {
+              "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+              "name": "Ada"
+            }
+          },
+          "actors": [
+            {
+              "type": "agent",
+              "tokenName": "Bot",
+              "account": {
+                "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+                "name": "Ada"
+              }
+            }
+          ],
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000021",
+      "title": "A21",
+      "description": "",
+      "status": "0b0c9a52-6f0e-4f0a-8f5b-000000000009",
+      "type": null,
+      "priority": "none",
+      "milestone": false,
+      "labels": [],
+      "planned": null,
+      "deadline": {
+        "date": "2026-01-31"
+      },
+      "projects": [
+        {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000004",
+          "section": null,
+          "position": "1"
+        }
+      ],
+      "hiddenProjects": 0,
+      "parent": null,
+      "hiddenParent": true,
+      "hiddenSubtasks": 0,
+      "blockedBy": ["0b0c9a52-6f0e-4f0a-8f5b-000000000020"],
+      "blocks": [],
+      "hiddenDependencies": {
+        "blockedBy": 1,
+        "blocks": 0
+      },
+      "assignee": {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+        "name": "Ada"
+      },
+      "customFields": {
+        "0b0c9a52-6f0e-4f0a-8f5b-000000000006": {
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+          "name": "Ada"
+        }
+      },
+      "hiddenCustomFields": 1,
+      "attachments": ["0b0c9a52-6f0e-4f0a-8f5b-000000000030"],
+      "links": [
+        {
+          "direction": "outgoing",
+          "origin": "manual",
+          "kind": "page",
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000031"
+        }
+      ],
+      "hiddenLinks": 0,
+      "createdOn": "2026-01-01",
+      "updatedOn": "2026-01-01",
+      "createdAt": null,
+      "updatedAt": null,
+      "createdBy": null,
+      "createdByAgent": null,
+      "comments": [],
+      "history": null,
+      "versions": null
+    }
+  ],
+  "pages": [
+    {
+      "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000040",
+      "projectId": "0b0c9a52-6f0e-4f0a-8f5b-000000000003",
+      "teamspaceId": null,
+      "parentId": null,
+      "position": "1.5",
+      "title": "S40",
+      "type": "0b0c9a52-6f0e-4f0a-8f5b-000000000009",
+      "links": [
+        {
+          "direction": "incoming",
+          "origin": "description",
+          "kind": "task",
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000020"
+        }
+      ],
+      "hiddenLinks": 1,
+      "createdOn": "2026-01-01",
+      "updatedOn": "2026-01-02",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "createdBy": {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+        "name": "Ada"
+      },
+      "createdByAgent": false,
+      "updatedBy": {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+        "name": "Ada"
+      },
+      "updatedByAgent": true,
+      "content": {
+        "formatVersion": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "id": "a"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Stand"
+              }
+            ]
+          }
+        ]
+      },
+      "contentUnreadable": false,
+      "versions": [
+        {
+          "number": 1,
+          "title": "S",
+          "type": "0b0c9a52-6f0e-4f0a-8f5b-000000000009",
+          "reason": "automatic",
+          "name": null,
+          "format": 1,
+          "revision": 1,
+          "actors": [
+            {
+              "type": "agent",
+              "tokenName": "Bot",
+              "account": {
+                "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+                "name": "Ada"
+              }
+            }
+          ],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "content": {
+            "formatVersion": 1,
+            "type": "doc",
+            "content": [
+              {
+                "type": "paragraph",
+                "attrs": {
+                  "id": "a"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Version"
+                  }
+                ]
+              }
+            ]
+          },
+          "contentUnreadable": false
+        },
+        {
+          "number": 2,
+          "title": "S",
+          "type": "0b0c9a52-6f0e-4f0a-8f5b-000000000009",
+          "reason": "automatic",
+          "name": null,
+          "format": 1,
+          "revision": 2,
+          "actors": [
+            {
+              "type": "agent",
+              "tokenName": "Bot",
+              "account": {
+                "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+                "name": "Ada"
+              }
+            }
+          ],
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "content": null,
+          "contentUnreadable": true
+        }
+      ]
+    },
+    {
+      "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000041",
+      "projectId": null,
+      "teamspaceId": "0b0c9a52-6f0e-4f0a-8f5b-000000000005",
+      "parentId": null,
+      "position": "1.5",
+      "title": "S41",
+      "type": "0b0c9a52-6f0e-4f0a-8f5b-000000000009",
+      "links": [
+        {
+          "direction": "incoming",
+          "origin": "description",
+          "kind": "task",
+          "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000020"
+        }
+      ],
+      "hiddenLinks": 1,
+      "createdOn": "2026-01-01",
+      "updatedOn": "2026-01-02",
+      "createdAt": null,
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "createdBy": null,
+      "createdByAgent": null,
+      "updatedBy": {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+        "name": "Ada"
+      },
+      "updatedByAgent": true,
+      "content": {
+        "formatVersion": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": {
+              "id": "a"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Stand"
+              }
+            ]
+          }
+        ]
+      },
+      "contentUnreadable": false,
+      "versions": null
+    }
+  ],
+  "files": [
+    {
+      "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000050",
+      "projectId": "0b0c9a52-6f0e-4f0a-8f5b-000000000003",
+      "teamspaceId": null,
+      "name": "Plan.PDF",
+      "contentType": "application/pdf",
+      "size": 6,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "scanStatus": "clean",
+      "version": 1,
+      "finding": null,
+      "updatedOn": "2026-01-01",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "createdBy": {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+        "name": "Ada"
+      },
+      "createdByAgent": false,
+      "updatedBy": {
+        "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+        "name": "Ada"
+      },
+      "updatedByAgent": false,
+      "versions": [
+        {
+          "name": "Plan.PDF",
+          "contentType": "application/pdf",
+          "size": 6,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "scanStatus": "clean",
+          "number": 1,
+          "createdBy": {
+            "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000001",
+            "name": "Ada"
+          },
+          "createdByAgent": false,
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "0b0c9a52-6f0e-4f0a-8f5b-000000000051",
+      "projectId": null,
+      "teamspaceId": "0b0c9a52-6f0e-4f0a-8f5b-000000000005",
+      "name": "Plan.PDF",
+      "contentType": "application/pdf",
+      "size": 6,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "scanStatus": "clean",
+      "version": 2,
+      "finding": null,
+      "updatedOn": "2026-01-01",
+      "createdAt": null,
+      "updatedAt": null,
+      "createdBy": null,
+      "createdByAgent": null,
+      "updatedBy": null,
+      "updatedByAgent": null,
+      "versions": null
+    }
+  ]
+}

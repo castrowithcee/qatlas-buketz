@@ -30,7 +30,7 @@ export type TaskVersion = {
   createdAt: string | null;
 };
 
-const COLUMNS = `v.number, v.title, v.description,
+export const VERSION_COLUMNS = `v.number, v.title, v.description,
   CASE WHEN v.created_at IS NOT NULL THEN ${entryActor("v")} END AS author,
   (SELECT COALESCE(json_agg(${entryActor("a", "account_id")} ORDER BY a.position), '[]'::json)
      FROM task_version_actor a WHERE a.task_id = v.task_id AND a.number = v.number) AS actors,
@@ -58,7 +58,7 @@ async function selectVersion(
   number: number,
 ): Promise<TaskVersion | undefined> {
   const result = await client.query<TaskVersion>(
-    `SELECT ${COLUMNS} FROM task_version v WHERE v.task_id = $1 AND v.number = $2`,
+    `SELECT ${VERSION_COLUMNS} FROM task_version v WHERE v.task_id = $1 AND v.number = $2`,
     [taskId, number],
   );
   return result.rows[0];
@@ -81,7 +81,7 @@ export function listVersions(
       ? ["<", "DESC"]
       : [">", "ASC"];
     const result = await client.query<TaskVersion>(
-      `SELECT ${COLUMNS} FROM task_version v
+      `SELECT ${VERSION_COLUMNS} FROM task_version v
         WHERE v.task_id = $1 AND ($2::integer IS NULL OR v.number ${compare} $2)
         ORDER BY v.number ${direction}
         LIMIT $3`,

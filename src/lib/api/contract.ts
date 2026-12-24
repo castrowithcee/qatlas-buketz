@@ -40,7 +40,7 @@ export const errorSchema = z.object({
       .object({
         name: z.string().meta({
           description:
-            "requests, changes, search, exports, concurrent or link_previews.",
+            "requests, changes, search, exports, concurrent, concurrent_exports or link_previews.",
         }),
         value: z.int().meta({ description: "What the limit allows." }),
         retryAfter: z
@@ -94,6 +94,8 @@ export type Endpoint = {
   batch?: () => Promise<ApiRoute>;
   /** A limit this call counts against besides that of all requests. The route reads it from here. */
   limit?: "search" | "exports";
+  /** The answer goes out while it is read, so the call lasts until it is sent. Implied by "binary". */
+  streamed?: true;
   /** Errors beyond those every endpoint describes: 400, 401, 403, 404, 429, for writes also 422. */
   errors?: readonly (409 | 410 | 413 | 422 | 503)[];
 };
