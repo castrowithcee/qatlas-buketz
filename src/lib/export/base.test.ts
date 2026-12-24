@@ -28,7 +28,7 @@ const field = (
 ): BaseField => ({
   ...{ id: id(n), tableId: BOOKS, name: `Feld ${n}`, description: "", type },
   ...{ format: null, link: null, lookup: null, formula: null },
-  ...{ required: false, defaultValue: null, version: 1 },
+  ...{ required: false, defaultValue: null, version: 1, conversion: null },
   ...more,
 });
 const entry = (
