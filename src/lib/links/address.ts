@@ -5,7 +5,7 @@ import { isAllowedUrl } from "@/lib/pages/format/url";
 export type NamedKind = "page" | "task" | "project";
 /** Teamspaces are only linked to from boards. */
 export type TargetKind = NamedKind | "board" | "teamspace";
-/** What has links. An entry of a base has no address yet, so it is never the target. */
+/** What has links. An entry of a base is never the target of one. */
 export type LinkKind = TargetKind | "base_entry";
 export type LinkTarget = { kind: TargetKind; id: string };
 

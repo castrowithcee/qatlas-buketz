@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { getTrashedTask } from "@/lib/tasks";
 import { requireProject } from "../../project";
 import { loadTaskForm } from "../data";
-import type { CommentFocus } from "./comment-data";
+import type { CommentFocus } from "@/app/_ui/comments/comment-data";
 import { TaskDetail } from "./task-detail";
 import { TaskStand } from "./task-stand";
 

@@ -872,6 +872,7 @@ describe("without an account", () => {
       case "boardId":
         return [around.board!];
       // None of these exists here.
+      case "entryId":
       case "folderId":
       case "groupId":
       case "importId":

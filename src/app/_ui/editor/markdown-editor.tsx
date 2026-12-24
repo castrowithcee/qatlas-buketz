@@ -56,6 +56,7 @@ export function MarkdownEditor({
   mentionStyle,
   compact,
   pinned = false,
+  plain = false,
   hint,
   onReady,
   onChange,
@@ -75,6 +76,7 @@ export function MarkdownEditor({
   mentionStyle: MentionStyle;
   compact?: boolean;
   pinned?: boolean;
+  plain?: boolean;
   hint?: string;
   onReady: (editor: Editor) => void;
   onChange: (text: string) => void;
@@ -116,7 +118,7 @@ export function MarkdownEditor({
   if (!start.isReadable) return null;
   return (
     <div
-      className={`border-control rounded-control min-w-0 border px-2 text-base md:[&_.ProseMirror]:pl-4 ${pinned ? "max-h-40 overflow-y-auto [&_.ProseMirror]:min-h-0" : compact ? "[&_.ProseMirror]:min-h-11" : "[&_.ProseMirror]:min-h-24"}`}
+      className={`min-w-0 text-base ${plain ? "" : "border-control rounded-control border px-2"} md:[&_.ProseMirror]:pl-4 ${pinned ? "max-h-40 overflow-y-auto [&_.ProseMirror]:min-h-0" : compact ? "[&_.ProseMirror]:min-h-11" : "[&_.ProseMirror]:min-h-24"}`}
     >
       <EditorArea
         doc={start.doc}
