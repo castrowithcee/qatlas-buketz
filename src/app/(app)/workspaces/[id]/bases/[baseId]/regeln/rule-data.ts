@@ -12,6 +12,7 @@ import { comparedAs, isMoment } from "@/lib/bases/entry";
 import { hasOptions, holdsNoValue, isComputed } from "@/lib/fields/value";
 import { hasProjectPermission } from "@/lib/permissions";
 import { listProjects } from "@/lib/projects";
+import { listBaseWebhooks } from "@/lib/webhooks";
 import { entryTime } from "../../../projekte/[projectId]/aufgaben/detail/entry-time";
 import { loadFields } from "../tabellen/[tableId]/data";
 import type { EntryField } from "../tabellen/[tableId]/types";
@@ -71,11 +72,13 @@ export async function loadRules(
 ): Promise<RuleData | "not_found" | "forbidden"> {
   const result = await listBaseAutomations(actor, baseId);
   if (result.status !== "ok") return result.status;
-  const [fields, projects, accounts] = await Promise.all([
+  const [fields, projects, accounts, webhooks] = await Promise.all([
     Promise.all(tables.map(({ id }) => loadFields(actor, baseId, id))),
     listProjects(actor, workspaceId),
     listBasePeople(actor, baseId, []),
+    listBaseWebhooks(actor, baseId),
   ]);
+  if (webhooks.status !== "ok") return webhooks.status;
   const editable = await Promise.all(
     projects.map(
       async (project) =>
@@ -96,6 +99,7 @@ export async function loadRules(
     })),
     projects: projects.filter((_, at) => editable[at]).map(named),
     people,
+    webhooks: webhooks.items.map(({ id, url }) => ({ id, name: url })),
     taken: Object.fromEntries(
       result.items.flatMap(({ id, trigger }) =>
         trigger.type === "entry.button_pressed" ? [[trigger.fieldId, id]] : [],

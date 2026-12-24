@@ -7,7 +7,6 @@ import { clientHasPlacePermission } from "@/lib/permissions";
 import { instant, micros, personSql } from "@/lib/tasks/sql";
 import type {
   BaseAutomationAction,
-  BaseAutomationPauseReason,
   BaseAutomationRunReason,
   BaseAutomationTrigger,
 } from "./base-rules";
@@ -71,15 +70,14 @@ export type Automation = Rule & {
 export type BaseAutomation = Rule & {
   baseId: string;
   trigger: BaseAutomationTrigger;
-  action:
-    | Exclude<BaseAutomationAction, { type: "create_task" }>
-    | { type: "create_task"; projectId: string | null; title: string };
-  pauseReason: BaseAutomationPauseReason | null;
+  action: Exclude<BaseAutomationAction, HidingAction> | HiddenPart;
+  pauseReason: AutomationPauseReason | null;
 };
 
 /** The action, with null for a project or webhook the actor does not see. */
-type VisibleAction =
-  | Exclude<AutomationAction, { type: "create_task" | "call_webhook" }>
+type VisibleAction = Exclude<AutomationAction, HidingAction> | HiddenPart;
+type HidingAction = { type: "create_task" | "call_webhook" };
+type HiddenPart =
   | { type: "create_task"; projectId: string | null; title: string }
   | { type: "call_webhook"; webhookId: string | null };
 

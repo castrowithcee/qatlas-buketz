@@ -25,19 +25,19 @@ import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { projectParamsSchema } from "./zugriff";
 
-const url = z.string().meta({
+export const webhookUrl = z.string().meta({
   description: `http or https, without credentials, at most ${WEBHOOK_URL_MAX_LENGTH} characters. Addresses in private networks and on the server are refused unless its operator allows them. Redirects are not followed.`,
 });
 const events = z.array(z.enum(WEBHOOK_EVENTS)).min(1).meta({
   description:
     "task.updated is every change of a task that has no event of its own: a change of the status only raises task.status_changed, one of custom fields only task.field_changed. What people write in a description within a few minutes arrives as one change, of who wrote last, as soon as it is in the history of the task.",
 });
-const time = z.string().meta({ description: "ISO 8601 in UTC." });
+export const time = z.string().meta({ description: "ISO 8601 in UTC." });
 
-const webhookSchema = z.object({
+export const webhookSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid(),
-  url,
+  url: webhookUrl,
   events,
   active: z.boolean(),
   pauseReason: z.enum(PAUSE_REASONS).nullable().meta({
@@ -55,7 +55,7 @@ const webhookSchema = z.object({
     .meta({ description: "Needed to change or remove the webhook." }),
 });
 
-const deliverySchema = z.object({
+export const deliverySchema = z.object({
   id: z.uuid().meta({
     description: "The id the receiver gets in the header webhook-id.",
   }),
@@ -113,11 +113,14 @@ export const deliveryCursorSchema = z.object({ seq: number });
 export const webhookParamsSchema = projectParamsSchema.extend({
   webhookId: z.uuid(),
 });
-export const webhookCreationSchema = z.strictObject({ url, events });
+export const webhookCreationSchema = z.strictObject({
+  url: webhookUrl,
+  events,
+});
 export const webhookChangeSchema = z
   .strictObject({
     version: versionField,
-    url: url.optional(),
+    url: webhookUrl.optional(),
     events: events.optional(),
     active: z.boolean().optional().meta({
       description: "false pauses the webhook, true resumes it.",
@@ -132,6 +135,18 @@ const WEBHOOKS = "/api/v1/projects/{projectId}/webhooks";
 const WEBHOOK = `${WEBHOOKS}/{webhookId}`;
 const RIGHTS =
   "Needs the permission to manage the project and a signed-in person, a token answers 403.";
+
+/** How messages are signed and sent, the same for every webhook. */
+export const WEBHOOK_SENDING = [
+  "Signed as in Standard Webhooks: webhook-signature holds v1, a comma and the Base64 of HMAC-SHA256 over '<webhook-id>.<webhook-timestamp>.<body>'. The key is the Base64 value behind whsec_ in the secret.",
+  "Any 2xx within 10 seconds counts as received. Otherwise the message is sent again up to nine times over about 16 hours, with the same webhook-id. After ten failed attempts in a row the webhook is paused. The order of the messages is not guaranteed.",
+];
+export const webhookSecret = {
+  secret: z.string().nullable().meta({
+    description:
+      "Shown this once. Null when the request is repeated with the same Idempotency-Key.",
+  }),
+};
 
 const triggerValue = z.unknown().optional().meta({
   description:
@@ -407,18 +422,12 @@ export const automatisierungEndpoints: Endpoint[] = [
       `Sends the chosen events of the project to the address, as JSON with POST. ${RIGHTS} At most ${MAX_WEBHOOKS} per project.`,
       "The body has version (1), id, type, timestamp and data with project, task, actor and, depending on the type, changes (field, oldValue, newValue as in the history of the task) or comment.",
       `A rule of the project whose action names the webhook sends ${AUTOMATION_EVENT}, whatever events are chosen here, with automation as { id }. The actor is the account of the rule then.`,
-      "Signed as in Standard Webhooks: webhook-signature holds v1, a comma and the Base64 of HMAC-SHA256 over '<webhook-id>.<webhook-timestamp>.<body>'. The key is the Base64 value behind whsec_ in the secret.",
-      "Any 2xx within 10 seconds counts as received. Otherwise the message is sent again up to nine times over about 16 hours, with the same webhook-id. After ten failed attempts in a row the webhook is paused. The order of the messages is not guaranteed.",
+      ...WEBHOOK_SENDING,
     ].join("\n\n"),
     params: projectParamsSchema,
     body: webhookCreationSchema,
     responses: {
-      201: webhookSchema.extend({
-        secret: z.string().nullable().meta({
-          description:
-            "Shown this once. Null when the request is repeated with the same Idempotency-Key.",
-        }),
-      }),
+      201: webhookSchema.extend(webhookSecret),
     },
     errors: [409],
   },

@@ -16,7 +16,9 @@ import {
 } from "./base-rules";
 import {
   checkNewTask,
+  checkWebhookCall,
   invalid,
+  NO_WEBHOOK,
   seesPlace,
   toResult,
   type Checked,
@@ -124,6 +126,9 @@ async function readAction(
   if (action.type === "create_task") {
     return checkNewTask(client, place, action, BASE_PLACEHOLDERS);
   }
+  if (action.type === "call_webhook") {
+    return checkWebhookCall(client, place, action, "base");
+  }
   if (action.type === "notify" && "accountId" in action) {
     const { type, accountId } = action;
     return (await seesPlace(client, place, accountId))
@@ -202,6 +207,8 @@ export async function checkBaseReach(
       return null;
     case "field_unavailable":
       return invalid((await fault({})) ? "trigger" : "action", NO_FIELD);
+    case "webhook_unavailable":
+      return invalid("action", NO_WEBHOOK);
     default:
       return invalid(
         "action",

@@ -14,7 +14,7 @@ import type { RuleContext, RuleField, RuleTable } from "./sentence";
 
 /** What the window of a rule of a base holds, and what it stands for. Without server code. */
 
-export type BaseActionType = Exclude<ActionType, "call_webhook">;
+export type BaseActionType = ActionType;
 export type TriggerKind = BaseAutomationTrigger["type"];
 
 /** "" for every change, EMPTIED, or a comparison with the value. */
@@ -39,6 +39,7 @@ export type Draft = {
   title: string;
   /** "account:<id>" or "field:<id>", "" while none is chosen. */
   recipient: string;
+  webhookId: string;
 };
 
 /** What the window offers. `projects`: those in which the person may create tasks. */
@@ -120,6 +121,7 @@ export function draftOf(
     projectId: "",
     title: "",
     recipient: "",
+    webhookId: choices.webhooks[0]?.id ?? "",
   };
   if (!rule) return draft;
   const { trigger, action } = rule;
@@ -175,6 +177,9 @@ export function draftOf(
           : known(choices.people, action.accountId)
             ? `account:${action.accountId}`
             : "";
+      break;
+    case "call_webhook":
+      draft.webhookId = known(choices.webhooks, action.webhookId);
   }
   return draft;
 }
@@ -276,6 +281,10 @@ function actionOf(
         ? { type: "notify", fieldId: id }
         : { type: "notify", accountId: id };
     }
+    case "call_webhook":
+      return draft.webhookId
+        ? { type: "call_webhook", webhookId: draft.webhookId }
+        : fault("action", "Wähle einen Webhook.");
   }
 }
 
