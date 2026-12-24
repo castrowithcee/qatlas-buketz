@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, hydrated, signInByForm, sql, test } from "./fixtures";
+import { expect, hydrated, reload, signInByForm, sql, test } from "./fixtures";
 
 const overview = (workspace: { id: string }) =>
   `/workspaces/${workspace.id}/projekte`;
@@ -64,7 +64,7 @@ test("adds a project as a new row by keyboard", async ({ page, member }) => {
   await page.keyboard.type(dropped);
   await page.keyboard.press("Escape");
   await expect(field).toBeHidden();
-  await page.reload();
+  await reload(page);
   await expect(row(page, name)).toBeVisible();
   await expect(row(page, dropped)).toHaveCount(0);
 });
@@ -120,7 +120,7 @@ test("moves a card by mouse and by menu, but only for who manages it", async ({
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(card("Gefährdet", name)).toBeVisible();
-  await page.reload();
+  await reload(page);
   await expect(card("Gefährdet", name)).toBeVisible();
 
   const other = member.project.name;

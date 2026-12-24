@@ -8,6 +8,7 @@ import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { parseQuery, project, selectFields } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
+import { answerPlaceDeletion } from "@/app/api/v1/place-trash";
 import {
   refuseTokenForGroup,
   throwResponsibleGroupRefusal,
@@ -97,3 +98,12 @@ export const PATCH = apiRoute(
     return Response.json(toAnswer(result.project));
   },
 );
+
+export const DELETE = apiRoute({ access: "session" }, (context) => {
+  const { projectId } = parseInput(
+    projectParamsSchema,
+    context.params,
+    "parameter",
+  );
+  return answerPlaceDeletion(context, "project", projectId);
+});

@@ -149,7 +149,7 @@ describe("hitPath", () => {
     name: "Handbuch",
     archived: false,
   };
-  it.each<[string, Partial<ShownHit>, string | null]>([
+  it.each<[string, Partial<ShownHit>, string]>([
     ["task", {}, "/workspaces/w/projekte/p/aufgaben/id"],
     [
       "comment",
@@ -169,7 +169,7 @@ describe("hitPath", () => {
     ["file", { kind: "file" }, "/workspaces/w/projekte/p/dateien/id"],
     ["project", { kind: "project" }, "/workspaces/w/projekte/id"],
     ["teamspace", { kind: "teamspace" }, "/workspaces/w/wissen/id"],
-    ["base", { kind: "base" }, null],
+    ["base", { kind: "base" }, "/workspaces/w/bases/id"],
   ])("leads to a %s", (_, more, path) => {
     expect(hitPath(hit(more))).toBe(path);
   });

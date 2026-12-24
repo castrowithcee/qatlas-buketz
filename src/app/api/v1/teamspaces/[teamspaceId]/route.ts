@@ -5,6 +5,7 @@ import {
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
+import { answerPlaceDeletion } from "@/app/api/v1/place-trash";
 import { refuseTokenForGroup } from "@/app/api/v1/responsible-group";
 import {
   throwTeamspaceRefusal,
@@ -52,3 +53,12 @@ export const PATCH = apiRoute(
     return Response.json(toAnswer(result.teamspace));
   },
 );
+
+export const DELETE = apiRoute({ access: "session" }, (context) => {
+  const { teamspaceId } = parseInput(
+    teamspaceParamsSchema,
+    context.params,
+    "parameter",
+  );
+  return answerPlaceDeletion(context, "teamspace", teamspaceId);
+});

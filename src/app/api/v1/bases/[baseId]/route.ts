@@ -2,6 +2,7 @@ import { baseChangeSchema, baseParamsSchema } from "@/lib/api/endpoints/bases";
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
+import { answerPlaceDeletion } from "@/app/api/v1/place-trash";
 import { throwBaseRefusal, toAnswer } from "@/app/api/v1/bases/answer";
 import { refuseTokenForGroup } from "@/app/api/v1/responsible-group";
 import { changeBase, getBase } from "@/lib/bases";
@@ -35,3 +36,8 @@ export const PATCH = apiRoute(
     return Response.json(toAnswer(result.base));
   },
 );
+
+export const DELETE = apiRoute({ access: "session" }, (context) => {
+  const { baseId } = parseInput(baseParamsSchema, context.params, "parameter");
+  return answerPlaceDeletion(context, "base", baseId);
+});

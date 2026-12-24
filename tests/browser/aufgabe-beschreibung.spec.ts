@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
-import { controlService, expect, test } from "./fixtures";
+import { controlService, expect, reload, test } from "./fixtures";
 
 /** As an agent writes it, in a spelling that the editor itself would not choose. */
 const WRITTEN = `Ziel
@@ -195,7 +195,7 @@ test("keeps what is written in a task that somebody deletes, until it is back", 
   });
   await expect(field(page)).toHaveText("Halb fertig");
   await expect(field(page)).toHaveAttribute("contenteditable", "true");
-  await page.reload();
+  await reload(page);
   await expect(field(page)).toHaveText("Halb fertig");
 });
 

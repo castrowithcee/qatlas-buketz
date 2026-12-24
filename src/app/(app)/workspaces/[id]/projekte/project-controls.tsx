@@ -14,7 +14,13 @@ import { BoardColumn, laneId, LANES } from "@/app/_ui/lane";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { Rename } from "@/app/_ui/rename";
 import { Sheet } from "@/app/_ui/sheet";
-import { ARCHIVE, placeForm, RENAME } from "@/app/_ui/sidebar-actions";
+import {
+  ARCHIVE,
+  DELETE,
+  endingItems,
+  placeForm,
+  RENAME,
+} from "@/app/_ui/sidebar-actions";
 import { useWatch, withWatch } from "@/app/_ui/watch";
 import { projectPath, projectSettingsPath } from "@/lib/auth/routes";
 import type { NewPlaceGroups } from "@/lib/groups";
@@ -206,10 +212,17 @@ const STATUS = "status:";
 /** What can be done with a project. Its status is also the way to another column without dragging. */
 export function ProjectMenu({ project }: { project: ProjectRow }) {
   const router = useRouter();
-  const { workspaceId, statuses, setRenaming, setStatus, askArchive, tell } =
-    useProjects();
+  const {
+    workspaceId,
+    statuses,
+    setRenaming,
+    setStatus,
+    askArchive,
+    askDelete,
+    tell,
+  } = useProjects();
   const [choosing, setChoosing] = useState(false);
-  const { id, name, archived, canManage, statusId } = project;
+  const { id, name, canManage, statusId } = project;
   const watch = useWatch({ kind: "project", id }, (tone, text) =>
     tell({ tone, text }),
   );
@@ -244,7 +257,7 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
           : []),
         COPY,
         { id: "settings", label: "Einstellungen", icon: "settings" },
-        ...(canManage && !archived ? [ARCHIVE] : []),
+        ...(canManage ? endingItems(project) : []),
       ];
 
   async function select(chosen: string) {
@@ -258,6 +271,7 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
       if (next !== statusId) setStatus(project, next);
     } else if (chosen === RENAME.id) setRenaming(project);
     else if (chosen === ARCHIVE.id) askArchive(project);
+    else if (chosen === DELETE.id) askDelete(project);
     else if (chosen === COPY.id) {
       tell(await copyLink(projectPath(workspaceId, id)));
     } else router.push(projectSettingsPath(workspaceId, id));
