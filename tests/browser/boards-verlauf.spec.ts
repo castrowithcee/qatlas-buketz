@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { buffer } from "node:stream/consumers";
 import type { Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
 import { expect, hydrated, test, type Member } from "./fixtures";
@@ -188,7 +188,7 @@ test("downloads a board as a file, as SVG and as PNG", async ({
       page.waitForEvent("download"),
       menu(page, "Ausgabe", entry),
     ]);
-    const bytes = await readFile(await download.path());
+    const bytes = await buffer(await download.createReadStream());
     return { name: download.suggestedFilename(), bytes };
   }
 
