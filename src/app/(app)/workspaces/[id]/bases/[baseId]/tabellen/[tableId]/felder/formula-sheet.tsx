@@ -63,7 +63,7 @@ export function FormulaSheet({
         onClose={() => (isUnsaved ? setAsking(true) : onClose())}
       >
         <div className="flex flex-col gap-3 text-sm">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
             <Field
               label="Name"
               value={text.name}
@@ -75,10 +75,18 @@ export function FormulaSheet({
               maxLength={ENTRY_NAME_MAX_LENGTH}
               data-autofocus={opened ? undefined : ""}
             />
-            {typeSelect ?? <p className="text-muted self-end">Typ: Formel</p>}
+            {typeSelect ?? (
+              <p className="flex flex-col gap-1">
+                Typ
+                <span className="text-muted flex flex-1 items-center pe-2">
+                  Formel
+                </span>
+              </p>
+            )}
           </div>
           <TextArea
             label="Beschreibung"
+            rows={2}
             value={text.description}
             onChange={(event) =>
               onText({ ...text, description: event.target.value })

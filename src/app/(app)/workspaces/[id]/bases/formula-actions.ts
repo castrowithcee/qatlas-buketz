@@ -8,15 +8,19 @@ import {
   readFormulaValues,
 } from "@/lib/bases/formula-editing";
 import { MAX_WINDOW_ENTRIES } from "@/lib/bases/rules";
+import { hasPlacePermission } from "@/lib/permissions";
 
-/** What the editor of a formula reads while it is open. Null when the account may not. */
+/** What the editor of a formula reads while it is open. Null for who may not manage the base. */
 
 type Place = { workspaceId: string; baseId: string; tableId: string };
 
 async function accountIn({ workspaceId, baseId }: Place) {
   const who = await actor();
   const base = await getBase(who, baseId);
-  return base?.workspaceId === workspaceId ? who : null;
+  return base?.workspaceId === workspaceId &&
+    (await hasPlacePermission("base", who, baseId, "project.manage"))
+    ? who
+    : null;
 }
 
 export async function loadFormulaEditorAction(place: Place) {

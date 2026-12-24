@@ -162,7 +162,7 @@ async function addFormula(
     main
       .getByRole("list", { name: "Felder" })
       .getByRole("listitem")
-      .filter({ hasText: `${name}Formel: ` }),
+      .filter({ hasText: `${name}Formel` }),
   ).toBeVisible();
 }
 
@@ -245,6 +245,6 @@ test("keeps the formula when a field is renamed while it is open", async ({
   await expect(sheet).toBeHidden();
   await reload(page);
   await expect(page.getByRole("list", { name: "Felder" })).toContainText(
-    "Formel: {Einkauf} * {Bestand} * 2",
+    "Einkauf * Bestand * 2",
   );
 });

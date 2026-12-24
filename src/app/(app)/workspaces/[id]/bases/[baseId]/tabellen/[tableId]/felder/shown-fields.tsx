@@ -1,4 +1,5 @@
 import { BASE_FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
+import { FormulaText } from "@/app/_ui/formula/formula-text";
 import type { Actor } from "@/lib/auth/actor";
 import {
   getBase,
@@ -10,7 +11,9 @@ import {
   listLackingBaseFields,
   type BaseField,
 } from "@/lib/bases";
+import { getFormulaFields } from "@/lib/bases/formula-editing";
 import { hasOptions } from "@/lib/fields/value";
+import { FormulaSchema } from "@/lib/formulas";
 import { linkText, lookupText } from "./field-text";
 import type { People, ShownField } from "./types";
 
@@ -21,8 +24,8 @@ async function describe(
   field: BaseField,
   fields: BaseField[],
 ): Promise<string | null> {
-  if (field.formula) {
-    return `${BASE_FIELD_TYPE_LABELS.formula}: ${field.formula.text ?? "Keine Berechtigung"}`;
+  if (field.formula?.text === null) {
+    return `${BASE_FIELD_TYPE_LABELS.formula}: Keine Berechtigung`;
   }
   if (field.link) {
     const { target } = field.link;
@@ -66,6 +69,12 @@ export async function loadShownFields(
   // Only whom the base already shows can be chosen as a default here.
   const members = manages ? await listBaseMembers(actor, baseId) : null;
   const lacking = await listLackingBaseFields(actor, baseId, tableId);
+  const reached = page.items.some(({ formula }) => formula?.text)
+    ? await getFormulaFields(actor, baseId, tableId)
+    : null;
+  const schema = new FormulaSchema(
+    reached?.status === "ok" ? reached.fields : [],
+  );
   const fields = await Promise.all(
     page.items.map(async (field) => ({
       id: field.id,
@@ -77,6 +86,9 @@ export async function loadShownFields(
       defaultValue: field.defaultValue,
       version: field.version,
       formula: manages ? (field.formula?.stored ?? null) : null,
+      written: field.formula?.text ? (
+        <FormulaText text={field.formula.text} place={{ schema, tableId }} />
+      ) : undefined,
       detail: lacking.has(field.id)
         ? `${BASE_FIELD_TYPE_LABELS[field.type]}: Nicht verfügbar`
         : await describe(actor, baseId, field, page.items),

@@ -163,6 +163,9 @@ export function FieldList({
                   <span className="text-muted wrap-anywhere">
                     {field.detail ?? typeText(field)}
                   </span>
+                  {field.written && (
+                    <span className="formula-example">{field.written}</span>
+                  )}
                   {field.description !== "" && (
                     <span className="wrap-anywhere whitespace-pre-wrap">
                       {field.description}

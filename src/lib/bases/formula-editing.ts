@@ -19,8 +19,8 @@ import { formulaValueKey, type ShownInput } from "./formula-value-key";
 import { ownValue } from "./formula-values";
 
 /**
- * What the editor of a formula needs, both only for who may manage the base: the fields that a
- * formula of a table can reach, and the values of an entry to try it with. All as the account sees it.
+ * What the editor of a formula needs: the fields that a formula of a table can reach, and, only for
+ * who may manage the base, the values of an entry to try it with. All as the account sees it.
  */
 
 type Refusal = { status: "not_found" | "forbidden" };
@@ -57,10 +57,11 @@ export function getFormulaFields(
   actor: Actor,
   baseId: string,
   tableId: string,
-): Promise<{ status: "ok"; fields: FormulaField[] } | Refusal> {
+): Promise<{ status: "ok"; fields: FormulaField[] } | { status: "not_found" }> {
   return withActingAccount(actor, async (client) => {
-    const refused = await refusedFor(client, baseId, tableId);
-    if (refused) return refused;
+    if (!(await seesTable(client, baseId, tableId))) {
+      return { status: "not_found" as const };
+    }
     const fields = await loadVisible(client, tableId.toLowerCase());
     return {
       status: "ok" as const,

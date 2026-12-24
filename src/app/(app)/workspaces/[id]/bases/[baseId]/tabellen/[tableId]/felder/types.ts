@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { NumberFormat } from "@/lib/bases";
 import type { Color } from "@/lib/catalogs/rules";
 import type { BaseFieldType, FieldValue } from "@/lib/fields/value";
@@ -11,8 +12,10 @@ export type ShownField = {
   required: boolean;
   defaultValue: FieldValue;
   version: number;
-  /** For a link, a lookup and a formula: what it leads to or calculates, in words. */
+  /** For a link, a lookup and a hidden formula: what it leads to, in words. */
   detail: string | null;
+  /** Of a formula, to be read. */
+  written?: ReactNode;
   /** Of a formula with the ids of its fields, only for who may change it and sees all of it. */
   formula?: string | null;
   /** Only for who may change them. */
