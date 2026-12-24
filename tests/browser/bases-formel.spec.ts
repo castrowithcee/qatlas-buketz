@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
-import { expect, hydrated, reload, sql, test } from "./fixtures";
+import { expect, hydrated, openBeside, reload, sql, test } from "./fixtures";
 
 type Owner = { userId: string; workspace: { id: string; name: string } };
 
@@ -186,29 +186,30 @@ for (const width of [375, 1280]) {
     );
     await addFormula(page, "Flaschenpreis", "{Preis} / {Bestand}", /3,1/);
 
-    await page.goto(cellar.path);
+    const table = await openBeside(page, cellar.path);
+    await table.setViewportSize({ width, height: 800 });
     const expected = [/50,00/, /RIESLING aus Mosel, 12,5/, /3,1/] as const;
     if (width < 768) {
       // A phone has the values in the sheet of an entry.
-      const open = button(page.getByRole("main"), /^Riesling/);
+      const open = button(table.getByRole("main"), /^Riesling/);
       await hydrated(open);
       await open.click();
-      const riesling = page.getByRole("dialog", { name: "Riesling" });
+      const riesling = table.getByRole("dialog", { name: "Riesling" });
       for (const value of expected) await expect(riesling).toContainText(value);
       await button(riesling, "Schließen").click();
-      await button(page.getByRole("main"), /^Sekt/).click();
-      await expect(page.getByRole("dialog", { name: "Sekt" })).toContainText(
+      await button(table.getByRole("main"), /^Sekt/).click();
+      await expect(table.getByRole("dialog", { name: "Sekt" })).toContainText(
         "Fehler: ",
       );
     } else {
-      const table = page.getByRole("table");
-      const riesling = table.getByRole("row").filter({ hasText: "Riesling" });
+      const rows = table.getByRole("table");
+      const riesling = rows.getByRole("row").filter({ hasText: "Riesling" });
       for (const value of expected) await expect(riesling).toContainText(value);
       await expect(
-        table.getByRole("row").filter({ hasText: "Sekt" }),
+        rows.getByRole("row").filter({ hasText: "Sekt" }),
       ).toContainText("Fehler: ");
     }
-    await expectNoOverflow(page);
+    await expectNoOverflow(table);
   });
 }
 
