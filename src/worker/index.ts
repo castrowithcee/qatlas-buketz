@@ -79,6 +79,7 @@ async function scheduleCleanup(): Promise<void> {
       "task_descriptions.cleanup",
       "pages.purge",
       "files.purge",
+      "boards.purge",
       PLACE_PURGE_JOB,
       "notifications.cleanup",
       "link-previews.cleanup",

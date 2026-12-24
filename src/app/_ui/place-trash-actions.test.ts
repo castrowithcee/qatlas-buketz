@@ -121,6 +121,7 @@ it("shows what is in the place", async () => {
     tasksElsewhere: 1,
     pages: 0,
     files: 0,
+    boards: 0,
     tables: 0,
     entries: 0,
   };

@@ -80,7 +80,7 @@ export const meSchema = accountSchema.extend({
           }),
           personal: scopedPlaces.meta({
             description:
-              "Single personal areas, each with its pages and files alone; projects in one are named under projects. Their workspace is reachable only with these and the other single places.",
+              "Single personal areas, each with its pages, files and boards alone; projects in one are named under projects. Their workspace is reachable only with these and the other single places.",
           }),
         })
         .nullable()

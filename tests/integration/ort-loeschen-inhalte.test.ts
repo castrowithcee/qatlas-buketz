@@ -69,6 +69,7 @@ const TABLES = [
   "file_folder",
   "file",
   "file_version",
+  "board",
   "base",
   "base_table",
   "base_field",
@@ -199,12 +200,16 @@ INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, number_
   SELECT '${ws.own}', '${first.id}', id, 'number', 7 FROM field;`);
     await discard(`/tasks/${gone.id}`);
     await discard(`/pages/${oldPage.id}`);
+    const board = await post(`${path}/boards`, { name: "Ablauf" });
+    const oldBoard = await post(`${path}/boards`, { name: "Alter Ablauf" });
+    await discard(`/boards/${oldBoard.id}`);
 
     expect(await ok(await preview("project", project))).toEqual({
       tasks: 3,
       tasksElsewhere: 0,
       pages: 2,
       files: 1,
+      boards: 1,
       tables: 0,
       entries: 0,
       restorableUntil: expect.any(String),
@@ -224,8 +229,11 @@ INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, number_
         `${path}/fields`,
         `${path}/pages`,
         `${path}/files`,
+        `${path}/boards`,
+        `/boards/${board.id}`,
         `${path}/trash/tasks`,
         `${path}/trash/pages`,
+        `${path}/trash/boards`,
         ...[page, sub].flatMap(({ id }) => [
           `/pages/${id}`,
           `/pages/${id}/content?format=json`,
@@ -591,6 +599,7 @@ describe("a base", () => {
       tasks: 0,
       pages: 0,
       files: 0,
+      boards: 0,
       tables: 2,
       entries: 3,
     });

@@ -21,6 +21,7 @@ import { automatisierungEndpoints } from "./automatisierung";
 import { zusammenarbeitEndpoints } from "./zusammenarbeit";
 import { verweiseEndpoints } from "./verweise";
 import { basesEndpoints } from "./bases";
+import { boardsEndpoints } from "./boards";
 import { persoenlichEndpoints } from "./persoenlich";
 
 /** Every area is registered already: a new endpoint only changes the file of its area. */
@@ -47,5 +48,6 @@ export const endpoints = collectEndpoints([
   zusammenarbeitEndpoints,
   verweiseEndpoints,
   basesEndpoints,
+  boardsEndpoints,
   persoenlichEndpoints,
 ]);
