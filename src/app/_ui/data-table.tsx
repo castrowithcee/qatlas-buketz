@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { GroupTitle } from "./group-title";
+import { RowSwipe } from "./swipe-row";
 import { TableFrame, type FrameColumn } from "./table-frame";
 
 export type Column<Row> = {
@@ -261,7 +262,11 @@ export function DataTable<Row extends { id: string }>({
                       {column.render(row)}
                     </td>
                   ))}
-                  {menu && <MenuCell>{menu(row)}</MenuCell>}
+                  {menu && (
+                    <MenuCell>
+                      <RowSwipe>{menu(row)}</RowSwipe>
+                    </MenuCell>
+                  )}
                 </tr>
               );
             })}
