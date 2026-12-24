@@ -6,7 +6,8 @@ import type { FormulaError } from "@/lib/formulas";
  * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 413, 422, 429, 503 (and 500
  * for faults). A version conflict also carries currentVersion, a refused content of a page the blocks
  * or losses it is about, that of a board the elements, a refused move of files the tasks that keep
- * them, a refused description of a task the one that is there now, and a refused formula its errors.
+ * them, a refused list of objects those that refuse, a refused description of a task the one that is
+ * there now, and a refused formula its errors.
  */
 
 export type ApiErrorStatus =
@@ -31,9 +32,17 @@ type ApiErrorDetails = {
   elements?: { id: string; field: string | null }[];
   losses?: { id: string | null; kind: string }[];
   tasks?: { id: string; isInTrash: boolean }[];
+  refused?: RefusedItem[];
   current?: { description: string; descriptionRevision: number };
   limit?: { name: LimitName; value: number; retryAfter: number };
   formulaErrors?: FormulaError[];
+};
+
+/** One of several objects that a call names together, and why nothing was done with any of them. */
+export type RefusedItem = {
+  id: string;
+  code: "not_found" | "forbidden" | "version_conflict";
+  currentVersion?: number;
 };
 
 /** The limits a 429 may be about. */
@@ -81,6 +90,7 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
       ...(init.elements === undefined ? {} : { elements: init.elements }),
       ...(init.losses === undefined ? {} : { losses: init.losses }),
       ...(init.tasks === undefined ? {} : { tasks: init.tasks }),
+      ...(init.refused === undefined ? {} : { refused: init.refused }),
       ...(init.current === undefined ? {} : { current: init.current }),
       ...(init.limit === undefined ? {} : { limit: init.limit }),
       ...(init.formulaErrors === undefined
@@ -200,6 +210,14 @@ export const errors = {
       message: `Nothing was changed. ${total} tasks that are not in the target have one of the files attached and would lose it.`,
       next: "Put the tasks into the target project too, or detach the files first.",
       tasks,
+    }),
+  itemsRefused: (refused: RefusedItem[]) =>
+    new ApiError({
+      status: 409,
+      code: "items_refused",
+      message: `Nothing was changed. ${refused.length} of the named objects cannot take part.`,
+      next: "Leave out those in 'refused', or read them again and send their current versions.",
+      refused,
     }),
   groupRolledBack: () =>
     new ApiError({

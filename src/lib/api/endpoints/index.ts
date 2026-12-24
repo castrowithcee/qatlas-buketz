@@ -27,6 +27,7 @@ import { boardInhaltEndpoints } from "./board-inhalt";
 import { boardsEndpoints } from "./boards";
 import { persoenlichEndpoints } from "./persoenlich";
 import { symboleEndpoints } from "./symbole";
+import { uebergabeEndpoints } from "./uebergabe";
 
 /** Every area is registered already: a new endpoint only changes the file of its area. */
 export const endpoints = collectEndpoints([
@@ -58,4 +59,5 @@ export const endpoints = collectEndpoints([
   boardInhaltEndpoints,
   persoenlichEndpoints,
   symboleEndpoints,
+  uebergabeEndpoints,
 ]);
