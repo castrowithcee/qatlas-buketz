@@ -7,6 +7,8 @@ export const PAGE_TITLE_MAX_LENGTH = 200;
 export const CONTENT_MAX_BYTES = 1_000_000;
 /** A page and everything below it, moved to another place in one transaction. */
 export const PAGE_MOVE_MAX_PAGES = 2_000;
+/** Pages named for one move, each with everything below it. */
+export const PAGE_MOVE_MAX_NAMED = 100;
 /** What one move copies at most: files, their size together, and pages that show them. */
 export const COPY_MAX_FILES = 100;
 export const COPY_MAX_BYTES = 500 * 1024 * 1024;

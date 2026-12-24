@@ -14,6 +14,7 @@ import { checkPage, type Issue } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
 import type { TitleKind } from "../format/write-inline";
 import { closePage } from "./close-page";
+import { publishPage, type Publication } from "./publish-page";
 import { repairIds } from "./repair";
 import {
   failed,
@@ -68,6 +69,8 @@ export interface RenderInput {
   embedded?: boolean;
   /** For whoever sees the page through a share alone: the address of this instance, see `closePage`. */
   closedFor?: string;
+  /** For everybody, without an account, see `publishPage`. */
+  publishedFor?: Publication;
 }
 export type RenderResult =
   | { ok: true; text: Uint8Array<ArrayBuffer>; headings?: Heading[] }
@@ -109,10 +112,12 @@ export function renderPage({
   previews,
   embedded,
   closedFor,
+  publishedFor,
 }: RenderInput): RenderResult {
   const stored: unknown = JSON.parse(new TextDecoder().decode(page));
-  const value =
-    closedFor === undefined
+  const value = publishedFor
+    ? publishPage(stored as Page, titles, publishedFor)
+    : closedFor === undefined
       ? stored
       : closePage(stored as Page, titles, closedFor);
   const known = new Map(titles.map((it) => [keyOf(it), it]));

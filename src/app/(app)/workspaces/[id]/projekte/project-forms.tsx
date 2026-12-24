@@ -4,16 +4,9 @@ import { useActionState } from "react";
 import { Select } from "@/app/_ui/choice";
 import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
+import { groupCircle } from "@/app/_ui/group-circle";
 import type { NewPlaceGroups } from "@/lib/groups";
 import { createProjectAction } from "./actions";
-
-// The option names who gets access, so that it shows before creating without JavaScript.
-const circle = ({
-  name,
-  memberCount,
-  externalCount,
-}: NewPlaceGroups["groups"][number]) =>
-  `${name}: ${memberCount === 1 ? "1 Mitglied" : `${memberCount} Mitglieder`}, davon ${externalCount === 0 ? "keine" : externalCount} extern`;
 
 export function CreateProjectForm({
   workspaceId,
@@ -63,7 +56,8 @@ export function CreateProjectForm({
             defaultValue={shown.groupId}
             options={choice.groups.map((group) => ({
               id: group.id,
-              name: circle(group),
+              // The option names who gets access, so that it shows before creating without JavaScript.
+              name: groupCircle(group),
             }))}
             empty="Keine"
           />

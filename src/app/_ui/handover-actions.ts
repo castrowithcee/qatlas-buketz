@@ -1,0 +1,335 @@
+"use server";
+
+import { createHash } from "node:crypto";
+import { refresh } from "next/cache";
+import { headers } from "next/headers";
+import { getSessionActor } from "@/lib/auth/access";
+import type { Actor } from "@/lib/auth/actor";
+import { requireSession } from "@/lib/auth/page";
+import { listNewPlaceGroups, type NewPlaceGroups } from "@/lib/groups";
+import {
+  listPageMoveTargets,
+  movePagesToPlace,
+  previewPagesMove,
+  type PagesMoveRefusal,
+} from "@/lib/pages";
+import { ConversionError } from "@/lib/pages/collab";
+import { hasWorkspacePermission } from "@/lib/permissions";
+import {
+  findHandoverCandidate,
+  handOverProjects,
+  previewProjectHandover,
+  type HandoverCandidate,
+  type HandoverPreview,
+  type HandoverRefusal,
+} from "@/lib/projects";
+import type { PlaceReader } from "@/lib/places/target";
+import type { EndingShares } from "@/lib/shares";
+import { shownFiles, type ShownFiles } from "./moving-files";
+
+const SIGNED_OUT = "Deine Anmeldung ist abgelaufen. Melde dich neu an.";
+const CHANGED =
+  "Seit der Vorschau hat sich etwas geändert. Prüfe sie und bestätige erneut.";
+const BUSY =
+  "Das geht gerade nicht, weil zu viel zu tun ist. Nichts wurde übergeben. Versuche es gleich noch einmal.";
+
+export type Refused = {
+  status: "refused";
+  message: string;
+  /** Which of the pages or projects, and why. */
+  items?: { id: string; message: string }[];
+};
+
+const refused = (
+  message: string,
+  items?: { id: string; message: string }[],
+): Refused => ({ status: "refused", message, ...(items && { items }) });
+
+const actorOf = async () => getSessionActor(await headers());
+
+const seenOf = (value: unknown) =>
+  createHash("sha256").update(JSON.stringify(value)).digest("base64url");
+
+const ITEM_REFUSALS = {
+  not_found: "Das gibt es nicht mehr, oder du siehst es nicht.",
+  forbidden: "Dafür fehlt dir die Berechtigung.",
+  version_conflict:
+    "Wurde inzwischen geändert. Prüfe den Stand und versuche es erneut.",
+} as const;
+
+const itemsOf = (list: { id: string; reason: keyof typeof ITEM_REFUSALS }[]) =>
+  list.map(({ id, reason }) => ({ id, message: ITEM_REFUSALS[reason] }));
+
+// Pages
+
+export type PagesPreview = {
+  status: "preview";
+  seen: string;
+  message?: string;
+  pages: number;
+  newReaders: PlaceReader[];
+  losingReaders: PlaceReader[];
+  newHistoryReaders: PlaceReader[];
+  files: ShownFiles;
+  endingShares: EndingShares;
+};
+
+const PAGE_REFUSALS: Record<
+  Exclude<PagesMoveRefusal["status"], "refused">,
+  string
+> = {
+  place_not_found: "Diesen Ort gibt es nicht mehr, oder du siehst ihn nicht.",
+  place_forbidden: "An diesem Ort darfst du nicht bearbeiten.",
+  archived: "Dieser Ort ist archiviert und nimmt keine Seiten auf.",
+  too_many_pages: "Mit den Unterseiten sind es zu viele Seiten auf einmal.",
+  wrong_number: "Wähle mindestens eine Seite und höchstens 100.",
+};
+
+const pageRefusal = (result: PagesMoveRefusal) =>
+  result.status === "refused"
+    ? refused("Nichts wurde übergeben.", itemsOf(result.pages))
+    : refused(`${PAGE_REFUSALS[result.status]} Nichts wurde übergeben.`);
+
+async function targetOf(actor: Actor, pageId: string, targetId: string) {
+  const targets = await listPageMoveTargets(actor, pageId);
+  return targets.find(({ id }) => id === targetId);
+}
+
+async function pagesPreview(
+  actor: Actor,
+  ids: string[],
+  targetId: string,
+): Promise<PagesPreview | Refused> {
+  const target = await targetOf(actor, String(ids[0]), String(targetId));
+  if (!target) return pageRefusal({ status: "place_not_found" });
+  const result = await previewPagesMove(
+    actor,
+    ids.map((id) => ({ id: String(id) })),
+    target,
+  );
+  if (result.status !== "ok") return pageRefusal(result);
+  const { pages, newReaders, losingReaders, newHistoryReaders, endingShares } =
+    result;
+  const shown = {
+    pages,
+    newReaders,
+    losingReaders,
+    newHistoryReaders,
+    files: shownFiles(result.files),
+    endingShares,
+  };
+  return { status: "preview", seen: seenOf([target.id, shown]), ...shown };
+}
+
+/** What needs the content of pages, for which there may be no time. */
+async function reading<T>(work: Promise<T>): Promise<T | Refused> {
+  try {
+    return await work;
+  } catch (error) {
+    if (error instanceof ConversionError) return refused(BUSY);
+    throw error;
+  }
+}
+
+export async function previewPagesHandoverAction(
+  ids: string[],
+  targetId: string,
+): Promise<PagesPreview | Refused> {
+  const actor = await actorOf();
+  if (!actor) return refused(SIGNED_OUT);
+  return reading(pagesPreview(actor, ids, targetId));
+}
+
+export async function handOverPagesAction(
+  pages: { id: string; version: number }[],
+  targetId: string,
+  seen: string,
+): Promise<PagesPreview | Refused | { status: "done"; total: number }> {
+  const actor = await actorOf();
+  if (!actor) return refused(SIGNED_OUT);
+  return reading(
+    (async () => {
+      const preview = await pagesPreview(
+        actor,
+        pages.map(({ id }) => id),
+        targetId,
+      );
+      if (preview.status !== "preview") return preview;
+      if (preview.seen !== seen) return { ...preview, message: CHANGED };
+      const target = (await targetOf(actor, pages[0]!.id, targetId))!;
+      const result = await movePagesToPlace(actor, pages, target);
+      refresh();
+      return result.status === "moved"
+        ? { status: "done" as const, total: result.total }
+        : pageRefusal(result);
+    })(),
+  );
+}
+
+// Projects
+
+export type ProjectChoice = {
+  managerIds: string[];
+  /** Empty without a group. */
+  groupId: string;
+  roleId: string;
+};
+
+export type ProjectsPreview = Omit<
+  Extract<HandoverPreview, { status: "ok" }>,
+  "status"
+> & {
+  status: "preview";
+  seen: string;
+  message?: string;
+  /** Whether the account itself sees one of the projects no more. */
+  losesOwnAccess: boolean;
+};
+
+export type HandoverSetup = NewPlaceGroups & {
+  me: { id: string; name: string; email: string; mayCreate: boolean };
+};
+
+const PROJECT_REFUSALS: Record<
+  Exclude<HandoverRefusal["status"], "refused">,
+  string
+> = {
+  not_found: "Du gehörst nicht mehr zu diesem Workspace.",
+  forbidden: "Dafür fehlt dir die Berechtigung.",
+  wrong_number: "Wähle mindestens ein Projekt und höchstens 100.",
+  no_manager: "Wähle mindestens eine Person, die verwaltet.",
+  unknown_manager:
+    "Eine der gewählten Personen gehört nicht mehr zum Workspace oder ist gesperrt.",
+  own_account_not_allowed:
+    "Du darfst keine Projekte anlegen und kannst dich deshalb nicht selbst als Verwalter wählen.",
+  creator_needed: "Wähle als Verwalter jemanden, der Projekte anlegen darf.",
+  unknown_group:
+    "Diese Gruppe gibt es nicht mehr, oder du gehörst ihr nicht an.",
+  invalid_role: "Diese Rolle lässt sich der Gruppe nicht geben.",
+  role_not_assignable: "Diese Rolle lässt sich der Gruppe nicht geben.",
+};
+
+const projectRefusal = (result: HandoverRefusal) =>
+  result.status === "refused"
+    ? refused("Nichts wurde übergeben.", itemsOf(result.projects))
+    : refused(`${PROJECT_REFUSALS[result.status]} Nichts wurde übergeben.`);
+
+const choiceOf = ({ managerIds, groupId, roleId }: ProjectChoice) => ({
+  managerIds: managerIds.map(String),
+  responsibleGroup: groupId
+    ? { id: String(groupId), roleId: String(roleId) }
+    : null,
+});
+
+/** What the fields start with. Null when it cannot be read. */
+export async function handoverSetupAction(
+  workspaceId: string,
+): Promise<HandoverSetup | null> {
+  const { user } = await requireSession();
+  const actor = await actorOf();
+  if (!actor) return null;
+  const [choice, mayCreate] = await Promise.all([
+    listNewPlaceGroups(actor, String(workspaceId)),
+    hasWorkspacePermission(actor, String(workspaceId), "projects.create"),
+  ]);
+  return {
+    groups: choice?.groups ?? [],
+    roles: choice?.roles ?? [],
+    me: {
+      id: actor.accountId,
+      name: user.name || user.email,
+      email: user.email,
+      mayCreate,
+    },
+  };
+}
+
+export async function findManagerAction(
+  workspaceId: string,
+  email: string,
+): Promise<{ candidate: HandoverCandidate } | { error: string }> {
+  const actor = await actorOf();
+  if (!actor) return { error: SIGNED_OUT };
+  const result = await findHandoverCandidate(
+    actor,
+    String(workspaceId),
+    String(email),
+  );
+  if (result.status === "ok") return { candidate: result.candidate };
+  return {
+    error:
+      result.status === "not_workspace_member"
+        ? "Unter dieser Adresse gibt es niemanden in diesem Workspace."
+        : result.status === "invalid_email"
+          ? "Gib die E-Mail-Adresse einer Person aus dem Workspace an."
+          : PROJECT_REFUSALS[result.status],
+  };
+}
+
+async function projectsPreview(
+  actor: Actor,
+  workspaceId: string,
+  ids: string[],
+  choice: ProjectChoice,
+): Promise<ProjectsPreview | Refused> {
+  const result = await previewProjectHandover(
+    actor,
+    String(workspaceId),
+    ids.map(String),
+    choiceOf(choice),
+  );
+  if (result.status !== "ok") return projectRefusal(result);
+  return {
+    ...result,
+    status: "preview",
+    seen: seenOf(result),
+    losesOwnAccess: result.losingReaders.some(
+      ({ id }) => id === actor.accountId,
+    ),
+  };
+}
+
+export async function previewProjectsHandoverAction(
+  workspaceId: string,
+  ids: string[],
+  choice: ProjectChoice,
+): Promise<ProjectsPreview | Refused> {
+  const actor = await actorOf();
+  if (!actor) return refused(SIGNED_OUT);
+  return projectsPreview(actor, workspaceId, ids, choice);
+}
+
+export async function handOverProjectsAction(
+  workspaceId: string,
+  projects: { id: string; version: number }[],
+  choice: ProjectChoice,
+  seen: string,
+): Promise<
+  | ProjectsPreview
+  | Refused
+  | { status: "done"; projects: { name: string; visible: boolean }[] }
+> {
+  const actor = await actorOf();
+  if (!actor) return refused(SIGNED_OUT);
+  const preview = await projectsPreview(
+    actor,
+    workspaceId,
+    projects.map(({ id }) => id),
+    choice,
+  );
+  if (preview.status !== "preview") return preview;
+  if (preview.seen !== seen) return { ...preview, message: CHANGED };
+  const result = await handOverProjects(
+    actor,
+    String(workspaceId),
+    projects,
+    choiceOf(choice),
+  );
+  if (result.status !== "handed_over") {
+    refresh();
+    return projectRefusal(result);
+  }
+  // Not for a project that is gone for the account: its page would answer with "not found".
+  if (result.projects.every(({ visible }) => visible)) refresh();
+  return { status: "done", projects: result.projects };
+}
