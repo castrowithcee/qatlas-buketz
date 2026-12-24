@@ -1,15 +1,15 @@
 "use client";
 
 import { HistoryLink } from "@/app/_ui/history/history-link";
-import { SheetActions } from "@/app/_ui/sheet";
+import { ItemActions } from "@/app/_ui/item-view";
 import { useIsDeleted } from "./task-stand";
 
-/** To the history of the task, in the head of the sheet. */
+/** To the history of the task, in its head. */
 export function TaskHistoryLink({ href }: { href: string }) {
   if (useIsDeleted()) return null;
   return (
-    <SheetActions>
+    <ItemActions isFirst>
       <HistoryLink href={href} />
-    </SheetActions>
+    </ItemActions>
   );
 }

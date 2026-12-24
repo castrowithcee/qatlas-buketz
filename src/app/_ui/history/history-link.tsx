@@ -5,24 +5,27 @@ import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { buttonClass } from "../button";
 import { Icon } from "../icons";
+import { useOpenAs } from "../open-as";
 
 /**
- * The histories that this tab opened with HistoryLink. What lies before them is where they were
- * opened, such as a task beside a view with its filters, which has no address of its own.
+ * The histories that this tab opened with HistoryLink, and whether from an item over a view. What
+ * lies before them is where they were opened.
  */
-const opened = new Set<string>();
+const opened = new Map<string, boolean>();
 
-/** To the history, in the head of what it is about. In a sheet and on a phone only a sign. */
+/** To the history, in the head of what it is about. In a narrow head and on a phone only a sign. */
 export function HistoryLink({ href }: { href: string }) {
   return (
     <Link
       href={href}
       title="Verlauf"
-      onClick={() => opened.add(href)}
-      className={`${buttonClass("quiet", "compact")} in-[dialog]:size-[32px] in-[dialog]:min-h-0 in-[dialog]:min-w-0 in-[dialog]:shrink-0 in-[dialog]:p-0 in-[dialog]:max-md:size-[44px] in-[dialog]:pointer-coarse:size-[44px]`}
+      onClick={({ currentTarget }) =>
+        opened.set(href, currentTarget.closest("dialog") !== null)
+      }
+      className={`${buttonClass("quiet", "compact")} in-data-narrow:size-[32px] in-data-narrow:min-h-0 in-data-narrow:min-w-0 in-data-narrow:shrink-0 in-data-narrow:p-0 in-data-narrow:max-md:size-[44px] in-data-narrow:pointer-coarse:size-[44px]`}
     >
       <Icon name="history" />
-      <span className="in-[dialog]:sr-only max-md:sr-only">Verlauf</span>
+      <span className="in-data-narrow:sr-only max-md:sr-only">Verlauf</span>
     </Link>
   );
 }
@@ -43,18 +46,22 @@ export function HistoryBack({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const { backOver } = useOpenAs();
   return (
     <Link
       href={href}
       aria-label={label}
       title={label}
+      data-edge-back
       className={className}
       onClick={(event) => {
         const { button, metaKey, ctrlKey, shiftKey, altKey } = event;
         if (button !== 0 || metaKey || ctrlKey || shiftKey || altKey) return;
-        if (!opened.has(pathname)) return;
+        const wasOver = opened.get(pathname);
+        if (wasOver === undefined) return;
         event.preventDefault();
-        router.back();
+        if (wasOver) backOver(href);
+        else router.back();
       }}
     >
       {children}

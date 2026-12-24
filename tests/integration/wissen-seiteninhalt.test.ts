@@ -1,7 +1,14 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
+import {
+  baseUrl,
+  killWorker,
+  psql,
+  psqlSession,
+  startWorker,
+  waitFor,
+} from "./stack";
 
 // The content of pages: read in three formats, joined when several write, and kept from everybody
 // without the right. Everything is created and removed with SQL.
@@ -853,7 +860,7 @@ COMMIT;`,
   it("follows after the worker was killed", async () => {
     let page: Page;
     let after: string;
-    compose(["kill", "worker"]);
+    await killWorker();
     try {
       page = await create("eins");
       await ok(await put(page.id, 1, "zwei"));
@@ -861,7 +868,7 @@ COMMIT;`,
       expect(followed(page.id)).toBe("");
       due(page.id);
     } finally {
-      compose(["start", "worker"]);
+      await startWorker();
     }
     await follow(page.id);
     expect(followed(page.id)).toMatch(/^2 .*"zwei"/);

@@ -38,7 +38,10 @@ export function DetailsSection(context: TaskContext) {
       ? (displayValue(deadline, values) ?? undefined)
       : undefined;
   return (
-    <section aria-label="Angaben" className="@container flex flex-col">
+    <section
+      aria-label="Angaben"
+      className="item-wide:border-line item-wide:rounded-content item-wide:col-start-2 item-wide:row-span-2 item-wide:row-start-1 item-wide:self-start item-wide:border item-wide:px-4 item-wide:py-2 @container flex flex-col"
+    >
       {editable.length > 0 && (
         <ValueList
           task={editedTask(context, editable)}
