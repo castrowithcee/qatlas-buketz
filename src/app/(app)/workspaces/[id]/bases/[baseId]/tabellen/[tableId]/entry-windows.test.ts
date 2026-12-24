@@ -262,8 +262,11 @@ describe("the entries that are held", () => {
     expect(asked[0]!.signal.aborted).toBe(true);
     await asked[0]!.answer({ stand: standOf(1) });
     expect(done).not.toHaveBeenCalled();
+    void windows.refresh();
+    await asked[1]!.answer({ stand: standOf(1) });
+    expect(done).not.toHaveBeenCalled();
     version = 2;
-    await asked[1]!.answer({ stand: standOf(2) });
+    await asked[2]!.answer({ stand: standOf(2) });
     expect(done).toHaveBeenCalledOnce();
     expect(windows.read().stand.count).toBe(2);
     expect(at(windows, 0)?.version).toBe(2);

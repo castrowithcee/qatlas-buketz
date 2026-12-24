@@ -494,7 +494,17 @@ async function createEntries(
   return rows;
 }
 
-type WriteResult = Refused | { status: "written"; results: WrittenBaseEntry[] };
+type WriteResult =
+  | Refused
+  | {
+      status: "written";
+      results: WrittenBaseEntry[];
+      /**
+       * The entries that have a new version by this call, with those at the other ends of links, which
+       * may be in another base.
+       */
+      touched: { id: string; version: number }[];
+    };
 
 async function writeEntries(
   client: PoolClient,
@@ -504,7 +514,8 @@ async function writeEntries(
 ): Promise<WriteResult> {
   const held = await holdTable(client, baseId, tableId);
   if (held.status !== "ok") return held;
-  if (inputs.length === 0) return { status: "written", results: [] };
+  if (inputs.length === 0)
+    return { status: "written", results: [], touched: [] };
   const { workspaceId } = held;
   const rules = await loadRules(client, workspaceId, tableId, inputs);
   const results: WrittenBaseEntry[] = [];
@@ -572,6 +583,9 @@ async function writeEntries(
       "id" in result
         ? { ...result, version: own?.get(result.id) ?? result.version }
         : result,
+    ),
+    touched: [...written.values()].flatMap((versions) =>
+      Array.from(versions, ([id, version]) => ({ id, version })),
     ),
   };
 }

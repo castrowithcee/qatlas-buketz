@@ -1,0 +1,29 @@
+{
+  "rows": [
+    {
+      "_id": "product-tent",
+      "_ctime": "2026-03-01T09:00:00.000+00:00",
+      "_mtime": "2026-04-01T10:30:00.000+00:00",
+      "_creator": "00000000000000000000000000000001@example.local",
+      "_last_modifier": "00000000000000000000000000000002@example.local",
+      "Name": "Tent",
+      "Projects": [
+        {
+          "row_id": "project-rollout",
+          "display_value": "project-rollout"
+        }
+      ],
+      "Shade": "#336699"
+    },
+    {
+      "_id": "product-stove",
+      "_ctime": "2026-03-02T09:00:00.000+00:00",
+      "_mtime": "2026-04-02T10:30:00.000+00:00",
+      "_creator": "00000000000000000000000000000001@example.local",
+      "_last_modifier": "00000000000000000000000000000002@example.local",
+      "Name": "Stove",
+      "Projects": null,
+      "Shade": null
+    }
+  ]
+}
