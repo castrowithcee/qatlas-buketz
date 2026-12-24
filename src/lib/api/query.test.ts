@@ -96,6 +96,7 @@ describe("cursor", () => {
       "!!!",
       "e30",
       encodeCursor({ name: 1, id: "x" }),
+      encodeCursor({ ...key, name: "ac\0me" }),
       Buffer.from("not json").toString("base64url"),
     ]) {
       const init = failure(() => decodeCursor(bad, workspaceCursorSchema));

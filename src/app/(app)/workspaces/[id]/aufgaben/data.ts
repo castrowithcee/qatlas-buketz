@@ -26,6 +26,7 @@ import {
   projectIdOf,
   type TaskPlace,
 } from "../projekte/[projectId]/aufgaben/place";
+import { CALENDAR_PARAMS } from "../projekte/[projectId]/kalender/address";
 import {
   filterGroups,
   groupingOf,
@@ -118,7 +119,7 @@ export function openDisplay(
   const { item, options } = found ?? views[0]!;
   const unknown = asked.view !== undefined && !found;
   const bare = [...query.keys()].every((key) =>
-    ["ansicht", "darstellung", MORE_PARAM].includes(key),
+    ["ansicht", "darstellung", MORE_PARAM, ...CALENDAR_PARAMS].includes(key),
   );
   return {
     ...(unknown || bare ? options : asked),
@@ -140,6 +141,15 @@ export function orderProjects<T extends { id: string }>(
     .filter(({ id }) => rank(id) !== null)
     .sort((a, b) => rank(a.id)! - rank(b.id)!);
 }
+
+/** The tasks with the projects they can be opened in. One that left all shown projects is gone. */
+export const placeOwnTasks = (tasks: ListTask[], projects: MyTaskProject[]) =>
+  tasks.flatMap((task) => {
+    const own = orderProjects(task.projects!, projects);
+    return own.length > 0
+      ? [{ ...task, projects: own, placementVersion: 0 }]
+      : [];
+  });
 
 /** Like loadTaskGroups for the own tasks of the workspace. */
 export async function loadMyTaskGroups(
@@ -175,13 +185,7 @@ export async function loadMyTaskGroups(
     });
     if (result.status !== "ok") return null;
     return {
-      // One that left all shown projects in between is gone.
-      tasks: (result.items as ListTask[]).flatMap((task) => {
-        const own = orderProjects(task.projects!, projects);
-        return own.length > 0
-          ? [{ ...task, projects: own, placementVersion: 0 }]
-          : [];
-      }),
+      tasks: placeOwnTasks(result.items as ListTask[], projects),
       more: result.next !== null,
     };
   });
@@ -191,7 +195,7 @@ export async function loadMyTaskGroups(
 export async function withPeople(
   actor: Actor,
   place: TaskPlace,
-  groups: ListGroup[],
+  groups: { tasks: ListTask[] }[],
 ): Promise<TaskPlace> {
   const shown = new Set(
     groups.flatMap(({ tasks }) =>

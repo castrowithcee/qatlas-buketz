@@ -70,6 +70,11 @@ export type ViewBarProps<Options extends DisplayOptions> = {
   canShare: boolean;
   /** Where the fields behind the columns of a table can be edited. */
   fieldLinks?: FieldLinks;
+  /**
+   * Parameters of the address that say which part of the presentation is shown, such as a month.
+   * They stay while the presentation does, and no view stores them.
+   */
+  carried?: string;
   /** What the page lists. A table offers in its headings what the bar offers. */
   children?: ReactNode;
 };
@@ -90,6 +95,7 @@ export function ViewBar<Options extends DisplayOptions>({
   unavailable,
   canShare,
   fieldLinks,
+  carried = "",
   children,
   fixed,
   words,
@@ -127,6 +133,10 @@ export function ViewBar<Options extends DisplayOptions>({
     view: undefined,
   });
   const changed = here({ view: open.id }) !== open.href;
+  const carry = (href: string, shown: Presentation | undefined) =>
+    carried && shown === presentation
+      ? `${href}${href.includes("?") ? "&" : "?"}${carried}`
+      : href;
 
   // Scrolls the bar alone; scrollIntoView would move the page as well.
   useEffect(() => {
@@ -142,7 +152,9 @@ export function ViewBar<Options extends DisplayOptions>({
   function change(next: Options) {
     startTransition(() => {
       setOptions(next);
-      router.replace(hrefOf(next), { scroll: false });
+      router.replace(carry(hrefOf(next), next.presentation), {
+        scroll: false,
+      });
     });
   }
 
@@ -156,7 +168,10 @@ export function ViewBar<Options extends DisplayOptions>({
       if (request.intent === "create" && result.viewId) {
         setRenaming(result.viewId);
         router.push(
-          here({ presentation: request.presentation, view: result.viewId }),
+          carry(
+            here({ presentation: request.presentation, view: result.viewId }),
+            request.presentation,
+          ),
           { scroll: false },
         );
       } else if (result.left && "viewId" in request) {
@@ -364,7 +379,7 @@ export function ViewBar<Options extends DisplayOptions>({
                 Die Anzeige weicht von „{open.name}“ ab.
               </p>
               <Link
-                href={open.href}
+                href={carry(open.href, open.presentation)}
                 replace
                 scroll={false}
                 className={`${buttonClass("quiet")} text-sm`}

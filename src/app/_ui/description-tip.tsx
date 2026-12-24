@@ -13,11 +13,14 @@ const LEAVE_MS = 150;
 export function DescriptionTip({
   text,
   className,
+  tap = false,
   children,
 }: {
   /** Without one it only wraps. */
   text?: string;
   className?: string;
+  /** A press shows the text instead of hiding it, for a button that does nothing else. */
+  tap?: boolean;
   children: ReactNode;
 }) {
   const root = useRef<HTMLSpanElement>(null);
@@ -45,9 +48,15 @@ export function DescriptionTip({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") hide();
     };
+    // Not every touch browser focuses a tapped button, so losing the focus does not tell.
+    const onPress = (event: Event) => {
+      if (!root.current!.contains(event.target as Node)) hide();
+    };
     window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPress);
     window.addEventListener("scroll", hide, true);
     return () => {
+      window.removeEventListener("pointerdown", onPress);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("scroll", hide, true);
     };
@@ -72,7 +81,14 @@ export function DescriptionTip({
         }
       }}
       onBlur={hide}
-      onClick={hide}
+      onClick={tap ? show : hide}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !isOpen) return;
+        // A sheet around it stays open.
+        event.stopPropagation();
+        event.preventDefault();
+        hide();
+      }}
     >
       {children}
       {text && isOpen && (

@@ -57,6 +57,7 @@ import {
 import { DEADLINE_END_SQL, instant, micros, utcDate, utcDayKey } from "./sql";
 
 export * from "./attachments";
+export * from "./calendar";
 export * from "./claim";
 export * from "./comments";
 export * from "./counts";
@@ -88,7 +89,9 @@ export * from "./history-names";
 export { recordTaskEvent } from "./record";
 export * from "./projects";
 export type { IncompleteTask, TaskRequirements } from "./requirements";
+export * from "./reschedule";
 export * from "./rules";
+export * from "./schedule";
 export * from "./search";
 export * from "./sections";
 export type { Subtree, SubtreeRefusal } from "./subtree";
@@ -293,6 +296,22 @@ export const isSortKey = (type: FieldSort["type"], key: string) =>
   key.isWellFormed() &&
   (type !== "double precision" || Number.isFinite(Number(key)));
 
+/** How the tasks of a project are ordered; null for a field that is not one of them. */
+export async function projectOrder(
+  client: PoolClient,
+  projectId: string,
+  sort: TaskOrder,
+  descending: boolean,
+  parameter: Parameter,
+): Promise<FieldSort | null> {
+  if (typeof sort === "object") {
+    return fieldSort(client, projectId, sort.fieldId, "t.id", parameter);
+  }
+  if (sort === "position") return { key: "tp.position", type: "numeric" };
+  const exact = await seesTimes(client, [projectId]);
+  return { key: sortKey(sort, descending, exact), type: "bigint" };
+}
+
 /** The tasks of a project. A change of the order needs a new start without after. */
 export function listTasksPage(
   actor: Actor,
@@ -323,19 +342,13 @@ export function listTasksPage(
     );
     if (matching.status === "invalid") return matching;
 
-    const order: FieldSort | null =
-      typeof sort === "object"
-        ? await fieldSort(client, projectId, sort.fieldId, "t.id", parameter)
-        : sort === "position"
-          ? { key: "tp.position", type: "numeric" }
-          : {
-              key: sortKey(
-                sort,
-                descending,
-                await seesTimes(client, [projectId]),
-              ),
-              type: "bigint",
-            };
+    const order = await projectOrder(
+      client,
+      projectId,
+      sort,
+      descending,
+      parameter,
+    );
     if (!order) {
       return {
         status: "invalid" as const,
@@ -428,7 +441,8 @@ const invalid = (field: keyof Task, message: string): InvalidTask => ({
   message,
 });
 
-function checkContent(input: Content): Content | InvalidTask {
+/** For operations with a transaction of their own, like assignments. */
+export function checkContent(input: Content): Content | InvalidTask {
   const content: Content = {};
   if (input.title !== undefined) {
     const title = normalizeTitle(input.title);
@@ -523,7 +537,7 @@ async function checkReferences(
 }
 
 /** Columns and values of the given content and references, labels aside. */
-function assignments(change: Content & References): [string, unknown][] {
+export function assignments(change: Content & References): [string, unknown][] {
   const set: [string, unknown][] = [];
   if (change.title !== undefined) set.push(["title", change.title]);
   if (change.description !== undefined)

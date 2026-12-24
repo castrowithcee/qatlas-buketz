@@ -54,10 +54,10 @@ const dateSchema = z
   ])
   .nullable();
 const DESCRIPTION_MENTIONS = `${mentionFormat("/api/v1/tasks/{taskId}/mentionable")} Any other mention stays text and is no error.`;
-const plannedField = dateSchema.meta({
+export const plannedField = dateSchema.meta({
   description: "When the work is planned, null for none.",
 });
-const deadlineField = dateSchema.meta({
+export const deadlineField = dateSchema.meta({
   description: "When it has to be done, null for none.",
 });
 

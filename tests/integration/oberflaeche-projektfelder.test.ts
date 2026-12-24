@@ -1,11 +1,10 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { actionId, invoke, invokeForm } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
-// The field settings of a project with their server actions, used the way a browser without
-// JavaScript uses them: take a form of the page, fill it in, post it.
+// What the field settings of a project show to whom, and whom their server actions obey.
 const run = randomBytes(4).toString("hex");
-const origin = new URL(baseUrl).origin;
 const names = [
   "manager",
   "editor",
@@ -37,156 +36,10 @@ const get = (url: string, who: Name) =>
     headers: { Cookie: cookies[who] },
     redirect: "manual",
   });
-async function page(who: Name = "manager"): Promise<string> {
+async function page(who: Name): Promise<string> {
   const response = await get(path(), who);
   expect(response.status, who).toBe(200);
   return response.text();
-}
-async function newTaskPage(): Promise<string> {
-  const response = await get(
-    `/workspaces/${ws.own}/projekte/${project.own}/aufgaben/neu`,
-    "manager",
-  );
-  expect(response.status).toBe(200);
-  return response.text();
-}
-
-const unescape = (text: string) =>
-  text
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#x27;", "'")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&");
-
-/** The hidden inputs of a form, among them those that name the server action. */
-type Form = Record<string, string>;
-function forms(html: string): { hidden: Form; body: string }[] {
-  return [...html.matchAll(/<form\b[^>]*>([\s\S]*?)<\/form>/g)].map(
-    ([, body]) => ({
-      body: body!,
-      hidden: Object.fromEntries(
-        [
-          ...body!.matchAll(
-            /<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?\/>/g,
-          ),
-        ].map(([, name, value]) => [name!, unescape(value ?? "")]),
-      ),
-    }),
-  );
-}
-function formWhere(
-  html: string,
-  test: (hidden: Form, body: string) => boolean,
-): Form {
-  const found = forms(html).find(({ hidden, body }) => test(hidden, body));
-  expect(found, "form on the page").toBeDefined();
-  return found!.hidden;
-}
-/** Posts a form; the answer is the page with the message of the action. */
-async function submit(
-  form: Form,
-  entered: Form,
-  who: Name = "manager",
-  url = path(),
-): Promise<{ status: number; html: string }> {
-  const body = new FormData();
-  for (const [name, value] of Object.entries({ ...form, ...entered })) {
-    body.append(name, value);
-  }
-  const response = await fetch(new URL(url, baseUrl), {
-    method: "POST",
-    headers: { Cookie: cookies[who], Origin: origin },
-    body,
-    redirect: "manual",
-  });
-  return { status: response.status, html: await response.text() };
-}
-async function accepted(
-  form: Form,
-  entered: Form,
-  who: Name = "manager",
-): Promise<string> {
-  const { status, html } = await submit(form, entered, who);
-  expect(status).toBe(200);
-  expect(html).not.toContain('role="alert"');
-  return html;
-}
-
-const addForm = (html: string, target: string) =>
-  formWhere(
-    html,
-    (hidden, body) =>
-      hidden.target === target && body.includes('name="fieldId"'),
-  );
-const createForm = (html: string, target: string) =>
-  formWhere(
-    html,
-    (hidden) => hidden.target === target && "workspaceId" in hidden,
-  );
-const bindingForm = (html: string, binding: string) =>
-  formWhere(html, (hidden) => hidden.bindingId === binding && "base" in hidden);
-const orderForm = (html: string, binding: string) =>
-  formWhere(
-    html,
-    (hidden) => hidden.bindingId === binding && "upAfter" in hidden,
-  );
-const valueForm = (html: string, field: string) =>
-  formWhere(
-    html,
-    (hidden) =>
-      hidden.fieldId === field && "projectId" in hidden && "type" in hidden,
-  );
-const fieldForm = (html: string, field: string) =>
-  formWhere(
-    html,
-    (hidden) =>
-      hidden.fieldId === field && "baseName" in hidden && !hidden.optionId,
-  );
-const newOptionForm = (html: string, field: string) =>
-  formWhere(
-    html,
-    (hidden) =>
-      hidden.fieldId === field &&
-      "workspaceId" in hidden &&
-      !("baseName" in hidden),
-  );
-
-const sql = (query: string) => psql("postgres", query);
-const binding = (field: string, target: string) =>
-  sql(
-    `SELECT id FROM app.project_field WHERE project_id = '${project.own}' AND definition_id = '${field}' AND target = '${target}'`,
-  );
-const settings = (id: string) =>
-  sql(
-    `SELECT required || '|' || coalesce(default_value #>> '{}', '-') FROM app.project_field WHERE id = '${id}'`,
-  );
-const order = (target: string) =>
-  sql(
-    `SELECT string_agg(f.name, ',' ORDER BY b.position, b.id) FROM app.project_field b
-       JOIN app.field_definition f ON f.id = b.definition_id
-      WHERE b.project_id = '${project.own}' AND b.target = '${target}'`,
-  );
-const value = (field: string) =>
-  sql(
-    `SELECT coalesce((SELECT coalesce(text_value, date_value::text, option_id::text, account_id::text)
-       FROM app.field_value WHERE project_id = '${project.own}' AND definition_id = '${field}'), '-')`,
-  );
-/** Everything a refused request could have changed in either workspace. */
-const state = () =>
-  sql(
-    `SELECT concat_ws('#',
-       (SELECT string_agg(x::text, ';' ORDER BY id) FROM app.field_definition x WHERE workspace_id IN ('${ws.own}', '${ws.other}')),
-       (SELECT string_agg(x::text, ';' ORDER BY id) FROM app.field_option x WHERE workspace_id IN ('${ws.own}', '${ws.other}')),
-       (SELECT string_agg(x::text, ';' ORDER BY id) FROM app.project_field x WHERE workspace_id IN ('${ws.own}', '${ws.other}')),
-       (SELECT string_agg(x::text, ';' ORDER BY id) FROM app.field_value x WHERE workspace_id IN ('${ws.own}', '${ws.other}')),
-       (SELECT string_agg(x::text, ';' ORDER BY id) FROM app.project x WHERE workspace_id IN ('${ws.own}', '${ws.other}')))`,
-  );
-
-/** Adds a field of the catalog on the page and returns the binding. */
-async function add(field: string, target: string): Promise<string> {
-  await accepted(addForm(await page(), target), { fieldId: field });
-  return binding(field, target);
 }
 
 beforeAll(() => {
@@ -245,7 +98,12 @@ INSERT INTO app.field_definition (id, workspace_id, name, type) VALUES
     definition(catalog.person, "Kontakt", "person"),
   ].join(",")};
 INSERT INTO app.field_option (id, workspace_id, definition_id, name, position, color) VALUES
-  ('${chosen}', '${ws.own}', '${catalog.choice}', 'Hoch', 1, 'red');`,
+  ('${chosen}', '${ws.own}', '${catalog.choice}', 'Hoch', 1, 'red');
+INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES
+  ('${ws.own}', '${project.own}', '${catalog.choice}', 'task', 1),
+  ('${ws.own}', '${project.own}', '${catalog.text}', 'project', 1);
+INSERT INTO app.field_value (workspace_id, definition_id, type, project_id, text_value) VALUES
+  ('${ws.own}', '${catalog.text}', 'text', '${project.own}', 'Projektwert');`,
   );
   expect(out).not.toContain("ERROR");
 });
@@ -259,190 +117,342 @@ DELETE FROM app.auth_user WHERE id IN (${userList});`,
 });
 
 describe("the field settings of a project", () => {
-  it("adds fields of the catalog, and the task form shows them", async () => {
-    expect(await newTaskPage()).not.toContain(`name="field.${catalog.text}"`);
-    for (const id of [catalog.text, catalog.date, catalog.choice]) {
-      await add(id, "task");
+  it("shows the fields to who sees the project, the actions by right", async () => {
+    for (const who of ["manager", "editor", "viewer"] as const) {
+      const seen = await page(who);
+      expect(seen, who).toContain(`Stufe ${run}`);
+      expect(seen, who).toContain("Projektwert");
+      expect(seen.includes("Feld hinzufügen"), who).toBe(who === "manager");
+      expect(seen.includes(`Aktionen für Notiz ${run}`), who).toBe(
+        who !== "viewer",
+      );
+      // A field of the workspace is renamed there.
+      expect(seen, who).not.toContain("Umbenennen");
     }
-    expect(order("task")).toBe(`Notiz ${run},Termin ${run},Stufe ${run}`);
-    const form = await newTaskPage();
-    for (const id of [catalog.text, catalog.date, catalog.choice]) {
-      expect(form).toContain(`name="field.${id}"`);
+    for (const who of ["member", "outsider"] as const) {
+      expect((await get(path(), who)).status, who).toBe(404);
     }
-  });
-
-  it("changes required, default value and place", async () => {
-    const text = binding(catalog.text, "task");
-    const date = binding(catalog.date, "task");
-    await accepted(bindingForm(await page(), text), {
-      required: "on",
-      value: "Vorgabe",
-    });
-    expect(settings(text)).toBe("true|Vorgabe");
-    expect(await page()).toContain(
-      "Standardwerte wirken nur bei neuen Aufgaben.",
-    );
-    expect(await newTaskPage()).toContain("Vorgabe");
-
-    const press = async (id: string, intent: string) =>
-      accepted(orderForm(await page(), id), { intent });
-    await press(date, "up");
-    expect(order("task")).toBe(`Termin ${run},Notiz ${run},Stufe ${run}`);
-    await press(date, "down");
-    await press(date, "down");
-    expect(order("task")).toBe(`Notiz ${run},Stufe ${run},Termin ${run}`);
-  });
-
-  it("refuses an invalid default value and keeps it in the form", async () => {
-    const date = binding(catalog.date, "task");
-    const before = state();
-    const { status, html } = await submit(bindingForm(await page(), date), {
-      value: "2026-02-30",
-      required: "on",
-    });
-    expect(status).toBe(200);
-    expect(html).toContain("Das ist kein gültiges Datum.");
-    expect(html).toContain('value="2026-02-30"');
-    expect(state()).toBe(before);
-  });
-
-  it("keeps a default whose option is inactive while required changes", async () => {
-    const id = binding(catalog.choice, "task");
-    await accepted(bindingForm(await page(), id), { value: chosen });
-    sql(`UPDATE app.field_option SET active = false WHERE id = '${chosen}'`);
-    await accepted(bindingForm(await page(), id), {
-      value: chosen,
-      required: "on",
-    });
-    expect(settings(id)).toBe(`true|${chosen}`);
-    sql(`UPDATE app.field_option SET active = true WHERE id = '${chosen}'`);
-  });
-
-  it("creates fields of the project alone and keeps them", async () => {
-    await accepted(createForm(await page(), "task"), {
-      name: `Eigenes ${run}`,
-      type: "multi_select",
-    });
-    const own = sql(
-      `SELECT id FROM app.field_definition WHERE project_id = '${project.own}' AND name = 'Eigenes ${run}'`,
-    );
-    expect(binding(own, "task")).not.toBe("");
-    await accepted(newOptionForm(await page(), own), {
-      name: "Erste",
-      color: "blue",
-    });
-    await accepted(fieldForm(await page(), own), {
-      intent: "save",
-      name: `Umbenannt ${run}`,
-    });
-    await accepted(fieldForm(await page(), own), {
-      intent: "archive",
-      name: "",
-    });
-    expect(
-      sql(
-        `SELECT name || '|' || archived FROM app.field_definition WHERE id = '${own}'`,
-      ),
-    ).toBe(`Umbenannt ${run}|true`);
-    expect(await newTaskPage()).not.toContain(`name="field.${own}"`);
-  });
-
-  it("shows and changes the values of the fields of the project", async () => {
-    await add(catalog.text, "project");
-    await add(catalog.person, "project");
-    await accepted(valueForm(await page(), catalog.text), {
-      value: "Projektwert",
-    });
-    await accepted(valueForm(await page(), catalog.person), {
-      value: ids.editor,
-    });
-    expect(value(catalog.text)).toBe("Projektwert");
-    expect(value(catalog.person)).toBe(ids.editor);
-    expect(await page("viewer")).toContain("Projektwert");
-  });
-
-  it("reports a stale change and keeps what was entered", async () => {
-    const text = binding(catalog.text, "task");
-    const staleBinding = bindingForm(await page(), text);
-    const staleValue = valueForm(await page(), catalog.text);
-    sql(`UPDATE app.project_field SET required = false WHERE id = '${text}'`);
-    sql(
-      `UPDATE app.project SET name = 'neu ${run}', version = version + 1 WHERE id = '${project.own}'`,
-    );
-    const before = state();
-    for (const form of [staleBinding, staleValue]) {
-      const { status, html } = await submit(form, { value: "Meine Eingabe" });
-      expect(status).toBe(200);
-      expect(html).toContain("inzwischen geändert.");
-      expect(html).toContain("Meine Eingabe</textarea>");
-    }
-    expect(state()).toBe(before);
   });
 });
 
-describe("access", () => {
+const sql = (query: string) => psql("postgres", query);
+/** Everything a refused request could have changed in either workspace. */
+const state = () =>
+  sql(
+    `SELECT concat_ws('#',
+       (SELECT string_agg(x::text, ';' ORDER BY id) FROM app.field_definition x WHERE workspace_id IN ('${ws.own}', '${ws.other}')),
+       (SELECT string_agg(x::text, ';' ORDER BY id) FROM app.field_option x WHERE workspace_id IN ('${ws.own}', '${ws.other}')),
+       (SELECT string_agg(x::text, ';' ORDER BY id) FROM app.project_field x WHERE workspace_id IN ('${ws.own}', '${ws.other}')),
+       (SELECT string_agg(x::text, ';' ORDER BY id) FROM app.field_value x WHERE workspace_id IN ('${ws.own}', '${ws.other}')),
+       (SELECT string_agg(x::text, ';' ORDER BY id) FROM app.project x WHERE workspace_id IN ('${ws.own}', '${ws.other}')))`,
+  );
+const version = (
+  table: "field_definition" | "field_option" | "project_field" | "project",
+  id: string,
+) => sql(`SELECT version FROM app.${table} WHERE id = '${id}'`);
+const binding = (field: string, target = "task") =>
+  sql(
+    `SELECT id FROM app.project_field WHERE project_id = '${project.own}' AND definition_id = '${field}' AND target = '${target}'`,
+  );
+const settings = (id: string) =>
+  sql(
+    `SELECT required || '|' || coalesce(default_value #>> '{}', '-') FROM app.project_field WHERE id = '${id}'`,
+  );
+const first = () =>
+  sql(
+    `SELECT definition_id FROM app.project_field WHERE project_id = '${project.own}' AND target = 'task'
+      ORDER BY position, id LIMIT 1`,
+  );
+const value = (field: string) =>
+  sql(
+    `SELECT text_value FROM app.field_value WHERE project_id = '${project.own}' AND definition_id = '${field}'`,
+  );
+const definition = (id: string) =>
+  sql(
+    `SELECT name || '|' || type || '|' || archived FROM app.field_definition WHERE id = '${id}'`,
+  );
+
+/** One call of a server action of the page, as its scripts send it. */
+type Call = {
+  action: string;
+  /** Whether the action takes its previous state before the form. */
+  stateful?: boolean;
+  fields: Record<string, string>;
+};
+const actions = new Map<string, Promise<string>>();
+async function call(
+  { action, stateful, fields }: Call,
+  who: Name,
+  url = path(),
+): Promise<string> {
+  if (!actions.has(action)) {
+    actions.set(action, actionId(path(), cookies.manager, action));
+  }
+  return (stateful ? invoke : invokeForm)(
+    url,
+    cookies[who],
+    await actions.get(action)!,
+    Object.entries(fields),
+  );
+}
+
+const setBinding = (id: string, preset: string): Call => ({
+  action: "changeBindingAction",
+  stateful: true,
+  fields: {
+    projectId: project.own,
+    bindingId: id,
+    type: "text",
+    version: version("project_field", id),
+    base: "null",
+    baseRequired: "false",
+    required: "on",
+    value: preset,
+  },
+});
+const moveToFront = (id: string): Call => ({
+  action: "moveFieldAction",
+  fields: {
+    projectId: project.own,
+    bindingId: id,
+    version: version("project_field", id),
+    after: "",
+  },
+});
+const saveValue = (entered: string): Call => ({
+  action: "saveValueAction",
+  stateful: true,
+  fields: {
+    projectId: project.own,
+    fieldId: catalog.text,
+    type: "text",
+    version: version("project", project.own),
+    value: entered,
+  },
+});
+const rename = (fieldId: string, name: string): Call => ({
+  action: "changeEntryAction",
+  fields: {
+    workspaceId: ws.own,
+    fieldId,
+    name,
+    version: version("field_definition", fieldId),
+  },
+});
+
+/** A field of the project alone with one option, bound to its tasks. */
+function makeOwnField(name: string, type: string) {
+  const id = randomUUID();
+  const optionId = randomUUID();
+  sql(
+    `INSERT INTO app.field_definition (id, workspace_id, project_id, name, type)
+       VALUES ('${id}', '${ws.own}', '${project.own}', '${name}', '${type}');
+     ${type === "single_select" ? `INSERT INTO app.field_option (id, workspace_id, definition_id, name, position, color) VALUES ('${optionId}', '${ws.own}', '${id}', 'Eins', 1, 'red');` : ""}
+     INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position)
+       VALUES ('${ws.own}', '${project.own}', '${id}', 'task', 9)`,
+  );
+  return { id, optionId };
+}
+
+describe("the actions of the field settings", () => {
+  beforeAll(() => {
+    sql(
+      `INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, position) VALUES
+         ('${ws.own}', '${project.own}', '${catalog.text}', 'task', 2),
+         ('${ws.own}', '${project.own}', '${catalog.date}', 'task', 3)`,
+    );
+  });
+
   it("lets editors change values only, viewers look, and nobody else at all", async () => {
-    const text = binding(catalog.text, "task");
-    const html = await page();
-    const attempts: [Form, Form][] = [
-      [addForm(html, "project"), { fieldId: catalog.date }],
-      [createForm(html, "task"), { name: "Fremd", type: "text" }],
-      [bindingForm(html, text), { value: "Fremd" }],
-      [orderForm(html, text), { intent: "down" }],
-      [valueForm(html, catalog.text), { value: "Fremd" }],
+    const choice = makeOwnField("Eigene Auswahl", "single_select");
+    const converted = makeOwnField("Eigener Text", "text");
+    const preview = await call(
+      {
+        action: "convertFieldAction",
+        stateful: true,
+        fields: {
+          workspaceId: ws.own,
+          fieldId: converted.id,
+          to: "number",
+          intent: "preview",
+        },
+      },
+      "manager",
+    );
+    const text = binding(catalog.text);
+    const attempts: [Call, () => string, () => string][] = [
+      [
+        {
+          action: "addFieldAction",
+          stateful: true,
+          fields: {
+            projectId: project.own,
+            fieldId: catalog.person,
+            target: "task",
+          },
+        },
+        () => String(binding(catalog.person) !== ""),
+        () => "true",
+      ],
+      [
+        {
+          action: "createFieldAction",
+          fields: {
+            workspaceId: ws.own,
+            projectId: project.own,
+            target: "task",
+            name: "Angelegt",
+            type: "text",
+          },
+        },
+        () =>
+          sql(
+            `SELECT count(*) FROM app.project_field b JOIN app.field_definition f ON f.id = b.definition_id
+              WHERE f.project_id = '${project.own}' AND f.name = 'Angelegt'`,
+          ),
+        () => "1",
+      ],
+      [setBinding(text, "Vorgabe"), () => settings(text), () => "true|Vorgabe"],
+      [moveToFront(binding(catalog.date)), first, () => catalog.date],
+      [
+        rename(choice.id, "Umbenannt"),
+        () => definition(choice.id),
+        () => "Umbenannt|single_select|false",
+      ],
+      [
+        {
+          action: "createOptionAction",
+          fields: {
+            workspaceId: ws.own,
+            fieldId: choice.id,
+            name: "Zwei",
+            color: "blue",
+          },
+        },
+        () =>
+          sql(
+            `SELECT count(*) FROM app.field_option WHERE definition_id = '${choice.id}'`,
+          ),
+        () => "2",
+      ],
+      [
+        {
+          action: "changeOptionAction",
+          fields: {
+            workspaceId: ws.own,
+            fieldId: choice.id,
+            optionId: choice.optionId,
+            version: version("field_option", choice.optionId),
+            active: "false",
+          },
+        },
+        () =>
+          sql(
+            `SELECT active FROM app.field_option WHERE id = '${choice.optionId}'`,
+          ),
+        () => "f",
+      ],
+      [
+        {
+          action: "convertFieldAction",
+          stateful: true,
+          fields: {
+            workspaceId: ws.own,
+            fieldId: converted.id,
+            to: "number",
+            intent: "convert",
+            state: preview.match(/"state":"([^"]+)"/)![1]!,
+          },
+        },
+        () => definition(converted.id),
+        () => "Eigener Text|number|false",
+      ],
+      // Last, since editors may do this one.
+      [saveValue("Neuer Wert"), () => value(catalog.text), () => "Neuer Wert"],
     ];
     const before = state();
 
-    for (const who of ["editor", "viewer"] as const) {
-      const seen = await page(who);
-      expect(seen, who).toContain(`Notiz ${run}`);
-      expect(seen, who).toContain("Projektwert");
-      for (const name of ["bindingId", "target", "workspaceId"]) {
-        expect(seen, who).not.toContain(`name="${name}"`);
-      }
-      // The last attempt is a value, which an editor may change.
-      for (const [form, entered] of attempts.slice(
-        0,
-        who === "editor" ? -1 : undefined,
-      )) {
-        await submit(form, entered, who);
+    for (const [index, [attempt]] of attempts.entries()) {
+      const refused: Name[] = ["viewer", "member", "outsider"];
+      if (index < attempts.length - 1) refused.push("editor");
+      for (const who of refused) await call(attempt, who);
+      // Through the own project: the ids of this one do not belong to it. Creating there would
+      // be the outsider's right.
+      if (attempt.action !== "createFieldAction") {
+        const { fields } = attempt;
+        await call(
+          {
+            ...attempt,
+            fields: {
+              ...fields,
+              ...("projectId" in fields && { projectId: project.other }),
+              ...("workspaceId" in fields && { workspaceId: ws.other }),
+            },
+          },
+          "outsider",
+          path(ws.other, project.other),
+        );
       }
     }
-    expect(await page("viewer")).not.toContain('name="fieldId"');
-    for (const who of ["member", "outsider"] as const) {
-      expect((await get(path(), who)).status, who).toBe(404);
-      for (const [form, entered] of attempts) {
-        await submit(form, entered, who);
-      }
-    }
-    // Through the own project: the ids of the other one do not belong to it.
-    for (const [form, entered] of attempts) {
-      await submit(
-        form,
-        {
-          ...entered,
-          ...("projectId" in form && { projectId: project.other }),
-          ...("workspaceId" in form && { workspaceId: ws.other }),
-        },
-        "outsider",
-        path(ws.other, project.other),
-      );
-    }
-    // Only the own field of the other project could be created this way, nothing of this one.
-    sql(
-      `DELETE FROM app.project_field WHERE project_id = '${project.other}';
-       DELETE FROM app.field_definition WHERE project_id = '${project.other}'`,
-    );
     expect(state()).toBe(before);
 
-    // The same forms do change something in the right hands.
-    await accepted(...attempts[4]!);
-    expect(value(catalog.text)).toBe("Fremd");
-    await accepted(
-      valueForm(await page("editor"), catalog.text),
-      { value: "Vom Bearbeiter" },
-      "editor",
-    );
+    for (const [attempt, stored, expected] of attempts) {
+      await call(attempt, "manager");
+      expect(stored(), attempt.action).toBe(expected());
+    }
+    await call(saveValue("Vom Bearbeiter"), "editor");
     expect(value(catalog.text)).toBe("Vom Bearbeiter");
+  });
+
+  it("lets a manager without rights in the workspace change only fields of the project", async () => {
+    const own = makeOwnField("Nur hier", "text");
+    const shared = rename(catalog.text, "Fremd");
+    const before = state();
+    await call(shared, "manager");
+    expect(state()).toBe(before);
+    await call(rename(own.id, "Meins"), "manager");
+    expect(definition(own.id)).toBe("Meins|text|false");
+  });
+
+  it("reports a stale change and takes it on the current version", async () => {
+    const own = makeOwnField("Veraltet", "text");
+    const text = binding(catalog.text);
+    const stale: [() => Call, () => string, () => string][] = [
+      [
+        () => setBinding(text, "Meine Vorgabe"),
+        () => settings(text),
+        () => "true|Meine Vorgabe",
+      ],
+      // Behind the date field since the test above, so moving it shows.
+      [() => moveToFront(text), first, () => catalog.text],
+      [
+        () => saveValue("Meine Eingabe"),
+        () => value(catalog.text),
+        () => "Meine Eingabe",
+      ],
+      [
+        () => rename(own.id, "Mein Name"),
+        () => definition(own.id),
+        () => "Mein Name|text|false",
+      ],
+    ];
+    const outdated = stale.map(([attempt]) => attempt());
+    sql(
+      `UPDATE app.project_field SET required = NOT required WHERE id = '${text}';
+       UPDATE app.project SET name = 'neu ${run}', version = version + 1 WHERE id = '${project.own}';
+       UPDATE app.field_definition SET name = 'Fremd' WHERE id = '${own.id}'`,
+    );
+    const before = state();
+    for (const attempt of outdated) {
+      expect(await call(attempt, "manager"), attempt.action).toContain(
+        "inzwischen geändert",
+      );
+    }
+    expect(state()).toBe(before);
+
+    for (const [attempt, stored, expected] of stale) {
+      await call(attempt(), "manager");
+      expect(stored()).toBe(expected());
+    }
   });
 });

@@ -166,6 +166,10 @@ describe("the given views", () => {
       });
     }
     expect(open(`ansicht=${views[3]!.id}`).presentation).toBe("table");
+    // The shown month is no display option, so the view stays as it is stored.
+    expect(
+      open("darstellung=kalender&monat=2027-02&tag=2027-02-03"),
+    ).toMatchObject({ group: "deadline", presentation: "calendar" });
     expect(open("gruppe=status")).toMatchObject({
       view: views[0]!.id,
       group: "status",

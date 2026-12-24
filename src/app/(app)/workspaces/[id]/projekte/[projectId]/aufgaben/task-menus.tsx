@@ -5,7 +5,7 @@ import { statusChoices } from "./task-facts";
 import { TaskMenusProvider, type MenuTask } from "./task-item-menu";
 import type { ViewSource } from "./view-options";
 
-/** Around list, board or table, inside of its StatusChangeProvider: each task can have a TaskItemMenu. */
+/** Around a view of tasks, inside of its StatusChangeProvider: each task can have a TaskItemMenu. */
 export function TaskMenus({
   place,
   source,
@@ -39,5 +39,6 @@ export const menuTaskOf = (place: TaskPlace, task: ListTask): MenuTask => ({
   version: task.version,
   status: task.status,
   assignee: task.assignee,
+  deadline: task.deadline,
   projectId: projectIdOf(place, task),
 });
