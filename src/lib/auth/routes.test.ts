@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { boardPath, classifyPath, placeBoardsPath } from "@/lib/auth/routes";
+import {
+  boardPath,
+  classifyPath,
+  isPublicContentPath,
+  placeBoardsPath,
+  publicFilePath,
+  publicSharePath,
+  publicSymbolPath,
+  readPublicSharePath,
+} from "@/lib/auth/routes";
 
 describe("classifyPath", () => {
   it("leaves sign-in, reset, invitation, licenses, health and auth endpoints public", () => {
@@ -38,6 +47,15 @@ describe("classifyPath", () => {
     expect(classifyPath("/v1/api")).toBe("page");
   });
 
+  it("keeps what is public by a link apart from both", () => {
+    for (const path of ["/s/abc", "/s/abc/1", "/s/abc/1/dateien/2", "/s/"]) {
+      expect(classifyPath(path), path).toBe("public-share");
+    }
+    for (const path of ["/s", "/S/abc", "/sx/abc", "/x/s/abc"]) {
+      expect(classifyPath(path), path).toBe("page");
+    }
+  });
+
   it("protects everything else, by default", () => {
     expect(classifyPath("/")).toBe("page");
     expect(classifyPath("/admin")).toBe("page");
@@ -65,6 +83,29 @@ describe("boardPath", () => {
     ] as const) {
       expect(placeBoardsPath("w", { kind, id: "o" })).toBe(`${place}/boards`);
       expect(boardPath("w", { kind, id: "o" }, "b")).toBe(`${place}/boards/b`);
+    }
+  });
+});
+
+describe("the addresses of a public share", () => {
+  it("are read as they were made", () => {
+    expect(readPublicSharePath(publicSharePath("abc"))).toEqual({
+      token: "abc",
+      pageId: null,
+    });
+    expect(readPublicSharePath(publicSharePath("abc", "1"))).toEqual({
+      token: "abc",
+      pageId: "1",
+    });
+    for (const path of [
+      publicFilePath("abc", "1", "2"),
+      publicSymbolPath("abc", "2"),
+    ]) {
+      expect(isPublicContentPath(path), path).toBe(true);
+      expect(readPublicSharePath(path), path).toBeNull();
+    }
+    for (const path of ["/s/abc", "/s/abc/1", "/s/abc/symbole", "/s/a/b/c/d"]) {
+      expect(isPublicContentPath(path), path).toBe(false);
     }
   });
 });

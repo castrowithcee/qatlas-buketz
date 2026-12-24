@@ -62,11 +62,23 @@ export async function compareReaders(
   };
 }
 
-/** Who sees the place but not the other one. The actor has to see both. */
+/**
+ * Who would start to see the history and the earlier versions of what goes from one place to the other,
+ * whether they see it now or not.
+ */
+export const selectNewHistoryReaders = (
+  client: PoolClient,
+  fromId: string,
+  toId: string,
+): Promise<PlaceReader[]> =>
+  selectReadersOfOne(client, toId, fromId, "project.history");
+
+/** Who has the permission in the place but not in the other one. The actor has to see both. */
 async function selectReadersOfOne(
   client: PoolClient,
   placeId: string,
   otherId: string,
+  permission: "project.view" | "project.history" = "project.view",
 ): Promise<PlaceReader[]> {
   // Owners see every place but a personal area and its projects, so they appear only where one is
   // involved. The role of the workspace is shown for them alone, others may be hidden from the actor.
@@ -78,10 +90,10 @@ async function selectReadersOfOne(
        LEFT JOIN role r ON r.id = wm.role_id
        LEFT JOIN LATERAL (${strongestRoleSql("$1", "u.id")}) s ON true
       WHERE pl.id = $1
-        AND u.id IN (SELECT app.accounts_with_permission($1, 'project.view')
-                     EXCEPT SELECT app.accounts_with_permission($2, 'project.view'))
+        AND u.id IN (SELECT app.accounts_with_permission($1, $3)
+                     EXCEPT SELECT app.accounts_with_permission($2, $3))
       ORDER BY lower(u.name), lower(u.email), u.id`,
-    [placeId, otherId],
+    [placeId, otherId, permission],
   );
   return rows;
 }

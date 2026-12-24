@@ -45,6 +45,8 @@ import type { ProjectSharing } from "./sharing";
 
 export * from "./details";
 export * from "./export";
+export * from "./handover";
+export { HANDOVER_MAX_PROJECTS } from "./handover-rules";
 export * from "./history-access";
 export * from "./members";
 export * from "./overview";
@@ -77,7 +79,7 @@ export type Project = ProjectDetails & {
   progress: ProjectProgress;
   id: string;
   workspaceId: string;
-  /** The personal area it lies in, for good. Null for a project of the team. */
+  /** The personal area it lies in until it is handed over. Null for a project of the team. */
   personalAreaId: string | null;
   name: string;
   archived: boolean;

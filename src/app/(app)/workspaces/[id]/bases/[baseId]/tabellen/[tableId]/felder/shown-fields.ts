@@ -1,3 +1,4 @@
+import { BASE_FIELD_TYPE_LABELS } from "@/app/_ui/field-type-labels";
 import type { Actor } from "@/lib/auth/actor";
 import {
   getBase,
@@ -6,6 +7,7 @@ import {
   listBaseFieldOptions,
   listBaseFields,
   listBaseMembers,
+  listLackingBaseFields,
   type BaseField,
 } from "@/lib/bases";
 import { hasOptions } from "@/lib/fields/value";
@@ -60,6 +62,7 @@ export async function loadShownFields(
   if (!page) return null;
   // Only whom the base already shows can be chosen as a default here.
   const members = manages ? await listBaseMembers(actor, baseId) : null;
+  const lacking = await listLackingBaseFields(actor, baseId, tableId);
   const fields = await Promise.all(
     page.items.map(async (field) => ({
       id: field.id,
@@ -70,7 +73,9 @@ export async function loadShownFields(
       required: field.required,
       defaultValue: field.defaultValue,
       version: field.version,
-      detail: await describe(actor, baseId, field, page.items),
+      detail: lacking.has(field.id)
+        ? `${BASE_FIELD_TYPE_LABELS[field.type]}: Nicht verfügbar`
+        : await describe(actor, baseId, field, page.items),
       options:
         manages && hasOptions(field.type)
           ? ((

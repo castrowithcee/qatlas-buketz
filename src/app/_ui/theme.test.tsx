@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { publicSharePath } from "@/lib/auth/routes";
 import RootLayout, { generateViewport } from "../layout";
 import { THEME_COOKIE } from "./theme";
 import { THEME_CHANNEL, ThemeSwitch, ThemeSync } from "./theme-switch";
@@ -92,6 +93,21 @@ describe("colour scheme", () => {
     await waitFor(() => expect(root.dataset.theme).toBe("light"));
     expect(radio("Hell").checked).toBe(true);
     otherTab.close();
+  });
+
+  it("leaves a public page with the system, without reading the cookie", async () => {
+    document.cookie = `${THEME_COOKIE}=dark; Path=/`;
+    delete root.dataset.theme;
+    const read = vi.spyOn(document, "cookie", "get");
+    history.replaceState(null, "", publicSharePath("t".repeat(32)));
+    render(<ThemeSync />);
+    dispatchEvent(new Event("pageshow"));
+    expect(read).not.toHaveBeenCalled();
+    expect(root.dataset.theme).toBeUndefined();
+    history.replaceState(null, "", "/");
+    dispatchEvent(new Event("pageshow"));
+    expect(root.dataset.theme).toBe("dark");
+    read.mockRestore();
   });
 
   it("tells a second tab about a choice", async () => {

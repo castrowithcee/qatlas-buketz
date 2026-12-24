@@ -75,9 +75,28 @@ export function PersonalHeader({
           area === "seiten" || ((isFiles || isBoards) && below !== undefined)
         }
         back={
-          area === "einstellungen" || area === "export"
+          area === "einstellungen" || area === "export" || area === "uebergeben"
             ? { href: home, label: `Zurück zu ${personal.name}` }
             : undefined
+        }
+        menu={
+          personal.own &&
+          isOverview && (
+            <span className="flex size-[32px] shrink-0 pointer-coarse:size-[44px]">
+              <Menu
+                label={`Aktionen für ${personal.name}`}
+                look="quiet"
+                items={[
+                  {
+                    id: "handover",
+                    label: "Mehreres ans Team übergeben",
+                    icon: "users",
+                  },
+                ]}
+                onSelect={() => router.push(`${home}/uebergeben`)}
+              />
+            </span>
+          )
         }
         action={
           isFiles ? (

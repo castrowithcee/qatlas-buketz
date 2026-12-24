@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { classifyPath } from "@/lib/auth/routes";
 import { Segmented } from "./choice";
 import { THEME_COOKIE, themeColor, themeOf, type Theme } from "./theme";
 
@@ -22,6 +23,8 @@ function apply(theme: Theme) {
 }
 
 export function applyStoredTheme() {
+  // Public pages read nothing of whoever opens them: they stay with the system.
+  if (classifyPath(location.pathname) === "public-share") return;
   const found = document.cookie
     .split("; ")
     .find((part) => part.startsWith(`${THEME_COOKIE}=`));

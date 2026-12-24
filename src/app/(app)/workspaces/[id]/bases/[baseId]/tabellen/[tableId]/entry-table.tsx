@@ -11,6 +11,7 @@ import {
 import { flushSync } from "react-dom";
 import { Button } from "@/app/_ui/button";
 import { NO_CONDITIONS } from "@/app/_ui/conditions";
+import { DeleteBaseSheet } from "@/app/_ui/delete-base";
 import { useDisplay } from "@/app/_ui/display-context";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { followChanges, type Change } from "@/app/_ui/follow-changes";
@@ -164,6 +165,7 @@ export function EntryTable({
     ],
     [first.people, shown.people],
   );
+  const [deleting, setDeleting] = useState<BaseEntry[] | null>(null);
   const source = useMemo<EntrySource>(
     () => ({
       place,
@@ -171,6 +173,7 @@ export function EntryTable({
       fields,
       people,
       find: windows.find,
+      ...(canEdit && { remove: setDeleting }),
       put(entry) {
         windows.put(entry);
         void windows.refresh();
@@ -489,6 +492,28 @@ export function EntryTable({
           )}
           {!inline && newEntry}
         </ValueHost>
+        {deleting && (
+          <DeleteBaseSheet
+            target={{
+              kind: "entries",
+              baseId,
+              tableId: place.tableId,
+              entries: deleting.map((held) => {
+                const loaded = windows.find(held.id);
+                const { id, version } =
+                  loaded && loaded.version > held.version ? loaded : held;
+                return { id, version };
+              }),
+            }}
+            name={entryName(deleting[0]!, fields, people)}
+            onClose={() => setDeleting(null)}
+            onDeleted={() => {
+              chosen.clear();
+              setOpened(null);
+              void windows.refresh();
+            }}
+          />
+        )}
         {open && (
           <EntrySheet
             key={open.id}

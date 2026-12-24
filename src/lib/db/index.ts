@@ -61,20 +61,14 @@ export function getPool(): Pool {
 /**
  * Half of what the shared pool has, so that the load of API clients leaves the app its connections
  * and most of the database. Every process of the app adds it to the connections the database allows
- * (100 by default): two of them, the worker and collab stay below 60, with those of snapshot.ts
- * below 75.
+ * (100 by default): two of them, the worker and collab stay below 60, with those of snapshot.ts and
+ * for public readers below 81.
  */
 const API_CONNECTIONS = 5;
 let apiPool: Pool | undefined;
-const forApi = new AsyncLocalStorage<true>();
+const chosenPool = new AsyncLocalStorage<() => Pool>();
 
-/** Everything fn does with the database runs on the connections for API clients. */
-export function withApiPool<T>(fn: () => T): T {
-  return forApi.run(true, fn);
-}
-
-function currentPool(): Pool {
-  if (!forApi.getStore()) return getPool();
+function getApiPool(): Pool {
   if (!apiPool) {
     apiPool = new Pool({
       ...readDbConfig(),
@@ -86,6 +80,42 @@ function currentPool(): Pool {
   }
   return apiPool;
 }
+
+/** Everything fn does with the database runs on the connections for API clients. */
+export function withApiPool<T>(fn: () => T): T {
+  return chosenPool.run(getApiPool, fn);
+}
+
+/** Per process, see API_CONNECTIONS. */
+const PUBLIC_CONNECTIONS = 3;
+const PUBLIC_WAIT_MS = 2_000;
+const PUBLIC_STATEMENT_MS = 5_000;
+// The proxy, the pages and the route handlers each have a copy of this module.
+const perProcess = globalThis as { buketzPublicPool?: Pool };
+
+function getPublicPool(): Pool {
+  if (!perProcess.buketzPublicPool) {
+    perProcess.buketzPublicPool = new Pool({
+      ...readDbConfig(),
+      max: PUBLIC_CONNECTIONS,
+      connectionTimeoutMillis: PUBLIC_WAIT_MS,
+      options: `-c jit=off -c statement_timeout=${PUBLIC_STATEMENT_MS}`,
+    });
+    // As above.
+    perProcess.buketzPublicPool.on("error", () => {});
+  }
+  return perProcess.buketzPublicPool;
+}
+
+/**
+ * Everything fn does with the database runs on the connections for readers without an account. It
+ * fails when none gets free in time, so that they never hold up anybody else.
+ */
+export function withPublicPool<T>(fn: () => T): T {
+  return chosenPool.run(getPublicPool, fn);
+}
+
+const currentPool = (): Pool => (chosenPool.getStore() ?? getPool)();
 
 /**
  * One statement on a connection of its own. Inside a shared transaction it takes part in that:
@@ -214,8 +244,9 @@ export function withActingAccount<T>(
 }
 
 export async function closePool(): Promise<void> {
-  const current = [pool, apiPool, timedPool];
+  const current = [pool, apiPool, timedPool, perProcess.buketzPublicPool];
   pool = undefined;
+  perProcess.buketzPublicPool = undefined;
   apiPool = undefined;
   timedPool = undefined;
   await Promise.all(current.map((it) => it?.end()));
