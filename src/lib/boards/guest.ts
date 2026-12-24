@@ -1,0 +1,294 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { PoolClient } from "pg";
+import { query, queryInTime } from "@/lib/db";
+import { readPublic, writeAsGuest } from "@/lib/shares/public-access";
+import type { LiveBoardContent } from "./content-live";
+import {
+  CHECKPOINT_BYTES,
+  followSoon,
+  reaches,
+  rewriteSoon,
+  saveSoon,
+  updatesOf,
+  type Position,
+  type StoredUpdates,
+} from "./content-sql";
+import {
+  BOARD_FORMAT,
+  BoardDocument,
+  BoardStateError,
+  type BoardCopy,
+  type BoardLook,
+} from "./format";
+import { GUEST_LIMITS, normalizeGuestName } from "./guest-rules";
+import { UUID } from "./read";
+import { elementsOf } from "./version-save";
+
+/**
+ * What somebody without an account does who has the link to a board, see src/lib/shares/guest-links.ts.
+ * Everything here goes through functions of the database that take the session of the guest and check
+ * it in full each time. Sessions and the secrets of links must not get into a log or an error.
+ *
+ * Null, "ended" and "not_found" are the one answer for a link or session that never was, is over or
+ * rests, for a board that is gone and for what is not on it.
+ */
+
+const SECRET = /^[A-Za-z0-9_-]{43}$/;
+/** The only form in which the database gets to know a session or a secret. */
+export const hashOf = (secret: string): string =>
+  createHash("sha256").update(secret).digest("hex");
+
+export type JoinResult =
+  | {
+      status: "joined";
+      /** The secret of the session, for the cookie of this link alone. */
+      session: string;
+      guest: GuestAccess;
+    }
+  | { status: "not_found" }
+  | { status: "invalid_name" }
+  /** The link has let in too many guests lately. Only who knows the secret learns that. */
+  | { status: "busy" };
+
+/** Exchanges the secret of a link for a session under this name. */
+export async function joinBoard(
+  linkId: string,
+  secret: string,
+  name: string,
+): Promise<JoinResult> {
+  if (!UUID.test(linkId) || !SECRET.test(secret)) {
+    return { status: "not_found" };
+  }
+  // Before the link is looked up, so that it does not tell whether there is one.
+  const known = normalizeGuestName(name);
+  if (known === null) return { status: "invalid_name" };
+  const session = randomBytes(32).toString("base64url");
+  const status = await writeAsGuest(async (client) => {
+    const { rows } = await client.query<{ status: "joined" | "busy" }>(
+      "SELECT status FROM app.join_board_as_guest($1, $2, $3, $4, make_interval(hours => $5), $6, '1 hour')",
+      [
+        linkId,
+        hashOf(secret),
+        known,
+        hashOf(session),
+        GUEST_LIMITS.sessionHours,
+        GUEST_LIMITS.sessionsPerHour,
+      ],
+    );
+    return rows[0]?.status;
+  });
+  if (status !== "joined") return { status: status ?? "not_found" };
+  const guest = await getGuest(session);
+  return guest ? { status, session, guest } : { status: "not_found" };
+}
+
+/** Who a session belongs to and what it opens now. Only the name and canDraw are for others to know. */
+export type GuestAccess = {
+  linkId: string;
+  boardId: string;
+  workspaceId: string;
+  /** What the guest is called. It never stands without saying that this is a guest. */
+  name: string;
+  canDraw: boolean;
+  /** ISO 8601 in UTC. Nothing tells when it has come, so whoever holds a connection watches the time. */
+  expiresAt: string;
+};
+
+const ACCESS = `SELECT link_id AS "linkId", board_id AS "boardId", workspace_id AS "workspaceId", name,
+    may_draw AS "canDraw",
+    to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "expiresAt"
+  FROM app.live_board_guests($1::text[])`;
+type AccessRow = { [Field in keyof GuestAccess]: GuestAccess[Field] | null };
+const accessOf = (row: AccessRow) =>
+  row.linkId === null ? null : (row as GuestAccess);
+
+/** For a single request. */
+export async function getGuest(session: string): Promise<GuestAccess | null> {
+  if (!SECRET.test(session)) return null;
+  const { rows } = await readPublic((client) =>
+    client.query<AccessRow>(ACCESS, [[hashOf(session)]]),
+  );
+  return accessOf(rows[0]!);
+}
+
+/**
+ * The same for many sessions, in the order asked, for whoever holds their connections. One query for
+ * all of them. Fails when the database does not answer in time.
+ */
+export async function checkLiveGuests(
+  sessions: string[],
+): Promise<(GuestAccess | null)[]> {
+  const { rows } = await queryInTime<AccessRow>(ACCESS, [sessions.map(hashOf)]);
+  return rows.map(accessOf);
+}
+
+export type GuestBoard = LiveBoardContent & {
+  name: string;
+  look: BoardLook;
+  canDraw: boolean;
+};
+
+async function selectBoard(
+  client: PoolClient,
+  session: string,
+): Promise<GuestBoard | null> {
+  const { rows } = await client.query<
+    Omit<GuestBoard, "updates"> & StoredUpdates
+  >(
+    `SELECT name, json_build_object('background', background, 'gridSize', grid_size,
+              'gridEnabled', grid_enabled) AS look,
+            may_draw AS "canDraw", revision, generation, state_revision AS "stateRevision", format,
+            state, changes
+       FROM app.read_board_as_guest($1)`,
+    [hashOf(session)],
+  );
+  if (!rows[0]) return null;
+  const { stateRevision, format, state, changes, ...board } = rows[0];
+  const stored = { stateRevision, format, state, changes };
+  const updates = updatesOf(board.revision, stored);
+  if (!updates) throw new BoardStateError();
+  return { ...board, updates };
+}
+
+/** The board with its current content, whose updates are to be applied as one. Throws a BoardStateError. */
+export async function readGuestBoard(
+  session: string,
+): Promise<GuestBoard | null> {
+  return SECRET.test(session)
+    ? readPublic((client) => selectBoard(client, session))
+    : null;
+}
+
+async function selectSince(
+  client: PoolClient,
+  session: string,
+  since: Position,
+): Promise<LiveBoardContent | null> {
+  const { rows } = await client.query<LiveBoardContent>(
+    "SELECT revision, generation, updates FROM app.read_board_changes_as_guest($1, $2)",
+    [hashOf(session), since.revision],
+  );
+  const now = rows[0];
+  if (!now || reaches(now, since)) return now ?? null;
+  const board = await selectBoard(client, session);
+  if (!board) return null;
+  const { revision, generation, updates } = board;
+  return { revision, generation, updates };
+}
+
+/** As readLiveBoardChanges. */
+export const readGuestBoardChanges = (
+  session: string,
+  since: Position,
+): Promise<LiveBoardContent | null> =>
+  readPublic((client) => selectSince(client, session, since));
+
+export type StoreGuestChangeResult =
+  | {
+      status: "stored";
+      revision: number;
+      /** Everything stored after the given revision, the change included. To be applied as one. */
+      updates: Uint8Array[];
+    }
+  | { status: "ended" }
+  /** The link is for looking only, or the place is archived. */
+  | { status: "view_only" }
+  /** As those of storeLiveBoardChange. */
+  | { status: "incomplete" | "invalid_change" | "board_too_large" }
+  | { status: "outdated_generation" }
+  /** A file that is neither on the board nor uploaded for it in this session. */
+  | { status: "unknown_file"; file: string };
+
+/**
+ * Stores what a guest draws, as storeLiveBoardChange does for a member and with the same rules for
+ * `copy`. Before the first change of a session the board is saved as a version. Once the end of the
+ * link is confirmed to anybody, nothing is stored any more.
+ */
+export async function storeGuestBoardChange(
+  session: string,
+  copy: BoardCopy,
+  at: Position,
+  changes: Uint8Array[],
+): Promise<StoreGuestChangeResult> {
+  const joined = copy.join(...changes);
+  if (joined.status !== "ok") return { status: joined.status };
+  const { change } = joined;
+  return writeAsGuest<StoreGuestChangeResult>(async (client) => {
+    const { rows } = await client.query<
+      Position & {
+        boardId: string;
+        canDraw: boolean;
+        unknownFile: string | null;
+        stateBytes: number;
+        logBytes: number;
+        isSaved: boolean;
+      }
+    >(
+      `SELECT board_id AS "boardId", may_draw AS "canDraw", unknown_file AS "unknownFile", revision,
+              generation, state_bytes AS "stateBytes", log_bytes::double precision AS "logBytes",
+              is_saved AS "isSaved"
+         FROM app.begin_drawing_as_guest($1, $2::uuid[])`,
+      [hashOf(session), change?.newFiles ?? []],
+    );
+    const board = rows[0];
+    if (!board) return { status: "ended" };
+    if (!board.canDraw) return { status: "view_only" };
+    if (board.unknownFile) {
+      return { status: "unknown_file", file: board.unknownFile };
+    }
+    const { revision, generation, boardId } = board;
+    if (generation !== at.generation) return { status: "outdated_generation" };
+    const missed =
+      revision === at.revision
+        ? []
+        : (await selectSince(client, session, at))!.updates;
+    copy.follow(missed);
+    if (!change) return { status: "stored", revision, updates: missed };
+    if (!board.isSaved) await saveBefore(client, session);
+    const isDue =
+      board.logBytes + change.update.length >
+      Math.max(board.stateBytes, CHECKPOINT_BYTES);
+    const stored = await client.query<{ revision: number }>(
+      "SELECT app.draw_as_guest($1, $2, $3::text[], $4, $5) AS revision",
+      [
+        hashOf(session),
+        change.update,
+        change.ids,
+        BOARD_FORMAT,
+        isDue ? copy.state() : null,
+      ],
+    );
+    if (isDue) await rewriteSoon(client, null, boardId);
+    await followSoon(client, null, boardId);
+    await saveSoon(client, null, boardId);
+    return {
+      status: "stored",
+      revision: stored.rows[0]!.revision,
+      updates: [...missed, change.update],
+    };
+  });
+}
+
+/** Read again, because the copy of the caller holds the change already. */
+async function saveBefore(client: PoolClient, session: string): Promise<void> {
+  const { revision, updates } = (await selectBoard(client, session))!;
+  const { json } = elementsOf(revision, BoardDocument.load(updates));
+  await client.query(
+    "SELECT app.save_board_before_guest($1, $2, $3, $4::json)",
+    [hashOf(session), revision, BOARD_FORMAT, json],
+  );
+}
+
+const CLEAN_UP_BATCH = 500;
+
+/** Takes away sessions and links whose time is over, and blocked images of guests. For the worker. */
+export async function cleanUpBoardGuests(): Promise<void> {
+  let ended: number;
+  do {
+    const { rows } = await query<{ ended: number }>(
+      "SELECT app.clean_up_board_guests($1) AS ended",
+      [CLEAN_UP_BATCH],
+    );
+    ended = rows[0]!.ended;
+  } while (ended > 0);
+}

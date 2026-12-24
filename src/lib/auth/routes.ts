@@ -262,6 +262,16 @@ export function publicSymbolPath(token: string, imageId: string): string {
   return `${publicSharePath(token)}/symbole/${imageId}`;
 }
 
+const GUEST_PREFIX = "/g/";
+
+/** Where people without an account come to a board. Its answer is the same for every ID. */
+export const guestBoardPath = (linkId: string): string =>
+  `${GUEST_PREFIX}${linkId}`;
+
+/** The link to pass on. What follows the # reaches no server and no log. */
+export const guestLinkPath = (linkId: string, secret: string): string =>
+  `${guestBoardPath(linkId)}#${secret}`;
+
 const PUBLIC_CONTENT = /^\/s\/[^/]+\/(?:symbole\/[^/]+|[^/]+\/dateien\/[^/]+)$/;
 /** Whether an address below the prefix is that of a file or image instead of a page. */
 export const isPublicContentPath = (pathname: string): boolean =>

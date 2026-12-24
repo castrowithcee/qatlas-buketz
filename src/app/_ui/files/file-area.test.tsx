@@ -62,6 +62,7 @@ const entry = (more: Partial<FileEntry>): FileEntry => ({
   addedOn: "2026-12-20",
   addedBy: null,
   addedByToken: null,
+  addedByGuest: null,
   addedAt: null,
   ...more,
 });

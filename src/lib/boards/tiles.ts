@@ -5,6 +5,7 @@ import { clientHasPlacePermission } from "@/lib/permissions";
 import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
 import type { PageSymbol } from "@/lib/symbols/rules";
 import { instant, personSql } from "@/lib/tasks/sql";
+import { guestSql, type BoardActor } from "./actors";
 import { UUID, type BoardPlace } from "./read";
 
 /** A board as the lists of the interface show it. */
@@ -16,7 +17,7 @@ export type BoardTile = {
   revision: number;
   symbol: PageSymbol | null;
   /** Of the board or its content. Who and at what time only with project.history. */
-  lastChange: LastChange;
+  lastChange: Omit<LastChange, "by"> & { by: BoardActor | null };
 };
 
 // The log of the content can be cleared up to a checkpoint, which then still says when it was.
@@ -25,20 +26,22 @@ const LAST_CHANGE = `(
            'on', to_char(l.at AT TIME ZONE CASE WHEN x.history THEN $2 ELSE 'UTC' END,
                          'YYYY-MM-DD'),
            'at', CASE WHEN x.history THEN ${instant("l.at")} END,
-           'by', CASE WHEN x.history AND l.account IS NOT NULL THEN json_build_object(
+           'by', CASE WHEN x.history AND l.guest IS NOT NULL THEN ${guestSql("l.guest")}
+                      WHEN x.history AND l.account IS NOT NULL THEN json_build_object(
                    'type', CASE WHEN l.token IS NULL THEN 'account' ELSE 'agent' END,
                    'tokenName', (SELECT k.name FROM api_token k WHERE k.id = l.token),
                    'account', ${personSql("l.account")}) END)
     FROM (
-      (SELECT c.created_at AS at, c.created_by AS account, c.created_by_token AS token
+      (SELECT c.created_at AS at, c.created_by AS account, c.created_by_token AS token,
+              c.guest_name AS guest
          FROM board_change c WHERE c.board_id = b.id ORDER BY c.revision DESC LIMIT 1)
       UNION ALL
-      SELECT s.created_at, NULL, NULL FROM board_state s
+      SELECT s.created_at, NULL, NULL, NULL FROM board_state s
        WHERE s.board_id = b.id AND s.revision = h.state_revision AND h.revision > 0
          AND NOT EXISTS (SELECT 1 FROM board_change c
                           WHERE c.board_id = b.id AND c.revision = h.revision)
       UNION ALL
-      SELECT b.updated_at, b.updated_by, b.updated_by_token
+      SELECT b.updated_at, b.updated_by, b.updated_by_token, NULL
        ORDER BY at DESC LIMIT 1) l
    CROSS JOIN LATERAL (
      SELECT b.place_id IN (SELECT app.places_with_permission('project.history')) AS history) x)`;

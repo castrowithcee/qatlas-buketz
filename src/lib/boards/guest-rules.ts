@@ -1,0 +1,46 @@
+/**
+ * What a guest is: somebody without an account who has the link to one board. Without database
+ * access, so client components can use it too.
+ */
+
+/** Every limit of links and guests. */
+export const GUEST_LIMITS = {
+  /** Of links to one board that have not expired. */
+  linksPerBoard: 10,
+  /** Until a link expires, unless somebody says otherwise. The database refuses more than the second. */
+  linkDays: 7,
+  linkMaxDays: 90,
+  /** Of one session, which never outlives its link. Opening the link again gives another one. */
+  sessionHours: 8,
+  /** Per link, for whoever holds the connections. */
+  guestsAtOnce: 50,
+  sessionsPerHour: 200,
+  /** Per session, what was refused by the storage included. */
+  images: 20,
+  imageBytes: 5_000_000,
+  sessionImageBytes: 50_000_000,
+  linkImageBytes: 500_000_000,
+} as const;
+
+export const GUEST_NAME_MAX_LENGTH = 60;
+
+/**
+ * What a guest wants to be called, in one line and without anything that nobody sees; null when
+ * nothing is left or it is too long. It proves nothing, so it never stands without the word "Gast".
+ */
+export function normalizeGuestName(input: string): string | null {
+  const name = input
+    .slice(0, 10 * GUEST_NAME_MAX_LENGTH)
+    .toWellFormed()
+    .normalize("NFKC")
+    .replace(/\s+/g, " ")
+    .replace(/[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/gu, "")
+    // Piled up, they would cover what stands beside the name.
+    .replace(/(\p{M}{2})\p{M}+/gu, "$1")
+    .replace(/ +/g, " ")
+    .trim();
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(name) &&
+    [...name].length <= GUEST_NAME_MAX_LENGTH
+    ? name
+    : null;
+}

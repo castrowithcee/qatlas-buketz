@@ -6,6 +6,7 @@ import { Actor } from "../actor";
 import { Button } from "../button";
 import { Notice } from "../form";
 import { lastChangeDay } from "../last-change";
+import { uploaderOf } from "./adder";
 import { fileAction } from "./actions";
 
 /** The versions of a file, with the way back to an earlier one for who may edit. */
@@ -61,11 +62,11 @@ export function VersionList({
               </span>
               {version.at !== null && (
                 <Actor
-                  actor={{
-                    type: version.byToken === null ? "account" : "agent",
-                    tokenName: null,
-                    account: version.by,
-                  }}
+                  actor={uploaderOf(
+                    version.by,
+                    version.byToken,
+                    version.byGuest,
+                  )}
                   prefix="von "
                 />
               )}

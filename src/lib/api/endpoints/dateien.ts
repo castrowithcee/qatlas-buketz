@@ -63,6 +63,12 @@ export const fileSchema = z.object({
     .meta({
       description: `Id of the API token it was created with, if any. ${historyOnly}`,
     }),
+  createdByGuest: z
+    .string()
+    .nullable()
+    .meta({
+      description: `Name that a guest of a board gave themselves, who has no account and proves nothing. Empty once the board is gone for good, null when it was no guest. ${historyOnly}`,
+    }),
   createdAt: z
     .string()
     .nullable()
@@ -78,6 +84,12 @@ export const fileSchema = z.object({
     .nullable()
     .meta({
       description: `Id of the API token of the current version, if any. ${historyOnly}`,
+    }),
+  updatedByGuest: z
+    .string()
+    .nullable()
+    .meta({
+      description: `The same for the current version. ${historyOnly}`,
     }),
   updatedAt: z
     .string()

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   boardPath,
   classifyPath,
+  guestBoardPath,
+  guestLinkPath,
   isPublicContentPath,
   placeBoardsPath,
   publicFilePath,
@@ -87,6 +89,13 @@ describe("boardPath", () => {
     expect(placeBoardsPath("w", null)).toBe("/workspaces/w/boards");
     expect(boardPath("w", null, "b")).toBe("/workspaces/w/boards/b");
   });
+});
+
+it("keeps the secret of a guest link away from the server", () => {
+  const link = new URL(guestLinkPath("1", "geheim"), "https://buketz.test");
+  expect(link.pathname).toBe(guestBoardPath("1"));
+  expect(link.hash).toBe("#geheim");
+  expect(link.search).toBe("");
 });
 
 describe("the addresses of a public share", () => {
