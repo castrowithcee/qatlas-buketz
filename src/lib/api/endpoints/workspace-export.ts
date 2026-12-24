@@ -22,7 +22,7 @@ import {
   pageVersionSchema,
   teamspaceSchema,
 } from "./projektwissen";
-import { symbolSchema } from "./symbole";
+import { symbolSchema } from "./symbol-schema";
 import { linkSchema } from "./verweise";
 import { projectSchema, workspaceParamsSchema } from "./zugriff";
 
