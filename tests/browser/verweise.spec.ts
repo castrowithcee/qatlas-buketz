@@ -37,6 +37,8 @@ test("names a task on a page, which the task then shows", async ({
 
   await page.goto(task);
   const links = page.locator("[data-links=task]");
-  await expect(links.getByRole("link", { name: "Verweise" })).toBeVisible();
+  await expect(
+    links.getByRole("link", { name: "Verweise", exact: true }),
+  ).toBeVisible();
   await expect(links).toContainText("im Text genannt");
 });
