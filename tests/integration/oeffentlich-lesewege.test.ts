@@ -831,6 +831,7 @@ describe("without an account", () => {
       case "bereich":
         return ["synonyme"];
       // None of these exists here.
+      case "boardId":
       case "folderId":
       case "groupId":
       case "importId":
