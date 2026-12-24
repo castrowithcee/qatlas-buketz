@@ -19,6 +19,36 @@ export interface Publication {
 
 type Node = Record<string, unknown>;
 
+/**
+ * The nodes that hold content of their own and stand for nothing else. Named one by one, so that a
+ * new kind of node is hidden until somebody has thought about what it tells.
+ */
+const OWN = new Set([
+  "blockquote",
+  "bulletList",
+  "callout",
+  "codeBlock",
+  "column",
+  "columns",
+  "details",
+  "detailsContent",
+  "detailsSummary",
+  "hardBreak",
+  "heading",
+  "horizontalRule",
+  "listItem",
+  "orderedList",
+  "paragraph",
+  "table",
+  "tableCell",
+  "tableHeader",
+  "tableRow",
+  "taskItem",
+  "taskList",
+  // Checked by its address.
+  "weblink",
+]);
+
 /** The kind and ID of what a node stands for, null for one that holds content of its own. */
 function targetOf({ type, attrs }: Node): string | null {
   const { account, file, base, kind, target } = isObject(attrs) ? attrs : {};
@@ -37,7 +67,7 @@ function targetOf({ type, attrs }: Node): string | null {
         ? null
         : `${kind} ${target}`;
     default:
-      return null;
+      return OWN.has(type as string) ? null : "unknown";
   }
 }
 

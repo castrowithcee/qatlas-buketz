@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { publicFilePath, publicSharePath } from "@/lib/auth/routes";
 import { examplePage } from "../format/example-page";
 import { createRandom, randomPage } from "../format/random-page";
+import { NODES } from "../format/schema";
 import type { Page } from "../format/types";
 import { renderPage, type RenderInput } from "./output";
 import { publishPage } from "./publish-page";
@@ -62,6 +63,23 @@ const NOTE = "<p>Nicht öffentlich</p>";
 const p = (...content: object[]) => node("paragraph", undefined, content);
 
 describe("a public page", () => {
+  it("hides a kind of node that nobody has assigned yet", () => {
+    NODES.set("board", { group: "block", id: true, content: "blocks" });
+    try {
+      const page = publishPage(
+        doc(node("board", { board: HIDDEN }, [p(text(SECRET))])),
+        [],
+        publication,
+      );
+      expect(JSON.stringify(page)).not.toMatch(
+        new RegExp(`${SECRET}|${HIDDEN}|board`),
+      );
+      expect(JSON.stringify(page)).toContain("Nicht öffentlich");
+    } finally {
+      NODES.delete("board");
+    }
+  });
+
   it.each<[string, object]>([
     ["image", { file: HIDDEN, alt: SECRET, caption: SECRET, width: 50 }],
     ["file", { file: HIDDEN, title: SECRET }],

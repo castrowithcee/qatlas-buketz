@@ -832,6 +832,7 @@ describe("without an account", () => {
       case "importId":
       case "notificationId":
       case "personalId":
+      case "roleId":
       case "tableId":
         return [randomUUID()];
       default:
