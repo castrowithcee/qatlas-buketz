@@ -131,7 +131,7 @@ export function Sheet({
       className={`text-fg bg-surface rounded-t-sheet backdrop:bg-scrim sm:rounded-sheet mt-auto mb-0 max-h-[88dvh] w-full max-w-none flex-col overflow-hidden shadow-lg open:flex sm:m-auto ${wide === "extra" ? "sm:max-w-[min(61.25rem,calc(100vw-3rem))]" : wide ? "sm:max-w-3xl" : "sm:max-w-md"} ${full ? "max-sm:h-dvh max-sm:max-h-none max-sm:rounded-none max-sm:pt-[env(safe-area-inset-top)]" : ""}`}
     >
       <PullHandle className="mx-auto mt-2 -mb-1.5 sm:hidden" />
-      <header className="flex min-h-14 items-center justify-between gap-2 py-1 pr-3 pl-5">
+      <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 py-1 pr-3 pl-5">
         <h2
           id={titleId}
           className={
