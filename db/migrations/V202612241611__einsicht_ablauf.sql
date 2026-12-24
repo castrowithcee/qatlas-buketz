@@ -123,13 +123,27 @@ BEGIN
   RETURN NULL;
 END;
 $$;
+-- Before a loss, so that it waits for an inspection that begins at the same time and then ends it.
+CREATE FUNCTION app.lock_inspector() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF app.role_has_permission(OLD.role_id, 'personal.inspect') THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('workspace-members:' || OLD.workspace_id::text, 0));
+  END IF;
+  RETURN COALESCE(NEW, OLD);
+END;
+$$;
+CREATE TRIGGER workspace_member_0_inspector_lock BEFORE UPDATE OR DELETE ON app.workspace_member
+  FOR EACH ROW EXECUTE FUNCTION app.lock_inspector();
 CREATE TRIGGER workspace_member_inspections AFTER UPDATE OR DELETE ON app.workspace_member
   FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_inspections();
 CREATE TRIGGER role_inspections AFTER UPDATE ON app.role
   FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_inspections();
 CREATE TRIGGER auth_user_inspections AFTER UPDATE OF locked_at ON app.auth_user
   FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_inspections();
-CREATE TRIGGER instance_admin_inspections AFTER INSERT ON app.instance_admin
+CREATE TRIGGER instance_admin_inspections AFTER INSERT OR UPDATE ON app.instance_admin
   FOR EACH STATEMENT EXECUTE FUNCTION app.end_lost_inspections();
 
 -- What has lapsed in a workspace. The caller holds its lock.
@@ -306,7 +320,9 @@ BEGIN
     RETURN jsonb_build_object('status', 'access_off');
   ELSIF member = account THEN
     RETURN jsonb_build_object('status', 'own_area');
-  ELSIF why IS NULL OR btrim(why, E' \t\r\n') = '' OR char_length(why) > 2000 THEN
+  -- Nor one of characters that nobody sees.
+  ELSIF why IS NULL OR char_length(why) > 2000
+        OR regexp_replace(why, '[\s\u00a0\u00ad\u200b-\u200f\u2028-\u202f\u2060-\u2064\u3000\ufeff]', '', 'g') = '' THEN
     RETURN jsonb_build_object('status', 'invalid_reason');
   ELSIF until <= statement_timestamp() THEN
     RETURN jsonb_build_object('status', 'invalid_end');

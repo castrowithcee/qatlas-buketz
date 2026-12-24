@@ -251,6 +251,10 @@ describe("an inspection", () => {
     expect(await start({ reason: " \n\t" })).toEqual({
       status: "invalid_reason",
     });
+    // Nothing that anybody could read.
+    expect(await start({ reason: "\u00a0\u200b\u2060" })).toEqual({
+      status: "invalid_reason",
+    });
     expect(await start({ reason: "x".repeat(2001) })).toEqual({
       status: "invalid_reason",
     });
@@ -328,6 +332,15 @@ describe("an inspection", () => {
           WHERE app.has_place_permission('${area}', p);`,
       ),
     ).toBe("project.view");
+    // The entry of a page reaches the area that it lies in, not the project next to it.
+    expect(
+      acting(
+        "owner",
+        `${named(result.entryId)}${only}SELECT app.has_place_permission('${project}', 'project.view');`,
+      ),
+    ).toBe("f");
+    const inProject = await read(id, owner, { kind: "project", id: project });
+    expect(inProject).toMatchObject({ status: "open", value: [] });
     // One that is not committed could be taken back.
     expect(
       acting(

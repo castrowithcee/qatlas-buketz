@@ -142,6 +142,18 @@ AS $$
        AND NOT (rp.permission = 'personal.inspect' AND app.is_owner_role(role_uuid)))
 $$;
 
+-- As before with the same exception for a role that replaces another one: only the one of the owners has
+-- places.manage.
+CREATE OR REPLACE FUNCTION app.holds_all(ws uuid, permissions text[]) RETURNS boolean
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT NOT EXISTS (
+    SELECT 1 FROM unnest(permissions) p
+     WHERE NOT app.has_workspace_permission(ws, p)
+       AND NOT (p = 'personal.inspect' AND 'places.manage' = ANY (permissions)))
+$$;
+
 -- The workspaces in which the acting account may look into personal areas.
 CREATE FUNCTION app.workspaces_to_inspect() RETURNS SETOF uuid
   LANGUAGE sql STABLE SECURITY DEFINER COST 1 ROWS 10
@@ -211,7 +223,8 @@ $$;
 
 -- What the acting account may read because of the entry in the log that the transaction names in
 -- buketz.inspection_access (app.open_inspected_object). An entry of its own does not count, it would go
--- with a rollback. A transaction that can write gets nothing, so nothing changes in the area.
+-- with a rollback. A transaction that can write gets nothing, so nothing changes in the area. An entry of
+-- a single object reaches no further than the place that this is in.
 CREATE FUNCTION app.inspected_places() RETURNS SETOF uuid
   LANGUAGE sql STABLE SECURITY DEFINER ROWS 10
   SET search_path = pg_catalog, pg_temp
@@ -227,6 +240,15 @@ AS $$
      AND e.written_in IS DISTINCT FROM pg_current_xact_id_if_assigned()
      AND e.account_id = app.acting_account() AND i.account_id = e.account_id
      AND i.state = 'open' AND app.inspection_lapsed(i) IS NULL
+     AND CASE e.object_kind
+           WHEN 'area' THEN true
+           WHEN 'project' THEN p.id = e.object_id
+           WHEN 'page' THEN p.id = (SELECT x.place_id FROM app.page x WHERE x.id = e.object_id)
+           WHEN 'board' THEN p.id = (SELECT x.place_id FROM app.board x WHERE x.id = e.object_id)
+           WHEN 'file' THEN p.id = (SELECT x.place_id FROM app.file x WHERE x.id = e.object_id)
+           WHEN 'task' THEN EXISTS (SELECT 1 FROM app.task_project tp
+                                     WHERE tp.task_id = e.object_id AND tp.project_id = p.id AND tp.grants)
+           ELSE false END
      -- Whoever is invited there has the place already.
      AND NOT app.account_has_place_permission(e.account_id, p.id, 'project.view')
 $$;
