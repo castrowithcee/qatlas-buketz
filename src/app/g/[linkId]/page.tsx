@@ -1,16 +1,15 @@
 import type { Metadata } from "next";
-import { Shell } from "@/app/_ui/form";
+import { GuestPage } from "../guest-page";
 
 export const dynamic = "force-dynamic";
 
-const title = "Geteiltes Board";
-export const metadata: Metadata = { title: `${title} – Buketz` };
+export const metadata: Metadata = { title: "Geteiltes Board – Buketz" };
 
 /** The same for every address: only the browser knows the secret and asks whether it opens anything. */
-export default function GuestBoardPage() {
-  return (
-    <Shell title={title}>
-      <p>Das Board wird geöffnet.</p>
-    </Shell>
-  );
+export default async function GuestBoardPage({
+  params,
+}: {
+  params: Promise<{ linkId: string }>;
+}) {
+  return <GuestPage linkId={(await params).linkId} />;
 }

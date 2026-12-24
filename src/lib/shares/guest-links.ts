@@ -133,6 +133,18 @@ export function listGuestLinks(
   });
 }
 
+/** How many links to boards of the place let guests in. 0 for whoever does not manage it. */
+export function countGuestLinks(actor: Actor, placeId: string) {
+  if (!UUID.test(placeId)) return Promise.resolve(0);
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ count: number }>(
+      "SELECT count(*)::integer AS count FROM board_guest_link WHERE place_id = $1 AND expires_at > now()",
+      [placeId],
+    );
+    return rows[0]!.count;
+  });
+}
+
 export type CreateGuestLinkResult =
   | {
       status: "created";

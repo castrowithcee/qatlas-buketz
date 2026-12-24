@@ -16,9 +16,13 @@ export type BoardTile = {
   /** Of the content. */
   revision: number;
   symbol: PageSymbol | null;
+  /** Whether the account manages its place, which lets it give guests a link. */
+  canShare: boolean;
   /** Of the board or its content. Who and at what time only with project.history. */
   lastChange: Omit<LastChange, "by"> & { by: BoardActor | null };
 };
+
+const CAN_SHARE = `b.place_id IN (SELECT app.places_with_permission('project.manage')) AS "canShare"`;
 
 // The log of the content can be cleared up to a checkpoint, which then still says when it was.
 const LAST_CHANGE = `(
@@ -64,7 +68,7 @@ export function listBoardTiles(
     // shortcut: all at once, in parts once a place holds hundreds of boards.
     const { rows } = await client.query<BoardTile>(
       `SELECT b.id, b.name, b.version, h.revision, ${pageSymbolSql("b.id")} AS symbol,
-              ${LAST_CHANGE} AS "lastChange"
+              ${CAN_SHARE}, ${LAST_CHANGE} AS "lastChange"
          FROM board b JOIN board_head h ON h.board_id = b.id
         WHERE b.place_id = $1
         ORDER BY b.name_key, b.id`,
@@ -139,7 +143,7 @@ export function listAllBoardTiles(
             AND ($3::uuid[] IS NULL OR b.place_id = ANY($3))
           ORDER BY position LIMIT $4 OFFSET $5)
        SELECT b.id, b.place_id AS "placeId", b.name, b.version, h.revision,
-              ${pageSymbolSql("b.id")} AS symbol, ${LAST_CHANGE} AS "lastChange"
+              ${pageSymbolSql("b.id")} AS symbol, ${CAN_SHARE}, ${LAST_CHANGE} AS "lastChange"
          FROM part JOIN board b ON b.id = part.id
          JOIN board_head h ON h.board_id = b.id
         ORDER BY part.position`,

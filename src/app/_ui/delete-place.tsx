@@ -9,6 +9,7 @@ import { CONTENT_ID } from "./content-id";
 import { leavePlace } from "./follow-changes";
 import { Field } from "./form";
 import { FormSheet } from "./form-sheet";
+import { EndingGuestLinks } from "./ending-guest-links";
 import {
   deletePlaceAction,
   previewPlaceDeletionAction,
@@ -173,6 +174,7 @@ export function DeletePlaceSheet({
                 ? `Bis ${preview.until} liegt alles im Papierkorb und lässt sich dort zurückholen.`
                 : "Im Papierkorb lässt sich alles ohne Frist zurückholen."}
             </p>
+            <EndingGuestLinks count={preview.guestLinks} />
             {!archived && (
               <p className="text-muted">
                 Zum Aufräumen genügt oft Archivieren. Dabei bleibt alles lesbar.

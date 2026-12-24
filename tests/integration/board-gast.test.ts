@@ -33,6 +33,7 @@ import { handOverProjects } from "@/lib/projects";
 import {
   allowGuests,
   changeGuestLink,
+  countGuestLinks,
   createGuestLink,
   endGuestLink,
   getGuestSettings,
@@ -274,7 +275,15 @@ describe("a link for guests", () => {
   it("is refused to everybody else, and to every token", async () => {
     const board = await newBoard();
     const link = await letIn(board);
+    const place = { kind: "project" as const, id: team.project };
+    const canShare = async (who: Actor) =>
+      (await listBoardTiles(who, place))?.find(({ id }) => id === board.id)
+        ?.canShare ?? false;
+    expect(await countGuestLinks(owner, team.project)).toBeGreaterThan(0);
+    expect(await canShare(owner)).toBe(true);
     for (const [who, status] of refusedActors) {
+      expect(await countGuestLinks(who, team.project), status).toBe(0);
+      if (!who.tokenId) expect(await canShare(who), status).toBe(false);
       expect(await createGuestLink(who, board.id), status).toEqual({ status });
       expect(await listGuestLinks(who, board.id), status).toEqual({ status });
       const gone = { status: "not_found" };

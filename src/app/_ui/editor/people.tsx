@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { Chip } from "../chip";
 import type { Person, Presence } from "./presence";
 
 const Dot = ({ color }: Pick<Person, "color">) => (
@@ -31,9 +32,10 @@ export function People({
         aria-label={label}
         className="border-control bg-surface rounded-box absolute top-full right-0 z-20 flex max-h-[50dvh] w-max max-w-[min(18rem,80vw)] flex-col gap-2 overflow-y-auto border p-3"
       >
-        {people.map(({ clientId, name, color }) => (
+        {people.map(({ clientId, kind, name, color }) => (
           <li key={clientId} className="flex items-center gap-2">
             <Dot color={color} />
+            {kind === "guest" && <Chip>Gast</Chip>}
             <span className="min-w-0 break-words">{name}</span>
           </li>
         ))}

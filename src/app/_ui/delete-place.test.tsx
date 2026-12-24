@@ -46,6 +46,7 @@ beforeEach(() => {
   vi.mocked(previewPlaceDeletionAction).mockResolvedValue({
     status: "ok",
     contents: { ...EMPTY, tasks: 1200, tasksElsewhere: 1, pages: 1 },
+    guestLinks: 0,
     until: "23.01.27, 10:00",
   });
   vi.mocked(deletePlaceAction).mockResolvedValue({
@@ -101,6 +102,7 @@ it("says what goes, what stays and until when it can come back", async () => {
   vi.mocked(previewPlaceDeletionAction).mockResolvedValue({
     status: "ok",
     contents: { ...EMPTY, tables: 2, entries: 1 },
+    guestLinks: 1,
     until: null,
   });
   await ask("base", true);
@@ -108,6 +110,7 @@ it("says what goes, what stays and until when it can come back", async () => {
     "Die Base enthält 2 Tabellen und 1 Eintrag.",
   );
   expect(dialog().textContent).toContain("ohne Frist");
+  expect(dialog().textContent).toContain("1 Link für Gäste endet");
   expect(dialog().textContent).not.toContain("Archivieren");
 });
 

@@ -23,6 +23,7 @@ import type { BoardLook } from "@/lib/boards/format/look";
 import { discardCopies } from "@/lib/files";
 import { ConversionError } from "@/lib/pages/collab";
 import { listRestoreTargets, type RestoreTarget } from "@/lib/search";
+import { listGuestLinks } from "@/lib/shares";
 import { seenFiles, shownFiles, type ShownFiles } from "./moving-files";
 
 // What the interface does with boards. The operations check every right themselves.
@@ -193,6 +194,8 @@ export type BoardMovePreview = {
   }[];
   losingReaders: BoardMovePreview["newReaders"];
   files: ShownFiles;
+  /** That let guests in and end with the move. Null: not for this account to know. */
+  guestLinks: number | null;
 };
 
 async function previewOf(
@@ -204,11 +207,17 @@ async function previewOf(
   if (result.status !== "ok") return refused(result.status);
   const { newReaders, losingReaders } = result;
   const files = shownFiles(result.files);
+  const guests = await listGuestLinks(actor, id);
+  const guestLinks =
+    guests.status === "ok"
+      ? guests.links.filter(({ isExpired }) => !isExpired).length
+      : null;
   const shown = JSON.stringify([
     target.id,
     newReaders.map((reader) => reader.id).sort(),
     losingReaders.map((reader) => reader.id).sort(),
     seenFiles(files),
+    guestLinks,
   ]);
   return {
     status: "preview",
@@ -216,6 +225,7 @@ async function previewOf(
     newReaders,
     losingReaders,
     files,
+    guestLinks,
   };
 }
 

@@ -107,6 +107,7 @@ export function BoardTable({
             place={{ kind: board.place.kind, id: board.place.id }}
             board={board}
             canEdit={board.canEdit}
+            canShare={board.canShare}
             inArea
             hasHistory={board.lastChange.at !== null}
             onRename={() => setRenaming(board.id)}

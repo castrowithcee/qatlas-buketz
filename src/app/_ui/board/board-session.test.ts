@@ -52,10 +52,8 @@ afterEach(async () => {
 
 function open(accountId = "anna") {
   const session = openBoardSession({
-    accountId,
     boardId,
-    placeId: "place",
-    whoAmI: async () => account,
+    member: { accountId, placeId: "place", whoAmI: async () => account },
     origin: "http://service.test",
     WebSocketPolyfill: service.WebSocket,
   });
@@ -302,6 +300,58 @@ describe("a right that ends", () => {
     session.retry();
     await saved(session);
     expect(stored().get("a")!.x).toBe(5);
+  });
+});
+
+describe("a guest", () => {
+  const PATH = "/collab/boards/x/gast/y";
+  async function visit() {
+    const session = openBoardSession({
+      boardId,
+      member: null,
+      path: PATH,
+      origin: "http://service.test",
+      WebSocketPolyfill: service.WebSocket,
+    });
+    sessions.push(session);
+    return opened(session);
+  }
+  const nothingKept = async () => expect(await hasChanges("anna")).toBe(false);
+
+  it("draws without a trace on the device", async () => {
+    const stored = vi.spyOn(IDBObjectStore.prototype, "put");
+    const session = await visit();
+    expect(service.documents).toEqual([`${PATH} ${collabBoardName(boardId)}`]);
+    service.isReachable = false;
+    service.close(COLLAB_CLOSE.restart);
+    move(session, "a", 5);
+    // Only in this window, and that is what it says.
+    await soon(() => expect(session.getState().save).toBe("failed"));
+    // The board comes in a new document meanwhile.
+    rewrite();
+    service.isReachable = true;
+    await saved(session);
+    expect(service.documents.length).toBeGreaterThan(1);
+    expect(stored).not.toHaveBeenCalled();
+    stored.mockRestore();
+  });
+
+  it.each([
+    ["the service", () => service.close(COLLAB_CLOSE.guestEnded)],
+    ["the page", (session: BoardSession) => session.forget()],
+  ])("sees nothing any more once %s says so", async (_, end) => {
+    const session = await visit();
+    service.isStoring = false;
+    move(session, "a", 5);
+    end(session);
+    await soon(() => expect(session.getState().end).toBe("gone"));
+    expect(session.getState()).toMatchObject({
+      document: null,
+      presence: null,
+      canEdit: false,
+    });
+    expect(service.sockets.size).toBe(0);
+    await nothingKept();
   });
 });
 

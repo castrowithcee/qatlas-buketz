@@ -16,12 +16,13 @@ import { Button } from "../button";
 import { useTheme } from "../theme-switch";
 import { useLazyComponent } from "../use-lazy-component";
 import { useMedia } from "../use-media";
-import type { BoardEditor } from "./board-editor";
+import type { BoardEditor, BoardImages } from "./board-editor";
 import type { BoardEnd, BoardLoss } from "./board-session";
 import { connectEditor, type Refusal } from "./connect-editor";
 import { storedImages, type ImageTarget } from "./image-files";
 import { loadSurface } from "./load-surface";
-import type { OpenBoard } from "./use-board";
+import type { OpenBoard } from "./open-board";
+import { isOwnAddress } from "./own-address";
 
 /** From here on the board may be slow on an old device. */
 export const MANY_ELEMENTS = 5_000;
@@ -33,6 +34,11 @@ const END: Record<BoardEnd, string> = {
   outdated: "Buketz wurde aktualisiert. Lade die Seite neu.",
   newer_board:
     "Dieses Board wurde mit einer neueren Version von Buketz gezeichnet und lässt sich hier nicht öffnen.",
+};
+
+/** Where a guest has to be told something else. */
+const GUEST_END: Partial<Record<BoardEnd, string>> = {
+  full: "Gerade sind zu viele Gäste da. Versuche es gleich noch einmal.",
 };
 
 const LOSS: Record<BoardLoss, string> = {
@@ -63,6 +69,7 @@ export function BoardCanvas({
   look,
   target,
   onLook,
+  guest,
   autoFocus = true,
   onEscape,
 }: {
@@ -73,8 +80,13 @@ export function BoardCanvas({
   look: BoardLook;
   /** Where images go that are added here. Null when none can be added. */
   target: ImageTarget | null;
-  /** The background or the grid was changed here and has to be stored. */
-  onLook: (change: Partial<BoardLook>) => void;
+  /** The background or the grid was changed here and has to be stored. Left out, nobody can change them here. */
+  onLook?: (change: Partial<BoardLook>) => void;
+  /**
+   * For somebody without an account: nothing here leads into the app or asks it for anything. The images come from
+   * here instead of `target`, stable between renders.
+   */
+  guest?: { images: BoardImages };
   /** False while something outside is being typed. */
   autoFocus?: boolean;
   /** Escape that the surface does not need itself. Stable between renders. */
@@ -95,14 +107,17 @@ export function BoardCanvas({
   const isWritable = canEdit && end === null;
 
   const { kind, id: placeId, maxFileBytes } = target ?? {};
+  const guestImages = guest?.images;
+  const isGuest = guest !== undefined;
   const images = useMemo(
     () =>
+      guestImages ??
       storedImages(
         kind && placeId && maxFileBytes !== undefined
           ? { kind, id: placeId, maxFileBytes }
           : null,
       ),
-    [kind, placeId, maxFileBytes],
+    [guestImages, kind, placeId, maxFileBytes],
   );
 
   const writable = useRef(isWritable);
@@ -158,15 +173,19 @@ export function BoardCanvas({
   useEffect(() => {
     editor?.showLook({ background, gridSize, gridEnabled });
   }, [editor, background, gridSize, gridEnabled]);
-  useEffect(() => editor?.onLook(onLook), [editor, onLook]);
+  useEffect(
+    () => (onLook ? editor?.onLook(onLook) : undefined),
+    [editor, onLook],
+  );
 
   // The server knows better than this page what the account still may see and do.
   const isGone = end === "gone";
   const wasWritable = useRef(false);
   useEffect(() => {
-    if (isGone || (wasWritable.current && !canEdit)) router.refresh();
+    const isLess = isGone || (wasWritable.current && !canEdit);
+    if (isLess && !isGuest) router.refresh();
     wasWritable.current = canEdit;
-  }, [isGone, canEdit, router]);
+  }, [isGone, canEdit, isGuest, router]);
 
   useEffect(() => {
     if (!onEscape) return;
@@ -187,11 +206,12 @@ export function BoardCanvas({
   const openLink = useCallback(
     (link: string) => {
       const url = new URL(link, window.location.origin);
+      if (isGuest && isOwnAddress(link)) return;
       if (url.origin === window.location.origin) {
         router.push(url.pathname + url.search + url.hash);
       } else window.open(url, "_blank", "noopener,noreferrer");
     },
-    [router],
+    [isGuest, router],
   );
 
   const isShown = document !== null && Surface !== undefined;
@@ -215,6 +235,8 @@ export function BoardCanvas({
             autoFocus={autoFocus}
             colorScheme={isDark ? "dark" : "light"}
             images={images}
+            hidesLink={isGuest ? isOwnAddress : undefined}
+            canSetLook={onLook !== undefined}
             onOpenLink={openLink}
             onNotice={setNotice}
           />
@@ -242,10 +264,12 @@ export function BoardCanvas({
               ) : null
             }
           >
-            {END[end]}
+            {(isGuest && GUEST_END[end]) || END[end]}
             {!isGone &&
               save !== "confirmed" &&
-              " Was du gezeichnet hast, liegt auf diesem Gerät und geht nicht verloren."}
+              (isGuest
+                ? " Was du zuletzt gezeichnet hast, ist nur in diesem Fenster."
+                : " Was du gezeichnet hast, liegt auf diesem Gerät und geht nicht verloren.")}
           </Message>
         ) : hasFailed ? (
           <Message
@@ -267,7 +291,9 @@ export function BoardCanvas({
             {!isShown
               ? "Keine Verbindung. Sobald sie da ist, erscheint das Board von selbst."
               : canEdit
-                ? "Keine Verbindung. Du kannst weiterzeichnen. Deine Änderungen liegen auf diesem Gerät und werden gespeichert, sobald die Verbindung wieder da ist."
+                ? isGuest
+                  ? "Keine Verbindung. Lass das Fenster offen, dann wird gespeichert, was du weiter zeichnest, sobald sie wieder da ist."
+                  : "Keine Verbindung. Du kannst weiterzeichnen. Deine Änderungen liegen auf diesem Gerät und werden gespeichert, sobald die Verbindung wieder da ist."
                 : "Keine Verbindung. Was andere ändern, erscheint, sobald sie wieder da ist."}
           </Message>
         ) : !isShown ? (
