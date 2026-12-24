@@ -139,14 +139,18 @@ export type PageBody =
   | { status: "busy" };
 
 /** The content as a page of the interface shows it; null when the actor does not see the page. */
-export async function getPageBody(
+export const getPageBody = (
   actor: Actor,
   pageId: string,
+): Promise<PageBody | null> =>
+  toPageBody(readPageContent(actor, pageId, "html", { embedded: true }));
+
+/** From embedded HTML. */
+export async function toPageBody(
+  reading: Promise<{ body: Uint8Array; headings?: Heading[] } | null>,
 ): Promise<PageBody | null> {
   try {
-    const content = await readPageContent(actor, pageId, "html", {
-      embedded: true,
-    });
+    const content = await reading;
     if (!content) return null;
     const html = new TextDecoder().decode(content.body);
     return {
