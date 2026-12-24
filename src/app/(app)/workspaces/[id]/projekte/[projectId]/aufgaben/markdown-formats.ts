@@ -159,7 +159,14 @@ export function showFormats(
       }
       case "mention": {
         const account = attributes?.account?.toLowerCase();
-        return account && Object.hasOwn(mentions, account)
+        const name =
+          account && Object.hasOwn(mentions, account)
+            ? mentions[account]
+            : titles?.find(
+                ({ kind, id }) =>
+                  kind === "account" && id.toLowerCase() === account,
+              )?.title;
+        return name
           ? {
               ...element(node, "span", {
                 className: [
@@ -169,7 +176,7 @@ export function showFormats(
                   "font-semibold",
                 ],
               }),
-              children: [{ type: "text", value: `@${mentions[account]}` }],
+              children: [{ type: "text", value: `@${name}` }],
             }
           : children;
       }

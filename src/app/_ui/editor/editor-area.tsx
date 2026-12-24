@@ -17,6 +17,8 @@ import { FormatBar } from "./format-bar";
 import type { Refusal } from "./limits";
 import { LinkMenu } from "./links/link-menu";
 import { LinkPreviews, type PreviewSource } from "./links/previews";
+import type { SearchPeople } from "./mention-field";
+import { MentionMenu, type MentionStyle } from "./mention-menu";
 import { pageTools } from "./page-tools";
 import type { Presence } from "./presence";
 import { remoteCursors } from "./remote-cursors";
@@ -62,6 +64,8 @@ export function EditorArea({
   loadTitles,
   findTargets,
   previews,
+  mentions,
+  mentionStyle = "object",
   agentMessage,
   onChange,
   onNotice,
@@ -82,6 +86,9 @@ export function EditorArea({
   findTargets?: FindTargets;
   /** With it foreign addresses show their previews. */
   previews?: PreviewSource;
+  /** With it "@" offers people to mention. */
+  mentions?: SearchPeople;
+  mentionStyle?: MentionStyle;
   agentMessage?: string;
   /** Also once in the beginning. */
   onChange?: (editor: Editor) => void;
@@ -194,6 +201,13 @@ export function EditorArea({
           <FilesSheet editor={ready} />
           <ImageSheet editor={ready} />
           {findTargets && <ReferenceMenu editor={ready} find={findTargets} />}
+          {mentions && (
+            <MentionMenu
+              editor={ready}
+              search={mentions}
+              style={mentionStyle}
+            />
+          )}
           {isTouch ? (
             <TouchBar
               editor={ready}

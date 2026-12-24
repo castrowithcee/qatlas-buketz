@@ -11,11 +11,8 @@ import type { Editor } from "@tiptap/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dropUnsent } from "@/app/_ui/use-save";
 import { findMentions } from "@/lib/notifications/mentions";
-import {
-  addCommentAction,
-  changeCommentAction,
-  mentionableAction,
-} from "../comment-actions";
+import { mentionableAction } from "@/app/_ui/editor/actions";
+import { addCommentAction, changeCommentAction } from "../comment-actions";
 import { commentItem, type CommentItem } from "./comment-data";
 import { CommentList } from "./comment-list";
 import { TaskDeleted } from "./task-stand";
@@ -31,10 +28,10 @@ vi.mock("../comment-actions", () => ({
   changeCommentAction: vi.fn(),
   deleteCommentAction: vi.fn(),
   olderCommentsAction: vi.fn(),
-  mentionableAction: vi.fn(async () => []),
 }));
 vi.mock("@/app/_ui/editor/actions", () => ({
   loadTaskTitlesAction: vi.fn(async () => []),
+  mentionableAction: vi.fn(async () => []),
 }));
 vi.mock("../../einstellungen/papierkorb/actions", () => ({
   restoreTaskAction: vi.fn(),
