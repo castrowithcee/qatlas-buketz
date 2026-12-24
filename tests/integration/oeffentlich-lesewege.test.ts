@@ -1017,7 +1017,8 @@ describe("without an account", () => {
     const lock = psqlConnection("postgres");
     const locked = once(lock.stdout!, "data");
     lock.stdin!.write(
-      "BEGIN;\nLOCK TABLE app.public_share IN ACCESS EXCLUSIVE MODE;\nSELECT 'locked';\n",
+      // Ends by itself, or a failure below would leave every later statement waiting.
+      "SET idle_in_transaction_session_timeout = '60s';\nBEGIN;\nLOCK TABLE app.public_share IN ACCESS EXCLUSIVE MODE;\nSELECT 'locked';\n",
     );
     expect(String((await locked)[0])).toContain("locked");
     try {
@@ -1026,8 +1027,8 @@ describe("without an account", () => {
         visit(publicFilePath(at, page.shared, file.plan)),
       );
       const pages = [shares.page, shares.ended].map((path) => visit(path));
-      const signedIn = await visit("/konto", { headers: { Cookie: cookie } });
-      expect(signedIn.status).toBe(200);
+      // Not a page of the app: its frame reads what is public and would wait for the lock itself.
+      await ok(call("member", "GET", `/pages/${page.shared}`));
       for (const response of await Promise.all([...files, ...pages])) {
         expect(response.status).toBe(500);
         expect(response.headers.get("cache-control")).toBe("no-store");
