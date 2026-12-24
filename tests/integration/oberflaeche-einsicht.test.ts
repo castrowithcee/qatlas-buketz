@@ -31,6 +31,7 @@ const REASON = "Vertretung für die Probe";
 const page = randomUUID();
 const settings = `/workspaces/${ws.own}/persoenliche-bereiche`;
 const mine = `/workspaces/${ws.own}/persoenlich/zugriffe`;
+let secret = "";
 let area = "";
 let inspection = "";
 
@@ -55,16 +56,9 @@ const isOpen = async (who: Name) => {
   return (await (await get(path, who)).json()) as { open: boolean };
 };
 
-beforeAll(async () => {
-  setUp();
-  const secret = compose([
-    "exec",
-    "-T",
-    "app",
-    "printenv",
-    "BETTER_AUTH_SECRET",
-  ]).trim();
-  const sessions = (Object.keys(ids) as Name[]).map((n) => {
+/** Turning on the second factor ends all sessions of an account, so it signs in again after that. */
+function signIn(...who: Name[]) {
+  const sessions = who.map((n) => {
     const token = randomBytes(24).toString("hex");
     const signature = createHmac("sha256", secret)
       .update(token)
@@ -76,6 +70,19 @@ beforeAll(async () => {
   admin(
     `INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};`,
   );
+}
+function turnOnSecondFactor(...who: Name[]) {
+  const accounts = who.map((n) => `'${ids[n]}'`).join(",");
+  admin(`INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) SELECT 's', 'b', id, true FROM app.auth_user WHERE id IN (${accounts});
+UPDATE app.auth_user SET two_factor_enabled = true WHERE id IN (${accounts});`);
+  signIn(...who);
+}
+
+beforeAll(async () => {
+  setUp();
+  secret = compose(["exec", "-T", "app", "printenv", "BETTER_AUTH_SECRET"]);
+  secret = secret.trim();
+  signIn(...(Object.keys(ids) as Name[]));
   const own = await openPersonal(actor("member"), ws.own);
   if (own.status !== "open") throw new Error(own.status);
   area = own.personal.id;
@@ -90,8 +97,7 @@ describe("the pages around an inspection", () => {
       expect(response.status, path).toBe(307);
       expect(response.headers.get("location")).toContain("/konto/zwei-faktor");
     }
-    admin(`INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) SELECT 's', 'b', id, true FROM app.auth_user WHERE id IN ('${ids.owner}', '${ids.admin}');
-UPDATE app.auth_user SET two_factor_enabled = true WHERE id IN ('${ids.owner}', '${ids.admin}');`);
+    turnOnSecondFactor("owner", "admin");
     expect(await html(settings, "owner")).toContain("Zugriff bei Ausfall");
   });
 
