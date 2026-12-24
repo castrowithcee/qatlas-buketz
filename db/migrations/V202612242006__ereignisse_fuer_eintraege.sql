@@ -27,7 +27,7 @@ AS $$
                      AND w.base_id = (SELECT x.base_id FROM app.base_table_with_trash x WHERE x.id = t)))
 $$;
 
--- As before (V202612241931), without the rules of buttons, which wait for no change, and with webhooks. These
+-- As before (V202612242002), without the rules of buttons, which wait for no change, and with webhooks. These
 -- also hear what a rule does, but nothing of an import or of what the worker calculates. VOLATILE only so that a
 -- query asks after its DISTINCT, once for each table instead of once for each row.
 CREATE OR REPLACE FUNCTION app.is_base_followed(t uuid, quiet text) RETURNS boolean
@@ -41,7 +41,7 @@ AS $$
       OR quiet IS DISTINCT FROM 'import' AND app.acting_account() IS NOT NULL AND app.has_entry_webhook(t)
 $$;
 
--- As before (V202612241931), and collects what webhooks tell.
+-- As before (V202612242002), and collects what webhooks tell.
 CREATE OR REPLACE FUNCTION app.follow_base_changes(changes app.base_change[]) RETURNS void
   LANGUAGE plpgsql VOLATILE
   SET search_path = pg_catalog, pg_temp

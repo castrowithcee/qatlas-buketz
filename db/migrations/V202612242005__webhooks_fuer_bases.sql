@@ -1,7 +1,7 @@
 -- Webhooks of a base. They are rows of app.webhook and app.webhook_delivery like those of a project and are sent,
 -- paused and logged by the same functions. Nothing changes for a webhook of a project.
 --
--- What they tell of entries arises in V202612241941.
+-- What they tell of entries arises in V202612242006.
 
 ALTER TABLE app.webhook
   ALTER COLUMN project_id DROP NOT NULL,
@@ -150,7 +150,8 @@ AS $$
       'base', (SELECT jsonb_build_object('id', b.id, 'name', b.name) FROM app.base b WHERE b.id = base),
       'table', (SELECT jsonb_build_object('id', x.id, 'name', x.name) FROM app.base_table_with_trash x WHERE x.id = t),
       'entry', (SELECT jsonb_build_object('id', e.id, 'name', (
-                         SELECT app.base_entry_name(f.id, f.type, e.doc) #>> '{}' FROM app.base_field f
+                         SELECT app.base_entry_name(f.id, f.type, e.doc, f.conversion_id, e.converted) #>> '{}'
+                           FROM app.base_field f
                           WHERE f.table_id = e.table_id ORDER BY f.position, f.id LIMIT 1))
                   FROM app.base_entry_with_trash e WHERE e.id = entry),
       'actor', jsonb_build_object(
@@ -233,7 +234,7 @@ BEGIN
 END;
 $$;
 
--- As before (V202612241930), a webhook also hears of an entry, whatever tables it is for.
+-- As before (V202612242001), a webhook also hears of an entry, whatever tables it is for.
 CREATE OR REPLACE FUNCTION app.tell_of_automation(run uuid) RETURNS text
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
