@@ -20,3 +20,17 @@ export async function recordMovedFiles(
     ]);
   });
 }
+
+/** Records files that went into the trash or came out of it, and their attachments. Call it last. */
+export async function recordTrashedFiles(
+  client: PoolClient,
+  fileIds: string[],
+  kind: "upsert" | "delete",
+): Promise<void> {
+  await runAtEnd(client, async () => {
+    await client.query("SELECT app.record_trashed_files($1, $2)", [
+      fileIds,
+      kind,
+    ]);
+  });
+}

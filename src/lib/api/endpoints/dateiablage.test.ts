@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FILE_MOVE_MAX_ITEMS } from "@/lib/files/rules";
 import { fileEntryListQuerySchema, fileMoveSchema } from "./dateiablage";
+import { fileRestorationSchema } from "./dateipapierkorb";
 
 const ID = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
 const ids = (length: number) => Array.from({ length }, () => ID);
@@ -39,4 +40,14 @@ it("filters the list by several places", () => {
     fileEntryListQuerySchema.safeParse({ place }).data?.place;
   expect(parse(`${ID},${ID}`)).toEqual([ID, ID]);
   expect(parse("x")).toBeUndefined();
+});
+
+it("restores files where they were or in one other place", () => {
+  const isValid = (body: object) =>
+    fileRestorationSchema.safeParse(body).success;
+  expect(isValid({ files: [ID] })).toBe(true);
+  expect(isValid({ files: [ID], teamspaceId: ID })).toBe(true);
+  expect(isValid({ files: [ID], projectId: ID, teamspaceId: ID })).toBe(false);
+  expect(isValid({ files: [] })).toBe(false);
+  expect(isValid({ files: ids(FILE_MOVE_MAX_ITEMS + 1) })).toBe(false);
 });

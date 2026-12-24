@@ -64,13 +64,14 @@ export type MoveFilesRefusal =
         /** One of them does not lie where the request says, or has moved just now. */
         | "elsewhere";
     }
-  | {
-      /** Tasks outside the target have one of the files attached. */
-      status: "attached";
-      /** The first of them. In the trash means it would come back without its attachment. */
-      tasks: { id: string; title: string; isInTrash: boolean }[];
-      total: number;
-    };
+  | AttachedRefusal;
+/** Tasks outside the target have one of the files attached. */
+export type AttachedRefusal = {
+  status: "attached";
+  /** The first of them. In the trash means it would come back without its attachment. */
+  tasks: { id: string; title: string; isInTrash: boolean }[];
+  total: number;
+};
 const TASKS_NAMED = 20;
 
 type Item = {
@@ -201,22 +202,8 @@ async function selectPlan(
   if (files.length + folders.length > FILE_MOVE_MAX_TOTAL) {
     return { status: "too_many" };
   }
-  const { rows: tasks } = await client.query<{
-    id: string;
-    title: string;
-    isInTrash: boolean;
-  }>(
-    `SELECT id, title, trashed AS "isInTrash" FROM app.tasks_keeping_files($1, $2, $3)
-      ORDER BY lower(title), id`,
-    [request.files, request.folders, target.id],
-  );
-  if (tasks.length > 0) {
-    return {
-      status: "attached",
-      tasks: tasks.slice(0, TASKS_NAMED),
-      total: tasks.length,
-    };
-  }
+  const attached = await findKeepingTasks(client, request, target.id);
+  if (attached) return attached;
   return {
     status: "ok",
     workspaceId,
@@ -225,6 +212,26 @@ async function selectPlan(
     files: files.map(({ id }) => id),
     folders,
   };
+}
+
+/** Why the files have to stay for tasks that are not in the target, null when nothing holds them. */
+export async function findKeepingTasks(
+  client: PoolClient,
+  { files, folders }: Pick<MoveFilesRequest, "files" | "folders">,
+  targetId: string,
+): Promise<AttachedRefusal | null> {
+  const { rows } = await client.query<AttachedRefusal["tasks"][number]>(
+    `SELECT id, title, trashed AS "isInTrash" FROM app.tasks_keeping_files($1, $2, $3)
+      ORDER BY lower(title), id`,
+    [files, folders, targetId],
+  );
+  return rows.length === 0
+    ? null
+    : {
+        status: "attached",
+        tasks: rows.slice(0, TASKS_NAMED),
+        total: rows.length,
+      };
 }
 
 /** Each once and in the form of the database. Null when one of them is no id. */
@@ -388,16 +395,18 @@ export type FileMovePreview =
       newReaders: NewPlaceReader[];
       /** Whether somebody who sees one of them now would not see it there. */
       losesAccess: boolean;
-      /** Pages and tasks that use one of the files. They keep doing so, whoever may see it. */
-      usages: {
-        /** The first of them. */
-        items: { kind: "page" | "task"; id: string; title: string }[];
-        total: number;
-        /** How many more there are that the actor does not see. */
-        hidden: number;
-      };
+      /** They keep using the files, whoever may see those. */
+      usages: UsageSummary;
     }
   | MoveFilesRefusal;
+/** Pages and tasks that use one of several files. */
+export type UsageSummary = {
+  /** The first of them. */
+  items: { kind: "page" | "task"; id: string; title: string }[];
+  total: number;
+  /** How many more there are that the actor does not see. */
+  hidden: number;
+};
 const USAGES_NAMED = 20;
 
 /** What the move would do. Refused like it, changes nothing. */
@@ -411,22 +420,11 @@ export async function previewFileMove(
   const found = await withActingAccount(actor, async (client) => {
     const plan = await selectPlan(client, request);
     if (plan.status !== "ok") return plan;
-    const readers = new Set<string>();
-    let losesAccess = false;
-    for (const placeId of byPlace(plan.items).keys()) {
-      if (placeId === target.id) continue;
-      for (const id of await selectNewReaders(client, target.id, placeId)) {
-        readers.add(id);
-      }
-      const losing = await selectNewReaders(client, placeId, target.id);
-      losesAccess ||= losing.length > 0;
-    }
     return {
       status: "ok" as const,
       files: plan.files.length,
       folders: plan.folders.length,
-      readers: [...readers],
-      losesAccess,
+      ...(await compareReaders(client, plan.items, target.id)),
       usages: await selectUsages(client, plan.files),
     };
   });
@@ -438,10 +436,29 @@ export async function previewFileMove(
     : { status: "place_not_found" };
 }
 
-async function selectUsages(
+/** Who sees the target, but not every place that the items leave for it, and the other way round. */
+export async function compareReaders(
+  client: PoolClient,
+  items: { placeId: string }[],
+  targetId: string,
+): Promise<{ readers: string[]; losesAccess: boolean }> {
+  const readers = new Set<string>();
+  let losesAccess = false;
+  for (const placeId of byPlace(items).keys()) {
+    if (placeId === targetId) continue;
+    for (const id of await selectNewReaders(client, targetId, placeId)) {
+      readers.add(id);
+    }
+    const losing = await selectNewReaders(client, placeId, targetId);
+    losesAccess ||= losing.length > 0;
+  }
+  return { readers: [...readers], losesAccess };
+}
+
+export async function selectUsages(
   client: PoolClient,
   fileIds: string[],
-): Promise<Extract<FileMovePreview, { status: "ok" }>["usages"]> {
+): Promise<UsageSummary> {
   const { rows } = await client.query<{
     kind: "page" | "task";
     id: string;

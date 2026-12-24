@@ -24,6 +24,7 @@ export * from "./rename";
 export * from "./rules";
 export * from "./scan";
 export * from "./states";
+export * from "./trash";
 export * from "./upload";
 export * from "./usages";
 export { cleanUpFiles } from "./cleanup";

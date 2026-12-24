@@ -590,7 +590,7 @@ export const pagePlacePreviewSchema = z.object({
     .meta({ description: PAGE_FILES }),
 });
 
-const trashedPageShape = {
+export const trashedPageShape = {
   id: z.uuid(),
   title: z.string(),
   type: pageShape.type,
@@ -780,7 +780,7 @@ export const teamspaceMemberChangeSchema = z.strictObject({
   roleId: roleIdField,
 });
 
-const nextCursor = z.string().nullable().meta({
+export const nextCursor = z.string().nullable().meta({
   description: "Cursor of the next page, null on the last page.",
 });
 const TEAMSPACES = "/api/v1/workspaces/{workspaceId}/teamspaces";

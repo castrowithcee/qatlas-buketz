@@ -66,7 +66,10 @@ ALTER TABLE app.file
   ADD COLUMN place_id uuid GENERATED ALWAYS AS (COALESCE(project_id, teamspace_id)) STORED,
   ADD COLUMN name_key text GENERATED ALWAYS AS (lower(left(name, 60))) STORED,
   -- NULL at the top of its place.
-  ADD COLUMN folder_id uuid;
+  ADD COLUMN folder_id uuid,
+  -- Set while it is in the trash, whose rules come with the next migration. It keeps its folder there
+  -- as long as that one stays in the place.
+  ADD COLUMN deleted_at timestamptz;
 -- Deferred: folder and files change their place in two statements, and with a place its folders go
 -- before its files.
 ALTER TABLE app.file ADD CONSTRAINT file_folder_fkey FOREIGN KEY (folder_id, place_id)
@@ -96,7 +99,7 @@ AS $$
   SELECT b.id FROM below b
 $$;
 
--- What goes along when these files and folders move.
+-- What goes along when these files and folders move. What is in the trash never goes with a folder.
 CREATE FUNCTION app.files_going(files uuid[], folders uuid[]) RETURNS SETOF uuid
   LANGUAGE sql STABLE
   SET search_path = pg_catalog, pg_temp
@@ -106,7 +109,7 @@ AS $$
   SELECT f.id
     FROM app.folders_below(folders) AS b (id)
     JOIN app.file_folder d ON d.id = b.id
-    JOIN app.file f ON f.place_id = d.place_id AND f.folder_id = d.id
+    JOIN app.file f ON f.place_id = d.place_id AND f.folder_id = d.id AND f.deleted_at IS NULL
 $$;
 
 -- The attachments that would end if the files went to that place, because the task is not there.
@@ -146,8 +149,26 @@ BEGIN
   DELETE FROM app.page_import_origin o WHERE o.file_id = ANY (leaving);
 END;
 $$;
+
+-- Before app.put_files: in the history of a task the attachment ends in one project and begins in the
+-- other. That of a file that is not released gets its entry with the release.
+CREATE FUNCTION app.note_moved_attachments(files uuid[], to_place uuid) RETURNS void
+  LANGUAGE sql VOLATILE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  INSERT INTO app.task_history (task_id, workspace_id, project_id, field, old_value, new_value)
+    SELECT a.task_id, a.workspace_id, h.project, 'attachments', h.ended, h.begun
+      FROM app.task_attachment a
+      JOIN app.file f ON f.id = a.file_id AND f.only_for IS NULL
+     CROSS JOIN LATERAL (SELECT jsonb_build_object('file', f.id, 'name', f.name) AS value) e
+     CROSS JOIN LATERAL (VALUES (1, a.project_id, e.value, NULL::jsonb),
+                                (2, to_place, NULL::jsonb, e.value)) AS h (n, project, ended, begun)
+     WHERE a.file_id = ANY (files) AND a.project_id <> to_place
+     ORDER BY a.task_id, a.id, h.n
+$$;
 REVOKE EXECUTE ON FUNCTION app.folders_below(uuid[]), app.files_going(uuid[], uuid[]),
-  app.attachments_ending(uuid[], uuid), app.put_files(uuid[], uuid[], uuid) FROM PUBLIC;
+  app.attachments_ending(uuid[], uuid), app.put_files(uuid[], uuid[], uuid),
+  app.note_moved_attachments(uuid[], uuid) FROM PUBLIC;
 
 -- The tasks that keep the files from going to that place, as far as the actor sees the files. Those in
 -- the trash are among them, they would come back without their attachment.
@@ -254,18 +275,12 @@ BEGIN
      AND (f.place_id <> to_place
        OR (f.id = ANY (files) AND f.folder_id IS DISTINCT FROM to_folder));
 
-  -- In the history of a task the attachment ends in one project and begins in the other. That of a
-  -- file that is not released gets its entry with the release.
-  INSERT INTO app.task_history (task_id, workspace_id, project_id, field, old_value, new_value)
-    SELECT a.task_id, a.workspace_id, h.project, 'attachments', h.ended, h.begun
-      FROM app.task_attachment a
-      JOIN app.file f ON f.id = a.file_id AND f.only_for IS NULL
-     CROSS JOIN LATERAL (SELECT jsonb_build_object('file', f.id, 'name', f.name) AS value) e
-     CROSS JOIN LATERAL (VALUES (1, a.project_id, e.value, NULL::jsonb),
-                                (2, to_place, NULL::jsonb, e.value)) AS h (n, project, ended, begun)
-     WHERE a.file_id = ANY (changing) AND a.project_id <> to_place
-     ORDER BY a.task_id, a.id, h.n;
-
+  PERFORM app.note_moved_attachments(changing, to_place);
+  -- What is in the trash stays there, at the top of its place.
+  UPDATE app.file f SET folder_id = NULL
+    FROM app.file_folder d
+   WHERE d.id = ANY (below) AND d.place_id <> to_place
+     AND f.place_id = d.place_id AND f.folder_id = d.id AND f.deleted_at IS NOT NULL;
   -- One statement: parent and subfolders are compared when all rows have their new place.
   UPDATE app.file_folder d
      SET place_id = to_place,
@@ -285,8 +300,9 @@ END;
 $$;
 
 -- Deletes a folder for good if the actor sees nothing in it, and answers NULL otherwise. What is in it
--- all the same goes to the top of the place, and only whoever made it is told: the answer names it for
--- app.record_moved_files. The caller holds the locks up to app.lock_places.
+-- all the same, also in the trash, goes to the top of the place. The answer names what is not in the
+-- trash for app.record_moved_files, which tells only whoever made it. The caller holds the locks up to
+-- app.lock_places.
 CREATE FUNCTION app.delete_file_folder(target uuid) RETURNS uuid[]
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -303,7 +319,7 @@ BEGIN
   PERFORM 1 FROM app.file_folder x WHERE x.id = target FOR UPDATE;
   IF EXISTS (SELECT 1 FROM app.file_folder c WHERE c.place_id = d.place_id AND c.parent_id = target)
      OR EXISTS (SELECT 1 FROM app.file f
-                 WHERE f.place_id = d.place_id AND f.folder_id = target
+                 WHERE f.place_id = d.place_id AND f.folder_id = target AND f.deleted_at IS NULL
                    AND (f.only_for IS NULL OR f.only_for = app.acting_account())) THEN
     RETURN NULL;
   END IF;
@@ -311,7 +327,7 @@ BEGIN
                   WHERE f.place_id = d.place_id AND f.folder_id = target ORDER BY f.id FOR UPDATE);
   UPDATE app.file f SET folder_id = NULL WHERE f.id = ANY (loose);
   DELETE FROM app.file_folder x WHERE x.id = target;
-  RETURN loose;
+  RETURN ARRAY(SELECT f.id FROM app.file f WHERE f.id = ANY (loose) AND f.deleted_at IS NULL);
 END;
 $$;
 
@@ -441,6 +457,18 @@ BEGIN
 END;
 $$;
 
+-- Whether the actor may take the file out of the trash, which src/lib/files/trash.ts opens. Internal.
+CREATE FUNCTION app.may_restore_file(f app.file) RETURNS boolean
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT (current_setting('buketz.file_trash', true) = 'on'
+          AND app.trash_until(f.workspace_id, f.deleted_at) > now()
+          AND app.has_place_permission(f.place_id, 'project.edit')
+          AND (f.only_for IS NULL OR f.only_for = app.acting_account())) IS TRUE
+$$;
+REVOKE EXECUTE ON FUNCTION app.may_restore_file(app.file) FROM PUBLIC;
+
 -- As app.count_hidden_file_usages for several files together, each page and task counted once.
 CREATE FUNCTION app.count_hidden_usages(files uuid[]) RETURNS integer
   LANGUAGE sql STABLE SECURITY DEFINER
@@ -452,6 +480,7 @@ AS $$
     SELECT f.id FROM app.file f
      WHERE f.id = ANY (files) AND f.place_id IN (SELECT v.id FROM visible v)
        AND (f.only_for IS NULL OR f.only_for = app.acting_account())
+       AND (f.deleted_at IS NULL OR app.may_restore_file(f))
   )
   SELECT (
     (SELECT count(DISTINCT u.page_id)
