@@ -3,6 +3,15 @@
 import { headers } from "next/headers";
 import { z } from "zod";
 import { getSessionActor } from "@/lib/auth/access";
+import {
+  MAX_PREVIEW_ADDRESSES,
+  readPreviewCards,
+  requestPreviewCard,
+  type CardResult,
+  type LinkPreviewCard,
+  type PreviewScope,
+} from "@/lib/link-previews";
+import { URL_MAX_LENGTH } from "@/lib/link-previews/protocol";
 import { readTargetTitles } from "@/lib/pages";
 import { REFERENCE_KINDS } from "@/lib/pages/format/types";
 import { readProjectTargetTitles, readTaskTargetTitles } from "@/lib/tasks";
@@ -50,4 +59,42 @@ export async function loadProjectTitlesAction(
   targets: Parameters<LoadTitles>[0],
 ): ReturnType<LoadTitles> {
   return load(readProjectTargetTitles, projectId, targets);
+}
+
+const SCOPE = z.object({
+  kind: z.enum(["page", "task", "project"]),
+  id: z.string().max(64),
+});
+const ADDRESS = z.string().max(URL_MAX_LENGTH);
+const ADDRESSES = z.array(ADDRESS).max(MAX_PREVIEW_ADDRESSES);
+
+/**
+ * The stored previews of foreign addresses that are written in the page, task or new task of the
+ * project. Never fetches.
+ */
+export async function loadLinkPreviewsAction(
+  scope: PreviewScope,
+  addresses: string[],
+): Promise<LinkPreviewCard[]> {
+  const actor = await getSessionActor(await headers());
+  const at = SCOPE.safeParse(scope);
+  const asked = ADDRESSES.safeParse(addresses);
+  if (!actor || !at.success || !asked.success) return [];
+  return readPreviewCards(actor, at.data, asked.data);
+}
+
+/** Asks for one preview, with `reload` anew. Limited per account. */
+export async function requestLinkPreviewAction(
+  scope: PreviewScope,
+  address: string,
+  reload = false,
+): Promise<CardResult> {
+  const actor = await getSessionActor(await headers());
+  const at = SCOPE.safeParse(scope);
+  const url = ADDRESS.safeParse(address);
+  if (!actor || !at.success) return { status: "not_found" };
+  if (!url.success) return { status: "invalid" };
+  return requestPreviewCard(actor, at.data, url.data, {
+    reload: reload === true,
+  });
 }

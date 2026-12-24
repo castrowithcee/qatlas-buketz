@@ -56,6 +56,7 @@ const atomView =
         {
           titles: titles.title,
           statuses: titles.status,
+          places: titles.place,
           scans: states?.state,
         },
       );

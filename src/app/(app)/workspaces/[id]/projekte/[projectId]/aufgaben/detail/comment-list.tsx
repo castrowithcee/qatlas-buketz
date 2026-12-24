@@ -254,7 +254,11 @@ function Comment({
             )}
           </EditableText>
         ) : (
-          <SafeMarkdown mentions={item.mentions} titles={item.references}>
+          <SafeMarkdown
+            mentions={item.mentions}
+            titles={item.references}
+            previews={item.previews}
+          >
             {item.body}
           </SafeMarkdown>
         )}
@@ -334,7 +338,11 @@ function EditableText({
   return (
     <div className="flex flex-col gap-1">
       {!editing && (
-        <SafeMarkdown mentions={item.mentions} titles={item.references}>
+        <SafeMarkdown
+          mentions={item.mentions}
+          titles={item.references}
+          previews={item.previews}
+        >
           {save.confirmed.body}
         </SafeMarkdown>
       )}
