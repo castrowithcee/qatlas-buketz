@@ -83,11 +83,15 @@ test("shows where one reads and leads to another section", async ({
   );
   await entry(page, "Ablauf").click();
   await expect(await expectAtTop(page, "Ablauf")).toBeFocused();
+  const first = page.url();
+  // The page has moved below the pointer, and the list may be somewhere else now.
+  await page.mouse.move(300, 300);
+  await expect(outline(page).getByRole("link")).toHaveCount(0);
+  await lines(page).hover();
   await expect(entry(page, "Ablauf")).toHaveAttribute(
     "aria-current",
     "location",
   );
-  const first = page.url();
   await page.mouse.move(300, 300);
   await expect(outline(page).getByRole("link")).toHaveCount(0);
 

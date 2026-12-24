@@ -16,21 +16,24 @@ import { useOutline } from "./page-outline-source";
 /** Room in rem that the text and the pinned column need together. */
 const ROOM = 45;
 
-/** Whether there is room for the pinned column. Until it is measured there is. */
-function useHasRoom(isShown: boolean) {
+/** Below that the text needs what the lines would take. */
+const TIGHT = 24;
+
+/** Whether there is room for the pinned column, and any at all. Until it is measured there is. */
+function useRoom(isShown: boolean) {
   const ref = useRef<HTMLDivElement>(null);
-  const [hasRoom, setHasRoom] = useState(true);
+  const [width, setWidth] = useState(ROOM);
   useEffect(() => {
     if (!isShown) return;
     const around = ref.current!.parentElement!;
     const observer = new ResizeObserver(() => {
       const { fontSize } = getComputedStyle(document.documentElement);
-      setHasRoom(around.clientWidth >= ROOM * parseFloat(fontSize));
+      setWidth(around.clientWidth / parseFloat(fontSize));
     });
     observer.observe(around);
     return () => observer.disconnect();
   }, [isShown]);
-  return { ref, hasRoom };
+  return { ref, hasRoom: width >= ROOM, isTight: width < TIGHT };
 }
 
 const PINNED = new RegExp(`(^|; )${OUTLINE_PINNED_COOKIE}=1(;|$)`);
@@ -66,7 +69,7 @@ export function OutlineMargin({
 }) {
   const { headings, current, jump } = useOutline();
   const isShown = headings.length > 0;
-  const { ref, hasRoom } = useHasRoom(isShown);
+  const { ref, hasRoom, isTight } = useRoom(isShown);
   const { isPinned, toggle } = usePinned(initial);
   const [isHovered, setHovered] = useState(false);
   const [hasFocus, setFocus] = useState(false);
@@ -96,14 +99,14 @@ export function OutlineMargin({
   return (
     <div
       ref={ref}
-      className={`relative shrink-0 max-md:hidden noscript:hidden ${isColumn ? "border-line w-[14.75rem] border-l" : "w-[3.25rem]"}`}
+      className={`relative shrink-0 max-md:hidden noscript:hidden ${isColumn ? "border-line w-[14.75rem] border-l" : isTight ? "w-4" : "w-[3.25rem]"}`}
     >
       {/* Takes no part in the height of the page. */}
       <div className="absolute inset-0">
         <nav
           aria-label="Inhaltsverzeichnis"
           // The height is what is left of the window below the head of a page.
-          className={`sticky top-0 z-20 max-h-full ${isColumn ? "h-dvh" : "h-[calc(100dvh-8.5rem)]"}`}
+          className={`sticky top-0 z-20 max-h-full ${isColumn ? "h-dvh" : "h-[calc(100dvh-10rem)]"}`}
         >
           <div
             ref={area}
