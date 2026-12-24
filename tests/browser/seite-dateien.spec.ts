@@ -88,7 +88,7 @@ test("attaches files to a page and offers them again", async ({
     mimeType: "image/png",
     buffer: PNG,
   });
-  await expect(field(page).locator("img")).toBeVisible();
+  await expect(field(page).locator("figure img")).toBeVisible();
   await filesScanned(member.workspace.id);
 
   await drop(page, [
@@ -117,13 +117,13 @@ test("attaches files to a page and offers them again", async ({
   release();
   await expect(field(page)).not.toContainText("spaet.txt");
   await expect(field(other)).not.toContainText("spaet.txt");
-  await expect(field(other).locator("img")).toHaveCount(1);
+  await expect(field(other).locator("figure img")).toHaveCount(1);
 
   const beside = await openBeside(page, second);
   await expect(field(beside)).toContainText("Anfang.");
   const again = await choose(beside);
   await again.getByRole("button", { name: "punkt.png" }).click();
-  await expect(field(beside).locator("img")).toBeVisible();
+  await expect(field(beside).locator("figure img")).toBeVisible();
 
   member.mayEdit(false);
   const reader = await openBeside(page, first);
