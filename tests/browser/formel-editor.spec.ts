@@ -79,6 +79,8 @@ async function open(page: Page, formula: string) {
 }
 
 async function press(page: Page, key: string, times = 1) {
+  // ProseMirror takes back a jump to the very start for 200 ms after the focus.
+  if (key === "Home") await page.waitForTimeout(250);
   for (let count = 0; count < times; count++) {
     await page.keyboard.press(key);
     // The browser tells the editor about a moved cursor a moment later.
