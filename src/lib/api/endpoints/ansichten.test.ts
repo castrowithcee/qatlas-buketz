@@ -7,9 +7,15 @@ import {
   viewCreationSchema,
 } from "./ansichten";
 
-describe("a calendar", () => {
+describe.each([
+  ["a calendar", { presentation: "calendar", options: {} }],
+  [
+    "a Gantt chart",
+    { presentation: "gantt", options: { rule: "overlap", skipWeekends: true } },
+  ],
+])("%s", (_, shown) => {
   it("is a view of tasks, but not of the project overview", () => {
-    const view = { name: "A", presentation: "calendar", options: {} };
+    const view = { name: "A", ...shown };
     expect(viewCreationSchema.safeParse(view).success).toBe(true);
     expect(myTaskViewCreationSchema.safeParse(view).success).toBe(true);
     expect(projectViewCreationSchema.safeParse(view).success).toBe(false);

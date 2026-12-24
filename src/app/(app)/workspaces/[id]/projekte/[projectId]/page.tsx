@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
+import { GANTT_SCALE_COOKIE } from "@/app/_ui/device-prefs";
 import { MORE_PARAM, toSearchParams } from "@/app/_ui/display-options";
 import { getTimeZone } from "@/lib/accounts/time-zone";
 import { projectPath } from "@/lib/auth/routes";
@@ -15,6 +17,9 @@ import { readView } from "./aufgaben/view-options";
 import { Board } from "./board/board";
 import { boardLanes } from "./board/lanes";
 import { fieldLinks } from "../field-links";
+import { GANTT_FIELDS, type GanttGroup } from "./gantt/data";
+import { Gantt } from "./gantt/gantt";
+import { scaleOf } from "./gantt/scale";
 import { readShown } from "./kalender/address";
 import { Calendar } from "./kalender/calendar";
 import { loadCalendar } from "./kalender/data";
@@ -115,6 +120,31 @@ export default async function ProjectPage({
           {...shared}
           month={{ ...month, chosen: chosen!, undated: undated! }}
           canEdit={quickAdd !== null}
+          quickAdd={quickAdd}
+        />
+      </>
+    );
+  }
+
+  if (options.presentation === "gantt") {
+    const groups = await loadTaskGroups(
+      actor,
+      projectId,
+      source,
+      options,
+      more,
+      false,
+      GANTT_FIELDS,
+    );
+    if (!groups) notFound();
+    return (
+      <>
+        <SavedViews {...views} />
+        <Gantt
+          {...shared}
+          groups={groups as GanttGroup[]}
+          timeZone={await getTimeZone(actor)}
+          scale={scaleOf((await cookies()).get(GANTT_SCALE_COOKIE)?.value)}
           quickAdd={quickAdd}
         />
       </>
