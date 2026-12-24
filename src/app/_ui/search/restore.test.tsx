@@ -209,7 +209,7 @@ it("restores once, says where to and moves on to the next hit", async () => {
   expect(screen.getByText(/„Eins“ in „Relaunch“/)).toBeDefined();
 });
 
-it("restores a file and offers it for download", async () => {
+it("restores a file and leads to it", async () => {
   const sent = actions();
   sent.preview.mockResolvedValue({ ...preview, below: 0, losesAccess: true });
   show([hit("Plan.pdf", { kind: "file", deletion })], sent);
@@ -225,8 +225,10 @@ it("restores a file and offers it for download", async () => {
     kind: "file",
     targetId: "t1",
   });
-  const link = screen.getByRole("link", { name: "Herunterladen" });
-  expect(link.getAttribute("href")).toBe("/api/v1/files/Plan.pdf/content");
+  const link = screen.getByRole("link", { name: "Öffnen" });
+  expect(link.getAttribute("href")).toBe(
+    "/workspaces/w/wissen/t1/dateien/Plan.pdf",
+  );
 });
 
 it("leaves the focus on the message after the last hit", async () => {

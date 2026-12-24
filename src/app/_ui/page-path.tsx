@@ -30,7 +30,14 @@ function Step({ href, name }: PathStep) {
 }
 
 /** The way from the place down to a page, as links. A phone has only the way back. */
-export function PagePath({ steps }: { steps: PathStep[] }) {
+export function PagePath({
+  steps,
+  above = "Übergeordnete Seiten",
+}: {
+  steps: PathStep[];
+  /** What the steps are that the menu holds. */
+  above?: string;
+}) {
   const router = useRouter();
   const isShort = steps.length < SHORTENED_FROM;
   return (
@@ -43,7 +50,7 @@ export function PagePath({ steps }: { steps: PathStep[] }) {
             <Step {...steps[0]!} />
             <li className={ITEM}>
               <Menu
-                label="Übergeordnete Seiten"
+                label={above}
                 look="quiet"
                 className="px-1.5!"
                 items={steps
@@ -52,7 +59,7 @@ export function PagePath({ steps }: { steps: PathStep[] }) {
                 onSelect={(href) => router.push(href)}
               >
                 <span aria-hidden="true">…</span>
-                <span className="sr-only">Übergeordnete Seiten zeigen</span>
+                <span className="sr-only">{`${above} zeigen`}</span>
               </Menu>
               {slash}
             </li>

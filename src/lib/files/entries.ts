@@ -215,6 +215,35 @@ export function listFileEntries(
   });
 }
 
+export type FileDetails = FileEntry & {
+  /** Calendar date of the current version in UTC. */
+  versionOn: string;
+};
+
+/** One file as the list shows it. Null when the actor does not see it in this workspace. */
+export function getFileDetails(
+  actor: Actor,
+  workspaceId: string,
+  fileId: string,
+): Promise<FileDetails | null> {
+  if (!UUID.test(workspaceId) || !UUID.test(fileId)) {
+    return Promise.resolve(null);
+  }
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ file: FileDetails }>(
+      `WITH ${PLACES}
+       SELECT (SELECT row_to_json(e) FROM (
+                 SELECT ${FILES.columns}, p.project_id AS "projectId",
+                        p.teamspace_id AS "teamspaceId", p.place_name AS "placeName",
+                        to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "versionOn") e) AS file
+         FROM places p JOIN (${FILE_WITH_VERSION}) ON f.place_id = p.place
+        WHERE f.id = $3`,
+      [workspaceId, null, fileId],
+    );
+    return rows[0]?.file ?? null;
+  });
+}
+
 export type FilePlaceInfo = FilePlace & {
   name: string;
   /** Whether the actor may put files there: project.edit, and it is not archived. */

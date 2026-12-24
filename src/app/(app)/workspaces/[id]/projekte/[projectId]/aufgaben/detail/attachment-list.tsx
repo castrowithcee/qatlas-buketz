@@ -1,7 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -13,6 +11,10 @@ import {
 import { Actor, type ActorRef } from "@/app/_ui/actor";
 import { Button, buttonClass } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
+import { FileContent } from "@/app/_ui/files/content";
+import { hasPreview, imageUrl, isImage } from "@/app/_ui/files/content-type";
+import { fileSize } from "@/app/_ui/files/size";
+import { FileUsages } from "@/app/_ui/files/usages";
 import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import { sectionClass, sectionHeading } from "@/app/_ui/section";
@@ -25,30 +27,19 @@ import {
   useUploads,
   type Upload,
 } from "@/app/_ui/uploads/uploads";
-import {
-  INLINE_CONTENT_TYPES,
-  isMarkdownName,
-  MARKDOWN_FILE_MAX_BYTES,
-} from "@/lib/files/rules";
+import { fileContentPath } from "@/lib/auth/routes";
+import { isMarkdownName, MARKDOWN_FILE_MAX_BYTES } from "@/lib/files/rules";
 import type { Finding, ScanStatus } from "@/lib/files/shown";
 import {
   attachFileAction,
   detachAttachmentAction,
-  fileUsagesAction,
   projectFilesAction,
   type AttachmentAnswer,
-  type FileUsages,
   type ProjectFiles,
 } from "../attachment-actions";
 import type { CommentTarget } from "../comment-actions";
 import { PageFromFile } from "./page-from-file";
 import { Hidden, NO_ANSWER, useSend } from "./use-send";
-
-// Only in the browser, and only once a PDF is opened: the server must never load the library.
-const PdfPreview = dynamic(() => import("./pdf-preview"), {
-  ssr: false,
-  loading: () => <Notice>Vorschau wird geladen.</Notice>,
-});
 
 export type AttachmentItem = {
   id: string;
@@ -69,24 +60,10 @@ export type AttachmentItem = {
 // shortcut: the original serves as thumbnail; make smaller ones once lists get slow.
 const THUMBNAIL_MAX_BYTES = 10 * 1024 * 1024;
 
-const contentUrl = (file: string) => `/api/v1/files/${file}/content`;
-const imageUrl = (file: string) => `${contentUrl(file)}?disposition=inline`;
-
 const day = new Intl.DateTimeFormat("de-DE", {
   dateStyle: "medium",
   timeZone: "UTC",
 });
-
-export function fileSize(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB"];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return `${value.toLocaleString("de-DE", { maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`;
-}
 
 const unanswered = (): AttachmentAnswer => ({
   status: "refused",
@@ -214,7 +191,6 @@ export function AttachmentList({
       )}
       <UploadList
         scope={scope}
-        url={url}
         uploads={open}
         settled={() => router.refresh()}
       />
@@ -255,19 +231,11 @@ export function AttachmentList({
           footer={null}
           onClose={() => setPreviewed(null)}
         >
-          {shown.contentType === "application/pdf" ? (
-            <PdfPreview url={contentUrl(shown.file)} name={shown.name} />
-          ) : (
-            // next/image would fetch it again on the server, without the session.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={imageUrl(shown.file)}
-              alt={shown.name}
-              className="mx-auto max-h-[65dvh] max-w-full object-contain"
-            />
-          )}
+          <FileContent
+            file={{ ...shown, id: shown.file, version: shown.fileVersion }}
+          />
           <a
-            href={contentUrl(shown.file)}
+            href={fileContentPath(shown.file)}
             download
             className={`${buttonClass()} self-start`}
           >
@@ -291,8 +259,8 @@ function Attachment({
 }) {
   const detach = useSend<AttachmentAnswer>(detachAttachmentAction, unanswered);
   const blocked = item.scanStatus === "blocked";
-  const image = INLINE_CONTENT_TYPES.has(item.contentType);
-  const preview = image || item.contentType === "application/pdf";
+  const image = isImage(item.contentType);
+  const preview = hasPreview(item.contentType);
   const tile = "rounded-control bg-active size-10 shrink-0";
   return (
     <li className="flex flex-col gap-1 py-1.5">
@@ -300,7 +268,7 @@ function Attachment({
         {image && !blocked && item.size <= THUMBNAIL_MAX_BYTES ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={imageUrl(item.file)}
+            src={imageUrl(item.file, item.fileVersion)}
             alt=""
             loading="lazy"
             className={`${tile} object-cover`}
@@ -345,7 +313,7 @@ function Attachment({
           </Button>
         ) : (
           <a
-            href={contentUrl(item.file)}
+            href={fileContentPath(item.file)}
             download
             aria-label={`Herunterladen: „${item.name}“`}
             className={buttonClass("quiet")}
@@ -378,7 +346,7 @@ function Attachment({
       {detach.answer?.status === "refused" && (
         <Notice tone="error">{detach.answer.message}</Notice>
       )}
-      <Usages
+      <UsagesOnDemand
         workspaceId={target.workspaceId}
         file={item.file}
         name={item.name}
@@ -388,7 +356,7 @@ function Attachment({
 }
 
 /** Which tasks and pages use the file. They load when asked for. */
-function Usages({
+function UsagesOnDemand({
   workspaceId,
   file,
   name,
@@ -397,94 +365,20 @@ function Usages({
   file: string;
   name: string;
 }) {
-  const [usages, setUsages] = useState<FileUsages | null>(null);
-  const [state, setState] = useState<"closed" | "loading" | "open" | "failed">(
-    "closed",
-  );
-  const list = useRef<HTMLUListElement>(null);
-  // The button for more goes with the last page, so the focus moves on to what it brought.
-  const focusFrom = useRef<number | null>(null);
-  useEffect(() => {
-    if (focusFrom.current === null) return;
-    list.current?.querySelectorAll("a")[focusFrom.current]?.focus();
-    focusFrom.current = null;
-  }, [usages]);
-
-  async function load(before: FileUsages | null) {
-    if (state === "loading") return;
-    setState("loading");
-    const page = await fileUsagesAction(
-      workspaceId,
-      file,
-      before?.next ?? null,
-    ).catch(() => null);
-    if (!page) return setState("failed");
-    if (before) focusFrom.current = before.items.length;
-    setUsages({
-      items: [...(before?.items ?? []), ...page.items],
-      hidden: before ? before.hidden : page.hidden,
-      next: page.next,
-    });
-    setState("open");
-  }
-
+  const [isOpen, setOpen] = useState(false);
   return (
     <>
       <Button
         look="quiet"
         className="self-start"
         aria-label={`Verwendet in: „${name}“`}
-        aria-expanded={state !== "closed"}
-        onClick={() => {
-          if (state === "closed") void load(null);
-          else if (state !== "loading") setState("closed");
-        }}
+        aria-expanded={isOpen}
+        onClick={() => setOpen(!isOpen)}
       >
         Verwendet in
       </Button>
-      {state !== "closed" && (
-        <div className="flex flex-col items-start gap-2">
-          {state === "loading" && <Notice>Verwendungen werden geladen.</Notice>}
-          {state === "failed" && (
-            <Notice tone="error">
-              Die Verwendungen konnten nicht geladen werden.
-            </Notice>
-          )}
-          {usages && usages.items.length === 0 && !usages.hidden && (
-            <p className="text-muted">Wird nirgends verwendet.</p>
-          )}
-          {usages && usages.items.length > 0 && (
-            <ul
-              ref={list}
-              aria-label={`Verwendungen von „${name}“`}
-              className="flex w-full flex-col gap-1"
-            >
-              {usages.items.map((usage) => (
-                <li key={`${usage.kind} ${usage.id}`} className="break-words">
-                  <span className="text-muted">
-                    {usage.kind === "task" ? "Aufgabe: " : "Seite: "}
-                  </span>
-                  <Link href={usage.href} className="underline">
-                    {usage.title}
-                  </Link>
-                  <span className="text-muted">{` (${usage.placeName})`}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {!!usages?.hidden && (
-            <p className="text-muted">
-              {usages.hidden === 1
-                ? "1 weitere Stelle, die du nicht siehst."
-                : `${usages.hidden} weitere Stellen, die du nicht siehst.`}
-            </p>
-          )}
-          {usages?.next && (
-            <Button look="quiet" onClick={() => void load(usages)}>
-              Weitere Verwendungen laden
-            </Button>
-          )}
-        </div>
+      {isOpen && (
+        <FileUsages workspaceId={workspaceId} file={file} name={name} />
       )}
     </>
   );

@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { fileContentPath, pagePath, taskPath } from "@/lib/auth/routes";
+import { filePath, pagePath, taskPath } from "@/lib/auth/routes";
 import type { RestoreTarget } from "@/lib/search";
 import type { SearchKind } from "@/lib/search/kinds";
 import { Button } from "../button";
@@ -348,15 +348,10 @@ export function useRestore(
       const place = target ?? hit.place;
       const { id: workspaceId } = hit.workspace;
       let href = taskPath(workspaceId, place.id, hit.id);
-      if (hit.kind === "page" && place.kind !== "base") {
-        href = pagePath(
-          workspaceId,
-          { kind: place.kind, id: place.id },
-          hit.id,
-        );
-        reloadPlace(place.id);
-      } else if (hit.kind === "file") {
-        href = fileContentPath(hit.id);
+      if (hit.kind !== "task" && place.kind !== "base") {
+        const path = hit.kind === "file" ? filePath : pagePath;
+        href = path(workspaceId, { kind: place.kind, id: place.id }, hit.id);
+        if (hit.kind === "page") reloadPlace(place.id);
       }
       drop(hit);
       setDone({ hit, place, href });
@@ -416,15 +411,9 @@ export function useRestore(
               „{done.hit.title}“ in „{done.place.name}“ wiederhergestellt.{" "}
               {done.hit.deletion!.deletedWith &&
                 "Was darüber lag, ist noch im Papierkorb. "}
-              {done.hit.kind === "file" ? (
-                <a href={done.href} download className={LINK}>
-                  Herunterladen
-                </a>
-              ) : (
-                <Link href={done.href} prefetch={false} className={LINK}>
-                  Öffnen
-                </Link>
-              )}
+              <Link href={done.href} prefetch={false} className={LINK}>
+                Öffnen
+              </Link>
             </p>
           ))}
       </div>

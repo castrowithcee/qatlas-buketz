@@ -1,4 +1,5 @@
 import {
+  filesPath,
   HOME_PATH,
   KNOWLEDGE_PATH,
   myTasksPath,
@@ -80,7 +81,7 @@ export const within = (pathname: string, href: string) =>
 const TASK_PAGES = /^\/workspaces\/[^/]+\/aufgaben(\/|$)/;
 const PROJECT_PAGES = /^\/workspaces\/[^/]+\/projekte(\/|$)/;
 const KNOWLEDGE_PAGES = /^\/workspaces\/[^/]+\/wissen(\/|$)/;
-
+const FILE_PAGES = /^\/workspaces\/[^/]+\/dateien(\/|$)/;
 const BASE_PAGES = /^\/workspaces\/[^/]+\/bases(\/|$)/;
 
 /** In the order of the sidebar. */
@@ -139,6 +140,14 @@ const NAV_ENTRIES: readonly NavEntry[] = [
     owns: (pathname) => BASE_PAGES.test(pathname),
     section: "places",
     places: "bases",
+    needsWorkspace: true,
+  },
+  {
+    title: "Dateien",
+    icon: "files",
+    href: (id) => (id ? filesPath(id, null) : HOME_PATH),
+    owns: (pathname) => FILE_PAGES.test(pathname),
+    section: "rest",
     needsWorkspace: true,
   },
   {

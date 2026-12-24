@@ -19,6 +19,10 @@ export type Upload = {
   stored?: StoredUpload;
   /** Message for a target that no longer exists. */
   gone: string;
+  /** Where it goes. */
+  url: string;
+  /** Of a new version of a file: the version it follows. */
+  basedOn?: number;
 };
 
 export type StoredUpload = {
@@ -86,8 +90,9 @@ function failure(request: XMLHttpRequest, gone: string): Partial<Upload> {
     retryable,
   });
   let field: unknown;
+  let code: unknown;
   try {
-    field = JSON.parse(request.responseText).error.field;
+    ({ field, code } = JSON.parse(request.responseText).error);
   } catch {
     // Not an answer of the API, such as from a proxy in front.
   }
@@ -107,6 +112,11 @@ function failure(request: XMLHttpRequest, gone: string): Partial<Upload> {
     case 404:
       return failed(gone);
     case 409:
+      if (code === "version_conflict") {
+        return failed(
+          "Inzwischen gibt es eine neuere Version. Sieh sie dir an und lade deine danach erneut hoch.",
+        );
+      }
       // Only an archived place; a repetition that is still running answers 409 as well.
       return field === "place"
         ? failed("Der Ort ist archiviert und nimmt keine Dateien auf.")
@@ -122,10 +132,15 @@ function failure(request: XMLHttpRequest, gone: string): Partial<Upload> {
 
 function send(scope: string, url: string, upload: Upload, settled: Settled) {
   const request = new XMLHttpRequest();
-  const { key, file, name } = upload;
+  const { key, file, name, basedOn } = upload;
   requests.set(key, request);
-  request.open("POST", `${url}?name=${encodeURIComponent(name)}`);
+  const named = `${url}${url.includes("?") ? "&" : "?"}name=${encodeURIComponent(name)}`;
+  // A name with a new version would rename the file.
+  request.open("POST", basedOn === undefined ? named : url);
   request.setRequestHeader("Idempotency-Key", key);
+  if (basedOn !== undefined) {
+    request.setRequestHeader("If-Match", String(basedOn));
+  }
   request.upload.onprogress = (event) => {
     if (event.lengthComputable) {
       change(scope, key, { progress: event.loaded / event.total });
@@ -159,14 +174,18 @@ export function startUpload(
   settled: Settled,
   maxBytes: number,
   gone = "Diesen Ort gibt es nicht mehr.",
+  /** Of a new version: the one it follows, and the name of the file. */
+  version?: { of: number; name: string },
 ): string {
   const upload: Upload = {
     key: `ui-upload-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     file,
-    name: file.name || "Eingefügte Datei",
+    name: version?.name ?? (file.name || "Eingefügte Datei"),
     progress: 0,
     status: "running",
     gone,
+    url,
+    ...(version && { basedOn: version.of }),
   };
   const tooLarge = file.size > maxBytes;
   set(scope, [
