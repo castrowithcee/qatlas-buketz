@@ -178,6 +178,14 @@ describe("hitPath", () => {
       "/workspaces/w/wissen/t/seiten/id",
     ],
     ["file", { kind: "file" }, "/workspaces/w/projekte/p/dateien/id"],
+    [
+      "file of a base",
+      {
+        kind: "file",
+        place: { id: "b", kind: "base", name: "Lager", archived: false },
+      },
+      "/workspaces/w/bases/b/dateien/id",
+    ],
     ["project", { kind: "project" }, "/workspaces/w/projekte/id"],
     ["teamspace", { kind: "teamspace" }, "/workspaces/w/wissen/id"],
     ["base", { kind: "base" }, "/workspaces/w/bases/id"],

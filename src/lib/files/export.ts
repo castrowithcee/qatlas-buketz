@@ -58,8 +58,8 @@ const CONTENT_COLUMNS = `v.name, v.content_type AS "contentType", v.size::double
 const PLACE = "COALESCE(f.project_id, f.teamspace_id)";
 
 /**
- * The files of a workspace that the actor sees, by id, without those of personal areas and their
- * projects. seesVersions: whether it may also know of the earlier versions, which needs the right to
+ * The files of a workspace that the actor sees, by id, without those of bases, personal areas and
+ * their projects. seesVersions: whether it may also know of the earlier versions, which needs the right to
  * edit and the one to see the history.
  */
 export function listFilesForExport(
@@ -138,10 +138,10 @@ export async function getFilesForArchive(
 
 export type ExportedFileFolder = Omit<
   FileFolder,
-  "personalId" | "version" | "path"
+  "personalId" | "baseId" | "version" | "path"
 >;
 
-/** The folders for these files, by id. */
+/** The folders for these files, by id: like them without those of bases. */
 export function listFileFoldersForExport(
   actor: Actor,
   workspaceId: string,
@@ -153,7 +153,7 @@ export function listFileFoldersForExport(
       `SELECT d.id, pl.project_id AS "projectId", pl.teamspace_id AS "teamspaceId",
               d.parent_id AS "parentId", d.name
          FROM file_folder d JOIN place pl ON pl.id = d.place_id
-        WHERE d.workspace_id = $1 AND pl.id NOT IN (${PRIVATE_PLACES})
+        WHERE d.workspace_id = $1 AND pl.kind IN ('project', 'teamspace') AND pl.id NOT IN (${PRIVATE_PLACES})
           AND ($2::uuid IS NULL OR d.id > $2::uuid)
         ORDER BY d.id
         LIMIT $3`,

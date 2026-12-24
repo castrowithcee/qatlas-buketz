@@ -295,6 +295,7 @@ const QUERIES: Record<string, () => string[]> = {
   "/api/v1/projects/{projectId}/files/search": () => ["name=e"],
   "/api/v1/teamspaces/{teamspaceId}/files/search": () => ["name=e"],
   "/api/v1/personal-areas/{personalId}/files/search": () => ["name=e"],
+  "/api/v1/bases/{baseId}/files/search": () => ["name=e"],
   "/api/v1/pages/{pageId}/content": () => ["format=json", "format=html"],
   "/api/v1/shared-pages/{pageId}/content": () => [
     "format=markdown",

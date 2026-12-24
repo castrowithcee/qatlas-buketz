@@ -370,13 +370,18 @@ WITH added AS (
   INSERT INTO app.file (workspace_id, personal_id, name) VALUES ('${data[0]!.id}', '${personal}', 'C.txt') RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
   SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '55/55/' || repeat('5', 32) FROM added;
+WITH added AS (
+  INSERT INTO app.file (workspace_id, base_id, name) VALUES ('${data[0]!.id}', '${base}', 'E.txt') RETURNING id, workspace_id, name)
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '77/77/' || repeat('7', 32) FROM added;
 COMMIT;
 BEGIN;
 WITH added AS (
-  INSERT INTO app.file (workspace_id, project_id, teamspace_id, personal_id, name, deleted_at) VALUES
-    ('${data[0]!.id}', '${projects[0]}', NULL, NULL, '2.txt', now()),
-    ('${data[0]!.id}', NULL, '${teamspace}', NULL, '3.txt', now()),
-    ('${data[0]!.id}', NULL, NULL, '${personal}', '4.txt', now()) RETURNING id, workspace_id, name)
+  INSERT INTO app.file (workspace_id, project_id, teamspace_id, personal_id, base_id, name, deleted_at) VALUES
+    ('${data[0]!.id}', '${projects[0]}', NULL, NULL, NULL, '2.txt', now()),
+    ('${data[0]!.id}', NULL, '${teamspace}', NULL, NULL, '3.txt', now()),
+    ('${data[0]!.id}', NULL, NULL, '${personal}', NULL, '4.txt', now()),
+    ('${data[0]!.id}', NULL, NULL, NULL, '${base}', '8.txt', now()) RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
   SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64),
          repeat(left(name, 1), 2) || '/' || repeat(left(name, 1), 2) || '/' || repeat(left(name, 1), 32) FROM added;

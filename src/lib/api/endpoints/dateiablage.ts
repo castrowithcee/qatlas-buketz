@@ -11,14 +11,17 @@ import { listQuery } from "../query";
 import { findingSchema, scanStatusSchema } from "./aufgaben";
 import { fileParamsSchema, fileSchema, historyOnly } from "./dateien";
 import {
-  ONE_TARGET,
-  oneTarget,
+  countTargets,
   pagePlacePreviewSchema,
   targetShape,
   teamspaceParamsSchema,
 } from "./projektwissen";
 import { personalParamsSchema } from "./persoenlich";
-import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
+import {
+  baseParamsSchema,
+  projectParamsSchema,
+  workspaceParamsSchema,
+} from "./zugriff";
 
 const NAME_RULE = `1 to ${FILE_NAME_MAX_LENGTH} characters after trimming, without slash, backslash and control characters.`;
 const placeIds = {
@@ -30,6 +33,9 @@ const placeIds = {
   }),
   personalId: z.uuid().nullable().meta({
     description: "The personal area it lies in, null in another kind of place.",
+  }),
+  baseId: z.uuid().nullable().meta({
+    description: "The base it lies in, null in another kind of place.",
   }),
 };
 const beforeName = z
@@ -123,6 +129,7 @@ export const FILE_ENTRY_CORE_FIELDS = [
   "projectId",
   "teamspaceId",
   "personalId",
+  "baseId",
   "entries",
   "size",
   "scanStatus",
@@ -142,7 +149,7 @@ export const fileEntryListQuerySchema = listQuery(
     .pipe(z.array(z.uuid()).max(PLACES_MAX))
     .optional()
     .meta({
-      description: `Only in these projects, teamspaces and personal areas: up to ${PLACES_MAX} ids, comma separated. One that the account does not see finds nothing.`,
+      description: `Only in these projects, teamspaces, personal areas and bases: up to ${PLACES_MAX} ids, comma separated. One that the account does not see finds nothing.`,
     }),
   kind: z
     .enum(["folder", "file"])
@@ -162,8 +169,17 @@ const idList = (what: string) =>
     .max(FILE_MOVE_MAX_ITEMS)
     .default([])
     .meta({ description: `Ids of ${what}.` });
-const locationShape = {
+/** The place of a file, for which other than for a page a base can be named. */
+export const fileTargetShape = {
   ...targetShape,
+  baseId: z.uuid().optional().meta({ description: "The target base." }),
+};
+export const ONE_FILE_TARGET =
+  "Send one of 'projectId', 'teamspaceId', 'personalId' and 'baseId'.";
+const oneTarget = (targets: Parameters<typeof countTargets>[0]) =>
+  countTargets(targets) === 1;
+const locationShape = {
+  ...fileTargetShape,
   folderId: z.uuid().nullable().default(null).meta({
     description: "A folder of that place, null for its top.",
   }),
@@ -178,16 +194,17 @@ export const fileMoveSchema = z
         projectId: z.uuid().optional(),
         teamspaceId: z.uuid().optional(),
         personalId: z.uuid().optional(),
+        baseId: z.uuid().optional(),
         folderId: z.uuid().nullable().default(null),
       })
-      .refine(oneTarget, ONE_TARGET)
+      .refine(oneTarget, ONE_FILE_TARGET)
       .optional()
       .meta({
         description:
           "Moves them only if all still lie directly there, otherwise 409. For taking a move back.",
       }),
   })
-  .refine(oneTarget, ONE_TARGET)
+  .refine(oneTarget, ONE_FILE_TARGET)
   .refine(
     ({ files, folders }) =>
       files.length + folders.length > 0 &&
@@ -254,13 +271,14 @@ export const fileMovePreviewSchema = z.object({
 
 const FOLDER = "/api/v1/file-folders/{folderId}";
 const MOVE = "/api/v1/files/move";
-const EDIT = "Needs the permission to edit in the place.";
+const EDIT =
+  "Needs the permission to edit in the place. 409 in an archived base.";
 const CHANGES =
   "The changes of the workspace name folders as file_folder in their place.";
-const MOVE_RULES = `Needs the permission to edit where they are and in the target, which lies in the same workspace and, when they come from another place, is not archived. All or nothing. 409 for a folder that would lie in itself or deeper than ${FOLDER_MAX_DEPTH} folders, for more than ${FILE_MOVE_MAX_TOTAL} files and folders that go to another place, and file_attached when a task that is not in the target project has one of the files attached. The attachments of the others go along.`;
+const MOVE_RULES = `Needs the permission to edit where they are and in the target, which lies in the same workspace and, when they come from another place, is not archived. What lies in an archived base stays as it is, 409. All or nothing. 409 for a folder that would lie in itself or deeper than ${FOLDER_MAX_DEPTH} folders, for more than ${FILE_MOVE_MAX_TOTAL} files and folders that go to another place, and file_attached when a task that is not in the target project has one of the files attached. The attachments of the others go along.`;
 
 const creation = (
-  place: "project" | "teamspace" | "personal area",
+  place: "project" | "teamspace" | "personal area" | "base",
   params: Endpoint["params"],
   path: string,
 ): Endpoint => ({
@@ -278,7 +296,9 @@ const creation = (
         ? import("@/app/api/v1/projects/[projectId]/file-folders/route")
         : place === "teamspace"
           ? import("@/app/api/v1/teamspaces/[teamspaceId]/file-folders/route")
-          : import("@/app/api/v1/personal-areas/[personalId]/file-folders/route"))
+          : place === "base"
+            ? import("@/app/api/v1/bases/[baseId]/file-folders/route")
+            : import("@/app/api/v1/personal-areas/[personalId]/file-folders/route"))
     ).POST,
 });
 
@@ -288,7 +308,7 @@ export const dateiablageEndpoints: Endpoint[] = [
     path: "/api/v1/workspaces/{workspaceId}/file-entries",
     summary: "The files and folders of a workspace, one level at a time",
     description:
-      "Everything the account may see at the top of its projects, teamspaces and personal areas, or in one folder. Folders come first, then files, each sorted by the start of the name, paged with limit and cursor. A file that the malware scan has not released is only in the list of whoever uploaded it.",
+      "Everything the account may see at the top of its projects, teamspaces, personal areas and bases, or in one folder. Folders come first, then files, each sorted by the start of the name, paged with limit and cursor. A file that the malware scan has not released is only in the list of whoever uploaded it.",
     params: workspaceParamsSchema,
     query: fileEntryListQuerySchema,
     responses: {
@@ -311,6 +331,7 @@ export const dateiablageEndpoints: Endpoint[] = [
     personalParamsSchema,
     "/api/v1/personal-areas/{personalId}",
   ),
+  creation("base", baseParamsSchema, "/api/v1/bases/{baseId}"),
   {
     method: "GET",
     path: FOLDER,
@@ -328,6 +349,7 @@ export const dateiablageEndpoints: Endpoint[] = [
     body: fileFolderChangeSchema,
     responses: { 200: fileFolderSchema.extend({ before: beforeName }) },
     versioned: true,
+    errors: [409],
     batch: async () =>
       (await import("@/app/api/v1/file-folders/[folderId]/route")).PATCH,
   },

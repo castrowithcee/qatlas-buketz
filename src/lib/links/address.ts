@@ -35,7 +35,7 @@ const OWN_FORMS: [ReferenceKind, RegExp][] = [
   [
     "file",
     new RegExp(
-      `^/workspaces/${ID}(?:/(?:projekte|wissen|persoenlich)/${ID})?/dateien/(${ID})/?$`,
+      `^/workspaces/${ID}(?:/(?:projekte|wissen|persoenlich|bases)/${ID})?/dateien/(${ID})/?$`,
       "i",
     ),
   ],

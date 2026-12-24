@@ -25,7 +25,7 @@ export const TRASH_KINDS: Partial<
   Record<
     SearchKind,
     {
-      places: readonly ("project" | "teamspace" | "personal")[];
+      places: readonly ("project" | "teamspace" | "personal" | "base")[];
       /** What comes along, for a kind that has something below it. */
       below?: [one: string, many: string];
     }
@@ -36,7 +36,7 @@ export const TRASH_KINDS: Partial<
     places: ["project", "teamspace", "personal"],
     below: ["Unterseite", "Unterseiten"],
   },
-  file: { places: ["project", "teamspace", "personal"] },
+  file: { places: ["project", "teamspace", "personal", "base"] },
   // A place only comes back as itself.
   project: { places: [] },
   teamspace: { places: [] },

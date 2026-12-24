@@ -1,4 +1,4 @@
-import type { ContentPlaceKind } from "@/lib/permissions";
+import type { PlaceKind } from "@/lib/permissions";
 import { useSyncExternalStore } from "react";
 import type { ScanStatus } from "@/lib/files/shown";
 
@@ -36,7 +36,7 @@ export type StoredUpload = {
 
 type Settled = (upload: Upload) => void;
 
-export type UploadPlace = { kind: ContentPlaceKind; id: string };
+export type UploadPlace = { kind: PlaceKind; id: string };
 
 export const placeFilesUrl = ({ kind, id }: UploadPlace) =>
   `/api/v1/${kind === "personal" ? "personal-area" : kind}s/${id}/files`;

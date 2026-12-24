@@ -10,7 +10,7 @@ import {
   taskParamsSchema,
 } from "./aufgaben";
 import { teamspaceParamsSchema } from "./projektwissen";
-import { projectParamsSchema } from "./zugriff";
+import { baseParamsSchema, projectParamsSchema } from "./zugriff";
 
 export const historyOnly =
   "null unless the account may see the history in the place, because only then it may see who worked when.";
@@ -25,6 +25,9 @@ export const fileSchema = z.object({
   personalId: z.uuid().nullable().meta({
     description:
       "The personal area the file lies in, null when it lies elsewhere.",
+  }),
+  baseId: z.uuid().nullable().meta({
+    description: "The base the file lies in, null when it lies elsewhere.",
   }),
   folderId: z.uuid().nullable().meta({
     description: "The folder the file lies in, null at the top of its place.",
@@ -178,6 +181,7 @@ export const attachmentCreationSchema = z.strictObject({
 
 const FILES = "/api/v1/projects/{projectId}/files";
 const TEAMSPACE_FILES = "/api/v1/teamspaces/{teamspaceId}/files";
+const BASE_FILES = "/api/v1/bases/{baseId}/files";
 const FILE = "/api/v1/files/{fileId}";
 export const filePageSchema = z.object({
   data: z.array(fileSchema.partial()),
@@ -261,6 +265,37 @@ export const dateienEndpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: BASE_FILES,
+    summary: "The files of a base",
+    description:
+      "For everybody who may see the base, without their content, sorted by the start of the name, paged with limit and cursor.",
+    params: baseParamsSchema,
+    query: fileListQuerySchema,
+    responses: { 200: filePageSchema },
+  },
+  {
+    method: "GET",
+    path: `${BASE_FILES}/search`,
+    summary: "Search the files of a base by name",
+    description: `For everybody who may see the base. ${FILE_SEARCH}`,
+    params: baseParamsSchema,
+    query: fileSearchQuerySchema,
+    limit: "search",
+    responses: { 200: filePageSchema },
+  },
+  {
+    method: "POST",
+    path: BASE_FILES,
+    summary: "Upload a file into a base",
+    description: `Needs the permission to edit in the base. The file is no import, and no entry changes. An archived base only lets its files be read: it answers 409 to this and to every other change of a file or folder in it. ${FILE_UPLOAD}`,
+    params: baseParamsSchema,
+    query: placeFileCreationQuerySchema,
+    body: "binary",
+    responses: { 201: fileSchema },
+    errors: [409, 413],
+  },
+  {
+    method: "GET",
     path: FILE,
     summary: "One file without its content",
     description:
@@ -304,7 +339,7 @@ export const dateienEndpoints: Endpoint[] = [
     method: "POST",
     path: `${FILE}/versions`,
     summary: "Upload a new version of a file",
-    description: `Needs the permission to edit in its place, an archived teamspace answers 409. The id stays, and so does the name unless another one is given. ${FILE_UPLOAD}`,
+    description: `Needs the permission to edit in its place, an archived teamspace or base answers 409. The id stays, and so does the name unless another one is given. ${FILE_UPLOAD}`,
     params: fileParamsSchema,
     query: fileVersionQuerySchema,
     body: "binary",
@@ -317,7 +352,7 @@ export const dateienEndpoints: Endpoint[] = [
     path: `${FILE}/versions/{number}/restore`,
     summary: "Restore an earlier version of a file",
     description:
-      "Needs the permission to edit in its place, an archived teamspace answers 409. The content of the released version {number} becomes a new version, which is scanned like an upload; the name stays. If-Match names the current version.",
+      "Needs the permission to edit in its place, an archived teamspace or base answers 409. The content of the released version {number} becomes a new version, which is scanned like an upload; the name stays. If-Match names the current version.",
     params: fileRestorationParamsSchema,
     responses: { 201: fileSchema },
     versioned: true,

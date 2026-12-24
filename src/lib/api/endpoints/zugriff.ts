@@ -363,6 +363,7 @@ export const projectCreationSchema = z.strictObject({
 
 export const workspaceParamsSchema = z.object({ workspaceId: z.uuid() });
 export const projectParamsSchema = z.object({ projectId: z.uuid() });
+export const baseParamsSchema = z.object({ baseId: z.uuid() });
 
 export const projectChangeSchema = z
   .strictObject({

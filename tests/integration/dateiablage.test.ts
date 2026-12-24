@@ -58,6 +58,7 @@ describe("folders", () => {
       projectId: project,
       teamspaceId: null,
       personalId: null,
+      baseId: null,
       parentId: null,
       name: "Pläne",
       version: 1,
@@ -578,6 +579,7 @@ describe("moving", () => {
       projectId: project,
       teamspaceId: null,
       personalId: null,
+      baseId: null,
       folderId: null,
     };
     expect(moved.moved).toHaveLength(3);

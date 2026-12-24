@@ -4,6 +4,7 @@ import {
   fileListQuerySchema,
   fileSearchQuerySchema,
 } from "@/lib/api/endpoints/dateien";
+import { namedPlace } from "@/app/api/v1/pages/place";
 import { errors } from "@/lib/api/errors";
 import {
   decodeCursor,
@@ -14,6 +15,22 @@ import {
 } from "@/lib/api/query";
 import type { ApiContext } from "@/lib/api/route";
 import { listFilesPage, type FileField, type FilePlace } from "@/lib/files";
+
+/** The place named by a body that holds one of the four ids; undefined without one. */
+export const namedFilePlace = ({
+  baseId,
+  ...others
+}: Parameters<typeof namedPlace>[0] & { baseId?: string }):
+  FilePlace | undefined =>
+  baseId ? { kind: "base", id: baseId } : namedPlace(others);
+
+/** The other way round, as answers name a place. */
+export const placeIds = ({ kind, id }: FilePlace) => ({
+  projectId: kind === "project" ? id : null,
+  teamspaceId: kind === "teamspace" ? id : null,
+  personalId: kind === "personal" ? id : null,
+  baseId: kind === "base" ? id : null,
+});
 
 /** The list of the files of a place or the search in it, the same for each kind. */
 export async function listPlaceFiles(

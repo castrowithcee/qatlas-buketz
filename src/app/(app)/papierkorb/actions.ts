@@ -13,7 +13,12 @@ import { seenFiles, shownFiles } from "@/app/_ui/moving-files";
 import type { HitPage } from "@/app/_ui/search/search-results";
 import type { Actor } from "@/lib/auth/actor";
 import { deleteFiles, previewFileRestoration, restoreFiles } from "@/lib/files";
-import { deletePage, previewPageRestoration, restorePage } from "@/lib/pages";
+import {
+  deletePage,
+  previewPageRestoration,
+  restorePage,
+  type PagePlace,
+} from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
 import { deletePlace, restorePlace } from "@/lib/places";
 import { listRestoreTargets, type RestoreTarget } from "@/lib/search";
@@ -134,9 +139,17 @@ async function targetOf(actor: Actor, { kind, workspaceId, targetId }: Input) {
   const targets = await listRestoreTargets(actor, workspaceId);
   return targets.find(
     (target) =>
-      target.id === targetId && (kind !== "task" || target.kind === "project"),
+      target.id === targetId &&
+      (kind === "file" ||
+        target.kind === "project" ||
+        (kind === "page" && target.kind !== "base")),
   );
 }
+
+const pagePlace = ({ kind, id }: RestoreTarget): PagePlace => {
+  if (kind === "base") throw new Error("A base takes no page");
+  return { kind, id };
+};
 
 /** What needs the content of pages, for which there may be no time. */
 async function reading<T>(work: Promise<T>): Promise<T | RestoreRefusal> {
@@ -167,7 +180,11 @@ async function previewOf(
     below = 0;
     releasesAssignee = false;
   } else {
-    const result = await previewPageRestoration(actor, input.id, target);
+    const result = await previewPageRestoration(
+      actor,
+      input.id,
+      pagePlace(target),
+    );
     if (result.status !== "ok") return refusalOf(result);
     below = result.pages - 1;
     newReaders = result.newReaders;
@@ -252,7 +269,11 @@ export async function restoreAction(
     result =
       kind === "file"
         ? await restoreFiles(actor, [id], target)
-        : await reading(restorePage(actor, id, version, target, { copyLeft }));
+        : await reading(
+            restorePage(actor, id, version, target && pagePlace(target), {
+              copyLeft,
+            }),
+          );
     if (result.status === "refused") return result;
     if ("page" in result) restored = result.page.version;
   }
