@@ -2,6 +2,9 @@ import { cookies } from "next/headers";
 import { AppFrame } from "@/app/_ui/app-frame";
 import { devicePrefs } from "@/app/_ui/device-prefs";
 import { fileAction } from "@/app/_ui/files/actions";
+import { OpenAsProvider } from "@/app/_ui/open-as";
+import { saveOpenAsAction } from "@/app/_ui/open-as-actions";
+import { getOpenAs } from "@/lib/accounts/open-as";
 import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
 import { requireSession } from "@/lib/auth/page";
 import { ownWorkspaces } from "./own-workspaces";
@@ -17,9 +20,10 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const { user } = await requireSession();
-  const [workspaces, { admin }, jar] = await Promise.all([
+  const [workspaces, { admin }, openAs, jar] = await Promise.all([
     ownWorkspaces(),
     getInstanceAdminStatus(user.id),
+    getOpenAs({ accountId: user.id }),
     cookies(),
   ]);
   return (
@@ -54,7 +58,9 @@ export default async function AppLayout({
         }),
       )}
     >
-      {children}
+      <OpenAsProvider initial={openAs} save={saveOpenAsAction}>
+        {children}
+      </OpenAsProvider>
     </AppFrame>
   );
 }

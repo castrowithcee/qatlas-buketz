@@ -89,6 +89,15 @@
   color-scheme: dark;
 }
 
+/* An item as a whole page with room for its values beside its text. */
+@custom-variant item-wide {
+  @media (width >= 80rem) {
+    :where([data-open-as="whole"]) & {
+      @slot;
+    }
+  }
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-ground: var(--ground);
@@ -847,9 +856,32 @@ body {
   }
 }
 
-/* The side panel of Sheet covers the right edge; the page moves beside it. */
-@media (min-width: 64rem) {
-  html:has([data-side-panel]) #inhalt {
-    padding-right: var(--panel-width);
+/* An item beside its view covers the right edge; the view moves beside it. */
+html:has(dialog[data-open-as="side"]) #inhalt {
+  padding-right: var(--panel-width);
+}
+
+/*
+ * As a whole page it hides its view, which stays laid out as it is and so keeps its place. Only the
+ * head of the place and messages are still there.
+ */
+html:has(dialog[data-open-as="whole"]) {
+  overflow: hidden;
+  scroll-padding: 0;
+
+  & #inhalt {
+    position: relative;
+  }
+  & #inhalt > * {
+    visibility: hidden;
+  }
+  & #inhalt :is(dialog, [data-place-head], [role="status"], [role="alert"]) {
+    visibility: visible;
+  }
+  & [data-place-head] {
+    position: sticky;
+    top: calc(0.5rem + 1px);
+    z-index: 1;
+    background: var(--bg);
   }
 }

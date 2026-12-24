@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { Sheet, SheetActions } from "./sheet";
+import { afterEach, describe, expect, it } from "vitest";
+import { Sheet } from "./sheet";
 
 function Host() {
   const [open, setOpen] = useState(false);
@@ -20,10 +20,7 @@ function Host() {
   );
 }
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+afterEach(cleanup);
 
 function open() {
   render(<Host />);
@@ -60,50 +57,27 @@ describe("Sheet", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it("is a panel beside the page on a wide screen, and modal otherwise", () => {
-    const modal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
-    for (const wide of [false, true]) {
-      vi.stubGlobal("matchMedia", () => ({
-        matches: wide,
-        addEventListener() {},
-        removeEventListener() {},
-      }));
-      modal.mockClear();
-      render(
-        <Sheet side footer={null} title="Aufgabe" onClose={() => {}}>
-          Inhalt
-        </Sheet>,
-      );
-      const dialog = screen.getByRole<HTMLDialogElement>("dialog");
-      expect(dialog.open).toBe(true);
-      expect(modal).toHaveBeenCalledTimes(wide ? 0 : 1);
-      expect(dialog.hasAttribute("data-side-panel")).toBe(wide);
-      expect(screen.queryByRole("button", { name: "Fertig" })).toBeNull();
-      cleanup();
-    }
+  it("closes on a click beside it, but not when marking text ends there", () => {
+    const trigger = open();
+    const dialog = screen.getByRole("dialog");
+    fireEvent.mouseDown(screen.getByRole("textbox", { name: "Name" }));
+    fireEvent.click(dialog);
+    expect(screen.queryByRole("dialog")).toBe(dialog);
+    fireEvent.mouseDown(dialog);
+    fireEvent.click(dialog);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
-  it("shows a head in place of its title, with the actions of its content", () => {
-    const content = (
-      <SheetActions>
-        <button type="button">Aktion</button>
-      </SheetActions>
-    );
-    const { unmount } = render(
-      <Sheet title="Aufgabe" head={<a href="/p">Projekt</a>} onClose={() => {}}>
-        {content}
+  it("shows a head in place of its title", () => {
+    render(
+      <Sheet title="Suche" head={<a href="/p">Projekt</a>} onClose={() => {}}>
+        Inhalt
       </Sheet>,
     );
     const head = screen
-      .getByRole("dialog", { name: "Aufgabe" })
+      .getByRole("dialog", { name: "Suche" })
       .querySelector("header")!;
-    expect(
-      [...head.querySelectorAll("a, button")].map(
-        (one) => one.textContent || one.getAttribute("aria-label"),
-      ),
-    ).toEqual(["Projekt", "Aktion", "Schließen"]);
-    unmount();
-    render(content);
-    expect(screen.getByText("Aktion")).toBeTruthy();
+    expect(head.querySelector("a")?.textContent).toBe("Projekt");
   });
 });
