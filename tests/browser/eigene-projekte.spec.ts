@@ -32,7 +32,10 @@ test("creates an own project, adds a task, invites and previews sharing it", asy
 
   // Without a task of its own the page offers no list.
   member.addTask("Teamaufgabe", { own: true });
-  await page.goto(`/workspaces/${workspace}/aufgaben`);
+  // WebKit may still be finishing the navigation to the new project, which ends another one.
+  await expect(async () => {
+    await page.goto(`/workspaces/${workspace}/aufgaben`);
+  }).toPass();
   const create = page.getByRole("button", { name: "Aufgabe", exact: true });
   await hydrated(create);
   await create.click();

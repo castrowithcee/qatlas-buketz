@@ -1705,7 +1705,8 @@ ALTER TABLE app.change ADD CONSTRAINT change_check CHECK (
   CASE WHEN kind IN ('access_lost', 'access_gained') THEN account_id IS NOT NULL
        WHEN object_type = 'workspace_view' THEN account_id IS NOT NULL
        ELSE account_id IS NULL
-            OR object_type IN ('saved_view', 'project_list_view', 'file', 'task_attachment', 'task') END);
+            OR object_type IN ('saved_view', 'project_list_view', 'base_view', 'file', 'task_attachment', 'task')
+       END);
 
 -- Tasks just left a project in a personal area. Whoever still sees one elsewhere is told so alone: nobody else
 -- notices that anything happened. shared: those that a project of the team has, which the project did not
@@ -1787,6 +1788,9 @@ ALTER POLICY change_select ON app.change
       WHEN object_type = 'saved_view' AND kind = 'upsert' AND account_id IS NULL THEN
         project_id IN (SELECT app.places_with_permission('project.view'))
         AND object_id IN (SELECT v.id FROM app.saved_view v WHERE v.shared)
+      WHEN object_type = 'base_view' AND kind = 'upsert' AND account_id IS NULL THEN
+        project_id IN (SELECT app.places_with_permission('project.view'))
+        AND object_id IN (SELECT v.id FROM app.base_view v WHERE v.shared)
       WHEN project_id IS NOT NULL THEN
         project_id IN (SELECT app.places_with_permission('project.view'))
       WHEN object_type = 'workspace_member' AND object_id <> (SELECT app.acting_account()) THEN
