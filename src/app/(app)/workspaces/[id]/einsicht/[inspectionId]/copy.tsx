@@ -32,7 +32,7 @@ export function CopyButton({
   async function send(form: FormData) {
     const place = places.find((one) => one.id === form.get("placeId"));
     setError(undefined);
-    if (!place || place.kind === "personal")
+    if (place?.kind !== "project" && place?.kind !== "teamspace")
       return setError("Wähle einen Ort.");
     const answer = await copyInspectedAction(
       workspaceId,

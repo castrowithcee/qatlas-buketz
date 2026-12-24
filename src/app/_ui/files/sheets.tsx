@@ -12,7 +12,7 @@ import type { FileAnswer } from "./actions";
 import { useFileCommands } from "./commands";
 import { FolderLevel } from "./folder-level";
 import { placeOf, type Spot, type Subject } from "./subject";
-import { USAGE_NOUNS } from "./usages";
+import { USAGE_NOUNS, usageTitle } from "./usages";
 
 // The sheets of the menus of files. What was entered stays through every refusal.
 
@@ -30,7 +30,7 @@ function UsageNote({ usages }: { usages: UsageSummary }) {
           className="max-h-40 list-disc overflow-y-auto pl-5 wrap-anywhere"
         >
           {items.map(({ kind, id, title }) => (
-            <li key={id}>{`${USAGE_NOUNS[kind]}: ${title}`}</li>
+            <li key={id}>{`${USAGE_NOUNS[kind]}: ${usageTitle(title)}`}</li>
           ))}
         </ul>
       )}

@@ -120,6 +120,25 @@ describe("tables and fields", () => {
     ]);
   });
 
+  it("never go into a field with files, as only their names come", () => {
+    const to = targets([
+      {
+        id: "t",
+        name: "Kunden",
+        fields: [target("Name"), target("Bild", "file")],
+      },
+    ]);
+    const files = [table("Kunden", [field("Name"), field("Bild", "file")])];
+    const into = decide("field", "Bild", { table: "Kunden", target: "Bild" });
+    for (const decisions of [[], [into]]) {
+      expect(resolve(files, to, decisions).entries[2]).toMatchObject({
+        action: "new",
+        type: "text",
+        notices: ["files"],
+      });
+    }
+  });
+
   it("take no field of the same name with another type", () => {
     const to = targets([
       { id: "t", name: "Kunden", fields: [target("Name"), target("Alter")] },

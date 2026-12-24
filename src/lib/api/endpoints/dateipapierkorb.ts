@@ -3,18 +3,20 @@ import { FILE_MOVE_MAX_ITEMS } from "@/lib/files/rules";
 import type { Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { findingSchema, scanStatusSchema } from "./aufgaben";
-import { fileMovePreviewSchema } from "./dateiablage";
+import {
+  fileMovePreviewSchema,
+  fileTargetShape,
+  ONE_FILE_TARGET,
+} from "./dateiablage";
 import { fileSchema } from "./dateien";
 import {
   countTargets,
   nextCursor,
-  ONE_TARGET,
-  targetShape,
   teamspaceParamsSchema,
   trashedPageShape,
 } from "./projektwissen";
 import { personalParamsSchema } from "./persoenlich";
-import { projectParamsSchema } from "./zugriff";
+import { baseParamsSchema, projectParamsSchema } from "./zugriff";
 
 const { deletedAt, deletedOn, deletedBy } = trashedPageShape;
 
@@ -60,8 +62,8 @@ const files = z
   .meta({ description: "Ids of files, all or none." });
 export const fileDeletionSchema = z.strictObject({ files });
 export const fileRestorationSchema = z
-  .strictObject({ files, ...targetShape })
-  .refine((targets) => countTargets(targets) <= 1, ONE_TARGET);
+  .strictObject({ files, ...fileTargetShape })
+  .refine((targets) => countTargets(targets) <= 1, ONE_FILE_TARGET);
 
 export const fileDeletionPreviewSchema = z.object({
   files: z.int(),
@@ -85,6 +87,7 @@ export const filesRestoredSchema = z.object({
       projectId: fileSchema.shape.projectId,
       teamspaceId: fileSchema.shape.teamspaceId,
       personalId: fileSchema.shape.personalId,
+      baseId: fileSchema.shape.baseId,
       folderId: z.uuid().nullable(),
     }),
   ),
@@ -106,13 +109,14 @@ export const fileRestorationPreviewSchema = z.object({
 });
 
 const EDIT = "Needs the permission to edit in the place.";
+const ARCHIVED_BASE = "409 in an archived base, whose files are only read.";
 const DELETE = "/api/v1/files/delete";
 const RESTORE = "/api/v1/files/restore";
 const RESTORE_RULES =
-  "Without projectId, teamspaceId and personalId each file returns to its place and folder, or to the top of the place when the folder is gone. With another place the rules are those of a move there: the permission to edit in both, the same workspace, 409 for an archived one and file_attached when a task that is not in the target project has one of the files attached; to detach it, restore the file in its own place first. The files then lie at its top. 404 when one of them is not in the trash of a place the account may edit in.";
+  "Without projectId, teamspaceId, personalId and baseId each file returns to its place and folder, or to the top of the place when the folder is gone. With another place the rules are those of a move there: the permission to edit in both, the same workspace, 409 for an archived one and file_attached when a task that is not in the target project has one of the files attached; to detach it, restore the file in its own place first. The files then lie at its top. 404 when one of them is not in the trash of a place the account may edit in.";
 
 const trash = (
-  place: "project" | "teamspace" | "personal area",
+  place: "project" | "teamspace" | "personal area" | "base",
   path: string,
   params: Endpoint["params"],
 ): Endpoint => ({
@@ -135,7 +139,7 @@ export const dateipapierkorbEndpoints: Endpoint[] = [
     method: "POST",
     path: DELETE,
     summary: "Move files to the trash",
-    description: `${EDIT} Until restorableUntil they can be restored with all versions, meanwhile only the trash of the place shows them. Attachments and pages that show them stay as they are, but show nothing of them. Counts one change for each file.`,
+    description: `${EDIT} ${ARCHIVED_BASE} Until restorableUntil they can be restored with all versions, meanwhile only the trash of the place shows them. Attachments and pages that show them stay as they are, but show nothing of them. Counts one change for each file.`,
     body: fileDeletionSchema,
     responses: { 200: filesDeletedSchema },
     errors: [409],
@@ -155,7 +159,7 @@ export const dateipapierkorbEndpoints: Endpoint[] = [
     method: "POST",
     path: RESTORE,
     summary: "Restore files from the trash",
-    description: `Brings them back with all versions, and what points to them shows them again. One that the malware scan has blocked stays blocked. ${RESTORE_RULES} Counts one change for each file.`,
+    description: `Brings them back with all versions, and what points to them shows them again. One that the malware scan has blocked stays blocked. ${ARCHIVED_BASE} ${RESTORE_RULES} Counts one change for each file.`,
     body: fileRestorationSchema,
     responses: { 200: filesRestoredSchema },
     errors: [409],
@@ -177,4 +181,5 @@ export const dateipapierkorbEndpoints: Endpoint[] = [
     "/api/v1/personal-areas/{personalId}",
     personalParamsSchema,
   ),
+  trash("base", "/api/v1/bases/{baseId}", baseParamsSchema),
 ];

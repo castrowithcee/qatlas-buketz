@@ -26,7 +26,7 @@ export const TRASH_KINDS: Partial<
   Record<
     SearchKind,
     {
-      places: readonly ("project" | "teamspace" | "personal")[];
+      places: readonly ("project" | "teamspace" | "personal" | "base")[];
       /** What comes along, for a kind that has something below it. */
       below?: [one: string, many: string];
     }
@@ -37,11 +37,15 @@ export const TRASH_KINDS: Partial<
     places: ["project", "teamspace", "personal"],
     below: ["Unterseite", "Unterseiten"],
   },
-  file: { places: ["project", "teamspace", "personal"] },
+  file: { places: ["project", "teamspace", "personal", "base"] },
   // A place only comes back as itself.
   project: { places: [] },
   teamspace: { places: [] },
   base: { places: [] },
+  // Within a base, back into the table they were in.
+  base_table: { places: [], below: ["Eintrag", "Einträge"] },
+  base_field: { places: [] },
+  base_entry: { places: [] },
 };
 
 /** Every kind that is shown belongs to one tab. */
@@ -61,6 +65,11 @@ export const SEARCH_TABS: {
     id: "orte",
     name: "Projekte und Teamspaces",
     kinds: ["project", "teamspace", "base", "personal"],
+  },
+  {
+    id: "bases",
+    name: "Bases",
+    kinds: ["base_table", "base_field", "base_entry"],
   },
 ];
 

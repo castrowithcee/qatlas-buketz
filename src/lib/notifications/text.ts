@@ -1,4 +1,5 @@
 import {
+  baseTablePath,
   commentPath,
   inspectionPath,
   myTasksPath,
@@ -99,6 +100,15 @@ function inspectionText(
     : `hat Zugriff auf ${area}, seit ${day(item.openedAt!)}, ${until}${reason}`;
 }
 
+/** What it is about, in quotation marks. Null when that is a project, which stands for its tasks. */
+function titleOf(item: Notification): string | null {
+  if (item.baseEntryId) {
+    return `„${item.baseEntryName ?? "Ohne Namen"}“ (Base „${item.baseName}“)`;
+  }
+  const title = item.taskTitle ?? item.pageTitle;
+  return title === null ? null : `„${title}“`;
+}
+
 /** Without who acted, which stands beside it. */
 export function notificationText(
   item: Notification,
@@ -107,11 +117,11 @@ export function notificationText(
   if (item.inspection) {
     return inspectionText(item.inspection, item.actor !== null, timeZone);
   }
+  const title = titleOf(item);
   if (item.event === "mention") {
-    const title = item.taskTitle ?? item.pageTitle;
     return item.actor
-      ? `hat dich in „${title}“ erwähnt`
-      : `Du wurdest in „${title}“ erwähnt`;
+      ? `hat dich in ${title} erwähnt`
+      : `Du wurdest in ${title} erwähnt`;
   }
   if (item.deadlines) return deadlineText(item.deadlines, item.count);
   const what = item.events
@@ -122,11 +132,9 @@ export function notificationText(
     )
     .join(", ");
   const often = item.count > 1 ? ` (${item.count} Ereignisse)` : "";
-  const title = item.taskTitle ?? item.pageTitle;
-  // The project stands for its tasks here.
   return title === null
     ? `Aufgaben im Projekt „${item.projectName}“: ${what}${often}`
-    : `${what}${often}: „${title}“`;
+    : `${what}${often}: ${title}`;
 }
 
 function inspectionTarget(
@@ -141,8 +149,18 @@ function inspectionTarget(
     : personalAreasPath(workspaceId);
 }
 
-/** The object it is about. A mention in a comment is marked as read once that is shown. */
+/**
+ * Whether it is marked as read once its comment is shown, instead of when it is opened. Nothing shows the
+ * comments of an entry on its own yet.
+ */
+export const isReadWithComment = (item: Notification): boolean =>
+  item.commentId !== null && item.taskId !== null;
+
+/** The object it is about, for an entry of a base its table. */
 export function notificationTarget(item: Notification): string {
+  if (item.baseEntryId) {
+    return baseTablePath(item.workspaceId, item.baseId!, item.baseTableId!);
+  }
   const { workspaceId, projectId, teamspaceId, personalId, taskId, pageId } =
     item;
   if (item.inspection) return inspectionTarget(workspaceId, item.inspection);

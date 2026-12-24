@@ -126,7 +126,7 @@ BEGIN
   END LOOP;
 END $$;
 INSERT INTO held SELECT v.storage_key FROM app.file_version v WHERE v.file_id::text IN (SELECT id FROM held)
-  UNION SELECT u.storage_key FROM app.file_upload u WHERE '${id}' IN (u.project_id::text, u.teamspace_id::text)
+  UNION SELECT u.storage_key FROM app.file_upload u WHERE '${id}' IN (u.project_id::text, u.teamspace_id::text, u.base_id::text)
   UNION SELECT c.storage_key FROM app.page_import_content c WHERE c.import_id::text IN (SELECT id FROM held);
 SELECT string_agg(id, ' ') FROM held;`).split(" ");
 
@@ -334,7 +334,7 @@ COMMIT;`);
       "file",
       "file_folder",
       "file_version",
-      "base_entry_link",
+      "base_entry_link_with_trash",
       "search_entry",
       "search_trash_entry",
     ]);
@@ -422,24 +422,44 @@ COMMIT;`);
     const customer = await post<Item>(`${customers.path}/entries`, {
       values: { [customers.name]: "Kunde" },
     });
+    await post(`${customers.path}/entries/${customer.id}/comments`, {
+      body: "Rückfrage",
+    });
     const contract = await post<Item>(`${contracts.path}/entries`, {
       values: { [contracts.name]: "Vertrag", [link.id]: [customer.id] },
     });
-    await leavesNothing("base", base, [
-      "base_table",
-      "base_field",
-      "base_link",
-      "base_lookup",
-      "base_entry",
-      "base_entry_link",
+    const folder = await post(`/bases/${base}/file-folders`, {
+      name: "Belege",
+    });
+    const file = await post(
+      `/bases/${base}/files?name=b.txt&folder=${folder.id}`,
+      "Datei",
+    );
+    await post(`${customers.path}/entries/${customer.id}/attachments`, {
+      file: file.id,
+    });
+    const files = await leavesNothing("base", base, [
+      "base_table_with_trash",
+      "base_field_with_trash",
+      "base_link_with_trash",
+      "base_lookup_with_trash",
+      "base_entry_with_trash",
+      "base_entry_link_with_trash",
+      "base_comment",
+      "base_entry_file",
+      "file",
+      "file_folder",
+      "file_version",
       "search_entry",
     ]);
+    expect(files).toBe(1);
     const left = await get<Item & { values: Record<string, unknown> }>(
       `${contracts.path}/entries/${contract.id}`,
     );
     expect(left.values[contracts.name]).toBe("Vertrag");
     expect(left.values[link.id]).toBeUndefined();
-    expect(left.values[count.id]).toBe(0);
+    // Nothing can be counted over a link that leads nowhere any more.
+    expect(left.values[count.id]).toBeUndefined();
     for (const by of [link, names, count]) {
       const { data } = await get<{ data: Item[] }>(
         `${contracts.path}/entries?sort=values.${by.id}&limit=10`,

@@ -48,6 +48,22 @@ it("leaves a mention to its comment", async () => {
   expect(markNotificationRead).not.toHaveBeenCalled();
 });
 
+it("marks a mention at an entry of a base, whose table shows no comment", async () => {
+  getNotification.mockResolvedValue({
+    ...item,
+    projectId: null,
+    taskId: null,
+    commentId: "c",
+    baseEntryId: "e",
+    baseTableId: "t",
+    baseId: "b",
+  });
+  expect((await open()).headers.get("location")).toBe(
+    "/workspaces/w/bases/b/tabellen/t",
+  );
+  expect(markNotificationRead).toHaveBeenCalledWith({ accountId: "a" }, "n");
+});
+
 it("leads to the list without a notification of the account", async () => {
   getNotification.mockResolvedValue(null);
   expect((await open()).headers.get("location")).toBe("/hinweise");

@@ -1,10 +1,12 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import type { ContentPlaceKind } from "@/lib/permissions";
+import type { PlaceKind } from "@/lib/permissions";
 import {
   checkTarget,
   compareReaders,
+  holdBases,
+  inArchivedBaseSql,
   lockPlaces,
   type PlaceReader,
 } from "@/lib/places/target";
@@ -51,6 +53,7 @@ export type MoveFilesRefusal =
         /** No place of their workspace that the actor sees. */
         | "place_not_found"
         | "place_forbidden"
+        /** The target, or a base in which one of them lies. */
         | "archived"
         /** Not in the target place. */
         | "unknown_folder"
@@ -81,9 +84,10 @@ type Item = {
   id: string;
   workspaceId: string;
   placeId: string;
-  placeKind: ContentPlaceKind;
+  placeKind: PlaceKind;
   folderId: string | null;
   isEditable: boolean;
+  isInArchivedBase: boolean;
 };
 
 /** Those of the named files and folders that the actor sees. */
@@ -94,7 +98,8 @@ async function selectItems(
   const { rows } = await client.query<Item>(
     `SELECT x.kind, x.id, x.workspace_id AS "workspaceId", x.place_id AS "placeId",
             p.kind AS "placeKind", x.folder_id AS "folderId",
-            x.place_id IN (SELECT app.places_with_permission('project.edit')) AS "isEditable"
+            x.place_id IN (SELECT app.places_with_permission('project.edit')) AS "isEditable",
+            ${inArchivedBaseSql("x.place_id")} AS "isInArchivedBase"
        FROM (SELECT 'file' AS kind, id, workspace_id, place_id, folder_id
                FROM file WHERE id = ANY ($1::uuid[])
              UNION ALL
@@ -130,6 +135,9 @@ async function selectPlan(
   }
   if (items.some(({ isEditable }) => !isEditable)) {
     return { status: "forbidden" };
+  }
+  if (items.some(({ isInArchivedBase }) => isInArchivedBase)) {
+    return { status: "archived" };
   }
   const { workspaceId } = items[0]!;
   const place = await checkTarget(client, workspaceId, target);
@@ -300,7 +308,8 @@ const byPlace = <T extends { placeId: string }>(all: T[]) =>
 
 /**
  * Puts the files and folders into the folder or to the top of the place. Needs project.edit where
- * they are and there, and an archived place takes nothing new. Inside their place it only orders.
+ * they are and there, and an archived place takes nothing new. Inside their place it only orders. An
+ * archived base keeps what it has.
  */
 export function moveFiles(
   actor: Actor,
@@ -318,7 +327,8 @@ export function moveFiles(
     placeIds.add(target.id);
     await lockPlaces(client, [...placeIds]);
     // Holds off the archiving. The answer comes with the plan.
-    await client.query("SELECT app.place_is_open($1)", [target.id]);
+    await client.query("SELECT app.place_takes_files($1)", [target.id]);
+    await holdBases(client, [...placeIds]);
     await client.query("SELECT app.hold_moving_files($1, $2)", [
       request.files,
       // Inside of its place a folder changes nothing for what is in it.
@@ -405,7 +415,11 @@ export type FileMovePreview =
 /** Boards, pages and tasks that use one of several files. */
 export type UsageSummary = {
   /** The first of them. */
-  items: { kind: "board" | "page" | "task"; id: string; title: string }[];
+  items: {
+    kind: "board" | "entry" | "page" | "task";
+    id: string;
+    title: string;
+  }[];
   total: number;
   /** How many more there are that the actor does not see. */
   hidden: number;
@@ -455,7 +469,7 @@ export async function selectUsages(
   fileIds: string[],
 ): Promise<UsageSummary> {
   const { rows } = await client.query<{
-    kind: "board" | "page" | "task";
+    kind: "board" | "entry" | "page" | "task";
     id: string;
     title: string;
     total: number;
@@ -464,6 +478,11 @@ export async function selectUsages(
        SELECT 'board' AS kind, b.id, b.name AS title FROM board b
         WHERE b.deleted_at IS NULL
           AND b.id IN (SELECT board_id FROM board_file_usage WHERE file_id = ANY ($1::uuid[]))
+       UNION ALL
+       SELECT 'entry', e.id,
+              COALESCE((SELECT app.base_entry_name(n.id, n.type, e.doc) #>> '{}' FROM base_field n
+                         WHERE n.table_id = e.table_id ORDER BY n.position, n.id LIMIT 1), '') FROM base_entry e
+        WHERE e.id IN (SELECT entry_id FROM base_entry_file WHERE file_id = ANY ($1::uuid[]))
        UNION ALL
        SELECT 'page', p.id, p.title FROM page p
         WHERE p.deleted_at IS NULL

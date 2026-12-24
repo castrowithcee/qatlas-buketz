@@ -1,35 +1,18 @@
 import {
+  NOT_THE_AUTHOR,
+  NOT_TO_DELETE,
+  throwCommentRefusal,
+} from "@/app/api/v1/comment-answer";
+import {
   commentChangeSchema,
   commentParamsSchema,
 } from "@/lib/api/endpoints/aufgaben";
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
-import {
-  changeComment,
-  deleteComment,
-  getComment,
-  type CommentRefusal,
-} from "@/lib/tasks";
+import { changeComment, deleteComment, getComment } from "@/lib/tasks";
 
 export const dynamic = "force-dynamic";
-
-function refuse(refusal: CommentRefusal, forbidden: string): never {
-  switch (refusal.status) {
-    case "not_found":
-      throw errors.notFound();
-    case "forbidden":
-      throw errors.forbidden(forbidden);
-    case "already_deleted":
-      throw errors.conflict(
-        "The comment is deleted.",
-        undefined,
-        "Write a new comment instead.",
-      );
-    case "version_conflict":
-      throw errors.versionConflict(refusal.currentVersion);
-  }
-}
 
 export const GET = apiRoute({ access: "any" }, async ({ auth, params }) => {
   const { commentId } = parseInput(commentParamsSchema, params, "parameter");
@@ -53,10 +36,7 @@ export const PATCH = apiRoute(
       case "invalid":
         throw errors.invalidRequest(result.message, result.field);
       default:
-        return refuse(
-          result,
-          "Only whoever wrote a comment may change it, with the same token or in person.",
-        );
+        return throwCommentRefusal(result, NOT_THE_AUTHOR);
     }
   },
 );
@@ -72,6 +52,6 @@ export const DELETE = apiRoute(
     );
     return result.status === "deleted"
       ? Response.json(result.comment)
-      : refuse(result, "The account may not delete this comment.");
+      : throwCommentRefusal(result, NOT_TO_DELETE);
   },
 );

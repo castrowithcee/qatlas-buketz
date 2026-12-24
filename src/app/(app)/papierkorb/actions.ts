@@ -8,12 +8,22 @@ import type {
   RestorePreview,
   RestoreRefusal,
 } from "@/app/_ui/search/restore";
+import {
+  deleteBaseAction,
+  restoreBaseAction,
+} from "@/app/_ui/base-trash-actions";
+import type { BaseTarget } from "@/app/_ui/base-trash-text";
 import { seenShares } from "@/app/_ui/ending-shares";
 import { seenFiles, shownFiles } from "@/app/_ui/moving-files";
 import type { HitPage } from "@/app/_ui/search/search-results";
 import type { Actor } from "@/lib/auth/actor";
 import { deleteFiles, previewFileRestoration, restoreFiles } from "@/lib/files";
-import { deletePage, previewPageRestoration, restorePage } from "@/lib/pages";
+import {
+  deletePage,
+  previewPageRestoration,
+  restorePage,
+  type PagePlace,
+} from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
 import { deletePlace, restorePlace } from "@/lib/places";
 import { listRestoreTargets, type RestoreTarget } from "@/lib/search";
@@ -54,6 +64,33 @@ const BUSY =
   "Das geht gerade nicht, weil zu viel zu tun ist. Nichts wurde wiederhergestellt. Versuche es gleich noch einmal.";
 const NO_TARGET =
   "Nichts wurde wiederhergestellt. Dorthin geht es nicht mehr, weil es den Ort nicht mehr gibt oder dir dort das Recht fehlt. Wähle einen anderen Ort.";
+
+const baseRestorationSchema = z.object({
+  kind: z.enum(["base_table", "base_field", "base_entry"]),
+  id: z.guid(),
+  version: z.int().positive(),
+  within: z.object({ baseId: z.guid(), tableId: z.guid().optional() }),
+});
+
+/** The hit as the operations of its base take it. */
+function baseTargetOf({
+  kind,
+  id,
+  version,
+  within: { baseId, tableId },
+}: z.infer<typeof baseRestorationSchema>): BaseTarget {
+  if (kind === "base_table") {
+    return { kind: "table", baseId, tableId: id, version };
+  }
+  return kind === "base_field"
+    ? { kind: "field", baseId, tableId: tableId!, fieldId: id, version }
+    : {
+        kind: "entries",
+        baseId,
+        tableId: tableId!,
+        entries: [{ id, version }],
+      };
+}
 
 type Refused = Exclude<
   | Awaited<ReturnType<typeof restorePage>>
@@ -134,9 +171,17 @@ async function targetOf(actor: Actor, { kind, workspaceId, targetId }: Input) {
   const targets = await listRestoreTargets(actor, workspaceId);
   return targets.find(
     (target) =>
-      target.id === targetId && (kind !== "task" || target.kind === "project"),
+      target.id === targetId &&
+      (kind === "file" ||
+        target.kind === "project" ||
+        (kind === "page" && target.kind !== "base")),
   );
 }
+
+const pagePlace = ({ kind, id }: RestoreTarget): PagePlace => {
+  if (kind === "base") throw new Error("A base takes no page");
+  return { kind, id };
+};
 
 /** What needs the content of pages, for which there may be no time. */
 async function reading<T>(work: Promise<T>): Promise<T | RestoreRefusal> {
@@ -167,7 +212,11 @@ async function previewOf(
     below = 0;
     releasesAssignee = false;
   } else {
-    const result = await previewPageRestoration(actor, input.id, target);
+    const result = await previewPageRestoration(
+      actor,
+      input.id,
+      pagePlace(target),
+    );
     if (result.status !== "ok") return refusalOf(result);
     below = result.pages - 1;
     newReaders = result.newReaders;
@@ -216,10 +265,16 @@ export async function previewRestoreAction(
 export async function restoreAction(
   input: Restoration,
 ): Promise<
-  { status: "restored"; version: number } | RestorePreview | RestoreRefusal
+  | { status: "restored"; version: number; notes?: string[] }
+  | RestorePreview
+  | RestoreRefusal
 > {
   const actor = await currentActor();
   if (!actor) return refused(SIGNED_OUT);
+  const inBase = baseRestorationSchema.safeParse(input);
+  if (inBase.success) {
+    return restoreBaseAction(baseTargetOf(inBase.data));
+  }
   const place = placeRestorationSchema.safeParse(input);
   if (place.success) {
     const { kind, id, version } = place.data;
@@ -254,7 +309,11 @@ export async function restoreAction(
     result =
       kind === "file"
         ? await restoreFiles(actor, [id], target)
-        : await reading(restorePage(actor, id, version, target, { copyLeft }));
+        : await reading(
+            restorePage(actor, id, version, target && pagePlace(target), {
+              copyLeft,
+            }),
+          );
     if (result.status === "refused") return result;
     if ("page" in result) restored = result.page.version;
   }
@@ -265,10 +324,17 @@ export async function restoreAction(
 
 /** Deletes again what was just restored, unless it was changed since. */
 export async function takeBackRestoreAction(
-  input: Pick<Restoration, "kind" | "id" | "version">,
+  input: Pick<Restoration, "kind" | "id" | "version" | "within">,
 ): Promise<{ ok: boolean; message: string }> {
   const actor = await currentActor();
   if (!actor) return { ok: false, message: SIGNED_OUT };
+  const inBase = baseRestorationSchema.safeParse(input);
+  if (inBase.success) {
+    const answer = await deleteBaseAction(baseTargetOf(inBase.data));
+    return answer.status === "deleted"
+      ? { ok: true, message: "Es liegt wieder im Papierkorb." }
+      : { ok: false, message: answer.message };
+  }
   const place = placeRestorationSchema.safeParse(input);
   const parsed = restorationSchema
     .pick({ kind: true, id: true, version: true })

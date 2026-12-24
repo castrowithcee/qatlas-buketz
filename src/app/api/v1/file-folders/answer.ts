@@ -7,7 +7,7 @@ import { FOLDER_MAX_DEPTH } from "@/lib/files/rules";
 
 export function throwFolderRefusal(
   refusal:
-    | { status: "not_found" | "forbidden" }
+    | { status: "not_found" | "forbidden" | "archived" }
     | { status: "invalid"; field: string; message: string },
 ): never {
   switch (refusal.status) {
@@ -15,6 +15,12 @@ export function throwFolderRefusal(
       throw errors.notFound();
     case "forbidden":
       throw errors.forbidden("The account may not edit in this place.");
+    case "archived":
+      throw errors.conflict(
+        "An archived base keeps its files and folders as they are.",
+        "place",
+        "Bring the base back first.",
+      );
     case "invalid":
       throw errors.invalidRequest(refusal.message, refusal.field);
   }

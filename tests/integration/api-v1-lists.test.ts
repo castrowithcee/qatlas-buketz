@@ -268,6 +268,7 @@ describe("TOON", () => {
     const base = randomUUID();
     const table = randomUUID();
     const column = randomUUID(); // a select of the base table
+    const entry = randomUUID();
     const group = randomUUID();
     const taskImport = randomUUID();
     const webhook = randomUUID();
@@ -329,8 +330,11 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
 INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES ('${table}', '${data[0]!.id}', '${base}', 'T', 1);
 INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position) VALUES ('${column}', '${data[0]!.id}', '${base}', '${table}', 'S', 'single_select', 1);
 INSERT INTO app.base_field_option (workspace_id, base_id, table_id, field_id, name, color, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${column}', 'O', 'red', 1);
-INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
-  SELECT workspace_id, base_id, table_id, jsonb_build_object(field_id, id), 1 FROM app.base_field_option WHERE field_id = '${column}';
+INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position)
+  SELECT '${entry}', workspace_id, base_id, table_id, jsonb_build_object(field_id, id), 1 FROM app.base_field_option WHERE field_id = '${column}';
+WITH added AS (
+  INSERT INTO app.base_comment (entry_id, body) VALUES ('${entry}', 'K') RETURNING id, entry_id)
+INSERT INTO app.notification (account_id, event, base_entry_id, base_comment_id) SELECT '${ids.u}', 'mention', entry_id, id FROM added;
 WITH added AS (
   INSERT INTO app.base_field (workspace_id, base_id, table_id, name, type, position)
     VALUES ('${data[0]!.id}', '${base}', '${table}', 'F', 'formula', 3) RETURNING id, workspace_id, base_id, table_id)
@@ -338,6 +342,9 @@ INSERT INTO app.base_formula (field_id, workspace_id, base_id, table_id, source,
   SELECT id, workspace_id, base_id, table_id, '{#${column}}', '{"kind": "text"}', true, ARRAY[base_id] FROM added;
 INSERT INTO app.base_formula_use (field_id, used_field_id)
   SELECT field_id, '${column}' FROM app.base_formula WHERE table_id = '${table}';
+INSERT INTO app.base_entry_file (workspace_id, base_id, entry_id, file_id, position)
+  SELECT workspace_id, base_id, id, '${usedFile}', 1 FROM app.base_entry WHERE id = '${entry}';
+INSERT INTO app.base_entry_with_trash (workspace_id, base_id, table_id, position, deleted_at) VALUES ('${data[0]!.id}', '${base}', '${table}', 2, now());
 INSERT INTO app.base_view (workspace_id, base_id, table_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${ids.u}', 'V', 'table', '{}', 1);
 WITH kinds (kind, target) AS (VALUES ('task', '${task}'::uuid), ('project', '${projects[0]}'), ('page', '${parentPage}')),
 fields AS (
@@ -367,13 +374,18 @@ WITH added AS (
   INSERT INTO app.file (workspace_id, personal_id, name) VALUES ('${data[0]!.id}', '${personal}', 'C.txt') RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
   SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '55/55/' || repeat('5', 32) FROM added;
+WITH added AS (
+  INSERT INTO app.file (workspace_id, base_id, name) VALUES ('${data[0]!.id}', '${base}', 'E.txt') RETURNING id, workspace_id, name)
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '77/77/' || repeat('7', 32) FROM added;
 COMMIT;
 BEGIN;
 WITH added AS (
-  INSERT INTO app.file (workspace_id, project_id, teamspace_id, personal_id, name, deleted_at) VALUES
-    ('${data[0]!.id}', '${projects[0]}', NULL, NULL, '2.txt', now()),
-    ('${data[0]!.id}', NULL, '${teamspace}', NULL, '3.txt', now()),
-    ('${data[0]!.id}', NULL, NULL, '${personal}', '4.txt', now()) RETURNING id, workspace_id, name)
+  INSERT INTO app.file (workspace_id, project_id, teamspace_id, personal_id, base_id, name, deleted_at) VALUES
+    ('${data[0]!.id}', '${projects[0]}', NULL, NULL, NULL, '2.txt', now()),
+    ('${data[0]!.id}', NULL, '${teamspace}', NULL, NULL, '3.txt', now()),
+    ('${data[0]!.id}', NULL, NULL, '${personal}', NULL, '4.txt', now()),
+    ('${data[0]!.id}', NULL, NULL, NULL, '${base}', '8.txt', now()) RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
   SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64),
          repeat(left(name, 1), 2) || '/' || repeat(left(name, 1), 2) || '/' || repeat(left(name, 1), 32) FROM added;
@@ -523,6 +535,7 @@ INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedP
           .replace("{personalId}", personal)
           .replace("{baseId}", base)
           .replace("{tableId}", table)
+          .replace("{entryId}", entry)
           .replace(
             "{fieldId}",
             path.includes("/bases/")

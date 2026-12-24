@@ -1,7 +1,7 @@
 import type { Actor } from "@/lib/auth/actor";
 import type { Color } from "@/lib/catalogs/rules";
 import { withActingAccount } from "@/lib/db";
-import type { ContentPlaceKind, PlaceKind } from "@/lib/permissions";
+import type { PlaceKind } from "@/lib/permissions";
 import { placeNameSql } from "./place-name";
 
 /** What a search can be narrowed to. Holds nothing that the actor does not see elsewhere. */
@@ -78,7 +78,8 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
 /** A place into which something from the trash can be put. */
 export type RestoreTarget = {
   id: string;
-  kind: ContentPlaceKind;
+  /** A base takes only files. */
+  kind: PlaceKind;
   name: string;
   /** Whether tasks that are not in this project may be put into it. */
   shareable: boolean;
@@ -91,15 +92,16 @@ export function listRestoreTargets(
 ): Promise<RestoreTarget[]> {
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<RestoreTarget>(
-      `SELECT p.id, p.kind, COALESCE(pr.name, ts.name, app.personal_name(p.id)) AS name,
+      `SELECT p.id, p.kind, COALESCE(pr.name, ts.name, b.name, app.personal_name(p.id)) AS name,
               CASE WHEN pr.id IS NULL THEN false ELSE app.may_share_tasks_of(pr.id) END AS shareable
          FROM place p
          LEFT JOIN project pr ON pr.id = p.id AND pr.archived_at IS NULL
          LEFT JOIN teamspace ts ON ts.id = p.id AND ts.archived_at IS NULL
          LEFT JOIN personal pe ON pe.id = p.id
-        WHERE p.workspace_id = $1 AND COALESCE(pr.id, ts.id, pe.id) IS NOT NULL
+         LEFT JOIN base b ON b.id = p.id AND b.archived_at IS NULL
+        WHERE p.workspace_id = $1 AND COALESCE(pr.id, ts.id, pe.id, b.id) IS NOT NULL
           AND p.id IN (SELECT app.places_with_permission('project.edit'))
-        ORDER BY lower(COALESCE(pr.name, ts.name, app.personal_name(p.id))), p.id`,
+        ORDER BY lower(COALESCE(pr.name, ts.name, b.name, app.personal_name(p.id))), p.id`,
       [workspaceId],
     );
     return rows;

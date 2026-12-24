@@ -17,6 +17,11 @@ const deadlines = (titles: string[]): Notification => ({
   taskTitle: titles.length === 1 ? titles[0]! : null,
   pageId: null,
   pageTitle: null,
+  baseEntryId: null,
+  baseEntryName: null,
+  baseTableId: null,
+  baseId: null,
+  baseName: null,
   commentId: null,
   blockId: null,
   deadlines: titles.map((title) => ({ taskId: "t", title, kind: "tomorrow" })),
@@ -69,5 +74,50 @@ describe("a notification about deadlines", () => {
       text: "Morgen fällig: „A“, „B“, „C“ und 1 weitere (4 Aufgaben)",
       href: "/workspaces/w/aufgaben",
     });
+  });
+});
+
+describe("a notification about an entry of a base", () => {
+  const mention: Notification = {
+    ...deadlines([]),
+    event: "mention",
+    events: ["mention"],
+    count: 1,
+    projectId: null,
+    taskId: null,
+    taskTitle: null,
+    baseEntryId: "e",
+    baseEntryName: "Barolo",
+    baseTableId: "t",
+    baseId: "b",
+    baseName: "Keller",
+    commentId: "c",
+    deadlines: null,
+  };
+
+  it("names entry and base, opens the table and is read by that", () => {
+    expect(toItem(mention, "Europe/Berlin")).toMatchObject({
+      text: "Du wurdest in „Barolo“ (Base „Keller“) erwähnt",
+      href: "/workspaces/w/bases/b/tabellen/t",
+      readOnOpen: true,
+      watch: { kind: "base_entry", id: "e" },
+    });
+  });
+
+  it("tells of comments, also at an entry without a name", () => {
+    const comments = toItem(
+      {
+        ...mention,
+        event: "comment",
+        events: ["comment"],
+        count: 2,
+        baseEntryName: null,
+        commentId: null,
+      },
+      "Europe/Berlin",
+    );
+    expect(comments.text).toBe(
+      "Neuer Kommentar (2 Ereignisse): „Ohne Namen“ (Base „Keller“)",
+    );
   });
 });

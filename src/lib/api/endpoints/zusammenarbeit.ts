@@ -14,6 +14,7 @@ import { WEBHOOK_URL_MAX_LENGTH } from "@/lib/webhooks/rules";
 import type { Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { actorSchema, taskParamsSchema } from "./aufgaben";
+import { baseEntryParamsSchema } from "./base-entries";
 import { pageParamsSchema } from "./projektwissen";
 import { projectParamsSchema } from "./zugriff";
 
@@ -22,13 +23,13 @@ const nextCursor = z.string().nullable().meta({
 });
 
 const historyOnly =
-  "null unless the account may see the history there, because only then it may know who acted when. For a mention in a comment, and for a task whose last event is a comment, it is always told.";
+  "null unless the account may see the history there, because only then it may know who acted when. For a mention in a comment, and for a task or an entry of a base whose last event is a comment, it is always told.";
 const toldEvent = z.enum([...NOTIFICATION_EVENTS, ...INSPECTION_EVENTS]);
 const notificationShape = {
   id: z.uuid(),
   event: toldEvent.meta({
     description:
-      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed. automation: a rule of a project of the task tells this account. inspection and inspection_rule: somebody looks into a personal area, or the rules for that change. Only for a signed-in person, never for a token.",
+      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task or on the entry of a base. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed. automation: a rule of a project of the task tells this account. inspection and inspection_rule: somebody looks into a personal area, or the rules for that change. Only for a signed-in person, never for a token.",
   }),
   events: z.array(toldEvent).meta({
     description: "Everything that happened, each kind once.",
@@ -54,16 +55,29 @@ const notificationShape = {
   }),
   taskId: z.uuid().nullable().meta({
     description:
-      "The task it is about, null otherwise. Without a task, a page and deadlines it is about the project.",
+      "The task it is about, null otherwise. Without a task, a page, an entry of a base and deadlines it is about the project.",
   }),
   taskTitle: z.string().nullable(),
   pageId: z.uuid().nullable().meta({
     description: "The page it is about, null otherwise.",
   }),
   pageTitle: z.string().nullable(),
+  baseEntryId: z.uuid().nullable().meta({
+    description: "The entry of a base it is about, null otherwise.",
+  }),
+  baseEntryName: z.string().nullable().meta({
+    description:
+      "The value of the first field of that entry as text, null also when it is empty.",
+  }),
+  baseTableId: z
+    .uuid()
+    .nullable()
+    .meta({ description: "The table of that entry." }),
+  baseId: z.uuid().nullable().meta({ description: "The base of that entry." }),
+  baseName: z.string().nullable(),
   commentId: z.uuid().nullable().meta({
     description:
-      "The comment with the mention, null for everything else. A mention of a task without it is in the description.",
+      "The comment of the task or the entry with the mention, null for everything else. A mention of a task without it is in the description.",
   }),
   blockId: z.string().nullable().meta({
     description:
@@ -105,6 +119,11 @@ export const NOTIFICATION_CORE_FIELDS = [
   "taskTitle",
   "pageId",
   "pageTitle",
+  "baseEntryId",
+  "baseEntryName",
+  "baseTableId",
+  "baseId",
+  "baseName",
   "commentId",
   "blockId",
   "createdOn",
@@ -220,8 +239,9 @@ export const mentionableCursorSchema = z.object({
 
 const NOTIFICATIONS = "/api/v1/notifications";
 const VISIBLE =
-  "Only those of this account, and only while the account and the token see the task, page or project: without access, and while it is in the trash, they do not exist.";
+  "Only those of this account, and only while the account and the token see the task, page, project or entry of a base: without access, and while it is in the trash, they do not exist.";
 
+const ENTRY = "/api/v1/bases/{baseId}/tables/{tableId}/entries/{entryId}";
 const WATCHED = [
   {
     kind: "task",
@@ -238,9 +258,19 @@ const WATCHED = [
     params: projectParamsSchema,
     told: "New tasks. Muting a project also mutes its pages, and those of its tasks that the account sees in no other project that is not muted, even if it watches them.",
   },
+  {
+    kind: "entry",
+    path: ENTRY,
+    params: baseEntryParamsSchema,
+    told: "Comments. Whoever commented on the entry in person is told of later ones without watching it.",
+  },
 ] as const;
-const watchEndpoints = WATCHED.flatMap(({ kind, params, told }): Endpoint[] => {
-  const path = `/api/v1/${kind}s/{${kind}Id}/watch`;
+const watchEndpoints = WATCHED.flatMap((watched): Endpoint[] => {
+  const { kind, params, told } = watched;
+  const path =
+    "path" in watched
+      ? `${watched.path}/watch`
+      : `/api/v1/${kind}s/{${kind}Id}/watch`;
   return [
     {
       method: "GET",
@@ -268,7 +298,7 @@ export const zusammenarbeitEndpoints: Endpoint[] = [
     method: "GET",
     path: NOTIFICATIONS,
     summary: "The notifications of the account",
-    description: `The newest first, without the right to see the history by day. ${VISIBLE} Each mention has its own; that of a comment goes with it, and several in one page or description by the same author are one. Deadlines are told to whoever is responsible for a task or watches it, at 8 o'clock of the account on the day before and after, and an hour before one with a time. Those of one morning share one notification per workspace. Everything else about one task, page or project is one notification as long as that is unread, and somebody who changes many tasks at once is told of with their project. Nobody is told what they did in person, but what their agents did. They are deleted ${NOTIFICATION_DAYS} days after the last thing they tell of.`,
+    description: `The newest first, without the right to see the history by day. ${VISIBLE} Each mention has its own; that of a comment goes with it, and several in one page or description by the same author are one. Deadlines are told to whoever is responsible for a task or watches it, at 8 o'clock of the account on the day before and after, and an hour before one with a time. Those of one morning share one notification per workspace. Everything else about one task, page, project or entry of a base is one notification as long as that is unread, and somebody who changes many tasks at once is told of with their project. Nobody is told what they did in person, but what their agents did. They are deleted ${NOTIFICATION_DAYS} days after the last thing they tell of.`,
     query: notificationListQuerySchema,
     responses: {
       200: z.object({
@@ -370,6 +400,16 @@ export const zusammenarbeitEndpoints: Endpoint[] = [
     description:
       "By name. Everybody with access to the project or teamspace of the page, also through a group or as an owner of the workspace.",
     params: pageParamsSchema,
+    query: mentionableListQuerySchema,
+    responses: { 200: mentionableListSchema },
+  },
+  {
+    method: "GET",
+    path: `${ENTRY}/mentionable`,
+    summary: "The people who can be mentioned in the comments of an entry",
+    description:
+      "By name. Everybody with access to the base, also through a group or as an owner of the workspace.",
+    params: baseEntryParamsSchema,
     query: mentionableListQuerySchema,
     responses: { 200: mentionableListSchema },
   },

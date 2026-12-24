@@ -60,7 +60,14 @@ export type Notification = {
   taskTitle: string | null;
   pageId: string | null;
   pageTitle: string | null;
-  /** Only of a mention in a comment. */
+  /** Null, like the four below, unless it is about an entry of a base. */
+  baseEntryId: string | null;
+  /** The value of its first field, null also when that is empty. */
+  baseEntryName: string | null;
+  baseTableId: string | null;
+  baseId: string | null;
+  baseName: string | null;
+  /** Only of a mention in a comment, of the task or the entry. */
   commentId: string | null;
   /** Only of a mention on a page. The block may be gone by now. */
   blockId: string | null;
@@ -102,12 +109,13 @@ const historyIn = (place: string) =>
 /**
  * Whether the actor may know who acted last on the notification n and at what time: like everywhere
  * only with the history, also of a mention in a description or on a page. Comments show it to
- * everybody who sees the task. About a project a comment tells nothing, because its task may have
+ * everybody who sees the task or the entry. About a project a comment tells nothing, because its task may have
  * become hidden since. A deadline tells of nobody.
  */
 const KNOWS = `CASE
   WHEN n.task_id IS NOT NULL THEN n.comment_id IS NOT NULL OR n.event = 'comment' OR EXISTS (
     SELECT 1 FROM task_project tp WHERE tp.task_id = n.task_id AND tp.grants AND ${historyIn("tp.project_id")})
+  WHEN n.base_entry_id IS NOT NULL THEN n.base_comment_id IS NOT NULL OR n.event = 'comment'
   WHEN n.page_id IS NOT NULL THEN EXISTS (
     SELECT 1 FROM page p WHERE p.id = n.page_id AND ${historyIn("p.place_id")})
   WHEN n.workspace_id IS NOT NULL THEN true
@@ -133,13 +141,16 @@ export function listNotifications(
               COALESCE(d.events, n.events) AS events, COALESCE(d.tasks, n.count) AS count,
               CASE WHEN n.comment_id IS NOT NULL THEN ${entryActor("c")}
                    WHEN n.inspection_event_id IS NOT NULL AND n.actor_id IS NULL THEN NULL
+                   WHEN n.base_comment_id IS NOT NULL THEN ${entryActor("bc")}
                    WHEN n.knows THEN ${entryActor("n", "actor_id")} END AS actor,
-              COALESCE(n.workspace_id, t.workspace_id, p.workspace_id, g.workspace_id) AS "workspaceId",
+              COALESCE(n.workspace_id, t.workspace_id, p.workspace_id, g.workspace_id, b.workspace_id) AS "workspaceId",
               g.id AS "projectId", g.name AS "projectName",
               CASE WHEN pl.kind = 'teamspace' THEN pl.id END AS "teamspaceId",
               CASE WHEN pl.kind = 'personal' THEN pl.id END AS "personalId",
               t.id AS "taskId", t.title AS "taskTitle", d.deadlines, n.page_id AS "pageId", p.title AS "pageTitle",
-              n.comment_id AS "commentId", n.block_id AS "blockId", ${utcDate("n.created_at")} AS "createdOn",
+              e.id AS "baseEntryId", app.base_entry_name(f.id, f.type, e.doc) #>> '{}' AS "baseEntryName",
+              e.table_id AS "baseTableId", b.id AS "baseId", b.name AS "baseName",
+              COALESCE(n.comment_id, n.base_comment_id) AS "commentId", n.block_id AS "blockId", ${utcDate("n.created_at")} AS "createdOn",
               CASE WHEN ie.id IS NOT NULL THEN json_build_object('id', i.id, 'kind', ie.kind,
                 'memberName', CASE WHEN i.member_id <> n.account_id THEN
                   (SELECT u.name FROM auth_user u WHERE u.id = i.member_id) END,
@@ -170,6 +181,12 @@ export function listNotifications(
          LEFT JOIN task_comment c ON c.id = n.comment_id
          LEFT JOIN inspection_event ie ON ie.id = n.inspection_event_id
          LEFT JOIN inspection i ON i.id = ie.inspection_id
+         LEFT JOIN base_comment bc ON bc.id = n.base_comment_id
+         LEFT JOIN base_entry e ON e.id = n.base_entry_id
+         LEFT JOIN base b ON b.id = e.base_id
+         LEFT JOIN LATERAL (
+           SELECT bf.id, bf.type FROM base_field bf WHERE bf.table_id = e.table_id
+            ORDER BY bf.position, bf.id LIMIT 1) f ON true
          LEFT JOIN page p ON p.id = n.page_id
          LEFT JOIN place pl ON pl.id = p.place_id
          LEFT JOIN project g ON g.id = COALESCE(n.project_id, p.place_id,
@@ -337,9 +354,11 @@ export function restoreNotification(
 
 /** Tells of an event that a trigger noticed, see app.queue_notification. For the worker. */
 export async function deliverNotification(payload: unknown): Promise<void> {
-  await query("SELECT app.deliver_notification($1::jsonb)", [
-    JSON.stringify(payload),
-  ]);
+  const deliver =
+    "baseEntryId" in (payload as object)
+      ? "app.deliver_entry_comment"
+      : "app.deliver_notification";
+  await query(`SELECT ${deliver}($1::jsonb)`, [JSON.stringify(payload)]);
 }
 
 /**

@@ -2,10 +2,7 @@ import type { Readable } from "node:stream";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import {
-  clientHasPlacePermission,
-  type ContentPlaceKind,
-} from "@/lib/permissions";
+import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
 import { getStorage, type ByteRange } from "@/lib/storage";
 import {
   FILE_WITH_VERSION,
@@ -35,22 +32,23 @@ export { cleanUpFiles } from "./cleanup";
 export * from "./text";
 
 /**
- * The files of a place, a project, a teamspace or a personal area. Reading and downloading needs
- * project.view there, uploading project.edit (see upload.ts). Until the virus scan has released a
+ * The files of a place: a project, a teamspace, a personal area or a base. Reading and downloading
+ * needs project.view there, uploading project.edit (see upload.ts). Until the virus scan has released a
  * version, everybody but its uploader keeps seeing the one before, or no file at all. The storage key
  * stays inside this module.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type FilePlace = { kind: ContentPlaceKind; id: string };
+export type FilePlace = { kind: PlaceKind; id: string };
 
 export type StoredFileInfo = {
   id: string;
-  /** Of the three only the one of the kind of place the file lies in is set. */
+  /** Of the four only the one of the kind of place the file lies in is set. */
   projectId: string | null;
   teamspaceId: string | null;
   personalId: string | null;
+  baseId: string | null;
   /** Null at the top of the place. */
   folderId: string | null;
   name: string;
@@ -78,13 +76,14 @@ export type FileField = keyof StoredFileInfo;
 const instant = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 const forHistory = (value: string) =>
-  `CASE WHEN app.has_place_permission(COALESCE(f.project_id, f.teamspace_id, f.personal_id), 'project.history') THEN ${value} END`;
+  `CASE WHEN app.has_place_permission(f.place_id, 'project.history') THEN ${value} END`;
 
 const FIELD_SQL: Record<FileField, string> = {
   id: "f.id",
   projectId: "f.project_id",
   teamspaceId: "f.teamspace_id",
   personalId: "f.personal_id",
+  baseId: "f.base_id",
   folderId: "f.folder_id",
   name: "v.name",
   contentType: "v.content_type",
@@ -142,10 +141,11 @@ export type FilePage = {
 // Only the start of the name, so that the cursor stays short. Indexed in this form.
 export const NAME_KEY = "lower(left(f.name, 60))";
 
-const PLACE_COLUMN: Record<ContentPlaceKind, string> = {
+const PLACE_COLUMN: Record<PlaceKind, string> = {
   project: "f.project_id",
   teamspace: "f.teamspace_id",
   personal: "f.personal_id",
+  base: "f.base_id",
 };
 
 /**

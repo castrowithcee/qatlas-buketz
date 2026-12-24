@@ -857,12 +857,12 @@ async function time([name, run]: Case): Promise<void> {
 async function sizes(admin: Client): Promise<void> {
   const { rows } = await admin.query<{ name: string; mb: string }>(
     `SELECT name, round(bytes / 1048576.0, 1)::text AS mb FROM (
-       SELECT 'app.base_entry_link with indexes' AS name, pg_total_relation_size('app.base_entry_link') AS bytes, 3 AS n
+       SELECT 'app.base_entry_link with indexes' AS name, pg_total_relation_size('app.base_entry_link_with_trash') AS bytes, 3 AS n
        UNION ALL
-       SELECT 'app.base_entry with indexes' AS name, pg_total_relation_size('app.base_entry') AS bytes, 0 AS n
-       UNION ALL SELECT 'table with toast', pg_table_size('app.base_entry'), 1
+       SELECT 'app.base_entry with indexes' AS name, pg_total_relation_size('app.base_entry_with_trash') AS bytes, 0 AS n
+       UNION ALL SELECT 'table with toast', pg_table_size('app.base_entry_with_trash'), 1
        UNION ALL SELECT indexrelid::regclass::text, pg_relation_size(indexrelid), 2
-         FROM pg_index WHERE indrelid = 'app.base_entry'::regclass) s ORDER BY n, name`,
+         FROM pg_index WHERE indrelid = 'app.base_entry_with_trash'::regclass) s ORDER BY n, name`,
   );
   console.log("\n| Size | MB |\n| --- | ---: |");
   for (const { name, mb } of rows) console.log(`| ${name} | ${mb} |`);
@@ -893,7 +893,9 @@ async function measure(admin: Client, only: string): Promise<void> {
     if (!test[0].includes(only)) continue;
     await time(test);
     // What was rolled back leaves dead rows behind.
-    await admin.query("VACUUM ANALYZE app.base_entry, app.base_entry_link");
+    await admin.query(
+      "VACUUM ANALYZE app.base_entry_with_trash, app.base_entry_link_with_trash",
+    );
   }
 }
 
