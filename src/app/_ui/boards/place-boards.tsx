@@ -8,6 +8,7 @@ import { buttonClass } from "../button";
 import { EmptyState } from "../empty-state";
 import { pageCreation } from "../place-pages";
 import { BoardTiles } from "./board-tiles";
+import { ImportNewBoard } from "./import-board";
 import { NewBoardButton } from "./new-board";
 
 type Where = { actor: Actor; workspaceId: string; place: BoardPlace };
@@ -37,11 +38,14 @@ export async function PlaceBoards(where: Where) {
           title="Noch kein Board"
           action={
             canEdit && (
-              <NewBoardButton
-                workspaceId={workspaceId}
-                place={place}
-                label="Erstes Board anlegen"
-              />
+              <div className="flex flex-wrap items-start justify-center gap-2">
+                <NewBoardButton
+                  workspaceId={workspaceId}
+                  place={place}
+                  label="Erstes Board anlegen"
+                />
+                <ImportNewBoard workspaceId={workspaceId} place={place} />
+              </div>
             )
           }
         >
@@ -56,12 +60,17 @@ export async function PlaceBoards(where: Where) {
         />
       )}
       {canEdit && (
-        <Link
-          href={placeTrashPath(place.id)}
-          className={`${buttonClass("quiet")} self-start text-sm`}
-        >
-          Papierkorb
-        </Link>
+        <div className="flex flex-wrap items-start gap-2">
+          {boards.length > 0 && (
+            <ImportNewBoard workspaceId={workspaceId} place={place} />
+          )}
+          <Link
+            href={placeTrashPath(place.id)}
+            className={`${buttonClass("quiet")} text-sm`}
+          >
+            Papierkorb
+          </Link>
+        </div>
       )}
     </section>
   );
@@ -84,12 +93,13 @@ export async function BoardsSection(where: Where) {
         />
       )}
       {canEdit && (
-        <div className="self-start">
+        <div className="flex flex-wrap items-start gap-2">
           <NewBoardButton
             workspaceId={workspaceId}
             place={place}
             look="quiet"
           />
+          <ImportNewBoard workspaceId={workspaceId} place={place} />
         </div>
       )}
     </section>

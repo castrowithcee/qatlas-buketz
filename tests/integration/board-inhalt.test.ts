@@ -48,7 +48,10 @@ type Version = {
 const project = `/projects/${team.project}`;
 const teamspace = `/teamspaces/${team.teamspace}`;
 let area = ""; // of the member
-const cookies = {} as Record<"member" | "colleague", string>;
+const cookies = {} as Record<
+  "member" | "colleague" | "admin" | "outsider",
+  string
+>;
 
 const create = (name = "Brett", place = project) =>
   ok(call("member", "POST", `${place}/boards`, { name }), 201);
@@ -145,7 +148,7 @@ beforeAll(async () => {
     "printenv",
     "BETTER_AUTH_SECRET",
   ]).trim();
-  for (const who of ["member", "colleague"] as const) {
+  for (const who of ["member", "colleague", "admin", "outsider"] as const) {
     const token = randomBytes(24).toString("hex");
     const signature = createHmac("sha256", secret)
       .update(token)
@@ -547,6 +550,28 @@ describe("access", () => {
       }
     }
     expect((await boardOf(board)).revision).toBe(1);
+  });
+
+  it("shows the page with the history to nobody without the right to it", async () => {
+    const board = await create("Seite");
+    const page = async (who: keyof typeof cookies) => {
+      const path = `/workspaces/${ws.own}/projekte/${team.project}/boards/${board.id}/verlauf`;
+      const response = await fetch(new URL(path, baseUrl), {
+        headers: { Cookie: cookies[who] },
+        redirect: "manual",
+      });
+      // A page that streams has answered 200 before it knows that there is nothing.
+      return (await response.text()).includes("Jetziger Stand");
+    };
+    expect(await page("member")).toBe(true);
+    expect(await page("admin")).toBe(false);
+    expect(await page("outsider")).toBe(false);
+    await ok(
+      call("member", "DELETE", `/boards/${board.id}`, undefined, {
+        "If-Match": "1",
+      }),
+    );
+    expect(await page("member")).toBe(false);
   });
 
   it("tells nobody what is on a board in a personal area", async () => {
