@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { text } from "node:stream/consumers";
 import { expect, hydrated, test } from "./fixtures";
 
 const viewports = {
@@ -67,11 +67,9 @@ for (const name of ["desktop", "phone"] as const) {
 
     const started = page.waitForEvent("download");
     await page.getByRole("link", { name: "JSON herunterladen" }).click();
-    // Waits for the end: an account runs one export at a time.
-    const file = await (await started).path();
-    expect(JSON.parse(await readFile(file, "utf8")).format).toBe(
-      "buketz-workspace",
-    );
+    // Read to the end: an account runs one export at a time.
+    const exported = await text(await (await started).createReadStream());
+    expect(JSON.parse(exported).format).toBe("buketz-workspace");
     expect(
       await page.evaluate(
         () =>
