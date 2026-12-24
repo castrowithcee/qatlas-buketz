@@ -57,7 +57,9 @@ type Member = {
 type Colleague = {
   name: string;
   email: string;
-  signIn: () => Promise<void>;
+  userId: string;
+  /** `into`: another context than the one of the member, so that both are signed in at once. */
+  signIn: (into?: BrowserContext) => Promise<void>;
   /** Makes the account a guest of the workspace; it stays a member of the project. */
   becomeGuest: () => void;
   /** Adds later comments of the member to a task. */
@@ -224,7 +226,8 @@ INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALU
     await provide({
       name,
       email: `${userId}@buketz.test`,
-      signIn: () => signInAs(context, userId),
+      userId,
+      signIn: (into = context) => signInAs(into, userId),
       becomeGuest() {
         sql(
           `UPDATE app.workspace_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'guest') WHERE workspace_id = '${member.workspace.id}' AND user_id = '${userId}';`,

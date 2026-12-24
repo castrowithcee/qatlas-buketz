@@ -1,10 +1,15 @@
+import type { Schema } from "@tiptap/pm/model";
 import type { Change } from "../change";
 import { selectedImage } from "./image";
 import { toolKey } from "../tool-state";
 
-/** Opens the choice of a file, where the schema has one. */
+/** Those of editors where files can be attached. The others do not offer it. */
+export const attaching = new WeakSet<Schema>();
+
+/** Opens the choice of a file. */
 export const openFilePicker: Change = (tr) => {
-  if (!tr.doc.type.schema.nodes.file) return false;
+  const { schema } = tr.doc.type;
+  if (!schema.nodes.file || !attaching.has(schema)) return false;
   tr.setMeta(toolKey, { tool: "files" });
   return true;
 };

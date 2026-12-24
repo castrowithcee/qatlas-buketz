@@ -1,9 +1,18 @@
 import { z } from "zod";
 import { SHARED_CONTENT_FORMATS } from "@/lib/shares/formats";
-import type { Endpoint } from "../contract";
+import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { fileContentQuerySchema } from "./dateien";
-import { pageParamsSchema } from "./projektwissen";
+import {
+  MARKDOWN_MEDIA_TYPE,
+  pageContentInsertQuerySchema,
+  pageContentInsertSchema,
+  pageContentSchema,
+  pageContentWriteQuerySchema,
+  pageContentWrittenSchema,
+  pageParamsSchema,
+  titleField,
+} from "./projektwissen";
 import { workspaceParamsSchema } from "./zugriff";
 
 const refSchema = z.object({ id: z.uuid(), title: z.string() });
@@ -28,6 +37,10 @@ export const sharedPageCursorSchema = z.object({
 const sharedPageSchema = z.object({
   ...listedShape,
   workspaceId: z.uuid(),
+  version: z.int().meta({
+    description:
+      "Of the title, needed to change it. It is another one with another title and says nothing more.",
+  }),
   updatedOn: z.string().meta({
     description:
       "Date of the last change of title, type or content in UTC, YYYY-MM-DD.",
@@ -82,6 +95,14 @@ export const sharedContentQuerySchema = z.strictObject({
   }),
 });
 
+export const sharedContentWriteQuerySchema = pageContentWriteQuerySchema.omit({
+  section: true,
+});
+export const sharedPageChangeSchema = z.strictObject({
+  version: versionField,
+  title: titleField,
+});
+
 const listOf = (shape: z.ZodRawShape) =>
   z.object({
     data: z.array(z.object(shape).partial()),
@@ -93,6 +114,11 @@ const listOf = (shape: z.ZodRawShape) =>
 const PAGE = "/api/v1/shared-pages/{pageId}";
 const NO_PLACE =
   "Nothing tells where the page lies, which pages are around it, who worked on it or at what time. 404 for a page that is not shared with the account, whether or not it exists, in the trash, and for a token that is restricted to places or leaves out personal areas.";
+
+const NEEDS_EDIT =
+  "Needs a share that lets the account edit the page, and a token that may write.";
+const NEW_TARGETS =
+  "New references may only point to what the account sees without this page, or to pages that are shared with it. Everything else is refused like an object that does not exist, also what the page showed earlier. Files cannot be uploaded to a shared page.";
 
 /** Sharing itself has none: a token shares nothing. */
 export const geteilteSeitenEndpoints: Endpoint[] = [
@@ -115,6 +141,16 @@ export const geteilteSeitenEndpoints: Endpoint[] = [
     responses: { 200: sharedPageSchema },
   },
   {
+    method: "PATCH",
+    path: PAGE,
+    summary: "Change the title of a shared page",
+    description: `Nothing else of it can be changed besides its content. ${NEEDS_EDIT} ${NO_PLACE}`,
+    params: pageParamsSchema,
+    body: sharedPageChangeSchema,
+    responses: { 200: sharedPageSchema },
+    versioned: true,
+  },
+  {
     method: "GET",
     path: `${PAGE}/subpages`,
     summary: "The subpages of a shared page",
@@ -127,11 +163,37 @@ export const geteilteSeitenEndpoints: Endpoint[] = [
     method: "GET",
     path: `${PAGE}/content`,
     summary: "The content of a shared page",
-    description: `As Markdown or HTML, with 'Keine Berechtigung' in the place of the title for everything that the account does not see, also for links into this instance. The IDs of such objects are left out, so the Markdown is no base for a change. The ETag holds the revision, only for an account that may edit the page. ${NO_PLACE}`,
+    description: `As Markdown or HTML, with 'Keine Berechtigung' in the place of the title for everything that the account does not see, also for links into this instance. The IDs of such objects are left out. The Markdown can be sent back like that of a page in a place. The ETag holds the revision, only for an account that may edit the page. ${NO_PLACE}`,
     params: pageParamsSchema,
     query: sharedContentQuerySchema,
     responses: { 200: "page" },
     errors: [503],
+  },
+  {
+    method: "PUT",
+    path: `${PAGE}/content`,
+    summary: "Replace the content of a shared page",
+    description: `Like that of a page in a place, for the whole page only: with the revision from the ETag in If-Match, as ${MARKDOWN_MEDIA_TYPE} or as JSON, with the same conflicts. Blocks that come back as they were read keep what they hold, also what reads 'Keine Berechtigung'. A block that is changed or left out would lose it: that is 409 content_would_be_lost with the loss hidden, unless allow_loss has it. ${NEW_TARGETS} ${NEEDS_EDIT} ${NO_PLACE}`,
+    params: pageParamsSchema,
+    query: sharedContentWriteQuerySchema,
+    body: pageContentSchema,
+    markdownBody: true,
+    responses: { 200: pageContentWrittenSchema },
+    versioned: "revision",
+    errors: [413, 503],
+  },
+  {
+    method: "POST",
+    path: `${PAGE}/content`,
+    summary: "Insert content into a shared page",
+    description: `Like that of a page in a place: adds Markdown at position and leaves the rest as it is. ${NEW_TARGETS} ${NEEDS_EDIT} ${NO_PLACE}`,
+    params: pageParamsSchema,
+    query: pageContentInsertQuerySchema,
+    body: pageContentInsertSchema,
+    markdownBody: true,
+    responses: { 200: pageContentWrittenSchema },
+    versioned: "revision",
+    errors: [413, 503],
   },
   {
     method: "GET",

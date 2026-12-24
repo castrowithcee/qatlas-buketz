@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
@@ -18,6 +19,8 @@ export type SharedPage = {
   id: string;
   workspaceId: string;
   title: string;
+  /** Of the title, for a change of it. See sharedTitleVersion. */
+  version: number;
   /** Of the last change of title, type or content, as calendar date in UTC. */
   updatedOn: string;
   canEdit: boolean;
@@ -26,6 +29,14 @@ export type SharedPage = {
   /** Only told where a share reaches them. */
   hasSubpages: boolean;
 };
+
+/**
+ * Another number for another title. Made of the title alone: the version of the page also counts
+ * that it is moved, and both that and the number of an entry in the history tell what a share hides.
+ */
+export const sharedTitleVersion = (title: string): number =>
+  1 +
+  (createHash("sha256").update(title).digest().readUInt32BE() % 999_999_999);
 
 const HAS_SUBPAGES = `(p.id IN (SELECT app.shared_with_subpages())
   AND EXISTS (SELECT 1 FROM page s WHERE s.parent_id = p.id AND s.deleted_at IS NULL))`;
@@ -37,7 +48,7 @@ export function getSharedPage(
   if (!UUID.test(pageId)) return Promise.resolve(null);
   return withActingAccount(actor, (client) =>
     withSharedPages(client, async () => {
-      const { rows } = await client.query<SharedPage>(
+      const { rows } = await client.query<Omit<SharedPage, "version">>(
         `WITH RECURSIVE up (id, parent_id, title, height) AS (
            SELECT p.id, p.parent_id, p.title, 0 FROM page p WHERE p.id = $1
            UNION ALL
@@ -54,7 +65,8 @@ export function getSharedPage(
            FROM page p WHERE p.id = $1 AND ${isShared("p.id")}`,
         [pageId],
       );
-      return rows[0] ?? null;
+      const [page] = rows;
+      return page ? { ...page, version: sharedTitleVersion(page.title) } : null;
     }),
   );
 }
@@ -100,13 +112,28 @@ export function listSharedSubpages(
 }
 
 /** Inside withSharedPages. */
-export async function clientHasSharedPage(
+export const clientHasSharedPage = async (
   client: PoolClient,
   pageId: string,
-): Promise<boolean> {
-  const { rows } = await client.query(
-    `SELECT 1 FROM page p WHERE p.id = $1 AND ${isShared("p.id")}`,
+): Promise<boolean> => (await selectSharedPlace(client, pageId)) !== null;
+
+/**
+ * Where a shared page lies, which never goes into an answer, and whether the actor may edit it.
+ * Inside withSharedPages.
+ */
+export async function selectSharedPlace(
+  client: PoolClient,
+  pageId: string,
+): Promise<{ placeId: string; workspaceId: string; canEdit: boolean } | null> {
+  const { rows } = await client.query<{
+    placeId: string;
+    workspaceId: string;
+    canEdit: boolean;
+  }>(
+    `SELECT p.place_id AS "placeId", p.workspace_id AS "workspaceId",
+            p.id IN (SELECT app.shared_pages('project.edit')) AS "canEdit"
+       FROM page p WHERE p.id = $1 AND ${isShared("p.id")}`,
     [pageId],
   );
-  return rows.length === 1;
+  return rows[0] ?? null;
 }

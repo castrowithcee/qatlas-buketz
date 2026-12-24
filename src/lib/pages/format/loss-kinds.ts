@@ -21,6 +21,8 @@ export const LOSS_KINDS = [
   "mention",
   "underline",
   "color",
+  /** What a changed block holds beside what its author was given of a shared page. */
+  "hidden",
 ] as const;
 export type LossKind = (typeof LOSS_KINDS)[number];
 
