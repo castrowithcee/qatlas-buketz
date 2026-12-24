@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, hydrated, sql, test } from "./fixtures";
+import { expect, hydrated, reload, sql, test } from "./fixtures";
 
 // A month far ahead, so that nothing depends on the clock: "heute" is never in it.
 const MONTH = "monat=2031-03";
@@ -227,7 +227,7 @@ test.describe("on a wide screen", () => {
     await expect(inside(from, title)).toBeVisible();
 
     member.mayEdit(false);
-    await page.reload();
+    await reload(page);
     await expect(inside(from, title)).toBeVisible();
     await expect(page.locator("[data-drag-item]")).toHaveCount(0);
     await expect(

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, hydrated, sql, test } from "./fixtures";
+import { expect, hydrated, reload, sql, test } from "./fixtures";
 import { layer, lift, pull, send, uncover, type Point } from "./touch";
 
 test.use({
@@ -207,7 +207,7 @@ test("offers a reader nothing", async ({ page, member }) => {
   await expect(layer(page)).toHaveCount(0);
 
   member.mayEdit(false);
-  await page.reload();
+  await reload(page);
   await hydrated(link);
   await expect(
     page.getByRole("button", { name: `Aktionen für ${title}` }),
