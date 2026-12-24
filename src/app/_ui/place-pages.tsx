@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/values";
@@ -14,6 +15,7 @@ import {
   placePagesPath,
   placeTrashPath,
 } from "@/lib/auth/routes";
+import type { Heading } from "@/lib/pages/format/html";
 import {
   getPageBody,
   getPageCreation,
@@ -25,6 +27,7 @@ import {
 } from "@/lib/pages";
 import { buttonClass } from "./button";
 import { DeletedPage } from "./deleted-page";
+import { OUTLINE_PINNED_COOKIE } from "./device-prefs";
 import { EditablePage } from "./editable-page";
 import { EmptyState } from "./empty-state";
 import { HistoryLink } from "./history/history-link";
@@ -34,6 +37,9 @@ import { LinkSection } from "./link-section";
 import { PageBodyView } from "./page-content";
 import { PageCommands, PageMenu } from "./page-commands";
 import { NewPageForm } from "./page-form";
+import { OutlineButton, OutlineButtonRoom } from "./page-outline-button";
+import { OutlineMargin } from "./page-outline-margin";
+import { OutlineProvider } from "./page-outline-source";
 import { PagePath } from "./page-path";
 import { PageTree, RevealPage } from "./page-tree";
 import { NewPageLink, PageTreeButton } from "./page-tree-panel";
@@ -210,7 +216,7 @@ export function PageHead({
       workspaceId={workspaceId}
       place={place}
       canEdit={canEdit}
-      className="border-rule @container col-span-full border-b"
+      className="border-rule @container col-span-full row-start-1 border-b"
     >
       <header className="flex min-h-12 items-center gap-1.5 px-1 py-1 md:px-4 @max-[16rem]:flex-wrap">
         <Link
@@ -227,10 +233,13 @@ export function PageHead({
         <h1 className="min-w-16 font-[650] wrap-anywhere">{title}</h1>
         {menu}
         {action && <div className="ml-auto shrink-0">{action}</div>}
+        <OutlineButtonRoom />
       </header>
     </PageCommands>
   );
 }
+
+const NO_HEADINGS: Heading[] = [];
 
 export async function PlacePage({
   actor,
@@ -274,15 +283,19 @@ export async function PlacePage({
   }
   const { canCreate: canEdit } = creation;
   const { ancestors } = page;
-  const [body, steps] = await Promise.all([
+  const [body, steps, jar] = await Promise.all([
     getPageBody(actor, page.id),
     canEdit
       ? getPageSteps(actor, place, page.id, ancestors.at(-1)?.id ?? null)
       : null,
+    cookies(),
   ]);
   if (!body) notFound();
   return (
-    <>
+    <OutlineProvider
+      key={page.id}
+      headings={body.status === "ok" ? body.headings : NO_HEADINGS}
+    >
       <PageHead
         workspaceId={workspaceId}
         place={place}
@@ -319,38 +332,49 @@ export async function PlacePage({
           )
         }
       />
-      <article className={PAGE_BODY}>
-        <div className="text-muted flex flex-wrap items-center gap-x-4 gap-y-1 text-sm wrap-anywhere">
-          <LastChange {...page.lastChange} />
-          <p>Typ: {page.typeName}</p>
+      {/* At its place in the head, and in view on a long page. */}
+      <div className="pointer-events-none z-20 col-span-full row-start-1 row-end-3 flex items-start justify-end pt-0.5 pr-1">
+        <div className="bg-bg rounded-control pointer-events-auto sticky top-[env(safe-area-inset-top)]">
+          <OutlineButton />
         </div>
-        <EditablePage
-          key={page.id}
-          canEdit={canEdit}
-          accountId={actor.accountId}
-          workspaceId={workspaceId}
-          placeKind={place.kind}
-          placeId={place.id}
-          pageId={page.id}
-          maxFileBytes={maxFileBytes()}
-        >
-          <PageBodyView body={body} />
-        </EditablePage>
-        <LinkSection
-          actor={actor}
-          workspaceId={workspaceId}
-          kind="page"
-          id={page.id}
-          title="Verknüpfungen"
-          addKinds={["task", "page"]}
+      </div>
+      <div className="col-start-2 row-start-2 flex min-w-0">
+        <article className={PAGE_BODY}>
+          <div className="text-muted flex flex-wrap items-center gap-x-4 gap-y-1 text-sm wrap-anywhere">
+            <LastChange {...page.lastChange} />
+            <p>Typ: {page.typeName}</p>
+          </div>
+          <EditablePage
+            key={page.id}
+            canEdit={canEdit}
+            accountId={actor.accountId}
+            workspaceId={workspaceId}
+            placeKind={place.kind}
+            placeId={place.id}
+            pageId={page.id}
+            maxFileBytes={maxFileBytes()}
+          >
+            <PageBodyView body={body} hasOutline />
+          </EditablePage>
+          <LinkSection
+            actor={actor}
+            workspaceId={workspaceId}
+            kind="page"
+            id={page.id}
+            title="Verknüpfungen"
+            addKinds={["task", "page"]}
+          />
+        </article>
+        <OutlineMargin
+          isPinned={jar.get(OUTLINE_PINNED_COOKIE)?.value === "1"}
         />
-      </article>
+      </div>
       <RevealPage
         place={place}
         ancestors={ancestors.map(({ id }) => id)}
         pageId={page.id}
       />
-    </>
+    </OutlineProvider>
   );
 }
 

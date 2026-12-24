@@ -16,6 +16,7 @@ import { Rename } from "@/app/_ui/rename";
 import { Sheet } from "@/app/_ui/sheet";
 import { ARCHIVE, placeForm, RENAME } from "@/app/_ui/sidebar-actions";
 import { SYMBOL, useSymbolWindow } from "@/app/_ui/symbol-window";
+import { useWatch, withWatch } from "@/app/_ui/watch";
 import { projectPath, projectSettingsPath } from "@/lib/auth/routes";
 import type { NewPlaceGroups } from "@/lib/groups";
 import { renameProjectAction } from "./actions";
@@ -211,6 +212,9 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
     useProjects();
   const [choosing, setChoosing] = useState(false);
   const { id, name, archived, canManage, statusId } = project;
+  const watch = useWatch({ kind: "project", id }, (tone, text) =>
+    tell({ tone, text }),
+  );
 
   const items: MenuItem[] = choosing
     ? [
@@ -251,6 +255,7 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
       return setChoosing(chosen === "status");
     }
     tell(null);
+    if (watch.select(chosen)) return;
     if (chosen.startsWith(STATUS)) {
       const next = chosen.slice(STATUS.length) || null;
       if (next !== statusId) setStatus(project, next);
@@ -267,9 +272,10 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
       <Menu
         label={`Aktionen für Projekt ${name}`}
         look="quiet"
-        items={items}
+        items={choosing ? items : withWatch(items, watch.items)}
         onSelect={(chosen) => void select(chosen)}
         onToggle={(isOpen) => {
+          watch.load(isOpen);
           if (!isOpen) setChoosing(false);
         }}
       />

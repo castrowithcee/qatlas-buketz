@@ -37,6 +37,7 @@ import {
 import { RowPulled } from "./swipe-row";
 import { SYMBOL, useSymbolWindow } from "./symbol-window";
 import { offerUndo } from "./undo";
+import { SaidLine, useWatch, withWatch, type Said, type Tell } from "./watch";
 
 /** The page as it was shown when its menu was used. */
 export type CommandPage = { id: string; title: string; version: number };
@@ -103,6 +104,7 @@ type Commands = {
   describeMove: (drop: Drop) => string | null;
   addBelow: (page: CommandPage) => void;
   remove: (page: CommandPage, parent: Parent | null) => void;
+  tell: Tell;
 };
 const Context = createContext<Commands | null>(null);
 
@@ -193,7 +195,7 @@ export function PageCommands({
   } | null>(null);
   const [message, setMessage] = useState<{
     text: string;
-    look: "hidden" | "error";
+    look: "hidden" | "info" | "error";
   } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const awaited = useRef<{ id: string; until: number } | null>(null);
@@ -384,6 +386,7 @@ export function PageCommands({
   };
 
   const commands: Commands = {
+    tell: (look, text) => setMessage({ look, text }),
     open: (name, page, parent) => {
       setMessage(null);
       setSheet({ name, page, parent });
@@ -415,7 +418,7 @@ export function PageCommands({
           </p>
           {message && message.look !== "hidden" && (
             <div className="bg-raise rounded-box sticky top-0 z-10 mb-2">
-              <Notice tone="error">{message.text}</Notice>
+              <Notice tone={message.look}>{message.text}</Notice>
             </div>
           )}
         </>
@@ -489,6 +492,12 @@ export function PageMenu({
   parents: Parent[];
 }) {
   const commands = useContext(Context);
+  // Without the right to edit there is no other place for it.
+  const [said, setSaid] = useState<Said | null>(null);
+  const watch = useWatch(
+    { kind: "page", id: page.id },
+    commands?.tell ?? ((tone, text) => setSaid({ tone, text })),
+  );
   // A level may hold hundreds of rows, so the items come with the first click.
   const [used, setUsed] = useState(false);
   const isPulled = useContext(RowPulled);
@@ -596,9 +605,15 @@ export function PageMenu({
         icon="actions"
         // In pixels: with large text it would take the room of the title.
         className="min-w-[32px]! shrink-0 px-0! pointer-coarse:min-w-[44px]!"
-        items={used || isPulled ? items : []}
-        onSelect={(chosen) => items.find(({ id }) => id === chosen)!.run()}
+        items={used || isPulled ? withWatch(items, watch.items) : []}
+        onSelect={(chosen) => {
+          if (!watch.select(chosen)) {
+            items.find(({ id }) => id === chosen)!.run();
+          }
+        }}
+        onToggle={watch.load}
       />
+      {said && <SaidLine {...said} />}
     </span>
   );
 }

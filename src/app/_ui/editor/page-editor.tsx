@@ -1,12 +1,12 @@
 "use client";
 
 import type { Editor } from "@tiptap/core";
-import { useEffect, useMemo, useState } from "react";
-import type { Heading } from "@/lib/pages/format/html";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_BLOCKS } from "@/lib/pages/format/limits";
 import type { UploadPlace } from "../uploads/uploads";
 import type { PageDisplay } from "../editable-page";
-import { Outline } from "../page-outline";
+import { OutlineButtonRoom } from "../page-outline-button";
+import { useSetLiveOutline } from "../page-outline-source";
 import { followChanges } from "../follow-changes";
 import { loadTitlesAction } from "./actions";
 import { loadFileStatesAction } from "./files/actions";
@@ -14,6 +14,7 @@ import { FileStates } from "./files/states";
 import { previewsFrom } from "./links/source";
 import { LiveEditor, type LiveWords } from "./live-editor";
 import { mentionsFrom } from "./mention-search";
+import { headingsOf, putCursor } from "./outline";
 import { findFrom } from "./reference-search";
 
 export type PageEditorProps = {
@@ -50,22 +51,51 @@ const WORDS: LiveWords = {
   manyBlocks: "Diese Seite hat",
 };
 
-function headingsOf(editor: Editor): Heading[] {
-  const headings: Heading[] = [];
-  editor.state.doc.descendants((node) => {
-    const { id, level } = node.attrs;
-    const text = node.textContent.trim();
-    if (node.type.name === "heading" && id && text) {
-      headings.push({ id: `block-${id}`, level, text });
-    }
-    return !node.isTextblock && !node.isAtom;
-  });
-  return headings;
+const NO_OUTLINE = { headings: [], focus: () => false };
+
+/** Tells what stands beside the page its headings as they are now, also those that others write. */
+function useLiveOutline(onDisplay: PageEditorProps["onDisplay"]) {
+  const set = useSetLiveOutline();
+  const editor = useRef<Editor>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const focus = useCallback(
+    (id: string) => editor.current !== null && putCursor(editor.current, id),
+    [],
+  );
+
+  function read(changed: Editor) {
+    clearTimeout(timer.current);
+    if (changed.isDestroyed) return;
+    editor.current = changed;
+    const { headings, isLoading } = headingsOf(changed);
+    set((now) =>
+      now?.focus === focus &&
+      JSON.stringify(now.headings) === JSON.stringify(headings)
+        ? now
+        : { headings, focus },
+    );
+    // A title that arrives is no change of the text.
+    if (isLoading) timer.current = setTimeout(() => read(changed), 500);
+  }
+  const show = useCallback(
+    (display: PageDisplay) => {
+      if (display !== "editor") {
+        clearTimeout(timer.current);
+        editor.current = null;
+        // Those of the HTML count again, if that is what is shown.
+        set(display === "html" ? null : NO_OUTLINE);
+      }
+      onDisplay(display);
+    },
+    [set, onDisplay],
+  );
+  return { read, show };
 }
 
 /** The page to write in. */
 export function PageEditor(props: PageEditorProps) {
-  const [headings, setHeadings] = useState<Heading[]>([]);
+  const outline = useLiveOutline(props.onDisplay);
   const { accountId, workspaceId, placeKind, placeId, pageId, maxFileBytes } =
     props;
   const [states] = useState(() => new FileStates(loadFileStatesAction));
@@ -99,13 +129,9 @@ export function PageEditor(props: PageEditorProps) {
       findTargets={findFrom("page", props.pageId)}
       previews={previewsFrom("page", props.pageId)}
       mentions={mentionsFrom("page", props.pageId)}
-      outline={<Outline headings={headings} />}
-      onSettled={(editor) => {
-        const now = headingsOf(editor);
-        setHeadings((before) =>
-          JSON.stringify(before) === JSON.stringify(now) ? before : now,
-        );
-      }}
+      action={() => <OutlineButtonRoom />}
+      onEdit={outline.read}
+      onDisplay={outline.show}
     />
   );
 }

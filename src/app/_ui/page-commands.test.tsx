@@ -139,6 +139,8 @@ describe("the menu of a page", () => {
       "Symbol ändern",
       "Unterseite anlegen",
       "Typ ändern",
+      "Beobachten",
+      "Stummschalten",
       "Nach oben",
       "Nach unten",
       "Einrücken",

@@ -7,6 +7,7 @@ import { TaskMenu } from "./task-menu";
 import { TaskStand } from "./task-stand";
 
 vi.mock("../../einstellungen/papierkorb/actions", () => ({}));
+vi.mock("@/app/_ui/watch-actions", () => ({}));
 
 afterEach(cleanup);
 
@@ -20,20 +21,23 @@ const task = {
 const action: TaskAction = {
   id: "delete",
   label: "Löschen",
+  danger: true,
   allowed: ({ canEdit }) => canEdit,
   Run: () => null,
 };
 
 describe("TaskMenu", () => {
-  it("appears only with an entry the account may use", () => {
-    render(<TaskMenu {...task} canEdit actions={[]} />);
+  const entries = () =>
+    screen
+      .getAllByRole("menuitem", { hidden: true })
+      .map((item) => item.textContent);
+
+  it("offers watching to everybody and the rest to whoever may", () => {
     render(<TaskMenu {...task} canEdit={false} actions={[action]} />);
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(entries()).toEqual(["Beobachten", "Stummschalten"]);
+    cleanup();
     render(<TaskMenu {...task} canEdit actions={[action]} />);
-    expect(screen.getByRole("button", { name: "Aktionen" })).toBeTruthy();
-    expect(screen.getByRole("menuitem", { hidden: true }).textContent).toBe(
-      "Löschen",
-    );
+    expect(entries()).toEqual(["Beobachten", "Stummschalten", "Löschen"]);
   });
 
   it("stands in the head of the task, and not for a deleted task", () => {

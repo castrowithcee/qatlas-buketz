@@ -3,7 +3,14 @@ import { Outline } from "./page-outline";
 import { withSymbols } from "./symbol-html";
 
 /** What a page says: the headings to jump to and the content. */
-export function PageBodyView({ body }: { body: PageBody }) {
+export function PageBodyView({
+  body,
+  hasOutline = false,
+}: {
+  body: PageBody;
+  /** The headings are already shown beside it. */
+  hasOutline?: boolean;
+}) {
   if (body.status === "busy") {
     return (
       <p role="status" className="text-muted">
@@ -17,7 +24,7 @@ export function PageBodyView({ body }: { body: PageBody }) {
   }
   return (
     <>
-      <Outline headings={body.headings} />
+      {!hasOutline && <Outline headings={body.headings} />}
       {/* Only the output of the converter, which has passed its allow list. */}
       <div
         className="page-content"

@@ -1,14 +1,20 @@
 import type { ActorRef } from "@/app/_ui/actor";
-import type { ObjectSymbol, SignKind } from "@/app/_ui/symbol";
+import type { ObjectSymbol } from "@/app/_ui/symbol";
+import type { WatchTarget } from "@/app/_ui/watch";
+import { getTimeZone } from "@/lib/accounts/time-zone";
 import type { Actor } from "@/lib/auth/actor";
 import {
   listNotifications,
   type Notification,
   type NotificationPosition,
 } from "@/lib/notifications";
-import { notificationTarget, notificationText } from "@/lib/notifications/text";
+import {
+  DEADLINE_LABELS,
+  EVENT_LABELS,
+  notificationTarget,
+  notificationText,
+} from "@/lib/notifications/text";
 import { readSymbolsOf } from "@/lib/symbols/read";
-import { entryTime } from "../workspaces/[id]/projekte/[projectId]/aufgaben/detail/entry-time";
 
 const PAGE = 20;
 
@@ -17,56 +23,109 @@ export type NotificationItem = {
   /** Null when the account may not know who it was. */
   actor: ActorRef | null;
   text: string;
-  /** The page or project it is about, for its symbol. A task has none, its project stands for it. */
-  about: { kind: SignKind; id: string; symbol: ObjectSymbol | null } | null;
-  /** Only the day when the account may not know the time. */
+  /** Of the page it is about, for its symbol. */
+  page: { id: string; symbol: ObjectSymbol | null } | null;
+  /** Where it happened, or what it is about. */
+  projectId: string | null;
+  /** Where it happened, if it names one. */
+  project: string | null;
+  /** What it tells of one by one, empty when there is nothing to unfold. */
+  parts: string[];
+  /** The day in the zone of the account, only that of UTC when it may not know the time. */
+  day: string;
+  /** The time in that zone, null like the actor. */
+  clock: string | null;
   dateTime: string;
-  time: string;
   href: string;
   /** Marked as read when it is opened. A mention in a comment is once that is shown. */
   readOnOpen: boolean;
   read: boolean;
+  deadline: boolean;
+  /** What to watch or mute, null when it is about several tasks. */
+  watch: WatchTarget | null;
 };
 
-const day = new Intl.DateTimeFormat("de-DE", {
-  dateStyle: "short",
-  timeZone: "UTC",
-});
+/** As YYYY-MM-DD. */
+export const dayIn = (timeZone: string, instant: Date) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(instant);
+
+function partsOf(item: Notification): string[] {
+  if (item.count < 2) return [];
+  if (item.deadlines) {
+    return item.deadlines.map(
+      ({ title, kind }) => `${DEADLINE_LABELS[kind]}: „${title}“`,
+    );
+  }
+  return item.events.flatMap((event) =>
+    event in EVENT_LABELS
+      ? [EVENT_LABELS[event as keyof typeof EVENT_LABELS]]
+      : [],
+  );
+}
+
+function watchOf(item: Notification): NotificationItem["watch"] {
+  if (item.pageId) return { kind: "page", id: item.pageId };
+  if (item.taskId) return { kind: "task", id: item.taskId };
+  if (item.deadlines || !item.projectId) return null;
+  return { kind: "project", id: item.projectId };
+}
 
 /** What the page shows of a notification. */
 export const toItem = (
   item: Notification,
+  timeZone: string,
   symbolOf: (id: string) => ObjectSymbol | null = () => null,
-): NotificationItem => ({
-  id: item.id,
-  actor: item.actor,
-  text: notificationText(item),
-  about: item.pageId
-    ? { kind: "page", id: item.pageId, symbol: symbolOf(item.pageId) }
-    : item.projectId
-      ? { kind: "project", id: item.projectId, symbol: null }
+): NotificationItem => {
+  const at = item.createdAt ? new Date(item.createdAt) : null;
+  return {
+    id: item.id,
+    actor: item.actor,
+    text: notificationText(item),
+    page: item.pageId
+      ? { id: item.pageId, symbol: symbolOf(item.pageId) }
       : null,
-  dateTime: item.createdAt ?? item.createdOn,
-  time: item.createdAt
-    ? entryTime(item.createdAt)
-    : day.format(new Date(item.createdOn)),
-  href: notificationTarget(item),
-  readOnOpen: item.commentId === null,
-  read: item.readAt !== null,
-});
+    projectId: item.projectId,
+    project: item.taskId || item.pageId ? item.projectName : null,
+    parts: partsOf(item),
+    day: at ? dayIn(timeZone, at) : item.createdOn,
+    clock:
+      at &&
+      new Intl.DateTimeFormat("de-DE", {
+        timeZone,
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(at),
+    dateTime: item.createdAt ?? item.createdOn,
+    href: notificationTarget(item),
+    readOnOpen: item.commentId === null,
+    read: item.readAt !== null,
+    deadline: item.deadlines !== null,
+    watch: watchOf(item),
+  };
+};
 
 /** A page of the notifications, the newest first. */
 export async function notificationPage(
   actor: Actor,
   after: NotificationPosition | null,
+  unread = false,
 ) {
-  const page = await listNotifications(actor, { limit: PAGE, after });
+  const [page, timeZone] = await Promise.all([
+    listNotifications(actor, { limit: PAGE, after, unread }),
+    getTimeZone(actor),
+  ]);
   const symbolOf = await readSymbolsOf(
     actor,
     page.items.flatMap(({ pageId }) => pageId ?? []),
   );
   return {
-    items: page.items.map((item) => toItem(item, symbolOf)),
+    items: page.items.map((item) => toItem(item, timeZone, symbolOf)),
     next: page.next ? `${page.next.at}_${page.next.id}` : null,
+    today: dayIn(timeZone, new Date()),
   };
 }

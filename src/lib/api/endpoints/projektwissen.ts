@@ -617,6 +617,39 @@ export const pagePlacePreviewSchema = z.object({
       }),
     })
     .meta({ description: PAGE_FILES }),
+  endingShares: z
+    .object({
+      total: z.int(),
+      shares: z
+        .array(
+          z.object({
+            page: z.object({ id: z.uuid(), title: z.string() }).meta({
+              description:
+                "The shared page. One above the pages that move ends its share only for them.",
+            }),
+            kind: z.enum(["account", "group", "invitation"]),
+            id: z.uuid().nullable().meta({
+              description: "Of the account or group, null for an invitation.",
+            }),
+            name: z.string().nullable().meta({
+              description:
+                "The address for an invitation. null for a group that the account does not see.",
+            }),
+            role: z.string().meta({ description: "Name of the role." }),
+            subpages: z.boolean().meta({
+              description: "Whether it is for everything below the page too.",
+            }),
+          }),
+        )
+        .meta({
+          description:
+            "All of them for a signed-in person who manages the current place. Empty for a token and for everybody else, who only learn the number.",
+        }),
+    })
+    .meta({
+      description:
+        "The shares of single pages that end, because none goes along to another place.",
+    }),
 });
 
 export const trashedPageShape = {

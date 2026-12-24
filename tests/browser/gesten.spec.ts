@@ -1,5 +1,6 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect, hydrated, sql, test } from "./fixtures";
+import { layer, lift, pull, send, uncover, type Point } from "./touch";
 
 test.use({
   viewport: { width: 375, height: 812 },
@@ -7,51 +8,14 @@ test.use({
   hasTouch: true,
 });
 
-type Point = { x: number; y: number };
-
-/** Fingers on an element. Playwright itself only taps, so the events are made here. */
-const send = (on: Locator, type: string, ...points: Point[]) => {
-  const touches = points.map(({ x, y }, identifier) => ({
-    identifier,
-    clientX: x,
-    clientY: y,
-  }));
-  return on.dispatchEvent(type, { touches, targetTouches: touches });
-};
-
-/** Puts a finger down and moves it in three steps, without lifting it. */
-async function pull(
-  on: Locator,
-  by: Partial<Point>,
-  from: Partial<Point> = {},
-) {
-  const { x = 0, y = 0 } = by;
-  const start = { x: 150, y: 300, ...from };
-  await send(on, "touchstart", start);
-  for (const part of [0.2, 0.6, 1]) {
-    await send(on, "touchmove", {
-      x: start.x + x * part,
-      y: start.y + y * part,
-    });
-  }
-}
-const lift = (on: Locator) => send(on, "touchend");
 /** So that lifting it is no quick movement. */
 const rest = (page: Page) => page.waitForTimeout(150);
 
 const task = (page: Page, title: string) =>
   page.getByRole("main").getByRole("link", { name: title });
-const layer = (page: Page) => page.locator("[data-swipe-layer]");
 const button = (page: Page, name: string) =>
   layer(page).locator("button", { hasText: name });
 const undo = (page: Page) => page.getByRole("button", { name: "Rückgängig" });
-
-/** The effects of a page follow its first rendering: tries until the row uncovers something. */
-const uncover = (page: Page, on: Locator, x: number) =>
-  expect(async () => {
-    await pull(on, { x });
-    await expect(layer(page)).toBeVisible({ timeout: 1_000 });
-  }).toPass();
 
 /** Keeps whether the page took the last event of the finger away from the browser. */
 const watch = (page: Page) =>
@@ -328,6 +292,31 @@ test("goes back from the left edge, out of a task and out of the project", async
   await expect(page).toHaveURL(
     new RegExp(`/workspaces/${member.workspace.id}/projekte$`),
   );
+});
+
+test("leaves the left edge of the Gantt chart to its own scrolling", async ({
+  page,
+  member,
+}) => {
+  const title = `Aufgabe ${member.workspace.name}`;
+  member.addTask(title);
+  await member.signIn();
+  const arrow = page.locator("[data-edge-arrow]");
+  await page.goto(`${member.project.path}?darstellung=gantt`);
+  const chart = page.locator("[data-no-edge-back]");
+  await expect(chart).toBeVisible();
+  // Beside the chart the gesture works, so the page listens by now.
+  const heading = page.getByRole("heading", { level: 1 }).first();
+  await expect(async () => {
+    await pull(heading, { x: 60 }, { x: 30 });
+    await expect(arrow).toBeAttached({ timeout: 1_000 });
+  }).toPass();
+  await lift(heading);
+  await expect(arrow).toHaveCount(0);
+  await pull(chart, { x: 100 }, { x: 30 });
+  await expect(arrow).toHaveCount(0);
+  await lift(chart);
+  await expect(page).toHaveURL(/darstellung=gantt/);
 });
 
 test("restores from the trash with a swipe and takes it back", async ({

@@ -662,6 +662,8 @@ describe("AppFrame", () => {
       "Exportieren",
       "Seiten importieren",
       "Link kopieren",
+      "Beobachten",
+      "Stummschalten",
       "Archivieren",
     ]);
     expect(names("Handbuch")).toEqual([

@@ -17,6 +17,9 @@ export const SIDEBAR_CLOSED_COOKIES = {
 /** Whether the page tree beside a page is folded. */
 export const PAGE_TREE_CLOSED_COOKIE = "buketz-page-tree-closed";
 
+/** Whether the outline of a page is a column beside it. */
+export const OUTLINE_PINNED_COOKIE = "buketz-outline-pinned";
+
 /** How much time a Gantt chart shows at once, see scaleOf. */
 export const GANTT_SCALE_COOKIE = "buketz-gantt-scale";
 
