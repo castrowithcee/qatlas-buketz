@@ -28,10 +28,12 @@ describe("the kinds of objects that can be found", () => {
     expect(migrations).toContain(
       `CREATE FUNCTION app.search_source_${kind}(ids uuid[])`,
     );
-    // Added, changed and removed at least. What is only found in the trash is indexed by what puts it there.
+    // Added, changed and removed at least. What is only found in the trash is indexed by what puts it there,
+    // and for a changed entry of a base app.search_base_entries_changed asks whether it says anything new.
+    const least = kind === "base_entry" ? 2 : 3;
     expect(
       migrations.split(`app.search_rows_changed('${kind}', `).length - 1,
-    ).toBeGreaterThanOrEqual(TRASH_ONLY_KINDS.includes(kind) ? 1 : 3);
+    ).toBeGreaterThanOrEqual(TRASH_ONLY_KINDS.includes(kind) ? 1 : least);
   });
 });
 

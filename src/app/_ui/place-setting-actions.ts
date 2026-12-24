@@ -109,10 +109,13 @@ const BASE_SETTINGS = {
     read: (b) => b.responsibleGroup?.id ?? "",
     change: (id) => ({ responsibleGroupId: id || null }),
   },
+  timeZone: { read: (b) => b.timeZone, change: (timeZone) => ({ timeZone }) },
 } satisfies Record<string, Setting<Base, BaseChange>>;
 
 export type SettingName =
-  keyof typeof PROJECT_SETTINGS | keyof typeof TEAMSPACE_SETTINGS;
+  | keyof typeof PROJECT_SETTINGS
+  | keyof typeof TEAMSPACE_SETTINGS
+  | keyof typeof BASE_SETTINGS;
 
 export type SettingAnswer =
   | { status: "saved"; value: string; version: number }

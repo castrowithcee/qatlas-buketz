@@ -540,6 +540,33 @@ describe("a new entry", () => {
   });
 });
 
+describe("the entry that the address names", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("is open although no line shows it, and not once more after closing it", () => {
+    window.history.replaceState(null, "", "/tabelle?eintrag=x&felder=");
+    const hidden = entryOf("x");
+    const page = render(table([], [entryOf("e")], { entry: hidden }));
+    const sheet = screen.getByRole("dialog", { name: "Titel x" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Schließen" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(window.location.search).toBe("?felder=");
+    page.rerender(table([], [entryOf("e")]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // The quick search on the same page leads to another one.
+    page.rerender(table([], [entryOf("e")], { entry: entryOf("y") }));
+    expect(screen.getByRole("dialog", { name: "Titel y" })).toBeTruthy();
+  });
+
+  it("is told not to be there", () => {
+    render(table([], [entryOf("e")], { entry: null }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("region", { name: "Ergebnis" }).textContent).toBe(
+      "Diesen Eintrag gibt es hier nicht, oder du hast keinen Zugriff darauf.",
+    );
+  });
+});
+
 it("says when the formulas take too long for the filter or the order", async () => {
   render(table([], [entryOf("e")]));
   vi.stubGlobal("fetch", async () =>
