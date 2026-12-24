@@ -26,20 +26,20 @@ import { lockBase, UUID, type Refused } from "./shared";
 import { getTableIn, type BaseTable } from "./tables";
 
 /**
- * The trash for tables, fields and entries of bases. The database hides what is deleted from everybody
+ * The trash for tables, fields, entries and apps of bases. The database hides what is deleted from everybody
  * and everything (see the migration base_papierkorb), only the operations here reach it. Deleting and
- * restoring takes the rights of any other change: project.manage in the base for a table or a field,
- * project.edit for an entry. When the time its workspace keeps the trash is over (app.trash_until), the
+ * restoring takes the rights of any other change: project.manage in the base for a table, a field or an
+ * app, project.edit for an entry. When the time its workspace keeps the trash is over (app.trash_until), the
  * worker deletes it for good, see purge.ts.
  *
- * Entries are in entry-trash.ts.
+ * Entries are in entry-trash.ts, apps in src/lib/apps/trash.ts.
  *
  * Everything of a deleted thing is kept, so it comes back as it was and in any order. What meanwhile
  * ended or was given to somebody else is named instead of taken back.
  */
 
 /** Opens the trash for the queries in fn. Others may follow in the same transaction. */
-async function withTrash<T>(
+export async function withTrash<T>(
   client: PoolClient,
   fn: () => Promise<T>,
 ): Promise<T> {
@@ -51,13 +51,13 @@ async function withTrash<T>(
   return result;
 }
 
-export type BaseTrashKind = "table" | "field" | "entry";
+export type BaseTrashKind = "table" | "field" | "entry" | "app";
 export type TrashedBaseObject = {
   kind: BaseTrashKind;
   id: string;
   /** Of an entry its first value as text, empty without one. */
   name: string;
-  /** The table that it was deleted in, null for a table itself. */
+  /** The table that it was deleted in, null for a table itself and for an app. */
   table: { id: string; name: string } | null;
   /** Null without project.history, like deletedBy. */
   deletedAt: string | null;
@@ -96,6 +96,8 @@ const SOURCES: Record<BaseTrashKind, { from: string; columns: string }> = {
     columns: `COALESCE(${entryNameSql("x", "x.table_id")}, '') AS name,
               json_build_object('id', t.id, 'name', t.name) AS table`,
   },
+  // Only for those who manage the base, which the policy sees to.
+  app: { from: "base_app x", columns: "x.name, NULL AS table" },
 };
 const KINDS = Object.keys(SOURCES) as BaseTrashKind[];
 

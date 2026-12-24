@@ -155,8 +155,9 @@ it("offers what is shared with the account as one of the places", () => {
 });
 
 it("every kind of object that is shown has exactly one tab", () => {
+  // An app of a base has no page to open yet.
   expect(SEARCH_TABS.flatMap(({ kinds }) => kinds).sort()).toEqual(
-    [...SEARCH_KINDS].sort(),
+    SEARCH_KINDS.filter((kind) => kind !== "base_app").sort(),
   );
 });
 

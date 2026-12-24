@@ -12,4 +12,18 @@ export {
   type BaseAppVersion,
   type BaseAppVersionContent,
 } from "./read";
-export * from "./write";
+export * from "./trash";
+export {
+  changeBaseApp,
+  createBaseApp,
+  duplicateBaseApp,
+  publishBaseApp,
+  restoreBaseAppVersion,
+  saveBaseAppDraft,
+  type ChangeBaseAppResult,
+  type CreateBaseAppResult,
+  type DuplicateBaseAppResult,
+  type InvalidApp,
+  type PublishBaseAppResult,
+  type SaveBaseAppDraftResult,
+} from "./write";

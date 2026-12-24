@@ -7,6 +7,8 @@ import { COLUMNS, firstOverlap, MAX_BLOCK_ROWS, MAX_ROWS } from "./grid";
  * How an app is stored: its pages and the blocks on them. Tables, fields, views and rules are named by id, and no
  * value of an entry is in here. What the app is called and who may use it is stored apart from it.
  *
+ * The descriptions are for the API, whose callers build apps by them alone.
+ *
  * A new optional part keeps the version. A part that means something else needs the next one, with a step in read.ts.
  */
 
@@ -22,7 +24,11 @@ const MAX_EDITABLE_FIELDS = 500;
 
 const id = z
   .string()
-  .refine(isBlockId, { message: "Not an id of 12 characters." });
+  .refine(isBlockId, { message: "Not an id of 12 characters." })
+  .meta({
+    description:
+      "Made up by whoever adds the page or block, unique in the app and the same from then on: 12 characters of a to z and 0 to 9, a letter first.",
+  });
 const target = z.uuid().toLowerCase();
 const text = (max: number) =>
   z
@@ -43,18 +49,33 @@ const unique = (max: number) =>
       message: "Named twice.",
     });
 
-/** From an entry to the person it belongs to: a person field, or a link within the base and a person field behind it. */
-const own = z.array(target).min(1).max(2);
-/** Grants of the app, never accounts. With none that is left only those who manage the base see it. */
-const visibleTo = unique(MAX_GRANTS);
+const own = z.array(target).min(1).max(2).meta({
+  description:
+    "Shows only the entries that belong to whoever uses the app. The way from an entry to its person: a field of type person of the table, or a field of type link to a table of the same base and a field of type person there.",
+});
+const visibleTo = unique(MAX_GRANTS).meta({
+  description:
+    "Who sees it, by the ids of grants of the app, never of accounts. Without it everybody who may use the app. With an empty list, or with none that is left, only those who manage the base.",
+});
 
 const frame = {
   id,
-  x: z.int().min(0),
-  y: z.int().min(0),
-  w: z.int().min(1).max(COLUMNS),
-  h: z.int().min(1).max(MAX_BLOCK_ROWS),
-  background: z.boolean().optional(),
+  x: z.int().min(0).meta({ description: "First column, x + w is at most 12." }),
+  y: z
+    .int()
+    .min(0)
+    .meta({
+      description: `First row, y + h is at most ${MAX_ROWS}. Rows may stay empty.`,
+    }),
+  w: z.int().min(1).max(COLUMNS).meta({ description: "Columns, of 12." }),
+  h: z.int().min(1).max(MAX_BLOCK_ROWS).meta({
+    description:
+      "Rows of at least 44 pixels each. They grow with what is in them, nothing scrolls by itself.",
+  }),
+  background: z
+    .boolean()
+    .optional()
+    .meta({ description: "Sets the block apart by a surface of its own." }),
   visibleTo: visibleTo.optional(),
 };
 
@@ -62,20 +83,26 @@ const formSchema = z
   .strictObject({
     ...frame,
     type: z.literal("form"),
-    tableId: target,
+    tableId: target.meta({
+      description: "Where every sent form adds an entry.",
+    }),
     title: label.optional(),
     fields: z
       .array(
         z.strictObject({
           fieldId: target,
-          /** Instead of the name of the field. */
-          label: label.optional(),
+          label: label
+            .optional()
+            .meta({ description: "Shown instead of the name of the field." }),
           required: z.boolean().optional(),
         }),
       )
       .min(1)
-      .max(MAX_FORM_FIELDS),
-    /** Written with every entry, and nobody who fills in the form learns of them. */
+      .max(MAX_FORM_FIELDS)
+      .meta({
+        description:
+          "What is filled in, in this order. No computed field, and none of presets.",
+      }),
     presets: z
       .array(
         z.union([
@@ -92,8 +119,14 @@ const formSchema = z
         ]),
       )
       .max(MAX_FORM_FIELDS)
-      .optional(),
-    thanks: text(MAX_APP_TEXT).optional(),
+      .optional()
+      .meta({
+        description:
+          "Values written with every entry, which nobody who uses the app learns of. value is as in the values of an entry, for a select the id of an option that can still be chosen. computed today is for a field of type date. Not for person, link and file.",
+      }),
+    thanks: text(MAX_APP_TEXT)
+      .optional()
+      .meta({ description: "Shown once the form was sent." }),
   })
   .refine(
     ({ fields, presets = [] }) => {
@@ -101,65 +134,113 @@ const formSchema = z
       return new Set(ids).size === ids.length;
     },
     { path: ["fields"], message: "A field is named twice." },
-  );
+  )
+  .meta({ description: "A form that adds an entry to a table." });
 
 const blockSchema = z.discriminatedUnion("type", [
-  z.strictObject({
-    ...frame,
-    type: z.literal("text"),
-    text: text(MAX_APP_TEXT),
-    heading: z.boolean().optional(),
-  }),
-  z.strictObject({
-    ...frame,
-    type: z.literal("field"),
-    fieldId: target,
-    large: z.boolean().optional(),
-    editable: z.boolean().optional(),
-  }),
-  z.strictObject({ ...frame, type: z.literal("linked"), fieldId: target }),
-  z.strictObject({
-    ...frame,
-    type: z.literal("view"),
-    viewId: target,
-    /** Holds back more than the view does, never less. */
-    filter: baseFilterSchema.optional(),
-    own: own.optional(),
-    /** The fields that can be changed in it. */
-    editable: unique(MAX_EDITABLE_FIELDS).optional(),
-  }),
+  z
+    .strictObject({
+      ...frame,
+      type: z.literal("text"),
+      text: text(MAX_APP_TEXT),
+      heading: z.boolean().optional(),
+    })
+    .meta({ description: "Plain text." }),
+  z
+    .strictObject({
+      ...frame,
+      type: z.literal("field"),
+      fieldId: target.meta({ description: "Of the table of the page." }),
+      large: z.boolean().optional(),
+      editable: z.boolean().optional().meta({
+        description:
+          "Lets whoever uses the app change it. Not for a computed field. Without it the field is only read.",
+      }),
+    })
+    .meta({
+      description:
+        "One field of the entry that is chosen in the list. Only on a page of kind list.",
+    }),
+  z
+    .strictObject({
+      ...frame,
+      type: z.literal("linked"),
+      fieldId: target.meta({
+        description: "A field of type link of the table of the page.",
+      }),
+    })
+    .meta({
+      description:
+        "The entries that the chosen one is linked with. Only on a page of kind list.",
+    }),
+  z
+    .strictObject({
+      ...frame,
+      type: z.literal("view"),
+      viewId: target.meta({
+        description:
+          "A saved view of a table of the base that is shared. A personal one is refused.",
+      }),
+      filter: baseFilterSchema.optional().meta({
+        description:
+          "Holds back more than the filter of the view does, never less.",
+      }),
+      own: own.optional(),
+      editable: unique(MAX_EDITABLE_FIELDS).optional().meta({
+        description:
+          "The fields that whoever uses the app can change in it. All others are only read.",
+      }),
+    })
+    .meta({
+      description:
+        "A saved view of a table. Charts and figures are views as well, with a presentation of their own.",
+    }),
   formSchema,
-  z.strictObject({
-    ...frame,
-    type: z.literal("button"),
-    ruleId: target,
-    label,
-  }),
+  z
+    .strictObject({
+      ...frame,
+      type: z.literal("button"),
+      ruleId: target,
+      label,
+    })
+    .meta({ description: "Starts a rule of the base." }),
 ]);
 export type AppBlock = z.output<typeof blockSchema>;
 
 const page = {
   id,
   name: label,
-  /** A name of the library of symbols, which may lose it again. */
+  // The library may lose it again.
   symbol: z
     .string()
     .regex(/^[a-z0-9-]{1,60}$/)
-    .optional(),
+    .optional()
+    .meta({
+      description:
+        "Name of an icon in the library of Buketz, a selection of Lucide, such as wine.",
+    }),
   visibleTo: visibleTo.optional(),
   blocks: z.array(blockSchema).max(MAX_BLOCKS),
 };
 const pageSchema = z
   .discriminatedUnion("kind", [
-    z.strictObject({ ...page, kind: z.literal("free") }),
-    z.strictObject({
-      ...page,
-      kind: z.literal("list"),
-      tableId: target,
-      /** Under the name of each entry of the list. */
-      subtitleFieldId: target.optional(),
-      own: own.optional(),
-    }),
+    z
+      .strictObject({ ...page, kind: z.literal("free") })
+      .meta({ description: "A surface of its own, about no single entry." }),
+    z
+      .strictObject({
+        ...page,
+        kind: z.literal("list"),
+        tableId: target,
+        subtitleFieldId: target.optional().meta({
+          description: "Shown under the name of each entry of the list.",
+        }),
+        own: own.optional(),
+      })
+      .meta({
+        description:
+          "The entries of a table as a list, and beside it the blocks for the one that is chosen.",
+      }),
   ])
   .superRefine(({ kind, blocks }, context) => {
     const fail = (message: string, ...path: (string | number)[]) =>

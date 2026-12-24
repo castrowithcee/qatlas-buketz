@@ -15,6 +15,7 @@ const nothing: BaseDeletionPreview = {
   hiddenDependents: 0,
   views: [],
   hiddenViews: 0,
+  appCount: 0,
 };
 const table = {
   kind: "table",
@@ -48,6 +49,7 @@ describe("deletionLines", () => {
         linkFields: [field],
         hiddenLinkFields: 1,
         hiddenViews: 2,
+        appCount: 2,
       },
       table,
       null,
@@ -61,6 +63,7 @@ describe("deletionLines", () => {
     expect(lines).toContain(
       "Gespeicherte Ansichten gehen mit: 2, die du nicht siehst.",
     );
+    expect(lines).toContain("2 Apps nutzen das und zeigen es dann nicht mehr.");
   });
 });
 

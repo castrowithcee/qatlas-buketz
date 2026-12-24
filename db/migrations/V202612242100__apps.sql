@@ -142,6 +142,11 @@ ALTER TABLE app.base_app_draft ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.base_app_version ENABLE ROW LEVEL SECURITY;
 CREATE POLICY base_app_select ON app.base_app FOR SELECT
   USING (deleted_at IS NULL AND base_id IN (SELECT app.places_with_permission('project.manage')));
+-- Only inside withTrash of src/lib/bases/trash.ts, as for a table. Others do not even learn that an app was there.
+CREATE POLICY base_app_trash_select ON app.base_app FOR SELECT
+  USING ((SELECT current_setting('buketz.base_trash', true) = 'on') IS TRUE
+         AND app.trash_until(workspace_id, deleted_at) > now()
+         AND base_id IN (SELECT app.places_with_permission('project.manage')));
 CREATE POLICY base_app_insert ON app.base_app FOR INSERT
   WITH CHECK (app.may_build_apps(base_id) AND deleted_at IS NULL);
 CREATE POLICY base_app_update ON app.base_app FOR UPDATE
@@ -172,30 +177,18 @@ CREATE VIEW app.published_base_app WITH (security_barrier = true) AS
 REVOKE ALL ON app.published_base_app FROM buketz_app;
 GRANT SELECT ON app.published_base_app TO buketz_app;
 
--- As before, also for apps.
-CREATE OR REPLACE FUNCTION app.rename_page_deletion_token() RETURNS trigger
-  LANGUAGE plpgsql SECURITY DEFINER
-  SET search_path = pg_catalog, pg_temp
-AS $$
-BEGIN
-  UPDATE app.page SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
-  UPDATE app.file SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
-  UPDATE app.board SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
-  UPDATE app.base_table_with_trash SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
-  UPDATE app.base_field_with_trash SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
-  UPDATE app.base_entry_with_trash SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
-  UPDATE app.base_app SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
-  RETURN NULL;
-END;
-$$;
-
--- As app.rename_page_version_token.
+-- As app.rename_page_version_token, and with the name that the search shows of an app that is not published.
 CREATE FUNCTION app.rename_base_app_version_token() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
+DECLARE
+  ids uuid[] := ARRAY(SELECT a.id FROM app.base_app a WHERE a.updated_by_token = NEW.id);
 BEGIN
   UPDATE app.base_app_version SET token_name = NEW.name WHERE created_by_token = NEW.id;
+  IF cardinality(ids) > 0 THEN
+    PERFORM app.search_index('base_app', ids);
+  END IF;
   RETURN NULL;
 END;
 $$;
@@ -203,45 +196,74 @@ CREATE TRIGGER api_token_base_app_version_name AFTER UPDATE ON app.api_token
   FOR EACH ROW WHEN (OLD.name IS DISTINCT FROM NEW.name)
   EXECUTE FUNCTION app.rename_base_app_version_token();
 
--- As before. What only those who manage the base may learn of an app has a type of its own, base_app_draft: an entry
--- stays for a while and would tell of the time before the app was published.
-ALTER POLICY change_select ON app.change
-  USING (
-    CASE
-      WHEN kind = 'access_lost' THEN
-        account_id = (SELECT app.acting_account())
-        AND CASE WHEN project_id IS NULL THEN app.token_reaches_workspace(workspace_id)
-                 ELSE app.token_covers_project(project_id) END
-      WHEN account_id <> (SELECT app.acting_account()) THEN false
-      WHEN object_type = 'task' AND account_id IS NOT NULL THEN
-        project_id IN (SELECT app.places_with_permission('project.view'))
-        AND (kind = 'delete' OR EXISTS (SELECT 1 FROM app.task t WHERE t.id = object_id))
-      WHEN object_type = 'task_attachment' AND kind = 'upsert' THEN
-        project_id IN (SELECT app.places_with_permission('project.view'))
-        AND NOT app.is_unreached_attachment(object_id)
-      WHEN object_type = 'workspace_view' THEN
-        app.is_workspace_member(workspace_id) AND app.token_covers_workspace(workspace_id)
-      WHEN object_type = 'project_list_view' THEN
-        app.is_workspace_member(workspace_id) AND app.token_covers_workspace(workspace_id)
-        AND (kind <> 'upsert' OR account_id IS NOT NULL
-             OR object_id IN (SELECT v.id FROM app.project_list_view v WHERE v.shared))
-      WHEN object_type = 'saved_view' AND kind = 'upsert' AND account_id IS NULL THEN
-        project_id IN (SELECT app.places_with_permission('project.view'))
-        AND object_id IN (SELECT v.id FROM app.saved_view v WHERE v.shared)
-      WHEN object_type = 'base_view' AND kind = 'upsert' AND account_id IS NULL THEN
-        project_id IN (SELECT app.places_with_permission('project.view'))
-        AND object_id IN (SELECT v.id FROM app.base_view v WHERE v.shared)
-      WHEN object_type = 'base_app_draft' THEN
-        project_id IN (SELECT app.places_with_permission('project.manage'))
-      WHEN project_id IS NOT NULL THEN
-        project_id IN (SELECT app.places_with_permission('project.view'))
-      WHEN object_type = 'workspace_member' AND object_id <> (SELECT app.acting_account()) THEN
-        app.has_workspace_permission(workspace_id, 'members.manage')
-      WHEN object_type = 'group' THEN
-        object_id IN (SELECT app.visible_groups())
-        OR app.has_workspace_permission(workspace_id, 'groups.manage')
-      WHEN object_type = 'role' THEN
-        object_id IN (SELECT app.visible_roles())
-        OR app.has_workspace_permission(workspace_id, 'roles.manage')
-      ELSE app.is_workspace_member(workspace_id)
-    END);
+-- For the worker: deletes for good up to so many apps whose time in the trash is over, with all of their versions.
+-- Returns whether there may be more. What is in a base that is ending goes with that one.
+CREATE FUNCTION app.purge_base_apps(most integer) RETURNS boolean
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  batch uuid[];
+BEGIN
+  IF app.acting_account() IS NOT NULL THEN
+    RAISE EXCEPTION 'only the worker deletes for good' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  batch := ARRAY(SELECT a.id FROM app.base_app a
+                  WHERE a.deleted_at IS NOT NULL AND app.trash_until(a.workspace_id, a.deleted_at) <= now()
+                    AND a.base_id NOT IN (SELECT x.place_id FROM app.trashed_place x WHERE x.purge_started_at IS NOT NULL)
+                  LIMIT most);
+  -- Restored while waiting for the lock.
+  DELETE FROM app.base_app a WHERE a.id = ANY (batch) AND app.trash_until(a.workspace_id, a.deleted_at) <= now();
+  RETURN cardinality(batch) = most;
+END;
+$$;
+
+-- ------------------------------------------------------------------------------------- the search
+
+INSERT INTO app.search_kind (kind, object_table) VALUES ('base_app', 'base_app');
+UPDATE app.search_kind SET has_trash = true WHERE kind IN ('base_app');
+
+-- By name and description, like a base. Once published it changed when others got to see something else, and by
+-- whoever published that: not even the day may tell them of a draft or of what is held back from them.
+CREATE FUNCTION app.search_source_base_app(ids uuid[]) RETURNS SETOF app.search_source
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT a.id, a.workspace_id, ARRAY[a.base_id], NULL, NULL::uuid, a.name, a.description,
+         CASE WHEN v.app_id IS NULL THEN a.updated_by ELSE v.created_by END,
+         CASE WHEN v.app_id IS NULL THEN (SELECT t.name FROM app.api_token t WHERE t.id = a.updated_by_token)
+              ELSE v.token_name END,
+         false, coalesce(v.shown_since, a.updated_at), NULL::uuid, '{}'::uuid[], false
+    FROM app.base_app a
+    LEFT JOIN LATERAL (
+      SELECT x.app_id, x.created_by, x.token_name, x.shown_since FROM app.base_app_version x
+       WHERE x.app_id = a.id ORDER BY x.shown_since DESC, x.number LIMIT 1) v ON true
+   WHERE a.deleted_at IS NULL AND (ids IS NULL OR a.id = ANY (ids))
+$$;
+CREATE FUNCTION app.search_trash_source_base_app(ids uuid[]) RETURNS SETOF app.search_trash_source
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT a.id, a.workspace_id, ARRAY[a.base_id], a.name, a.description, NULL::uuid, '{}'::uuid[],
+         NULL::uuid, a.deleted_at, a.deleted_by, a.deleted_token_name, NULL::uuid, a.version
+    FROM app.base_app a
+   WHERE a.deleted_at IS NOT NULL AND (ids IS NULL OR a.id = ANY (ids))
+$$;
+
+CREATE TRIGGER base_app_search_added AFTER INSERT ON app.base_app REFERENCING NEW TABLE AS changed
+  FOR EACH STATEMENT EXECUTE FUNCTION app.search_rows_changed('base_app', 'id');
+CREATE TRIGGER base_app_search_changed AFTER UPDATE ON app.base_app REFERENCING NEW TABLE AS changed
+  FOR EACH STATEMENT EXECUTE FUNCTION app.search_rows_changed('base_app', 'id');
+CREATE TRIGGER base_app_search_removed AFTER DELETE ON app.base_app REFERENCING OLD TABLE AS changed
+  FOR EACH STATEMENT EXECUTE FUNCTION app.search_rows_changed('base_app', 'id');
+CREATE TRIGGER base_app_version_search_added AFTER INSERT ON app.base_app_version REFERENCING NEW TABLE AS changed
+  FOR EACH STATEMENT EXECUTE FUNCTION app.search_rows_changed('base_app', 'app_id');
+-- Only changes when an account or a token is deleted or renamed.
+CREATE TRIGGER base_app_version_search_changed AFTER UPDATE ON app.base_app_version REFERENCING NEW TABLE AS changed
+  FOR EACH STATEMENT EXECUTE FUNCTION app.search_rows_changed('base_app', 'app_id');
+
+CREATE POLICY search_entry_app_shown ON app.search_entry AS RESTRICTIVE
+  USING (kind <> 'base_app' OR place_id IN (SELECT app.places_with_permission('project.manage'))
+         OR object_id IN (SELECT p.id FROM app.published_base_app p));
+CREATE POLICY search_trash_entry_app_managed ON app.search_trash_entry AS RESTRICTIVE
+  USING (kind <> 'base_app' OR place_id IN (SELECT app.places_with_permission('project.manage')));

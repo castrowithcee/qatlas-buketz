@@ -5,6 +5,7 @@ import {
 } from "@/lib/bases/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
+import { appsEndpoints } from "./apps";
 import { baseCommentEndpoints } from "./base-comments";
 import { baseEntryQueryEndpoints } from "./base-entry-query";
 import { baseEntryEndpoints } from "./base-entries";
@@ -359,4 +360,5 @@ export const basesEndpoints: Endpoint[] = [
   ...baseViewEndpoints,
   ...baseTrashEndpoints,
   ...baseImportEndpoints,
+  ...appsEndpoints,
 ];

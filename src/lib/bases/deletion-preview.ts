@@ -45,6 +45,8 @@ export type BaseDeletionPreview = {
     shared: boolean;
   }[];
   hiddenViews: number;
+  /** Apps of bases that the actor manages, which name what goes and no longer show it. */
+  appCount: number;
 };
 export type PreviewBaseDeletionResult =
   | BaseDeletionPreview
@@ -61,6 +63,7 @@ type Effect = {
   readers: string[];
   going: string[];
   views: string[];
+  apps: number;
 };
 
 /** What the deletion is refused with, apart from the version. The same order as in trash.ts. */
@@ -194,5 +197,6 @@ async function preview(
     hiddenDependents: effect.readers.length - dependents.length,
     views,
     hiddenViews: effect.views.length - views.length,
+    appCount: effect.apps,
   };
 }

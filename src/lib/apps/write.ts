@@ -40,10 +40,10 @@ import { loadAppSource } from "./source";
  * Locks are taken in the order base, app or draft, views, accounts.
  */
 
-type Base = { workspaceId: string; baseId: string };
+export type Base = { workspaceId: string; baseId: string };
 
 /** What others see of the app beside its content, as text to compare it by. Null while it is not published. */
-async function selectShown(
+export async function selectShown(
   client: PoolClient,
   baseId: string,
   appId: string,
@@ -60,12 +60,13 @@ async function selectShown(
  * Records a change of an app. Unless it changes what others see, only those who manage the base hear of it. The
  * version tells of the draft alone: that of the app would tell others how often it was changed before.
  */
-async function recordApp(
+export async function recordApp(
   client: PoolClient,
   { workspaceId, baseId }: Base,
   appId: string,
   shownBefore: string | null,
   draftVersion: number | null = null,
+  kind: "upsert" | "delete" = "upsert",
 ) {
   const isNoticed = (await selectShown(client, baseId, appId)) !== shownBefore;
   await recordChange(client, {
@@ -73,12 +74,12 @@ async function recordApp(
     projectId: baseId,
     objectType: isNoticed ? "base_app" : "base_app_draft",
     objectId: appId,
-    kind: "upsert",
+    kind,
     version: isNoticed ? null : draftVersion,
   });
 }
 
-function toResult(app: ManagedApp): BaseApp {
+export function toResult(app: ManagedApp): BaseApp {
   const result: BaseApp & { position?: string } = { ...app };
   delete result.position;
   return result;
@@ -214,7 +215,8 @@ export async function createBaseApp(
   return withActingAccount<CreateBaseAppResult>(actor, async (client) => {
     const base = await lockBase(client, baseId);
     if (base.status !== "ok") return base;
-    const document = checkDocument(input.document ?? EMPTY_APP, EMPTY_APP);
+    const { document: sent = EMPTY_APP } = input;
+    const document = checkDocument(sent, EMPTY_APP);
     if (document.status !== "ok") return document;
     const source = await loadAppSource(client, baseId, [document.app], {
       holds: true,
