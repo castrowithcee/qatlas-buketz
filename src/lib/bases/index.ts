@@ -94,6 +94,7 @@ export type {
 } from "./formula-store";
 export * from "./formulas";
 export * from "./link-editing";
+export * from "./link-choices";
 export * from "./linking";
 export * from "./members";
 export * from "./options";

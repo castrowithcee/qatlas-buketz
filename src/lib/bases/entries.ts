@@ -351,7 +351,7 @@ const OUTCOME = `entry_id AS id, place_id AS "baseId", outcome, refused_field AS
             current_version AS version, written`;
 
 /** The same for what is hidden and what does not exist. */
-const REFUSALS = {
+export const REFUSALS = {
   link_unknown:
     "Expected only ids of what this field links to that the account can see.",
   link_taken:

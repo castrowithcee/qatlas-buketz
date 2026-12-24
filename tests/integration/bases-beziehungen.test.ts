@@ -4,14 +4,20 @@ import type { Actor } from "@/lib/auth/actor";
 import {
   arrangeBaseDiagram,
   createBase,
+  createBaseEntry,
   createBaseField,
   createBaseTable,
+  createLinkTarget,
   deleteBaseTable,
+  findLinkHolder,
   getBaseDiagram,
   getBaseLinkEditing,
   getBaseTable,
+  listBaseFields,
   listBaseLinkTargets,
   listBaseLookupChoices,
+  readLinkedTargets,
+  searchLinkChoices,
   type NewBaseFieldLink,
 } from "@/lib/bases";
 import { createApiTokenValue } from "@/lib/tokens/token";
@@ -144,6 +150,127 @@ DO $$ BEGIN
 END $$;
 DELETE FROM app.auth_user WHERE id IN (${names.map((n) => `'${ids[n]}'`).join(",")});`),
 );
+
+const newEntry = async (
+  base: string,
+  table: string,
+  name: string,
+  links: Record<string, string[]> = {},
+) => {
+  const page = await listBaseFields(actor("manager"), base, table, {
+    limit: 1,
+    after: null,
+  });
+  const result = await createBaseEntry(actor("manager"), base, table, {
+    values: { [page!.items[0]!.id]: name, ...links },
+  });
+  if (!("entry" in result)) throw new Error(JSON.stringify(result));
+  return result.entry.id;
+};
+
+describe("the choice of what a link field leads to", () => {
+  let wine: string, mosel: string, file: string;
+
+  beforeAll(async () => {
+    mosel = await newEntry(open, suppliers, "Weingut Mosel");
+    file = await newEntry(secret, hidden, "Streng geheim");
+    wine = await newEntry(base, wines, "Riesling", {
+      [supplier]: [mosel],
+      [secretLink]: [file],
+    });
+  });
+
+  const search = (who: Name, field: string, text: string) =>
+    searchLinkChoices(actor(who), base, wines, field, text);
+  const readAll = (who: Name, field: string) =>
+    readLinkedTargets(actor(who), base, wines, wine, field);
+
+  it("finds targets by name and links a new one for who may edit", async () => {
+    expect(await search("editor", supplier, "mosel")).toMatchObject({
+      hits: [{ id: mosel, name: "Weingut Mosel" }],
+      more: false,
+      create: { allowed: true },
+    });
+    expect(await readAll("editor", supplier)).toMatchObject({
+      targets: [{ id: mosel, name: "Weingut Mosel" }],
+      hidden: 0,
+      closed: false,
+    });
+    const made = await createLinkTarget(
+      actor("editor"),
+      base,
+      wines,
+      supplier,
+      "Weingut Saar",
+    );
+    if (!made || !("entry" in made)) throw new Error(JSON.stringify(made));
+    expect((await search("editor", supplier, "saar"))!.hits).toEqual([
+      { id: made.entry.id, name: "Weingut Saar" },
+    ]);
+  });
+
+  it("only counts a hidden target and offers nothing for it", async () => {
+    const seen = await readAll("editor", secretLink);
+    expect(seen).toMatchObject({ targets: [], hidden: 1, closed: true });
+    expect(JSON.stringify(seen)).not.toContain(file);
+    expect(await search("editor", secretLink, "")).toBeNull();
+    expect(
+      await createLinkTarget(actor("editor"), base, wines, secretLink, "x"),
+    ).toBeNull();
+    expect(
+      await findLinkHolder(actor("editor"), base, wines, secretLink, [file]),
+    ).toBeNull();
+  });
+
+  it("does not exist for anybody without access", async () => {
+    for (const who of WITHOUT_ACCESS) {
+      expect(await readAll(who, supplier), who).toBeNull();
+      expect(await search(who, supplier, ""), who).toBeNull();
+      expect(
+        await createLinkTarget(actor(who), base, wines, supplier, "x"),
+        who,
+      ).toBeNull();
+      expect(
+        await findLinkHolder(actor(who), base, wines, supplier, [mosel]),
+        who,
+      ).toBeNull();
+    }
+  });
+
+  it("lets a reader see the links, but choose nothing", async () => {
+    admin(`INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  VALUES ('${base}', '${ws.own}', 'base', '${ids.plain}', ${role("project_viewer")});`);
+    try {
+      expect(await readAll("plain", supplier)).not.toBeNull();
+      expect(await search("plain", supplier, "")).toBeNull();
+      expect(
+        await createLinkTarget(actor("plain"), base, wines, supplier, "x"),
+      ).toBeNull();
+    } finally {
+      admin(
+        `DELETE FROM app.place_member WHERE place_id = '${base}' AND user_id = '${ids.plain}';`,
+      );
+    }
+  });
+
+  it("names who has a target that takes one link", async () => {
+    const from = await newTable(open, "Kisten");
+    const to = await newTable(open, "Plaetze");
+    const field = (
+      await addLink(open, from, "Platz", {
+        kind: "entry",
+        tableId: to,
+        multiple: false,
+        otherSide: { name: "Kiste", multiple: false },
+      })
+    ).id;
+    const spot = await newEntry(open, to, "Regal 1");
+    await newEntry(open, from, "Kiste 1", { [field]: [spot] });
+    expect(
+      await findLinkHolder(actor("editor"), open, from, field, [spot]),
+    ).toEqual({ targetId: spot, name: "Kiste 1" });
+  });
+});
 
 describe("the relations of a base", () => {
   it("shows whoever sees everything the tables and links of both directions", async () => {

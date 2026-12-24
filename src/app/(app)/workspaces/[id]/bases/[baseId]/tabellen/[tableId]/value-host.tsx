@@ -29,13 +29,21 @@ import {
 } from "./entry-text";
 import { addressOf, EntryValue } from "./entry-value";
 import { FieldFiles } from "./field-files";
+import { LinkCell } from "./link-cell";
+import { FieldLinks } from "./links-sheet";
 import { inputName, inputsKey, NEW, readInputName, useSource } from "./source";
 import type { EntryField } from "./types";
 
 const OpenContext = createContext<((cell: OpenCell) => void) | null>(null);
 
 /** The window of the files of one field, with the entry as it was when it was opened. */
-type OpenFiles = { entry: BaseEntry; fieldId: string; at: string };
+type OpenFiles = {
+  entry: BaseEntry;
+  fieldId: string;
+  at: string;
+  /** Of a link field, what was typed to open its window. */
+  typed?: string;
+};
 const FilesContext = createContext<((files: OpenFiles) => void) | null>(null);
 
 /**
@@ -56,7 +64,7 @@ export function ValueHost({
   focus?: (id: string) => void;
   children: ReactNode;
 }) {
-  const { place, canEdit, follow } = useSource();
+  const { place, fields, canEdit, follow } = useSource();
   const [files, setFiles] = useState<OpenFiles | null>(null);
   const openFiles = useCallback(
     (next: OpenFiles) => {
@@ -91,6 +99,10 @@ export function ValueHost({
       if (input.entryId === NEW && canEdit) return false;
       return entryId === undefined || input.entryId === entryId;
     });
+  const FieldWindow =
+    fields.find(({ id }) => id === files?.fieldId)?.type === "link"
+      ? FieldLinks
+      : FieldFiles;
   return (
     <OpenContext value={open}>
       <FilesContext value={openFiles}>
@@ -117,7 +129,7 @@ export function ValueHost({
             />
           )}
           {files && (
-            <FieldFiles
+            <FieldWindow
               {...files}
               onClose={() => {
                 // At once, so that the window has given the focus back before it goes to the value.
@@ -223,6 +235,9 @@ export function ValueCell(shown: Shown) {
   const { canEdit, people } = useSource();
   const { entry, field, labelled, within } = shown;
   if (field.type === "file") return <FileCell {...shown} />;
+  if (field.type === "link" && !field.lacks && (canEdit || labelled)) {
+    return <LinkedCell {...shown} />;
+  }
   if (canEdit && isEditable(field)) return <EditedValue {...shown} />;
   const value = (
     <EntryValue field={field} entry={entry} people={people} short={!labelled} />
@@ -240,6 +255,10 @@ export function ValueCell(shown: Shown) {
       <div className="line-clamp-2 min-w-0">{value}</div>
     </div>
   );
+}
+
+function LinkedCell(shown: Shown) {
+  return <LinkCell {...shown} onOpen={useContext(FilesContext)!} />;
 }
 
 /** Opens the window of the files, for readers as well. */

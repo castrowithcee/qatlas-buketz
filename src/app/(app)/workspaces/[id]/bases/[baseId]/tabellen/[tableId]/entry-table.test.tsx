@@ -243,8 +243,8 @@ describe("a value", () => {
       ["later", "Noch nicht berechnet"],
       ["unseen", "Nicht verfügbar"],
     ]) {
-      // Files open their window, for readers as well.
-      const tag = id === "file" || id === "nothing" ? "BUTTON" : "DIV";
+      // Links and files open their window, files for readers as well.
+      const tag = ["link", "file", "nothing"].includes(id!) ? "BUTTON" : "DIV";
       expect(cell(`e:${id}`).tagName).toBe(tag);
       expect(cell(`e:${id}`).textContent).toBe(text);
     }
