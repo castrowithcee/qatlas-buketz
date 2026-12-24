@@ -3,6 +3,7 @@ import { plattformEndpoints } from "./plattform";
 import { zugriffEndpoints } from "./zugriff";
 import { katalogeEndpoints } from "./kataloge";
 import { aufgabenEndpoints } from "./aufgaben";
+import { zeitplanEndpoints } from "./zeitplan";
 import { felderEndpoints } from "./felder";
 import { projektwissenEndpoints } from "./projektwissen";
 import { sucheEndpoints } from "./suche";
@@ -24,6 +25,7 @@ export const endpoints = collectEndpoints([
   zugriffEndpoints,
   katalogeEndpoints,
   aufgabenEndpoints,
+  zeitplanEndpoints,
   felderEndpoints,
   projektwissenEndpoints,
   sucheEndpoints,

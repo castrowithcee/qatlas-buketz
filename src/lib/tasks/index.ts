@@ -88,7 +88,9 @@ export * from "./history-names";
 export { recordTaskEvent } from "./record";
 export * from "./projects";
 export type { IncompleteTask, TaskRequirements } from "./requirements";
+export * from "./reschedule";
 export * from "./rules";
+export * from "./schedule";
 export * from "./search";
 export * from "./sections";
 export type { Subtree, SubtreeRefusal } from "./subtree";
@@ -432,7 +434,8 @@ const invalid = (field: keyof Task, message: string): InvalidTask => ({
   message,
 });
 
-function checkContent(input: Content): Content | InvalidTask {
+/** For operations with a transaction of their own, like assignments. */
+export function checkContent(input: Content): Content | InvalidTask {
   const content: Content = {};
   if (input.title !== undefined) {
     const title = normalizeTitle(input.title);
@@ -523,7 +526,7 @@ async function checkReferences(
 }
 
 /** Columns and values of the given content and references, labels aside. */
-function assignments(change: Content & References): [string, unknown][] {
+export function assignments(change: Content & References): [string, unknown][] {
   const set: [string, unknown][] = [];
   if (change.title !== undefined) set.push(["title", change.title]);
   if (change.description !== undefined)
