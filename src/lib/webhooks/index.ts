@@ -9,6 +9,7 @@ import { clientHasProjectPermission } from "@/lib/permissions";
 import { blockList, isAllowedAddress, literalAddress } from "./address";
 import type { WebhookMessage } from "./payload";
 import {
+  type AUTOMATION_EVENT,
   MAX_WEBHOOKS,
   normalizeEvents,
   normalizeWebhookUrl,
@@ -56,7 +57,7 @@ export type Webhook = {
 export type WebhookDelivery = {
   /** The id the receiver gets in the header webhook-id. */
   id: string;
-  event: WebhookEvent | typeof TEST_EVENT;
+  event: WebhookEvent | typeof AUTOMATION_EVENT | typeof TEST_EVENT;
   status: DeliveryStatus;
   attempts: number;
   /** HTTP status of the answer, null without one. */

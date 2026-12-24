@@ -271,6 +271,7 @@ describe("TOON", () => {
     const group = randomUUID();
     const taskImport = randomUUID();
     const webhook = randomUUID();
+    const automation = randomUUID();
     const executedImport = randomUUID();
     const pageImport = randomUUID();
     const executedPageImport = randomUUID();
@@ -441,6 +442,10 @@ INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
 INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, secret, paused_at, pause_reason)
   VALUES ('${webhook}', '${data[0]!.id}', '${projects[0]}', '${ids.u}', 'https://example.com/', '{task.created}', 'x', now(), 'manual');
 INSERT INTO app.webhook_delivery (webhook_id, workspace_id, event, status) VALUES ('${webhook}', '${data[0]!.id}', 'webhook.test', 'failed');
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, trigger_type, action, paused_at, pause_reason)
+  VALUES ('${automation}', '${data[0]!.id}', '${projects[0]}', '${ids.u}', 'task.created', '{"type": "notify", "accountId": null}', now(), 'manual');
+INSERT INTO app.automation_run (automation_id, workspace_id, object_type, object_id, occasion, happened_at, status, finished_at)
+  VALUES ('${automation}', '${data[0]!.id}', 'task', '${task}', 'day:2090-01-01', now(), 'done', now());
 INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${data[0]!.id}', 'G');
 INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${group}', '${data[0]!.id}', '${ids.u}');
 INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
@@ -525,6 +530,7 @@ INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedP
           .replace("{number}", "1")
           .replace("{groupId}", group)
           .replace("{webhookId}", webhook)
+          .replace("{automationId}", automation)
           .replace(
             "{importId}",
             path.startsWith("/api/v1/page-imports/")

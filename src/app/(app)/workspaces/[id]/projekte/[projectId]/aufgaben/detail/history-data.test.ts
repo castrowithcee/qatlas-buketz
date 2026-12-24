@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bundlesOf, type HistoryItem } from "@/app/_ui/history/items";
 import type { HistoryEntry, TaskVersion } from "@/lib/tasks";
+import { actorLabel } from "@/lib/tasks/actor-label";
 import type { CommentItem } from "./comment-data";
 import { taskHistory } from "./history-data";
 
@@ -90,6 +91,7 @@ const entry = (
   hidden,
   actor: ada,
   createdAt: at(ms),
+  automation: null,
 });
 const version = (number: number, ms: number | null): TaskVersion => ({
   number,
@@ -192,6 +194,20 @@ describe("taskHistory", () => {
   it("tells nothing of a hidden entry but that it is there", async () => {
     const hidden = (await readAll("details")).filter((it) => "isHidden" in it);
     expect(hidden).toEqual([{ id: uuid(1, 0), isHidden: true }]);
+  });
+
+  it("tells that a rule did it, not which one", async () => {
+    const byRule = { id: uuid(4, 1), projectId: uuid(4, 2) };
+    stored.entries = [
+      { ...entry(2, 2000, "status", "s"), automation: byRule },
+      entry(1, 1000, "status", "t"),
+    ];
+    const items = await readAll("details");
+    expect(JSON.stringify(items)).not.toContain(byRule.id);
+    expect(shown(items).map(({ actors }) => actors.map(actorLabel))).toEqual([
+      ["Ada (durch eine Regel)"],
+      ["Ada"],
+    ]);
   });
 
   it("reads only the sources of the filter", async () => {
