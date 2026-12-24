@@ -109,7 +109,10 @@ export function LinkList({
         if (group.length === 0) return null;
         return (
           <section key={kind} className="flex flex-col gap-1">
-            <h4 className="text-muted text-[0.8125rem]">{name}</h4>
+            {/* Elsewhere there are only pages, as the title says. */}
+            {from.kind === "page" && (
+              <h4 className="text-muted text-[0.8125rem]">{name}</h4>
+            )}
             <ul className="flex flex-col">
               {group.map((item) => (
                 <li key={item.id} className="flex flex-wrap items-center gap-2">
@@ -205,7 +208,13 @@ export function LinkList({
           {search.answer?.status === "refused" && (
             <Notice tone="error">{search.answer.message}</Notice>
           )}
-          {hits?.length === 0 && <Notice>Nichts Passendes gefunden.</Notice>}
+          {hits?.length === 0 && (
+            <Notice>
+              {found!.hits.length > 0
+                ? "Alle Treffer sind schon verknüpft."
+                : "Nichts Passendes gefunden."}
+            </Notice>
+          )}
           {hits && hits.length > 0 && (
             <ul aria-label="Treffer" className="flex flex-col gap-1">
               {hits.map((hit) => (

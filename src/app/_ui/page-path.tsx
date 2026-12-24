@@ -1,0 +1,65 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Menu } from "./menu";
+
+export type PathStep = { href: string; name: string };
+
+/** From this many steps on only the first and the last are shown, the others in a menu. */
+const SHORTENED_FROM = 4;
+
+const ITEM =
+  "text-muted flex min-w-0 items-center gap-1.5 text-sm @max-3xl:not-last:hidden";
+
+const slash = <span aria-hidden="true">/</span>;
+
+function Step({ href, name }: PathStep) {
+  return (
+    <li className={ITEM}>
+      <Link
+        href={href}
+        title={name}
+        className="hover:text-fg min-h-target inline-flex max-w-44 min-w-0 items-center"
+      >
+        <span className="truncate">{name}</span>
+      </Link>
+      {slash}
+    </li>
+  );
+}
+
+/** The way from the place down to a page, as links. A phone has only the way back. */
+export function PagePath({ steps }: { steps: PathStep[] }) {
+  const router = useRouter();
+  const isShort = steps.length < SHORTENED_FROM;
+  return (
+    <nav aria-label="Pfad" className="min-w-0 max-md:hidden">
+      <ol className="flex min-w-0 items-center gap-1.5">
+        {isShort ? (
+          steps.map((step) => <Step key={step.href} {...step} />)
+        ) : (
+          <>
+            <Step {...steps[0]!} />
+            <li className={ITEM}>
+              <Menu
+                label="Übergeordnete Seiten"
+                look="quiet"
+                className="px-1.5!"
+                items={steps
+                  .slice(1, -1)
+                  .map(({ href, name }) => ({ id: href, label: name }))}
+                onSelect={(href) => router.push(href)}
+              >
+                <span aria-hidden="true">…</span>
+                <span className="sr-only">Übergeordnete Seiten zeigen</span>
+              </Menu>
+              {slash}
+            </li>
+            <Step {...steps.at(-1)!} />
+          </>
+        )}
+      </ol>
+    </nav>
+  );
+}

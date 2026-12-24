@@ -1,5 +1,6 @@
 import { PlacePage } from "@/app/_ui/app-page";
 import { LivePlace } from "@/app/_ui/live-place";
+import { pageCreation } from "@/app/_ui/place-pages";
 import { TabNav } from "@/app/_ui/tab-nav";
 import { projectPath } from "@/lib/auth/routes";
 import { PROJECT_AREAS } from "./areas";
@@ -22,7 +23,10 @@ export default async function ProjectLayout({
   const { id, projectId } = await params;
   const { actor, project } = await requireProject(id, projectId);
   // For the main action; an archived project has none.
-  const loaded = await loadViewSource(actor, id, projectId);
+  const [loaded, pages] = await Promise.all([
+    loadViewSource(actor, id, projectId),
+    pageCreation(actor, "project", projectId),
+  ]);
 
   return (
     <LivePlace
@@ -43,6 +47,7 @@ export default async function ProjectLayout({
             }}
             // Who may see the sharing setting manages the project.
             canManage={project.sharing !== null}
+            canAddPages={pages?.canCreate ?? false}
             quickAdd={
               loaded?.quickAdd && !project.archived
                 ? {

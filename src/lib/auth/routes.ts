@@ -147,6 +147,11 @@ export function workspaceTeamspacesPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/wissen`;
 }
 
+/** The form for a new teamspace. */
+export function newTeamspacePath(workspaceId: string): string {
+  return `${workspaceTeamspacesPath(workspaceId)}/neu`;
+}
+
 export function teamspacePath(
   workspaceId: string,
   teamspaceId: string,

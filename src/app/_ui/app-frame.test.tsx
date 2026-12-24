@@ -524,8 +524,8 @@ describe("AppFrame", () => {
       "Archivieren",
     ]);
     expect(names("Handbuch")).toEqual([
+      "Personen",
       "Einstellungen",
-      "Mitglieder",
       "Link kopieren",
     ]);
     // What such a member may only read.

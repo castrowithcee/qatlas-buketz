@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { pagePath } from "@/lib/auth/routes";
+import { newPagePath, pagePath } from "@/lib/auth/routes";
 import type { PagePlace, PageSteps } from "@/lib/pages";
 import { DragArea, DragHandle } from "./drag";
 import { Icon } from "./icons";
+import { ShortLastChange } from "./last-change";
 import { PageMenu, usePageCommands } from "./page-commands";
 import { LevelRest, useLevel } from "./page-level";
 import {
@@ -15,13 +16,20 @@ import {
   type LevelPart,
   type TreePage,
 } from "./page-tree-part";
-import { revealPage, toggleNode, usePageTrees } from "./page-tree-store";
+import {
+  reloadPlace,
+  revealPage,
+  toggleNode,
+  usePageTrees,
+} from "./page-tree-store";
 
 type TreeProps = {
   workspaceId: string;
   place: PagePlace;
   /** Whether the account may add, change and move pages. */
   canEdit: boolean;
+  /** The pages are the content, not the way to it: taller rows, with their last change. */
+  overview?: boolean;
 };
 
 /**
@@ -34,6 +42,8 @@ export function TreeRow({
   current,
   fold,
   draggable = false,
+  overview = false,
+  detail,
   actions,
   rename,
 }: {
@@ -44,6 +54,10 @@ export function TreeRow({
   fold: { open: boolean; label: string; onToggle: () => void } | null;
   /** Whether it is an entry of a drag list. */
   draggable?: boolean;
+  /** A taller row with a line above. */
+  overview?: boolean;
+  /** Between the name and the actions. */
+  detail?: ReactNode;
   actions?: ReactNode;
   /** Takes the place of the link while the row is being renamed. */
   rename?: ReactNode;
@@ -51,7 +65,7 @@ export function TreeRow({
   return (
     <div
       data-drag-row
-      className="group hover:bg-hover has-[[aria-current]]:bg-active rounded-control flex items-center"
+      className={`group flex items-center ${overview ? "border-rule hover:bg-raise min-h-[2.625rem] border-t pointer-coarse:min-h-[3.125rem]" : "hover:bg-hover has-[[aria-current]]:bg-active rounded-control"}`}
     >
       {draggable && (
         <DragHandle className="relative -mr-3 w-6 opacity-0 group-hover:opacity-100" />
@@ -84,13 +98,14 @@ export function TreeRow({
           prefetch={false}
           aria-current={current}
           title={name}
-          className="in-data-app-nav:text-muted in-data-app-nav:aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center py-1 pr-2 text-sm aria-[current]:font-semibold"
+          className={`in-data-app-nav:text-muted in-data-app-nav:aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center py-1 pr-2 text-sm ${overview ? "font-[550]" : "aria-[current]:font-semibold"}`}
         >
           <span className="min-w-0 wrap-anywhere in-data-app-nav:truncate">
             {name}
           </span>
         </Link>
       )}
+      {detail}
       {actions}
     </div>
   );
@@ -124,7 +139,7 @@ function PageNode({
   parents: TreePage[];
   depth: number;
 }) {
-  const { workspaceId, place, canEdit } = tree;
+  const { workspaceId, place, canEdit, overview } = tree;
   const pathname = usePathname();
   const open = usePageTrees().open.has(page.id);
   const href = pagePath(workspaceId, place, page.id);
@@ -144,13 +159,29 @@ function PageNode({
             : null
         }
         draggable={canEdit}
+        overview={overview}
+        detail={
+          overview &&
+          page.lastChange && (
+            <span className="text-muted w-60 shrink-0 text-sm max-lg:hidden">
+              <span className="sr-only">Zuletzt bearbeitet: </span>
+              <ShortLastChange {...page.lastChange} />
+            </span>
+          )
+        }
         actions={
           canEdit && (
             <span
               data-drag-menu
-              className="shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+              className="flex shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
             >
-              <PageMenu page={page} steps={steps} parent={parents.at(-1)} />
+              {overview && (
+                <AddPageLink
+                  href={newPagePath(workspaceId, place, page.id)}
+                  label={`Unterseite in ${page.title} anlegen`}
+                />
+              )}
+              <PageMenu page={page} steps={steps} parents={parents} />
             </span>
           )
         }
@@ -194,6 +225,7 @@ function PageLevel({
               steps={{
                 up: at === 0 ? undefined : (items[at - 2]?.id ?? null),
                 down: items[at + 1]?.id,
+                previous: items[at - 1]?.id,
               }}
               parents={parents}
               depth={depth}
@@ -228,6 +260,11 @@ export function PageTree({
   /** What the server rendered of the top level. */
   first?: LevelPart;
 }) {
+  const { overview, place } = tree;
+  // Who writes in a page changes no row, so the shown levels may be older than their pages.
+  useEffect(() => {
+    if (overview) reloadPlace(place.id);
+  }, [overview, place.id]);
   const top = <PageLevel {...tree} parents={[]} first={first} depth={0} />;
   return tree.canEdit ? <PageDragArea>{top}</PageDragArea> : top;
 }
