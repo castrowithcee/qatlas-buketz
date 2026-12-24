@@ -9,6 +9,7 @@ import {
 } from "react";
 import { COLUMN_WIDTH } from "@/lib/views/rules";
 import { useColumnLevel } from "./column-menu";
+import { DescriptionTip } from "./description-tip";
 import { useDisplay, type Display } from "./display-context";
 import { clampColumn } from "./display-options";
 import { Hint } from "./hint";
@@ -18,7 +19,7 @@ import { Menu } from "./menu";
 export type FrameColumn = {
   id: string;
   title: string;
-  /** What the column is about, behind a sign at its heading. */
+  /** What the column is about, behind a sign at its heading, or also in the menu of the heading. */
   hint?: string;
   /**
    * In CSS pixels at the default text size, as long as none is chosen. Only a table whose columns
@@ -202,7 +203,7 @@ export function TableFrame({
 /** The title as the button of a menu with what the column offers, if there is anything. */
 function Heading({
   display,
-  column: { id, title },
+  column: { id, title, hint },
   onUse,
 }: {
   display: Display;
@@ -237,7 +238,7 @@ function Heading({
     );
   }
   return (
-    <span className="group/heading flex max-md:hidden">
+    <DescriptionTip text={hint} className="group/heading flex max-md:hidden">
       <Menu
         label={level.label}
         look="quiet"
@@ -252,15 +253,17 @@ function Heading({
         }}
         searchable
         footer={level.footer}
+        description={level.description}
       >
         <span className="min-w-0 truncate">{title}</span>
+        {hint && <Icon name="info" className="size-3.5 shrink-0" />}
         {signs}
         <Icon
           name="more"
           className="size-3.5 shrink-0 opacity-0 group-focus-within/heading:opacity-100 group-hover/heading:opacity-100 pointer-coarse:opacity-100"
         />
       </Menu>
-    </span>
+    </DescriptionTip>
   );
 }
 

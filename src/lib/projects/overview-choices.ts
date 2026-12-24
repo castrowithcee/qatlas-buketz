@@ -15,6 +15,7 @@ export type ProjectChoices = {
   fields: {
     fieldId: string;
     name: string;
+    description: string;
     type: FieldType;
     archived: boolean;
     options: FieldOption[];
@@ -65,7 +66,7 @@ export function getProjectChoices(
       [workspaceId],
     );
     const fields = await client.query<ProjectChoices["fields"][number]>(
-      `SELECT f.id AS "fieldId", f.name, f.type, f.archived,
+      `SELECT f.id AS "fieldId", f.name, f.description, f.type, f.archived,
               (SELECT COALESCE(json_agg(json_build_object(
                         'id', o.id, 'name', o.name, 'color', o.color,
                         'active', o.active, 'version', o.version)

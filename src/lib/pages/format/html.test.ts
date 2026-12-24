@@ -37,14 +37,13 @@ const styled: Rules = {
   "data-background": color,
   "data-align": side,
 };
-const heading: Rules = {
-  ...styled,
-  id: (v) => /^block-[a-z][a-z0-9]{11}$/.test(v),
-};
+const anchor = (value: string) => /^block-[a-z][a-z0-9]{11}$/.test(value);
+const heading: Rules = { ...styled, id: anchor };
 const cell: Rules = { "data-align": side, "data-width": number };
 const ALLOWED: Record<string, Rules> = {
   p: {
     ...styled,
+    id: anchor,
     "data-part": word("title", "description", "site"),
   },
   br: {},
@@ -87,7 +86,7 @@ const ALLOWED: Record<string, Rules> = {
   pre: {},
   table: {},
   tbody: {},
-  tr: {},
+  tr: { id: anchor },
   th: cell,
   td: cell,
   hr: {},
@@ -532,6 +531,40 @@ describe("pageToEmbeddedHtml", () => {
       { id: "block-aaaaaaaaaaaa", level: 1, text: "Eins <b>" },
       { id: "block-bbbbbbbbbbbb", level: 5, text: "Fünf" },
     ]);
+  });
+
+  it("names what holds a mention, and nothing twice", () => {
+    const mention = { type: "mention", attrs: { account: "k-1" } };
+    const paragraph = (id: string, ...content: object[]) => ({
+      type: "paragraph",
+      attrs: { id },
+      content,
+    });
+    const page = doc(
+      paragraph("aaaaaaaaaaaa", { type: "text", text: "ohne" }),
+      paragraph("bbbbbbbbbbbb", mention),
+      paragraph("bbbbbbbbbbbb", mention),
+      {
+        type: "table",
+        attrs: { id: "cccccccccccc" },
+        content: [
+          {
+            type: "tableRow",
+            attrs: { id: "dddddddddddd" },
+            content: [{ type: "tableCell", content: [mention] }],
+          },
+        ],
+      },
+    );
+    const { html, headings } = pageToEmbeddedHtml(page);
+    const ids = [...parse(html).querySelectorAll("[id]")];
+    expect(ids.map((it) => `${it.localName} ${it.id}`)).toEqual([
+      "p block-bbbbbbbbbbbb",
+      "tr block-dddddddddddd",
+    ]);
+    expect(headings).toEqual([]);
+    const changes = new Map();
+    expect(pageToHtml(page, { changes })).not.toContain("id=");
   });
 
   it("lets tables and code be scrolled with the keyboard", () => {

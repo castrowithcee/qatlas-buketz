@@ -136,4 +136,16 @@ describe("the header of a teamspace", () => {
     expect(screen.queryByRole("heading")).toBeNull();
     expect(links()).toEqual(["Wissen", "Vertrieb"]);
   });
+
+  it("leaves the main action to the files, and the heading to one of them", () => {
+    shown.segments = ["dateien"];
+    header(true);
+    expect(screen.getByRole("heading", { name: "Vertrieb" })).toBeTruthy();
+    expect(links()).toEqual(["Zurück zum Wissen", "Wissen"]);
+    cleanup();
+    shown.segments = ["dateien", "f"];
+    header(true);
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(links()).toEqual(["Wissen", "Vertrieb"]);
+  });
 });

@@ -58,6 +58,7 @@ vi.mock("@/lib/fields", () => ({
       id: id(6),
       projectId: null,
       name: "Wer",
+      description: "Zu fragen",
       type: "person",
       archived: true,
       version: 2,
@@ -243,6 +244,7 @@ const file = (n: number, place: object) => ({
   id: id(n),
   projectId: null,
   teamspaceId: null,
+  folderId: null,
   ...place,
   ...content,
   version: 2,
@@ -257,6 +259,14 @@ const file = (n: number, place: object) => ({
 });
 const openFileVersion = vi.fn();
 vi.mock("@/lib/files", () => ({
+  listFileFoldersForExport: async () =>
+    page({
+      id: id(60),
+      projectId: id(4),
+      teamspaceId: null,
+      parentId: null,
+      name: "Verträge",
+    }),
   listFilesForExport: async (
     _a: unknown,
     _w: unknown,
@@ -265,7 +275,10 @@ vi.mock("@/lib/files", () => ({
     after === null
       ? {
           items: [
-            { file: file(50, { projectId: id(4) }), seesVersions: true },
+            {
+              file: file(50, { projectId: id(4), folderId: id(60) }),
+              seesVersions: true,
+            },
             { file: file(51, { teamspaceId: id(5) }), seesVersions: false },
           ],
           next: id(51),
@@ -460,8 +473,9 @@ describe("the export of a workspace", () => {
       // Those of a page of tasks at once.
       [id(3), id(4)],
       [id(4)],
-      // Pages, then files.
+      // Pages, then the folders and the files.
       [id(3), id(5)],
+      [id(4)],
       [id(4), id(5)],
       [id(4)],
     ]);

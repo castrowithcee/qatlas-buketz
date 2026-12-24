@@ -1,0 +1,86 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { filesPath } from "@/lib/auth/routes";
+import { Menu } from "../menu";
+import { PLACE_GROUPS, PLACE_PARAM, type FilePlace } from "./subject";
+
+/** Narrows the files of the workspace down to some places, which stand in the address. */
+export function PlaceFilter({
+  workspaceId,
+  places,
+  chosen,
+}: {
+  workspaceId: string;
+  /** All that the account sees. */
+  places: FilePlace[];
+  chosen: string[];
+}) {
+  const router = useRouter();
+  // The last choice counts until the page follows: quick clicks build on each other.
+  const [latest, setLatest] = useState({ from: chosen.join(), ids: chosen });
+  if (latest.from !== chosen.join()) {
+    setLatest({ from: chosen.join(), ids: chosen });
+  }
+  const { ids } = latest;
+  function choose(next: string[]) {
+    setLatest({ ...latest, ids: next });
+    const query = new URLSearchParams(next.map((id) => [PLACE_PARAM, id]));
+    const path = filesPath(workspaceId, null);
+    router.replace(next.length > 0 ? `${path}?${query}` : path, {
+      scroll: false,
+    });
+  }
+  if (places.length === 0) return null;
+  return (
+    <Menu
+      label="Nach Ort filtern"
+      look="quiet"
+      icon="filter"
+      compact
+      searchable
+      className={ids.length > 0 ? "bg-active" : ""}
+      items={[
+        ...(["project", "teamspace"] as const).flatMap((wanted) =>
+          places
+            .filter(({ kind }) => kind === wanted)
+            .map(({ id, name }) => ({
+              id,
+              label: name,
+              checked: ids.includes(id),
+              toggle: true,
+              keep: true,
+              group: PLACE_GROUPS[wanted],
+            })),
+        ),
+        ...(ids.length > 0
+          ? [
+              {
+                id: "",
+                label: "Filter entfernen",
+                icon: "close" as const,
+                separated: true,
+              },
+            ]
+          : []),
+      ]}
+      onSelect={(id) =>
+        choose(
+          id === ""
+            ? []
+            : ids.includes(id)
+              ? ids.filter((one) => one !== id)
+              : [...ids, id],
+        )
+      }
+    >
+      <span className="sr-only">Nach </span>
+      Ort
+      {ids.length > 0 && (
+        <span className="tabular-nums">{` (${ids.length})`}</span>
+      )}
+      <span className="sr-only"> filtern</span>
+    </Menu>
+  );
+}

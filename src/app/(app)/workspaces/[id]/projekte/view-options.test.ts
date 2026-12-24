@@ -30,7 +30,14 @@ const field = (
   n: number,
   type: ProjectSource["fields"][number]["type"],
   options: ProjectSource["fields"][number]["options"] = [],
-) => ({ fieldId: id(n), name: type, type, archived: false, options });
+) => ({
+  fieldId: id(n),
+  name: type,
+  description: "",
+  type,
+  archived: false,
+  options,
+});
 
 const source: ProjectSource = {
   me: ME,

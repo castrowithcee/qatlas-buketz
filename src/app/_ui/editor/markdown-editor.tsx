@@ -16,7 +16,7 @@ import {
 import { EditorArea } from "./editor-area";
 import type { PreviewSource } from "./links/previews";
 import type { SearchPeople } from "./mention-field";
-import { EditorMentions, hideMentions, showMentions } from "./mention-menu";
+import { hideMentions, showMentions, type MentionStyle } from "./mention-menu";
 import { nodeJson } from "./node-json";
 import type { FindTargets } from "./reference";
 import { textLimit, withAttrs } from "./text-limit";
@@ -53,6 +53,7 @@ export function MarkdownEditor({
   findTargets,
   previews,
   mentions,
+  mentionStyle,
   compact,
   pinned = false,
   hint,
@@ -71,6 +72,7 @@ export function MarkdownEditor({
   previews?: PreviewSource;
   /** With it "@" offers people to mention. */
   mentions?: SearchPeople;
+  mentionStyle: MentionStyle;
   compact?: boolean;
   pinned?: boolean;
   hint?: string;
@@ -113,35 +115,35 @@ export function MarkdownEditor({
 
   if (!start.isReadable) return null;
   return (
-    <EditorMentions editor={editor} search={mentions} isAbove={pinned}>
-      <div
-        className={`border-control rounded-control min-w-0 border px-2 text-base md:[&_.ProseMirror]:pl-4 ${pinned ? "max-h-40 overflow-y-auto [&_.ProseMirror]:min-h-0" : compact ? "[&_.ProseMirror]:min-h-11" : "[&_.ProseMirror]:min-h-24"}`}
-      >
-        <EditorArea
-          doc={start.doc}
-          schema="text"
-          words={words}
-          limit={limit}
-          isWritable={isWritable}
-          loadTitles={loadTitles}
-          findTargets={findTargets}
-          previews={previews}
-          onChange={(changed) => {
-            if (changed !== editor) {
-              setEditor(changed);
-              onReady(changed);
-            }
-            const written = textOf(start.source, changed);
-            const text =
-              written === start.source ? start.given : showMentions(written);
-            if (text === last.current) return;
-            last.current = text;
-            onChange(text);
-          }}
-          onNotice={onNotice}
-          onCannotShow={onCannotShow}
-        />
-      </div>
-    </EditorMentions>
+    <div
+      className={`border-control rounded-control min-w-0 border px-2 text-base md:[&_.ProseMirror]:pl-4 ${pinned ? "max-h-40 overflow-y-auto [&_.ProseMirror]:min-h-0" : compact ? "[&_.ProseMirror]:min-h-11" : "[&_.ProseMirror]:min-h-24"}`}
+    >
+      <EditorArea
+        doc={start.doc}
+        schema="text"
+        words={words}
+        limit={limit}
+        isWritable={isWritable}
+        loadTitles={loadTitles}
+        findTargets={findTargets}
+        previews={previews}
+        mentions={mentions}
+        mentionStyle={mentionStyle}
+        onChange={(changed) => {
+          if (changed !== editor) {
+            setEditor(changed);
+            onReady(changed);
+          }
+          const written = textOf(start.source, changed);
+          const text =
+            written === start.source ? start.given : showMentions(written);
+          if (text === last.current) return;
+          last.current = text;
+          onChange(text);
+        }}
+        onNotice={onNotice}
+        onCannotShow={onCannotShow}
+      />
+    </div>
   );
 }

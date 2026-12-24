@@ -166,7 +166,7 @@ it("is always about what is deleted, whatever the address says", () => {
     within(screen.getByRole("group", { name: "Art" }))
       .getAllByRole("button")
       .map(({ textContent }) => textContent),
-  ).toEqual(["Alles 0", "Aufgaben 0", "Seiten 0"]);
+  ).toEqual(["Alles 0", "Aufgaben 0", "Seiten 0", "Dateien 0"]);
 });
 
 it("offers restoring only for what is deleted", () => {
@@ -207,6 +207,28 @@ it("restores once, says where to and moves on to the next hit", async () => {
     screen.getByRole("link", { name: "Öffnen" }).getAttribute("href"),
   ).toBe("/workspaces/w/projekte/p1/aufgaben/Eins");
   expect(screen.getByText(/„Eins“ in „Relaunch“/)).toBeDefined();
+});
+
+it("restores a file and leads to it", async () => {
+  const sent = actions();
+  sent.preview.mockResolvedValue({ ...preview, below: 0, losesAccess: true });
+  show([hit("Plan.pdf", { kind: "file", deletion })], sent);
+  await click(
+    (await openTargets("Plan.pdf")).getByRole("menuitem", { name: "Vertrieb" }),
+  );
+  expect(screen.getByText("Kommt nach „Vertrieb“.")).toBeDefined();
+  expect(screen.getByRole("dialog").textContent).toContain(
+    "sieht sie nicht mehr",
+  );
+  await click(screen.getByRole("button", { name: "Jetzt wiederherstellen" }));
+  expect(sent.restore.mock.calls[0]![0]).toMatchObject({
+    kind: "file",
+    targetId: "t1",
+  });
+  const link = screen.getByRole("link", { name: "Öffnen" });
+  expect(link.getAttribute("href")).toBe(
+    "/workspaces/w/wissen/t1/dateien/Plan.pdf",
+  );
 });
 
 it("leaves the focus on the message after the last hit", async () => {

@@ -34,7 +34,14 @@ const field = (
   type: ViewSource["fields"][number]["type"],
   options: ViewSource["fields"][number]["options"] = [],
   archived = false,
-) => ({ fieldId: id(n), name: type, type, archived, options });
+) => ({
+  fieldId: id(n),
+  name: type,
+  description: "",
+  type,
+  archived,
+  options,
+});
 
 const source: ViewSource = {
   me: ME,

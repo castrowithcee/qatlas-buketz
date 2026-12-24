@@ -159,6 +159,7 @@ export function MenuPopover({
   onToggle,
   searchable = false,
   footer,
+  description,
 }: {
   ref: RefObject<HTMLDivElement | null>;
   id?: string;
@@ -175,6 +176,8 @@ export function MenuPopover({
   searchable?: boolean;
   /** Below the items, such as a field for a typed value. */
   footer?: ReactNode;
+  /** Above the items, what the menu is about. With `id` it has `descriptionId(id)`. */
+  description?: string;
 }) {
   const [isOpen, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -246,6 +249,7 @@ export function MenuPopover({
       popover="auto"
       role={composite ? "dialog" : "menu"}
       aria-label={label}
+      aria-describedby={id && description ? descriptionId(id) : undefined}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           // A surrounding sheet must stay open.
@@ -289,6 +293,14 @@ export function MenuPopover({
       }}
       className="border-line bg-surface text-fg rounded-box max-md:backdrop:bg-scrim max-md:before:text-faint fixed m-0 max-h-[min(70dvh,28.75rem)] max-w-[min(18.125rem,calc(100vw-1rem))] min-w-[min(13.5rem,calc(100vw-1rem))] overflow-y-auto border p-[0.3125rem] shadow-lg max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-[80dvh] max-md:w-full max-md:max-w-none max-md:rounded-t-[1.125rem] max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:px-2.5 max-md:pt-2 max-md:pb-[calc(0.875rem+env(safe-area-inset-bottom))] max-md:before:block max-md:before:px-3 max-md:before:pt-2.5 max-md:before:pb-1.5 max-md:before:text-sm max-md:before:content-[attr(aria-label)] max-md:after:fixed max-md:after:inset-0 max-md:after:-z-1 max-md:after:content-['']"
     >
+      {description && (
+        <p
+          id={id && descriptionId(id)}
+          className="text-muted px-[0.5625rem] pt-1.5 pb-2 text-left text-sm font-normal break-words whitespace-pre-wrap max-md:px-3"
+        >
+          {description}
+        </p>
+      )}
       {search && (
         <input
           type="search"
@@ -312,6 +324,8 @@ export function MenuPopover({
   );
 }
 
+const descriptionId = (menu: string) => `${menu}-description`;
+
 /** Menu button. With `value` the items are a single choice, otherwise they are actions. */
 export function Menu({
   label,
@@ -320,11 +334,13 @@ export function Menu({
   value,
   icon,
   look,
+  compact,
   className,
   children,
   onToggle,
   searchable,
   footer,
+  description,
 }: {
   label: string;
   items: MenuItem[];
@@ -332,6 +348,8 @@ export function Menu({
   value?: string;
   icon?: IconName;
   look?: ButtonLook;
+  /** A phone shows only the icon of the trigger. */
+  compact?: boolean;
   /** Of the trigger. */
   className?: string;
   /** Visible text of the trigger; without it the trigger shows an icon and is named `label`. */
@@ -339,6 +357,8 @@ export function Menu({
   onToggle?: (isOpen: boolean) => void;
   searchable?: boolean;
   footer?: ReactNode;
+  /** See MenuPopover; it describes the trigger as well. */
+  description?: string;
 }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -349,10 +369,12 @@ export function Menu({
       <Button
         ref={button}
         look={look}
+        compact={compact}
         className={`${look === "primary" ? "" : "aria-expanded:bg-active"} ${className ?? ""}`}
         popoverTarget={id}
         aria-expanded={isOpen}
         aria-haspopup="menu"
+        aria-describedby={description ? descriptionId(id) : undefined}
         icon={icon ?? (children ? undefined : "more")}
         label={children ? undefined : label}
       >
@@ -377,6 +399,7 @@ export function Menu({
         }}
         searchable={searchable}
         footer={footer}
+        description={description}
       />
     </>
   );
