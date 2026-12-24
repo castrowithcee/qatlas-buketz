@@ -14,6 +14,7 @@ import { buttonClass, Button } from "@/app/_ui/button";
 import { loadTaskTitlesAction } from "@/app/_ui/editor/actions";
 import { previewsFrom } from "@/app/_ui/editor/links/source";
 import { MarkdownField } from "@/app/_ui/editor/markdown-field";
+import { mentionsFrom } from "@/app/_ui/editor/mention-search";
 import { findFrom } from "@/app/_ui/editor/reference-search";
 import type { LoadTitles } from "@/app/_ui/editor/titles";
 import { Notice } from "@/app/_ui/form";
@@ -27,7 +28,6 @@ import {
   addCommentAction,
   changeCommentAction,
   deleteCommentAction,
-  mentionableAction,
   olderCommentsAction,
   type CommentTarget,
   type Draft,
@@ -49,7 +49,8 @@ const fieldProps = (target: CommentTarget) => ({
   compact: true,
   required: true,
   maxLength: COMMENT_MAX_LENGTH,
-  mentions: (name: string) => mentionableAction(target, name),
+  mentions: mentionsFrom("task", target.taskId),
+  mentionStyle: "link" as const,
   loadTitles: (targets: Parameters<LoadTitles>[0]) =>
     loadTaskTitlesAction(target.taskId, targets),
   findTargets: findFrom("task", target.taskId),

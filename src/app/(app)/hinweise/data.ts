@@ -19,7 +19,7 @@ export type NotificationItem = {
   dateTime: string;
   time: string;
   href: string;
-  /** Marked as read when it is opened. A mention is once its comment is shown. */
+  /** Marked as read when it is opened. A mention in a comment is once that is shown. */
   readOnOpen: boolean;
   read: boolean;
 };

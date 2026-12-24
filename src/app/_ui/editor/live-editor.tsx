@@ -20,6 +20,7 @@ import { SaveLook, type SaveState } from "../save-state";
 import { EditorArea, type AreaWords } from "./editor-area";
 import type { FilesConfig } from "./files/plugin";
 import type { PreviewSource } from "./links/previews";
+import type { SearchPeople } from "./mention-field";
 import { countBlocks, type Refusal } from "./limits";
 import {
   openPageSession,
@@ -95,6 +96,7 @@ export function LiveEditor({
   loadTitles,
   findTargets,
   previews,
+  mentions,
   isPaused = false,
   head,
   action,
@@ -112,6 +114,7 @@ export function LiveEditor({
   loadTitles: LoadTitles;
   findTargets?: FindTargets;
   previews?: PreviewSource;
+  mentions: SearchPeople;
   /** Nothing can be written for now. Afterwards it is tried again by itself. */
   isPaused?: boolean;
   /** In front of the state, in the bar that stays in view. */
@@ -255,6 +258,7 @@ export function LiveEditor({
           loadTitles={loadTitles}
           findTargets={findTargets}
           previews={previews}
+          mentions={mentions}
           agentMessage={words.agent}
           onChange={changed}
           onNotice={setNotice}

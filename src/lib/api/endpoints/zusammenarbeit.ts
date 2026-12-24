@@ -21,12 +21,12 @@ const nextCursor = z.string().nullable().meta({
 });
 
 const historyOnly =
-  "null unless the account may see the history there, because only then it may know who acted when. For a mention, and for a task whose last event is a comment, it is always told.";
+  "null unless the account may see the history there, because only then it may know who acted when. For a mention in a comment, and for a task whose last event is a comment, it is always told.";
 const notificationShape = {
   id: z.uuid(),
   event: z.enum(NOTIFICATION_EVENTS).meta({
     description:
-      "The last thing that happened. mention: a comment mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed.",
+      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed.",
   }),
   events: z.array(z.enum(NOTIFICATION_EVENTS)).meta({
     description: "Everything that happened, each kind once.",
@@ -57,7 +57,12 @@ const notificationShape = {
   }),
   pageTitle: z.string().nullable(),
   commentId: z.uuid().nullable().meta({
-    description: "The comment with the mention, null for everything else.",
+    description:
+      "The comment with the mention, null for everything else. A mention of a task without it is in the description.",
+  }),
+  blockId: z.string().nullable().meta({
+    description:
+      "The block of the page with the mention, as in the page as JSON, null for everything else. It may be gone by now.",
   }),
   deadlines: z
     .array(
@@ -96,6 +101,7 @@ export const NOTIFICATION_CORE_FIELDS = [
   "pageId",
   "pageTitle",
   "commentId",
+  "blockId",
   "createdOn",
   "createdAt",
   "readAt",
@@ -198,6 +204,10 @@ export const mentionableListQuerySchema = listQuery(
       "Only people whose name contains this text, in upper or lower case.",
   }),
 });
+const mentionableListSchema = z.object({
+  data: z.array(z.object(personShape).partial()),
+  nextCursor,
+});
 export const mentionableCursorSchema = z.object({
   name: z.string(),
   id: z.uuid(),
@@ -253,7 +263,7 @@ export const zusammenarbeitEndpoints: Endpoint[] = [
     method: "GET",
     path: NOTIFICATIONS,
     summary: "The notifications of the account",
-    description: `The newest first, without the right to see the history by day. ${VISIBLE} Each mention has its own, which goes with its comment. Deadlines are told to whoever is responsible for a task or watches it, at 8 o'clock of the account on the day before and after, and an hour before one with a time. Those of one morning share one notification per workspace. Everything else about one task, page or project is one notification as long as that is unread, and somebody who changes many tasks at once is told of with their project. Nobody is told what they did in person, but what their agents did. They are deleted ${NOTIFICATION_DAYS} days after the last thing they tell of.`,
+    description: `The newest first, without the right to see the history by day. ${VISIBLE} Each mention has its own; that of a comment goes with it, and several in one page or description by the same author are one. Deadlines are told to whoever is responsible for a task or watches it, at 8 o'clock of the account on the day before and after, and an hour before one with a time. Those of one morning share one notification per workspace. Everything else about one task, page or project is one notification as long as that is unread, and somebody who changes many tasks at once is told of with their project. Nobody is told what they did in person, but what their agents did. They are deleted ${NOTIFICATION_DAYS} days after the last thing they tell of.`,
     query: notificationListQuerySchema,
     responses: {
       200: z.object({
@@ -340,16 +350,22 @@ export const zusammenarbeitEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/tasks/{taskId}/mentionable",
-    summary: "The people who can be mentioned in comments of a task",
+    summary:
+      "The people who can be mentioned in the description and comments of a task",
     description:
       "By name. Everybody with access to a project of the task that this account sees, also through a group or as an owner of the workspace.",
     params: taskParamsSchema,
     query: mentionableListQuerySchema,
-    responses: {
-      200: z.object({
-        data: z.array(z.object(personShape).partial()),
-        nextCursor,
-      }),
-    },
+    responses: { 200: mentionableListSchema },
+  },
+  {
+    method: "GET",
+    path: "/api/v1/pages/{pageId}/mentionable",
+    summary: "The people who can be mentioned on a page",
+    description:
+      "By name. Everybody with access to the project or teamspace of the page, also through a group or as an owner of the workspace.",
+    params: pageParamsSchema,
+    query: mentionableListQuerySchema,
+    responses: { 200: mentionableListSchema },
   },
 ];

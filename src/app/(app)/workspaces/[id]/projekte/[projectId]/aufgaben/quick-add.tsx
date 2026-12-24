@@ -18,9 +18,7 @@ export function QuickAdd({
   workspaceId,
   projectId,
   options,
-  section,
   sections,
-  status,
   add = quickAddAction,
   title = "",
   presets = {},
@@ -30,12 +28,8 @@ export function QuickAdd({
   workspaceId: string;
   projectId: string;
   options: QuickAddOptions;
-  /** The section the task goes into, null for none. Ignored with `sections`. */
-  section?: string | null;
   /** Lets the section be chosen. */
   sections?: Choice[];
-  /** The status the task gets; without it the default one. */
-  status?: string;
   /** The server action that adds the task. */
   add?: typeof quickAddAction;
   /** What the title starts with. */
@@ -71,13 +65,8 @@ export function QuickAdd({
         <input type="hidden" name="workspaceId" value={workspaceId} />
         <input type="hidden" name="projectId" value={projectId} />
         {!sections && (
-          <input
-            type="hidden"
-            name="section"
-            value={section ?? presets.section ?? ""}
-          />
+          <input type="hidden" name="section" value={presets.section ?? ""} />
         )}
-        {status && <input type="hidden" name="status" value={status} />}
         {Object.entries(presets).map(
           ([name, one]) =>
             !asked.includes(name) && (

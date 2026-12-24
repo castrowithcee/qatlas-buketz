@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { withoutMentions } from "@/lib/notifications/text-mentions";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
 import {
@@ -256,7 +257,9 @@ export async function createPage(
       type: input.type,
       content: null,
     });
-    await insertFirstContent(client, actor, { id, workspaceId }, change);
+    const fill = () =>
+      insertFirstContent(client, actor, { id, workspaceId }, change);
+    await (input.content?.isCopy ? withoutMentions(client, fill) : fill());
     if (parentId !== null) {
       await recordPage(client, workspaceId, place.id, parentId);
     }

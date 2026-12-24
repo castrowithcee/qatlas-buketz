@@ -13,6 +13,7 @@ import {
   prepareDescription,
 } from "./description";
 import { legacyState } from "./legacy";
+import { countMentions } from "./mentions";
 import { mergeWrite } from "./merge";
 import { openPage, renderPage } from "./output";
 import { prepareWrite } from "./prepare";
@@ -29,6 +30,7 @@ export const TASKS = {
   prepareRestore,
   mergeWrite,
   convertMarkdown,
+  countMentions,
   splitTitle,
   analyzeDocuments,
   linkDocuments,

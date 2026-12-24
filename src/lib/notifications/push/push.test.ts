@@ -45,6 +45,7 @@ const item: Notification = {
   pageId: null,
   pageTitle: null,
   commentId: null,
+  blockId: null,
   deadlines: null,
   createdOn: "2090-05-09",
   createdAt: null,

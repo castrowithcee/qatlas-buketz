@@ -20,11 +20,16 @@ async function middleOf(element: Locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-/** Takes the entry around `content` by its handle and holds it over the target. */
-async function dragOver(page: Page, content: Locator, target: Locator) {
+/** Takes the entry around `content`, by its handle or by that, and holds it over the target. */
+async function dragOver(
+  page: Page,
+  content: Locator,
+  target: Locator,
+  byHandle = true,
+) {
   await content.hover();
   const handle = entryAround(content).locator("[data-drag-handle]").first();
-  const from = await middleOf(handle);
+  const from = await middleOf(byHandle ? handle : content);
   const to = await middleOf(target);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -106,13 +111,16 @@ for (const [name, query] of [
     await page.goto(member.project.path + query);
     const first = task(page, `Erste ${run}`);
     await hydrated(first);
-    await dragOver(page, first, rowOf(page, goal));
+    // A card of the board is taken anywhere, a row of the table at its handle.
+    await dragOver(page, first, rowOf(page, goal), name === "Tabelle");
     await expect(label(page)).toHaveText(`Nach „${goal}“ verschieben`);
     await page.mouse.up();
     await expect(first).toHaveCount(0);
 
     await page
-      .getByRole("button", { name: `Verschieben: Zweite ${run}` })
+      .getByRole("button", {
+        name: `${name === "Kanban" ? "Aktionen für" : "Verschieben:"} Zweite ${run}`,
+      })
       .click();
     await page
       .getByRole("menuitem", { name: "In ein anderes Projekt verschieben" })

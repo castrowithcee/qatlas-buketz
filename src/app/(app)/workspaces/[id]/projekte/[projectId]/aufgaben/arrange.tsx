@@ -11,8 +11,8 @@ import {
 import type { Drop } from "@/app/_ui/drag";
 import { Notice } from "@/app/_ui/form";
 import { arrangeAction, type ArrangeState } from "./arrange-actions";
-import { END, FRONT, type Move, type MoveChoice } from "./move-target";
-import { TaskDragArea, TaskMoveMenu } from "./project-move";
+import { END, FRONT, type Move } from "./move-target";
+import { TaskDragArea } from "./project-move";
 
 type Arrange = {
   state: ArrangeState;
@@ -109,33 +109,5 @@ export function ArrangeProvider({
         {children}
       </TaskDragArea>
     </Context>
-  );
-}
-
-/** The way to move a task without dragging it. */
-export function MoveMenu({
-  taskId,
-  title,
-  choices,
-}: {
-  taskId: string;
-  title: string;
-  choices: MoveChoice[];
-}) {
-  const { move } = useArrange();
-  return (
-    <TaskMoveMenu
-      entry={taskId}
-      title={title}
-      items={choices.map(({ id, label, disabled }) => ({
-        id,
-        label,
-        disabled,
-      }))}
-      onSelect={(chosen) => {
-        const choice = choices.find(({ id }) => id === chosen)!;
-        move(taskId, { section: choice.section, after: choice.after });
-      }}
-    />
   );
 }

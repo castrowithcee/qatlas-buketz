@@ -29,6 +29,7 @@ import {
   orNone,
 } from "../params";
 import { fieldsParam, listQuery } from "../query";
+import { mentionFormat } from "./mention-format";
 import { linksFieldSchema } from "./verweise";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
@@ -52,6 +53,7 @@ const dateSchema = z
       .meta({ description: "A point in time." }),
   ])
   .nullable();
+const DESCRIPTION_MENTIONS = `${mentionFormat("/api/v1/tasks/{taskId}/mentionable")} Any other mention stays text and is no error.`;
 const plannedField = dateSchema.meta({
   description: "When the work is planned, null for none.",
 });
@@ -498,7 +500,7 @@ const contentShape = {
     .string()
     .optional()
     .meta({
-      description: `Markdown, at most ${DESCRIPTION_MAX_LENGTH} characters.`,
+      description: `Markdown, at most ${DESCRIPTION_MAX_LENGTH} characters. ${DESCRIPTION_MENTIONS}`,
     }),
   type: z.uuid().nullable().optional().meta({
     description: "An active task type of the workspace, null for none.",
@@ -560,7 +562,7 @@ export const taskChangeSchema = z
       .meta({ description: "An active status of the workspace." }),
     ...contentShape,
     description: contentShape.description.meta({
-      description: `The whole text as Markdown, at most ${DESCRIPTION_MAX_LENGTH} characters. Send it with descriptionRevision.`,
+      description: `The whole text as Markdown, at most ${DESCRIPTION_MAX_LENGTH} characters. Send it with descriptionRevision. ${DESCRIPTION_MENTIONS}`,
     }),
     descriptionRevision: z.int().min(0).max(999_999_999).optional().meta({
       description:
@@ -753,7 +755,7 @@ export const versionRestorationSchema = z.strictObject({
   version: versionField,
 });
 
-const MENTION_FORMAT = `Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts. It notifies whoever GET /api/v1/tasks/{taskId}/mentionable lists, at most ${MAX_MENTIONS} accounts per comment and each of them once. Any other mention stays text and is no error. A change notifies only accounts that were not mentioned before.`;
+const MENTION_FORMAT = `Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts. The form of a description counts as well. It notifies whoever GET /api/v1/tasks/{taskId}/mentionable lists, at most ${MAX_MENTIONS} accounts per comment and each of them once. Any other mention stays text and is no error. A change notifies only accounts that were not mentioned before.`;
 const commentBody = z.string().meta({
   description: `Markdown, not empty, at most ${COMMENT_MAX_LENGTH} characters. ${MENTION_FORMAT}`,
 });
