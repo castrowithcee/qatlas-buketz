@@ -1,11 +1,18 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SCHEDULE_MAX_TASKS } from "@/lib/tasks/schedule";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, psql, psqlConnection, psqlSession, waitFor } from "./stack";
+import {
+  baseUrl,
+  compose,
+  psql,
+  psqlConnection,
+  psqlSession,
+  waitFor,
+} from "./stack";
 
-// Moving tasks in time with those that wait for them, through the API. Everything is created and
-// removed with SQL.
+// Moving tasks in time with those that wait for them, through the API, and the chart that shows them.
+// Everything is created and removed with SQL.
 const run = randomBytes(4).toString("hex");
 const roles = {
   lead: { a: "editor", b: "editor", c: "editor", hidden: "editor" },
@@ -22,6 +29,7 @@ const byName = <T>(make: () => T) =>
   Object.fromEntries(names.map((n) => [n, make()])) as Record<Name, T>;
 const ids = byName(() => randomUUID());
 const tokens = byName(() => createApiTokenValue());
+const cookies = {} as Record<Name, string>;
 const ws = { own: randomUUID(), other: randomUUID() };
 const projects: Record<Project, string> = {
   a: randomUUID(),
@@ -150,10 +158,27 @@ const role = (key: string) =>
 const userList = names.map((n) => `'${ids[n]}'`).join(",");
 
 beforeAll(() => {
+  const secret = compose([
+    "exec",
+    "-T",
+    "app",
+    "printenv",
+    "BETTER_AUTH_SECRET",
+  ]).trim();
+  const sessions = names.map((n) => {
+    const token = randomBytes(24).toString("hex");
+    const signature = createHmac("sha256", secret)
+      .update(token)
+      .digest("base64");
+    cookies[n] =
+      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+    return `('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[n]}')`;
+  });
   const out = psqlSession(
     "postgres",
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
   ${names.map((n) => `('${ids[n]}', 'Konto ${n}', '${n}-gantt-${run}@buketz.test', true)`).join(",")};
+INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
 INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Gantt 1 ${run}'), ('${ws.other}', 'Gantt 2 ${run}');
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ${names
@@ -189,6 +214,159 @@ DELETE FROM app.workspace WHERE id IN ('${ws.own}', '${ws.other}');
 DELETE FROM app.auth_user WHERE id IN (${userList});`,
   );
   expect(out).not.toContain("ERROR");
+});
+
+/** The page of the app as the account sees it, with its session. */
+const page = (path: string, who: Name) =>
+  fetch(new URL(path, baseUrl), {
+    headers: { Cookie: cookies[who] },
+    redirect: "manual",
+  });
+const text = async (path: string, who: Name) => {
+  const response = await page(path, who);
+  expect(response.status, path).toBe(200);
+  return response.text();
+};
+
+describe("the chart of a page", () => {
+  const CHART = "?darstellung=gantt";
+  const path = (project: Project) =>
+    `/workspaces/${ws.own}/projekte/${projects[project]}${CHART}`;
+  const barOf = (task: { id: string }) => `data-gantt-bar="${task.id}"`;
+
+  it("shows only what the account sees, and the rest as a number", async () => {
+    const shown = await create("Sichtbar", 1, 3);
+    const secret = await create("Geheim", 4, 5, "hidden");
+    const away = await create("Anderswo", 4, 5, "b");
+    const last = await create("Danach", 2, 9);
+    await wait(last, shown, secret, away);
+
+    const html = await text(path("a"), "editor");
+    for (const task of [shown, last]) expect(html).toContain(barOf(task));
+    expect(html).toContain(`wartet auf „${shown.title}“`);
+    expect(html).toContain(
+      "2 Abhängigkeiten zu Aufgaben, die hier nicht gezeigt werden",
+    );
+    for (const task of [secret, away]) expect(html).not.toContain(task.title);
+    expect(html).not.toContain(secret.id);
+    expect(html).toContain("data-drag-item");
+
+    // Who only reads sees no way to change anything.
+    const read = await text(path("a"), "reader");
+    expect(read).toContain(barOf(last));
+    expect(read).not.toContain(secret.id);
+    expect(read).not.toContain(secret.title);
+    for (const mark of ["data-drag-item", "Termin setzen", "Aktionen für"]) {
+      expect(read, mark).not.toContain(mark);
+    }
+    expect(await text(path("hidden"), "lead")).toContain(barOf(secret));
+    for (const [project, who] of [
+      ["hidden", "editor"],
+      ["b", "reader"],
+      ["a", "outsider"],
+      ["a", "stranger"],
+    ] as const) {
+      expect((await page(path(project), who)).status, who).toBe(404);
+    }
+  });
+
+  it("has the own tasks alone over all projects", async () => {
+    const own = await create("Meine", 1, 3, "b");
+    const other = await create("Fremde", 1, 3, "b");
+    psql(
+      "postgres",
+      `UPDATE app.task SET assignee_id = '${ids.editor}' WHERE id = '${own.id}'`,
+    );
+    const mine = `/workspaces/${ws.own}/aufgaben${CHART}`;
+    const html = await text(mine, "editor");
+    expect(html).toContain(barOf(own));
+    expect(html).not.toContain(other.id);
+    expect(await text(mine, "second")).not.toContain(own.id);
+    for (const who of ["outsider", "stranger"] as const) {
+      expect((await page(mine, who)).status, who).toBe(404);
+    }
+  });
+});
+
+describe("a saved view as a Gantt chart", () => {
+  const view = {
+    name: "Zeitplan",
+    presentation: "gantt",
+    options: { group: "status", rule: "overlap", skipWeekends: true },
+  };
+  const RULES = "&abhaengige=ueberschneidung&wochenenden=ohne";
+  type View = { id: string; version: number; options: object };
+
+  for (const [place, path, order] of [
+    ["a project", `/api/v1/projects/${projects.a}/views`, ""],
+    [
+      "the own tasks",
+      `/api/v1/workspaces/${ws.own}/my-task-views`,
+      "&sortierung=deadline",
+    ],
+  ] as const) {
+    it(`keeps for ${place} what moving a task does`, async () => {
+      const created = await ok<View>(
+        await request("POST", path, "editor", view),
+        201,
+      );
+      expect(created.options).toMatchObject(view.options);
+      const one = `${path}/${created.id}`;
+      const found = await ok<object>(await request("GET", one, "editor"));
+      expect(found).toMatchObject({
+        presentation: "gantt",
+        options: view.options,
+        resolved: {
+          query: `?darstellung=gantt&gruppe=status${order}${RULES}`,
+          options: view.options,
+          ignored: [],
+        },
+      });
+      // One from before knows none of it, and can be made one.
+      const plain = await ok<View>(
+        await request("POST", path, "editor", {
+          name: "Früher",
+          presentation: "list",
+          options: {},
+        }),
+        201,
+      );
+      expect(plain.options).not.toHaveProperty("rule");
+      const changed = await ok<View>(
+        await request("PATCH", `${path}/${plain.id}`, "editor", {
+          version: plain.version,
+          presentation: "gantt",
+          options: { rule: "gap" },
+        }),
+      );
+      expect(changed.options).toMatchObject({ rule: "gap" });
+      await refusal(
+        await request("PATCH", one, "editor", {
+          version: created.version,
+          options: { rule: "always" },
+        }),
+        400,
+        "invalid_request",
+      );
+      // Personal: for others in the same place it does not exist.
+      for (const who of ["second", "outsider", "stranger"] as const) {
+        await refusal(await request("GET", one, who), 404, "not_found");
+      }
+    });
+  }
+
+  it("does not exist for the project overview", async () => {
+    const path = `/api/v1/workspaces/${ws.own}/project-views`;
+    const table = { name: "Tabelle", presentation: "table", options: {} };
+    for (const refused of [
+      { ...table, presentation: "gantt" },
+      { ...table, options: { rule: "gap" } },
+      { ...table, options: { skipWeekends: true } },
+    ]) {
+      const response = await request("POST", path, "editor", refused);
+      await refusal(response, 400, "invalid_request");
+    }
+  });
 });
 
 describe("the rules", () => {

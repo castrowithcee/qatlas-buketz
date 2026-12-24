@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { ScheduleRule } from "@/lib/tasks/schedule";
 import type { Presentation } from "@/lib/views/rules";
 import { FilterChip } from "./chip";
 import { useColumnLevel } from "./column-menu";
@@ -13,7 +14,7 @@ import {
   type DisplayOptions,
 } from "./display-options";
 import { BACK, filterLevel, setFilter } from "./filter-level";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 import { laneId } from "./lane";
 import { Menu, type MenuItem } from "./menu";
 import { PRESENTATION } from "./presentations";
@@ -179,6 +180,43 @@ function sortItems(
   ];
 }
 
+const RULES: { id: ScheduleRule; name: string; icon: IconName }[] = [
+  {
+    id: "none",
+    name: "Nicht verschieben, Konflikte zeigen",
+    icon: "warning",
+  },
+  { id: "overlap", name: "Nur bei Überschneidung verschieben", icon: "follow" },
+  {
+    id: "gap",
+    name: "Immer mit gleichem Abstand verschieben",
+    icon: "forward",
+  },
+];
+
+/** What a Gantt chart does when a task moves in time. */
+const scheduleItems = ({
+  rule = "none",
+  skipWeekends = false,
+}: DisplayOptions): MenuItem[] => [
+  ...RULES.map(({ id, name, icon }) => ({
+    id: `rule:${id}`,
+    label: name,
+    icon,
+    checked: rule === id,
+    keep: true,
+    group: "Abhängige Aufgaben beim Verschieben",
+  })),
+  {
+    id: "weekends:skip",
+    label: "Wochenenden überspringen",
+    checked: skipWeekends,
+    toggle: true,
+    keep: true,
+    group: "Arbeitstage",
+  },
+];
+
 /** The options after a choice in one of the items of sorting or display. */
 function chosen<Options extends DisplayOptions>(
   choices: DisplayChoices,
@@ -198,6 +236,10 @@ function chosen<Options extends DisplayOptions>(
       return { ...options, group: value };
     case "columns":
       return { ...options, columns: value };
+    case "rule":
+      return { ...options, rule: value as ScheduleRule };
+    case "weekends":
+      return { ...options, skipWeekends: !options.skipWeekends };
   }
   const shown = shownColumns(choices, options);
   const fields = shown.includes(value)
@@ -263,6 +305,7 @@ export function ViewMenus<Options extends DisplayOptions>({
             group: "Gruppieren nach",
           }),
         )),
+    ...(presentation === "gantt" ? scheduleItems(options) : []),
     ...(phone ? sortItems(choices, options) : []),
     ...(presentation === "table"
       ? [

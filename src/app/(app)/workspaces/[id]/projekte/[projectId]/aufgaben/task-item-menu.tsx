@@ -7,11 +7,13 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { COPY, copyLink } from "@/app/_ui/copy-link";
 import { Field, Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
+import { Icon } from "@/app/_ui/icons";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { Status } from "@/app/_ui/status";
 import { offerUndo } from "@/app/_ui/undo";
@@ -347,6 +349,37 @@ function DeadlineSheet({
         Deadline.
       </p>
     </FormSheet>
+  );
+}
+
+/** Asks for the deadline of a task without one, like the entry in its menu. */
+export function SetDeadline({
+  entry,
+  task,
+  className,
+  style,
+}: {
+  /** See entryOf. */
+  entry: string;
+  task: MenuTask;
+  className: string;
+  style?: CSSProperties;
+}) {
+  const { begin, ask } = useContext(Context)!;
+  return (
+    <button
+      type="button"
+      aria-label={`Termin setzen: ${task.title}`}
+      onClick={() => {
+        begin(entry);
+        ask("deadline", task);
+      }}
+      className={className}
+      style={style}
+    >
+      <Icon name="plus" className="size-3.5" />
+      Termin setzen
+    </button>
   );
 }
 

@@ -1,4 +1,4 @@
-import { fromLocalTime, toLocalTime } from "./local-time";
+import { dayNumber, dayOf, moveToDay, weekday } from "./calendar-days";
 import type { TaskDate } from "./rules";
 
 /**
@@ -62,21 +62,13 @@ export type Reschedule =
     }
   | { status: "invalid"; field: "planned" | "deadline"; message: string };
 
-const DAY_MS = 86_400_000;
-export const dayNumber = (date: string) =>
-  Date.parse(`${date}T00:00:00Z`) / DAY_MS;
-export const dateOfDay = (day: number) =>
-  new Date(day * DAY_MS).toISOString().slice(0, 10);
-
 // A week inside of what a TaskDate can hold: neither a time zone nor a skipped weekend leaves it.
 const FIRST_DAY = dayNumber("0001-01-08");
 const LAST_DAY = dayNumber("9999-12-24");
 const inCalendar = (day: number) => day >= FIRST_DAY && day <= LAST_DAY;
 
-const dayOf = (value: TaskDate, timeZone: string) =>
-  dayNumber(
-    "date" in value ? value.date : toLocalTime(value.at, timeZone).date,
-  );
+const numberOf = (value: TaskDate, timeZone: string) =>
+  dayNumber(dayOf(value, timeZone));
 
 export type Bar = { start: number; end: number };
 
@@ -86,41 +78,10 @@ export function barOf(
   timeZone: string,
 ): Bar | null {
   if (!task.deadline) return null;
-  const end = dayOf(task.deadline, timeZone);
+  const end = numberOf(task.deadline, timeZone);
   const start =
-    task.planned && !task.milestone ? dayOf(task.planned, timeZone) : end;
+    task.planned && !task.milestone ? numberOf(task.planned, timeZone) : end;
   return { start, end };
-}
-
-/** The value on another day of the account. A time keeps what the clock shows in its own zone. */
-export function moveToDay(
-  value: TaskDate,
-  day: number,
-  timeZone: string,
-): TaskDate {
-  const date = dateOfDay(day);
-  if ("date" in value) return { date };
-  const shown = toLocalTime(value.at, timeZone);
-  if (shown.date === date) return value;
-  const instant = new Date(value.at);
-  const rest = instant.getUTCSeconds() * 1000 + instant.getUTCMilliseconds();
-  const at = (minute: string | null) =>
-    new Date(Date.parse(minute!) + rest).toISOString();
-  const own = toLocalTime(value.at, value.timeZone);
-  const ownDay = dayNumber(own.date) + day - dayNumber(shown.date);
-  // Zones change their clocks on different days, which can shift the day the account sees by one.
-  for (const shift of [0, 1, -1]) {
-    const minute = fromLocalTime(
-      { date: dateOfDay(ownDay + shift), time: own.time },
-      value.timeZone,
-    );
-    if (minute && toLocalTime(minute, timeZone).date === date) {
-      return { at: at(minute), timeZone: value.timeZone };
-    }
-  }
-  // Such a change can leave no such time on the day at all: then what the account reads stays.
-  const minute = fromLocalTime({ date, time: shown.time }, timeZone);
-  return { at: at(minute), timeZone: value.timeZone };
 }
 
 /** How days count, all of them or only those from Monday to Friday. */
@@ -141,8 +102,6 @@ const EVERY_DAY: Calendar = {
   add: (day, count) => day + count,
 };
 
-/** 0 for Monday: day 0 was a Thursday. */
-const weekday = (day: number) => (((day + 3) % 7) + 7) % 7;
 const nextWorkday = (day: number) =>
   weekday(day) > 4 ? day + 7 - weekday(day) : day;
 const lastWorkday = (day: number) =>
@@ -226,7 +185,7 @@ function settle(
 ): { status: "ok"; dates: ScheduleDates } | ReturnType<typeof refused> {
   for (const field of ["planned", "deadline"] as const) {
     const value = wanted[field];
-    if (value && !inCalendar(dayOf(value, timeZone))) {
+    if (value && !inCalendar(numberOf(value, timeZone))) {
       return refused(field, "The date is outside of the calendar.");
     }
   }
@@ -240,8 +199,8 @@ function settle(
 
   const onWorkday = (value: TaskDate | null, before: TaskDate | null) => {
     if (!value) return value;
-    const day = dayOf(value, timeZone);
-    return before && dayOf(before, timeZone) === day
+    const day = numberOf(value, timeZone);
+    return before && numberOf(before, timeZone) === day
       ? value
       : moveToDay(value, nextWorkday(day), timeZone);
   };
@@ -256,12 +215,12 @@ function settle(
   }
   const before = task.planned && barOf(task, timeZone);
   const start = onWorkday(planned, task.planned)!;
-  const startDay = dayOf(start, timeZone);
+  const startDay = numberOf(start, timeZone);
   const shift = before ? bar!.start - before.start : 0;
   const endDay =
     before && shift !== 0 && shift === bar!.end - before.end
       ? WORKDAYS.add(startDay, WORKDAYS.length(before))
-      : dayOf(onWorkday(deadline, task.deadline)!, timeZone);
+      : numberOf(onWorkday(deadline, task.deadline)!, timeZone);
   const dates = {
     planned: start,
     deadline: moveToDay(deadline, Math.max(startDay, endDay), timeZone),
