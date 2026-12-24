@@ -26,7 +26,12 @@ export function DeleteTask({
   version,
   title,
   onClose,
-}: ActionTask & { onClose: () => void }) {
+  onDeleted,
+}: ActionTask & {
+  onClose: () => void;
+  /** Takes over from here, unless the address is that of the deleted task. */
+  onDeleted?: (version: number) => void;
+}) {
   const router = useRouter();
   const [preview, setPreview] = useState<Preview>();
   const [refusal, setRefusal] = useState<string>();
@@ -54,12 +59,17 @@ export function DeleteTask({
         version,
       ).catch(() => ({ status: "refused" as const, message: FAILED }));
       if (answer.status === "refused") return setRefusal(answer.message);
+      const isOpen = window.location.pathname.endsWith(`/aufgaben/${taskId}`);
+      if (onDeleted && !isOpen) return onDeleted(answer.version);
       rememberDeletion(projectId, {
         taskId,
         version: answer.version,
         stale: true,
       });
-      if (overView) router.back();
+      // From the view itself, beside which the task is open.
+      const isBeside = document.querySelector("[data-side-panel]") !== null;
+      if (onDeleted) onClose();
+      if (overView || isBeside) router.back();
       else router.replace(projectPath(workspaceId, projectId));
     });
   }

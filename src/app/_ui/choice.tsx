@@ -4,7 +4,7 @@ import type {
   ReactNode,
   SelectHTMLAttributes,
 } from "react";
-import { Icon } from "./icons";
+import { StatusSign } from "./status";
 
 /** Look of text inputs, textareas and selects. */
 export const controlClass =
@@ -72,12 +72,10 @@ export function CheckButton({
       className="min-h-target min-w-target flex shrink-0 items-center justify-center disabled:opacity-60"
       {...button}
     >
-      <span
-        aria-hidden="true"
-        className={`border-fg flex size-5 items-center justify-center rounded border ${checked ? "bg-accent text-accent-fg" : ""}`}
-      >
-        {checked && <Icon name="check" />}
-      </span>
+      <StatusSign
+        mark={checked ? "done" : "open"}
+        className="size-[1.125rem]"
+      />
     </button>
   );
 }

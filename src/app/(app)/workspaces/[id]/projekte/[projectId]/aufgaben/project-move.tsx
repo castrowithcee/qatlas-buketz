@@ -50,6 +50,7 @@ type ProjectMove = {
 };
 /** Null: the rights allow no such move here. */
 const Context = createContext<ProjectMove | null>(null);
+export const useProjectMove = () => useContext(Context);
 
 const GONE =
   "Die Aufgabe lässt sich hier nicht mehr verschieben. Nichts wurde geändert, du siehst den aktuellen Stand.";

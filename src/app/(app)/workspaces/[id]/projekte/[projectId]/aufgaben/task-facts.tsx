@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Actor, actorLabel, Avatar } from "@/app/_ui/actor";
 import { Chip } from "@/app/_ui/chip";
 import { Icon, type IconName } from "@/app/_ui/icons";
-import { statusMark } from "@/app/_ui/status";
+import { statusMark, StatusSign } from "@/app/_ui/status";
 import type { ListTask } from "./list-data";
 import { subtaskProgress } from "./subtask-info";
 import { StatusMenu, type StatusChoice } from "./status-menu";
@@ -69,104 +69,168 @@ function Sign({
   );
 }
 
+/** Left out by a row on a phone, where the title needs the room; the task itself shows it. */
+const WIDE = "max-md:hidden";
+
+/** The status of a task in a row, where neither its group nor its checkbox say it. */
+export function StatusFact({ task, source }: Props) {
+  const { name, mark } = statusOf(task, source);
+  return (
+    <Sign full={`Status: ${name}`}>
+      <span className="flex items-center gap-1.5">
+        <StatusSign mark={mark} className="size-3.5" />
+        <span className={WIDE}>{name}</span>
+      </span>
+    </Sign>
+  );
+}
+
 const PRIORITY_TONE = { urgent: "negative", high: "notice" } as const;
 
 /**
  * The short form of what a task has, for the row of the list and the card of the board. A card
- * leaves the parent to its link and counts the subtasks here; a row folds them out below.
+ * leaves the parent to its link and counts the subtasks here; a row folds them out below, and on a
+ * phone it leaves out what a glance does not need.
  */
 export function TaskFacts({
   task,
   source,
   card = false,
 }: Props & { card?: boolean }) {
-  const deadline =
-    task.deadline && deadlineText(task.deadline, task.statusCategory);
-  const overdue = deadline && deadline.overdue ? ", überfällig" : "";
-  const labels = task.labels.flatMap(
-    (id) => source.labels.find((label) => label.id === id) ?? [],
-  );
+  const wide = card ? "" : WIDE;
+  const due = task.deadline && deadlineText(task.deadline, task.statusCategory);
+  const overdue = due?.overdue ? ", überfällig" : "";
+  const agent = task.claim?.claimant.type === "agent" && task.claim.claimant;
+  const person = !agent && task.claim?.claimant;
+  const names = task.projects?.map(({ name }) => name).join(", ");
+  const priority = PRIORITY_LABELS[task.priority];
   // Over several projects every task is the own one.
   const assignee =
     !source.acrossProjects &&
     task.assignee &&
     (source.people.find(({ id }) => id === task.assignee)?.name ?? "Unbekannt");
   const progress = card ? subtaskProgress(task) : null;
-  const claimant = task.claim?.claimant;
-  return (
-    <>
-      {claimant?.type === "agent" && (
-        <span
-          title={`${actorLabel(claimant)} arbeitet daran`}
-          className={`bg-accent-soft text-accent inline-flex max-w-full items-center gap-1.5 rounded-[0.375rem] px-2 py-1 text-xs ${card ? "order-first basis-full" : ""}`}
-        >
+
+  const works = agent && `${actorLabel(agent)} arbeitet daran`;
+  const agentFact = agent && (
+    <span
+      title={works as string}
+      className={
+        card
+          ? "bg-accent-soft text-accent order-first inline-flex max-w-full basis-full items-center gap-1.5 rounded-[0.375rem] px-2 py-1 text-xs"
+          : "inline-flex"
+      }
+    >
+      {card ? (
+        <>
           <Icon name="agent" className="size-3.5" />
           <span aria-hidden="true" className="min-w-0 break-words">
-            {claimant.tokenName === null
-              ? actorLabel(claimant)
-              : `Agent „${claimant.tokenName}“`}{" "}
+            {agent.tokenName === null
+              ? actorLabel(agent)
+              : `Agent „${agent.tokenName}“`}{" "}
             arbeitet daran
           </span>
-          <span className="sr-only">
-            {`${actorLabel(claimant)} arbeitet daran`}
-          </span>
-        </span>
+        </>
+      ) : (
+        <Avatar name="" agent />
       )}
-      {task.deadline && deadline && (
-        <Sign
-          icon="calendar"
-          full={`Deadline: ${deadline.text}${overdue}`}
-          className={overdue ? "text-negative font-medium" : ""}
+      <span className="sr-only">{works}</span>
+    </span>
+  );
+  const deadlineFact = task.deadline && due && (
+    <Sign
+      icon={card ? "calendar" : overdue ? "clock" : undefined}
+      full={`Deadline: ${due.text}${overdue}`}
+      className={`${overdue ? "text-negative" : ""} ${card ? (overdue ? "font-medium" : "") : "tabular-nums md:min-w-[3.375rem] md:justify-end"}`}
+    >
+      {shortDate(task.deadline)}
+      {card && overdue}
+    </Sign>
+  );
+  const projectFact = names && (
+    <Sign full={`Projekt: ${names}`} className={wide}>
+      {names}
+    </Sign>
+  );
+  const priorityFact = task.priority !== "none" && (
+    <Sign full={`Priorität: ${priority}`} className={wide}>
+      {card ? (
+        <Chip
+          tone={
+            PRIORITY_TONE[task.priority as keyof typeof PRIORITY_TONE] ??
+            "neutral"
+          }
         >
-          {shortDate(task.deadline)}
-          {overdue}
-        </Sign>
+          {priority}
+        </Chip>
+      ) : (
+        priority
       )}
-      {task.projects && (
-        <Sign
-          full={`Projekt: ${task.projects.map(({ name }) => name).join(", ")}`}
-        >
-          {task.projects.map(({ name }) => name).join(", ")}
-        </Sign>
-      )}
-      {task.priority !== "none" && (
-        <Sign full={`Priorität: ${PRIORITY_LABELS[task.priority]}`}>
-          <Chip
-            tone={
-              PRIORITY_TONE[task.priority as keyof typeof PRIORITY_TONE] ??
-              "neutral"
-            }
+    </Sign>
+  );
+  const labelFacts = task.labels.flatMap((id) => {
+    const label = source.labels.find((one) => one.id === id);
+    return label
+      ? [
+          <span
+            key={id}
+            title={`Etikett: ${label.name}`}
+            className={`max-w-full break-words ${wide}`}
           >
-            {PRIORITY_LABELS[task.priority]}
-          </Chip>
-        </Sign>
-      )}
-      {labels.map((label) => (
-        <span
-          key={label.id}
-          title={`Etikett: ${label.name}`}
-          className="max-w-full break-words"
-        >
-          <span className="sr-only">Etikett: </span>
-          {label.name}
-        </span>
-      ))}
-      {progress && (
-        <Sign icon="tasks" full={`Unteraufgaben: ${progress} abgeschlossen`}>
-          {progress.replace(" von ", "/")}
-        </Sign>
-      )}
-      {task.blocked && (
-        <Sign
-          icon="warning"
-          full="Blockiert: wartet auf eine andere Aufgabe"
-          className="font-medium"
-        >
-          Blockiert
-        </Sign>
-      )}
+            <span className="sr-only">Etikett: </span>
+            {label.name}
+          </span>,
+        ]
+      : [];
+  });
+  const blockedFact = task.blocked && (
+    <Sign
+      icon="warning"
+      full="Blockiert: wartet auf eine andere Aufgabe"
+      className="font-medium"
+    >
+      <span className={wide}>Blockiert</span>
+    </Sign>
+  );
+  const personFact = person && (
+    <Actor actor={person} prefix="Übernommen von " />
+  );
+  const assigneeFact = assignee && (
+    <span
+      title={`Zuständig: ${assignee}`}
+      className="ml-auto inline-flex shrink-0"
+    >
+      <Avatar name={assignee} id={task.assignee!} />
+      <span className="sr-only">{`Zuständig: ${assignee}`}</span>
+    </span>
+  );
+
+  if (card) {
+    return (
+      <>
+        {agentFact}
+        {deadlineFact}
+        {projectFact}
+        {priorityFact}
+        {labelFacts}
+        {progress && (
+          <Sign icon="tasks" full={`Unteraufgaben: ${progress} abgeschlossen`}>
+            {progress.replace(" von ", "/")}
+          </Sign>
+        )}
+        {blockedFact}
+        {personFact}
+        {assigneeFact}
+      </>
+    );
+  }
+  return (
+    <>
+      {agentFact}
+      {personFact}
+      {blockedFact}
       {/* A parent the account does not see comes without its title. */}
-      {!card && (task.parent || task.hiddenParent) && (
+      {(task.parent || task.hiddenParent) && (
         <Sign
           icon="up"
           full={
@@ -175,23 +239,16 @@ export function TaskFacts({
               : "Hauptaufgabe ohne Zugriff"
           }
         >
-          <span className="inline-block max-w-40 truncate align-bottom">
+          <span className="inline-block max-w-40 truncate align-bottom max-md:hidden">
             {task.parent?.title ?? "ohne Zugriff"}
           </span>
         </Sign>
       )}
-      {claimant && claimant.type !== "agent" && (
-        <Actor actor={claimant} prefix="Übernommen von " />
-      )}
-      {assignee && (
-        <span
-          title={`Zuständig: ${assignee}`}
-          className="ml-auto inline-flex shrink-0"
-        >
-          <Avatar name={assignee} id={task.assignee!} />
-          <span className="sr-only">{`Zuständig: ${assignee}`}</span>
-        </span>
-      )}
+      {projectFact}
+      {priorityFact}
+      {deadlineFact}
+      {labelFacts}
+      {assigneeFact}
     </>
   );
 }
