@@ -203,14 +203,17 @@ async function selectVisible(
   const titled: Target[] = (
     await selectTitles(client, placeId, targets)
   ).filter(({ title }) => title !== null);
-  // Personal areas are no part of an export, not even the own one.
+  // Personal areas are no part of an export, not even the own one, unless the page itself lies there.
   const found = await client.query<{ id: string }>(
-    `SELECT p.id FROM page p WHERE p.id = ANY ($1::uuid[]) AND p.place_id IN (${PRIVATE_PLACES})
-     UNION SELECT id FROM file WHERE id = ANY ($1::uuid[])
-              AND (personal_id IS NOT NULL OR project_id IN (${PRIVATE_PLACES}))
-     UNION SELECT t.id FROM task t WHERE t.id = ANY ($1::uuid[]) AND ${isPrivateTaskSql("t.id")}
-     UNION SELECT pl.id FROM (${PRIVATE_PLACES}) pl WHERE pl.id = ANY ($1::uuid[])`,
-    [titled.map(({ id }) => id)],
+    `SELECT p.id FROM page p
+      WHERE p.id = ANY ($1::uuid[]) AND p.place_id <> $2 AND p.place_id IN (${PRIVATE_PLACES})
+     UNION SELECT f.id FROM file f
+      WHERE f.id = ANY ($1::uuid[]) AND f.place_id <> $2 AND f.place_id IN (${PRIVATE_PLACES})
+     UNION SELECT t.id FROM task t
+      WHERE t.id = ANY ($1::uuid[]) AND ${isPrivateTaskSql("t.id")}
+        AND NOT EXISTS (SELECT 1 FROM task_project tp WHERE tp.task_id = t.id AND tp.project_id = $2)
+     UNION SELECT pl.id FROM (${PRIVATE_PLACES}) pl WHERE pl.id = ANY ($1::uuid[]) AND pl.id <> $2`,
+    [titled.map(({ id }) => id), placeId],
   );
   const isPrivate = new Set(found.rows.map(({ id }) => id));
   const visible = titled.filter(({ id }) => !isPrivate.has(id.toLowerCase()));
