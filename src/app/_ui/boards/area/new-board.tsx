@@ -9,9 +9,10 @@ import { Button } from "../../button";
 import { Field } from "../../form";
 import { FormSheet } from "../../form-sheet";
 import { rememberOpened } from "../../history/history-link";
-import { PlacePicker, type PickedPlace } from "../../place-picker";
+import { PlacePicker } from "../../place-picker";
 import { BOARD_FILE_TYPES, createFromFile } from "../import-board";
 import { unnamedBoards } from "../new-board";
+import type { NamedPlace } from "./board-table";
 
 /** Creates a board in a place that is chosen first, and opens it among the boards. */
 export function NewAreaBoard({
@@ -22,7 +23,7 @@ export function NewAreaBoard({
 }: {
   workspaceId: string;
   /** Those that take a board from the account. */
-  places: PickedPlace[];
+  places: NamedPlace[];
   label?: string;
   /** A phone shows the sign alone. */
   compact?: boolean;
