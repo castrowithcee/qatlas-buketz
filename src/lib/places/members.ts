@@ -61,10 +61,13 @@ export type ListPlaceMembersResult =
     }
   | { status: "forbidden" };
 
-/** Which roles a member can get: nobody but its owner manages a personal area and its projects. */
+/**
+ * Which roles a member can get: nobody but its owner manages a personal area and its projects, and no
+ * own role of the workspace, whose permissions others can change, applies there.
+ */
 const ASSIGNABLE = `r.level = 'project' AND (r.workspace_id IS NULL OR r.workspace_id = pl.workspace_id)
           AND ((pl.kind <> 'personal' AND pl.area_id IS NULL)
-            OR NOT app.role_has_permission(r.id, 'project.manage'))`;
+            OR (r.workspace_id IS NULL AND NOT app.role_has_permission(r.id, 'project.manage')))`;
 
 const ROLES_SQL = `SELECT r.id, r.name
      FROM role r JOIN place pl ON pl.id = $1

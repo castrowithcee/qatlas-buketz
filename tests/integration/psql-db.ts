@@ -46,7 +46,9 @@ class Session {
           // The SQLSTATE that operations ask for, as the driver reports it.
           const code = out.includes("violates unique constraint")
             ? "23505"
-            : undefined;
+            : out.includes("could not serialize")
+              ? "40001"
+              : undefined;
           throw Object.assign(new Error(out.trim()), { code });
         }
         return out;

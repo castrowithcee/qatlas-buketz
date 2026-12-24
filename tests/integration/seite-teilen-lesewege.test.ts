@@ -236,6 +236,7 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
   attachmentId: () => [other.attachment],
   folderId: () => [other.folder],
   groupId: () => [common.group],
+  roleId: () => [roleId("project_viewer")],
   webhookId: () => [other.webhook],
   importId: (path) => [
     path.includes("/page-imports/") ? other.pageImport : other.taskImport,

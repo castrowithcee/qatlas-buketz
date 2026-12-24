@@ -533,7 +533,7 @@ export async function previewSharing(
 /**
  * These accounts, each with its role in the project that shows it the tasks; null when the actor does
  * not see projectId any more. An owner of the workspace without one is new where a task was in projects
- * of personal areas alone.
+ * of personal areas alone. Any other role of the workspace may be hidden from the actor.
  */
 export function describeNewReaders(
   actor: Actor,
@@ -551,7 +551,7 @@ export function describeNewReaders(
          JOIN project p ON p.id = n.project_id
          JOIN auth_user u ON u.id = n.account_id
          JOIN workspace_member wm ON wm.workspace_id = p.workspace_id AND wm.user_id = u.id
-         JOIN role r ON r.id = wm.role_id
+         LEFT JOIN role r ON r.id = wm.role_id
          LEFT JOIN LATERAL (${strongestRoleSql("p.id", "u.id")}) s ON true
         ORDER BY lower(u.name), lower(u.email), u.id`,
       [readers.map(({ id }) => id), readers.map((reader) => reader.projectId)],
