@@ -38,6 +38,17 @@ vi.mock("@/lib/permissions", () => ({
 const getWorkspaceExportHead = vi.fn();
 vi.mock("@/lib/workspaces", () => ({ getWorkspaceExportHead }));
 
+const symbol = {
+  icon: "wine",
+  color: "#8c2f3f",
+  showsImage: true,
+  image: { contentType: "image/png", content: Buffer.from("png") },
+};
+const getSymbolForExport = vi.fn(async (_actor: unknown, of: string) =>
+  [id(2), id(3)].includes(of) ? symbol : null,
+);
+vi.mock("@/lib/symbols/export", () => ({ getSymbolForExport }));
+
 const page = <T>(...items: T[]) => ({ items, next: null });
 const entry = { id: id(9), name: "E", active: true, version: 4 };
 vi.mock("@/lib/catalogs", async () => ({
@@ -401,6 +412,17 @@ describe("the export of a workspace", () => {
       document.projects[0]!.fields.map(({ defaultValue }) => defaultValue),
     ).toEqual([person, null, null]);
     expect(document.teamspaces).toMatchObject([{ id: id(5), archived: true }]);
+    const exported = {
+      ...symbol,
+      image: { contentType: "image/png", data: "cG5n" },
+    };
+    expect(document.workspace.symbol).toEqual(exported);
+    expect(document.projects.map(({ symbol }) => symbol)).toEqual([
+      exported,
+      null,
+    ]);
+    expect(document.teamspaces[0]!.symbol).toBeNull();
+    expect(document.pages.map(({ symbol }) => symbol)).toEqual([null, null]);
     // Except for files, where it names the content.
     expect(text.slice(0, text.indexOf('"files":[{'))).not.toContain(
       '"version"',

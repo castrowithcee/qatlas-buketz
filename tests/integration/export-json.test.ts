@@ -216,6 +216,7 @@ describe("the content", () => {
       responsibleGroup: null,
       sharing: "editors",
       historyAccess: "editors",
+      symbol: null,
       customFields: {
         [field.who]: { id: ids.member, name: "Name member" },
         [field.choice]: option.off,
@@ -252,6 +253,7 @@ describe("the content", () => {
         description: "Wissen",
         archived: false,
         responsibleGroup: null,
+        symbol: null,
       },
       expect.objectContaining({ id: teamspace.hidden, archived: true }),
     ]);

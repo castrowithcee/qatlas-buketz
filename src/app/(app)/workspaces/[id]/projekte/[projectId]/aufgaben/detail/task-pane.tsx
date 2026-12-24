@@ -3,19 +3,21 @@
 import Link from "next/link";
 import { useRouter, useSelectedLayoutSegments } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { ColorDot } from "@/app/_ui/color";
-import { Icon } from "@/app/_ui/icons";
 import { ItemSheet } from "@/app/_ui/item-view";
+import { Sign } from "@/app/_ui/symbol";
 import type { Color } from "@/lib/catalogs/rules";
 import { isTaskId } from "./task-id";
 
 /** The project of the open task, in its head. */
 export function PaneHead({
   href,
+  id,
   name,
   color,
 }: {
   href: string;
+  /** Of the project. */
+  id: string;
   name: string;
   color: Color | null;
 }) {
@@ -24,11 +26,7 @@ export function PaneHead({
       href={href}
       className="text-muted hover:text-fg min-h-target flex min-w-0 items-center gap-2 text-sm"
     >
-      {color ? (
-        <ColorDot color={color} />
-      ) : (
-        <Icon name="projects" className="size-4" />
-      )}
+      <Sign kind="project" id={id} color={color} />
       <span className="line-clamp-2 min-w-0 wrap-anywhere">{name}</span>
     </Link>
   );
@@ -40,12 +38,14 @@ export function PaneHead({
  */
 export function TaskPane({
   projectHref,
+  id,
   name,
   color,
   children,
 }: {
   projectHref: string;
   /** Of the project. */
+  id: string;
   name: string;
   color: Color | null;
   children: ReactNode;
@@ -93,7 +93,7 @@ export function TaskPane({
   return (
     <ItemSheet
       title="Aufgabe"
-      head={<PaneHead href={projectHref} name={name} color={color} />}
+      head={<PaneHead href={projectHref} id={id} name={name} color={color} />}
       onClose={() => router.back()}
     >
       {children}

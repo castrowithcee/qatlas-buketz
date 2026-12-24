@@ -39,6 +39,8 @@ export type NavWorkspace = {
   canManageSettings: boolean;
   /** Whether the account may manage fields, catalogs and synonyms. */
   canManageCatalogs?: boolean;
+  /** Whether the account may change its name and symbol. */
+  canRename?: boolean;
   /** Whether the account may create a project. */
   canCreate: boolean;
   canCreateTeamspace: boolean;

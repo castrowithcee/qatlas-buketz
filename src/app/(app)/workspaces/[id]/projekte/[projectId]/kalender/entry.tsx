@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { ColorDot } from "@/app/_ui/color";
 import { Icon } from "@/app/_ui/icons";
 import { StatusSign } from "@/app/_ui/status";
+import { Sign } from "@/app/_ui/symbol";
 import { taskPath } from "@/lib/auth/routes";
 import type { ListTask } from "../aufgaben/list-data";
 import {
@@ -73,10 +73,8 @@ export function CalendarEntry({
         </span>
       ) : !project ? (
         <StatusSign mark={mark} className={sign} />
-      ) : color ? (
-        <ColorDot color={color} />
       ) : (
-        <Icon name="projects" className={`text-muted ${sign}`} />
+        <Sign kind="project" id={project.id} color={color} className={sign} />
       )}
       <Link
         href={taskPath(place.workspaceId, projectIdOf(place, task), task.id)}

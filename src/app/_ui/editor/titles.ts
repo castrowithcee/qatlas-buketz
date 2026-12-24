@@ -1,6 +1,7 @@
 import type { Target } from "@/lib/pages/collab";
 import { keyOf } from "@/lib/pages/collab/targets";
 import type { TitleKind } from "@/lib/pages/format/write-inline";
+import type { PageSymbol } from "@/lib/symbols/rules";
 
 export type LoadTitles = (targets: Target[]) => Promise<
   (Target & {
@@ -8,6 +9,7 @@ export type LoadTitles = (targets: Target[]) => Promise<
     status?: string;
     place?: string;
     href?: string;
+    symbol?: PageSymbol;
     /** Of a file: the address of its content for this reader, if it is not the usual one. */
     content?: string;
   })[]
@@ -26,6 +28,7 @@ export class PageTitles {
   private readonly statuses = new Map<string, string>();
   private readonly places = new Map<string, string>();
   private readonly hrefs = new Map<string, string>();
+  private readonly symbols = new Map<string, PageSymbol>();
   private readonly contents = new Map<string, string>();
   private waiting = new Map<string, Target>();
   private round: Promise<void> | null = null;
@@ -44,6 +47,8 @@ export class PageTitles {
   readonly href = (kind: TitleKind, id: string) =>
     this.hrefs.get(keyOf({ kind, id }));
 
+  readonly symbol = (kind: TitleKind, id: string) =>
+    this.symbols.get(keyOf({ kind, id }));
   readonly fileUrl = (id: string) =>
     this.contents.get(keyOf({ kind: "file", id }));
 
@@ -87,6 +92,7 @@ export class PageTitles {
         if (it.status) this.statuses.set(keyOf(it), it.status);
         if (it.place) this.places.set(keyOf(it), it.place);
         if (it.href) this.hrefs.set(keyOf(it), it.href);
+        if (it.symbol) this.symbols.set(keyOf(it), it.symbol);
         if (it.content) this.contents.set(keyOf(it), it.content);
       }
     }

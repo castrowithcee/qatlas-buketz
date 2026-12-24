@@ -190,6 +190,14 @@
       "source": "https://github.com/lucide-icons/lucide",
       "reason": "Icon shapes in src/app/_ui/icons.tsx.",
       "texts": ["packages/lucide.txt"]
+    },
+    {
+      "name": "lucide-static",
+      "version": "1.96.0",
+      "license": "ISC AND MIT",
+      "source": "https://github.com/lucide-icons/lucide",
+      "reason": "Icon shapes in src/lib/symbols/symbols.svg.",
+      "texts": ["packages/lucide.txt"]
     }
   ]
 }

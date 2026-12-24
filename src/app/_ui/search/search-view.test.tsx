@@ -66,6 +66,7 @@ const hit = (title: string, kind: SearchKind = "task"): ShownHit => ({
   id: title,
   title,
   titleMatches: [],
+  symbol: null,
   parent: null,
   path: null,
   workspace: { id: "w", name: "Werk" },

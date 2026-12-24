@@ -8,6 +8,7 @@ import { normalizeFileName } from "@/lib/files/rules";
 import { ConversionError, readArchivePages } from "@/lib/pages/collab";
 import { normalizePageTitle } from "@/lib/pages/rules";
 import { MAX_ENTRY_BYTES } from "@/lib/reader/protocol";
+import { SYMBOL_IMAGE_MAX_BYTES } from "@/lib/symbols/rules";
 import type { ContentError } from "./analyze";
 import { checkEntries, objectsOf, readManifest } from "./archive-manifest";
 import type { ArchivePage, ArchivePagesInput } from "./archive-page";
@@ -108,7 +109,14 @@ async function readPages(
 ): Promise<boolean> {
   const numbers = new Map(manifest.pages.map(({ id }, i) => [id, i + 1]));
   const itemOf = (
-    { id, origin, parent, title, type }: PageArchiveManifest["pages"][number],
+    {
+      id,
+      origin,
+      parent,
+      title,
+      type,
+      symbol,
+    }: PageArchiveManifest["pages"][number],
     { json, ...read }: ArchivePage,
     path: string | null,
   ): Item => ({
@@ -120,6 +128,7 @@ async function readPages(
     sha256: json === null ? null : contents.get(path)!.sha256,
     title: normalizePageTitle(title)!,
     type: isTypeName(type) ? type : null,
+    symbol,
     ...read,
   });
   const failed: Item[] = [];
@@ -188,6 +197,13 @@ async function readFiles(
   const paths = found.flatMap(({ path, entry, size }) =>
     entry && entry.size === size && size <= limit ? path! : [],
   );
+  // One that is too large stays out, and the page comes without it.
+  const images = pages.flatMap(({ symbol }) =>
+    symbol?.image && byPath.get(symbol.image)!.size <= SYMBOL_IMAGE_MAX_BYTES
+      ? symbol.image
+      : [],
+  );
+  paths.push(...images);
   if (
     !(await unpackEntries(job, archive, [...byPath.values()], paths, contents))
   )

@@ -8,6 +8,7 @@ import {
 } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/attachment-actions";
 import { Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
+import { InlineSign } from "@/app/_ui/symbol";
 
 /** Which tasks and pages use a file. Without `first` they load when it is shown. */
 export function FileUsages({
@@ -91,6 +92,9 @@ export function FileUsages({
               <span className="text-muted">
                 {usage.kind === "task" ? "Aufgabe: " : "Seite: "}
               </span>
+              {usage.symbol && (
+                <InlineSign kind="page" id={usage.id} symbol={usage.symbol} />
+              )}
               <Link
                 href={usage.href}
                 className="min-h-target inline-flex items-center underline"

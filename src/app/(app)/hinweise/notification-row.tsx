@@ -7,6 +7,7 @@ import { actorLabel, Avatar } from "@/app/_ui/actor";
 import { Icon } from "@/app/_ui/icons";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { RowSwipe } from "@/app/_ui/swipe-row";
+import { InlineSign, Named } from "@/app/_ui/symbol";
 import { offerUndo } from "@/app/_ui/undo";
 import { notificationsChanged, notificationsRead } from "@/app/_ui/unread";
 import { useWatch, withWatch, type Tell } from "@/app/_ui/watch";
@@ -149,11 +150,19 @@ export function NotificationRow({
             className="after:absolute after:inset-0"
           >
             {item.actor && <b>{actorLabel(item.actor)} </b>}
+            {item.page && <InlineSign kind="page" {...item.page} />}
+            {!item.page && !item.project && item.projectId && (
+              <InlineSign kind="project" id={item.projectId} />
+            )}
             {item.text}
             {unread && <span className="sr-only">, ungelesen</span>}
           </Link>
         </p>
-        {item.project && <p className="text-muted">{item.project}</p>}
+        {item.project && item.projectId && (
+          <p className="text-muted">
+            <Named kind="project" id={item.projectId} name={item.project} />
+          </p>
+        )}
         {item.parts.length > 0 && (
           <details className="group/parts relative z-1">
             <summary className="text-muted min-h-target flex w-fit cursor-pointer items-center gap-1">

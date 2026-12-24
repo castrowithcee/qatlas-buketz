@@ -13,6 +13,7 @@ import { Actor } from "../actor";
 import { buttonClass } from "../button";
 import { Icon } from "../icons";
 import { sectionClass, sectionHeading } from "../section";
+import { InlineSign } from "../symbol";
 import { ScanNote } from "../uploads/scan-note";
 import { addedDay, adderOf } from "./adder";
 import { FileMessages } from "./commands";
@@ -100,6 +101,7 @@ export async function FilePage({
                       href={filesPath(workspaceId, placeOf(file))}
                       className="text-fg underline"
                     >
+                      <InlineSign {...placeOf(file)} />
                       {home.name}
                     </Link>
                     .

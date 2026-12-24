@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/app/_ui/icons";
+import { Sign } from "@/app/_ui/symbol";
 import { personalPath, projectPath } from "@/lib/auth/routes";
 import type { Personal } from "@/lib/personal";
 import type { OwnProject } from "@/lib/projects";
@@ -41,7 +42,7 @@ export function SharedAreas({
           {projects.map(({ id, name, owner, archived }) => (
             <li key={id}>
               <Link href={projectPath(workspaceId, id)} className={ROW}>
-                <Icon name="projects" />
+                <Sign kind="project" id={id} />
                 <span className="min-w-0 flex-1 wrap-anywhere">
                   {name}
                   {archived && " (archiviert)"}

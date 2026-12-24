@@ -21,6 +21,7 @@ import {
   readPageVersionForExport,
 } from "@/lib/pages";
 import { listPrivateProjectIds, listProjectsForExport } from "@/lib/projects";
+import { getSymbolForExport } from "@/lib/symbols/export";
 import {
   listCommentsForExport,
   listHistoryForExport,
@@ -61,6 +62,23 @@ const PAGE_PAGE = 50;
 const FILE_PAGE = 200;
 /** Only a change needs it. JSON has no undefined, so it is left out. */
 const WITHOUT_VERSION = { version: undefined };
+
+/** The symbol with its image, which is small. Null without one. */
+export async function exportedSymbol(actor: Actor, id: string) {
+  const symbol = await getSymbolForExport(actor, id);
+  const image = symbol?.image;
+  return (
+    symbol && {
+      ...symbol,
+      image: image
+        ? {
+            contentType: image.contentType,
+            data: image.content.toString("base64"),
+          }
+        : null,
+    }
+  );
+}
 
 async function* catalog({ actor, workspaceId }: ExportContext, name: Catalog) {
   for await (const entry of allPages((after: PositionCursor | null) =>
@@ -133,6 +151,7 @@ async function* projects(context: ExportContext) {
     await enterPlaces([project.id]);
     yield {
       ...project,
+      symbol: await exportedSymbol(actor, project.id),
       sections: new StreamedList(sections(context, project.id)),
       fields: new StreamedList(projectFields(context, project.id)),
     };
@@ -146,7 +165,8 @@ async function* teamspaces({ actor, workspaceId, enterPlaces }: ExportContext) {
     )) {
       await enterPlaces([teamspace.id]);
       const { id, name, description, responsibleGroup } = teamspace;
-      yield { id, name, description, archived, responsibleGroup };
+      const symbol = await exportedSymbol(actor, id);
+      yield { id, name, description, archived, responsibleGroup, symbol };
     }
   }
 }
@@ -221,6 +241,7 @@ async function* pages({ actor, workspaceId, enterPlaces }: ExportContext) {
     for (const { page: found, seesHistory } of page) {
       yield {
         ...found,
+        symbol: await exportedSymbol(actor, found.id),
         ...rawContent(await readPageForExport(actor, found.id)),
         versions: seesHistory
           ? new StreamedList(withContent(actor, found.id, versions(found.id)))

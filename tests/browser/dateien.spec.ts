@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { filesScanned } from "../integration/stack";
-import { expect, hydrated, openBeside, test } from "./fixtures";
+import { choosePlace, expect, hydrated, openBeside, test } from "./fixtures";
 
 const tableOf = (page: Page) =>
   page.getByRole("table", { name: "Dateien und Ordner" });
@@ -279,9 +279,7 @@ test("asks for the place in the files of the workspace, and before others see a 
 
   await choose(page, menuOf(page, "Angebot.txt"), "Verschieben");
   const sheet = page.getByRole("dialog", { name: /verschieben$/ });
-  await sheet
-    .getByRole("combobox", { name: "Ort" })
-    .selectOption({ label: `${member.project.name} (Projekt)` });
+  await choosePlace(sheet, "Ort", member.project.name);
   // The colleague is only in the project it goes to.
   await expect(sheet).toContainText(colleague.name);
   await sheet.getByRole("button", { name: "Verschieben", exact: true }).click();

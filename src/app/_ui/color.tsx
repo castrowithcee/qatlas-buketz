@@ -51,12 +51,13 @@ export function ColorSelect({
   );
 }
 
-export function ColorDot({ color }: { color: Color }) {
+/** A color of the palette, or any CSS color. */
+export function ColorDot({ color }: { color: Color | (string & {}) }) {
   return (
     <span
       aria-hidden
       className="inline-block size-3 shrink-0 rounded-full"
-      style={{ background: COLOR_VALUES[color] }}
+      style={{ background: COLOR_VALUES[color as Color] ?? color }}
     />
   );
 }

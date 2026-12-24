@@ -24,6 +24,7 @@ import {
   usePageTrees,
 } from "./page-tree-store";
 import { RowSwipe } from "./swipe-row";
+import { Sign } from "./symbol";
 
 type TreeProps = {
   workspaceId: string;
@@ -43,6 +44,7 @@ export function TreeRow({
   href,
   current,
   fold,
+  sign,
   draggable = false,
   overview = false,
   detail,
@@ -54,6 +56,8 @@ export function TreeRow({
   current: "page" | "true" | undefined;
   /** Null for a page without subpages. */
   fold: { open: boolean; label: string; onToggle: () => void } | null;
+  /** Before the name, without a fold in its place. */
+  sign?: ReactNode;
   /** Whether it is an entry of a drag list. */
   draggable?: boolean;
   /** A taller row with a line above. */
@@ -88,7 +92,7 @@ export function TreeRow({
         </button>
       ) : (
         <span className="text-muted flex w-[32px] shrink-0 justify-center pointer-coarse:w-[44px]">
-          <Icon name="file" />
+          {sign}
         </span>
       )}
       {rename ? (
@@ -100,8 +104,9 @@ export function TreeRow({
           prefetch={false}
           aria-current={current}
           title={name}
-          className={`in-data-app-nav:text-muted in-data-app-nav:aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center py-1 pr-2 text-sm ${overview ? "font-[550]" : "aria-[current]:font-semibold"}`}
+          className={`in-data-app-nav:text-muted in-data-app-nav:aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-sm ${overview ? "font-[550]" : "aria-[current]:font-semibold"}`}
         >
+          {fold && sign}
           <span className="min-w-0 wrap-anywhere in-data-app-nav:truncate">
             {name}
           </span>
@@ -159,6 +164,12 @@ function PageNode({
                 onToggle: () => toggleNode(page.id),
               }
             : null
+        }
+        // With a fold only one that was chosen: it says that this is a page.
+        sign={
+          (!page.hasChildren || page.symbol) && (
+            <Sign kind="page" id={page.id} symbol={page.symbol} icon="file" />
+          )
         }
         draggable={canEdit}
         overview={overview}

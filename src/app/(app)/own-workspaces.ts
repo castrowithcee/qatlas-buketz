@@ -57,6 +57,7 @@ export const ownWorkspaces = cache(async () => {
         shared,
         canManageSettings,
         canManageCatalogs,
+        canRename,
         inPersonal,
       ] = await Promise.all([
         workspaceProjects(workspace.id),
@@ -67,6 +68,7 @@ export const ownWorkspaces = cache(async () => {
           listSharedWithMe(actor, workspace.id, { limit: 1, after: null }),
         may("workspace_settings.manage"),
         may("workspace_catalog.manage"),
+        may("places.manage"),
         ownProjects(workspace.id),
       ]);
       // Null: the membership ended between the two reads.
@@ -83,6 +85,7 @@ export const ownWorkspaces = cache(async () => {
           canCreateBase: bases?.canCreate ?? false,
           canManageSettings,
           canManageCatalogs,
+          canRename,
           hasPersonal:
             (!!personal && (personal.canOpen || personal.areas.length > 0)) ||
             personalProjects.length > 0,
