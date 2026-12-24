@@ -15,6 +15,8 @@ import { FilesSheet } from "./files/sheet";
 import { keepFilesOut } from "./files/keep-out";
 import { FormatBar } from "./format-bar";
 import type { Refusal } from "./limits";
+import { LinkMenu } from "./links/link-menu";
+import { LinkPreviews, type PreviewSource } from "./links/previews";
 import { pageTools } from "./page-tools";
 import type { Presence } from "./presence";
 import { remoteCursors } from "./remote-cursors";
@@ -59,6 +61,7 @@ export function EditorArea({
   isWritable,
   loadTitles,
   findTargets,
+  previews,
   agentMessage,
   onChange,
   onNotice,
@@ -77,6 +80,8 @@ export function EditorArea({
   loadTitles: LoadTitles;
   /** With it a reference can be inserted. */
   findTargets?: FindTargets;
+  /** With it foreign addresses show their previews. */
+  previews?: PreviewSource;
   agentMessage?: string;
   /** Also once in the beginning. */
   onChange?: (editor: Editor) => void;
@@ -96,12 +101,25 @@ export function EditorArea({
 
   const load = useEffectEvent(loadTitles);
   const canRefer = findTargets !== undefined;
+  const loadPreviews = useEffectEvent(
+    async (addresses: string[]) => (await previews?.load(addresses)) ?? [],
+  );
+  const requestPreview = useEffectEvent(
+    async (address: string, reload: boolean) =>
+      (await previews?.request(address, reload)) ?? {
+        status: "not_found" as const,
+      },
+  );
   const notice = useEffectEvent(onNotice);
   const cannotShow = useEffectEvent(onCannotShow);
   const change = useEffectEvent((changed: Editor) => onChange?.(changed));
 
   useEffect(() => {
     const titles = new PageTitles((targets) => load(targets));
+    const linkPreviews = new LinkPreviews({
+      load: (addresses) => loadPreviews(addresses),
+      request: (address, reload) => requestPreview(address, reload),
+    });
     const refuse = (code: Refusal) =>
       notice({ ...REFUSED, ...words.refused }[code] ?? NOT_POSSIBLE);
     const created = createPageEditor({
@@ -112,11 +130,13 @@ export function EditorArea({
       hint: words.hint,
       titles,
       fileStates: files?.states,
+      previews: linkPreviews,
       extensions: [
         ...pageTools({
           schema,
           titles,
           files,
+          previews: linkPreviews,
           onNotice: (it) => notice(it),
         }),
         ...(canRefer ? [references] : []),
@@ -170,6 +190,7 @@ export function EditorArea({
       {ready && isWritable && (
         <>
           <SlashMenu editor={ready} />
+          <LinkMenu editor={ready} />
           <FilesSheet editor={ready} />
           <ImageSheet editor={ready} />
           {findTargets && <ReferenceMenu editor={ready} find={findTargets} />}

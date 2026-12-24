@@ -1,6 +1,11 @@
 /** A stored page to what a reader gets. */
 
-import { pageToEmbeddedHtml, pageToHtml, type Heading } from "../format/html";
+import {
+  pageToEmbeddedHtml,
+  pageToHtml,
+  type Heading,
+  type LinkCard,
+} from "../format/html";
 import { findSection, listSections, pageOfRange } from "../format/sections";
 import type { FileState } from "../../files/states";
 import type { Page } from "../format/types";
@@ -17,7 +22,7 @@ import {
   type StateFailure,
 } from "./source";
 import { readState } from "./state";
-import { keyOf, listTargets, type Target } from "./targets";
+import { keyOf, listLinkAddresses, listTargets, type Target } from "./targets";
 
 /** The JSON of a page as a version keeps it. */
 export type StoredPage = { json: string };
@@ -31,6 +36,8 @@ export type OpenResult =
       page: Uint8Array<ArrayBuffer>;
       /** Every object whose title an output shows. The caller finds out which of them the reader may see. */
       targets: Target[];
+      /** Foreign addresses whose stored previews HTML shows. */
+      links: string[];
     }
   | Failure<StateFailure | { code: "unknown_section" }>;
 
@@ -42,9 +49,13 @@ export interface RenderInput {
   titles: (Target & {
     title: string | null;
     href?: string;
-    /** Of a task, only shown in embedded HTML. */
+    /** Of a task, shown in HTML. */
     status?: string;
+    /** Name of the project or teamspace, shown on a card. */
+    place?: string;
   })[];
+  /** Stored previews the reader may see, for HTML. */
+  previews?: (LinkCard & { href: string })[];
   /** Files among them that are not known to be clean, for HTML. */
   scans?: FileState[];
   /** HTML for a page of the interface, with its headings. */
@@ -69,6 +80,7 @@ export function openPage({ section, ...source }: OpenInput): OpenResult {
       ok: true,
       page: encode(JSON.stringify(page)),
       targets: listTargets(page.content ?? []),
+      links: listLinkAddresses(page.content ?? []),
     };
   });
 }
@@ -86,6 +98,7 @@ export function renderPage({
   as,
   titles,
   scans,
+  previews,
   embedded,
 }: RenderInput): RenderResult {
   const value: unknown = JSON.parse(new TextDecoder().decode(page));
@@ -113,16 +126,17 @@ export function renderPage({
   if (as === "html") {
     const href = (kind: TitleKind, id: string) => find(kind, id)?.href;
     const states = new Map(scans?.map(({ id, state }) => [id, state]));
+    const cards = new Map(previews?.map((card) => [card.href, card]));
     const options = {
       titles: title,
       href,
       scans: (id: string) => states.get(id),
+      statuses: (id: string) => find("task", id)?.status,
+      places: (kind: TitleKind, id: string) => find(kind, id)?.place,
+      previews: (address: string) => cards.get(address),
     };
     if (embedded) {
-      const { html, headings } = pageToEmbeddedHtml(value, {
-        ...options,
-        statuses: (id) => find("task", id)?.status,
-      });
+      const { html, headings } = pageToEmbeddedHtml(value, options);
       return { ok: true, text: encode(html), headings };
     }
     const html = pageToHtml(value, options);

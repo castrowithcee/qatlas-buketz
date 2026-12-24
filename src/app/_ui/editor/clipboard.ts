@@ -17,6 +17,7 @@ import {
   hiddenOf,
   placeholderFor,
 } from "./hidden-targets";
+import { pasteAddress, singleAddress } from "./links/paste";
 import { jsonNode } from "./node-json";
 import { clearCells } from "./table-commands";
 import type { PageTitles } from "./titles";
@@ -326,14 +327,17 @@ export function clipboardPlugin(options: Options): Plugin {
         if (files && addFiles(view, files, view.state.selection.from)) {
           return true;
         }
+        const { $from, $to } = view.state.selection;
+        const inCode = $from.parent.type.spec.code && $from.sameParent($to);
+        const address = isPlainText || inCode ? null : singleAddress(data);
+        if (address && pasteAddress(view, address, options.titles)) return true;
         if (slice.size === 0) {
           if (!data?.files.length) return false;
           options.onNotice(NO_FILES);
           return true;
         }
-        const { $from, $to } = view.state.selection;
         // In code everything is text.
-        if ($from.parent.type.spec.code && $from.sameParent($to)) return false;
+        if (inCode) return false;
         const text = data?.getData("text/plain");
         const isText = text && !data!.getData("text/html");
         if (isText && !isPlainText && looksLikeMarkdown(text)) {

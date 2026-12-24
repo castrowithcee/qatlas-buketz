@@ -11,6 +11,7 @@ import { followChanges } from "../follow-changes";
 import { loadTitlesAction } from "./actions";
 import { loadFileStatesAction } from "./files/actions";
 import { FileStates } from "./files/states";
+import { previewsFrom } from "./links/source";
 import { LiveEditor, type LiveWords } from "./live-editor";
 import { findFrom } from "./reference-search";
 
@@ -95,6 +96,7 @@ export function PageEditor(props: PageEditorProps) {
       words={WORDS}
       loadTitles={(targets) => loadTitlesAction(props.pageId, targets)}
       findTargets={findFrom("page", props.pageId)}
+      previews={previewsFrom("page", props.pageId)}
       outline={<Outline headings={headings} />}
       onSettled={(editor) => {
         const now = headingsOf(editor);

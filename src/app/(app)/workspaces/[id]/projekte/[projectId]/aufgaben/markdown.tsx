@@ -2,6 +2,7 @@ import type { Root } from "mdast";
 import Markdown, { defaultUrlTransform, type Options } from "react-markdown";
 import type { Processor } from "unified";
 import { mentionedAccount } from "@/lib/notifications/rules";
+import type { LinkPreviewCard } from "@/lib/link-previews";
 import type { TargetTitle } from "@/lib/pages/content-titles";
 // Not from the index, which brings code of the server along.
 import { parseMarkdown } from "@/lib/pages/format/parser";
@@ -19,18 +20,21 @@ export function SafeMarkdown({
   children,
   mentions = {},
   titles,
+  previews,
 }: {
   children: string;
   mentions?: Record<string, string>;
   /** What the reader may see of what is referred to. Without it a reference keeps the text of its source. */
   titles?: TargetTitle[];
+  /** Stored previews of the addresses that chips show. */
+  previews?: LinkPreviewCard[];
 }) {
   return (
     <div
       data-markdown
       className="flex min-w-0 flex-col gap-2 text-sm break-words [&_.task-list-item]:list-none [&_code]:break-all [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_ul]:list-disc [&_ul]:pl-5"
     >
-      {render(children, mentions, titles)}
+      {render(children, mentions, titles, previews)}
     </div>
   );
 }
@@ -39,6 +43,7 @@ function render(
   text: string,
   mentions: Record<string, string>,
   titles?: TargetTitle[],
+  previews?: LinkPreviewCard[],
 ) {
   // As the parser takes it.
   const source = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
@@ -48,16 +53,33 @@ function render(
       function (this: Processor) {
         // The parser of pages, with its limits for hostile text.
         this.parser = (document) => parseMarkdown(String(document));
-        return (tree) => showFormats(tree as Root, source, mentions, titles);
+        return (tree) =>
+          showFormats(tree as Root, source, mentions, titles, previews);
       },
     ],
     urlTransform: (url, key) =>
       key === "href" && mentionedAccount(url) ? url : defaultUrlTransform(url),
     components: {
-      a: ({ href, children }) => {
+      a: ({ href, title, children, node }) => {
+        // Only showFormats sets these, a source cannot.
+        if (node?.properties["data-own"] !== undefined) {
+          return (
+            <a href={href} className="underline">
+              {children}
+            </a>
+          );
+        }
         const account = href ? mentionedAccount(href) : null;
         if (!account) {
-          return <ForeignLink href={href}>{children}</ForeignLink>;
+          return (
+            <ForeignLink
+              href={href}
+              title={title}
+              kind={node?.properties["data-kind"] as string | undefined}
+            >
+              {children}
+            </ForeignLink>
+          );
         }
         return mentions[account] ? (
           <span className="bg-active rounded-control px-1 font-semibold">
@@ -105,11 +127,16 @@ function render(
           className="mr-2 min-h-0 min-w-0"
         />
       ),
-      img: ({ src, alt }) => (
-        <ForeignLink href={typeof src === "string" ? src : undefined}>
-          {alt || "Bild"}
-        </ForeignLink>
-      ),
+      img: ({ src, alt, node }) =>
+        // The icon of a chip, loaded from this instance.
+        node?.properties["data-part"] === "icon" ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={src} alt="" data-part="icon" />
+        ) : (
+          <ForeignLink href={typeof src === "string" ? src : undefined}>
+            {alt || "Bild"}
+          </ForeignLink>
+        ),
     },
   };
   try {
@@ -123,14 +150,20 @@ function render(
 
 function ForeignLink({
   href,
+  title,
+  kind,
   children,
 }: {
   href?: string;
+  title?: string;
+  kind?: string;
   children: React.ReactNode;
 }) {
   return (
     <a
       href={href}
+      title={title}
+      data-kind={kind}
       rel="noopener noreferrer nofollow"
       target="_blank"
       className="underline"
