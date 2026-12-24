@@ -54,7 +54,7 @@ export function TabNav({
       }
       aria-label={item.icon && item.title}
       title={item.icon && item.title}
-      className={`text-muted hover:text-fg aria-[current]:border-fg aria-[current]:text-fg min-h-target min-w-target flex items-center justify-center border-b-2 border-transparent py-2 whitespace-nowrap focus-visible:-outline-offset-2 aria-[current]:font-semibold max-md:min-h-11 ${isBelow ? "text-[0.8125rem]" : "max-md:text-[0.9375rem]"}`}
+      className={`text-muted hover:text-fg aria-[current]:border-fg aria-[current]:text-fg min-h-target min-w-target flex items-center justify-center border-b-2 border-transparent py-2 whitespace-nowrap focus-visible:-outline-offset-2 aria-[current]:font-semibold max-md:min-h-11 ${isBelow ? "text-[0.8125rem]" : "max-md:text-sm"}`}
     >
       {item.icon ? <Icon name={item.icon} /> : item.title}
     </Link>
@@ -66,7 +66,7 @@ export function TabNav({
     >
       <ul
         ref={list}
-        className={`-mb-px flex min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto ${isBelow ? "gap-4" : "gap-[1.125rem] max-md:gap-[1.375rem]"}`}
+        className={`-mb-px flex min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto ${isBelow ? "gap-4" : "gap-[1.125rem] max-md:gap-3"}`}
       >
         {items
           .filter((item) => !item.icon)
