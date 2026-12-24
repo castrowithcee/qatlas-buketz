@@ -259,6 +259,7 @@ export function Chart({
             } as CSSProperties
           }
           // Two fingers change the scale of the chart and not that of the page.
+          data-no-edge-back
           className={`border-line relative isolate max-h-[max(20rem,calc(100dvh-15rem))] touch-pan-x touch-pan-y scroll-pt-12 overflow-auto overscroll-x-contain border-y [--name:min(9.25rem,45cqi)] focus-visible:-outline-offset-2 max-md:max-h-[max(20rem,calc(100dvh-18rem))] md:[--name:min(16.5rem,45cqi)] ${DAY_WIDTH[scale]}`}
         >
           <div

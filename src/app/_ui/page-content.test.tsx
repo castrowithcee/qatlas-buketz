@@ -53,23 +53,23 @@ describe("PageBodyView", () => {
     text,
   });
 
-  it("offers the headings to jump to above the content", () => {
-    const shown = renderToStaticMarkup(
-      <PageBodyView
-        body={{
-          status: "ok",
-          html: '<h3 id="block-a">Eins</h3>',
-          headings: [
-            heading("block-a", 1, "Eins"),
-            heading("block-b", 2, "Zwei <x>"),
-          ],
-        }}
-      />,
-    );
+  it("offers the headings to jump to above the content, unless they stand beside it", () => {
+    const body = {
+      status: "ok" as const,
+      html: '<h3 id="block-a">Eins</h3>',
+      headings: [
+        heading("block-a", 1, "Eins"),
+        heading("block-b", 2, "Zwei <x>"),
+      ],
+    };
+    const shown = renderToStaticMarkup(<PageBodyView body={body} />);
     expect(shown).toContain('<nav aria-label="Gliederung">');
     expect(shown).toContain('href="#block-b"');
     expect(shown).toContain("Zwei &lt;x&gt;");
     expect(shown).toContain('<h3 id="block-a">Eins</h3>');
+    expect(
+      renderToStaticMarkup(<PageBodyView body={body} hasOutline />),
+    ).not.toContain("<nav");
   });
 
   it("says that a page is empty", () => {
