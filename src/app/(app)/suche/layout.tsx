@@ -24,7 +24,12 @@ export default async function SearchLayout({
         accountId={actor.accountId}
         projects={places
           .filter(({ kind }) => kind === "project")
-          .map(({ id, name, color }) => ({ id, name, color }))}
+          .map(({ id, name, color, personalAreaId }) => ({
+            id,
+            name,
+            color,
+            personalAreaId,
+          }))}
         back={{ href: SEARCH_PATH, label: "Zur Suche" }}
         task={task}
       >

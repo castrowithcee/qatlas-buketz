@@ -37,14 +37,97 @@ export const recordTask = (
 
 /**
  * Records that the tasks at the other end of their dependencies, their parents and their subtasks
- * changed, because these ones appeared or disappeared for somebody. Call it last.
+ * changed, because these ones appeared or disappeared for somebody. Those of a task in projects of
+ * personal areas alone hear of it only there, unless wereKnown: it just left a project of the team.
+ * onlyIn: the tasks came into this project or left it, and nobody else notices. Call it last.
  */
 export async function recordNeighbours(
   client: Client,
   taskIds: string[],
+  { wereKnown = false, onlyIn }: { wereKnown?: boolean; onlyIn?: string } = {},
+): Promise<void> {
+  if (taskIds.length === 0) return;
+  await runAtEnd(client, async () => {
+    await client.query(
+      "SELECT app.record_neighbour_changes($1::uuid[], $2, $3)",
+      [taskIds, wereKnown, onlyIn ?? null],
+    );
+  });
+}
+
+/**
+ * Records a change of tasks that another one names or named as its parent or blocker. When that one
+ * is only in projects of personal areas, the others learn nothing. Call it last.
+ */
+export async function recordNamedTasks(
+  client: Client,
+  namedBy: string,
+  taskIds: string[],
 ): Promise<void> {
   await runAtEnd(client, async () => {
-    await client.query("SELECT app.record_neighbour_changes($1)", [taskIds]);
+    await client.query("SELECT app.record_named_tasks($1, $2::uuid[])", [
+      namedBy,
+      taskIds,
+    ]);
+  });
+}
+
+/**
+ * After recordRemovedTasks for a project in a personal area: who still sees the tasks keeps them.
+ * shared are those that a project of the team has. Only their readers saw them in the project, so
+ * nobody else hears that they left it.
+ */
+export async function recordKeptTasks(
+  client: Client,
+  projectId: string,
+  taskIds: string[],
+  shared: string[],
+): Promise<void> {
+  if (taskIds.length + shared.length === 0) return;
+  await runAtEnd(client, async () => {
+    await client.query(
+      "SELECT app.record_private_leave($1, $2::uuid[], $3::uuid[])",
+      [projectId, taskIds, shared],
+    );
+  });
+}
+
+/**
+ * Records that tasks from personal areas came into the team, for those who only had them there. Call it
+ * before the other changes, which tell whoever sees them in the team.
+ */
+export async function recordTeamEntry(
+  client: Client,
+  taskIds: string[],
+): Promise<void> {
+  if (taskIds.length === 0) return;
+  await runAtEnd(client, async () => {
+    await client.query("SELECT app.record_team_entry($1::uuid[])", [taskIds]);
+  });
+}
+
+/**
+ * After tasks left their last project of the team: those who lose them because a project in a personal
+ * area ended with it learn it. The actor sees no such project. Call it last.
+ */
+export async function recordLostTasks(client: Client): Promise<void> {
+  await runAtEnd(client, async () => {
+    await client.query("SELECT app.record_lost_tasks()");
+  });
+}
+
+/** Records something about tasks that shows in this one of their projects alone. Call it last. */
+export async function recordTasksIn(
+  client: Client,
+  projectId: string,
+  taskIds: string[],
+): Promise<void> {
+  if (taskIds.length === 0) return;
+  await runAtEnd(client, async () => {
+    await client.query("SELECT app.record_tasks_in($1::uuid[], $2)", [
+      taskIds,
+      projectId,
+    ]);
   });
 }
 
@@ -56,8 +139,9 @@ export async function recordTasks(
   client: Client,
   taskIds: string[],
 ): Promise<void> {
+  if (taskIds.length === 0) return;
   await runAtEnd(client, async () => {
-    await client.query("SELECT app.record_task_changes($1)", [taskIds]);
+    await client.query("SELECT app.record_task_changes($1::uuid[])", [taskIds]);
   });
 }
 
@@ -96,20 +180,19 @@ export async function recordRemovedTasks(
   });
 }
 
-/** Records a change of a task that concerns a single project. Call it last. */
-export const recordTaskIn = (
+/** Records that a task was deleted for good, for the members of one of its projects. Call it last. */
+export const recordPurgedTask = (
   client: Client,
   workspaceId: string,
   projectId: string,
   task: Recorded,
-  kind: "upsert" | "delete" = "upsert",
 ) =>
   recordChange(client, {
     workspaceId,
     projectId,
     objectType: "task",
     objectId: task.id,
-    kind,
+    kind: "delete",
     version: task.version,
   });
 

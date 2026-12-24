@@ -43,6 +43,7 @@ export async function followTaskDescription(payload: unknown): Promise<void> {
     await recordLinkChanges(
       client,
       await setTaskReferences(client, taskId, text),
+      taskId,
     );
   });
   // In a transaction of its own without an account, and nothing for a task that is gone.

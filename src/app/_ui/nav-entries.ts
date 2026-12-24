@@ -8,6 +8,7 @@ import {
   sharedPagesPath,
   TRASH_PATH,
   workspaceBasesPath,
+  projectPath,
   workspacePersonalPath,
   workspaceProjectsPath,
   workspaceTeamspacesPath,
@@ -49,6 +50,8 @@ export type NavWorkspace = {
   hasPersonal?: boolean;
   /** Whether single pages are shared with the account there. */
   hasShared?: boolean;
+  /** Ids of the projects in personal areas that the account sees; `projects` leaves them out. */
+  personalProjects?: string[];
   /** Those in use, as far as the account may see them. */
   bases: (NavPlace & { tables: NavTable[] })[];
 };
@@ -209,7 +212,15 @@ export function currentEntry(
   entry: NavEntry,
   workspaceId: string | null,
   pathname: string,
+  personalProjects: readonly string[] = [],
 ): "page" | "true" | undefined {
   if (pathname === entry.href(workspaceId)) return "page";
+  // Its address is that of any project, but it belongs to the personal area.
+  const inPersonalProject =
+    workspaceId !== null &&
+    personalProjects.some((id) =>
+      within(pathname, projectPath(workspaceId, id)),
+    );
+  if (inPersonalProject) return entry.needsPersonal ? "true" : undefined;
   return entry.owns(pathname) ? "true" : undefined;
 }

@@ -112,7 +112,10 @@ const selectRows = async (client: PoolClient, ids: string[]) =>
     "statusCategory",
   ])) as Row[];
 
-/** The tasks that a rule may move, as reschedule finds them. At most one more than are allowed. */
+/**
+ * The tasks that a rule may move, as reschedule finds them. At most one more than are allowed. OFFSET 0 keeps
+ * the planner from asking for the rights to every open task again at each step of the chain.
+ */
 async function selectFollowers(
   client: PoolClient,
   taskId: string,
@@ -123,11 +126,13 @@ async function selectFollowers(
         WHERE t.id = $1 AND s.category = 'open'
        UNION
        SELECT t.id FROM chain c
-         JOIN task_dependency d ON d.blocker_id = c.id
-         JOIN task t ON t.id = d.task_id
-         JOIN task_status s ON s.id = t.status_id
-        WHERE s.category = 'open' AND (t.deadline_date IS NOT NULL OR t.deadline_at IS NOT NULL)
-          AND app.has_task_permission(t.id, 'project.edit')
+        CROSS JOIN LATERAL (
+          SELECT d.task_id FROM task_dependency d WHERE d.blocker_id = c.id OFFSET 0) d
+        CROSS JOIN LATERAL (
+          SELECT t.id FROM task t JOIN task_status s ON s.id = t.status_id
+           WHERE t.id = d.task_id AND s.category = 'open'
+             AND (t.deadline_date IS NOT NULL OR t.deadline_at IS NOT NULL)
+             AND app.has_task_permission(t.id, 'project.edit') OFFSET 0) t
      )
      SELECT id FROM chain WHERE id <> $1 LIMIT $2`,
     [taskId, SCHEDULE_MAX_TASKS + 1],

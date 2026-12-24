@@ -9,6 +9,7 @@ import {
   listOutsidePeople,
   listSections,
   listTasksPage,
+  type ListField,
   type Person,
   type Section,
   type SectionCursor,
@@ -135,7 +136,7 @@ export async function loadTaskGroups(
   more: string[],
   empty = false,
   /** Further fields a view shows. */
-  extra: readonly TaskField[] = [],
+  extra: readonly ListField[] = [],
 ): Promise<ListGroup[] | null> {
   const { filter, sort, descending } = taskQuery(options, source);
   const counted = await countTaskGroups(actor, projectId, {

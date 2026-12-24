@@ -32,11 +32,11 @@ import {
   type PreparedTaskChange,
 } from "./description-write";
 import { saveDescription, saveSoon } from "./description-version";
-import { filteredTasksSql, type TaskFilter } from "./filter";
+import { filteredTasksSql, seesTimes, type TaskFilter } from "./filter";
 import { HIERARCHY_SQL, type TaskHierarchy } from "./hierarchy";
 import { historyOf, recordHistory } from "./history";
 import { PROJECT_SQL, type TaskProjects } from "./projects";
-import { recordTask, recordTasks } from "./record";
+import { recordNamedTasks, recordTask } from "./record";
 import {
   REQUIREMENT_SQL,
   describeMissing,
@@ -191,13 +191,23 @@ export type ListedTask = Task & {
   section: string | null;
   position: string;
   placementVersion: number;
+  /** Fields that the project uses and that do not count for the task: it only shows a task of the team. */
+  hiddenFields: string[];
 };
 export type ListField = keyof ListedTask;
+/** SQL for that of the task and project of the task_project tp. */
+export const HIDDEN_FIELDS_SQL = `CASE WHEN tp.grants THEN '[]'::json ELSE (
+  SELECT COALESCE(json_agg(b.definition_id ORDER BY b.definition_id), '[]'::json) FROM project_field b
+   WHERE b.project_id = tp.project_id AND b.target = 'task' AND NOT EXISTS (
+     SELECT 1 FROM task_project o JOIN project_field ob ON ob.project_id = o.project_id
+      WHERE o.task_id = tp.task_id AND o.grants
+        AND ob.definition_id = b.definition_id AND ob.target = 'task')) END`;
 const LIST_SQL: Record<ListField, string> = {
   ...FIELD_SQL,
   section: "tp.section_id",
   position: "tp.position::text",
   placementVersion: "tp.version",
+  hiddenFields: HIDDEN_FIELDS_SQL,
 };
 
 const columns = (fields: readonly ListField[], sql = LIST_SQL) =>
@@ -308,11 +318,7 @@ export async function projectOrder(
     return fieldSort(client, projectId, sort.fieldId, "t.id", parameter);
   }
   if (sort === "position") return { key: "tp.position", type: "numeric" };
-  const exact = await clientHasProjectPermission(
-    client,
-    projectId,
-    "project.history",
-  );
+  const exact = await seesTimes(client, [projectId]);
   return { key: sortKey(sort, descending, exact), type: "bigint" };
 }
 
@@ -574,6 +580,24 @@ async function addLabels(
   );
 }
 
+/**
+ * Those of the projects that count for a task in all of them, for its fields and for who can be assigned:
+ * next to one of the team none in a personal area does.
+ */
+async function selectCounting(
+  client: PoolClient,
+  projectIds: string[],
+): Promise<string[]> {
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT p.id FROM place p
+      WHERE p.id = ANY ($1::uuid[])
+        AND (p.area_id IS NULL OR NOT EXISTS (
+          SELECT 1 FROM place o WHERE o.id = ANY ($1::uuid[]) AND o.area_id IS NULL))`,
+    [projectIds],
+  );
+  return rows.map(({ id }) => id);
+}
+
 const distinct = (ids: string[]) => [
   ...new Set(ids.map((id) => id.toLowerCase())),
 ];
@@ -592,8 +616,9 @@ export async function insertTask(
   const content = checkContent(input);
   if ("status" in content) return content;
   const { workspaceId, projectIds, parentId } = place;
+  const counting = await selectCounting(client, projectIds);
   const labels = distinct(input.labels ?? []);
-  const refused = await checkReferences(client, workspaceId, projectIds, {
+  const refused = await checkReferences(client, workspaceId, counting, {
     status: input.status,
     type: input.type,
     assignee: input.assignee,
@@ -602,7 +627,7 @@ export async function insertTask(
   if (refused) return refused;
   const fields = await checkFieldValues(client, {
     workspaceId,
-    projectIds,
+    projectIds: counting,
     target: "task",
     values: input.customFields,
     current: {},
@@ -614,7 +639,8 @@ export async function insertTask(
     const values = Object.fromEntries(
       fields.changes.map(({ field, value }) => [field.id, value]),
     );
-    const incomplete = await refuseDone(client, status, { projectIds }, values);
+    const of = { projectIds: counting };
+    const incomplete = await refuseDone(client, status, of, values);
     if (incomplete) return incomplete;
   } else {
     const first = await client.query<{ id: string }>(
@@ -669,8 +695,8 @@ export async function insertTask(
   }
   const task = (await selectTask(client, id)) as Task;
   await recordTask(client, task);
-  if (parentId !== undefined) await recordTasks(client, [parentId]);
-  await recordLinkChanges(client, linked);
+  if (parentId !== undefined) await recordNamedTasks(client, id, [parentId]);
+  await recordLinkChanges(client, linked, id);
   return { status: "created", task };
 }
 
@@ -796,7 +822,7 @@ export async function storeTaskChange(
 
     const before = (await selectTask(client, taskId)) as Task;
     const projects = await client.query<{ id: string }>(
-      "SELECT project_id AS id FROM task_project WHERE task_id = $1 ORDER BY project_id",
+      "SELECT project_id AS id FROM task_project WHERE task_id = $1 AND grants ORDER BY project_id",
       [taskId],
     );
     const projectIds = projects.rows.map(({ id }) => id);
@@ -938,7 +964,7 @@ export async function storeTaskChange(
       ),
     );
     if (task.version !== before.version) await recordTask(client, task);
-    await recordLinkChanges(client, linked);
+    await recordLinkChanges(client, linked, taskId);
     return { status: "changed" as const, task };
   });
 }

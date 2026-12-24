@@ -159,7 +159,7 @@ export default async function ProjectPage({
       options,
       more,
       false,
-      ["type", "planned", "customFields"],
+      ["type", "planned", "customFields", "hiddenFields"],
     );
     if (!groups) notFound();
     return (

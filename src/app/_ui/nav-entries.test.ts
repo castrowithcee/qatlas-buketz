@@ -49,3 +49,17 @@ describe("shared pages", () => {
     );
   });
 });
+
+describe("a project in a personal area", () => {
+  it("marks the personal area, not the projects", () => {
+    const entries = navEntries("w", true);
+    const marked = (path: string) =>
+      entries
+        .filter((entry) => currentEntry(entry, "w", path, ["own"]))
+        .map((entry) => entry.title);
+    expect(marked("/workspaces/w/projekte/own/einstellungen")).toEqual([
+      "Persönlicher Bereich",
+    ]);
+    expect(marked("/workspaces/w/projekte/team")).toEqual(["Projekte"]);
+  });
+});

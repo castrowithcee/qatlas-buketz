@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { Button, type ButtonLook } from "@/app/_ui/button";
 import { Select } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
-import { NewReaders } from "@/app/_ui/new-readers";
+import { NewReaders, TeamDecides } from "@/app/_ui/new-readers";
 import { Disclosure, sectionClass, sectionHeading } from "@/app/_ui/section";
 import { projectPath } from "@/lib/auth/routes";
 import type { CommentTarget } from "../comment-actions";
@@ -133,16 +133,20 @@ export function ProjectList({
               Wer die Aufgabe nur über dieses Projekt sieht, sieht sie danach
               nicht mehr.
             </p>
-            {shown.releasesAssignee && (
-              <p>
-                Eine zuständige Person kann dann nicht mehr bearbeiten und wird
-                ausgetragen.
-              </p>
-            )}
-            {targetId === target.projectId && (
-              <p>Danach geht es zurück zur Ansicht.</p>
+            {shown.newReaders.length > 0 && (
+              <NewReaders readers={shown.newReaders} />
             )}
           </>
+        )}
+        {shown.seen !== null && shown.personalAndTeam && <TeamDecides />}
+        {shown.seen !== null && shown.releasesAssignee && (
+          <p>
+            Eine zuständige Person kann dann nicht mehr bearbeiten und wird
+            ausgetragen.
+          </p>
+        )}
+        {shown.seen !== null && !adding && targetId === target.projectId && (
+          <p>Danach geht es zurück zur Ansicht.</p>
         )}
         <div className="flex flex-wrap gap-2">
           {shown.seen !== null &&

@@ -137,7 +137,8 @@ async function findPlace(
     Omit<Place, "status"> & { editable: boolean }
   >(
     `SELECT t.id AS "taskId", t.workspace_id AS "workspaceId", tp.project_id AS "projectId",
-            app.has_place_permission(tp.project_id, 'project.edit') AS editable
+            app.has_place_permission(tp.project_id, 'project.edit')
+              AND app.has_task_permission(t.id, 'project.edit') AS editable
        FROM task t JOIN task_project tp ON tp.task_id = t.id
       WHERE t.id = $1 AND tp.project_id = $2`,
     [taskId, projectId],

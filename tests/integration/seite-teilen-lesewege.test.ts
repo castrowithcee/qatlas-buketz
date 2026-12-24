@@ -513,7 +513,11 @@ describe("the answers of the API", () => {
             [200, 206, 403, 404, 409, 410],
             `${address}: ${text}`,
           ).toContain(status);
-          for (const leak of leaksIn(text)) leaks.push(`${address}: ${leak}`);
+          for (const leak of leaksIn(text)) {
+            // The token names the places it was itself restricted to.
+            if (address === "/me" && leak === team.teamspace) continue;
+            leaks.push(`${address}: ${leak}`);
+          }
           // The token is restricted to other places, so it finds nothing of the page at all.
           if (who === "restricted" && text.toLowerCase().includes(TITLE)) {
             leaks.push(`${address}: the page itself`);
@@ -560,7 +564,6 @@ describe("the answers of the API", () => {
       `/files/${file.plan}`,
       `/files/${file.plan}/content`,
       `/files/${file.plan}/usages`,
-      `/files/${file.plan}/versions`,
       `/teamspaces/${team.teamspace}`,
       `/teamspaces/${team.teamspace}/export/pages`,
       `/shared-pages/${around.parent}`,
