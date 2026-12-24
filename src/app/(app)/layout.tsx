@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { AppFrame } from "@/app/_ui/app-frame";
 import { devicePrefs } from "@/app/_ui/device-prefs";
+import { PushSync } from "@/app/_ui/push-sync";
 import { fileAction } from "@/app/_ui/files/actions";
 import { OpenAsProvider } from "@/app/_ui/open-as";
 import { saveOpenAsAction } from "@/app/_ui/open-as-actions";
@@ -58,6 +59,7 @@ export default async function AppLayout({
         }),
       )}
     >
+      <PushSync accountId={user.id} />
       <OpenAsProvider initial={openAs} save={saveOpenAsAction}>
         {children}
       </OpenAsProvider>

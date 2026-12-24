@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
-import { expect, hydrated, test } from "./fixtures";
+import { expect, hydrated, openBeside, test } from "./fixtures";
 
 const heading = (page: Page) =>
   page.getByRole("heading", { name: "Verlauf", exact: true });
@@ -81,28 +81,39 @@ for (const width of [375, 1280]) {
     const panel = compared(page);
     await expect(panel.locator("del", { hasText: first })).toBeVisible();
     await expect(panel.locator("ins", { hasText: second })).toBeVisible();
-    await panel.getByText("Ältere Fassung wiederherstellen…").click();
-    await panel
-      .getByRole("button", { name: "Fassung wiederherstellen" })
-      .click();
-    await expect(
-      panel.getByText(/^Die Fassung ist wiederhergestellt/),
-    ).toBeVisible();
-    if (width < 800) {
-      await expect(old).toBeHidden();
-      await panel.getByRole("link", { name: "Zur Liste" }).click();
-    }
-    await expect(
-      main.locator('ol a[href$="von=3"]').filter({ visible: true }),
-    ).toBeVisible();
-
     await page
-      .getByRole("link", { name: `Zurück zu ${first}`, exact: true })
+      .getByRole("link", { name: `Zurück zu ${second}`, exact: true })
       .click();
-    await expect(sheet.getByTitle("Titel ändern")).toContainText(first);
+    await expect(sheet.getByTitle("Titel ändern")).toContainText(second);
     await sheet.getByRole("button", { name: "Schließen", exact: true }).click();
     await expect(sheet).toHaveCount(0);
     await expect(page).toHaveURL(/[?&]prioritaet=high/);
+
+    const other = await openBeside(
+      page,
+      `${member.project.path}/aufgaben/${taskId}/verlauf?von=1`,
+    );
+    await other.setViewportSize({ width, height: 800 });
+    const chosen = compared(other);
+    const restore = chosen.getByRole("button", {
+      name: "Fassung wiederherstellen",
+    });
+    await hydrated(chosen.getByRole("combobox", { name: "Ältere Fassung" }));
+    await chosen.getByText("Ältere Fassung wiederherstellen…").click();
+    await restore.click();
+    await expect(
+      chosen.getByText(/^Die Fassung ist wiederhergestellt/),
+    ).toBeVisible();
+    if (width < 800) {
+      await chosen.getByRole("link", { name: "Zur Liste" }).click();
+    }
+    await expect(
+      other
+        .getByRole("main")
+        .locator('ol a[href$="von=3"]')
+        .filter({ visible: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: first })).toBeVisible();
   });
 }
 

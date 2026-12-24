@@ -337,6 +337,8 @@ for (const { from, shape } of [
     const old = page.getByRole("main").locator('ol a[href$="von=1"]');
     await hydrated(old);
     await old.click();
+    // Another choice begins the restoring anew.
+    await expect(page).toHaveURL(/von=1/);
     const compared = page.getByRole("region", {
       name: "Vergleich",
       exact: true,
