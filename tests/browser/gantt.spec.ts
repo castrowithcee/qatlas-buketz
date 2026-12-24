@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, hydrated, sql, test } from "./fixtures";
+import { expect, hydrated, openBeside, sql, test } from "./fixtures";
 
 // The tasks lie far ahead, so that nothing depends on the clock: only "heute" does, and the chart
 // says itself where that is.
@@ -91,7 +91,9 @@ test.describe("on a wide screen", () => {
     }
 
     await barOf(page, first).scrollIntoViewIfNeeded();
-    await expect(chart(page).getByText("März 2031")).toBeVisible();
+    await expect(
+      chart(page).getByText("März 2031", { exact: true }),
+    ).toBeVisible();
     await expect(today(page)).not.toBeInViewport();
     expect(await reachesBeyond(page)).toBeLessThanOrEqual(0);
     await page.getByRole("button", { name: "Heute", exact: true }).click();
@@ -143,16 +145,17 @@ test.describe("on a wide screen", () => {
       .getByRole("navigation", { name: "Ansichten" })
       .getByRole("link", { name: /^Neue Ansicht ?\(Gantt/ });
     await expect(open).toHaveAttribute("aria-current", "page");
-    const id = new URL(page.url()).searchParams.get("ansicht")!;
-    await page.goto(`${member.project.path}?ansicht=${id}`);
-    await expect(chart(page)).toBeVisible();
-    await expect(page.getByRole("link", { name: "Verwerfen" })).toHaveCount(0);
-    await hydrated(trigger);
-    await trigger.click();
-    await expect(rule("Nur bei Überschneidung verschieben")).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    const other = await openBeside(page, (await open.getAttribute("href"))!);
+    await expect(chart(other)).toBeVisible();
+    await expect(other.getByRole("link", { name: "Verwerfen" })).toHaveCount(0);
+    const display = other.getByRole("button", { name: "Anzeige", exact: true });
+    await hydrated(display);
+    await display.click();
+    await expect(
+      other.getByRole("menuitemradio", {
+        name: "Nur bei Überschneidung verschieben",
+      }),
+    ).toHaveAttribute("aria-checked", "true");
   });
 
   test("moves a bar with those that wait for it, and takes that back", async ({
@@ -349,21 +352,23 @@ test.describe("on a wide screen", () => {
     const title = `Meine ${run}`;
     setDates(member.addTask(title, { own: true }), "2031-03-03", "2031-03-07");
     member.addTask(`Offen ${run}`, { own: true });
-    member.mayEdit(false);
     await member.signIn();
-    for (const path of [
-      member.project.path,
-      `/workspaces/${member.workspace.id}/aufgaben`,
-    ]) {
-      await page.goto(path + CHART);
-      await expect(barOf(page, title)).toBeAttached();
-      await expect(
-        chart(page).getByText("Ohne Deadline", { exact: true }),
-      ).toBeVisible();
-      await expect(chart(page).getByRole("button")).toHaveCount(0);
-      await expect(page.locator("[data-drag-item]")).toHaveCount(0);
-      await expect(page.locator("[data-gantt-part]")).toHaveCount(0);
-    }
+    await page.goto(`/workspaces/${member.workspace.id}/aufgaben${CHART}`);
+    await expect(barOf(page, title)).toBeAttached();
+    await expect(
+      chart(page).getByRole("button", { name: `Termin setzen: Offen ${run}` }),
+    ).toBeVisible();
+
+    // Without the right to edit a task is nobody's own any more.
+    member.mayEdit(false);
+    await page.goto(member.project.path + CHART);
+    await expect(barOf(page, title)).toBeAttached();
+    await expect(
+      chart(page).getByText("Ohne Deadline", { exact: true }),
+    ).toBeVisible();
+    await expect(chart(page).getByRole("button")).toHaveCount(0);
+    await expect(page.locator("[data-drag-item]")).toHaveCount(0);
+    await expect(page.locator("[data-gantt-part]")).toHaveCount(0);
   });
 });
 

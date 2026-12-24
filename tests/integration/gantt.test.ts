@@ -227,6 +227,9 @@ const page = (path: string, who: Name) =>
     headers: { Cookie: cookies[who] },
     redirect: "manual",
   });
+/** Without the data of the scripts, which name also what is not rendered. */
+const rendered = (html: string) =>
+  html.replace(/<script[\s\S]*?<\/script>/g, "");
 const text = async (path: string, who: Name) => {
   const response = await page(path, who);
   expect(response.status, path).toBe(200);
@@ -254,7 +257,7 @@ describe("the chart of a page", () => {
     );
     for (const task of [secret, away]) expect(html).not.toContain(task.title);
     expect(html).not.toContain(secret.id);
-    expect(html).toContain("data-drag-item");
+    expect(rendered(html)).toContain("data-drag-item");
 
     // Who only reads sees no way to change anything.
     const read = await text(path("a"), "reader");
@@ -262,7 +265,7 @@ describe("the chart of a page", () => {
     expect(read).not.toContain(secret.id);
     expect(read).not.toContain(secret.title);
     for (const mark of ["data-drag-item", "Termin setzen", "Aktionen für"]) {
-      expect(read, mark).not.toContain(mark);
+      expect(rendered(read), mark).not.toContain(mark);
     }
     expect(await text(path("hidden"), "lead")).toContain(barOf(secret));
     for (const [project, who] of [
@@ -892,11 +895,12 @@ describe("moving and connecting in the app", () => {
   });
 
   it("offers it on the page only to who may edit", async () => {
-    const task = await create("Griffe", 1, 3);
-    const path = `/workspaces/${ws.own}/projekte/${projects.a}?darstellung=gantt`;
+    // Ten years earlier: a bar beyond the end of the chart has no end to take.
+    const task = await create("Griffe", -3650, -3648);
+    const path = `/workspaces/${ws.own}/projekte/${projects.a}?darstellung=gantt&gruppe=keine&sortierung=deadline`;
     const part = 'data-gantt-part="link"';
-    expect(await text(path, "editor")).toContain(part);
-    const read = await text(path, "reader");
+    expect(rendered(await text(path, "editor"))).toContain(part);
+    const read = rendered(await text(path, "reader"));
     expect(read).toContain(`data-gantt-bar="${task.id}"`);
     for (const mark of ["data-gantt-part", "Shift+ArrowLeft"]) {
       expect(read, mark).not.toContain(mark);
