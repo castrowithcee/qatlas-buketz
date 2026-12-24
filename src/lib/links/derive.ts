@@ -47,17 +47,42 @@ export function findDescriptionLinks(
 
 export type BlockReference = LinkTarget & { block: string };
 
+/** The addresses behind a node: its own, and those of the links it is marked with. */
+function* addressesOf(node: Record<string, unknown>): Generator<string> {
+  const { type, attrs, marks } = node;
+  const holders: unknown[] = [
+    ...(type === "weblink" || type === "bookmark" ? [attrs] : []),
+    ...(Array.isArray(marks) ? marks : []).map((mark: unknown) =>
+      isObject(mark) && mark.type === "link" ? mark.attrs : null,
+    ),
+  ];
+  for (const holder of holders) {
+    if (isObject(holder) && typeof holder.href === "string") yield holder.href;
+  }
+}
+
 /**
- * The pages, tasks and projects that the blocks of a page name with a reference or a bookmark, each
- * with the id of the nearest block around it. Unknown blocks are left out, like in listTargets.
+ * The pages, tasks and projects that the blocks of a page name with a reference or a bookmark, and
+ * the boards that they link to, each with the id of the nearest block around it. Unknown blocks are
+ * left out, like in listTargets.
  */
-export function listBlockReferences(content: unknown[]): BlockReference[] {
+export function listBlockReferences(
+  content: unknown[],
+  instance: URL,
+): BlockReference[] {
   const attributes = NODES.get("reference")!.attrs!;
   const found = new Map<string, BlockReference>();
   const visit = (node: unknown, around: string) => {
-    if (!isObject(node) || !NODES.has(node.type as string)) return;
+    if (!isObject(node)) return;
+    if (node.type !== "text" && !NODES.has(node.type as string)) return;
     const attrs = isObject(node.attrs) ? node.attrs : {};
     const block = typeof attrs.id === "string" ? attrs.id : around;
+    for (const address of addressesOf(node)) {
+      const own = parseInstanceAddress(address, instance);
+      if (own?.kind === "board") {
+        found.set(`${block} board ${own.id}`, { block, ...own });
+      }
+    }
     const { kind, target } = attrs;
     if (
       (node.type === "reference" || node.type === "bookmark") &&

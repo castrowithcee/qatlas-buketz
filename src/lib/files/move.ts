@@ -402,10 +402,10 @@ export type FileMovePreview =
       usages: UsageSummary;
     }
   | MoveFilesRefusal;
-/** Pages and tasks that use one of several files. */
+/** Boards, pages and tasks that use one of several files. */
 export type UsageSummary = {
   /** The first of them. */
-  items: { kind: "page" | "task"; id: string; title: string }[];
+  items: { kind: "board" | "page" | "task"; id: string; title: string }[];
   total: number;
   /** How many more there are that the actor does not see. */
   hidden: number;
@@ -455,13 +455,17 @@ export async function selectUsages(
   fileIds: string[],
 ): Promise<UsageSummary> {
   const { rows } = await client.query<{
-    kind: "page" | "task";
+    kind: "board" | "page" | "task";
     id: string;
     title: string;
     total: number;
   }>(
     `SELECT x.*, count(*) OVER ()::integer AS total FROM (
-       SELECT 'page' AS kind, p.id, p.title FROM page p
+       SELECT 'board' AS kind, b.id, b.name AS title FROM board b
+        WHERE b.deleted_at IS NULL
+          AND b.id IN (SELECT board_id FROM board_file_usage WHERE file_id = ANY ($1::uuid[]))
+       UNION ALL
+       SELECT 'page', p.id, p.title FROM page p
         WHERE p.deleted_at IS NULL
           AND p.id IN (SELECT page_id FROM page_file_usage WHERE file_id = ANY ($1::uuid[]))
        UNION ALL

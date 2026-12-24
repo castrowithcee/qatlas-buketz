@@ -1,4 +1,5 @@
 import {
+  boardLinkParamsSchema,
   LINK_CORE_FIELDS,
   LINKING_ENTRY_CORE_FIELDS,
   linkCursorSchema,
@@ -26,17 +27,21 @@ import {
   addLink,
   listLinks,
   removeLink,
+  type LinkEnd,
   type LinkKind,
   type LinkRefusal,
+  type NamedKind,
 } from "@/lib/links";
 import { z } from "zod";
 
-/** The handlers for links, shared by the routes of tasks, pages and projects. */
+/** The handlers for links, shared by the routes of all objects that have some. */
 
 const PARAMETER = {
   task: "taskId",
   page: "pageId",
   project: "projectId",
+  board: "boardId",
+  teamspace: "teamspaceId",
 } as const;
 
 const idOf = (kind: LinkKind, params: ApiContext["params"]) =>
@@ -62,7 +67,7 @@ export function listHandler(kind: LinkKind) {
   };
 }
 
-export function listEntriesHandler(kind: LinkKind) {
+export function listEntriesHandler(kind: NamedKind) {
   return async ({ request, auth, params }: ApiContext) => {
     const query = parseQuery(linkingEntryListQuerySchema, new URL(request.url));
     const list = await listLinkingEntries(
@@ -121,7 +126,9 @@ function throwRefusal({ status }: LinkRefusal): never {
     case "not_found":
       throw errors.notFound();
     case "target_not_found":
-      throw errors.notFound("There is no such page or task to link with.");
+      throw errors.notFound(
+        "There is no such page, board or task to link with.",
+      );
     case "forbidden":
       throw errors.forbidden(
         "The account may not edit either end of this link.",
@@ -133,48 +140,39 @@ function throwRefusal({ status }: LinkRefusal): never {
       );
     case "unsupported":
       throw errors.invalidRequest(
-        "A page cannot link with itself.",
+        "A page or board cannot link with itself.",
         "linkedId",
       );
   }
 }
 
-function endsOf(kind: "task" | "page", params: ApiContext["params"]) {
-  if (kind === "task") {
-    const { taskId, ...to } = parseInput(
-      taskLinkParamsSchema,
-      params,
-      "parameter",
-    );
-    return { from: { kind, id: taskId }, to };
-  }
-  const { pageId, ...to } = parseInput(
-    pageLinkParamsSchema,
-    params,
-    "parameter",
-  );
-  return { from: { kind, id: pageId }, to };
+const LINK_PARAMS = {
+  task: taskLinkParamsSchema,
+  page: pageLinkParamsSchema,
+  board: boardLinkParamsSchema,
+};
+
+function endsOf(kind: LinkEnd["kind"], params: ApiContext["params"]) {
+  const to = parseInput(LINK_PARAMS[kind], params, "parameter");
+  return {
+    from: { kind, id: idOf(kind, params) },
+    to: { kind: to.kind, id: to.linkedId },
+  };
 }
 
-export function addHandler(kind: "task" | "page") {
+export function addHandler(kind: LinkEnd["kind"]) {
   return async ({ auth, params }: ApiContext) => {
     const { from, to } = endsOf(kind, params);
-    const result = await addLink(auth.actor, from, {
-      kind: to.kind,
-      id: to.linkedId,
-    });
+    const result = await addLink(auth.actor, from, to);
     if (result.status !== "ok") return throwRefusal(result);
     return Response.json(result.link);
   };
 }
 
-export function removeHandler(kind: "task" | "page") {
+export function removeHandler(kind: LinkEnd["kind"]) {
   return async ({ auth, params }: ApiContext) => {
     const { from, to } = endsOf(kind, params);
-    const result = await removeLink(auth.actor, from, {
-      kind: to.kind,
-      id: to.linkedId,
-    });
+    const result = await removeLink(auth.actor, from, to);
     switch (result.status) {
       case "removed":
         return new Response(null, { status: 204 });

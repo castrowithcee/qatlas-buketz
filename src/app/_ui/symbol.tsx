@@ -26,6 +26,7 @@ const KIND_ICONS: Record<SignKind, IconName> = {
   teamspace: "knowledge",
   base: "database",
   page: "page",
+  board: "layers",
   workspace: "building",
   personal: "lock",
 };
@@ -111,7 +112,7 @@ export function Picture({
 type Shows = {
   kind: SignKind;
   id: string;
-  /** Of a page, whose symbol comes with it. The places are known to the frame. */
+  /** Of a page or board, whose symbol comes with it. The places are known to the frame. */
   symbol?: ObjectSymbol | null;
 };
 

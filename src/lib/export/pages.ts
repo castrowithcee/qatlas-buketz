@@ -1,5 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
+import { listBoards, readBoardForExport, type BoardCursor } from "@/lib/boards";
 import {
   getPage,
   listPages,
@@ -110,7 +111,42 @@ async function* pageFiles(
   }
 }
 
-/** The pages of a teamspace as a ZIP of Markdown files; null without project.view. */
+/** Every board of a place by name, each as an `.excalidraw` file. */
+async function* boardFiles(
+  actor: Actor,
+  place: PagePlace,
+  unique: ReturnType<typeof uniqueNames>,
+) {
+  let after: BoardCursor | null = null;
+  do {
+    const page: Awaited<ReturnType<typeof listBoards>> = await listBoards(
+      actor,
+      place,
+      { limit: PAGE_SIZE, after, fields: ["id", "name"] },
+    );
+    if (!page) throw new Error("The place cannot be read");
+    for (const { id, name } of page.items) {
+      const board = await readBoardForExport(actor, id!);
+      // Moved or deleted meanwhile.
+      if (!board) continue;
+      const base = safeBaseName(name!, "Board");
+      yield board.content === null
+        ? {
+            name: unique(`${base} (nicht lesbar)`, ".txt"),
+            data: Buffer.from(
+              `Der gespeicherte Inhalt des Boards „${name}“ (${id}) lässt sich nicht lesen und fehlt deshalb in diesem Export.\n`,
+            ),
+          }
+        : {
+            name: unique(base, ".excalidraw"),
+            data: Buffer.from(board.content),
+          };
+    }
+    after = page.next;
+  } while (after);
+}
+
+/** The pages of a teamspace as a ZIP of Markdown files, and its boards; null without project.view. */
 export async function exportTeamspacePages(
   actor: Actor,
   teamspaceId: string,
@@ -123,15 +159,20 @@ export async function exportTeamspacePages(
     return null;
   }
   const types = await names(actor, teamspace.workspaceId, "page-types");
-  const place = { kind: "teamspace", id: teamspaceId } as const;
+  async function* files() {
+    const unique = uniqueNames();
+    const place = { kind: "teamspace", id: teamspaceId } as const;
+    yield* pageFiles(actor, place, types, unique);
+    yield* boardFiles(actor, place, unique);
+  }
   return {
     fileName: `${safeBaseName(teamspace.name, "Teamspace")}.zip`,
-    chunks: zip(pageFiles(actor, place, types, uniqueNames())),
+    chunks: zip(files()),
   };
 }
 
 /**
- * The pages of a project as a ZIP of Markdown files, with Projekt.md for the project itself; null
+ * The pages of a project as a ZIP of Markdown files, with its boards, and Projekt.md for the project itself; null
  * without project.view.
  */
 export async function exportProjectPages(
@@ -159,6 +200,7 @@ export async function exportProjectPages(
     yield { name: unique("Projekt", ".md"), data: about };
     const place = { kind: "project", id: projectId } as const;
     yield* pageFiles(actor, place, types, unique);
+    yield* boardFiles(actor, place, unique);
   }
   return {
     fileName: `${safeBaseName(project.name, "Projekt")}-Dokumentation.zip`,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  boardPath,
   fileFolderPath,
   filePath,
   pagePath,
@@ -9,7 +10,11 @@ import {
   taskPath,
   teamspacePath,
 } from "@/lib/auth/routes";
-import { parseInstanceAddress, parseOwnAddress } from "./address";
+import {
+  parseAnyAddress,
+  parseInstanceAddress,
+  parseOwnAddress,
+} from "./address";
 
 const instance = new URL("https://buketz.example.com:8443");
 const w = "11111111-1111-4111-8111-111111111111";
@@ -26,6 +31,9 @@ describe("addresses of the instance", () => {
       [taskPath(w, p, id), "task", id],
       [pagePath(w, { kind: "project", id: p }, id), "page", id],
       [pagePath(w, { kind: "teamspace", id: p }, id), "page", id],
+      [boardPath(w, { kind: "project", id: p }, id), "board", id],
+      [boardPath(w, { kind: "teamspace", id: p }, id), "board", id],
+      [boardPath(w, { kind: "personal", id: p }, id), "board", id],
       [projectPath(w, p), "project", p],
       // Former addresses of board and table, which links in content still use.
       [`${projectPath(w, p)}/board`, "project", p],
@@ -93,9 +101,21 @@ describe("parseOwnAddress", () => {
       `ftp://buketz.example.com:8443${teamspacePath(w, id)}`,
       at(`/workspaces/${w}/wissen/neu`),
       at(projectSettingsPath(w, p)),
+      // No reference names one.
+      at(boardPath(w, { kind: "project", id: p }, id)),
       at(`/api/v1/files/${id}`),
     ]) {
       expect(own(href), href).toBeNull();
     }
   });
+});
+
+it("reads everything with an address for the links on a board", () => {
+  const any = (href: string) => parseAnyAddress(href, instance);
+  const place = { kind: "teamspace" as const, id: p };
+  expect(any(at(boardPath(w, place, id)))).toEqual({ kind: "board", id });
+  expect(any(at(teamspacePath(w, id)))).toEqual({ kind: "teamspace", id });
+  expect(any(filePath(w, place, id))).toEqual({ kind: "file", id });
+  expect(any(taskPath(w, p, id))).toEqual({ kind: "task", id });
+  expect(any(`https://other.example.com${boardPath(w, place, id)}`)).toBeNull();
 });

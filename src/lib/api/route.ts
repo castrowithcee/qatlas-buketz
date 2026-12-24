@@ -54,9 +54,36 @@ export type ApiRouteOptions<Prepared = undefined> = {
    * open meanwhile. It may read and refuse, and what it returns is given to the handler.
    */
   prepare?: (context: ApiContext) => Promise<Prepared>;
+  /**
+   * Takes back what prepare left outside the database, however the write has ended, and also when
+   * the answer of another request with the same key was taken. It must do nothing for what the write
+   * uses, and must not throw. Not for a route that a batch may name.
+   */
+  discard?: (context: ApiContext, prepared: Prepared) => Promise<void>;
+  /** For a route with largeBody, whose body nothing else limits. Beyond it the answer is 413. */
+  maxBytes?: number;
   /** How many objects the write is about to change, 1 without it. It must leave the body unread. */
   changes?: (context: ApiContext) => Promise<number>;
 };
+
+/** The request with its body read, of which no more than the limit is ever held in memory. */
+async function readWithin(request: Request, maxBytes: number) {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of (request.body ?? []) as AsyncIterable<Uint8Array>) {
+    size += chunk.byteLength;
+    if (size > maxBytes) {
+      throw errors.tooLarge(
+        `The body is larger than ${maxBytes} bytes.`,
+        "body",
+        "Send less at once.",
+      );
+    }
+    chunks.push(chunk);
+  }
+  const { url, method, headers } = request;
+  return new Request(url, { method, headers, body: Buffer.concat(chunks) });
+}
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -78,11 +105,15 @@ export type ApiRoute = ((
 };
 
 export function apiRoute<Prepared = undefined>(
-  { prepare, ...options }: ApiRouteOptions<Prepared>,
+  { prepare, discard, ...options }: ApiRouteOptions<Prepared>,
   handler: ApiHandler<Prepared>,
 ): ApiRoute {
-  const begin = async (context: ApiContext) => {
+  const begin = async (
+    context: ApiContext,
+    onPrepared?: (prepared: Prepared) => void,
+  ) => {
     const prepared = (await prepare?.(context)) as Prepared;
+    onPrepared?.(prepared);
     return () => handler(context, prepared);
   };
   const execute = async (
@@ -106,12 +137,23 @@ export function apiRoute<Prepared = undefined>(
       throw errors.originMismatch();
     }
     const params = (await context?.params) ?? {};
+    if (options.maxBytes !== undefined) {
+      request = await readWithin(request, options.maxBytes);
+    }
     const called = { request, auth, params, charge };
-    const open = () => begin(called);
+    let undo: (() => Promise<void>) | undefined;
+    const open = () =>
+      begin(called, (prepared) => {
+        if (discard) undo = () => discard(called, prepared);
+      });
     if (!writes || options.idempotent !== undefined) return (await open())();
-    return runPrepared(request, auth.actor, open, async () =>
-      charge(options.changes ? await options.changes(called) : 1),
-    );
+    try {
+      return await runPrepared(request, auth.actor, open, async () =>
+        charge(options.changes ? await options.changes(called) : 1),
+      );
+    } finally {
+      await undo?.();
+    }
   };
   const answer = async (
     request: Request,

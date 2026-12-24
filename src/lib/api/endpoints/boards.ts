@@ -4,12 +4,16 @@ import { BOARD_NAME_MAX_LENGTH } from "@/lib/boards/rules";
 import { versionField, type Endpoint } from "../contract";
 import { fieldsParam, listQuery } from "../query";
 import { personalParamsSchema } from "./persoenlich";
+import { COPY_MAX_BYTES, COPY_MAX_FILES } from "@/lib/pages/rules";
 import {
+  copyLeftField,
   countTargets,
+  movedPageSchema,
   nextCursor,
   ONE_TARGET,
   oneTarget,
   pagePlacePreviewSchema,
+  shownSymbolSchema,
   targetShape,
   teamspaceParamsSchema,
   trashedPageShape,
@@ -89,6 +93,12 @@ const boardShape = {
 };
 export const boardSchema = z.object(boardShape);
 export const BOARD_FIELDS = Object.keys(boardShape);
+const listedBoardSchema = boardSchema.extend({
+  symbol: shownSymbolSchema.meta({
+    description: "What stands beside the name, null without a symbol.",
+  }),
+});
+const LISTED_BOARD_FIELDS = Object.keys(listedBoardSchema.shape);
 export const BOARD_CORE_FIELDS = ["id", "name", "version"] as const;
 /** In a list over several places. */
 export const WORKSPACE_BOARD_CORE_FIELDS = [
@@ -97,9 +107,12 @@ export const WORKSPACE_BOARD_CORE_FIELDS = [
   "teamspaceId",
   "personalId",
 ] as const;
-export const boardListQuerySchema = listQuery(BOARD_FIELDS, BOARD_CORE_FIELDS);
+export const boardListQuerySchema = listQuery(
+  LISTED_BOARD_FIELDS,
+  BOARD_CORE_FIELDS,
+);
 export const workspaceBoardListQuerySchema = listQuery(
-  BOARD_FIELDS,
+  LISTED_BOARD_FIELDS,
   WORKSPACE_BOARD_CORE_FIELDS,
 );
 export const boardCursorSchema = z.object({ name: z.string(), id: z.uuid() });
@@ -136,11 +149,17 @@ export const boardDuplicateSchema = z
   })
   .refine((targets) => countTargets(targets) <= 1, ONE_TARGET);
 export const boardPlaceSchema = z
-  .strictObject({ version: versionField, ...targetShape })
+  .strictObject({
+    version: versionField,
+    copyLeft: copyLeftField,
+    ...targetShape,
+  })
   .refine(oneTarget, ONE_TARGET);
 export const boardPlacePreviewQuerySchema = z
   .strictObject(targetShape)
   .refine(oneTarget, ONE_TARGET);
+const BOARD_FILES =
+  "The files that images of the board show and that lie in the place it leaves. Empty when it stays there. A link to a file takes none along.";
 const boardPlacePreviewSchema = z.object({
   newReaders: pagePlacePreviewSchema.shape.newReaders.meta({
     description:
@@ -150,6 +169,10 @@ const boardPlacePreviewSchema = z.object({
     description:
       "Who sees the current place and would not see the board in the target.",
   }),
+  files: pagePlacePreviewSchema.shape.files.meta({ description: BOARD_FILES }),
+});
+const movedBoardSchema = boardSchema.extend({
+  files: movedPageSchema.shape.files.meta({ description: BOARD_FILES }),
 });
 
 const trashedBoardShape = {
@@ -174,14 +197,17 @@ export const boardTrashCursorSchema = z.object({
   id: z.uuid(),
 });
 export const boardRestorationSchema = z
-  .strictObject({ version: versionField, ...targetShape })
+  .strictObject({
+    version: versionField,
+    copyLeft: copyLeftField,
+    ...targetShape,
+  })
   .refine((targets) => countTargets(targets) <= 1, ONE_TARGET);
 
 const BOARD = "/api/v1/boards/{boardId}";
 const EDIT =
   "Needs the permission to edit in the place. 409 in an archived place, whose boards can only be read.";
-const MOVE =
-  "Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 when one of them is archived.";
+const MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 when one of them is archived. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together, otherwise 409. 503 when somebody keeps changing the board, or when the storage fails, and then nothing has changed.`;
 
 const placeBoards = (
   place: "project" | "teamspace" | "personal area",
@@ -197,7 +223,7 @@ const placeBoards = (
     params,
     query: boardListQuerySchema,
     responses: {
-      200: z.object({ data: z.array(boardSchema.partial()), nextCursor }),
+      200: z.object({ data: z.array(listedBoardSchema.partial()), nextCursor }),
     },
   },
   {
@@ -238,7 +264,7 @@ export const boardsEndpoints: Endpoint[] = [
     params: workspaceParamsSchema,
     query: workspaceBoardListQuerySchema,
     responses: {
-      200: z.object({ data: z.array(boardSchema.partial()), nextCursor }),
+      200: z.object({ data: z.array(listedBoardSchema.partial()), nextCursor }),
     },
   },
   ...placeBoards(
@@ -289,22 +315,21 @@ export const boardsEndpoints: Endpoint[] = [
     method: "POST",
     path: `${BOARD}/duplicate`,
     summary: "Duplicate a board",
-    description:
-      "Creates a new board with the current content, background and grid. For everybody who may see the board and edit where the new one lies: in the same place, or in another project, teamspace or personal area of the workspace. The elements keep their ids. A target the account does not see answers 404 like none at all, 409 for an archived one. 422 has_images for another place while the board shows images, because their files stay where they are.",
+    description: `Creates a new board with the current content, background, grid and symbol. For everybody who may see the board and edit where the new one lies: in the same place, or in another project, teamspace or personal area of the workspace. The elements keep their ids. A target the account does not see answers 404 like none at all, 409 for an archived one. For another place the files that images show are copied there, those that the account sees and that the virus scan has released, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together, otherwise 409. 503 when the storage fails or a file changes meanwhile, and then nothing was created. An image of the symbol passes the virus scan again.`,
     params: boardParamsSchema,
     body: boardDuplicateSchema,
     responses: { 201: boardSchema },
-    errors: [409],
+    errors: [409, 503],
   },
   {
     method: "GET",
     path: `${BOARD}/place/preview`,
     summary: "What moving a board to another place would do",
-    description: `Who gets access to it and who loses it. Changes nothing and is refused like the move. ${MOVE}`,
+    description: `Who gets access to it and who loses it, and what becomes of its files. Changes nothing and is refused like the move. ${MOVE}`,
     params: boardParamsSchema,
     query: boardPlacePreviewQuerySchema,
     responses: { 200: boardPlacePreviewSchema },
-    errors: [409],
+    errors: [409, 503],
   },
   {
     method: "PUT",
@@ -313,7 +338,8 @@ export const boardsEndpoints: Endpoint[] = [
     description: `To a project, a teamspace or a personal area of the same workspace. It keeps its id. ${MOVE} In its own place nothing changes.`,
     params: boardParamsSchema,
     body: boardPlaceSchema,
-    responses: { 200: boardSchema },
+    responses: { 200: movedBoardSchema },
+    errors: [503],
     versioned: true,
     batch: async () =>
       (await import("@/app/api/v1/boards/[boardId]/place/route")).PUT,
@@ -334,17 +360,18 @@ export const boardsEndpoints: Endpoint[] = [
     description: `Without projectId, teamspaceId and personalId it returns to its place, which must not be archived. With another place: ${MOVE} 404 for a board that is not in the trash of a place the account may edit in.`,
     params: boardParamsSchema,
     body: boardRestorationSchema,
-    responses: { 200: boardSchema },
+    responses: { 200: movedBoardSchema },
+    errors: [503],
     versioned: true,
   },
   {
     method: "GET",
     path: `${BOARD}/restore/preview`,
     summary: "What restoring a board in a place would do",
-    description: `Who gets access to it and who loses it. Changes nothing and is refused like the restoration. ${MOVE}`,
+    description: `Who gets access to it and who loses it, and what becomes of its files. Changes nothing and is refused like the restoration. ${MOVE}`,
     params: boardParamsSchema,
     query: boardPlacePreviewQuerySchema,
     responses: { 200: boardPlacePreviewSchema },
-    errors: [409],
+    errors: [409, 503],
   },
 ];

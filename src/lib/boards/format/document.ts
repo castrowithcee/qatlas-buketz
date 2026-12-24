@@ -64,10 +64,15 @@ function entryOf(whole: BoardElement): Entry {
   return new Y.Map([[BASE, fields]]);
 }
 
-/** Reads a stored board: the last state and every change after it. */
-function loadDoc(updates: readonly Uint8Array[]): Y.Doc {
+/**
+ * Reads a stored board into an empty document: the last state and every change after it. When that
+ * fails, the document must not be used.
+ */
+export function loadBoard<Doc extends Y.Doc>(
+  doc: Doc,
+  updates: readonly Uint8Array[],
+): Doc {
   if (updates.length === 0) throw new BoardStateError();
-  const doc = new Y.Doc();
   try {
     doc.transact(() => {
       for (const update of updates) Y.applyUpdate(doc, update);
@@ -148,7 +153,7 @@ export class BoardDocument extends StoredElements {
   }
 
   static load(updates: readonly Uint8Array[]): BoardDocument {
-    return new BoardDocument(loadDoc(updates));
+    return new BoardDocument(loadBoard(new Y.Doc(), updates));
   }
 
   /** Gives the change to store and send, or null when nothing changed. The patches must have been checked. */
@@ -232,7 +237,7 @@ export class BoardCopy extends StoredElements {
   private files: Map<string, string>;
 
   constructor(stored: readonly Uint8Array[]) {
-    super(loadDoc(stored));
+    super(loadBoard(new Y.Doc(), stored));
     this.bytes = this.state().length;
     this.files = this.readFiles();
     this.doc.on("update", (update: Uint8Array) => this.updates.push(update));

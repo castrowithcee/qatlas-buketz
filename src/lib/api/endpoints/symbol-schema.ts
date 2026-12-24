@@ -3,9 +3,11 @@ import { SYMBOL_IMAGE_TYPES } from "@/lib/symbols/rules";
 
 /** Apart from the endpoints, which need those of bases: the export of a workspace only needs this. */
 export const symbolSchema = z.object({
-  kind: z.enum(["workspace", "project", "teamspace", "base", "page"]).meta({
-    description: "What the symbol belongs to.",
-  }),
+  kind: z
+    .enum(["workspace", "project", "teamspace", "base", "page", "board"])
+    .meta({
+      description: "What the symbol belongs to.",
+    }),
   id: z.uuid().meta({ description: "Id of the object the symbol belongs to." }),
   icon: z.string().nullable().meta({
     description:

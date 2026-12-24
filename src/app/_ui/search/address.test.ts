@@ -9,6 +9,7 @@ import {
   SEARCH_TABS,
   type SearchState,
 } from "./address";
+import { SHOWS_BOARDS } from "../shows-boards";
 
 const choices: SearchChoices = {
   workspaces: [
@@ -149,9 +150,9 @@ it("offers what is shared with the account as one of the places", () => {
   expect(read("ort=geteilt").filters).toEqual({});
 });
 
-it("every kind of object has exactly one tab", () => {
+it("every kind of object that is shown has exactly one tab", () => {
   expect(SEARCH_TABS.flatMap(({ kinds }) => kinds).sort()).toEqual(
-    [...SEARCH_KINDS].sort(),
+    SEARCH_KINDS.filter((kind) => kind !== "board" || SHOWS_BOARDS).sort(),
   );
 });
 

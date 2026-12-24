@@ -46,7 +46,9 @@ beforeEach(() => {
 
 describe("proxy matcher", () => {
   it("leaves out exactly the uploads, whose body it would cut off", () => {
-    const uploads = endpoints.filter(({ body }) => body === "binary");
+    const uploads = endpoints.filter(
+      ({ body, largeBody }) => body === "binary" || largeBody,
+    );
     expect(uploads).not.toHaveLength(0);
     for (const { method, path } of endpoints) {
       const isUpload = uploads.some((upload) => upload.path === path);
