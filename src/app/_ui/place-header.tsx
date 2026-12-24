@@ -10,6 +10,7 @@ import { useState, type ReactNode } from "react";
 import { newPagePath } from "@/lib/auth/routes";
 import { buttonClass } from "./button";
 import { Chip } from "./chip";
+import { COPY, copyLink } from "./copy-link";
 import { Notice } from "./form";
 import { Icon } from "./icons";
 import { Menu } from "./menu";
@@ -18,8 +19,6 @@ import { Rename } from "./rename";
 import {
   ARCHIVE,
   ArchiveProjectConfirm,
-  COPY,
-  copyLink,
   KINDS,
   placeForm,
   placeItems,

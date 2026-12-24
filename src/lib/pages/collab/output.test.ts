@@ -108,7 +108,7 @@ describe("reading a page", () => {
       { kind: "task" as const, id: "t-1", title: "Angebot", href: "/t/1" },
     ];
     expect(render("markdown", titles)).toContain(":ref[Angebot]");
-    expect(render("markdown", titles)).toContain("nicht verfügbar");
+    expect(render("markdown", titles)).toContain("Keine Berechtigung");
     expect(render("html", titles)).toContain('<a href="/t/1">Angebot</a>');
   });
 

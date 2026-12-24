@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   findDescriptionLinks,
+  headingAbove,
   listBlockFiles,
   listBlockReferences,
 } from "./derive";
@@ -121,5 +122,26 @@ describe("the files of a page", () => {
       { block: "c", id: id(2) },
       { block: "d", id: id(4) },
     ]);
+  });
+});
+
+describe("headingAbove", () => {
+  const node = (type: string, id: string, content?: unknown[]) => ({
+    type,
+    attrs: { id },
+    content,
+  });
+  const content = [
+    node("paragraph", "a"),
+    node("heading", "h1"),
+    node("callout", "b", [node("paragraph", "c")]),
+    node("heading", "h2"),
+  ];
+
+  it("names the heading the block stands under, or the block itself", () => {
+    expect(headingAbove(content, "c")).toBe("h1");
+    expect(headingAbove(content, "h2")).toBe("h2");
+    expect(headingAbove(content, "a")).toBeNull();
+    expect(headingAbove(content, "missing")).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import type { Change } from "./change";
 import type { Schema } from "@tiptap/pm/model";
 import { convertBlocks, hasBlock, type Target } from "./convert";
 import { insertBlock } from "./insert";
+import { startReference } from "./reference";
 
 export type CatalogBlock = {
   id: string;
@@ -149,6 +150,15 @@ export const CATALOG: CatalogBlock[] = [
     "hr",
     "divider",
   ),
+  // Stands within a text, so nothing turns into one.
+  {
+    id: "reference",
+    label: "Verweis",
+    words: ["verweis", "link", "seite", "aufgabe", "projekt", "referenz"],
+    icon: "link",
+    target: { type: "reference" },
+    insert: startReference,
+  },
 ];
 
 /** Those that the schema has. */

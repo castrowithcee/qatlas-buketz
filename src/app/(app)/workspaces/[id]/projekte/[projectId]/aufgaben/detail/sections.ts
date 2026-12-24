@@ -5,6 +5,7 @@ import { DependenciesSection } from "./dependencies-section";
 import { DescriptionSection } from "./description-section";
 import { DetailsSection } from "./details-section";
 import { HistorySection } from "./history-section";
+import { LinksSection } from "./links-section";
 import { ProjectsSection } from "./projects-section";
 import { SubtasksSection } from "./subtasks-section";
 
@@ -12,6 +13,7 @@ import { SubtasksSection } from "./subtasks-section";
 export const TASK_SECTIONS: readonly TaskSection[] = [
   DetailsSection,
   DescriptionSection,
+  LinksSection,
   SubtasksSection,
   DependenciesSection,
   AttachmentsSection,

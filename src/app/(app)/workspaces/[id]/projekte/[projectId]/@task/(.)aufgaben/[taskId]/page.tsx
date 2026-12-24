@@ -6,9 +6,16 @@ import {
   saveValueAction,
   setStatusAction,
 } from "../../../aufgaben/actions";
+import { changeLinkAction, searchTargetsAction } from "@/app/_ui/link-actions";
 import { arrangeAction } from "../../../aufgaben/arrange-actions";
 import { moveToProjectAction } from "../../../aufgaben/project-move-actions";
 import { savedViewAction } from "../../../aufgaben/saved-view-actions";
+import { addSubtaskAction } from "../../../aufgaben/subtask-actions";
+import {
+  deleteTaskAction,
+  previewDeletionAction,
+  restoreTaskAction,
+} from "../../../einstellungen/papierkorb/actions";
 import { OpenTask } from "../../../aufgaben/detail/open-task";
 import { isTaskId } from "../../../aufgaben/detail/task-id";
 
@@ -19,12 +26,18 @@ export const metadata: Metadata = { title: "Aufgabe – Buketz" };
 void [
   archiveProjectAction,
   renameProjectAction,
+  addSubtaskAction,
   arrangeAction,
+  deleteTaskAction,
   moveToProjectAction,
+  previewDeletionAction,
   quickAddAction,
+  restoreTaskAction,
   savedViewAction,
   saveValueAction,
   setStatusAction,
+  changeLinkAction,
+  searchTargetsAction,
   // Of the sidebar.
   pageAction,
 ];

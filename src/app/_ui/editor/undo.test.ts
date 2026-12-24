@@ -24,7 +24,7 @@ async function open() {
     async () => [{ kind: "account", id: "anna", title: "Anna" }],
   );
   await vi.waitFor(() =>
-    expect(editor.element.textContent).toMatch(/Anna.*nicht verfügbar/),
+    expect(editor.element.textContent).toMatch(/Anna.*Keine Berechtigung/),
   );
   return editor;
 }
@@ -47,8 +47,8 @@ it("brings back what was deleted, but not what the author does not see", async (
   editor.undo();
   expect(editor.outline()).toBe(
     'p("mit " mention[account=anna]() " und ") ' +
-      'callout[kind=note](p("Text") p("für nicht verfügbar!")) ' +
-      'p("nicht verfügbar") p("Neu Ende")',
+      'callout[kind=note](p("Text") p("für Keine Berechtigung!")) ' +
+      'p("Keine Berechtigung") p("Neu Ende")',
   );
   expect(editor.onNotice).toHaveBeenCalledOnce();
   expect(stored.join([Y.mergeUpdates(sent)])).toMatchObject({
@@ -64,7 +64,7 @@ it("brings back what was deleted, but not what the author does not see", async (
   expect(editor.undo()).toBe(false);
   editor.editor.commands.redo();
   editor.editor.commands.redo();
-  expect(editor.outline()).toBe('p() p("nicht verfügbar")');
+  expect(editor.outline()).toBe('p() p("Keine Berechtigung")');
 });
 
 it("leaves alone what was there all the time", async () => {

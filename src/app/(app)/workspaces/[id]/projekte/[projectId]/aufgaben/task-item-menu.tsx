@@ -1,0 +1,371 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { COPY, copyLink } from "@/app/_ui/copy-link";
+import { Field, Notice } from "@/app/_ui/form";
+import { FormSheet } from "@/app/_ui/form-sheet";
+import { Menu, type MenuItem } from "@/app/_ui/menu";
+import { Status } from "@/app/_ui/status";
+import { offerUndo } from "@/app/_ui/undo";
+import { taskPath } from "@/lib/auth/routes";
+import { restoreTaskAction } from "../einstellungen/papierkorb/actions";
+import { saveValueAction } from "./actions";
+import { useMove } from "./arrange";
+import { DeleteTask } from "./detail/delete-task";
+import { NO_ANSWER } from "./detail/use-send";
+import type { MoveChoice } from "./move-target";
+import { useProjectMove } from "./project-move";
+import { useSetStatus } from "./status-change";
+import type { StatusChoice } from "./status-menu";
+import { addSubtaskAction } from "./subtask-actions";
+import type { Choice } from "./values";
+
+/** A task of a view as far as its menu needs it. */
+export type MenuTask = {
+  id: string;
+  title: string;
+  version: number;
+  status: string;
+  assignee: string | null;
+  /** The one it is opened and changed in. */
+  projectId: string;
+};
+
+type Said = {
+  tone: "info" | "error";
+  text: string;
+  /** The view shows it as well: only for screen readers. */
+  quiet?: boolean;
+};
+type TaskMenus = {
+  statuses: StatusChoice[];
+  /** By project, whom its tasks can be assigned to. */
+  people: Record<string, Choice[]>;
+  /** A choice was made in the menu of this entry. */
+  begin: (entry: string) => void;
+  assign: (task: MenuTask, person: string) => void;
+  copy: (task: MenuTask) => void;
+  ask: (what: "subtask" | "delete", task: MenuTask) => void;
+};
+const Context = createContext<TaskMenus | null>(null);
+
+function formOf(fields: Record<string, string>) {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) form.set(name, value);
+  return form;
+}
+
+/**
+ * Around the tasks of a view: carries out what is chosen in a TaskItemMenu. Sheets and messages
+ * live here and not in the rows, which go with the tasks.
+ */
+export function TaskMenusProvider({
+  workspaceId,
+  statuses,
+  people,
+  children,
+}: {
+  workspaceId: string;
+  statuses: StatusChoice[];
+  people: Record<string, Choice[]>;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const [said, setSaid] = useState<Said | null>(null);
+  const [asked, setAsked] = useState<{
+    what: "subtask" | "delete";
+    task: MenuTask;
+  } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const used = useRef<string | null>(null);
+
+  // What was chosen can take the row to another group or away, and the focus must not go with it.
+  useEffect(() => {
+    const entry = used.current;
+    if (entry === null || document.activeElement !== document.body) return;
+    used.current = null;
+    const button = root.current!.querySelector<HTMLElement>(
+      `[data-task-menu="${CSS.escape(entry)}"] button`,
+    );
+    (button ?? root.current!).focus({ preventScroll: true });
+  });
+
+  const addressOf = ({ projectId, id }: MenuTask) => ({
+    workspaceId,
+    projectId,
+    taskId: id,
+  });
+
+  async function assign(task: MenuTask, person: string) {
+    const answer = await saveValueAction(
+      null,
+      formOf({
+        ...addressOf(task),
+        control: "assignee",
+        assignee: person,
+        base: JSON.stringify({
+          assignee: task.assignee ? [task.assignee] : [],
+        }),
+      }),
+    ).catch(() => null);
+    if (answer?.status === "saved") {
+      return setSaid({
+        tone: "info",
+        text: "Zuständig geändert.",
+        quiet: true,
+      });
+    }
+    setSaid({
+      tone: "error",
+      text: !answer
+        ? NO_ANSWER
+        : answer.current
+          ? "Zuständig wurde inzwischen geändert. Du siehst den aktuellen Stand, wähle bei Bedarf erneut."
+          : answer.message,
+    });
+  }
+
+  function deleted(task: MenuTask, version: number) {
+    setAsked(null);
+    router.refresh();
+    offerUndo({
+      text: `„${task.title}“ gelöscht.`,
+      undo: async () => {
+        const { projectId, taskId } = addressOf(task);
+        const answer = await restoreTaskAction(
+          null,
+          formOf({ projectId, taskId, version: String(version) }),
+        );
+        return answer.status === "restored"
+          ? { ok: true, message: `„${answer.title}“ ist wiederhergestellt.` }
+          : { ok: false, message: answer.message };
+      },
+    });
+  }
+
+  const value: TaskMenus = {
+    statuses,
+    people,
+    begin(entry) {
+      used.current = entry;
+      setSaid(null);
+    },
+    assign: (task, person) => void assign(task, person),
+    copy: async ({ projectId, id }) =>
+      setSaid(await copyLink(taskPath(workspaceId, projectId, id))),
+    ask: (what, task) => setAsked({ what, task }),
+  };
+  return (
+    <div
+      ref={root}
+      tabIndex={-1}
+      // Whoever goes on elsewhere does not want the focus back.
+      onPointerDown={() => (used.current = null)}
+      className="flex min-w-0 flex-col gap-2 outline-none"
+    >
+      {said && (
+        <div
+          className={
+            said.quiet ? "sr-only" : "bg-bg rounded-box sticky top-0 z-10"
+          }
+        >
+          <Notice tone={said.tone}>{said.text}</Notice>
+        </div>
+      )}
+      <Context value={value}>{children}</Context>
+      {asked?.what === "subtask" && (
+        <SubtaskSheet
+          task={asked.task}
+          address={addressOf(asked.task)}
+          onClose={() => setAsked(null)}
+          onAdded={(text) => {
+            setAsked(null);
+            setSaid({ tone: "info", text, quiet: true });
+          }}
+        />
+      )}
+      {asked?.what === "delete" && (
+        <DeleteTask
+          {...addressOf(asked.task)}
+          version={asked.task.version}
+          title={asked.task.title}
+          canEdit
+          onClose={() => setAsked(null)}
+          onDeleted={(version) => deleted(asked.task, version)}
+        />
+      )}
+    </div>
+  );
+}
+
+function SubtaskSheet({
+  task,
+  address,
+  onClose,
+  onAdded,
+}: {
+  task: MenuTask;
+  address: Record<string, string>;
+  onClose: () => void;
+  onAdded: (text: string) => void;
+}) {
+  const [error, setError] = useState<string>();
+  return (
+    <FormSheet
+      title={`Unteraufgabe von „${task.title}“`}
+      submit="Anlegen"
+      error={error}
+      onClose={onClose}
+      onSend={async (form) => {
+        setError(undefined);
+        for (const [name, value] of Object.entries(address)) {
+          form.set(name, value);
+        }
+        const answer = await addSubtaskAction(null, form).catch(() => null);
+        if (answer?.status === "added") onAdded(`„${answer.title}“ angelegt.`);
+        else setError(answer?.message ?? NO_ANSWER);
+      }}
+    >
+      <Field
+        label="Titel"
+        name="title"
+        required
+        autoComplete="off"
+        data-autofocus
+      />
+    </FormSheet>
+  );
+}
+
+const TO_PROJECT = "to-project";
+const LEVELS = {
+  status: "Status von",
+  assignee: "Zuständig für",
+  move: "Verschieben:",
+} as const;
+type Level = keyof typeof LEVELS;
+
+/**
+ * The one menu of a task in list, board and table, for whoever may edit it. `moves` are the places
+ * within the view it can go to, for a view inside of an ArrangeProvider.
+ */
+export function TaskItemMenu({
+  entry,
+  task,
+  moves = [],
+}: {
+  /** See entryOf. */
+  entry: string;
+  task: MenuTask;
+  moves?: MoveChoice[];
+}) {
+  const menus = useContext(Context);
+  if (!menus) throw new Error("outside of TaskMenusProvider");
+  const { statuses, people, begin, assign, copy, ask } = menus;
+  const setStatus = useSetStatus();
+  const move = useMove();
+  const projectMove = useProjectMove();
+  const [level, setLevel] = useState<Level | null>(null);
+
+  const places: MenuItem[] = move
+    ? moves.map(({ id, label, disabled }) => ({ id, label, disabled }))
+    : [];
+  const toProject: MenuItem[] = projectMove?.canMove(entry)
+    ? [
+        {
+          id: TO_PROJECT,
+          label: "In ein anderes Projekt verschieben",
+          icon: places.length > 0 ? undefined : "move",
+          separated: places.length > 0,
+        },
+      ]
+    : [];
+  const items: MenuItem[] =
+    level === "status"
+      ? statuses.map(({ id, ...status }) => ({
+          id,
+          label: <Status {...status} />,
+          text: status.name,
+          checked: id === task.status,
+        }))
+      : level === "assignee"
+        ? [{ id: "", name: "Niemand" }, ...(people[task.projectId] ?? [])].map(
+            ({ id, name }) => ({
+              id,
+              label: name,
+              checked: id === (task.assignee ?? ""),
+            }),
+          )
+        : level === "move"
+          ? [...places, ...toProject]
+          : [
+              { id: "status", label: "Status", icon: "taskDone", more: true },
+              {
+                id: "assignee",
+                label: "Zuständig",
+                icon: "account",
+                more: true,
+              },
+              ...(places.length > 0
+                ? [
+                    {
+                      id: "move",
+                      label: "Verschieben",
+                      icon: "move" as const,
+                      more: true,
+                    },
+                  ]
+                : toProject),
+              {
+                id: "subtask",
+                label: "Unteraufgabe anlegen",
+                icon: "tasks",
+              },
+              COPY,
+              {
+                id: "delete",
+                label: "Löschen",
+                icon: "trash",
+                separated: true,
+                danger: true,
+              },
+            ];
+
+  function select(id: string) {
+    if (level === null && id in LEVELS) return setLevel(id as Level);
+    begin(entry);
+    if (id === TO_PROJECT) return projectMove!.open(entry);
+    if (level === "status") {
+      if (id !== task.status) setStatus(task.id, task.version, id);
+    } else if (level === "assignee") {
+      if (id !== (task.assignee ?? "")) assign(task, id);
+    } else if (level === "move") {
+      const { section, after } = moves.find((one) => one.id === id)!;
+      move!(task.id, { section, after });
+    } else if (id === COPY.id) copy(task);
+    else ask(id as "subtask" | "delete", task);
+  }
+
+  return (
+    <span data-drag-menu data-task-menu={entry} className="contents">
+      <Menu
+        label={`${level ? LEVELS[level] : "Aktionen für"} ${task.title}`}
+        look="quiet"
+        items={items}
+        onSelect={select}
+        searchable
+        onToggle={(isOpen) => {
+          if (!isOpen) setLevel(null);
+        }}
+      />
+    </span>
+  );
+}

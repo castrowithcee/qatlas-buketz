@@ -9,6 +9,7 @@ import type { SourcePlace } from "../format/read";
 import { isObject } from "../format/schema";
 import type { Page, UnknownNode } from "../format/types";
 import { pageToMarkdown } from "../format/write";
+import type { TitleKind } from "../format/write-inline";
 import { readMarkdownText } from "./read-text";
 import { diffText, numberAll } from "./text-diff";
 import { respell, type Spelling } from "./text-respell";
@@ -81,8 +82,19 @@ const isEqual = (a: Blocks, b: Blocks) =>
 const readsAs = (text: string, blocks: Blocks) =>
   isEqual(readText(text), blocks);
 
+/** The text is the same for all its readers, so it names no title and nobody's access, only the kind. */
+const KIND_LABELS: Partial<Record<TitleKind, string>> = {
+  page: "Seite",
+  task: "Aufgabe",
+  project: "Projekt",
+  teamspace: "Teamspace",
+  file: "Datei",
+};
 const toMarkdown = (content: UnknownNode[]) =>
-  pageToMarkdown({ formatVersion: 1, type: "doc", content });
+  pageToMarkdown(
+    { formatVersion: 1, type: "doc", content },
+    (kind) => KIND_LABELS[kind],
+  );
 const slice = ({ nodes, keys }: Blocks, from: number, to: number): Blocks => ({
   nodes: nodes.slice(from, to),
   keys: keys.slice(from, to),
