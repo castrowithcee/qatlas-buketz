@@ -41,6 +41,9 @@ CREATE FUNCTION app.is_concealed(p uuid) RETURNS boolean
   LANGUAGE sql STABLE AS $$
   SELECT app.is_private_place(p) AND NOT app.has_place_permission(p, 'project.view')
 $$;
+-- For the shares of single pages: a project in a personal area is as private as the area.
+CREATE OR REPLACE FUNCTION app.private_area(p uuid) RETURNS uuid
+  LANGUAGE sql STABLE AS $$ SELECT COALESCE(pl.personal_id, pl.area_id) FROM app.place pl WHERE pl.id = p $$;
 -- The same as a set, of the projects in the workspaces of the acting account.
 CREATE FUNCTION app.concealed_projects() RETURNS SETOF uuid
   LANGUAGE sql STABLE AS $$
