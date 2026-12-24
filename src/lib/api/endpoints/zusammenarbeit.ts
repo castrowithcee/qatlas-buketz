@@ -1,12 +1,15 @@
 import { z } from "zod";
 import {
   DEADLINE_KINDS,
+  MAX_PUSH_DEVICES,
   MAX_UNREAD_COUNT,
   NOTIFICATION_DAYS,
   NOTIFICATION_EVENTS,
   PERSON_NAME_MAX_LENGTH,
+  PUSH_DEVICE_NAME_MAX_LENGTH,
   WATCH_STATES,
 } from "@/lib/notifications/rules";
+import { WEBHOOK_URL_MAX_LENGTH } from "@/lib/webhooks/rules";
 import type { Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { actorSchema, taskParamsSchema } from "./aufgaben";
@@ -125,6 +128,63 @@ export const notificationsReadSchema = z.strictObject({
   }),
 });
 
+const switches = {
+  inApp: z.boolean().meta({
+    description:
+      "Whether it shows in the app: in the list and in the number of unread ones.",
+  }),
+  onPhone: z.boolean().meta({
+    description:
+      "Whether it is sent to the devices on which the account turned notifications on. While there is none, and when sending fails for good, it shows in the app instead.",
+  }),
+};
+const notificationSettingSchema = z.object({
+  event: z.enum(NOTIFICATION_EVENTS),
+  ...switches,
+});
+export const notificationSettingParamsSchema = z.object({
+  event: z.enum(NOTIFICATION_EVENTS),
+});
+export const notificationSettingChangeSchema = z
+  .strictObject(switches)
+  .partial()
+  .refine(
+    ({ inApp, onPhone }) => inApp !== undefined || onPhone !== undefined,
+    { message: "Send 'inApp', 'onPhone' or both." },
+  );
+
+const publicKey = z.string().max(100);
+const deviceSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
+});
+export const pushDeviceParamsSchema = z.object({ deviceId: z.uuid() });
+const subscriptionKey = z
+  .string()
+  .max(100)
+  .regex(/^[A-Za-z0-9_-]+$/)
+  .meta({ description: "base64url without padding." });
+export const pushSubscriptionSchema = z.strictObject({
+  endpoint: z.string().max(WEBHOOK_URL_MAX_LENGTH).meta({
+    description: "The address at the push service of the browser, https only.",
+  }),
+  keys: z.strictObject({ p256dh: subscriptionKey, auth: subscriptionKey }),
+  publicKey: publicKey.meta({
+    description: "The pushPublicKey that the subscription was made with.",
+  }),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(PUSH_DEVICE_NAME_MAX_LENGTH)
+    .optional()
+    .meta({
+      description:
+        "What the list of devices calls it. Without it a name from the User-Agent.",
+    }),
+});
+
 export const watchSchema = z.strictObject({
   state: z.enum(WATCH_STATES).meta({
     description:
@@ -235,6 +295,56 @@ export const zusammenarbeitEndpoints: Endpoint[] = [
         marked: z.int().meta({ description: "How many were unread." }),
       }),
     },
+  },
+  {
+    method: "GET",
+    path: `${NOTIFICATIONS}/settings`,
+    summary: "What the account is told about, and where",
+    description:
+      "One entry for every event a notification can tell of. Personal: nobody else learns of it.",
+    responses: {
+      200: z.object({
+        events: z.array(notificationSettingSchema),
+        pushPublicKey: publicKey.nullable().meta({
+          description:
+            "The key for PushManager.subscribe() in a browser. Null when this instance sends nothing to phones: everything chosen for the phone then shows in the app.",
+        }),
+      }),
+    },
+  },
+  {
+    method: "PATCH",
+    path: `${NOTIFICATIONS}/settings/{event}`,
+    summary: "Choose where the account is told about an event",
+    description:
+      "For the account, whether it chooses itself or through an agent. Counts from the next event on. With both off the account is not told of it.",
+    params: notificationSettingParamsSchema,
+    body: notificationSettingChangeSchema,
+    responses: { 200: notificationSettingSchema },
+  },
+  {
+    method: "GET",
+    path: `${NOTIFICATIONS}/devices`,
+    summary: "The devices that get notifications of the account",
+    description: `Only in person, not with a token. The oldest first, at most ${MAX_PUSH_DEVICES}. A device belongs to the session in which it was signed up and goes with that.`,
+    responses: { 200: z.object({ data: z.array(deviceSchema) }) },
+  },
+  {
+    method: "POST",
+    path: `${NOTIFICATIONS}/devices`,
+    summary: "Send notifications of the account to this browser",
+    description: `Only in person, not with a token, for the session of the request. A browser belongs to the account that signed it up last. At most ${MAX_PUSH_DEVICES} devices, one more is refused with 409, like a subscription made with another key.`,
+    body: pushSubscriptionSchema,
+    responses: { 201: deviceSchema },
+    errors: [409],
+  },
+  {
+    method: "DELETE",
+    path: `${NOTIFICATIONS}/devices/{deviceId}`,
+    summary: "Send no more notifications to a device",
+    description: "Only in person, not with a token.",
+    params: pushDeviceParamsSchema,
+    responses: { 204: null },
   },
   ...watchEndpoints,
   {

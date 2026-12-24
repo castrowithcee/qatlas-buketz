@@ -19,6 +19,11 @@ export const INSTANCE_SETTINGS = {
     schema: allowedNetworksSchema,
     fallback: [] as string[],
   },
+  // Private networks that notifications on phones may reach. Public addresses need no entry.
+  "push.allowed_networks": {
+    schema: allowedNetworksSchema,
+    fallback: [] as string[],
+  },
   // The most a workspace may choose for its trash. The migration stores 365. Without a row or with a
   // value that does not fit, app.effective_trash_days ends nothing.
   "trash.max_days": {

@@ -21,6 +21,8 @@ function renderPage(request: NextRequest): NextResponse {
   const dev = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
   const policy = [
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev}`,
+    // Named, because not every browser lets 'strict-dynamic' start a service worker.
+    "worker-src 'self' blob:",
     "img-src 'self' data: blob:",
     "object-src 'none'",
     "base-uri 'self'",
