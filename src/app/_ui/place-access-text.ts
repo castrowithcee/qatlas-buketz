@@ -1,5 +1,5 @@
 import type { PlaceGroup } from "@/lib/groups";
-import type { PagePlace } from "@/lib/pages";
+import type { PlaceKind } from "@/lib/permissions";
 import type { PlaceMember, PlaceRole } from "@/lib/places";
 
 /** A person or group with access to a place, as its row shows it. */
@@ -26,6 +26,7 @@ export type AccessEntry = {
 const HERE = {
   project: "dieses Projekt",
   teamspace: "diesen Teamspace",
+  base: "diese Base",
 } as const;
 const TASKS =
   " Kann jemand nicht mehr bearbeiten, endet auch die Zuständigkeit für Aufgaben.";
@@ -33,7 +34,7 @@ const people = (count: number) =>
   count === 1 ? "1 Person" : `${count} Personen`;
 
 export function groupEntry(
-  place: PagePlace["kind"],
+  place: PlaceKind,
   group: PlaceGroup,
   roles: PlaceRole[],
 ): AccessEntry {
@@ -61,7 +62,7 @@ export function groupEntry(
 }
 
 export function memberEntry(
-  place: PagePlace["kind"],
+  place: PlaceKind,
   member: PlaceMember,
   roles: PlaceRole[],
   selfId: string,

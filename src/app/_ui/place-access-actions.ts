@@ -13,7 +13,7 @@ import {
   listPlaceGroups,
   removePlaceGroup,
 } from "@/lib/groups";
-import type { PagePlace } from "@/lib/pages";
+import type { PlaceKind } from "@/lib/permissions";
 import {
   addPlaceMember,
   changePlaceMemberRole,
@@ -23,7 +23,7 @@ import {
   type PlaceRole,
 } from "@/lib/places";
 
-// Who has access to a project or teamspace, people and groups. The hidden inputs name the place and
+// Who has access to a place, people and groups. The hidden inputs name the place and
 // the holder of a role, and the operations treat an id of another kind as unknown.
 
 const MESSAGES = {
@@ -52,10 +52,13 @@ const LAST_MANAGER = {
 
 const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 
-const placeOf = (form: FormData): PagePlace =>
+type Place = { kind: PlaceKind; id: string };
+const placeOf = (form: FormData): Place =>
   form.has("projectId")
     ? { kind: "project", id: field(form, "projectId") }
-    : { kind: "teamspace", id: field(form, "teamspaceId") };
+    : form.has("baseId")
+      ? { kind: "base", id: field(form, "baseId") }
+      : { kind: "teamspace", id: field(form, "teamspaceId") };
 
 type Holder = { kind: "user" | "group"; id: string };
 const holderOf = (form: FormData): Holder =>
@@ -95,7 +98,7 @@ const people = (count: number) =>
 /** Finds a group by its name or a person by the address, and says who gets access. */
 async function findCandidate(
   who: Actor,
-  { kind, id }: PagePlace,
+  { kind, id }: Place,
   entered: string,
 ): Promise<AddAccessState> {
   const refused = (message: string): AddAccessState => ({
@@ -184,7 +187,7 @@ export async function addAccessAction(
 }
 
 /** The own role of a person or group here. Its version is null for a person, who has none. */
-async function ownRole(who: Actor, place: PagePlace, { kind, id }: Holder) {
+async function ownRole(who: Actor, place: Place, { kind, id }: Holder) {
   if (kind === "group") {
     const list = await listPlaceGroups(place.kind, who, place.id);
     const group =

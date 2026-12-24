@@ -1,0 +1,535 @@
+// @vitest-environment happy-dom
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { takeOwnTexts } from "@/app/_ui/own-text";
+import { dropUnsent, projectKey } from "@/app/_ui/use-save";
+import type { BaseEntry } from "@/lib/bases";
+import type { BaseFieldType } from "@/lib/fields/value";
+import { EntryTable } from "./entry-table";
+import type { EntrySource } from "./source";
+import type { EntryField } from "./types";
+
+const server = vi.hoisted(() => ({ save: vi.fn(), create: vi.fn() }));
+vi.mock("../../../entry-actions", () => ({
+  saveEntryValueAction: server.save,
+  createEntryAction: server.create,
+}));
+
+// Only stops a wait that hangs: on a busy machine the default of 1 second stops working ones.
+configure({ asyncUtilTimeout: 10_000 });
+
+// happy-dom has no popover API.
+beforeAll(() => {
+  HTMLElement.prototype.showPopover = () => {};
+  HTMLElement.prototype.hidePopover = () => {};
+});
+afterEach(() => {
+  cleanup();
+  dropUnsent();
+  server.save.mockReset();
+  server.create.mockReset();
+  vi.restoreAllMocks();
+});
+
+const options = [
+  { id: "a", name: "A", color: "red", active: true },
+  { id: "b", name: "B", color: "blue", active: true },
+  { id: "old", name: "Alt", color: "gray", active: false },
+] as EntryField["options"];
+const fieldOf = (
+  type: BaseFieldType,
+  more: Partial<EntryField> = {},
+): EntryField => ({
+  id: type,
+  name: `F-${type}`,
+  description: "",
+  type,
+  format: null,
+  options: type.includes("select") ? options : [],
+  required: false,
+  defaultValue: null,
+  reads: null,
+  ...more,
+});
+const first = fieldOf("text", { id: "name", name: "Name" });
+const entryOf = (
+  id: string,
+  values: BaseEntry["values"] = {},
+  more: Partial<BaseEntry> = {},
+): BaseEntry => ({
+  id,
+  tableId: "t",
+  name: null,
+  values: { name: `Titel ${id}`, ...values },
+  description: "",
+  version: 1,
+  ...more,
+});
+const table = (
+  others: EntryField[],
+  entries: BaseEntry[],
+  {
+    more = null,
+    ...source
+  }: Partial<EntrySource> & {
+    more?: Parameters<typeof EntryTable>[0]["more"];
+  } = {},
+) => (
+  <EntryTable
+    source={{
+      fields: [first, ...others],
+      entries,
+      people: [
+        { id: "me", name: "Anna", member: true },
+        { id: "former", name: "Früher", member: false },
+      ],
+      canEdit: true,
+      place: { accountId: "me", workspaceId: "w", baseId: "b", tableId: "t" },
+      ...source,
+    }}
+    more={more}
+  />
+);
+const cell = (id: string, scope: ParentNode = document) =>
+  scope.querySelector<HTMLElement>(`[data-cell="${id}"]`)!;
+const editor = () =>
+  document.querySelector<HTMLElement>('div[popover][role="dialog"]')!;
+const input = () =>
+  editor().querySelector<HTMLInputElement>("input, select, textarea")!;
+const submit = () => fireEvent.submit(editor().querySelector("form")!);
+const sent = () => {
+  const form = Object.fromEntries(server.save.mock.lastCall![1] as FormData);
+  return {
+    ...form,
+    value: JSON.parse(String(form.value)),
+    base: JSON.parse(String(form.base)),
+  };
+};
+const saved = (id: string, texts: string[], version = 2) => ({
+  status: "saved",
+  value: { [id]: texts },
+  version,
+});
+/** A click elsewhere closes a popover. */
+const leave = () => {
+  const box = editor();
+  for (const type of ["beforetoggle", "toggle"]) {
+    fireEvent(box, Object.assign(new Event(type), { newState: "closed" }));
+  }
+};
+
+describe("a value", () => {
+  it.each<[BaseFieldType, BaseEntry["values"][string], string, string]>([
+    ["text", "alt", "alt", "neu"],
+    ["long_text", "alt", "alt", "neu"],
+    ["number", 5, "5", "0"],
+    ["date", "2027-01-02", "02.01.2027", "2027-03-04"],
+    ["checkbox", true, "Ja", "false"],
+    ["single_select", "a", "A", "b"],
+    ["person", "former", "Früher", "me"],
+  ])("of type %s is changed", async (type, value, text, next) => {
+    render(table([fieldOf(type)], [entryOf("e", { [type]: value })]));
+    const id = `e:${type}`;
+    expect(cell(id).textContent).toBe(text);
+    fireEvent.click(cell(id));
+    expect(document.activeElement).toBe(input());
+    expect(input().value).toBe(String(value));
+    fireEvent.keyDown(input(), { key: "x" });
+    fireEvent.change(input(), { target: { value: next } });
+    expect(server.save).not.toHaveBeenCalled();
+    server.save.mockResolvedValueOnce(saved(type, [next]));
+    submit();
+    expect(sent()).toMatchObject({
+      workspaceId: "w",
+      baseId: "b",
+      tableId: "t",
+      entryId: "e",
+      fieldId: type,
+      value: { [type]: [next] },
+      base: { [type]: [String(value)] },
+    });
+    await waitFor(() => expect(document.activeElement).toBe(cell(id)));
+    expect(editor()).toBeNull();
+    expect(cell(id).textContent).toContain("Vom Server bestätigt");
+  });
+
+  it("leads to an address and an email, but to nothing else", () => {
+    const url = fieldOf("url");
+    const email = fieldOf("email");
+    const HOST = "buketz.test";
+    const values = {
+      url: "https://a.example/x",
+      email: ["a?cc=b", HOST].join("@"),
+    };
+    render(table([url, email], [entryOf("e", values)]));
+    const links = screen.getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "https://a.example/x",
+      `mailto:${["a%3Fcc%3Db", HOST].join("@")}`,
+    ]);
+    expect(links[0]!.getAttribute("rel")).toContain("noreferrer");
+    expect(links[0]!.getAttribute("target")).toBe("_blank");
+    fireEvent.click(screen.getByRole("button", { name: "F-url ändern" }));
+    expect(input().value).toBe("https://a.example/x");
+    cleanup();
+    render(table([url], [entryOf("e", { url: "javascript:alert(1)" })]));
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("that fills itself or lies elsewhere is only shown", () => {
+    const fields = [
+      fieldOf("created_by"),
+      fieldOf("link"),
+      fieldOf("lookup", {
+        reads: {
+          type: "number",
+          format: { kind: "currency", currency: "EUR" },
+          options: [],
+        },
+      }),
+      fieldOf("lookup", { id: "secret", name: "Geheim" }),
+    ];
+    render(
+      table(fields, [
+        entryOf(
+          "e",
+          { created_by: "me", link: ["x", "y"], lookup: 5 },
+          {
+            links: {
+              link: { targets: [{ id: "x", name: "Sander" }], hidden: 1 },
+            },
+            lookups: { lookup: { hidden: 2, more: 0 } },
+          },
+        ),
+      ]),
+    );
+    for (const [id, text] of [
+      ["created_by", "Anna"],
+      ["link", "Sanderund 1 weitereKeine Berechtigung"],
+      ["lookup", "5,00\u00a0€Keine Berechtigung"],
+      ["secret", "Keine Berechtigung"],
+    ]) {
+      expect(cell(`e:${id}`).tagName).toBe("DIV");
+      expect(cell(`e:${id}`).textContent).toBe(text);
+    }
+  });
+
+  it("is saved at once when chosen with the pointer, several options when told to", async () => {
+    render(
+      table(
+        [fieldOf("single_select"), fieldOf("multi_select")],
+        [entryOf("e", { multi_select: ["old"] })],
+      ),
+    );
+    fireEvent.click(cell("e:single_select"));
+    fireEvent.pointerDown(input());
+    server.save.mockResolvedValueOnce(saved("single_select", ["b"]));
+    fireEvent.change(input(), { target: { value: "b" } });
+    expect(sent().value).toEqual({ single_select: ["b"] });
+    await waitFor(() => expect(editor()).toBeNull());
+
+    fireEvent.click(cell("e:multi_select"));
+    fireEvent.pointerDown(input());
+    fireEvent.click(within(editor()).getByLabelText("B"));
+    expect(server.save).toHaveBeenCalledTimes(1);
+    server.save.mockResolvedValueOnce(saved("multi_select", ["b", "old"]));
+    submit();
+    expect(sent().value).toEqual({ multi_select: ["b", "old"] });
+    await waitFor(() =>
+      expect(cell("e:multi_select").textContent).toContain("BAlt"),
+    );
+  });
+});
+
+describe("what was entered", () => {
+  const number = fieldOf("number");
+  const open = (more: Partial<EntrySource> = {}) => {
+    const view = render(table([number], [entryOf("e", { number: 5 })], more));
+    fireEvent.click(cell("e:number"));
+    fireEvent.change(input(), { target: { value: "7" } });
+    return view;
+  };
+
+  it("is dropped with Escape, and the focus goes back", () => {
+    open();
+    fireEvent.keyDown(input(), { key: "Escape" });
+    expect(document.activeElement).toBe(cell("e:number"));
+    expect(cell("e:number").textContent).toBe("5");
+    expect(sessionStorage.length).toBe(0);
+    expect(server.save).not.toHaveBeenCalled();
+  });
+
+  it("is saved on leaving, by a click elsewhere and by Tab", async () => {
+    open();
+    server.save.mockResolvedValueOnce(saved("number", ["7"]));
+    leave();
+    expect(editor()).toBeNull();
+    expect(sent().value).toEqual({ number: ["7"] });
+    await waitFor(() =>
+      expect(cell("e:number").textContent).toContain("Vom Server bestätigt"),
+    );
+    fireEvent.click(cell("e:number"));
+    fireEvent.change(input(), { target: { value: "8" } });
+    server.save.mockResolvedValueOnce(saved("number", ["8"], 3));
+    fireEvent.keyDown(input(), { key: "Tab" });
+    fireEvent.blur(input(), { relatedTarget: cell("e:name") });
+    expect(sent()).toMatchObject({
+      value: { number: ["8"] },
+      base: { number: ["7"] },
+    });
+    expect(document.activeElement).toBe(cell("e:number"));
+    await act(async () => {});
+  });
+
+  it("stays with the message when it is refused, also after closing", async () => {
+    open();
+    server.save.mockResolvedValue({ status: "refused", message: "Nein." });
+    leave();
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(
+        "„F-number“ von „Titel e“: Nein.",
+      ),
+    );
+    expect(cell("e:number").textContent).toContain("7");
+    fireEvent.click(screen.getByText("Eingabe öffnen"));
+    expect(input().value).toBe("7");
+    expect(screen.queryByText("Eingabe öffnen")).toBeNull();
+  });
+
+  it("is based on the value seen on opening, and stands against that of others", async () => {
+    const { rerender } = open();
+    const box = input();
+    // Another value and an entry of somebody else, then the same value.
+    const changed = entryOf("e", { number: 6 }, { version: 3 });
+    rerender(table([number], [entryOf("f"), changed]));
+    expect(input()).toBe(box);
+    expect(document.activeElement).toBe(box);
+    server.save.mockResolvedValueOnce({
+      status: "refused",
+      message: "Inzwischen geändert.",
+      current: { number: ["6"] },
+    });
+    submit();
+    expect(sent().base).toEqual({ number: ["5"] });
+    await waitFor(() =>
+      expect(
+        within(editor()).getByRole("region", {
+          name: "Aktueller Stand",
+          hidden: true,
+        }).textContent,
+      ).toContain("6"),
+    );
+    // Leaving does not decide.
+    leave();
+    expect(server.save).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText("Eingabe öffnen"));
+    server.save.mockResolvedValueOnce(saved("number", ["7"], 4));
+    fireEvent.click(within(editor()).getByText("Deine Eingabe übernehmen"));
+    expect(sent()).toMatchObject({
+      value: { number: ["7"] },
+      base: { number: ["6"] },
+    });
+    await waitFor(() => expect(editor()).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("can only be copied once the right to edit has ended", () => {
+    const { rerender } = open();
+    rerender(
+      table([number], [entryOf("e", { number: 5 })], { canEdit: false }),
+    );
+    expect(editor()).toBeNull();
+    expect(cell("e:number").tagName).toBe("DIV");
+    expect(cell("e:number").textContent).toBe("5");
+    expect(
+      screen.getByRole<HTMLTextAreaElement>("textbox", { name: "F-number" })
+        .value,
+    ).toBe("7");
+    fireEvent.click(screen.getByText("Eingabe verwerfen"));
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("is found again when the whole base is gone, as text alone", () => {
+    open();
+    expect(takeOwnTexts(projectKey("me", "b"))).toEqual([
+      { label: "Angabe", text: "7" },
+    ]);
+  });
+});
+
+describe("the keys", () => {
+  it("go from value to value and open one with a click of Enter", () => {
+    render(table([fieldOf("number")], [entryOf("e"), entryOf("f")]));
+    const press = (key: string) =>
+      fireEvent.keyDown(document.activeElement!, { key });
+    expect(document.querySelectorAll('[data-cell][tabindex="0"]')).toHaveLength(
+      1,
+    );
+    cell("e:name").focus();
+    press("ArrowRight");
+    press("ArrowDown");
+    expect(document.activeElement).toBe(cell("f:number"));
+    expect(cell("f:number").tagName).toBe("BUTTON");
+  });
+});
+
+describe("the sheet of an entry", () => {
+  it("shows every field with its description and saves each on its own", async () => {
+    const fields = Array.from({ length: 39 }, (_, n) =>
+      fieldOf("number", {
+        id: `n${n}`,
+        name: `Feld ${n}`,
+        description: "Wozu",
+      }),
+    );
+    const { rerender } = render(table(fields, [entryOf("e", { n38: 1 })]));
+    fireEvent.click(screen.getByRole("button", { name: /^Titel e 1$/ }));
+    const sheet = screen.getByRole("dialog", { name: "Titel e" });
+    expect(within(sheet).getAllByRole("listitem")).toHaveLength(40);
+    fireEvent.click(cell("e:n38", sheet));
+    expect(sheet.contains(editor())).toBe(true);
+    fireEvent.change(input(), { target: { value: "2" } });
+    server.save.mockResolvedValueOnce(saved("n38", ["2"]));
+    submit();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(cell("e:n38", sheet)),
+    );
+    expect(cell("e:n38", sheet).textContent).toContain("2");
+    rerender(table(fields, [entryOf("e", { n38: 2, n1: 9 }, { version: 3 })]));
+    expect(cell("e:n1", sheet).textContent).toContain("9");
+  });
+});
+
+describe("a new entry", () => {
+  const add = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Eintrag" }));
+  const values = () =>
+    JSON.parse(
+      String((server.create.mock.lastCall![1] as FormData).get("values")),
+    );
+  const nameInput = () =>
+    screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Name" });
+
+  it("is created with its name, and its row takes the focus", async () => {
+    const { rerender } = render(table([], [entryOf("e")]));
+    add();
+    expect(document.activeElement).toBe(nameInput());
+    fireEvent.change(nameInput(), { target: { value: "Neu" } });
+    const entry = entryOf("n", { name: "Neu" });
+    server.create.mockResolvedValueOnce({ status: "created", entry });
+    fireEvent.keyDown(nameInput(), { key: "Enter" });
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    expect(values()).toEqual({ name: ["Neu"] });
+    rerender(table([], [entryOf("e"), entry]));
+    expect(document.activeElement).toBe(cell("n:name"));
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("is the first one of an empty table", async () => {
+    const { rerender } = render(table([], []));
+    fireEvent.click(screen.getByRole("button", { name: "Eintrag anlegen" }));
+    fireEvent.change(nameInput(), { target: { value: "Neu" } });
+    const entry = entryOf("n", { name: "Neu" });
+    server.create.mockResolvedValueOnce({ status: "created", entry });
+    fireEvent.keyDown(nameInput(), { key: "Enter" });
+    // Until the refresh brings the row, the table is empty again.
+    await screen.findByText("Noch keine Einträge");
+    rerender(table([], [entry]));
+    expect(document.activeElement).toBe(cell("n:name"));
+  });
+
+  it("is not created on giving up", () => {
+    render(table([], [entryOf("e")]));
+    add();
+    fireEvent.change(nameInput(), { target: { value: "Neu" } });
+    fireEvent.keyDown(nameInput(), { key: "Escape" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(sessionStorage.length).toBe(0);
+    expect(server.create).not.toHaveBeenCalled();
+  });
+
+  it("asks in a sheet for required fields without a usable default", async () => {
+    const needed = { required: true };
+    render(
+      table(
+        [
+          fieldOf("number", { ...needed, defaultValue: 3 }),
+          fieldOf("single_select", { ...needed, defaultValue: "old" }),
+          fieldOf("date", needed),
+          fieldOf("email"),
+        ],
+        [],
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Eintrag anlegen" }));
+    const sheet = screen.getByRole("dialog", { name: "Neuer Eintrag" });
+    const names = () =>
+      [...sheet.querySelectorAll("input, select, textarea")].map((one) =>
+        one.getAttribute("name"),
+      );
+    expect(names()).toEqual([
+      "field.name",
+      "field.single_select",
+      "field.date",
+    ]);
+    fireEvent.change(nameInput(), { target: { value: "Neu" } });
+    server.create.mockResolvedValueOnce({
+      status: "refused",
+      message: "„F-number“: Nein.",
+      fieldId: "number",
+    });
+    fireEvent.submit(sheet.querySelector("form")!);
+    await waitFor(() =>
+      expect(within(sheet).getByRole("alert").textContent).toBe(
+        "„F-number“: Nein.",
+      ),
+    );
+    expect(names()).toContain("field.number");
+    expect(nameInput().value).toBe("Neu");
+  });
+
+  it("opens its sheet where the table does not show it", async () => {
+    render(table([], [entryOf("e")], { more: { href: "?seiten=2" } }));
+    expect(
+      screen.getByRole("link", { name: "Weitere laden" }).getAttribute("href"),
+    ).toContain("seiten=2");
+    add();
+    fireEvent.change(nameInput(), { target: { value: "Neu" } });
+    server.create.mockResolvedValueOnce({
+      status: "created",
+      entry: entryOf("n", { name: "Neu" }),
+    });
+    fireEvent.keyDown(nameInput(), { key: "Enter" });
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: "Neu" })).toBeTruthy(),
+    );
+  });
+});
+
+describe("a reader", () => {
+  it("sees everything and is offered no change", () => {
+    const { rerender } = render(
+      table([fieldOf("number")], [entryOf("e", { number: 5 })], {
+        canEdit: false,
+      }),
+    );
+    expect(cell("e:number").tagName).toBe("DIV");
+    expect(cell("e:number").textContent).toBe("5");
+    expect(screen.queryByRole("button", { name: "Eintrag" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Titel e 5" }));
+    const sheet = screen.getByRole("dialog", { name: "Titel e" });
+    expect(sheet.querySelector("button[data-cell]")).toBeNull();
+    rerender(table([], [], { canEdit: false }));
+    expect(screen.getByText("Noch keine Einträge")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /anlegen/ })).toBeNull();
+  });
+});

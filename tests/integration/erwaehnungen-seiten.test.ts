@@ -199,7 +199,11 @@ const told = ({ id }: { id: string }) =>
 const notifications = async (who: Who, { id }: { id: string }) =>
   (
     await ok<{ data: Notification[] }>(
-      send("GET", "/notifications?limit=100", who),
+      send(
+        "GET",
+        "/notifications?limit=100&fields=id,event,count,actor,projectId,teamspaceId,taskId,pageId,pageTitle,commentId,blockId,createdAt",
+        who,
+      ),
     )
   ).data.filter(({ taskId, pageId }) => (taskId ?? pageId) === id);
 /** Statements of the runtime role for an account in person, in one transaction. */
