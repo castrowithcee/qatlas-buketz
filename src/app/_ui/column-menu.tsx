@@ -145,6 +145,18 @@ export function columnItems(
           },
         ]
       : []),
+    // The first field names the entries and cannot go.
+    ...(isField && canInsert && column !== choices.nameColumn.id
+      ? [
+          {
+            id: "delete",
+            label: "Feld löschen",
+            icon: "trash" as const,
+            separated: true,
+            danger: true,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -281,6 +293,7 @@ export function useColumnLevel<Options extends DisplayOptions>({
       else if (id === "insert:left") columnActions!.insert(column, "left");
       else if (id === "insert:right") columnActions!.insert(column, "right");
       else if (id === "description") columnActions!.edit(column, id);
+      else if (id === "delete") columnActions!.remove(column);
       else if (id === "field" && columnActions) columnActions.edit(column);
       else if (id === "field") router.push(href!);
       else onChange(afterColumnItem(choices, options, column, id));

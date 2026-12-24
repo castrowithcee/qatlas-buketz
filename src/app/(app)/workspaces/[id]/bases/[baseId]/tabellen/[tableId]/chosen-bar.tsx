@@ -23,6 +23,7 @@ export function ChosenBar({
 }) {
   const [isChanging, setChanging] = useState(false);
   const { size } = entries;
+  const { remove } = useSource();
   return (
     <div
       data-chosen
@@ -49,6 +50,16 @@ export function ChosenBar({
       <Button look="quiet" onClick={onAll}>
         Alle auswählen
       </Button>
+      {remove && (
+        <Button
+          look="danger"
+          icon="trash"
+          disabled={isLoading || size === 0}
+          onClick={() => remove([...entries.values()])}
+        >
+          Löschen
+        </Button>
+      )}
       <Button
         look="quiet"
         icon="close"

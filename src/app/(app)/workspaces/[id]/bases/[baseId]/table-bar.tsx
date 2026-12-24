@@ -74,10 +74,8 @@ export function TableBar({
   const table = tables[index]!;
   const rename = canManage ? actions.field(current) : undefined;
   const isAbove = view === "entries";
-  const items = [
-    ...(canManage ? tableItems(index, tables.length) : []),
-    ...(canImport ? [IMPORT_ITEM] : []),
-  ];
+  const imports = canImport ? [IMPORT_ITEM] : [];
+  const items = canManage ? tableItems(index, tables.length, imports) : imports;
   const select = (id: string) => {
     if (id !== IMPORT_ITEM.id) return actions.select(baseId, table, id);
     router.push(baseImportPath(workspaceId, baseId, undefined, current));

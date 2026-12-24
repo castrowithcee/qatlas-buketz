@@ -197,6 +197,7 @@ describe("the pages of a base", () => {
       "Duplizieren",
       "Nach oben",
       "Nach unten",
+      "Löschen",
     ]);
     actions.changeTableAction.mockResolvedValue(null);
     fireEvent.click(

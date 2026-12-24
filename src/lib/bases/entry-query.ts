@@ -265,6 +265,7 @@ function readEntries(
     }
     const shape = await loadShape(client, tableId);
     const { fields } = shape;
+    if (fields.length === 0) return { status: "not_found" };
     const sort = query.sort ?? [];
     const order = pickFields(
       fields,
@@ -461,6 +462,7 @@ export function summarizeBaseEntries(
       return { status: "not_found" };
     }
     const { fields } = await loadShape(client, tableId);
+    if (fields.length === 0) return { status: "not_found" };
     const summarized = pickFields(fields, query.fieldIds ?? [], "summarize");
     if ("status" in summarized) return summarized;
     if (summarized.length > MAX_SUMMARY_FIELDS) {
@@ -501,11 +503,14 @@ export function summarizeBaseEntries(
         query.reading ?? startReading(),
       ),
     };
-    const { rows } = await client.query<{ result: Summary }>(
+    const { rows } = await client.query<{ result: Summary | null }>(
       "SELECT app.base_entry_summary($1, $2::jsonb) AS result",
       [tableId, JSON.stringify(request)],
     );
-    const { count, summary, groups, hidden } = rows[0]!.result;
+    const { result } = rows[0]!;
+    // The table was deleted meanwhile.
+    if (!result) return { status: "not_found" };
+    const { count, summary, groups, hidden } = result;
     const shown = groups.slice(0, MAX_GROUPS).map((group) => ({
       ...group,
       summary: readSummary(group.summary, summarized),

@@ -336,18 +336,33 @@ export async function showFormulas<
                WHERE u.field_id = ANY ($2::uuid[]))) f (field)`,
     [tableId, ids],
   );
+  // What lacks something deleted is not calculated, but its text can still be read and changed.
+  const lacking = await client.query<{ id: string; source: string }>(
+    `SELECT m.field_id AS id, m.source FROM base_formula_with_trash m JOIN base_field f ON f.id = m.field_id
+      WHERE m.field_id = ANY ($1::uuid[]) AND f.lacks`,
+    [ids],
+  );
+  const sources = new Map(lacking.rows.map(({ id, source }) => [id, source]));
   const known = rows.map(({ field }) => field);
   const place = { schema: schemaOf(known), tableId: tableId.toLowerCase() };
   const formulas = new Map(known.map(({ id, formula }) => [id, formula]));
   return fields.map((field) => {
     if (field.type !== "formula") return field;
     const formula = formulas.get(field.id);
+    const source = sources.get(field.id);
+    if (source !== undefined) {
+      const text = showFormula(source, place);
+      return {
+        ...field,
+        formula: { text, stored: source, result: null, kept: false },
+      };
+    }
     if (!formula) return { ...field, format: null };
-    const { source, result, stored } = formula;
-    const text = showFormula(source, place);
+    const { result, stored } = formula;
+    const text = showFormula(formula.source, place);
     return {
       ...field,
-      formula: { text, stored: source, result, kept: stored },
+      formula: { text, stored: formula.source, result, kept: stored },
     };
   });
 }

@@ -30,6 +30,13 @@ import { outdateFormulas } from "./formula-store";
 import { normalizeBaseDescription, normalizeBaseName } from "./rules";
 import { ENTRY_COUNT_SQL, UUID } from "./shared";
 
+export {
+  previewBaseEntriesDeletion,
+  previewBaseFieldDeletion,
+  previewBaseTableDeletion,
+  type BaseDeletionPreview,
+  type PreviewBaseDeletionResult,
+} from "./deletion-preview";
 export * from "./entries";
 export type {
   BaseEntry,
@@ -45,11 +52,13 @@ export type {
 } from "./entry-filter";
 export type { BaseEntryFormula } from "./formula-results";
 export * from "./entry-query";
+export * from "./entry-trash";
 export {
   changeBaseField,
   createBaseField,
   getBaseField,
   listBaseFields,
+  listLackingBaseFields,
   type BaseField,
   type BaseFieldChange,
   type BaseFieldCursor,
@@ -76,6 +85,22 @@ export * from "./options";
 export * from "./rules";
 export * from "./views";
 export * from "./tables";
+export {
+  deleteBaseField,
+  deleteBaseTable,
+  listBaseTrash,
+  restoreBaseField,
+  restoreBaseTable,
+  type BaseTrashCursor,
+  type BaseTrashKind,
+  type DeleteBaseFieldResult,
+  type DeleteBaseTableResult,
+  type ListBaseTrashResult,
+  type RestoreBaseFieldResult,
+  type RestoreBaseTableResult,
+  type TrashedBaseObject,
+  type UnavailableFields,
+} from "./trash";
 
 /**
  * Bases: places for structured data in tables. Who sees one is decided by row level security alone,
