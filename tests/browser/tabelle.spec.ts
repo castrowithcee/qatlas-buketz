@@ -74,7 +74,7 @@ test("hides a column in its menu and widens another by keyboard", async ({
   await page.keyboard.press("ArrowRight");
   await expect.poll(width).toBe(before + 16);
   await expect(page).toHaveURL(/breite=status/);
-  await page.reload();
+  await reload(page);
   await expect(heading(page, "Status")).toBeVisible();
   await expect(heading(page, "Typ")).toHaveCount(0);
   expect(await width()).toBe(before + 16);

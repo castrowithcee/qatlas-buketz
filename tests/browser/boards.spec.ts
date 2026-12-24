@@ -157,7 +157,12 @@ test("keeps a change of others to an element that is being moved", async ({
   await page.mouse.down();
   await page.mouse.move(box.x + 575, box.y + 250, { steps: 5 });
   const seen = received;
-  await replace(page, id, [{ ...before, backgroundColor: "#ffc9c9" }]);
+  // Only the colour: the place may be stored already as far as the element was moved by then.
+  const changed = await page.request.post(`/api/v1/boards/${id}/elements`, {
+    headers: headers(),
+    data: { change: [{ id: before!.id, backgroundColor: "#ffc9c9" }] },
+  });
+  expect(changed.status(), await changed.text()).toBe(200);
   await expect.poll(() => received).toBeGreaterThan(seen);
   await page.mouse.up();
 

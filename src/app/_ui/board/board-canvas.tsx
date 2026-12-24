@@ -202,8 +202,13 @@ export function BoardCanvas({
       className="bg-bg relative h-full min-h-0 overflow-hidden"
     >
       {Surface && !isGone && (
-        // Kept while the board is loaded, so that it is there with the first element.
-        <div className={document ? "h-full" : "invisible h-full"}>
+        // Kept while the board is loaded, so that it is there with the first element. Not invisible, or it could not take
+        // the focus.
+        <div
+          className={
+            document ? "h-full" : "pointer-events-none h-full opacity-0"
+          }
+        >
           <Surface
             onReady={setEditor}
             isWritable={isWritable}
