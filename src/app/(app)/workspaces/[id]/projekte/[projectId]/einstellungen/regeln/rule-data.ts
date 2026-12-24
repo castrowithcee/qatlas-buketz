@@ -1,3 +1,4 @@
+import type { RuleEntry, RunItem } from "@/app/_ui/rules/types";
 import type { Actor } from "@/lib/auth/actor";
 import { taskPath } from "@/lib/auth/routes";
 import {
@@ -25,18 +26,7 @@ import {
 export const RUN_PAGE = 10;
 
 /** What the browser gets of a rule: what the window needs, and ready to show. */
-export type RuleItem = StoredRule & {
-  id: string;
-  version: number;
-  active: boolean;
-  account: { id: string; name: string };
-  when: string;
-  then: string;
-  /** Why it was halted, null for one that runs or that somebody switched off. */
-  halted: string | null;
-  /** The last time it did something or failed to. */
-  last: string;
-};
+export type RuleItem = StoredRule & RuleEntry;
 
 export type RuleData = { rules: RuleItem[]; choices: RuleChoices };
 
@@ -106,16 +96,6 @@ function ruleItem(
   };
 }
 
-export type RunItem = {
-  id: string;
-  time: string;
-  result: string;
-  reason: string | null;
-  failed: boolean;
-  /** Null once the person does not see it. */
-  task: { title: string; href: string } | null;
-};
-
 const runItem = (
   run: AutomationRun,
   workspaceId: string,
@@ -125,7 +105,7 @@ const runItem = (
   time: entryTime(run.finishedAt ?? run.happenedAt),
   ...runText(run),
   failed: run.status === "failed",
-  task: run.object && {
+  target: run.object && {
     title: run.object.title,
     href: taskPath(workspaceId, projectId, run.object.id),
   },

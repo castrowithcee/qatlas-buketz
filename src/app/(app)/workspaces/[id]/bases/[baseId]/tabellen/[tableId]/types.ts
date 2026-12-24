@@ -28,6 +28,10 @@ export type EntryField = ShownAs & {
   isKept?: boolean;
   /** Something that it depends on is deleted. */
   lacks?: boolean;
+  /** Of a button. */
+  label?: string | null;
+  /** Of a button: whether pressing it does something now. */
+  usable?: boolean | null;
 };
 
 /** How what a field holds reads. Null for a lookup or a formula of something hidden. */
