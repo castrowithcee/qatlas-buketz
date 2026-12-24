@@ -7,6 +7,7 @@ import {
 } from "@/lib/bases/view-options";
 import {
   checkFieldValue,
+  holdsNoValue,
   isComputed,
   type BaseFieldType,
 } from "@/lib/fields/value";
@@ -25,8 +26,8 @@ export type AppSource = {
   /** Where the link fields to a table of the same base lead to. */
   links: ReadonlyMap<string, string>;
   views: ReadonlyMap<string, AppView>;
-  /** Those that a button can start. */
-  rules: ReadonlySet<string>;
+  /** Those that a button starts for one entry, with their table. */
+  rules: ReadonlyMap<string, string>;
   /** What visibleTo can name. */
   grants: ReadonlySet<string>;
 };
@@ -55,7 +56,9 @@ export type AppGap = {
   value?: string | number | boolean;
 };
 
-const isWritten = ({ type }: { type: BaseFieldType }) => !isComputed(type);
+const hasValue = ({ type }: { type: BaseFieldType }) => !holdsNoValue(type);
+const isWritten = ({ type }: { type: BaseFieldType }) =>
+  !isComputed(type) && !holdsNoValue(type);
 const hasType = (type: BaseFieldType) => (field: { type: BaseFieldType }) =>
   field.type === type;
 
@@ -170,14 +173,17 @@ function collectGaps(
       checkTable(page.tableId);
       checkOwn(page.tableId, page.own);
       if (page.subtitleFieldId)
-        checkField(page.tableId, "field", page.subtitleFieldId);
+        checkField(page.tableId, "field", page.subtitleFieldId, hasValue);
     }
     for (const block of page.blocks) {
       blockId = block.id;
       checkGrants(block.visibleTo);
       switch (block.type) {
         case "field":
-          if (checkField(tableId, "field", block.fieldId) && block.editable)
+          if (
+            checkField(tableId, "field", block.fieldId, hasValue) &&
+            block.editable
+          )
             checkField(tableId, "editable", block.fieldId, isWritten);
           break;
         case "linked":
@@ -186,6 +192,9 @@ function collectGaps(
         case "button":
           if (!source.rules.has(block.ruleId))
             gap("rule", block.ruleId, "missing");
+          // It is about the entry that is chosen, so it needs one of that table.
+          else if (source.rules.get(block.ruleId) !== tableId)
+            gap("rule", block.ruleId, "unfit");
           break;
         case "form":
           checkTable(block.tableId);

@@ -1,4 +1,5 @@
 import { formatFieldValue } from "@/app/_ui/field-value";
+import type { Named } from "@/app/_ui/rules/types";
 import {
   SETTABLE_FIELDS,
   TRIGGER_FIELDS,
@@ -14,7 +15,7 @@ import { PRIORITY_LABELS } from "../../aufgaben/values";
 
 /** The parts of a rule in words. Without server code. */
 
-export type Named = { id: string; name: string; active?: boolean };
+export type { Named };
 
 /** A field a rule can watch or set, by the name it has in a rule. */
 export type RuleField = {

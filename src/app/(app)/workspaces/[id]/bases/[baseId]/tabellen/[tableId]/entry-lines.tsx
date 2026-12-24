@@ -1,5 +1,6 @@
 "use client";
 
+import { conversionStateText } from "@/app/_ui/base-conversion-text";
 import {
   useCallback,
   useEffect,
@@ -619,14 +620,18 @@ export function EntryLines({
               id: first.id,
               title: first.name,
               hint: first.description || undefined,
+              busy: first.conversion
+                ? conversionStateText(first.conversion)
+                : undefined,
               width: NAME_WIDTH,
             }}
             columns={columns.map((field) => ({
               id: field.id,
               title: field.name,
               hint: field.description || undefined,
-              busy:
-                field.isKept && shown.stand.pendingEntries !== undefined
+              busy: field.conversion
+                ? conversionStateText(field.conversion)
+                : field.isKept && shown.stand.pendingEntries !== undefined
                   ? `wird neu berechnet, noch ${countText(shown.stand.pendingEntries)}`
                   : undefined,
               width: widthOf(field),

@@ -102,6 +102,13 @@ export function deletionLines(
       `${count(preview.appCount, "App nutzt das und zeigt", "Apps nutzen das und zeigen")} es dann nicht mehr.`,
     );
   }
+  if (preview.ruleCount > 0) {
+    lines.push(
+      kind === "table"
+        ? `${count(preview.ruleCount, "Regel ruht", "Regeln ruhen")}, solange die Tabelle im Papierkorb ist.`
+        : `${count(preview.ruleCount, "Regel braucht", "Regeln brauchen")} das Feld und ${preview.ruleCount === 1 ? "hält" : "halten"} an.`,
+    );
+  }
   lines.push(
     until
       ? `Bis ${until} lässt sich alles aus dem Papierkorb zurückholen.`

@@ -155,7 +155,14 @@ BEGIN
   END IF;
   RETURN jsonb_build_object(
     'entries', found, 'links', links, 'comments', comments, 'fields', to_jsonb(linking), 'readers', to_jsonb(readers),
-    'going', to_jsonb(going), 'views', to_jsonb(views), 'apps', apps);
+    'going', to_jsonb(going),
+    'rules', (SELECT count(*) FROM app.automation r
+               WHERE entries IS NULL AND app.has_place_permission(r.place_id, 'project.manage')
+                 AND CASE WHEN field IS NULL THEN r.table_id = t
+                          ELSE r.table_id IN (SELECT f.table_id FROM app.base_field f WHERE f.id = ANY (going || readers))
+                           AND (r.trigger_field = ANY ((going || readers)::text[])
+                             OR r.action ->> 'fieldId' = ANY ((going || readers)::text[])) END),
+    'views', to_jsonb(views), 'apps', apps);
 END;
 $$;
 

@@ -96,6 +96,12 @@ export async function loadAppSource(
       ),
     ],
   );
+  const { rows: rules } = blocksOf(apps, "button").length
+    ? await client.query<{ rule: string; tableId: string }>(
+        `SELECT rule, of_table AS "tableId" FROM base_button_rules($1)`,
+        [baseId],
+      )
+    : { rows: [] };
   const choosable = new Map(options.map(({ id, ids }) => [id, new Set(ids)]));
 
   const filtered = Map.groupBy(
@@ -129,8 +135,8 @@ export async function loadAppSource(
     tables: new Map(loaded),
     links: new Map(links.map(({ id, tableId }) => [id, tableId])),
     views,
-    // shortcut: neither exists yet, so nothing can be bound to them. Load both here as soon as they do.
-    rules: new Set(),
+    rules: new Map(rules.map(({ rule, tableId }) => [rule, tableId])),
+    // shortcut: there are no grants yet, so nothing can be bound to them. Load them here as soon as there are.
     grants: new Set(),
   };
 }

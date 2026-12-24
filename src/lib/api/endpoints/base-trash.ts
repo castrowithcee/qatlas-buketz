@@ -109,6 +109,10 @@ const previewSchema = z.object({
     description:
       "Apps, published or not, that name what goes. They stay, and show nothing in its place until it is restored. Only those in bases that the account may manage. Always 0 for entries.",
   }),
+  ruleCount: z.int().meta({
+    description:
+      "Rules of the base that rest until the table is restored, or that need the field, itself or through a formula, and are halted without it. 0 for entries.",
+  }),
 });
 
 const restoredShape = {

@@ -9,6 +9,7 @@ import {
   hasOptions,
   MAX_ENTRY_FILES,
   type BaseFieldType,
+  type CheckedValue,
   type FieldValue,
 } from "@/lib/fields/value";
 import { sameValue, type FieldValues } from "@/lib/fields/values";
@@ -28,6 +29,7 @@ import {
   ENTRY_COLUMNS,
   loadShape,
   toEntry,
+  withoutPending,
   type BaseEntry,
   type EntryRow,
 } from "./entry";
@@ -60,7 +62,8 @@ export async function selectEntry(
   if (!rows[0]) return null;
   const shape = await loadShape(client, tableId);
   if (shape.fields.length === 0) return null;
-  const entries = await addDescriptions(client, [toEntry(rows[0], shape)]);
+  const [row] = await withoutPending(client, shape, rows);
+  const entries = await addDescriptions(client, [toEntry(row!, shape)]);
   const linked = await addLinked(client, tableId, shape, entries);
   return (
     await addFormulas(client, tableId, shape, linked, undefined, reading)
@@ -135,6 +138,8 @@ type Field = {
   multiple: boolean | null;
   required: boolean;
   defaultValue: FieldValue;
+  /** Of the conversion that its values are in, see conversion.ts. */
+  conversionId: string | null;
 };
 /** What the values of a table are checked against, as it is until the end of the transaction. */
 type Rules = {
@@ -183,7 +188,7 @@ async function loadRules(
   inputs: { values?: NewValues }[],
 ): Promise<Rules> {
   const fields = await client.query<Field>(
-    `SELECT id, type, multiple, required, default_value AS "defaultValue"
+    `SELECT id, type, multiple, required, default_value AS "defaultValue", conversion_id AS "conversionId"
        FROM base_field WHERE table_id = $1 ORDER BY position, id`,
     [tableId],
   );
@@ -253,6 +258,8 @@ function checkValues(
   rules: Rules,
   raw: NewValues,
   current?: FieldValues,
+  /** Fields whose value has a former type, which the new one cannot be compared with. */
+  pending?: ReadonlySet<string>,
 ): ({ status: "ok" } & Checked) | EntryRefusal {
   const invalid = (fieldId: string, message: string): EntryRefusal => ({
     status: "invalid_value",
@@ -268,7 +275,8 @@ function checkValues(
     if (field.id in values || field.id in links || field.id in files) {
       return invalid(key, "The field is named twice.");
     }
-    const before = current?.[field.id] ?? null;
+    const isPending = pending?.has(field.id) ?? false;
+    const before = isPending ? null : (current?.[field.id] ?? null);
     const checked = checkValue(rules, field, value, before);
     if (!checked.ok) return invalid(key, checked.message);
     if (field.type === "link") {
@@ -287,7 +295,7 @@ function checkValues(
     if (
       checked.value === null &&
       field.required &&
-      !(current && before === null)
+      !(current && before === null && !isPending)
     ) {
       return invalid(key, "The field is required.");
     }
@@ -308,6 +316,25 @@ function checkValues(
     }
   }
   return { status: "ok", values, links, files };
+}
+
+/** Checks a value for one field of a table that is to be written later, null for emptying it. */
+export async function checkNewValue(
+  client: PoolClient,
+  workspaceId: string,
+  tableId: string,
+  fieldId: string,
+  value: unknown,
+): Promise<CheckedValue> {
+  const rules = await loadRules(client, workspaceId, tableId, [
+    { values: { [fieldId]: value } },
+  ]);
+  const field = rules.fields.get(fieldId);
+  if (!field) return { ok: false, message: "Not a field of this table." };
+  const checked = checkValue(rules, field, value, null);
+  return checked.ok && checked.value === null && field.required
+    ? { ok: false, message: "The field is required." }
+    : checked;
 }
 
 /** Whether the entry stands directly behind the other one, null for the front. */
@@ -410,9 +437,10 @@ async function checkChanges(
     id: string;
     version: number;
     doc: FieldValues;
+    converted: string[] | null;
     conflict: boolean;
   }>(
-    `SELECT e.id, e.version, e.doc, app.base_entry_conflicts(e.version, e.changed, c.change) AS conflict
+    `SELECT e.id, e.version, e.doc, e.converted, app.base_entry_conflicts(e.version, e.changed, c.change) AS conflict
        FROM jsonb_array_elements($2::jsonb) c(change)
       CROSS JOIN LATERAL (
         -- OFFSET 0 looks up each entry by its id instead of going through the table.
@@ -436,6 +464,7 @@ async function checkChanges(
     ],
   );
   const entries = new Map(found.rows.map((entry) => [entry.id, entry]));
+  const converting = convertingFields(rules);
   const changes: Change[] = [];
   for (const { index, input } of inputs) {
     const entry = entries.get(input.id);
@@ -450,7 +479,16 @@ async function checkChanges(
       };
       continue;
     }
-    const checked = checkValues(rules, input.values ?? {}, entry.doc);
+    const pending = converting.filter(
+      ({ id, conversionId }) =>
+        id in entry.doc && !entry.converted?.includes(conversionId!),
+    );
+    const checked = checkValues(
+      rules,
+      input.values ?? {},
+      entry.doc,
+      new Set(pending.map(({ id }) => id)),
+    );
     if (checked.status !== "ok") {
       results[index] = checked;
       continue;
@@ -488,6 +526,32 @@ async function checkChanges(
     });
   }
   return changes;
+}
+
+const convertingFields = ({ fields }: Rules) =>
+  [...fields.values()].filter(({ conversionId }) => conversionId);
+
+/** Has the conversion of a field leave alone what was just written there, also when it reads like before. */
+async function markConverted(
+  client: PoolClient,
+  tableId: string,
+  rules: Rules,
+  entries: (Change | Creation)[],
+  results: WrittenBaseEntry[],
+): Promise<void> {
+  const converting = convertingFields(rules);
+  if (converting.length === 0) return;
+  const marked = entries.flatMap(({ id, index, values }) => {
+    const fields = converting.filter((field) => field.id in values);
+    return fields.length > 0 && "id" in results[index]!
+      ? [{ id, fields: fields.map((field) => field.id) }]
+      : [];
+  });
+  if (marked.length === 0) return;
+  await client.query("SELECT app.mark_base_converted($1, $2::jsonb)", [
+    tableId,
+    JSON.stringify(marked),
+  ]);
 }
 
 const isEmpty = (lists: Lists) => Object.keys(lists).length === 0;
@@ -704,6 +768,7 @@ export async function writeEntries(
       results,
     )),
   );
+  await markConverted(client, tableId, rules, held, results);
   // Only what was not refused by one of them gets its files.
   outcomes.push(...(await setFiles(client, tableId, held, results, outcomes)));
   const counted = new Set(

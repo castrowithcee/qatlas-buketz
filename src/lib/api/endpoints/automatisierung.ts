@@ -200,7 +200,7 @@ const shownAction = z.discriminatedUnion("type", [
   }),
 ]);
 
-const automationSchema = z.object({
+export const automationSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid(),
   trigger: automationTrigger,
@@ -224,7 +224,7 @@ const automationSchema = z.object({
     .meta({ description: "Needed to change or remove the rule." }),
 });
 
-const runSchema = z.object({
+export const runSchema = z.object({
   id: z.uuid(),
   status: z.enum(AUTOMATION_RUN_STATUSES),
   reason: z

@@ -1,4 +1,5 @@
 import { readFieldValue } from "@/app/_ui/field-value";
+import { EMPTIED } from "@/app/_ui/rules/when-value";
 import {
   checkTitleTemplate,
   PLACEHOLDERS,
@@ -12,8 +13,7 @@ import type { Named, RuleField } from "./sentence";
 
 /** What the window of a rule holds, and what it stands for. Without server code. */
 
-/** As the value of a trigger: only a change that empties the field. */
-export const EMPTIED = "__emptied__";
+export { EMPTIED };
 /** As a person: whoever is responsible for the task then. */
 export const RESPONSIBLE = "__responsible__";
 

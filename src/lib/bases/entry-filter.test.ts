@@ -87,12 +87,17 @@ describe("checkConditions", () => {
       lookup: "anything",
       formula: "anything",
       file: null,
+      button: null,
     };
     const allowed = (type: BaseFieldType) =>
       BASE_COMPARISONS.filter(
         (comparison) => check(type, comparison, sample[type]).status === "ok",
       );
     for (const type of BASE_FIELD_TYPES) {
+      if (type === "button") {
+        expect(allowed(type)).toEqual([]);
+        continue;
+      }
       expect(allowed(type), type).toEqual(
         ["text", "long_text", "url", "email"].includes(type)
           ? ["eq", "ne", "contains"]

@@ -1,6 +1,8 @@
 import { normalizeEntryName } from "@/lib/catalogs/rules";
 import {
   checkFieldValue,
+  FIELD_TYPES,
+  type BaseFieldType,
   type FieldType,
   type FieldValue,
   type ValueReferences,
@@ -12,20 +14,47 @@ import {
  * over when there is exactly one thing it can mean.
  */
 
-/** The types each type can be converted to. Every other pair is refused as a whole. */
-export const CONVERSIONS: Record<FieldType, readonly FieldType[]> = {
-  text: ["number", "date", "checkbox", "single_select", "multi_select"],
-  number: ["text", "single_select", "multi_select"],
-  date: ["text", "single_select", "multi_select"],
-  checkbox: ["text", "single_select", "multi_select"],
-  single_select: ["text", "number", "date", "checkbox", "multi_select"],
-  multi_select: ["text", "number", "date", "checkbox", "single_select"],
-  // The name of an account is not unique, and a copy of it would outlive a deleted account.
-  person: [],
-};
+const SELECTS = ["single_select", "multi_select"] as const;
+/** What a text can be read as. */
+const READ_AS = ["number", "date", "checkbox"] as const;
+const LINES = ["long_text", "url", "email"] as const;
 
-export const canConvert = (from: FieldType, to: FieldType) =>
-  CONVERSIONS[from].includes(to);
+/** The types each type of a field of a base can be converted to. Every other pair is refused as a whole. */
+export const BASE_CONVERSIONS: Record<BaseFieldType, readonly BaseFieldType[]> =
+  {
+    text: [...READ_AS, ...SELECTS, ...LINES],
+    long_text: ["text", ...READ_AS, ...SELECTS, "url", "email"],
+    url: ["text", ...SELECTS, "long_text"],
+    email: ["text", ...SELECTS, "long_text"],
+    number: ["text", ...SELECTS, "long_text"],
+    date: ["text", ...SELECTS, "long_text"],
+    checkbox: ["text", ...SELECTS, "long_text"],
+    single_select: ["text", ...READ_AS, "multi_select", ...LINES],
+    multi_select: ["text", ...READ_AS, "single_select", ...LINES],
+    // The name of an account is not unique, and a copy of it would outlive a deleted account.
+    person: [],
+    // Rows of their own instead of values.
+    link: [],
+    file: [],
+    button: [],
+    lookup: [],
+    formula: [],
+    created_at: [],
+    updated_at: [],
+    created_by: [],
+    updated_by: [],
+  };
+
+/** The same for custom fields of tasks and projects, which have fewer types. */
+export const CONVERSIONS = Object.fromEntries<readonly FieldType[]>(
+  FIELD_TYPES.map((from) => [
+    from,
+    FIELD_TYPES.filter((to) => BASE_CONVERSIONS[from].includes(to)),
+  ]),
+) as Record<FieldType, readonly FieldType[]>;
+
+export const canConvert = (from: BaseFieldType, to: BaseFieldType) =>
+  BASE_CONVERSIONS[from].includes(to);
 
 /** Names of new options in a preview, which always gives their number as well. */
 export const PREVIEW_OPTION_NAMES = 100;
@@ -37,7 +66,7 @@ type OptionNames = ReadonlyMap<string, string>;
 
 /** A value of a convertible type as people read it. */
 export function fieldValueText(
-  type: FieldType,
+  type: BaseFieldType,
   value: FilledValue,
   options: OptionNames,
 ): string {
@@ -59,8 +88,8 @@ export function fieldValueText(
 export type ConvertedValue = { value: unknown } | { option: string } | null;
 
 export function convertFieldValue(
-  from: FieldType,
-  to: FieldType,
+  from: BaseFieldType,
+  to: BaseFieldType,
   value: FilledValue,
   options: OptionNames,
 ): ConvertedValue {
@@ -68,7 +97,7 @@ export function convertFieldValue(
   if (from === "single_select" && to === "multi_select") {
     return { value: [value] };
   }
-  if (from === "multi_select" && to !== "text") {
+  if (from === "multi_select" && to !== "text" && to !== "long_text") {
     const [only, ...others] = value as string[];
     if (only === undefined || others.length > 0) return null;
     return to === "single_select"
@@ -78,10 +107,14 @@ export function convertFieldValue(
   return fromText(to, fieldValueText(from, value, options));
 }
 
-function fromText(to: FieldType, text: string): ConvertedValue {
+function fromText(to: BaseFieldType, text: string): ConvertedValue {
   const trimmed = text.trim();
   switch (to) {
     case "text":
+    case "long_text":
+    // Whether it is an address, the check of the value tells.
+    case "url":
+    case "email":
       return { value: text };
     case "number":
       return parseNumber(trimmed);
@@ -95,7 +128,7 @@ function fromText(to: FieldType, text: string): ConvertedValue {
       const option = normalizeEntryName(text);
       return option === null ? null : { option };
     }
-    case "person":
+    default:
       return null;
   }
 }
@@ -149,12 +182,26 @@ const byName = (a: { name: string }, b: { name: string }) =>
  * without one share a new option.
  */
 export function planConversion(
-  from: FieldType,
-  to: FieldType,
+  from: BaseFieldType,
+  to: BaseFieldType,
   values: FilledValue[],
   existing: ExistingOption[],
   newId: () => string,
 ): ConversionPlan {
+  const planner = conversionPlanner(from, to, existing, newId);
+  return { results: values.map(planner.convert), ...planner.options() };
+}
+
+/** The same for values that come one after the other. options tells of those converted until then. */
+export function conversionPlanner(
+  from: BaseFieldType,
+  to: BaseFieldType,
+  existing: ExistingOption[],
+  newId: () => string,
+): {
+  convert: (value: FilledValue) => ConversionPlan["results"][number];
+  options: () => Omit<ConversionPlan, "results">;
+} {
   const names = new Map(existing.map(({ id, name }) => [id, name]));
   const reusable = new Map<string, ExistingOption>();
   for (const option of existing) {
@@ -176,7 +223,7 @@ export function planConversion(
     optionIds.add(id);
     return id;
   };
-  const results = values.map((value) => {
+  const convert = (value: FilledValue) => {
     const converted = convertFieldValue(from, to, value, names);
     if (converted === null) return null;
     const option = "option" in converted ? converted.option : null;
@@ -188,12 +235,14 @@ export function planConversion(
     return checked.ok && checked.value !== null
       ? { value: checked.value, option }
       : null;
-  });
+  };
   return {
-    results,
-    newOptions: [...created].map(([name, id]) => ({ id, name })).sort(byName),
-    reactivatedOptions: [...reactivated]
-      .map(({ id, name }) => ({ id, name }))
-      .sort(byName),
+    convert,
+    options: () => ({
+      newOptions: [...created].map(([name, id]) => ({ id, name })).sort(byName),
+      reactivatedOptions: [...reactivated]
+        .map(({ id, name }) => ({ id, name }))
+        .sort(byName),
+    }),
   };
 }

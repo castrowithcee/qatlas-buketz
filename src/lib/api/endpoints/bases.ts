@@ -6,6 +6,8 @@ import {
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { appsEndpoints } from "./apps";
+import { baseAutomationEndpoints } from "./base-automations";
+import { baseButtonEndpoints } from "./base-buttons";
 import { baseCommentEndpoints } from "./base-comments";
 import { baseEntryQueryEndpoints } from "./base-entry-query";
 import { baseEntryEndpoints } from "./base-entries";
@@ -358,6 +360,8 @@ export const basesEndpoints: Endpoint[] = [
   ...baseEntryFileEndpoints,
   ...baseCommentEndpoints,
   ...baseViewEndpoints,
+  ...baseAutomationEndpoints,
+  ...baseButtonEndpoints,
   ...baseTrashEndpoints,
   ...baseImportEndpoints,
   ...appsEndpoints,

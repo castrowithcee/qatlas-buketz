@@ -36,11 +36,15 @@ export const BASE_FIELD_TYPES = [
   ...COMPUTED_FIELD_TYPES,
   "link",
   "file",
+  "button",
 ] as const;
 export type BaseFieldType = (typeof BASE_FIELD_TYPES)[number];
 
 export const isComputed = (type: BaseFieldType) =>
   (COMPUTED_FIELD_TYPES as readonly string[]).includes(type);
+
+/** A button has no value: it is never written, filtered, sorted or read. */
+export const holdsNoValue = (type: BaseFieldType) => type === "button";
 
 export const hasOptions = (type: BaseFieldType) =>
   type === "single_select" || type === "multi_select";
@@ -81,7 +85,9 @@ export function checkFieldValue(
   raw: unknown,
   references: ValueReferences,
 ): CheckedValue {
-  if (isComputed(type)) return invalid("This field cannot be written.");
+  if (isComputed(type) || holdsNoValue(type)) {
+    return invalid("This field cannot be written.");
+  }
   if (raw === null) return valid(null);
   switch (type) {
     case "text":

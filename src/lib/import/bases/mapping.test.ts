@@ -260,6 +260,7 @@ describe("types that Buketz does not have or fills itself", () => {
     [field("x", "number", { formula: "1+1" }), "text"],
     [field("x", "rating"), "text"],
     [field("x", "file"), "text"],
+    [field("x", "button"), "text"],
     [field("x", "created_at"), "date"],
     [field("x", "updated_by"), "text"],
     [field("x", "multi_select"), "multi_select"],

@@ -8,6 +8,7 @@ import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import {
   checkFieldValue,
   hasOptions,
+  holdsNoValue,
   isComputed,
   type BaseFieldType,
   type CheckedValue,
@@ -17,9 +18,8 @@ import type { FormulaType } from "@/lib/formulas";
 import type { NamedKind } from "@/lib/links";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
-import { isOrdered } from "./entry-filter";
 import { copyFormulas } from "./formula-copy";
-import { fitsResult, type StoredFormula } from "./formula-plan";
+import { FITS, fitsResult, type StoredFormula } from "./formula-plan";
 import {
   lockFormulas,
   planDependents,
@@ -37,7 +37,7 @@ import { lockBase, UUID, type Refused } from "./shared";
 /**
  * The fields of a table, in the order its managers gave them. The first one is the name of an
  * entry. Reading needs project.view in the base, writing project.manage. A field keeps its type
- * and can be deleted, see trash.ts. A field of type link leads to the entries of a table of the workspace, which
+ * unless it is converted, see conversion.ts, and can be deleted, see trash.ts. A field of type link leads to the entries of a table of the workspace, which
  * may have a field for the other side, or to its tasks, projects or pages. One of type lookup reads
  * a field of the entries that such a field leads to, or counts them, whenever an entry is read. One of
  * type formula is calculated from other fields, see formula-store.ts. The files in one of type file are
@@ -59,6 +59,19 @@ export const FIRST_FIELD_TYPES: readonly BaseFieldType[] = [
 
 /** What its values name can be hidden from whoever writes the entry, so none can be demanded. */
 const namesRows = (type: BaseFieldType) => type === "link" || type === "file";
+
+const takesNoDefault = (type: BaseFieldType) =>
+  namesRows(type) || holdsNoValue(type);
+
+export const BUTTON_LABEL_MAX_LENGTH = 50;
+
+/** Null when it is empty, too long or holds control characters. */
+function normalizeButtonLabel(label: string): string | null {
+  const text = normalizeEntryName(label);
+  return text !== null && [...text].length <= BUTTON_LABEL_MAX_LENGTH
+    ? text
+    : null;
+}
 
 export type BaseFieldLink = {
   /** What the field links to, always one of them. */
@@ -122,10 +135,29 @@ export type BaseField = {
   lookup: BaseFieldLookup | null;
   /** Null for every type but formula. */
   formula: BaseFieldFormula | null;
+  /** Of a button, null for every other type. */
+  label: string | null;
+  /** Of a button: whether pressing it does something now. Null for every other type. */
+  usable: boolean | null;
   required: boolean;
   /** Null when there is none. */
   defaultValue: FieldValue;
+  /** Null unless its values, or those that a lookup reads, are being converted to its type. */
+  conversion: BaseFieldConversion | null;
   version: number;
+};
+/** The conversion of the values of a field. Until it is over those that still have the former type are left out. */
+export type BaseFieldConversion = {
+  from: BaseFieldType;
+  /**
+   * blocked: only values are left that would be lost although nobody confirmed that. It goes on as soon as
+   * somebody writes these entries.
+   */
+  status: "running" | "blocked";
+  /** The entries that had a value when it began, those in the trash included. */
+  total: number;
+  /** Those of them that are done. */
+  done: number;
 };
 type FieldRow = Omit<BaseField, "formula"> & {
   position: string;
@@ -162,6 +194,14 @@ const COLUMNS = `bf.id, bf.table_id AS "tableId", bf.name, bf.description, bf.ty
        CASE WHEN bf.type = 'formula' THEN (
          SELECT json_build_object('result', m.result, 'stored', m.stored)
            FROM base_formula m WHERE m.field_id = bf.id) END AS formula,
+       CASE WHEN bf.type = 'button' THEN (
+         SELECT b.label FROM base_button b WHERE b.field_id = bf.id) END AS label,
+       CASE WHEN bf.type = 'button' THEN app.is_base_button_usable(bf.id) END AS usable,
+       (SELECT json_build_object('from', c.from_type, 'status', CASE WHEN c.blocked THEN 'blocked' ELSE 'running' END,
+                                 'total', c.total, 'done', LEAST(c.done, c.total))
+          FROM base_conversion c
+         WHERE c.field_id = CASE bf.type WHEN 'lookup'
+                 THEN (SELECT k.target_field_id FROM base_lookup k WHERE k.field_id = bf.id) ELSE bf.id END) AS conversion,
        bf.required, bf.default_value AS "defaultValue", bf.version, bf.lacks, bf.position::text AS position`;
 /** The text of a formula takes showFormulas. */
 const toField = (row: FieldRow): BaseField => ({
@@ -177,12 +217,15 @@ const toField = (row: FieldRow): BaseField => ({
     row.type === "formula"
       ? { text: null, stored: null, result: null, kept: false }
       : null,
+  label: row.label,
+  usable: row.usable,
   required: row.required,
   defaultValue: row.defaultValue,
+  conversion: row.conversion,
   version: row.version,
 });
 
-const toFieldWithFormula = async (
+export const toFieldWithFormula = async (
   client: PoolClient,
   row: FieldRow,
 ): Promise<BaseField> =>
@@ -292,7 +335,7 @@ export function listBaseFields(
   });
 }
 
-const recordField = (
+export const recordField = (
   client: PoolClient,
   workspaceId: string,
   baseId: string,
@@ -358,7 +401,14 @@ function formatColumns(
 }
 
 type Invalid =
-  | { status: "invalid_name" | "invalid_description" | "invalid_format" }
+  | {
+      status:
+        | "invalid_name"
+        | "invalid_description"
+        | "invalid_format"
+        /** A label for another type than a button, or one that is empty or too long. */
+        | "invalid_label";
+    }
   /** A computed field is neither required nor has a default. */
   | { status: "computed_type" }
   /** The same goes for a link and for files. */
@@ -573,6 +623,12 @@ export async function copyFields(
     [fromTableId, toTableId, fieldIds],
   );
   await client.query(
+    `INSERT INTO base_button (field_id, workspace_id, base_id, table_id, label)
+     SELECT ($3::jsonb ->> b.field_id::text)::uuid, b.workspace_id, b.base_id, $2::uuid, b.label
+       FROM base_button b WHERE b.table_id = $1 AND $3::jsonb ->> b.field_id::text IS NOT NULL`,
+    [fromTableId, toTableId, fieldIds],
+  );
+  await client.query(
     `INSERT INTO base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, position, active)
      SELECT ($4::jsonb ->> o.id::text)::uuid, o.workspace_id, o.base_id, $2::uuid,
             ($3::jsonb ->> o.field_id::text)::uuid, o.name, o.color, o.position, o.active
@@ -625,19 +681,6 @@ export type NewBaseFieldLookup = {
       fieldId: string;
     }
 );
-
-/** What each aggregation can be made of. */
-export const FITS: Record<
-  Exclude<LookupAggregation, "count">,
-  (type: BaseFieldType) => boolean
-> = {
-  sum: (type) => type === "number",
-  average: (type) => type === "number",
-  min: isOrdered,
-  max: isOrdered,
-  // No chain: what a lookup reads never depends on other links.
-  list: (type) => type !== "link" && type !== "lookup" && type !== "file",
-};
 
 /** Finds the fields of a lookup. A target that is hidden is the same as one that does not exist. */
 async function checkLookup(
@@ -732,6 +775,8 @@ export async function createBaseField(
     lookup?: NewBaseFieldLookup;
     /** For type formula, and only there. */
     formula?: FormulaText;
+    /** Of a button alone, its name without one. */
+    label?: string;
     required?: boolean;
     defaultValue?: FieldValue;
   },
@@ -746,6 +791,16 @@ export async function createBaseField(
   if (isComputed(type) && (required || defaultValue !== null)) {
     return { status: "computed_type" };
   }
+  if (input.label !== undefined && type !== "button") {
+    return { status: "invalid_label" };
+  }
+  const label =
+    type !== "button"
+      ? null
+      : input.label === undefined
+        ? [...name].slice(0, BUTTON_LABEL_MAX_LENGTH).join("").trim()
+        : normalizeButtonLabel(input.label);
+  if (type === "button" && label === null) return { status: "invalid_label" };
   const { link } = input;
   if ((type === "link") !== (link !== undefined)) {
     return { status: "invalid_link" };
@@ -756,7 +811,7 @@ export async function createBaseField(
   if ((type === "formula") !== (input.formula !== undefined)) {
     return { status: "no_formula" };
   }
-  if (namesRows(type) && (required || defaultValue !== null)) {
+  if (takesNoDefault(type) && (required || defaultValue !== null)) {
     return { status: "link_type" };
   }
   const toEntries = link?.kind === "entry" ? link : undefined;
@@ -824,6 +879,13 @@ export async function createBaseField(
       },
       id,
     );
+    if (label !== null) {
+      await client.query(
+        `INSERT INTO base_button (field_id, workspace_id, base_id, table_id, label)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [id, base.workspaceId, baseId, tableId, label],
+      );
+    }
     const added: { baseId: string; id: string }[] = [{ baseId, id }];
     if (link) {
       let otherId: string | null = null;
@@ -910,6 +972,8 @@ export type BaseFieldChange = {
   link?: { multiple: boolean };
   /** Of a formula alone, takes the place of the whole text. */
   formula?: FormulaText;
+  /** Of a button alone. */
+  label?: string;
   required?: boolean;
   /** Null removes it. */
   defaultValue?: FieldValue;
@@ -955,6 +1019,9 @@ export async function changeBaseField(
   const name =
     change.name === undefined ? undefined : normalizeEntryName(change.name);
   if (name === null) return { status: "invalid_name" };
+  const label =
+    change.label === undefined ? undefined : normalizeButtonLabel(change.label);
+  if (label === null) return { status: "invalid_label" };
   const description =
     change.description === undefined
       ? undefined
@@ -990,12 +1057,15 @@ export async function changeBaseField(
     ) {
       return { status: "computed_type" };
     }
+    if (label !== undefined && before.type !== "button") {
+      return { status: "invalid_label" };
+    }
     if (change.link && !before.link) return { status: "invalid_link" };
     if (formula !== undefined && before.type !== "formula") {
       return { status: "no_formula" };
     }
     if (
-      namesRows(before.type) &&
+      takesNoDefault(before.type) &&
       (change.required || (change.defaultValue ?? null) !== null)
     ) {
       return { status: "link_type" };
@@ -1079,6 +1149,12 @@ export async function changeBaseField(
         multiple,
       ],
     );
+    if (label !== undefined) {
+      await client.query(
+        "UPDATE base_button SET label = $2 WHERE field_id = $1",
+        [before.id, label],
+      );
+    }
     const written = plan ? await writeFormulas(client, tableId, plan) : [];
     const field = await toFieldWithFormula(
       client,

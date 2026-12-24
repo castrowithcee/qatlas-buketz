@@ -218,6 +218,19 @@ BEGIN
 END;
 $$;
 
+-- The rules of a base that a button sets off for one entry, with their table. To whoever sees the base, for whom the
+-- rules themselves stay hidden: a button in an app has to know whether it still leads somewhere.
+CREATE FUNCTION app.base_button_rules(base uuid) RETURNS TABLE (rule uuid, of_table uuid)
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT r.id, r.table_id
+    FROM app.automation r
+    JOIN app.base_field f ON f.table_id = r.table_id AND f.id::text = r.trigger_field AND f.type = 'button'
+   WHERE r.place_id = base AND r.trigger_type = 'entry.button_pressed'
+     AND app.has_place_permission(base, 'project.view')
+$$;
+
 -- ------------------------------------------------------------------------------------- the search
 
 INSERT INTO app.search_kind (kind, object_table) VALUES ('base_app', 'base_app');

@@ -150,7 +150,7 @@ export function listNotifications(
               CASE WHEN pl.kind = 'teamspace' THEN pl.id END AS "teamspaceId",
               CASE WHEN pl.kind = 'personal' THEN pl.id END AS "personalId",
               t.id AS "taskId", t.title AS "taskTitle", d.deadlines, n.page_id AS "pageId", p.title AS "pageTitle",
-              e.id AS "baseEntryId", app.base_entry_name(f.id, f.type, e.doc) #>> '{}' AS "baseEntryName",
+              e.id AS "baseEntryId", app.base_entry_name(f.id, f.type, e.doc, f.conversion_id, e.converted) #>> '{}' AS "baseEntryName",
               e.table_id AS "baseTableId", b.id AS "baseId", b.name AS "baseName",
               COALESCE(n.comment_id, n.base_comment_id) AS "commentId", n.block_id AS "blockId", ${utcDate("n.created_at")} AS "createdOn",
               CASE WHEN ie.id IS NOT NULL THEN json_build_object('id', i.id, 'kind', ie.kind,
@@ -188,7 +188,7 @@ export function listNotifications(
          LEFT JOIN base_entry e ON e.id = n.base_entry_id
          LEFT JOIN base b ON b.id = e.base_id
          LEFT JOIN LATERAL (
-           SELECT bf.id, bf.type FROM base_field bf WHERE bf.table_id = e.table_id
+           SELECT bf.id, bf.type, bf.conversion_id FROM base_field bf WHERE bf.table_id = e.table_id
             ORDER BY bf.position, bf.id LIMIT 1) f ON true
          LEFT JOIN page p ON p.id = n.page_id
          LEFT JOIN place pl ON pl.id = p.place_id
@@ -355,12 +355,14 @@ export function restoreNotification(
   );
 }
 
-/** Tells of an event that a trigger noticed, see app.queue_notification. For the worker. */
+/** Tells of an event that was noticed, see app.queue_notification. For the worker. */
 export async function deliverNotification(payload: unknown): Promise<void> {
-  const deliver =
-    "baseEntryId" in (payload as object)
-      ? "app.deliver_entry_comment"
-      : "app.deliver_notification";
+  const { event, baseEntryId } = payload as Record<string, string | undefined>;
+  const deliver = !baseEntryId
+    ? "app.deliver_notification"
+    : event === "automation"
+      ? "app.deliver_entry_automation"
+      : "app.deliver_entry_comment";
   await query(`SELECT ${deliver}($1::jsonb)`, [JSON.stringify(payload)]);
 }
 
