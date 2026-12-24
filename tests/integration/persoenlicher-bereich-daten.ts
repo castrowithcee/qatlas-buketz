@@ -90,6 +90,27 @@ export async function ok<T = Doc>(
   expect(answer.status, text).toBe(status);
   return (text === "" ? undefined : JSON.parse(text)) as T;
 }
+/** What is seen of something else before, while and after a page of the member is in the trash. */
+export async function throughTrash<T>(
+  page: string,
+  look: () => Promise<T>,
+): Promise<[T, T, T]> {
+  const version = () =>
+    sql(`SELECT version FROM app.page WHERE id = '${page}'`);
+  const before = await look();
+  await ok(
+    call("member", "DELETE", `/pages/${page}`, undefined, {
+      "If-Match": version(),
+    }),
+  );
+  const meanwhile = await look();
+  await ok(
+    call("member", "POST", `/pages/${page}/restore`, {
+      version: Number(version()),
+    }),
+  );
+  return [before, meanwhile, await look()];
+}
 export const status = async (response: Promise<Response>) =>
   (await response).status;
 

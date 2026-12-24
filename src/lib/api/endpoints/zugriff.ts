@@ -64,7 +64,7 @@ export const meSchema = accountSchema.extend({
             .array(z.object({ id: z.uuid(), name: reachableName }))
             .meta({
               description:
-                "Reachable with everything in them that the account sees.",
+                "Reachable with everything in them that the account sees, its personal areas there included unless excludesPersonal is true.",
             }),
           projects: scopedPlaces.meta({
             description:

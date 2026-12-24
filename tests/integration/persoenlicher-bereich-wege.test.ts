@@ -25,6 +25,7 @@ import {
   status,
   tearDown,
   team,
+  throughTrash,
   tokens,
   ws,
   type Doc,
@@ -357,6 +358,11 @@ describe("a link field of a base", () => {
     const text = JSON.stringify(seen);
     expect(text).not.toContain(page.id);
     expect(text).not.toContain(MARK);
+    expect(
+      await throughTrash(page.id, () =>
+        getBaseEntry(actor("owner"), ...at, entry.entry.id),
+      ),
+    ).toEqual([seen, seen, seen]);
     const choose = (id: string) =>
       changeBaseEntry(actor("owner"), ...at, entry.entry.id, {
         version: seen.version,

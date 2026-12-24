@@ -33,10 +33,10 @@ export const personalSchema = z.object({
   own: z
     .boolean()
     .meta({ description: "Whether it is the one of the calling account." }),
-  owner: z
-    .object({ id: z.uuid(), name: z.string() })
-    .nullable()
-    .meta({ description: "null once the account of the owner is deleted." }),
+  owner: z.object({ id: z.uuid(), name: z.string() }).nullable().meta({
+    description:
+      "A deleted account stays the owner and is called 'Gelöschtes Konto'.",
+  }),
   role: z.string().meta({
     description: "Name of the role the account holds in it, for display.",
   }),

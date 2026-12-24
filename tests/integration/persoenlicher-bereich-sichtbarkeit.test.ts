@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { endpoints } from "@/lib/api/endpoints";
-import { addPersonalMember } from "@/lib/personal";
+import { addPersonalMember, removePersonalMember } from "@/lib/personal";
 import {
   getSearchChoices,
   listRestoreTargets,
@@ -9,6 +9,8 @@ import {
   type SearchFilter,
 } from "@/lib/search";
 import { listChanges } from "@/lib/sync";
+import { createApiTokenValue } from "@/lib/tokens/token";
+import { changeCursorAt } from "./change-cursor";
 import {
   acting,
   actor,
@@ -21,8 +23,10 @@ import {
   roleId,
   setUp,
   sql,
+  status,
   tearDown,
   team,
+  throughTrash,
   ws,
   type Doc,
   type Name,
@@ -428,4 +432,73 @@ INSERT INTO app.account_group (workspace_id, name) VALUES ('${ws.own}', 'Runde')
       "0",
     );
   });
+});
+
+describe("after the invitation and with a token that leaves personal areas out", () => {
+  const without = createApiTokenValue();
+  const links = async (who: Name | { token: string }, id: string) =>
+    (await call(who, "GET", `/pages/${id}/links`)).text();
+  /** By its id, the file by its id, in the search, the notifications and the changes. */
+  const reaches = async (who: Name | { token: string }) => {
+    const seq = sql(
+      `SELECT min(seq) - 1 FROM app.change WHERE workspace_id = '${ws.own}' AND object_id = '${page.id}'`,
+    );
+    const lists = [
+      `/search?q=${MARK}`,
+      "/notifications",
+      `/workspaces/${ws.own}/changes?limit=100&after=${changeCursorAt(ws.own, Number(seq))}`,
+    ];
+    return [
+      (await status(call(who, "GET", `/pages/${page.id}`))) === 200,
+      (await status(call(who, "GET", `/files/${file.id}`))) === 200,
+      ...(await Promise.all(
+        lists.map(async (path) =>
+          JSON.stringify(await ok(call(who, "GET", path))).includes(page.id),
+        ),
+      )),
+    ];
+  };
+  const all = [true, true, true, true, true];
+  const nothing = all.map(() => false);
+
+  beforeAll(() => {
+    forgetRequests();
+    admin(`INSERT INTO app.api_token (user_id, name, token_hash, prefix, excludes_personal)
+  VALUES ('${ids.member}', 'ohne', '${without.hash}', '${without.displayPrefix}', true);
+INSERT INTO app.notification (account_id, event, events, page_id) VALUES
+  ('${ids.member}', 'page_change', '{page_change}', '${page.id}'), ('${ids.friend}', 'page_change', '{page_change}', '${page.id}')
+  ON CONFLICT DO NOTHING;`);
+  });
+
+  it("nothing of it is left, and a link does not tell when it is deleted", async () => {
+    const make = async (n: Name, place: string) => {
+      const { id } = await ok(
+        call(n, "POST", `/${place}/pages`, newPage("Nennt")),
+        201,
+      );
+      await ok(call(n, "PUT", `/pages/${id}/links/page/${page.id}`));
+      return id;
+    };
+    const own = await ok(
+      call("friend", "PUT", `/workspaces/${ws.own}/personal-area`),
+    );
+    const ofFriend = await make("friend", `personal-areas/${own.id}`);
+    const ofTeam = await make("member", `teamspaces/${team.teamspace}`);
+    expect(await reaches("friend")).toEqual(all);
+    expect(await reaches("member")).toEqual(all);
+
+    expect(
+      await removePersonalMember(actor("member"), area, ids.friend),
+    ).toMatchObject({ status: "removed" });
+    for (const [who, id] of [
+      ["friend", ofFriend],
+      [without, ofTeam],
+      ["owner", ofTeam],
+    ] as const) {
+      expect(await reaches(who)).toEqual(nothing);
+      const seen = await throughTrash(page.id, () => links(who, id));
+      expect(JSON.parse(seen[0])).toMatchObject({ data: [], hidden: 1 });
+      expect(seen).toEqual([seen[0], seen[0], seen[0]]);
+    }
+  }, 60_000);
 });

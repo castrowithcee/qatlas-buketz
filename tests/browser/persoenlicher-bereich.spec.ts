@@ -70,7 +70,7 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   await expect(page).toHaveURL(new RegExp(`${area}/seiten/.+`));
 
   await page.goto(`${area}/einstellungen/personen`);
-  const who = page.getByRole("textbox", { name: "Person hinzufügen" });
+  const who = page.getByLabel("Person hinzufügen", { exact: true });
   await hydrated(who);
   await who.fill(colleague.email);
   await who.press("Enter");

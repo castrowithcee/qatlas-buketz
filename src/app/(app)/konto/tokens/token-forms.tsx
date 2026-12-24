@@ -69,7 +69,8 @@ export function CreateTokenForm({
             Ohne Auswahl erreicht das Token alle deine Workspaces, Projekte,
             Teamspaces, Bases und persönlichen Bereiche. Wählst du einzelne
             Projekte, Teamspaces, Bases oder persönliche Bereiche, erreicht es
-            in deren Workspace nur diese. Die Beschränkung lässt sich später
+            in deren Workspace nur diese. Zu einem ganzen Workspace gehört auch
+            dein persönlicher Bereich darin. Die Beschränkung lässt sich später
             nicht ändern.
           </p>
           {workspaces.map((workspace) => (

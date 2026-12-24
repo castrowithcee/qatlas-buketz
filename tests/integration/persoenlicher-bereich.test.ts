@@ -659,7 +659,12 @@ describe("the account of the owner", () => {
     });
     expect(
       await getPersonal(actor("colleague"), mine.personal.id),
-    ).toMatchObject({ canEdit: false, own: false });
+    ).toMatchObject({
+      canEdit: false,
+      own: false,
+      owner: { id: ids.admin, name: "Gelöschtes Konto" },
+      name: "Persönlicher Bereich von Gelöschtes Konto",
+    });
     expect(await getPersonal(actor("owner"), mine.personal.id)).toBeNull();
   });
 });

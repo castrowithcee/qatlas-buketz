@@ -120,7 +120,7 @@ export async function PlacePages({
       canEdit={canCreate}
     >
       <section data-wide>
-        <h2 className={showTitle ? "text-sm font-[650]" : "sr-only"}>
+        <h2 className={showTitle ? "mb-1 text-sm font-[650]" : "sr-only"}>
           {title}
         </h2>
         {top.items.length === 0 ? (

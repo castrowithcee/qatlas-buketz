@@ -750,6 +750,49 @@ BEGIN
 END;
 $$;
 
+-- As before, but a page in a hidden personal area is hidden in the trash as well. Whoever may see one
+-- of its links would else learn from the number of hidden ends when it is deleted and restored.
+CREATE OR REPLACE FUNCTION app.sees_link_end(kind text, object uuid) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT CASE kind
+    WHEN 'page' THEN (SELECT CASE WHEN p.deleted_at IS NULL THEN v.sees
+                                  WHEN NOT v.sees AND EXISTS (SELECT 1 FROM app.personal pe WHERE pe.id = p.place_id)
+                                    THEN false END
+                        FROM app.page p
+                       CROSS JOIN LATERAL (SELECT app.has_place_permission(p.place_id, 'project.view') AS sees) v
+                       WHERE p.id = object)
+    WHEN 'task' THEN (SELECT app.has_task_permission(t.id, 'project.view')
+                        FROM app.task t WHERE t.id = object AND t.deleted_at IS NULL)
+    WHEN 'project' THEN (SELECT app.has_place_permission(pr.id, 'project.view')
+                           FROM app.project pr WHERE pr.id = object)
+  END
+$$;
+
+-- The same for the links of entries of a base.
+CREATE OR REPLACE FUNCTION app.base_link_targets(ws uuid, kind text, ids uuid[])
+  RETURNS TABLE (id uuid, name text, visible boolean)
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+  -- Whatever the reader of the entries sets for its own statement.
+  SET enable_nestloop = on
+AS $$
+  WITH places AS MATERIALIZED (SELECT v.id FROM app.places_with_permission('project.view') v(id))
+  SELECT t.id, t.title, EXISTS (SELECT 1 FROM app.task_project tp
+                                 WHERE tp.task_id = t.id AND tp.project_id IN (SELECT v.id FROM places v))
+    FROM app.task t WHERE kind = 'task' AND t.id = ANY (ids) AND t.workspace_id = ws AND t.deleted_at IS NULL
+  UNION ALL
+  SELECT p.id, p.name, p.id IN (SELECT v.id FROM places v)
+    FROM app.project p WHERE kind = 'project' AND p.id = ANY (ids) AND p.workspace_id = ws
+  UNION ALL
+  SELECT p.id, p.title, p.place_id IN (SELECT v.id FROM places v)
+    FROM app.page p WHERE kind = 'page' AND p.id = ANY (ids) AND p.workspace_id = ws
+     AND (p.deleted_at IS NULL
+       OR p.place_id NOT IN (SELECT v.id FROM places v)
+          AND EXISTS (SELECT 1 FROM app.personal pe WHERE pe.id = p.place_id))
+$$;
+
 -- As before, but a page in a hidden personal area that names the object does not count: the object
 -- itself tells nothing of it. A hidden page there that the object names still counts like any other.
 CREATE OR REPLACE FUNCTION app.count_hidden_links(kind text, object uuid) RETURNS integer
