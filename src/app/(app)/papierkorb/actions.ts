@@ -7,6 +7,7 @@ import type {
   RestorePreview,
   RestoreRefusal,
 } from "@/app/_ui/search/restore";
+import { seenFiles, shownFiles } from "@/app/_ui/moving-files";
 import type { HitPage } from "@/app/_ui/search/search-results";
 import type { Actor } from "@/lib/auth/actor";
 import { previewPageRestoration, restorePage } from "@/lib/pages";
@@ -23,6 +24,7 @@ const restorationSchema = z.object({
   version: z.int().positive(),
   targetId: z.guid().optional(),
   seen: z.string().max(10_000).optional(),
+  copyLeft: z.boolean().optional(),
 });
 
 type Input = z.infer<typeof restorationSchema>;
@@ -124,7 +126,7 @@ async function previewOf(
 ): Promise<RestorePreview | RestoreRefusal> {
   const target = await targetOf(actor, input);
   if (!target) return refused(NO_TARGET);
-  let below, newReaders, releasesAssignee;
+  let below, newReaders, releasesAssignee, files;
   if (input.kind === "task") {
     const result = await previewTaskRestoration(actor, input.id, target.id);
     if (result.status !== "ok") return refusalOf(result);
@@ -135,14 +137,22 @@ async function previewOf(
     below = result.pages - 1;
     newReaders = result.newReaders;
     releasesAssignee = false;
+    files = shownFiles(result.files);
   }
   const readers = newReaders.map(({ id }) => id).sort();
   return {
     status: "preview",
-    seen: JSON.stringify([target.id, below, readers, releasesAssignee]),
+    seen: JSON.stringify([
+      target.id,
+      below,
+      readers,
+      releasesAssignee,
+      files && seenFiles(files),
+    ]),
     below,
     newReaders,
     releasesAssignee,
+    files,
   };
 }
 
@@ -163,7 +173,7 @@ export async function restoreAction(
   if (!actor) return refused(SIGNED_OUT);
   const parsed = restorationSchema.safeParse(input);
   if (!parsed.success) return refused(INVALID);
-  const { kind, id, version, targetId, seen } = parsed.data;
+  const { kind, id, version, targetId, seen, copyLeft } = parsed.data;
   if (targetId) {
     const preview = await reading(previewOf(actor, parsed.data));
     if (preview.status !== "preview") return preview;
@@ -181,7 +191,9 @@ export async function restoreAction(
   } else {
     const target = targetId ? await targetOf(actor, parsed.data) : undefined;
     if (targetId && !target) return refused(NO_TARGET);
-    result = await reading(restorePage(actor, id, version, target));
+    result = await reading(
+      restorePage(actor, id, version, target, { copyLeft }),
+    );
     if (result.status === "refused") return result;
   }
   if (result.status !== "restored") return refusalOf(result);

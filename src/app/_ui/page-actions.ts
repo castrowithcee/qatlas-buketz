@@ -35,6 +35,7 @@ import {
   type PlaceMoveRefusal,
 } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
+import { seenFiles, shownFiles, type ShownFiles } from "./moving-files";
 
 // The page actions of every kind of place. The hidden inputs name the place, and the operations
 // treat an id of another kind as unknown.
@@ -135,6 +136,7 @@ export type PageAnswer = { message: string } & (
       seen: string;
       pages: number;
       newReaders: Extract<PageMovePreview, { status: "ok" }>["newReaders"];
+      files: ShownFiles;
     }
 );
 
@@ -306,14 +308,16 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
   const preview = await previewPageMove(actor, page.id, target);
   if (preview.status !== "ok") return placeRefusal(preview.status);
   const { pages, newReaders, losesAccess } = preview;
+  const files = shownFiles(preview.files);
   const readers = newReaders.map(({ id }) => id).sort();
   const shown = {
     status: "preview" as const,
     message: "",
     version: page.version,
-    seen: JSON.stringify([target.id, pages, readers]),
+    seen: JSON.stringify([target.id, pages, readers, seenFiles(files)]),
     pages,
     newReaders,
+    files,
   };
   const intent = field(form, "intent");
   const isSeenBySame = readers.length === 0 && !losesAccess;
@@ -334,6 +338,7 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
     target,
     version,
     position,
+    { copyLeft: intent === "relocate" && form.has("copyLeft") },
   );
   switch (result.status) {
     case "moved":

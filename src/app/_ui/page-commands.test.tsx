@@ -331,11 +331,19 @@ describe("the sheets", () => {
     expect(document.activeElement).toBe(trigger("a1"));
   });
 
+  const files = {
+    moving: 2,
+    left: [{ id: "f", name: "Plan.pdf" }],
+    leftHidden: 1,
+    copyable: 1,
+    isTooMuchToCopy: false,
+  };
   const preview = (
     seen: string,
     pageCount: number,
     message = "",
   ): PageAnswer => ({
+    files,
     status: "preview",
     message,
     version: 2,
@@ -369,11 +377,22 @@ describe("the sheets", () => {
     const shown = () => screen.getByRole("region", { name: "Vorschau" });
     expect(shown().textContent).toContain("3 Seiten kommen nach „Shop“");
     expect(shown().textContent).toContain("Leonie (Leser) Extern");
+    expect(shown().textContent).toContain("2 Dateien ziehen mit.");
+    expect(shown().textContent).toContain("2 Dateien bleiben");
+    expect(screen.getByText("Plan.pdf")).toBeDefined();
+    const copy = () =>
+      screen.getByRole<HTMLInputElement>("checkbox", {
+        name: "1 von 2 für den neuen Ort kopieren",
+      });
+    expect(copy().checked).toBe(false);
+    fireEvent.click(copy());
 
     // The preview belongs to the place it was made for.
     fireEvent.change(select, { target: { value: "q" } });
     expect(screen.queryByRole("region", { name: "Vorschau" })).toBeNull();
     await submit("Weiter");
+    // What was chosen for the other place does not count here.
+    expect(copy().checked).toBe(false);
     answer = () => preview("s2", 4, "Es hat sich etwas geändert.");
     await submit("Jetzt verschieben");
     expect(asked.at(-1)).toMatchObject({
@@ -384,13 +403,19 @@ describe("the sheets", () => {
     });
     expect(screen.getByRole("alert").textContent).toContain("etwas geändert");
     expect(shown().textContent).toContain("4 Seiten");
+    expect(asked.at(-1)).not.toHaveProperty("copyLeft");
+    fireEvent.click(copy());
 
     answer = () => {
       pages.shift();
       return { status: "done", message: "Liegt dort.", href: "/neu" };
     };
     await submit("Jetzt verschieben");
-    expect(asked.at(-1)).toMatchObject({ seen: "s2", openPageId: `${run}a` });
+    expect(asked.at(-1)).toMatchObject({
+      seen: "s2",
+      openPageId: `${run}a`,
+      copyLeft: "on",
+    });
     expect(router.replace).toHaveBeenCalledWith("/neu");
     await settle();
     expect(screen.queryByRole("link", { name: "Seite a" })).toBeNull();
@@ -613,6 +638,13 @@ describe("dragging a page", () => {
       seen: "s1",
       pages: 1,
       newReaders: [],
+      files: {
+        moving: 0,
+        left: [],
+        leftHidden: 0,
+        copyable: 0,
+        isTooMuchToCopy: false,
+      },
     });
     drag("a", screen.getByTestId("goal"));
     await release();

@@ -14,6 +14,8 @@ import type { SearchKind } from "@/lib/search/kinds";
 import { Button } from "../button";
 import { Notice } from "../form";
 import { Menu, type MenuItem } from "../menu";
+import type { ShownFiles } from "../moving-files";
+import { MovingFiles } from "../moving-files-note";
 import { NewReaders } from "../new-readers";
 import { reloadPlace } from "../page-tree-store";
 import { Sheet } from "../sheet";
@@ -29,6 +31,8 @@ export type Restoration = {
   targetId?: string;
   /** The preview that is confirmed, needed with a target. */
   seen?: string;
+  /** Whether the files that stay behind are copied for the target. */
+  copyLeft?: boolean;
 };
 
 export type RestorePreview = {
@@ -38,6 +42,8 @@ export type RestorePreview = {
   below: number;
   newReaders: Parameters<typeof NewReaders>[0]["readers"];
   releasesAssignee: boolean;
+  /** Only of pages that go to another place. */
+  files?: ShownFiles;
   /** Why it has to be confirmed again. */
   message?: string;
 };
@@ -150,11 +156,14 @@ function RestoreSheet({
   hit: ShownHit;
   target: RestoreTarget;
   actions: TrashActions;
-  onConfirm: (seen: string) => Promise<RestorePreview | RestoreRefusal | null>;
+  onConfirm: (
+    confirmed: Pick<Restoration, "seen" | "copyLeft">,
+  ) => Promise<RestorePreview | RestoreRefusal | null>;
   onClose: () => void;
 }) {
   const [answer, setAnswer] = useState<RestorePreview | RestoreRefusal>();
   const [busy, setBusy] = useState(false);
+  const [copyLeft, setCopyLeft] = useState(false);
   // Asked once, when the sheet opens.
   const [asked] = useState(() => ({
     ...restorationOf(hit),
@@ -171,6 +180,8 @@ function RestoreSheet({
     };
   }, [preview, asked]);
   const shown = answer?.status === "preview" ? answer : undefined;
+  const files = shown?.files;
+  const canCopy = !!files && files.copyable > 0 && !files.isTooMuchToCopy;
   const [one, many] = TRASH_KINDS[hit.kind]!.below;
   const { places, hiddenPlaces, deletedWith } = hit.deletion!;
   const leaves =
@@ -191,7 +202,10 @@ function RestoreSheet({
               onClick={async () => {
                 if (busy) return;
                 setBusy(true);
-                const next = await onConfirm(shown.seen);
+                const next = await onConfirm({
+                  seen: shown.seen,
+                  copyLeft: copyLeft && canCopy,
+                });
                 setBusy(false);
                 if (!next) return;
                 // Changed meanwhile: what was shown can be confirmed again.
@@ -221,6 +235,13 @@ function RestoreSheet({
                 : `, mit ${shown.below} ${shown.below === 1 ? one : many}.`}
             </p>
             <NewReaders readers={shown.newReaders} />
+            {files && (
+              <MovingFiles
+                files={files}
+                copyLeft={copyLeft}
+                onCopyLeft={setCopyLeft}
+              />
+            )}
             {shown.releasesAssignee && (
               <p>
                 Eine zuständige Person kann dort nicht bearbeiten und wird
@@ -294,7 +315,11 @@ export function useRestore(
   }
 
   /** The preview or refusal that the sheet has to show, null when there is nothing left to show. */
-  async function send(hit: ShownHit, target?: RestoreTarget, seen?: string) {
+  async function send(
+    hit: ShownHit,
+    target?: RestoreTarget,
+    confirmed?: Pick<Restoration, "seen" | "copyLeft">,
+  ) {
     if (sending.current) return null;
     sending.current = true;
     setBusy(hit.id);
@@ -302,7 +327,7 @@ export function useRestore(
     const answer = await actions
       .restore({
         ...restorationOf(hit),
-        ...(target && { targetId: target.id, seen }),
+        ...(target && { targetId: target.id, ...confirmed }),
       })
       .catch(() => NO_ANSWER);
     sending.current = false;
@@ -393,12 +418,12 @@ export function useRestore(
         {...chosen}
         actions={actions}
         onClose={() => setChosen(undefined)}
-        onConfirm={(seen) =>
+        onConfirm={(confirmed) =>
           send(
             // With the version of a refusal before.
             items.find(({ id }) => id === chosen.hit.id) ?? chosen.hit,
             chosen.target,
-            seen,
+            confirmed,
           )
         }
       />
