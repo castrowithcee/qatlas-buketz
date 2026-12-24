@@ -143,7 +143,7 @@ const paused = async (of: Automation, who: Who = "boss") => {
 type Task = {
   id: string;
   version: number;
-  priority: string | null;
+  priority: string;
   status: string;
   customFields: Record<string, unknown>;
 };
@@ -157,18 +157,18 @@ const addTask = async (
     await send("POST", `/projects/${project}/tasks`, who, { title, ...made }),
     201,
   );
-const readTask = async (id: string) =>
+const readTask = async (id: string, who: Who = "boss") =>
   ok<Task>(
     await send(
       "GET",
       `/tasks/${id}?fields=id,version,priority,status,customFields`,
-      "boss",
+      who,
     ),
   );
 const changeTask = async (id: string, body: object, who: Who = "boss") =>
   ok<Task>(
     await send("PATCH", `/tasks/${id}`, who, {
-      version: (await readTask(id)).version,
+      version: (await readTask(id, who)).version,
       ...body,
     }),
   );
@@ -685,7 +685,15 @@ describe("what a rule names goes away", () => {
     try {
       const without = await addTask("Ohne Recht");
       expect(await paused(of)).toBe("access_lost");
-      expect((await readTask(without.id)).priority).toBeNull();
+      expect((await readTask(without.id)).priority).toBe("none");
+      // Changed by somebody else, it is not halted for the first account any more, but still off.
+      expect(
+        await ok<Automation>(await change(of, { action: HIGH }, "boss")),
+      ).toMatchObject({
+        active: false,
+        pauseReason: "manual",
+        account: { id: ids.boss },
+      });
       const taken = await ok<Automation>(
         await change(of, { active: true }, "boss"),
       );
@@ -741,8 +749,8 @@ describe("a project of one's own", () => {
       status: "failed",
       reason: "not_editable",
     });
-    expect((await readTask(read.id)).priority).toBeNull();
-    expect((await readTask(unseen.id)).priority).toBeNull();
+    expect((await readTask(read.id)).priority).toBe("none");
+    expect((await readTask(unseen.id)).priority).toBe("none");
   });
 });
 
