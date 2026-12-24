@@ -20,6 +20,8 @@ export type EntrySource = {
   reload: () => void;
   /** Of an upload. */
   maxBytes: number;
+  /** Asks to delete them. Missing for who may not. */
+  remove?: (entries: BaseEntry[]) => void;
 };
 
 export const SourceContext = createContext<EntrySource | null>(null);

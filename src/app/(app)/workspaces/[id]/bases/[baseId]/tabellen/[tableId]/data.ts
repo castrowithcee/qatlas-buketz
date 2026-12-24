@@ -5,6 +5,7 @@ import {
   getBaseField,
   listBaseFieldOptions,
   listBaseFields,
+  listLackingBaseFields,
   listBasePeople,
   listBaseViews,
   readBaseEntries,
@@ -95,7 +96,10 @@ export async function loadFields(
   baseId: string,
   tableId: string,
 ): Promise<EntryField[] | null> {
-  const listed = await listFields(actor, baseId, tableId);
+  const [listed, lacking] = await Promise.all([
+    listFields(actor, baseId, tableId),
+    listLackingBaseFields(actor, baseId, tableId),
+  ]);
   return listed
     ? Promise.all(
         listed.map(async (field) => ({
@@ -111,6 +115,7 @@ export async function loadFields(
               : await lookupAs(actor, field),
           lookup: entryField(field).lookup,
           result: entryField(field).result,
+          lacks: lacking.has(field.id),
         })),
       )
     : null;

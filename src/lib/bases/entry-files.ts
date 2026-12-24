@@ -82,7 +82,9 @@ async function holdEntry(
   );
   const { open } = rows[0]!;
   if (open) return { status: "ok", workspaceId };
-  return { status: open === null ? "forbidden" : "archived" };
+  if (open === false) return { status: "archived" };
+  // Deleted while this waited for its lock.
+  return { status: (await findEntry(client, ref)) ? "forbidden" : "not_found" };
 }
 
 const recordAttachments = (

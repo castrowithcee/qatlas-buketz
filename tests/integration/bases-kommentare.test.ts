@@ -13,9 +13,19 @@ import {
   addBaseComment,
   changeBaseComment,
   changeBaseEntry,
+  createBaseField,
   deleteBaseComment,
+  deleteBaseEntry,
+  deleteBaseField,
+  deleteBaseTable,
   getBaseComment,
+  getBaseTable,
   listBaseComments,
+  previewBaseEntriesDeletion,
+  previewBaseFieldDeletion,
+  previewBaseTableDeletion,
+  restoreBaseEntry,
+  restoreBaseTable,
   seesBaseEntry,
   type BaseComment,
   type BaseEntryRef,
@@ -32,6 +42,7 @@ import {
 } from "@/lib/notifications";
 import { mentionMarkdown } from "@/lib/notifications/rules";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { got } from "./bases-papierkorb-daten";
 import { baseUrl, psql, psqlSession, waitFor } from "./stack";
 
 // Comments on the entries of a base with mentions, watching and notifications. The operations run against
@@ -561,6 +572,151 @@ describe("a base that is", () => {
       sql(`SELECT (SELECT count(*) FROM app.base_comment WHERE id = '${written.id}')
         + (SELECT count(*) FROM app.notification WHERE base_entry_id = '${entry.entryId}')`),
     ).toBe("0");
+  });
+});
+
+describe("in the trash", () => {
+  /** A table of its own in the second base, so that no case finds what another one left. */
+  function ownTable(): Place {
+    const place = { ...newPlace(second.workspace), base: second.base };
+    admin(`INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES ('${place.table}', '${place.workspace}', '${place.base}', 'Eigene', 2);
+INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position) VALUES ('${place.field}', '${place.workspace}', '${place.base}', '${place.table}', 'Name', 'text', 1);`);
+    return place;
+  }
+  /** Deletes the entry or its table and returns what brings it back. */
+  const remove = {
+    async entry({ baseId, tableId, entryId }: BaseEntryRef) {
+      const { version } = got(
+        await deleteBaseEntry(manager, baseId, tableId, entryId, 1),
+        "deleted",
+      ).entry;
+      return () => restoreBaseEntry(manager, baseId, tableId, entryId, version);
+    },
+    async table({ baseId, tableId }: BaseEntryRef) {
+      const before = (await getBaseTable(manager, baseId, tableId))!;
+      const { version } = got(
+        await deleteBaseTable(manager, baseId, tableId, before.version),
+        "deleted",
+      ).table;
+      return () => restoreBaseTable(manager, baseId, tableId, version);
+    },
+  };
+
+  it.each(["entry", "table"] as const)(
+    "with its %s nobody finds or writes a comment, and all is as before once it is back",
+    async (kind) => {
+      const ref = newEntry(ownTable());
+      const written = await comment(manager, ref, mention("editor"));
+      await setWatchState(editor, "base_entry", ref.entryId, "watching");
+      const late = await comment(manager, ref, "spät");
+      await settle();
+      const notes = await told(editor, ref);
+      expect(notes).toHaveLength(2);
+      const before = await listBaseComments(editor, ref, page);
+      const stored = () =>
+        sql(`SELECT (SELECT string_agg(c::text, ';' ORDER BY c.id) FROM app.base_comment c WHERE c.entry_id = '${ref.entryId}'),
+          (SELECT string_agg(n::text, ';' ORDER BY n.id) FROM app.notification n WHERE n.base_entry_id = '${ref.entryId}'),
+          (SELECT string_agg(w::text, ';') FROM app.watch w WHERE w.base_entry_id = '${ref.entryId}')`);
+      const kept = stored();
+      const bringBack = await remove[kind](ref);
+
+      const none = { status: "not_found" };
+      for (const who of [manager, editor]) {
+        expect(await seesBaseEntry(who, ref)).toBe(false);
+        expect(await listBaseComments(who, ref, page)).toEqual(none);
+        expect(await getBaseComment(who, ref, written.id)).toBeNull();
+        expect(await addBaseComment(who, ref, "x")).toEqual(none);
+        expect(
+          await changeBaseComment(who, ref, written.id, {
+            body: "x",
+            version: 1,
+          }),
+        ).toEqual(none);
+        expect(await deleteBaseComment(who, ref, written.id, 1)).toEqual(none);
+        expect(await getWatchState(who, "base_entry", ref.entryId)).toBeNull();
+        expect(
+          acting(
+            who,
+            `SELECT app.sees_base_entry('${ref.entryId}'), app.hold_commented_entry('${ref.entryId}') IS NULL,
+  (SELECT count(*) FROM app.mentionable_at_base_entry('${ref.entryId}')),
+  (SELECT count(*) FROM base_comment WHERE entry_id = '${ref.entryId}'),
+  (SELECT count(*) FROM watch WHERE base_entry_id = '${ref.entryId}');`,
+          ),
+        ).toBe("f|t|0|0|0");
+        expect(
+          acting(
+            who,
+            `INSERT INTO base_comment (entry_id, body) VALUES ('${ref.entryId}', 'x');`,
+          ),
+        ).toMatch(/ERROR: .*row-level security/);
+      }
+      expect(await told(editor, ref)).toEqual([]);
+      expect(await countUnreadNotifications(editor)).toBe(0);
+      expect(await getNotification(editor, notes[0]!.id)).toBeNull();
+      expect(await markNotificationRead(editor, notes[0]!.id)).toBe(false);
+      // Neither does the worker tell of a comment that was written right before.
+      const happened = JSON.stringify({
+        baseEntryId: ref.entryId,
+        commentId: late.id,
+        accountId: ids.manager,
+        at: new Date(Date.now() + 1000).toISOString(),
+      });
+      admin(`SELECT app.deliver_entry_comment('${happened}');`);
+      expect(stored()).toBe(kept);
+
+      expect(await bringBack()).toMatchObject({ status: "restored" });
+      expect(stored()).toBe(kept);
+      expect(await listBaseComments(editor, ref, page)).toEqual(before);
+      expect(await told(editor, ref)).toEqual(notes);
+      expect(await getWatchState(editor, "base_entry", ref.entryId)).toBe(
+        "watching",
+      );
+      await comment(manager, ref, "wieder da");
+      await settle();
+      expect(audience(ref)).toEqual(["editor:comment:2", "editor:mention:1"]);
+    },
+  );
+
+  it("with a field alone they stay", async () => {
+    const place = ownTable();
+    const { base, table } = place;
+    const ref = newEntry(place);
+    const written = await comment(manager, ref);
+    const { field } = got(
+      await createBaseField(manager, base, table, {
+        name: "Jahrgang",
+        type: "number",
+      }),
+      "created",
+    );
+    expect(
+      await previewBaseFieldDeletion(manager, base, table, field.id),
+    ).toMatchObject({ status: "ok", commentCount: 0 });
+    got(
+      await deleteBaseField(manager, base, table, field.id, field.version),
+      "deleted",
+    );
+    expect(await getBaseComment(editor, ref, written.id)).toEqual(written);
+  });
+
+  it("how many go along is told before, without the deleted ones", async () => {
+    const place = ownTable();
+    const { base, table } = place;
+    const preview = async () =>
+      got(await previewBaseTableDeletion(manager, base, table), "ok")
+        .commentCount;
+    const [one, other] = [newEntry(place), newEntry(place)];
+    await comment(manager, one);
+    await comment(editor, one);
+    await comment(manager, other);
+    const { id } = await comment(manager, one);
+    await deleteBaseComment(manager, one, id, 1);
+    expect(await preview()).toBe(3);
+    expect(
+      await previewBaseEntriesDeletion(manager, base, table, [one.entryId]),
+    ).toMatchObject({ status: "ok", entryCount: 1, commentCount: 2 });
+    await remove.entry(one);
+    expect(await preview()).toBe(1);
   });
 });
 

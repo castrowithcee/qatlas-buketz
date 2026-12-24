@@ -1,7 +1,9 @@
 -- Files of the entries of a base: attached to the entry itself, or as the value of a field of type file.
--- The place of a file decides who sees it, naming it here gives no access.
+-- The place of a file decides who sees it, naming it here gives no access. What entries, fields and tables in
+-- the trash name stays as it is: nobody is told of it, it is back with them, and until they end the file counts
+-- as used.
 
-ALTER TABLE app.base_field
+ALTER TABLE app.base_field_with_trash
   DROP CONSTRAINT base_field_type_check,
   ADD CONSTRAINT base_field_type_check CHECK (type IN (
     'text', 'number', 'date', 'checkbox', 'single_select', 'multi_select', 'person',
@@ -14,9 +16,9 @@ CREATE TABLE app.base_entry_file (
   -- Those of the entry.
   workspace_id uuid   NOT NULL,
   base_id      uuid   NOT NULL,
-  entry_id     uuid   NOT NULL REFERENCES app.base_entry (id) ON DELETE CASCADE,
+  entry_id     uuid   NOT NULL REFERENCES app.base_entry_with_trash (id) ON DELETE CASCADE,
   -- Null for a file attached to the entry itself.
-  field_id     uuid   REFERENCES app.base_field (id) ON DELETE CASCADE,
+  field_id     uuid   REFERENCES app.base_field_with_trash (id) ON DELETE CASCADE,
   file_id      uuid   NOT NULL REFERENCES app.file (id) ON DELETE CASCADE,
   position     bigint NOT NULL,
   CONSTRAINT base_entry_file_once UNIQUE NULLS NOT DISTINCT (entry_id, field_id, file_id)
@@ -27,7 +29,8 @@ CREATE INDEX base_entry_file_field_idx ON app.base_entry_file (field_id) WHERE f
 REVOKE INSERT, UPDATE, DELETE ON app.base_entry_file FROM buketz_app;
 ALTER TABLE app.base_entry_file ENABLE ROW LEVEL SECURITY;
 CREATE POLICY base_entry_file_select ON app.base_entry_file FOR SELECT
-  USING (EXISTS (SELECT 1 FROM app.file f WHERE f.id = file_id) AND app.sees_base_entry(entry_id));
+  USING (EXISTS (SELECT 1 FROM app.file f WHERE f.id = file_id) AND app.sees_base_entry(entry_id)
+         AND (field_id IS NULL OR EXISTS (SELECT 1 FROM app.base_field bf WHERE bf.id = field_id)));
 
 -- What the acting account knows of files that entries name. shown: it sees the file. away: it would, but
 -- the file or its place is in the trash. hidden: anything else, without a difference between the reasons.
@@ -62,7 +65,8 @@ AS $$
     SELECT r.entry_id, r.field_id, r.file_id, r.position
       FROM app.base_entry_file r
      WHERE r.entry_id = ANY (entries)
-       AND CASE WHEN fields IS NULL THEN r.field_id IS NULL ELSE r.field_id = ANY (fields) END
+       AND CASE WHEN fields IS NULL THEN r.field_id IS NULL
+                ELSE r.field_id IN (SELECT f.id FROM app.base_field f WHERE f.table_id = t AND f.id = ANY (fields)) END
   ), seen AS MATERIALIZED (
     SELECT e.id FROM app.base_entry e
      WHERE e.id IN (SELECT n.entry_id FROM named n) AND e.table_id = t AND app.sees_base_entry(e.id)
@@ -92,9 +96,9 @@ $$;
 
 -- Locks these entries of a table with all that their links name, and then the files that their fields get
 -- or have. entries is an array of {id, version, links, files}, the last two lists of ids by field, version
--- only for an entry that is there already. Returns the entries whose files cannot be written: conflict when
--- one of the fields has changed since the version, file_unknown for a file that the account does not see,
--- whether there is one or not, and file_limit.
+-- only for an entry that is there already. Returns the entries whose files cannot be written: gone for one
+-- that was deleted meanwhile, conflict when one of the fields has changed since the version, file_unknown for
+-- a file that the account does not see, whether there is one or not, and file_limit.
 CREATE FUNCTION app.hold_entry_files(t uuid, entries jsonb)
   RETURNS TABLE (entry_id uuid, outcome text, refused_field uuid, current_version integer)
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
@@ -130,7 +134,10 @@ BEGIN
     SELECT (e.entry ->> 'id')::uuid AS id, (e.entry ->> 'version')::integer AS version, e.entry -> 'files' AS files
       FROM jsonb_array_elements(entries) e(entry) WHERE e.entry -> 'files' <> '{}'
   ), refused AS (
-    SELECT g.id, 'conflict' AS reason, NULL::uuid AS field, 1 AS n, b.version AS current
+    SELECT g.id, 'gone' AS reason, NULL::uuid AS field, 0 AS n, 0 AS current
+      FROM given g WHERE g.version IS NOT NULL AND NOT EXISTS (SELECT 1 FROM app.base_entry b WHERE b.id = g.id)
+    UNION ALL
+    SELECT g.id, 'conflict', NULL, 1, b.version
       FROM given g JOIN app.base_entry b ON b.id = g.id
      WHERE g.version IS NOT NULL
        AND app.base_entry_conflicts(b.version, b.changed, jsonb_build_object('version', g.version, 'values', g.files))
@@ -541,7 +548,8 @@ BEGIN
 END;
 $$;
 
--- As before, with the entries of bases. None of these is in a personal area.
+-- As before, with the entries of bases. None of these is in a personal area. Those that are gone, or name the
+-- file in a field that is, do not count.
 CREATE OR REPLACE FUNCTION app.count_hidden_usages(files uuid[]) RETURNS integer
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -573,10 +581,12 @@ AS $$
     + (SELECT count(DISTINCT r.entry_id)
          FROM app.base_entry_file r
         WHERE r.file_id IN (SELECT s.id FROM seen s)
-          AND r.base_id NOT IN (SELECT v.id FROM visible v) AND NOT app.is_place_trashed(r.base_id))
+          AND r.base_id NOT IN (SELECT v.id FROM visible v) AND NOT app.is_base_entry_gone(r.entry_id)
+          AND (r.field_id IS NULL OR EXISTS (SELECT 1 FROM app.base_field f WHERE f.id = r.field_id)))
   )::integer
 $$;
 
+-- As before, with the entries of bases, also in the trash like everything here.
 CREATE OR REPLACE FUNCTION app.files_used_outside(files uuid[], pages uuid[])
   RETURNS TABLE (file_id uuid, used boolean)
   LANGUAGE sql STABLE SECURITY DEFINER
@@ -650,5 +660,137 @@ BEGIN
            OR EXISTS (SELECT 1 FROM app.job j
                        WHERE j.type = 'files.usage_backfill' AND j.status IN ('queued', 'running'))
       FROM unnest(shown) AS s (id);
+END;
+$$;
+
+-- ----------------------------------------------------------------------------------- the trash
+
+-- As before, with the number of comments that go along with the entries, and with the files in a field as its
+-- values. That files stay needs no word.
+CREATE OR REPLACE FUNCTION app.base_deletion_effect(t uuid, field uuid, entries uuid[]) RETURNS jsonb
+  LANGUAGE plpgsql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+  SET jit = off
+AS $$
+DECLARE
+  -- The fields that go themselves.
+  going uuid[];
+  linking uuid[];
+  readers uuid[];
+  found integer;
+  links integer;
+  comments integer := 0;
+BEGIN
+  IF app.has_place_permission((SELECT bt.base_id FROM app.base_table bt WHERE bt.id = t),
+                              CASE WHEN entries IS NULL THEN 'project.manage' ELSE 'project.edit' END) IS NOT TRUE THEN
+    RETURN NULL;
+  END IF;
+  IF entries IS NOT NULL THEN
+    going := '{}';
+    entries := ARRAY(SELECT b.id FROM app.base_entry b WHERE b.table_id = t AND b.id = ANY (entries));
+    found := cardinality(entries);
+    comments := (SELECT count(*) FROM app.base_comment c WHERE c.entry_id = ANY (entries) AND c.deleted_at IS NULL);
+    SELECT count(DISTINCT (LEAST(l.entry_id, l.other_id), GREATEST(l.entry_id, l.other_id), k.field_id)),
+           array_agg(DISTINCT l.other_field_id) FILTER (WHERE l.other_id <> ALL (entries) AND l.other_field_id IS NOT NULL)
+      INTO links, linking
+      FROM app.base_links_at(entries) l JOIN app.base_link k ON k.field_id = COALESCE(l.field_id, l.other_field_id)
+                                                             OR k.target_field_id = l.field_id
+     WHERE NOT l.other_gone;
+  ELSE
+    going := ARRAY(SELECT f.id FROM app.base_field f WHERE f.table_id = t AND (field IS NULL OR f.id = field)
+                   UNION SELECT f.id FROM app.base_field f WHERE f.id = app.other_base_side(field));
+    IF field IS NULL THEN
+      found := (SELECT count(*) FROM app.base_entry b WHERE b.table_id = t);
+      comments := (SELECT count(*) FROM app.base_entry b JOIN app.base_comment c ON c.entry_id = b.id
+                    WHERE b.table_id = t AND c.deleted_at IS NULL);
+    ELSE
+      found := (SELECT count(*) FROM app.base_entry b
+                 WHERE b.table_id = t AND b.doc ? field::text
+                   AND NOT EXISTS (SELECT 1 FROM app.base_field f WHERE f.id = field AND f.type = 'formula'))
+        + (SELECT count(DISTINCT CASE k.field_id WHEN field THEN l.entry_id ELSE l.target_entry_id END)
+             FROM app.base_link k JOIN app.base_entry_link l ON l.field_id = k.field_id
+            WHERE field IN (k.field_id, k.target_field_id))
+        + (SELECT count(DISTINCT b.id) FROM app.base_entry_file r JOIN app.base_entry b ON b.id = r.entry_id
+            WHERE r.field_id = field);
+    END IF;
+    links := (SELECT count(*) FROM app.base_link k JOIN app.base_entry_link l ON l.field_id = k.field_id
+               WHERE l.target_entry_id IS NOT NULL
+                 AND CASE WHEN field IS NULL THEN t IN (k.table_id, k.target_table_id)
+                          ELSE field IN (k.field_id, k.target_field_id) END);
+    linking := CASE WHEN field IS NULL THEN ARRAY(
+      SELECT CASE k.table_id WHEN t THEN k.target_field_id ELSE k.field_id END FROM app.base_link k
+       WHERE t IN (k.table_id, k.target_table_id) AND k.table_id IS DISTINCT FROM k.target_table_id
+         AND (k.table_id <> t OR k.target_field_id IS NOT NULL)) ELSE '{}' END;
+  END IF;
+  linking := COALESCE(linking, '{}');
+  readers := ARRAY(
+    WITH RECURSIVE reader (id) AS (
+      SELECT unnest(going || linking)
+      UNION
+      SELECT n.id FROM reader d CROSS JOIN LATERAL (
+        SELECT u.field_id AS id FROM app.base_formula_use u WHERE u.used_field_id = d.id
+        UNION ALL
+        SELECT k.field_id FROM app.base_lookup k WHERE k.target_field_id = d.id
+        UNION ALL
+        SELECT f.id FROM app.base_field f WHERE f.link_field_id = d.id) n)
+    SELECT f.id FROM reader r JOIN app.base_field f ON f.id = r.id
+     WHERE NOT f.lacks AND f.id <> ALL (going || linking));
+  RETURN jsonb_build_object(
+    'entries', found, 'links', links, 'comments', comments, 'fields', to_jsonb(linking), 'readers', to_jsonb(readers),
+    'going', to_jsonb(going),
+    'views', (SELECT COALESCE(jsonb_agg(v.id), '[]') FROM app.base_view v
+               WHERE entries IS NULL
+                 AND (field IS NULL AND v.table_id = t
+                   OR field IS NOT NULL AND v.table_id IN (SELECT f.table_id FROM app.base_field f WHERE f.id = ANY (going))
+                      AND EXISTS (SELECT 1 FROM unnest(going) g (id) WHERE strpos(v.options::text, g.id::text) > 0))));
+END;
+$$;
+
+-- As before. The files in a field are rows of their own like its links, and only these rows go.
+CREATE OR REPLACE FUNCTION app.purge_base_values(f uuid, after_revision integer, after_id uuid, most integer)
+  RETURNS TABLE (cleared integer, last_revision integer, last_id uuid)
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  target app.base_field_with_trash;
+  batch uuid[];
+BEGIN
+  IF app.acting_account() IS NOT NULL THEN
+    RAISE EXCEPTION 'only the worker deletes for good' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  SELECT s.* INTO target FROM app.base_field_with_trash s WHERE s.id = f AND s.purge_started_at IS NOT NULL;
+  IF target.type = 'link' THEN
+    DELETE FROM app.base_entry_link_with_trash l
+     WHERE l.ctid = ANY (ARRAY(SELECT x.ctid FROM app.base_entry_link_with_trash x
+                                WHERE x.field_id IN (SELECT k.field_id FROM app.base_link_with_trash k
+                                                      WHERE f IN (k.field_id, k.target_field_id)) LIMIT most));
+    GET DIAGNOSTICS cleared = ROW_COUNT;
+    RETURN NEXT;
+    RETURN;
+  ELSIF target.type = 'file' THEN
+    DELETE FROM app.base_entry_file r
+     WHERE r.ctid = ANY (ARRAY(SELECT x.ctid FROM app.base_entry_file x WHERE x.field_id = f LIMIT most));
+    GET DIAGNOSTICS cleared = ROW_COUNT;
+    -- At last the entries themselves, which tell when it was changed.
+    IF cleared > 0 THEN
+      RETURN NEXT;
+      RETURN;
+    END IF;
+  END IF;
+  SELECT array_agg(n.id), (array_agg(n.formula_revision ORDER BY n.formula_revision DESC, n.id DESC))[1],
+         (array_agg(n.id ORDER BY n.formula_revision DESC, n.id DESC))[1]
+    INTO batch, last_revision, last_id
+    FROM (SELECT e.id, e.formula_revision FROM app.base_entry_with_trash e
+           WHERE e.table_id = target.table_id AND (e.formula_revision, e.id) > (after_revision, after_id)
+           ORDER BY e.formula_revision, e.id LIMIT most) n;
+  PERFORM 1 FROM app.base_entry_with_trash e WHERE e.id = ANY (batch) ORDER BY e.id FOR NO KEY UPDATE;
+  PERFORM set_config('buketz.base_purge', 'on', true);
+  UPDATE app.base_entry_with_trash e
+     SET doc = e.doc - f::text, changed = e.changed - f::text, formula_errors = NULLIF(e.formula_errors - f::text, '{}')
+   WHERE e.id = ANY (batch) AND (e.doc ? f::text OR e.changed ? f::text OR e.formula_errors ? f::text);
+  GET DIAGNOSTICS cleared = ROW_COUNT;
+  PERFORM set_config('buketz.base_purge', '', true);
+  RETURN NEXT;
 END;
 $$;

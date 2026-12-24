@@ -116,15 +116,17 @@ type Closed = { status: "forbidden" } | { status: "archived" };
 /** Keeps the base open until the end of the transaction, or tells why nothing can be written. */
 async function holdEntry(
   client: PoolClient,
-  { entryId }: BaseEntryRef,
-): Promise<Closed | null> {
+  ref: BaseEntryRef,
+): Promise<Closed | { status: "not_found" } | null> {
   const { rows } = await client.query<{ open: boolean | null }>(
     "SELECT app.hold_commented_entry($1) AS open",
-    [entryId],
+    [ref.entryId],
   );
   const { open } = rows[0]!;
   if (open) return null;
-  return { status: open === null ? "forbidden" : "archived" };
+  if (open === false) return { status: "archived" };
+  // Deleted while this waited for its lock.
+  return { status: (await findEntry(client, ref)) ? "forbidden" : "not_found" };
 }
 
 export type AddBaseCommentResult =

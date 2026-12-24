@@ -171,7 +171,10 @@ export const isMoment = (type: BaseFieldType) =>
 
 /** What it takes to read the entries of a table. */
 export type EntryShape = {
-  /** In their order, the first one names the entry. */
+  /**
+   * In their order, the first one names the entry. Empty only when the table was deleted since the
+   * caller saw it.
+   */
   fields: EntryField[];
   /** The names of the options, when the first field has some. */
   optionNames: Map<unknown, string>;
@@ -195,9 +198,9 @@ export async function loadShape(
        FROM base_field bf WHERE bf.table_id = $1 ORDER BY bf.position, bf.id`,
     [tableId],
   );
-  const first = fields[0]!;
+  const first = fields[0];
   const { rows: options } =
-    first.type === "single_select"
+    first?.type === "single_select"
       ? await client.query<{ id: string; name: string }>(
           "SELECT id, name FROM base_field_option WHERE field_id = $1",
           [first.id],

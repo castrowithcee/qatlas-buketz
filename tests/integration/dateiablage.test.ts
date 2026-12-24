@@ -259,7 +259,7 @@ describe("the list", () => {
       (await entries({ folder: mine.id })).data[0]!,
     ).join();
     expect(fields).toBe(
-      "kind,id,name,projectId,teamspaceId,personalId,entries,size,scanStatus",
+      "kind,id,name,projectId,teamspaceId,personalId,baseId,entries,size,scanStatus",
     );
     const detailed = (who?: Name) =>
       entries(

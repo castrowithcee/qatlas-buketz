@@ -1,20 +1,23 @@
 -- Comments on the entries of a base, like those on tasks, with mentions and notifications. Whoever sees
 -- the base reads them, writing needs project.comment there. A comment is an object of its own and changes
--- neither the version of the entry nor who changed it last.
+-- neither the version of the entry nor who changed it last. With an entry in the trash its comments, who
+-- watches it and its notifications stay as they are and are back with it.
 
--- Whether the acting account sees the entry. The one place that decides it for comments, what is watched
--- and notifications, also in the worker, see app.deliver_entry_comment.
+-- Whether the acting account sees the entry, which nobody does while it, its table or its base is in the
+-- trash. The one place that decides it for comments, files, what is watched and notifications, also in the
+-- worker, see app.deliver_entry_comment.
 CREATE FUNCTION app.sees_base_entry(entry uuid) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT EXISTS (SELECT 1 FROM app.base_entry e
-                  WHERE e.id = entry AND app.has_place_permission(e.base_id, 'project.view'))
+                  WHERE e.id = entry AND app.has_place_permission(e.base_id, 'project.view')
+                    AND NOT app.is_base_entry_gone(e.id))
 $$;
 
 CREATE TABLE app.base_comment (
   id               uuid        NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
-  entry_id         uuid        NOT NULL REFERENCES app.base_entry (id) ON DELETE CASCADE,
+  entry_id         uuid        NOT NULL REFERENCES app.base_entry_with_trash (id) ON DELETE CASCADE,
   -- Those of the entry, from app.place_base_comment.
   base_id          uuid        NOT NULL,
   workspace_id     uuid        NOT NULL,
@@ -82,8 +85,8 @@ CREATE POLICY base_comment_update ON app.base_comment FOR UPDATE
         AND created_by_token IS NOT DISTINCT FROM app.acting_token()))
   );
 
--- Keeps the base of the entry from being archived until the end of the transaction, see app.hold_base_table.
--- Null when the account may not comment there, false for an archived base.
+-- Keeps the base of the entry from being archived until the end of the transaction, see app.hold_base_table,
+-- and the entry from being deleted. Null when the account may not comment there, false for an archived base.
 CREATE FUNCTION app.hold_commented_entry(entry uuid) RETURNS boolean
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -96,7 +99,9 @@ BEGIN
     RETURN NULL;
   END IF;
   SELECT b.archived_at INTO archived FROM app.base b WHERE b.id = place FOR SHARE;
-  RETURN archived IS NULL;
+  PERFORM 1 FROM app.base_entry e WHERE e.id = entry FOR SHARE;
+  -- Again: it may have been deleted meanwhile.
+  RETURN CASE WHEN app.sees_base_entry(entry) THEN archived IS NULL END;
 END;
 $$;
 
@@ -119,7 +124,7 @@ CREATE TRIGGER api_token_base_comment_name AFTER UPDATE ON app.api_token
 -- What concerns an entry has columns, indexes and policies of its own beside those for the other objects.
 ALTER TABLE app.watch
   DROP CONSTRAINT watch_check,
-  ADD COLUMN base_entry_id uuid REFERENCES app.base_entry (id) ON DELETE CASCADE,
+  ADD COLUMN base_entry_id uuid REFERENCES app.base_entry_with_trash (id) ON DELETE CASCADE,
   ADD CONSTRAINT watch_object_check CHECK (num_nonnulls(task_id, page_id, project_id, base_entry_id) = 1);
 CREATE UNIQUE INDEX watch_base_entry_idx ON app.watch (base_entry_id, account_id) WHERE base_entry_id IS NOT NULL;
 CREATE POLICY watch_base_entry ON app.watch FOR ALL
@@ -128,7 +133,7 @@ CREATE POLICY watch_base_entry ON app.watch FOR ALL
 
 ALTER TABLE app.notification
   DROP CONSTRAINT notification_object_check,
-  ADD COLUMN base_entry_id   uuid REFERENCES app.base_entry (id) ON DELETE CASCADE,
+  ADD COLUMN base_entry_id   uuid REFERENCES app.base_entry_with_trash (id) ON DELETE CASCADE,
   -- Only of a mention, like comment_id.
   ADD COLUMN base_comment_id uuid REFERENCES app.base_comment (id) ON DELETE CASCADE,
   ADD CONSTRAINT notification_object_check

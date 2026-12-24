@@ -1,6 +1,17 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  deleteBaseEntry,
+  deleteBaseField,
+  deleteBaseTable,
+  getBaseTable,
+  previewBaseFieldDeletion,
+  restoreBaseEntry,
+  restoreBaseField,
+  restoreBaseTable,
+} from "@/lib/bases";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { expire, got, purge } from "./bases-papierkorb-daten";
 import {
   baseUrl,
   filesScanned,
@@ -10,7 +21,10 @@ import {
   waitFor,
 } from "./stack";
 
-// Files at the entries of a base against the running stack: attached to an entry and in a field of it.
+// Files at the entries of a base against the running stack: attached to an entry and in a field of it. What
+// deletes and restores in the base runs against the runtime role through psql-db.ts.
+vi.mock("@/lib/db", async () => import("./psql-db"));
+
 const run = randomBytes(4).toString("hex");
 const names = [
   "manager", // manages the base, the project, the hidden project and the teamspace
@@ -153,10 +167,10 @@ const attached = (entry: string, who: Who = "viewer", more = "") =>
 const idsOf = (list: { id: string }[]) => list.map(({ id }) => id);
 const listed = async (query: string, who: Who = "viewer") =>
   (
-    await ok<List<{ name: string }>>(
+    await ok<List<{ name: string | null }>>(
       call(who, "GET", `${at()}/entries?fields=id,name&limit=100&${query}`),
     )
-  ).data.map(({ name }) => name);
+  ).data.flatMap(({ name }) => name ?? []);
 const filter = (comparison: "eq" | "ne") =>
   `filter=${encodeURIComponent(JSON.stringify({ [picture]: { [comparison]: null } }))}`;
 
@@ -606,13 +620,20 @@ describe("a file elsewhere", () => {
       sql(
         `SELECT COALESCE(project_id, teamspace_id) FROM app.file WHERE id = '${file}'`,
       );
-    const [used, mentioned, late, free] = [
+    const [used, discarded, mentioned, late, free] = [
       await upload("genannt.txt", `projects/${project}`),
+      await upload("genannt-weg.txt", `projects/${project}`),
       await upload("kommentiert.txt", `projects/${project}`),
       await upload("gleichzeitig.txt", `projects/${project}`),
       await upload("frei.txt", `projects/${project}`),
     ];
     const entry = await create("Nennt", [used]);
+    // Also in the trash, so that it is there when the entry comes back.
+    const { id } = await create("Nennt, gelöscht", [discarded]);
+    got(
+      await deleteBaseEntry({ accountId: ids.editor }, base, table, id, 1),
+      "deleted",
+    );
     await ok(
       call("editor", "POST", `${entryAt(entry.id)}/comments`, {
         body: `::file[x]{file="${mentioned}"}`,
@@ -621,6 +642,7 @@ describe("a file elsewhere", () => {
     );
     for (const [file, goes] of [
       [used, false],
+      [discarded, false],
       [mentioned, false],
       [free, true],
     ] as const) {
@@ -747,6 +769,206 @@ describe("a file in the trash", () => {
   });
 });
 
+describe("in the trash", () => {
+  const manager = { accountId: ids.manager };
+  type Kind = "entry" | "field" | "table";
+  /** An entry of a table of its own, with a file in its field and one attached. */
+  async function setUp() {
+    const table = await ok<{ id: string }>(
+      call("manager", "POST", `bases/${base}/tables`, { name: "Eigene" }),
+      201,
+    );
+    const path = `bases/${base}/tables/${table.id}`;
+    const field = await ok<{ id: string; version: number }>(
+      call("manager", "POST", `${path}/fields`, {
+        name: "Belege",
+        type: "file",
+      }),
+      201,
+    );
+    const [inField, onEntry] = [
+      await upload(`Feld-${table.id}.txt`, `projects/${project}`),
+      await upload(`Anhang-${table.id}.txt`, `projects/${project}`),
+    ];
+    const entry = await ok<Entry>(
+      call("editor", "POST", `${path}/entries`, {
+        values: { [field.id]: [inField] },
+      }),
+      201,
+    );
+    const at = `${path}/entries/${entry.id}`;
+    await ok(
+      call("editor", "POST", `${at}/attachments`, { file: onEntry }),
+      201,
+    );
+    /** Deletes one of them and returns what brings it back. */
+    const discard = {
+      entry: async () => {
+        const { version } = got(
+          await deleteBaseEntry(manager, base, table.id, entry.id, 1),
+          "deleted",
+        ).entry;
+        return () =>
+          restoreBaseEntry(manager, base, table.id, entry.id, version);
+      },
+      field: async () => {
+        const { version } = got(
+          await deleteBaseField(
+            manager,
+            base,
+            table.id,
+            field.id,
+            field.version,
+          ),
+          "deleted",
+        ).field;
+        return () =>
+          restoreBaseField(manager, base, table.id, field.id, version);
+      },
+      table: async () => {
+        const before = (await getBaseTable(manager, base, table.id))!;
+        const { version } = got(
+          await deleteBaseTable(manager, base, table.id, before.version),
+          "deleted",
+        ).table;
+        return () => restoreBaseTable(manager, base, table.id, version);
+      },
+    };
+    const stored = () =>
+      sql(
+        `SELECT string_agg(r::text, ';' ORDER BY r.file_id) FROM app.base_entry_file r WHERE r.entry_id = '${entry.id}'`,
+      );
+    return { table, field, entry, at, inField, onEntry, discard, stored };
+  }
+  const usages = (who: Who, file: string) =>
+    ok<List<Json> & { hidden: number }>(
+      call(who, "GET", `files/${file}/usages`),
+    );
+  const unused = { data: [], nextCursor: null, hidden: 0 };
+
+  it.each<Kind>(["entry", "field", "table"])(
+    "with its %s a file has no usage there, and all is as before once it is back",
+    async (kind) => {
+      const { table, field, entry, at, inField, onEntry, ...rest } =
+        await setUp();
+      const both = async () => {
+        const { values, files } = await ok<Entry>(call("editor", "GET", at));
+        const list = await call("editor", "GET", `${at}/attachments`);
+        return { values, files, attached: await list.json() };
+      };
+      const before = await both();
+      expect(before.values[field.id]).toEqual([inField]);
+      expect((await usages("editor", inField)).data).toHaveLength(1);
+      expect(await usages("plain", inField)).toMatchObject({ hidden: 1 });
+      const kept = rest.stored();
+      const bringBack = await rest.discard[kind]();
+
+      const gone = kind === "field" ? [inField] : [inField, onEntry];
+      for (const file of gone) {
+        for (const who of ["editor", "plain"] as const) {
+          expect(await usages(who, file), who).toEqual(unused);
+        }
+        const { usages: told } = await ok<{ usages: Json }>(
+          call("editor", "POST", "files/delete/preview", { files: [file] }),
+        );
+        expect(told).toMatchObject({ total: 0, hidden: 0 });
+        expect(
+          as(
+            "editor",
+            `SELECT count(*) FROM app.base_entry_file WHERE file_id = '${file}'`,
+          ),
+        ).toBe("0");
+      }
+      expect(
+        as(
+          "editor",
+          `SELECT count(*) FROM app.base_entry_files('${table.id}', ARRAY['${entry.id}']::uuid[], ARRAY['${field.id}']::uuid[])`,
+        ),
+      ).toBe("0");
+      if (kind === "field") {
+        const now = await both();
+        expect(now.values).not.toHaveProperty(field.id);
+        expect(now.files ?? {}).toEqual({});
+        expect(now.attached).toEqual(before.attached);
+      }
+      const writes: [Method, string, Body?][] = [
+        ["POST", `${at}/files?name=x.txt&field=${field.id}`, "x"],
+        ["PATCH", at, { version: 1, values: { [field.id]: [] } }],
+      ];
+      if (kind !== "field") {
+        writes.push(
+          ["GET", `${at}/attachments`],
+          ["POST", `${at}/attachments`, { file: inField }],
+          ["DELETE", `${at}/attachments/${onEntry}`],
+          ["POST", `${at}/files?name=x.txt`, "x"],
+        );
+        for (const statement of [
+          `SELECT app.attach_entry_file('${entry.id}', '${inField}')`,
+          `SELECT app.detach_entry_file('${entry.id}', '${onEntry}')`,
+        ]) {
+          expect(as("editor", statement), statement).toContain("ERROR");
+        }
+      }
+      for (const [method, path, body] of writes) {
+        expect(
+          await statusOf(call("editor", method, path, body)),
+          `${method} ${path}`,
+        ).toBe(kind === "field" ? 400 : 404);
+      }
+      expect(rest.stored()).toBe(kept);
+
+      expect(await bringBack()).toMatchObject({ status: "restored" });
+      expect(rest.stored()).toBe(kept);
+      expect(await both()).toEqual(before);
+      expect((await usages("editor", inField)).data).toHaveLength(1);
+      expect(await usages("plain", inField)).toMatchObject({ hidden: 1 });
+    },
+  );
+
+  it.each<Kind>(["entry", "field", "table"])(
+    "with its %s a file that is deleted meanwhile is not available afterwards",
+    async (kind) => {
+      const { field, at, inField, discard } = await setUp();
+      const bringBack = await discard[kind]();
+      await remove("editor", inField);
+      expect(await bringBack()).toMatchObject({ status: "restored" });
+      const held = async () =>
+        (await ok<Entry>(call("editor", "GET", at))).files[field.id];
+      expect(await held()).toEqual({ files: [], hidden: 0, unavailable: 1 });
+      await restore("editor", inField);
+      expect((await held())!.files).toMatchObject([{ id: inField }]);
+    },
+  );
+
+  it.each<Kind>(["entry", "field", "table"])(
+    "its %s ends with what it names, and the files stay",
+    async (kind) => {
+      const { table, field, entry, inField, onEntry, discard, stored } =
+        await setUp();
+      await discard[kind]();
+      const id = { table, field, entry }[kind].id;
+      expire(kind, id);
+      await purge([kind, id]);
+      const left = stored();
+      expect(left).not.toContain(inField);
+      if (kind === "field") expect(left).toContain(onEntry);
+      else expect(left).toBe("");
+      for (const file of [inField, onEntry]) {
+        expect(await statusOf(call("editor", "GET", `files/${file}`))).toBe(
+          200,
+        );
+      }
+    },
+  );
+
+  it("a field with files tells before how many entries have some", async () => {
+    const { table, field } = await setUp();
+    expect(
+      await previewBaseFieldDeletion(manager, base, table.id, field.id),
+    ).toMatchObject({ status: "ok", entryCount: 1, commentCount: 0 });
+  });
+});
+
 describe("the scan", () => {
   it("keeps a file with whoever uploaded it until it is released", async () => {
     const entry = await create("Fund");
@@ -821,7 +1043,6 @@ describe("a file", () => {
           kind: "entry",
           id,
           title: name,
-          symbol: null,
           placeKind: "base",
           placeId: base,
           placeName: "Geräte",

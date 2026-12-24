@@ -84,7 +84,7 @@ const link = z
       .nullable()
       .meta({
         description:
-          "Of kind entry the table whose entries are linked. null: the account may not see it. Always null for every other kind. Read the field again when the changes tell that access to a base came or went.",
+          "Of kind entry the table whose entries are linked. null: the account may not see it, or it is deleted. Always null for every other kind. Read the field again when the changes tell that access to a base came or went.",
       }),
   })
   .nullable()
@@ -129,7 +129,7 @@ const lookup = z
     linkFieldId,
     aggregation: z.enum(LOOKUP_AGGREGATIONS).nullable().meta({
       description:
-        "null: the account may not see what it reads. Its value is then empty at every entry.",
+        "null: the account may not see what it reads, or that is deleted. Its value is then empty at every entry.",
     }),
     target: z
       .object({
@@ -170,16 +170,15 @@ const formulaInput = z
     description:
       "The text of a formula with the names of the fields, or as it is stored.",
   });
-const dependentFields = z.array(
-  z.object({
-    id: z.uuid(),
-    name: z.string(),
-    tableId: z.uuid(),
-    tableName: z.string(),
-    baseId: z.uuid(),
-    baseName: z.string(),
-  }),
-);
+export const dependentFieldSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  tableId: z.uuid(),
+  tableName: z.string(),
+  baseId: z.uuid(),
+  baseName: z.string(),
+});
+const dependentFields = z.array(dependentFieldSchema);
 const formula = z
   .object({
     text: z.string().nullable().meta({
@@ -201,7 +200,7 @@ const formula = z
   .nullable()
   .meta({
     description:
-      "Only for type formula, null for every other. text, stored and result are null when it depends on something that the account may not see.",
+      "Only for type formula, null for every other. text, stored and result are null when it depends on something that the account may not see, and result alone when that is deleted.",
   });
 const defaultValue = valueField.meta({
   description:

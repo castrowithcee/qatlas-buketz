@@ -704,6 +704,74 @@ describe("five linked tables", () => {
   });
 });
 
+describe("an entry that somebody deleted", () => {
+  const source = () =>
+    fileOf("geloescht", [
+      {
+        id: "g",
+        name: "Geräte",
+        fields: [text("Name"), link("Teile", "g", true)],
+        entries: [
+          { id: "g1", values: { Name: "Bohrer", Teile: ["g2"] } },
+          { id: "g2", values: { Name: "Akku" } },
+        ],
+      },
+    ]);
+
+  it("neither comes back nor a second time, and is told", async () => {
+    const base = newBase();
+    expectComplete(await execute(await prepare(base, source())), 2);
+    const entries = `/api/v1/bases/${base}/tables/${tablesOf(base).Geräte!}/entries`;
+    const id = sql(
+      `SELECT entry_id FROM app.base_import_origin WHERE base_id = '${base}' AND origin_id = 'g2'`,
+    );
+    const remove = async () => {
+      const { version } = await ok<{ version: number }>(
+        await send("GET", `${entries}/${id}`),
+      );
+      const { results } = await ok<{ results: { version: number }[] }>(
+        await send("POST", `${entries}/delete`, "editor", {
+          entries: [{ id, version }],
+        }),
+      );
+      return results[0]!.version;
+    };
+    // Deleted after the preview, which had found it.
+    const seen = await prepare(base, source());
+    expect(seen.summary).toMatchObject({ same: 2, new: 0 });
+    const version = await remove();
+    const before = stateOf(base);
+    const late = await execute(seen);
+    expect(late.execution).toMatchObject({ skipped: 1, created: 0 });
+    // And deleted before.
+    const own = await prepare(base, source());
+    expect(own.summary).toMatchObject({ skipped: 1, new: 0 });
+    const done = await execute(own, "different");
+    expect((await executed(own.id)).get("g2")).toMatchObject({
+      result: "skipped",
+      problems: [{ code: "in_trash", field: null }],
+    });
+    expect(done.reconciliation).toMatchObject({
+      entries: { source: 2, base: 1, missing: 0, skipped: 1 },
+      absentEntries: 0,
+    });
+    expect(stateOf(base)).toBe(before);
+    expect(
+      sql(
+        `SELECT count(*) FROM app.base_entry_with_trash WHERE base_id = '${base}'`,
+      ),
+    ).toBe("2");
+
+    // Back, it is the one that the import knows.
+    await ok(
+      await send("POST", `${entries}/restore`, "editor", {
+        entries: [{ id, version }],
+      }),
+    );
+    expectComplete(await execute(await prepare(base, source())), 2);
+  });
+});
+
 describe("overwriting", () => {
   /** Devices that each lend to one, so that a loan can move from one to another. */
   const devices = (

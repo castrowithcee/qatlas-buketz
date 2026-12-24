@@ -50,6 +50,7 @@ async function selectEntry(
   );
   if (!rows[0]) return null;
   const shape = await loadShape(client, tableId);
+  if (shape.fields.length === 0) return null;
   const entries = [toEntry(rows[0], shape)];
   const linked = await addLinked(client, tableId, shape, entries);
   return (
@@ -150,12 +151,17 @@ export async function holdTable(
   ) {
     return { status: "forbidden" };
   }
-  const { rows } = await client.query<{ workspaceId: string; open: boolean }>(
+  const { rows } = await client.query<{
+    workspaceId: string;
+    open: boolean | null;
+  }>(
     `SELECT workspace_id AS "workspaceId", app.hold_base_table(id) AS open
        FROM base_table WHERE id = $1`,
     [tableId],
   );
-  const { workspaceId, open } = rows[0]!;
+  // Both when the table was deleted while this waited for its lock.
+  if (!rows[0] || rows[0].open === null) return { status: "not_found" };
+  const { workspaceId, open } = rows[0];
   return open ? { status: "ok", workspaceId } : { status: "archived" };
 }
 
@@ -328,7 +334,14 @@ type Outcome = {
   baseId: string;
   /** Null at the other end. */
   outcome:
-    "created" | "changed" | "same" | "conflict" | keyof typeof REFUSALS | null;
+    | "created"
+    | "changed"
+    | "same"
+    | "conflict"
+    /** Deleted since it was read. */
+    | "gone"
+    | keyof typeof REFUSALS
+    | null;
   fieldId: string | null;
   version: number;
   /** Whether it has this version since now. */
@@ -364,6 +377,8 @@ function toResult({
       return { status: "changed", id, version };
     case "conflict":
       return { status: "version_conflict", currentVersion: version };
+    case "gone":
+      return { status: "no_entry" };
     default:
       return {
         status: "invalid_value",

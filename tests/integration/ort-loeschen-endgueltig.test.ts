@@ -334,7 +334,7 @@ COMMIT;`);
       "file",
       "file_folder",
       "file_version",
-      "base_entry_link",
+      "base_entry_link_with_trash",
       "search_entry",
       "search_trash_entry",
     ]);
@@ -439,12 +439,12 @@ COMMIT;`);
       file: file.id,
     });
     const files = await leavesNothing("base", base, [
-      "base_table",
-      "base_field",
-      "base_link",
-      "base_lookup",
-      "base_entry",
-      "base_entry_link",
+      "base_table_with_trash",
+      "base_field_with_trash",
+      "base_link_with_trash",
+      "base_lookup_with_trash",
+      "base_entry_with_trash",
+      "base_entry_link_with_trash",
       "base_comment",
       "base_entry_file",
       "file",
@@ -458,7 +458,8 @@ COMMIT;`);
     );
     expect(left.values[contracts.name]).toBe("Vertrag");
     expect(left.values[link.id]).toBeUndefined();
-    expect(left.values[count.id]).toBe(0);
+    // Nothing can be counted over a link that leads nowhere any more.
+    expect(left.values[count.id]).toBeUndefined();
     for (const by of [link, names, count]) {
       const { data } = await get<{ data: Item[] }>(
         `${contracts.path}/entries?sort=values.${by.id}&limit=10`,

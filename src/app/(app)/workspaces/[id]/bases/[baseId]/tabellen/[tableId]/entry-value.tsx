@@ -132,6 +132,7 @@ export function EntryValue({
   people: BasePerson[];
   short?: boolean;
 }) {
+  if (field.lacks) return <Chip>Nicht verfügbar</Chip>;
   if (field.type === "link") {
     const { targets = [], hidden = 0 } = links?.[field.id] ?? {};
     const all = [values[field.id] ?? []].flat().length;

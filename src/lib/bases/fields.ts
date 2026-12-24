@@ -37,7 +37,7 @@ import { lockBase, UUID, type Refused } from "./shared";
 /**
  * The fields of a table, in the order its managers gave them. The first one is the name of an
  * entry. Reading needs project.view in the base, writing project.manage. A field keeps its type
- * and is never removed. A field of type link leads to the entries of a table of the workspace, which
+ * and can be deleted, see trash.ts. A field of type link leads to the entries of a table of the workspace, which
  * may have a field for the other side, or to its tasks, projects or pages. One of type lookup reads
  * a field of the entries that such a field leads to, or counts them, whenever an entry is read. One of
  * type formula is calculated from other fields, see formula-store.ts. The files in one of type file are
@@ -131,6 +131,8 @@ type FieldRow = Omit<BaseField, "formula"> & {
   position: string;
   /** Null as well when the actor may not see it. */
   formula: Pick<StoredFormula, "result" | "stored"> | null;
+  /** Whether something that it depends on is deleted. Nothing of what is hidden tells that. */
+  lacks: boolean;
 };
 
 const COLUMNS = `bf.id, bf.table_id AS "tableId", bf.name, bf.description, bf.type,
@@ -160,7 +162,7 @@ const COLUMNS = `bf.id, bf.table_id AS "tableId", bf.name, bf.description, bf.ty
        CASE WHEN bf.type = 'formula' THEN (
          SELECT json_build_object('result', m.result, 'stored', m.stored)
            FROM base_formula m WHERE m.field_id = bf.id) END AS formula,
-       bf.required, bf.default_value AS "defaultValue", bf.version, bf.position::text AS position`;
+       bf.required, bf.default_value AS "defaultValue", bf.version, bf.lacks, bf.position::text AS position`;
 /** The text of a formula takes showFormulas. */
 const toField = (row: FieldRow): BaseField => ({
   id: row.id,
@@ -230,6 +232,22 @@ export function getBaseField(
     if (!(await seesTable(client, baseId, tableId))) return null;
     const field = await selectBaseField(client, tableId, fieldId);
     return field && toFieldWithFormula(client, field);
+  });
+}
+
+/** The fields of a table that are not available, because something that they depend on is deleted. */
+export function listLackingBaseFields(
+  actor: Actor,
+  baseId: string,
+  tableId: string,
+): Promise<Set<string>> {
+  return withActingAccount(actor, async (client) => {
+    if (!(await seesTable(client, baseId, tableId))) return new Set<string>();
+    const { rows } = await client.query<{ id: string }>(
+      "SELECT id FROM base_field WHERE table_id = $1 AND lacks",
+      [tableId],
+    );
+    return new Set(rows.map(({ id }) => id));
   });
 }
 
@@ -504,8 +522,8 @@ export async function copyFields(
     found.rows.map(({ id }) => id),
   );
   const options = await client.query<{ id: string }>(
-    "SELECT id FROM base_field_option WHERE table_id = $1 ORDER BY field_id, position, id",
-    [fromTableId],
+    `SELECT id FROM base_field_option WHERE field_id = ANY ($1::uuid[]) ORDER BY field_id, position, id`,
+    [found.rows.map(({ id }) => id)],
   );
   const copies = (rows: { id: string }[]) =>
     JSON.stringify(
@@ -558,7 +576,7 @@ export async function copyFields(
     `INSERT INTO base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, position, active)
      SELECT ($4::jsonb ->> o.id::text)::uuid, o.workspace_id, o.base_id, $2::uuid,
             ($3::jsonb ->> o.field_id::text)::uuid, o.name, o.color, o.position, o.active
-       FROM base_field_option o WHERE o.table_id = $1`,
+       FROM base_field_option o WHERE o.table_id = $1 AND $4::jsonb ->> o.id::text IS NOT NULL`,
     [fromTableId, toTableId, fieldIds, optionIds],
   );
   const copyOf = JSON.parse(fieldIds) as Record<string, string>;
@@ -637,7 +655,7 @@ async function checkLookup(
   | { status: "ok"; linkFieldId: string; target: BaseField | null }
 > {
   const through = await selectBaseField(client, tableId, lookup.linkFieldId);
-  if (!through?.link) return { status: "unknown_link_field" };
+  if (!through?.link || through.lacks) return { status: "unknown_link_field" };
   const linkFieldId = through.id;
   if (lookup.aggregation === "count") {
     return { status: "ok", linkFieldId, target: null };
@@ -660,7 +678,7 @@ async function checkLookup(
 }
 
 /** Locks the base, and for another side also its base, in the order of their ids like every writer. */
-async function lockBothBases(
+export async function lockBothBases(
   client: PoolClient,
   baseId: string,
   otherId: string | null,
@@ -746,7 +764,8 @@ export async function createBaseField(
   const otherName = otherSide ? normalizeEntryName(otherSide.name) : null;
   if (otherSide && otherName === null) return { status: "invalid_other_name" };
   return withActingAccount<CreateBaseFieldResult>(actor, async (client) => {
-    if (input.formula !== undefined || input.lookup) {
+    // Also for a link, whose table nobody deletes meanwhile.
+    if (input.formula !== undefined || input.lookup || link) {
       await lockFormulas(client, baseId);
     }
     const target =
@@ -866,6 +885,18 @@ export async function createBaseField(
     await recordNewFields(client, base.workspaceId, added);
     return { status: "created", field };
   });
+}
+
+/** Whether it is the first field of its table, which has to stay. */
+export async function namesEntries(
+  client: PoolClient,
+  field: { id: string; tableId: string },
+): Promise<boolean> {
+  const { rows } = await client.query<{ id: string }>(
+    "SELECT id FROM base_field WHERE table_id = $1 ORDER BY position, id LIMIT 1",
+    [field.tableId],
+  );
+  return rows[0]?.id === field.id;
 }
 
 export type BaseFieldChange = {

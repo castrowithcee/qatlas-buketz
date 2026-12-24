@@ -3,6 +3,7 @@ import { MAX_FORMULA_CHAIN } from "@/lib/formulas/limits";
 import {
   errorAt,
   fitsResult,
+  resettleFormulas,
   schemaOf,
   settleFormulas,
   type PlannedField,
@@ -309,4 +310,68 @@ it("puts an error where the text names the field", () => {
   expect(at(id(TAXED))).toMatchObject({ start: 4, end: 11 });
   expect(at(id(AMOUNT))).toMatchObject({ start: 14, end: 16 });
   expect(at(null)).toMatchObject({ start: 0, end: 16 });
+});
+
+describe("resettleFormulas", () => {
+  const resettle = (
+    replaced: PlannedField[],
+    back: number[] = [TAXED, TOTAL, MOST, AGAIN],
+  ) => {
+    const byId = new Map(replaced.map((one) => [one.id, one]));
+    const all = fields().map((one) => byId.get(one.id) ?? one);
+    const added = replaced.filter(({ id }) => !all.some((o) => o.id === id));
+    return resettleFormulas([...all, ...added], new Set(back.map(id)));
+  };
+
+  it("writes nothing where all is as before", () => {
+    expect(resettle([])).toEqual({ writes: [], unfit: [] });
+  });
+
+  it("writes what formulas result in now, also over others", () => {
+    const { writes, unfit } = resettle([
+      field(PRICE, "number", { ...goods, format: EURO }),
+    ]);
+    expect(unfit).toEqual([]);
+    expect(writes).toMatchObject([
+      { id: id(TAXED), result: { kind: "number", format: EURO } },
+      { id: id(TOTAL), result: { kind: "number", format: EURO } },
+    ]);
+  });
+
+  it("finds a formula and a lookup that do not fit any more, but not what reads them", () => {
+    // F6 is a date by now, and F9 reads F7.
+    expect(
+      resettle(
+        [
+          field(AMOUNT, "date"),
+          formula(AGAIN, "F6 * 2", [AMOUNT]),
+          formula(9, "F7 + 1", [AGAIN]),
+        ],
+        [TOTAL, AGAIN, 9],
+      ),
+    ).toEqual({ writes: [], unfit: [id(TOTAL), id(AGAIN)] });
+    // Nothing is the greatest of texts.
+    expect(
+      resettle(
+        [
+          formula(TAXED, '"x"', [], goods, {
+            bases: [],
+            result: { kind: "text" },
+          }),
+        ],
+        [MOST],
+      ),
+    ).toEqual({ writes: [], unfit: [id(MOST)] });
+  });
+
+  it("breaks a circle that arose without the restored ones, and only there", () => {
+    // F6 became a formula over F9 while F7, which F9 reads, was away.
+    const circle = [
+      formula(AMOUNT, "F9 * 2", [9]),
+      formula(9, "F7 + 1", [AGAIN]),
+    ];
+    const { unfit } = resettle(circle, [AGAIN]);
+    expect(unfit).toEqual([id(AGAIN)]);
+    expect(() => resettle(circle, [MOST])).toThrow("The formulas of a table");
+  });
 });
