@@ -500,8 +500,8 @@ async function areActive(
   return result.rows.length === ids.length;
 }
 
-/** Checks references that are chosen anew. */
-async function checkReferences(
+/** Checks references that are chosen anew, also ahead of the change that will use them. */
+export async function checkReferences(
   client: PoolClient,
   workspaceId: string,
   projectIds: string[],

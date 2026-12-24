@@ -19,6 +19,7 @@ export const EVENT_LABELS: Record<
   status: "Status geändert",
   new_task: "Neue Aufgabe",
   page_change: "Seite geändert",
+  automation: "Hinweis einer Regel",
 };
 export const DEADLINE_LABELS = {
   tomorrow: "Morgen fällig",
