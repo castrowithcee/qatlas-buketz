@@ -93,7 +93,7 @@ test("keeps width, fold and folded groups over a reload", async ({
     .click();
   await expect(sidebar).toBeHidden();
 
-  await page.reload();
+  await reload(page);
   await expect(sidebar).toBeHidden();
   await hydrated(expand);
   await expand.click();
