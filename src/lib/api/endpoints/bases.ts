@@ -15,6 +15,7 @@ import { baseFieldEndpoints } from "./base-fields";
 import { baseImportEndpoints } from "./base-imports";
 import { baseTrashEndpoints } from "./base-trash";
 import { baseViewEndpoints } from "./base-views";
+import { baseWebhookEndpoints } from "./base-webhooks";
 import {
   teamspaceMemberChangeSchema,
   teamspaceMemberCreationSchema,
@@ -360,6 +361,7 @@ export const basesEndpoints: Endpoint[] = [
   ...baseCommentEndpoints,
   ...baseViewEndpoints,
   ...baseAutomationEndpoints,
+  ...baseWebhookEndpoints,
   ...baseButtonEndpoints,
   ...baseTrashEndpoints,
   ...baseImportEndpoints,

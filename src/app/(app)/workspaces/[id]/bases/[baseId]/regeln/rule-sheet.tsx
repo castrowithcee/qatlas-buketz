@@ -8,7 +8,7 @@ import { Field, Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
 import { PlacePicker } from "@/app/_ui/place-picker";
 import { EMPTIED, WhenValue } from "@/app/_ui/rules/when-value";
-import { baseFieldsPath } from "@/lib/auth/routes";
+import { baseFieldsPath, placeSettingsPath } from "@/lib/auth/routes";
 import { BASE_TRIGGER_TYPES } from "@/lib/automations/base-rules";
 import { TITLE_MAX_LENGTH } from "@/lib/tasks/rules";
 import { saveRuleAction } from "./actions";
@@ -39,6 +39,7 @@ const ACTION_LABELS: Record<BaseActionType, string> = {
   set_field: "Feld im Eintrag setzen",
   create_task: "Aufgabe anlegen",
   notify: "Person benachrichtigen",
+  call_webhook: "Webhook auslösen",
 };
 
 const FAILED =
@@ -160,6 +161,8 @@ export function RuleSheet({
   const texts = target ? (draft.values[target.id] ?? defaultTexts(target)) : [];
   const condition = (watched && draft.when[watched.id]) || ANY;
   const noButton = on === "entry.button_pressed" && triggerFields.length === 0;
+  const noWebhook =
+    draft.then === "call_webhook" && choices.webhooks.length === 0;
   const setCondition = (next: Condition) =>
     set({ when: { ...draft.when, [watched!.id]: next } });
 
@@ -190,7 +193,7 @@ export function RuleSheet({
   return (
     <FormSheet
       title={rule ? "Regel bearbeiten" : "Regel anlegen"}
-      submit={noButton ? null : rule ? "Speichern" : "Anlegen"}
+      submit={noButton || noWebhook ? null : rule ? "Speichern" : "Anlegen"}
       error={
         error?.part
           ? undefined
@@ -363,6 +366,31 @@ export function RuleSheet({
           onChange={({ target }) => set({ recipient: target.value })}
         />
       )}
+      {draft.then === "call_webhook" &&
+        (noWebhook ? (
+          <Notice>
+            Lege zuerst unter{" "}
+            <Link
+              href={placeSettingsPath(
+                workspaceId,
+                { kind: "base", id: baseId },
+                "/webhooks",
+              )}
+              className="underline"
+            >
+              Webhooks
+            </Link>{" "}
+            einen Webhook an.
+          </Notice>
+        ) : (
+          <Select
+            label="Webhook"
+            empty={draft.webhookId ? undefined : PICK}
+            options={choices.webhooks}
+            value={draft.webhookId}
+            onChange={({ target }) => set({ webhookId: target.value })}
+          />
+        ))}
       {at("action")}
       <p className="text-muted text-[0.8125rem]">
         Änderungen durch eine Regel lösen keine weitere Regel aus.
