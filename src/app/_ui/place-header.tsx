@@ -11,6 +11,7 @@ import { newPagePath } from "@/lib/auth/routes";
 import { buttonClass } from "./button";
 import { Chip } from "./chip";
 import { COPY, copyLink } from "./copy-link";
+import { DeletePlaceSheet } from "./delete-place";
 import { Notice } from "./form";
 import { Icon } from "./icons";
 import { Menu } from "./menu";
@@ -20,6 +21,7 @@ import { Rename } from "./rename";
 import {
   ARCHIVE,
   ArchiveProjectConfirm,
+  DELETE,
   KINDS,
   placeForm,
   placeItems,
@@ -92,6 +94,7 @@ export function PlaceHeader({
     version: number;
   } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState<{
     tone: "info" | "error";
     text: string;
@@ -128,6 +131,8 @@ export function PlaceHeader({
       // There is no way back for a project.
       if (kind === "project") setConfirming(true);
       else await archive();
+    } else if (id === DELETE.id) {
+      setDeleting(true);
     } else if (id === COPY.id) {
       const { tone, text } = await copyLink(home);
       tell(tone, text);
@@ -234,6 +239,12 @@ export function PlaceHeader({
           name={place.name}
           onClose={() => setConfirming(false)}
           onConfirm={() => void archive()}
+        />
+      )}
+      {deleting && (
+        <DeletePlaceSheet
+          place={{ ...place, kind }}
+          onClose={() => setDeleting(false)}
         />
       )}
     </div>

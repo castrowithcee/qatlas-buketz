@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { MouseEvent, ReactNode } from "react";
 import {
+  basePath,
   commentPath,
   filePath,
   pagePath,
@@ -61,7 +62,7 @@ export function hitPath(hit: ShownHit): string | null {
     case "teamspace":
       return teamspacePath(workspaceId, id);
     case "base":
-      return null;
+      return basePath(workspaceId, id);
     case "personal":
       return personalPath(workspaceId, id);
   }

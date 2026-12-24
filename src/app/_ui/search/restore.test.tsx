@@ -173,7 +173,13 @@ it("is always about what is deleted, whatever the address says", () => {
     within(screen.getByRole("group", { name: "Art" }))
       .getAllByRole("button")
       .map(({ textContent }) => textContent),
-  ).toEqual(["Alles 0", "Aufgaben 0", "Seiten 0", "Dateien 0"]);
+  ).toEqual([
+    "Alles 0",
+    "Aufgaben 0",
+    "Seiten 0",
+    "Dateien 0",
+    "Projekte und Teamspaces 0",
+  ]);
 });
 
 it("offers restoring only for what is deleted", () => {
@@ -243,6 +249,26 @@ it("leaves the focus on the message after the last hit", async () => {
   await click(restoreButton("Seite"));
   expect(document.activeElement!.textContent).toContain("wiederhergestellt");
   expect(reload).toHaveBeenCalledWith("p1");
+});
+
+it("restores a place as itself with one click", async () => {
+  const place = { kind: "base", id: "b", name: "Lager" } as const;
+  const trash = show([
+    hit("Lager", { ...place, place: { ...place, archived: false }, deletion }),
+  ]);
+  expect(list().getByRole("listitem").textContent).toContain("Base");
+  expect(screen.queryByRole("button", { name: /An anderem Ort/ })).toBeNull();
+  await click(restoreButton("Lager"));
+  expect(trash.restore).toHaveBeenCalledExactlyOnceWith({
+    kind: "base",
+    id: "b",
+    workspaceId: "w",
+    version: 4,
+  });
+  expect(screen.getByText(/„Lager“\s+wiederhergestellt/)).toBeDefined();
+  expect(
+    screen.getByRole("link", { name: "Öffnen" }).getAttribute("href"),
+  ).toBe("/workspaces/w/bases/b");
 });
 
 it.each([

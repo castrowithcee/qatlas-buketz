@@ -14,7 +14,13 @@ import { BoardColumn, laneId, LANES } from "@/app/_ui/lane";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { Rename } from "@/app/_ui/rename";
 import { Sheet } from "@/app/_ui/sheet";
-import { ARCHIVE, placeForm, RENAME } from "@/app/_ui/sidebar-actions";
+import {
+  ARCHIVE,
+  DELETE,
+  endingItems,
+  placeForm,
+  RENAME,
+} from "@/app/_ui/sidebar-actions";
 import { SYMBOL, useSymbolWindow } from "@/app/_ui/symbol-window";
 import { useWatch, withWatch } from "@/app/_ui/watch";
 import { projectPath, projectSettingsPath } from "@/lib/auth/routes";
@@ -208,10 +214,17 @@ const STATUS = "status:";
 export function ProjectMenu({ project }: { project: ProjectRow }) {
   const router = useRouter();
   const openSymbol = useSymbolWindow();
-  const { workspaceId, statuses, setRenaming, setStatus, askArchive, tell } =
-    useProjects();
+  const {
+    workspaceId,
+    statuses,
+    setRenaming,
+    setStatus,
+    askArchive,
+    askDelete,
+    tell,
+  } = useProjects();
   const [choosing, setChoosing] = useState(false);
-  const { id, name, archived, canManage, statusId } = project;
+  const { id, name, canManage, statusId } = project;
   const watch = useWatch({ kind: "project", id }, (tone, text) =>
     tell({ tone, text }),
   );
@@ -247,7 +260,7 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
           : []),
         COPY,
         { id: "settings", label: "Einstellungen", icon: "settings" },
-        ...(canManage && !archived ? [ARCHIVE] : []),
+        ...(canManage ? endingItems(project) : []),
       ];
 
   async function select(chosen: string) {
@@ -262,6 +275,7 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
     } else if (chosen === RENAME.id) setRenaming(project);
     else if (chosen === SYMBOL.id) openSymbol({ kind: "project", id, name });
     else if (chosen === ARCHIVE.id) askArchive(project);
+    else if (chosen === DELETE.id) askDelete(project);
     else if (chosen === COPY.id) {
       tell(await copyLink(projectPath(workspaceId, id)));
     } else router.push(projectSettingsPath(workspaceId, id));

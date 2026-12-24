@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppPage } from "@/app/_ui/app-page";
+import { followPlaces } from "@/app/_ui/follow-changes";
 import { NotFoundText, notFoundTitle } from "@/app/_ui/not-found";
 import { hasKeptTexts, takeKeptTexts } from "@/app/_ui/open-pages";
 import {
@@ -21,6 +22,7 @@ import { collabTaskName } from "@/lib/pages/collab-protocol";
 
 const PLACE =
   /^\/workspaces\/[^/]+\/(projekte|bases)\/([^/]+)(?:\/aufgaben\/([^/]+))?/;
+const WORKSPACE = /^\/workspaces\/([^/]+)\/./;
 
 /**
  * An address without a page. It is also what is left of a project, base or task that got lost while it was
@@ -70,6 +72,20 @@ export function NotFoundPage({ accountId }: { accountId?: string }) {
       left = true;
     };
   }, [accountId, pathname]);
+
+  // Next.js keeps this page at its address, so only a load brings back a place that was restored.
+  // Texts are only here, so they stay.
+  const workspaceId = WORKSPACE.exec(pathname)?.[1];
+  const canReload = texts?.length === 0;
+  useEffect(() => {
+    if (!workspaceId || !canReload) return;
+    return followPlaces(
+      workspaceId,
+      ({ id, kind }) =>
+        kind === "access_gained" && pathname.split("/").includes(id),
+      () => window.location.reload(),
+    );
+  }, [workspaceId, pathname, canReload]);
 
   return (
     <AppPage title={texts || wasPage ? UNAVAILABLE : notFoundTitle}>

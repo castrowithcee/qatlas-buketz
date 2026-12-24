@@ -263,6 +263,7 @@ describe("TOON", () => {
     const own = randomUUID(); // a text of the first project, converted in the preview
     const task = randomUUID();
     const teamspace = randomUUID();
+    const deletedPlace = randomUUID();
     const personal = randomUUID();
     const base = randomUUID();
     const table = randomUUID();
@@ -442,7 +443,11 @@ INSERT INTO app.object_link (workspace_id, source_page_id, target_task_id) VALUE
 INSERT INTO app.page_reference (page_id, workspace_id, block_id, target_project_id) VALUES ('${parentPage}', '${data[0]!.id}', 'b', '${projects[0]}');
 INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUES ('${parentPage}', '${data[0]!.id}', 'f', '${usedFile}');
 INSERT INTO app.symbol (workspace_id, project_id, page_id, icon, color) VALUES
-  ('${data[0]!.id}', NULL, NULL, 'wine', NULL), ('${data[0]!.id}', '${projects[0]}', NULL, NULL, '#4a7fe0'), ('${data[0]!.id}', NULL, '${parentPage}', 'leaf', '#3f9b57');`,
+  ('${data[0]!.id}', NULL, NULL, 'wine', NULL), ('${data[0]!.id}', '${projects[0]}', NULL, NULL, '#4a7fe0'), ('${data[0]!.id}', NULL, '${parentPage}', 'leaf', '#3f9b57');
+INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${deletedPlace}', '${data[0]!.id}', 'X, ${run}');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  SELECT '${deletedPlace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
+INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedPlace}', '${data[0]!.id}', 'teamspace');`,
     );
     expect(out).not.toContain("ERROR");
     const lists = Object.entries(doc.paths)
@@ -494,10 +499,11 @@ INSERT INTO app.symbol (workspace_id, project_id, page_id, icon, color) VALUES
     expect(lists).toContain(`/api/v1/workspaces/${data[0]!.id}/tasks`);
     for (const path of lists) {
       forgetRequests();
-      // Webhooks are only for a person.
-      const who: Record<string, string> = path.includes("/webhooks")
-        ? { Cookie: cookies.u }
-        : bearer(tok.u.token);
+      // Webhooks and deleted places are only for a person.
+      const who: Record<string, string> =
+        path.includes("/webhooks") || path.endsWith("/trash/places")
+          ? { Cookie: cookies.u }
+          : bearer(tok.u.token);
       // Versions and the pages of an import are told apart by their number, mapped values by their name.
       const key =
         /\/versions$|\/(page|base)-imports\/.+\/(preview|execution)$/.test(path)
