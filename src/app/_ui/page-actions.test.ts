@@ -119,6 +119,7 @@ it("asks for a drop that only makes the pages public", async () => {
     pages: 1,
     newReaders: [],
     losingReaders: [],
+    newHistoryReaders: [],
     losesAccess: false,
     files: {
       moving: [],

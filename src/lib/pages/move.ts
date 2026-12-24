@@ -9,6 +9,7 @@ import {
   checkTarget,
   compareReaders,
   lockPlaces,
+  selectNewHistoryReaders,
   type PlaceReader,
 } from "@/lib/places/target";
 import {
@@ -57,7 +58,7 @@ import { lockTreeOf, recordPage } from "./write";
  * say where the page shall be, so an outdated picture of the tree ends there or in a refusal.
  */
 
-type Source = {
+export type Source = {
   workspaceId: string;
   placeId: string;
   kind: PagePlace["kind"];
@@ -69,7 +70,7 @@ type Source = {
 type AccessRefusal = { status: "not_found" | "forbidden" };
 
 /** The page as it is under the lock of its tree, if the actor may edit it. */
-async function selectSource(
+export async function selectSource(
   client: PoolClient,
   pageId: string,
 ): Promise<({ status: "ok" } & Source) | AccessRefusal> {
@@ -271,7 +272,7 @@ type Transfer = {
 };
 
 /** The page and everything below it, one more than may move when there are too many. */
-async function selectSubtree(
+export async function selectSubtree(
   client: PoolClient,
   pageId: string,
 ): Promise<string[]> {
@@ -362,6 +363,8 @@ export type PageMovePreview =
       newReaders: PlaceReader[];
       /** Who sees the place the page is in now but not the target. */
       losingReaders: PlaceReader[];
+      /** Who sees the history and the earlier versions of the pages for the first time then. */
+      newHistoryReaders: PlaceReader[];
       /** Of the files that lie where the pages are now. */
       files: PageFilesPreview;
       /** They do not come back with the pages. */
@@ -398,6 +401,7 @@ export async function previewPageMove(
           pages,
           newReaders: [],
           losingReaders: [],
+          newHistoryReaders: [],
           losesAccess: false,
           files: NO_FILES_PREVIEW,
           endingShares: NO_ENDING_SHARES,
@@ -407,11 +411,17 @@ export async function previewPageMove(
       const files = await previewPageFiles(client, ids, source.placeId, read);
       if (!files) return UNREAD;
       const readers = await compareReaders(client, source.placeId, target.id);
-      const endingShares = await selectEndingShares(client, pageId, ids);
+      const newHistoryReaders = await selectNewHistoryReaders(
+        client,
+        source.placeId,
+        target.id,
+      );
+      const endingShares = await selectEndingShares(client, [pageId], ids);
       return {
         status: "ok" as const,
         pages,
         ...readers,
+        newHistoryReaders,
         losesAccess: readers.losingReaders.length > 0 || endingShares.total > 0,
         files,
         endingShares,
@@ -563,9 +573,9 @@ function move(
  * Deleted at the old place and new at the other, so its members learn nothing about where the pages
  * went. Call it last, before that of the files.
  */
-async function recordMove(
+export async function recordMove(
   client: PoolClient,
-  source: Source,
+  source: Pick<Source, "workspaceId" | "placeId" | "parentId">,
   targetId: string,
   pages: { id: string; version: number }[],
 ): Promise<void> {

@@ -605,6 +605,10 @@ export const pagePlacePreviewSchema = z.object({
     description:
       "Who sees the current place and would not see the pages in the target.",
   }),
+  newHistoryReaders: z.array(readerSchema).meta({
+    description:
+      "Who sees the history and the earlier versions of the pages for the first time then, as they go along. Empty when nobody does.",
+  }),
   files: z
     .object({
       ...pageFilesShape,

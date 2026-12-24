@@ -158,6 +158,10 @@ export type PageAnswer = { message: string } & (
         PageMovePreview,
         { status: "ok" }
       >["losingReaders"];
+      newHistoryReaders: Extract<
+        PageMovePreview,
+        { status: "ok" }
+      >["newHistoryReaders"];
       files: ShownFiles;
       endingShares: EndingShares;
       publicChange: PublicChange;
@@ -382,10 +386,11 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
   if (preview.status !== "ok") return placeRefusal(preview.status);
   const { pages, newReaders, losingReaders, losesAccess, endingShares } =
     preview;
-  const { publicChange } = preview;
+  const { newHistoryReaders, publicChange } = preview;
   const files = shownFiles(preview.files);
   const readers = newReaders.map(({ id }) => id).sort();
   const losers = losingReaders.map(({ id }) => id).sort();
+  const history = newHistoryReaders.map(({ id }) => id).sort();
   const shown = {
     status: "preview" as const,
     message: "",
@@ -395,6 +400,7 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
       pages,
       readers,
       losers,
+      history,
       seenFiles(files),
       seenShares(endingShares),
       seenPublic(publicChange),
@@ -402,6 +408,7 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
     pages,
     newReaders,
     losingReaders,
+    newHistoryReaders,
     files,
     endingShares,
     publicChange,
@@ -409,6 +416,7 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
   const intent = field(form, "intent");
   const isPlain =
     readers.length === 0 &&
+    history.length === 0 &&
     !losesAccess &&
     !changesPublic(publicChange) &&
     files.left.length + files.leftHidden === 0;

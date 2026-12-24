@@ -2,7 +2,9 @@ import { randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  movePagesToPlace,
   previewPageMove,
+  previewPagesMove,
   previewPageRestoration,
   publicReturnOf,
 } from "@/lib/pages";
@@ -637,6 +639,26 @@ describe("the preview of a move", () => {
     ).toEqual({ ...none, hidden: true, opened: true });
     await endPublicShare(owner, share.id, share.version);
     await endPublicShare(owner, at.id, at.version);
+    await endPublicShare(owner, whole.id, whole.version);
+  });
+
+  it("tells the same for several pages that go together", async () => {
+    const [first, second] = [await create("Erste"), await create("Zweite")];
+    const shares = [await open(pageOf(first)), await open(pageOf(second))];
+    const whole = await open(space());
+    const pages = [first, second].map(({ id }) => ({
+      id,
+      version: versionOf(id),
+    }));
+    const target = { kind: "teamspace" as const, id: other.teamspace };
+    expect(await previewPagesMove(member, pages, target)).toMatchObject({
+      publicChange: { ending: 2, hidden: false, opened: true },
+    });
+    expect(await movePagesToPlace(member, pages, target)).toMatchObject({
+      status: "moved",
+    });
+    for (const share of shares) await expectEnded(share);
+    expect(await statusOf(`${whole.path}/${first.id}`)).toBe(200);
     await endPublicShare(owner, whole.id, whole.version);
   });
 

@@ -40,6 +40,7 @@ it("shows the preview before a page comes back to a public place", async () => {
     pages: 1,
     newReaders: [],
     losingReaders: [],
+    newHistoryReaders: [],
     files: {
       moving: [],
       left: [],

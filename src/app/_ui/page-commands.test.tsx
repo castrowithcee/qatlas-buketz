@@ -17,6 +17,8 @@ import {
   vi,
 } from "vitest";
 import type { PageAnswer } from "./page-actions";
+import type { NavWorkspace } from "./nav-entries";
+import { OwnPlacesProvider } from "./own-places";
 import { PageCommands, PageMenu } from "./page-commands";
 import { dropZone } from "./drag";
 import { PageTree } from "./page-tree";
@@ -161,6 +163,49 @@ describe("the menu of a page", () => {
       "Als Archiv exportieren",
       "Löschen",
     ]);
+  });
+
+  it("offers handing over in an own place, to places of the team only", async () => {
+    pages = [];
+    render(
+      <OwnPlacesProvider
+        workspaces={[
+          {
+            ownPlaces: [place.id],
+            personalProjects: ["mine"],
+          } as unknown as NavWorkspace,
+        ]}
+      >
+        <PageCommands workspaceId="w" place={place} canEdit>
+          <PageMenu
+            place={place}
+            page={{ ...page("a"), hasChildren: false }}
+            steps={{}}
+            parents={[]}
+          />
+        </PageCommands>
+      </OwnPlacesProvider>,
+    );
+    answer = () => ({
+      status: "places",
+      message: "",
+      places: [
+        { id: "mine", kind: "project", name: "Meins" },
+        { id: "q", kind: "teamspace", name: "Lager" },
+      ],
+    });
+    await choose("a", "Ans Team übergeben");
+    const dialog = screen.getByRole("dialog", {
+      name: "„Seite a“ ans Team übergeben",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /^Teamspace oder Projekt:/ }),
+    );
+    expect(
+      screen
+        .getAllByRole("menuitemradio")
+        .map(({ textContent }) => textContent),
+    ).toEqual(["Lager"]);
   });
 
   it("offers sharing to who manages the place, also where nothing can be edited", async () => {
@@ -420,6 +465,7 @@ describe("the sheets", () => {
     ],
     losingReaders: [],
     publicChange: { ending: 0, hidden: false, opened: false },
+    newHistoryReaders: [],
     endingShares: { total: 0, shares: [] },
   });
 
@@ -722,6 +768,7 @@ describe("dragging a page", () => {
       publicChange: { ending: 0, hidden: false, opened: false },
       endingShares: { total: 2, shares: [] },
       losingReaders: [],
+      newHistoryReaders: [],
       files: {
         moving: 0,
         left: [],

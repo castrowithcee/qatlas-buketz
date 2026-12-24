@@ -10,7 +10,8 @@ import { Field } from "./form";
 import { FormSheet } from "./form-sheet";
 import { Icon } from "./icons";
 import { MovingFiles } from "./moving-files-note";
-import { LosingReaders } from "./new-readers";
+import { HistoryReaders, LosingReaders } from "./new-readers";
+import { useOwnPlaces } from "./own-places";
 import type { PageAnswer } from "./page-actions";
 import { PublicChangeNote } from "./public-change-note";
 import type { SheetProps } from "./page-commands";
@@ -349,8 +350,13 @@ export function TargetLevel({
   );
 }
 
-export function PlaceSheet(props: SheetProps) {
+/** To another place; with team to a place of the team only, as handing the page over. */
+export function PlaceSheet({
+  team,
+  ...props
+}: SheetProps & { team?: boolean }) {
   const { page, send, onDone, onClose } = props;
+  const { personal } = useOwnPlaces();
   const asked = useAsked(props, "places");
   const [targetId, setTargetId] = useState("");
   const [shown, setShown] = useState<
@@ -360,13 +366,23 @@ export function PlaceSheet(props: SheetProps) {
   const preview = shown?.of === targetId ? shown : null;
   const [copyLeft, setCopyLeft] = useState(false);
   const [error, setError] = useState<string>();
-  const places = asked?.status === "places" ? asked.places : null;
+  const found = asked?.status === "places" ? asked.places : null;
+  const places =
+    found && team
+      ? found.filter(({ id, kind }) => kind !== "personal" && !personal.has(id))
+      : found;
   const target = places?.find(({ id }) => id === targetId);
   return (
     <FormSheet
-      title={`„${page.title}“ verschieben`}
+      title={`„${page.title}“ ${team ? "ans Team übergeben" : "verschieben"}`}
       submit={
-        places?.length ? (preview ? "Jetzt verschieben" : "Weiter") : null
+        places?.length
+          ? preview
+            ? team
+              ? "Übergeben"
+              : "Jetzt verschieben"
+            : "Weiter"
+          : null
       }
       error={
         error ??
@@ -399,13 +415,14 @@ export function PlaceSheet(props: SheetProps) {
       {!asked && <p role="status">Wird geladen…</p>}
       {places?.length === 0 && (
         <p>
-          Es gibt keinen anderen Ort in diesem Workspace, an dem du bearbeiten
-          darfst.
+          {team
+            ? "Es gibt keinen Teamspace und kein Projekt des Teams, in dem du bearbeiten darfst."
+            : "Es gibt keinen anderen Ort in diesem Workspace, an dem du bearbeiten darfst."}
         </p>
       )}
       {places && places.length > 0 && (
         <PlacePicker
-          label="Neuer Ort"
+          label={team ? "Teamspace oder Projekt" : "Neuer Ort"}
           name="target"
           empty="Ort wählen"
           places={places}
@@ -421,6 +438,7 @@ export function PlaceSheet(props: SheetProps) {
         {preview && target && (
           <MovePreview
             preview={preview}
+            team={team}
             name={target.name}
             copyLeft={copyLeft}
             onCopyLeft={setCopyLeft}
@@ -431,25 +449,44 @@ export function PlaceSheet(props: SheetProps) {
   );
 }
 
-type Preview = Extract<PageAnswer, { status: "preview" }>;
+export function TeamSheet(props: SheetProps) {
+  return <PlaceSheet {...props} team />;
+}
+
+type Preview = Pick<
+  Extract<PageAnswer, { status: "preview" }>,
+  | "pages"
+  | "newReaders"
+  | "losingReaders"
+  | "newHistoryReaders"
+  | "files"
+  | "endingShares"
+  | "publicChange"
+>;
 
 /** Whether the choice is still offered after the preview has changed. */
 const canCopy = ({ files }: Preview) =>
   files.copyable > 0 && !files.isTooMuchToCopy;
 
-function MovePreview({
+export function MovePreview({
   preview: {
     pages,
     newReaders,
     losingReaders,
+    newHistoryReaders,
     files,
     endingShares,
     publicChange,
   },
   name,
+  team = false,
+  selected = 1,
   ...choice
 }: {
   preview: Preview;
+  team?: boolean;
+  /** How many pages were chosen. */
+  selected?: number;
   /** Of the target. */
   name: string;
   copyLeft: boolean;
@@ -463,7 +500,9 @@ function MovePreview({
       <p className="wrap-anywhere">
         {pages === 1
           ? `1 Seite kommt nach „${name}“.`
-          : `${pages} Seiten kommen nach „${name}“: diese Seite und ${pages === 2 ? "1 Unterseite" : `${pages - 1} Unterseiten`}.`}
+          : selected > 1
+            ? `${pages} Seiten kommen nach „${name}“, Unterseiten mitgezählt.`
+            : `${pages} Seiten kommen nach „${name}“: diese Seite und ${pages === 2 ? "1 Unterseite" : `${pages - 1} Unterseiten`}.`}
       </p>
       {newReaders.length === 0 ? (
         <p>Niemand bekommt dadurch neu Zugriff.</p>
@@ -485,6 +524,9 @@ function MovePreview({
       )}
       {(losingReaders.length > 0 || endingShares.total === 0) && (
         <LosingReaders readers={losingReaders} />
+      )}
+      {(team || newHistoryReaders.length > 0) && (
+        <HistoryReaders readers={newHistoryReaders} />
       )}
       <EndingSharesNote {...endingShares} />
       <PublicChangeNote {...publicChange} />
