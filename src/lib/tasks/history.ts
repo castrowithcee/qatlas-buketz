@@ -114,6 +114,11 @@ export type HistoryEntry = HistoryChange & {
   createdAt: string;
   /** Whether the entry names a task or project the actor does not see. Its values are null then. */
   hidden: boolean;
+  /**
+   * The rule that made the change for the account, null for a change without one. Its ids are null for whoever
+   * does not manage its project, and once it is deleted.
+   */
+  automation: { id: string | null; projectId: string | null } | null;
 };
 
 export type ListHistoryResult =
@@ -124,7 +129,10 @@ export type ListHistoryResult =
 export const HISTORY_COLUMNS = `h.id, h.field, ${entryActor("h")} AS actor,
   CASE WHEN NOT v.hidden THEN h.old_value END AS "oldValue",
   CASE WHEN NOT v.hidden THEN h.new_value END AS "newValue",
-  v.hidden, ${instant("h.created_at")} AS "createdAt"`;
+  v.hidden, ${instant("h.created_at")} AS "createdAt",
+  CASE WHEN h.automation_id IS NOT NULL THEN
+    (SELECT json_build_object('id', r.id, 'projectId', r.place_id)
+       FROM (SELECT) one LEFT JOIN automation r ON r.id = h.automation_id) END AS automation`;
 const NAMED_TASK = "(COALESCE(h.new_value, h.old_value) #>> '{}')::uuid";
 /** shows: SQL for a further condition on the id of a task that an entry names. */
 export const historyFrom = (shows: (id: string) => string) => `task_history h

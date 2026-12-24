@@ -26,7 +26,7 @@ const notificationShape = {
   id: z.uuid(),
   event: z.enum(NOTIFICATION_EVENTS).meta({
     description:
-      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed.",
+      "The last thing that happened. mention: a comment, the description of a task or a page mentions this account. assignment: the task was assigned to it. comment: somebody commented on the task. status: the status of the task changed. new_task: a task was added to the project. page_change: title, type or content of the page changed. deadline_near: a deadline is tomorrow or in an hour. deadline_overdue: a deadline has passed. automation: a rule of a project of the task tells this account.",
   }),
   events: z.array(z.enum(NOTIFICATION_EVENTS)).meta({
     description: "Everything that happened, each kind once.",

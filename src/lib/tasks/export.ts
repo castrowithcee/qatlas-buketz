@@ -415,10 +415,21 @@ export function listHistoryForExport(
         hidden,
         actor: by,
         createdAt,
+        automation,
       }) => ({
         owner,
         entry: exportedEntry(
-          { id, field, oldValue, newValue, hidden, actor: by, createdAt },
+          {
+            id,
+            field,
+            oldValue,
+            newValue,
+            hidden,
+            actor: by,
+            createdAt,
+            // Rules are not part of an export, and one may belong to a personal area.
+            automation: automation && { id: null, projectId: null },
+          },
           visibleFields,
           people,
         ),

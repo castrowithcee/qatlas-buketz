@@ -159,6 +159,17 @@ describe("bundlesOf", () => {
     ).toEqual(["53", "42", "1"]);
   });
 
+  it("keeps what a rule did for somebody apart from what they did", () => {
+    const byRule = { actors: [{ ...ada, byRule: true }] };
+    expect(
+      bundles(
+        entry("3", "10:20", byRule),
+        entry("2", "10:19", byRule),
+        entry("1", "10:18", { actors: [ada] }),
+      ),
+    ).toEqual(["32", "1"]);
+  });
+
   it("ends a bundle at another actor, a token of the same account and a new day", () => {
     expect(
       bundles(
