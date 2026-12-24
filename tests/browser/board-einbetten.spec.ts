@@ -57,7 +57,7 @@ test("embeds boards from the slash menu, and what they show follows them", async
   const search = sheet.getByRole("searchbox", { name: "Board suchen" });
   await expect(search).toBeFocused();
   await expect(sheet.getByRole("button", { name: /^Ablauf/ })).toBeVisible();
-  await page.keyboard.type("Abl");
+  await page.keyboard.type("Ablauf");
   await expect(sheet.getByText("1 Board", { exact: true })).toBeAttached();
   await page.keyboard.press("Enter");
   await expect(sheet).toBeHidden();

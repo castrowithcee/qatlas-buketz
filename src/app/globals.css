@@ -689,7 +689,7 @@ body {
       align-items: center;
       column-gap: 0.5rem;
       margin-inline: 0;
-      border: 1px solid var(--line);
+      border: 1px solid var(--border);
       border-radius: var(--radius-content);
       overflow: hidden;
       font-size: 0.875rem;
@@ -733,7 +733,7 @@ body {
       max-width: none;
       margin: 0;
       padding: 0.75rem;
-      border-top: 1px solid var(--line);
+      border-top: 1px solid var(--border);
       border-radius: 0;
       object-fit: contain;
     }
