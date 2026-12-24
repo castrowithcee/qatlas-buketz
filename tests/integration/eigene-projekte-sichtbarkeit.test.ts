@@ -462,6 +462,41 @@ describe("the owner and the invited", () => {
       }
     }
   });
+
+  it("miss it in the export of the workspace, like everybody else", async () => {
+    forgetRequests();
+    type Exported = {
+      fields: { id: string }[];
+      tasks: {
+        id: string;
+        projects: { id: string }[];
+        customFields: object;
+        history: { field: string }[] | null;
+      }[];
+      notIncluded: object;
+    };
+    for (const n of ["member", "friend", "owner"] as const) {
+      const exported = await ok<Exported>(
+        call(n, "GET", `/workspaces/${ws.own}/export`),
+      );
+      const text = JSON.stringify(exported);
+      for (const id of [project, section.id, page.id, file.id, MARK]) {
+        expect(text, n).not.toContain(id);
+      }
+      for (const id of [task.id, trashed.id, purged.id]) {
+        expect(text, n).not.toContain(id);
+      }
+      const shown = exported.tasks.find(({ id }) => id === team.task);
+      // Seen in the private project alone, so not part of the export of the invited.
+      if (n === "friend") expect(shown).toBeUndefined();
+      else {
+        expect(shown, n).toMatchObject({ customFields: {} });
+        expect(shown!.projects.map(({ id }) => id)).toEqual([team.project]);
+        expect(JSON.stringify(shown!.history)).not.toContain(field);
+        expect(exported.notIncluded, n).toMatchObject({ projects: 0 });
+      }
+    }
+  }, 60_000);
 });
 
 describe("what a project of the team names in it", () => {
