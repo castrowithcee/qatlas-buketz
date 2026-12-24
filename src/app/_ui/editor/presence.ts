@@ -18,16 +18,18 @@ export type Person = {
 
 export type AgentChange = Extract<CollabMessage, { type: "agent" }>;
 
-export type Presence = ReturnType<typeof createPresence>;
+export type Presence = ReturnType<typeof createPresence<AgentChange>>;
 
-export function createPresence(awareness: Awareness) {
+export function createPresence<Change extends { type: "agent" } = AgentChange>(
+  awareness: Awareness,
+) {
   let names = new Map<string, string>();
   const numbers = new Map<string, number>();
   /** Stays the same one while only cursors move. */
   let people: Person[] = [];
   let shown = "";
   const listeners = new Set<() => void>();
-  const agentListeners = new Set<(change: AgentChange) => void>();
+  const agentListeners = new Set<(change: Change) => void>();
 
   function others(): Person[] {
     const result: Person[] = [];
@@ -67,13 +69,14 @@ export function createPresence(awareness: Awareness) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    onAgent(listener: (change: AgentChange) => void) {
+    onAgent(listener: (change: Change) => void) {
       agentListeners.add(listener);
       return () => void agentListeners.delete(listener);
     },
     /** A stateless message of the service. */
     receive(payload: string) {
-      const message = JSON.parse(payload) as CollabMessage;
+      const message = JSON.parse(payload) as
+        Change | Extract<CollabMessage, { type: "names" }>;
       if (message.type === "agent") {
         agentListeners.forEach((listener) => listener(message));
       } else if (message.type === "names") {

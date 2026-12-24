@@ -20,7 +20,11 @@ import {
   WORKSPACE_EXPORT_FORMAT,
   WORKSPACE_EXPORT_FORMAT_VERSION,
 } from "./workspace-format";
-import { exportedSymbol, ownAreaLists } from "./workspace-lists";
+import {
+  exportedSymbol,
+  ownAreaLists,
+  type ListedBoard,
+} from "./workspace-lists";
 import { zip, type ZipEntry } from "./zip";
 
 const REFERENCES_PAGE = 1000;
@@ -116,6 +120,7 @@ async function* entries(
 
   // Few bytes each.
   const files: { id: string; version: number }[] = [];
+  const boards: ListedBoard[] = [];
   const document = {
     format: WORKSPACE_EXPORT_FORMAT,
     formatVersion: WORKSPACE_EXPORT_FORMAT_VERSION,
@@ -125,11 +130,15 @@ async function* entries(
       workspaceId,
       enterPlaces,
       onFile: (id, version) => files.push({ id, version }),
+      onBoard: (board) => boards.push(board),
     }),
   };
   yield* archiveEntries(blocks(jsonText(document)), {
     actor,
     files,
+    boards,
+    scope: "own",
+    enterPlaces,
     documentDone,
     check,
     signal,

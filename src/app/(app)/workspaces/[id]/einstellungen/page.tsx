@@ -55,7 +55,7 @@ export default async function WorkspaceSettingsPage({
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-semibold">Papierkorb</h2>
         <p className="text-muted text-sm">
-          So lange lassen sich gelöschte Aufgaben, Seiten und Dateien
+          So lange lassen sich gelöschte Aufgaben, Seiten, Boards und Dateien
           wiederherstellen. Gerechnet wird ab dem Löschen, auch für das, was
           schon im Papierkorb liegt. Obergrenze der Instanz:{" "}
           {daysLabel(maxDays)}.

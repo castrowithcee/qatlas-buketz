@@ -18,7 +18,6 @@ import {
   it,
   vi,
 } from "vitest";
-import { useEffect } from "react";
 import type { CommentItem } from "@/app/_ui/comments/comment-data";
 import type { Change } from "@/app/_ui/follow-changes";
 import { dropUnsent } from "@/app/_ui/use-save";
@@ -64,12 +63,10 @@ vi.mock("@/app/_ui/watch-actions", () => ({
 vi.mock("@/app/(app)/hinweise/actions", () => ({
   markReadAction: server.markRead,
 }));
-// The text fields stay what they are without the editor.
-vi.mock("@/app/_ui/editor/markdown-editor", () => ({
-  MarkdownEditor: ({ onCannotShow }: { onCannotShow: () => void }) => {
-    useEffect(() => onCannotShow());
-    return null;
-  },
+// The text fields stay what they are without the editor. Mocked here and not where it is imported on demand,
+// which a slow machine has answered with the real one.
+vi.mock("@/app/_ui/use-lazy-component", () => ({
+  useLazyComponent: () => ({ Component: undefined, hasFailed: true }),
 }));
 vi.mock("next/navigation", () => import("./test-address"));
 type Follower = { refresh: () => void; concerns: (change: Change) => boolean };
