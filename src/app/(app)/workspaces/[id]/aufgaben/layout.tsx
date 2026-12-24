@@ -3,7 +3,7 @@ import { AppPage } from "@/app/_ui/app-page";
 import { requireSession } from "@/lib/auth/page";
 import { myTasksPath } from "@/lib/auth/routes";
 import { sessionActor } from "../projekte/[projectId]/project";
-import { loadMyTasks } from "./data";
+import { loadMyTasks, projectLabel } from "./data";
 import { LiveTasks } from "./live-tasks";
 import { NewMyTask } from "./new-my-task";
 
@@ -22,8 +22,8 @@ export default async function MyTasksLayout({
   const actor = await sessionActor();
   const loaded = actor && (await loadMyTasks(actor, workspaceId));
   if (!loaded) notFound();
-  const editable = loaded.projects.flatMap(({ id, name, canEdit }) =>
-    canEdit ? [{ id, name }] : [],
+  const editable = loaded.projects.flatMap((project) =>
+    project.canEdit ? [{ id: project.id, name: projectLabel(project) }] : [],
   );
   return (
     <AppPage

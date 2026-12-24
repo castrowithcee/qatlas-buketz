@@ -71,8 +71,8 @@ export function memberEntry(
   const { name, groups, ownRoleId } = member;
   const tasks = place === "project" ? TASKS : "";
   const through = groups.map((group) => `„${group.name}“`).join(", ");
-  // Only the owner of a personal area has a role there without a membership.
-  const isOwner = place === "personal" && ownRoleId === null;
+  // Only the owner of a personal area has a role without a membership, in it and in its projects.
+  const isOwner = ownRoleId === null && groups.length === 0;
   return {
     kind: "user",
     id: member.userId,

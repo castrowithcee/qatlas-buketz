@@ -37,6 +37,15 @@ import {
   type ViewSource,
 } from "../projekte/[projectId]/aufgaben/view-options";
 
+/** How a choice of projects tells the ones in personal areas from those of the team. */
+export const projectLabel = ({
+  name,
+  personalAreaId,
+}: {
+  name: string;
+  personalAreaId: string | null;
+}) => (personalAreaId ? `${name} (persönlich)` : name);
+
 /** What "Meine Aufgaben" offers the actor; null when it is no member of the workspace. */
 export const loadMyTasks = cache(async (actor: Actor, workspaceId: string) => {
   const setup = await getMyTaskSetup(actor, workspaceId);
@@ -50,10 +59,10 @@ export const loadMyTasks = cache(async (actor: Actor, workspaceId: string) => {
     labels: data.catalogs.labels,
     sections: [],
     people: setup.people,
-    projects: setup.projects.map(({ id, name, color }) => ({
-      id,
-      name,
-      color,
+    projects: setup.projects.map((project) => ({
+      id: project.id,
+      name: projectLabel(project),
+      color: project.color,
     })),
     fields: setup.fields,
   };
@@ -67,7 +76,10 @@ export const loadMyTasks = cache(async (actor: Actor, workspaceId: string) => {
         { canEdit, members: [], fieldIds },
       ]),
     ),
-    moveProjects: await listMoveProjects(actor, workspaceId),
+    moveProjects: (await listMoveProjects(actor, workspaceId)).map((target) => {
+      const own = setup.projects.find(({ id }) => id === target.id);
+      return own ? { ...target, name: projectLabel(own) } : target;
+    }),
   };
   return { source, place, projects: setup.projects };
 });

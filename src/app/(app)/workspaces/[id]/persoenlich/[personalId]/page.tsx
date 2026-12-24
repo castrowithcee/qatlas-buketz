@@ -4,7 +4,9 @@ import { Disclosure } from "@/app/_ui/section";
 import { encodeCursor } from "@/lib/api/query";
 import { listFilesPage } from "@/lib/files";
 import { listPersonal } from "@/lib/personal";
+import { ownProjects } from "../../../../own-workspaces";
 import { SharedAreas } from "../shared-areas";
+import { PersonalProjects } from "./personal-projects";
 import { requirePersonal } from "./personal";
 import { PersonalFiles, type ListedFile } from "./personal-files";
 
@@ -19,7 +21,7 @@ export default async function PersonalOverviewPage({
 }) {
   const { id, personalId } = await params;
   const { actor, personal } = await requirePersonal(id, personalId);
-  const [files, found] = await Promise.all([
+  const [files, found, projects] = await Promise.all([
     listFilesPage(
       actor,
       { kind: "personal", id: personalId },
@@ -30,6 +32,7 @@ export default async function PersonalOverviewPage({
       },
     ),
     personal.own ? listPersonal(actor, id) : null,
+    personal.own ? ownProjects(id) : null,
   ]);
   const owner = personal.owner?.name ?? "Gelöschtes Konto";
   const items = (files?.items ?? []) as ListedFile[];
@@ -57,6 +60,13 @@ export default async function PersonalOverviewPage({
           </p>
         )}
       </div>
+      {projects && (projects.canCreate || projects.own.length > 0) && (
+        <PersonalProjects
+          workspaceId={id}
+          projects={projects.own}
+          canCreate={projects.canCreate}
+        />
+      )}
       <PlacePages
         actor={actor}
         workspaceId={id}
@@ -80,7 +90,13 @@ export default async function PersonalOverviewPage({
           next={files?.next ? encodeCursor(files.next) : null}
         />
       </section>
-      {found && <SharedAreas workspaceId={id} areas={found.areas} />}
+      {found && (
+        <SharedAreas
+          workspaceId={id}
+          areas={found.areas}
+          projects={projects?.shared ?? []}
+        />
+      )}
     </>
   );
 }

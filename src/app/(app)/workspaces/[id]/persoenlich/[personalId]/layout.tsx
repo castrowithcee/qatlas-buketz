@@ -1,6 +1,7 @@
 import { PlacePage } from "@/app/_ui/app-page";
 import { LivePlace } from "@/app/_ui/live-place";
 import { maxFileBytes } from "@/lib/files/upload";
+import { ownProjects } from "../../../../own-workspaces";
 import { PersonalHeader } from "./personal-header";
 import { requirePersonal } from "./personal";
 
@@ -14,6 +15,7 @@ export default async function PersonalLayout({
 }) {
   const { id, personalId } = await params;
   const { actor, personal } = await requirePersonal(id, personalId);
+  const projects = personal.own ? await ownProjects(id) : null;
   return (
     <LivePlace
       key={personalId}
@@ -32,6 +34,7 @@ export default async function PersonalLayout({
               canManage: personal.canManage,
             }}
             maxFileBytes={maxFileBytes()}
+            canAddProjects={projects?.canCreate ?? false}
           />
         }
       >
