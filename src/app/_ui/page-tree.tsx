@@ -182,7 +182,11 @@ function PageNode({
         overview={overview}
         detail={
           <>
-            {isPublic && <PublicMark />}
+            {isPublic && (
+              <span className={overview ? "mr-3 inline-flex" : "contents"}>
+                <PublicMark />
+              </span>
+            )}
             {overview && page.lastChange && (
               <span className="text-muted w-60 shrink-0 text-sm max-lg:hidden">
                 <span className="sr-only">Zuletzt bearbeitet: </span>

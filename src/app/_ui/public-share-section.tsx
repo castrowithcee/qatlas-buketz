@@ -37,9 +37,8 @@ function reads(
         ? "1 Seite"
         : `alle ${pages} Seiten`
       : `diese Seite${below > 0 ? ` und ${counted(below, "Unterseite", "Unterseiten")}` : ""}`;
-  const with_ =
-    files > 0 ? `, dazu ${counted(files, "Datei", "Dateien")},` : "";
-  return `Jeder mit dem Link liest ${what}${with_} auch ohne Konto. Neue ${kind === "teamspace" ? "Seiten" : "Unterseiten"} kommen automatisch dazu.`;
+  const with_ = files > 0 ? `, dazu ${counted(files, "Datei", "Dateien")}` : "";
+  return `Jeder mit dem Link liest ${what}${with_}, auch ohne Konto. Neue ${kind === "teamspace" ? "Seiten" : "Unterseiten"} kommen automatisch dazu.`;
 }
 
 /** The public link of a page or a teamspace, in its sheet "Teilen". */
