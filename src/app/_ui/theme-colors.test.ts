@@ -71,6 +71,7 @@ const TEXT = [
   ),
   ["accent-fg", "accent"] as const,
   ["bg", "fg"] as const,
+  ...pairs(["swipe-fg"], ["swipe", "swipe-positive", "swipe-negative"]),
 ];
 // Outlines of controls and of the focus, and the colours of the status shapes.
 const SHAPES = pairs(
