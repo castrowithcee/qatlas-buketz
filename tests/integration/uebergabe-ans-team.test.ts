@@ -120,7 +120,7 @@ const contentsOf = (pages: string[], files: string[]) => {
       `SELECT string_agg(id || name || version, ',' ORDER BY id) FROM app.file WHERE id IN (${list(files)})`,
     ),
     fileVersions: sql(
-      `SELECT string_agg(file_id || number || storage_key, ',' ORDER BY file_id, number) FROM app.file_version WHERE file_id IN (${list(files)})`,
+      `SELECT string_agg(file_id || ':' || number || storage_key, ',' ORDER BY file_id, number) FROM app.file_version WHERE file_id IN (${list(files)})`,
     ),
   };
 };

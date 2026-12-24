@@ -5,8 +5,8 @@
 -- What is stored about a project being private goes with the area: the mark of the place, app.task_project.grants
 -- and app.field_value.private_in. Everything else is derived from them.
 
--- As before, and a place can leave the area. No policy lets the runtime role update a place, only the
--- functions here do.
+-- As before, and app.hand_over_projects can take a place out of its area. No policy lets the runtime role
+-- update a place.
 CREATE OR REPLACE FUNCTION app.place_keep() RETURNS trigger
   LANGUAGE plpgsql
   SET search_path = pg_catalog, pg_temp
@@ -14,7 +14,8 @@ AS $$
 BEGIN
   IF (OLD.id, OLD.workspace_id, OLD.kind) = (NEW.id, NEW.workspace_id, NEW.kind)
      AND (OLD.area_id IS NULL AND NEW.area_id IS NOT NULL AND app.place_is_new(OLD.id)
-       OR OLD.area_id IS NOT NULL AND NEW.area_id IS NULL) THEN
+       OR OLD.area_id IS NOT NULL AND NEW.area_id IS NULL
+         AND current_setting('buketz.hands_over', true) = 'on') THEN
     RETURN NEW;
   END IF;
   RAISE EXCEPTION 'a place cannot change' USING ERRCODE = 'check_violation';
@@ -241,7 +242,9 @@ BEGIN
       FROM app.task_project tp
      WHERE tp.task_id = ANY (entering) AND tp.grants AND tp.project_id <> ALL (projects));
 
+  PERFORM set_config('buketz.hands_over', 'on', true);
   UPDATE app.place SET area_id = NULL WHERE id = ANY (projects);
+  PERFORM set_config('buketz.hands_over', '', true);
   -- All of these tasks have a project of the team now, see app.set_task_grants.
   UPDATE app.task_project tp SET grants = NOT tp.grants
     FROM app.place pl

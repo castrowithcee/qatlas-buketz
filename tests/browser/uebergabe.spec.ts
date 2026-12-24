@@ -18,12 +18,19 @@ async function openArea(page: Page, workspace: string) {
   return new URL(page.url()).pathname;
 }
 
+/** In WebKit the refresh of the page before may interrupt it. */
+const goTo = (page: Page, path: string) =>
+  expect(async () => {
+    await page.goto(path);
+  }).toPass();
+
 async function addPage(page: Page, area: string, name: string) {
-  await page.goto(`${area}/seiten/neu`);
+  await goTo(page, `${area}/seiten/neu`);
   const title = page.getByLabel("Titel", { exact: true });
   await hydrated(title);
   await title.fill(name);
   await title.press("Enter");
+  await expect(page).toHaveURL(/\/seiten\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
 
@@ -102,7 +109,7 @@ test("hands over two pages at once on a phone", async ({ page, member }) => {
   await addPage(page, area, "Erste");
   await addPage(page, area, "Zweite");
 
-  await page.goto(area);
+  await goTo(page, area);
   const menu = page.getByRole("button", {
     name: "Aktionen für Persönlicher Bereich",
   });
