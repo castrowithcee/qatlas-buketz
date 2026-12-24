@@ -8,6 +8,7 @@ import {
   utcDate,
   type EntryActor,
 } from "@/lib/tasks/sql";
+import { PUSH_JOB } from "./push/job";
 import {
   MAX_UNREAD_COUNT,
   NOTIFICATION_DAYS,
@@ -18,6 +19,7 @@ import {
 export * from "./deadlines";
 export * from "./mentions";
 export * from "./rules";
+export * from "./settings";
 export * from "./watch";
 
 /**
@@ -26,6 +28,9 @@ export * from "./watch";
  * and only while the actor sees the object: otherwise a notification does not exist, neither in the list nor in a number.
  * The policies of app.notification hold all of that. Queries for several name the account as well,
  * because only then an index serves them: the policies also have a case for the worker.
+ *
+ * What the account does not want to see in the app (in_app) is left out of the list and all numbers, but
+ * can still be sent to a phone and opened from there.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -90,6 +95,8 @@ export function listNotifications(
   actor: Actor,
   input: {
     unread?: boolean;
+    /** Only this one, also when the app does not list it. */
+    id?: string;
     limit: number;
     after: NotificationPosition | null;
   },
@@ -110,7 +117,8 @@ export function listNotifications(
               ${instant("n.read_at")} AS "readAt", ${micros("n.shown_at")}::text AS at
          FROM (SELECT * FROM (
                  SELECT n.*, ${KNOWS} AS knows, ${SHOWN_AT} AS shown_at FROM notification n
-                  WHERE n.account_id = $4 ${input.unread ? "AND n.read_at IS NULL" : ""}) n
+                  WHERE n.account_id = $4 ${input.id ? "AND n.id = $5" : "AND n.in_app"}
+                        ${input.unread ? "AND n.read_at IS NULL" : ""}) n
                 WHERE $1::bigint IS NULL OR (n.shown_at, n.id) <
                         (timestamptz 'epoch' + $1::bigint * interval '1 microsecond', $2::uuid)
                 ORDER BY n.shown_at DESC, n.id DESC
@@ -135,6 +143,7 @@ export function listNotifications(
         input.after?.id ?? null,
         input.limit + 1,
         actor.accountId,
+        ...(input.id ? [input.id] : []),
       ],
     );
     const rows = result.rows
@@ -151,13 +160,23 @@ export function listNotifications(
   });
 }
 
+/** One notification, also one that the app does not list. Null when it does not exist for the actor. */
+export async function getNotification(
+  actor: Actor,
+  id: string,
+): Promise<Notification | null> {
+  if (!UUID.test(id)) return null;
+  const page = await listNotifications(actor, { id, limit: 1, after: null });
+  return page.items[0] ?? null;
+}
+
 /** How many notifications of the actor are unread, at most MAX_UNREAD_COUNT. */
 export function countUnreadNotifications(actor: Actor): Promise<number> {
   return withActingAccount(actor, async (client) => {
     const result = await client.query<{ unread: number }>(
       `SELECT count(*)::int AS unread
          FROM (SELECT 1 FROM notification
-                WHERE account_id = $1 AND read_at IS NULL LIMIT $2) n`,
+                WHERE account_id = $1 AND in_app AND read_at IS NULL LIMIT $2) n`,
       [actor.accountId, MAX_UNREAD_COUNT],
     );
     return result.rows[0]!.unread;
@@ -192,14 +211,14 @@ export async function markAllNotificationsRead(
   return withActingAccount(actor, async (client) => {
     if (upTo !== null) {
       const newest = await client.query(
-        "SELECT 1 FROM notification WHERE id = $1",
+        "SELECT 1 FROM notification WHERE id = $1 AND in_app",
         [upTo],
       );
       if (!newest.rowCount) return null;
     }
     const read = await client.query(
       `UPDATE notification n SET read_at = now()
-        WHERE n.account_id = $2 AND n.read_at IS NULL
+        WHERE n.account_id = $2 AND n.in_app AND n.read_at IS NULL
           AND ($1::uuid IS NULL OR (${SHOWN_AT}, n.id) <=
                 (SELECT ${SHOWN_AT}, n.id FROM notification n WHERE n.id = $1))`,
       [upTo, actor.accountId],
@@ -224,5 +243,10 @@ export async function deleteExpiredNotifications(): Promise<void> {
     `DELETE FROM notification
       WHERE created_at < date_trunc('day', now(), 'UTC') - make_interval(days => $1)`,
     [NOTIFICATION_DAYS],
+  );
+  // Every event on a phone leaves one.
+  await query(
+    `DELETE FROM job WHERE type = $1 AND status = 'done' AND finished_at < now() - interval '1 day'`,
+    [PUSH_JOB],
   );
 }

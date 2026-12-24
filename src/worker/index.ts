@@ -4,6 +4,8 @@ import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
 import { PAGE_IMPORT_JOB } from "@/lib/import/pages/job";
 import { FETCH_JOB } from "@/lib/link-previews/job";
 import { tellDeadlines } from "@/lib/notifications/deadlines";
+import { announcePushKey } from "@/lib/notifications/push/deliver";
+import { PUSH_JOB } from "@/lib/notifications/push/job";
 import {
   claimNext,
   complete,
@@ -25,6 +27,8 @@ const POLL_INTERVAL_MS = 1_000;
 const CLEANUP_INTERVAL_MS = 3_600_000;
 /** Webhooks that are served at the same time, so that a slow receiver holds up few others. */
 const MAX_DELIVERIES = 4;
+/** Messages to phones at the same time. Each holds its place for ten seconds at most. */
+const MAX_PUSHES = 8;
 /** Below what the fetcher serves at the same time. */
 const MAX_FETCHES = 2;
 const SCAN_ROUND_INTERVAL_MS = 60_000;
@@ -172,6 +176,7 @@ async function main(): Promise<void> {
   // Fail fast (and let the restart policy retry) if the database is unreachable at startup.
   await recordHeartbeat(workerId);
   writeFileSync(ALIVE_FILE, String(Date.now()));
+  await announcePushKey();
   const heartbeat = setInterval(() => void beat(), HEARTBEAT_INTERVAL_MS);
 
   await scheduleCleanup();
@@ -210,11 +215,14 @@ async function main(): Promise<void> {
   // nothing else.
   await Promise.all([
     runJobs(
-      { except: [DELIVERY_JOB, READ_JOB, FETCH_JOB, PAGE_IMPORT_JOB] },
+      {
+        except: [DELIVERY_JOB, PUSH_JOB, READ_JOB, FETCH_JOB, PAGE_IMPORT_JOB],
+      },
       1,
       scan,
     ),
     runJobs({ only: DELIVERY_JOB }, MAX_DELIVERIES),
+    runJobs({ only: PUSH_JOB }, MAX_PUSHES),
     runJobs({ only: READ_JOB }, 1, unread),
     runJobs({ only: FETCH_JOB }, MAX_FETCHES),
     maintainSearchIndex(),

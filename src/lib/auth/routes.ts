@@ -4,6 +4,9 @@ export const HOME_PATH = "/";
 export const ACCOUNT_PATH = "/konto";
 export const KNOWLEDGE_PATH = "/wissen";
 export const NOTIFICATIONS_PATH = "/hinweise";
+/** Marks the notification as read and leads to what it is about. For a whole page load, not for a link. */
+export const openNotificationPath = (notificationId: string) =>
+  `${NOTIFICATIONS_PATH}/${notificationId}`;
 export const SEARCH_PATH = "/suche";
 export const TRASH_PATH = "/papierkorb";
 /** The trash with only what was deleted in this place. */

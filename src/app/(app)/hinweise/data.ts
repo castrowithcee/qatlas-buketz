@@ -1,18 +1,11 @@
 import type { ActorRef } from "@/app/_ui/actor";
 import type { Actor } from "@/lib/auth/actor";
 import {
-  commentPath,
-  myTasksPath,
-  pagePath,
-  projectPath,
-  taskPath,
-} from "@/lib/auth/routes";
-import {
   listNotifications,
   type Notification,
-  type NotificationEvent,
   type NotificationPosition,
 } from "@/lib/notifications";
+import { notificationTarget, notificationText } from "@/lib/notifications/text";
 import { entryTime } from "../workspaces/[id]/projekte/[projectId]/aufgaben/detail/entry-time";
 
 const PAGE = 20;
@@ -31,91 +24,21 @@ export type NotificationItem = {
   read: boolean;
 };
 
-const LABELS: Record<
-  Exclude<NotificationEvent, "mention" | "deadline_near" | "deadline_overdue">,
-  string
-> = {
-  assignment: "Dir zugewiesen",
-  comment: "Neuer Kommentar",
-  status: "Status geändert",
-  new_task: "Neue Aufgabe",
-  page_change: "Seite geändert",
-};
-const DEADLINE_LABELS = {
-  tomorrow: "Morgen fällig",
-  hour: "In einer Stunde fällig",
-  overdue: "Deadline überschritten",
-};
-/** How many titles one notification names. */
-const TITLES = 3;
-
-function deadlineText(
-  deadlines: NonNullable<Notification["deadlines"]>,
-  count: number,
-): string {
-  return Object.entries(DEADLINE_LABELS)
-    .flatMap(([kind, label]) => {
-      const titles = deadlines
-        .filter((entry) => entry.kind === kind)
-        .map((entry) => `„${entry.title}“`);
-      if (titles.length === 0) return [];
-      const more = titles.length - TITLES;
-      const rest = more > 0 ? ` und ${more} weitere` : "";
-      return [`${label}: ${titles.slice(0, TITLES).join(", ")}${rest}`];
-    })
-    .join(". ")
-    .concat(count > 1 ? ` (${count} Aufgaben)` : "");
-}
-
 const day = new Intl.DateTimeFormat("de-DE", {
   dateStyle: "short",
   timeZone: "UTC",
 });
 
-function textOf(item: Notification): string {
-  if (item.event === "mention") {
-    return `hat dich in „${item.taskTitle}“ erwähnt`;
-  }
-  if (item.deadlines) return deadlineText(item.deadlines, item.count);
-  const what = item.events
-    .flatMap((event) =>
-      event in LABELS ? [LABELS[event as keyof typeof LABELS]] : [],
-    )
-    .join(", ");
-  const often = item.count > 1 ? ` (${item.count} Ereignisse)` : "";
-  const title = item.taskTitle ?? item.pageTitle;
-  // The project stands for its tasks here.
-  return title === null
-    ? `Aufgaben im Projekt „${item.projectName}“: ${what}${often}`
-    : `${what}${often}: „${title}“`;
-}
-
-function hrefOf(item: Notification): string {
-  const { workspaceId, projectId, teamspaceId, taskId, pageId } = item;
-  if (pageId) {
-    const place = projectId
-      ? ({ kind: "project", id: projectId } as const)
-      : ({ kind: "teamspace", id: teamspaceId! } as const);
-    return pagePath(workspaceId, place, pageId);
-  }
-  // Several deadlines.
-  if (!taskId && item.deadlines) return myTasksPath(workspaceId);
-  if (!taskId) return projectPath(workspaceId, projectId!);
-  return item.commentId
-    ? `${commentPath(workspaceId, projectId!, taskId, item.commentId)}&hinweis=${item.id}`
-    : taskPath(workspaceId, projectId!, taskId);
-}
-
 /** What the page shows of a notification. */
 export const toItem = (item: Notification): NotificationItem => ({
   id: item.id,
   actor: item.actor,
-  text: textOf(item),
+  text: notificationText(item),
   dateTime: item.createdAt ?? item.createdOn,
   time: item.createdAt
     ? entryTime(item.createdAt)
     : day.format(new Date(item.createdOn)),
-  href: hrefOf(item),
+  href: notificationTarget(item),
   readOnOpen: item.commentId === null,
   read: item.readAt !== null,
 });
