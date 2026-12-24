@@ -510,6 +510,11 @@ describe("the trash of the personal area", () => {
 
 describe("a link that is set in the personal area", () => {
   it("tells the others neither how often nor by whom", async () => {
+    // Nor does it set off a rule there, which would count the links.
+    const rule = randomUUID();
+    admin(`INSERT INTO app.automation (id, workspace_id, place_id, table_id, account_id, trigger_type, trigger_field, action)
+  VALUES ('${rule}', '${ws.own}', '${orders.base}', '${orders.id}', '${ids.colleague}', 'entry.field_changed', '${both}',
+          '{"type": "notify", "accountId": "${ids.colleague}"}');`);
     const before = await Promise.all(others.map(seen));
     for (const id of [note[2]!, leading]) {
       const at = [member, notes.base, notes.id, id] as const;
@@ -526,6 +531,12 @@ describe("a link that is set in the personal area", () => {
     expect(await Promise.all(others.map(seen))).toEqual(before);
     const entry = await getBaseEntry(member, orders.base, orders.id, many);
     expect(entry!.values[both]).toHaveLength(4);
+    expect(
+      sql(
+        `SELECT count(*) FROM app.automation_run WHERE automation_id = '${rule}'`,
+      ),
+    ).toBe("0");
+    admin(`DELETE FROM app.automation WHERE id = '${rule}';`);
   }, 60_000);
 });
 

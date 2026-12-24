@@ -329,6 +329,61 @@ END;
 $$;
 REVOKE EXECUTE ON FUNCTION app.write_base_links(uuid, jsonb) FROM PUBLIC;
 
+-- As before, but whoever follows the entries of another base is told of no link into a personal area: a rule there
+-- would count them.
+CREATE OR REPLACE FUNCTION app.tell_base_entry_lists() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  quiet    CONSTANT text := app.quiet_change();
+  -- By table, entry and field what came or went there.
+  listed   jsonb;
+  followed uuid[];
+  changes  app.base_change[];
+BEGIN
+  IF NOT app.is_base_change_told(quiet) THEN
+    RETURN NULL;
+  END IF;
+  IF TG_TABLE_NAME = 'base_entry_file' THEN
+    listed := (SELECT jsonb_agg(jsonb_build_array(e.table_id, c.entry_id, c.field_id, c.file_id))
+                 FROM changed c JOIN app.base_entry e ON e.id = c.entry_id WHERE c.field_id IS NOT NULL);
+  ELSE
+    listed := (
+      SELECT jsonb_agg(jsonb_build_array(e.table_id, e.entry_id, e.field_id, e.target_id))
+        FROM changed c
+        JOIN app.base_link_with_trash k ON k.field_id = c.field_id
+       CROSS JOIN LATERAL (VALUES (k.table_id, c.entry_id, c.field_id, c.target_id, c.base_id, c.target_base_id),
+                                  (k.target_table_id, c.target_entry_id, k.target_field_id, c.entry_id, c.target_base_id, c.base_id))
+             e (table_id, entry_id, field_id, target_id, base_id, other_base_id)
+       WHERE NOT c.entry_gone AND NOT c.target_gone AND e.field_id IS NOT NULL
+         AND NOT app.is_private_elsewhere(e.other_base_id, e.base_id));
+  END IF;
+  followed := ARRAY(SELECT d.table_id FROM (SELECT DISTINCT (x.one ->> 0)::uuid AS table_id
+                                              FROM jsonb_array_elements(listed) x (one)) d
+                     WHERE app.is_base_followed(d.table_id, quiet));
+  IF cardinality(followed) = 0 THEN
+    RETURN NULL;
+  END IF;
+  SELECT array_agg(ROW(gen_random_uuid(), 'changed', e.workspace_id, e.base_id, e.table_id, e.id,
+                       CASE TG_OP WHEN 'DELETE' THEN l.ids ELSE '{}' END, CASE TG_OP WHEN 'DELETE' THEN '{}' ELSE l.ids END,
+                       e.created_at = now(), quiet, clock_timestamp(), app.acting_account(), app.acting_token(),
+                       NULLIF(current_setting('buketz.automation', true), '')::uuid, o.id)::app.base_change)
+    INTO changes
+    FROM (SELECT f.entry_id, jsonb_object_agg(f.field_id, f.ids) AS ids
+            FROM (SELECT (x.one ->> 1)::uuid AS entry_id, x.one ->> 2 AS field_id, jsonb_agg(x.one -> 3) AS ids
+                    FROM jsonb_array_elements(listed) x (one)
+                   WHERE (x.one ->> 0)::uuid = ANY (followed) GROUP BY 1, 2) f
+           GROUP BY f.entry_id) l
+    JOIN app.base_entry e ON e.id = l.entry_id
+   CROSS JOIN (SELECT app.current_operation() AS id) o;
+  IF changes IS NOT NULL THEN
+    PERFORM app.follow_base_changes(changes);
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
 -- As before, but not those of other bases when the entries are in a personal area.
 CREATE OR REPLACE FUNCTION app.touch_linked_entries(entries uuid[])
   RETURNS TABLE (entry_id uuid, place_id uuid, current_version integer)
@@ -892,6 +947,12 @@ BEGIN
   RETURN jsonb_build_object(
     'entries', found, 'links', links, 'comments', comments, 'fields', to_jsonb(linking), 'readers', to_jsonb(readers),
     'going', to_jsonb(going),
+    'rules', (SELECT count(*) FROM app.automation r
+               WHERE entries IS NULL AND app.has_place_permission(r.place_id, 'project.manage')
+                 AND CASE WHEN field IS NULL THEN r.table_id = t
+                          ELSE r.table_id IN (SELECT f.table_id FROM app.base_field f WHERE f.id = ANY (going || readers))
+                           AND (r.trigger_field = ANY ((going || readers)::text[])
+                             OR r.action ->> 'fieldId' = ANY ((going || readers)::text[])) END),
     'views', (SELECT COALESCE(jsonb_agg(v.id), '[]') FROM app.base_view v
                WHERE entries IS NULL
                  AND (field IS NULL AND v.table_id = t
