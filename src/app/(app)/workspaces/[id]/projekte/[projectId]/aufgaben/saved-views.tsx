@@ -12,8 +12,6 @@ const WORDS = {
   share: "Für das Projekt teilen",
   shared: "geteilt im Projekt",
   kept: "Die Aufgaben bleiben erhalten.",
-  columnHint:
-    "Der Titel steht immer vorn. Auf dem Handy erscheinen nur die ersten gewählten Felder.",
 };
 
 /** The bar above the tasks of a page. */

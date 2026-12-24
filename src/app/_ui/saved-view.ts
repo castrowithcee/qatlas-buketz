@@ -64,6 +64,7 @@ const PARTS: Record<string, string> = {
   gruppe: "die Gruppierung",
   sortierung: "die Sortierung",
   felder: "Spalten der Tabelle",
+  breite: "Spaltenbreiten der Tabelle",
 };
 
 /** Names what was left out, never by id: the thing may be gone or hidden from this account. */

@@ -185,7 +185,7 @@ describe("moving a task from a view to another project", () => {
       ["", "Aktionen für"],
       ["?gruppe=status", "Aktionen für"],
       ["?darstellung=kanban", "Verschieben:"],
-      ["?darstellung=tabelle", "Verschieben:"],
+      ["?darstellung=tabelle", "Aktionen für"],
     ] as const) {
       const html = await page(pathOf("a") + query);
       expect(html, query).toContain(`data-drag-item="${task}"`);

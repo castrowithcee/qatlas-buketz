@@ -89,9 +89,9 @@ test("moves a task from the list to a project of the sidebar and back", async ({
   await expect(task(other, title)).toHaveCount(0);
 });
 
-for (const [name, query] of [
-  ["Kanban", "?darstellung=kanban"],
-  ["Tabelle", "?darstellung=tabelle"],
+for (const [name, query, menu] of [
+  ["Kanban", "?darstellung=kanban", "Verschieben:"],
+  ["Tabelle", "?darstellung=tabelle", "Aktionen für"],
 ] as const) {
   test(`moves a task from ${name} by dragging and through its menu`, async ({
     page,
@@ -111,9 +111,7 @@ for (const [name, query] of [
     await page.mouse.up();
     await expect(first).toHaveCount(0);
 
-    await page
-      .getByRole("button", { name: `Verschieben: Zweite ${run}` })
-      .click();
+    await page.getByRole("button", { name: `${menu} Zweite ${run}` }).click();
     await page
       .getByRole("menuitem", { name: "In ein anderes Projekt verschieben" })
       .click();

@@ -7,6 +7,7 @@ import { EmptyState } from "@/app/_ui/empty-state";
 import { requireSession } from "@/lib/auth/page";
 import { workspaceProjectsPath } from "@/lib/auth/routes";
 import { listMyViews } from "@/lib/views/my-tasks";
+import { fieldLinks } from "../projekte/field-links";
 import { sessionActor } from "../projekte/[projectId]/project";
 import {
   withParentLinks,
@@ -120,17 +121,17 @@ export default async function MyTasksPage({
     );
     if (!groups) notFound();
     const named = { ...shared, place: await withPeople(actor, place, groups) };
-    content = (
+    content = table ? (
+      <SavedViews {...bar} fieldLinks={await fieldLinks(actor, id)}>
+        <TaskTable {...named} groups={groups as TableGroup[]} />
+      </SavedViews>
+    ) : (
       <>
         <SavedViews {...bar} />
-        {table ? (
-          <TaskTable {...named} groups={groups as TableGroup[]} />
-        ) : (
-          <TaskList
-            {...named}
-            groups={await withSubtasksBelow(actor, anyProject, groups)}
-          />
-        )}
+        <TaskList
+          {...named}
+          groups={await withSubtasksBelow(actor, anyProject, groups)}
+        />
       </>
     );
   }
