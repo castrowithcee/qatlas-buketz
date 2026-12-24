@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SubtaskNode } from "@/lib/tasks";
 import { TaskCard } from "../board/card";
 import type { ListTask } from "./list-data";
-import { SubtaskTree } from "./subtask-tree";
+import { SubtaskButton, SubtaskTree } from "./subtask-tree";
+import { RowFold } from "./task-row-parts";
 import type { ViewSource } from "./view-options";
 
 afterEach(cleanup);
@@ -44,27 +45,41 @@ describe("parts in the list", () => {
       node("a", "main", { openSubtasks: 1 }),
       node("b", "a", { statusCategory: "done", projectId: null }),
     ];
+    const main = task({
+      subtasks: [below[0]!],
+      hiddenSubtasks: 1,
+      openSubtasks: 2,
+      below,
+    });
     const { container } = render(
-      <SubtaskTree
-        workspaceId="w"
-        task={task({
-          subtasks: [below[0]!],
-          hiddenSubtasks: 1,
-          openSubtasks: 2,
-          below,
-        })}
-      />,
+      <RowFold>
+        <SubtaskButton task={main} />
+        <SubtaskTree workspaceId="w" task={main} />
+      </RowFold>,
     );
-    expect(container.querySelectorAll("details")).toHaveLength(2);
+    const button = screen.getByRole("button", {
+      name: "Unteraufgaben: 0 von 2 abgeschlossen (Haupt)",
+    });
+    expect(button.textContent).toBe("0 von 2");
+    const parts = screen.getByText("Titel a").closest("[id]")!;
+    expect(button.getAttribute("aria-controls")).toBe(parts.id);
+    expect(parts).toHaveProperty("hidden", true);
+    fireEvent.click(button);
+    expect(parts).toHaveProperty("hidden", false);
+    expect(container.querySelectorAll("details")).toHaveLength(1);
     expect(container.querySelector("details")!.open).toBe(false);
-    expect(container.textContent).toContain("0 von 2 abgeschlossen");
     expect(container.textContent).toContain("1 Unteraufgabe ohne Zugriff");
     expect(screen.getByText("Titel a").closest("a")).not.toBeNull();
     expect(screen.getByText("Titel b (abgeschlossen)").closest("a")).toBeNull();
   });
 
   it("shows nothing for a task without parts", () => {
-    const { container } = render(<SubtaskTree workspaceId="w" task={task()} />);
+    const { container } = render(
+      <>
+        <SubtaskButton task={task()} />
+        <SubtaskTree workspaceId="w" task={task()} />
+      </>,
+    );
     expect(container.innerHTML).toBe("");
   });
 });

@@ -6,11 +6,12 @@ import { newTaskPath } from "@/lib/auth/routes";
 import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
 import { Sheet } from "@/app/_ui/sheet";
+import { useNewTaskOpener } from "./new-task-opener";
 import { QuickAdd } from "./quick-add";
 
 /**
- * The main action of a project. It opens the quick add; without JavaScript, or in a new tab, it
- * leads to the full form.
+ * The main action of a project. It opens a new task in the view below, or the quick add where that
+ * offers none; without JavaScript, or in a new tab, it leads to the full form.
  */
 export function NewTaskButton(
   props: Omit<
@@ -19,16 +20,18 @@ export function NewTaskButton(
   >,
 ) {
   const [open, setOpen] = useState(false);
+  const openInView = useNewTaskOpener();
   return (
     <>
       <Link
         href={newTaskPath(props.workspaceId, props.projectId)}
-        aria-haspopup="dialog"
+        aria-haspopup={openInView ? undefined : "dialog"}
         title="Aufgabe anlegen"
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey) return;
           event.preventDefault();
-          setOpen(true);
+          if (openInView) openInView();
+          else setOpen(true);
         }}
         className={buttonClass("primary", "compact")}
       >

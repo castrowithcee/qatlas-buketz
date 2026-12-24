@@ -10,6 +10,10 @@ async function openSheet(page: Page, projectPath: string, title: string) {
   return page.getByRole("dialog", { name: "Aufgabe", exact: true });
 }
 
+/** The field for the name of a new task in the list. */
+const newName = (page: Page) =>
+  page.getByRole("textbox", { name: /^Name der neuen Aufgabe/ });
+
 /** That a value is stored. The description always says it of itself, but is no status. */
 const saved = (task: Locator) =>
   task.getByRole("status").filter({ hasText: "Vom Server bestätigt" });
@@ -23,13 +27,9 @@ test("creates a task and changes its title", async ({ page, member }) => {
   const add = page.getByRole("link", { name: "Aufgabe", exact: true });
   await hydrated(add);
   await add.click();
-  const form = page.getByRole("dialog", { name: "Neue Aufgabe" });
-  await form.getByLabel("Titel", { exact: true }).fill(title);
-  await form.getByRole("button", { name: "Anlegen" }).click();
-  await expect(
-    form.getByRole("link", { name: "Aufgabe öffnen" }),
-  ).toBeVisible();
-  await form.getByRole("button", { name: "Schließen" }).click();
+  await expect(newName(page)).toBeFocused();
+  await newName(page).fill(title);
+  await newName(page).press("Enter");
 
   const link = page.getByRole("link", { name: title });
   await hydrated(link);
@@ -46,6 +46,50 @@ test("creates a task and changes its title", async ({ page, member }) => {
   await expect(
     page.getByRole("heading", { name: changed, exact: true }),
   ).toBeVisible();
+});
+
+test("adds one task after the other by keyboard and keeps the one the filter leaves out", async ({
+  page,
+  member,
+}) => {
+  await member.signIn();
+  await page.goto(member.project.path);
+  const task = (title: string) =>
+    page.getByRole("main").getByRole("link", { name: title });
+  const add = page.getByRole("link", { name: "Aufgabe", exact: true });
+  const begin = async () => {
+    await hydrated(add);
+    await add.focus();
+    await page.keyboard.press("Enter");
+    await expect(newName(page)).toBeFocused();
+  };
+  const titles = ["Erste", "Zweite", "Dritte"].map(
+    (one) => `${one} ${member.workspace.name}`,
+  );
+  await begin();
+  // Without waiting for the answers in between.
+  for (const title of titles) {
+    await page.keyboard.type(title);
+    await page.keyboard.press("Enter");
+  }
+  for (const title of titles) await expect(task(title)).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(newName(page)).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await page.reload();
+  for (const title of titles) await expect(task(title)).toHaveCount(1);
+
+  await page.goto(`${member.project.path}?blockiert=ja`);
+  await expect(task(titles[0]!)).toHaveCount(0);
+  const other = `Vierte ${member.workspace.name}`;
+  await begin();
+  await page.keyboard.type(other);
+  await page.keyboard.press("Enter");
+  await expect(task(other)).toHaveCount(1);
+  await expect(newName(page)).toBeFocused();
+  await page.reload();
+  await expect(page.getByText("Keine passenden Aufgaben.")).toBeVisible();
+  await expect(task(other)).toHaveCount(0);
 });
 
 test("saves nothing while going through a choice with the keyboard", async ({
