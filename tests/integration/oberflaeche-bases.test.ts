@@ -393,13 +393,12 @@ INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, pos
         required: "true",
       }),
     ).toContain("angelegt");
-    expect(await create({ name: "Art", type: "single_select" })).toContain(
-      "angelegt",
-    );
+    const second = { type: "single_select", after: fieldId("Name") };
+    expect(await create({ name: "Art", ...second })).toContain("angelegt");
     expect(
       await create({ name: "Falsch", type: "email", default: "nein" }),
     ).toContain("passt nicht zum Typ");
-    expect(names()).toBe("Name,Preis,Art");
+    expect(names()).toBe("Name,Art,Preis");
 
     const art = fieldId("Art");
     const option = { ...place, fieldId: art };
@@ -422,6 +421,8 @@ INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, pos
     ).toBe("f");
 
     await change(art, { command: "save", description: "Wozu es dient" });
+    await change(art, { command: "down" });
+    expect(names()).toBe("Name,Preis,Art");
     await change(art, { command: "up" });
     expect(names()).toBe("Name,Art,Preis");
     await change(art, { command: "move", after: fieldId("Preis") });

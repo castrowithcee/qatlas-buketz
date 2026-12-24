@@ -11,7 +11,36 @@ import { tableItems, useTableActions } from "@/app/_ui/table-menu";
 import { baseFieldsPath, baseTablePath } from "@/lib/auth/routes";
 import { TableSwitcher } from "./table-switcher";
 
-/** The switcher of the tables with what acts on the chosen one, and the way to the other view. */
+/** The way from the entries of a table to its fields and back. */
+export function TableLink({
+  workspaceId,
+  baseId,
+  tableId,
+  to,
+  className = "",
+}: {
+  workspaceId: string;
+  baseId: string;
+  tableId: string;
+  to: "entries" | "fields";
+  className?: string;
+}) {
+  const path = to === "entries" ? baseTablePath : baseFieldsPath;
+  return (
+    <Link
+      href={path(workspaceId, baseId, tableId)}
+      className={`${buttonClass("quiet")} ${className}`}
+    >
+      <Icon name={to === "entries" ? "back" : "columns"} />
+      {to === "entries" ? "Einträge" : "Felder"}
+    </Link>
+  );
+}
+
+/**
+ * The switcher of the tables with what acts on the chosen one. Above the entries it stands before
+ * their views, where a phone has room for the switcher alone, which then offers the rest.
+ */
 export function TableBar({
   workspaceId,
   baseId,
@@ -38,40 +67,65 @@ export function TableBar({
   const index = tables.findIndex(({ id }) => id === current);
   const table = tables[index]!;
   const rename = canManage ? actions.field(current) : undefined;
-  return (
+  const isAbove = view === "entries";
+  const items = canManage ? tableItems(index, tables.length) : [];
+  const select = (id: string) => actions.select(baseId, table, id);
+  const content = (
     <>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {rename ? (
-          <span className="min-w-0 flex-1 basis-40">{rename}</span>
-        ) : (
-          <TableSwitcher
-            workspaceId={workspaceId}
-            baseId={baseId}
-            tables={tables}
-            current={current}
-            view={view}
-            onCreate={canManage ? () => void actions.create(baseId) : undefined}
-          />
-        )}
-        {canManage && script && (
+      {rename ? (
+        <span
+          className={isAbove ? "min-w-0 basis-52" : "min-w-0 flex-1 basis-40"}
+        >
+          {rename}
+        </span>
+      ) : (
+        <TableSwitcher
+          workspaceId={workspaceId}
+          baseId={baseId}
+          tables={tables}
+          current={current}
+          view={view}
+          onCreate={canManage ? () => void actions.create(baseId) : undefined}
+          phoneActions={isAbove ? { items, onSelect: select } : undefined}
+        />
+      )}
+      {canManage && script && (
+        <span className={isAbove ? "max-md:hidden" : "contents"}>
           <Menu
             label={`Aktionen für Tabelle ${table.name}`}
             look="quiet"
-            items={tableItems(index, tables.length)}
-            onSelect={(id) => actions.select(baseId, table, id)}
+            items={items}
+            onSelect={select}
           />
-        )}
-        <Link
-          href={(view === "fields" ? baseTablePath : baseFieldsPath)(
-            workspaceId,
-            baseId,
-            current,
-          )}
-          className={buttonClass("quiet")}
-        >
-          <Icon name={view === "fields" ? "back" : "columns"} />
-          {view === "fields" ? "Einträge" : "Felder"}
-        </Link>
+        </span>
+      )}
+    </>
+  );
+  if (isAbove) {
+    return (
+      <>
+        {content}
+        <span
+          aria-hidden="true"
+          className="bg-line mx-1 h-5 w-px max-md:hidden"
+        />
+        {/* Below the whole bar. */}
+        <div className="order-last basis-full empty:hidden">
+          {actions.messages}
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {content}
+        <TableLink
+          workspaceId={workspaceId}
+          baseId={baseId}
+          tableId={current}
+          to="entries"
+        />
       </div>
       {actions.messages}
     </>

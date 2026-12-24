@@ -1,12 +1,19 @@
 import { createContext, useContext } from "react";
 import { projectKey } from "@/app/_ui/use-save";
-import type { TableData } from "./data";
-import type { TablePlace } from "./types";
+import type { BaseEntry, BasePerson } from "@/lib/bases";
+import type { EntryField, TablePlace } from "./types";
 
 /** What every part of a table of entries works with. */
-export type EntrySource = Omit<TableData, "hasMore"> & {
+export type EntrySource = {
   place: TablePlace;
   canEdit: boolean;
+  /** In their order, the first one names the entry. */
+  fields: EntryField[];
+  people: BasePerson[];
+  /** An entry as far as it is loaded. */
+  find: (entryId: string) => BaseEntry | undefined;
+  /** Takes over an entry that this account has just changed. */
+  put: (entry: BaseEntry) => void;
 };
 
 export const SourceContext = createContext<EntrySource | null>(null);

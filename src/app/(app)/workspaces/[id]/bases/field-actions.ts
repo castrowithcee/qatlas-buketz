@@ -105,6 +105,17 @@ export async function createBaseFieldAction(
   if (result.status !== "created") {
     return { tone: "error", message: refusal(result.status) };
   }
+  const after = field(form, "after");
+  if (after) {
+    // Where that place is gone it stays behind all others.
+    await changeBaseField(
+      found.who,
+      found.baseId,
+      found.tableId,
+      result.field.id,
+      { version: result.field.version, after },
+    );
+  }
   refresh();
   return {
     tone: "info",

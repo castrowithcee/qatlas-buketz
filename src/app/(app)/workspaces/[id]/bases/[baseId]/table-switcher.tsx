@@ -3,10 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useScript } from "@/app/_ui/sidebar-actions";
 import { Icon } from "@/app/_ui/icons";
-import { Menu } from "@/app/_ui/menu";
+import { Menu, type MenuItem } from "@/app/_ui/menu";
+import { useMedia } from "@/app/_ui/use-media";
 import { baseFieldsPath, baseTablePath } from "@/lib/auth/routes";
 
 const CREATE = "create";
+const FIELDS = "fields";
+/** The same as `max-md`. */
+const PHONE = "(width < 48rem)";
 
 export function TableSwitcher({
   workspaceId,
@@ -15,6 +19,7 @@ export function TableSwitcher({
   current,
   view = "entries",
   onCreate,
+  phoneActions,
 }: {
   workspaceId: string;
   baseId: string;
@@ -23,14 +28,19 @@ export function TableSwitcher({
   view?: "entries" | "fields";
   /** Only for who may create a table. */
   onCreate?: () => void;
+  /** What a phone has no room for beside it: the way to the fields and what acts on the table. */
+  phoneActions?: { items: MenuItem[]; onSelect: (id: string) => void };
 }) {
   const router = useRouter();
+  const isPhone = useMedia(PHONE);
+  const beside = isPhone ? phoneActions : undefined;
   const name = tables.find(({ id }) => id === current)?.name;
   // A menu works with a script only.
   if (!useScript()) return <span className="min-h-target">{name}</span>;
   return (
     <Menu
       label="Tabelle wechseln"
+      className={phoneActions && "max-md:max-w-36 max-md:px-2!"}
       items={[
         ...tables.map((table) => ({
           id: table.id,
@@ -47,9 +57,26 @@ export function TableSwitcher({
               },
             ]
           : []),
+        ...(beside
+          ? [
+              {
+                id: FIELDS,
+                label: "Felder",
+                icon: "columns" as const,
+                separated: true,
+              },
+              ...beside.items.map((item) => ({ ...item, separated: false })),
+            ]
+          : []),
       ]}
       onSelect={(id) => {
         if (id === CREATE) return onCreate?.();
+        if (beside && id === FIELDS) {
+          return router.push(baseFieldsPath(workspaceId, baseId, current));
+        }
+        if (beside?.items.some((item) => item.id === id)) {
+          return beside.onSelect(id);
+        }
         const path = view === "fields" ? baseFieldsPath : baseTablePath;
         router.push(path(workspaceId, baseId, id));
       }}
