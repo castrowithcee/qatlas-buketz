@@ -21,8 +21,8 @@ import {
   type NewContent,
   type PageField,
   type PagePlace,
-  type PageReader,
 } from "@/lib/pages";
+import type { PlaceReader } from "@/lib/places/target";
 import { converting, reportNotes, throwContentRefusal } from "./content-answer";
 import { throwPageRefusal } from "./refusal";
 
@@ -97,7 +97,7 @@ export function namedPlace({
   return personalId ? { kind: "personal", id: personalId } : undefined;
 }
 
-export const readerAnswer = ({ roleName, ...reader }: PageReader) => ({
+export const readerAnswer = ({ roleName, ...reader }: PlaceReader) => ({
   ...reader,
   role: roleName,
 });

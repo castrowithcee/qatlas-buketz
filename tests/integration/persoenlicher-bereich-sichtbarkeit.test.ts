@@ -54,6 +54,10 @@ const inside = ["owner", "admin", "colleague", "guest"] as const;
 let area = "";
 let page: Doc;
 let file: Doc;
+let folder: Doc;
+let filed: Doc; // in the folder
+let trashedFile: Doc;
+let purgedFile: Doc;
 const linking = randomUUID(); // a page that links to what the team has
 const trashed = randomUUID();
 const purged = randomUUID();
@@ -148,16 +152,33 @@ beforeAll(async () => {
     call("member", "POST", pages, newPage(MARK, `${MARK} im Text`)),
     201,
   );
-  file = await ok(
-    call(
-      "member",
-      "POST",
-      `/personal-areas/${area}/files?name=${MARK}.txt`,
-      MARK,
-    ),
+  folder = await ok(
+    call("member", "POST", `/personal-areas/${area}/file-folders`, {
+      name: MARK,
+    }),
     201,
   );
+  const upload = (name: string, query = "") =>
+    ok(
+      call(
+        "member",
+        "POST",
+        `/personal-areas/${area}/files?name=${MARK}${name}.txt${query}`,
+        MARK,
+      ),
+      201,
+    );
+  file = await upload("");
+  filed = await upload("innen", `&folder=${folder.id}`);
+  trashedFile = await upload("weg", `&folder=${folder.id}`);
+  purgedFile = await upload("fort");
   await filesScanned(ws.own);
+  await ok(
+    call("member", "POST", "/files/delete", {
+      files: [trashedFile.id, purgedFile.id],
+    }),
+  );
+  admin(`DELETE FROM app.file WHERE id = '${purgedFile.id}';`);
   admin(
     pageRows(
       ws.own,
@@ -218,13 +239,21 @@ describe("for everybody who is not invited", () => {
   it("whatever is in it answers like what never was", async () => {
     forgetRequests();
     const invented = randomUUID();
-    const same = async (n: Name, method: string, path: string, id: string) => {
+    const same = async (
+      n: Name,
+      method: string,
+      path: string,
+      id: string,
+      body: object | undefined = method === "GET" || method === "DELETE"
+        ? undefined
+        : BODIES[path],
+    ) => {
       const ask = async (value: string) => {
         const response = await call(
           n,
           method,
           path.replace("?id?", value),
-          method === "GET" || method === "DELETE" ? undefined : BODIES[path],
+          body && JSON.parse(JSON.stringify(body).replaceAll("?id?", value)),
           method === "GET" ? {} : { "If-Match": "1" },
         );
         return `${response.status} ${(await response.text()).replaceAll(value, "?id?")}`;
@@ -244,9 +273,14 @@ describe("for everybody who is not invited", () => {
           [path, purged],
         ],
       ),
-      ...readable({ fileId: "?id?", number: "1" }, "fileId").map(
-        (path): [string, string] => [path, file.id],
+      ...readable({ fileId: "?id?", number: "1" }, "fileId").flatMap(
+        (path): [string, string][] =>
+          [file, trashedFile, purgedFile].map(({ id }) => [path, id]),
       ),
+      ...readable({ folderId: "?id?" }, "folderId").map(
+        (path): [string, string] => [path, folder.id],
+      ),
+      [`/workspaces/${ws.own}/file-entries?folder=?id?`, folder.id],
     ];
     const BODIES: Record<string, object> = {
       "/pages/?id?": { title: "X" },
@@ -255,7 +289,34 @@ describe("for everybody who is not invited", () => {
       "/personal-areas/?id?/pages": newPage("X"),
       [`/pages/${team.page}/place`]: {},
     };
-    const writes: [string, string, string][] = [
+    const toTeam = { teamspaceId: team.teamspace };
+    const teamFile = { files: [team.file] };
+    const moves: [string, object][] = [
+      [file.id, { files: ["?id?"], ...toTeam }],
+      [folder.id, { folders: ["?id?"], ...toTeam }],
+      [area, { ...teamFile, personalId: "?id?" }],
+      [folder.id, { ...teamFile, ...toTeam, folderId: "?id?" }],
+      [area, { ...teamFile, ...toTeam, from: { personalId: "?id?" } }],
+    ];
+    const writes: [string, string, string, object?][] = [
+      ...moves.flatMap(([id, body]): [string, string, string, object][] => [
+        ["POST", "/files/move/preview", id, body],
+        ["POST", "/files/move", id, body],
+      ]),
+      ...["", "/preview"].flatMap((end): [string, string, string, object][] => [
+        ["POST", `/files/delete${end}`, file.id, { files: ["?id?"] }],
+        ["POST", `/files/restore${end}`, trashedFile.id, { files: ["?id?"] }],
+      ]),
+      ["PATCH", "/files/?id?", file.id, { name: "X", currentName: "X" }],
+      ["PATCH", "/file-folders/?id?", folder.id, { name: "X" }],
+      ["DELETE", "/file-folders/?id?", folder.id],
+      ["POST", "/personal-areas/?id?/file-folders", area, { name: "X" }],
+      [
+        "POST",
+        `/teamspaces/${team.teamspace}/file-folders`,
+        folder.id,
+        { name: "X", parentId: "?id?" },
+      ],
       ["PATCH", "/pages/?id?", page.id],
       ["DELETE", "/pages/?id?", page.id],
       ["PUT", "/pages/?id?/place", page.id],
@@ -266,12 +327,12 @@ describe("for everybody who is not invited", () => {
     await Promise.all(
       others.map(async (n) => {
         for (const [path, id] of reads) await same(n, "GET", path, id);
-        for (const [method, path, id] of writes)
-          await same(n, method, path, id);
+        for (const [method, path, id, body] of writes)
+          await same(n, method, path, id, body);
       }),
     );
     // As the target of what the colleague may move.
-    const moves = await Promise.all(
+    const previews = await Promise.all(
       [area, invented].map(async (personalId) =>
         (
           await call(
@@ -282,8 +343,19 @@ describe("for everybody who is not invited", () => {
         ).text(),
       ),
     );
-    expect(moves[0]).toBe(moves[1]);
-    expect(moves[0]).toContain("not_found");
+    expect(previews[0]).toBe(previews[1]);
+    expect(previews[0]).toContain("not_found");
+    // As a filter it finds nothing, like every other id.
+    const filtered = (place: string) =>
+      ok<object>(
+        call(
+          "owner",
+          "GET",
+          `/workspaces/${ws.own}/file-entries?place=${place}`,
+        ),
+      );
+    expect(await filtered(area)).toEqual({ data: [], nextCursor: null });
+    expect(await filtered(invented)).toEqual({ data: [], nextCursor: null });
   }, 180_000);
 
   it("the search finds and offers nothing of it", async () => {
@@ -322,6 +394,10 @@ describe("for everybody who is not invited", () => {
       `app.object_link WHERE source_page_id = '${linking}'`,
       `app.file WHERE id = '${file.id}'`,
       `app.file_version WHERE file_id = '${file.id}'`,
+      `app.file_folder WHERE place_id = '${area}'`,
+      `app.file WHERE folder_id = '${folder.id}'`,
+      `app.search_trash_entry WHERE object_id = '${trashedFile.id}'`,
+      `app.purged WHERE id = '${purgedFile.id}'`,
       `app.change WHERE project_id = '${area}'`,
       `app.search_entry WHERE object_id IN ('${area}', '${page.id}', '${file.id}')`,
       `app.search_trash_entry WHERE object_id = '${trashed}'`,
@@ -355,7 +431,10 @@ describe("for everybody who is not invited", () => {
         limit: 1000,
       });
       const text = JSON.stringify(changes);
-      for (const id of [area, page.id, file.id, linking, trashed, purged]) {
+      for (const id of [
+        ...[area, page.id, file.id, linking, trashed, purged],
+        ...[folder.id, filed.id, trashedFile.id, purgedFile.id],
+      ]) {
         expect(text, n).not.toContain(id);
       }
     }
@@ -371,6 +450,12 @@ describe("for everybody who is not invited", () => {
           projectId: null,
           personalId: area,
         }),
+        expect.objectContaining({
+          type: "file_folder",
+          id: folder.id,
+          projectId: null,
+          personalId: area,
+        }),
       ]),
     });
   });
@@ -380,9 +465,8 @@ describe("for everybody who is not invited", () => {
       sql(
         `SELECT app.unconfirmed_trash_loss('${ws.own}', 1, '"unlimited"', true, NULL)`,
       );
-    sql(
-      `UPDATE app.page SET deleted_at = now() - interval '5 days' WHERE id = '${trashed}'`,
-    );
+    admin(`UPDATE app.page SET deleted_at = now() - interval '5 days' WHERE id = '${trashed}';
+UPDATE app.file SET deleted_at = now() - interval '5 days' WHERE id = '${trashedFile.id}';`);
     expect(counted()).toBe("0");
     const shared = randomUUID();
     admin(`${pageRows(ws.own, [{ id: shared, place: team.teamspace, title: "Weg" }])}
@@ -461,15 +545,29 @@ describe("the export of the workspace", () => {
     await ok(
       call("member", "PUT", `/pages/${naming.id}/links/page/${page.id}`),
     );
+    await ok(
+      call("member", "POST", `/teamspaces/${team.teamspace}/file-folders`, {
+        name: "Teamordner",
+      }),
+      201,
+    );
     for (const n of ["member", "friend", "owner"] as const) {
       const exported = await ok<{
+        fileFolders: { name: string }[];
         pages: { id: string; links: object[]; hiddenLinks: number }[];
         notIncluded: object;
       }>(call(n, "GET", `/workspaces/${ws.own}/export`));
       const text = JSON.stringify(exported);
-      for (const id of [area, page.id, linking, trashed, file.id, MARK]) {
+      for (const id of [
+        ...[area, page.id, linking, trashed, file.id, MARK],
+        ...[folder.id, filed.id, trashedFile.id],
+      ]) {
         expect(text, n).not.toContain(id);
       }
+      expect(
+        exported.fileFolders.map(({ name }) => name),
+        n,
+      ).toEqual(n === "friend" ? [] : ["Teamordner"]);
       const shown = exported.pages.find(({ id }) => id === naming.id);
       if (n === "friend") expect(shown).toBeUndefined();
       else {
@@ -489,7 +587,7 @@ describe("after the invitation and with a token that leaves personal areas out",
   const without = createApiTokenValue();
   const links = async (who: Name | { token: string }, id: string) =>
     (await call(who, "GET", `/pages/${id}/links`)).text();
-  /** By its id, the file by its id, in the search, the notifications and the changes. */
+  /** By its id, file and folder by theirs, in the list of files, in the search, the notifications and the changes. */
   const reaches = async (who: Name | { token: string }) => {
     const seq = sql(
       `SELECT min(seq) - 1 FROM app.change WHERE workspace_id = '${ws.own}' AND object_id = '${page.id}'`,
@@ -502,6 +600,10 @@ describe("after the invitation and with a token that leaves personal areas out",
     return [
       (await status(call(who, "GET", `/pages/${page.id}`))) === 200,
       (await status(call(who, "GET", `/files/${file.id}`))) === 200,
+      (await status(call(who, "GET", `/file-folders/${folder.id}`))) === 200,
+      JSON.stringify(
+        await ok(call(who, "GET", `/workspaces/${ws.own}/file-entries`)),
+      ).includes(file.id),
       ...(await Promise.all(
         lists.map(async (path) =>
           JSON.stringify(await ok(call(who, "GET", path))).includes(page.id),
@@ -509,7 +611,7 @@ describe("after the invitation and with a token that leaves personal areas out",
       )),
     ];
   };
-  const all = [true, true, true, true, true];
+  const all = Array.from({ length: 7 }, () => true);
   const nothing = all.map(() => false);
 
   beforeAll(() => {

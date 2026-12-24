@@ -100,6 +100,8 @@ describe("the personal area", () => {
     );
     expect(page).toContain("Anlegen");
     expect(page).not.toContain("Seiten importieren");
+    expect(page).toContain(`href="${area}/dateien"`);
+    expect(await html(`${area}/dateien`)).toContain("Noch keine Dateien");
   });
 
   it("invites a person, who sees it with its name and nothing to manage", async () => {
@@ -130,6 +132,7 @@ describe("the personal area", () => {
         area,
         `${area}/einstellungen/personen`,
         `${area}/seiten/neu`,
+        `${area}/dateien`,
         made,
       ]) {
         const response = await get(path, who);

@@ -298,6 +298,8 @@ ALTER TABLE app.file
   ADD CONSTRAINT file_place_check CHECK (num_nonnulls(project_id, teamspace_id, personal_id) = 1),
   ADD FOREIGN KEY (personal_id, workspace_id)
     REFERENCES app.personal (id, workspace_id) ON DELETE CASCADE;
+-- The policies for reading, the trash and the folders ask this column.
+ALTER TABLE app.file ALTER COLUMN place_id SET EXPRESSION AS (COALESCE(project_id, teamspace_id, personal_id));
 CREATE INDEX file_personal_name_idx ON app.file (personal_id, lower(left(name, 60)), id);
 
 ALTER TABLE app.file_upload
@@ -308,9 +310,6 @@ ALTER TABLE app.file_upload
     REFERENCES app.personal (id, workspace_id) ON DELETE CASCADE;
 CREATE INDEX file_upload_personal_id_idx ON app.file_upload (personal_id);
 
-ALTER POLICY file_select ON app.file
-  USING (COALESCE(project_id, teamspace_id, personal_id) IN (SELECT app.places_with_permission('project.view'))
-         AND (only_for IS NULL OR only_for = (SELECT app.acting_account())));
 ALTER POLICY file_insert ON app.file
   WITH CHECK (
     app.has_place_permission(COALESCE(project_id, teamspace_id, personal_id), 'project.edit')
@@ -385,7 +384,8 @@ CREATE OR REPLACE FUNCTION app.next_file_version(target uuid) RETURNS integer
 AS $$
   SELECT max(v.number) + 1
     FROM app.file f JOIN app.file_version v ON v.file_id = f.id
-   WHERE f.id = target AND app.has_place_permission(COALESCE(f.project_id, f.teamspace_id, f.personal_id), 'project.edit')
+   WHERE f.id = target AND f.deleted_at IS NULL
+     AND app.has_place_permission(f.place_id, 'project.edit')
 $$;
 
 CREATE OR REPLACE FUNCTION app.sees_file(target uuid) RETURNS boolean
@@ -394,8 +394,8 @@ CREATE OR REPLACE FUNCTION app.sees_file(target uuid) RETURNS boolean
 AS $$
   SELECT EXISTS (
     SELECT 1 FROM app.file f
-     WHERE f.id = target
-       AND app.has_place_permission(COALESCE(f.project_id, f.teamspace_id, f.personal_id), 'project.view')
+     WHERE f.id = target AND f.deleted_at IS NULL
+       AND app.has_place_permission(f.place_id, 'project.view')
        AND (f.only_for IS NULL OR f.only_for = app.acting_account()))
 $$;
 
@@ -475,14 +475,19 @@ BEGIN
     PERFORM set_config('buketz.acting_account', '', true), set_config('buketz.acting_token', '', true);
   END IF;
 
+  -- Nobody sees it in the trash. When it comes back, everybody is told what it is by then.
+  IF now_is.deleted_at IS NOT NULL THEN
+    RETURN;
+  END IF;
+
   -- The sequence of the workspace at last, nothing waits for a lock from here on.
   IF vanishes THEN
-    PERFORM app.append_change(now_is.workspace_id, COALESCE(now_is.project_id, now_is.teamspace_id, now_is.personal_id), 'file', target, 'delete', NULL, NULL);
+    PERFORM app.append_change(now_is.workspace_id, now_is.place_id, 'file', target, 'delete', NULL, NULL);
   END IF;
   IF now_is.only_for IS NULL AND (appears OR before.version <> now_is.version OR now_is.version = version_number) THEN
-    PERFORM app.append_change(now_is.workspace_id, COALESCE(now_is.project_id, now_is.teamspace_id, now_is.personal_id), 'file', target, 'upsert', now_is.version, NULL);
+    PERFORM app.append_change(now_is.workspace_id, now_is.place_id, 'file', target, 'upsert', now_is.version, NULL);
   ELSIF v.created_by IS NOT NULL THEN
-    PERFORM app.append_change(now_is.workspace_id, COALESCE(now_is.project_id, now_is.teamspace_id, now_is.personal_id), 'file', target, 'upsert', now_is.version, v.created_by);
+    PERFORM app.append_change(now_is.workspace_id, now_is.place_id, 'file', target, 'upsert', now_is.version, v.created_by);
   END IF;
   IF appears OR vanishes THEN
     FOR attached IN
@@ -507,7 +512,7 @@ CREATE OR REPLACE FUNCTION app.search_source_file(ids uuid[]) RETURNS TABLE (
   LANGUAGE sql STABLE
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT f.id, f.workspace_id, ARRAY[COALESCE(f.project_id, f.teamspace_id, f.personal_id)], NULL, NULL::uuid, f.name,
+  SELECT f.id, f.workspace_id, ARRAY[f.place_id], NULL, NULL::uuid, f.name,
          coalesce(x.text || E'\n', '') || v.content_type, v.created_by,
          (SELECT a.name FROM app.api_token a WHERE a.id = v.created_by_token),
          false, v.created_at, NULL::uuid, '{}'::uuid[], false, v.content_type,
@@ -525,10 +530,10 @@ AS $$
        FROM unnest(t.section_starts, t.section_ids) WITH ORDINALITY u (start, id, n)
       WHERE u.start <= length(x.text)) s
    -- Until a version is released, only whoever uploaded it knows of the file.
-   WHERE f.only_for IS NULL AND (ids IS NULL OR f.id = ANY (ids))
+   WHERE f.only_for IS NULL AND f.deleted_at IS NULL AND (ids IS NULL OR f.id = ANY (ids))
 $$;
 
--- Files that move with their pages or are copied, as before, into and out of a personal area as well.
+-- Files that move, come back from the trash or are copied, as before, into and out of a personal area as well.
 
 CREATE OR REPLACE FUNCTION app.lock_places(places uuid[]) RETURNS void
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
@@ -552,7 +557,8 @@ AS $$
     SELECT * FROM jsonb_to_recordset(read_now) AS x (page uuid, files uuid[])
   )
   SELECT f.id FROM app.file f
-   WHERE COALESCE(f.project_id, f.teamspace_id, f.personal_id) = from_place
+   WHERE f.place_id = from_place
+     AND f.deleted_at IS NULL
      AND f.id IN (
        SELECT u.file_id FROM app.page_file_usage u
         WHERE u.page_id = ANY (pages) AND NOT EXISTS (SELECT 1 FROM r WHERE r.page = u.page_id)
@@ -560,21 +566,147 @@ AS $$
        SELECT unnest(r.files) FROM r WHERE r.page = ANY (pages))
 $$;
 
-CREATE OR REPLACE FUNCTION app.move_page_files(
-  pages uuid[], from_place uuid, to_place uuid, read_now jsonb, chosen uuid[]
-) RETURNS TABLE (id uuid, name text, moves boolean)
+CREATE OR REPLACE FUNCTION app.put_files(files uuid[], folders uuid[], to_place uuid) RETURNS void
+  LANGUAGE plpgsql VOLATILE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  target app.place;
+  leaving CONSTANT uuid[] := ARRAY(
+    SELECT f.id FROM app.file f WHERE f.id = ANY (files) AND f.place_id <> to_place);
+BEGIN
+  SELECT p.* INTO STRICT target FROM app.place p WHERE p.id = to_place;
+  SET CONSTRAINTS app.task_attachment_file_id_project_id_fkey DEFERRED;
+  UPDATE app.file f
+     SET project_id = target.project_id, teamspace_id = target.teamspace_id, personal_id = target.personal_id,
+         folder_id = x.folder
+    FROM unnest(files, folders) AS x (id, folder)
+   WHERE f.id = x.id;
+  UPDATE app.task_attachment a SET project_id = target.project_id WHERE a.file_id = ANY (leaving);
+  SET CONSTRAINTS app.task_attachment_file_id_project_id_fkey IMMEDIATE;
+  UPDATE app.file_upload u
+     SET project_id = target.project_id, teamspace_id = target.teamspace_id, personal_id = target.personal_id
+   WHERE u.file_id = ANY (leaving);
+  -- Where it was imported from counts within one place, as for a page.
+  DELETE FROM app.page_import_origin o WHERE o.file_id = ANY (leaving);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION app.move_files(files uuid[], folders uuid[], to_place uuid, to_folder uuid)
+  RETURNS TABLE (id uuid, from_place uuid, now_place uuid)
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
   target app.place;
+  below CONSTANT uuid[] := ARRAY(SELECT app.folders_below(folders));
+  going CONSTANT uuid[] := ARRAY(SELECT app.files_going(files, folders));
+  staying uuid[];
+  changing uuid[];
+  origins uuid[];
+  into_folders uuid[];
+BEGIN
+  SELECT p.* INTO target FROM app.place p WHERE p.id = to_place AND p.kind IN ('project', 'teamspace', 'personal');
+  IF NOT FOUND
+     OR NOT app.has_place_permission(to_place, 'project.edit')
+     OR (to_folder IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM app.file_folder d WHERE d.id = to_folder AND d.place_id = to_place))
+     OR EXISTS (SELECT 1 FROM app.file f
+                 WHERE f.id = ANY (files)
+                   AND (f.workspace_id <> target.workspace_id OR NOT app.sees_file(f.id)
+                     OR NOT app.has_place_permission(f.place_id, 'project.edit')))
+     OR EXISTS (SELECT 1 FROM app.file_folder d
+                 WHERE d.id = ANY (folders)
+                   AND (d.workspace_id <> target.workspace_id
+                     OR NOT app.has_place_permission(d.place_id, 'project.edit'))) THEN
+    RAISE EXCEPTION 'may not move the files' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF to_folder = ANY (below) THEN
+    RAISE EXCEPTION 'the folder would be below itself' USING ERRCODE = 'check_violation';
+  END IF;
+  IF (EXISTS (SELECT 1 FROM app.file f WHERE f.id = ANY (going) AND f.place_id <> to_place)
+      OR EXISTS (SELECT 1 FROM app.file_folder d WHERE d.id = ANY (below) AND d.place_id <> to_place))
+     AND NOT app.place_is_open(to_place) THEN
+    RAISE EXCEPTION 'an archived place takes no file' USING ERRCODE = 'check_violation';
+  END IF;
+  staying := ARRAY(SELECT DISTINCT x.file_id FROM app.attachments_ending(going, to_place) x);
+  IF EXISTS (SELECT 1 FROM unnest(staying) AS s (id) WHERE app.sees_file(s.id)) THEN
+    RAISE EXCEPTION 'a task would lose its attachment' USING ERRCODE = 'check_violation';
+  END IF;
+  SELECT array_agg(f.id ORDER BY f.id), array_agg(f.place_id ORDER BY f.id),
+         array_agg(CASE WHEN f.id = ANY (files) THEN to_folder ELSE f.folder_id END ORDER BY f.id)
+    INTO changing, origins, into_folders
+    FROM app.file f
+   WHERE f.id = ANY (going) AND f.id <> ALL (staying)
+     AND (f.place_id <> to_place
+       OR (f.id = ANY (files) AND f.folder_id IS DISTINCT FROM to_folder));
+
+  PERFORM app.note_moved_attachments(changing, to_place);
+  -- What is in the trash stays there, at the top of its place.
+  UPDATE app.file f SET folder_id = NULL
+    FROM app.file_folder d
+   WHERE d.id = ANY (below) AND d.place_id <> to_place
+     AND f.place_id = d.place_id AND f.folder_id = d.id AND f.deleted_at IS NOT NULL;
+  -- One statement: parent and subfolders are compared when all rows have their new place.
+  UPDATE app.file_folder d
+     SET place_id = to_place,
+         parent_id = CASE WHEN d.id = ANY (folders) THEN to_folder ELSE d.parent_id END
+   WHERE d.id = ANY (below)
+     AND (d.place_id <> to_place
+       OR (d.id = ANY (folders) AND d.parent_id IS DISTINCT FROM to_folder));
+  UPDATE app.file f SET folder_id = NULL WHERE f.id = ANY (staying);
+  IF changing IS NOT NULL THEN
+    PERFORM app.put_files(changing, into_folders, to_place);
+  END IF;
+  RETURN QUERY
+    SELECT c.id, c.origin, to_place FROM unnest(changing, origins) AS c (id, origin)
+    UNION ALL
+    SELECT f.id, f.place_id, f.place_id FROM app.file f WHERE f.id = ANY (staying);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION app.restore_files(files uuid[], to_place uuid) RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  target app.place;
+BEGIN
+  SELECT p.* INTO target FROM app.place p WHERE p.id = to_place AND p.kind IN ('project', 'teamspace', 'personal');
+  IF NOT FOUND
+     OR NOT app.has_place_permission(to_place, 'project.edit')
+     OR EXISTS (SELECT 1 FROM unnest(files) AS x (id)
+                 WHERE NOT EXISTS (SELECT 1 FROM app.file f
+                                    WHERE f.id = x.id AND f.workspace_id = target.workspace_id
+                                      AND app.may_restore_file(f))) THEN
+    RAISE EXCEPTION 'may not restore the files' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF NOT app.place_is_open(to_place) THEN
+    RAISE EXCEPTION 'an archived place takes no file' USING ERRCODE = 'check_violation';
+  END IF;
+  IF EXISTS (SELECT 1 FROM app.attachments_ending(files, to_place)) THEN
+    RAISE EXCEPTION 'a task would lose its attachment' USING ERRCODE = 'check_violation';
+  END IF;
+  PERFORM app.note_moved_attachments(files, to_place);
+  UPDATE app.file f SET deleted_at = NULL WHERE f.id = ANY (files);
+  PERFORM app.put_files(files, '{}', to_place);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION app.move_page_files(
+  pages uuid[], from_place uuid, to_place uuid, read_now jsonb, chosen uuid[]
+) RETURNS TABLE (id uuid, name text, moves boolean, folder uuid)
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
   found_files uuid[];
   moving uuid[];
+  left_folders uuid[];
 BEGIN
-  SELECT p.* INTO target
-    FROM app.place p JOIN app.place q ON q.id = from_place AND q.workspace_id = p.workspace_id
-   WHERE p.id = to_place AND p.kind IN ('project', 'teamspace', 'personal');
-  IF NOT FOUND
+  IF NOT EXISTS (SELECT 1 FROM app.place p JOIN app.place q
+                     ON q.id = from_place AND q.workspace_id = p.workspace_id
+                  WHERE p.id = to_place AND p.kind IN ('project', 'teamspace', 'personal'))
      OR NOT app.has_place_permission(from_place, 'project.edit')
      OR NOT app.has_place_permission(to_place, 'project.edit')
      OR EXISTS (SELECT 1 FROM app.page p WHERE p.id = ANY (pages) AND p.place_id <> from_place) THEN
@@ -586,25 +718,16 @@ BEGIN
     WHERE f.id IN (SELECT app.files_shown(pages, from_place, read_now))
     ORDER BY f.id FOR UPDATE;
   SELECT COALESCE(array_agg(x.file_id), '{}'),
-         COALESCE(array_agg(x.file_id) FILTER (
+         COALESCE(array_agg(x.file_id ORDER BY x.file_id) FILTER (
            WHERE NOT x.stays AND (chosen IS NULL OR x.file_id = ANY (chosen))), '{}')
     INTO found_files, moving
     FROM app.files_of_pages(pages, from_place, read_now) x;
-  UPDATE app.file f
-     SET project_id = CASE WHEN target.kind = 'project' THEN target.id END,
-         teamspace_id = CASE WHEN target.kind = 'teamspace' THEN target.id END,
-         personal_id = CASE WHEN target.kind = 'personal' THEN target.id END
-   WHERE f.id = ANY (moving);
-  UPDATE app.file_upload u
-     SET project_id = CASE WHEN target.kind = 'project' THEN target.id END,
-         teamspace_id = CASE WHEN target.kind = 'teamspace' THEN target.id END,
-         personal_id = CASE WHEN target.kind = 'personal' THEN target.id END
-   WHERE u.file_id = ANY (moving);
-  -- Where it was imported from counts within one place, as for a page.
-  DELETE FROM app.page_import_origin o WHERE o.file_id = ANY (moving);
+  left_folders := ARRAY(SELECT f.folder_id FROM app.file f WHERE f.id = ANY (moving) ORDER BY f.id);
+  PERFORM app.put_files(moving, '{}', to_place);
   RETURN QUERY
-    SELECT f.id, CASE WHEN app.sees_file(f.id) THEN f.name END, f.id = ANY (moving)
-      FROM app.file f WHERE f.id = ANY (found_files);
+    SELECT f.id, CASE WHEN app.sees_file(f.id) THEN f.name END, f.id = ANY (moving), l.folder
+      FROM app.file f LEFT JOIN unnest(moving, left_folders) AS l (id, folder) ON l.id = f.id
+     WHERE f.id = ANY (found_files);
 END;
 $$;
 
@@ -813,21 +936,29 @@ AS $$
 $$;
 
 -- As before, without the pages in personal areas.
-CREATE OR REPLACE FUNCTION app.count_hidden_file_usages(target uuid) RETURNS integer
+CREATE OR REPLACE FUNCTION app.count_hidden_usages(files uuid[]) RETURNS integer
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT CASE WHEN app.sees_file(target) THEN (
+  WITH visible AS MATERIALIZED (
+    SELECT app.places_with_permission('project.view') AS id
+  ), seen AS MATERIALIZED (
+    SELECT f.id FROM app.file f
+     WHERE f.id = ANY (files) AND f.place_id IN (SELECT v.id FROM visible v)
+       AND (f.only_for IS NULL OR f.only_for = app.acting_account())
+       AND (f.deleted_at IS NULL OR app.may_restore_file(f))
+  )
+  SELECT (
     (SELECT count(DISTINCT u.page_id)
        FROM app.page_file_usage u JOIN app.page p ON p.id = u.page_id AND p.deleted_at IS NULL
-      WHERE u.file_id = target
-        AND p.place_id NOT IN (SELECT app.places_with_permission('project.view'))
+      WHERE u.file_id IN (SELECT s.id FROM seen s)
+        AND p.place_id NOT IN (SELECT v.id FROM visible v)
         AND NOT EXISTS (SELECT 1 FROM app.personal pe WHERE pe.id = p.place_id))
-    + (SELECT count(*)
+    + (SELECT count(DISTINCT a.task_id)
          FROM app.task_attachment a JOIN app.task t ON t.id = a.task_id AND t.deleted_at IS NULL
-        WHERE a.file_id = target
-          AND a.project_id NOT IN (SELECT app.places_with_permission('project.view')))
-  )::integer ELSE 0 END
+        WHERE a.file_id IN (SELECT s.id FROM seen s)
+          AND a.project_id NOT IN (SELECT v.id FROM visible v))
+  )::integer
 $$;
 
 -- As before, but of the change of a page in a personal area only the ends in personal areas are told.
@@ -866,7 +997,7 @@ BEGIN
 END;
 $$;
 
--- As before, but pages of personal areas do not count, neither for one workspace nor for all.
+-- As before, but pages and files of personal areas do not count, neither for one workspace nor for all.
 CREATE OR REPLACE FUNCTION app.unconfirmed_trash_loss(
   ws uuid, own integer, most jsonb, shorter boolean, confirmed integer
 ) RETURNS integer
@@ -879,7 +1010,10 @@ AS $$
                   UNION ALL
                   SELECT p.workspace_id, p.deleted_at FROM app.page p
                    WHERE p.deleted_at IS NOT NULL
-                     AND NOT EXISTS (SELECT 1 FROM app.personal pe WHERE pe.id = p.place_id)) e
+                     AND NOT EXISTS (SELECT 1 FROM app.personal pe WHERE pe.id = p.place_id)
+                  UNION ALL
+                  SELECT workspace_id, deleted_at FROM app.file
+                   WHERE deleted_at IS NOT NULL AND personal_id IS NULL) e
             JOIN app.workspace_setting s ON s.workspace_id = e.workspace_id
            WHERE (ws IS NULL OR e.workspace_id = ws)
              AND app.trash_end(e.deleted_at, app.effective_trash_days(

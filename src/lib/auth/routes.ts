@@ -225,6 +225,12 @@ export function personalPath(workspaceId: string, personalId: string): string {
 }
 
 type Place = { kind: "project" | "teamspace" | "personal"; id: string };
+const PLACE_PATHS = {
+  project: projectPath,
+  teamspace: teamspacePath,
+  base: basePath,
+  personal: personalPath,
+};
 
 /** Where the page tree of a place is shown. */
 export function placePagesPath(workspaceId: string, place: Place): string {
@@ -242,13 +248,7 @@ export function placeSettingsPath(
   place: { kind: Place["kind"] | "base"; id: string },
   page = "",
 ): string {
-  const of = {
-    project: projectPath,
-    teamspace: teamspacePath,
-    base: basePath,
-    personal: personalPath,
-  }[place.kind];
-  const path = of(workspaceId, place.id);
+  const path = PLACE_PATHS[place.kind](workspaceId, place.id);
   return `${path}/einstellungen${page}`;
 }
 
@@ -298,4 +298,28 @@ export function newPagePath(
 ): string {
   const path = pagePath(workspaceId, place, "neu");
   return parentId ? `${path}?unter=${parentId}` : path;
+}
+
+/** Where the files of a place are shown, or without a place those of the whole workspace. */
+export function filesPath(workspaceId: string, place: Place | null): string {
+  if (!place) return `/workspaces/${workspaceId}/dateien`;
+  return `${PLACE_PATHS[place.kind](workspaceId, place.id)}/dateien`;
+}
+
+/** One folder there; without a folder their top. */
+export function fileFolderPath(
+  workspaceId: string,
+  place: Place | null,
+  folderId: string | null,
+): string {
+  const base = filesPath(workspaceId, place);
+  return folderId ? `${base}/ordner/${folderId}` : base;
+}
+
+export function filePath(
+  workspaceId: string,
+  place: Place | null,
+  fileId: string,
+): string {
+  return `${filesPath(workspaceId, place)}/${fileId}`;
 }

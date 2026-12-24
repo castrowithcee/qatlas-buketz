@@ -11,6 +11,7 @@ import type {
 import { seenFiles, shownFiles } from "@/app/_ui/moving-files";
 import type { HitPage } from "@/app/_ui/search/search-results";
 import type { Actor } from "@/lib/auth/actor";
+import { previewFileRestoration, restoreFiles } from "@/lib/files";
 import { previewPageRestoration, restorePage } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
 import { listRestoreTargets, type RestoreTarget } from "@/lib/search";
@@ -19,7 +20,7 @@ import { currentActor } from "../own-workspaces";
 import { loadHits } from "../suche/data";
 
 const restorationSchema = z.object({
-  kind: z.enum(["task", "page"]),
+  kind: z.enum(["task", "page", "file"]),
   id: z.guid(),
   workspaceId: z.guid(),
   version: z.int().positive(),
@@ -48,7 +49,9 @@ type Refused = Exclude<
   | Awaited<ReturnType<typeof restorePage>>
   | Awaited<ReturnType<typeof restoreTask>>
   | Awaited<ReturnType<typeof previewTaskRestoration>>
-  | Awaited<ReturnType<typeof previewPageRestoration>>,
+  | Awaited<ReturnType<typeof previewPageRestoration>>
+  | Awaited<ReturnType<typeof restoreFiles>>
+  | Awaited<ReturnType<typeof previewFileRestoration>>,
   { status: "restored" | "ok" }
 >;
 
@@ -97,6 +100,19 @@ function refusalOf(refusal: Refused): RestoreRefusal {
         `Dafür müsste die Aufgabe Projekte verlassen, in denen du das nicht darfst: ${named.join(", ")}. Nichts wurde wiederhergestellt.`,
       );
     }
+    case "elsewhere":
+      return refused(
+        "Es ist gerade an einen anderen Ort gekommen. Nichts wurde wiederhergestellt. Versuche es erneut.",
+      );
+    case "attached": {
+      const named = refusal.tasks.slice(0, 3).map(({ title }) => `„${title}“`);
+      if (refusal.total > named.length) {
+        named.push(`${refusal.total - named.length} weitere`);
+      }
+      return refused(
+        `Die Datei hängt an Aufgaben, die nicht am gewählten Ort sind: ${named.join(", ")}. Nichts wurde wiederhergestellt. Stelle sie am bisherigen Ort wieder her oder nimm die Aufgaben zuerst in das gewählte Projekt auf.`,
+      );
+    }
     default:
       return refused(NO_TARGET);
   }
@@ -107,7 +123,7 @@ async function targetOf(actor: Actor, { kind, workspaceId, targetId }: Input) {
   const targets = await listRestoreTargets(actor, workspaceId);
   return targets.find(
     (target) =>
-      target.id === targetId && (kind === "page" || target.kind === "project"),
+      target.id === targetId && (kind !== "task" || target.kind === "project"),
   );
 }
 
@@ -127,11 +143,17 @@ async function previewOf(
 ): Promise<RestorePreview | RestoreRefusal> {
   const target = await targetOf(actor, input);
   if (!target) return refused(NO_TARGET);
-  let below, newReaders, losingReaders, releasesAssignee, files;
+  let below, newReaders, losingReaders, releasesAssignee, files, losesAccess;
   if (input.kind === "task") {
     const result = await previewTaskRestoration(actor, input.id, target.id);
     if (result.status !== "ok") return refusalOf(result);
     ({ subtasks: below, newReaders, releasesAssignee } = result);
+  } else if (input.kind === "file") {
+    const result = await previewFileRestoration(actor, [input.id], target);
+    if (result.status !== "ok") return refusalOf(result);
+    ({ newReaders, losesAccess } = result);
+    below = 0;
+    releasesAssignee = false;
   } else {
     const result = await previewPageRestoration(actor, input.id, target);
     if (result.status !== "ok") return refusalOf(result);
@@ -149,6 +171,7 @@ async function previewOf(
     losingReaders?.map(({ id }) => id).sort(),
     releasesAssignee,
     files && seenFiles(files),
+    losesAccess,
   ]);
   return {
     status: "preview",
@@ -159,6 +182,7 @@ async function previewOf(
     losingReaders,
     releasesAssignee,
     files,
+    losesAccess,
   };
 }
 
@@ -197,9 +221,11 @@ export async function restoreAction(
   } else {
     const target = targetId ? await targetOf(actor, parsed.data) : undefined;
     if (targetId && !target) return refused(NO_TARGET);
-    result = await reading(
-      restorePage(actor, id, version, target, { copyLeft }),
-    );
+    // The version of a file only counts its contents, which do not change in the trash.
+    result =
+      kind === "file"
+        ? await restoreFiles(actor, [id], target)
+        : await reading(restorePage(actor, id, version, target, { copyLeft }));
     if (result.status === "refused") return result;
   }
   if (result.status !== "restored") return refusalOf(result);

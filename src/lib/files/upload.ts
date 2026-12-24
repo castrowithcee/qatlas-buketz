@@ -6,6 +6,7 @@ import { query, withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
 import { enqueue } from "@/lib/jobs";
 import { clientHasPlacePermission } from "@/lib/permissions";
+import { lockPlaces } from "@/lib/places/target";
 import {
   createStorageKey,
   getStorage,
@@ -35,13 +36,13 @@ import { FILE_WITH_VERSION } from "./shown";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * A new file in a project, teamspace or personal area, or a new version of a file based on one of its
- * versions.
+ * A new file in a project, teamspace or personal area, there in a folder or at the top, or a new
+ * version of a file based on one of its versions.
  */
 export type UploadTarget =
-  | { projectId: string; name: string }
-  | { teamspaceId: string; name: string }
-  | { personalId: string; name: string }
+  | { projectId: string; name: string; folderId?: string }
+  | { teamspaceId: string; name: string; folderId?: string }
+  | { personalId: string; name: string; folderId?: string }
   | { fileId: string; version: number; name?: string };
 
 export type UploadRefusal =
@@ -157,6 +158,26 @@ async function findDestination(
   };
 }
 
+/**
+ * The folder if it lies in the place, else null. The lock keeps it there until the end of the
+ * transaction, the places come first (app.lock_places).
+ */
+async function selectUploadFolder(
+  client: PoolClient,
+  { projectId, teamspaceId, personalId }: ContentPlace,
+  folderId: string | undefined,
+  { lock }: { lock: boolean },
+): Promise<string | null> {
+  if (folderId === undefined || !UUID.test(folderId)) return null;
+  const placeId = (projectId ?? teamspaceId ?? personalId)!;
+  if (lock) await lockPlaces(client, [placeId]);
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT id FROM file_folder WHERE id = $1 AND place_id = $2 ${lock ? "FOR KEY SHARE" : ""}`,
+    [folderId, placeId],
+  );
+  return rows[0]?.id ?? null;
+}
+
 type UploadPlace = ContentPlace & {
   /** Of a new version, whose upload changes the place with the file. */
   fileId?: string;
@@ -210,6 +231,19 @@ export function beginUpload(
   return withActingAccount(actor, async (client) => {
     const destination = await findDestination(client, target);
     if (destination.status !== "ok") return destination;
+    if (
+      "folderId" in target &&
+      target.folderId !== undefined &&
+      !(await selectUploadFolder(client, destination, target.folderId, {
+        lock: false,
+      }))
+    ) {
+      return {
+        status: "invalid" as const,
+        field: "folder",
+        message: "Not a folder of this place.",
+      };
+    }
     const fileId = "fileId" in target ? target.fileId : undefined;
     const place = { ...destination, fileId };
     const [storageKey] = await registerContents(client, actor, place, 1);
@@ -293,13 +327,29 @@ export function releaseUpload(
       number = next.rows[0]!.number;
       name ??= (await selectFile(client, fileId, ["name"]))!.name!;
     } else {
+      // Gone or elsewhere by now: then the file lies at the top of the place.
+      const folderId = await selectUploadFolder(
+        client,
+        destination,
+        target.folderId,
+        { lock: true },
+      );
       fileId = randomUUID();
       await client.query(
         `INSERT INTO file
            (id, workspace_id, project_id, teamspace_id, personal_id, name, created_by,
-            created_by_token, only_for)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $7)`,
-        [fileId, workspaceId, projectId, teamspaceId, personalId, name, ...by],
+            created_by_token, only_for, folder_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $7, $9)`,
+        [
+          fileId,
+          workspaceId,
+          projectId,
+          teamspaceId,
+          personalId,
+          name,
+          ...by,
+          folderId,
+        ],
       );
     }
     await client.query(

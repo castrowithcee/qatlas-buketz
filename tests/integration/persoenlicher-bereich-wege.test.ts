@@ -407,6 +407,95 @@ ROLLBACK;`,
   });
 });
 
+describe("files and folders", () => {
+  const post = <T = Doc>(path: string, body: object, code = 200) =>
+    ok<T>(call("member", "POST", path, body), code);
+  type Preview = { newReaders: { id: string }[]; losesAccess: boolean };
+
+  it("go into the area, into its trash and back to the team", async () => {
+    const box = await post(
+      `/teamspaces/${team.teamspace}/file-folders`,
+      { name: "Kiste" },
+      201,
+    );
+    const file = await ok(
+      call(
+        "member",
+        "POST",
+        `/teamspaces/${team.teamspace}/files?name=kiste.txt&folder=${box.id}`,
+        "x",
+      ),
+      201,
+    );
+    await filesScanned(ws.own);
+    const into = { folders: [box.id], personalId: area };
+    expect(await post<Preview>("/files/move/preview", into)).toMatchObject({
+      files: 1,
+      newReaders: [],
+      losesAccess: true,
+    });
+    await post("/files/move", into);
+    expect(placeOf(file.id)).toBe(area);
+    expect(
+      await ok(call("member", "GET", `/file-folders/${box.id}`)),
+    ).toMatchObject({ personalId: area, teamspaceId: null });
+    for (const path of [`/file-folders/${box.id}`, `/files/${file.id}`]) {
+      for (const n of ["colleague", "owner", "admin"] as const) {
+        expect(await status(call(n, "GET", path)), `${n} ${path}`).toBe(404);
+      }
+    }
+
+    const named = await ok<{ name: string }>(
+      call("member", "PATCH", `/files/${file.id}`, {
+        name: "Kiste 2.txt",
+        currentName: "kiste.txt",
+      }),
+    );
+    expect(named.name).toBe("Kiste 2.txt");
+    await post("/files/delete", { files: [file.id] });
+    const trash = await ok<{ data: Doc[] }>(
+      call("member", "GET", `/personal-areas/${area}/trash/files`),
+    );
+    expect(trash.data).toMatchObject([{ id: file.id, folderId: box.id }]);
+
+    // Whoever sees the team place but not the area is new, an owner of the workspace too.
+    const back = { files: [file.id], teamspaceId: team.teamspace };
+    const shown = await post<Preview>("/files/restore/preview", back);
+    expect(shown.newReaders.map(({ id }) => id)).toEqual([
+      ids.admin,
+      ids.colleague,
+      ids.owner,
+    ]);
+    expect(shown.losesAccess).toBe(false);
+    await post("/files/restore", back);
+    expect(placeOf(file.id)).toBe(team.teamspace);
+    expect(await status(call("colleague", "GET", `/files/${file.id}`))).toBe(
+      200,
+    );
+  });
+
+  it("do not tell of the private pages that show them", async () => {
+    const file = await upload("gezeigt.txt");
+    await filesScanned(ws.own);
+    const page = await create(
+      "Zeigt sie",
+      show(file.id),
+      `personal-areas/${area}`,
+    );
+    await followed(page.id);
+    const usages = async (n: "member" | "colleague" | "owner") =>
+      (
+        await ok<{ usages: object }>(
+          call(n, "POST", "/files/delete/preview", { files: [file.id] }),
+        )
+      ).usages;
+    const none = { items: [], total: 0, hidden: 0 };
+    expect(await usages("colleague")).toEqual(none);
+    expect(await usages("owner")).toEqual(none);
+    expect(await usages("member")).toMatchObject({ total: 1, hidden: 0 });
+  });
+});
+
 describe("a type that only a private page has", () => {
   it("answers an admin like one that no page has", async () => {
     const types = [randomUUID(), randomUUID()] as const;

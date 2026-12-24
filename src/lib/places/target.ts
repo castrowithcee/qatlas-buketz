@@ -1,0 +1,86 @@
+import type { PoolClient } from "pg";
+import {
+  clientHasPlacePermission,
+  type ContentPlaceKind,
+} from "@/lib/permissions";
+import { EXTERNAL_SQL, strongestRoleSql } from "./roles";
+
+/** What everything has in common that moves from one project, teamspace or personal area to another. */
+
+type ContentPlace = { kind: ContentPlaceKind; id: string };
+
+/** From the outside in: after the lock of a tree and before that of any page, folder or file. */
+export async function lockPlaces(
+  client: PoolClient,
+  placeIds: string[],
+): Promise<void> {
+  await client.query("SELECT app.lock_places($1)", [placeIds]);
+}
+
+/** Whether the actor may put something of the workspace into the place, and whether it is archived. */
+export async function checkTarget(
+  client: PoolClient,
+  workspaceId: string,
+  target: ContentPlace,
+): Promise<
+  | { status: "ok"; archived: boolean }
+  | { status: "place_not_found" | "place_forbidden" }
+> {
+  const may = (permission: "project.view" | "project.edit") =>
+    clientHasPlacePermission(client, target.kind, target.id, permission);
+  if (!(await may("project.view"))) return { status: "place_not_found" };
+  const place = await client.query<{ archived: boolean }>(
+    `SELECT COALESCE((SELECT archived_at IS NOT NULL FROM project WHERE id = $1),
+                     (SELECT archived_at IS NOT NULL FROM teamspace WHERE id = $1), false) AS archived
+       FROM place WHERE id = $1 AND workspace_id = $2`,
+    [target.id, workspaceId],
+  );
+  if (!place.rows[0]) return { status: "place_not_found" };
+  if (!(await may("project.edit"))) return { status: "place_forbidden" };
+  return { status: "ok", archived: place.rows[0].archived };
+}
+
+/** Somebody who sees one of two places and not the other. */
+export type PlaceReader = {
+  id: string;
+  name: string;
+  /** In the place they see; the one in the workspace for an owner without a role there. */
+  roleName: string;
+  /** Guest of the workspace. Display only. */
+  external: boolean;
+};
+
+/** Who would start and who would stop to see what goes from one place to the other. */
+export async function compareReaders(
+  client: PoolClient,
+  fromId: string,
+  toId: string,
+): Promise<{ newReaders: PlaceReader[]; losingReaders: PlaceReader[] }> {
+  return {
+    newReaders: await selectReadersOfOne(client, toId, fromId),
+    losingReaders: await selectReadersOfOne(client, fromId, toId),
+  };
+}
+
+/** Who sees the place but not the other one. The actor has to see both. */
+async function selectReadersOfOne(
+  client: PoolClient,
+  placeId: string,
+  otherId: string,
+): Promise<PlaceReader[]> {
+  // Owners see every place but a personal area, so they appear only where one is involved.
+  const { rows } = await client.query<PlaceReader>(
+    `SELECT u.id, u.name, COALESCE(s.name, r.name) AS "roleName", ${EXTERNAL_SQL} AS external
+       FROM place pl
+       JOIN workspace_member wm ON wm.workspace_id = pl.workspace_id
+       JOIN auth_user u ON u.id = wm.user_id
+       JOIN role r ON r.id = wm.role_id
+       LEFT JOIN LATERAL (${strongestRoleSql("$1", "u.id")}) s ON true
+      WHERE pl.id = $1
+        AND u.id IN (SELECT app.accounts_with_permission($1, 'project.view')
+                     EXCEPT SELECT app.accounts_with_permission($2, 'project.view'))
+      ORDER BY lower(u.name), lower(u.email), u.id`,
+    [placeId, otherId],
+  );
+  return rows;
+}

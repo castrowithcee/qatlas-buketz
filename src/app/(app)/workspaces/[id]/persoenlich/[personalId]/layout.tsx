@@ -1,5 +1,7 @@
 import { PlacePage } from "@/app/_ui/app-page";
 import { LivePlace } from "@/app/_ui/live-place";
+import { TabNav } from "@/app/_ui/tab-nav";
+import { filesPath, personalPath } from "@/lib/auth/routes";
 import { maxFileBytes } from "@/lib/files/upload";
 import { PersonalHeader } from "./personal-header";
 import { requirePersonal } from "./personal";
@@ -14,12 +16,13 @@ export default async function PersonalLayout({
 }) {
   const { id, personalId } = await params;
   const { actor, personal } = await requirePersonal(id, personalId);
+  const place = { kind: "personal" as const, id: personalId };
   return (
     <LivePlace
       key={personalId}
       accountId={actor.accountId}
       workspaceId={id}
-      place={{ kind: "personal", id: personalId }}
+      place={place}
     >
       <PlacePage
         header={
@@ -32,6 +35,16 @@ export default async function PersonalLayout({
               canManage: personal.canManage,
             }}
             maxFileBytes={maxFileBytes()}
+          />
+        }
+        tabs={
+          <TabNav
+            label="Bereiche des persönlichen Bereichs"
+            className="px-4 md:px-6"
+            items={[
+              { title: "Übersicht", href: personalPath(id, personalId) },
+              { title: "Dateien", href: filesPath(id, place) },
+            ]}
           />
         }
       >
