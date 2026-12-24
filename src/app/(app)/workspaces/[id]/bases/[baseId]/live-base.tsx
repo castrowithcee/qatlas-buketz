@@ -5,8 +5,8 @@ import { shownIn, type Change } from "@/app/_ui/follow-changes";
 import { LivePlace } from "@/app/_ui/live-place";
 
 /**
- * Keeps the pages of a base up to date. Not for its entries: whatever shows some of them follows
- * them itself, because it loads only those in sight.
+ * Keeps the pages of a base up to date. Not for its entries and their comments: whatever shows some of
+ * them follows them itself, because it loads only those in sight.
  */
 export function LiveBase({
   accountId,
@@ -20,7 +20,10 @@ export function LiveBase({
   children: ReactNode;
 }) {
   const concerns = useCallback(
-    (change: Change) => change.type !== "base_entry" && shownIn(baseId)(change),
+    (change: Change) =>
+      change.type !== "base_entry" &&
+      change.type !== "base_comment" &&
+      shownIn(baseId)(change),
     [baseId],
   );
   return (

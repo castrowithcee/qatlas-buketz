@@ -126,6 +126,7 @@ const other = {
   linkField: randomUUID(),
   entry: randomUUID(),
   comment: randomUUID(),
+  entryComment: randomUUID(),
   folder: randomUUID(),
   attachment: randomUUID(),
   area: randomUUID(),
@@ -233,7 +234,9 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
   fieldId: (path) =>
     path.includes("/bases/") ? [other.column, other.linkField] : [common.field],
   taskId: () => [team.task],
-  commentId: () => [other.comment],
+  commentId: (path) => [
+    path.includes("/bases/") ? other.entryComment : other.comment,
+  ],
   attachmentId: () => [other.attachment],
   folderId: () => [other.folder],
   groupId: () => [common.group],
@@ -366,6 +369,7 @@ INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position)
   VALUES ('${other.entry}', '${ws.own}', '${T.base}', '${other.table}', jsonb_build_object('${other.column}', '${hidden.entry}'), 1);
 INSERT INTO app.base_entry_link (field_id, base_id, entry_id, target_page_id, position, target_position)
   VALUES ('${other.linkField}', '${T.base}', '${other.entry}', '${page.shared}', 1, 1);
+INSERT INTO app.base_comment (id, entry_id, body) VALUES ('${other.entryComment}', '${other.entry}', '${hidden.comment}');
 INSERT INTO app.base_view (id, workspace_id, base_id, table_id, created_by, name, presentation, options, position)
   VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${ids.member}', '${hidden.view}', 'table', '{}', 1);
 INSERT INTO app.saved_view (id, workspace_id, project_id, created_by, name, presentation, options, position)
@@ -822,6 +826,9 @@ describe("the operations behind the interface", () => {
     "people to mention": () =>
       listMentionable(who, { kind: "page", id: page.shared }, part),
     watching: () => getWatchState(who, "page", page.shared),
+    "watching an entry": () => getWatchState(who, "base_entry", other.entry),
+    "people to mention at an entry": () =>
+      listMentionable(who, { kind: "base_entry", id: other.entry }, part),
     // What is sent to a phone is read with the same operation.
     notifications: () => listNotifications(who, part),
     changes: () => listChanges(who, ws.own, { after: 0, limit: 100 }),

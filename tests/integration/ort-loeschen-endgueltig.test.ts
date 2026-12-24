@@ -422,6 +422,9 @@ COMMIT;`);
     const customer = await post<Item>(`${customers.path}/entries`, {
       values: { [customers.name]: "Kunde" },
     });
+    await post(`${customers.path}/entries/${customer.id}/comments`, {
+      body: "Rückfrage",
+    });
     const contract = await post<Item>(`${contracts.path}/entries`, {
       values: { [contracts.name]: "Vertrag", [link.id]: [customer.id] },
     });
@@ -432,6 +435,7 @@ COMMIT;`);
       "base_lookup",
       "base_entry",
       "base_entry_link",
+      "base_comment",
       "search_entry",
     ]);
     const left = await get<Item & { values: Record<string, unknown> }>(

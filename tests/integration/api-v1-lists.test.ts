@@ -268,6 +268,7 @@ describe("TOON", () => {
     const base = randomUUID();
     const table = randomUUID();
     const column = randomUUID(); // a select of the base table
+    const entry = randomUUID();
     const group = randomUUID();
     const taskImport = randomUUID();
     const webhook = randomUUID();
@@ -328,8 +329,11 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
 INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES ('${table}', '${data[0]!.id}', '${base}', 'T', 1);
 INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position) VALUES ('${column}', '${data[0]!.id}', '${base}', '${table}', 'S', 'single_select', 1);
 INSERT INTO app.base_field_option (workspace_id, base_id, table_id, field_id, name, color, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${column}', 'O', 'red', 1);
-INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
-  SELECT workspace_id, base_id, table_id, jsonb_build_object(field_id, id), 1 FROM app.base_field_option WHERE field_id = '${column}';
+INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position)
+  SELECT '${entry}', workspace_id, base_id, table_id, jsonb_build_object(field_id, id), 1 FROM app.base_field_option WHERE field_id = '${column}';
+WITH added AS (
+  INSERT INTO app.base_comment (entry_id, body) VALUES ('${entry}', 'K') RETURNING id, entry_id)
+INSERT INTO app.notification (account_id, event, base_entry_id, base_comment_id) SELECT '${ids.u}', 'mention', entry_id, id FROM added;
 WITH added AS (
   INSERT INTO app.base_field (workspace_id, base_id, table_id, name, type, position)
     VALUES ('${data[0]!.id}', '${base}', '${table}', 'F', 'formula', 3) RETURNING id, workspace_id, base_id, table_id)
@@ -502,6 +506,7 @@ INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedP
           .replace("{personalId}", personal)
           .replace("{baseId}", base)
           .replace("{tableId}", table)
+          .replace("{entryId}", entry)
           .replace(
             "{fieldId}",
             path.includes("/bases/")

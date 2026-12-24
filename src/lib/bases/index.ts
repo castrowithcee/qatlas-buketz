@@ -30,6 +30,7 @@ import { outdateFormulas } from "./formula-store";
 import { normalizeBaseDescription, normalizeBaseName } from "./rules";
 import { ENTRY_COUNT_SQL, UUID } from "./shared";
 
+export * from "./comments";
 export * from "./entries";
 export type {
   BaseEntry,
