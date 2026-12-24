@@ -161,6 +161,37 @@ describe("settleFormulas", () => {
     });
   });
 
+  it("has kept values go when a formula is no longer kept", () => {
+    expect(settle(changed(AGAIN, "YEAR(TODAY())"))).toMatchObject({
+      status: "ok",
+      writes: [{ id: id(AGAIN), stored: false }],
+      outdates: true,
+    });
+    const all = fields();
+    all.find((one) => one.id === id(AGAIN))!.formula!.stored = false;
+    expect(settleFormulas(all, changed(AGAIN, "YEAR(TODAY())"))).toMatchObject({
+      outdates: false,
+    });
+  });
+
+  it("outdates what reads or keeps a number that becomes a percentage", () => {
+    const percent = { kind: "percent" } as const;
+    const amount = fields().find((one) => one.id === id(AMOUNT))!;
+    expect(settle({ ...amount, format: percent })).toMatchObject({
+      outdates: true,
+    });
+    expect(settle({ ...amount, format: EURO })).toMatchObject({
+      outdates: false,
+    });
+    const again = changed(AGAIN, "F6 + 1");
+    expect(settle({ ...again, format: percent })).toMatchObject({
+      outdates: true,
+    });
+    expect(settle({ ...again, format: EURO })).toMatchObject({
+      outdates: false,
+    });
+  });
+
   it("takes a format for numbers alone", () => {
     const set = (source: string) =>
       settle({ ...added(source), format: EURO }).status;

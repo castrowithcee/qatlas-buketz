@@ -58,6 +58,7 @@ export const GET = apiRoute(
           order: baseEntryOrder(sort),
           ...page.next,
         }),
+      page.pendingEntries ? { pendingEntries: page.pendingEntries } : {},
     );
   },
 );

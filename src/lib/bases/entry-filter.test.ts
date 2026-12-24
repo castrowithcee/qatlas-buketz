@@ -85,7 +85,6 @@ describe("checkConditions", () => {
       updated_by: account,
       link: account,
       lookup: "anything",
-      // Only as empty or not.
       formula: null,
     };
     const allowed = (type: BaseFieldType) =>
@@ -100,9 +99,54 @@ describe("checkConditions", () => {
             ? ["eq", "ne", "lt", "lte", "gt", "gte"]
             : type === "lookup"
               ? BASE_COMPARISONS
-              : ["eq", "ne"],
+              : // Of one whose values are not kept.
+                type === "formula"
+                ? []
+                : ["eq", "ne"],
       );
     }
+  });
+
+  it("compares a kept formula by what it results in, also one that a lookup reads", () => {
+    const number = { kind: "number", format: { kind: "plain" } } as const;
+    const allowed = (field: Omit<EntryField, "id">, sample: unknown) =>
+      BASE_COMPARISONS.filter(
+        (comparison) =>
+          checkConditions(
+            [{ fieldId: id(400), comparison, values: [sample] }],
+            [{ id: id(400), ...field }],
+            new Map(),
+          ).status === "ok",
+      );
+    const ordered = ["eq", "ne", "lt", "lte", "gt", "gte"];
+    for (const [result, sample, expected] of [
+      [{ kind: "text" }, "a", ["eq", "ne", "contains"]],
+      [number, 1, ordered],
+      [{ kind: "date", time: false }, "2027-02-28", ordered],
+      [{ kind: "date", time: true }, "2027-02-28T10:00:00Z", ordered],
+      [{ kind: "boolean" }, true, ["eq", "ne"]],
+      [{ kind: "list", of: number }, 1, ["eq", "ne"]],
+    ] as const) {
+      expect(
+        allowed({ type: "formula", result }, sample),
+        JSON.stringify(result),
+      ).toEqual(expected);
+      const lookup = { fieldId: id(1), type: "formula", result } as const;
+      expect(
+        allowed(
+          { type: "lookup", lookup: { aggregation: "list", ...lookup } },
+          sample,
+        ),
+      ).toEqual(["eq", "ne"]);
+    }
+    const largest: EntryField["lookup"] = {
+      aggregation: "max",
+      fieldId: id(1),
+      type: "formula",
+      result: number,
+    };
+    expect(allowed({ type: "lookup", lookup: largest }, 1)).toEqual(ordered);
+    expect(allowed({ type: "formula", result: number }, "1")).toEqual([]);
   });
 
   it("keeps empty, 0 and false apart and takes empty for eq and ne alone", () => {

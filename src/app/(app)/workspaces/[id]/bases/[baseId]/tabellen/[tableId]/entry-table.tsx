@@ -25,7 +25,7 @@ import { useOfferMainAction } from "../../main-action";
 import type { FirstEntries } from "./data";
 import { EntryLines, type EditedArea, type LinesHandle } from "./entry-lines";
 import { EntrySheet } from "./entry-sheet";
-import { entryName, valueTexts, type Texts } from "./entry-text";
+import { countText, entryName, valueTexts, type Texts } from "./entry-text";
 import { EntryWindows, type LoadEntries } from "./entry-windows";
 import { linesOf, pageOf, placesOn, type Section } from "./lines";
 import { NewEntry } from "./new-entry";
@@ -417,6 +417,13 @@ export function EntryTable({
               Erneut versuchen
             </Button>
           </div>
+        )}
+        {shown.stand.pendingEntries !== undefined && (
+          <p className="text-muted text-sm">
+            Formeln werden neu berechnet, noch{" "}
+            {countText(shown.stand.pendingEntries)}. Filter, Sortierung, Gruppen
+            und Zusammenfassungen können bis dahin abweichen.
+          </p>
         )}
         <ValueHost
           isQuiet={open !== null}

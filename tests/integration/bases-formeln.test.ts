@@ -145,7 +145,7 @@ const number = (format: typeof EURO | typeof PLAIN) => ({
   kind: "number",
   format,
 });
-const HIDDEN = { text: null, stored: null, result: null };
+const HIDDEN = { text: null, stored: null, result: null, kept: false };
 
 /** An order leads to one of the goods, whose base "half" does not see. */
 async function setup() {

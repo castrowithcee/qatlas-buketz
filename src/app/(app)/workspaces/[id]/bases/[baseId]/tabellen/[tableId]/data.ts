@@ -15,7 +15,7 @@ import {
   type BaseField,
   type BasePerson,
 } from "@/lib/bases";
-import { comparedAs } from "@/lib/bases/entry";
+import { comparedAs, resultAs } from "@/lib/bases/entry";
 import {
   entryField,
   filterFor,
@@ -23,6 +23,7 @@ import {
   type BaseViewOptions,
 } from "@/lib/bases/view-options";
 import { hasOptions } from "@/lib/fields/value";
+import { withFormat } from "@/lib/formulas/types";
 import { firstPages, windowOf } from "./lines";
 import type {
   EntriesAnswer,
@@ -53,6 +54,18 @@ async function readAs(
   return { type, format, options: options?.items ?? [] };
 }
 
+/** The values of a formula read like those of a field with their type. Null when that is hidden. */
+function resultShownAs({ format, formula }: BaseField): ShownAs | null {
+  const result = withFormat(formula?.result ?? null, format);
+  if (!result) return null;
+  const item = result.kind === "list" ? result.of : result;
+  return {
+    type: resultAs(item).type,
+    format: item.kind === "number" ? item.format : null,
+    options: [],
+  };
+}
+
 /** What a lookup shows is told by the field it reads, in whatever base that is. */
 async function lookupAs(
   actor: Actor,
@@ -66,6 +79,7 @@ async function lookupAs(
   const read =
     target &&
     (await getBaseField(actor, target.baseId, target.tableId, target.fieldId));
+  if (read?.type === "formula") return resultShownAs(read);
   return read && readAs(actor, target.baseId, read);
 }
 
@@ -89,8 +103,12 @@ export async function loadFields(
           description: field.description,
           required: field.required,
           defaultValue: field.defaultValue,
-          reads: await lookupAs(actor, field),
+          reads:
+            field.type === "formula"
+              ? resultShownAs(field)
+              : await lookupAs(actor, field),
           lookup: entryField(field).lookup,
+          result: entryField(field).result,
         })),
       )
     : null;
@@ -193,7 +211,7 @@ async function loadStand(
 ): Promise<Stand | null> {
   const found = await summarize(place, options, fields);
   if (found.status !== "ok") return null;
-  const { count, groups, moreGroups, hidden = 0 } = found;
+  const { count, groups, moreGroups, hidden = 0, pendingEntries } = found;
   return {
     count,
     groups:
@@ -201,6 +219,7 @@ async function loadStand(
       groups.map(({ value, name, count }) => ({ value, name, count })),
     moreGroups,
     ...(hidden > 0 && { hidden: true }),
+    ...(pendingEntries && { pendingEntries }),
   };
 }
 

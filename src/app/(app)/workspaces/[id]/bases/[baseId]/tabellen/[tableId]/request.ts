@@ -33,6 +33,8 @@ export type Stand = {
   moreGroups: boolean;
   /** Entries are linked with something that has no group, because the account may not see it. */
   hidden?: boolean;
+  /** So many entries wait for their formulas to be calculated again, missing without any. */
+  pendingEntries?: number;
 };
 export type Summaries = {
   /** By field id. */

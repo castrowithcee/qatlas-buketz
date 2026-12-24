@@ -81,6 +81,8 @@ export type BaseFieldLookup = {
     tableId: string;
     fieldId: string;
     type: BaseFieldType;
+    /** Of a formula alone the type of its values. */
+    result?: FormulaType | null;
   } | null;
 };
 
@@ -91,6 +93,11 @@ export type BaseFieldFormula = {
   stored: string | null;
   /** The type of its values as calculated. The format of the field goes before the one in it. */
   result: FormulaType | null;
+  /**
+   * Whether the entries keep its values, so that they can be filtered, sorted, grouped and summarized.
+   * Otherwise it reads other entries or the time and is calculated whenever an entry is read.
+   */
+  kept: boolean;
 };
 
 export type BaseField = {
@@ -141,7 +148,8 @@ const COLUMNS = `bf.id, bf.table_id AS "tableId", bf.name, bf.description, bf.ty
          'linkFieldId', bf.link_field_id,
          'aggregation', (SELECT k.aggregation FROM base_lookup k WHERE k.field_id = bf.id),
          'target', (
-         SELECT json_build_object('baseId', t.base_id, 'tableId', t.table_id, 'fieldId', t.id, 'type', t.type)
+         SELECT json_build_object('baseId', t.base_id, 'tableId', t.table_id, 'fieldId', t.id, 'type', t.type,
+                                  'result', (SELECT m.result FROM base_formula m WHERE m.field_id = t.id))
            FROM base_lookup k JOIN base_field t ON t.id = k.target_field_id
           WHERE k.field_id = bf.id)) END AS lookup,
        CASE WHEN bf.type = 'formula' THEN (
@@ -159,7 +167,9 @@ const toField = (row: FieldRow): BaseField => ({
   link: row.link,
   lookup: row.lookup,
   formula:
-    row.type === "formula" ? { text: null, stored: null, result: null } : null,
+    row.type === "formula"
+      ? { text: null, stored: null, result: null, kept: false }
+      : null,
   required: row.required,
   defaultValue: row.defaultValue,
   version: row.version,
@@ -549,7 +559,8 @@ export async function copyFields(
   const copyOf = JSON.parse(fieldIds) as Record<string, string>;
   await writeFormulas(client, toTableId, {
     writes: formulas.copies((id) => copyOf[id]!),
-    outdates: false,
+    // The first entries have to find a table that calculates.
+    outdates: true,
   });
   for (const { id } of fields) {
     const copy = copyOf[id]!;

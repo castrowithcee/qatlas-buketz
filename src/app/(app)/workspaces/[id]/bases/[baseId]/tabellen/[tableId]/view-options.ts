@@ -27,6 +27,7 @@ import {
 import {
   baseFilterSchema,
   baseViewOptionsSchema,
+  canFilterBy,
   canGroupBy,
   canSortBy,
   comparisonsFor,
@@ -321,9 +322,8 @@ function conditionField(
             value: id,
             name: active ? name : `${name} (deaktiviert)`,
           }));
-  // There is no list of what can be linked, an address is compared as text alone, and a formula only
-  // as empty or not.
-  const isBare = ["link", "url", "email", "formula"].includes(type);
+  // There is no list of what can be linked, and an address is compared as text alone.
+  const isBare = ["link", "url", "email"].includes(type);
   const offered = comparisonsFor(field).filter(
     (one) => !isBare || (one === "contains" && as),
   );
@@ -359,7 +359,9 @@ export function entryDisplay(
   return {
     presentations: BASE_VIEW_PRESENTATIONS,
     filters: [],
-    conditions: fields.map((field) => conditionField(field, people)),
+    conditions: fields
+      .filter(canFilterBy)
+      .map((field) => conditionField(field, people)),
     groups: [
       { id: NO_GROUP, name: "Keine", icon: "close" },
       ...fields.filter(canGroupBy).map(choice),

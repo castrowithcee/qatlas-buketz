@@ -43,6 +43,7 @@ export type {
   BaseFilterGroup,
   BaseGroupValue,
 } from "./entry-filter";
+export type { BaseEntryFormula } from "./formula-results";
 export * from "./entry-query";
 export {
   changeBaseField,

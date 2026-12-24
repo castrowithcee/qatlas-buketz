@@ -20,8 +20,9 @@ ALTER TABLE app.base_field
 -- What times in the formulas of the base read as, the same for everybody.
 ALTER TABLE app.base ADD COLUMN time_zone text NOT NULL DEFAULT 'Europe/Berlin' CHECK (btrim(time_zone) <> '');
 
--- Counts what makes kept results outdated. An entry with another number than its table waits to be
--- calculated again.
+-- Counts what makes kept results outdated, from 1 on as soon as a table keeps any. The number of an entry
+-- is the one that its results were calculated with, 0 when it changed since. One below that of its
+-- table waits to be calculated again.
 ALTER TABLE app.base_table ADD COLUMN formula_revision integer NOT NULL DEFAULT 0;
 ALTER TABLE app.base_entry ADD COLUMN formula_revision integer NOT NULL DEFAULT 0;
 
@@ -47,6 +48,8 @@ CREATE TABLE app.base_formula (
   result       jsonb   CHECK (jsonb_typeof(result) = 'object'),
   -- Whether its values are kept in the entries.
   stored       boolean NOT NULL,
+  -- The revision of the table since which kept values are of this type.
+  since        integer NOT NULL DEFAULT 0,
   -- The bases of all that it depends on, also through other formulas and lookups.
   bases        uuid[]  NOT NULL,
   FOREIGN KEY (field_id, table_id, base_id, workspace_id)
@@ -167,6 +170,14 @@ $$;
 
 -- ------------------------------------------------------------------------------------- writing
 
+-- What a formula results in, without the format of numbers.
+CREATE FUNCTION app.base_formula_kind(result jsonb) RETURNS text
+  LANGUAGE sql IMMUTABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT concat_ws(' ', result ->> 'kind', result ->> 'time', result #>> '{of,kind}', result #>> '{of,time}')
+$$;
+
 -- Writes formulas of the table, [{ id, version, source, result, stored, bases, uses }]. Of one of another
 -- table, which has to depend on a field of this one, only the result follows. Returns all of them. Their
 -- fields get a new version, because the formula is a part of them, but one of this table only if it still
@@ -191,14 +202,19 @@ BEGIN
     RAISE EXCEPTION 'not a formula that depends on the table' USING ERRCODE = 'check_violation';
   END IF;
 
-  INSERT INTO app.base_formula AS m (field_id, workspace_id, base_id, table_id, source, result, stored, bases)
+  -- Values of another type count from the next revision on, which app.outdate_base_formulas begins.
+  INSERT INTO app.base_formula AS m (field_id, workspace_id, base_id, table_id, source, result, stored, bases, since)
   SELECT f.id, f.workspace_id, f.base_id, f.table_id, x.d ->> 'source', NULLIF(x.d -> 'result', 'null'),
-         (x.d ->> 'stored')::boolean, ARRAY(SELECT b.id::uuid FROM jsonb_array_elements_text(x.d -> 'bases') b (id))
+         (x.d ->> 'stored')::boolean, ARRAY(SELECT b.id::uuid FROM jsonb_array_elements_text(x.d -> 'bases') b (id)),
+         bt.formula_revision + 1
     FROM jsonb_array_elements(formulas) x (d)
     JOIN app.base_field f ON f.id = (x.d ->> 'id')::uuid
+    JOIN app.base_table bt ON bt.id = f.table_id
    WHERE f.id = ANY (own)
   ON CONFLICT (field_id) DO UPDATE
-    SET source = excluded.source, result = excluded.result, stored = excluded.stored, bases = excluded.bases;
+    SET source = excluded.source, result = excluded.result, stored = excluded.stored, bases = excluded.bases,
+        since = CASE WHEN m.stored AND app.base_formula_kind(m.result) = app.base_formula_kind(excluded.result)
+                     THEN m.since ELSE excluded.since END;
   DELETE FROM app.base_formula_use u WHERE u.field_id = ANY (own);
   INSERT INTO app.base_formula_use (field_id, used_field_id)
   SELECT DISTINCT f.id, n.id
@@ -220,15 +236,46 @@ BEGIN
 END;
 $$;
 
--- The kept results of these tables no longer count. Only of those that keep any, and with the right to
--- manage their base.
+-- Has the worker calculate the entries of these tables that wait for it, see src/lib/bases/formula-job.ts.
+-- One job waits per table. One that runs already may have missed the change, so then another waits.
+CREATE FUNCTION app.queue_base_formulas(tables uuid[]) RETURNS void
+  LANGUAGE sql VOLATILE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  INSERT INTO app.job AS j (type, key, payload, max_attempts)
+  SELECT 'bases.calculate', t.id::text, jsonb_build_object('tableId', t.id), 2147483647
+    FROM (SELECT DISTINCT unnest(tables)) t (id) ORDER BY t.id
+  ON CONFLICT (type, key) WHERE status = 'queued' AND key IS NOT NULL
+  DO UPDATE SET run_at = LEAST(j.run_at, now())
+$$;
+REVOKE EXECUTE ON FUNCTION app.queue_base_formulas(uuid[]) FROM PUBLIC;
+
+-- The kept results of these tables no longer count, as far as they keep any or have some left.
+CREATE FUNCTION app.outdate_base_tables(tables uuid[]) RETURNS void
+  LANGUAGE plpgsql VOLATILE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  ids uuid[] := ARRAY(
+    SELECT bt.id FROM app.base_table bt
+     WHERE bt.id = ANY (tables)
+       AND (bt.formula_revision > 0 OR EXISTS (SELECT 1 FROM app.base_formula m WHERE m.table_id = bt.id AND m.stored))
+     ORDER BY bt.id FOR NO KEY UPDATE);
+BEGIN
+  UPDATE app.base_table bt SET formula_revision = bt.formula_revision + 1 WHERE bt.id = ANY (ids);
+  PERFORM app.queue_base_formulas(ids);
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION app.outdate_base_tables(uuid[]) FROM PUBLIC;
+
+-- The same for who manages their base.
 CREATE FUNCTION app.outdate_base_formulas(tables uuid[]) RETURNS void
   LANGUAGE sql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
-  UPDATE app.base_table bt SET formula_revision = bt.formula_revision + 1
-   WHERE bt.id = ANY (tables) AND app.has_place_permission(bt.base_id, 'project.manage')
-     AND EXISTS (SELECT 1 FROM app.base_formula m WHERE m.table_id = bt.id AND m.stored)
+  SELECT app.outdate_base_tables(ARRAY(
+    SELECT bt.id FROM app.base_table bt
+     WHERE bt.id = ANY (tables) AND app.has_place_permission(bt.base_id, 'project.manage')))
 $$;
 
 -- How many formulas name the field whose text the account does not see, asked by somebody who sees the

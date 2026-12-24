@@ -92,6 +92,8 @@ export const namedInvalid = (
   message: string,
 ) => invalidQuery(field, `'${key.slice(0, 50)}': ${message}`);
 export const NOT_A_FIELD = "Not a field of this table.";
+export const NOT_KEPT =
+  "A formula that reads other entries or the time is calculated whenever an entry is read, and can be neither filtered, sorted, grouped nor summarized.";
 
 /** What has a smaller and a larger value. */
 export const isOrdered = (type: BaseFieldType) =>
@@ -107,6 +109,7 @@ const TEXT_TYPES: readonly BaseFieldType[] = [
 export function comparisonsOf(
   as: Pick<ComparedAs, "type" | "list"> | null,
 ): BaseComparison[] {
+  if (as?.type === "formula") return [];
   return BASE_COMPARISONS.filter((comparison) =>
     !as || comparison === "eq" || comparison === "ne"
       ? true
@@ -155,11 +158,6 @@ export function checkConditionValue(
       ? { ok: true, value: raw && raw.toLowerCase() }
       : { ok: false, message: "Expected the id of what the field links to." };
   }
-  if (type === "formula") {
-    return raw === null
-      ? { ok: true, value: null }
-      : { ok: false, message: "A formula is only compared with null." };
-  }
   const asType: BaseFieldType =
     comparison === "contains"
       ? "text"
@@ -196,6 +194,7 @@ export function checkConditions(
     const field = fields.find(({ id }) => id === fieldId.toLowerCase());
     if (!field) return invalid(NOT_A_FIELD);
     const as = comparedAs(field);
+    if (as?.type === "formula") return invalid(NOT_KEPT);
     const takesNull = comparison === "eq" || comparison === "ne";
     if (as && !comparisonsOf(as).includes(comparison)) {
       return invalid(

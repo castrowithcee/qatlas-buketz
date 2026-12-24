@@ -29,6 +29,8 @@ function Summary({
   const { choices, options, onChange } = useDisplay()!;
   const chosen = options.summaries?.[field.id];
   const level = summaryLevel(choices, options, field.id, MAX_SUMMARY_FIELDS);
+  // Such as a formula that is calculated whenever it is read.
+  if (!choices.summaries?.[field.id]?.length) return null;
   const found = summaries?.all[field.id];
   /** It lacks something this account may not see. */
   const isPartial = chosen !== undefined && (found?.hidden ?? 0) > 0;

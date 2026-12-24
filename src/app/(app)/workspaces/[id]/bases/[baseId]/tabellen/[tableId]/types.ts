@@ -16,15 +16,19 @@ export type EntryField = ShownAs & {
   description: string;
   required: boolean;
   defaultValue: FieldValue;
-  /** Of a lookup alone: what it reads, null when the account may not see it. */
+  /**
+   * Of a lookup what it reads, of a formula what its values are, null when the account may not see it and
+   * for every other type.
+   */
   reads: ShownAs | null;
-  /** What a lookup is compared, sorted and grouped as. */
+  /** What a lookup or a formula is compared, sorted and grouped as. */
   lookup?: ComparedField["lookup"];
+  result?: ComparedField["result"];
 };
 
-/** How what a field holds reads. Null for a lookup of something hidden. */
+/** How what a field holds reads. Null for a lookup or a formula of something hidden. */
 export const shownAs = (field: EntryField): ShownAs | null =>
-  field.type === "lookup" ? field.reads : field;
+  field.type === "lookup" || field.type === "formula" ? field.reads : field;
 
 export type TablePlace = {
   accountId: string;

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { FORMULA_JOB } from "@/lib/bases/formula-results";
 import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
 import { BASE_IMPORT_JOB } from "@/lib/import/bases/job";
@@ -214,8 +215,8 @@ async function main(): Promise<void> {
     nextUnreadRound = 0;
     return true;
   };
-  // Other people's servers, a file that takes its whole time limit and a large import hold up
-  // nothing else.
+  // Other people's servers, a file that takes its whole time limit, a large import and a table that
+  // is calculated again hold up nothing else.
   await Promise.all([
     runJobs(
       {
@@ -226,6 +227,7 @@ async function main(): Promise<void> {
           FETCH_JOB,
           PAGE_IMPORT_JOB,
           BASE_IMPORT_JOB,
+          FORMULA_JOB,
         ],
       },
       1,
@@ -239,6 +241,7 @@ async function main(): Promise<void> {
     remindOfDeadlines(),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
     runJobs({ only: BASE_IMPORT_JOB }, 1),
+    runJobs({ only: FORMULA_JOB }, 1),
   ]);
 
   clearInterval(heartbeat);

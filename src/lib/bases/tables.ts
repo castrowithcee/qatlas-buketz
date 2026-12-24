@@ -23,18 +23,21 @@ export type BaseTable = {
   /** Plain text, empty when there is none. */
   description: string;
   entryCount: number;
+  /** How many of them wait for their formulas to be calculated again, 0 as a rule. */
+  pendingEntries: number;
   version: number;
 };
 type TableRow = BaseTable & { position: string };
 
 const COLUMNS = `bt.id, bt.base_id AS "baseId", bt.name, bt.description,
-       ${ENTRY_COUNT_SQL} AS "entryCount", bt.version, bt.position::text AS position`;
+       ${ENTRY_COUNT_SQL} AS "entryCount", app.base_pending_count(bt.id) AS "pendingEntries", bt.version, bt.position::text AS position`;
 const toTable = ({
   id,
   baseId,
   name,
   description,
   entryCount,
+  pendingEntries,
   version,
 }: TableRow): BaseTable => ({
   id,
@@ -42,6 +45,7 @@ const toTable = ({
   name,
   description,
   entryCount,
+  pendingEntries,
   version,
 });
 

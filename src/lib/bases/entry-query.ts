@@ -13,6 +13,7 @@ import {
   type BaseEntry,
   type EntryField,
   type EntryRow,
+  type EntryShape,
 } from "./entry";
 import {
   checkConditions,
@@ -22,6 +23,7 @@ import {
   invalidQuery,
   namedInvalid,
   NOT_A_FIELD,
+  NOT_KEPT,
   type BaseCondition,
   type BaseFilter,
   type BaseGroupValue,
@@ -30,6 +32,7 @@ import {
   type InvalidQuery,
 } from "./entry-filter";
 import { seesTable } from "./fields";
+import { addFormulas } from "./formula-results";
 import {
   MAX_GROUPS,
   MAX_SORT_FIELDS,
@@ -53,17 +56,44 @@ export type BaseEntryCursor = {
   id: string;
 };
 
+type Pending = {
+  /**
+   * How many entries wait for their formulas to be calculated again, with those that lookups read these
+   * from, missing without any. Their values are told as they are, but filters, orders, groups and
+   * summaries can be behind.
+   */
+  pendingEntries?: number;
+};
 export type ListBaseEntriesResult =
-  | {
+  | ({
       status: "ok";
       items: BaseEntry[];
       /** Where the next page starts; null on the last page. */
       next: BaseEntryCursor | null;
-    }
+    } & Pending)
   | { status: "not_found" }
   | InvalidQuery;
 
 type Filter = BaseCondition[] | BaseFilter;
+
+async function countPending(
+  client: PoolClient,
+  tableId: string,
+  { fields }: Pick<EntryShape, "fields">,
+): Promise<Pending> {
+  const isKept = fields.some(({ result }) => result);
+  const read = fields.flatMap(({ lookup }) =>
+    lookup?.result && lookup.fieldId ? lookup.fieldId : [],
+  );
+  if (!isKept && read.length === 0) return {};
+  const { rows } = await client.query<{ count: number }>(
+    `SELECT COALESCE(sum(app.base_pending_count(t.id)), 0)::integer AS count
+       FROM (SELECT $1::uuid AS id UNION SELECT f.table_id FROM base_field f WHERE f.id = ANY ($2::uuid[])) t`,
+    [tableId, read],
+  );
+  const { count } = rows[0]!;
+  return count > 0 ? { pendingEntries: count } : {};
+}
 
 /** Checks the filter against the fields and all of their options. */
 async function loadFilter(
@@ -89,7 +119,11 @@ function pickFields(
   for (const key of ids) {
     const field = fields.find(({ id }) => id === key.toLowerCase());
     if (!field) return namedInvalid(part, key, NOT_A_FIELD);
-    if ((part === "sort" || part === "groupBy") && comparedAs(field)?.list) {
+    const as = comparedAs(field);
+    if (part !== "fields" && as?.type === "formula") {
+      return namedInvalid(part, key, NOT_KEPT);
+    }
+    if ((part === "sort" || part === "groupBy") && as?.list) {
       return namedInvalid(part, key, "A list cannot be sorted or grouped.");
     }
     picked.add(field);
@@ -262,15 +296,17 @@ function readEntries(
     );
     const page = rows.slice(0, query.limit);
     const last = page.at(-1);
+    const linked = await addLinked(
+      client,
+      tableId,
+      shape,
+      page.map((row) => toEntry(row, shape, wanted)),
+      wanted,
+    );
     return {
       status: "ok",
-      items: await addLinked(
-        client,
-        tableId,
-        shape,
-        page.map((row) => toEntry(row, shape, wanted)),
-        wanted,
-      ),
+      items: await addFormulas(client, shape, linked, wanted),
+      ...(await countPending(client, tableId, shape)),
       next:
         last && rows.length > query.limit
           ? { keys: last.keys, position: last.position, id: last.id }
@@ -317,7 +353,7 @@ export type SummarizeBaseEntriesResult =
       status: "ok";
       /** Whether there are more groups than these. */
       moreGroups: boolean;
-    })
+    } & Pending)
   | { status: "not_found" }
   | InvalidQuery;
 
@@ -419,6 +455,7 @@ export function summarizeBaseEntries(
         groups: shown,
         ...(hidden !== undefined && { hidden }),
         moreGroups: groups.length > MAX_GROUPS,
+        ...(await countPending(client, tableId, { fields })),
       };
     },
   );

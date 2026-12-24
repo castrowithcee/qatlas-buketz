@@ -107,6 +107,23 @@ const newLookup = z
     description:
       "Needed for type lookup, and only there. count is the number of what is linked, of any kind. The others read a field of linked entries: sum and average a number, min and max a number, a date or a time, list every value of any field but a link or another lookup. Of a formula the type of its values counts, and only one can be read that depends on nothing but its own entry, otherwise 400 unstored_formula. Fixed once created.",
   });
+const scalarResults = [
+  z.object({ kind: z.enum(["text", "boolean"]) }),
+  z.object({ kind: z.literal("number"), format: numberFormatSchema }),
+  z.object({
+    kind: z.literal("date"),
+    time: z.boolean().meta({
+      description: "Whether it is a time instead of a calendar day.",
+    }),
+  }),
+] as const;
+const formulaResult = z.discriminatedUnion("kind", [
+  ...scalarResults,
+  z.object({
+    kind: z.literal("list"),
+    of: z.discriminatedUnion("kind", [...scalarResults]),
+  }),
+]);
 const lookup = z
   .object({
     linkFieldId,
@@ -122,6 +139,10 @@ const lookup = z
         type: type.meta({
           description:
             "The type of the values, but the sum and the average are numbers as well.",
+        }),
+        result: formulaResult.nullable().meta({
+          description:
+            "Of a formula the type of its values, null for every other field.",
         }),
       })
       .nullable()
@@ -159,23 +180,6 @@ const dependentFields = z.array(
     baseName: z.string(),
   }),
 );
-const scalarResults = [
-  z.object({ kind: z.enum(["text", "boolean"]) }),
-  z.object({ kind: z.literal("number"), format: numberFormatSchema }),
-  z.object({
-    kind: z.literal("date"),
-    time: z.boolean().meta({
-      description: "Whether it is a time instead of a calendar day.",
-    }),
-  }),
-] as const;
-const formulaResult = z.discriminatedUnion("kind", [
-  ...scalarResults,
-  z.object({
-    kind: z.literal("list"),
-    of: z.discriminatedUnion("kind", [...scalarResults]),
-  }),
-]);
 const formula = z
   .object({
     text: z.string().nullable().meta({
@@ -188,6 +192,10 @@ const formula = z
     result: formulaResult.nullable().meta({
       description:
         "The type of its values as calculated. The format of the field goes before the one in it.",
+    }),
+    kept: z.boolean().meta({
+      description:
+        "Whether the entries keep its values, which they do when it reads nothing but fields of its own entry. Only then the entries can be filtered, sorted, grouped and summarized by it, as by a field with values of this type. false as well when it depends on something that the account may not see.",
     }),
   })
   .nullable()

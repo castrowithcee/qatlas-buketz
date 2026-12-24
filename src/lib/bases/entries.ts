@@ -22,6 +22,7 @@ import {
   type EntryRow,
 } from "./entry";
 import { seesTable } from "./fields";
+import { addFormulas, calculateWritten } from "./formula-results";
 import { MAX_WRITTEN_ENTRIES, normalizeBaseDescription } from "./rules";
 import { UUID, type Refused } from "./shared";
 
@@ -46,7 +47,8 @@ async function selectEntry(
   if (!rows[0]) return null;
   const shape = await loadShape(client, tableId);
   const entries = [toEntry(rows[0], shape)];
-  return (await addLinked(client, tableId, shape, entries))[0]!;
+  const linked = await addLinked(client, tableId, shape, entries);
+  return (await addFormulas(client, shape, linked))[0]!;
 }
 
 /** One entry; null when it does not exist in this table for the actor. */
@@ -569,6 +571,10 @@ async function writeEntries(
     const versions = written.get(entry.baseId) ?? new Map<string, number>();
     written.set(entry.baseId, versions.set(entry.id, entry.version));
   }
+  await calculateWritten(
+    client,
+    [...written.values()].flatMap((versions) => [...versions.keys()]),
+  );
   for (const [projectId, versions] of written) {
     await recordChanges(
       client,

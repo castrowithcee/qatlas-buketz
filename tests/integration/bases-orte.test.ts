@@ -635,6 +635,7 @@ describe("the tables", () => {
       name: "Weine",
       description: "Alle Weine",
       entryCount: 0,
+      pendingEntries: 0,
       version: 1,
     });
     expect(await tableNames(base)).toEqual(["Weine", "Winzer", "Bestellungen"]);

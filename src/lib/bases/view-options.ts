@@ -133,7 +133,9 @@ export const entryField = ({
   id,
   type,
   lookup,
-}: Pick<BaseField, "id" | "type" | "lookup">): EntryField => ({
+  formula,
+}: Pick<BaseField, "id" | "type" | "lookup"> &
+  Partial<Pick<BaseField, "formula">>): EntryField => ({
   id,
   type,
   lookup: lookup?.aggregation
@@ -141,15 +143,21 @@ export const entryField = ({
         aggregation: lookup.aggregation,
         fieldId: lookup.target?.fieldId ?? null,
         type: lookup.target?.type ?? null,
+        result: lookup.target?.result,
       }
     : null,
+  result: formula?.kept ? formula.result : null,
 });
 
 const isPerson = (field: EntryField) =>
   ["person", "created_by", "updated_by"].includes(
     comparedAs(field)?.type ?? "",
   );
-export const canSortBy = (field: EntryField) => !comparedAs(field)?.list;
+/** Not for a formula that is calculated whenever it is read. */
+export const canFilterBy = (field: EntryField) =>
+  comparedAs(field)?.type !== "formula";
+export const canSortBy = (field: EntryField) =>
+  canFilterBy(field) && !comparedAs(field)?.list;
 export const canGroupBy = (field: EntryField) =>
   canSortBy(field) && comparedAs(field)?.type !== "long_text";
 /** Whether its groups are periods. */
@@ -163,6 +171,7 @@ export const comparisonsFor = (field: EntryField) =>
 /** What the last line can tell of the field. */
 export function summariesFor(field: EntryField): BaseSummary[] {
   const as = comparedAs(field);
+  if (!canFilterBy(field)) return [];
   if (as && (as.list || !isOrdered(as.type))) return ["count"];
   return as?.type === "number" || !as
     ? [...BASE_SUMMARIES]

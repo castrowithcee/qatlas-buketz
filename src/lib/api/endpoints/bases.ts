@@ -153,6 +153,10 @@ export const baseTableSchema = z.object({
   name: z.string(),
   description,
   entryCount,
+  pendingEntries: z.int().meta({
+    description:
+      "Number of its entries whose formulas are still to be calculated again, 0 as a rule. That happens in the background after a formula or something that formulas read has changed. The changes tell of the table when it is done, and every few seconds until then.",
+  }),
   version: z.int().meta({ description: "Needed to change the table." }),
 });
 export const BASE_TABLE_CORE_FIELDS = ["id", "name"] as const;

@@ -97,7 +97,7 @@ export function errorAt(
 export type FormulaPlan = {
   /** What differs from before, with the version of the field it was made for. */
   writes: (StoredFormula & { id: string; version: number })[];
-  /** Whether values that are kept in the entries of the table no longer count. */
+  /** Whether values that are kept in the entries of the table no longer count or have to go. */
   outdates: boolean;
 };
 
@@ -139,8 +139,13 @@ export function settleFormulas(
   // becomes part of a text.
   const outdated = new Set<string>();
   const retyped = new Set<string>();
-  if (!changed.formula) retyped.add(changed.id);
-  else if (before?.formula?.source !== changed.formula.source) {
+  if (!changed.formula) {
+    retyped.add(changed.id);
+    // The same number of an entry is another one in a formula.
+    if (isPercent(before?.format) !== isPercent(changed.format)) {
+      outdated.add(changed.id);
+    }
+  } else if (before?.formula?.source !== changed.formula.source) {
     outdated.add(changed.id);
   }
   const load = ({ tableId, formula }: PlannedField) =>
@@ -208,15 +213,16 @@ export function settleFormulas(
       ) {
         outdated.add(id);
       }
-      if (
-        !isDeepStrictEqual(
-          withFormat(old?.result ?? null, reader?.format ?? null),
-          withFormat(next.result, field.format),
-        )
-      ) {
+      const shown = [
+        withFormat(old?.result ?? null, reader?.format ?? null),
+        withFormat(next.result, field.format),
+      ] as const;
+      if (!isDeepStrictEqual(...shown)) {
         retyped.add(id);
+        // It is kept as it is shown.
+        if (shown.map(isPercentResult).includes(true)) outdated.add(id);
       }
-      if (next.stored && outdated.has(id)) outdates = true;
+      if (next.stored ? outdated.has(id) : old?.stored) outdates = true;
       field.formula = next;
       field.result = next.result;
       if (!isDeepStrictEqual(sorted(next), old && sorted(old))) {
@@ -238,6 +244,15 @@ export function settleFormulas(
   return broken.length > 0
     ? { status: "in_use", fieldIds: broken }
     : { status: "ok", writes, outdates };
+}
+
+const isPercent = (format: PlannedField["format"] | undefined) =>
+  format?.kind === "percent";
+
+/** Whether its numbers are kept as they are shown, 5 for 5 %, and not as formulas read them, 0.05. */
+export function isPercentResult(type: FormulaType | null): boolean {
+  const item = type?.kind === "list" ? type.of : type;
+  return item?.kind === "number" && isPercent(item.format);
 }
 
 const usesOf = ({ uses }: Formula) => [

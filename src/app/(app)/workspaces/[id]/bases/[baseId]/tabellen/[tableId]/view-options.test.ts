@@ -165,6 +165,11 @@ describe("what a table offers", () => {
       fieldOf("link"),
       fieldOf("url"),
       fieldOf("formula"),
+      fieldOf("formula", {
+        id: "kept",
+        result: { kind: "date", time: true },
+        reads: { type: "created_at", format: null, options: [] },
+      }),
       list,
       hidden,
     ],
@@ -185,9 +190,12 @@ describe("what a table offers", () => {
     expect(comparisons("date")).toContain("gte");
     expect(comparisons("person")).toEqual(["eq", "ne", "empty", "filled"]);
     expect(comparisons("url")).toEqual(["contains", "empty", "filled"]);
-    for (const field of ["link", "formula", "hidden"]) {
+    for (const field of ["link", "hidden"]) {
       expect(comparisons(field), field).toEqual(["empty", "filled"]);
     }
+    expect(comparisons("kept")).toEqual(
+      expect.arrayContaining(["eq", "lt", "gte", "empty"]),
+    );
     const options = (field: string) =>
       choices.conditions!.find(({ id }) => id === field)!.options;
     expect(options("list")).toEqual([{ value: "o", name: "Weiß" }]);
@@ -200,11 +208,24 @@ describe("what a table offers", () => {
     expect(ids(choices.sorts)).toContain("long_text");
     expect(ids(choices.groups)).not.toContain("long_text");
     expect(ids(choices.groups)).not.toContain("list");
-    expect(choices.periods).toEqual(["date"]);
+    expect(choices.periods).toEqual(["date", "kept"]);
+    expect(choices.summaries!.kept).toEqual(["count", "min", "max"]);
     expect(choices.summaries!.number).toContain("average");
     expect(choices.summaries!.date).toEqual(["count", "min", "max"]);
     expect(choices.summaries!.name).toEqual(["count"]);
   });
+});
+
+it("offers nothing for a formula that is calculated whenever it is read", () => {
+  const choices = entryDisplay(
+    [fieldOf("text", { id: "name" }), fieldOf("formula")],
+    [],
+  );
+  expect(choices.columns.map(({ id }) => id)).toEqual(["formula"]);
+  expect(choices.summaries!.formula).toEqual([]);
+  for (const offered of [choices.conditions, choices.sorts, choices.groups]) {
+    expect(offered!.map(({ id }) => id)).not.toContain("formula");
+  }
 });
 
 it("names what a view lacks without its id", () => {

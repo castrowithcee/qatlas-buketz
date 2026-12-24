@@ -5,6 +5,8 @@ import {
   type FieldValue,
 } from "@/lib/fields/value";
 import type { FieldValues } from "@/lib/fields/values";
+import type { FormulaType } from "@/lib/formulas/types";
+import type { BaseEntryFormula } from "./formula-results";
 import {
   MAX_LOOKUP_VALUES,
   MAX_NAMED_LINKS,
@@ -32,7 +34,7 @@ export type BaseEntryLookup = {
   more: number;
 };
 
-/** By field id. The list of a lookup has values of any type. */
+/** By field id. The list of a lookup or a formula has values of any type. */
 export type BaseEntryValues = Record<
   string,
   FieldValue | (string | number | boolean)[]
@@ -52,6 +54,8 @@ export type BaseEntry = {
   links?: Record<string, BaseEntryLinks>;
   /** By field id, without those that lack nothing. Only when fields of type lookup were read. */
   lookups?: Record<string, BaseEntryLookup>;
+  /** By field id, why a formula has no value. Only when fields of type formula were read. */
+  formulas?: Record<string, BaseEntryFormula>;
   /** Plain text, empty when there is none. */
   description: string;
   version: number;
@@ -82,7 +86,11 @@ export type EntryField = {
     /** The field it reads, null for a count. */
     fieldId: string | null;
     type: BaseFieldType | null;
+    /** Of a formula as in EntryField, for every other type null or left out. */
+    result?: FormulaType | null;
   } | null;
+  /** Of a formula alone: the type of the values that the entries keep, null when they keep none. */
+  result?: FormulaType | null;
 };
 
 /** What a field is compared, ordered and summarized as. */
@@ -94,18 +102,44 @@ export type ComparedAs = {
   fieldId: string;
 };
 
-/** Null for a lookup of something hidden, which is empty at every entry. */
+/** Values of a formula are the same as those of a field with this type. A time is one of an entry. */
+export function resultAs(
+  result: FormulaType | null | undefined,
+): Omit<ComparedAs, "fieldId"> {
+  if (!result) return { type: "formula", list: false };
+  switch (result.kind) {
+    case "list":
+      return { ...resultAs(result.of), list: true };
+    case "boolean":
+      return { type: "checkbox", list: false };
+    case "date":
+      return { type: result.time ? "created_at" : "date", list: false };
+    default:
+      return { type: result.kind, list: false };
+  }
+}
+
+/**
+ * Null for a lookup of something hidden, which is empty at every entry. A formula whose values are not
+ * kept has no other type than that, and takes no part in any of this.
+ */
 export function comparedAs({
   id,
   type,
   lookup,
+  result,
 }: EntryField): ComparedAs | null {
+  if (type === "formula") return { ...resultAs(result), fieldId: id };
   if (type !== "lookup") return { type, list: false, fieldId: id };
   if (!lookup) return null;
   const { aggregation, fieldId, type: target } = lookup;
+  const read =
+    target === "formula"
+      ? resultAs(lookup.result)
+      : { type: target ?? "number", list: false };
   return {
-    type: target ?? "number",
-    list: aggregation === "list",
+    type: read.type,
+    list: read.list || aggregation === "list",
     fieldId: fieldId ?? id,
   };
 }
@@ -128,9 +162,12 @@ export async function loadShape(
 ): Promise<EntryShape> {
   const { rows: fields } = await client.query<EntryField>(
     `SELECT bf.id, bf.type, CASE WHEN bf.type = 'lookup' THEN (
-              SELECT json_build_object('aggregation', k.aggregation, 'fieldId', t.id, 'type', t.type)
+              SELECT json_build_object('aggregation', k.aggregation, 'fieldId', t.id, 'type', t.type,
+                                       'result', (SELECT m.result FROM base_formula m WHERE m.field_id = t.id))
                 FROM base_lookup k LEFT JOIN base_field t ON t.id = k.target_field_id
-               WHERE k.field_id = bf.id) END AS lookup
+               WHERE k.field_id = bf.id) END AS lookup,
+            CASE WHEN bf.type = 'formula' THEN (
+              SELECT m.result FROM base_formula m WHERE m.field_id = bf.id AND m.stored) END AS result
        FROM base_field bf WHERE bf.table_id = $1 ORDER BY bf.position, bf.id`,
     [tableId],
   );
@@ -185,7 +222,7 @@ function computedValue(type: BaseFieldType, row: EntryRow) {
   }
 }
 
-/** The entry of the row, with the values of the wanted fields or of all. */
+/** The entry of the row, with the values of the wanted fields or of all, without those of formulas. */
 export function toEntry(
   row: EntryRow,
   { fields, optionNames }: EntryShape,
@@ -193,7 +230,8 @@ export function toEntry(
 ): BaseEntry {
   const values: BaseEntryValues = {};
   for (const { id, type } of fields) {
-    if (wanted && !wanted.has(id)) continue;
+    // What the document has of a formula can be of an earlier one.
+    if ((wanted && !wanted.has(id)) || type === "formula") continue;
     const value = computedValue(type, row) ?? row.doc[id] ?? null;
     if (value !== null) values[id] = value;
   }

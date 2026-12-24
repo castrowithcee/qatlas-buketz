@@ -254,6 +254,19 @@ export const DEPENDENT_COLUMNS = `f.id, f.name, f.table_id AS "tableId", t.name 
 export const DEPENDENT_TABLES =
   "base_field f JOIN base_table t ON t.id = f.table_id JOIN base b ON b.id = f.base_id";
 
+/** Whether a kept formula reads the field. The caller manages the base and so sees all of these. */
+export async function isInKeptFormula(
+  client: PoolClient,
+  fieldId: string,
+): Promise<boolean> {
+  const { rows } = await client.query<{ used: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM base_formula_use u JOIN base_formula m ON m.field_id = u.field_id
+                     WHERE u.used_field_id = $1 AND m.stored) AS used`,
+    [fieldId],
+  );
+  return rows[0]!.used;
+}
+
 /**
  * Writes the plan for the table and tells which fields have a new version by it, those of other
  * tables included. newId is the one that a new field got meanwhile.
@@ -285,8 +298,10 @@ export async function writeFormulas(
 
 /**
  * The one place that everything goes through after which the kept results of these tables no longer
- * count: a formula, its fields or the time zone of the base changed. Raises their formula_revision,
- * an entry with another one waits to be calculated again. The caller holds the lock of the base.
+ * count: a formula, its fields, the names of their options or the time zone of the base changed. Raises
+ * their formula_revision, an entry with a lower one waits to be calculated again, and has the worker do
+ * that. The caller holds the lock of the base. The names of accounts do the same in the database, see
+ * app.outdate_account_name.
  */
 export async function outdateFormulas(
   client: PoolClient,
@@ -322,10 +337,11 @@ export async function showFormulas<
     if (field.type !== "formula") return field;
     const formula = formulas.get(field.id);
     if (!formula) return { ...field, format: null };
-    const { source, result } = formula;
+    const { source, result, stored } = formula;
+    const text = showFormula(source, place);
     return {
       ...field,
-      formula: { text: showFormula(source, place), stored: source, result },
+      formula: { text, stored: source, result, kept: stored },
     };
   });
 }

@@ -115,13 +115,13 @@ function One({
 /** The value of a field as it reads. What it links to that the account may not see has no name. */
 export function EntryValue({
   field,
-  entry: { links, lookups, values },
+  entry: { links, lookups, formulas, values },
   value = values[field.id],
   people,
   short = false,
 }: {
   field: EntryField;
-  entry: Pick<BaseEntry, "links" | "lookups" | "values">;
+  entry: Pick<BaseEntry, "links" | "lookups" | "formulas" | "values">;
   /** In place of what the entry holds. */
   value?: unknown;
   people: BasePerson[];
@@ -139,10 +139,20 @@ export function EntryValue({
       />
     );
   }
-  if (field.type !== "lookup") {
+  if (field.type !== "lookup" && field.type !== "formula") {
     return <One as={field} value={value} people={people} short={short} />;
   }
   if (!field.reads) return <Chip>Keine Berechtigung</Chip>;
+  const problem = formulas?.[field.id];
+  if (problem) {
+    return (
+      <span className="text-muted">
+        {problem.status === "error"
+          ? `Fehler: ${problem.message}`
+          : "Noch nicht berechnet"}
+      </span>
+    );
+  }
   const { hidden = 0, more = 0 } = lookups?.[field.id] ?? {};
   if (Array.isArray(value)) {
     return (
