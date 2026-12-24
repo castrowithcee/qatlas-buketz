@@ -1,10 +1,7 @@
 import type { Actor } from "@/lib/auth/actor";
 import { outsideSnapshot, type SnapshotLimit } from "@/lib/db/snapshot";
-import {
-  getOwnAreaForExport,
-  readHeldInOwnArea,
-  type OwnPlace,
-} from "@/lib/personal/export";
+import { getOwnAreaForExport, type OwnPlace } from "@/lib/personal/export";
+import { readAllHeldPermissions } from "@/lib/permissions";
 import { listTaskReferencesForExport } from "@/lib/tasks";
 import { archiveEntries } from "./archive";
 import { readBaseDocument } from "./base";
@@ -55,7 +52,7 @@ export function exportOwnArea(
       authenticated,
       archive: true,
       limits: [limit],
-      readHeld: readHeldInOwnArea,
+      readHeld: readAllHeldPermissions,
     },
     async () => {
       const area = await getOwnAreaForExport(actor, workspaceId);
@@ -166,7 +163,7 @@ async function* entries(
       exportPageArchive(
         actor,
         { kind, placeId: id },
-        { authenticated, signal, limits: [], readHeld: readHeldInOwnArea },
+        { authenticated, signal, limits: [], readHeld: readAllHeldPermissions },
       ),
     );
     // Deleted since the document was written: the next try is without it.

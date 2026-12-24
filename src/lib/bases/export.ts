@@ -29,11 +29,21 @@ export type ExportedBaseEntry = BaseEntry & {
   createdBy: string | null;
   updatedAt: string;
   updatedBy: string | null;
+  /** The formulas whose results are missing because calculating them takes too long, by their id. */
+  notCalculated: string[];
   attachments: BaseEntryFiles;
   hasComments: boolean;
 };
 
 const NO_FILES: BaseEntryFiles = { files: [], hidden: 0, unavailable: 0 };
+
+const notCalculatedOf = ({ formulas = {} }: BaseEntry): string[] =>
+  Object.entries(formulas).flatMap(([id, formula]) =>
+    formula.status === "not_calculated" ||
+    (formula.status === "error" && formula.code === "limit")
+      ? id
+      : [],
+  );
 
 /**
  * One page of the entries in the order of the table, with their descriptions. Null when the table is not
@@ -47,28 +57,30 @@ export async function listBaseEntriesForExport(
     after: BaseEntryCursor | null;
     /** The same for all pages, so that formulas agree about the time. */
     reading: FormulaReading;
+    /** What is left for all pages to calculate entries by themselves, goes down with each of them. */
+    budget: { ms: number };
   },
 ): Promise<{
   items: ExportedBaseEntry[];
   next: BaseEntryCursor | null;
 } | null> {
+  const { limit, after, reading, budget } = input;
   const page = await listBaseEntries(actor, baseId, tableId, {
-    ...input,
+    ...{ limit, after, reading },
     descriptions: true,
   });
   if (page.status !== "ok") return null;
   const entries: BaseEntry[] = [];
   for (const entry of page.items) {
-    // A page spends little time on formulas. By itself every entry gets all of it.
-    const isLeft = Object.values(entry.formulas ?? {}).some(
-      (formula) =>
-        formula.status === "not_calculated" ||
-        (formula.status === "error" && formula.code === "limit"),
-    );
-    const { reading } = input;
-    const alone =
-      isLeft && (await getBaseEntry(actor, baseId, tableId, entry.id, reading));
-    entries.push(alone || entry);
+    // A page spends little time on formulas. By itself an entry gets more, as long as the table has some left.
+    if (budget.ms <= 0 || notCalculatedOf(entry).length === 0) {
+      entries.push(entry);
+      continue;
+    }
+    const start = performance.now();
+    const alone = await getBaseEntry(actor, baseId, tableId, entry.id, reading);
+    budget.ms -= performance.now() - start;
+    entries.push(alone ?? entry);
   }
   return withActingAccount(actor, async (client) => {
     const ids = entries.map(({ id }) => id);
@@ -101,6 +113,7 @@ export async function listBaseEntriesForExport(
     const items = entries.map((entry) => ({
       ...entry,
       ...written.get(entry.id)!,
+      notCalculated: notCalculatedOf(entry),
       attachments: attached.get(entry.id) ?? NO_FILES,
     }));
 

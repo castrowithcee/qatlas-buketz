@@ -41,7 +41,9 @@ export type CopyOmission =
   /** Links of entries, whose names are there as text. */
   | "links_as_text"
   /** Formulas and lookups, whose results are there as fixed values. */
-  | "results";
+  | "results"
+  /** Results of formulas that take too long to calculate. */
+  | "calculations";
 
 export type CopyContext = {
   instance: URL;

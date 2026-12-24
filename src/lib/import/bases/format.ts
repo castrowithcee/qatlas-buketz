@@ -218,6 +218,12 @@ export const entrySchema = z.object({
 });
 /** With what only an export has. The import tells that it leaves these out. */
 const exportedEntrySchema = entrySchema.extend({
+  notCalculated: listOf(idField("Id of a field."), MAX_TABLE_FIELDS)
+    .optional()
+    .meta({
+      description:
+        "Ids of the formulas without a value here because calculating them took too long. An empty result is not among them.",
+    }),
   attachments: listOf(longId("Id of an entry of files."), MAX_BASE_FILES)
     .optional()
     .meta({

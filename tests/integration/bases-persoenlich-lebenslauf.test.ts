@@ -507,6 +507,110 @@ UPDATE app.workspace_member SET role_id = '${personalOnly}' WHERE workspace_id =
     });
   });
 
+  it("takes several with a group, an archived one as it is, and all or nothing", async () => {
+    const [first, second] = [
+      await newOwnBase(member, "Pauken"),
+      await newOwnBase(member, "Trommeln"),
+    ];
+    const foreign = await newOwnBase(actor("friend"), "Fremde Rasseln");
+    admin(`UPDATE app.base SET archived_at = now() WHERE id = '${second}';`);
+    const group = randomUUID();
+    admin(`INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${ws.own}', 'Schlagwerk');
+INSERT INTO app.account_group_member (group_id, workspace_id, user_id, lead) VALUES
+  ('${group}', '${ws.own}', '${ids.member}', false), ('${group}', '${ws.own}', '${ids.admin}', true);`);
+    const choice: HandoverChoice = {
+      ...to("colleague"),
+      responsibleGroup: { id: group, roleId: roleId("project_viewer") },
+    };
+    for (const [other, reason] of [
+      [foreign, "not_found"],
+      // The member manages it, but it is one of the team.
+      [own.bases.shop, "forbidden"],
+    ] as const) {
+      const refused = { status: "refused", items: [{ id: other, reason }] };
+      const mixed = [first, other, second];
+      expect(await handOver(mixed, choice, "member")).toEqual(refused);
+      expect(await previewBaseHandover(member, ws.own, mixed, choice)).toEqual(
+        refused,
+      );
+      expect(
+        acting(
+          "member",
+          `SELECT app.hand_over_bases(ARRAY['${mixed.join("','")}']::uuid[], ARRAY['${ids.colleague}']::uuid[], NULL, NULL);`,
+        ),
+      ).toContain("may not hand over the bases");
+      expect([first, second].map(areaOf)).toEqual([own.area, own.area]);
+    }
+
+    const expected = await preview([first, second], choice);
+    expect(expected.bases.map(({ id }) => id).toSorted()).toEqual(
+      [first, second].toSorted(),
+    );
+    expect(namesOf(expected.newReaders)).toEqual([
+      "colleague",
+      "owner",
+      "admin",
+    ]);
+    // Through the group.
+    expect(expected.losingReaders).toEqual([]);
+    expect(await handOver([first, second], choice, "member")).toMatchObject({
+      status: "handed_over",
+      bases: expect.arrayContaining([
+        { id: first, name: "Pauken", visible: true },
+        { id: second, name: "Trommeln", visible: true },
+      ]),
+    });
+    for (const base of [first, second]) {
+      expect(areaOf(base)).toBe("");
+      expect(await seenBy(base)).toEqual([
+        "member",
+        "colleague",
+        "owner",
+        "admin",
+      ]);
+      expect(
+        countOf(
+          "place_group",
+          `t.place_id = '${base}' AND t.group_id = '${group}' AND t.kind = 'base' AND t.responsible`,
+        ),
+      ).toBe(1);
+      expect(await getBase(actor("colleague"), base)).toMatchObject({
+        archived: base === second,
+      });
+    }
+    expect(areaOf(foreign)).not.toBe("");
+  }, 120_000);
+
+  it("a token that leaves personal areas out sees it from then on, and never hands one over", async () => {
+    const base = await newOwnBase(member, "Triangel");
+    const tokenId = randomUUID();
+    admin(`INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, excludes_personal)
+  VALUES ('${tokenId}', '${ids.member}', 'ohne', '${"0".repeat(63)}3', 'bkz_', true);`);
+    const token = { ...member, tokenId };
+    const choice = to("member", "colleague");
+    expect(await getBase(token, base)).toBeNull();
+    expect(
+      await handOverBases(token, ws.own, [{ id: base, version: 1 }], choice),
+    ).toEqual({ status: "forbidden" });
+    const start = position();
+    expect((await handOver([base], choice, "member")).status).toBe(
+      "handed_over",
+    );
+    expect(await getBase(token, base)).toMatchObject({ name: "Triangel" });
+    const changes = await listChanges(token, ws.own, {
+      after: start,
+      limit: 1000,
+    });
+    if (changes.status !== "ok") throw new Error(changes.status);
+    expect(changes.items).toContainEqual(
+      expect.objectContaining({
+        kind: "access_gained",
+        type: "base",
+        id: base,
+      }),
+    );
+  });
+
   it("is described in the contract as one for sessions", () => {
     const paths = endpoints
       .filter(({ path }) => path.includes("/base-handovers"))

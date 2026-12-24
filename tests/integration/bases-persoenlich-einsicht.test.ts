@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import {
   addBaseComment,
+  addBaseMember,
   attachEntryFile,
   changeBaseEntry,
   changeBaseField,
@@ -35,6 +36,9 @@ import {
   withInspection,
 } from "@/lib/inspection";
 import { logText, omittedText } from "@/lib/inspection/text";
+import { addPersonalMember, openPersonal } from "@/lib/personal";
+import { search } from "@/lib/search";
+import { listChanges } from "@/lib/sync";
 import { got } from "./bases-papierkorb-daten";
 import {
   addEntry,
@@ -42,6 +46,7 @@ import {
   ALL,
   member,
   newOwnBase,
+  newTable,
   newTeamBase,
   secured,
   setUpBases,
@@ -54,6 +59,7 @@ import {
   admin,
   ids,
   role,
+  roleId,
   setUp,
   sql,
   tearDown,
@@ -377,6 +383,68 @@ describe("reading", () => {
     expect(await getInspectedEntry(owner, inspection, trashed)).toBeNull();
   });
 
+  it("leaves the search and the changes of who inspects as they are", async () => {
+    const { books } = own.tables;
+    const seq = `SELECT last_seq FROM app.change_head WHERE workspace_id = '${ws.own}'`;
+    const start = Number(sql(seq));
+    const entry = await addEntry(member, books, {
+      [books.name]: "Celestaband",
+    });
+    await listInspectedEntries(owner, inspection, books.id, ALL);
+    sql("SELECT app.index_waiting_entries()");
+    const hits = async (who: Actor, text: string) => {
+      const filter = { workspace: [ws.own] };
+      const page = await search(who, {
+        ...{ text, filter, limit: 20, after: null, counts: false },
+      });
+      return page.items.map(({ id }) => id);
+    };
+    expect(await hits(member, "Celestaband")).toContain(entry);
+    expect(await hits(owner, "Celestaband")).toEqual([]);
+    expect(await hits(owner, "Lesestoff")).toEqual([]);
+    expect(Number(sql(seq))).toBeGreaterThan(start);
+    const changes = await listChanges(owner, ws.own, {
+      after: start,
+      limit: 1000,
+    });
+    if (changes.status !== "ok") throw new Error(changes.status);
+    expect(changes.items).toEqual([]);
+    // As it was, for the tests after this one.
+    admin(`DELETE FROM app.base_entry_with_trash WHERE id = '${entry}';`);
+  });
+
+  it("an open inspection in another workspace opens nothing here", async () => {
+    const colleague = actor("colleague");
+    const outsider = actor("outsider");
+    admin(
+      `INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${ws.other}', '${ids.colleague}', ${role("member")});`,
+    );
+    secured(ids.outsider);
+    const area = await openPersonal(colleague, ws.other);
+    if (area.status !== "open") throw new Error(area.status);
+    const there = await startInspection(outsider, ws.other, {
+      memberId: ids.colleague,
+      reason: "Vertretung",
+      until: null,
+    });
+    if (!("id" in there)) throw new Error(there.status);
+    expect(await getInspectedArea(outsider, there.id)).toMatchObject({
+      id: area.personal.id,
+    });
+    const count = entries("object_opened").length;
+    for (const id of [there.id, inspection]) {
+      for (const [name, read] of reading) {
+        expect(await read(outsider, id), name).toBeNull();
+      }
+      expect(
+        (await copyInspectedTable(outsider, id, own.tables.books.id, shelf))
+          .status,
+      ).not.toBe("copied");
+    }
+    expect(entries("object_opened")).toHaveLength(count);
+    expect(await getBase(outsider, own.bases.reading)).toBeNull();
+  });
+
   it("never writes", async () => {
     const before = stored(own.bases.reading);
     const object = { kind: "base_table", id: own.tables.books.id } as const;
@@ -536,6 +604,101 @@ describe("copying a table", () => {
   SELECT workspace_id, base_id, id, 1000 + n FROM app.base_table, generate_series(1, 5000) n WHERE id = '${notes.id}';`);
     expect(await copy(owner, shelf, notes.id)).toEqual({ status: "too_large" });
   });
+});
+
+describe("copying what leads to places that the account sees by itself", () => {
+  it("leaves all of it out, with everything that depends on it", async () => {
+    const { tables, fields, bases, area, entries: rows } = own;
+    const { books } = tables;
+    const count = await addField(member, books, {
+      name: "Anzahl",
+      type: "lookup",
+      lookup: { linkFieldId: fields.toNotes, aggregation: "count" },
+    });
+    const direct = await addField(member, books, {
+      name: "Direkt",
+      type: "formula",
+      formula: { stored: `{#${count.id}} + 100` },
+    });
+    await addField(member, books, {
+      name: "Mittelbar",
+      type: "formula",
+      formula: { stored: `{#${direct.id}} * 7` },
+    });
+    // A field of the own area of the owner too, where the member is invited.
+    const ownersBase = await newOwnBase(owner, "Eigenes des Owners");
+    const ownersTable = await newTable(owner, ownersBase, "Privat");
+    const ownersEntry = await addEntry(owner, ownersTable, {
+      [ownersTable.name]: "Spinettgeheimnis",
+    });
+    const invited = { roleId: roleId("project_viewer") };
+    for (const added of [
+      addBaseMember(owner, ownersBase, { userId: ids.member, ...invited }),
+      addBaseMember(member, bases.secrets, { userId: ids.owner, ...invited }),
+      addPersonalMember(member, area, { userId: ids.owner, ...invited }),
+    ]) {
+      expect(await added).toMatchObject({ status: "added" });
+    }
+    const toOwner = await addField(member, books, {
+      name: "Owner",
+      type: "link",
+      link: { kind: "entry", tableId: ownersTable.id, multiple: true },
+    });
+    const at = [member, bases.reading, books.id, rows.book] as const;
+    got(
+      await changeBaseEntry(...at, {
+        version: (await getBaseEntry(...at))!.version,
+        values: { [toOwner.id]: [ownersEntry] },
+      }),
+      "changed",
+    );
+
+    const secrets = ["Fagottgeheimnis", "Spinettgeheimnis", "Foto.txt"];
+    // The owner may read them there anyway, so the inspection shows them.
+    const shown = JSON.stringify(
+      await getInspectedEntry(owner, inspection, rows.book),
+    );
+    for (const word of secrets) expect(shown).toContain(word);
+    expect(shown).toContain("707");
+
+    const target = await newTeamBase(owner, "Regal ohne Geheimnis");
+    const result = await copyInspectedTable(
+      owner,
+      inspection,
+      books.id,
+      target,
+    );
+    if (result.status !== "copied") throw new Error(result.status);
+    expect(result.omitted).toEqual(
+      expect.arrayContaining(["links", "attachments"]),
+    );
+    const copy = await listBaseEntries(owner, target, result.id, {
+      ...ALL,
+      descriptions: true,
+    });
+    if (copy.status !== "ok") throw new Error(copy.status);
+    const text = JSON.stringify(copy.items);
+    for (const word of [...secrets, "101", "707"]) {
+      expect(text).not.toContain(word);
+    }
+    const copied = (await listBaseFields(owner, target, result.id, ALL))!.items;
+    const idOf = (name: string) => copied.find((one) => one.name === name)!.id;
+    const book = copy.items.find(({ name }) => name === "Oboenschule")!;
+    for (const name of [
+      ...["Zettel", "Notizen", "Anzahl", "Direkt", "Mittelbar", "Owner"],
+    ]) {
+      expect(book.values, name).not.toHaveProperty(idOf(name));
+    }
+    // What lies in the base itself comes along as before.
+    expect(book.values).toMatchObject({
+      [idOf("Doppelt")]: 40,
+      [idOf("Bild")]: "Umschlag.txt",
+      [idOf("Folgt auf")]: "Oboenbuch",
+    });
+    // Only the copy did without the rights.
+    expect(await getBase(owner, bases.secrets)).not.toBeNull();
+    expect(await getBase(owner, ownersBase)).not.toBeNull();
+  }, 120_000);
 });
 
 it("a file of a base goes to the team by itself", async () => {

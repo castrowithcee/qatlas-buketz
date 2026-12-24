@@ -301,6 +301,7 @@ const OMISSIONS: Record<CopyOmission, string> = {
   links_as_text: "Verknüpfungen, ihre Namen stehen als Text da",
   results:
     "Formeln und Werte aus Verknüpfungen, ihre Ergebnisse stehen fest da",
+  calculations: "Ergebnisse von Formeln, deren Berechnung zu lange dauert",
 };
 
 /** Null when all of it came along. */

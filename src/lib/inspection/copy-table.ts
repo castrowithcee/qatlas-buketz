@@ -34,6 +34,7 @@ import {
   type TablePlan,
 } from "@/lib/import/bases/mapping";
 import { withoutMentions } from "@/lib/notifications/text-mentions";
+import { hideOtherPrivatePlaces } from "./access";
 import { Copying, Refused, refusalOf, type CopyInspectedResult } from "./copy";
 import {
   descriptionForCopy,
@@ -50,7 +51,8 @@ const MAX_CHARACTERS = 20_000_000;
  * A table with its fields, options, entries and their descriptions, as a new table behind the others of a
  * base of the team that the actor manages. Its values are what an import would make of them: links and
  * the names of files stay as text, results of formulas and lookups as fixed values. Comments and files
- * stay out, a file is copied by itself.
+ * stay out, a file is copied by itself. So does everything from other personal places, also what the actor
+ * sees there.
  */
 export function copyInspectedTable(
   actor: Actor,
@@ -116,7 +118,9 @@ async function readTable(actor: Actor, client: PoolClient, tableId: string) {
     [tableId],
   );
   const { baseId, workspaceId } = at.rows[0] ?? {};
-  const table = baseId && (await getBaseTable(actor, baseId, tableId));
+  if (!baseId) return null;
+  await hideOtherPrivatePlaces(client, baseId);
+  const table = await getBaseTable(actor, baseId, tableId);
   if (!table) return null;
   if (table.entryCount > COPY_MAX_ENTRIES) throw new Refused("too_large");
 
@@ -130,12 +134,15 @@ async function readTable(actor: Actor, client: PoolClient, tableId: string) {
     values: Record<string, SourceValue>;
   }[] = [];
   let characters = 0;
-  for await (const { entry, values, hidden } of readSourceEntries(
-    actor,
-    table,
-    source,
-    new Date(),
-  )) {
+  const isFile = new Set(
+    fields.flatMap(({ id, type }) => (type === "file" ? id : [])),
+  );
+  for await (const {
+    entry,
+    values,
+    hidden,
+    notCalculated,
+  } of readSourceEntries(actor, table, source, new Date())) {
     const { description = "", attachments, hasComments, createdBy } = entry;
     characters += JSON.stringify(values).length + description.length;
     if (characters > MAX_CHARACTERS) throw new Refused("too_large");
@@ -144,14 +151,23 @@ async function readTable(actor: Actor, client: PoolClient, tableId: string) {
     if (attachments.files.length + attachments.hidden > 0) {
       omitted.add("attachments");
     }
-    if (Object.keys(hidden).length > 0) omitted.add("links");
+    for (const id of Object.keys(hidden)) {
+      omitted.add(isFile.has(id) ? "attachments" : "links");
+    }
+    if (notCalculated.length > 0) omitted.add("calculations");
     entries.push({ description, values });
   }
   if (named.files.size > 0) omitted.add("attachments");
-  for (const { required, defaultValue, link, lookup, sourceType } of fields) {
+  for (const field of fields) {
+    const { required, defaultValue, link, lookup, sourceType } = field;
     if (required || defaultValue !== undefined) omitted.add("defaults");
     if (link) omitted.add("links_as_text");
     if (lookup || sourceType) omitted.add("results");
+    // Something that they depend on is hidden, and with it every result.
+    const isHidden =
+      lookup?.aggregation === null ||
+      (sourceType === "formula" && field.formula === undefined);
+    if (isHidden) omitted.add("links");
   }
 
   const ids = [...named.people];

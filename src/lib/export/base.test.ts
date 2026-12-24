@@ -37,6 +37,7 @@ const entry = (
 ): ExportedBaseEntry => ({
   ...{ id: id(n), tableId: BOOKS, name: null, values: {}, version: 1 },
   ...{ createdAt: AT, createdBy: ADA, updatedAt: AT, updatedBy: null },
+  notCalculated: [],
   attachments: { files: [], hidden: 0, unavailable: 0 },
   hasComments: false,
   ...more,
@@ -320,7 +321,10 @@ it("writes a formula with its text and the type of its results", async () => {
     formula(13, { kind: "date", time: false }),
     formula(14, { kind: "text" }, null),
   ];
-  entries = [entry(20, { values: { [id(11)]: 0.5 } })];
+  entries = [
+    entry(20, { values: { [id(11)]: 0.5 } }),
+    entry(21, { notCalculated: [id(12)] }),
+  ];
   const document = await read();
   expect(baseFormatSchema.safeParse(document).error).toBeUndefined();
   const [table] = document.tables;
@@ -334,4 +338,9 @@ it("writes a formula with its text and the type of its results", async () => {
   expect(table.fields[4]).not.toHaveProperty("formula");
   // An error or something hidden is no empty value.
   expect(table.entries[0].values).toEqual({ [id(10)]: null, [id(11)]: 0.5 });
+  expect(table.entries[0]).not.toHaveProperty("notCalculated");
+  expect(table.entries[1]).toMatchObject({
+    values: { [id(10)]: null },
+    notCalculated: [id(12)],
+  });
 });
