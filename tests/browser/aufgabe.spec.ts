@@ -10,6 +10,13 @@ async function openSheet(page: Page, projectPath: string, title: string) {
   return page.getByRole("dialog", { name: "Aufgabe", exact: true });
 }
 
+/** The main action of a project, once the view offers its row: before that it opens a sheet. */
+async function newTaskInView(page: Page) {
+  const add = page.getByRole("link", { name: "Aufgabe", exact: true });
+  await expect(add).not.toHaveAttribute("aria-haspopup");
+  return add;
+}
+
 /** The field for the name of a new task in the list. */
 const newName = (page: Page) =>
   page.getByRole("textbox", { name: /^Name der neuen Aufgabe/ });
@@ -24,9 +31,7 @@ test("creates a task and changes its title", async ({ page, member }) => {
   const title = `Neu ${member.workspace.name}`;
   const changed = `Geändert ${member.workspace.name}`;
 
-  const add = page.getByRole("link", { name: "Aufgabe", exact: true });
-  await hydrated(add);
-  await add.click();
+  await (await newTaskInView(page)).click();
   await expect(newName(page)).toBeFocused();
   await newName(page).fill(title);
   await newName(page).press("Enter");
@@ -58,8 +63,7 @@ test("adds one task after the other by keyboard and keeps the one the filter lea
     page.getByRole("main").getByRole("link", { name: title });
   const add = page.getByRole("link", { name: "Aufgabe", exact: true });
   const begin = async () => {
-    await hydrated(add);
-    await add.focus();
+    await (await newTaskInView(page)).focus();
     await page.keyboard.press("Enter");
     await expect(newName(page)).toBeFocused();
   };
