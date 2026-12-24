@@ -104,6 +104,7 @@ export default async function MyTasksPage({
         />
         <Board
           {...shared}
+          place={await withPeople(actor, place, groups)}
           groups={await withParentLinks(actor, anyProject, groups)}
         />
       </>

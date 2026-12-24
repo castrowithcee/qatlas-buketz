@@ -3,9 +3,8 @@
 import { useEffect, type ReactNode } from "react";
 import { laneId } from "@/app/_ui/lane";
 import { focusMoved } from "../aufgaben/arrange";
-import { TaskDragArea, TaskMoveMenu } from "../aufgaben/project-move";
+import { TaskDragArea } from "../aufgaben/project-move";
 import { useSetStatus, useStatusChange } from "../aufgaben/status-change";
-import type { StatusChoice } from "../aufgaben/status-menu";
 
 /** The columns by status: a task dropped on one gets its status. */
 export function StatusLanes({
@@ -48,28 +47,5 @@ export function StatusLanes({
         {children}
       </TaskDragArea>
     </>
-  );
-}
-
-/** The way to another column without dragging. */
-export function StatusMoveMenu({
-  taskId,
-  version,
-  title,
-  choices,
-}: {
-  taskId: string;
-  version: number;
-  title: string;
-  choices: StatusChoice[];
-}) {
-  const setStatus = useSetStatus();
-  return (
-    <TaskMoveMenu
-      entry={taskId}
-      title={title}
-      items={choices.map(({ id, name }) => ({ id, label: `Nach „${name}“` }))}
-      onSelect={(status) => setStatus(taskId, version, status)}
-    />
   );
 }

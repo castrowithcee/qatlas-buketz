@@ -314,9 +314,9 @@ describe("a new project", () => {
 
   it("gets its column back when a filter leaves that out", () => {
     show(<ProjectBoard {...list([group("s1", "Im Plan", [project()])])} />);
-    expect(screen.queryByText("Ohne Status", { selector: "h3" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Ohne Status" })).toBeNull();
     open();
-    expect(screen.getByText("Ohne Status", { selector: "h3" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Ohne Status" })).toBeTruthy();
   });
 
   it("is offered as the first one only to who may create it", () => {
