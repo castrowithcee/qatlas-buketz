@@ -1,0 +1,20 @@
+{
+  "rows": [
+    {
+      "_id": "task-ship",
+      "_ctime": "2026-03-03T09:00:00.000+00:00",
+      "_mtime": "2026-04-03T10:30:00.000+00:00",
+      "_creator": "00000000000000000000000000000001@example.local",
+      "_last_modifier": "00000000000000000000000000000002@example.local",
+      "Title": "Ship",
+      "Done": null,
+      "Hours": null,
+      "Project": [
+        {
+          "row_id": "project-rollout",
+          "display_value": "project-rollout"
+        }
+      ]
+    }
+  ]
+}

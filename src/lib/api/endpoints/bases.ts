@@ -8,6 +8,7 @@ import { listQuery } from "../query";
 import { baseEntryQueryEndpoints } from "./base-entry-query";
 import { baseEntryEndpoints } from "./base-entries";
 import { baseFieldEndpoints } from "./base-fields";
+import { baseImportEndpoints } from "./base-imports";
 import { baseViewEndpoints } from "./base-views";
 import {
   teamspaceMemberChangeSchema,
@@ -336,4 +337,5 @@ export const basesEndpoints: Endpoint[] = [
   ...baseEntryEndpoints,
   ...baseEntryQueryEndpoints,
   ...baseViewEndpoints,
+  ...baseImportEndpoints,
 ];

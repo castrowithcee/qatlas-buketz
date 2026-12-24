@@ -1,0 +1,13 @@
+{
+  "user_list": [
+    {
+      "email": "00000000000000000000000000000001@example.local",
+      "name": "sample-ida"
+    },
+    {
+      "email": "00000000000000000000000000000002@example.local",
+      "name": "sample-ben"
+    }
+  ],
+  "app_user_list": []
+}

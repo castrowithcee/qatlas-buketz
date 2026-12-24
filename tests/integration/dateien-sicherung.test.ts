@@ -435,7 +435,7 @@ describe("files in S3", () => {
     const log = target.run("run", "--rm", "restore", dump);
     expect(log).toContain("files found in the bucket: 2");
     // What an import still held at the backup may be gone since.
-    expect(log).toContain("1 contents of unfinished imports of pages are no");
+    expect(log).toContain("1 contents of unfinished imports are no");
     target.run("up", "-d", "--wait");
     expect(target.download(file.id)).toBe(`200 ${sha256(file.second)}`);
   }, 300_000);

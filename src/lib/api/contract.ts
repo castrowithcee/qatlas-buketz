@@ -77,6 +77,8 @@ export type Endpoint = {
   query?: z.ZodObject;
   /** "binary": the content of a file as it is, whatever its type. */
   body?: z.ZodType | "binary";
+  /** What a binary body holds when the file is JSON. The route does not check it. */
+  jsonFile?: z.ZodType;
   /** A write method that changes nothing: it takes no Idempotency-Key, nothing is stored. */
   storesNothing?: true;
   /** The request may also come without a body. */
