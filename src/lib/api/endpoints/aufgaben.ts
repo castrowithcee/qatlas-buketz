@@ -868,23 +868,22 @@ const newReadersField = z
   )
   .meta({
     description:
-      "Members of the project who do not see the task or one of those below yet and would see all of it.",
+      "Who does not see the task or one of those below yet and would see all of it: members of the project that it comes into, or of one in a personal area that has it when it leaves the last project of the team.",
   });
-export const sharingPreviewSchema = z.union([
-  z.object({
-    change: z.literal("add"),
-    newReaders: newReadersField,
-    subtasks: subtasksField,
+const personalAndTeamField = z.boolean().meta({
+  description:
+    "Whether both a project of the team and one in a personal area that the account sees have the task or one of those below, now or afterwards. As long as a project of the team has it, only who has access to one of those sees and edits it, in the personal project too, and fields that only personal projects use are hidden.",
+});
+export const sharingPreviewSchema = z.object({
+  change: z.enum(["add", "remove"]),
+  newReaders: newReadersField,
+  releasesAssignee: z.boolean().meta({
+    description:
+      "Whether the assignee of the task or of one of those below may no longer edit it then. It then belongs to nobody.",
   }),
-  z.object({
-    change: z.literal("remove"),
-    releasesAssignee: z.boolean().meta({
-      description:
-        "Whether the assignee of the task or of one of those below may edit it only through this project. It then belongs to nobody.",
-    }),
-    subtasks: subtasksField,
-  }),
-]);
+  personalAndTeam: personalAndTeamField,
+  subtasks: subtasksField,
+});
 const moveRevert = z.strictObject({
   tasks: z.array(z.uuid()).meta({ description: "The only tasks that move." }),
   stayed: z.array(z.uuid()).meta({
@@ -915,6 +914,7 @@ export const projectMovePreviewSchema = z.object({
     description:
       "Whether an assignee may no longer edit one of the tasks. It then belongs to nobody.",
   }),
+  personalAndTeam: personalAndTeamField,
   subtasks: subtasksField,
 });
 const movedSchema = z.object({
@@ -978,7 +978,9 @@ const SAVED_TOGETHER =
 const PLACEMENT = `${TASKS}/{taskId}`;
 const TASK_PROJECT = `${TASK}/projects/{projectId}`;
 const SHARING_RIGHTS =
-  "Adding needs the permission to edit in this project and in one the task is in, removing only in this one. A project whose sharing is managers needs the permission to manage it instead.";
+  "Adding needs the permission to edit in this project and in one the task is in, removing only in this one and at the task, from a project in a personal area only seeing the task. A project whose sharing is managers needs the permission to manage it instead.";
+const TEAM_DECIDES =
+  "As long as a project of the team has the task, only who has access to one of those sees and edits it, a project in a personal area gives no right to it. Fields that only projects in personal areas use do not count meanwhile: their values are kept, but neither shown nor changed.";
 const ALL_OR_NOTHING = `When the account may not do it with one of these tasks, nothing changes: the message names those it sees and the number of the others. At most ${SUBTREE_MAX_TASKS} tasks below at once, otherwise 409.`;
 const RESTORE_ELSEWHERE =
   "The tasks are in this project alone afterwards, also where they were in several. That needs the permission to edit in every project they leave and in this one, or to manage it where its sharing is managers. When it is missing for one, nothing changes: the message names the projects that the account sees and the number of the others. Field values stay, sections and files of the projects they leave do not come along, and an assignee who may not edit in this project is removed. 409 for an archived project.";
@@ -1220,7 +1222,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "GET",
     path: `${TASK_PROJECT}/preview`,
     summary: "What sharing a task would do",
-    description: `For a project the task is not in: who would see it then. For one it is in: what removing it does. Counts the tasks below that would change along, and is refused like the change itself. ${SHARING_RIGHTS} 409 for an archived project and for the last one of a task.`,
+    description: `For a project the task is not in: who would see it then. For one it is in: what removing it does. ${TEAM_DECIDES} Counts the tasks below that would change along, and is refused like the change itself. ${SHARING_RIGHTS} 409 for an archived project and for the last one of a task.`,
     params: placementParamsSchema,
     query: sharingPreviewQuerySchema,
     responses: { 200: sharingPreviewSchema },
@@ -1230,7 +1232,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "PUT",
     path: TASK_PROJECT,
     summary: "Add a task to a further project",
-    description: `The project must belong to the same workspace and not be archived. Its members then see the whole task with its comments. ${SHARING_RIGHTS} Takes everything below the task along unless scope is task. ${ALL_OR_NOTHING} Returns the task with its new version. What is in the project already stays as it is.`,
+    description: `The project must belong to the same workspace and not be archived. Its members then see the whole task with its comments. ${TEAM_DECIDES} When it comes from a personal area into the team, an assignee who may not edit it there is removed. ${SHARING_RIGHTS} Takes everything below the task along unless scope is task. ${ALL_OR_NOTHING} Returns the task with its new version. What is in the project already stays as it is. Coming into a project of a personal area or leaving one keeps the version, because nobody else is told of it.`,
     params: placementParamsSchema,
     body: taskSharingSchema,
     responses: { 200: taskSchema.extend(subtreeShape) },
@@ -1253,7 +1255,7 @@ export const aufgabenEndpoints: Endpoint[] = [
     method: "GET",
     path: `${TASK_PROJECT}/move/preview`,
     summary: "What moving a task to another project would do",
-    description: `{projectId} is the project the task leaves. Is refused like the move itself, except for required fields. ${SHARING_RIGHTS}`,
+    description: `{projectId} is the project the task leaves. Is refused like the move itself, except for required fields. ${TEAM_DECIDES} ${SHARING_RIGHTS}`,
     params: placementParamsSchema,
     query: projectMovePreviewQuerySchema,
     responses: { 200: projectMovePreviewSchema },

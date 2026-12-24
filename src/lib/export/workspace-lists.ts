@@ -20,7 +20,7 @@ import {
   readPageForExport,
   readPageVersionForExport,
 } from "@/lib/pages";
-import { listProjectsForExport } from "@/lib/projects";
+import { listPrivateProjectIds, listProjectsForExport } from "@/lib/projects";
 import {
   listCommentsForExport,
   listHistoryForExport,
@@ -83,9 +83,12 @@ async function* options(
 
 async function* fields(context: ExportContext) {
   const { actor, workspaceId } = context;
+  const left = new Set(await listPrivateProjectIds(actor, workspaceId));
   for await (const field of allPages((after: NameCursor | null) =>
     listFieldsPage(actor, workspaceId, { limit: PAGE, after }),
   )) {
+    // A field that a project in a personal area has for itself.
+    if (field.projectId !== null && left.has(field.projectId)) continue;
     yield {
       ...field,
       ...WITHOUT_VERSION,

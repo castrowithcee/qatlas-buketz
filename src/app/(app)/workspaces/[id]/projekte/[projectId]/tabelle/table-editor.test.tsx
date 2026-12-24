@@ -340,6 +340,9 @@ describe("a cell", () => {
     expect(cell("t:feld.old").tagName).toBe("DIV");
     expect(cell("t:feld.old").textContent).toBe("Notiz");
     expect(cell("t:feld.number").tagName).toBe("BUTTON");
+    // A project in a personal area only shows the task, which the team has.
+    rerender(table({ a: [{ ...task, hiddenFields: ["number"] }] }, fields));
+    expect(cell("t:feld.number").tagName).toBe("DIV");
     rerender(table({ a: [task] }, fields, false));
     expect(document.querySelector("tbody button")).toBeNull();
     expect(cell("t:feld.number").textContent).toBe("0");

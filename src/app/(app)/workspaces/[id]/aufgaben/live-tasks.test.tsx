@@ -81,7 +81,10 @@ afterEach(() => {
 });
 
 /** The same for a view that may hold tasks of every workspace. */
-function showAnywhere(open?: { workspace: string; project: string }) {
+function showAnywhere(
+  open?: { workspace: string; project: string },
+  personalAreaId: string | null = null,
+) {
   next.slot = open
     ? [
         "(__SLOT__)",
@@ -96,7 +99,7 @@ function showAnywhere(open?: { workspace: string; project: string }) {
   render(
     <LiveTasks
       accountId="me"
-      projects={[{ id: A, name: "Projekt A", color: null }]}
+      projects={[{ id: A, name: "Projekt A", color: null, personalAreaId }]}
       back={{ href: "/suche", label: "Zur Suche" }}
       task={<p>Inhalt der Aufgabe</p>}
     >
@@ -116,7 +119,9 @@ async function show(project?: string, task = <p>Inhalt der Aufgabe</p>) {
     <LiveTasks
       accountId="me"
       workspaceId="w"
-      projects={[{ id: A, name: "Projekt A", color: null }]}
+      projects={[
+        { id: A, name: "Projekt A", color: null, personalAreaId: null },
+      ]}
       back={{ href: "/workspaces/w/aufgaben", label: "Zu „Meine Aufgaben“" }}
       task={task}
     >
@@ -249,6 +254,16 @@ describe("LiveTasks without a workspace", () => {
     await wait(QUIET_MS);
     expect(next.router.refresh).not.toHaveBeenCalled();
     change({ type: "task_comment", projectId: A });
+    await wait(QUIET_MS);
+    expect(next.router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows the tasks of the team for one open in a personal area", async () => {
+    showAnywhere({ workspace: "w", project: A }, "area");
+    FakeSource.last.send("cursor");
+    await wait(QUIET_MS);
+    next.router.refresh.mockClear();
+    change({ projectId: B });
     await wait(QUIET_MS);
     expect(next.router.refresh).toHaveBeenCalledTimes(1);
   });

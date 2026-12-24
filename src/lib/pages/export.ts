@@ -13,6 +13,7 @@ import {
   type Link,
 } from "@/lib/links/read";
 import { log } from "@/lib/log";
+import { isPrivateTaskSql, PRIVATE_PLACES } from "@/lib/places/private";
 import { instant, personSql, utcDate } from "@/lib/tasks/sql";
 import {
   ConversionError,
@@ -67,7 +68,7 @@ export type ExportedPage = {
 
 /**
  * The pages that the actor sees in projects and teamspaces of a workspace, by id. Other kinds of
- * places are no part of an export. seesHistory: whether it may read the
+ * places and projects in personal areas are no part of an export. seesHistory: whether it may read the
  * versions of the page. An unknown workspace has none.
  */
 export function listPagesForExport(
@@ -83,7 +84,7 @@ export function listPagesForExport(
     const listed = await client.query<{ id: string }>(
       `SELECT p.id FROM page p
         WHERE p.workspace_id = $1 AND p.deleted_at IS NULL
-          AND p.place_id IN (SELECT id FROM place WHERE kind IN ('project', 'teamspace'))
+          AND p.place_id IN (SELECT id FROM place WHERE kind IN ('project', 'teamspace') AND area_id IS NULL)
           AND ($2::uuid IS NULL OR p.id > $2::uuid)
         ORDER BY p.id
         LIMIT $3`,
@@ -202,11 +203,17 @@ async function selectVisible(
   const titled: Target[] = (
     await selectTitles(client, placeId, targets)
   ).filter(({ title }) => title !== null);
-  // Personal areas are no part of an export, not even the own one.
+  // Personal areas are no part of an export, not even the own one, unless the page itself lies there.
   const found = await client.query<{ id: string }>(
-    `SELECT p.id FROM page p JOIN personal pe ON pe.id = p.place_id WHERE p.id = ANY ($1::uuid[])
-     UNION SELECT id FROM file WHERE id = ANY ($1::uuid[]) AND personal_id IS NOT NULL`,
-    [titled.map(({ id }) => id)],
+    `SELECT p.id FROM page p
+      WHERE p.id = ANY ($1::uuid[]) AND p.place_id <> $2 AND p.place_id IN (${PRIVATE_PLACES})
+     UNION SELECT f.id FROM file f
+      WHERE f.id = ANY ($1::uuid[]) AND f.place_id <> $2 AND f.place_id IN (${PRIVATE_PLACES})
+     UNION SELECT t.id FROM task t
+      WHERE t.id = ANY ($1::uuid[]) AND ${isPrivateTaskSql("t.id")}
+        AND NOT EXISTS (SELECT 1 FROM task_project tp WHERE tp.task_id = t.id AND tp.project_id = $2)
+     UNION SELECT pl.id FROM (${PRIVATE_PLACES}) pl WHERE pl.id = ANY ($1::uuid[]) AND pl.id <> $2`,
+    [titled.map(({ id }) => id), placeId],
   );
   const isPrivate = new Set(found.rows.map(({ id }) => id));
   const visible = titled.filter(({ id }) => !isPrivate.has(id.toLowerCase()));

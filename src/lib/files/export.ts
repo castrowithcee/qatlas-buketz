@@ -6,6 +6,7 @@ import {
   type EntryInput,
   type EntryPage,
 } from "@/lib/db/entries";
+import { PRIVATE_PLACES } from "@/lib/places/private";
 import { getStorage, StorageNotFoundError } from "@/lib/storage";
 import { instant, personSql, utcDate } from "@/lib/tasks/sql";
 import type { FileFolder } from "./folders";
@@ -57,8 +58,9 @@ const CONTENT_COLUMNS = `v.name, v.content_type AS "contentType", v.size::double
 const PLACE = "COALESCE(f.project_id, f.teamspace_id)";
 
 /**
- * The files of a workspace that the actor sees, by id. seesVersions: whether it may also know of the
- * earlier versions, which needs the right to edit and the one to see the history.
+ * The files of a workspace that the actor sees, by id, without those of personal areas and their
+ * projects. seesVersions: whether it may also know of the earlier versions, which needs the right to
+ * edit and the one to see the history.
  */
 export function listFilesForExport(
   actor: Actor,
@@ -73,6 +75,7 @@ export function listFilesForExport(
     const listed = await client.query<{ id: string }>(
       `SELECT f.id FROM file f
         WHERE f.workspace_id = $1 AND COALESCE(f.project_id, f.teamspace_id) IS NOT NULL
+          AND (f.project_id IS NULL OR f.project_id NOT IN (${PRIVATE_PLACES}))
           AND ($2::uuid IS NULL OR f.id > $2::uuid)
         ORDER BY f.id
         LIMIT $3`,
@@ -138,7 +141,7 @@ export type ExportedFileFolder = Omit<
   "personalId" | "version" | "path"
 >;
 
-/** The folders for the files of a workspace that the actor sees, by id, without those of personal areas. */
+/** The folders for these files, by id. */
 export function listFileFoldersForExport(
   actor: Actor,
   workspaceId: string,
@@ -150,7 +153,7 @@ export function listFileFoldersForExport(
       `SELECT d.id, pl.project_id AS "projectId", pl.teamspace_id AS "teamspaceId",
               d.parent_id AS "parentId", d.name
          FROM file_folder d JOIN place pl ON pl.id = d.place_id
-        WHERE d.workspace_id = $1 AND pl.kind <> 'personal'
+        WHERE d.workspace_id = $1 AND pl.id NOT IN (${PRIVATE_PLACES})
           AND ($2::uuid IS NULL OR d.id > $2::uuid)
         ORDER BY d.id
         LIMIT $3`,

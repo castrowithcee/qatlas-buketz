@@ -15,7 +15,7 @@ import { DragArea, type Drop } from "@/app/_ui/drag";
 import { Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
 import { isItemOver } from "@/app/_ui/item-view";
-import { NewReaders } from "@/app/_ui/new-readers";
+import { NewReaders, TeamDecides } from "@/app/_ui/new-readers";
 import { offerUndo } from "@/app/_ui/undo";
 import { taskPath } from "@/lib/auth/routes";
 import type { CompleteAnswer, Fill } from "./actions";
@@ -354,7 +354,7 @@ function TargetSheet({
 
 function PreviewSheet({
   asked,
-  preview: { message, newReaders, losesAccess, releasesAssignee, subtasks },
+  preview,
   from,
   to,
   onMove,
@@ -368,6 +368,8 @@ function PreviewSheet({
   onMove: (asked: Asked) => Promise<ProjectMoveAnswer>;
   onClose: () => void;
 }) {
+  const { message, newReaders, losesAccess, releasesAssignee, subtasks } =
+    preview;
   const [error, setError] = useState<string>();
   return (
     <FormSheet
@@ -397,6 +399,7 @@ function PreviewSheet({
         {losesAccess && (
           <p>{`Wer sie nur über „${from}“ sieht, sieht sie danach nicht mehr.`}</p>
         )}
+        {preview.personalAndTeam && <TeamDecides />}
         {releasesAssignee && (
           <p>
             Eine zuständige Person kann dann nicht mehr bearbeiten und wird

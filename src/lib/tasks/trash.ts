@@ -5,14 +5,16 @@ import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasProjectPermission } from "@/lib/permissions";
 import { resumeDescriptions } from "./description-follow";
 import { selectEnd } from "./end";
+import { seesTimes } from "./filter";
 import { lockHierarchy } from "./hierarchy";
 import { recordHistories } from "./history";
 import { selectTask, type Task } from "./index";
 import { describeNewReaders, type NewReader } from "./projects";
 import {
   recordDeletedTasks,
+  recordLostTasks,
   recordNeighbours,
-  recordTaskIn,
+  recordPurgedTask,
   recordTasks,
 } from "./record";
 import { lockOrder } from "./sections";
@@ -83,7 +85,7 @@ const COLUMNS = `t.id, t.title, ${forHistory(instant("t.deleted_at"))} AS "delet
   CASE WHEN t.deleted_with <> t.id AND app.has_task_trash_permission(t.deleted_with)
        THEN t.deleted_with END AS "deletedWith", t.version`;
 // Through its projects, because app.has_task_permission is false for every deleted task.
-const RIGHTS_SQL = `(SELECT EXISTS (SELECT 1 FROM task_project h WHERE h.task_id = t.id
+const RIGHTS_SQL = `(SELECT EXISTS (SELECT 1 FROM task_project h WHERE h.task_id = t.id AND h.grants
     AND h.project_id IN (SELECT app.places_with_permission('project.history'))) AS sees OFFSET 0) r`;
 
 /**
@@ -102,12 +104,11 @@ export function listTrashedTasks(
   input: { limit: number; after: TrashCursor | null },
 ): Promise<ListTrashResult> {
   return withActingAccount(actor, async (client) => {
-    const may = (
-      permission: "project.view" | "project.edit" | "project.history",
-    ) => clientHasProjectPermission(client, projectId, permission);
+    const may = (permission: "project.view" | "project.edit") =>
+      clientHasProjectPermission(client, projectId, permission);
     if (!(await may("project.view"))) return { status: "not_found" as const };
     if (!(await may("project.edit"))) return { status: "forbidden" as const };
-    const key = (await may("project.history"))
+    const key = (await seesTimes(client, [projectId]))
       ? micros("t.deleted_at")
       : utcDayKey("t.deleted_at");
     const { rows } = await withTrash(client, () =>
@@ -166,12 +167,13 @@ export function getTrashedTask(
   });
 }
 
+/** Those that give rights to the task: who only has it shown in a further one learned nothing of it. */
 async function selectProjectIds(
   client: Pick<PoolClient, "query">,
   taskId: string,
 ): Promise<string[]> {
   const result = await client.query<{ id: string }>(
-    "SELECT project_id AS id FROM task_project WHERE task_id = $1 ORDER BY project_id",
+    "SELECT project_id AS id FROM task_project WHERE task_id = $1 AND grants ORDER BY project_id",
     [taskId],
   );
   return result.rows.map(({ id }) => id);
@@ -367,7 +369,7 @@ type Relocation = {
   /** The tasks that are not in the project yet. */
   added: string[];
   /** The assignments to other projects, which end. */
-  left: { taskId: string; projectId: string }[];
+  left: { taskId: string; projectId: string; isPersonal: boolean }[];
 };
 
 /**
@@ -422,8 +424,10 @@ async function selectRelocation(
 
   // The actor sees all of them now.
   const { rows } = await client.query<Relocation["left"][number]>(
-    `SELECT task_id AS "taskId", project_id AS "projectId" FROM task_project
-      WHERE task_id = ANY ($1::uuid[]) ORDER BY project_id, task_id`,
+    `SELECT tp.task_id AS "taskId", tp.project_id AS "projectId",
+            pl.area_id IS NOT NULL AS "isPersonal"
+       FROM task_project tp JOIN place pl ON pl.id = tp.project_id
+      WHERE tp.task_id = ANY ($1::uuid[]) ORDER BY tp.project_id, tp.task_id`,
     [taskIds],
   );
   const there = new Set(
@@ -501,7 +505,11 @@ export async function previewTaskRestoration(
   );
   if (result.status !== "ok") return result;
   const { readers, ...preview } = result;
-  const newReaders = await describeNewReaders(actor, projectId, readers);
+  const newReaders = await describeNewReaders(
+    actor,
+    projectId,
+    readers.map((id) => ({ id, projectId })),
+  );
   return newReaders
     ? { ...preview, newReaders }
     : { status: "project_not_found" };
@@ -623,8 +631,11 @@ export async function restoreTask(
     const affected = await selectDependentTasks(client, ids);
     await resumeDescriptions(client, actor, all);
     // The projects that the tasks left were told of the deletion already.
+    if (moved) await recordLostTasks(client);
     await recordTasks(client, all);
-    await recordNeighbours(client, all);
+    await recordNeighbours(client, all, {
+      wereKnown: moved?.left.some(({ isPersonal }) => !isPersonal),
+    });
     return {
       status: "restored" as const,
       task,
@@ -682,7 +693,7 @@ export async function purgeTrashedTasks(): Promise<void> {
       const { workspaceId, version } = gone.rows[0];
       const task = { id, version };
       for (const projectId of projectIds) {
-        await recordTaskIn(client, workspaceId, projectId, task, "delete");
+        await recordPurgedTask(client, workspaceId, projectId, task);
       }
     });
   }

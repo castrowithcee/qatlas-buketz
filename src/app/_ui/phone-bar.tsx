@@ -53,7 +53,12 @@ export function PhoneBar(props: Props) {
             <li key={entry.title} className="min-w-0 flex-1">
               <Link
                 href={entry.href(workspaceId)}
-                aria-current={currentEntry(entry, workspaceId, pathname)}
+                aria-current={currentEntry(
+                  entry,
+                  workspaceId,
+                  pathname,
+                  selected?.personalProjects,
+                )}
                 className={ITEM}
               >
                 <Icon name={entry.icon} className="size-5" />
@@ -109,7 +114,12 @@ function MoreSheet({
     <Link
       key={item.title}
       href={item.href(workspaceId)}
-      aria-current={currentEntry(item, workspaceId, pathname)}
+      aria-current={currentEntry(
+        item,
+        workspaceId,
+        pathname,
+        selected?.personalProjects,
+      )}
       onClick={onClose}
       className={`${ROW} relative`}
     >

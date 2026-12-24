@@ -31,7 +31,7 @@ const PLACES_SQL = (kinds: string, ids: string) =>
      FROM unnest(${kinds}::text[], ${ids}::uuid[]) AS o (kind, id)
     CROSS JOIN LATERAL (
       SELECT place_id FROM page WHERE o.kind = 'page' AND page.id = o.id
-      UNION ALL SELECT project_id FROM task_project WHERE o.kind = 'task' AND task_id = o.id
+      UNION ALL SELECT project_id FROM task_project WHERE o.kind = 'task' AND task_id = o.id AND grants
       UNION ALL SELECT o.id WHERE o.kind = 'project') l`;
 
 /** Null when the actor does not see the source. */

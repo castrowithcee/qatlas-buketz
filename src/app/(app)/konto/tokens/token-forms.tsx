@@ -84,12 +84,17 @@ export function CreateTokenForm({
                 workspace.personal.length >
                 0 && (
                 <div className="flex flex-col pl-8">
-                  {workspace.projects.map((project) => (
-                    <Check key={project.id} {...chosen("project", project.id)}>
-                      Projekt {project.name}
-                      {project.archived && " (archiviert)"}
-                    </Check>
-                  ))}
+                  {workspace.projects
+                    .filter((project) => !project.personal)
+                    .map((project) => (
+                      <Check
+                        key={project.id}
+                        {...chosen("project", project.id)}
+                      >
+                        Projekt {project.name}
+                        {project.archived && " (archiviert)"}
+                      </Check>
+                    ))}
                   {workspace.teamspaces.map((teamspace) => (
                     <Check
                       key={teamspace.id}
@@ -110,6 +115,17 @@ export function CreateTokenForm({
                       {area.name}
                     </Check>
                   ))}
+                  {workspace.projects
+                    .filter((project) => project.personal)
+                    .map((project) => (
+                      <Check
+                        key={project.id}
+                        {...chosen("project", project.id)}
+                      >
+                        Persönliches Projekt {project.name}
+                        {project.archived && " (archiviert)"}
+                      </Check>
+                    ))}
                 </div>
               )}
             </div>
@@ -122,8 +138,8 @@ export function CreateTokenForm({
         </Check>
         <p className="text-muted pl-8 text-sm">
           Gilt für deinen eigenen Bereich und die, zu denen du eingeladen bist,
-          auch für spätere. Zusammen mit der Auswahl eines persönlichen Bereichs
-          geht das nicht.
+          samt ihren Projekten, auch für spätere. Zusammen mit der Auswahl eines
+          persönlichen Bereichs oder Projekts geht das nicht.
         </p>
       </div>
       <Disclosure
