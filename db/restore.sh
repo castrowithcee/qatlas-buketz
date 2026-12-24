@@ -50,7 +50,7 @@ Check STORAGE_S3_* in .env and secrets.env and the bucket. Nothing was written, 
   contents="$(import_contents "$path")"
   if [ -n "$contents" ]; then check_bucket "$contents"; fi
   [ -z "$failed" ] ||
-    echo "$(wc -l <<< "$failed") contents of unfinished imports of pages are no longer in the bucket. Discard these imports and upload them again."
+    echo "$(wc -l <<< "$failed") contents of unfinished imports are no longer in the bucket. Discard these imports and upload them again."
 }
 
 file="${1:-}"

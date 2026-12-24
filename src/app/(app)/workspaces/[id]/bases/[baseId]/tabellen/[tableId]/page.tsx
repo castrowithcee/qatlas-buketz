@@ -85,6 +85,7 @@ export default async function BaseTablePage({
             current={tableId}
             view="entries"
             canManage={manages}
+            canImport={mayEdit && !base.archived}
           />
         }
         beside={<TableLink {...place} to="fields" className="max-md:hidden" />}

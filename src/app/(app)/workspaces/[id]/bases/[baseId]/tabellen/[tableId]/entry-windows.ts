@@ -249,10 +249,13 @@ export class EntryWindows {
    */
   async refresh(more: Page[] = []): Promise<void> {
     this.more.push(...more);
-    const run = this.bringUp();
-    this.latest = run;
+    let run = (this.latest = this.bringUp());
     await run;
-    if (this.latest !== run) await this.latest;
+    // A refresh ends without an answer when the next one gives it up.
+    while (run !== this.latest) {
+      run = this.latest;
+      await run;
+    }
   }
 
   private async bringUp() {

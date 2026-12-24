@@ -1,0 +1,89 @@
+{
+  "rows": [
+    {
+      "_id": "project-rollout",
+      "_ctime": "2026-03-01T09:00:00.000+00:00",
+      "_mtime": "2026-04-01T10:30:00.000+00:00",
+      "_creator": "00000000000000000000000000000001@example.local",
+      "_last_modifier": "00000000000000000000000000000002@example.local",
+      "Title": "Rollout",
+      "Contacts": [
+        {
+          "row_id": "contact-ada",
+          "display_value": "contact-ada"
+        }
+      ],
+      "Tasks": [
+        {
+          "row_id": "task-plan",
+          "display_value": "task-plan"
+        },
+        {
+          "row_id": "task-build",
+          "display_value": "task-build"
+        },
+        {
+          "row_id": "task-ship",
+          "display_value": "task-ship"
+        }
+      ],
+      "Products": [
+        {
+          "row_id": "product-tent",
+          "display_value": "product-tent"
+        }
+      ],
+      "Budget": 9000,
+      "Rating": 4,
+      "Planned time": 5400,
+      "Kickoff": "2026-05-04T08:30:00+02:00",
+      "Team": [
+        "00000000000000000000000000000001@example.local",
+        "00000000000000000000000000000003@example.local"
+      ],
+      "Attachments": [
+        {
+          "name": "offer.pdf",
+          "size": 2048,
+          "type": "file",
+          "url": "https://cloud.seatable.io/workspace/1/asset/base/files/2026-03/offer.pdf"
+        }
+      ],
+      "Sign-off": {
+        "username": "00000000000000000000000000000002@example.local",
+        "sign_image_url": "/digital-signs/2026-03/sign.png",
+        "sign_time": "2026-03-12T09:42:08.761+00:00"
+      },
+      "Start": null,
+      "Contact names": ["Ada Sample"],
+      "Total hours": 11.5,
+      "Latest task": ["Ship"],
+      "Label": "Rollout project",
+      "Budget with reserve": 9900
+    },
+    {
+      "_id": "project-idea",
+      "_ctime": "2026-03-02T09:00:00.000+00:00",
+      "_mtime": "2026-04-02T10:30:00.000+00:00",
+      "_creator": "00000000000000000000000000000001@example.local",
+      "_last_modifier": "00000000000000000000000000000002@example.local",
+      "Title": "Idea",
+      "Contacts": null,
+      "Tasks": null,
+      "Products": null,
+      "Budget": null,
+      "Rating": null,
+      "Planned time": null,
+      "Kickoff": null,
+      "Team": null,
+      "Attachments": null,
+      "Sign-off": null,
+      "Start": null,
+      "Contact names": null,
+      "Total hours": null,
+      "Latest task": null,
+      "Label": "Idea project",
+      "Budget with reserve": 0
+    }
+  ]
+}

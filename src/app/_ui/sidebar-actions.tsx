@@ -211,7 +211,15 @@ export function placeItems(
         ]),
     // A base has no export.
     ...(kind === "base"
-      ? []
+      ? canImport && !place.archived
+        ? [
+            {
+              id: path("/import"),
+              label: "Importieren",
+              icon: "upload" as const,
+            },
+          ]
+        : []
       : [
           {
             id: path("/export"),

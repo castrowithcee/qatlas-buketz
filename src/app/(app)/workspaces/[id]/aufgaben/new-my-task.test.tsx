@@ -43,7 +43,8 @@ it("asks for the project, then for the task without an assignee", async () => {
   choose("Beta");
   const title = await screen.findByLabelText("Titel");
   expect(actions.myTaskFormAction).toHaveBeenLastCalledWith("w", "b");
-  expect(document.activeElement).toBe(title);
+  // An effect gives it the focus, after it is there.
+  await vi.waitFor(() => expect(document.activeElement).toBe(title));
   expect(screen.queryByLabelText("Zuständig")).toBeNull();
   fireEvent.change(title, { target: { value: "Neu" } });
   choose("Alpha");

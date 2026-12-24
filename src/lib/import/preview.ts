@@ -224,10 +224,12 @@ export const listPreview = (
   listItems(actor, importId, input, {
     fields: Object.fromEntries(input.fields.map((f) => [f, ITEM_SQL[f]])),
     shown: "i.status = 'previewed'",
-    filter: input.unmapped
-      ? {
-          by: "(jsonb_array_length(t.result->'unmapped') > 0)::text",
-          value: "true",
-        }
-      : { by: "t.outcome", value: input.outcome ?? null },
+    filters: [
+      input.unmapped
+        ? {
+            by: "(jsonb_array_length(t.result->'unmapped') > 0)::text",
+            value: "true",
+          }
+        : { by: "t.outcome", value: input.outcome },
+    ],
   });

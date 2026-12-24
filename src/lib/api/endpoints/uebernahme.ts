@@ -586,6 +586,7 @@ const skippedRowShape = {
   }),
   reason: z.string(),
 };
+export const skippedRowSchema = z.object(skippedRowShape);
 export const SKIPPED_ROW_FIELDS = Object.keys(skippedRowShape);
 export const skippedRowListQuerySchema = listQuery(
   SKIPPED_ROW_FIELDS,
@@ -720,7 +721,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
     query: skippedRowListQuerySchema,
     responses: {
       200: z.object({
-        data: z.array(z.object(skippedRowShape).partial()),
+        data: z.array(skippedRowSchema.partial()),
         ...pageShape,
       }),
     },
