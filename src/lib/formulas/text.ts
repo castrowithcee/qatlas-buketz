@@ -41,16 +41,21 @@ export function scalarToText(
   return value instanceof EntryValue ? (value.name ?? "") : "";
 }
 
+/** With thousands separators and so many decimal places, negative places round to tens. */
+export function groupedToText(value: Decimal, places: number): string {
+  const rounded = round(value, places);
+  const [whole, cents] = rounded.abs().toFixed(Math.max(0, places)).split(".");
+  const sign = rounded.isNegative() && !rounded.isZero() ? "-" : "";
+  const grouped = whole!.replace(/\B(?=(\d{3})+$)/g, ".");
+  return `${sign}${grouped}${cents ? `,${cents}` : ""}`;
+}
+
 /** Without thousands separators, except for money, so that years stay what they are. */
 function numberToText(value: Decimal, format: Format): string {
   if (format.kind === "currency") {
     const { currency } = format;
     const places = DECIMALS.get(currency) ?? 2;
-    const rounded = round(value, places);
-    const [whole, cents] = rounded.abs().toFixed(places).split(".");
-    const sign = rounded.isNegative() && !rounded.isZero() ? "-" : "";
-    const grouped = whole!.replace(/\B(?=(\d{3})+$)/g, ".");
-    return `${sign}${grouped}${cents ? `,${cents}` : ""}${NBSP}${SYMBOLS[currency] ?? currency}`;
+    return `${groupedToText(value, places)}${NBSP}${SYMBOLS[currency] ?? currency}`;
   }
   if (format.kind === "percent") {
     return `${plain(round(value.times(100), 2))}${NBSP}%`;

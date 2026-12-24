@@ -1,19 +1,35 @@
 import { mostSimilar } from "../similar";
 import { fold } from "../values";
 import { dateFunctions } from "./date";
+import { calendarFunctions } from "./date-parts";
+import { dateTextFunctions } from "./date-text";
 import type { FormulaFunction, FunctionDefinition } from "./define";
 import { listFunctions } from "./list";
+import { moreListFunctions } from "./list-more";
 import { logicFunctions } from "./logic";
+import { moreLogicFunctions } from "./logic-more";
+import { mathFunctions } from "./math";
 import { numberFunctions } from "./number";
 import { textFunctions } from "./text";
+import { moreTextFunctions } from "./text-more";
+import { searchFunctions } from "./text-search";
 import { variableFunctions } from "./variables";
+import { workdayFunctions } from "./workdays";
 
 export const DEFINITIONS: readonly FunctionDefinition[] = [
   ...logicFunctions,
+  ...moreLogicFunctions,
   ...textFunctions,
+  ...moreTextFunctions,
+  ...searchFunctions,
   ...numberFunctions,
+  ...mathFunctions,
   ...dateFunctions,
+  ...calendarFunctions,
+  ...dateTextFunctions,
+  ...workdayFunctions,
   ...listFunctions,
+  ...moreListFunctions,
   ...variableFunctions,
 ];
 

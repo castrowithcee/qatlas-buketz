@@ -20,6 +20,7 @@ export type FormulaErrorCode =
   | "date_range"
   | "invalid_value"
   | "field_error"
+  | "custom_error"
   | "invalid_time_zone"
   | "limit";
 

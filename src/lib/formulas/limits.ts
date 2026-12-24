@@ -25,6 +25,11 @@ export const ITEMS_PER_STEP = 10;
 export const MAX_TEXT_LENGTH = LONG_TEXT_VALUE_MAX_LENGTH;
 export const MAX_LIST_LENGTH = MAX_LINKS;
 
+/** A further search in the same text costs this share of the text behind the match before. */
+export const REPEATED_SEARCH_SHARE = 16;
+/** Characters of a pattern that dates are written or read with. */
+export const MAX_DATE_PATTERN_LENGTH = 200;
+
 export const MAX_PATTERN_LENGTH = 1_000;
 /** Instructions of a compiled pattern. */
 export const MAX_PATTERN_SIZE = 10_000;

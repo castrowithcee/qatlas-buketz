@@ -1,6 +1,7 @@
 import type { Decimal } from "decimal.js";
 import { parseUnit, UNIT_HINT, type DateValue, type Unit } from "../dates";
 import { Fault } from "../errors";
+import { TEXT_PER_STEP } from "../limits";
 import type { Run } from "../run";
 import { itemType, type Type } from "../types";
 import { isBlank, isTrue, ZERO, type Scalar, type Value } from "../values";
@@ -129,7 +130,12 @@ export const text: Param<string> = {
   needs: "Text",
   accepts: () => true,
   writes: true,
-  read: (value, run, type) => run.text(value, type),
+  // Whatever a function does with a text, it takes time with its length.
+  read(value, run, type) {
+    const read = run.text(value, type);
+    run.spend(read.length / TEXT_PER_STEP);
+    return read;
+  },
 };
 
 /** Blank is 0. */

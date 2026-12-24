@@ -12,12 +12,30 @@ import {
   texts,
 } from "./define";
 
+const join = (name: "JOIN" | "ARRAYJOIN") =>
+  define({
+    name,
+    group: "Listen",
+    syntax: `${name}(liste, trenner)`,
+    description:
+      "Verbindet die Werte einer Liste zu einem Text, ohne Trenner mit Komma.",
+    examples: [
+      [`${name}({Schlagworte}, " / ")`, "Metall / Lager"],
+      [`${name}({Bestellungen})`, "B-1, B-2"],
+    ],
+    keywords: ["verbinden", "auflisten", "trennzeichen", "textverketten"],
+    params: [texts, optional(text)],
+    result: TEXT,
+    run: (run, items, separator = ", ") => run.join(items, separator),
+  });
+
 export const listFunctions = [
   define({
     name: "COUNT",
     group: "Listen",
     syntax: "COUNT(liste, …)",
-    description: "Zählt die Werte, die nicht leer sind.",
+    description:
+      "Zählt alle Werte, die nicht leer sind, also anders als in Airtable nicht nur Zahlen.",
     examples: [
       ["COUNT({Bestellungen})", "2"],
       ["COUNT({Name}, {Notiz})", "1"],
@@ -72,19 +90,6 @@ export const listFunctions = [
     run: (_, items, applies) =>
       items.filter((item, index) => applies(item, index + 1)),
   }),
-  define({
-    name: "JOIN",
-    group: "Listen",
-    syntax: "JOIN(liste, trenner)",
-    description:
-      "Verbindet die Werte einer Liste zu einem Text, ohne Trenner mit Komma.",
-    examples: [
-      ['JOIN({Schlagworte}, " / ")', "Metall / Lager"],
-      ["JOIN({Bestellungen})", "B-1, B-2"],
-    ],
-    keywords: ["verbinden", "auflisten", "trennzeichen", "zusammenfügen"],
-    params: [texts, optional(text)],
-    result: TEXT,
-    run: (run, items, separator = ", ") => run.join(items, separator),
-  }),
+  join("JOIN"),
+  join("ARRAYJOIN"),
 ];
