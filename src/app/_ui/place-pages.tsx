@@ -32,6 +32,7 @@ import { LastChange } from "./last-change";
 import { LinkSection } from "./link-section";
 import { PageBodyView } from "./page-content";
 import { PageCommands, PageMenu } from "./page-commands";
+import { WatchMenu } from "./watch";
 import { NewPageForm } from "./page-form";
 import { PagePath } from "./page-path";
 import { PageTree, RevealPage } from "./page-tree";
@@ -178,7 +179,6 @@ export function PageHead({
   /** The pages above, the top one first. */
   pages: { id: string; title: string }[];
   title: string;
-  /** Needs `canEdit`. */
   menu?: ReactNode;
   action?: ReactNode;
   canEdit?: boolean;
@@ -278,11 +278,16 @@ export async function PlacePage({
         title={page.title}
         canEdit={canEdit}
         menu={
-          steps && (
+          steps ? (
             <PageMenu
               page={{ id: page.id, title: page.title, version: page.version }}
               steps={steps}
               parents={ancestors}
+            />
+          ) : (
+            <WatchMenu
+              target={{ kind: "page", id: page.id }}
+              name={page.title}
             />
           )
         }

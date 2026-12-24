@@ -27,6 +27,7 @@ import {
   useScript,
   type Kind,
 } from "./sidebar-actions";
+import { useWatch, withWatch } from "./watch";
 
 const KIND_NAMES = {
   project: "Projekt",
@@ -93,6 +94,10 @@ export function PlaceHeader({
   const tell = (tone: "info" | "error", text: string) =>
     setNotice({ tone, text, path: pathname });
   const { path, label, rename, archive: archiveAction } = KINDS[kind];
+  const watch = useWatch(
+    kind === "project" ? { kind, id: place.id } : null,
+    tell,
+  );
   const home = path(workspaceId, place.id);
 
   async function archive() {
@@ -108,6 +113,7 @@ export function PlaceHeader({
 
   async function select(id: string) {
     setNotice(null);
+    if (watch.select(id)) return;
     if (id === RENAME.id) {
       setRenaming({ name: place.name, version: place.version });
     } else if (id === ARCHIVE.id) {
@@ -163,8 +169,12 @@ export function PlaceHeader({
                 <Menu
                   label={`Aktionen für ${KIND_NAMES[kind]} ${place.name}`}
                   look="quiet"
-                  items={placeItems(kind, workspaceId, place, canManage)}
+                  items={withWatch(
+                    placeItems(kind, workspaceId, place, canManage),
+                    watch.items,
+                  )}
                   onSelect={(id) => void select(id)}
+                  onToggle={watch.load}
                 />
               )}
             </span>

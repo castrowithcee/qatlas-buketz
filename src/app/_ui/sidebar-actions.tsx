@@ -35,6 +35,7 @@ import type { NavPlace, NavWorkspace } from "./nav-entries";
 import { Rename } from "./rename";
 import { readableAreas, workspaceSettings } from "./settings-nav";
 import { useTableActions } from "./table-menu";
+import { useWatch, withWatch, type Tell, type WatchTarget } from "./watch";
 
 export type Kind = "project" | "teamspace" | "base";
 
@@ -87,11 +88,17 @@ export function RowMenu({
   name,
   items,
   onSelect,
+  watched,
 }: {
   name: string;
   items: MenuItem[];
   onSelect: (id: string) => void;
+  /** What can also be watched, and where the answer to that goes. */
+  watched?: { target: WatchTarget; tell: Tell };
 }) {
+  const watch = useWatch(watched?.target ?? null, (tone, text) =>
+    watched?.tell(tone, text),
+  );
   return (
     <span
       className={`${SLOT} opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-aria-expanded:opacity-100 pointer-coarse:opacity-100`}
@@ -100,8 +107,9 @@ export function RowMenu({
         <Menu
           label={`Aktionen für ${name}`}
           look="quiet"
-          items={items}
-          onSelect={onSelect}
+          items={withWatch(items, watch.items)}
+          onSelect={(id) => void (watch.select(id) || onSelect(id))}
+          onToggle={watch.load}
         />
       )}
     </span>
@@ -342,6 +350,11 @@ export function useRowActions(
     return (
       <RowMenu
         name={place.name}
+        watched={
+          kind === "project"
+            ? { target: { kind, id: place.id }, tell }
+            : undefined
+        }
         items={placeItems(
           kind,
           workspace!.id,
