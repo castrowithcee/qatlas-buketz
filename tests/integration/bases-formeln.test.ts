@@ -839,7 +839,12 @@ it("checks a formula like saving it, and saves nothing", async () => {
     fieldId?: string,
     who = manager,
   ) => checkBaseFormula(who, place.base, place.table, { formula, fieldId });
-  const right = { status: "checked", errors: [], inUse: null };
+  const right = {
+    status: "checked",
+    errors: [],
+    inUse: null,
+    preview: null,
+  };
   expect(await check(orders, "{Ware.Preis} / 2")).toEqual({
     ...right,
     result: number(EURO),

@@ -828,7 +828,8 @@ describe("a whole table", () => {
     await change(goods, result, { formula: "YEAR(TODAY())" });
     const entry = await read(goods, id!);
     expect(entry.values).toMatchObject({ [other]: 4 });
-    expect(entry.values).not.toHaveProperty(result);
+    // The year, and not what was kept before.
+    expect(entry.values[result]).toBeGreaterThan(2000);
     await settled(goods);
     expect(kept(goods)).toEqual([{ id, values: { [other]: 4 }, errors: {} }]);
 
