@@ -12,6 +12,7 @@ import { markReadAction } from "@/app/(app)/hinweise/actions";
 import { Actor, actorLabel } from "@/app/_ui/actor";
 import { buttonClass, Button } from "@/app/_ui/button";
 import { loadTaskTitlesAction } from "@/app/_ui/editor/actions";
+import { previewsFrom } from "@/app/_ui/editor/links/source";
 import { MarkdownField } from "@/app/_ui/editor/markdown-field";
 import { findFrom } from "@/app/_ui/editor/reference-search";
 import type { LoadTitles } from "@/app/_ui/editor/titles";
@@ -52,6 +53,7 @@ const fieldProps = (target: CommentTarget) => ({
   loadTitles: (targets: Parameters<LoadTitles>[0]) =>
     loadTaskTitlesAction(target.taskId, targets),
   findTargets: findFrom("task", target.taskId),
+  previews: previewsFrom("task", target.taskId),
 });
 
 const commentKey = ({ accountId, target }: Place, name: string) =>
