@@ -25,6 +25,15 @@ export const strongestRoleSql = (place: string, account: string) =>
     LIMIT 1`;
 
 /**
+ * SQL of the role "r" where roles are offered: its columns, and the order, the one with the fewest
+ * permissions first and a predefined one before an own one that has as many.
+ */
+export const OFFERED_ROLE_COLUMNS = `r.id, r.name,
+       (SELECT COALESCE(json_agg(rp.permission), '[]') FROM role_permission rp WHERE rp.role_id = r.id) AS permissions`;
+export const OFFERED_ROLE_ORDER = `(SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id),
+       r.workspace_id IS NOT NULL, lower(r.name), r.id`;
+
+/**
  * SQL telling whether the workspace_member "wm" is a guest. A label for lists and confirmations,
  * not an access check.
  */

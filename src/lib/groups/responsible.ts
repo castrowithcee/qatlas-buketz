@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { clientHasWorkspacePermission } from "@/lib/permissions";
 import { lockPlace, type PlaceRole } from "@/lib/places";
+import { OFFERED_ROLE_COLUMNS, OFFERED_ROLE_ORDER } from "@/lib/places/roles";
 import type { GroupCandidate } from "./places";
 import { UUID } from "./shared";
 
@@ -190,9 +191,8 @@ export function listNewPlaceGroups(
       [workspaceId],
     );
     const roles = await client.query<PlaceRole>(
-      `SELECT r.id, r.name FROM role r WHERE ${PLACE_ROLE_SQL} AND ${WITHIN_MANAGER_SQL}
-        ORDER BY (SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id),
-                 lower(r.name), r.id`,
+      `SELECT ${OFFERED_ROLE_COLUMNS} FROM role r WHERE ${PLACE_ROLE_SQL} AND ${WITHIN_MANAGER_SQL}
+        ORDER BY ${OFFERED_ROLE_ORDER}`,
       [workspaceId],
     );
     return { groups: groups.rows, roles: roles.rows };

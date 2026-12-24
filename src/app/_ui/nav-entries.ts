@@ -36,6 +36,10 @@ export type NavWorkspace = {
   id: string;
   name: string;
   canManageMembers: boolean;
+  canManageGroups: boolean;
+  canManageRoles?: boolean;
+  /** Whether the account may see usage and storage. */
+  canViewUsage?: boolean;
   canManageSettings: boolean;
   /** Whether the account may manage fields, catalogs and synonyms. */
   canManageCatalogs?: boolean;

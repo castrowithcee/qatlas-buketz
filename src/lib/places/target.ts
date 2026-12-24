@@ -81,13 +81,13 @@ async function selectReadersOfOne(
   permission: "project.view" | "project.history" = "project.view",
 ): Promise<PlaceReader[]> {
   // Owners see every place but a personal area and its projects, so they appear only where one is
-  // involved.
+  // involved. The role of the workspace is shown for them alone, others may be hidden from the actor.
   const { rows } = await client.query<PlaceReader>(
     `SELECT u.id, u.name, COALESCE(s.name, r.name) AS "roleName", ${EXTERNAL_SQL} AS external
        FROM place pl
        JOIN workspace_member wm ON wm.workspace_id = pl.workspace_id
        JOIN auth_user u ON u.id = wm.user_id
-       JOIN role r ON r.id = wm.role_id
+       LEFT JOIN role r ON r.id = wm.role_id
        LEFT JOIN LATERAL (${strongestRoleSql("$1", "u.id")}) s ON true
       WHERE pl.id = $1
         AND u.id IN (SELECT app.accounts_with_permission($1, $3)

@@ -414,8 +414,8 @@ export const projectChangeSchema = z
 const nextCursor = z.string().nullable().meta({
   description: "Cursor of the next page, null on the last page.",
 });
-const BY_A_MEMBER_MANAGER =
-  "Needs the permission to manage the members of the workspace, two-factor authentication and a session, a token answers 403 token_not_allowed.";
+const BY_A_GROUP_MANAGER =
+  "Needs the permission to manage the groups of the workspace, two-factor authentication and a session, a token answers 403 token_not_allowed.";
 
 export const groupSchema = z.object({
   id: z.uuid(),
@@ -608,7 +608,7 @@ const groupEndpoints: Endpoint[] = [
     method: "POST",
     path: GROUPS,
     summary: "Create a group",
-    description: `${BY_A_MEMBER_MANAGER} The group starts without members and roles.`,
+    description: `${BY_A_GROUP_MANAGER} The group starts without members and roles.`,
     params: workspaceParamsSchema,
     body: groupCreationSchema,
     responses: { 201: groupSchema },
@@ -625,7 +625,7 @@ const groupEndpoints: Endpoint[] = [
     method: "PATCH",
     path: GROUP,
     summary: "Change a group",
-    description: `${BY_A_MEMBER_MANAGER} Renames or describes. Returns it with its new version.`,
+    description: `${BY_A_GROUP_MANAGER} Renames or describes. Returns it with its new version.`,
     params: groupParamsSchema,
     body: groupChangeSchema,
     responses: { 200: groupSchema },
@@ -635,7 +635,7 @@ const groupEndpoints: Endpoint[] = [
     method: "DELETE",
     path: GROUP,
     summary: "Delete a group",
-    description: `${BY_A_MEMBER_MANAGER} Its members lose what they had through it alone. Refused with 409 if nobody else would manage one of its places.`,
+    description: `${BY_A_GROUP_MANAGER} Its members lose what they had through it alone. Refused with 409 if nobody else would manage one of its places.`,
     params: groupParamsSchema,
     responses: { 204: null },
     versioned: true,
@@ -659,7 +659,7 @@ const groupEndpoints: Endpoint[] = [
     method: "POST",
     path: GROUP_MEMBERS,
     summary: "Add a member to a group",
-    description: `${BY_A_MEMBER_MANAGER} The account takes the rights of every role of the group, so the caller needs them too, otherwise 403 group_not_assignable.`,
+    description: `${BY_A_GROUP_MANAGER} The account takes the rights of every role of the group, so the caller needs them too, otherwise 403 group_not_assignable.`,
     params: groupParamsSchema,
     body: groupMemberCreationSchema,
     responses: { 204: null },
@@ -669,7 +669,7 @@ const groupEndpoints: Endpoint[] = [
     method: "PATCH",
     path: `${GROUP_MEMBERS}/{accountId}`,
     summary: "Make a member lead of a group, or no longer",
-    description: `${BY_A_MEMBER_MANAGER} A group can have several leads. They manage every place the group is responsible for, so making somebody lead takes the rights of a manager there, otherwise 403 group_not_assignable. Refused with 409 if nobody else would manage one of these places.`,
+    description: `${BY_A_GROUP_MANAGER} A group can have several leads. They manage every place the group is responsible for, so making somebody lead takes the rights of a manager there, otherwise 403 group_not_assignable. Refused with 409 if nobody else would manage one of these places.`,
     params: groupMemberParamsSchema,
     body: groupMemberChangeSchema,
     responses: { 204: null },
@@ -679,7 +679,7 @@ const groupEndpoints: Endpoint[] = [
     method: "DELETE",
     path: `${GROUP_MEMBERS}/{accountId}`,
     summary: "Remove a member from a group",
-    description: `${BY_A_MEMBER_MANAGER} The account loses what it had through the group alone. Refused with 409 if nobody else would manage one of its places.`,
+    description: `${BY_A_GROUP_MANAGER} The account loses what it had through the group alone. Refused with 409 if nobody else would manage one of its places.`,
     params: groupMemberParamsSchema,
     responses: { 204: null },
     errors: [409],
