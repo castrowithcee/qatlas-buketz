@@ -1,7 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import http from "node:http";
-import { buffer } from "node:stream/consumers";
-import { fromBuffer, type Entry, type ZipFile } from "yauzl";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   pageArchiveManifestSchema,
@@ -10,6 +8,7 @@ import {
 import { checkPage } from "@/lib/pages/format/validate";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { baseUrl, filesScanned, psqlSession } from "./stack";
+import { unpacked } from "./unpacked";
 
 // The archive of pages through the API. Pages and files are written through it too, so that their
 // contents are stored as usual. What an account must not learn of is called "Verborgen".
@@ -180,31 +179,6 @@ const teamspaceArchive = () =>
   `/api/v1/teamspaces/${teamspace.open}/export/archive`;
 const pageArchive = (id: string, subpages = false) =>
   `/api/v1/pages/${id}/export/archive${subpages ? "?subpages=true" : ""}`;
-
-/** The content of every entry by its name. */
-async function unpacked(archive: Buffer): Promise<Map<string, Buffer>> {
-  const zip = await new Promise<ZipFile>((resolve, reject) =>
-    fromBuffer(archive, { lazyEntries: true }, (error, found) =>
-      error ? reject(error) : resolve(found),
-    ),
-  );
-  const found = new Map<string, Buffer>();
-  return new Promise((resolve, reject) => {
-    zip.on("error", reject);
-    zip.on("end", () => resolve(found));
-    zip.on("entry", (entry: Entry) =>
-      zip.openReadStream(entry, (error, stream) => {
-        if (error) return reject(error);
-        buffer(stream).then((content) => {
-          expect(found.has(entry.fileName)).toBe(false);
-          found.set(entry.fileName, content);
-          zip.readEntry();
-        }, reject);
-      }),
-    );
-    zip.readEntry();
-  });
-}
 
 async function exported(url: string, who: Name) {
   const response = await get(url, who);

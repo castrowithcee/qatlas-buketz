@@ -11,8 +11,8 @@
 
 import { z } from "zod";
 import { canonical } from "@/lib/pages/format/canonical";
-import { isObject, NODES } from "@/lib/pages/format/schema";
 import { HIDDEN_TARGET, type Page } from "@/lib/pages/format/types";
+import { visitTargets } from "@/lib/pages/format/visit-targets";
 import type { TitleKind } from "@/lib/pages/format/write-inline";
 
 export const PAGE_ARCHIVE_FORMAT = "buketz-page";
@@ -107,36 +107,13 @@ export function rewriteTargets(
   replace: (kind: TitleKind, id: string) => string,
 ): { page: Page; hidden: number } {
   let hidden = 0;
-  const to = (kind: unknown, id: unknown) => {
-    if (id !== HIDDEN_TARGET) return replace(kind as TitleKind, id as string);
-    hidden++;
-    return id;
-  };
-  // Reversed, so that the calls come in document order.
-  const stack: unknown[] = [...(page.content ?? [])].reverse();
-  while (stack.length > 0) {
-    const node = stack.pop();
-    if (!isObject(node) || !NODES.has(node.type as string)) continue;
-    if (isObject(node.attrs)) {
-      const { attrs } = node;
-      if (node.type === "mention") {
-        attrs.account = to("account", attrs.account);
-      } else if (node.type === "image" || node.type === "file") {
-        attrs.file = to("file", attrs.file);
-      } else if (node.type === "base") {
-        attrs.base = to("base", attrs.base);
-        // There are no views of a base yet, so there is none to name.
-        if (attrs.view !== undefined) attrs.view = HIDDEN_TARGET;
-      } else if (
-        (node.type === "reference" || node.type === "bookmark") &&
-        attrs.target !== undefined
-      ) {
-        attrs.target = to(attrs.kind, attrs.target);
-      }
+  visitTargets(page.content ?? [], ({ node, attribute, kind, id }) => {
+    if (id === HIDDEN_TARGET) hidden++;
+    else node.attrs[attribute] = replace(kind, id);
+    // There are no views of a base yet, so there is none to name.
+    if (node.type === "base" && node.attrs.view !== undefined) {
+      node.attrs.view = HIDDEN_TARGET;
     }
-    if (Array.isArray(node.content)) {
-      for (const child of node.content.toReversed()) stack.push(child);
-    }
-  }
+  });
   return { page: canonical(page), hidden };
 }

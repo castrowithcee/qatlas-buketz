@@ -49,6 +49,12 @@ export const ERROR_TEXTS: Record<PageImportError, string> = {
   archive_damaged: "Das ZIP ist beschädigt. Packe es neu.",
   archive_too_large: "Entpackt ist das ZIP zu groß. Teile die Sammlung auf.",
   archive_unreadable: "Das ZIP lässt sich nicht lesen. Packe es neu.",
+  archive_newer:
+    "Die Datei stammt aus einer neueren Version von Buketz. Aktualisiere diese Instanz und importiere sie dann erneut.",
+  archive_invalid:
+    "Das Seitenarchiv ist beschädigt oder wurde verändert. Exportiere die Seiten neu.",
+  archive_entries:
+    "Im Seitenarchiv fehlen Dateien, oder es enthält fremde oder doppelte. Importiere es so, wie es exportiert wurde.",
   unsafe_path:
     "Ein Pfad in der Sammlung führt aus ihr heraus oder ist zu lang. Packe sie neu.",
   too_many_entries: "Die Sammlung hat zu viele Einträge. Teile sie auf.",
@@ -104,6 +110,8 @@ const NOTE_TEXTS: Record<string, string> = {
   number_ignored: "Eine Aufgabe verliert ihre Listennummer",
   characters_removed: "Steuerzeichen fallen weg",
   shown_as_code: "Der ganze Text erscheint als Codeblock",
+  unknown_block:
+    "Diese Version von Buketz kennt einen Baustein nicht und behält ihn unverändert",
 };
 
 export const noteText = ({ code, line }: { code: string; line: number }) =>
@@ -122,6 +130,17 @@ export function contentErrorText(error: {
     page_too_large: "Die Seite wäre zu groß.",
     file_too_large: "Die Datei ist zu groß.",
     invalid_name: "Der Dateiname ist nicht erlaubt.",
+    no_content: "Der Inhalt ließ sich schon beim Export nicht lesen.",
+    invalid_content: "Der Inhalt ist beschädigt oder wurde verändert.",
+    newer_format: "Der Inhalt stammt aus einer neueren Version von Buketz.",
+    file_differs: "Die Datei ist beschädigt oder wurde verändert.",
+    file_pending:
+      "Die Datei fehlt im Archiv, weil der Virenscan beim Export noch lief.",
+    file_blocked: "Die Datei fehlt im Archiv, weil der Virenscan sie sperrte.",
+    file_replaced:
+      "Die Datei fehlt im Archiv, weil sie während des Exports ersetzt wurde.",
+    file_unavailable:
+      "Die Datei fehlt im Archiv, weil sie sich beim Export nicht lesen ließ.",
   };
   const text = texts[error.code] ?? "Der Inhalt lässt sich nicht übernehmen.";
   return error.line ? `${text} (Zeile ${error.line})` : text;
@@ -138,10 +157,16 @@ const LINK_KINDS = {
   file: "Datei",
   image: "Bild",
   issue: "Aufgabe",
+  task: "Aufgabe",
+  project: "Projekt",
+  teamspace: "Teamspace",
+  base: "Base",
+  account: "Erwähnung",
 } as const;
 const LINK_REASONS = {
   new: "Das Ziel kommt erst mit diesem Import.",
   dead: "Das Ziel fehlt in der Quelle.",
+  outside: "Das Ziel liegt außerhalb des Archivs. Der Verweis wird zu Text.",
   ambiguous: "Es gibt mehrere mögliche Ziele.",
   no_task: "Es gibt keine passende Aufgabe. Der Link führt weiter zur Adresse.",
   trashed: "Das Ziel liegt im Papierkorb.",
