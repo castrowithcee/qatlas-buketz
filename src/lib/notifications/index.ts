@@ -11,17 +11,19 @@ import {
 import {
   MAX_UNREAD_COUNT,
   NOTIFICATION_DAYS,
+  type DeadlineKind,
   type NotificationEvent,
 } from "./rules";
 
+export * from "./deadlines";
 export * from "./mentions";
 export * from "./rules";
 export * from "./watch";
 
 /**
  * Notifications of an account. A mention arises with its comment (see notifyMentions), everything else
- * in the worker (see deliverNotification). Only the account they are for reads them, and only while the
- * actor sees the object: otherwise a notification does not exist, neither in the list nor in a number.
+ * in the worker (see deliverNotification and tellDeadlines). Only the account they are for reads them,
+ * and only while the actor sees the object: otherwise a notification does not exist, neither in the list nor in a number.
  * The policies of app.notification hold all of that. Queries for several name the account as well,
  * because only then an index serves them: the policies also have a case for the worker.
  */
@@ -51,6 +53,11 @@ export type Notification = {
   pageTitle: string | null;
   /** Only of a mention. */
   commentId: string | null;
+  /**
+   * Only of a deadline: the tasks the actor still sees, at most 100. count and events tell of these
+   * alone. With a single one it is also in taskId.
+   */
+  deadlines: { taskId: string; title: string; kind: DeadlineKind }[] | null;
   /** The day of the last event in UTC. */
   createdOn: string;
   /** Its time, null like the actor. */
@@ -66,13 +73,14 @@ const historyIn = (place: string) =>
 /**
  * Whether the actor may know who acted last on the notification n and at what time: like everywhere
  * only with the history. Comments show it to everybody who sees the task. About a project a comment
- * tells nothing, because its task may have become hidden since.
+ * tells nothing, because its task may have become hidden since. A deadline tells of nobody.
  */
 const KNOWS = `CASE
   WHEN n.task_id IS NOT NULL THEN n.event IN ('mention', 'comment') OR EXISTS (
     SELECT 1 FROM task_project tp WHERE tp.task_id = n.task_id AND ${historyIn("tp.project_id")})
   WHEN n.page_id IS NOT NULL THEN EXISTS (
     SELECT 1 FROM page p WHERE p.id = n.page_id AND ${historyIn("p.place_id")})
+  WHEN n.workspace_id IS NOT NULL THEN true
   ELSE ${historyIn("n.project_id")} END`;
 /** What n is sorted by. The order and the cursor must not tell a time that is not shown. */
 const SHOWN_AT = `CASE WHEN ${KNOWS} THEN n.created_at ELSE date_trunc('day', n.created_at, 'UTC') END`;
@@ -88,13 +96,15 @@ export function listNotifications(
 ): Promise<{ items: Notification[]; next: NotificationPosition | null }> {
   return withActingAccount(actor, async (client) => {
     const result = await client.query<Notification & { at: string }>(
-      `SELECT n.id, n.event, n.events, n.count,
+      `SELECT n.id,
+              CASE WHEN d.tasks IS NULL OR n.event = ANY (d.events) THEN n.event ELSE d.events[1] END AS event,
+              COALESCE(d.events, n.events) AS events, COALESCE(d.tasks, n.count) AS count,
               CASE WHEN n.comment_id IS NOT NULL THEN ${entryActor("c")}
                    WHEN n.knows THEN ${entryActor("n", "actor_id")} END AS actor,
-              COALESCE(t.workspace_id, p.workspace_id, g.workspace_id) AS "workspaceId",
+              COALESCE(n.workspace_id, t.workspace_id, p.workspace_id, g.workspace_id) AS "workspaceId",
               g.id AS "projectId", g.name AS "projectName",
               CASE WHEN g.id IS NULL THEN p.place_id END AS "teamspaceId",
-              n.task_id AS "taskId", t.title AS "taskTitle", n.page_id AS "pageId", p.title AS "pageTitle",
+              t.id AS "taskId", t.title AS "taskTitle", d.deadlines, n.page_id AS "pageId", p.title AS "pageTitle",
               n.comment_id AS "commentId", ${utcDate("n.created_at")} AS "createdOn",
               CASE WHEN n.knows THEN ${instant("n.created_at")} END AS "createdAt",
               ${instant("n.read_at")} AS "readAt", ${micros("n.shown_at")}::text AS at
@@ -105,11 +115,20 @@ export function listNotifications(
                         (timestamptz 'epoch' + $1::bigint * interval '1 microsecond', $2::uuid)
                 ORDER BY n.shown_at DESC, n.id DESC
                 LIMIT $3) n
-         LEFT JOIN task t ON t.id = n.task_id
+         LEFT JOIN LATERAL (
+           SELECT count(DISTINCT x.id)::int AS tasks, min(x.id::text)::uuid AS first_task,
+                  array_agg(DISTINCT CASE WHEN nt.kind = 'overdue' THEN 'deadline_overdue'
+                                          ELSE 'deadline_near' END) AS events,
+                  to_json((array_agg(json_build_object('taskId', x.id, 'title', x.title, 'kind', nt.kind)
+                                     ORDER BY x.title, x.id))[1:100]) AS deadlines
+             FROM notification_task nt JOIN task x ON x.id = nt.task_id AND x.deleted_at IS NULL
+            WHERE nt.notification_id = n.id
+           HAVING count(*) > 0) d ON n.workspace_id IS NOT NULL
+         LEFT JOIN task t ON t.id = COALESCE(n.task_id, CASE WHEN d.tasks = 1 THEN d.first_task END)
          LEFT JOIN task_comment c ON c.id = n.comment_id
          LEFT JOIN page p ON p.id = n.page_id
          LEFT JOIN project g ON g.id = COALESCE(n.project_id, p.place_id,
-           (SELECT tp.project_id FROM task_project tp WHERE tp.task_id = n.task_id ORDER BY tp.project_id LIMIT 1))
+           (SELECT tp.project_id FROM task_project tp WHERE tp.task_id = t.id ORDER BY tp.project_id LIMIT 1))
         ORDER BY n.shown_at DESC, n.id DESC`,
       [
         input.after?.at ?? null,
