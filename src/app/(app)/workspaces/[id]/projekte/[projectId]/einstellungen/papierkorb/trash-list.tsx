@@ -37,11 +37,12 @@ export function TrashList({
     list: string;
     none: string;
     older: string;
-    open: string;
+    open?: string;
     /** What took it along when it is not in the list. */
-    above: string;
+    above?: string;
   };
-  hrefOf: (id: string) => string;
+  /** Where it opens once it is back, for a kind that has a page. */
+  hrefOf?: (id: string) => string;
   /** What the form sends beside the version. */
   fields: (id: string) => ReactNode;
 }) {
@@ -60,9 +61,11 @@ export function TrashList({
       {answer?.status === "restored" && (
         <Notice>
           „{answer.title}“ ist wiederhergestellt.{" "}
-          <Link href={hrefOf(answer.id)} className="underline">
-            {words.open}
-          </Link>
+          {hrefOf && (
+            <Link href={hrefOf(answer.id)} className="underline">
+              {words.open}
+            </Link>
+          )}
         </Notice>
       )}
       {items.length === 0 && !list.more ? (

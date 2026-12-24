@@ -5,12 +5,10 @@ import { removeUpload, retryUpload, type Upload } from "./uploads";
 /** Progress, cancelling and sending again for the uploads of one scope. */
 export function UploadList({
   scope,
-  url,
   uploads,
   settled,
 }: {
   scope: string;
-  url: string;
   uploads: readonly Upload[];
   /** After a repeated upload succeeded, and without it after cancelling a running one. */
   settled: (upload?: Upload) => void;
@@ -43,7 +41,9 @@ export function UploadList({
           )}
           <div className="flex flex-wrap gap-2">
             {entry.retryable && entry.status === "failed" && (
-              <Button onClick={() => retryUpload(scope, url, entry, settled)}>
+              <Button
+                onClick={() => retryUpload(scope, entry.url, entry, settled)}
+              >
                 Erneut senden
               </Button>
             )}

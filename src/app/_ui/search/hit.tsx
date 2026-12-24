@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { MouseEvent, ReactNode } from "react";
 import {
   commentPath,
-  fileContentPath,
+  filePath,
   pagePath,
   projectPath,
   taskPath,
@@ -51,7 +51,8 @@ export function hitPath(hit: ShownHit): string | null {
         (section ? `#${section.id}` : "")
       );
     case "file":
-      return fileContentPath(id);
+      if (place.kind === "base") return null;
+      return filePath(workspaceId, { kind: place.kind, id: place.id }, id);
     case "project":
       return projectPath(workspaceId, id);
     case "teamspace":
@@ -201,13 +202,6 @@ export function HitLink({
       </span>
     );
   }
-  if (hit.kind === "file") {
-    return (
-      <a href={path} download {...rest}>
-        {children}
-      </a>
-    );
-  }
   // Not prefetched: every letter typed would ask for a page of new ones.
   return (
     <Link href={path} prefetch={false} {...rest}>
@@ -331,7 +325,7 @@ export function HitPreview({
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       {hitPath(hit) ? (
         <HitLink hit={hit} className={buttonClass("primary")}>
-          {kind === "file" ? "Herunterladen" : "Öffnen"}
+          Öffnen
         </HitLink>
       ) : (
         !deletion && (

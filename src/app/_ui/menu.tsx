@@ -334,6 +334,7 @@ export function Menu({
   value,
   icon,
   look,
+  compact,
   className,
   children,
   onToggle,
@@ -347,6 +348,8 @@ export function Menu({
   value?: string;
   icon?: IconName;
   look?: ButtonLook;
+  /** A phone shows only the icon of the trigger. */
+  compact?: boolean;
   /** Of the trigger. */
   className?: string;
   /** Visible text of the trigger; without it the trigger shows an icon and is named `label`. */
@@ -366,6 +369,7 @@ export function Menu({
       <Button
         ref={button}
         look={look}
+        compact={compact}
         className={`${look === "primary" ? "" : "aria-expanded:bg-active"} ${className ?? ""}`}
         popoverTarget={id}
         aria-expanded={isOpen}

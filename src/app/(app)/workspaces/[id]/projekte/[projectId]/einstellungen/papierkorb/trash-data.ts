@@ -1,7 +1,9 @@
 import type { Actor } from "@/lib/auth/actor";
 import { trashCursorSchema } from "@/lib/api/endpoints/aufgaben";
 import { pageTrashCursorSchema } from "@/lib/api/endpoints/projektwissen";
+import { fileTrashCursorSchema } from "@/lib/api/endpoints/dateipapierkorb";
 import { decodeCursor, encodeCursor } from "@/lib/api/query";
+import { listTrashedFiles, type FileTrashCursor } from "@/lib/files";
 import {
   listTrashedPages,
   type PageTrashCursor,
@@ -33,7 +35,19 @@ export const deletionTimes = ({
   until: restorableUntil && (deletedAt ? entryTime : utcDay)(restorableUntil),
 });
 
-const shown = (item: TrashedTask | TrashedPage) => ({
+const shown = (
+  item: Pick<
+    TrashedTask | TrashedPage,
+    | "id"
+    | "title"
+    | "version"
+    | "deletedBy"
+    | "deletedWith"
+    | "deletedAt"
+    | "deletedOn"
+    | "restorableUntil"
+  >,
+) => ({
   id: item.id,
   title: item.title,
   version: item.version,
@@ -91,6 +105,34 @@ export async function pageTrashPage(
   if (page.status !== "ok") return null;
   return {
     items: page.items.map(shown),
+    next: page.next && encodeCursor(page.next),
+  };
+}
+
+/** The same of the deleted files. */
+export async function fileTrashPage(
+  actor: Actor,
+  projectId: string,
+  after: string | null,
+): Promise<TrashPage | null> {
+  let cursor: FileTrashCursor | null = null;
+  if (after !== null) {
+    try {
+      cursor = decodeCursor(after, fileTrashCursorSchema);
+    } catch {
+      return null;
+    }
+  }
+  const page = await listTrashedFiles(
+    actor,
+    { kind: "project", id: projectId },
+    { limit: TRASH_PAGE, after: cursor },
+  );
+  if (page.status !== "ok") return null;
+  return {
+    items: page.items.map((file) =>
+      shown({ ...file, title: file.name, deletedWith: null }),
+    ),
     next: page.next && encodeCursor(page.next),
   };
 }

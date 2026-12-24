@@ -8,7 +8,7 @@ import type { SaveAnswer } from "@/app/_ui/use-save";
 import { runOnce } from "@/lib/api/idempotency";
 import type { Actor } from "@/lib/auth/actor";
 import { getSessionActor } from "@/lib/auth/access";
-import { getMentionNames, listMentionable } from "@/lib/notifications";
+import { getMentionNames } from "@/lib/notifications";
 import {
   addComment,
   changeComment,
@@ -265,19 +265,4 @@ export async function olderCommentsAction(
   const taskId = await taskOf(who, target);
   const page = taskId ? await commentPage(who, taskId, after) : null;
   return page && { items: page.items, next: page.next };
-}
-
-const SUGGESTIONS = 8;
-
-/** Whom the comment field offers after "@". */
-export async function mentionableAction(target: CommentTarget, name: string) {
-  const who = await sessionActor();
-  const taskId = who && (await taskOf(who, target));
-  if (!who || !taskId) return [];
-  const page = await listMentionable(who, taskId, {
-    name: String(name),
-    limit: SUGGESTIONS,
-    after: null,
-  });
-  return page?.items ?? [];
 }

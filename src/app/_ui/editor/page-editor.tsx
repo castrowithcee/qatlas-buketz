@@ -13,6 +13,7 @@ import { loadFileStatesAction } from "./files/actions";
 import { FileStates } from "./files/states";
 import { previewsFrom } from "./links/source";
 import { LiveEditor, type LiveWords } from "./live-editor";
+import { mentionsFrom } from "./mention-search";
 import { findFrom } from "./reference-search";
 
 export type PageEditorProps = {
@@ -97,6 +98,7 @@ export function PageEditor(props: PageEditorProps) {
       loadTitles={(targets) => loadTitlesAction(props.pageId, targets)}
       findTargets={findFrom("page", props.pageId)}
       previews={previewsFrom("page", props.pageId)}
+      mentions={mentionsFrom("page", props.pageId)}
       outline={<Outline headings={headings} />}
       onSettled={(editor) => {
         const now = headingsOf(editor);

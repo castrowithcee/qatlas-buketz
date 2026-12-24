@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { loadProjectTitlesAction } from "@/app/_ui/editor/actions";
 import { previewsFrom } from "@/app/_ui/editor/links/source";
 import { MarkdownField } from "@/app/_ui/editor/markdown-field";
+import { mentionsFrom } from "@/app/_ui/editor/mention-search";
 import { Notice, SubmitButton } from "@/app/_ui/form";
 import { createTaskAction } from "./actions";
 import { ControlInput, TimeZones } from "./control-input";
@@ -55,6 +56,7 @@ export function TaskForm({
                 loadProjectTitlesAction(projectId, targets)
               }
               previews={previewsFrom("project", projectId)}
+              mentions={mentionsFrom("project", projectId)}
             />
           ) : (
             <ControlInput

@@ -123,6 +123,20 @@ describe("SafeMarkdown", () => {
     expect(shown.match(/@Anna/g)).toHaveLength(2);
   });
 
+  it("names an account that a description mentions only to who may see it", () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    const show = (title: string | null) =>
+      renderToStaticMarkup(
+        <SafeMarkdown
+          titles={title === null ? [] : [{ kind: "account", id, title }]}
+        >
+          {`:mention[Person]{account="${id.toUpperCase()}"}`}
+        </SafeMarkdown>,
+      );
+    expect(show("Anna")).toContain("@Anna</span>");
+    expect(show(null)).toContain("<p>Person</p>");
+  });
+
   it("shows a table that would grow beyond the limit as text", () => {
     const text = `${"|a".repeat(200)}|\n${"|-".repeat(200)}|\n${"|b\n".repeat(200)}`;
     expect(html(text)).not.toContain("<table");

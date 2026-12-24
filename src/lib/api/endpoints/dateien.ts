@@ -12,7 +12,7 @@ import {
 import { teamspaceParamsSchema } from "./projektwissen";
 import { projectParamsSchema } from "./zugriff";
 
-const historyOnly =
+export const historyOnly =
   "null unless the account may see the history in the place, because only then it may see who worked when.";
 export const fileSchema = z.object({
   id: z.uuid(),
@@ -24,8 +24,12 @@ export const fileSchema = z.object({
     description:
       "The teamspace the file lies in, null when it lies in a project.",
   }),
+  folderId: z.uuid().nullable().meta({
+    description: "The folder the file lies in, null at the top of its place.",
+  }),
   name: z.string().meta({
-    description: "As uploaded. Untrusted, never use it as a path unchecked.",
+    description:
+      "As uploaded or renamed. Untrusted, never use it as a path unchecked.",
   }),
   contentType: z.string().meta({
     description:
@@ -100,6 +104,12 @@ const nameParam = z.string().meta({
   description: `Name of the file with its extension, percent-encoded UTF-8. 1 to ${FILE_NAME_MAX_LENGTH} characters after trimming, without slash, backslash and control characters.`,
 });
 export const fileCreationQuerySchema = z.strictObject({ name: nameParam });
+export const placeFileCreationQuerySchema = fileCreationQuerySchema.extend({
+  folder: z.uuid().optional().meta({
+    description:
+      "Id of a folder of the place for the file, without it the top. If the folder is gone or elsewhere once the content has arrived, the file comes to the top.",
+  }),
+});
 export const fileVersionQuerySchema = z.strictObject({
   name: nameParam.optional(),
 });
@@ -208,7 +218,7 @@ export const dateienEndpoints: Endpoint[] = [
     summary: "Upload a file into a project",
     description: `Needs the permission to edit in the project. ${upload}`,
     params: projectParamsSchema,
-    query: fileCreationQuerySchema,
+    query: placeFileCreationQuerySchema,
     body: "binary",
     responses: { 201: fileSchema },
     errors: [413],
@@ -239,7 +249,7 @@ export const dateienEndpoints: Endpoint[] = [
     summary: "Upload a file into a teamspace",
     description: `Needs the permission to edit in the teamspace. An archived one takes no file and answers 409. ${upload}`,
     params: teamspaceParamsSchema,
-    query: fileCreationQuerySchema,
+    query: placeFileCreationQuerySchema,
     body: "binary",
     responses: { 201: fileSchema },
     errors: [409, 413],

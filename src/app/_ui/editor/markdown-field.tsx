@@ -9,6 +9,7 @@ import { useLazyComponent } from "../use-lazy-component";
 import { keepFilesOut } from "./files/keep-out";
 import type { PreviewSource } from "./links/previews";
 import { MentionTextarea, type SearchPeople } from "./mention-field";
+import type { MentionStyle } from "./mention-menu";
 import type { FindTargets } from "./reference";
 import type { LoadTitles } from "./titles";
 
@@ -35,6 +36,7 @@ export function MarkdownField({
   pinned = false,
   placeholder,
   mentions,
+  mentionStyle = "object",
   loadTitles,
   findTargets,
   previews,
@@ -59,6 +61,8 @@ export function MarkdownField({
   placeholder?: string;
   /** With it "@" offers people to mention. */
   mentions?: SearchPeople;
+  /** Only a comment has links. */
+  mentionStyle?: MentionStyle;
   loadTitles: LoadTitles;
   /** With it the editor offers references, for a text of something that exists. */
   findTargets?: FindTargets;
@@ -171,6 +175,7 @@ export function MarkdownField({
             hidden={isShown}
             value={value}
             search={mentions}
+            mentionStyle={mentionStyle}
             onText={(next) => {
               isTyped.current = true;
               change(next);
@@ -199,6 +204,7 @@ export function MarkdownField({
                 findTargets={findTargets}
                 previews={previews}
                 mentions={mentions}
+                mentionStyle={mentionStyle}
                 compact={compact}
                 pinned={pinned}
                 hint={placeholder}
