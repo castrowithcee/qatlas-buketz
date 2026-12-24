@@ -7,6 +7,7 @@ import {
 } from "@/lib/fields/conversion-rules";
 import type { BaseFieldType, FieldValue } from "@/lib/fields/value";
 import { enqueueAfterChange } from "@/lib/jobs";
+import { muteWebhooks } from "@/lib/webhooks";
 import { calculateAndKeep } from "./formula-results";
 
 /**
@@ -87,6 +88,8 @@ export async function convertPart(
     else refused++;
   }
   if (results.length > 0) {
+    // Nobody edits the entries, they only read differently.
+    await muteWebhooks(client);
     await client.query("SELECT app.keep_base_conversion($1, $2::jsonb)", [
       fieldId,
       JSON.stringify(results),

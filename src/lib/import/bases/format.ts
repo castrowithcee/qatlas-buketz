@@ -196,7 +196,9 @@ export const entrySchema = z.object({
   id: longId(
     "Unique within the table. Together with source and table it finds the entry again at the next import into the same base.",
   ),
-  description,
+  description: description.meta({
+    description: "Markdown, may have several lines.",
+  }),
   values: z.record(z.string(), value).default({}).meta({
     description:
       "By the id of the field. A field that is not named says nothing, while null or an empty list says that it is empty in the source.",

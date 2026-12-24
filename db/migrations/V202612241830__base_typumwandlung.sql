@@ -10,7 +10,7 @@ ALTER TABLE app.base_entry_with_trash ADD COLUMN converted uuid[];
 ALTER TABLE app.base_field_with_trash ADD COLUMN conversion_id uuid;
 
 CREATE OR REPLACE VIEW app.base_entry WITH (security_invoker = true) AS
-  SELECT x.id, x.workspace_id, x.base_id, x.table_id, x.doc, x.description, x.position, x.version, x.changed,
+  SELECT x.id, x.workspace_id, x.base_id, x.table_id, x.doc, x.position, x.version, x.changed,
          x.created_at, x.created_by, x.updated_at, x.updated_by, x.formula_revision, x.formula_errors, x.converted
     FROM app.base_entry_with_trash x WHERE x.deleted_at IS NULL;
 CREATE OR REPLACE VIEW app.base_field WITH (security_invoker = true) AS
@@ -370,7 +370,8 @@ AS $$
               WHERE e.doc ? f.key AND (f.conversion_id IS NULL OR e.converted @> ARRAY[f.conversion_id])
                 AND (f.n = 1 OR f.type IN ('text', 'long_text', 'url', 'email', 'single_select', 'multi_select', 'number'))
              UNION ALL
-             SELECT 1000000, 'description', normalize(e.description, NFC)) l
+             SELECT 1000000, 'description', normalize(d.text, NFC)
+               FROM app.base_entry_description d WHERE d.entry_id = e.id) l
           WHERE l.text <> '') p) t
    WHERE ids IS NULL OR e.id = ANY (ids)
 $$;

@@ -1,15 +1,17 @@
 import { z } from "zod";
 import {
-  BASE_DESCRIPTION_MAX_LENGTH,
   MAX_LOOKUP_VALUES,
   MAX_NAMED_LINKS,
   MAX_WRITTEN_ENTRIES,
 } from "@/lib/bases/rules";
 import { MAX_ENTRY_FILES } from "@/lib/fields/value";
+import { DESCRIPTION_MAX_LENGTH } from "@/lib/tasks/rules";
 import { errorSchema, versionField, type Endpoint } from "../contract";
 import { valueField } from "../custom-fields";
 import { baseFieldTableParamsSchema } from "./base-fields";
 import { fileSchema } from "./dateien";
+import { mentionFormat } from "./mention-format";
+import { linkList } from "./verweise";
 
 /** The entries of a table of a base, part of the area of the bases. */
 
@@ -18,9 +20,20 @@ export const ENTRIES_MAX_BYTES = 8 * 1024 * 1024;
 
 const VALUES =
   "by fieldId: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids or of the ids of what is linked or of files";
-const description = z.string().meta({
-  description: `Plain text, at most ${BASE_DESCRIPTION_MAX_LENGTH} characters after trimming.`,
-});
+const ENTRY = "/api/v1/bases/{baseId}/tables/{tableId}/entries/{entryId}";
+const MARKDOWN = `Markdown, at most ${DESCRIPTION_MAX_LENGTH} characters. ${mentionFormat(`${ENTRY}/mentionable`)}`;
+const newDescription = {
+  description: z
+    .string()
+    .optional()
+    .meta({
+      description: `The whole text as ${MARKDOWN} Always with descriptionRevision.`,
+    }),
+  descriptionRevision: z.int().min(0).max(999_999_999).optional().meta({
+    description:
+      "The revision of the description that the new one was made from, needed for that and nothing else. 0 for an entry that never had one.",
+  }),
+};
 const newValues = z.record(z.uuid(), valueField);
 const changedValues = newValues.optional().meta({
   description: `New values ${VALUES}. null empties a field, which differs from 0 and false, and is refused for a required one. Fields that are not named stay as they are. A value that is not changed can stay, even if its option became inactive. The list of a link field is set as a whole, in its order. Links to what the account may not see and to what is in the trash stay behind it, and an id of these is refused like one that does not exist. In a field that takes one link a new one replaces it. The list of a field of type file is set in the same way, with at most ${MAX_ENTRY_FILES} files from any place of the workspace that the account sees. It gives nobody access to a file, and a file that leaves the list stays where it is.`,
@@ -140,44 +153,91 @@ export const baseEntrySchema = z.object({
       description:
         "By fieldId for the fields of type formula that have no value for a reason. One that is empty is not listed. Missing when the table has no such field.",
     }),
-  description: z
-    .string()
-    .meta({ description: "Plain text, empty without one." }),
-  version: z.int().meta({ description: "Needed to change the entry." }),
+  description: z.string().meta({
+    description:
+      "Markdown, empty without one. Untrusted content, sanitize it before rendering. A list has it only when fields names it.",
+  }),
+  descriptionRevision: z.int().meta({
+    description:
+      "The revision of the description next to it, 0 for an entry that never had one. Send it back with a changed description.",
+  }),
+  version: z.int().meta({
+    description:
+      "Needed to change the entry, except for a description that is sent with its descriptionRevision.",
+  }),
 });
 
 export const baseEntryCreationSchema = z.strictObject({
   values: newValues.default({}).meta({
     description: `Values ${VALUES}. A field that is not named gets its default, null keeps it empty instead. A required one needs a value or a default.`,
   }),
-  description: description.default(""),
+  description: z.string().default("").meta({ description: MARKDOWN }),
 });
-const isChange = (change: object) =>
-  Object.entries(change).some(
-    ([key, value]) => key !== "version" && key !== "id" && value !== undefined,
+type SentChange = {
+  description?: string;
+  descriptionRevision?: number;
+};
+const changesIn = (change: SentChange) =>
+  Object.entries(change).flatMap(([key, value]) =>
+    ["version", "id", "descriptionRevision"].includes(key) ||
+    value === undefined
+      ? []
+      : key,
   );
+const isChange = (change: SentChange) => changesIn(change).length > 0;
 const NO_CHANGE = "Send at least one change besides 'version'.";
+const isPair = ({ description, descriptionRevision }: SentChange) =>
+  (description === undefined) === (descriptionRevision === undefined);
+const NO_PAIR = {
+  path: ["descriptionRevision"],
+  message: "A description and its descriptionRevision belong together.",
+};
+/** Such a change needs no version. */
+export const onlyDescribes = (change: SentChange) =>
+  changesIn(change).join() === "description";
+/** What was sent, after its check, as the operations take it. */
+export const toEntryChange = <T extends SentChange>({
+  description,
+  descriptionRevision,
+  ...change
+}: T) => ({
+  ...change,
+  description:
+    description === undefined
+      ? undefined
+      : { text: description, revision: descriptionRevision! },
+});
 export const baseEntryChangeSchema = z
   .strictObject({
-    version: versionField,
+    version: versionField.meta({
+      description:
+        "The version this change is based on. Required here or in If-Match, but not for a description with its descriptionRevision and nothing else.",
+    }),
     values: changedValues,
-    description: description.optional(),
+    ...newDescription,
     after: z.uuid().nullable().optional().meta({
       description:
         "Another entry of this table to stand directly behind, null for the front.",
     }),
   })
-  .refine(isChange, NO_CHANGE);
+  .refine(isChange, NO_CHANGE)
+  .refine(isPair, NO_PAIR);
 export const baseEntryBatchChangeSchema = z
   .strictObject({
     id: z.uuid().meta({ description: "The entry to change." }),
-    version: z.int().min(1).max(999_999_999).meta({
-      description: "The version this change is based on.",
+    version: z.int().min(1).max(999_999_999).optional().meta({
+      description:
+        "The version this change is based on. Required for everything but a description with its descriptionRevision.",
     }),
     values: changedValues,
-    description: description.optional(),
+    ...newDescription,
   })
-  .refine(isChange, NO_CHANGE);
+  .refine(isChange, NO_CHANGE)
+  .refine(isPair, NO_PAIR)
+  .refine((change) => change.version !== undefined || onlyDescribes(change), {
+    path: ["version"],
+    message: "The version this change is based on is missing.",
+  });
 
 const entries = <T extends z.ZodType>(entry: T) =>
   z.strictObject({
@@ -224,11 +284,12 @@ export const baseEntryParamsSchema = baseFieldTableParamsSchema.extend({
 });
 
 const ENTRIES = "/api/v1/bases/{baseId}/tables/{tableId}/entries";
-const ENTRY = `${ENTRIES}/{entryId}`;
 const RULE =
   "Needs the permission to edit in the base. An archived base answers 409 base_archived.";
 const MERGE =
-  "The version may be an older one: what others changed since then stays, and 409 version_conflict comes only when one of the same fields, the description or the order changed after it. A change that changes nothing keeps the version.";
+  "The version may be an older one: what others changed since then stays, and 409 version_conflict comes only when one of the same fields or the order changed after it. A change that changes nothing keeps the version.";
+const DESCRIPTION =
+  "Change the description by sending the whole new text with the descriptionRevision it was made from. That needs no version, and neither suffers from what others did to the fields nor stands in their way, although the entry gets a new version. When others changed the description since, nothing is changed and 409 block_conflict carries it as it is now in current. The same text again is no change, whatever its revision.";
 const LINKS =
   "When a link field has another side, the entries there change as well and get a new version. An entry there that takes one link and has it already is refused: remove that link first. A linked task, project or page keeps its version.";
 const COMPUTED =
@@ -253,15 +314,17 @@ export const baseEntryEndpoints: Endpoint[] = [
     method: "GET",
     path: ENTRY,
     summary: "One entry",
-    description: "For everybody who may see the base, with all of its values.",
+    description:
+      "For everybody who may see the base, with all of its values and its description.",
     params: baseEntryParamsSchema,
     responses: { 200: baseEntrySchema },
   },
+  linkList("entry", `${ENTRY}/links`, baseEntryParamsSchema),
   {
     method: "PATCH",
     path: ENTRY,
     summary: "Change an entry",
-    description: `${RULE} Changes values, description or order. ${MERGE} ${LINKS} ${COMPUTED} Returns it with its version.`,
+    description: `${RULE} Changes values, description or order. ${MERGE} ${DESCRIPTION} ${LINKS} ${COMPUTED} Returns it with its version.`,
     params: baseEntryParamsSchema,
     body: baseEntryChangeSchema,
     responses: { 200: baseEntrySchema },
@@ -273,9 +336,22 @@ export const baseEntryEndpoints: Endpoint[] = [
   },
   {
     method: "POST",
+    path: `${ENTRY}/duplicate`,
+    summary: "Duplicate an entry",
+    description: `${RULE} The copy stands directly behind the entry, with its values, links, files, attachments and description and without its comments. Files are not copied, both name the same. What the account may not see stays with the original alone, and so do links to an entry that takes only one or lies in an archived base. Calculated values are those of the copy. The mentions in the description notify nobody again.`,
+    params: baseEntryParamsSchema,
+    responses: { 201: baseEntrySchema },
+    errors: [409],
+    batch: async () =>
+      (
+        await import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/[entryId]/duplicate/route")
+      ).POST,
+  },
+  {
+    method: "POST",
     path: `${ENTRIES}/batch`,
     summary: "Create and change many entries",
-    description: `${RULE} Takes up to ${MAX_WRITTEN_ENTRIES} entries of one table and counts as one request, each entry as one change. The valid ones are written together, a wrong one does not stop the others: the answer is 200 as soon as the call itself is valid, so read the status of each result. ${MERGE} ${LINKS} Links are set in the order of the entries sent. ${COMPUTED} The order is changed with the single call. The body is at most ${ENTRIES_MAX_BYTES / 1024 / 1024} MiB, about 8 KB for each of ${MAX_WRITTEN_ENTRIES} entries, else 413: split it then into several calls.`,
+    description: `${RULE} Takes up to ${MAX_WRITTEN_ENTRIES} entries of one table and counts as one request, each entry as one change. The valid ones are written together, a wrong one does not stop the others: the answer is 200 as soon as the call itself is valid, so read the status of each result. ${MERGE} ${DESCRIPTION} ${LINKS} Links are set in the order of the entries sent. ${COMPUTED} The order is changed with the single call. The body is at most ${ENTRIES_MAX_BYTES / 1024 / 1024} MiB, about 8 KB for each of ${MAX_WRITTEN_ENTRIES} entries, else 413: split it then into several calls.`,
     params: baseFieldTableParamsSchema,
     body: baseEntryBatchSchema,
     responses: { 200: baseEntryBatchResultSchema },

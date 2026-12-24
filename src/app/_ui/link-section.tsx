@@ -62,7 +62,8 @@ export async function LinkSection({
   if (!overview) return null;
   const { hidden, more, editable, statuses } = overview;
   const entries = overview.entries.filter(
-    (entry) => SHOWS_BOARDS || entry.kind !== "board",
+    // Nothing opens an entry of a base yet.
+    ({ kind }) => kind !== "base_entry" && (SHOWS_BOARDS || kind !== "board"),
   );
   const add = editable ? addKinds : [];
   if (entries.length === 0 && hidden === 0 && add.length === 0) return null;

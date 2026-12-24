@@ -81,7 +81,7 @@ export const errorSchema = z.object({
       .optional()
       .meta({
         description:
-          "The description of the task as it is now, when a change of it is refused with 409 block_conflict, revision_expired or version_conflict.",
+          "The description of the task or of the entry of a base as it is now, when a change of it is refused with 409 block_conflict, revision_expired or version_conflict.",
       }),
     limit: z
       .object({

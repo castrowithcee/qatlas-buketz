@@ -58,6 +58,7 @@ export {
   type WriteBaseEntryResult,
   type WrittenBaseEntry,
 } from "./entries";
+export { duplicateBaseEntry } from "./entry-copy";
 export * from "./entry-files";
 export type {
   BaseEntry,

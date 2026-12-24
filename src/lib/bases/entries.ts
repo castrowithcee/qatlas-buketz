@@ -15,6 +15,15 @@ import { sameValue, type FieldValues } from "@/lib/fields/values";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChanges } from "@/lib/sync";
 import {
+  addDescriptions,
+  holdDescriptions,
+  refuseDescription,
+  writeDescriptions,
+  type Described,
+  type DescriptionRefusal,
+  type NewDescription,
+} from "./entry-descriptions";
+import {
   addLinked,
   ENTRY_COLUMNS,
   loadShape,
@@ -26,7 +35,7 @@ import {
 import { seesTable } from "./fields";
 import type { FormulaReading } from "./formula-live";
 import { addFormulas, calculateWritten } from "./formula-results";
-import { MAX_WRITTEN_ENTRIES, normalizeBaseDescription } from "./rules";
+import { MAX_WRITTEN_ENTRIES } from "./rules";
 import { UUID, type Refused } from "./shared";
 
 /**
@@ -34,10 +43,10 @@ import { UUID, type Refused } from "./shared";
  * project.edit. This is the only caller of the functions that write them, app.create_base_entries,
  * app.change_base_entries and app.set_entry_files: they check the right and the form of a value, everything
  * else about it is checked here. Only what a link leads to and which files there are is up to them, because
- * it takes their locks.
+ * it takes their locks. For descriptions see entry-descriptions.ts.
  */
 
-async function selectEntry(
+export async function selectEntry(
   client: PoolClient,
   tableId: string,
   entryId: string,
@@ -53,7 +62,7 @@ async function selectEntry(
   const shape = await loadShape(client, tableId);
   if (shape.fields.length === 0) return null;
   const [row] = await withoutPending(client, shape, rows);
-  const entries = [toEntry(row!, shape)];
+  const entries = await addDescriptions(client, [toEntry(row!, shape)]);
   const linked = await addLinked(client, tableId, shape, entries);
   return (
     await addFormulas(client, tableId, shape, linked, undefined, reading)
@@ -87,17 +96,19 @@ export type BaseEntryCreation = {
   /** A field that is not named gets its default, one that is null stays empty. */
   values?: NewValues;
   description?: string;
+  /** Of a copy: what its original has, which it can keep, and its place in the order. */
+  original?: { values: FieldValues; position: string };
 };
 export type BaseEntryChange = {
   id: string;
   /**
-   * The version the change is based on. What others changed since then does not matter, as long as
-   * it is nothing that this change names.
+   * The version the change is based on, needed for everything but a description. What others changed since
+   * then does not matter, as long as it is nothing that this change names.
    */
-  version: number;
+  version?: number;
   /** Fields that are not named stay as they are. */
   values?: NewValues;
-  description?: string;
+  description?: NewDescription;
 };
 type Move = {
   /** The entry to stand directly behind, null for the front. */
@@ -107,9 +118,9 @@ type Move = {
 type EntryRefusal =
   | {
       /** invalid_after: the entry itself or none of this table. */
-      status:
-        "no_entry" | "named_twice" | "invalid_description" | "invalid_after";
+      status: "no_entry" | "named_twice" | "invalid_after";
     }
+  | DescriptionRefusal
   | { status: "invalid_value"; fieldId: string; message: string }
   | VersionConflict;
 type Written = {
@@ -326,14 +337,13 @@ type Change = Checked & {
   index: number;
   id: string;
   version: number;
-  description?: string;
   position?: string;
-};
+} & Described;
 type Creation = Checked & {
   index: number;
   id: string;
-  description: string;
-};
+  position?: string;
+} & Described;
 
 /** What the database tells about an entry it was given, or one at the other end of a link. */
 type Outcome = {
@@ -428,7 +438,6 @@ async function checkChanges(
               .filter((key) => UUID.test(key))
               .map((key) => [key.toLowerCase(), null]),
           ),
-          ...(input.description !== undefined && { description: null }),
           ...(input.after !== undefined && { position: null }),
         })),
       ),
@@ -488,7 +497,7 @@ async function checkChanges(
     changes.push({
       index,
       id: entry.id,
-      version: input.version,
+      version: input.version ?? entry.version,
       values: checked.values,
       links: checked.links,
       files: checked.files,
@@ -527,16 +536,33 @@ async function markConverted(
 
 const isEmpty = (lists: Lists) => Object.keys(lists).length === 0;
 
+/** Without the description, which is written on its own. */
+const asGiven = (entries: (Change | Creation)[]) =>
+  JSON.stringify(
+    entries.map((entry) => ({
+      ...entry,
+      description: undefined,
+      references: undefined,
+    })),
+  );
+
 /**
  * Takes all locks at once, those of the created ones would come out of order after the changes, and those
- * of files after all entries. Returns the ones that are still to be written: files can be refused.
+ * of files after all entries. Returns the ones that are still to be written: descriptions and files can be
+ * refused.
  */
 async function holdAll<T extends Change | Creation>(
   client: PoolClient,
   tableId: string,
-  entries: T[],
+  asked: T[],
   results: WrittenBaseEntry[],
 ): Promise<T[]> {
+  const outdated = await holdDescriptions(client, tableId, asked);
+  const entries = asked.filter(({ id, index }) => {
+    const refusal = outdated.get(id);
+    if (refusal) results[index] = refusal;
+    return !refusal;
+  });
   const needsOrder =
     entries.some((entry) => "version" in entry) &&
     entries.some((entry) => !("version" in entry) && !isEmpty(entry.links));
@@ -577,7 +603,7 @@ async function changeEntries(
   if (changes.length === 0) return [];
   const { rows } = await client.query<Outcome>(
     `SELECT ${OUTCOME} FROM app.change_base_entries($1, $2::jsonb)`,
-    [tableId, JSON.stringify(changes)],
+    [tableId, asGiven(changes)],
   );
   const outcomes = new Map(rows.map((entry) => [entry.id, entry]));
   for (const { index, id } of changes) {
@@ -595,7 +621,7 @@ async function createEntries(
   if (created.length === 0) return [];
   const { rows } = await client.query<Outcome>(
     `SELECT ${OUTCOME} FROM app.create_base_entries($1, $2::jsonb)`,
-    [tableId, JSON.stringify(created)],
+    [tableId, asGiven(created)],
   );
   const outcomes = new Map(rows.map((entry) => [entry.id, entry]));
   for (const { index, id } of created) {
@@ -631,7 +657,7 @@ async function setFiles(
   return rows;
 }
 
-type WriteResult =
+export type WriteResult =
   | Refused
   | {
       status: "written";
@@ -643,7 +669,7 @@ type WriteResult =
       touched: { id: string; version: number }[];
     };
 
-async function writeEntries(
+export async function writeEntries(
   client: PoolClient,
   baseId: string,
   tableId: string,
@@ -660,25 +686,29 @@ async function writeEntries(
   const changes: { index: number; input: BaseEntryChange & Move }[] = [];
   const named = new Set<string>();
   for (const [index, input] of inputs.entries()) {
-    const description =
-      input.description === undefined
-        ? undefined
-        : normalizeBaseDescription(input.description);
     if (input.id !== undefined) {
+      if (
+        input.version === undefined &&
+        (input.values || input.after !== undefined)
+      ) {
+        throw new Error("Only a description changes without a version");
+      }
+      const wrong = refuseDescription(input.description?.text);
       const id = input.id.toLowerCase();
       if (!UUID.test(id)) results[index] = { status: "no_entry" };
       else if (named.has(id)) results[index] = { status: "named_twice" };
-      else if (description === null) {
-        results[index] = { status: "invalid_description" };
-      } else changes.push({ index, input: { ...input, id, description } });
+      else if (wrong) results[index] = wrong;
+      else changes.push({ index, input: { ...input, id } });
       named.add(id);
       continue;
     }
-    if (description === null) {
-      results[index] = { status: "invalid_description" };
+    const { description, original } = input;
+    const wrong = refuseDescription(description);
+    if (wrong) {
+      results[index] = wrong;
       continue;
     }
-    const checked = checkValues(rules, input.values ?? {});
+    const checked = checkValues(rules, input.values ?? {}, original?.values);
     if (checked.status !== "ok") {
       results[index] = checked;
       continue;
@@ -689,7 +719,8 @@ async function writeEntries(
       values: checked.values,
       links: checked.links,
       files: checked.files,
-      description: description ?? "",
+      description: description ? { text: description, revision: 0 } : undefined,
+      position: original?.position,
     });
   }
   const checked =
@@ -720,6 +751,20 @@ async function writeEntries(
   await markConverted(client, tableId, rules, held, results);
   // Only what was not refused by one of them gets its files.
   outcomes.push(...(await setFiles(client, tableId, held, results, outcomes)));
+  const counted = new Set(
+    outcomes.filter(({ written }) => written).map(({ id }) => id),
+  );
+  const descriptions = await writeDescriptions<Outcome>(
+    client,
+    tableId,
+    held.flatMap(({ index, id, description, references = [] }) =>
+      description && "id" in results[index]!
+        ? [{ id, description, references, counted: counted.has(id) }]
+        : [],
+    ),
+    OUTCOME,
+  );
+  outcomes.push(...descriptions.rows);
   // The last version of each, a created entry may be linked with one that was just changed.
   const written = new Map<string, Map<string, number>>();
   for (const entry of outcomes.filter((outcome) => outcome.written)) {
@@ -737,6 +782,7 @@ async function writeEntries(
       Array.from(versions, ([id, version]) => ({ id, version })),
     );
   }
+  await descriptions.recordLinks();
   const own = written.get(baseId.toLowerCase());
   return {
     status: "written",
@@ -793,7 +839,7 @@ export const createBaseEntry = (
   actor: Actor,
   baseId: string,
   tableId: string,
-  input: Omit<BaseEntryCreation, "id">,
+  input: Pick<BaseEntryCreation, "values" | "description">,
 ) => writeOne(actor, baseId, tableId, input);
 
 /** Changes values and the description of an entry and moves it. */
