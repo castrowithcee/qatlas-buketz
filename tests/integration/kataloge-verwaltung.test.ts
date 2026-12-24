@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { actionId, invokeForm } from "./forms";
 import { offered } from "./frame";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
@@ -550,5 +551,80 @@ describe("the pages", () => {
     const member = await html("member", "synonyme");
     expect(member).toContain("Rücksendung, zurück an uns, sofort");
     expect(member).not.toContain("Löschen");
+  });
+});
+
+describe("the actions of the pages", () => {
+  const synonyms = () =>
+    psql(
+      "postgres",
+      `SELECT coalesce(string_agg(array_to_string(terms, ','), ';' ORDER BY array_to_string(terms, ',')), '')
+         FROM app.search_synonym WHERE workspace_id = '${ws.own}'`,
+    );
+  const everything = () => `${state()}#${synonyms()}`;
+
+  it("obey only an administrator with TOTP", async () => {
+    const renamed = await add("labels", "Vorher");
+    const deleted = psql(
+      "postgres",
+      `INSERT INTO app.search_synonym (workspace_id, terms) VALUES ('${ws.own}', '{weg,fort}') RETURNING id`,
+    ).split("\n")[0]!;
+    const calls = [
+      {
+        area: "etiketten",
+        action: "createEntryAction",
+        fields: { catalog: "labels", name: "Aus der Seite", color: "teal" },
+        stored: async () => (await find("labels", "Aus der Seite"))?.color,
+        expected: "teal",
+      },
+      {
+        area: "etiketten",
+        action: "changeEntryAction",
+        fields: {
+          catalog: "labels",
+          entryId: renamed.id,
+          version: String(renamed.version),
+          name: "Nachher",
+        },
+        stored: async () => (await find("labels", "Nachher"))?.id,
+        expected: renamed.id,
+      },
+      {
+        area: "synonyme",
+        action: "createSynonymAction",
+        fields: { terms: "Lieferung\r\n\r\nVersand, eilig" },
+        stored: async () => synonyms().includes("Lieferung,Versand, eilig"),
+        expected: true,
+      },
+      {
+        area: "synonyme",
+        action: "deleteSynonymAction",
+        fields: { synonymId: deleted, version: "1" },
+        stored: async () => synonyms().includes("weg,fort"),
+        expected: false,
+      },
+    ];
+    for (const { area, action, fields, stored, expected } of calls) {
+      const url = `/workspaces/${ws.own}/kataloge/${area}`;
+      const id = await actionId(url, cookies.admin, action);
+      const call = (n: Name, workspaceId = ws.own) =>
+        invokeForm(
+          url,
+          cookies[n],
+          id,
+          Object.entries({ workspaceId, ...fields }),
+        );
+      const before = everything();
+      for (const n of ["member", "noTotp", "outsider"] as const) {
+        await call(n);
+      }
+      // Through the own workspace: the ids of this one do not belong to it.
+      if ("entryId" in fields || "synonymId" in fields) {
+        await call("outsider", ws.other);
+      }
+      expect(everything(), action).toBe(before);
+      await call("admin");
+      expect(await stored(), action).toBe(expected);
+    }
   });
 });

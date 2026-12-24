@@ -128,12 +128,12 @@ export async function actionId(
   throw new Error(`no action ${action} on ${pathname}`);
 }
 
-/** Calls an action that takes its previous state and a form, and gives what it returned. */
-export async function invoke(
+async function postAction(
   pathname: string,
   cookie: string,
   id: string,
   fields: Fields,
+  argumentList: string,
 ): Promise<string> {
   const body = fields.map(([name, value]): [string, string] => [
     `_1_${name}`,
@@ -142,8 +142,24 @@ export async function invoke(
   const response = await post(
     pathname,
     cookie,
-    [...body, ["0", '[null,"$K1"]']],
+    [...body, ["0", argumentList]],
     { "Next-Action": id, Accept: "text/x-component" },
   );
   return response.text();
 }
+
+/** Calls an action that takes its previous state and a form, and gives what it returned. */
+export const invoke = (
+  pathname: string,
+  cookie: string,
+  id: string,
+  fields: Fields,
+) => postAction(pathname, cookie, id, fields, '[null,"$K1"]');
+
+/** The same for an action that only takes the form. */
+export const invokeForm = (
+  pathname: string,
+  cookie: string,
+  id: string,
+  fields: Fields,
+) => postAction(pathname, cookie, id, fields, '["$K1"]');
