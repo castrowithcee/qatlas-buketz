@@ -354,15 +354,13 @@ describe("moving a card", () => {
     removeTasks(one, two, three);
   });
 
-  it("offers places only in the order of the project", async () => {
+  // Which places the menu then offers is tested with moveChoices.
+  it("takes a card at a place only in the order of the project", async () => {
     const task = addTask(`platz-${tag()}`, { into: section.plan });
     expect(await page(bySection)).not.toContain("data-drag-whole");
-    expect(await page(bySection)).toContain("Nach oben");
     const sorted = await page(`${bySection}&sortierung=prioritaet`);
     expect(sorted).toContain("data-drag-whole");
-    expect(sorted).not.toContain("Nach oben");
-    expect(sorted).toContain("In „Umsetzung“");
-    expect(await page()).not.toContain("Nach oben");
+    expect(sorted).toContain("Verschieben");
     removeTasks(task);
   });
 });

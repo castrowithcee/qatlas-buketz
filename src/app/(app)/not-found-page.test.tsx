@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readChanges, writeChange } from "@/app/_ui/local-changes";
 import { handOver } from "@/app/_ui/own-text";
 import { dropUnsent, taskKey, useSave } from "@/app/_ui/use-save";
+import { noteShownPage } from "@/app/_ui/page-tree-store";
 import { NotFoundPage } from "./not-found-page";
 
 const next = vi.hoisted(() => ({ pathname: "" }));
@@ -52,6 +53,16 @@ const offered = () =>
 const heading = () => screen.getByRole("heading").textContent;
 
 describe("NotFoundPage", () => {
+  it("says of a page that was just open that it is gone, of no other", async () => {
+    noteShownPage("/workspaces/w/wissen/t/seiten/one");
+    await open("/workspaces/w/wissen/t/seiten/two", 200);
+    expect(heading()).toBe("Nicht gefunden");
+    cleanup();
+    await open("/workspaces/w/wissen/t/seiten/one", 200);
+    expect(heading()).toBe("Nicht mehr verfügbar");
+    expect(screen.getByRole("status").textContent).toContain("gelöscht");
+  });
+
   it("offers what was entered in the lost task, and leaves the rest of the project", async () => {
     enter("one", "Eins");
     enter("two", "Zwei");

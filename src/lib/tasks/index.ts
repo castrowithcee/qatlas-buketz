@@ -19,6 +19,7 @@ import { clientHasProjectPermission } from "@/lib/permissions";
 import { ATTACHMENT_SQL, type TaskAttachment } from "./attachments";
 import { CLAIM_SQL, type Claim } from "./claim";
 import { DEPENDENCY_SQL, type TaskDependencies } from "./dependencies";
+import { requestMissingPreviews, textLinkAddresses } from "@/lib/link-previews";
 import { CURRENT_DESCRIPTION_SQL, followSoon } from "./description-sql";
 import {
   INVALID_DESCRIPTION,
@@ -638,6 +639,12 @@ export async function insertTask(
     fields.changes,
   );
   const linked = await setTaskReferences(client, id, content.description ?? "");
+  await requestMissingPreviews(
+    client,
+    actor,
+    workspaceId,
+    textLinkAddresses(content.description ?? ""),
+  );
   await recordHistory(client, { id, workspaceId }, [
     { field: "created", oldValue: null, newValue: content.title },
   ]);
@@ -858,6 +865,12 @@ export async function storeTaskChange(
     if (write) {
       ({ text } = write);
       revision = await writeDescription(client, actor, taskId, write);
+      await requestMissingPreviews(
+        client,
+        actor,
+        workspaceId,
+        textLinkAddresses(text),
+      );
       if (!isSaved) await saveSoon(client, taskId);
       else if (!isTitled)
         await saveDescription(client, taskId, { tells: false });
