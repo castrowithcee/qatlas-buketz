@@ -8,7 +8,6 @@ import {
   utcDate,
   type EntryActor,
 } from "@/lib/tasks/sql";
-import { PUSH_JOB } from "./push/job";
 import {
   MAX_UNREAD_COUNT,
   NOTIFICATION_DAYS,
@@ -251,10 +250,5 @@ export async function deleteExpiredNotifications(): Promise<void> {
     `DELETE FROM notification
       WHERE created_at < date_trunc('day', now(), 'UTC') - make_interval(days => $1)`,
     [NOTIFICATION_DAYS],
-  );
-  // Every event on a phone leaves one.
-  await query(
-    `DELETE FROM job WHERE type = $1 AND status = 'done' AND finished_at < now() - interval '1 day'`,
-    [PUSH_JOB],
   );
 }
