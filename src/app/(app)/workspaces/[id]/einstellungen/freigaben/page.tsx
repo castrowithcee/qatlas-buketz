@@ -1,0 +1,35 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { AppPage } from "@/app/_ui/app-page";
+import { getSessionActor } from "@/lib/auth/access";
+import { requireSession } from "@/lib/auth/page";
+import { TOTP_SETUP_PATH } from "@/lib/auth/routes";
+import { getPublicSettings } from "@/lib/shares";
+import { PublicShares } from "./public-shares";
+
+export const metadata: Metadata = { title: "Öffentliche Freigaben – Buketz" };
+
+export default async function PublicSharesPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  await requireSession();
+  const actor = await getSessionActor(await headers());
+  const settings = actor && (await getPublicSettings(actor, id));
+  if (settings?.status === "totp_required") redirect(TOTP_SETUP_PATH);
+  // Only for owners.
+  if (settings?.status !== "ok") notFound();
+  return (
+    <AppPage title="Öffentliche Freigaben">
+      <PublicShares
+        workspaceId={id}
+        allowed={settings.allowed}
+        version={settings.version}
+        shares={settings.shares}
+      />
+    </AppPage>
+  );
+}

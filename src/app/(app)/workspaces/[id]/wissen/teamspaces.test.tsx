@@ -36,6 +36,7 @@ const MANAGED = [
   "Umbenennen",
   "Symbol ändern",
   "Teilen",
+  "Öffentlicher Link",
   "Einstellungen",
   "Exportieren",
   "Seiten importieren",

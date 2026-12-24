@@ -14,6 +14,7 @@ import {
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
 import { newPagePath, pagePath } from "@/lib/auth/routes";
 import type { PagePlace, PageSteps } from "@/lib/pages";
+import { publicThrough } from "@/lib/shares/public-tree";
 import { CONTENT_ID } from "./content-id";
 import { download } from "./download";
 import { dropZone, type Drop, type DropZone } from "./drag";
@@ -34,6 +35,7 @@ import {
   shownPage,
   usePageTrees,
 } from "./page-tree-store";
+import { PublicMark, usePublicMarks } from "./public-mark";
 import { ShareSheet } from "./share-sheet";
 import { RowPulled } from "./swipe-row";
 import { SYMBOL, useSymbolWindow } from "./symbol-window";
@@ -110,6 +112,26 @@ type Commands = {
 const Context = createContext<Commands | null>(null);
 /** Opens the shares of a page; null for who does not manage the place. An archived one can be shared. */
 const ShareContext = createContext<((page: CommandPage) => void) | null>(null);
+
+/** The globe of a public page in its head, the way to its share for who manages the place. */
+export function PageHeadMark({
+  page,
+  ancestorIds,
+  placeId,
+}: {
+  page: { id: string; title: string };
+  ancestorIds: string[];
+  placeId: string;
+}) {
+  const share = useContext(ShareContext);
+  const marks = usePublicMarks();
+  if (!publicThrough(marks, { id: page.id, ancestorIds, placeId })) return null;
+  return (
+    <PublicMark
+      onOpen={share ? () => share({ ...page, version: 0 }) : undefined}
+    />
+  );
+}
 
 /** Where a page lies: the place, and the pages above it as far as they are known. */
 type Now = { place: PagePlace; parents: string[] };
@@ -286,6 +308,8 @@ export function PageCommands({
           intent: "restore",
           pageId: page.id,
           version: String(deleted),
+          // As it was a moment ago.
+          seenPublic: "1",
         });
         const ok = answer.status === "done";
         if (ok) showMoved(place, parent ? [parent.id] : [], page.id);
@@ -312,7 +336,10 @@ export function PageCommands({
       follow(answer, id, there);
       return offerBack(answer, id, there);
     }
-    setMessage({ text: answer.message, look: "hidden" });
+    setMessage({
+      text: answer.message,
+      look: answer.publicly ? "info" : "hidden",
+    });
     if (now) return follow(answer, id, { place, parents: now.parents });
     awaited.current = { id, until: Date.now() + FOCUS_WAIT_MS };
     reloadPlace(place.id);
@@ -328,7 +355,10 @@ export function PageCommands({
     const answer = await send("move", page, positionFields(parents, after));
     if (answer.status !== "done") return refuse(page, answer.message);
     follow(answer, page.id, { place, parents });
-    setMessage({ text: answer.message, look: "hidden" });
+    setMessage({
+      text: answer.message,
+      look: answer.publicly ? "info" : "hidden",
+    });
   };
 
   const move: Commands["move"] = async ({ item, list, after, into, zone }) => {

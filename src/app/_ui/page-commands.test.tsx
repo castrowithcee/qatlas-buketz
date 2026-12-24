@@ -415,6 +415,7 @@ describe("the sheets", () => {
       { id: "u", name: "Leonie", roleName: "Leser", external: true },
     ],
     losingReaders: [],
+    publicChange: { ending: 0, hidden: false, opened: false },
     endingShares: { total: 0, shares: [] },
   });
 
@@ -714,6 +715,7 @@ describe("dragging a page", () => {
       seen: "s1",
       pages: 1,
       newReaders: [],
+      publicChange: { ending: 0, hidden: false, opened: false },
       endingShares: { total: 2, shares: [] },
       losingReaders: [],
       files: {

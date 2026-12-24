@@ -101,3 +101,89 @@ VALUES (gen_random_uuid(), '${member.workspace.id}', '${member.project.id}', '${
     await context.close();
   }
 });
+
+test("is published, marked and switched off in the app", async ({
+  page,
+  browser,
+  member,
+}) => {
+  const { userId, workspace, project } = member;
+  const role = (key: string) =>
+    `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
+  // Owner with a second factor, for the switch of the workspace.
+  sql(`UPDATE app.workspace_member SET role_id = ${role("owner")} WHERE workspace_id = '${workspace.id}' AND user_id = '${userId}';
+INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${userId}', true);
+UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${userId}';`);
+  await member.signIn();
+  const id = await addPage(page, member, "Anleitung", "Der Anfang.");
+  await page.goto(`${project.path}/dokumentation/${id}`);
+
+  const head = page.getByRole("main").locator("header");
+  const sheet = page.getByRole("dialog", {
+    name: "„Anleitung“ teilen",
+    exact: true,
+  });
+  const globe = head.getByRole("button", {
+    name: "Öffentlich lesbar, Freigabe öffnen",
+  });
+  const publishButton = sheet.getByRole("button", {
+    name: "Veröffentlichen",
+    exact: true,
+  });
+  const link = sheet.getByRole("link", { name: "Ansehen" });
+  async function publishIt() {
+    await publishButton.click();
+    await expect(
+      sheet.getByText("Für alle im Internet lesbar machen?"),
+    ).toBeVisible();
+    await expect(sheet).toContainText("liest diese Seite, auch ohne Konto.");
+    await publishButton.click();
+    await expect(link).toBeVisible();
+    return (await link.getAttribute("href"))!;
+  }
+
+  const menu = head.getByRole("button", {
+    name: "Aktionen für Anleitung",
+    exact: true,
+  });
+  await hydrated(menu);
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Teilen", exact: true }).click();
+  const first = await publishIt();
+
+  const context = await browser.newContext({ baseURL: baseUrl });
+  try {
+    const theirs = await context.newPage();
+    const title = (name: string) =>
+      theirs.getByRole("heading", { level: 1, name, exact: true });
+    const gone = title("Diese Seite ist nicht verfügbar");
+    await theirs.goto(first);
+    await expect(title("Anleitung")).toBeVisible();
+
+    // Without a reload.
+    await sheet.getByRole("button", { name: "Fertig" }).click();
+    await expect(globe).toBeVisible();
+    await globe.click();
+    await sheet.getByRole("button", { name: "Freigabe beenden" }).click();
+    await expect(publishButton).toBeFocused();
+    await expect(globe).toHaveCount(0);
+    await theirs.goto(first);
+    await expect(gone).toBeVisible();
+
+    const second = await publishIt();
+    await theirs.goto(second);
+    await expect(title("Anleitung")).toBeVisible();
+    await page.goto(`/workspaces/${workspace.id}/einstellungen/freigaben`);
+    const allow = page.getByRole("switch", {
+      name: "Öffentliche Freigaben erlauben",
+    });
+    await hydrated(allow);
+    await allow.click();
+    await page.getByRole("button", { name: "Abschalten", exact: true }).click();
+    await expect(allow).toHaveAttribute("aria-checked", "false");
+    await theirs.goto(second);
+    await expect(gone).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

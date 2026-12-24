@@ -16,6 +16,11 @@ import {
   selectEndingShares,
   type EndingShares,
 } from "@/lib/shares/ending";
+import {
+  NO_PUBLIC_CHANGE,
+  selectPublicChange,
+  type PublicChange,
+} from "@/lib/shares/public-moving";
 import { recordChange } from "@/lib/sync";
 import {
   NO_FILES_PREVIEW,
@@ -359,6 +364,7 @@ export type PageMovePreview =
       files: PageFilesPreview;
       /** They do not come back with the pages. */
       endingShares: EndingShares;
+      publicChange: PublicChange;
     }
   | PlaceMoveRefusal;
 
@@ -374,6 +380,8 @@ export async function previewPageMove(
   actor: Actor,
   pageId: string,
   target: PagePlace,
+  /** Below which page of the target, else at its top. */
+  parentId: string | null = null,
 ): Promise<PlaceMovePreview> {
   if (!UUID.test(pageId)) return { status: "not_found" };
   const select = ({ read }: PreparedFiles) =>
@@ -391,6 +399,7 @@ export async function previewPageMove(
           losesAccess: false,
           files: NO_FILES_PREVIEW,
           endingShares: NO_ENDING_SHARES,
+          publicChange: NO_PUBLIC_CHANGE,
         };
       }
       const files = await previewPageFiles(client, ids, source.placeId, read);
@@ -404,6 +413,10 @@ export async function previewPageMove(
         losesAccess: readers.losingReaders.length > 0 || endingShares.total > 0,
         files,
         endingShares,
+        publicChange: await selectPublicChange(client, [pageId], ids, {
+          placeId: target.id,
+          parentId,
+        }),
       };
     });
   return (await withPages(

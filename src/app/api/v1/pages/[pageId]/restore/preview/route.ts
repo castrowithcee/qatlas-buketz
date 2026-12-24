@@ -35,6 +35,7 @@ export const GET = apiRoute(
       losingReaders: result.losingReaders.map(readerAnswer),
       files: filesPreviewAnswer(result.files),
       endingShares: endingSharesAnswer(result.endingShares),
+      publicChange: result.publicChange,
     });
   },
 );

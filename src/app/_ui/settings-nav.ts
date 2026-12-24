@@ -12,6 +12,7 @@ import {
   workspaceFieldsPath,
   workspaceGroupsPath,
   workspaceMembersPath,
+  workspacePublicSharesPath,
   workspaceSettingsPath,
 } from "@/lib/auth/routes";
 import type { IconName } from "./icons";
@@ -38,6 +39,7 @@ export function workspaceSettings({
   canManageMembers,
   canManageSettings,
   canManageCatalogs,
+  canRename,
 }: NavWorkspace): SettingsEntry[] {
   const entry = (title: string, href: string, icon: IconName) => ({
     title,
@@ -47,6 +49,10 @@ export function workspaceSettings({
   return [
     ...(canManageSettings
       ? [entry("Allgemein", workspaceSettingsPath(id), "settings")]
+      : []),
+    // The right of owners alone, like renaming.
+    ...(canRename
+      ? [entry("Öffentliche Freigaben", workspacePublicSharesPath(id), "globe")]
       : []),
     ...(canManageMembers
       ? [

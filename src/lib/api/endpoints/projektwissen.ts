@@ -650,6 +650,22 @@ export const pagePlacePreviewSchema = z.object({
       description:
         "The shares of single pages that end, because none goes along to another place.",
     }),
+  publicChange: z
+    .object({
+      ending: z.int().meta({
+        description:
+          "Public links of pages that move. They end for good. Never the links themselves.",
+      }),
+      hidden: z.boolean().meta({
+        description:
+          "Whether a public link that stays shows the pages now and does not afterwards.",
+      }),
+      opened: z.boolean().meta({
+        description:
+          "Whether everybody can read the pages in the target, without an account.",
+      }),
+    })
+    .meta({ description: "What changes for public links." }),
 });
 
 export const trashedPageShape = {

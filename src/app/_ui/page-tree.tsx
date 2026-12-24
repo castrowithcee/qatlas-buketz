@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { newPagePath, pagePath } from "@/lib/auth/routes";
 import type { PagePlace, PageSteps } from "@/lib/pages";
+import { publicThrough } from "@/lib/shares/public-tree";
 import { DragArea, DragHandle } from "./drag";
 import { Icon } from "./icons";
 import { ShortLastChange } from "./last-change";
@@ -23,6 +24,7 @@ import {
   toggleNode,
   usePageTrees,
 } from "./page-tree-store";
+import { PublicMark, usePublicMarks } from "./public-mark";
 import { RowSwipe } from "./swipe-row";
 import { Sign } from "./symbol";
 
@@ -149,6 +151,11 @@ function PageNode({
   const { workspaceId, place, canEdit, overview } = tree;
   const pathname = usePathname();
   const open = usePageTrees().open.has(page.id);
+  const isPublic = publicThrough(usePublicMarks(), {
+    id: page.id,
+    ancestorIds: parents.map(({ id }) => id),
+    placeId: place.id,
+  });
   const href = pagePath(workspaceId, place, page.id);
   return (
     <li data-drag-item={canEdit ? page.id : undefined}>
@@ -174,13 +181,15 @@ function PageNode({
         draggable={canEdit}
         overview={overview}
         detail={
-          overview &&
-          page.lastChange && (
-            <span className="text-muted w-60 shrink-0 text-sm max-lg:hidden">
-              <span className="sr-only">Zuletzt bearbeitet: </span>
-              <ShortLastChange {...page.lastChange} />
-            </span>
-          )
+          <>
+            {isPublic && <PublicMark />}
+            {overview && page.lastChange && (
+              <span className="text-muted w-60 shrink-0 text-sm max-lg:hidden">
+                <span className="sr-only">Zuletzt bearbeitet: </span>
+                <ShortLastChange {...page.lastChange} />
+              </span>
+            )}
+          </>
         }
         actions={
           canEdit && (

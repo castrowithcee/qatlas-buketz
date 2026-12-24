@@ -7,6 +7,7 @@ import { recordCopies, recordMovedFiles } from "@/lib/files";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { checkTarget, compareReaders, lockPlaces } from "@/lib/places/target";
 import { NO_ENDING_SHARES, selectEndingShares } from "@/lib/shares/ending";
+import { selectPublicReturn } from "@/lib/shares/public-moving";
 import { recordChange } from "@/lib/sync";
 import {
   entryActor,
@@ -629,6 +630,22 @@ async function separate(
   ]);
 }
 
+/** The place the page returns to, if everybody could read it there. */
+export function publicReturnOf(
+  actor: Actor,
+  pageId: string,
+): Promise<string | null> {
+  if (!UUID.test(pageId)) return Promise.resolve(null);
+  return withActingAccount(actor, (client) =>
+    withTrash(client, async () => {
+      const found = await selectTrashed(client, pageId);
+      if (!found) return null;
+      const back = await selectPublicReturn(client, pageId, found.placeId);
+      return back.opened ? found.placeId : null;
+    }),
+  );
+}
+
 /**
  * What restoring the page in that place would do: how many pages come back and who of its members
  * did not see them where they were. Refused like the restoration, changes nothing.
@@ -664,6 +681,7 @@ export async function previewPageRestoration(
           endingShares: moves
             ? await selectEndingShares(client, id, ids)
             : NO_ENDING_SHARES,
+          publicChange: await selectPublicReturn(client, id, target.id),
         };
       }),
     );

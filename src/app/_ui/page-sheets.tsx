@@ -12,6 +12,7 @@ import { Icon } from "./icons";
 import { MovingFiles } from "./moving-files-note";
 import { LosingReaders } from "./new-readers";
 import type { PageAnswer } from "./page-actions";
+import { PublicChangeNote } from "./public-change-note";
 import type { SheetProps } from "./page-commands";
 import { LevelRest, useLevel } from "./page-level";
 import { INDENTED, INDENTED_LEVELS, type TreePage } from "./page-tree-part";
@@ -437,7 +438,14 @@ const canCopy = ({ files }: Preview) =>
   files.copyable > 0 && !files.isTooMuchToCopy;
 
 function MovePreview({
-  preview: { pages, newReaders, losingReaders, files, endingShares },
+  preview: {
+    pages,
+    newReaders,
+    losingReaders,
+    files,
+    endingShares,
+    publicChange,
+  },
   name,
   ...choice
 }: {
@@ -479,6 +487,7 @@ function MovePreview({
         <LosingReaders readers={losingReaders} />
       )}
       <EndingSharesNote {...endingShares} />
+      <PublicChangeNote {...publicChange} />
       <MovingFiles files={files} {...choice} />
     </section>
   );

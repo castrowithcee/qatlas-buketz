@@ -1,6 +1,11 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
+import {
+  previewPageMove,
+  previewPageRestoration,
+  publicReturnOf,
+} from "@/lib/pages";
 import { deletePlace, restorePlace } from "@/lib/places/trash";
 import {
   allowPublicShares,
@@ -579,5 +584,70 @@ describe("what readers of a place are told", () => {
       });
     }
     await endPublicShare(owner, whole.id, whole.version);
+  });
+});
+
+describe("the preview of a move", () => {
+  const member = actor("member");
+  const project = { kind: "project" as const, id: team.project };
+  const none = { ending: 0, hidden: false, opened: false };
+  const moving = async (
+    page: string,
+    place: { kind: "teamspace" | "project"; id: string },
+    parentId?: string,
+    who = member,
+  ) => {
+    const result = await previewPageMove(who, page, place, parentId);
+    return result.status === "ok" ? result.publicChange : result.status;
+  };
+
+  it("tells an editor who may not manage what changes for links, never one", async () => {
+    const top = await create("Offen");
+    const below = await create("Darin", top.id);
+    const open_ = await ok(
+      call("member", "POST", `/projects/${team.project}/pages`, {
+        ...newPage("Ziel", "Ein Satz."),
+      }),
+      201,
+    );
+    expect(await moving(below.id, project)).toEqual(none);
+    const share = await open(pageOf(top));
+    const at = await open(pageOf(open_));
+    // Out from below a shared page, its link stays.
+    expect(await moving(below.id, project)).toEqual({
+      ...none,
+      hidden: true,
+    });
+    // The shared page takes its link with it, which ends.
+    expect(await moving(top.id, project)).toEqual({ ...none, ending: 1 });
+    const into = await moving(below.id, project, open_.id);
+    expect(into).toEqual({ ...none, hidden: true, opened: true });
+    expect(JSON.stringify(into)).not.toContain(at.path.slice(3));
+    for (const n of ["friend", "outsider"] as const) {
+      expect(await moving(below.id, project, open_.id, actor(n)), n).toBe(
+        "not_found",
+      );
+    }
+    await endPublicShare(owner, share.id, share.version);
+    await endPublicShare(owner, at.id, at.version);
+  });
+
+  it("tells before a restoration that everybody will read the page", async () => {
+    const top = await create("Wieder offen");
+    const below = await create("Zurück", top.id);
+    const share = await open(pageOf(top));
+    await remove(below.id);
+    const back = { kind: "teamspace" as const, id: team.teamspace };
+    expect(await publicReturnOf(member, below.id)).toBe(team.teamspace);
+    expect(await publicReturnOf(actor("outsider"), below.id)).toBeNull();
+    expect(await previewPageRestoration(member, below.id, back)).toMatchObject({
+      publicChange: { ...none, opened: true },
+    });
+    // At the top of another place it is below nothing public.
+    expect(
+      await previewPageRestoration(member, below.id, project),
+    ).toMatchObject({ publicChange: none });
+    await endPublicShare(owner, share.id, share.version);
+    expect(await publicReturnOf(member, below.id)).toBeNull();
   });
 });

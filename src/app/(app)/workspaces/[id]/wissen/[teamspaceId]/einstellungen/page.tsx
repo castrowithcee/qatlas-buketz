@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import { ArchiveSetting } from "@/app/_ui/archive-setting";
 import { DeleteSetting } from "@/app/_ui/delete-place";
+import { TeamspaceShareButton } from "@/app/_ui/public-share-section";
 import { SettingRow, TextSetting } from "@/app/_ui/setting";
 import { SymbolSetting } from "@/app/_ui/symbol-button";
+import { readAuthEnv } from "@/lib/auth/config";
 import { hasPlacePermission } from "@/lib/permissions";
+import { getPublication } from "@/lib/shares";
 import {
   TEAMSPACE_DESCRIPTION_MAX_LENGTH,
   TEAMSPACE_NAME_MAX_LENGTH,
@@ -46,6 +49,13 @@ export default async function TeamspaceSettingsPage({
     place: { kind: "teamspace" as const, id: teamspaceId },
     version,
   };
+  const publication = await getPublication(actor, {
+    kind: "teamspace",
+    id: teamspaceId,
+  });
+  const share = publication.status === "ok" ? publication.share : null;
+  const isOff =
+    publication.status === "ok" && publication.refused === "switched_off";
   return (
     <>
       <section className="flex flex-col gap-3">
@@ -69,6 +79,17 @@ export default async function TeamspaceSettingsPage({
         <SettingRow label="Symbol">
           <SymbolSetting kind="teamspace" id={teamspaceId} name={name} />
         </SettingRow>
+      </section>
+      <section className="flex flex-col gap-2.5">
+        <h2 className="text-[0.9375rem] font-semibold">Freigabe</h2>
+        <p className="text-muted text-sm break-all">
+          {isOff
+            ? "Der Owner hat öffentliche Freigaben für diesen Workspace abgeschaltet."
+            : share
+              ? `Öffentlich unter ${new URL(share.path, readAuthEnv().publicUrl).href}`
+              : "Nur Personen und Gruppen mit Zugriff."}
+        </p>
+        <TeamspaceShareButton teamspace={{ id: teamspaceId, name }} />
       </section>
       <section className="flex flex-col gap-2.5">
         <h2 className="text-[0.9375rem] font-semibold">Teamspace auflösen</h2>

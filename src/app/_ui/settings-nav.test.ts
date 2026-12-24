@@ -148,3 +148,15 @@ describe("readableAreas", () => {
     );
   });
 });
+
+describe("public shares", () => {
+  it("are listed for owners alone", () => {
+    const owner = workspace({ canManageSettings: true, canRename: true });
+    const path = "/workspaces/w/einstellungen/freigaben";
+    expect(titles(path, [owner])).toContain("Öffentliche Freigaben");
+    const manager = workspace({ canManageSettings: true });
+    expect(titles("/workspaces/w/einstellungen", [manager])).not.toContain(
+      "Öffentliche Freigaben",
+    );
+  });
+});
