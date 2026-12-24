@@ -142,6 +142,17 @@ describe("an agent", () => {
       `${wines.path}/fields`,
     );
     const back = data.find(({ name }) => name === "Bestellungen")!.id;
+    const counted = await field(wines, "Bestand gezählt", "button", {
+      label: "Auf null setzen",
+    });
+    const rule = await ask("POST", `${at}/automations`, {
+      trigger: {
+        type: "entry.button_pressed",
+        tableId: wines.id,
+        fieldId: counted,
+      },
+      action: { type: "set_field", fieldId: stock, value: 0 },
+    });
     const total = await view(wines, "Flaschen im Lager", {
       summaries: { [stock]: "sum" },
     });
@@ -208,6 +219,12 @@ describe("an agent", () => {
               type: "field",
               fieldId: stock,
               editable: true,
+            },
+            {
+              ...frame(4, 2, 4, 1),
+              type: "button",
+              ruleId: rule.id,
+              label: "Leer melden",
             },
             { ...frame(0, 6, 12, 4), type: "linked", fieldId: back },
           ],

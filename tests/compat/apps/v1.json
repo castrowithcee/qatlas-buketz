@@ -66,16 +66,6 @@
               }
             ],
             "thanks": "Die Bestellung ist eingetragen."
-          },
-          {
-            "id": "pw718qzuynh3",
-            "type": "button",
-            "x": 0,
-            "y": 10,
-            "w": 3,
-            "h": 1,
-            "ruleId": "2f3e89fd-14ac-4460-a1ad-a76c6ccbbd77",
-            "label": "Inventur starten"
           }
         ]
       },
@@ -124,6 +114,16 @@
             "w": 12,
             "h": 4,
             "fieldId": "4dbd9c2d-e76a-43d6-8e4c-d245b2f6f30e"
+          },
+          {
+            "id": "pw718qzuynh3",
+            "type": "button",
+            "x": 4,
+            "y": 4,
+            "w": 4,
+            "h": 1,
+            "ruleId": "2f3e89fd-14ac-4460-a1ad-a76c6ccbbd77",
+            "label": "Inventur starten"
           }
         ]
       },

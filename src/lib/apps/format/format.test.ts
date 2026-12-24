@@ -116,7 +116,7 @@ const source: AppSource = {
     [ordered, WINES],
   ]),
   views: new Map(Object.entries(views)),
-  rules: new Set([block(today, "button").ruleId]),
+  rules: new Map([[block(wines, "button").ruleId, WINES]]),
   grants: new Set([grant]),
 };
 /** The base with one field of the table gone, or of another type. */
@@ -176,8 +176,8 @@ describe("what is stored", () => {
       "a block below the last row",
       "last row",
       today,
-      today.blocks[3]!,
-      (pages) => (pages[0]!.blocks[3]!.y = 1000),
+      today.blocks[2]!,
+      (pages) => (pages[0]!.blocks[2]!.y = 1000),
     ],
     [
       "an id that is used twice",
@@ -231,7 +231,7 @@ describe("what is stored", () => {
 
   it("keeps empty rows between blocks", () => {
     expect(firstOverlap([])).toBeNull();
-    expect(readApp(edit(([page]) => (page.blocks[3]!.y = 900))).ok).toBe(true);
+    expect(readApp(edit(([page]) => (page.blocks[2]!.y = 900))).ok).toBe(true);
   });
 
   it("has room for 50 pages of 60 blocks and ends at its limits", () => {
@@ -327,9 +327,14 @@ describe("gaps", () => {
     expect(findGaps(stored, without("views", late))).toEqual([
       { ...at(mine, mine.blocks[1]!), part: "view", id: late, ...missing },
     ]);
-    const button = block(today, "button");
-    expect(findGaps(stored, { ...source, rules: new Set() })).toEqual([
-      { ...at(today, button), part: "rule", id: button.ruleId, ...missing },
+    const button = block(wines, "button");
+    const about = { ...at(wines, button), part: "rule", id: button.ruleId };
+    expect(findGaps(stored, { ...source, rules: new Map() })).toEqual([
+      { ...about, ...missing },
+    ]);
+    const rules = new Map([[button.ruleId, ORDERS]]);
+    expect(findGaps(stored, { ...source, rules })).toEqual([
+      { ...about, ...unfit },
     ]);
     expect(findGaps(stored, { ...source, grants: new Set() })).toEqual([
       { ...at(mine, null), part: "grant", id: grant, ...missing },
@@ -416,7 +421,7 @@ describe("storing", () => {
       page.blocks.push({ ...page.blocks[2]!, id: createBlockId(), y: 30 }),
     );
     expect(refusedGaps(twice, stored, lost)).toMatchObject([
-      { blockId: twice.pages[1]!.blocks[4]!.id, part: "field", id: stock },
+      { blockId: twice.pages[1]!.blocks[5]!.id, part: "field", id: stock },
     ]);
     const behind = edit(([, page]) => {
       block(page, "field").fieldId = UNKNOWN;
@@ -488,10 +493,10 @@ describe("what others see", () => {
   it("is held back also with an empty list, from all but those who see everything", () => {
     const limited = edit(([page]) => (page.blocks[0]!.visibleTo = []));
     const some = showApp({ app: limited, views });
-    expect(some.app.pages[0]!.blocks).toHaveLength(3);
+    expect(some.app.pages[0]!.blocks).toHaveLength(2);
     const every = showApp({ app: limited, views }, () => true);
     expect(every.app.pages).toHaveLength(3);
-    expect(every.app.pages[0]!.blocks).toHaveLength(4);
+    expect(every.app.pages[0]!.blocks).toHaveLength(3);
     expect(JSON.stringify(every)).not.toMatch(/visibleTo|presets|comparison/);
   });
 
