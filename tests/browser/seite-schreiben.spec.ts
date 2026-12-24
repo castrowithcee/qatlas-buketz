@@ -225,6 +225,10 @@ test("writes a page with every block with the keyboard alone", async ({
   await keyboard.press("Escape");
   await keyboard.press("Shift+Home");
   await keyboard.press("Alt+F10");
+  await expect(
+    page.getByRole("button", { name: /^Umwandeln in/ }),
+  ).toBeFocused();
+  await keyboard.press("ArrowRight");
   await expect(page.getByRole("button", { name: "Fett" })).toBeFocused();
   await keyboard.press("ArrowRight");
   await keyboard.press("Enter");
