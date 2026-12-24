@@ -100,6 +100,7 @@ const filterParam = jsonParam
       `Only entries that meet every condition, at most ${MAX_CONDITIONS} in all: a JSON object of fieldId to a value, a list of values, any of which may match, or an object of comparisons. Example: {"<fieldId>": ["<optionId>", null], "<fieldId>": {"gte": 10, "lt": 20}}.`,
       `eq, the same as a value or a list alone, and ne take one or up to ${MAX_CONDITION_VALUES} values, ne matches entries with none of them. null is the empty value, which differs from 0 and false: {"ne": null} matches entries with any value, {"ne": 5} also those without one.`,
       "A link is compared by the id of what it leads to, with eq and ne, and matches when it leads to one of them. What the account may not see is the same as no link at all, and an id of it finds nothing like one that does not exist.",
+      "A field of type file takes only null, with eq for entries without a file and ne for those with one. Files that the account may not see and those in the trash do not count.",
       "A lookup is compared like a field of the type of its value. A list only takes eq and ne and matches when it holds one of the values, also of those beyond the first ones. A lookup of something that the account may not see is empty at every entry and takes any comparison.",
       "A formula is compared like a field of the type of its result, a list like that of a lookup. One with an error is empty, and so is one whose result is not available to the account. One of something that the account may not see takes any comparison. A formula whose field does not have formula.kept is calculated for all entries that the other conditions find, in sort, groupBy and summarize as well: 422 calculation_too_long when that takes more than about ten seconds, never a part of the result.",
       "lt, lte, gt and gte take one number, date or time and never match an empty value. contains takes one or several texts and matches a text, long_text, url or email that holds one of them, regardless of case and without wildcards.",
@@ -112,7 +113,7 @@ const filterParam = jsonParam
 const sortParam = names(isFieldName, "values.<fieldId>", MAX_SORT_FIELDS)
   .optional()
   .meta({
-    description: `Comma separated list of up to ${MAX_SORT_FIELDS} fields as values.<fieldId>, the first one counts most. Entries that are equal, and all without this parameter, stand in the order of the table. Empty values come last in both directions. Options follow their order, a multi_select the first of its options, accounts their name, texts their first 100 characters regardless of case. A link follows the name of the first thing it leads to that the account may see, a lookup its value, but a list has no order.`,
+    description: `Comma separated list of up to ${MAX_SORT_FIELDS} fields as values.<fieldId>, the first one counts most. Entries that are equal, and all without this parameter, stand in the order of the table. Empty values come last in both directions. Options follow their order, a multi_select the first of its options, accounts their name, texts their first 100 characters regardless of case. A link follows the name of the first thing it leads to that the account may see, a lookup its value, but a list and a field of type file have no order.`,
   });
 const orderParam = z
   .string()
@@ -128,6 +129,7 @@ export const BASE_ENTRY_CORE_FIELDS = [
   "name",
   "values",
   "links",
+  "files",
   "lookups",
   "formulas",
   "version",
@@ -154,7 +156,7 @@ export const baseEntryListQuerySchema = listQuery(
     )
       .optional()
       .meta({
-        description: `Comma separated list of fields to return: ${ENTRY_FIELDS.join(", ")}, or values.<fieldId> for single values instead of all. name always comes along, and links, lookups and formulas with the values. Default: ${BASE_ENTRY_CORE_FIELDS.join(", ")}.`,
+        description: `Comma separated list of fields to return: ${ENTRY_FIELDS.join(", ")}, or values.<fieldId> for single values instead of all. name always comes along, and links, files, lookups and formulas with the values. Default: ${BASE_ENTRY_CORE_FIELDS.join(", ")}.`,
       }),
     filter: filterParam,
     sort: sortParam,
@@ -176,14 +178,14 @@ export function baseEntrySort(sort = "", order = "") {
 }
 
 /**
- * What a checked fields parameter names, with the values to read, all without fieldIds. Links and
+ * What a checked fields parameter names, with the values to read, all without fieldIds. Links, files and
  * lookups come along with values, which do not tell of what is hidden, and formulas with why one has none.
  */
 export function baseEntryFields(requested: string | undefined) {
   const selected = selectFields(requested, BASE_ENTRY_CORE_FIELDS);
   const single = fieldIds(selected);
   const fields = ["name", ...selected.filter((name) => !isFieldName(name))];
-  const linked = ["links", "lookups", "formulas"];
+  const linked = ["links", "files", "lookups", "formulas"];
   if (fields.includes("values")) return { fields: [...fields, ...linked] };
   if (single.length > 0) {
     return { fields: [...fields, "values", ...linked], fieldIds: single };
@@ -220,7 +222,7 @@ export const baseEntrySummaryQuerySchema = z
       .optional()
       .meta({
         description:
-          "Also count by the values of this field, as values.<fieldId> of any type but long_text and a lookup or a formula that is a list.",
+          "Also count by the values of this field, as values.<fieldId> of any type but long_text, file and a lookup or a formula that is a list.",
       }),
     interval: z.enum(BASE_INTERVALS).optional().meta({
       description:
@@ -276,7 +278,7 @@ const summary = z
       }),
       hidden: z.int().optional().meta({
         description:
-          "Of a link or a lookup: number of links of the entries to what the account may not see. The results lack what they lead to. Of a formula that is not kept: number of entries whose result is not available to the account, which the results lack.",
+          "Of a link or a lookup: number of links of the entries to what the account may not see. The results lack what they lead to. Of a field of type file: number of its files that the account may not see. Of a formula that is not kept: number of entries whose result is not available to the account, which the results lack.",
       }),
     }),
   )

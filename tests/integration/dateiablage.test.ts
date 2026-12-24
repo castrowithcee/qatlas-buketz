@@ -58,6 +58,7 @@ describe("folders", () => {
       projectId: project,
       teamspaceId: null,
       personalId: null,
+      baseId: null,
       parentId: null,
       name: "Pläne",
       version: 1,
@@ -258,7 +259,7 @@ describe("the list", () => {
       (await entries({ folder: mine.id })).data[0]!,
     ).join();
     expect(fields).toBe(
-      "kind,id,name,projectId,teamspaceId,personalId,entries,size,scanStatus",
+      "kind,id,name,projectId,teamspaceId,personalId,baseId,entries,size,scanStatus",
     );
     const detailed = (who?: Name) =>
       entries(
@@ -578,6 +579,7 @@ describe("moving", () => {
       projectId: project,
       teamspaceId: null,
       personalId: null,
+      baseId: null,
       folderId: null,
     };
     expect(moved.moved).toHaveLength(3);

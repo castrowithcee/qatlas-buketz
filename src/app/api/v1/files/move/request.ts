@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { tooDeep } from "@/app/api/v1/file-folders/answer";
-import { namedPlace } from "@/app/api/v1/pages/place";
+import { namedFilePlace } from "@/app/api/v1/files/place";
 import { fileMoveSchema } from "@/lib/api/endpoints/dateiablage";
 import { errors } from "@/lib/api/errors";
 import { parseBody } from "@/lib/api/input";
@@ -12,9 +12,9 @@ const toRequest = (
 ): MoveFilesRequest => ({
   files: body.files,
   folders: body.folders,
-  target: { ...namedPlace(body)!, folderId: body.folderId },
+  target: { ...namedFilePlace(body)!, folderId: body.folderId },
   from: body.from && {
-    placeId: namedPlace(body.from)!.id,
+    placeId: namedFilePlace(body.from)!.id,
     folderId: body.from.folderId,
   },
 });
@@ -36,7 +36,7 @@ export function throwMoveRefusal(refusal: MoveFilesRefusal): never {
       throw errors.forbidden("The account may not edit in the target place.");
     case "archived":
       throw errors.conflict(
-        "An archived place takes no file.",
+        "An archived place takes no file, and an archived base keeps those it has.",
         "place",
         "Bring the place back first.",
       );

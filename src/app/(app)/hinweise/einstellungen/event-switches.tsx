@@ -13,7 +13,7 @@ import { saveNotificationSettingAction } from "./actions";
 const LABELS: Record<NotificationEvent, string> = {
   mention: "Erwähnung",
   assignment: "Zuweisung an mich",
-  comment: "Kommentar an eigenen oder beobachteten Aufgaben",
+  comment: "Kommentar an eigenen oder beobachteten Aufgaben und Einträgen",
   status: "Status geändert an eigenen oder beobachteten Aufgaben",
   new_task: "Neue Aufgabe in beobachteten Projekten",
   page_change: "Änderung an beobachteten Seiten",

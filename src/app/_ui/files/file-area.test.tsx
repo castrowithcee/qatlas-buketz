@@ -50,6 +50,7 @@ const entry = (more: Partial<FileEntry>): FileEntry => ({
   projectId: "p",
   teamspaceId: null,
   personalId: null,
+  baseId: null,
   placeName: "Relaunch",
   folderId: "o",
   version: 2,

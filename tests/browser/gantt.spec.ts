@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, hydrated, openBeside, sql, test } from "./fixtures";
+import { expect, hydrated, openBeside, reload, sql, test } from "./fixtures";
 
 // The tasks lie far ahead, so that nothing depends on the clock: only "heute" does, and the chart
 // says itself where that is.
@@ -100,7 +100,7 @@ test.describe("on a wide screen", () => {
     await expect(today(page)).toBeInViewport();
 
     // The device remembers the scale. A bar opens its task without a mouse.
-    await page.reload();
+    await reload(page);
     await expect(scale(page, "Tage")).toBeChecked();
     await hydrated(barOf(page, first));
     await barOf(page, first).focus();

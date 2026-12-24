@@ -9,10 +9,12 @@ import {
   PERSON_NAME_MAX_LENGTH,
   mentionedAccount,
   mentionedAccountId,
+  type WatchedKind,
 } from "./rules";
+import { seesObject } from "./watch";
 
 /**
- * Who can be mentioned, and mentions in the comments of a task. For pages and descriptions, which are
+ * Who can be mentioned, and mentions in the comments of a task or an entry of a base. For pages and descriptions, which are
  * stored while somebody writes, see text-mentions.ts. Only accounts that may see the object can be
  * mentioned, and only as far as the actor knows of their access. Any other mention is nothing but text.
  */
@@ -56,12 +58,18 @@ export function findMentions(markdown: string): string[] {
   return [...found];
 }
 
+const NOTIFY = {
+  task_comment: "app.notify_mentions",
+  base_comment: "app.notify_entry_mentions",
+};
+
 /**
  * Notifies the accounts that a comment of the actor mentions, but none that it mentioned before the
  * change already. Part of the transaction that writes the comment, and before recordChange.
  */
 export async function notifyMentions(
   client: Pick<PoolClient, "query">,
+  table: keyof typeof NOTIFY,
   commentId: string,
   body: string,
   before = "",
@@ -69,7 +77,10 @@ export async function notifyMentions(
   const known = new Set(findMentions(before));
   const added = findMentions(body).filter((id) => !known.has(id));
   if (added.length === 0) return;
-  await client.query("SELECT app.notify_mentions($1, $2)", [commentId, added]);
+  await client.query(`SELECT ${NOTIFY[table]}($1, $2::uuid[])`, [
+    commentId,
+    added,
+  ]);
 }
 
 /**
@@ -94,7 +105,7 @@ export async function getMentionNames(
 }
 
 /** Where somebody is mentioned. The project stands for a task that does not exist yet. */
-export type MentionPlace = { kind: "task" | "page" | "project"; id: string };
+export type MentionPlace = { kind: WatchedKind; id: string };
 
 /** The accounts that may be mentioned at $1. */
 const MENTIONABLE_SQL: Record<MentionPlace["kind"], string> = {
@@ -102,10 +113,11 @@ const MENTIONABLE_SQL: Record<MentionPlace["kind"], string> = {
   page: `SELECT a.id FROM page p, app.accounts_with_permission(p.place_id, 'project.view') AS a (id)
           WHERE p.id = $1`,
   project: "SELECT app.accounts_with_permission($1, 'project.view')",
+  base_entry: "SELECT app.mentionable_at_base_entry($1)",
 };
 
 /**
- * Whom the actor can mention in a task or on a page, by name, optionally only names that contain a
+ * Whom the actor can mention in a task, on a page or at an entry of a base, by name, optionally only names that contain a
  * text. Null when it does not see the object.
  */
 export function listMentionable(
@@ -123,10 +135,7 @@ export function listMentionable(
   if (!UUID.test(id)) return Promise.resolve(null);
   const wanted = input.name?.trim() ?? "";
   return withActingAccount(actor, async (client) => {
-    const found = await client.query(`SELECT 1 FROM ${kind} WHERE id = $1`, [
-      id,
-    ]);
-    if (!found.rowCount) return null;
+    if (!(await seesObject(client, kind, id))) return null;
     if (wanted.length > PERSON_NAME_MAX_LENGTH || wanted.includes("\0")) {
       return { items: [], next: null };
     }

@@ -295,6 +295,7 @@ const KINDS: Partial<Record<BaseFieldType, ConditionField["kind"]>> = {
   created_by: "choice",
   updated_by: "choice",
   link: "choice",
+  file: "choice",
 };
 const PEOPLE: readonly BaseFieldType[] = ["person", "created_by", "updated_by"];
 
@@ -321,8 +322,9 @@ function conditionField(
             value: id,
             name: active ? name : `${name} (deaktiviert)`,
           }));
-  // There is no list of what can be linked, and an address is compared as text alone.
-  const isBare = ["link", "url", "email"].includes(type);
+  // There is no list of what can be linked, files are only there or not, and an address is compared as
+  // text alone.
+  const isBare = ["link", "file", "url", "email"].includes(type);
   const offered = comparisonsFor(field).filter(
     (one) => !isBare || (one === "contains" && as),
   );

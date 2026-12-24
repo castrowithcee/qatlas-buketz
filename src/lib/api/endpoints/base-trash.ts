@@ -69,6 +69,10 @@ const previewSchema = z.object({
   linkCount: z.int().meta({
     description: "Links between entries that are gone then.",
   }),
+  commentCount: z.int().meta({
+    description:
+      "Comments on the entries that go. They come back with these. Files that entries name stay where they are.",
+  }),
   otherSide: dependentFieldSchema.nullable().meta({
     description:
       "Of a link field the field of the other side, which goes along with it, otherwise null.",
@@ -294,7 +298,7 @@ export const baseTrashEndpoints: Endpoint[] = [
     method: "DELETE",
     path: ENTRY,
     summary: "Move an entry to the trash",
-    description: `${RULE.entry} At the entries that it is linked with, these links are gone meanwhile. Needs the current version, an older one answers 409 version_conflict. ${TRASH}`,
+    description: `${RULE.entry} Its comments go along, the files that it names stay where they are. At the entries that it is linked with, these links are gone meanwhile. Needs the current version, an older one answers 409 version_conflict. ${TRASH}`,
     params: baseEntryParamsSchema,
     responses: { 200: trashedSchema },
     versioned: true,
@@ -303,7 +307,7 @@ export const baseTrashEndpoints: Endpoint[] = [
     method: "POST",
     path: `${ENTRY}/restore`,
     summary: "Restore an entry from the trash",
-    description: `${RULE.entry} It comes back with its values and links, where it stood. What was linked meanwhile stays as it is. ${RESTORE}`,
+    description: `${RULE.entry} It comes back with its values, links, comments and files, where it stood. A file that was deleted meanwhile counts as unavailable. What was linked meanwhile stays as it is. ${RESTORE}`,
     params: baseEntryParamsSchema,
     body: baseRestorationSchema,
     responses: { 200: z.object(restoredEntryShape) },

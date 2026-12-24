@@ -41,6 +41,8 @@ export function pushMessage(item: Notification): PushMessage {
       taskTitle: clipped(item.taskTitle),
       pageTitle: clipped(item.pageTitle),
       projectName: clipped(item.projectName),
+      baseEntryName: clipped(item.baseEntryName),
+      baseName: clipped(item.baseName),
       deadlines:
         item.deadlines?.map((entry) => ({
           ...entry,
