@@ -175,19 +175,24 @@ async function selectKnownEntries(
   if (!target || ids.length === 0) {
     return { known: new Map(), trashed: new Set() };
   }
-  const { rows } = await client.query<{
-    originId: string;
-    entryId: string;
-    isThere: boolean;
-  }>(
-    `SELECT o.origin_id AS "originId", o.entry_id AS "entryId", e.id IS NOT NULL AS "isThere"
-       FROM base_import_origin o LEFT JOIN base_entry e ON e.id = o.entry_id AND e.table_id = $5
-      WHERE o.base_id = $1 AND o.source = $2 AND o.kind = 'entry' AND o.origin_table = $3
-        AND o.origin_field = '' AND o.origin_id = ANY ($4::text[])`,
-    [baseId, source, table, ids, target.id],
+  // Without a join: with outdated statistics the planner compares every origin with every entry.
+  const { rows } = await client.query<{ originId: string; entryId: string }>(
+    `SELECT origin_id AS "originId", entry_id AS "entryId" FROM base_import_origin
+      WHERE base_id = $1 AND source = $2 AND kind = 'entry' AND origin_table = $3
+        AND origin_field = '' AND origin_id = ANY ($4::text[])`,
+    [baseId, source, table, ids],
   );
-  const there = rows.filter(({ isThere }) => isThere);
-  const away = rows.filter(({ isThere }) => !isThere);
+  if (rows.length === 0) return { known: new Map(), trashed: new Set() };
+  const entries = await client.query<{ id: string; tableId: string }>(
+    `SELECT id, table_id AS "tableId" FROM base_entry WHERE id = ANY ($1::uuid[])`,
+    [rows.map(({ entryId }) => entryId)],
+  );
+  const there = new Set(
+    entries.rows.flatMap(({ id, tableId }) =>
+      tableId === target.id ? id : [],
+    ),
+  );
+  const away = rows.filter(({ entryId }) => !there.has(entryId));
   const deleted = new Set<string>();
   if (away.length > 0) {
     const found = await client.query<{ id: string }>(
@@ -197,7 +202,11 @@ async function selectKnownEntries(
     for (const { id } of found.rows) deleted.add(id);
   }
   return {
-    known: new Map(there.map(({ originId, entryId }) => [originId, entryId])),
+    known: new Map(
+      rows.flatMap(({ originId, entryId }) =>
+        there.has(entryId) ? [[originId, entryId]] : [],
+      ),
+    ),
     trashed: new Set(
       away.flatMap(({ originId, entryId }) =>
         deleted.has(entryId) ? originId : [],
