@@ -8,7 +8,15 @@ import {
   within,
 } from "@testing-library/react";
 import { EditorView } from "@tiptap/pm/view";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { BlockMenu } from "./block-handle";
 import { blockMenu, type MenuEntry } from "./block-menu";
 import { applyChange } from "./change";
@@ -246,6 +254,19 @@ describe("a section that opens", () => {
     expect(isOpen(editor)).toBe(true);
     expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("opens for the block that the address names", async () => {
+    const seen = vi.spyOn(Element.prototype, "scrollIntoView");
+    location.hash = "#block-bbbbbbbbbbbb";
+    onTestFinished(() => void (location.hash = ""));
+    const inside = block("detailsContent", null, {}, p("Ziel", "bbbbbbbbbbbb"));
+    const editor = openEditor([
+      block("details", "a", {}, details.content![0] as object, inside),
+    ]);
+    await new Promise((done) => requestAnimationFrame(done));
+    expect(isOpen(editor)).toBe(true);
+    expect((seen.mock.contexts[0] as Element).textContent).toBe("Ziel");
   });
 
   it("never hides the cursor", () => {

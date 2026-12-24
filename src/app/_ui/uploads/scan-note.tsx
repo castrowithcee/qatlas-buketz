@@ -1,3 +1,4 @@
+import { Chip } from "@/app/_ui/chip";
 import { Icon, type IconName } from "@/app/_ui/icons";
 import type { Finding, ScanStatus } from "@/lib/files/shown";
 
@@ -37,6 +38,20 @@ export function ScanNote({
       )}
     </div>
   );
+}
+
+/** The same in one word, for a list. Nothing for a file that is known to be clean. */
+export function ScanChip({
+  status,
+  finding,
+}: {
+  status: ScanStatus;
+  finding: Finding | null;
+}) {
+  if (status === "blocked") return <Chip tone="negative">Gesperrt</Chip>;
+  if (finding) return <Chip tone="negative">Neue Version gesperrt</Chip>;
+  if (status === "pending") return <Chip tone="notice">Wird geprüft</Chip>;
+  return status === "unscanned" ? <Chip>Ungeprüft</Chip> : null;
 }
 
 function Note({

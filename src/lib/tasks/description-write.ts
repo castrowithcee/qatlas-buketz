@@ -166,6 +166,8 @@ export type PreparedTaskChange = {
   base: DescriptionBase | null;
   /** The description becomes a version of its own at once, as for an agent. */
   savesNow: boolean;
+  /** Restores an older text, whose mentions nobody is told of again. */
+  restores?: boolean;
   /** Null when it could not be prepared: a refusal, or a base that is still to come in a batch. */
   description: PreparedDescription | InvalidTask | null;
 };
@@ -175,6 +177,7 @@ export type ChangeOptions = {
   base?: DescriptionBase;
   /** For what is no step of somebody who goes on writing. */
   savesNow?: boolean;
+  restores?: boolean;
 };
 
 /** The first step of a change. It refuses nothing, the second one does. */
@@ -182,7 +185,7 @@ export async function prepareTaskChange(
   actor: Actor,
   taskId: string,
   change: RevisedChange,
-  { base, savesNow = false }: ChangeOptions = {},
+  { base, savesNow = false, restores = false }: ChangeOptions = {},
 ): Promise<PreparedTaskChange> {
   const { version, description: text, descriptionRevision } = change;
   let from: DescriptionBase | null = null;
@@ -197,6 +200,7 @@ export async function prepareTaskChange(
     change,
     base: from,
     savesNow: savesNow || actor.tokenId !== undefined,
+    restores,
     description: null,
   };
   if (!from || !UUID.test(taskId) || !isDescription(text!)) return prepared;

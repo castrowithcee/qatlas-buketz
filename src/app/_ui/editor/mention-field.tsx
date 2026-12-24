@@ -11,7 +11,8 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
-import { mentionMarkdown } from "@/lib/notifications/rules";
+import { mentionDirective, mentionMarkdown } from "@/lib/notifications/rules";
+import type { MentionStyle } from "./mention-menu";
 
 export type Person = { id: string; name: string };
 export type SearchPeople = (name: string) => Promise<Person[]>;
@@ -92,9 +93,11 @@ export function usePeople(
       "aria-controls": open ? listId : undefined,
       "aria-activedescendant": activeId,
     },
-    onKeyDown(event: KeyboardEvent) {
+    onKeyDown(event: KeyboardEvent | globalThis.KeyboardEvent) {
       const { key, shiftKey, ctrlKey, metaKey, altKey } = event;
-      if (!open || event.nativeEvent.isComposing) return;
+      const { isComposing } =
+        "nativeEvent" in event ? event.nativeEvent : event;
+      if (!open || isComposing) return;
       if (key === "ArrowDown" || key === "ArrowUp") {
         const step = key === "ArrowDown" ? 1 : items.length - 1;
         setActive((now) => (now + step) % items.length);
@@ -112,6 +115,8 @@ export function usePeople(
       } else return;
       event.preventDefault();
     },
+    /** For screen readers, visible when there is nobody to choose. */
+    said,
     list: search && (
       <>
         {open && (
@@ -158,6 +163,7 @@ export function MentionTextarea({
   value,
   onText,
   search,
+  mentionStyle = "link",
   isGrowing = false,
   ref,
   ...textarea
@@ -165,6 +171,7 @@ export function MentionTextarea({
   value: string;
   onText: (value: string) => void;
   search?: SearchPeople;
+  mentionStyle?: MentionStyle;
   /** As high as its text, where the style sheet alone cannot do it. */
   isGrowing?: boolean;
   ref?: RefObject<HTMLTextAreaElement | null>;
@@ -182,7 +189,8 @@ export function MentionTextarea({
   }, [field, isGrowing, value]);
   const people = usePeople(query, search, (person) => {
     const { start, text } = query!;
-    const mention = `${mentionMarkdown(person)} `;
+    const write = mentionStyle === "link" ? mentionMarkdown : mentionDirective;
+    const mention = `${write(person)} `;
     const rest = value.slice(start + 1 + text.length);
     // At once, so that the cursor can be set behind the mention.
     flushSync(() => {

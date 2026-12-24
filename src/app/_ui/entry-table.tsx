@@ -267,7 +267,7 @@ export function EntryTable<Row extends TableEntry>({
       columns={columns}
       groups={[{ key: "all", rows: visible, footer }]}
       renderName={renderName}
-      rowProps={movable && ((row) => ({ "data-drag-item": row.id }))}
+      rowData={movable && ((row) => ({ "data-drag-item": row.id }))}
       menu={
         hasMenu
           ? (row) => {

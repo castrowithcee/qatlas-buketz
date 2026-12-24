@@ -1,0 +1,24 @@
+import { fileContentPath } from "@/lib/auth/routes";
+import type { FileEntry } from "@/lib/files/entries";
+import { INLINE_CONTENT_TYPES } from "@/lib/files/rules";
+import type { IconName } from "../icons";
+
+export const PDF = "application/pdf";
+
+export const isImage = (contentType: string) =>
+  INLINE_CONTENT_TYPES.has(contentType);
+export const hasPreview = (contentType: string) =>
+  isImage(contentType) || contentType === PDF;
+
+/** The fragment makes a browser ask again after a new version. */
+export const imageUrl = (file: string, version: number) =>
+  `${fileContentPath(file)}?disposition=inline#v${version}`;
+
+export function iconOf({
+  kind,
+  contentType,
+}: Pick<FileEntry, "kind" | "contentType">): IconName {
+  if (kind === "folder") return "projects";
+  if (contentType === PDF) return "page";
+  return contentType && isImage(contentType) ? "image" : "file";
+}

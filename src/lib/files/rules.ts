@@ -1,9 +1,18 @@
-/** What a file may be called, what it is and how it is delivered. Without database access. */
+/** What a file or folder may be called, what it is and how it is delivered. Without database access. */
 
 export const FILE_NAME_MAX_LENGTH = 255;
 
 // Controls, line separators and the marks that reverse text, which can disguise an extension.
 const FORBIDDEN_IN_NAME = /[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069/\\]/u;
+
+/** Folders inside each other, the outermost counts as one. */
+export const FOLDER_MAX_DEPTH = 20;
+/** Files and folders that one move names. */
+export const FILE_MOVE_MAX_ITEMS = 100;
+/** Files and folders that go to another place at once, with everything in the folders. */
+export const FILE_MOVE_MAX_TOTAL = 2_000;
+/** Up to here a list counts what is in a folder, so that a full one does not slow it down. */
+export const FOLDER_COUNTED_ENTRIES = 100;
 
 /** The trimmed name, null when it cannot be one. It is only shown, never part of a path. */
 export function normalizeFileName(input: string): string | null {

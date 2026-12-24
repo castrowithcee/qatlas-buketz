@@ -167,7 +167,7 @@ export async function prepareRestoredVersion(
       taskId,
       { title, description, version },
       // Also what others wrote since the version of the task arose is to be replaced.
-      { base: "current", savesNow: true },
+      { base: "current", savesNow: true, restores: true },
     ),
   };
 }

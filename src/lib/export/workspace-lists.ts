@@ -9,7 +9,11 @@ import {
   type NameCursor,
   type PositionCursor,
 } from "@/lib/fields";
-import { listFilesForExport, listFileVersionsForExport } from "@/lib/files";
+import {
+  listFileFoldersForExport,
+  listFilesForExport,
+  listFileVersionsForExport,
+} from "@/lib/files";
 import {
   listPagesForExport,
   listPageVersionsForExport,
@@ -244,6 +248,20 @@ async function* withContent<T extends { number: number }>(
   }
 }
 
+async function* fileFolders(context: ExportContext) {
+  const { actor, workspaceId, enterPlaces } = context;
+  for await (const page of allPages(async (after: string | null) => {
+    const { items, next } = await listFileFoldersForExport(actor, workspaceId, {
+      limit: FILE_PAGE,
+      after,
+    });
+    return { items: [items], next };
+  })) {
+    await enterPlaces(placesOf(page));
+    yield* page;
+  }
+}
+
 async function* files(context: ExportContext) {
   const { actor, workspaceId, enterPlaces, onFile } = context;
   for await (const page of allPages(async (after: string | null) => {
@@ -294,6 +312,7 @@ export function workspaceLists(context: ExportContext) {
     teamspaces: new StreamedList(teamspaces(context)),
     tasks: new StreamedList(tasks(context)),
     pages: new StreamedList(pages(context)),
+    fileFolders: new StreamedList(fileFolders(context)),
     files: new StreamedList(files(context)),
   };
 }

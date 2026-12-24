@@ -1,5 +1,7 @@
 import { PlacePage } from "@/app/_ui/app-page";
 import { LivePlace } from "@/app/_ui/live-place";
+import { TabNav } from "@/app/_ui/tab-nav";
+import { filesPath, placeSettingsPath, teamspacePath } from "@/lib/auth/routes";
 import { listTeamspaceMembers } from "@/lib/teamspaces";
 import { requireTeamspace } from "./teamspace";
 import { TeamspaceHeader } from "./teamspace-header";
@@ -14,6 +16,7 @@ export default async function TeamspaceLayout({
 }) {
   const { id, teamspaceId } = await params;
   const { actor, teamspace } = await requireTeamspace(id, teamspaceId);
+  const place = { kind: "teamspace" as const, id: teamspaceId };
   const members = await listTeamspaceMembers(actor, teamspaceId);
 
   return (
@@ -21,7 +24,7 @@ export default async function TeamspaceLayout({
       key={teamspaceId}
       accountId={actor.accountId}
       workspaceId={id}
-      place={{ kind: "teamspace", id: teamspaceId }}
+      place={place}
     >
       <PlacePage
         header={
@@ -35,6 +38,21 @@ export default async function TeamspaceLayout({
             }}
             canManage={members.status === "ok" && members.canManage}
             canEdit={teamspace.canEdit}
+          />
+        }
+        tabs={
+          <TabNav
+            label="Bereiche des Teamspace"
+            className="px-4 md:px-6"
+            items={[
+              { title: "Seiten", href: teamspacePath(id, teamspaceId) },
+              { title: "Dateien", href: filesPath(id, place) },
+              {
+                title: "Einstellungen",
+                href: placeSettingsPath(id, place),
+                icon: "settings",
+              },
+            ]}
           />
         }
       >

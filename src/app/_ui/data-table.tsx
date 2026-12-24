@@ -176,7 +176,7 @@ export function DataTable<Row extends { id: string }>({
   icon,
   subline,
   menu,
-  rowProps,
+  rowData,
 }: {
   label: string;
   /** Either the rows or, with headings, their groups. */
@@ -197,8 +197,8 @@ export function DataTable<Row extends { id: string }>({
   /** Shown below the name on a phone only. */
   subline?: (row: Row) => string;
   menu?: (row: Row) => ReactNode;
-  /** Further attributes of a row, such as `data-drag-item`. */
-  rowProps?: (row: Row) => Record<`data-${string}`, string>;
+  /** Attributes of the row, such as those of `DragArea`. */
+  rowData?: (row: Row) => Record<`data-${string}`, string | undefined>;
 }) {
   const width = 1 + columns.length + (menu ? 1 : 0);
   return (
@@ -241,8 +241,8 @@ export function DataTable<Row extends { id: string }>({
               return (
                 <tr
                   key={row.id}
+                  {...rowData?.(row)}
                   role="row"
-                  {...rowProps?.(row)}
                   className={rowLook}
                 >
                   <NameCell>{renderName(row, usual)}</NameCell>

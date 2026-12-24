@@ -14,6 +14,7 @@ import {
 } from "./description";
 import { hideTargets } from "./hide-targets";
 import { legacyState } from "./legacy";
+import { countMentions } from "./mentions";
 import { mergeWrite } from "./merge";
 import { openPage, renderPage } from "./output";
 import { prepareWrite } from "./prepare";
@@ -33,6 +34,7 @@ export const TASKS = {
   relinkFiles,
   mergeWrite,
   convertMarkdown,
+  countMentions,
   splitTitle,
   analyzeDocuments,
   linkDocuments,

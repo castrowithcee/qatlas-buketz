@@ -298,3 +298,28 @@ export function newPagePath(
   const path = pagePath(workspaceId, place, "neu");
   return parentId ? `${path}?unter=${parentId}` : path;
 }
+
+/** Where the files of a place are shown, or without a place those of the whole workspace. */
+export function filesPath(workspaceId: string, place: Place | null): string {
+  if (!place) return `/workspaces/${workspaceId}/dateien`;
+  const path = place.kind === "project" ? projectPath : teamspacePath;
+  return `${path(workspaceId, place.id)}/dateien`;
+}
+
+/** One folder there; without a folder their top. */
+export function fileFolderPath(
+  workspaceId: string,
+  place: Place | null,
+  folderId: string | null,
+): string {
+  const base = filesPath(workspaceId, place);
+  return folderId ? `${base}/ordner/${folderId}` : base;
+}
+
+export function filePath(
+  workspaceId: string,
+  place: Place | null,
+  fileId: string,
+): string {
+  return `${filesPath(workspaceId, place)}/${fileId}`;
+}
