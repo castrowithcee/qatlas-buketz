@@ -154,10 +154,14 @@ test("shares a view with „oder“, sorting and groups, and keeps a personal on
   await button(page, "Ansicht „Engpass“ bearbeiten").click();
   await item(page, "Für die Base teilen").click();
   await expect(page.getByText(/ist für die Base geteilt/)).toBeVisible();
+  await expect(page).toHaveURL(/ansicht=/);
+  const shared = new URL(page.url()).searchParams.get("ansicht")!;
   await button(page, "Neue Ansicht").click();
   await item(page, "Tabelle").click();
   await nameView(page, "Nur meine");
-  await expect(view(page, "Nur meine")).toBeVisible();
+  await expect(view(page, "Nur meine")).toHaveAttribute("aria-current", "page");
+  // WebKit gives up a page.goto() for a change of the address that is still on its way.
+  await expect(page).not.toHaveURL(new RegExp(shared));
 
   await colleague.signIn();
   await page.goto(base.path);
