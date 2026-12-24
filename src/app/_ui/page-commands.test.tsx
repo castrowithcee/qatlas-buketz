@@ -448,11 +448,11 @@ describe("dragging a page", () => {
       .getAllByRole("status")
       .map(({ textContent }) => textContent)
       .join(" ");
-  const from = (parentId: string | null, after: string | null) => ({
-    parentId,
-    after,
-    place,
-  });
+  const from = (
+    parentId: string | null,
+    after: string | null,
+    files: string[] = [],
+  ) => ({ parentId, after, place, files });
 
   it("names what a drop does, and marks only what takes the page", async () => {
     await open(page("a"), page("a1", "a"), page("b"));
@@ -485,7 +485,7 @@ describe("dragging a page", () => {
     answer = () => ({
       status: "done",
       message: "Liegt in „Shop“.",
-      from: from(null, `${run}a`),
+      from: from(null, `${run}a`, ["f1", "f2"]),
     });
     drag("b", screen.getByTestId("goal"));
     await release();
@@ -514,6 +514,7 @@ describe("dragging a page", () => {
       targetId: place.id,
       parentId: "",
       after: `${run}a`,
+      files: "f1,f2",
     });
     expect(said()).toContain("Wieder da.");
   });

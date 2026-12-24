@@ -227,6 +227,7 @@ export function PageCommands({
             targetId: from.place.id,
             parentId: from.parentId ?? "",
             after: from.after ?? "",
+            files: from.files.join(","),
           },
         );
         reloadPlace(now.place.id);

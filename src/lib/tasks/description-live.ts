@@ -11,7 +11,11 @@ import {
 } from "@/lib/pages/collab";
 import type { PageCopy } from "@/lib/pages/collab/copy";
 import { listTargets } from "@/lib/pages/collab/targets";
-import { selectTitles, type TargetTitle } from "@/lib/pages/content-titles";
+import {
+  holdFiles,
+  selectTitles,
+  type TargetTitle,
+} from "@/lib/pages/content-titles";
 import { markdownToPage } from "@/lib/pages/format/read";
 import { UUID } from "@/lib/pages/read";
 import {
@@ -264,6 +268,7 @@ export function storeLiveDescription(
     if (!change) {
       return { status: "stored", revision: head.revision, updates: missed };
     }
+    await holdFiles(client, newTargets);
     const seen = await selectSeen(client, taskId, newTargets);
     const [target] = withoutSeen(
       newTargets,

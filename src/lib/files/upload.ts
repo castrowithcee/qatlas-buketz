@@ -130,6 +130,14 @@ async function findDestination(
   return { status: "ok", workspaceId, projectId, teamspaceId, name };
 }
 
+type UploadPlace = Pick<
+  Destination,
+  "workspaceId" | "projectId" | "teamspaceId"
+> & {
+  /** Of a new version, whose upload changes the place with the file. */
+  fileId?: string;
+};
+
 /**
  * Registers contents that are about to be written, so that they leave a trace, and returns their
  * storage keys. What becomes of them takes the entry away in its transaction.
@@ -137,7 +145,7 @@ async function findDestination(
 export async function registerContents(
   client: PoolClient,
   actor: Actor,
-  place: Pick<Destination, "workspaceId" | "projectId" | "teamspaceId">,
+  place: UploadPlace,
   count: number,
 ): Promise<string[]> {
   const keys = Array.from({ length: count }, createStorageKey);
@@ -149,13 +157,13 @@ export async function registerContents(
 export async function registerKeys(
   client: PoolClient,
   actor: Actor,
-  place: Pick<Destination, "workspaceId" | "projectId" | "teamspaceId">,
+  place: UploadPlace,
   keys: string[],
 ): Promise<void> {
   await client.query(
     `INSERT INTO file_upload
-       (storage_key, workspace_id, project_id, teamspace_id, created_by, created_by_token)
-     SELECT key, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid
+       (storage_key, workspace_id, project_id, teamspace_id, created_by, created_by_token, file_id)
+     SELECT key, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::uuid
        FROM unnest($1::text[]) AS key`,
     [
       keys,
@@ -164,6 +172,7 @@ export async function registerKeys(
       place.teamspaceId,
       actor.accountId,
       actor.tokenId ?? null,
+      place.fileId ?? null,
     ],
   );
 }
@@ -176,7 +185,9 @@ export function beginUpload(
   return withActingAccount(actor, async (client) => {
     const destination = await findDestination(client, target);
     if (destination.status !== "ok") return destination;
-    const [storageKey] = await registerContents(client, actor, destination, 1);
+    const fileId = "fileId" in target ? target.fileId : undefined;
+    const place = { ...destination, fileId };
+    const [storageKey] = await registerContents(client, actor, place, 1);
     return {
       status: "begun" as const,
       upload: { storageKey: storageKey!, target },

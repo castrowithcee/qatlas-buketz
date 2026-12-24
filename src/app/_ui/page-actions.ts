@@ -18,6 +18,7 @@ import {
   PAGE_MOVE_MAX_PAGES,
   PAGE_TITLE_MAX_LENGTH,
   previewPageMove,
+  type PageFiles,
   type PageMovePreview,
   type PageMoveTarget,
   type PagePlace,
@@ -25,6 +26,7 @@ import {
   type PageView,
   type PlaceMoveRefusal,
 } from "@/lib/pages";
+import { ConversionError } from "@/lib/pages/collab";
 
 // The page actions of every kind of place. The hidden inputs name the place, and the operations
 // treat an id of another kind as unknown.
@@ -93,7 +95,11 @@ export async function createPageAction(
 type PageNow = Pick<PageView, "title" | "type" | "typeName" | "version">;
 
 /** Where a page was before it moved, for "back". */
-export type PageOrigin = PageStanding & { place: PagePlace };
+export type PageOrigin = PageStanding & {
+  place: PagePlace;
+  /** Those that went along. The way back takes these and no others. */
+  files: string[];
+};
 
 export type PageAnswer = { message: string } & (
   | {
@@ -133,6 +139,8 @@ const NOT_MOVED = {
   version_conflict:
     "Die Seite wurde inzwischen geändert. Nichts wurde verschoben, du siehst den aktuellen Stand. Versuche es bei Bedarf erneut.",
 } as const;
+const BUSY =
+  "Das geht gerade nicht, weil zu viel zu tun ist. Nichts wurde verschoben. Versuche es gleich noch einmal.";
 const PLACE_GONE =
   "Dorthin lässt sich die Seite nicht mehr verschieben. Wähle einen anderen Ort.";
 
@@ -215,7 +223,8 @@ async function move({
     ...positionOf(form),
   });
   if (result.status === "moved") {
-    return done(`„${page.title}“ verschoben.`, { ...result.before, place });
+    const from = { ...result.before, place, files: [] };
+    return done(`„${page.title}“ verschoben.`, from);
   }
   // Shows the current state along with why nothing happened.
   refresh();
@@ -243,9 +252,9 @@ async function arrived(
   { actor, workspaceId, place, form }: Asked,
   target: PagePlace,
   message: string,
-  before: PageStanding,
+  { before, files }: { before: PageStanding; files: PageFiles },
 ): Promise<PageAnswer> {
-  const from = { ...before, place };
+  const from = { ...before, place, files: files.moving };
   const openPageId = field(form, "openPageId");
   if (openPageId && (await getPageView(actor, target, openPageId))) {
     // No refresh: the address has no page any more, and the client leaves it first.
@@ -306,7 +315,7 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
         asked,
         target,
         `„${page.title}“ liegt jetzt in „${target.name}“.`,
-        result.before,
+        result,
       );
     case "version_conflict":
       return {
@@ -342,21 +351,24 @@ async function putBack(asked: Asked): Promise<PageAnswer> {
     );
   }
   const { version } = page;
+  const files = { only: field(form, "files").split(",") };
   const wanted = positionOf(form);
   let to = wanted;
   for (;;) {
-    const result =
+    const elsewhere =
       target === place
-        ? await movePage(actor, page.id, { version, ...to })
-        : await movePageToPlace(actor, page.id, target, version, to);
+        ? null
+        : await movePageToPlace(actor, page.id, target, version, to, files);
+    const result =
+      elsewhere ?? (await movePage(actor, page.id, { version, ...to }));
     if (result.status === "moved") {
       const message =
         to === wanted
           ? `„${page.title}“ liegt wieder an der alten Stelle.`
           : `„${page.title}“ ist zurück, aber nicht genau an der alten Stelle: Dort hat sich inzwischen etwas geändert.`;
-      return target === place
-        ? done(message)
-        : arrived(asked, target, message, result.before);
+      return elsewhere?.status === "moved"
+        ? arrived(asked, target, message, elsewhere)
+        : done(message);
     }
     if (result.status === "invalid_after" && to.after !== undefined) {
       to = { parentId: to.parentId, after: undefined };
@@ -367,6 +379,16 @@ async function putBack(asked: Asked): Promise<PageAnswer> {
     } else {
       return placeRefusal(result.status as PlaceMoveRefusal["status"]);
     }
+  }
+}
+
+/** What needs the content of pages, for which there may be no time. */
+async function reading(work: Promise<PageAnswer>): Promise<PageAnswer> {
+  try {
+    return await work;
+  } catch (error) {
+    if (error instanceof ConversionError) return refused(BUSY);
+    throw error;
   }
 }
 
@@ -416,9 +438,9 @@ export async function pageAction(
     case "preview":
     case "drop":
     case "relocate":
-      return relocate(asked);
+      return reading(relocate(asked));
     case "back":
-      return putBack(asked);
+      return reading(putBack(asked));
     default:
       return refused("Die Anfrage ist unvollständig. Lade die Seite neu.");
   }

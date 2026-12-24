@@ -6,6 +6,7 @@ export { readTargetTitles } from "./content-titles";
 export * from "./content-write";
 export * from "./from-file";
 export * from "./move";
+export type { PageFiles, ReadPage } from "./move-files";
 export * from "./read";
 export * from "./rules";
 export * from "./teamspace-use";

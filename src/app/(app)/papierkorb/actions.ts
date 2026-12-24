@@ -10,6 +10,7 @@ import type {
 import type { HitPage } from "@/app/_ui/search/search-results";
 import type { Actor } from "@/lib/auth/actor";
 import { previewPageRestoration, restorePage } from "@/lib/pages";
+import { ConversionError } from "@/lib/pages/collab";
 import { listRestoreTargets, type RestoreTarget } from "@/lib/search";
 import { previewTaskRestoration, restoreTask } from "@/lib/tasks";
 import { currentActor } from "../own-workspaces";
@@ -35,6 +36,8 @@ const INVALID = "Diese Anfrage ist ungültig. Lade die Seite neu.";
 const SIGNED_OUT = "Du bist nicht mehr angemeldet. Lade die Seite neu.";
 const GONE =
   "Nichts wurde wiederhergestellt. Es liegt nicht mehr in deinem Papierkorb: Jemand hat es inzwischen wiederhergestellt oder endgültig gelöscht, oder du darfst dort nicht mehr bearbeiten.";
+const BUSY =
+  "Das geht gerade nicht, weil zu viel zu tun ist. Nichts wurde wiederhergestellt. Versuche es gleich noch einmal.";
 const NO_TARGET =
   "Nichts wurde wiederhergestellt. Dorthin geht es nicht mehr, weil es den Ort nicht mehr gibt oder dir dort das Recht fehlt. Wähle einen anderen Ort.";
 
@@ -93,6 +96,16 @@ async function targetOf(actor: Actor, { kind, workspaceId, targetId }: Input) {
   );
 }
 
+/** What needs the content of pages, for which there may be no time. */
+async function reading<T>(work: Promise<T>): Promise<T | RestoreRefusal> {
+  try {
+    return await work;
+  } catch (error) {
+    if (error instanceof ConversionError) return refused(BUSY);
+    throw error;
+  }
+}
+
 async function previewOf(
   actor: Actor,
   input: Input,
@@ -128,7 +141,7 @@ export async function previewRestoreAction(
   if (!actor) return refused(SIGNED_OUT);
   const parsed = restorationSchema.safeParse(input);
   if (!parsed.success || !parsed.data.targetId) return refused(INVALID);
-  return previewOf(actor, parsed.data);
+  return reading(previewOf(actor, parsed.data));
 }
 
 export async function restoreAction(
@@ -140,7 +153,7 @@ export async function restoreAction(
   if (!parsed.success) return refused(INVALID);
   const { kind, id, version, targetId, seen } = parsed.data;
   if (targetId) {
-    const preview = await previewOf(actor, parsed.data);
+    const preview = await reading(previewOf(actor, parsed.data));
     if (preview.status !== "preview") return preview;
     if (preview.seen !== seen) {
       return {
@@ -156,7 +169,8 @@ export async function restoreAction(
   } else {
     const target = targetId ? await targetOf(actor, parsed.data) : undefined;
     if (targetId && !target) return refused(NO_TARGET);
-    result = await restorePage(actor, id, version, target);
+    result = await reading(restorePage(actor, id, version, target));
+    if (result.status === "refused") return result;
   }
   if (result.status !== "restored") return refusalOf(result);
   refresh();
