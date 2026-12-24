@@ -5,17 +5,29 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import Ajv2020 from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { workspaceExportSchema } from "@/lib/api/endpoints/workspace-export";
+import { PAGE_ARCHIVE_FORMAT_VERSION } from "@/lib/export/page-format";
+import { WORKSPACE_EXPORT_FORMAT_VERSION } from "@/lib/export/workspace-format";
+import {
+  BASE_FORMAT_VERSION,
+  baseFormatSchema,
+} from "@/lib/import/bases/format";
 import { BUKETZ_CSV_MARKER } from "@/lib/import/buketz-csv";
 import { analyzeCsv, convertCsv, type CsvOptions } from "@/lib/import/columns";
 import { decodeCsv } from "@/lib/import/csv";
 import { IMPORT_FORMAT_VERSION, importFormatSchema } from "@/lib/import/format";
+import { readManifest } from "@/lib/import/pages/archive-manifest";
 import { markdownToPage } from "@/lib/pages/format/read";
 import { MARKS, NODES } from "@/lib/pages/format/schema";
 import { FORMAT_VERSION, type Page } from "@/lib/pages/format/types";
 import { checkPage } from "@/lib/pages/format/validate";
 import { pageToMarkdown } from "@/lib/pages/format/write";
 import {
+  AUTOMATION_EVENT,
+  BASE_WEBHOOK_EVENTS,
   TEST_EVENT,
   WEBHOOK_EVENTS,
   WEBHOOK_PAYLOAD_VERSION,
@@ -48,6 +60,16 @@ const FORMATS: Record<string, Format> = {
       expect(importFormatSchema.parse(file)).toEqual(file);
     },
   },
+  "import-base": {
+    constant: "BASE_FORMAT_VERSION",
+    version: BASE_FORMAT_VERSION,
+    extension: "json",
+    read(sample, version) {
+      const file = JSON.parse(sample.toString());
+      expect(file.formatVersion).toBe(version);
+      expect(baseFormatSchema.parse(file)).toEqual(file);
+    },
+  },
   "import-csv": {
     constant: "BUKETZ_CSV_MARKER",
     version: Number(/CSV (\d+)\)$/.exec(BUKETZ_CSV_MARKER)?.[1]),
@@ -75,6 +97,35 @@ const FORMATS: Record<string, Format> = {
       });
       expect(unknown).toEqual([]);
       expect(markdownToPage(pageToMarkdown(page)).ok).toBe(true);
+    },
+  },
+  // Nothing in the app reads it. Members may be added, but none may go away or change its type.
+  "workspace-export": {
+    constant: "WORKSPACE_EXPORT_FORMAT_VERSION",
+    version: WORKSPACE_EXPORT_FORMAT_VERSION,
+    extension: "json",
+    read(sample, version) {
+      const file = JSON.parse(sample.toString());
+      expect(file.formatVersion).toBe(version);
+      const schema = z.toJSONSchema(workspaceExportSchema, {
+        override: ({ jsonSchema }) => {
+          delete jsonSchema.required;
+          if (jsonSchema.properties) jsonSchema.additionalProperties ??= false;
+        },
+      });
+      const ajv = new Ajv2020({ strict: false, validateFormats: false });
+      expect(ajv.validate(schema, file), ajv.errorsText()).toBe(true);
+    },
+  },
+  // The manifest. The contents beside it are blocks.
+  "page-archive": {
+    constant: "PAGE_ARCHIVE_FORMAT_VERSION",
+    version: PAGE_ARCHIVE_FORMAT_VERSION,
+    extension: "json",
+    read(sample, version) {
+      const manifest = JSON.parse(sample.toString());
+      expect(manifest.formatVersion).toBe(version);
+      expect(readManifest(sample)).toEqual({ status: "ok", manifest });
     },
   },
   // The database writes the payload, the integration tests compare a delivered one with these.
@@ -290,23 +341,46 @@ describe("samples of the formats", () => {
 });
 
 describe("the webhook payload", () => {
-  it("has the version that the database writes", () => {
-    const migrations = `${root}/db/migrations`;
-    const number = (file: string) => Number(/^V(\d+)__/.exec(file)?.[1]);
-    const bodies = readdirSync(migrations)
-      .sort((a, b) => number(a) - number(b))
-      .flatMap((file) =>
-        Array.from(
-          readFileSync(`${migrations}/${file}`, "utf8").matchAll(
-            /CREATE (?:OR REPLACE )?FUNCTION app\.webhook_payload\([\s\S]*?\$\$([\s\S]*?)\$\$/g,
-          ),
-          (match) => match[1]!,
-        ),
-      );
-    expect(/'version', (\d+)/.exec(bodies.at(-1)!)?.[1]).toBe(
-      String(WEBHOOK_PAYLOAD_VERSION),
-    );
+  it("of a base has a sample for every event", () => {
+    const messages = JSON.parse(
+      readFileSync(
+        `${root}/tests/compat/webhooks/bases-v${WEBHOOK_PAYLOAD_VERSION}.json`,
+        "utf8",
+      ),
+    ) as { version: number; type: string }[];
+    for (const { version } of messages) {
+      expect(version).toBe(WEBHOOK_PAYLOAD_VERSION);
+    }
+    expect([...new Set(messages.map(({ type }) => type))]).toEqual([
+      ...BASE_WEBHOOK_EVENTS,
+      AUTOMATION_EVENT,
+      TEST_EVENT,
+    ]);
   });
+
+  it.each(["webhook_payload", "base_webhook_payload"])(
+    "has the version that app.%s writes",
+    (name) => {
+      const migrations = `${root}/db/migrations`;
+      const number = (file: string) => Number(/^V(\d+)__/.exec(file)?.[1]);
+      const bodies = readdirSync(migrations)
+        .sort((a, b) => number(a) - number(b))
+        .flatMap((file) =>
+          Array.from(
+            readFileSync(`${migrations}/${file}`, "utf8").matchAll(
+              new RegExp(
+                `CREATE (?:OR REPLACE )?FUNCTION app\\.${name}\\([\\s\\S]*?\\$\\$([\\s\\S]*?)\\$\\$`,
+                "g",
+              ),
+            ),
+            (match) => match[1]!,
+          ),
+        );
+      expect(/'version', (\d+)/.exec(bodies.at(-1)!)?.[1]).toBe(
+        String(WEBHOOK_PAYLOAD_VERSION),
+      );
+    },
+  );
 
   it("may gain fields but lose and retype none", () => {
     const sample = { a: "x", b: [{ c: null }], d: { e: 1 } };

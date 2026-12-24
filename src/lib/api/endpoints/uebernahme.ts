@@ -4,6 +4,10 @@ import {
   CSV_DATE_FORMATS,
   CSV_VALUE_TYPES,
 } from "@/lib/import/columns";
+import {
+  PAGE_ARCHIVE_FORMAT,
+  PAGE_ARCHIVE_FORMAT_VERSION,
+} from "@/lib/export/page-format";
 import { CSV_DELIMITERS, CSV_MAX_COLUMNS } from "@/lib/import/csv";
 import {
   IMPORT_FORMAT_VERSION,
@@ -23,7 +27,18 @@ import {
 import { normalizeTaskDate, PRIORITIES } from "@/lib/tasks/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
+import { pageParamsSchema, teamspaceParamsSchema } from "./projektwissen";
+import { workspaceExportEndpoints } from "./workspace-export";
 import { projectParamsSchema } from "./zugriff";
+
+export const pageArchiveQuerySchema = z.object({
+  subpages: z
+    .enum(["true", "false"])
+    .default("false")
+    .meta({ description: "true takes all subpages along." }),
+});
+
+const PAGE_ARCHIVE = `A ZIP in the format ${PAGE_ARCHIVE_FORMAT} in version ${PAGE_ARCHIVE_FORMAT_VERSION}: pages/page-N/ holds content.json with the blocks, page.md and page.html of each page, files/file-N/ the newest released version of every file their content shows, and manifest.json, the last entry, names them: exportedAt, source { kind, title }, pages { id, origin, parent, title, type, content, markdown, html } with parents before their children and siblings in their order, files { id, origin, name, contentType, size, sha256, path, missing }, outside { id, kind, title } and hiddenReferences. In the blocks every id of an object is one of the archive: page-N and file-N are in it, outside-N is listed in outside, "hidden" is one the account does not see and is only counted. A file without its content has path null and says why in missing: pending or blocked by the virus scan, replaced or unavailable meanwhile. origin stays the same from export to export. Only the current content, without history, links, watchers and pages in the trash. The download breaks off when the account loses access and is only complete when the archive ends with its directory. One export runs per account at a time, another one answers 429, and 503 when too many run for others, both with Retry-After.`;
 
 const counted = (
   source: string,
@@ -308,11 +323,13 @@ const previewItemShape = {
   errors: z
     .array(
       z.object({
-        code: z.enum(["missing_reference", "cycle"]).meta({
+        code: z.enum(["missing_reference", "cycle", "forbidden"]).meta({
           description:
-            "missing_reference: neither in the upload nor imported before. cycle: the tasks would wait for or lie below each other, together with what is in Buketz.",
+            "missing_reference: neither in the upload nor imported before. cycle: the tasks would wait for or lie below each other, together with what is in Buketz. forbidden: the task was imported before and the account no longer sees it.",
         }),
-        field: linkField,
+        field: linkField.nullable().meta({
+          description: "null for the task itself, only with code forbidden.",
+        }),
         references: z.array(z.string()).meta({
           description: "The ids in the source that cause it.",
         }),
@@ -569,6 +586,7 @@ const skippedRowShape = {
   }),
   reason: z.string(),
 };
+export const skippedRowSchema = z.object(skippedRowShape);
 export const SKIPPED_ROW_FIELDS = Object.keys(skippedRowShape);
 export const skippedRowListQuerySchema = listQuery(
   SKIPPED_ROW_FIELDS,
@@ -602,15 +620,49 @@ export const uebernahmeEndpoints: Endpoint[] = [
       "Needs project.view. UTF-8 with byte order mark, one row per task with a column per custom field, readable again by the CSV import. Values that a spreadsheet would run as a formula start with an apostrophe. Parents and blocking tasks outside the project have columns of their own, hidden ones are only counted. Attachments are not part of it.",
     params: projectParamsSchema,
     query: taskExportQuerySchema,
+    limit: "exports",
     responses: { 200: "binary" },
   },
   {
     method: "GET",
     path: "/api/v1/projects/{projectId}/export/pages",
-    summary: "Download the pages of a project as a ZIP of Markdown files",
+    summary: "Download the pages and boards of a project as a ZIP",
     description:
-      "Needs project.view. One file per page with title, type and id as front matter, the current content only. Projekt.md holds status, lead, period, color and links of the project as front matter, then its description.",
+      "Needs project.view. One Markdown file per page with title, type and id as front matter, the current content only. Projekt.md holds status, lead, period, color and links of the project as front matter, then its description. Each board is an .excalidraw file, whose images name their file by id only. One whose content cannot be read is a text file that says so.",
     params: projectParamsSchema,
+    limit: "exports",
+    responses: { 200: "binary" },
+  },
+  ...workspaceExportEndpoints,
+  {
+    method: "GET",
+    path: "/api/v1/pages/{pageId}/export/archive",
+    summary: "Download a page, or it with its subpages, as an archive",
+    description: `Needs project.view in the place of the page. ${PAGE_ARCHIVE}`,
+    params: pageParamsSchema,
+    query: pageArchiveQuerySchema,
+    limit: "exports",
+    responses: { 200: "binary" },
+    errors: [503],
+  },
+  {
+    method: "GET",
+    path: "/api/v1/teamspaces/{teamspaceId}/export/archive",
+    summary: "Download the pages of a teamspace as an archive",
+    description: `Needs project.view in the teamspace. ${PAGE_ARCHIVE}`,
+    params: teamspaceParamsSchema,
+    limit: "exports",
+    responses: { 200: "binary" },
+    errors: [503],
+  },
+  {
+    method: "GET",
+    path: "/api/v1/teamspaces/{teamspaceId}/export/pages",
+    summary: "Download the pages and boards of a teamspace as a ZIP",
+    description:
+      "Needs project.view in the teamspace. One Markdown file per page with title, type and id as front matter, the current content only. Each board is an .excalidraw file, whose images name their file by id only. One whose content cannot be read is a text file that says so.",
+    params: teamspaceParamsSchema,
+    limit: "exports",
     responses: { 200: "binary" },
   },
   {
@@ -669,7 +721,7 @@ export const uebernahmeEndpoints: Endpoint[] = [
     query: skippedRowListQuerySchema,
     responses: {
       200: z.object({
-        data: z.array(z.object(skippedRowShape).partial()),
+        data: z.array(skippedRowSchema.partial()),
         ...pageShape,
       }),
     },

@@ -87,11 +87,14 @@ describe("Rename", () => {
     }
   });
 
-  it("ignores Enter while the input method composes", () => {
+  it("leaves Enter and Escape to the input method while it composes", () => {
     const { save, input } = open();
     type(input, "Neu");
-    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    for (const key of ["Enter", "Escape"]) {
+      fireEvent.keyDown(input, { key, isComposing: true });
+    }
     expect(save).not.toHaveBeenCalled();
+    expect(outer).not.toHaveBeenCalled();
     expect(screen.queryByRole("textbox")).not.toBeNull();
   });
 
@@ -102,5 +105,26 @@ describe("Rename", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe("Schon vergeben.");
     expect(input.getAttribute("aria-describedby")).toBe(alert.id);
+  });
+
+  it("takes up what was typed when it is rendered anew elsewhere", () => {
+    let text = "";
+    const draft = { read: () => text, write: (next: string) => (text = next) };
+    const field = (key: string) => (
+      <Rename
+        key={key}
+        name="Alt"
+        draft={draft}
+        save={async () => {}}
+        onClose={() => {}}
+      />
+    );
+    const { rerender } = render(field("a"));
+    fireEvent.input(screen.getByRole("textbox"), { target: { value: "Neu" } });
+    rerender(field("b"));
+    const input = screen.getByRole<HTMLInputElement>("textbox");
+    expect(input.value).toBe("Neu");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(text).toBe("");
   });
 });

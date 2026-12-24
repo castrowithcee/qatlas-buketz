@@ -548,10 +548,10 @@
       }
     },
     {
-      "type": "database",
+      "type": "base",
       "attrs": {
         "id": "block0000039",
-        "database": "database-1",
+        "base": "base-1",
         "view": "view-1"
       }
     },

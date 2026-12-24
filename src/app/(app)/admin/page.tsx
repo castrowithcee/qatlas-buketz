@@ -12,6 +12,7 @@ import {
 } from "@/lib/auth/routes";
 import { AppPage } from "@/app/_ui/app-page";
 import { buttonClass } from "@/app/_ui/button";
+import { Named } from "@/app/_ui/symbol";
 import { InviteForm } from "./invite-form";
 import { WorkspaceForm } from "./workspace-form";
 
@@ -59,7 +60,13 @@ export default async function AdminPage() {
           <ul className="divide-line border-line rounded-box divide-y border">
             {workspaces.map((workspace) => (
               <li key={workspace.id} className="flex flex-col p-3 text-sm">
-                <span className="font-medium break-all">{workspace.name}</span>
+                <span className="font-medium">
+                  <Named
+                    kind="workspace"
+                    id={workspace.id}
+                    name={workspace.name}
+                  />
+                </span>
                 <span className="text-muted break-all">
                   Owner:{" "}
                   {workspace.owners.map((owner) => owner.email).join(", ")}

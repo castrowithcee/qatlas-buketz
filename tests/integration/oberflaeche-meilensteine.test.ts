@@ -87,14 +87,19 @@ const stored = () =>
 
 describe("milestones on the pages", () => {
   it("are marked in every view and can be filtered", async () => {
-    for (const view of [path, `${path}/board`, `${path}/tabelle`]) {
+    for (const view of [
+      path,
+      `${path}?darstellung=kanban`,
+      `${path}?darstellung=tabelle`,
+    ]) {
+      const and = view.includes("?") ? "&" : "?";
       const all = await page(view, "reader");
       expect(all, view).toContain("M-plain");
       expect(marks(all), view).toBe(1);
-      const only = await page(`${view}?meilenstein=ja`, "reader");
+      const only = await page(`${view}${and}meilenstein=ja`, "reader");
       expect(only, view).toContain("M-marked");
       expect(only, view).not.toContain("M-plain");
-      const others = await page(`${view}?meilenstein=nein`, "reader");
+      const others = await page(`${view}${and}meilenstein=nein`, "reader");
       expect(others, view).toContain("M-plain");
       expect(others, view).not.toContain("M-marked");
     }

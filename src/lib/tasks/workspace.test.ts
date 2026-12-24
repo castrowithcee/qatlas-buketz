@@ -11,7 +11,7 @@ const { client, statements, answer } = vi.hoisted(() => {
       statements.push({ text, values });
       if (text.includes("is_workspace_member"))
         return { rows: [{ allowed: true }] };
-      if (text.includes("AS exact")) return { rows: [{ exact: true }] };
+      if (text.includes("AS sees")) return { rows: [{ sees: true }] };
       if (text.includes("FROM field_definition"))
         return { rows: [{ id: values[1] && FIELD, type: answer.fieldType }] };
       if (text.includes("FROM field_option WHERE definition_id = $1"))
@@ -44,6 +44,7 @@ const FULL = {
   incomplete: true,
   section: [ID, null],
   parent: [ID, null],
+  due: ["soon" as const],
 };
 
 /** PostgreSQL refuses a statement with a parameter that it does not use. */
@@ -90,7 +91,7 @@ describe("the statements for the tasks of a workspace", () => {
 
   it("use every parameter for each group and type of field", async () => {
     for (const filter of [{}, FULL]) {
-      for (const groupBy of WORKSPACE_TASK_GROUPS) {
+      for (const groupBy of [...WORKSPACE_TASK_GROUPS, "due" as const]) {
         const { status } = await countWorkspaceTaskGroups(actor, ID, {
           filter,
           groupBy,

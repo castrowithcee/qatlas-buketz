@@ -1,7 +1,9 @@
 /**
- * Changes of pages that the service has not confirmed, in IndexedDB. Never a whole page. Each open page has a record
- * of its own, so that two windows do not overwrite each other.
+ * Changes of pages, descriptions and boards that the service has not confirmed, in IndexedDB. Never a whole page. Each open
+ * page has a record of its own, so that two windows do not overwrite each other.
  */
+
+import type { Patch } from "@/lib/boards/format/element";
 
 const DATABASE = "buketz-pages";
 const STORE = "unsaved";
@@ -10,11 +12,21 @@ export type LocalChange = {
   /** Of the open page that wrote it. */
   id: string;
   accountId: string;
+  /** The ID of a page, or the name of the document of a description or board. */
   pageId: string;
   /** All of them as Yjs updates, in the order they were made. */
   updates: Uint8Array[];
-  /** What was typed, for the case that the page can no longer be opened. */
+  /** What was typed, for the case that the page can no longer be opened. Nothing for a board. */
   text: string;
+  /** Only for a board, whose document may be written anew. */
+  board?: {
+    /** Of the document that `updates` belong to, null before anything of it was seen. */
+    generation: number | null;
+    /** The same as `updates`, one for each, as changed fields. */
+    patches: Patch[][];
+    /** What is in none of them: it was made in a document that is gone. */
+    carried: Patch[];
+  };
   /** Counts how often the record was written. */
   round: number;
 };

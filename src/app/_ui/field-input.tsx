@@ -1,4 +1,5 @@
-import type { FieldType, FieldValue } from "@/lib/fields";
+import type { FieldValue } from "@/lib/fields";
+import type { BaseFieldType } from "@/lib/fields/value";
 import { Check, controlClass, Select } from "./choice";
 
 export type FieldChoice = { id: string; name: string; active?: boolean };
@@ -13,6 +14,7 @@ export function FieldInput({
   type,
   name,
   label,
+  hideLabel,
   value = null,
   options = [],
   people = [],
@@ -22,9 +24,12 @@ export function FieldInput({
   maxLength,
   onChange,
 }: {
-  type: FieldType;
+  /** One that can be written: not computed and no link. */
+  type: BaseFieldType;
   name: string;
   label: string;
+  /** For an input whose name already stands beside it. */
+  hideLabel?: boolean;
   value?: FieldValue;
   /** Single and multiple choice. Inactive ones are only offered while chosen. */
   options?: FieldChoice[];
@@ -55,7 +60,9 @@ export function FieldInput({
   if (type === "multi_select") {
     return (
       <fieldset className="flex min-w-0 flex-col text-sm">
-        <legend className="max-w-full wrap-anywhere">{label}</legend>
+        <legend className={hideLabel ? "sr-only" : "max-w-full wrap-anywhere"}>
+          {label}
+        </legend>
         {offered.length === 0 && <span className="text-muted">Keine.</span>}
         {offered.map((option) => (
           <Check
@@ -88,6 +95,7 @@ export function FieldInput({
     return (
       <Select
         label={label}
+        hideLabel={hideLabel}
         name={name}
         required={required}
         {...bound}
@@ -107,8 +115,8 @@ export function FieldInput({
   }
   return (
     <label className="flex min-w-0 flex-col gap-1 text-sm">
-      <span className="break-words">{label}</span>
-      {type === "text" ? (
+      <span className={hideLabel ? "sr-only" : "break-words"}>{label}</span>
+      {type === "text" || type === "long_text" ? (
         <textarea
           name={name}
           required={required}

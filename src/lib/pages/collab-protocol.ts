@@ -1,7 +1,33 @@
-/** What the browser and the service `collab` agree on for an open page. Without imports, both load it. */
+/**
+ * What the browser and the service `collab` agree on for an open page, description of a task or board.
+ * Without imports, both load it.
+ */
 
 /** One connection is for one page. The document inside of it is named by the same ID. */
 export const collabPath = (pageId: string) => `/collab/${pageId}`;
+
+/**
+ * The same for the description of a task. Its blocks are those of the smaller schema, in the same
+ * format and the same place of the document. When the task goes to the trash, the connection only
+ * reads until the task is back. What was not confirmed by then is not asked for again.
+ */
+export const collabTaskPath = (taskId: string) => `/collab/tasks/${taskId}`;
+/** Of the document inside of it. */
+export const collabTaskName = (taskId: string) => `tasks/${taskId}`;
+
+/** The same for a board. */
+export const collabBoardPath = (boardId: string) => `/collab/boards/${boardId}`;
+/** Of the document inside of it. */
+export const collabBoardName = (boardId: string) => `boards/${boardId}`;
+
+/**
+ * What a browser signs in to a board with: the format it knows and, unless its document is still
+ * empty, the generation of that. The service tells the generation in front of the content. When the
+ * board has another one, or gets it, the connection ends with `generation`: nothing of the document
+ * may be sent again, what is not confirmed has to be made anew in an empty one.
+ */
+export const collabBoardToken = (format: number, generation?: number | null) =>
+  generation == null ? String(format) : `${format}:${generation}`;
 
 /** In bytes. A larger message ends the connection with code 1009. */
 export const COLLAB_MESSAGE_MAX_BYTES = 1_000_000;
@@ -34,15 +60,86 @@ export const COLLAB_CLOSE = {
   unauthenticated: { code: 4401, reason: "unauthenticated" },
   /** The right to edit is gone. A new connection only reads. */
   forbidden: { code: 4403, reason: "forbidden" },
+  /** The place of the board is only read since. A new connection only reads. */
+  archived: { code: 4403, reason: "archived" },
   notFound: { code: 4404, reason: "not_found" },
   /** The browser has an older or newer format of the blocks and has to load the app again. */
   format: { code: 4406, reason: "format" },
   /** The page is stored in a format newer than this app. It can be read, but not opened here. */
   pageFormat: { code: 4409, reason: "page_format" },
+  /** The board is in another document than the one of the browser. See collabBoardToken. */
+  generation: { code: 4410, reason: "generation" },
   /** The change is not stored and never will be. The browser must not send its document again. */
   invalidChange: { code: 4422, reason: "invalid_change" },
   pageTooLarge: { code: 4422, reason: "page_too_large" },
+  boardTooLarge: { code: 4422, reason: "board_too_large" },
   /** The change points to an object that the author does not see. */
   unknownTarget: { code: 4422, reason: "unknown_target" },
+  /** The change names a file that the author does not see or that lies elsewhere. */
+  unknownFile: { code: 4422, reason: "unknown_file" },
 } as const;
 export type CollabClose = (typeof COLLAB_CLOSE)[keyof typeof COLLAB_CLOSE];
+
+/**
+ * Presence is the Yjs awareness of the provider. A browser only says where its cursor is. The
+ * service writes the rest and drops everything else a browser sends.
+ */
+export type CollabPresence = {
+  /** `key` is random for each connection, `color` one of COLLAB_COLORS. */
+  user: { key: string; color: string; kind: "account" };
+  /** Yjs relative positions in the fragment of the page. Only of who may edit. */
+  cursor: { anchor: unknown; head: unknown } | null;
+};
+
+/** On a board. Both only of who may edit. */
+export type CollabBoardPresence = Pick<CollabPresence, "user"> & {
+  /** In the coordinates of the board. */
+  pointer: { x: number; y: number } | null;
+  /** IDs of elements, at most COLLAB_SELECTION_MAX. */
+  selection: string[];
+};
+/** The rest is left out. A message of that many IDs is still taken. */
+export const COLLAB_SELECTION_MAX = 100;
+
+/** Names of the text colours of pages (`--ink-*`), readable in both themes. */
+export const COLLAB_COLORS = [
+  "blue",
+  "orange",
+  "green",
+  "purple",
+  "pink",
+  "brown",
+  "red",
+  "yellow",
+] as const;
+
+/** In bytes, for a message about the own presence. A larger one is ignored. */
+export const COLLAB_PRESENCE_MAX_BYTES = 8_000;
+/** How many of those a connection may send within a second. The rest is ignored. */
+export const COLLAB_PRESENCE_PER_SECOND = 40;
+
+/** What the service tells a browser, as the payload of a stateless message in JSON. */
+export type CollabMessage =
+  /**
+   * Names of others by their key, only for who may see the history. With `replace` whatever was
+   * known before is to be forgotten.
+   */
+  | { type: "names"; replace: boolean; names: Record<string, string> }
+  /**
+   * An agent has changed these blocks, which are in the document by now. `by` is null for who may
+   * not see the history, and `name`, the person the agent acts for, for a deleted account.
+   */
+  | {
+      type: "agent";
+      blocks: string[];
+      by: { tokenName: string; name: string | null } | null;
+    };
+
+/** The same for a board. */
+export type CollabBoardMessage =
+  | Extract<CollabMessage, { type: "names" }>
+  | (Omit<Extract<CollabMessage, { type: "agent" }>, "blocks"> & {
+      elements: string[];
+    })
+  /** Of the document that follows, once for each connection. */
+  | { type: "generation"; generation: number };

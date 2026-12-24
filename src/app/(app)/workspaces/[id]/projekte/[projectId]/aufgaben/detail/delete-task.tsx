@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
+import { isItemOver } from "@/app/_ui/item-view";
 import { Sheet } from "@/app/_ui/sheet";
 import { projectPath } from "@/lib/auth/routes";
 import {
@@ -26,12 +27,16 @@ export function DeleteTask({
   version,
   title,
   onClose,
-}: ActionTask & { onClose: () => void }) {
+  onDeleted,
+}: ActionTask & {
+  onClose: () => void;
+  /** Takes over from here, unless the address is that of the deleted task. */
+  onDeleted?: (version: number) => void;
+}) {
   const router = useRouter();
   const [preview, setPreview] = useState<Preview>();
   const [refusal, setRefusal] = useState<string>();
   const [busy, startTransition] = useTransition();
-  const content = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -44,22 +49,22 @@ export function DeleteTask({
   }, [workspaceId, projectId, taskId]);
 
   function remove() {
-    // A dialog around the one of this confirmation: the task lies over a view.
-    const overView = content.current
-      ?.closest("dialog")
-      ?.parentElement?.closest("dialog");
     startTransition(async () => {
       const answer = await deleteTaskAction(
         { workspaceId, projectId, taskId },
         version,
       ).catch(() => ({ status: "refused" as const, message: FAILED }));
       if (answer.status === "refused") return setRefusal(answer.message);
+      const isOpen = window.location.pathname.endsWith(`/aufgaben/${taskId}`);
+      if (onDeleted && !isOpen) return onDeleted(answer.version);
       rememberDeletion(projectId, {
         taskId,
         version: answer.version,
         stale: true,
       });
-      if (overView) router.back();
+      const hasView = isItemOver();
+      if (onDeleted) onClose();
+      if (hasView) router.back();
       else router.replace(projectPath(workspaceId, projectId));
     });
   }
@@ -83,7 +88,7 @@ export function DeleteTask({
         </>
       }
     >
-      <div ref={content} className="flex flex-col gap-2 text-sm">
+      <div className="flex flex-col gap-2 text-sm">
         <p className="wrap-anywhere">
           „{title}“ verschwindet aus allen ihren Projekten.
         </p>

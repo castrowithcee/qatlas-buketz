@@ -1,7 +1,14 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
+import {
+  baseUrl,
+  killWorker,
+  psql,
+  psqlSession,
+  startWorker,
+  waitFor,
+} from "./stack";
 
 // The content of pages: read in three formats, joined when several write, and kept from everybody
 // without the right. Everything is created and removed with SQL.
@@ -296,11 +303,11 @@ describe("reading and writing", () => {
     await ok(await put(page.id, 1, "zwei"));
     await ok(await put(page.id, 2, "drei", "ben"));
     const jobs = sql(
-      `SELECT string_agg(concat_ws(' ', type, status, payload->>'pageId', payload->>'accountId', payload ? 'tokenId',
+      `SELECT string_agg(concat_ws(' ', type, status, payload,
                 run_at BETWEEN now() + interval '5 seconds' AND created_at + interval '1 minute', max_attempts > 1000000), ';')
-         FROM app.job WHERE key = '${page.id}'`,
+         FROM app.job WHERE key = '${page.id}' AND type <> 'notifications.mentions'`,
     );
-    expect(jobs).toBe(`page_content queued ${page.id} ${ids.ben} t t t`);
+    expect(jobs).toBe(`page_content queued {"pageId": "${page.id}"} t t`);
     const { data } = await ok<{ data: { id: string }[] }>(
       await get(`${changes}?after=${nextCursor}`),
     );
@@ -570,8 +577,8 @@ describe("pages from before there were blocks", () => {
       expect(asReader.text).not.toContain(secret);
     }
     // The task in the trash and the person who does not see the page.
-    expect(asAnna.text.match(/nicht verfügbar/g)).toHaveLength(2);
-    expect(asReader.text.match(/nicht verfügbar/g)).toHaveLength(7);
+    expect(asAnna.text.match(/Keine Berechtigung/g)).toHaveLength(2);
+    expect(asReader.text.match(/Keine Berechtigung/g)).toHaveLength(7);
     const html = await get(`${contentUrl(legacy.mixed)}?format=html`, "reader");
     const markup = await html.text();
     for (const text of [asAnna.text, asReader.text, markup]) {
@@ -806,7 +813,7 @@ describe("following the content", () => {
     expect(followed(page.id)).toMatch(/^99 .*"drei"/);
   });
 
-  it("makes the entry without content when the last writer lost the right", async () => {
+  it("follows also when the last writer lost the right", async () => {
     const token = createApiTokenValue();
     sql(
       `INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ('${ids.ben}', 'r ${run}', '${token.hash}', 'r')`,
@@ -834,7 +841,7 @@ describe("following the content", () => {
     sql(`DELETE FROM app.page WHERE id = '${gone.id}'`);
     for (const page of [removed, gone]) await follow(page.id);
     for (const { id } of [revoked, removed]) {
-      expect(followed(id)).toBe("");
+      expect(followed(id)).toMatch(/^2 .*"zwei"/);
       expect(await entries(after, id)).toHaveLength(1);
     }
     expect(await entries(after, gone.id)).toEqual([]);
@@ -848,12 +855,24 @@ SELECT app.record_page_change('${removed.id}');
 COMMIT;`,
       ),
     ).toContain("only the worker");
+    // Neither does the setting of the worker open the page to an account.
+    const seen = (account: string) =>
+      psqlSession(
+        "buketz_app",
+        `BEGIN;
+SELECT set_config('buketz.acting_account', '${account}', true) \\g /dev/null
+SELECT set_config('buketz.followed_page', '${removed.id}', true) \\g /dev/null
+SELECT 'pages ' || count(*) FROM app.page WHERE id = '${removed.id}';
+ROLLBACK;`,
+      );
+    expect(seen(ids.ben)).toContain("pages 0");
+    expect(seen("")).toContain("pages 1");
   });
 
   it("follows after the worker was killed", async () => {
     let page: Page;
     let after: string;
-    compose(["kill", "worker"]);
+    await killWorker();
     try {
       page = await create("eins");
       await ok(await put(page.id, 1, "zwei"));
@@ -861,7 +880,7 @@ COMMIT;`,
       expect(followed(page.id)).toBe("");
       due(page.id);
     } finally {
-      compose(["start", "worker"]);
+      await startWorker();
     }
     await follow(page.id);
     expect(followed(page.id)).toMatch(/^2 .*"zwei"/);

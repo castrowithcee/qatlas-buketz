@@ -1,0 +1,322 @@
+"use client";
+
+import Link from "next/link";
+import {
+  basePath,
+  baseTablePath,
+  newPagePath,
+  pagePath,
+  projectPath,
+  sharedPagesPath,
+  teamspacePath,
+} from "@/lib/auth/routes";
+import { DragArea, DragHandle, dropZone } from "./drag";
+import { Icon } from "./icons";
+import { FollowPages } from "./live-place";
+import { currentPlace, within, type NavWorkspace } from "./nav-entries";
+import { PageCommands } from "./page-commands";
+import { AddPageLink, PageTree, TreeRow } from "./page-tree";
+import { INDENTED } from "./page-tree-part";
+import { toggleNode, usePageTrees } from "./page-tree-store";
+import { PublicMark, usePublicMarks } from "./public-mark";
+import {
+  AddFirst,
+  AddPlace,
+  RowMenu,
+  type RowActions,
+} from "./sidebar-actions";
+import { Sign } from "./symbol";
+import { tableItems } from "./table-menu";
+
+export function ProjectLinks({
+  workspace,
+  pathname,
+  rows,
+}: {
+  workspace: NavWorkspace;
+  pathname: string;
+  rows: RowActions;
+}) {
+  // An archived project is listed only while it is open, so that it can be recognised.
+  const projects = workspace.projects.filter(
+    (project) =>
+      !project.archived ||
+      within(pathname, projectPath(workspace.id, project.id)),
+  );
+  if (projects.length === 0) {
+    return workspace.canCreate ? (
+      <AddFirst onClick={() => void rows.create("project")}>
+        Erstes Projekt anlegen
+      </AddFirst>
+    ) : (
+      <p className="text-muted px-2 text-sm">Keine Projekte.</p>
+    );
+  }
+  return (
+    <ul aria-label={workspace.name}>
+      {projects.map((project) => {
+        const href = projectPath(workspace.id, project.id);
+        const label = `${project.name}${project.archived ? " (archiviert)" : ""}`;
+        const rename = rows.field("project", project.id);
+        return (
+          <li
+            key={project.id}
+            {...(project.canEdit && dropZone({ ...project, kind: "project" }))}
+            className="group hover:bg-hover has-[[aria-current]]:bg-active rounded-control flex items-center pl-4"
+          >
+            {rename ? (
+              <span className="min-w-0 flex-1 py-px">{rename}</span>
+            ) : (
+              <Link
+                href={href}
+                aria-current={currentPlace(pathname, href)}
+                title={label}
+                className="text-muted aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-sm aria-[current]:font-semibold"
+              >
+                <Sign kind="project" id={project.id} />
+                <span className="min-w-0 truncate">{label}</span>
+              </Link>
+            )}
+            {rows.projectMenu(project)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The way to the pages that are shared with the account, in line with the teamspaces below. */
+function SharedPagesLink({
+  workspaceId,
+  pathname,
+}: {
+  workspaceId: string;
+  pathname: string;
+}) {
+  const href = sharedPagesPath(workspaceId);
+  return (
+    <Link
+      href={href}
+      aria-current={currentPlace(pathname, href)}
+      className="hover:bg-hover text-muted aria-[current]:bg-active aria-[current]:text-fg rounded-control min-h-target flex items-center py-1 pr-2 text-sm aria-[current]:font-semibold"
+    >
+      <span className="flex w-[32px] shrink-0 justify-center pointer-coarse:w-[44px]">
+        <Icon name="share" />
+      </span>
+      <span className="min-w-0 truncate">Mit mir geteilt</span>
+    </Link>
+  );
+}
+
+/** The teamspaces of a workspace, each with its pages to fold out, after what is shared by page. */
+export function TeamspaceLinks({
+  workspace,
+  pathname,
+  rows,
+}: {
+  workspace: NavWorkspace;
+  pathname: string;
+  rows: RowActions;
+}) {
+  const { open } = usePageTrees();
+  const marks = usePublicMarks();
+  const shared = workspace.hasShared && (
+    <SharedPagesLink workspaceId={workspace.id} pathname={pathname} />
+  );
+  if (workspace.teamspaces.length === 0) {
+    return (
+      <>
+        {shared}
+        {workspace.canCreateTeamspace && (
+          <AddFirst onClick={() => void rows.create("teamspace")}>
+            Ersten Teamspace anlegen
+          </AddFirst>
+        )}
+      </>
+    );
+  }
+  const shown = workspace.teamspaces.some(({ id }) => open.has(id));
+  return (
+    <>
+      {shown && <FollowPages workspaceId={workspace.id} />}
+      {shared}
+      <ul aria-label={`Wissen in ${workspace.name}`}>
+        {workspace.teamspaces.map((teamspace) => {
+          const { id, name, canEdit, canManage } = teamspace;
+          const place = { kind: "teamspace", id } as const;
+          const href = teamspacePath(workspace.id, id);
+          const newPage = newPagePath(workspace.id, place);
+          // In the open tree the page itself is marked.
+          const onPage =
+            open.has(id) &&
+            pathname !== newPage &&
+            pathname.startsWith(pagePath(workspace.id, place, ""));
+          return (
+            <li key={id} {...(canEdit && dropZone({ ...place, name }))}>
+              <TreeRow
+                name={name}
+                href={href}
+                sign={<Sign kind="teamspace" id={id} />}
+                current={onPage ? undefined : currentPlace(pathname, href)}
+                fold={{
+                  open: open.has(id),
+                  label: `Seiten von ${name}`,
+                  onToggle: () => toggleNode(id),
+                }}
+                rename={rows.field("teamspace", id)}
+                detail={marks.teamspaces.includes(id) && <PublicMark />}
+                actions={
+                  <>
+                    {rows.teamspaceMenu(teamspace)}
+                    {canEdit && (
+                      <AddPageLink
+                        href={newPage}
+                        label={`Seite in ${name} anlegen`}
+                      />
+                    )}
+                  </>
+                }
+              />
+              {open.has(id) && (
+                <PageCommands
+                  workspaceId={workspace.id}
+                  place={place}
+                  canEdit={canEdit}
+                  sharesFrom={canManage ? name : undefined}
+                  className={INDENTED}
+                >
+                  <PageTree
+                    workspaceId={workspace.id}
+                    place={place}
+                    canEdit={canEdit}
+                  />
+                </PageCommands>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+/** The bases of a workspace, each with its tables to fold out. */
+export function BaseLinks({
+  workspace,
+  pathname,
+  rows,
+}: {
+  workspace: NavWorkspace;
+  pathname: string;
+  rows: RowActions;
+}) {
+  const { open } = usePageTrees();
+  const { tables: tableActions } = rows;
+  if (workspace.bases.length === 0) {
+    return workspace.canCreateBase ? (
+      <AddFirst onClick={() => void rows.create("base")}>
+        Erste Base anlegen
+      </AddFirst>
+    ) : null;
+  }
+  return (
+    <ul aria-label={`Bases in ${workspace.name}`}>
+      {workspace.bases.map((base) => {
+        const { id, name, tables, canManage } = base;
+        const href = basePath(workspace.id, id);
+        // In the open list the table itself is marked.
+        const onTable =
+          open.has(id) &&
+          tables.some(
+            (table) => pathname === baseTablePath(workspace.id, id, table.id),
+          );
+        return (
+          <li key={id}>
+            <TreeRow
+              name={name}
+              href={href}
+              sign={<Sign kind="base" id={id} />}
+              current={onTable ? undefined : currentPlace(pathname, href)}
+              fold={{
+                open: open.has(id),
+                label: `Tabellen von ${name}`,
+                onToggle: () => toggleNode(id),
+              }}
+              rename={rows.field("base", id)}
+              actions={
+                <>
+                  {rows.baseMenu(base)}
+                  {canManage && (
+                    <AddPlace
+                      label={`Tabelle in ${name} anlegen`}
+                      onClick={() => {
+                        if (!open.has(id)) toggleNode(id);
+                        void tableActions.create(id);
+                      }}
+                    />
+                  )}
+                </>
+              }
+            />
+            {open.has(id) && (
+              <DragArea
+                onDrop={({ item, after }) => {
+                  const table = tables.find((entry) => entry.id === item);
+                  if (table) tableActions.move(id, table, after);
+                }}
+              >
+                <ul
+                  aria-label={`Tabellen von ${name}`}
+                  data-drag-list={id}
+                  className={INDENTED}
+                >
+                  {tables.map((table, index) => {
+                    const to = baseTablePath(workspace.id, id, table.id);
+                    const rename = tableActions.field(table.id);
+                    return (
+                      <li
+                        key={table.id}
+                        data-drag-item={canManage ? table.id : undefined}
+                        className="group hover:bg-hover has-[[aria-current]]:bg-active rounded-control flex items-center"
+                      >
+                        {canManage && (
+                          <DragHandle className="relative -mr-1 w-5 opacity-0 group-hover:opacity-100" />
+                        )}
+                        {rename ? (
+                          <span className="min-w-0 flex-1 py-px">{rename}</span>
+                        ) : (
+                          <Link
+                            href={to}
+                            draggable={false}
+                            aria-current={currentPlace(pathname, to)}
+                            title={table.name}
+                            className="text-muted aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center px-2 py-1 text-sm aria-[current]:font-semibold"
+                          >
+                            <span className="min-w-0 truncate">
+                              {table.name}
+                            </span>
+                          </Link>
+                        )}
+                        {canManage && (
+                          <span data-drag-menu className="flex shrink-0">
+                            <RowMenu
+                              name={`Tabelle ${table.name}`}
+                              items={tableItems(index, tables.length)}
+                              onSelect={(command) =>
+                                tableActions.select(id, table, command)
+                              }
+                            />
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </DragArea>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

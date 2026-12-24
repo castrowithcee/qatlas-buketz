@@ -4,6 +4,17 @@ export const HOME_PATH = "/";
 export const ACCOUNT_PATH = "/konto";
 export const KNOWLEDGE_PATH = "/wissen";
 export const NOTIFICATIONS_PATH = "/hinweise";
+/** Marks the notification as read and leads to what it is about. For a whole page load, not for a link. */
+export const openNotificationPath = (notificationId: string) =>
+  `${NOTIFICATIONS_PATH}/${notificationId}`;
+export const NOTIFICATION_SETTINGS_PATH = `${NOTIFICATIONS_PATH}/einstellungen`;
+/** Shows notifications on a device. In the root, so that it can open every page of the app. */
+export const SERVICE_WORKER_PATH = "/sw.js";
+export const SEARCH_PATH = "/suche";
+export const TRASH_PATH = "/papierkorb";
+/** The trash with only what was deleted in this place. */
+export const placeTrashPath = (placeId: string) =>
+  `${TRASH_PATH}?ort=${placeId}`;
 export const SIGN_IN_PATH = "/anmelden";
 export const FORGOT_PASSWORD_PATH = "/passwort-vergessen";
 export const NEW_PASSWORD_PATH = "/passwort-neu";
@@ -23,11 +34,33 @@ export function workspaceMembersPath(workspaceId: string): string {
 export function workspaceGroupsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/gruppen`;
 }
+export function workspaceRolesPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/rollen`;
+}
+export function workspaceRolePath(workspaceId: string, roleId: string): string {
+  return `${workspaceRolesPath(workspaceId)}/${roleId}`;
+}
+export function myTasksPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/aufgaben`;
+}
 export function workspaceProjectsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/projekte`;
 }
-export function workspaceCatalogsPath(workspaceId: string): string {
-  return `/workspaces/${workspaceId}/kataloge`;
+/** The pages the catalogs of a workspace are spread over. */
+export const CATALOG_AREAS = [
+  "status",
+  "etiketten",
+  "seitentypen",
+  "synonyme",
+] as const;
+export type CatalogArea = (typeof CATALOG_AREAS)[number];
+/** Without an area: the address that leads on to one, old anchors included. */
+export function workspaceCatalogsPath(
+  workspaceId: string,
+  area?: CatalogArea,
+): string {
+  const base = `/workspaces/${workspaceId}/kataloge`;
+  return area ? `${base}/${area}` : base;
 }
 export function workspaceFieldsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/felder`;
@@ -35,20 +68,15 @@ export function workspaceFieldsPath(workspaceId: string): string {
 export function workspaceSettingsPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/einstellungen`;
 }
+export function workspaceExportPath(workspaceId: string): string {
+  return `${workspaceSettingsPath(workspaceId)}/export`;
+}
+/** Everything public in the workspace, for its owners. */
+export function workspacePublicSharesPath(workspaceId: string): string {
+  return `${workspaceSettingsPath(workspaceId)}/freigaben`;
+}
 export function projectPath(workspaceId: string, projectId: string): string {
   return `/workspaces/${workspaceId}/projekte/${projectId}`;
-}
-export function projectBoardPath(
-  workspaceId: string,
-  projectId: string,
-): string {
-  return `${projectPath(workspaceId, projectId)}/board`;
-}
-export function projectTablePath(
-  workspaceId: string,
-  projectId: string,
-): string {
-  return `${projectPath(workspaceId, projectId)}/tabelle`;
 }
 export function projectDocumentationPath(
   workspaceId: string,
@@ -98,6 +126,14 @@ export function taskPath(
 ): string {
   return `${projectPath(workspaceId, projectId)}/aufgaben/${taskId}`;
 }
+export function commentPath(
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+  commentId: string,
+): string {
+  return `${taskPath(workspaceId, projectId, taskId)}?kommentar=${commentId}`;
+}
 /** Invitation links (/einladung/<token>); the path carries a one-time token. */
 export const INVITATION_PREFIX = "/einladung/";
 /** POST target of the invitation form; the token travels in the body. */
@@ -105,6 +141,8 @@ export const INVITATION_ACCEPT_PATH = "/einladung/annehmen";
 
 /** PWA install assets; the browser fetches them without a session (and without cookies for the manifest). */
 export const MANIFEST_PATH = "/manifest.webmanifest";
+/** There is none, but browsers ask for it on their own. */
+export const FAVICON_PATH = "/favicon.ico";
 export const APPLE_ICON_PATH = "/apple-icon";
 export const ICON_PATHS = {
   small: "/icon/192",
@@ -120,6 +158,8 @@ const PUBLIC_PAGES = new Set([
   LIBRARY_NOTICES_PATH,
   MANIFEST_PATH,
   APPLE_ICON_PATH,
+  FAVICON_PATH,
+  SERVICE_WORKER_PATH,
   ...Object.values(ICON_PATHS),
 ]);
 
@@ -129,7 +169,115 @@ const PUBLIC_PAGES = new Set([
  */
 export const API_V1_PREFIX = "/api/v1/";
 
-export type PathKind = "public" | "page" | "api" | "api-v1";
+/** The current version of a file, as a download. */
+export function fileContentPath(fileId: string): string {
+  return `${API_V1_PREFIX}files/${fileId}/content`;
+}
+
+/** What is shared with the account in a workspace, without any place. */
+export function sharedPagesPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/geteilt`;
+}
+
+/** A page for whoever has a share of it. The address does not tell where the page lies. */
+export function sharedPagePath(workspaceId: string, pageId: string): string {
+  return `${sharedPagesPath(workspaceId)}/${pageId}`;
+}
+
+/** A file that a shared page shows. Only for whoever has a share of the page. */
+export function sharedFileContentPath(pageId: string, fileId: string): string {
+  return `${API_V1_PREFIX}shared-pages/${pageId}/files/${fileId}/content`;
+}
+
+/** The rules of a workspace for looking into personal areas, and what is running. */
+export function personalAreasPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/persoenliche-bereiche`;
+}
+export function personalAreasLogPath(workspaceId: string): string {
+  return `${personalAreasPath(workspaceId)}/protokoll`;
+}
+/** What of it concerns the own area: the rules that count and who looked into it. */
+export function ownInspectionsPath(workspaceId: string): string {
+  return `${workspacePersonalPath(workspaceId)}/zugriffe`;
+}
+
+const INSPECTION_PAGES = /^\/workspaces\/[^/]+\/einsicht\//;
+/** Loading such an address opens an object and is noted, so nothing may do it ahead of time or by itself. */
+export const isInspectionPath = (path: string) => INSPECTION_PAGES.test(path);
+
+/** Whether an own inspection is still open. Opens and notes nothing. */
+export function inspectionStatePath(
+  workspaceId: string,
+  inspectionId: string,
+): string {
+  return `/api/inspections/${inspectionId}?workspace=${workspaceId}`;
+}
+
+/** What an opened inspection of a personal area shows (src/lib/inspection), or one object of it. */
+export function inspectionPath(
+  workspaceId: string,
+  inspectionId: string,
+  object?: { kind: keyof typeof INSPECTED_SEGMENTS; id: string },
+): string {
+  const base = `/workspaces/${workspaceId}/einsicht/${inspectionId}`;
+  return object
+    ? `${base}/${INSPECTED_SEGMENTS[object.kind]}/${object.id}`
+    : base;
+}
+const INSPECTED_SEGMENTS = {
+  project: "projekte",
+  page: "seiten",
+  task: "aufgaben",
+  board: "boards",
+  file: "dateien",
+} as const;
+
+/** A file of an inspected area. Each load is noted in the log of the inspection. Not for a token. */
+export function inspectedFileContentPath(
+  inspectionId: string,
+  fileId: string,
+): string {
+  return `/api/inspections/${inspectionId}/files/${fileId}/content`;
+}
+
+const PUBLIC_SHARE_PREFIX = "/s/";
+
+/** What everybody reads who has the link. The token in it is the secret; without a page its first one. */
+export function publicSharePath(token: string, pageId?: string): string {
+  const path = `${PUBLIC_SHARE_PREFIX}${token}`;
+  return pageId ? `${path}/${pageId}` : path;
+}
+
+/** A file that a public page shows. */
+export function publicFilePath(
+  token: string,
+  pageId: string,
+  fileId: string,
+): string {
+  return `${publicSharePath(token, pageId)}/dateien/${fileId}`;
+}
+
+/** The image that is the symbol of a public page. */
+export function publicSymbolPath(token: string, imageId: string): string {
+  return `${publicSharePath(token)}/symbole/${imageId}`;
+}
+
+const PUBLIC_CONTENT = /^\/s\/[^/]+\/(?:symbole\/[^/]+|[^/]+\/dateien\/[^/]+)$/;
+/** Whether an address below the prefix is that of a file or image instead of a page. */
+export const isPublicContentPath = (pathname: string): boolean =>
+  PUBLIC_CONTENT.test(pathname);
+
+/** What publicSharePath was made of; null for any other address. */
+export function readPublicSharePath(
+  pathname: string,
+): { token: string; pageId: string | null } | null {
+  const [, token, pageId = null] =
+    /^\/s\/([^/]+)(?:\/([^/]+))?$/.exec(pathname) ?? [];
+  return token ? { token, pageId } : null;
+}
+
+/** "public-share" knows neither sessions nor tokens, see src/proxy.ts. */
+export type PathKind = "public" | "public-share" | "page" | "api" | "api-v1";
 
 /**
  * Deny by default: a new route is protected unless it is added here. Static build assets
@@ -138,6 +286,7 @@ export type PathKind = "public" | "page" | "api" | "api-v1";
 export function classifyPath(pathname: string): PathKind {
   if (PUBLIC_PAGES.has(pathname)) return "public";
   if (pathname.startsWith(INVITATION_PREFIX)) return "public";
+  if (pathname.startsWith(PUBLIC_SHARE_PREFIX)) return "public-share";
   if (pathname === "/api/health") return "public";
   if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
     return "public";
@@ -153,6 +302,11 @@ export function workspaceTeamspacesPath(workspaceId: string): string {
   return `/workspaces/${workspaceId}/wissen`;
 }
 
+/** The form for a new teamspace. */
+export function newTeamspacePath(workspaceId: string): string {
+  return `${workspaceTeamspacesPath(workspaceId)}/neu`;
+}
+
 export function teamspacePath(
   workspaceId: string,
   teamspaceId: string,
@@ -160,13 +314,142 @@ export function teamspacePath(
   return `${workspaceTeamspacesPath(workspaceId)}/${teamspaceId}`;
 }
 
-type Place = { kind: "project" | "teamspace"; id: string };
+export function workspaceBasesPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/bases`;
+}
+
+/** The form for a new base. */
+export function newBasePath(workspaceId: string): string {
+  return `${workspaceBasesPath(workspaceId)}/neu`;
+}
+
+/** Leads on to the first table. */
+export function basePath(workspaceId: string, baseId: string): string {
+  return `${workspaceBasesPath(workspaceId)}/${baseId}`;
+}
+
+export function baseTablesPath(workspaceId: string, baseId: string): string {
+  return `${basePath(workspaceId, baseId)}/tabellen`;
+}
+
+export function baseRulesPath(workspaceId: string, baseId: string): string {
+  return `${basePath(workspaceId, baseId)}/regeln`;
+}
+
+export function baseTablePath(
+  workspaceId: string,
+  baseId: string,
+  tableId: string,
+): string {
+  return `${baseTablesPath(workspaceId, baseId)}/${tableId}`;
+}
+
+/** The parameter of a table that names the entry to open. */
+export const ENTRY_PARAM = "eintrag";
+
+/** The table with this entry open. */
+export function baseEntryPath(
+  workspaceId: string,
+  baseId: string,
+  tableId: string,
+  entryId: string,
+): string {
+  return `${baseTablePath(workspaceId, baseId, tableId)}?${ENTRY_PARAM}=${entryId}`;
+}
+
+/** Beside ENTRY_PARAM: the comment that is to be shown, and the notification that is read with that. */
+export const COMMENT_PARAM = "kommentar";
+export const NOTIFICATION_PARAM = "hinweis";
+/** As COMMENT_PARAM: whichever is the last one by then. */
+export const LAST_COMMENT = "letzter";
+
+/** The entry at one of its comments. */
+export function baseCommentPath(
+  workspaceId: string,
+  baseId: string,
+  tableId: string,
+  entryId: string,
+  commentId: string,
+): string {
+  return `${baseEntryPath(workspaceId, baseId, tableId, entryId)}&${COMMENT_PARAM}=${commentId}`;
+}
+
+export function baseFieldsPath(
+  workspaceId: string,
+  baseId: string,
+  tableId: string,
+): string {
+  return `${baseTablePath(workspaceId, baseId, tableId)}/felder`;
+}
+
+/** The personal areas of a workspace that the account sees; the own one opens here. */
+export function workspacePersonalPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/persoenlich`;
+}
+
+/** A personal area, the own one or one the account is invited to. */
+export function personalPath(workspaceId: string, personalId: string): string {
+  return `${workspacePersonalPath(workspaceId)}/${personalId}`;
+}
+
+type Place = { kind: "project" | "teamspace" | "personal"; id: string };
+type FilePlace = { kind: Place["kind"] | "base"; id: string };
+const PLACE_PATHS = {
+  project: projectPath,
+  teamspace: teamspacePath,
+  base: basePath,
+  personal: personalPath,
+};
 
 /** Where the page tree of a place is shown. */
 export function placePagesPath(workspaceId: string, place: Place): string {
-  return place.kind === "project"
-    ? projectDocumentationPath(workspaceId, place.id)
+  if (place.kind === "project") {
+    return projectDocumentationPath(workspaceId, place.id);
+  }
+  return place.kind === "personal"
+    ? personalPath(workspaceId, place.id)
     : teamspacePath(workspaceId, place.id);
+}
+
+/** The settings of a place, or with a segment such as "/personen" one page of them. */
+export function placeSettingsPath(
+  workspaceId: string,
+  place: FilePlace,
+  page = "",
+): string {
+  const path = PLACE_PATHS[place.kind](workspaceId, place.id);
+  return `${path}/einstellungen${page}`;
+}
+
+/** The imports of Markdown collections as pages of a place, or one of them. */
+export function pageImportPath(
+  workspaceId: string,
+  place: Place,
+  importId?: string,
+): string {
+  const base = placeSettingsPath(workspaceId, place, "/seiten-import");
+  return importId ? `${base}/${importId}` : base;
+}
+
+/** The imports into a base, or one of them; `tableId`: a CSV file goes into this table. */
+export function baseImportPath(
+  workspaceId: string,
+  baseId: string,
+  importId?: string,
+  tableId?: string,
+): string {
+  const path = placeSettingsPath(
+    workspaceId,
+    { kind: "base", id: baseId },
+    "/import",
+  );
+  const address = importId ? `${path}/${importId}` : path;
+  return tableId ? `${address}?tabelle=${tableId}` : address;
+}
+
+/** The form that creates a base from a file. */
+export function newImportedBasePath(workspaceId: string): string {
+  return `${workspaceBasesPath(workspaceId)}/importieren`;
 }
 
 /** Of a page, and with "neu" of the form for a new one. */
@@ -179,23 +462,27 @@ export function pagePath(
   return `${place.kind === "project" ? base : `${base}/seiten`}/${pageId}`;
 }
 
-export function pageVersionsPath(
+/** Where the boards of a place are listed; without a place those of the whole workspace. */
+export function placeBoardsPath(
   workspaceId: string,
-  place: Place,
-  pageId: string,
+  place: Place | null,
 ): string {
-  return `${pagePath(workspaceId, place, pageId)}/versionen`;
+  return place
+    ? `${PLACE_PATHS[place.kind](workspaceId, place.id)}/boards`
+    : `/workspaces/${workspaceId}/boards`;
 }
 
-/** One version of a page: what it changed, or with a query what it says. */
-export function pageVersionPath(
+/** Of a board. */
+export function boardPath(
   workspaceId: string,
-  place: Place,
-  pageId: string,
-  number: number,
+  place: Place | null,
+  boardId: string,
 ): string {
-  return `${pageVersionsPath(workspaceId, place, pageId)}/${number}`;
+  return `${placeBoardsPath(workspaceId, place)}/${boardId}`;
 }
+
+/** What was changed on a task or page, with its earlier versions. Takes the address of the object. */
+export const historyPath = (path: string) => `${path}/verlauf`;
 
 /** The form for a new page, with a parent for a subpage of it. */
 export function newPagePath(
@@ -205,4 +492,31 @@ export function newPagePath(
 ): string {
   const path = pagePath(workspaceId, place, "neu");
   return parentId ? `${path}?unter=${parentId}` : path;
+}
+
+/** Where the files of a place are shown, or without a place those of the whole workspace. */
+export function filesPath(
+  workspaceId: string,
+  place: FilePlace | null,
+): string {
+  if (!place) return `/workspaces/${workspaceId}/dateien`;
+  return `${PLACE_PATHS[place.kind](workspaceId, place.id)}/dateien`;
+}
+
+/** One folder there; without a folder their top. */
+export function fileFolderPath(
+  workspaceId: string,
+  place: FilePlace | null,
+  folderId: string | null,
+): string {
+  const base = filesPath(workspaceId, place);
+  return folderId ? `${base}/ordner/${folderId}` : base;
+}
+
+export function filePath(
+  workspaceId: string,
+  place: FilePlace | null,
+  fileId: string,
+): string {
+  return `${filesPath(workspaceId, place)}/${fileId}`;
 }

@@ -149,7 +149,7 @@ describe("a task in several projects", () => {
     const of = async (who: Name, filter: SearchFilter = {}) =>
       (await find("=Fund =und", who, filter)).items.map(({ id, place }) => [
         id,
-        place.id,
+        place!.id,
       ]);
     expect(await of("viewer")).toEqual([[ids.both, places.a]]);
     expect(await of("editor")).toHaveLength(1);
@@ -426,11 +426,26 @@ COMMIT;`,
       "SELECT * FROM app.search_word;",
       "SELECT * FROM app.search_kind;",
       "SELECT app.search_index('task', NULL);",
+      "SELECT app.search_entry_index('task', NULL, true);",
       "SELECT app.rebuild_search_index();",
+      "SELECT app.request_search_rebuild('task');",
+      "SELECT * FROM app.search_rebuild;",
+      "SELECT * FROM app.search_waiting_entry;",
+      "SELECT * FROM app.search_word_round;",
+      "SELECT app.is_search_word_used(gen_random_uuid(), 'x');",
     ]) {
       expect(acting("editor", statement), statement).toContain(
         "permission denied",
       );
     }
+    expect(acting("editor", "SELECT app.rebuild_search_step();")).toContain(
+      "only the worker renews the index",
+    );
+    expect(acting("editor", "SELECT app.index_waiting_entries();")).toContain(
+      "only the worker indexes many entries",
+    );
+    expect(acting("editor", "SELECT app.remove_unused_words();")).toContain(
+      "only the worker removes words",
+    );
   });
 });

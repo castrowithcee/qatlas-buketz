@@ -1,4 +1,4 @@
-import { baseUrl } from "./stack";
+import { baseUrl, compose } from "./stack";
 
 // The forms of the pages, as a browser without JavaScript sends them.
 
@@ -58,11 +58,15 @@ const filled = (fields: Fields, entered: Entered): Fields => [
 function post(
   pathname: string,
   cookie: string,
-  body: Fields,
+  body: Fields | string,
   headers: Record<string, string> = {},
 ): Promise<Response> {
-  const form = new FormData();
-  for (const [name, value] of body) form.append(name, value);
+  let sent: FormData | string = "";
+  if (typeof body === "string") sent = body;
+  else {
+    sent = new FormData();
+    for (const [name, value] of body) sent.append(name, value);
+  }
   return fetch(new URL(pathname, baseUrl), {
     method: "POST",
     headers: {
@@ -70,7 +74,7 @@ function post(
       Cookie: cookie,
       ...headers,
     },
-    body: form,
+    body: sent,
     redirect: "manual",
   });
 }
@@ -95,15 +99,118 @@ export async function callAction(
 ): Promise<string> {
   const reference = fields.find(([name]) => /^\$ACTION_\d+:0$/.test(name))![1];
   const { id } = JSON.parse(reference) as { id: string };
-  const body = filled(
-    fields.filter(([name]) => !name.startsWith("$ACTION_")),
-    entered,
-  ).map(([name, value]): [string, string] => [`_1_${name}`, value]);
+  return invoke(
+    pathname,
+    cookie,
+    id,
+    filled(
+      fields.filter(([name]) => !name.startsWith("$ACTION_")),
+      entered,
+    ),
+  );
+}
+
+/** The id of a server action that the page of an address calls without a form in its HTML. */
+export async function actionId(
+  pathname: string,
+  cookie: string,
+  action: string,
+): Promise<string> {
+  const page = await fetch(new URL(pathname, baseUrl), {
+    headers: { Cookie: cookie },
+  });
+  const scripts = new Set(
+    (await page.text()).match(/\/_next\/static\/chunks\/[^"\\ ]+\.js/g),
+  );
+  for (const script of scripts) {
+    const code = await (await fetch(new URL(script, baseUrl))).text();
+    const id = code.match(
+      new RegExp(`"([0-9a-f]{40,})",[^"]{0,200}"${action}"`),
+    )?.[1];
+    if (id) return id;
+  }
+  throw new Error(`no action ${action} on ${pathname}`);
+}
+
+async function postAction(
+  pathname: string,
+  cookie: string,
+  id: string,
+  fields: Fields,
+  argumentList: string,
+): Promise<string> {
+  const body = fields.map(([name, value]): [string, string] => [
+    `_1_${name}`,
+    value,
+  ]);
   const response = await post(
     pathname,
     cookie,
-    [...body, ["0", '[null,"$K1"]']],
+    [...body, ["0", argumentList]],
     { "Next-Action": id, Accept: "text/x-component" },
   );
+  return response.text();
+}
+
+/** Calls an action that takes its previous state and a form, and gives what it returned. */
+export const invoke = (
+  pathname: string,
+  cookie: string,
+  id: string,
+  fields: Fields,
+) => postAction(pathname, cookie, id, fields, '[null,"$K1"]');
+
+/** The same for an action that only takes the form. */
+export const invokeForm = (
+  pathname: string,
+  cookie: string,
+  id: string,
+  fields: Fields,
+) => postAction(pathname, cookie, id, fields, '["$K1"]');
+
+/** The id of an action in the build. "folder:name" picks one of several with the same name. */
+function idOf(action: string): string {
+  const [name, folder = ""] = action.split(":").reverse();
+  const manifest = JSON.parse(
+    compose([
+      "exec",
+      "-T",
+      "app",
+      "cat",
+      ".next/server/server-reference-manifest.json",
+    ]),
+  ) as {
+    node: Record<string, { exportedName?: string; filename?: string }>;
+  };
+  return Object.entries(manifest.node).find(
+    ([, { exportedName, filename = "" }]) =>
+      exportedName === name && filename.includes(folder),
+  )![0];
+}
+
+/** Calls an action that no server rendered form refers to, by its name in the build. */
+export const callByName = (
+  name: string,
+  pathname: string,
+  cookie: string,
+  fields: Fields,
+): Promise<string> =>
+  callAction(pathname, cookie, [
+    ["$ACTION_1:0", JSON.stringify({ id: idOf(name) })],
+    ...fields,
+  ]);
+
+/** The same for an action that takes plain values instead of a form. */
+export async function callWithValues(
+  name: string,
+  pathname: string,
+  cookie: string,
+  values: unknown[],
+): Promise<string> {
+  const response = await post(pathname, cookie, JSON.stringify(values), {
+    "Next-Action": idOf(name),
+    Accept: "text/x-component",
+    "Content-Type": "text/plain;charset=UTF-8",
+  });
   return response.text();
 }

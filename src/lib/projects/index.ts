@@ -13,7 +13,6 @@ import {
 import {
   addNewResponsibleGroup,
   checkResponsibleGroup,
-  isResponsibleSql,
   lockNewResponsibleGroup,
   lockResponsibleGroup,
   responsibleGroupSql,
@@ -32,6 +31,7 @@ import {
   isLastManagerError,
   strongestRoleSql,
 } from "@/lib/places";
+import { clearSymbolColor } from "@/lib/symbols/project-color";
 import { recordChange } from "@/lib/sync";
 import {
   checkDetails,
@@ -44,8 +44,15 @@ import { normalizeProjectName } from "./name";
 import type { ProjectSharing } from "./sharing";
 
 export * from "./details";
+export * from "./export";
+export * from "./handover";
+export { HANDOVER_MAX_PROJECTS } from "./handover-rules";
 export * from "./history-access";
 export * from "./members";
+export * from "./overview";
+export * from "./overview-choices";
+export * from "./overview-rules";
+export * from "./own";
 export * from "./sharing";
 export { normalizeProjectName, PROJECT_NAME_MAX_LENGTH } from "./name";
 
@@ -66,17 +73,14 @@ export type ProjectLead = { id: string; name: string };
 /** Tasks of the project that the actor sees, discarded and deleted ones aside. */
 export type ProjectProgress = { done: number; total: number };
 
-export type Project = ProjectSummary &
-  ProjectDetails & {
-    /** The lead by name. Gives no rights. */
-    lead: ProjectLead | null;
-    progress: ProjectProgress;
-  };
-
-/** A project without its details, for the navigation, which every page reads. */
-export type ProjectSummary = {
+export type Project = ProjectDetails & {
+  /** The lead by name. Gives no rights. */
+  lead: ProjectLead | null;
+  progress: ProjectProgress;
   id: string;
   workspaceId: string;
+  /** The personal area it lies in until it is handed over. Null for a project of the team. */
+  personalAreaId: string | null;
   name: string;
   archived: boolean;
   /** Values of the fields of the project itself, not of its tasks. */
@@ -141,7 +145,11 @@ export async function createProject(
   });
 }
 
-function recordProject(
+/** SQL after "p.": it lies in no personal area. */
+export const IS_TEAM_PROJECT =
+  "id NOT IN (SELECT pl.id FROM place pl WHERE pl.area_id IS NOT NULL)";
+
+export function recordProject(
   client: PoolClient,
   project: Pick<Project, "id" | "workspaceId" | "version">,
 ): Promise<void> {
@@ -155,15 +163,14 @@ function recordProject(
   });
 }
 
-const SUMMARY_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
+export const PROJECT_COLUMNS = `p.id, p.workspace_id AS "workspaceId", p.name,
+       (SELECT pl.area_id FROM place pl WHERE pl.id = p.id) AS "personalAreaId",
        p.archived_at IS NOT NULL AS archived, p.version,
        CASE WHEN app.has_project_permission(p.id, 'project.manage') THEN p.sharing END AS sharing,
        CASE WHEN app.has_project_permission(p.id, 'project.manage') THEN p.history_access END AS "historyAccess",
        ${fieldValuesSql("project_id", "p.id")} AS "customFields",
        ${responsibleGroupSql("p.id")} AS "responsibleGroup",
-       (SELECT s.name FROM (${strongestRoleSql("p.id", "app.acting_account()")}) s) AS "roleName"`;
-
-const PROJECT_COLUMNS = `${SUMMARY_COLUMNS},
+       (SELECT s.name FROM (${strongestRoleSql("p.id", "app.acting_account()")}) s) AS "roleName",
        p.status_id AS "statusId", p.lead_id AS "leadId",
        (SELECT json_build_object('id', u.id, 'name', u.name)
           FROM auth_user u WHERE u.id = p.lead_id) AS lead,
@@ -171,7 +178,7 @@ const PROJECT_COLUMNS = `${SUMMARY_COLUMNS},
        p.color, p.description, p.web_links AS "webLinks"`;
 
 /** Adds the progress, counted once for all of them. Row level security decides which tasks count. */
-async function withProgress<T extends { id: string }>(
+export async function withProgress<T extends { id: string }>(
   client: PoolClient,
   projects: T[],
 ): Promise<(T & { progress: ProjectProgress })[]> {
@@ -215,69 +222,6 @@ export function listProjects(
       [workspaceId],
     );
     return withProgress(client, result.rows);
-  });
-}
-
-/** Sort key of the last entry of a page: lower-cased name, then id. */
-export type ProjectPageCursor = { name: string; id: string };
-
-export type ProjectPage = {
-  items: Project[];
-  /** Where the next page starts; null on the last page. */
-  next: ProjectPageCursor | null;
-};
-
-/**
- * One page of the projects of a workspace that the actor sees, archived ones included, sorted by
- * lower(name), id, or of those a group is responsible for. Null when the actor is no member of the
- * workspace or its token does not reach it.
- */
-export function listProjectsPage(
-  actor: Actor,
-  workspaceId: string,
-  input: {
-    limit: number;
-    after: ProjectPageCursor | null;
-    responsibleGroupId?: string;
-  },
-): Promise<ProjectPage | null> {
-  if (!UUID.test(workspaceId)) return Promise.resolve(null);
-  return withActingAccount(actor, async (client) => {
-    const member = await client.query<{ allowed: boolean }>(
-      "SELECT app.is_workspace_member($1) AS allowed",
-      [workspaceId],
-    );
-    if (!member.rows[0]?.allowed) return null;
-    // One extra row tells whether another page follows.
-    const result = await client.query<Project & { sortName: string }>(
-      `SELECT ${PROJECT_COLUMNS}, lower(p.name) AS "sortName"
-         FROM project p
-        WHERE p.workspace_id = $1
-          AND ($2::text IS NULL OR (lower(p.name), p.id) > ($2::text, $3::uuid))
-          AND ${isResponsibleSql("p.id", "$5")}
-        ORDER BY lower(p.name), p.id
-        LIMIT $4`,
-      [
-        workspaceId,
-        input.after?.name ?? null,
-        input.after?.id ?? null,
-        input.limit + 1,
-        input.responsibleGroupId ?? null,
-      ],
-    );
-    const rows = await withProgress(client, result.rows.slice(0, input.limit));
-    const last = rows.at(-1);
-    return {
-      items: rows.map((row) => {
-        const item: Project & { sortName?: string } = { ...row };
-        delete item.sortName;
-        return item;
-      }),
-      next:
-        result.rows.length > input.limit && last
-          ? { name: last.sortName, id: last.id }
-          : null,
-    };
   });
 }
 
@@ -504,6 +448,10 @@ export async function changeProject(
       if (responsibleGroupId !== undefined && responsible === "change") {
         await setResponsibleGroup(client, projectId, responsibleGroupId);
       }
+      const { color } = checked.change;
+      if (color !== undefined && color !== before.color) {
+        await clearSymbolColor(client, before);
+      }
     } else if (fields.changes.length > 0) {
       // The policies let nobody without project.manage update the row itself.
       await client.query("SELECT app.count_project_version($1)", [projectId]);
@@ -519,13 +467,17 @@ export async function changeProject(
 
 export type WorkspaceProjects = {
   workspaceName: string;
-  projects: ProjectSummary[];
+  /** `canManage`: whether the account may rename and archive it. */
+  projects: (Pick<Project, "id" | "name" | "archived" | "version"> & {
+    canManage: boolean;
+    canEdit: boolean;
+  })[];
   canCreate: boolean;
 };
 
 /**
- * What the project list page of a workspace shows: the projects the actor sees and whether they may
- * create one. Null when the actor is no member of the workspace (the page then does not exist).
+ * What the project list page of a workspace shows: the projects of the team that the actor sees and
+ * whether they may create one. Those in personal areas are listed there, see own.ts. Null when the actor is no member of the workspace (the page then does not exist).
  */
 export function getWorkspaceProjects(
   actor: Actor,
@@ -540,10 +492,14 @@ export function getWorkspaceProjects(
       [workspaceId, actor.accountId],
     );
     if (!workspace.rows[0]) return null;
-    const projects = await client.query<ProjectSummary>(
-      `SELECT ${SUMMARY_COLUMNS}
+    const projects = await client.query<WorkspaceProjects["projects"][number]>(
+      // Read on every page for all projects, so without what is asked for each of them.
+      `SELECT p.id, p.name, p.version, p.archived_at IS NOT NULL AS archived,
+              p.id IN (SELECT app.places_with_permission('project.manage')) AS "canManage",
+              p.archived_at IS NULL
+                AND p.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit"
          FROM project p
-        WHERE p.workspace_id = $1
+        WHERE p.workspace_id = $1 AND p.${IS_TEAM_PROJECT}
         ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id`,
       [workspaceId],
     );

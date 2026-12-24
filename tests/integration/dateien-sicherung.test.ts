@@ -213,6 +213,8 @@ describe("files on the filesystem", () => {
   let archive: string;
   /** A file of a teamspace, beside the one of the project. */
   let team: { id: string; content: Uint8Array<ArrayBuffer> };
+  /** The key of what was uploaded for an import of pages, which stays for the tests of S3. */
+  let importKey: string;
 
   beforeAll(async () => {
     file = await uploadTwoVersions(baseUrl);
@@ -227,10 +229,29 @@ describe("files on the filesystem", () => {
     );
     expect(response.status).toBe(201);
     team = { id: ((await response.json()) as { id: string }).id, content };
+    const post = async (path: string, body: string) => {
+      const answer = await fetch(new URL(path, baseUrl), {
+        method: "POST",
+        headers: { ...auth, "Idempotency-Key": randomUUID() },
+        body,
+      });
+      expect(answer.status).toBe(201);
+      return answer.json();
+    };
+    const { id } = await post(
+      `/api/v1/projects/${project}/page-imports`,
+      JSON.stringify({ source: "Bericht" }),
+    );
+    // A tab in the path must not move the columns of the dump.
+    await post(`/api/v1/page-imports/${id}/files?path=a%09b.md`, "# Offen");
+    importKey = psql(
+      "postgres",
+      `SELECT storage_key FROM app.page_import_content WHERE import_id = '${id}'`,
+    );
     const log = compose(["run", "--rm", "backup"]);
     dump = writtenDump(log);
     archive = dump.replace(/\.dump$/, ".files.tar");
-    expect(log).toContain(`files written: ${archive} (3 files)`);
+    expect(log).toContain(`files written: ${archive} (4 files)`);
     target.run("up", "-d", "--wait", "db");
   }, 300_000);
 
@@ -308,11 +329,12 @@ describe("files on the filesystem", () => {
 
   it("restores every version into the empty system", () => {
     expect(target.run("run", "--rm", "restore", dump)).toContain(
-      "files restored and verified: 3",
+      "files restored and verified: 4",
     );
     target.run("up", "-d", "--wait");
     expect(target.download(file.id)).toBe(`200 ${sha256(file.second)}`);
     expect(target.download(team.id)).toBe(`200 ${sha256(team.content)}`);
+    expect(target.inRestore(`cat /data/files/${importKey}`)).toBe("# Offen");
     const sums = target.run(
       "exec",
       "-T",
@@ -410,9 +432,10 @@ describe("files in S3", () => {
     ).toContain("not reachable in the bucket");
     expect(target.isEmpty()).toBe(true);
 
-    expect(target.run("run", "--rm", "restore", dump)).toContain(
-      "files found in the bucket: 2",
-    );
+    const log = target.run("run", "--rm", "restore", dump);
+    expect(log).toContain("files found in the bucket: 2");
+    // What an import still held at the backup may be gone since.
+    expect(log).toContain("1 contents of unfinished imports are no");
     target.run("up", "-d", "--wait");
     expect(target.download(file.id)).toBe(`200 ${sha256(file.second)}`);
   }, 300_000);

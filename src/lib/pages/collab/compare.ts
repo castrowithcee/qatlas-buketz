@@ -250,6 +250,7 @@ function renderRows(
   const options: HtmlOptions = {
     titles: (kind, id) => find(kind, id)?.title,
     href: (kind, id) => find(kind, id)?.href,
+    symbols: embedded ? (kind, id) => find(kind, id)?.symbol : undefined,
     changes,
   };
   let left = MAX_HTML;

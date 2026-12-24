@@ -353,6 +353,7 @@ describe("the restriction itself", () => {
       name: "free",
       readOnly: false,
       scope: null,
+      excludesPersonal: false,
     });
     expect(await me("mixed")).toEqual({
       id: tokens.mixed.id,
@@ -369,7 +370,10 @@ describe("the restriction itself", () => {
           },
         ],
         teamspaces: [],
+        bases: [],
+        personal: [],
       },
+      excludesPersonal: false,
     });
     expect((await me("roP1")).readOnly).toBe(true);
     // Ids outside the account's reach stay without a name.
@@ -379,6 +383,8 @@ describe("the restriction itself", () => {
         { id: pr.p2, name: null, workspaceId: null, workspaceName: null },
       ],
       teamspaces: [],
+      bases: [],
+      personal: [],
     });
   });
 

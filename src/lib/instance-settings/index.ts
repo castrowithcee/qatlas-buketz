@@ -23,8 +23,10 @@ export type StoredInstanceSetting<K extends InstanceSettingKey> = {
 /** A stored value that does not fit any more counts as none. */
 export async function readInstanceSetting<K extends InstanceSettingKey>(
   key: K,
+  /** For who is in a transaction and must not wait for a second connection. */
+  run: typeof query = query,
 ): Promise<StoredInstanceSetting<K>> {
-  const { rows } = await query<{ value: unknown; version: string }>(
+  const { rows } = await run<{ value: unknown; version: string }>(
     "SELECT value, updated_at::text AS version FROM instance_setting WHERE key = $1",
     [key],
   );
@@ -52,8 +54,8 @@ export type ChangeInstanceSettingResult<
   /** Changed by somebody else since version was read. */
   | { status: "conflict" }
   /**
-   * For every lower limit of the trash. Nothing changed. entries is how many deleted tasks and pages
-   * of all workspaces would be deleted for good, to be passed on as confirmed.
+   * For every lower limit of the trash. Nothing changed. entries is how many deleted tasks, pages
+   * and files of all workspaces would be deleted for good, to be passed on as confirmed.
    */
   | (K extends "trash.max_days"
       ? { status: "confirmation_required"; entries: number }

@@ -2,20 +2,33 @@
 //
 //   npx esbuild tests/load/measure.ts --bundle --platform=node --external:pg-native --outfile=<file>.js
 //   MEASURE_ADMIN_URL=postgres://postgres:…@host/db MEASURE_APP_URL=postgres://buketz_app:…@host/db
-//     node <file>.js fill | fill-files | fill-trash | measure | explain
+//     node <file>.js fill | fill-files | fill-trash | fill-bases | measure | explain | change-bases
 //
-// fill-files adds 20000 files with 50000 characters of text each to a filled database, fill-trash
-// 15000 deleted tasks and 5000 deleted pages, both in a workspace of their own, so that the other
-// cases find the same as before. measure then has the cases for them too.
+// fill makes MEASURE_OBJECTS tasks and as many pages, by default 200000. fill-files adds 20000 files with
+// 50000 characters of text each to a filled database, fill-trash 15000 deleted tasks and 5000 deleted
+// pages, both in a workspace of their own, so that the other cases find the same as before. fill-bases adds
+// a table with MEASURE_ENTRIES entries, by default 100000, to the places of fill, and change-bases measures
+// what concerns all of them. measure then has the cases for them too, "measure <text>" only those with this
+// text in their name.
 //
 // There is no default database. fill refuses one that holds accounts, the others one that fill
 // did not fill.
+import { createHash } from "node:crypto";
 import { Client } from "pg";
 import { getNextTask } from "@/lib/agent-work";
 import { PAGE_CORE_FIELDS } from "@/lib/api/endpoints/projektwissen";
 import type { Actor } from "@/lib/auth/actor";
 import { closePool, withActingAccount } from "@/lib/db";
 import { listPages } from "@/lib/pages";
+import {
+  countProjectGroups,
+  getProjectChoices,
+  getWorkspaceProjects,
+  listProjectGroups,
+  listProjectsPage,
+  type ProjectGrouping,
+  type ProjectOrder,
+} from "@/lib/projects";
 import { search, type SearchFilter } from "@/lib/search";
 import { listChanges } from "@/lib/sync";
 import {
@@ -31,9 +44,11 @@ import {
   type WorkspaceTaskFilter,
   type WorkspaceTaskGrouping,
 } from "@/lib/tasks";
+import { baseCases, changeBases, fillBases } from "./measure-bases";
 
 const RUNS = 21;
 const MARKER = "buketz load measurement";
+const OBJECTS = Number(process.env.MEASURE_OBJECTS ?? 200_000);
 
 // Entry by entry they take many times as long as at once. As in the migrations.
 const DROP_SEARCH_INDEXES = `DROP INDEX app.search_entry_words_idx, app.search_plain_pairs_idx;`;
@@ -66,7 +81,7 @@ SET LOCAL work_mem = '256MB';
 CREATE TEMP TABLE text AS
   SELECT p.n, string_agg(w.word, ' ' ORDER BY k) AS words
     FROM (SELECT n, k, floor(50 * power(601.0::float8, pg_temp.pick('word', n * 1000 + k)) - 50)::int AS number
-            FROM generate_series(1, 200000) n, generate_series(1, 10 + n % 141) k) p
+            FROM generate_series(1, ${OBJECTS}) n, generate_series(1, 10 + n % 141) k) p
     JOIN pg_temp.word w ON w.n = p.number
    GROUP BY p.n;
 CREATE UNIQUE INDEX ON pg_temp.text (n);
@@ -78,8 +93,16 @@ INSERT INTO app.workspace (id, name) VALUES (pg_temp.id('workspace', 1), '${MARK
 INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
   SELECT pg_temp.id('workspace', 1), u.id, r.id FROM app.auth_user u, app.role r
    WHERE r.workspace_id IS NULL AND r.key = 'member';
-INSERT INTO app.project (id, workspace_id, name)
-  SELECT pg_temp.id('place', n), pg_temp.id('workspace', 1), 'Project ' || n FROM generate_series(1, 2000) n;
+INSERT INTO app.project_status (id, workspace_id, name, position, color)
+  SELECT pg_temp.id('project status', n), pg_temp.id('workspace', 1), 'State ' || n, n, 'gray'
+    FROM generate_series(1, 4) n;
+-- A tenth is without a status, a lead or a target each. The lead is one of the members below.
+INSERT INTO app.project (id, workspace_id, name, status_id, lead_id, target_date)
+  SELECT pg_temp.id('place', n), pg_temp.id('workspace', 1), 'Project ' || n,
+         CASE WHEN n % 10 <> 0 THEN pg_temp.id('project status', 1 + n % 4) END,
+         CASE WHEN n % 10 <> 1 THEN pg_temp.id('account', 3 + (n * 7 + 61) % 198) END,
+         CASE WHEN n % 10 <> 2 THEN DATE '2026-01-01' + (n % 700) END
+    FROM generate_series(1, 2000) n;
 INSERT INTO app.place (id, workspace_id, kind) SELECT id, workspace_id, 'project' FROM app.project;
 -- Account 1 is in all places, account 2 in five, the others make up three members per place.
 INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id)
@@ -152,42 +175,42 @@ INSERT INTO app.task (id, workspace_id, title, description, status_id, type_id, 
          TIMESTAMPTZ '2024-01-01' + n * interval '6 minutes',
          CASE WHEN pg_temp.pick('trash', n) < 0.02 THEN now() - interval '5 days' END
     FROM (SELECT n, 1 + floor(pg_temp.pick('priority', n) * 5)::int AS priority
-            FROM generate_series(1, 200000) n) x JOIN pg_temp.text USING (n);
+            FROM generate_series(1, ${OBJECTS}) n) x JOIN pg_temp.text USING (n);
 -- Place 1 holds 5000 tasks, the others share the rest evenly. 2 percent are in a second place.
 INSERT INTO app.task_project (task_id, project_id, workspace_id)
   SELECT pg_temp.id('task', n), pg_temp.id('place', CASE WHEN n % 40 = 0 THEN 1 ELSE 1 + n % 2000 END),
-         pg_temp.id('workspace', 1) FROM generate_series(1, 200000) n
+         pg_temp.id('workspace', 1) FROM generate_series(1, ${OBJECTS}) n
   UNION
   SELECT pg_temp.id('task', n), pg_temp.id('place', 1 + (n * 13) % 2000), pg_temp.id('workspace', 1)
-    FROM generate_series(1, 200000, 50) n;
+    FROM generate_series(1, ${OBJECTS}, 50) n;
 INSERT INTO app.task_label (task_id, workspace_id, label_id)
   SELECT DISTINCT pg_temp.id('task', n), pg_temp.id('workspace', 1), pg_temp.id('label', 1 + (n * k) % 20)
-    FROM generate_series(1, 200000) n, generate_series(1, 2) k;
+    FROM generate_series(1, ${OBJECTS}) n, generate_series(1, 2) k;
 INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, number_value)
   SELECT pg_temp.id('workspace', 1), pg_temp.id('field', 1), 'number', pg_temp.id('task', n), n % 40
-    FROM generate_series(1, 200000, 2) n;
+    FROM generate_series(1, ${OBJECTS}, 2) n;
 INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, option_ids)
   SELECT pg_temp.id('workspace', 1), pg_temp.id('field', 2), 'multi_select', pg_temp.id('task', n),
          ARRAY[pg_temp.id('option 2', 1 + n % 10), pg_temp.id('option 2', 1 + n % 7)]
-    FROM generate_series(1, 200000, 4) n;
+    FROM generate_series(1, ${OBJECTS}, 4) n;
 INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, option_id)
   SELECT pg_temp.id('workspace', 1), pg_temp.id('field', 3), 'single_select', pg_temp.id('task', n),
          pg_temp.id('option 3', 1 + n % 9)
-    FROM generate_series(1, 200000, 2) n;
+    FROM generate_series(1, ${OBJECTS}, 2) n;
 INSERT INTO app.task_parent (task_id, parent_id, workspace_id)
   SELECT pg_temp.id('task', n), pg_temp.id('task', n - 1), pg_temp.id('workspace', 1)
-    FROM generate_series(11, 200000, 10) n;
+    FROM generate_series(11, ${OBJECTS}, 10) n;
 INSERT INTO app.task_dependency (task_id, blocker_id, workspace_id)
   SELECT pg_temp.id('task', n), pg_temp.id('task', n - 1 - n % 50), pg_temp.id('workspace', 1)
-    FROM generate_series(100, 200000, 5) n;
+    FROM generate_series(100, ${OBJECTS}, 5) n;
 INSERT INTO app.task_claim (task_id, workspace_id, created_by, expires_at)
   SELECT pg_temp.id('task', n), pg_temp.id('workspace', 1), pg_temp.id('account', 1), now() + interval '30 days'
-    FROM generate_series(1, 200000, 1000) n;
+    FROM generate_series(1, ${OBJECTS}, 1000) n;
 -- The first task of place 1 has a long history, the others three entries.
 INSERT INTO app.task_history (task_id, workspace_id, created_by, field, old_value, new_value)
   SELECT pg_temp.id('task', n), pg_temp.id('workspace', 1), pg_temp.id('account', 1),
          (ARRAY['title', 'projects', 'status'])[1 + k % 3], NULL::jsonb, to_jsonb(pg_temp.id('place', k))
-    FROM generate_series(1, 200000) n, generate_series(1, 3) k
+    FROM generate_series(1, ${OBJECTS}) n, generate_series(1, 3) k
   UNION ALL
   SELECT pg_temp.id('task', 40), pg_temp.id('workspace', 1), pg_temp.id('account', 1),
          (ARRAY['title', 'projects', 'status'])[1 + k % 3], NULL::jsonb, to_jsonb(pg_temp.id('place', k))
@@ -202,7 +225,7 @@ INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, ty
               WHEN n % 40 <> 0 AND n > 2000 THEN pg_temp.id('page', n % 2000 + (n / 2000 - 1) / 5 * 2000) END,
          n, 'Page ' || n || ' ' || split_part(words, ' ', 3),
          pg_temp.id('page type', 1 + n % 4), 2, 2, pg_temp.id('account', 1)
-    FROM generate_series(1, 200000) n JOIN pg_temp.text USING (n);
+    FROM generate_series(1, ${OBJECTS}) n JOIN pg_temp.text USING (n);
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content, created_by, created_at)
   SELECT p.id, p.workspace_id, v, p.title, p.type_id, repeat('Synthetic text. ', 50), p.created_by,
          TIMESTAMPTZ '2024-01-01' + p.position::int * interval '7 minutes'
@@ -216,7 +239,7 @@ INSERT INTO app.page_content (page_id, workspace_id, revision, content)
            pg_temp.block('paragraph', 'c', b.words),
            jsonb_build_object('type', 'table', 'content', jsonb_build_array(jsonb_build_object('type', 'tableRow',
              'content', jsonb_build_array(pg_temp.block('tableCell', 'd', 'Cell'), pg_temp.block('tableCell', 'e', 'Value')))))))
-    FROM pg_temp.text a JOIN pg_temp.text b ON b.n = 1 + (a.n * 7) % 200000;
+    FROM pg_temp.text a JOIN pg_temp.text b ON b.n = 1 + (a.n * 7) % ${OBJECTS};
 INSERT INTO app.page_head (page_id, workspace_id) SELECT id, workspace_id FROM app.page;
 
 -- Two changes per object. One in a thousand concerns the workspace itself.
@@ -225,14 +248,20 @@ INSERT INTO app.change (workspace_id, seq, project_id, object_type, object_id, k
          CASE WHEN n % 1000 = 0 THEN NULL
               WHEN n % 40 = 0 THEN pg_temp.id('place', 1) ELSE pg_temp.id('place', 1 + n % 2000) END,
          CASE WHEN n % 1000 = 0 THEN 'label' WHEN n % 2 = 0 THEN 'task' ELSE 'page' END,
-         pg_temp.id(CASE WHEN n % 2 = 0 THEN 'task' ELSE 'page' END, 1 + n % 200000), 'upsert', 1
+         pg_temp.id(CASE WHEN n % 2 = 0 THEN 'task' ELSE 'page' END, 1 + n % ${OBJECTS}), 'upsert', 1
     FROM generate_series(1, 800000) n;
 INSERT INTO app.change_head (workspace_id, last_seq) VALUES (pg_temp.id('workspace', 1), 800000);
 SET session_replication_role = origin;
 INSERT INTO app.search_synonym (workspace_id, terms, keys)
   VALUES (pg_temp.id('workspace', 1), ARRAY['fastrohöung', 'verbaen', 'baba rechbaung'], '{}');
 ${DROP_SEARCH_INDEXES}
-SELECT app.rebuild_search_index();
+SELECT app.request_search_rebuild();
+COMMIT;
+ANALYZE;
+SET synchronous_commit = off;
+`;
+const INDEX_FILL = `
+BEGIN;
 ${CREATE_SEARCH_INDEXES}
 COMMIT;
 VACUUM ANALYZE;
@@ -370,6 +399,13 @@ COMMIT;
 VACUUM ANALYZE;
 `;
 
+/** The same as pg_temp.id. */
+const id = (kind: string, n: number) =>
+  createHash("md5")
+    .update(kind + n)
+    .digest("hex")
+    .replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+
 type Statement = { text: string; values: unknown[]; ms: number };
 let statements: Statement[] = [];
 
@@ -393,10 +429,27 @@ function recordStatements(): void {
   } as unknown as typeof Client.prototype.query;
 }
 
+const find =
+  (text: string, filter: SearchFilter = {}) =>
+  async (actor: Actor) => {
+    const { counts } = await search(actor, {
+      text,
+      filter,
+      limit: 25,
+      after: null,
+      counts: true,
+    });
+    return Object.values(counts!)
+      .filter(({ count }) => count > 0)
+      .map(({ count, more }) => `${more ? "more than " : ""}${count}`)
+      .join(" + ");
+  };
+
 /** The words are three in a row from the text of a file, undefined without files. */
 function cases(
   id: (kind: string, n: number) => string,
   trash: boolean,
+  bases: boolean,
   words?: string,
 ) {
   const workspace = id("workspace", 1);
@@ -489,21 +542,6 @@ function cases(
     const page = await listChanges(actor, workspace, { after, limit: 100 });
     return page.status === "ok" ? page.items.length : page.status;
   };
-  const find =
-    (text: string, filter: SearchFilter = {}) =>
-    async (actor: Actor) => {
-      const { counts } = await search(actor, {
-        text,
-        filter,
-        limit: 25,
-        after: null,
-        counts: true,
-      });
-      return Object.values(counts!)
-        .filter(({ count }) => count > 0)
-        .map(({ count, more }) => `${more ? "more than " : ""}${count}`)
-        .join(" + ");
-    };
   const operations: [string, (actor: Actor) => Promise<unknown>][] = [
     ["task list, place with 100 tasks", tasks(500, "createdAt", page)],
     ["task list, place with 5000 tasks", tasks(1, "createdAt", page)],
@@ -733,6 +771,63 @@ function cases(
     ["trash, without a text", find("", deleted)],
     ["trash, pages only", find("", { ...deleted, kind: ["page"] })],
   ];
+  const projects = (sort: ProjectOrder) => async (actor: Actor) => {
+    const result = await listProjectsPage(actor, workspace, {
+      sort,
+      limit: 50,
+      after: null,
+    });
+    return result.status === "ok" ? result.items.length : result.status;
+  };
+  // As the page of the overview reads them.
+  const grouped =
+    (sort: ProjectOrder, groupBy: ProjectGrouping | null) =>
+    async (actor: Actor) => {
+      const result = await listProjectGroups(actor, workspace, {
+        sort,
+        groupBy,
+        perGroup: 50,
+        rows: 500,
+      });
+      return result.status === "ok"
+        ? result.groups.reduce((sum, { items }) => sum + items.length, 0)
+        : result.status;
+    };
+  const projectActors: [string, Actor][] = [
+    ["2000 places", { accountId: id("account", 1) }],
+  ];
+  const projectOperations: [string, (actor: Actor) => Promise<unknown>][] = [
+    ["project overview, by name", projects("name")],
+    ["project overview, by progress", projects("progress")],
+    ...([null, "status", "lead"] as const).flatMap((groupBy) =>
+      (["name", "progress"] as const).map(
+        (sort): [string, (actor: Actor) => Promise<unknown>] => [
+          `project page, ${groupBy ? `grouped by ${groupBy}` : "no groups"}, by ${sort}`,
+          grouped(sort, groupBy),
+        ],
+      ),
+    ),
+    [
+      "project choices",
+      async (actor) =>
+        (await getProjectChoices(actor, workspace))?.people.length,
+    ],
+    [
+      "workspace projects",
+      async (actor) =>
+        (await getWorkspaceProjects(actor, workspace))?.projects.length,
+    ],
+    [
+      "project counts, by status",
+      async (actor) => {
+        const result = await countProjectGroups(actor, workspace, {
+          filter: {},
+          groupBy: "status",
+        });
+        return result.status === "ok" ? result.groups.length : result.status;
+      },
+    ],
+  ];
   const combine = (
     list: typeof operations,
     who: typeof actors,
@@ -747,27 +842,31 @@ function cases(
     );
   return [
     ...combine(operations, actors),
+    ...combine(projectOperations, projectActors),
     ...(words ? combine(fileOperations, fileActors) : []),
     ...combine(trashOperations, trashActors),
+    ...(bases
+      ? combine(
+          baseCases(id, find),
+          actors.filter(([, { accountId }]) =>
+            [1, 2, 203].some((n) => accountId === id("account", n)),
+          ),
+        )
+      : []),
   ];
 }
 
 async function measure(
   explain: boolean,
   trash: boolean,
+  bases: boolean,
   words?: string,
 ): Promise<void> {
   const only = process.argv[3] ?? "";
   recordStatements();
-  const { createHash } = await import("node:crypto");
-  const id = (kind: string, n: number) =>
-    createHash("md5")
-      .update(kind + n)
-      .digest("hex")
-      .replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
   console.log("| Query | Account | Result | Median ms | Maximum ms |");
   console.log("| --- | --- | --- | ---: | ---: |");
-  for (const { name, who, actor, run } of cases(id, trash, words)) {
+  for (const { name, who, actor, run } of cases(id, trash, bases, words)) {
     if (!`${name} ${who}`.includes(only)) continue;
     const times: number[] = [];
     let result: unknown;
@@ -798,23 +897,41 @@ async function measure(
   }
 }
 
+function connectApp(url: string): void {
+  const app = new URL(url);
+  Object.assign(process.env, {
+    DB_HOST: app.hostname,
+    DB_PORT: app.port || "5432",
+    DB_NAME: app.pathname.slice(1),
+    DB_USER: app.username,
+    DB_PASSWORD: decodeURIComponent(app.password),
+  });
+}
+
 async function main(): Promise<void> {
   const mode = process.argv[2];
   const { MEASURE_ADMIN_URL, MEASURE_APP_URL } = process.env;
   if (
     !MEASURE_ADMIN_URL ||
     !MEASURE_APP_URL ||
-    !["fill", "fill-files", "fill-trash", "measure", "explain"].includes(
-      mode ?? "",
-    )
+    ![
+      "fill",
+      "fill-files",
+      "fill-trash",
+      "fill-bases",
+      "measure",
+      "explain",
+      "change-bases",
+    ].includes(mode ?? "")
   ) {
     throw new Error(
-      "Expected fill, fill-files, fill-trash, measure or explain, and MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
+      "Expected fill, fill-files, fill-trash, fill-bases, measure, explain or change-bases, and MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
     );
   }
   const admin = new Client({ connectionString: MEASURE_ADMIN_URL });
   await admin.connect();
   let trash = false;
+  let bases = false;
   let words: string | undefined;
   // One by one, because VACUUM refuses to run together with others.
   const run = async (script: string) => {
@@ -828,20 +945,34 @@ async function main(): Promise<void> {
       filled: boolean;
       files: boolean;
       trash: boolean;
+      bases: boolean;
     }>(
       `SELECT NOT EXISTS (SELECT 1 FROM app.auth_user) AS empty,
               EXISTS (SELECT 1 FROM app.workspace WHERE name = $1) AS filled,
               EXISTS (SELECT 1 FROM app.file) AS files,
-              EXISTS (SELECT 1 FROM app.workspace WHERE name = 'Trash') AS trash`,
+              EXISTS (SELECT 1 FROM app.workspace WHERE name = 'Trash') AS trash,
+              EXISTS (SELECT 1 FROM app.base) AS bases`,
       [MARKER],
     );
     if (mode === "fill") {
       if (!rows[0]!.empty) throw new Error("The database holds accounts");
       await run(FILL);
+      // Step by step as the worker does it. In one block of SQL the server would not learn of the
+      // growing tables and keep to the plans for empty ones.
+      let left = true;
+      while (left) {
+        await admin.query("SELECT app.rebuild_search_step()");
+        const { rows } = await admin.query<{ left: boolean }>(
+          "SELECT EXISTS (SELECT 1 FROM app.search_rebuild) AS left",
+        );
+        left = rows[0]!.left;
+      }
+      await run(INDEX_FILL);
       return;
     }
     if (!rows[0]!.filled) throw new Error("The database is not filled");
     trash = rows[0]!.trash;
+    bases = rows[0]!.bases;
     if (mode === "fill-files") {
       if (rows[0]!.files) throw new Error("The database holds files");
       await run(FILL_FILES);
@@ -852,6 +983,18 @@ async function main(): Promise<void> {
       await run(FILL_TRASH);
       return;
     }
+    if (mode === "fill-bases") {
+      if (bases) throw new Error("The database holds bases");
+      await fillBases(admin, run, OBJECTS);
+      return;
+    }
+    if (mode === "change-bases") {
+      if (!bases) throw new Error("The database holds no bases");
+      connectApp(MEASURE_APP_URL);
+      await changeBases(admin, id, find);
+      await closePool();
+      return;
+    }
     const { rows: files } = await admin.query<{ words: string }>(
       `SELECT array_to_string((string_to_array(split_part(plain, ' | ', 2), ' '))[2:4], ' ') AS words
          FROM app.search_plain WHERE kind = 'file' ORDER BY object_id LIMIT 1`,
@@ -860,15 +1003,8 @@ async function main(): Promise<void> {
   } finally {
     await admin.end();
   }
-  const app = new URL(MEASURE_APP_URL);
-  Object.assign(process.env, {
-    DB_HOST: app.hostname,
-    DB_PORT: app.port || "5432",
-    DB_NAME: app.pathname.slice(1),
-    DB_USER: app.username,
-    DB_PASSWORD: decodeURIComponent(app.password),
-  });
-  await measure(mode === "explain", trash, words);
+  connectApp(MEASURE_APP_URL);
+  await measure(mode === "explain", trash, bases, words);
   await closePool();
 }
 

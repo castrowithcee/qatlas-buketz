@@ -9,6 +9,7 @@ import {
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  leavePlace,
   MAX_WAIT_MS,
   OFFLINE_AFTER_MS,
   QUIET_MS,
@@ -18,7 +19,6 @@ import {
 import { FollowPages, LivePlace } from "./live-place";
 import { addOpenPage, offerText } from "./open-pages";
 import { pagesChanged } from "./page-tree-store";
-import { takeHandedOver } from "./own-text";
 import { dropUnsent, taskKey, useSave } from "./use-save";
 
 const router = { refresh: vi.fn() };
@@ -53,6 +53,9 @@ class FakeSource extends EventTarget {
   }
 }
 
+/** What the next load of the page finds for the account. */
+const handedOver = () =>
+  JSON.parse(sessionStorage.getItem("buketz.unsent:lost:a") ?? "null");
 const source = () => FakeSource.all.at(-1)!;
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const change = (over: object = {}) => ({
@@ -106,6 +109,31 @@ afterEach(() => {
 });
 
 describe("LivePlace", () => {
+  it("follows the whole workspace for what its page shows", async () => {
+    render(
+      <LivePlace
+        accountId="a"
+        workspaceId="w"
+        concerns={({ type }) => type === "project"}
+      >
+        x
+      </LivePlace>,
+    );
+    source().send("cursor", {}, "c1");
+    await wait(QUIET_MS);
+    router.refresh.mockClear();
+    source().send("change", change(), "c2");
+    await wait(QUIET_MS);
+    expect(router.refresh).not.toHaveBeenCalled();
+    source().send(
+      "change",
+      change({ type: "project", id: "p", kind: "access_lost" }),
+      "c3",
+    );
+    await wait(QUIET_MS);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("reads the page again once the stream has begun", async () => {
     render(
       <LivePlace
@@ -120,6 +148,30 @@ describe("LivePlace", () => {
     source().send("cursor", {}, "c1");
     await wait(QUIET_MS);
     expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows the tasks of the team in a project of a personal area", async () => {
+    render(
+      <LivePlace
+        accountId="a"
+        workspaceId="w"
+        place={{ kind: "project", id: "p", inPersonalArea: true }}
+      >
+        x
+      </LivePlace>,
+    );
+    source().send("cursor", {}, "c1");
+    await wait(QUIET_MS);
+    for (const [change_, count] of [
+      [{ type: "task_comment", projectId: "team" }, 1],
+      [{ type: "project", projectId: "team", kind: "access_lost" }, 1],
+      [{ type: "project_section", projectId: "team" }, 0],
+    ] as const) {
+      router.refresh.mockClear();
+      source().send("change", change(change_), "c2");
+      await wait(QUIET_MS);
+      expect(router.refresh).toHaveBeenCalledTimes(count);
+    }
   });
 
   it("makes one refresh of many changes, and keeps refreshing under load", async () => {
@@ -144,6 +196,11 @@ describe("LivePlace", () => {
       "change",
       change({ type: "teamspace", projectId: null, teamspaceId: "t" }),
       "c3t",
+    );
+    source().send(
+      "change",
+      change({ type: "base_table", projectId: null, baseId: "b" }),
+      "c3b",
     );
     await wait(MAX_WAIT_MS);
     expect(router.refresh).not.toHaveBeenCalled();
@@ -185,8 +242,16 @@ describe("LivePlace", () => {
       change({ type: "page", projectId: null, teamspaceId: "t" }),
       "c4",
     );
-    source().send("expired", {}, "c5");
-    expect(vi.mocked(pagesChanged).mock.calls).toEqual([["p"], ["t"], [null]]);
+    // Trees show the symbol of a page, but not that of the place.
+    source().send("change", change({ type: "symbol", id: "s" }), "c5");
+    source().send("change", change({ type: "symbol", id: "p" }), "c6");
+    source().send("expired", {}, "c7");
+    expect(vi.mocked(pagesChanged).mock.calls).toEqual([
+      ["p"],
+      ["t"],
+      ["p"],
+      [null],
+    ]);
   });
 
   it("closes in a hidden tab and continues from the last cursor", async () => {
@@ -317,15 +382,13 @@ describe("LivePlace", () => {
     expect(JSON.stringify(sessionStorage)).not.toContain(
       "Text von anderen und",
     );
-    // For the page after the load, and only once.
-    expect(takeHandedOver("somebody")).toBeNull();
-    expect(takeHandedOver("a")).toEqual([
+    expect(handedOver()).toEqual([
       { label: "Beschreibung", text: "und mir" },
       { label: "Angabe", text: "Ganz neu" },
     ]);
-    expect(takeHandedOver("a")).toBeNull();
-    expect(Object.keys(sessionStorage)).toEqual([
+    expect(Object.keys(sessionStorage).sort()).toEqual([
       "buketz.unsent:a:project:other:task:t:title",
+      "buketz.unsent:lost:a",
     ]);
   });
 
@@ -334,6 +397,7 @@ describe("LivePlace", () => {
     const remove = addOpenPage({
       accountId: "a",
       placeId: "p",
+      name: "page",
       lose() {
         offerText({ reason: "gone", text: "Mein Text" });
         return new Promise((resolve) => (clear = resolve));
@@ -352,12 +416,12 @@ describe("LivePlace", () => {
     // The load would keep the text from being removed from the device.
     await wait(0);
     expect(reload).not.toHaveBeenCalled();
-    expect(takeHandedOver("a")).toBeNull();
+    expect(handedOver()).toBeNull();
     act(() => offerText({ reason: "gone", text: "Von gestern" }));
     clear();
     await wait(0);
     expect(reload).toHaveBeenCalledOnce();
-    expect(takeHandedOver("a")).toEqual([
+    expect(handedOver()).toEqual([
       { label: "Seite", text: "Mein Text" },
       { label: "Seite", text: "Von gestern" },
     ]);
@@ -383,6 +447,42 @@ describe("LivePlace", () => {
   });
 });
 
+describe("the parts of a tab", () => {
+  it("share one stream, which outlives a lost project and ends with the last part", async () => {
+    const sidebar = render(<FollowPages workspaceId="w" />);
+    await open();
+    expect(FakeSource.all).toHaveLength(1);
+    source().send("change", change(), "c2");
+    await wait(QUIET_MS);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    source().send(
+      "change",
+      change({ type: "project", id: "p", kind: "access_lost" }),
+      "c3",
+    );
+    expect(source().readyState).not.toBe(FakeSource.CLOSED);
+    sidebar.unmount();
+    expect(source().readyState).toBe(FakeSource.CLOSED);
+  });
+
+  it("read again what may be older than the stream when they come later", async () => {
+    render(<FollowPages workspaceId="w" />);
+    source().send("cursor", {}, "c1");
+    render(
+      <LivePlace
+        accountId="a"
+        workspaceId="w"
+        place={{ kind: "project", id: "p" }}
+      >
+        x
+      </LivePlace>,
+    );
+    await wait(QUIET_MS);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(FakeSource.all).toHaveLength(1);
+  });
+});
+
 describe("FollowPages", () => {
   it("follows the pages only, and stops with the sidebar entry", async () => {
     const { unmount } = render(<FollowPages workspaceId="w" />);
@@ -397,5 +497,32 @@ describe("FollowPages", () => {
     expect(router.refresh).not.toHaveBeenCalled();
     unmount();
     expect(source().readyState).toBe(FakeSource.CLOSED);
+  });
+});
+
+describe("a place that this tab deletes itself", () => {
+  const lost = change({ type: "project", id: "p", kind: "access_lost" });
+  it("is no surprise when the tab goes elsewhere", async () => {
+    await open();
+    const settle = leavePlace("p");
+    source().send("change", lost, "c2");
+    settle(true);
+    await wait(QUIET_MS);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+    cleanup();
+    await wait(60_000);
+    await open();
+    source().send("change", lost, "c4");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("counts as lost when the deletion was refused", async () => {
+    await open();
+    const settle = leavePlace("p");
+    source().send("change", lost, "c2");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => settle(false));
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 });

@@ -3,8 +3,11 @@
 import type { IconName } from "../icons";
 import { selectedBlocks, type FindBlocks } from "./block-range";
 import type { Change } from "./change";
-import { convertBlocks, type Target } from "./convert";
+import type { Schema } from "@tiptap/pm/model";
+import { convertBlocks, hasBlock, type Target } from "./convert";
+import { openFilePicker } from "./files/open";
 import { insertBlock } from "./insert";
+import { startReference } from "./reference";
 
 export type CatalogBlock = {
   id: string;
@@ -12,6 +15,7 @@ export type CatalogBlock = {
   /** What else somebody may look for, in lower case. */
   words: string[];
   icon: IconName;
+  target: Target;
   /** A new one at the cursor. */
   insert: Change;
   /** What is there already becomes such a block. Missing where a block holds nothing. */
@@ -29,6 +33,7 @@ const block = (
   label,
   words,
   icon,
+  target,
   insert: insertBlock(target),
   ...(target.type !== "horizontalRule" && {
     convert: (find = selectedBlocks) => convertBlocks(target, find),
@@ -105,6 +110,14 @@ export const CATALOG: CatalogBlock[] = [
     "codeblock",
   ),
   block("table", "Tabelle", "table", { type: "table" }, "table", "zeilen"),
+  {
+    id: "file",
+    label: "Datei anfügen",
+    words: ["bild", "foto", "anhang", "hochladen", "upload"],
+    icon: "file",
+    target: { type: "file" },
+    insert: openFilePicker,
+  },
   block(
     "callout",
     "Hinweis",
@@ -146,7 +159,20 @@ export const CATALOG: CatalogBlock[] = [
     "hr",
     "divider",
   ),
+  // Stands within a text, so nothing turns into one.
+  {
+    id: "reference",
+    label: "Verweis",
+    words: ["verweis", "link", "seite", "aufgabe", "projekt", "referenz"],
+    icon: "link",
+    target: { type: "reference" },
+    insert: startReference,
+  },
 ];
+
+/** Those that the schema has. */
+export const catalogOf = (schema: Schema): CatalogBlock[] =>
+  CATALOG.filter(({ target }) => hasBlock(schema, target));
 
 /** The blocks that fit to what was typed, the best first. */
 export function searchCatalog(query: string): CatalogBlock[] {

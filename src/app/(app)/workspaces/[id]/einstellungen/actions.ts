@@ -18,6 +18,8 @@ import {
   lossMessage,
   type TrashFormState,
 } from "@/app/_ui/trash-days";
+import { renameWorkspace } from "@/lib/workspaces/rename";
+import type { RenameFormState } from "./rename-form";
 
 type Denied = Extract<
   ChangeWorkspaceTrashResult["status"],
@@ -80,6 +82,40 @@ export async function changeWorkspaceTrashAction(
         entered: { ...entered, version: String(result.currentVersion) },
       };
     }
+    default:
+      return { tone: "error", message: DENIED[result.status], entered };
+  }
+}
+
+export async function renameWorkspaceAction(
+  workspaceId: string,
+  _previous: RenameFormState,
+  form: FormData,
+): Promise<RenameFormState> {
+  const actor = await getSessionActor(await headers());
+  if (!actor) redirect(SIGN_IN_PATH);
+  const entered = {
+    name: String(form.get("name") ?? ""),
+    version: Number(form.get("version")),
+  };
+  const result = await renameWorkspace(actor, workspaceId, entered);
+  switch (result.status) {
+    case "changed":
+      refresh();
+      return { tone: "info", message: "Gespeichert." };
+    case "invalid_name":
+      return {
+        tone: "error",
+        message: "Gib einen Namen mit höchstens 100 Zeichen an.",
+        entered,
+      };
+    case "version_conflict":
+      refresh();
+      return {
+        tone: "error",
+        message: `Der Name wurde inzwischen geändert. Gespeichert ist: ${result.currentName}. Erneutes Speichern ersetzt das.`,
+        entered: { ...entered, version: result.currentVersion },
+      };
     default:
       return { tone: "error", message: DENIED[result.status], entered };
   }

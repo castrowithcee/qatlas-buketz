@@ -1,6 +1,9 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { PlaceKind } from "@/lib/permissions";
+import { withSharedPages } from "@/lib/shares/access";
+import { selectSymbolsOf } from "@/lib/symbols/read";
+import type { PageSymbol } from "@/lib/symbols/rules";
 import { entryActor, type EntryActor, type ImportedAuthor } from "@/lib/tasks";
 import {
   instant,
@@ -17,9 +20,11 @@ import {
   type Excerpt,
   type TextMatch,
 } from "./excerpt";
-import { SEARCH_KINDS, type SearchKind } from "./kinds";
+import { SEARCH_KINDS, SEARCH_MAX_COUNT, type SearchKind } from "./kinds";
 import { parseSearch, type SearchNote } from "./language";
+import { placeNameSql } from "./place-name";
 
+export * from "./choices";
 export * from "./kinds";
 export * from "./language";
 export * from "./synonyms";
@@ -28,13 +33,11 @@ export type { Excerpt, TextMatch } from "./excerpt";
 /**
  * The search over all workspaces of the account. app.search finds the objects and checks the rights,
  * what is shown of them is read under row level security. What is in the trash has an index and a
- * way of its own, app.search_trash, and is only for those who may edit where it was.
+ * way of its own, app.search_trash, and is only for those who may edit where it was. A deleted place
+ * is only for those who may restore it, and what is in it for nobody.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** More objects of a kind than this are only "more than". The same number as in app.search. */
-export const SEARCH_MAX_COUNT = 1000;
 
 /**
  * Each filter matches any of its values, several filters all have to match. A value that does not
@@ -47,8 +50,14 @@ export type SearchFilter = {
    */
   deleted?: boolean;
   workspace?: string[];
-  /** Projects and teamspaces. */
+  /** Places of every kind. */
   place?: string[];
+  /**
+   * The pages that are shared with the actor and that it finds in no place. true: they count like one
+   * of `place`. false: without them. Otherwise they are there unless places are asked for. No filter
+   * that would tell of their place, their type or the pages above matches them.
+   */
+  shared?: boolean;
   kind?: SearchKind[];
   /**
    * Accounts: who made it, of a file who made its current version, of a page who changed it last.
@@ -94,7 +103,7 @@ export type Deletion = {
   below: number;
   /** The one whose deletion took this one along. Null when the actor may not restore that one. */
   deletedWith: string | null;
-  /** Where it was and the actor sees it. */
+  /** Where it was and the actor sees it. Of a place itself nothing. */
   places: { id: string; kind: PlaceKind; name: string }[];
   hiddenPlaces: number;
   version: number;
@@ -106,19 +115,33 @@ export type SearchHit = {
   /** Of the object it is a part of, where it has none itself, such as a comment. */
   title: string;
   titleMatches: TextMatch[];
-  /** What the object is a part of, such as the task of a comment. */
+  /** What stands beside its name. Null without a symbol, for a kind without one and in the trash. */
+  symbol: PageSymbol | null;
+  /** What the object is a part of, such as the task of a comment or the table of an entry. */
   parent: { kind: SearchKind; id: string } | null;
-  /** The pages above a page, from the top one on. Null for other kinds and in the trash. */
+  /**
+   * What it lies in within its place: of a page the pages above it, from the top one on, of an entry or
+   * a field of a base its table. Null for other kinds, for a page in the trash and without a place.
+   */
   path: { id: string; title: string }[] | null;
   pageType: { id: string; name: string } | null;
   workspace: { id: string; name: string };
-  /** One where the actor sees the object, the one asked for if there was a filter. */
-  place: { id: string; kind: PlaceKind; name: string; archived: boolean };
+  /**
+   * One where the actor sees the object, the one asked for if there was a filter. Null for a page that
+   * is only shared with the actor, which learns of nothing around it.
+   */
+  place: {
+    id: string;
+    kind: PlaceKind;
+    name: string;
+    archived: boolean;
+  } | null;
   /** Untrusted, from the first match on. Null without a text. */
   excerpt: Excerpt | null;
   /**
    * The section that holds the excerpt: of a page the heading with its text, of a file its page,
-   * slide or sheet (page:3, slide:2, sheet:1). Null before the first one and when the text itself
+   * slide or sheet (page:3, slide:2, sheet:1), of an entry the field with its name of now or its
+   * description (description). Null before the first one and when the text itself
    * has no match.
    */
   section: { id: string; text: string } | null;
@@ -151,13 +174,23 @@ export type SearchPage = {
 
 type Found = {
   /** With what CONTENT_SQL or TRASH_SQL take from it as well. */
-  hits: { kind: SearchKind; id: string; score: number; at: string }[];
+  hits: {
+    kind: SearchKind;
+    id: string;
+    /** Null for a page that is only shared. */
+    place: string | null;
+    score: number;
+    at: string;
+  }[];
   counts: Partial<Record<SearchKind, number>>;
   marks: string[];
   byText: boolean;
 };
 
-type Row = Omit<SearchHit, "titleMatches" | "excerpt" | "deletion"> & {
+type Row = Omit<
+  SearchHit,
+  "titleMatches" | "symbol" | "excerpt" | "deletion"
+> & {
   deletion?: Deletion;
   ownTitle: boolean;
   part: string;
@@ -189,7 +222,8 @@ export function search(
     groups: parsed.groups.length > 0 ? parsed.groups : undefined,
     titleOnly: filter.titleOnly,
     workspaces: ids(filter.workspace),
-    places: ids(filter.place),
+    places: ids(filter.place ?? (filter.shared ? [] : undefined)),
+    shared: filter.shared,
     kinds: filter.kind,
     people: ids(filter.person),
     statuses: ids(filter.status),
@@ -216,19 +250,45 @@ export function search(
     const hits = found.hits.slice(0, input.limit);
     const last = hits.at(-1);
     const pattern = matchPatterns(parsed, found.marks);
-    const rows =
-      hits.length === 0
+    const read = async (sql: string, of: Found["hits"]) =>
+      of.length === 0
         ? []
         : (
-            await client.query<Row>(filter.deleted ? TRASH_SQL : CONTENT_SQL, [
-              JSON.stringify(hits),
+            await client.query<Row>(sql, [
+              JSON.stringify(of),
               pattern?.sql ?? null,
             ])
           ).rows;
+    const shared = hits.filter(({ place }) => place === null);
+    const placed = hits.filter(({ place }) => place !== null);
+    const openTrash = (value: "on" | "off") =>
+      filter.deleted &&
+      client.query("SELECT set_config('buketz.base_trash', $1, true)", [value]);
+    await openTrash("on");
+    const placedRows = await read(
+      filter.deleted ? TRASH_SQL : CONTENT_SQL,
+      placed,
+    );
+    await openTrash("off");
+    const hitRows = [
+      ...placedRows,
+      ...(shared.length === 0
+        ? []
+        : await withSharedPages(client, () => read(SHARED_SQL, shared))),
+    ];
+    const rowOf = new Map(hitRows.map((row) => [`${row.kind} ${row.id}`, row]));
+    const rows = hits.flatMap(
+      ({ kind, id }) => rowOf.get(`${kind} ${id}`) ?? [],
+    );
+    const symbolOf = await selectSymbolsOf(
+      client,
+      rows.filter(({ kind }) => WITH_SYMBOL.has(kind)).map(({ id }) => id),
+    );
     return {
       items: rows.map(
         ({ ownTitle, part, cutStart, cutEnd, ...hit }): SearchHit => ({
           ...hit,
+          symbol: symbolOf(hit.id),
           deletion: hit.deletion ?? null,
           titleMatches: ownTitle
             ? findMatches(hit.title, pattern?.js ?? null)
@@ -269,8 +329,39 @@ export function search(
   });
 }
 
+const WITH_SYMBOL = new Set<SearchKind>([
+  "page",
+  "board",
+  "project",
+  "teamspace",
+  "base",
+]);
+
 /** A heading can be as long as any text, so only its beginning is returned. */
 const HEADING_LENGTH = 500;
+
+/** The table of something in a base, in the form of a path. */
+const tablePath = (id: string) =>
+  `(SELECT json_build_array(json_build_object('id', bt.id, 'title', bt.name)) FROM base_table bt WHERE bt.id = ${id})`;
+
+/** What of the text `e.body` is shown, and in which section. `$2`: the pattern of a match. */
+const EXCERPT_FROM = `
+   CROSS JOIN LATERAL (
+     SELECT coalesce(regexp_instr(e.body, $2::text, 1, 1, 0, 'i'), 0) AS at OFFSET 0) f
+    LEFT JOIN search_section t ON (f.at > 0 OR e.kind = 'file') AND t.kind = e.kind AND t.object_id = e.object_id
+   CROSS JOIN LATERAL (
+     SELECT coalesce(t.starts[b.n], 1) AS start,
+            -- The end of the text or the line break before the next part, exclusive. Without a match
+            -- the content type of a file, its last part, is left out.
+            least(length(e.body) + 1,
+                  CASE WHEN f.at = 0 THEN nullif(t.starts[cardinality(t.starts)], 1)
+                       ELSE t.starts[b.n + 1] END - 1) AS until,
+            t.headings[b.n] AS heading, t.starts[array_position(t.headings, t.headings[b.n])] AS heading_at
+       FROM (SELECT width_bucket(f.at, t.starts) AS n) b) s
+   CROSS JOIN LATERAL (SELECT greatest(s.start, f.at - ${EXCERPT_LEAD}) AS start) x`;
+const EXCERPT_COLUMNS = `substr(e.body, x.start, least(${EXCERPT_LENGTH}, s.until - x.start)) AS part,
+         x.start > s.start AS "cutStart", s.until >= x.start + ${EXCERPT_LENGTH} + 1 AS "cutEnd"`;
+const HEADING_TEXT = `split_part(substr(e.body, s.heading_at, ${HEADING_LENGTH}), chr(10), 1)`;
 
 // An excerpt never leaves the section that it names, so that whoever reads only that one finds all
 // of it there.
@@ -287,17 +378,19 @@ const CONTENT_SQL = `
     SELECT a.page_id, a.level + 1, u.id, u.title, u.parent_id
       FROM above a JOIN page u ON u.id = a.parent_id
   )
-  SELECT e.kind, e.object_id AS id, CASE WHEN e.title <> '' THEN e.title ELSE o.title END AS title,
+  SELECT e.kind, e.object_id AS id, CASE WHEN e.kind = 'personal' THEN app.personal_name(e.object_id)
+              WHEN e.title <> '' THEN e.title ELSE coalesce(o.title, '') END AS title,
          e.title <> '' AS "ownTitle",
          CASE WHEN e.parent_id IS NOT NULL
               THEN json_build_object('kind', e.parent_kind, 'id', e.parent_id) END AS parent,
          CASE WHEN e.kind = 'page' THEN (
            SELECT coalesce(json_agg(json_build_object('id', a.id, 'title', a.title) ORDER BY a.level DESC), '[]')
-             FROM above a WHERE a.page_id = e.object_id) END AS path,
+             FROM above a WHERE a.page_id = e.object_id)
+              WHEN e.kind = 'base_entry' THEN ${tablePath("e.parent_id")} END AS path,
          (SELECT json_build_object('id', t.id, 'name', t.name) FROM page_type t WHERE t.id = e.type_id)
            AS "pageType",
          json_build_object('id', w.id, 'name', w.name) AS workspace,
-         json_build_object('id', p.id, 'kind', p.kind, 'name', pe.title, 'archived', pe.archived) AS place,
+         json_build_object('id', p.id, 'kind', p.kind, 'name', ${placeNameSql("p", "pe")}, 'archived', pe.archived) AS place,
          to_char(e.changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "updatedOn",
          CASE WHEN h.sees THEN to_char(e.changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END
            AS "updatedAt",
@@ -305,18 +398,20 @@ const CONTENT_SQL = `
               THEN json_build_object('type', 'import', 'name', c.imported_author, 'importedBy', ${entryActor("c")})
               WHEN h.sees AND (e.kind = 'comment' OR num_nonnulls(e.person_id, e.token_name) > 0)
               THEN ${entryActor("e", "person_id")} END AS person,
-         CASE WHEN s.heading IS NOT NULL THEN json_build_object('id', s.heading, 'text',
-           CASE WHEN e.kind = 'file' AND s.heading LIKE 'page:%' THEN 'Seite ' || split_part(s.heading, ':', 2)
+         CASE WHEN e.kind = 'base_entry' AND s.heading <> 'description' THEN (
+                SELECT json_build_object('id', bf.id, 'text', bf.name) FROM base_field bf WHERE bf.id = s.heading::uuid)
+              WHEN s.heading IS NOT NULL THEN json_build_object('id', s.heading, 'text',
+           CASE WHEN e.kind = 'base_entry' THEN 'Beschreibung'
+                WHEN e.kind = 'file' AND s.heading LIKE 'page:%' THEN 'Seite ' || split_part(s.heading, ':', 2)
                 WHEN e.kind = 'file' AND s.heading LIKE 'slide:%' THEN 'Folie ' || split_part(s.heading, ':', 2)
-                ELSE split_part(substr(e.body, s.heading_at, ${HEADING_LENGTH}), chr(10), 1) END) END AS section,
+                ELSE ${HEADING_TEXT} END) END AS section,
          -- A file without text is read all the same.
          CASE WHEN e.kind = 'file' THEN (
            SELECT CASE ft.state WHEN 'read' THEN 'read' WHEN 'empty' THEN 'read'
                     WHEN 'unreadable' THEN 'unreadable' ELSE 'pending' END
              FROM file fi LEFT JOIN file_text ft ON ft.file_id = fi.id AND ft.number = fi.version
             WHERE fi.id = e.object_id) END AS "contentState",
-         substr(e.body, x.start, least(${EXCERPT_LENGTH}, s.until - x.start)) AS part,
-         x.start > s.start AS "cutStart", s.until >= x.start + ${EXCERPT_LENGTH} + 1 AS "cutEnd"
+         ${EXCERPT_COLUMNS}
     FROM hit h
     JOIN search_entry e ON e.kind = h.kind AND e.object_id = h.id
     JOIN workspace w ON w.id = e.workspace_id
@@ -324,34 +419,43 @@ const CONTENT_SQL = `
     JOIN search_entry pe ON pe.kind = p.kind AND pe.object_id = p.id
     LEFT JOIN task_comment c ON e.kind = 'comment' AND c.id = e.object_id
     LEFT JOIN search_entry o ON o.kind = e.parent_kind AND o.object_id = e.parent_id
-   CROSS JOIN LATERAL (
-     SELECT coalesce(regexp_instr(e.body, $2::text, 1, 1, 0, 'i'), 0) AS at OFFSET 0) f
-    LEFT JOIN search_section t ON (f.at > 0 OR e.kind = 'file') AND t.kind = e.kind AND t.object_id = e.object_id
-   CROSS JOIN LATERAL (
-     SELECT coalesce(t.starts[b.n], 1) AS start,
-            -- The end of the text or the line break before the next part, exclusive. Without a match
-            -- the content type of a file, its last part, is left out.
-            least(length(e.body) + 1,
-                  CASE WHEN f.at = 0 THEN nullif(t.starts[cardinality(t.starts)], 1)
-                       ELSE t.starts[b.n + 1] END - 1) AS until,
-            t.headings[b.n] AS heading, t.starts[array_position(t.headings, t.headings[b.n])] AS heading_at
-       FROM (SELECT width_bucket(f.at, t.starts) AS n) b) s
-   CROSS JOIN LATERAL (SELECT greatest(s.start, f.at - ${EXCERPT_LEAD}) AS start) x
+    ${EXCERPT_FROM}
    ORDER BY h.n`;
 
-// Under the policy of app.search_trash_entry, which asks for project.edit and for the end anew.
+// Inside withSharedPages. Says nothing of the place, the pages above, the type and who worked when.
+const SHARED_SQL = `
+  SELECT e.kind, e.object_id AS id, e.title, true AS "ownTitle", NULL AS parent, NULL AS path,
+         NULL AS "pageType", json_build_object('id', w.id, 'name', w.name) AS workspace, NULL AS place,
+         ${utcDate("e.changed_at")} AS "updatedOn", NULL AS "updatedAt", NULL AS person,
+         CASE WHEN s.heading IS NOT NULL
+              THEN json_build_object('id', s.heading, 'text', ${HEADING_TEXT}) END AS section,
+         NULL AS "contentState", ${EXCERPT_COLUMNS}
+    FROM jsonb_array_elements($1::jsonb) AS a (hit)
+    JOIN search_entry e ON e.kind = 'page' AND e.object_id = (a.hit ->> 'id')::uuid
+    JOIN workspace w ON w.id = e.workspace_id
+    ${EXCERPT_FROM}`;
+
+// Under the policy of app.search_trash_entry, which asks for the right and for the end anew. Of a deleted
+// place, which is its own place, that is all there is to read.
 const TRASH_SQL = `
   WITH hit AS (
     SELECT a.n, h.*
       FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a (hit, n)
-     CROSS JOIN LATERAL jsonb_to_record(a.hit) AS h (kind text, id uuid, place uuid, places uuid[],
+     CROSS JOIN LATERAL jsonb_to_record(a.hit) AS h (kind text, id uuid, place uuid, archived boolean, places uuid[],
        "hiddenPlaces" integer, below integer, "deletedWith" uuid, sees boolean)
   )
-  SELECT e.kind, e.object_id AS id, e.title, true AS "ownTitle", NULL AS parent, NULL AS path,
+  SELECT e.kind, e.object_id AS id, e.title, true AS "ownTitle",
+         -- It takes the table to restore them.
+         CASE WHEN i.table_id IS NOT NULL
+              THEN json_build_object('kind', 'base_table', 'id', i.table_id) END AS parent,
+         ${tablePath("i.table_id")} AS path,
          (SELECT json_build_object('id', t.id, 'name', t.name) FROM page_type t WHERE t.id = e.type_id)
            AS "pageType",
          json_build_object('id', w.id, 'name', w.name) AS workspace,
-         json_build_object('id', p.id, 'kind', p.kind, 'name', pe.title, 'archived', pe.archived) AS place,
+         CASE WHEN h.place = h.id
+              THEN json_build_object('id', h.id, 'kind', h.kind, 'name', e.title, 'archived', h.archived)
+              ELSE json_build_object('id', p.id, 'kind', p.kind, 'name', ${placeNameSql("p", "pe")}, 'archived', pe.archived) END
+           AS place,
          ${utcDate("e.deleted_at")} AS "updatedOn",
          d.at AS "updatedAt",
          d.person,
@@ -367,19 +471,26 @@ const TRASH_SQL = `
            'below', h.below,
            'deletedWith', h."deletedWith",
            'places', (
-             SELECT COALESCE(json_agg(json_build_object('id', q.id, 'kind', q.kind, 'name', qe.title)
+             SELECT COALESCE(json_agg(json_build_object('id', q.id, 'kind', q.kind, 'name', ${placeNameSql("q", "qe")})
                                       ORDER BY lower(qe.title), q.id), '[]')
                FROM place q JOIN search_entry qe ON qe.kind = q.kind AND qe.object_id = q.id
               WHERE q.id = ANY (h.places)),
            'hiddenPlaces', h."hiddenPlaces",
-           'version', e.version) AS deletion,
+           'version', COALESCE(i.version, e.version)) AS deletion,
          substr(e.body, x.start, ${EXCERPT_LENGTH}) AS part,
          x.start > 1 AS "cutStart", length(e.body) >= x.start + ${EXCERPT_LENGTH} AS "cutEnd"
     FROM hit h
     JOIN search_trash_entry e ON e.kind = h.kind AND e.object_id = h.id
     JOIN workspace w ON w.id = e.workspace_id
-    JOIN place p ON p.id = h.place
-    JOIN search_entry pe ON pe.kind = p.kind AND pe.object_id = p.id
+    LEFT JOIN place p ON p.id = h.place
+    LEFT JOIN search_entry pe ON pe.kind = p.kind AND pe.object_id = p.id
+    -- What is in a base gets new versions in the trash as well, when something else there changes.
+    LEFT JOIN LATERAL (
+      SELECT NULL::uuid AS table_id, b.version FROM base_table_with_trash b WHERE e.kind = 'base_table' AND b.id = e.object_id
+      UNION ALL
+      SELECT b.table_id, b.version FROM base_field_with_trash b WHERE e.kind = 'base_field' AND b.id = e.object_id
+      UNION ALL
+      SELECT b.table_id, b.version FROM base_entry_with_trash b WHERE e.kind = 'base_entry' AND b.id = e.object_id) i ON true
    CROSS JOIN LATERAL (
      SELECT CASE WHEN h.sees THEN ${instant("e.deleted_at")} END AS at,
             CASE WHEN h.sees THEN ${entryActor("e", "deleted_by", "deleted_token_name")} END AS person,
@@ -387,4 +498,5 @@ const TRASH_SQL = `
                  ELSE ${restorableDay("e.workspace_id", "e.deleted_at")} END AS until) d
    CROSS JOIN LATERAL (
      SELECT greatest(1, coalesce(regexp_instr(e.body, $2::text, 1, 1, 0, 'i'), 0) - ${EXCERPT_LEAD}) AS start) x
+   WHERE pe.object_id IS NOT NULL OR h.place = h.id
    ORDER BY h.n`;

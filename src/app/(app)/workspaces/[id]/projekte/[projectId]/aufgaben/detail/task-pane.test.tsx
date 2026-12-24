@@ -33,7 +33,9 @@ function show(task: string[], children: string[] = []) {
   render(
     <>
       <a href={`/p/aufgaben/${two}`}>Zweite</a>
-      <TaskPane projectHref="/p">Inhalt der Aufgabe</TaskPane>
+      <TaskPane projectHref="/p" id="p" name="Umbau" color={null}>
+        Inhalt der Aufgabe
+      </TaskPane>
     </>,
   );
 }
@@ -52,6 +54,9 @@ describe("TaskPane", () => {
     expect(
       screen.getByRole("dialog", { name: "Aufgabe" }).textContent,
     ).toContain("Inhalt der Aufgabe");
+    expect(
+      screen.getByRole("link", { name: "Umbau" }).getAttribute("href"),
+    ).toBe("/p");
     fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
     expect(next.back).toHaveBeenCalledOnce();
     expect(reload).not.toHaveBeenCalled();
@@ -71,6 +76,11 @@ describe("TaskPane", () => {
       [
         ["(__SLOT__)", "(.)aufgaben", one],
         ["aufgaben", "neu"],
+      ],
+      // From its own history, which was opened by its address.
+      [
+        ["(__SLOT__)", "(.)aufgaben", one],
+        ["aufgaben", one, "verlauf"],
       ],
     ]) {
       show(task!, children!);

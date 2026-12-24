@@ -11,6 +11,7 @@ import { accountActor } from "@/lib/auth/actor";
 import { query, withActingAccount, withTransaction } from "@/lib/db";
 import { errorFields, log } from "@/lib/log";
 import { sendMail, type Mail } from "@/lib/mail";
+import { withInvitationMail, type InvitationLimited } from "./limit";
 import {
   createInvitationToken,
   hashInvitationToken,
@@ -44,6 +45,7 @@ export type IssueInvitationResult =
 
 export type CreateInvitationResult =
   | IssueInvitationResult
+  | InvitationLimited
   | { status: Exclude<InstanceAdminCheck, { ok: true }>["reason"] };
 
 // An account counts as existing once it can sign in; one without a password is completed instead.
@@ -65,15 +67,18 @@ export async function createInvitation(
 ): Promise<CreateInvitationResult> {
   const check = await checkInstanceAdmin(headers);
   if (!check.ok) return { status: check.reason };
-  return issueInvitation(
-    { ...input, invitedBy: check.session.user.id },
-    deliver,
+  return withInvitationMail<IssueInvitationResult>(
+    null,
+    () =>
+      issueInvitation({ ...input, invitedBy: check.session.user.id }, deliver),
+    ({ status }) => status === "sent",
   );
 }
 
 /**
  * Stores and sends an invitation. Does NOT check who may invite: the caller has to have checked
- * the right to do so (instance admin for an account, members.manage for the workspace). With
+ * the right to do so (instance admin for an account, members.manage for the workspace), and to count
+ * the mail with withInvitationMail. With
  * `workspace` the invitation carries workspace and role, and accepting it creates the membership.
  * There is one open invitation per address and workspace, and one for an invitation without
  * workspace; a new one replaces the older of the same kind, so the older link stops working. The
@@ -124,7 +129,7 @@ export async function issueInvitation(
      } DO UPDATE
        SET name = EXCLUDED.name, token_hash = EXCLUDED.token_hash,
            expires_at = EXCLUDED.expires_at, invited_by = EXCLUDED.invited_by,
-           role_id = EXCLUDED.role_id, created_at = now()
+           role_id = EXCLUDED.role_id, only_shares = false, created_at = now()
      RETURNING id, EXISTS (SELECT 1 FROM previous) AS replaced`,
     [
       email,

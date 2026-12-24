@@ -1,10 +1,18 @@
 /** What a page may look like. Without database access, so client components can use it too. */
 
+import { withoutMarkdownExtension } from "../files/rules";
+
 export const PAGE_TITLE_MAX_LENGTH = 200;
 /** In bytes as UTF-8. */
 export const CONTENT_MAX_BYTES = 1_000_000;
 /** A page and everything below it, moved to another place in one transaction. */
 export const PAGE_MOVE_MAX_PAGES = 2_000;
+/** Pages named for one move, each with everything below it. */
+export const PAGE_MOVE_MAX_NAMED = 100;
+/** What one move copies at most: files, their size together, and pages that show them. */
+export const COPY_MAX_FILES = 100;
+export const COPY_MAX_BYTES = 500 * 1024 * 1024;
+export const COPY_MAX_PAGES = 200;
 
 /** Trimmed title in one line; null when empty, too long or with characters no title has. */
 export function normalizePageTitle(input: string): string | null {
@@ -15,6 +23,15 @@ export function normalizePageTitle(input: string): string | null {
     !/\p{Cc}/u.test(title)
     ? title
     : null;
+}
+
+/** A file name always makes a title, ".md" alone as it is. */
+export function titleFromName(name: string): string {
+  const cut = (value: string) =>
+    normalizePageTitle(value.slice(0, PAGE_TITLE_MAX_LENGTH).toWellFormed());
+  // Control characters are no reason to have no title.
+  const clean = name.replace(/\p{Cc}/gu, " ");
+  return cut(withoutMarkdownExtension(clean)) ?? cut(clean) ?? "Ohne Titel";
 }
 
 export function checkContent(

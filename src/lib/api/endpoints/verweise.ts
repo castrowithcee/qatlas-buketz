@@ -11,11 +11,19 @@ const linkShape = {
   }),
   origin: z.enum(["manual", "text", "description"]).meta({
     description:
-      "manual: made by hand. text: a reference or bookmark in the text of a page. description: an address of this instance in the description of a task.",
+      "manual: made by hand. text: a reference or bookmark in the text of a page, the address of a board there, or an address of this instance as the link of an element on a board. description: an address of this instance in the description of a task or of an entry of a base.",
   }),
-  kind: z.enum(["page", "task", "project"]),
+  kind: z
+    .enum(["page", "task", "project", "board", "teamspace", "base_entry"])
+    .meta({
+      description:
+        "Only the links of boards lead to teamspaces. base_entry is an entry of a base whose description names the object. Those that link to it in a field are at its base-entries.",
+    }),
   id: z.uuid(),
-  title: z.string(),
+  title: z.string().meta({
+    description:
+      "For a project, a board, a teamspace or an entry its name, empty for an entry without one.",
+  }),
 };
 export const linkSchema = z.object(linkShape);
 const LINK_FIELDS = Object.keys(linkShape);
@@ -52,25 +60,30 @@ export const projectQuerySchema = z.strictObject({
 
 export const taskLinkParamsSchema = z.object({
   taskId: z.uuid(),
-  kind: z.enum(["page"]),
+  kind: z.enum(["page", "board"]),
   linkedId: z.uuid(),
 });
 export const pageLinkParamsSchema = z.object({
   pageId: z.uuid(),
-  kind: z.enum(["page", "task"]),
+  kind: z.enum(["page", "task", "board"]),
+  linkedId: z.uuid(),
+});
+export const boardLinkParamsSchema = z.object({
+  boardId: z.uuid(),
+  kind: z.enum(["page", "task", "board"]),
   linkedId: z.uuid(),
 });
 
-function list(
-  what: "task" | "page" | "project",
+export function linkList(
+  what: "task" | "page" | "project" | "board" | "teamspace" | "entry",
   path: string,
   params: z.ZodObject,
 ): Endpoint {
   return {
     method: "GET",
     path,
-    summary: `What a ${what} is linked with`,
-    description: `For everybody who sees the ${what}, both directions, paged with limit and cursor. A link gives no access: of an end the account does not see only the number is told, in hidden. Deleted ends are left out until they are restored.`,
+    summary: `What ${what === "entry" ? "the description of an entry links to" : `a ${what} is linked with`}`,
+    description: `For everybody who sees the ${what}, both directions, paged with limit and cursor. A link gives no access: of an end the account does not see only the number is told, in hidden. Deleted ends are left out until they are restored, only pages and boards in personal areas the account does not see count on.`,
     params,
     query: linkListQuerySchema,
     responses: {
@@ -78,6 +91,55 @@ function list(
         data: z.array(linkSchema.partial()),
         nextCursor,
         hidden,
+      }),
+    },
+  };
+}
+
+const named = z.object({ id: z.uuid(), name: z.string() });
+const linkingEntryShape = {
+  id: z.uuid(),
+  name: z.string().nullable().meta({
+    description: "The name of the entry, null when it is empty.",
+  }),
+  table: named,
+  base: named,
+  field: named.meta({
+    description:
+      "The field with the link. An entry that links in several fields is listed for each.",
+  }),
+};
+const LINKING_ENTRY_FIELDS = Object.keys(linkingEntryShape);
+export const LINKING_ENTRY_CORE_FIELDS = LINKING_ENTRY_FIELDS;
+export const linkingEntryListQuerySchema = listQuery(
+  LINKING_ENTRY_FIELDS,
+  LINKING_ENTRY_CORE_FIELDS,
+);
+export const linkingEntryCursorSchema = z.object({
+  fieldId: z.uuid(),
+  entryId: z.uuid(),
+});
+
+function entryList(
+  what: "task" | "page" | "project",
+  path: string,
+  params: z.ZodObject,
+): Endpoint {
+  return {
+    method: "GET",
+    path,
+    summary: `The entries of bases that link to a ${what}`,
+    description: `For everybody who sees the ${what}, paged with limit and cursor. The links are made in the entries, and the ${what} keeps its version. Of entries in a base that the account does not see only the number is told, in hidden.`,
+    params,
+    query: linkingEntryListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(linkingEntryShape).partial()),
+        nextCursor,
+        hidden: z.int().meta({
+          description:
+            "Links from entries of bases that the account does not see. Nothing else is told about them.",
+        }),
       }),
     },
   };
@@ -116,20 +178,63 @@ function manual(
 }
 
 export const verweiseEndpoints: Endpoint[] = [
-  list("task", "/api/v1/tasks/{taskId}/links", z.object({ taskId: z.uuid() })),
-  list("page", "/api/v1/pages/{pageId}/links", z.object({ pageId: z.uuid() })),
-  list("project", "/api/v1/projects/{projectId}/links", projectParamsSchema),
+  linkList(
+    "task",
+    "/api/v1/tasks/{taskId}/links",
+    z.object({ taskId: z.uuid() }),
+  ),
+  linkList(
+    "page",
+    "/api/v1/pages/{pageId}/links",
+    z.object({ pageId: z.uuid() }),
+  ),
+  linkList(
+    "project",
+    "/api/v1/projects/{projectId}/links",
+    projectParamsSchema,
+  ),
+  linkList(
+    "board",
+    "/api/v1/boards/{boardId}/links",
+    z.object({ boardId: z.uuid() }),
+  ),
+  linkList(
+    "teamspace",
+    "/api/v1/teamspaces/{teamspaceId}/links",
+    z.object({ teamspaceId: z.uuid() }),
+  ),
+  entryList(
+    "task",
+    "/api/v1/tasks/{taskId}/base-entries",
+    z.object({ taskId: z.uuid() }),
+  ),
+  entryList(
+    "page",
+    "/api/v1/pages/{pageId}/base-entries",
+    z.object({ pageId: z.uuid() }),
+  ),
+  entryList(
+    "project",
+    "/api/v1/projects/{projectId}/base-entries",
+    projectParamsSchema,
+  ),
   ...manual(
     "/api/v1/tasks/{taskId}/links/{kind}/{linkedId}",
     taskLinkParamsSchema,
-    "a page",
+    "a page or a board",
     () => import("@/app/api/v1/tasks/[taskId]/links/[kind]/[linkedId]/route"),
   ),
   ...manual(
     "/api/v1/pages/{pageId}/links/{kind}/{linkedId}",
     pageLinkParamsSchema,
-    "a page or a task",
+    "a page, a task or a board",
     () => import("@/app/api/v1/pages/[pageId]/links/[kind]/[linkedId]/route"),
+  ),
+  ...manual(
+    "/api/v1/boards/{boardId}/links/{kind}/{linkedId}",
+    boardLinkParamsSchema,
+    "a page, a task or a board",
+    () => import("@/app/api/v1/boards/[boardId]/links/[kind]/[linkedId]/route"),
   ),
   {
     method: "GET",

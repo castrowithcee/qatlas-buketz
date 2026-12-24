@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { projectSettingsPath } from "@/lib/auth/routes";
+import { placeTrashPath } from "@/lib/auth/routes";
 import { hasProjectPermission } from "@/lib/permissions";
 import { requireProject } from "../../project";
 import { TRASH_KINDS } from "./kinds";
@@ -20,13 +20,13 @@ export default async function ProjectTrashPage({
   }
   return (
     <>
+      <h2 className="text-base font-semibold">Papierkorb</h2>
       <Link
-        href={projectSettingsPath(id, projectId)}
+        href={placeTrashPath(projectId)}
         className="min-h-target flex items-center self-start text-sm underline"
       >
-        Zurück zu den Einstellungen
+        Im zentralen Papierkorb durchsuchen oder an anderem Ort wiederherstellen
       </Link>
-      <h2 className="text-base font-semibold">Papierkorb</h2>
       {TRASH_KINDS.map((Kind, index) => (
         <Kind
           key={index}

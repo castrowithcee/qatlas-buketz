@@ -1,21 +1,42 @@
+import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { queryInTime, withActingAccount } from "@/lib/db";
 import { convertMarkdown, type Target } from "./collab";
 import type { PageCopy } from "./collab/copy";
+import { isNamedIn } from "./collab/named-in";
+import { keyOf } from "./collab/targets";
 import {
   insertChange,
   insertCheckpoint,
   selectRevision,
   selectSince,
 } from "./content-sql";
-import { findHidden } from "./content-titles";
-import { checkEditable, lockEditable, lockHead } from "./content-write";
+import { THROUGH_SHARE } from "@/lib/shares/editing";
+import { IN_PLACE, lockEditable, lockHead, type Reach } from "./content-write";
 import { FORMAT_VERSION } from "./format/types";
 
 /**
  * The content of a page that people have open, for the service `collab`. It keeps the current
  * revision in memory and gives out nothing but that. All page IDs are checked by the caller.
+ *
+ * Whoever sees the page in its place has it open, and whoever may edit it through a share. The
+ * document names everything the page points to, so nobody who only reads through a share gets it.
  */
+
+/** Runs read in the place, and where that shows nothing through a share that lets the actor edit. */
+async function readOpen<T>(
+  client: PoolClient,
+  pageId: string,
+  read: () => Promise<T | null>,
+): Promise<T | null> {
+  return (
+    (await read()) ??
+    THROUGH_SHARE.open(client, async () => {
+      const { status } = await THROUGH_SHARE.check(client, pageId);
+      return status === "ok" ? read() : null;
+    })
+  );
+}
 
 /** What the actor may do with an open page. Null when the actor does not see it. */
 export function checkLiveAccess(
@@ -23,16 +44,25 @@ export function checkLiveAccess(
   pageId: string,
 ): Promise<"edit" | "view" | "newer_format" | null> {
   return withActingAccount(actor, async (client) => {
-    const { status } = await checkEditable(client, pageId);
-    if (status === "not_found") return null;
-    const { rows } = await client.query<{ format: number }>(
-      `SELECT s.format FROM page_head h
-         JOIN page_state s ON s.page_id = h.page_id AND s.revision = h.state_revision
-        WHERE h.page_id = $1`,
-      [pageId],
-    );
+    let { status } = await IN_PLACE.check(client, pageId);
+    const seesPlace = status !== "not_found";
+    if (status !== "ok") {
+      ({ status } = await THROUGH_SHARE.open(client, () =>
+        THROUGH_SHARE.check(client, pageId),
+      ));
+    }
+    if (status !== "ok" && !seesPlace) return null;
+    const format = await readOpen(client, pageId, async () => {
+      const { rows } = await client.query<{ format: number }>(
+        `SELECT s.format FROM page_head h
+           JOIN page_state s ON s.page_id = h.page_id AND s.revision = h.state_revision
+          WHERE h.page_id = $1`,
+        [pageId],
+      );
+      return rows[0]?.format ?? null;
+    });
     // An editor would remove what it does not know.
-    if (rows[0] && rows[0].format > FORMAT_VERSION) return "newer_format";
+    if (format !== null && format > FORMAT_VERSION) return "newer_format";
     return status === "ok" ? "edit" : "view";
   });
 }
@@ -48,6 +78,8 @@ export type LiveAccess = {
   workspaceId: string | null;
   canView: boolean;
   canEdit: boolean;
+  /** Who worked when, and with that the names of who has the page open. */
+  canSeeHistory: boolean;
 };
 
 /**
@@ -59,7 +91,7 @@ export async function checkLiveConnections(
 ): Promise<LiveAccess[]> {
   const { rows } = await queryInTime<LiveAccess>(
     `SELECT signed_in AS "isSignedIn", workspace_id AS "workspaceId",
-            may_view AS "canView", may_edit AS "canEdit"
+            may_view AS "canView", may_edit AS "canEdit", may_history AS "canSeeHistory"
        FROM app.live_access($1::uuid[], $2::uuid[], $3::uuid[])`,
     [
       connections.map(({ sessionId }) => sessionId),
@@ -70,13 +102,37 @@ export async function checkLiveConnections(
   return rows;
 }
 
+export type LiveAgentChange = {
+  blocks: string[];
+  tokenName: string;
+  /** Of the person the agent acts for, null for a deleted account. */
+  accountName: string | null;
+};
+
+/**
+ * What each agent has changed in the revisions after `after` up to `upTo`. With names, which the
+ * caller only passes on to who may see the history.
+ */
+export async function readLiveAgentChanges(
+  pageId: string,
+  after: number,
+  upTo: number,
+): Promise<LiveAgentChange[]> {
+  const { rows } = await queryInTime<LiveAgentChange>(
+    `SELECT blocks, token_name AS "tokenName", account_name AS "accountName"
+       FROM app.live_agent_changes($1::uuid, $2::integer, $3::integer)`,
+    [pageId, after, upTo],
+  );
+  return rows;
+}
+
 /** The current revision, to be applied as one. Null when the actor does not see the page. */
 export async function readLiveContent(
   actor: Actor,
   pageId: string,
 ): Promise<{ revision: number; updates: Uint8Array[] } | null> {
   const stored = await withActingAccount(actor, (client) =>
-    selectRevision(client, pageId),
+    readOpen(client, pageId, () => selectRevision(client, pageId)),
   );
   if (!stored) return null;
   const { current: revision, source } = stored;
@@ -99,7 +155,7 @@ export function readLiveChanges(
   revision: number,
 ): Promise<{ current: number; updates: Uint8Array[] } | null> {
   return withActingAccount(actor, (client) =>
-    selectSince(client, pageId, revision),
+    readOpen(client, pageId, () => selectSince(client, pageId, revision)),
   );
 }
 
@@ -109,6 +165,8 @@ export type StoreLiveResult =
       revision: number;
       /** Everything stored after the given revision, the change included. To be applied as one. */
       updates: Uint8Array[];
+      /** What a change through a share took off the page. */
+      takenOff?: Target[];
     }
   /** The change builds on something that is not stored (yet). */
   | { status: "incomplete" }
@@ -120,6 +178,9 @@ export type StoreLiveResult =
  * Stores Yjs changes of an open page as its next revision, with the same locks as storeContent.
  * `copy` holds the page at `revision`. Afterwards it holds what is stored, but only with the result
  * "stored". After any other one, or an error, it must not be used again.
+ *
+ * `returnable` is what earlier changes of the same connection took off the page, by their results. It
+ * may come back through a share unless somebody else has put it back meanwhile.
  */
 export function storeLiveChange(
   actor: Actor,
@@ -127,9 +188,13 @@ export function storeLiveChange(
   copy: Pick<PageCopy, "follow" | "join" | "state">,
   revision: number,
   changes: Uint8Array[],
+  returnable: Target[] = [],
 ): Promise<StoreLiveResult> {
-  return withActingAccount(actor, async (client) => {
-    const access = await lockEditable(client, pageId);
+  const store = async (
+    client: PoolClient,
+    reach: Reach,
+  ): Promise<StoreLiveResult> => {
+    const access = await lockEditable(client, pageId, reach);
     if (access.status !== "ok") return { status: access.status };
     const head = await lockHead(client, pageId);
     let missed: Uint8Array[] = [];
@@ -140,11 +205,21 @@ export function storeLiveChange(
     const markdown = head.stateRevision === null ? copy.state : null;
     const joined = copy.join(changes);
     if (joined.status !== "ok") return { status: joined.status };
-    const { change, newTargets } = joined;
+    const { change, newTargets, goneTargets } = joined;
     if (!change) {
       return { status: "stored", revision: head.revision, updates: missed };
     }
-    const target = await findHidden(client, access.placeId, newTargets);
+    // Compared with the page as it is now, so nothing comes back either that others took off it.
+    const isShared = reach === THROUGH_SHARE;
+    const isNamed = isNamedIn(missed);
+    const returning = new Set(
+      isShared ? returnable.filter((it) => !isNamed(it)).map(keyOf) : [],
+    );
+    const target = await reach.findHidden(
+      client,
+      access.placeId,
+      newTargets.filter((it) => !returning.has(keyOf(it))),
+    );
     if (target) return { status: "unknown_target", target };
     const page = { id: head.id, workspaceId: access.workspaceId };
     // The Markdown of the page, which this change is based on.
@@ -159,6 +234,17 @@ export function storeLiveChange(
         },
       }),
       updates: [...missed, change.update],
+      ...(isShared && { takenOff: goneTargets }),
     };
+  };
+  const isRefused = ({ status }: StoreLiveResult) =>
+    status === "not_found" || status === "forbidden";
+  return withActingAccount(actor, async (client) => {
+    const inPlace = await store(client, IN_PLACE);
+    if (!isRefused(inPlace)) return inPlace;
+    const shared = await THROUGH_SHARE.open(client, () =>
+      store(client, THROUGH_SHARE),
+    );
+    return isRefused(shared) ? inPlace : shared;
   });
 }

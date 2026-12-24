@@ -1,3 +1,5 @@
+import { cache } from "react";
+import { loadGroups } from "@/app/_ui/load-groups";
 import type { Actor } from "@/lib/auth/actor";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import { getProjectFields } from "@/lib/fields";
@@ -7,12 +9,14 @@ import {
   listOutsidePeople,
   listSections,
   listTasksPage,
+  type ListField,
   type Person,
   type Section,
   type SectionCursor,
   type SubtaskNode,
   type Task,
   type TaskField,
+  type TaskGrouping,
 } from "@/lib/tasks";
 import {
   groupingOf,
@@ -23,10 +27,6 @@ import {
   type ViewSource,
 } from "./view-options";
 import { quickAddOf, type QuickAddOptions } from "./values";
-
-export const TASKS_PER_PAGE = 50;
-/** Groups read at once, so that one page does not take the whole connection pool. */
-const PARALLEL = 4;
 
 export type ListTask = Pick<
   Task,
@@ -50,6 +50,8 @@ export type ListTask = Pick<
   | "openSubtasks"
 > & {
   placementVersion: number;
+  /** Read on a page over several projects. */
+  projects?: Task["projects"];
   /** The visible tasks below those of the list, where it folds them out. */
   below?: SubtaskNode[];
   /** Where the parent can be opened, for the board. */
@@ -70,7 +72,9 @@ export async function allSections(actor: Actor, projectId: string) {
 }
 
 /** What the project offers to the actor; null when it does not see the project. */
-export async function loadViewSource(
+export const loadViewSource = cache(readViewSource);
+
+async function readViewSource(
   actor: Actor,
   workspaceId: string,
   projectId: string,
@@ -96,13 +100,16 @@ export async function loadViewSource(
     labels: data.catalogs.labels,
     sections: sections.map(({ id, name }) => ({ id, name })),
     people: [...view.people.map(({ id, name }) => ({ id, name })), ...outside],
-    fields: fields.map(({ fieldId, name, type, archived, options }) => ({
-      fieldId,
-      name,
-      type,
-      archived,
-      options,
-    })),
+    fields: fields.map(
+      ({ fieldId, name, description, type, archived, options }) => ({
+        fieldId,
+        name,
+        description,
+        type,
+        archived,
+        options,
+      }),
+    ),
   };
   const quickAdd = view.canEdit
     ? quickAddOf({
@@ -129,12 +136,13 @@ export async function loadTaskGroups(
   more: string[],
   empty = false,
   /** Further fields a view shows. */
-  extra: readonly TaskField[] = [],
+  extra: readonly ListField[] = [],
 ): Promise<ListGroup[] | null> {
   const { filter, sort, descending } = taskQuery(options, source);
   const counted = await countTaskGroups(actor, projectId, {
     filter,
-    groupBy: groupingOf(options, source),
+    // A project page offers neither of the groupings over several projects.
+    groupBy: groupingOf(options, source) as TaskGrouping,
   });
   if (counted.status !== "ok") return null;
   const groups = viewGroups(options, source, counted.groups).filter(
@@ -142,56 +150,47 @@ export async function loadTaskGroups(
       empty || count > 0 || (options.group === "abschnitt" && value !== null),
   );
 
-  const load = async (group: ViewGroup): Promise<ListGroup | null> => {
-    if (group.count === 0) return { ...group, tasks: [], more: false };
-    const pages = Math.min(
-      1 + more.filter((key) => key === group.key).length,
-      Math.ceil(group.count / TASKS_PER_PAGE),
-    );
+  return loadGroups(groups, more, NO_TASKS, async (group, limit) => {
     const result = await listTasksPage(actor, projectId, {
       filter: group.filter,
       sort,
       descending,
-      limit: pages * TASKS_PER_PAGE,
+      limit,
       after: null,
-      fields: [
-        "id",
-        "title",
-        "status",
-        "statusCategory",
-        "version",
-        "blocked",
-        "priority",
-        "labels",
-        "assignee",
-        "deadline",
-        "claim",
-        "milestone",
-        "incomplete",
-        "parent",
-        "hiddenParent",
-        "subtasks",
-        "hiddenSubtasks",
-        "openSubtasks",
-        "placementVersion",
-        ...extra,
-      ],
+      fields: [...LIST_FIELDS, "placementVersion", ...extra],
     });
     return result.status === "ok"
       ? {
-          ...group,
           tasks: result.items as ListTask[],
           more: result.next !== null,
         }
       : null;
-  };
-  const loaded: ListGroup[] = [];
-  for (let start = 0; start < groups.length; start += PARALLEL) {
-    const chunk = await Promise.all(
-      groups.slice(start, start + PARALLEL).map(load),
-    );
-    if (!chunk.every((group) => group !== null)) return null;
-    loaded.push(...chunk);
-  }
-  return loaded;
+  });
 }
+
+export const LIST_FIELDS = [
+  "id",
+  "title",
+  "status",
+  "statusCategory",
+  "version",
+  "blocked",
+  "priority",
+  "labels",
+  "assignee",
+  "deadline",
+  "claim",
+  "milestone",
+  "incomplete",
+  "parent",
+  "hiddenParent",
+  "subtasks",
+  "hiddenSubtasks",
+  "openSubtasks",
+] as const satisfies readonly TaskField[];
+
+/** What a group without tasks shows. */
+export const NO_TASKS: Pick<ListGroup, "tasks" | "more"> = {
+  tasks: [],
+  more: false,
+};

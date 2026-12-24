@@ -2,9 +2,12 @@ import { Extension } from "@tiptap/core";
 import { DOMSerializer, type Node } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import type { NodeViewConstructor } from "@tiptap/pm/view";
-import { listTargets } from "@/lib/pages/collab/targets";
+import { listLinkAddresses, listTargets } from "@/lib/pages/collab/targets";
 import { pageToHtml } from "@/lib/pages/format/html";
+import { withSymbols } from "../symbol-html";
 import { nodeJson } from "./node-json";
+import type { FileStates } from "./files/states";
+import type { LinkPreviews } from "./links/previews";
 import type { PageTitles } from "./titles";
 
 /**
@@ -12,15 +15,70 @@ import type { PageTitles } from "./titles";
  * known or not.
  */
 const atomView =
-  (titles: PageTitles): NodeViewConstructor =>
-  (first) => {
+  (
+    titles: PageTitles,
+    states?: FileStates,
+    previews?: LinkPreviews,
+  ): NodeViewConstructor =>
+  (first, view) => {
     const { type } = first;
-    const dom = document.createElement(first.isInline ? "span" : "div");
+    const dom: HTMLElement = document.createElement(
+      first.isInline ? "span" : "div",
+    );
+    if (!first.isInline) {
+      // Chromium moves the selection of such a block to the start of the page when text in it can be selected.
+      dom.style.userSelect = "none";
+      dom.style.setProperty("-webkit-user-select", "none");
+    }
     let shown = first;
     let isGone = false;
+    let watched: string | undefined;
+    let shownState: string | undefined;
+    let stop: (() => void) | undefined;
+
+    let address: string | undefined;
+    let stopPreview: (() => void) | undefined;
+
+    function followPreview(href: string | undefined) {
+      if (!previews || href === address) return;
+      stopPreview?.();
+      address = href;
+      stopPreview =
+        href === undefined ? undefined : previews.watch(href, () => render());
+    }
+
+    // A click selects the node and must not leave the text; with Strg or Cmd it opens beside it.
+    dom.addEventListener("click", (event) => {
+      const link = (event.target as Element).closest("a");
+      // The name in a file block opens the file, the rest of the block selects it.
+      if (!link || !view.editable || type.name === "file") return;
+      event.preventDefault();
+      if (event.ctrlKey || event.metaKey) {
+        window.open(link.href, "_blank", "noopener,noreferrer");
+      }
+    });
+
+    function follow() {
+      const file: unknown = shown.attrs.file;
+      const id = typeof file === "string" ? file : undefined;
+      if (!states || id === watched) return;
+      stop?.();
+      watched = id;
+      stop =
+        id === undefined
+          ? undefined
+          : states.watch(id, () => {
+              const isHidden = titles.title("file", id) === undefined;
+              if (isHidden) titles.forget("file", id);
+              else if (states.state(id) === shownState) return;
+              render();
+            });
+    }
 
     function render() {
+      follow();
       const json = nodeJson(shown);
+      followPreview(listLinkAddresses([json])[0]);
       const waiting = titles.find(listTargets([json]));
       if (waiting) {
         dom.textContent = "…";
@@ -31,10 +89,20 @@ const atomView =
       }
       const html = pageToHtml(
         { type: "doc", content: [json] },
-        { titles: titles.title },
+        {
+          symbols: titles.symbol,
+          titles: titles.title,
+          statuses: titles.status,
+          places: titles.place,
+          scans: states?.state,
+          href: titles.href,
+          fileUrl: titles.fileUrl,
+          previews: previews?.card,
+        },
       );
+      shownState = watched === undefined ? undefined : states?.state(watched);
       const { content } = Object.assign(document.createElement("template"), {
-        innerHTML: html,
+        innerHTML: withSymbols(html),
       });
       // An object among text comes in a paragraph.
       const source =
@@ -56,6 +124,8 @@ const atomView =
       },
       destroy() {
         isGone = true;
+        stop?.();
+        stopPreview?.();
       },
     };
   };
@@ -130,7 +200,11 @@ const taskView: NodeViewConstructor = (first, view, getPos) => {
 };
 
 /** Views of all nodes that are more than an element with content. */
-export const nodeViews = (titles: PageTitles) =>
+export const nodeViews = (
+  titles: PageTitles,
+  states?: FileStates,
+  previews?: LinkPreviews,
+) =>
   Extension.create({
     name: "nodeViews",
     addProseMirrorPlugins() {
@@ -143,7 +217,10 @@ export const nodeViews = (titles: PageTitles) =>
           props: {
             nodeViews: {
               ...Object.fromEntries(
-                atoms.map(({ name }) => [name, atomView(titles)]),
+                atoms.map(({ name }) => [
+                  name,
+                  atomView(titles, states, previews),
+                ]),
               ),
               taskItem: taskView,
               paragraph: textView,

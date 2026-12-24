@@ -4,6 +4,9 @@ import { LOSS_KINDS } from "@/lib/pages/format/loss-kinds";
 import {
   BLOCK_DIFFERENCES,
   CONTENT_MAX_BYTES,
+  COPY_MAX_BYTES,
+  COPY_MAX_FILES,
+  COPY_MAX_PAGES,
   PAGE_MOVE_MAX_PAGES,
   PAGE_TITLE_MAX_LENGTH,
   VERSION_REASONS,
@@ -18,6 +21,7 @@ import {
 } from "@/lib/teamspaces/rules";
 import { versionField, type Endpoint } from "../contract";
 import { fieldsParam, listQuery } from "../query";
+import { mentionFormat } from "./mention-format";
 import { actorSchema, entryOrder, versionNumber } from "./aufgaben";
 import { linksFieldSchema } from "./verweise";
 import {
@@ -77,10 +81,13 @@ const historyOnly =
 const pageShape = {
   id: z.uuid(),
   projectId: z.uuid().nullable().meta({
-    description: "The project the page lies in, null in a teamspace.",
+    description: "The project the page lies in, null elsewhere.",
   }),
   teamspaceId: z.uuid().nullable().meta({
-    description: "The teamspace the page lies in, null in a project.",
+    description: "The teamspace the page lies in, null elsewhere.",
+  }),
+  personalId: z.uuid().nullable().meta({
+    description: "The personal area the page lies in, null elsewhere.",
   }),
   parentId: z
     .uuid()
@@ -147,8 +154,41 @@ export const PAGE_CORE_FIELDS = [
   "hasChildren",
 ] as const;
 
+/** What stands beside a name. */
+export const shownSymbolSchema = z
+  .object({
+    icon: z.string().nullable().meta({
+      description: "Name of an icon of Lucide, null without one.",
+    }),
+    color: z.string().nullable().meta({ description: "#rrggbb, or null." }),
+    imageId: z.uuid().nullable().meta({
+      description:
+        "Set when an image is shown instead of the icon. The address of the object plus /symbol/image has its content.",
+    }),
+  })
+  .nullable();
+
+const listedPageSchema = pageSchema.extend({
+  symbol: shownSymbolSchema.meta({
+    description: "What stands beside the title, null without a symbol.",
+  }),
+  lastChange: z
+    .object({
+      on: z.string().meta({ description: "Date in UTC, YYYY-MM-DD." }),
+      at: z
+        .string()
+        .nullable()
+        .meta({ description: `ISO 8601 in UTC, ${historyOnly}` }),
+      by: actorSchema.nullable().meta({
+        description: `Also null when it is not known who changed the content. ${historyOnly}`,
+      }),
+    })
+    .meta({
+      description: "The last change of the page, its content included.",
+    }),
+});
 export const pageListQuerySchema = listQuery(
-  PAGE_RESPONSE_FIELDS,
+  Object.keys(listedPageSchema.shape),
   PAGE_CORE_FIELDS,
 ).extend({
   parent: z.uuid().optional().meta({
@@ -165,14 +205,14 @@ export const pageListQuerySchema = listQuery(
     }),
 });
 
-const titleField = z.string().meta({
+export const titleField = z.string().meta({
   description: `1 to ${PAGE_TITLE_MAX_LENGTH} characters after trimming, in one line.`,
 });
 const typeField = z
   .uuid()
   .meta({ description: "An active page type of the workspace." });
 const contentField = z.string().meta({
-  description: `Markdown without the title, at most ${CONTENT_MAX_BYTES} bytes as UTF-8, otherwise 413.`,
+  description: `Markdown without the title, at most ${CONTENT_MAX_BYTES} bytes as UTF-8, otherwise 413. ${mentionFormat("/api/v1/pages/{pageId}/mentionable")} An account it does not list is refused like any other object that is not seen.`,
 });
 export const pageCreationSchema = z.strictObject({
   title: titleField,
@@ -484,49 +524,163 @@ export const pagePositionSchema = z.strictObject({
   }),
 });
 
-const targetShape = {
+export const targetShape = {
   projectId: z.uuid().optional().meta({ description: "The target project." }),
   teamspaceId: z
     .uuid()
     .optional()
     .meta({ description: "The target teamspace." }),
+  personalId: z
+    .uuid()
+    .optional()
+    .meta({ description: "The target personal area." }),
 };
-const oneTarget = ({
-  projectId,
-  teamspaceId,
-}: {
+type Targets = {
   projectId?: string;
   teamspaceId?: string;
-}) => (projectId === undefined) !== (teamspaceId === undefined);
-const ONE_TARGET = "Send either 'projectId' or 'teamspaceId'.";
+  personalId?: string;
+  /** Only takes files. */
+  baseId?: string;
+};
+export const countTargets = ({
+  projectId,
+  teamspaceId,
+  personalId,
+  baseId,
+}: Targets) =>
+  [projectId, teamspaceId, personalId, baseId].filter((id) => id !== undefined)
+    .length;
+export const oneTarget = (targets: Targets) => countTargets(targets) === 1;
+export const ONE_TARGET =
+  "Send one of 'projectId', 'teamspaceId' and 'personalId'.";
+const readerSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  role: z.string().meta({
+    description:
+      "Role in the place, or in the workspace for an owner without one there.",
+  }),
+  external: z.boolean().meta({ description: "A guest of the workspace." }),
+});
+export const copyLeftField = z.boolean().optional().meta({
+  description:
+    "Copies the files that would stay for the target and lets what moves show the copies: as new files with their current released version. false without it.",
+});
 export const pagePlaceSchema = z
-  .strictObject({ version: versionField, ...targetShape })
+  .strictObject({
+    version: versionField,
+    copyLeft: copyLeftField,
+    ...targetShape,
+  })
   .refine(oneTarget, ONE_TARGET);
 export const pagePlacePreviewQuerySchema = z
   .strictObject(targetShape)
   .refine(oneTarget, ONE_TARGET);
+const pageFilesShape = {
+  taken: z.int().meta({
+    description: "How many move along, because nothing else uses them.",
+  }),
+  left: z.array(z.object({ id: z.uuid(), name: z.string() })).meta({
+    description:
+      "Those that stay, because another page or board, also one in the trash, a task or an import still uses them. A page or board in a personal area that the account does not see does not count.",
+  }),
+  leftHidden: z.int().meta({
+    description: "How many more stay that the account does not see.",
+  }),
+};
+const PAGE_FILES =
+  "The files that the pages show and that lie in the place they leave. Empty when they stay there.";
+export const movedPageSchema = pageSchema.extend({
+  files: z
+    .object({
+      ...pageFilesShape,
+      copied: z.int().meta({
+        description:
+          "How many of those that stay were copied for the target, only with copyLeft.",
+      }),
+    })
+    .meta({ description: PAGE_FILES }),
+});
 export const pagePlacePreviewSchema = z.object({
   pages: z
     .int()
     .meta({ description: "Number of pages that move, subpages included." }),
-  newReaders: z
-    .array(
-      z.object({
-        id: z.uuid(),
-        name: z.string(),
-        role: z.string().meta({ description: "Role in the target place." }),
-        external: z
-          .boolean()
-          .meta({ description: "A guest of the workspace." }),
+  newReaders: z.array(readerSchema).meta({
+    description:
+      "Who does not see the current place and would see the pages in the target.",
+  }),
+  losingReaders: z.array(readerSchema).meta({
+    description:
+      "Who sees the current place and would not see the pages in the target.",
+  }),
+  newHistoryReaders: z.array(readerSchema).meta({
+    description:
+      "Who sees the history and the earlier versions of the pages for the first time then, as they go along. Empty when nobody does.",
+  }),
+  files: z
+    .object({
+      ...pageFilesShape,
+      copyable: z.int().meta({
+        description:
+          "How many of those that stay copyLeft would copy. One without a released version is not copied.",
       }),
-    )
+      isTooMuchToCopy: z.boolean().meta({
+        description: "Whether that is more than one call copies.",
+      }),
+    })
+    .meta({ description: PAGE_FILES }),
+  endingShares: z
+    .object({
+      total: z.int(),
+      shares: z
+        .array(
+          z.object({
+            page: z.object({ id: z.uuid(), title: z.string() }).meta({
+              description:
+                "The shared page. One above the pages that move ends its share only for them.",
+            }),
+            kind: z.enum(["account", "group", "invitation"]),
+            id: z.uuid().nullable().meta({
+              description: "Of the account or group, null for an invitation.",
+            }),
+            name: z.string().nullable().meta({
+              description:
+                "The address for an invitation. null for a group that the account does not see.",
+            }),
+            role: z.string().meta({ description: "Name of the role." }),
+            subpages: z.boolean().meta({
+              description: "Whether it is for everything below the page too.",
+            }),
+          }),
+        )
+        .meta({
+          description:
+            "All of them for a signed-in person who manages the current place. Empty for a token and for everybody else, who only learn the number.",
+        }),
+    })
     .meta({
       description:
-        "Members of the target who do not see the current place and would see the pages.",
+        "The shares of single pages that end, because none goes along to another place.",
     }),
+  publicChange: z
+    .object({
+      ending: z.int().meta({
+        description:
+          "Public links of pages that move. They end for good. Never the links themselves.",
+      }),
+      hidden: z.boolean().meta({
+        description:
+          "Whether a public link that stays shows the pages now and does not afterwards.",
+      }),
+      opened: z.boolean().meta({
+        description:
+          "Whether everybody can read the pages in the target, without an account.",
+      }),
+    })
+    .meta({ description: "What changes for public links." }),
 });
 
-const trashedPageShape = {
+export const trashedPageShape = {
   id: z.uuid(),
   title: z.string(),
   type: pageShape.type,
@@ -572,11 +726,12 @@ export const pageDeletionPreviewSchema = z.object({
   restorableUntil: trashedPageShape.restorableUntil,
 });
 export const pageRestorationSchema = z
-  .strictObject({ version: versionField, ...targetShape })
-  .refine(
-    ({ projectId, teamspaceId }) => !(projectId && teamspaceId),
-    ONE_TARGET,
-  );
+  .strictObject({
+    version: versionField,
+    copyLeft: copyLeftField,
+    ...targetShape,
+  })
+  .refine((targets) => countTargets(targets) <= 1, ONE_TARGET);
 
 export const teamspaceSchema = z.object({
   id: z.uuid(),
@@ -712,7 +867,7 @@ export const teamspaceMemberChangeSchema = z.strictObject({
   roleId: roleIdField,
 });
 
-const nextCursor = z.string().nullable().meta({
+export const nextCursor = z.string().nullable().meta({
   description: "Cursor of the next page, null on the last page.",
 });
 const TEAMSPACES = "/api/v1/workspaces/{workspaceId}/teamspaces";
@@ -730,8 +885,8 @@ const PAGE_VERSIONS = `${PAGE}/versions`;
 const PAGE_PLACE = `${PAGE}/place`;
 const VERSION_RIGHTS = "Needs the permission to see the history in its place.";
 const TRASH_RULE = "Needs the permission to edit in the place.";
-function pageTrash(
-  place: "project" | "teamspace",
+export function pageTrash(
+  place: "project" | "teamspace" | "personal area",
   path: string,
   params: z.ZodObject,
 ): Endpoint {
@@ -750,11 +905,11 @@ function pageTrash(
     },
   };
 }
-const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once.`;
+const PLACE_MOVE = `Needs the permission to edit in both places. A target the account does not see, or one of another workspace, answers 404 like none at all. 409 for an archived target and for more than ${PAGE_MOVE_MAX_PAGES} pages at once. Files that nothing else uses move along with all versions and keep their ids, all others stay, and whoever sees only the target does not see those. copyLeft copies them, up to ${COPY_MAX_FILES} files with ${COPY_MAX_BYTES} bytes together on ${COPY_MAX_PAGES} pages, otherwise 409. 503 when there is no time to read the pages, or when the storage fails, and then nothing has changed.`;
 
 /** The list and the creation, the same for each kind of place. */
-function placePages(
-  place: "project" | "teamspace",
+export function placePages(
+  place: "project" | "teamspace" | "personal area",
   path: string,
   params: z.ZodObject,
   post: NonNullable<Endpoint["batch"]>,
@@ -768,7 +923,10 @@ function placePages(
       params,
       query: pageListQuerySchema,
       responses: {
-        200: z.object({ data: z.array(pageSchema.partial()), nextCursor }),
+        200: z.object({
+          data: z.array(listedPageSchema.partial()),
+          nextCursor,
+        }),
       },
     },
     {
@@ -790,7 +948,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "POST",
     path: "/api/v1/files/{fileId}/page",
     summary: "Create a page from a Markdown file",
-    description: `Needs the permission to edit in the place of the file, where the page lies. Takes the current version of a file that ends in .md or .markdown, is valid UTF-8 and has at most ${CONTENT_MAX_BYTES} bytes, otherwise 400 or 413; a blocked one answers 403 file_blocked. The title comes from the front matter, else from the first heading, which the content then lacks, else from the file name. The file stays as it is, and later changes of one do not reach the other. Returns the page without its content, with notes on what it does not hold as the file says it.`,
+    description: `Needs the permission to edit in the place of the file, where the page lies, so a file of a base answers 400. Takes the current version of a file that ends in .md or .markdown, is valid UTF-8 and has at most ${CONTENT_MAX_BYTES} bytes, otherwise 400 or 413; a blocked one answers 403 file_blocked. The title comes from the front matter, else from the first heading, which the content then lacks, else from the file name. The file stays as it is, and later changes of one do not reach the other. Returns the page without its content, with notes on what it does not hold as the file says it.`,
     params: pageFromFileParamsSchema,
     body: pageFromFileSchema,
     responses: { 201: pageCreatedSchema },
@@ -803,6 +961,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     description:
       "Needs project.view in the place of the page. Title, type and id as front matter, then the current content.",
     params: pageParamsSchema,
+    limit: "exports",
     responses: { 200: "binary" },
     errors: [503],
   },
@@ -955,20 +1114,21 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "GET",
     path: `${PAGE_PLACE}/preview`,
     summary: "What moving a page to another place would do",
-    description: `How many pages move and who gets access to them. Changes nothing and is refused like the move. ${PLACE_MOVE}`,
+    description: `How many pages move, who gets access to them and who loses it. Changes nothing and is refused like the move. ${PLACE_MOVE}`,
     params: pageParamsSchema,
     query: pagePlacePreviewQuerySchema,
     responses: { 200: pagePlacePreviewSchema },
-    errors: [409],
+    errors: [409, 503],
   },
   {
     method: "PUT",
     path: PAGE_PLACE,
     summary: "Move a page to another place",
-    description: `Moves it with all subpages and versions to the end of the top pages of a project or teamspace of the same workspace, all or nothing. ${PLACE_MOVE} It adds no version. In its own place nothing changes. Returns the page without its content.`,
+    description: `Moves it with all subpages and versions to the end of the top pages of a project, a teamspace or a personal area of the same workspace, all or nothing. ${PLACE_MOVE} It adds no version. In its own place nothing changes. Returns the page without its content.`,
     params: pageParamsSchema,
     body: pagePlaceSchema,
-    responses: { 200: pageSchema },
+    responses: { 200: movedPageSchema },
+    errors: [503],
     versioned: true,
     batch: async () =>
       (await import("@/app/api/v1/pages/[pageId]/place/route")).PUT,
@@ -995,21 +1155,22 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "POST",
     path: `${PAGE}/restore`,
     summary: "Restore a page from the trash",
-    description: `Brings the page back with its content and versions, and with it the subpages that were deleted together with it. What had been deleted before stays in the trash. Without projectId and teamspaceId it returns where it was; a page whose parent is still in the trash stands at the top until that one is restored. With another place: ${PLACE_MOVE} 404 for a page that is not in the trash of a place the account may edit in.`,
+    description: `Brings the page back with its content and versions, and with it the subpages that were deleted together with it. What had been deleted before stays in the trash. Without projectId, teamspaceId and personalId it returns where it was; a page whose parent is still in the trash stands at the top until that one is restored. With another place: ${PLACE_MOVE} 404 for a page that is not in the trash of a place the account may edit in.`,
     params: pageParamsSchema,
     body: pageRestorationSchema,
-    responses: { 200: pageSchema },
+    responses: { 200: movedPageSchema },
+    errors: [503],
     versioned: true,
   },
   {
     method: "GET",
     path: `${PAGE}/restore/preview`,
     summary: "What restoring a page in a place would do",
-    description: `How many pages come back and who gets access to them. Changes nothing and is refused like the restoration. ${PLACE_MOVE}`,
+    description: `How many pages come back, who gets access to them and who loses it. Changes nothing and is refused like the restoration. ${PLACE_MOVE}`,
     params: pageParamsSchema,
     query: pagePlacePreviewQuerySchema,
     responses: { 200: pagePlacePreviewSchema },
-    errors: [409],
+    errors: [409, 503],
   },
   pageTrash(
     "project",
@@ -1022,7 +1183,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     path: PAGE_CONTENT,
     summary: "The content of a page",
     description:
-      "The whole content without the title, as Markdown unless format says otherwise. The ETag header holds the revision and passes as If-Match of a PUT. Objects it points to show their title only if the account may see them, otherwise 'nicht verfügbar'. With section only that section, in the same formats, 404 if the page has none with this ID. For everybody who may see the place.",
+      "The whole content without the title, as Markdown unless format says otherwise. The ETag header holds the revision and passes as If-Match of a PUT. Objects it points to show their title only if the account may see them, otherwise 'Keine Berechtigung', or 'Gelöscht' once they are gone for good. With section only that section, in the same formats, 404 if the page has none with this ID. For everybody who may see the place.",
     params: pageParamsSchema,
     query: pageContentQuerySchema,
     responses: { 200: "page" },

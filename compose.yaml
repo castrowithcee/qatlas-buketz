@@ -150,6 +150,7 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:?MAIL_FROM missing in .env}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VIRUS_SCAN: ${VIRUS_SCAN:-1}
       SOURCE_URL: ${SOURCE_URL:-}
       <<: *storage-env
@@ -188,6 +189,16 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL missing in .env}
       # Decrypts the secrets that sign webhooks.
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET missing in secrets.env}
+      # Signs notifications on phones. Empty: notifications only show in the app.
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      # Tells a member by mail that somebody looks into its personal area.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      # Also the contact for push services when PUBLIC_URL is not https.
+      MAIL_FROM: ${MAIL_FROM:-}
       VIRUS_SCAN: ${VIRUS_SCAN:-1}
       <<: *storage-env
     volumes:
@@ -212,7 +223,7 @@ services:
       retries: 3
       start_period: 15s
 
-  # Connections of pages that are open. The reverse proxy passes /collab/ of PUBLIC_URL on to port
+  # Connections of open pages and descriptions of tasks. The reverse proxy passes /collab/ of PUBLIC_URL on to port
   # 3001 of this service, with WebSocket upgrade. Without that pages can still be read, and changed
   # through the API.
   collab:

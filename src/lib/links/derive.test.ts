@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   findDescriptionLinks,
+  headingAbove,
   listBlockFiles,
   listBlockReferences,
 } from "./derive";
@@ -57,43 +58,80 @@ describe("references of blocks", () => {
 
   it("names the block around each one, and leaves out other kinds", () => {
     expect(
-      listBlockReferences([
-        {
-          type: "paragraph",
-          attrs: { id: "a" },
-          content: [
-            reference("page", id(1).toUpperCase()),
-            reference("page", id(1)),
-            reference("teamspace", id(2)),
-            reference("file", id(3)),
-          ],
-        },
-        { type: "bookmark", attrs: { id: "b", kind: "task", target: id(4) } },
-        { type: "bookmark", attrs: { id: "c", href: url(5) } },
-        {
-          type: "table",
-          attrs: { id: "d" },
-          content: [
-            {
-              type: "tableRow",
-              attrs: { id: "e" },
-              content: [
-                {
-                  type: "tableCell",
-                  content: [reference("project", id(6))],
-                },
-              ],
-            },
-          ],
-        },
-        { type: "later", content: [reference("page", id(7))] },
-      ]),
+      listBlockReferences(
+        [
+          {
+            type: "paragraph",
+            attrs: { id: "a" },
+            content: [
+              reference("page", id(1).toUpperCase()),
+              reference("page", id(1)),
+              reference("teamspace", id(2)),
+              reference("file", id(3)),
+            ],
+          },
+          { type: "bookmark", attrs: { id: "b", kind: "task", target: id(4) } },
+          { type: "bookmark", attrs: { id: "c", href: url(5) } },
+          {
+            type: "table",
+            attrs: { id: "d" },
+            content: [
+              {
+                type: "tableRow",
+                attrs: { id: "e" },
+                content: [
+                  {
+                    type: "tableCell",
+                    content: [reference("project", id(6))],
+                  },
+                ],
+              },
+            ],
+          },
+          { type: "later", content: [reference("page", id(7))] },
+        ],
+        instance,
+      ),
     ).toEqual([
       { block: "a", kind: "page", id: id(1) },
       { block: "b", kind: "task", id: id(4) },
       { block: "e", kind: "project", id: id(6) },
     ]);
   });
+});
+
+it("takes the address of a board out of links, weblinks and bookmarks", () => {
+  const board = (digit: number, kind = "projekte") =>
+    `${instance.origin}/workspaces/${w}/${kind}/${p}/boards/${id(digit)}`;
+  const linked = (href: string) => ({
+    type: "text",
+    text: "plan",
+    marks: [{ type: "bold" }, { type: "link", attrs: { href } }],
+  });
+  expect(
+    listBlockReferences(
+      [
+        {
+          type: "paragraph",
+          attrs: { id: "a" },
+          content: [
+            linked(board(1)),
+            linked(board(1)),
+            linked(url(2)),
+            { type: "weblink", attrs: { href: board(3, "wissen") } },
+            { type: "text", text: board(4) },
+          ],
+        },
+        { type: "bookmark", attrs: { id: "b", href: board(5, "persoenlich") } },
+        { type: "bookmark", attrs: { id: "c", href: `${board(6)}/x` } },
+      ],
+      instance,
+    ),
+  ).toEqual([
+    { block: "a", kind: "board", id: id(1) },
+    { block: "a", kind: "board", id: id(3) },
+    { block: "b", kind: "board", id: id(5) },
+  ]);
 });
 
 describe("the files of a page", () => {
@@ -121,5 +159,26 @@ describe("the files of a page", () => {
       { block: "c", id: id(2) },
       { block: "d", id: id(4) },
     ]);
+  });
+});
+
+describe("headingAbove", () => {
+  const node = (type: string, id: string, content?: unknown[]) => ({
+    type,
+    attrs: { id },
+    content,
+  });
+  const content = [
+    node("paragraph", "a"),
+    node("heading", "h1"),
+    node("callout", "b", [node("paragraph", "c")]),
+    node("heading", "h2"),
+  ];
+
+  it("names the heading the block stands under, or the block itself", () => {
+    expect(headingAbove(content, "c")).toBe("h1");
+    expect(headingAbove(content, "h2")).toBe("h2");
+    expect(headingAbove(content, "a")).toBeNull();
+    expect(headingAbove(content, "missing")).toBeNull();
   });
 });

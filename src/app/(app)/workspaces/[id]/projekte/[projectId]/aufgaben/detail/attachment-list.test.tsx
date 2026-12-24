@@ -7,11 +7,9 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  AttachmentList,
-  fileSize,
-  type AttachmentItem,
-} from "./attachment-list";
+import { fileSize } from "@/app/_ui/files/size";
+import type { AttachmentItem } from "@/app/_ui/files/attachments";
+import { AttachmentList } from "./attachment-list";
 import { fileUsagesAction } from "../attachment-actions";
 
 const refresh = vi.fn();
@@ -240,6 +238,7 @@ describe("AttachmentList", () => {
             kind: "page",
             id: "s",
             title: "Plan",
+            symbol: null,
             placeName: "Büro",
             href: "/workspaces/w/wissen/t/seiten/s",
           },
@@ -253,6 +252,7 @@ describe("AttachmentList", () => {
             kind: "task",
             id: "a",
             title: "Bau",
+            symbol: null,
             placeName: "Büro",
             href: "/workspaces/w/projekte/p/aufgaben/a",
           },

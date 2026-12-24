@@ -10,8 +10,8 @@ import {
 import { IS_CLAIMED_SQL } from "./claim";
 import { DEPENDENCY_SQL } from "./dependencies";
 import type { InvalidTask } from "./index";
-import type { DeadlinePeriod, Priority } from "./rules";
-import { DEADLINE_END_SQL, DEADLINE_PERIOD_SQL } from "./sql";
+import type { DeadlinePeriod, DueGroup, Priority } from "./rules";
+import { DEADLINE_END_SQL, DEADLINE_PERIOD_SQL, DUE_GROUP_SQL } from "./sql";
 
 /**
  * Each filter matches any of its values, several filters all have to match. null matches a task
@@ -48,6 +48,7 @@ export type WorkspaceTaskFilter = Omit<TaskFilter, "deadline"> & {
   /** Account ids, "me" for the acting account, null for tasks of nobody. */
   assignee?: (string | null)[];
   deadline?: TaskFilter["deadline"] | DeadlinePeriod;
+  due?: DueGroup[];
 };
 
 function deadlineSql(
@@ -145,6 +146,7 @@ function conditionsSql(
           }
           ${anyOrNoneSql("t.assignee_id", filter.assignee, parameter)}
           ${filter.deadline ? deadlineSql(filter.deadline, parameter) : ""}
+          ${filter.due ? `AND ${DUE_GROUP_SQL} = ANY (${parameter(filter.due)}::text[])` : ""}
           ${filter.blocked === undefined ? "" : `AND ${source.blocked} = ${parameter(filter.blocked)}`}
           ${filter.claimed === undefined ? "" : `AND ${source.claimed} = ${parameter(filter.claimed)}`}
           ${filter.milestone === undefined ? "" : `AND t.milestone = ${parameter(filter.milestone)}`}
@@ -164,6 +166,25 @@ function conditionsSql(
                 `AND ${fieldFilterSql(entry, "t.id", parameter, source)}`,
             )
             .join(" ")}`;
+}
+
+/**
+ * Whether the actor may know when the tasks of these projects changed, deleted ones too. The history of
+ * one that a project in a personal area only shows is that of the projects of the team.
+ */
+export async function seesTimes(
+  client: PoolClient,
+  projectIds: string[],
+): Promise<boolean> {
+  const { rows } = await client.query<{ sees: boolean }>(
+    `SELECT NOT EXISTS (SELECT unnest($1::uuid[])
+                        EXCEPT SELECT app.places_with_permission('project.history'))
+        AND NOT EXISTS (SELECT 1 FROM task_project tp
+                         WHERE tp.project_id = ANY ($1::uuid[]) AND NOT tp.grants
+                           AND NOT app.has_task_project_permission(tp.task_id, 'project.history')) AS sees`,
+    [projectIds],
+  );
+  return rows[0]!.sees;
 }
 
 /**
@@ -242,7 +263,7 @@ export async function workspaceTasksSql(
   const places = await ids(
     `SELECT p.id FROM project p
       WHERE p.workspace_id = $1
-        AND CASE WHEN $2::uuid[] IS NULL THEN p.archived_at IS NULL ELSE p.id = ANY ($2) END`,
+        AND CASE WHEN $2::uuid[] IS NULL THEN p.archived_at IS NULL ELSE p.id = ANY ($2::uuid[]) END`,
     filter.project ?? null,
   );
   const statuses =

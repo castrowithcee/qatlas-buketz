@@ -1,0 +1,347 @@
+import { z } from "zod";
+import { ME } from "@/app/_ui/display-options";
+import { COLUMN_WIDTH } from "@/lib/views/rules";
+import { holdsNoValue } from "@/lib/fields/value";
+import { comparedAs, isMoment, type EntryField } from "./entry";
+import {
+  checkConditionValue,
+  comparisonsOf,
+  filterConditions,
+  isFilterGroup,
+  isOrdered,
+  type BaseCondition,
+  type BaseFilter,
+} from "./entry-filter";
+import type { BaseField } from "./fields";
+import {
+  BASE_COMPARISONS,
+  BASE_INTERVALS,
+  BASE_MATCHES,
+  MAX_CONDITION_VALUES,
+  MAX_CONDITIONS,
+  MAX_SORT_FIELDS,
+  MAX_SUMMARY_FIELDS,
+} from "./rules";
+
+/**
+ * What a view of the entries of a table shows: fields by id, never by name. Without database access,
+ * so client components can use it too.
+ */
+
+export const BASE_SUMMARIES = [
+  "count",
+  "sum",
+  "average",
+  "min",
+  "max",
+] as const;
+/** count is the number of entries with a value. */
+export type BaseSummary = (typeof BASE_SUMMARIES)[number];
+/** Of the options as JSON. */
+export const BASE_VIEW_OPTIONS_MAX_LENGTH = 30_000;
+
+const fieldId = z.uuid().toLowerCase();
+const conditionSchema = z
+  .strictObject({
+    fieldId,
+    comparison: z.enum(BASE_COMPARISONS),
+    values: z
+      .array(
+        z.union([
+          // PostgreSQL stores neither of them.
+          z
+            .string()
+            .refine((text) => !text.includes("\0") && text.isWellFormed()),
+          z.number(),
+          z.boolean(),
+          z.null(),
+        ]),
+      )
+      .min(1)
+      .max(MAX_CONDITION_VALUES),
+  })
+  .refine(
+    ({ comparison, values }) =>
+      comparison === "eq" ||
+      comparison === "ne" ||
+      (!values.includes(null) &&
+        (comparison === "contains" || values.length === 1)),
+    { path: ["values"], message: "Not the values this comparison takes." },
+  );
+const conditions = <T extends z.ZodType>(part: T) =>
+  z.array(part).max(MAX_CONDITIONS).default([]);
+const match = z.enum(BASE_MATCHES);
+
+export const baseFilterSchema = z
+  .strictObject({
+    match: match.default("all"),
+    conditions: conditions(
+      z.union([
+        conditionSchema,
+        z.strictObject({ match, conditions: conditions(conditionSchema) }),
+      ]),
+    ),
+  })
+  .refine((filter) => filterConditions(filter).length <= MAX_CONDITIONS, {
+    message: `At most ${MAX_CONDITIONS} conditions.`,
+  });
+
+const once = { message: "A field is named twice." };
+export const baseViewOptionsSchema = z
+  .strictObject({
+    filter: baseFilterSchema.prefault({}),
+    sort: z
+      .array(z.strictObject({ fieldId, descending: z.boolean() }))
+      .max(MAX_SORT_FIELDS)
+      .refine(
+        (sort) => new Set(sort.map((by) => by.fieldId)).size === sort.length,
+        once,
+      )
+      .default([]),
+    group: z
+      .strictObject({
+        fieldId,
+        interval: z.enum(BASE_INTERVALS).optional(),
+        descending: z.boolean().optional(),
+      })
+      .nullable()
+      .default(null),
+    /** The columns beside the name, null for all in the order of the fields. */
+    fields: z
+      .array(fieldId)
+      .max(500)
+      .refine((ids) => new Set(ids).size === ids.length, once)
+      .nullable()
+      .default(null),
+    widths: z
+      .record(fieldId, z.int().min(COLUMN_WIDTH.min).max(COLUMN_WIDTH.max))
+      .default({}),
+    summaries: z
+      .record(fieldId, z.enum(BASE_SUMMARIES))
+      .refine((all) => Object.keys(all).length <= MAX_SUMMARY_FIELDS, {
+        message: `At most ${MAX_SUMMARY_FIELDS} fields.`,
+      })
+      .default({}),
+  })
+  .refine(
+    (options) => JSON.stringify(options).length <= BASE_VIEW_OPTIONS_MAX_LENGTH,
+    { message: `At most ${BASE_VIEW_OPTIONS_MAX_LENGTH} characters as JSON.` },
+  );
+export type BaseViewOptions = z.output<typeof baseViewOptionsSchema>;
+
+/** What a field as listBaseFields tells it is compared, sorted and grouped as. */
+export const entryField = ({
+  id,
+  type,
+  lookup,
+  formula,
+}: Pick<BaseField, "id" | "type" | "lookup"> &
+  Partial<Pick<BaseField, "formula">>): EntryField => ({
+  id,
+  type,
+  lookup: lookup?.aggregation
+    ? {
+        aggregation: lookup.aggregation,
+        fieldId: lookup.target?.fieldId ?? null,
+        type: lookup.target?.type ?? null,
+        result: lookup.target?.result,
+      }
+    : null,
+  result: formula?.result ?? null,
+  kept: formula?.kept ?? false,
+});
+
+const isPerson = (field: EntryField) =>
+  ["person", "created_by", "updated_by"].includes(
+    comparedAs(field)?.type ?? "",
+  );
+export const canSortBy = (field: EntryField) =>
+  !holdsNoValue(field.type) && !comparedAs(field)?.list;
+export const canGroupBy = (field: EntryField) =>
+  canSortBy(field) && comparedAs(field)?.type !== "long_text";
+/** Whether its groups are periods. */
+export const hasPeriods = (field: EntryField) => {
+  const type = comparedAs(field)?.type;
+  return type === "date" || (type !== undefined && isMoment(type));
+};
+/** What a filter can compare the field by. */
+export const comparisonsFor = (field: EntryField) =>
+  holdsNoValue(field.type) ? [] : comparisonsOf(comparedAs(field));
+/** What the last line can tell of the field. */
+export function summariesFor(field: EntryField): BaseSummary[] {
+  if (holdsNoValue(field.type)) return [];
+  const as = comparedAs(field);
+  if (as && (as.list || !isOrdered(as.type))) return ["count"];
+  return as?.type === "number" || !as
+    ? [...BASE_SUMMARIES]
+    : ["count", "min", "max"];
+}
+
+/** The accounts that conditions of the filter name, with the field each of them is about. */
+export function namedPeople(
+  filter: BaseFilter,
+  fields: EntryField[],
+): { fieldId: string; accountId: string }[] {
+  const people = new Set(fields.filter(isPerson).map(({ id }) => id));
+  return filterConditions(filter)
+    .filter((condition) => people.has(condition.fieldId))
+    .flatMap(({ fieldId, values }) =>
+      values.flatMap((value) =>
+        typeof value === "string" && value !== ME
+          ? [{ fieldId, accountId: value.toLowerCase() }]
+          : [],
+      ),
+    );
+}
+
+/** The filter to ask for entries with, in which "ich" is the account that reads. */
+export function filterFor(
+  accountId: string,
+  filter: BaseFilter,
+  fields: EntryField[],
+): BaseFilter {
+  const people = new Set(fields.filter(isPerson).map(({ id }) => id));
+  const own = (condition: BaseCondition): BaseCondition =>
+    people.has(condition.fieldId)
+      ? {
+          ...condition,
+          values: condition.values.map((value) =>
+            value === ME ? accountId : value,
+          ),
+        }
+      : condition;
+  return {
+    match: filter.match,
+    conditions: filter.conditions.map((part) =>
+      isFilterGroup(part)
+        ? { match: part.match, conditions: part.conditions.map(own) }
+        : own(part),
+    ),
+  };
+}
+
+/** What the table offers whoever reads the view. */
+export type BaseViewSource = {
+  /** In their order, the first one names the entry. */
+  fields: EntryField[];
+  /** By the field that has them, inactive ones too. */
+  optionIds: ReadonlyMap<string, ReadonlySet<string>>;
+  /** Those of namedPeople that neither see the base nor stand in an entry, as fieldId:accountId. */
+  gone: ReadonlySet<string>;
+};
+
+/** A part of the options that the table does not offer: ids only. */
+export type IgnoredBasePart = {
+  key: "filter" | "sort" | "group" | "fields" | "widths" | "summaries";
+  fieldId: string;
+  /** Of a condition the single value it lacks, of a group its interval, of a summary what it is. */
+  value?: string | number | boolean;
+};
+
+type StoredPart = BaseViewOptions["filter"]["conditions"][number];
+type StoredCondition = Extract<StoredPart, { fieldId: string }>;
+
+/**
+ * The options as they apply to the table as it is now. What it no longer has is left out and named,
+ * and a condition without any value left does not hold back anything. "ich" stays "ich". A link to
+ * something hidden or unknown stays as well, because telling would give it away.
+ */
+export function resolveBaseViewOptions(
+  stored: BaseViewOptions,
+  { fields, optionIds, gone }: BaseViewSource,
+): { options: BaseViewOptions; ignored: IgnoredBasePart[] } {
+  const ignored: IgnoredBasePart[] = [];
+  const known = new Map(fields.map((field) => [field.id, field]));
+  /** Whether there is the field and it fits, names it if not. */
+  const offers = (
+    key: IgnoredBasePart["key"],
+    fieldId: string,
+    fits: (field: EntryField) => boolean = () => true,
+    value?: IgnoredBasePart["value"],
+  ) => {
+    const field = known.get(fieldId);
+    if (field && fits(field)) return true;
+    ignored.push({ key, fieldId, ...(value !== undefined && { value }) });
+    return false;
+  };
+  const entries = <T>(key: "widths" | "summaries", all: Record<string, T>) =>
+    Object.fromEntries(
+      Object.entries(all).filter(([id, value]) =>
+        key === "summaries"
+          ? offers(
+              key,
+              id,
+              (field) => summariesFor(field).includes(value as BaseSummary),
+              value as BaseSummary,
+            )
+          : offers(key, id),
+      ),
+    );
+
+  const kept = (condition: StoredCondition): StoredCondition[] => {
+    const { fieldId, comparison } = condition;
+    const takes = (field: EntryField) =>
+      comparisonsFor(field).includes(comparison);
+    if (!offers("filter", fieldId, takes)) return [];
+    const field = known.get(fieldId)!;
+    const as = comparedAs(field);
+    const takesNull = comparison === "eq" || comparison === "ne";
+    const values = condition.values.flatMap((raw) => {
+      // What a hidden value is compared with cannot be judged.
+      if (!as || (raw === ME && isPerson(field))) return [raw];
+      const checked = checkConditionValue(
+        as.type,
+        comparison,
+        raw,
+        optionIds.get(as.fieldId) ?? new Set(),
+      );
+      if (
+        checked.ok &&
+        (checked.value !== null || takesNull) &&
+        !(isPerson(field) && gone.has(`${fieldId}:${checked.value}`))
+      ) {
+        return [checked.value as typeof raw];
+      }
+      if (raw !== null) ignored.push({ key: "filter", fieldId, value: raw });
+      return [];
+    });
+    return values.length > 0 ? [{ ...condition, values }] : [];
+  };
+
+  const { filter, sort, group } = stored;
+  const options: BaseViewOptions = {
+    filter: {
+      match: filter.match,
+      conditions: filter.conditions.flatMap((part): StoredPart[] => {
+        if (!isFilterGroup(part)) return kept(part);
+        const conditions = part.conditions.flatMap(kept);
+        return conditions.length > 0 ? [{ match: part.match, conditions }] : [];
+      }),
+    },
+    sort: sort.filter(({ fieldId }) => offers("sort", fieldId, canSortBy)),
+    group:
+      group && offers("group", group.fieldId, canGroupBy)
+        ? {
+            ...group,
+            interval:
+              group.interval &&
+              offers(
+                "group",
+                group.fieldId,
+                (field) => !comparedAs(field) || hasPeriods(field),
+                group.interval,
+              )
+                ? group.interval
+                : undefined,
+          }
+        : null,
+    fields:
+      stored.fields?.filter(
+        // The name is always there.
+        (id) => id !== fields[0]?.id && offers("fields", id),
+      ) ?? null,
+    widths: entries("widths", stored.widths),
+    summaries: entries("summaries", stored.summaries),
+  };
+  return { options, ignored };
+}

@@ -12,8 +12,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type RecordedChange = {
   workspaceId: string;
   /**
-   * The place whose members see the entry, a project or a teamspace; null shows it to every member
-   * of the workspace.
+   * The place whose members see the entry, a project, a teamspace, a base or a personal area;
+   * null shows it to every member of the workspace.
    */
   projectId: string | null;
   objectType: string;
@@ -42,6 +42,28 @@ export async function recordChange(
       change.kind,
       change.version,
     ]);
+  });
+}
+
+/** The same for many objects of one type at one place, which get their numbers at once. */
+export async function recordChanges(
+  client: Pick<PoolClient, "query">,
+  change: Omit<RecordedChange, "objectId" | "version">,
+  objects: { id: string; version: number }[],
+): Promise<void> {
+  if (objects.length === 0) return;
+  await runAtEnd(client, async () => {
+    await client.query(
+      "SELECT app.record_changes($1, $2, $3, $4, $5::uuid[], $6::integer[])",
+      [
+        change.workspaceId,
+        change.projectId,
+        change.objectType,
+        change.kind,
+        objects.map(({ id }) => id),
+        objects.map(({ version }) => version),
+      ],
+    );
   });
 }
 
@@ -75,6 +97,31 @@ export async function recordViewChange(
   });
 }
 
+/** The same for a saved view of a table of a base. */
+export async function recordBaseViewChange(
+  client: Pick<PoolClient, "query">,
+  change: {
+    baseId: string;
+    viewId: string;
+    kind: "upsert" | "delete";
+    version: number | null;
+    onlyFor: string | null;
+  },
+): Promise<void> {
+  await runAtEnd(client, async () => {
+    await client.query(
+      "SELECT app.record_base_view_change($1, $2, $3, $4, $5)",
+      [
+        change.baseId,
+        change.viewId,
+        change.kind,
+        change.version,
+        change.onlyFor,
+      ],
+    );
+  });
+}
+
 /** The same for a saved view of a workspace. Only the acting account gets the entry. */
 export async function recordWorkspaceViewChange(
   client: Pick<PoolClient, "query">,
@@ -89,6 +136,31 @@ export async function recordWorkspaceViewChange(
     await client.query(
       "SELECT app.record_workspace_view_change($1, $2, $3, $4)",
       [change.workspaceId, change.viewId, change.kind, change.version],
+    );
+  });
+}
+
+/** The same for a saved view of the project overview, with onlyFor as in recordViewChange. */
+export async function recordProjectViewChange(
+  client: Pick<PoolClient, "query">,
+  change: {
+    workspaceId: string;
+    viewId: string;
+    kind: "upsert" | "delete";
+    version: number | null;
+    onlyFor: string | null;
+  },
+): Promise<void> {
+  await runAtEnd(client, async () => {
+    await client.query(
+      "SELECT app.record_project_list_view_change($1, $2, $3, $4, $5)",
+      [
+        change.workspaceId,
+        change.viewId,
+        change.kind,
+        change.version,
+        change.onlyFor,
+      ],
     );
   });
 }
@@ -124,6 +196,10 @@ export type Change = {
   projectId: string | null;
   /** Only on entries that belong to a teamspace. */
   teamspaceId?: string;
+  /** Only on entries that belong to a base. */
+  baseId?: string;
+  /** Only on entries that belong to a personal area. */
+  personalId?: string;
   kind: "upsert" | "delete" | "access_lost" | "access_gained";
   version: number | null;
 };
@@ -152,15 +228,17 @@ export function listChanges(
   if (!UUID.test(workspaceId)) return Promise.resolve({ status: "not_found" });
   return withActingAccount(actor, async (client) => {
     // One statement and thereby one snapshot: the position, the cleanup mark and the entries
-    // must belong together. One extra entry tells whether more follow. A teamspace the actor lost is
+    // must belong together. One extra entry tells whether more follow. A place the actor lost is
     // not visible any more, but its entry names the kind.
     const result = await client.query<{
       member: boolean;
       last: string;
       removed: string;
-      entries: (Omit<Change, "teamspaceId"> & {
+      entries: (Omit<Change, "teamspaceId" | "baseId" | "personalId"> & {
         seq: number;
         teamspaceId: string | null;
+        baseId: string | null;
+        personalId: string | null;
       })[];
     }>(
       `SELECT app.is_workspace_member($1) AS member,
@@ -168,16 +246,19 @@ export function listChanges(
               COALESCE((SELECT removed_through FROM change_head WHERE workspace_id = $1), 0)::text AS removed,
               (SELECT COALESCE(json_agg(row_to_json(e) ORDER BY e.seq), '[]'::json)
                  FROM (SELECT c.seq, c.object_type AS type, c.object_id AS id,
-                              CASE WHEN NOT k.teamspace THEN c.project_id END AS "projectId",
-                              CASE WHEN k.teamspace THEN c.project_id END AS "teamspaceId",
+                              CASE WHEN k.place = 'project' THEN c.project_id END AS "projectId",
+                              CASE WHEN k.place = 'teamspace' THEN c.project_id END AS "teamspaceId",
+                              CASE WHEN k.place = 'base' THEN c.project_id END AS "baseId",
+                              CASE WHEN k.place = 'personal' THEN c.project_id END AS "personalId",
                               c.kind, c.version
                          FROM (SELECT * FROM change
                                 WHERE workspace_id = $1 AND seq > $2::bigint
                                 ORDER BY seq
                                 LIMIT $3) c
                         CROSS JOIN LATERAL (
-                          SELECT c.object_type = 'teamspace' OR EXISTS (
-                            SELECT 1 FROM teamspace t WHERE t.id = c.project_id) AS teamspace) k
+                          SELECT CASE WHEN c.object_type IN ('teamspace', 'base', 'personal') THEN c.object_type
+                                      ELSE COALESCE((SELECT p.kind FROM place p WHERE p.id = c.project_id),
+                                                    'project') END AS place) k
                       ) e) AS entries`,
       [
         workspaceId,
@@ -202,9 +283,12 @@ export function listChanges(
     const hasMore = entries.length > input.limit;
     return {
       status: "ok" as const,
-      items: page.map(({ teamspaceId, ...change }) =>
-        teamspaceId === null ? change : { ...change, teamspaceId },
-      ),
+      items: page.map(({ teamspaceId, baseId, personalId, ...change }) => ({
+        ...change,
+        ...(teamspaceId !== null && { teamspaceId }),
+        ...(baseId !== null && { baseId }),
+        ...(personalId !== null && { personalId }),
+      })),
       seq: member && !hasMore ? last : page.at(-1)!.seq,
       hasMore,
     };

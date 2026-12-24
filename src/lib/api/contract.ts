@@ -6,7 +6,23 @@ import type { ApiRoute } from "./route";
  * requests in its route handler and are turned into the description at /api/v1/openapi.json.
  */
 
-export const API_RATE_LIMIT = { window: 60, max: 120 } as const;
+export const formulaErrorSchema = z.object({
+  code: z.string().meta({ description: "Stable, machine readable." }),
+  start: z.int().meta({
+    description: "Where it starts in the text sent, in UTF-16 units.",
+  }),
+  end: z.int().meta({ description: "Where it ends, exclusive." }),
+  message: z.string().meta({ description: "A German sentence for people." }),
+  suggestion: z
+    .object({
+      text: z.string().meta({ description: "A German sentence for people." }),
+      replacement: z.string().optional().meta({
+        description:
+          "Takes the place of start to end, only when there is one way to mend it.",
+      }),
+    })
+    .optional(),
+});
 
 export const errorSchema = z.object({
   error: z.object({
@@ -24,6 +40,13 @@ export const errorSchema = z.object({
       .array(z.string())
       .optional()
       .meta({ description: "IDs of the blocks of a page it is about." }),
+    elements: z
+      .array(z.object({ id: z.string(), field: z.string().nullable() }))
+      .optional()
+      .meta({
+        description:
+          "The first elements of a board and their fields that others changed too, field null for an element that is gone. Only with code element_conflict.",
+      }),
     losses: z
       .array(z.object({ id: z.string().nullable(), kind: z.string() }))
       .optional()
@@ -31,13 +54,54 @@ export const errorSchema = z.object({
         description:
           "What the change would remove, only with code content_would_be_lost.",
       }),
+    tasks: z
+      .array(z.object({ id: z.string(), isInTrash: z.boolean() }))
+      .optional()
+      .meta({
+        description:
+          "The first of the tasks that keep files where they are, only with code file_attached.",
+      }),
+    refused: z
+      .array(
+        z.object({
+          id: z.string(),
+          code: z.enum(["not_found", "forbidden", "version_conflict"]),
+          currentVersion: z.int().optional().meta({
+            description: "Only with code version_conflict.",
+          }),
+        }),
+      )
+      .optional()
+      .meta({
+        description:
+          "Which of several named objects keep the others from being changed, only with code items_refused.",
+      }),
     current: z
       .object({ description: z.string(), descriptionRevision: z.int() })
       .optional()
       .meta({
         description:
-          "The description of the task as it is now, when a change of it is refused with 409 block_conflict, revision_expired or version_conflict.",
+          "The description of the task or of the entry of a base as it is now, when a change of it is refused with 409 block_conflict, revision_expired or version_conflict.",
       }),
+    limit: z
+      .object({
+        name: z.string().meta({
+          description:
+            "requests, changes, search, exports, concurrent, concurrent_exports or link_previews.",
+        }),
+        value: z.int().meta({ description: "What the limit allows." }),
+        retryAfter: z
+          .int()
+          .meta({ description: "Seconds to wait, like Retry-After." }),
+      })
+      .optional()
+      .meta({
+        description: "The limit it is about, only with code rate_limited.",
+      }),
+    formulaErrors: z.array(formulaErrorSchema).optional().meta({
+      description:
+        "What is wrong with a formula in the order of its text, only with code invalid_formula.",
+    }),
   }),
 });
 
@@ -57,6 +121,10 @@ export type Endpoint = {
   query?: z.ZodObject;
   /** "binary": the content of a file as it is, whatever its type. */
   body?: z.ZodType | "binary";
+  /** The body may be larger than what passes src/proxy.ts. The route limits it with maxBytes. */
+  largeBody?: true;
+  /** What a binary body holds when the file is JSON. The route does not check it. */
+  jsonFile?: z.ZodType;
   /** A write method that changes nothing: it takes no Idempotency-Key, nothing is stored. */
   storesNothing?: true;
   /** The request may also come without a body. */
@@ -65,10 +133,10 @@ export type Endpoint = {
   markdownBody?: true;
   /**
    * Success responses by status, null for one without a body. "events": text/event-stream,
-   * "page": the content of a page in one of its formats.
+   * "page": the content of a page in one of its formats, "svg": an image that is text.
    */
   responses: Partial<
-    Record<200 | 201, z.ZodType | "binary" | "events" | "page">
+    Record<200 | 201, z.ZodType | "binary" | "events" | "page" | "svg">
   > & {
     204?: null;
   };
@@ -79,6 +147,10 @@ export type Endpoint = {
    * operations that write through withActingAccount alone, because an atomic group undoes them.
    */
   batch?: () => Promise<ApiRoute>;
+  /** A limit this call counts against besides that of all requests. The route reads it from here. */
+  limit?: "search" | "exports";
+  /** The answer goes out while it is read, so the call lasts until it is sent. Implied by "binary". */
+  streamed?: true;
   /** Errors beyond those every endpoint describes: 400, 401, 403, 404, 429, for writes also 422. */
   errors?: readonly (409 | 410 | 413 | 422 | 503)[];
 };

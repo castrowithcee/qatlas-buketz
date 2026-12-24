@@ -1,77 +1,27 @@
 "use client";
 
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PagePlace } from "@/lib/pages";
 import { PAGE_TITLE_MAX_LENGTH } from "@/lib/pages/rules";
 import { Button } from "./button";
 import { Select } from "./choice";
-import { Field, Notice } from "./form";
+import { EndingSharesNote } from "./ending-shares";
+import { Field } from "./form";
+import { FormSheet } from "./form-sheet";
 import { Icon } from "./icons";
+import { MovingFiles } from "./moving-files-note";
+import { HistoryReaders, LosingReaders } from "./new-readers";
+import { useOwnPlaces } from "./own-places";
 import type { PageAnswer } from "./page-actions";
+import { PublicChangeNote } from "./public-change-note";
 import type { SheetProps } from "./page-commands";
 import { LevelRest, useLevel } from "./page-level";
 import { INDENTED, INDENTED_LEVELS, type TreePage } from "./page-tree-part";
 import { reloadPlace } from "./page-tree-store";
-import { Sheet } from "./sheet";
+import { PlacePicker } from "./place-picker";
+import { Sign } from "./symbol";
 
 /** The sheets of the page menu. What was entered stays through every refusal. */
-
-/** A sheet with one form. Sending waits for the answer before. */
-function FormSheet({
-  title,
-  submit,
-  error,
-  onSend,
-  onClose,
-  children,
-}: {
-  title: string;
-  /** Null: there is nothing to send. */
-  submit: string | null;
-  error: string | undefined;
-  onSend: (form: FormData) => Promise<void>;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const id = useId();
-  const [busy, setBusy] = useState(false);
-  async function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    await onSend(new FormData(event.currentTarget));
-    setBusy(false);
-  }
-  return (
-    <Sheet
-      title={title}
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose}>Abbrechen</Button>
-          {submit && (
-            // Not disabled while it waits: that would lose the focus.
-            <Button type="submit" form={id} look="primary" aria-busy={busy}>
-              {busy ? "Wird gesendet…" : submit}
-            </Button>
-          )}
-        </>
-      }
-    >
-      {error && <Notice tone="error">{error}</Notice>}
-      <form id={id} onSubmit={send} className="flex flex-col gap-4 text-sm">
-        {children}
-      </form>
-    </Sheet>
-  );
-}
 
 /** What a sheet asks for when it opens; undefined until then. */
 function useAsked({ send, page }: SheetProps, intent: string) {
@@ -87,7 +37,23 @@ function useAsked({ send, page }: SheetProps, intent: string) {
   return answer;
 }
 
-export function RenameSheet({ page, send, onDone, onClose }: SheetProps) {
+/** Also for a shared page, whose title has a version of its own. */
+export function RenameSheet({
+  page,
+  send,
+  onDone,
+  onClose,
+}: Pick<SheetProps, "page" | "onClose"> & {
+  send: (
+    intent: "rename",
+    page: { id: string; version: number },
+    fields: { title: string },
+  ) => Promise<
+    | PageAnswer
+    | { status: "refused"; message: string; now?: { version: number } }
+  >;
+  onDone: (answer: Extract<PageAnswer, { status: "done" }>) => void;
+}) {
   const [version, setVersion] = useState(page.version);
   const [error, setError] = useState<string>();
   return (
@@ -116,6 +82,50 @@ export function RenameSheet({ page, send, onDone, onClose }: SheetProps) {
         required
         maxLength={PAGE_TITLE_MAX_LENGTH}
       />
+    </FormSheet>
+  );
+}
+
+/** Asks before subpages are deleted along. */
+export function DeleteSheet({
+  page,
+  deletion,
+  send,
+  onDone,
+  onClose,
+}: SheetProps) {
+  const [asked, setAsked] = useState(deletion!);
+  const [version, setVersion] = useState(page.version);
+  const [error, setError] = useState<string>();
+  const { subpages, until } = asked;
+  return (
+    <FormSheet
+      title={`„${page.title}“ löschen?`}
+      submit="Löschen"
+      look="danger"
+      error={error}
+      onClose={onClose}
+      onSend={async () => {
+        const answer = await send(
+          "remove",
+          { id: page.id, version },
+          { subpages: String(subpages) },
+        );
+        if (answer.status === "done") return onDone(answer);
+        setError(answer.message);
+        if ("now" in answer && answer.now) setVersion(answer.now.version);
+        if (answer.status === "deletion") setAsked(answer);
+      }}
+    >
+      <p>
+        {subpages > 0 &&
+          (subpages === 1
+            ? "1 Unterseite geht mit. "
+            : `${subpages} Unterseiten gehen mit. `)}
+        {until
+          ? `Bis ${until} liegt alles im Papierkorb und lässt sich dort zurückholen.`
+          : "Im Papierkorb lässt sich alles ohne Frist zurückholen."}
+      </p>
     </FormSheet>
   );
 }
@@ -207,14 +217,22 @@ export function ParentSheet({
   );
 }
 
-function Target({
+export function Target({
   label,
   now,
+  chosen,
+  required = true,
+  sign,
   onChoose,
 }: {
   label: string;
+  /** Before the label, decorative. */
+  sign?: ReactNode;
   /** The page lies there already. */
   now: boolean;
+  /** Chosen from the start. */
+  chosen?: boolean;
+  required?: boolean;
   onChoose: () => void;
 }) {
   return (
@@ -222,11 +240,13 @@ function Target({
       <input
         type="radio"
         name="target"
-        required
+        required={required}
+        defaultChecked={chosen}
         disabled={now}
         onChange={onChoose}
         className="accent-accent size-4 min-h-0 min-w-0 shrink-0"
       />
+      {sign}
       <span className="min-w-0 wrap-anywhere">
         {label}
         {now && <span className="text-muted"> (liegt jetzt hier)</span>}
@@ -236,16 +256,20 @@ function Target({
 }
 
 /** The pages of a level as targets, without the moved one and so without all below it. */
-function TargetLevel({
+export function TargetLevel({
   place,
   moved,
   now,
   above,
+  chosen,
+  required,
   onChoose,
 }: {
   place: PagePlace;
   moved: string;
   now: string | null;
+  chosen?: string | null;
+  required?: boolean;
   above: TreePage[];
   onChoose: (way: string[]) => void;
 }) {
@@ -288,7 +312,17 @@ function TargetLevel({
                 )}
                 <Target
                   label={page.title}
+                  sign={
+                    <Sign
+                      kind="page"
+                      id={page.id}
+                      symbol={page.symbol}
+                      icon="file"
+                    />
+                  }
                   now={page.id === now}
+                  chosen={page.id === chosen}
+                  required={required}
                   onChoose={() => onChoose(way.map(({ id }) => id))}
                 />
               </div>
@@ -297,6 +331,8 @@ function TargetLevel({
                   place={place}
                   moved={moved}
                   now={now}
+                  chosen={chosen}
+                  required={required}
                   above={way}
                   onChoose={onChoose}
                 />
@@ -314,10 +350,13 @@ function TargetLevel({
   );
 }
 
-const KIND = { project: "Projekt", teamspace: "Teamspace" };
-
-export function PlaceSheet(props: SheetProps) {
+/** To another place; with team to a place of the team only, as handing the page over. */
+export function PlaceSheet({
+  team,
+  ...props
+}: SheetProps & { team?: boolean }) {
   const { page, send, onDone, onClose } = props;
+  const { personal } = useOwnPlaces();
   const asked = useAsked(props, "places");
   const [targetId, setTargetId] = useState("");
   const [shown, setShown] = useState<
@@ -325,14 +364,25 @@ export function PlaceSheet(props: SheetProps) {
   >(null);
   // An answer may come after another place was chosen.
   const preview = shown?.of === targetId ? shown : null;
+  const [copyLeft, setCopyLeft] = useState(false);
   const [error, setError] = useState<string>();
-  const places = asked?.status === "places" ? asked.places : null;
+  const found = asked?.status === "places" ? asked.places : null;
+  const places =
+    found && team
+      ? found.filter(({ id, kind }) => kind !== "personal" && !personal.has(id))
+      : found;
   const target = places?.find(({ id }) => id === targetId);
   return (
     <FormSheet
-      title={`„${page.title}“ verschieben`}
+      title={`„${page.title}“ ${team ? "ans Team übergeben" : "verschieben"}`}
       submit={
-        places?.length ? (preview ? "Jetzt verschieben" : "Weiter") : null
+        places?.length
+          ? preview
+            ? team
+              ? "Übergeben"
+              : "Jetzt verschieben"
+            : "Weiter"
+          : null
       }
       error={
         error ??
@@ -341,13 +391,20 @@ export function PlaceSheet(props: SheetProps) {
       }
       onClose={onClose}
       onSend={async () => {
+        if (!target) return setError("Wähle zuerst einen Ort.");
         setError(undefined);
         const answer = await send(
           preview ? "relocate" : "preview",
           { id: page.id, version: preview?.version ?? page.version },
-          { targetId, ...(preview && { seen: preview.seen }) },
+          {
+            targetId,
+            ...(preview && { seen: preview.seen }),
+            ...(preview && copyLeft && canCopy(preview) && { copyLeft: "on" }),
+          },
         );
-        if (answer.status === "done") return onDone(answer, { place: target! });
+        if (answer.status === "done") {
+          return onDone(answer, { place: target, parents: [] });
+        }
         if (answer.status === "preview") {
           return setShown({ ...answer, of: targetId });
         }
@@ -358,61 +415,164 @@ export function PlaceSheet(props: SheetProps) {
       {!asked && <p role="status">Wird geladen…</p>}
       {places?.length === 0 && (
         <p>
-          Es gibt keinen anderen Ort in diesem Workspace, an dem du bearbeiten
-          darfst.
+          {team
+            ? "Es gibt keinen Teamspace und kein Projekt des Teams, in dem du bearbeiten darfst."
+            : "Es gibt keinen anderen Ort in diesem Workspace, an dem du bearbeiten darfst."}
         </p>
       )}
       {places && places.length > 0 && (
-        <Select
-          label="Neuer Ort"
+        <PlacePicker
+          label={team ? "Teamspace oder Projekt" : "Neuer Ort"}
           name="target"
-          required
-          empty="Projekt oder Teamspace wählen"
-          options={places.map(({ id, kind, name }) => ({
-            id,
-            name: `${name} (${KIND[kind]})`,
-          }))}
+          empty="Ort wählen"
+          places={places}
           value={targetId}
-          onChange={(event) => {
-            setTargetId(event.target.value);
+          onChange={(id) => {
+            setTargetId(id);
+            setCopyLeft(false);
             setError(undefined);
           }}
         />
       )}
       <div aria-live="polite">
         {preview && target && (
-          <section
-            aria-label="Vorschau"
-            className="border-line rounded-box flex flex-col gap-2 border p-3"
-          >
-            <p className="wrap-anywhere">
-              {preview.pages === 1
-                ? `1 Seite kommt nach „${target.name}“.`
-                : `${preview.pages} Seiten kommen nach „${target.name}“: diese Seite und ${preview.pages === 2 ? "1 Unterseite" : `${preview.pages - 1} Unterseiten`}.`}
-            </p>
-            {preview.newReaders.length === 0 ? (
-              <p>Niemand bekommt dadurch neu Zugriff.</p>
-            ) : (
-              <>
-                <p>Diese Personen bekommen dadurch Zugriff:</p>
-                <ul
-                  aria-label="Bekommen Zugriff"
-                  className="list-disc pl-5 wrap-anywhere"
-                >
-                  {preview.newReaders.map((reader) => (
-                    <li key={reader.id}>
-                      {reader.name} ({reader.roleName})
-                      {reader.external && <strong> Extern</strong>}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            <p>
-              Wer nur den bisherigen Ort sieht, sieht sie danach nicht mehr.
-            </p>
-          </section>
+          <MovePreview
+            preview={preview}
+            team={team}
+            name={target.name}
+            copyLeft={copyLeft}
+            onCopyLeft={setCopyLeft}
+          />
         )}
+      </div>
+    </FormSheet>
+  );
+}
+
+export function TeamSheet(props: SheetProps) {
+  return <PlaceSheet {...props} team />;
+}
+
+type Preview = Pick<
+  Extract<PageAnswer, { status: "preview" }>,
+  | "pages"
+  | "newReaders"
+  | "losingReaders"
+  | "newHistoryReaders"
+  | "files"
+  | "endingShares"
+  | "publicChange"
+>;
+
+/** Whether the choice is still offered after the preview has changed. */
+const canCopy = ({ files }: Preview) =>
+  files.copyable > 0 && !files.isTooMuchToCopy;
+
+export function MovePreview({
+  preview: {
+    pages,
+    newReaders,
+    losingReaders,
+    newHistoryReaders,
+    files,
+    endingShares,
+    publicChange,
+  },
+  name,
+  team = false,
+  selected = 1,
+  ...choice
+}: {
+  preview: Preview;
+  team?: boolean;
+  /** How many pages were chosen. */
+  selected?: number;
+  /** Of the target. */
+  name: string;
+  copyLeft: boolean;
+  onCopyLeft: (copyLeft: boolean) => void;
+}) {
+  return (
+    <section
+      aria-label="Vorschau"
+      className="border-line rounded-box flex flex-col gap-2 border p-3"
+    >
+      <p className="wrap-anywhere">
+        {pages === 1
+          ? `1 Seite kommt nach „${name}“.`
+          : selected > 1
+            ? `${pages} Seiten kommen nach „${name}“, Unterseiten mitgezählt.`
+            : `${pages} Seiten kommen nach „${name}“: diese Seite und ${pages === 2 ? "1 Unterseite" : `${pages - 1} Unterseiten`}.`}
+      </p>
+      {newReaders.length === 0 ? (
+        <p>Niemand bekommt dadurch neu Zugriff.</p>
+      ) : (
+        <>
+          <p>Diese Personen bekommen dadurch Zugriff:</p>
+          <ul
+            aria-label="Bekommen Zugriff"
+            className="list-disc pl-5 wrap-anywhere"
+          >
+            {newReaders.map((reader) => (
+              <li key={reader.id}>
+                {reader.name} ({reader.roleName})
+                {reader.external && <strong> Extern</strong>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {(losingReaders.length > 0 || endingShares.total === 0) && (
+        <LosingReaders readers={losingReaders} />
+      )}
+      {(team || newHistoryReaders.length > 0) && (
+        <HistoryReaders readers={newHistoryReaders} />
+      )}
+      <EndingSharesNote {...endingShares} />
+      <PublicChangeNote {...publicChange} />
+      <MovingFiles files={files} {...choice} />
+    </section>
+  );
+}
+
+/** Asks before a page that was dropped into another place moves there. */
+export function DropSheet({ page, drop, send, onDone, onClose }: SheetProps) {
+  const { target, parents, fields } = drop!;
+  const [preview, setPreview] = useState(drop!.preview);
+  const [copyLeft, setCopyLeft] = useState(false);
+  const [error, setError] = useState<string>();
+  return (
+    <FormSheet
+      title={`„${page.title}“ verschieben`}
+      submit="Jetzt verschieben"
+      error={error ?? (preview.message || undefined)}
+      onClose={onClose}
+      onSend={async () => {
+        setError(undefined);
+        const answer = await send(
+          "relocate",
+          { id: page.id, version: preview.version },
+          {
+            ...fields,
+            targetId: target.id,
+            seen: preview.seen,
+            ...(copyLeft && canCopy(preview) && { copyLeft: "on" }),
+          },
+        );
+        if (answer.status === "done") {
+          return onDone(answer, { place: target, parents });
+        }
+        if (answer.status === "preview") return setPreview(answer);
+        setError(answer.message);
+      }}
+    >
+      <div aria-live="polite">
+        <MovePreview
+          preview={preview}
+          name={target.name}
+          copyLeft={copyLeft}
+          onCopyLeft={setCopyLeft}
+        />
       </div>
     </FormSheet>
   );

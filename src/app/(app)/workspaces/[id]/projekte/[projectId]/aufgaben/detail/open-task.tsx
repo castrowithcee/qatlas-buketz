@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { getTrashedTask } from "@/lib/tasks";
 import { requireProject } from "../../project";
 import { loadTaskForm } from "../data";
-import type { CommentFocus } from "./comment-data";
+import type { CommentFocus } from "@/app/_ui/comments/comment-data";
 import { TaskDetail } from "./task-detail";
 import { TaskStand } from "./task-stand";
 
@@ -38,7 +38,13 @@ export async function OpenTask({
   }
   const { canEdit, controls, values, statuses } = data;
   return (
-    <TaskStand {...place} found controls={canEdit ? controls : []} trash={null}>
+    <TaskStand
+      {...place}
+      found
+      canEdit={canEdit}
+      controls={controls}
+      trash={null}
+    >
       <TaskDetail
         actor={actor}
         workspaceId={id}

@@ -1,103 +1,111 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { buttonClass } from "@/app/_ui/button";
+import { GroupTitle } from "@/app/_ui/group-title";
 import type { ListGroup } from "./list-data";
 import type { MoveChoice } from "./move-target";
-import { QuickAdd } from "./quick-add";
+import { NewTaskLink, type NewTaskTarget } from "./new-task";
+import { NewTaskRows } from "./new-task-rows";
+import type { TaskPlace } from "./place";
 import { SectionFold } from "./section-controls";
 import { TaskRow } from "./task-row";
-import type { QuickAddOptions } from "./values";
 import type { ViewSource } from "./view-options";
 
 /** One group of the list: its heading, its tasks and what can be done with the group. */
 export function TaskGroup({
-  workspaceId,
-  projectId,
+  place,
   group,
   source,
-  quickAdd,
+  target,
   heading,
-  section,
+  sign,
+  project,
+  byStatus,
+  isSection = false,
   menu,
   movesOf,
   moreHref,
 }: {
-  workspaceId: string;
-  projectId: string;
+  place: TaskPlace;
   group: ListGroup;
   source: ViewSource;
-  quickAdd: QuickAddOptions | null;
+  /** Present while a task can be added to the group. */
+  target?: NewTaskTarget;
   heading: boolean;
-  /** The section the group stands for, null for none; undefined when it is no section. */
-  section?: string | null;
+  /** Before the name in the heading. */
+  sign?: ReactNode;
+  /** The project the group stands for. */
+  project?: string;
+  byStatus: boolean;
+  isSection?: boolean;
   /** What can be done with the section itself. */
   menu?: ReactNode;
   /** Present while the tasks can be moved. */
   movesOf?: (taskId: string) => MoveChoice[];
   moreHref: string;
 }) {
-  const title = `${group.name} (${group.count})`;
+  const title = (
+    <h3 className="flex min-h-9 min-w-0 items-center gap-2 font-semibold">
+      <GroupTitle sign={sign} name={group.name} count={group.count} />
+    </h3>
+  );
   const content = (
     <>
-      {(group.tasks.length > 0 || movesOf) && (
-        // An empty section stays a place to drop on.
-        <ul
-          data-drag-list={movesOf && group.key}
-          data-drag-more={(movesOf && group.more) || undefined}
-          className="divide-line border-line rounded-box empty:min-h-target divide-y border empty:border-dashed"
-        >
-          {group.tasks.map((task) => (
-            <TaskRow
-              key={task.id}
-              workspaceId={workspaceId}
-              projectId={projectId}
-              task={task}
-              source={source}
-              canEdit={quickAdd !== null}
-              moves={movesOf?.(task.id)}
-            />
-          ))}
-        </ul>
-      )}
+      <ul
+        // An empty section stays a place to drop on. The list reaches as far as the handles.
+        data-drag-list={movesOf && group.key}
+        data-drag-more={(movesOf && group.more) || undefined}
+        className={`peer -ml-4 pl-4 md:-ml-6 md:pl-6 ${movesOf ? "empty:min-h-target" : ""}`}
+      >
+        {target && <NewTaskRows group={group.key} atStart />}
+        {group.tasks.map((task) => (
+          <TaskRow
+            key={task.id}
+            place={place}
+            task={task}
+            source={source}
+            project={project}
+            byStatus={byStatus}
+            moves={movesOf?.(task.id)}
+          />
+        ))}
+        {target && <NewTaskRows group={group.key} atStart={false} />}
+      </ul>
       {group.more && (
         <Link
           href={moreHref}
           scroll={false}
           aria-label={`Weitere Aufgaben laden: ${group.name}`}
-          className={`${buttonClass()} self-start`}
+          className={`${buttonClass()} mt-2`}
         >
           Weitere laden
         </Link>
       )}
-      {quickAdd && section !== undefined && (
-        <details>
-          <summary
-            aria-label={`Aufgabe hinzufügen: ${group.name}`}
-            className="min-h-target flex cursor-pointer items-center text-sm underline"
-          >
-            Aufgabe hinzufügen
-          </summary>
-          <QuickAdd
-            workspaceId={workspaceId}
-            projectId={projectId}
-            options={quickAdd}
-            section={section}
-          />
-        </details>
+      {target && (
+        // Over the place an empty section keeps for a drop.
+        <div className={movesOf && "peer-empty:-mt-target"}>
+          <NewTaskLink target={target} />
+        </div>
       )}
     </>
   );
-  if (section !== undefined) {
-    return (
-      <SectionFold name={group.name} heading={title} menu={menu}>
-        {content}
-      </SectionFold>
-    );
-  }
   return (
-    <div className="flex flex-col gap-2">
-      {heading && <h3 className="font-semibold break-words">{title}</h3>}
-      {content}
+    <div className="mt-2.5 first:mt-0">
+      {isSection ? (
+        <SectionFold
+          name={group.name}
+          groupKey={group.key}
+          heading={title}
+          menu={menu}
+        >
+          {content}
+        </SectionFold>
+      ) : (
+        <>
+          {heading && title}
+          {content}
+        </>
+      )}
     </div>
   );
 }

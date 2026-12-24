@@ -1,0 +1,162 @@
+// @vitest-environment happy-dom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within as inside,
+} from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { FilterChips, ViewMenus } from "@/app/_ui/view-menus";
+import {
+  DEFAULT_VIEW,
+  displayChoices,
+  viewQuery,
+  type ViewOptions,
+  type ViewSource,
+} from "./view-options";
+
+const router = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
+// happy-dom has no popover API. Opening and the top layer are the browser's part.
+beforeAll(() => {
+  HTMLElement.prototype.showPopover ??= () => {};
+  HTMLElement.prototype.hidePopover ??= () => {};
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const source: ViewSource = {
+  me: "me",
+  statuses: [],
+  types: [],
+  labels: [],
+  sections: [],
+  people: Array.from({ length: 9 }, (_, n) => ({
+    id: `p${n}`,
+    name: `Person ${n}`,
+  })),
+  fields: [],
+};
+
+const changed = vi.fn();
+function Host({ start = DEFAULT_VIEW }: { start?: ViewOptions }) {
+  const [options, set] = useState(start);
+  const props = {
+    choices: displayChoices(source),
+    options,
+    onChange: (next: ViewOptions) => {
+      changed(viewQuery(next));
+      set(next);
+    },
+  };
+  return (
+    <>
+      <ViewMenus {...props} />
+      <FilterChips {...props} />
+    </>
+  );
+}
+
+const within = (menu: string) => screen.getByRole("button", { name: menu });
+const item = (role: string, name: string | RegExp) =>
+  screen.getAllByRole(role, { name })[0]!;
+
+describe("the menus of the view", () => {
+  it("builds each choice on the one before", () => {
+    render(<Host />);
+    fireEvent.click(item("menuitemradio", "Tabelle"));
+    fireEvent.click(item("menuitemradio", "Deadline"));
+    fireEvent.click(item("menuitemradio", "Absteigend"));
+    fireEvent.click(item("menuitemcheckbox", "Status"));
+    expect(changed).toHaveBeenLastCalledWith(
+      "?darstellung=tabelle&sortierung=deadline&richtung=ab&felder=zustaendig&felder=prioritaet&felder=typ&felder=etikett&felder=termin&felder=deadline",
+    );
+  });
+
+  it("filters by several values of a field, searches long lists and removes", () => {
+    render(<Host />);
+    fireEvent.click(item("menuitem", "Zuständig"));
+    const search = screen.getByRole("searchbox", {
+      name: "Filter: Zuständig durchsuchen",
+    });
+    fireEvent.change(search, { target: { value: "son 3" } });
+    expect(
+      screen.queryByRole("menuitemcheckbox", { name: "Person 4" }),
+    ).toBeNull();
+    fireEvent.click(item("menuitemcheckbox", "Person 3"));
+    fireEvent.change(search, { target: { value: "" } });
+    fireEvent.click(item("menuitemcheckbox", "Ich"));
+    expect(changed).toHaveBeenLastCalledWith("?zustaendig=ich&zustaendig=p3");
+    expect(within("Filter 1")).toBeTruthy();
+    fireEvent.click(within("Filter Zuständig: Person 3, Ich entfernen"));
+    expect(changed).toHaveBeenLastCalledWith("");
+  });
+
+  it("takes a typed value", () => {
+    render(<Host />);
+    fireEvent.click(item("menuitem", "Deadline"));
+    const input = screen.getByLabelText("Deadline: eigener Wert");
+    fireEvent.change(input, { target: { value: "2027-02-01" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(changed).toHaveBeenLastCalledWith("?deadline=2027-02-01");
+    expect(item("menuitemradio", "bis 01.02.2027")).toBeTruthy();
+  });
+
+  it("offers for a Gantt chart alone what happens to waiting tasks", () => {
+    render(<Host />);
+    const weekends = "Wochenenden überspringen";
+    expect(
+      screen.queryByRole("menuitemcheckbox", { name: weekends }),
+    ).toBeNull();
+    fireEvent.click(item("menuitemradio", "Gantt"));
+    const none = "Nicht verschieben, Konflikte zeigen";
+    expect(item("menuitemradio", none).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    fireEvent.click(item("menuitemcheckbox", weekends));
+    fireEvent.click(
+      item("menuitemradio", "Immer mit gleichem Abstand verschieben"),
+    );
+    fireEvent.click(item("menuitemradio", "Status"));
+    expect(changed).toHaveBeenLastCalledWith(
+      "?darstellung=gantt&gruppe=status&abhaengige=abstand&wochenenden=ohne",
+    );
+    fireEvent.click(item("menuitemcheckbox", weekends));
+    fireEvent.click(item("menuitemradio", none));
+    expect(changed).toHaveBeenLastCalledWith(
+      "?darstellung=gantt&gruppe=status",
+    );
+  });
+
+  it("offers on a phone what the headings of the table do", () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    render(<Host start={{ ...DEFAULT_VIEW, presentation: "table" }} />);
+    const choose = (menu: string, name: string) =>
+      fireEvent.click(
+        inside(screen.getByRole("menu", { name: menu })).getByRole("menuitem", {
+          name,
+        }),
+      );
+    choose("Anzeige", "Spalte wählen");
+    choose("Spalte wählen", "Deadline");
+    // It stays open for more than one step.
+    choose("Spalte Deadline", "Nach links schieben");
+    choose("Spalte Deadline", "Nach links schieben");
+    expect(changed.mock.lastCall![0]).toMatch(
+      /felder=typ&felder=deadline&felder=etikett&felder=termin$/,
+    );
+    choose("Spalte Deadline", "Zurück");
+    choose("Spalte wählen", "Zurück");
+    choose("Anzeige", "Standardspalten");
+    expect(changed).toHaveBeenLastCalledWith("?darstellung=tabelle");
+  });
+});

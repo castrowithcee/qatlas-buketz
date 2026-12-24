@@ -227,7 +227,7 @@ INSERT INTO app.place_member (place_id, workspace_id, user_id, role_id) VALUES (
 
 afterAll(async () => {
   const ids = list(people.map((p) => p.id));
-  sql(`DELETE FROM app.auth_rate_limit WHERE split_part(key, '|', 1) = '${clientAddress}';
+  sql(`DELETE FROM app.rate_limit_counter WHERE key LIKE '%:${clientAddress}%';
 DELETE FROM app.account_event WHERE target_id IN (${ids});
 ${workspaces.length ? `DELETE FROM app.workspace WHERE id IN (${list(workspaces)});` : ""}
 DELETE FROM app.auth_user WHERE id IN (${ids}) OR email LIKE '%-${run}@buketz.test' OR email LIKE 'm${run}-%';`);
@@ -339,7 +339,9 @@ describe("actions", () => {
       expect(row(html, chief)).toContain(
         "Dort muss zuerst ein anderes Mitglied Admin werden.",
       );
-      expect(row(html, chief)).toContain("einem Projekt oder Teamspace");
+      expect(row(html, chief)).toContain(
+        "einem Projekt, einem Teamspace oder einer Base",
+      );
       expect(html).not.toContain(projectName);
     }
     expect(state(chief)).toBe("false|false");

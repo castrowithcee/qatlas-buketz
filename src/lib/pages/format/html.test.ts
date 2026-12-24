@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
+import { withSymbols } from "@/app/_ui/symbol-html";
 import { examplePage } from "./example-page";
 import { pageToEmbeddedHtml, pageToHtml, type HtmlOptions } from "./html";
 import { PAGE_HTML_HEADERS } from "./html-headers";
@@ -27,7 +28,7 @@ const block = word(
   "column",
   "image",
   "file",
-  "database",
+  "base",
   "bookmark",
   "tasks",
 );
@@ -37,13 +38,15 @@ const styled: Rules = {
   "data-background": color,
   "data-align": side,
 };
-const heading: Rules = {
-  ...styled,
-  id: (v) => /^block-[a-z][a-z0-9]{11}$/.test(v),
-};
+const anchor = (value: string) => /^block-[a-z][a-z0-9]{11}$/.test(value);
+const heading: Rules = { ...styled, id: anchor };
 const cell: Rules = { "data-align": side, "data-width": number };
 const ALLOWED: Record<string, Rules> = {
-  p: styled,
+  p: {
+    ...styled,
+    id: anchor,
+    "data-part": word("title", "description", "site"),
+  },
   br: {},
   strong: {},
   em: {},
@@ -59,12 +62,25 @@ const ALLOWED: Record<string, Rules> = {
       "file",
       "mention",
     ),
+    "data-status": word(""),
     "data-color": color,
     "data-background": color,
   },
   code: { "data-language": any },
-  a: { href: address, title: any, rel: word("noopener noreferrer") },
-  img: { src: (v) => FILE.test(v), alt: any, loading: word("lazy") },
+  a: {
+    href: address,
+    title: any,
+    rel: word("noopener noreferrer"),
+    target: word("_blank"),
+    "data-kind": word("web"),
+    "aria-label": (v) => v.startsWith("Datei öffnen: "),
+  },
+  img: {
+    src: (v) => FILE.test(v),
+    alt: any,
+    loading: word("lazy"),
+    "data-part": word("icon", "image"),
+  },
   ul: { "data-block": block },
   ol: { start: (v) => /^\d{1,9}$/.test(v) },
   li: { "data-checked": word("true", "false") },
@@ -72,7 +88,7 @@ const ALLOWED: Record<string, Rules> = {
   pre: {},
   table: {},
   tbody: {},
-  tr: {},
+  tr: { id: anchor },
   th: cell,
   td: cell,
   hr: {},
@@ -82,7 +98,12 @@ const ALLOWED: Record<string, Rules> = {
   },
   details: {},
   summary: {},
-  div: { "data-block": block, "data-width": number },
+  div: {
+    "data-block": block,
+    "data-width": number,
+    "data-external": word(""),
+    "data-kind": word("page", "task", "project", "teamspace", "file"),
+  },
   figure: { "data-block": block, "data-align": side, "data-width": number },
   figcaption: {},
   h1: heading,
@@ -196,8 +217,9 @@ describe("pageToHtml", () => {
       "details > summary",
       "div[data-block='column'][data-width='30']",
       "figure img[loading='lazy'][alt='Bild'][src='/api/v1/files/file-2/content']",
-      "a[href='/api/v1/files/file-3/content']",
-      "a[href='/o/database/database-1']",
+      "a[href='/o/file/file-3']",
+      "figure a[href='/o/file/file-2'] img",
+      "a[href='/o/base/base-1']",
       "a[href='/o/account/account-1']",
       "a[href='https://example.org/a?b=1'][rel='noopener noreferrer']",
       "div[data-block='unknown']",
@@ -205,6 +227,27 @@ describe("pageToHtml", () => {
       expect(root.querySelector(selector), selector).not.toBeNull();
     }
     expect(root.querySelector("input,button,form")).toBeNull();
+  });
+
+  it("loads a file only from an address that checks who asks", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const src = (address: string) => {
+      const options = { titles: () => "x", fileUrl: () => address };
+      const root = parse(pageToHtml(examplePage(), options));
+      return root.querySelector("figure img")?.getAttribute("src");
+    };
+    for (const address of [
+      `/api/v1/shared-pages/${id}/files/${id}/content`,
+      `/api/inspections/${id}/files/${id}/content`,
+    ]) {
+      expect(src(address)).toBe(address);
+    }
+    for (const address of [
+      `/api/inspections/files/${id}/content`,
+      `https://example.org/api/inspections/${id}/files/${id}/content`,
+    ]) {
+      expect(src(address), address).toBeFalsy();
+    }
   });
 
   it("tells nothing about targets without a title", () => {
@@ -216,13 +259,13 @@ describe("pageToHtml", () => {
       "page-1",
       "task-1",
       "file-",
-      "database-1",
+      "base-1",
       "account-1",
       "page-2",
     ]) {
       expect(html).not.toContain(id);
     }
-    expect(root.textContent).toContain("nicht verfügbar");
+    expect(root.textContent).toContain("Keine Berechtigung");
     expect(root.textContent).toContain("Unterschrift");
     expect(root.textContent).toContain("Bild");
   });
@@ -261,7 +304,7 @@ describe("pageToHtml", () => {
         { type: "bookmark", attrs },
         { type: "image", attrs: { file: href, alt: SCRIPT, src: href } },
         { type: "file", attrs: { file: href } },
-        { type: "database", attrs: { database: href } },
+        { type: "base", attrs: { base: href } },
       ),
       { titles },
     );
@@ -320,7 +363,7 @@ describe("pageToHtml", () => {
       "column",
       "image",
       "file",
-      "database",
+      "base",
       "bookmark",
       "reference",
       "weblink",
@@ -514,6 +557,40 @@ describe("pageToEmbeddedHtml", () => {
     ]);
   });
 
+  it("names what holds a mention, and nothing twice", () => {
+    const mention = { type: "mention", attrs: { account: "k-1" } };
+    const paragraph = (id: string, ...content: object[]) => ({
+      type: "paragraph",
+      attrs: { id },
+      content,
+    });
+    const page = doc(
+      paragraph("aaaaaaaaaaaa", { type: "text", text: "ohne" }),
+      paragraph("bbbbbbbbbbbb", mention),
+      paragraph("bbbbbbbbbbbb", mention),
+      {
+        type: "table",
+        attrs: { id: "cccccccccccc" },
+        content: [
+          {
+            type: "tableRow",
+            attrs: { id: "dddddddddddd" },
+            content: [{ type: "tableCell", content: [mention] }],
+          },
+        ],
+      },
+    );
+    const { html, headings } = pageToEmbeddedHtml(page);
+    const ids = [...parse(html).querySelectorAll("[id]")];
+    expect(ids.map((it) => `${it.localName} ${it.id}`)).toEqual([
+      "p block-bbbbbbbbbbbb",
+      "tr block-dddddddddddd",
+    ]);
+    expect(headings).toEqual([]);
+    const changes = new Map();
+    expect(pageToHtml(page, { changes })).not.toContain("id=");
+  });
+
   it("lets tables and code be scrolled with the keyboard", () => {
     const root = parse(pageToEmbeddedHtml(examplePage(), { titles }).html);
     expect(
@@ -530,5 +607,92 @@ describe("PAGE_HTML_HEADERS", () => {
     expect(policy).toContain("sandbox");
     expect(policy).not.toMatch(/allow-scripts|unsafe/);
     expect(PAGE_HTML_HEADERS["X-Content-Type-Options"]).toBe("nosniff");
+  });
+});
+
+describe("scan notes", () => {
+  const page = (file: string) => ({
+    type: "doc",
+    content: [
+      { type: "image", attrs: { id: "aaaaaaaaaaaa", file, width: 50 } },
+      { type: "file", attrs: { id: "bbbbbbbbbbbb", file } },
+    ],
+  });
+  const html = (state: "blocked" | "unscanned", title?: string) =>
+    pageToHtml(page("f1"), { titles: () => title, scans: () => state });
+
+  it("marks what is unchecked or blocked, and shows no blocked image", () => {
+    expect(html("unscanned", "a.png").match(/Ungeprüft\./g)).toHaveLength(2);
+    expect(html("unscanned", "a.png")).toContain("<img");
+    expect(html("blocked", "a.png").match(/Gesperrt:/g)).toHaveLength(2);
+    expect(html("blocked", "a.png")).not.toContain("<img");
+  });
+
+  it("says nothing about a file the reader does not see", () => {
+    expect(html("blocked")).not.toContain("Gesperrt");
+  });
+});
+
+describe("a target that is deleted for good", () => {
+  it("says so without a link or an image", () => {
+    const { root } = render(examplePage(), {
+      titles: () => null,
+      href: (kind, id) => `/o/${kind}/${id}`,
+    });
+    expect(root.querySelector("img")).toBeNull();
+    expect(root.querySelector('a[href^="/o/"]')).toBeNull();
+    expect(root.textContent).toContain("Gelöscht");
+    expect(root.textContent).not.toContain("Keine Berechtigung");
+  });
+});
+
+describe("the symbol of what a page points to", () => {
+  const id = "0f0e0d0c-0000-4000-8000-000000000001";
+  const chip = {
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [
+          {
+            type: "reference",
+            attrs: { kind: "project", target: id, label: "x" },
+          },
+        ],
+      },
+    ],
+  };
+  const show = (options: HtmlOptions) => pageToHtml(chip as never, options);
+
+  it("stands on a chip in place of the sign of its kind", () => {
+    const html = show({
+      titles: () => "Weinhandel",
+      symbols: () => ({ icon: "wine", color: "#4a7fe0", imageId: null }),
+    });
+    expect(html).toContain('data-symbol=""');
+    expect(html).toContain('<use href="#symbol-wine">');
+    expect(html).toContain('data-color="#4a7fe0"');
+    expect(html).not.toContain("style=");
+    expect(withSymbols(html)).toMatch(
+      /^<p><span[^>]*><svg data-part="symbol" [^>]*style="color: light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\)"[^>]*><use href="[^"]*#wine">/,
+    );
+    expect(
+      show({
+        titles: () => "Weinhandel",
+        symbols: () => ({ icon: "wine", color: null, imageId: id }),
+      }),
+    ).toContain(`src="/api/symbol-images/${id}"`);
+  });
+
+  it("is not told where the title is not, and nothing else gets in", () => {
+    const symbols = () => ({ icon: "wine", color: null, imageId: id });
+    for (const titles of [() => null, () => undefined, undefined])
+      expect(show({ titles, symbols })).not.toContain("symbol");
+    const html = show({
+      titles: () => "x",
+      symbols: () => ({ icon: '"><b>', color: null, imageId: null }),
+    });
+    expect(html).not.toContain("<b>");
+    expect(html).not.toContain("href=");
   });
 });

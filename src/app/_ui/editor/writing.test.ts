@@ -23,6 +23,7 @@ import {
   closeEditors,
   item,
   list,
+  FILES,
   openEditor,
   p,
   table,
@@ -43,7 +44,7 @@ const written = (value: string) => {
 describe("the slash menu", () => {
   it("offers every block and puts each into an empty page", () => {
     for (const { id, label } of CATALOG) {
-      const editor = openEditor([p()]);
+      const editor = openEditor([p()], undefined, undefined, FILES);
       editor.type("/");
       expect(menu(editor)!.blocks).toHaveLength(CATALOG.length);
       editor.type(label.toLowerCase());
@@ -53,13 +54,23 @@ describe("the slash menu", () => {
       editor.type("x");
       const outline = editor.outline();
       expect(outline).not.toContain("/");
-      expect(outline).toContain('"x"');
+      // A reference goes on as the search for its target.
+      expect(outline).toContain(id === "reference" ? '"[[x"' : '"x"');
       if (id === "columns") {
         expect(outline).toBe('columns(column(p("x")) column(p())) p()');
       } else if (id === "horizontalRule") expect(outline).toBe('hr() p("x")');
       else if (id === "heading3") expect(outline).toBe('h3("x")');
       closeEditors();
     }
+  });
+
+  it("offers no file where none can be attached", () => {
+    const editor = openEditor([p()]);
+    editor.type("/");
+    const offered = menu(editor)!.blocks.map(({ id }) => id);
+    expect(offered).toEqual(
+      CATALOG.map(({ id }) => id).filter((id) => id !== "file"),
+    );
   });
 
   it("opens at the beginning of a word only, and not where no block can be", () => {
@@ -118,6 +129,8 @@ describe("the slash menu", () => {
     const fragment = editor.doc.getXmlFragment("default");
     editor.doc.transact(() => fragment.delete(0, 1), "other");
     expect(menu(editor)?.query).toBe("zi");
+    // The first one turns the line into a quote.
+    editor.press("ArrowDown");
     editor.press("Tab");
     expect(editor.outline()).toBe('p("unten ") quote(p())');
   });
@@ -126,6 +139,7 @@ describe("the slash menu", () => {
     const editor = openEditor([list("bulletList", item("a "), item("b"))]);
     editor.editor.commands.setTextSelection(editor.placeOf("a ") + 2);
     editor.type("/code");
+    editor.press("ArrowDown");
     editor.press("Enter");
     editor.type("x");
     expect(editor.outline()).toBe('ul(li(p("a ") code("x")) li(p("b")))');

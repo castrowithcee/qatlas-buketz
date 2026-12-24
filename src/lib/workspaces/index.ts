@@ -9,6 +9,8 @@ import type { PoolClient } from "pg";
 import { withActingAccount } from "@/lib/db";
 import { normalizeWorkspaceName } from "./name";
 
+export * from "./export";
+
 /**
  * Workspace operations. Each one checks the caller itself and reaches the domain tables only
  * through withActingAccount, so row level security applies on top of these checks.
@@ -18,6 +20,8 @@ type Denied = Exclude<InstanceAdminCheck, { ok: true }>["reason"];
 
 export type WorkspaceSummary = { id: string; name: string };
 export type OwnWorkspace = WorkspaceSummary & { canManageMembers: boolean };
+/** With the version a rename is based on. */
+export type ListedWorkspace = OwnWorkspace & { version: number };
 export type WorkspaceOverview = WorkspaceSummary & {
   owners: { name: string; email: string }[];
 };
@@ -73,7 +77,7 @@ export async function createWorkspace(
   );
 }
 
-type OwnWorkspaceRow = OwnWorkspace & { sortName: string };
+type OwnWorkspaceRow = ListedWorkspace & { sortName: string };
 
 async function selectOwnWorkspaces(
   client: PoolClient,
@@ -82,7 +86,7 @@ async function selectOwnWorkspaces(
   limit: number | null,
 ): Promise<OwnWorkspaceRow[]> {
   const result = await client.query<OwnWorkspaceRow>(
-    `SELECT w.id, w.name, lower(w.name) AS "sortName",
+    `SELECT w.id, w.name, w.version, lower(w.name) AS "sortName",
             app.has_workspace_permission(w.id, 'members.manage') AS "canManageMembers"
        FROM workspace w
       WHERE EXISTS (SELECT 1 FROM workspace_member m
@@ -119,7 +123,7 @@ export async function listOwnWorkspaces(
 export type WorkspacePageCursor = { name: string; id: string };
 
 export type WorkspacePage = {
-  items: OwnWorkspace[];
+  items: ListedWorkspace[];
   /** Where the next page starts; null on the last page. */
   next: WorkspacePageCursor | null;
 };
@@ -145,10 +149,11 @@ export function listWorkspacesPage(
     const page = rows.slice(0, input.limit);
     const last = page.at(-1);
     return {
-      items: page.map(({ id, name, canManageMembers }) => ({
+      items: page.map(({ id, name, canManageMembers, version }) => ({
         id,
         name,
         canManageMembers,
+        version,
       })),
       next: more && last ? { name: last.sortName, id: last.id } : null,
     };

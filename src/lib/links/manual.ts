@@ -5,12 +5,12 @@ import { UUID, type Link } from "./read";
 import { recordLinkChanges } from "./store";
 
 /**
- * Links made by hand, between a task and a page or between two pages of a workspace. Making one
- * needs project.edit at one end and sight of the other, removing it the same. Who does not see an
- * end cannot name it.
+ * Links made by hand between pages, boards and tasks of a workspace, but not between two tasks.
+ * Making one needs project.edit at one end and sight of the other, removing it the same. Who does
+ * not see an end cannot name it.
  */
 
-export type LinkEnd = { kind: "page" | "task"; id: string };
+export type LinkEnd = { kind: "page" | "task" | "board"; id: string };
 
 type End = { workspaceId: string; editable: boolean };
 
@@ -21,7 +21,11 @@ const END_SQL: Record<LinkEnd["kind"], string> = {
   task: `SELECT workspace_id AS "workspaceId",
                 app.has_task_permission(id, 'project.edit') AS editable
            FROM task WHERE id = $1 AND deleted_at IS NULL`,
+  board: `SELECT workspace_id AS "workspaceId",
+                app.has_place_permission(place_id, 'project.edit') AS editable
+           FROM board WHERE id = $1 AND deleted_at IS NULL`,
 };
+const TITLE = { page: "title", task: "title", board: "name" } as const;
 
 async function selectEnd(
   client: PoolClient,
@@ -90,7 +94,7 @@ export function addLink(
       ],
     );
     const link = await selectManual(client, from, to);
-    if (added.rowCount) await recordLinkChanges(client, [from, to]);
+    if (added.rowCount) await recordLinkChanges(client, [from, to], from.id);
     return { status: "ok" as const, link };
   });
 }
@@ -105,7 +109,7 @@ async function selectManual(
   const { rows } = await client.query<Link>(
     `SELECT CASE WHEN source_id = $1 THEN 'outgoing' ELSE 'incoming' END AS direction,
             origin, $3::text AS kind, $2::uuid AS id,
-            (SELECT title FROM ${to.kind} WHERE id = $2) AS title
+            (SELECT ${TITLE[to.kind]} FROM ${to.kind} WHERE id = $2) AS title
        FROM link_end
       WHERE origin = 'manual'
         AND ((source_id = $1 AND target_id = $2) OR (source_id = $2 AND target_id = $1))`,
@@ -123,14 +127,16 @@ export function removeLink(
   return withActingAccount(actor, async (client) => {
     const ends = await checkEnds(client, from, to);
     if (ends.status !== "ok") return ends;
-    const removed = await client.query(
+    const removed = await client.query<{ source: string }>(
       `DELETE FROM object_link
         WHERE (${column("source", from)} = $1 AND ${column("target", to)} = $2)
-           OR (${column("source", to)} = $2 AND ${column("target", from)} = $1)`,
+           OR (${column("source", to)} = $2 AND ${column("target", from)} = $1)
+        RETURNING COALESCE(source_page_id, source_task_id, source_board_id) AS source`,
       [from.id, to.id],
     );
-    if (!removed.rowCount) return { status: "link_not_found" as const };
-    await recordLinkChanges(client, [from, to]);
+    const link = removed.rows[0];
+    if (!link) return { status: "link_not_found" as const };
+    await recordLinkChanges(client, [from, to], link.source);
     return { status: "removed" as const };
   });
 }

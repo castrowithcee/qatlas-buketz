@@ -1,0 +1,407 @@
+import { hashPassword, symmetricDecrypt } from "better-auth/crypto";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Counter } from "@/lib/rate-limit/counting";
+
+const ORIGIN = "http://buketz.test";
+const SECRET = "s".repeat(40);
+const KEEPS = "correct horse battery";
+const NEXT = "another horse battery";
+
+/** What is left of each counter. Nothing fills up during a test. */
+const left = new Map<string, number>();
+const consumeLimits = vi.fn(async (counters: Counter[]) => {
+  const levels = counters.map(({ key, capacity }) => left.get(key) ?? capacity);
+  const allowed = counters.every(({ cost }, index) => levels[index]! >= cost);
+  if (allowed) {
+    counters.forEach(({ key, capacity, cost }, index) =>
+      left.set(key, Math.min(capacity, levels[index]! - cost)),
+    );
+  }
+  return { allowed, available: levels };
+});
+vi.mock("@/lib/rate-limit/counting", async (original) => ({
+  ...(await original<typeof import("@/lib/rate-limit/counting")>()),
+  consumeLimits,
+}));
+vi.mock("@/lib/db", () => ({ getPool: vi.fn(), query: vi.fn() }));
+const recordSignIn = vi.fn();
+vi.mock("./account-state", () => ({
+  isAccountOpen: async () => true,
+  recordSignIn,
+}));
+const log = vi.fn();
+vi.mock("@/lib/log", () => ({ log, errorFields: () => ({}) }));
+
+const usedSteps = new Set<number>();
+vi.mock("./totp-replay", async (original) => ({
+  ...(await original<typeof import("./totp-replay")>()),
+  readEncryptedTotpSecret: async () => tables.auth_two_factor![0]?.secret,
+  claimTotpStep: async (_: string, step: number) =>
+    !usedSteps.has(step) && usedSteps.add(step).size > 0,
+}));
+
+vi.stubEnv("PUBLIC_URL", ORIGIN);
+vi.stubEnv("BETTER_AUTH_SECRET", SECRET);
+const { createAuth } = await import("./server");
+const { addressCounterKeys } = await import("./attempts");
+
+type Row = Record<string, unknown>;
+type Tables = Record<string, Row[]>;
+let tables: Tables;
+let auth: ReturnType<typeof createAuth>;
+const mails: { to: string; text: string }[] = [];
+
+const people = {
+  anna: "anna@example.org",
+  ben: "ben@example.org",
+  /** Only for the log, which tells a limit once for all tests. */
+  cara: "cara@example.org",
+};
+
+beforeEach(async () => {
+  left.clear();
+  log.mockClear();
+  consumeLimits.mockClear();
+  mails.length = 0;
+  const password = await hashPassword(KEEPS);
+  const now = new Date();
+  const stamps = { created_at: now, updated_at: now };
+  tables = {
+    auth_user: Object.entries(people).map(([id, email]) => ({
+      id,
+      name: id,
+      email,
+      email_verified: true,
+      two_factor_enabled: false,
+      ...stamps,
+    })),
+    auth_account: Object.keys(people).map((id) => ({
+      id: `account-${id}`,
+      account_id: id,
+      provider_id: "credential",
+      user_id: id,
+      password,
+      ...stamps,
+    })),
+    auth_session: [],
+    auth_verification: [],
+    auth_two_factor: [],
+  };
+  auth = createAuth({
+    database: memoryAdapter(tables) as never,
+    sendMail: async (mail) => void mails.push(mail),
+  });
+});
+
+class Browser {
+  private cookies = new Map<string, string>();
+  constructor(private address?: string) {}
+
+  get device() {
+    return this.cookies.get("buketz.known_device");
+  }
+  set device(value: string | undefined) {
+    this.cookies.set("buketz.known_device", value!);
+  }
+
+  async post(path: string, body: Row): Promise<Response> {
+    const headers = new Headers({
+      "Content-Type": "application/json",
+      Origin: ORIGIN,
+    });
+    if (this.address) headers.set("X-Forwarded-For", this.address);
+    if (this.cookies.size > 0) {
+      headers.set(
+        "Cookie",
+        [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; "),
+      );
+    }
+    const response = await auth.handler(
+      new Request(`${ORIGIN}/api/auth${path}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      }),
+    );
+    for (const cookie of response.headers.getSetCookie()) {
+      const [, name, value] = /^([^=]+)=([^;]*)/.exec(cookie)!;
+      if (/max-age=0/i.test(cookie)) this.cookies.delete(name!);
+      else this.cookies.set(name!, value!);
+    }
+    return response;
+  }
+
+  signIn(email: string, password = KEEPS) {
+    return this.post("/sign-in/email", { email, password });
+  }
+}
+
+const statuses = (answers: Response[]) => answers.map(({ status }) => status);
+/** Uses up what others may guess at the account. */
+const attack = (email: string) => left.set(addressCounterKeys(email)[0]!, 0);
+
+describe("the sign-in", () => {
+  it("lets a whole office in behind one address and counts nothing of it", async () => {
+    for (let n = 0; n < 12; n++) {
+      const answer = await new Browser("203.0.113.1").signIn(people.anna);
+      expect(answer.status).toBe(200);
+    }
+    expect([...left.values()]).toEqual([10, 100]);
+  });
+
+  it("stops after ten failures, also at the same time, and says how long", async () => {
+    const answers = await Promise.all(
+      Array.from({ length: 15 }, (_, n) =>
+        new Browser(`203.0.113.${n}`).signIn(people.anna, "wrong"),
+      ),
+    );
+    expect(statuses(answers).filter((status) => status === 401)).toHaveLength(
+      10,
+    );
+    const refused = answers.find(({ status }) => status === 429)!;
+    expect(refused.headers.get("retry-after")).toBe("90");
+    expect(await refused.json()).toMatchObject({ retryAfter: 90 });
+    expect((await new Browser().signIn(people.anna)).status).toBe(429);
+    expect((await new Browser().signIn(people.ben)).status).toBe(200);
+  });
+
+  it("limits an address, and all without a trustworthy one together", async () => {
+    for (const [address, capacity] of [
+      ["203.0.113.1", 100],
+      [undefined, 1000],
+      ["203.0.113.1, 203.0.113.2", 1000],
+    ] as const) {
+      left.clear();
+      await new Browser(address).signIn(people.anna, "wrong");
+      expect([...left.values()]).toEqual([9, capacity - 1]);
+    }
+    left.set("sign-in-address:no-trusted-ip", 0);
+    expect((await new Browser().signIn(people.ben)).status).toBe(429);
+  });
+
+  it("answers for an unknown address like for a known one", async () => {
+    const told = async (email: string) => {
+      const answer = await new Browser("203.0.113.1").signIn(email, "wrong");
+      return [answer.status, await answer.text(), [...answer.headers]];
+    };
+    expect(await told("nobody@example.org")).toEqual(await told(people.anna));
+    for (const email of ["nobody@example.org", people.anna]) attack(email);
+    expect(await told("nobody@example.org")).toEqual(await told(people.anna));
+  });
+
+  it("gives an attempt back that the app could not check, and lets none pass uncounted", async () => {
+    vi.spyOn(tables.auth_user!, "filter").mockImplementation(() => {
+      throw new Error("gone");
+    });
+    expect((await new Browser().signIn(people.anna)).status).toBe(500);
+    expect([...left.values()]).toEqual([10, 1000]);
+    vi.restoreAllMocks();
+    consumeLimits.mockRejectedValueOnce(new Error("gone"));
+    expect((await new Browser().signIn(people.anna)).status).toBe(500);
+  });
+
+  it("tells the log once that a limit is reached, without the address", async () => {
+    attack(people.cara);
+    for (let n = 0; n < 3; n++) {
+      await new Browser("203.0.113.9").signIn(people.cara, "wrong");
+    }
+    const lines = log.mock.calls.filter(
+      ([, message]) => message === "attempt limit reached",
+    );
+    expect(lines).toEqual([
+      [
+        "warn",
+        "attempt limit reached",
+        {
+          limit: "sign-in-account",
+          id: expect.stringMatching(/^[0-9a-f]{12}$/),
+        },
+      ],
+    ]);
+  });
+});
+
+describe("a known device", () => {
+  it("gets in while others guess, but never without the password", async () => {
+    const browser = new Browser("203.0.113.1");
+    expect((await browser.signIn(people.anna)).status).toBe(200);
+    expect(browser.device).not.toContain("anna");
+    attack(people.anna);
+    left.set("sign-in-address:203.0.113.1", 0);
+    expect((await new Browser("203.0.113.8").signIn(people.anna)).status).toBe(
+      429,
+    );
+    expect((await browser.signIn(people.anna)).status).toBe(200);
+
+    const stolen = new Browser("203.0.113.9");
+    stolen.device = browser.device;
+    for (let n = 0; n < 10; n++) {
+      expect((await stolen.signIn(people.anna, "wrong")).status).toBe(401);
+    }
+    expect((await stolen.signIn(people.anna, "wrong")).status).toBe(429);
+  });
+
+  it("is none for another account and none with a forged cookie", async () => {
+    const browser = new Browser();
+    await browser.signIn(people.anna);
+    attack(people.ben);
+    expect((await browser.signIn(people.ben)).status).toBe(429);
+    attack(people.anna);
+    const forged = new Browser();
+    const [value, signature] = decodeURIComponent(browser.device!).split(
+      /\.(?=[^.]*$)/,
+    );
+    const wrong = `${signature!.startsWith("A") ? "B" : "A"}${signature!.slice(1)}`;
+    forged.device = encodeURIComponent(`${value}.${wrong}`);
+    expect((await forged.signIn(people.anna)).status).toBe(429);
+  });
+
+  it("is known for several accounts", async () => {
+    const browser = new Browser();
+    for (const email of Object.values(people)) await browser.signIn(email);
+    for (const email of Object.values(people)) attack(email);
+    for (const email of Object.values(people)) {
+      expect((await browser.signIn(email)).status).toBe(200);
+    }
+  });
+
+  it("comes with a new password too, and starts afresh", async () => {
+    const browser = new Browser();
+    await browser.signIn(people.anna);
+    for (let n = 0; n < 10; n++) await browser.signIn(people.anna, "wrong");
+    attack(people.anna);
+    expect((await browser.signIn(people.anna)).status).toBe(429);
+
+    await browser.post("/request-password-reset", { email: people.anna });
+    await vi.waitFor(() => expect(mails).toHaveLength(1));
+    const token = /reset-password\/([^?]+)/.exec(mails[0]!.text)![1]!;
+    const set = (value: string) =>
+      browser.post("/reset-password", { newPassword: NEXT, token: value });
+    expect((await set("wrong")).status).toBe(400);
+    expect(left.get("link-address:no-trusted-ip")).toBe(999);
+    expect((await set(token)).status).toBe(200);
+    expect(left.get("link-address:no-trusted-ip")).toBe(999);
+    expect((await browser.signIn(people.anna, NEXT)).status).toBe(200);
+  });
+});
+
+describe("the second factor", () => {
+  let backupCodes: string[];
+  const code = async () => {
+    const data = tables.auth_two_factor![0]!.secret as string;
+    const secret = await symmetricDecrypt({ key: SECRET, data });
+    return (await auth.api.generateTOTP({ body: { secret } })).code;
+  };
+  const verify = (browser: Browser, value: string) =>
+    browser.post("/two-factor/verify-totp", { code: value });
+
+  beforeEach(async () => {
+    const browser = new Browser();
+    await browser.signIn(people.anna);
+    const answer = await browser.post("/two-factor/enable", {
+      password: KEEPS,
+    });
+    ({ backupCodes } = (await answer.json()) as { backupCodes: string[] });
+    usedSteps.clear();
+    expect((await verify(browser, await code())).status).toBe(200);
+    usedSteps.clear();
+    left.clear();
+  });
+
+  it("makes a device known only once it is done", async () => {
+    const browser = new Browser();
+    const answer = await browser.signIn(people.anna);
+    expect(await answer.json()).toMatchObject({ twoFactorRedirect: true });
+    expect(browser.device).toBeUndefined();
+    expect([...left.values()]).toEqual([10, 1000]);
+    expect((await verify(browser, await code())).status).toBe(200);
+    expect(browser.device).toBeDefined();
+    expect(left.get("second-factor:anna")).toBe(10);
+  });
+
+  it("counts wrong, used and backup codes alike, and says how long to wait", async () => {
+    const browser = new Browser();
+    await browser.signIn(people.anna);
+    const right = await code();
+    expect((await verify(browser, right)).status).toBe(200);
+
+    const next = new Browser();
+    await next.signIn(people.anna);
+    const backup = (value: string) =>
+      next.post("/two-factor/verify-backup-code", { code: value });
+    expect((await verify(next, right)).status).toBe(401);
+    expect((await verify(next, "000000")).status).toBe(401);
+    expect((await backup("wrong")).status).toBe(401);
+    expect(left.get("second-factor:anna")).toBe(7);
+    left.set("second-factor:anna", 0);
+    const refused = await backup(backupCodes[0]!);
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toMatchObject({ retryAfter: 90 });
+    left.set("second-factor:anna", 1);
+    expect((await backup(backupCodes[0]!)).status).toBe(200);
+  });
+
+  it("counts per account, however many sign-ins are under way", async () => {
+    const browsers = await Promise.all(
+      Array.from({ length: 4 }, async (_, n) => {
+        const browser = new Browser(`203.0.113.${n}`);
+        await browser.signIn(people.anna);
+        return browser;
+      }),
+    );
+    left.set("second-factor:anna", 2);
+    const answers = await Promise.all(
+      browsers.map((browser) => verify(browser, "000000")),
+    );
+    expect(statuses(answers).sort()).toEqual([401, 401, 429, 429]);
+  });
+});
+
+it("counts wrong passwords of whoever is signed in", async () => {
+  const browser = new Browser();
+  await browser.signIn(people.anna);
+  left.set("password-account:anna", 1);
+  const enable = (password: string) =>
+    browser.post("/two-factor/enable", { password });
+  expect((await enable("wrong")).status).toBe(400);
+  expect((await enable(KEEPS)).status).toBe(429);
+  left.clear();
+  expect((await enable(KEEPS)).status).toBe(200);
+  expect(left.get("password-account:anna")).toBe(10);
+});
+
+describe("the mail for a new password", () => {
+  const ask = (email: string, browser = new Browser("203.0.113.1")) =>
+    browser.post("/request-password-reset", {
+      email,
+      redirectTo: "https://elsewhere.test/",
+    });
+
+  it("goes out five times an hour, and the answer never tells whether it does", async () => {
+    const told = async (email: string) => {
+      const answers = [];
+      for (let n = 0; n < 6; n++) {
+        const answer = await ask(email);
+        answers.push([answer.status, await answer.text(), [...answer.headers]]);
+      }
+      return answers;
+    };
+    const known = await told(people.anna);
+    expect(known.map(([status]) => status)).toEqual([
+      200, 200, 200, 200, 200, 429,
+    ]);
+    expect(await told("nobody@example.org")).toEqual(known);
+    await vi.waitFor(() => expect(mails).toHaveLength(5));
+    expect(mails.every(({ to }) => to === people.anna)).toBe(true);
+    expect(mails[0]!.text).not.toContain("elsewhere");
+    expect(left.get("reset-address:203.0.113.1")).toBe(90);
+  });
+
+  it("is refused for what is no address, and not counted for the app itself", async () => {
+    expect((await ask("nobody")).status).toBe(400);
+    await auth.api.requestPasswordReset({ body: { email: people.anna } });
+    expect(consumeLimits).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(mails).toHaveLength(1));
+  });
+});

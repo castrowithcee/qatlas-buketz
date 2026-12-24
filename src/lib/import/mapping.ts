@@ -42,7 +42,7 @@ export const keyOf = ({ kind, field, source }: SourceValue) =>
 const folded = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
 /** Finds the one candidate of the same name. Case only decides between several. */
-function byName(candidates: Target[]): (name: string) => string | null {
+export function byName(candidates: Target[]): (name: string) => string | null {
   const index = (nameOf: (name: string) => string) => {
     const ids = new Map<string, string | null>();
     for (const { id, name } of candidates) {

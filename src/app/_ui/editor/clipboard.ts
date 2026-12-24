@@ -3,17 +3,21 @@
 import { Fragment, Slice, type Node, type Schema } from "@tiptap/pm/model";
 import { Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import type { SchemaName } from "@/lib/pages/format/validate";
 import { withNewIds } from "./block-ids";
 import { isCell, isItem, isPlain, selectedBlocks } from "./block-range";
 import { asStep } from "./change";
 import { cleanHtml, type PasteNote } from "./clipboard-html";
 import { areValid, blocksIn, emptyParagraph } from "./convert";
+import { droppedFiles, pastedFiles } from "./files/incoming";
+import { addFiles } from "./files/plugin";
 import {
   addedTargets,
   HIDDEN_NOTE,
   hiddenOf,
   placeholderFor,
 } from "./hidden-targets";
+import { pasteAddress, singleAddress } from "./links/paste";
 import { jsonNode } from "./node-json";
 import { clearCells } from "./table-commands";
 import type { PageTitles } from "./titles";
@@ -22,13 +26,13 @@ const PASTE_WAIT_MS = 2_500;
 
 const NOTES: Record<PasteNote, string> = {
   images:
-    "Bilder lassen sich noch nicht einfügen. An ihrer Stelle steht ein Link oder eine Beschreibung.",
+    "Fremde Bilder werden nicht übernommen. An ihrer Stelle steht ein Link oder eine Beschreibung.",
   unknown:
     "Ein Baustein von einer anderen Seite ist hier nicht bekannt. Nur sein Text wurde eingefügt.",
   hidden: HIDDEN_NOTE,
 };
 const NO_FILES =
-  "Dateien und Bilder lassen sich hier noch nicht einfügen. Es wurde nichts eingefügt.";
+  "Dateien und Bilder lassen sich hier nicht einfügen. Es wurde nichts eingefügt.";
 const NO_PLACE =
   "Das passt an dieser Stelle nicht. Es wurde nichts eingefügt. Versuche es in einem leeren Absatz.";
 const ONLY_TEXT =
@@ -169,6 +173,7 @@ function insertBehind(tr: Transaction, slice: Slice): boolean {
 }
 
 type Options = {
+  schema?: SchemaName;
   titles: PageTitles;
   /** Tells the author something about what was pasted. */
   onNotice: (message: string) => void;
@@ -241,7 +246,7 @@ async function insertMarkdown(
   let blocks: Node[] | null = null;
   try {
     const { markdownToPage } = await import("@/lib/pages/format/read");
-    const result = markdownToPage(text);
+    const result = markdownToPage(text, options.schema);
     // A placeholder names a block whose content is not in the text.
     if (result.ok && result.placeholders.length === 0) {
       blocks = (result.page.content ?? []).map((it) => jsonNode(schema, it));
@@ -318,14 +323,21 @@ export function clipboardPlugin(options: Options): Plugin {
         const data = event.clipboardData;
         const found = notes;
         notes = [];
+        const files = pastedFiles(data);
+        if (files && addFiles(view, files, view.state.selection.from)) {
+          return true;
+        }
+        const { $from, $to } = view.state.selection;
+        const inCode = $from.parent.type.spec.code && $from.sameParent($to);
+        const address = isPlainText || inCode ? null : singleAddress(data);
+        if (address && pasteAddress(view, address, options.titles)) return true;
         if (slice.size === 0) {
           if (!data?.files.length) return false;
           options.onNotice(NO_FILES);
           return true;
         }
-        const { $from, $to } = view.state.selection;
         // In code everything is text.
-        if ($from.parent.type.spec.code && $from.sameParent($to)) return false;
+        if (inCode) return false;
         const text = data?.getData("text/plain");
         const isText = text && !data!.getData("text/html");
         if (isText && !isPlainText && looksLikeMarkdown(text)) {
@@ -338,6 +350,15 @@ export function clipboardPlugin(options: Options): Plugin {
         notes = [];
         // Within the page it is only moved.
         if (view.dragging) return false;
+        const files = droppedFiles(event.dataTransfer);
+        if (files) {
+          const found = view.posAtCoords({
+            left: event.clientX,
+            top: event.clientY,
+          });
+          const at = found?.pos ?? view.state.selection.from;
+          if (addFiles(view, files, at)) return true;
+        }
         if (slice.size === 0) {
           if (!event.dataTransfer?.files.length) return false;
           options.onNotice(NO_FILES);

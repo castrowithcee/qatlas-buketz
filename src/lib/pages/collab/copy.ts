@@ -1,7 +1,7 @@
-/** A copy of an open page. A change is tried out on it before it is stored, and only then reaches anybody else. */
+/** A copy of an open page or description. A change is tried out on it before it is stored, and only then reaches anybody else. */
 
 import * as Y from "yjs";
-import { checkPage } from "../format/validate";
+import { checkPage, type SchemaName } from "../format/validate";
 import { repairIds } from "./repair";
 import {
   blockLimit,
@@ -9,10 +9,12 @@ import {
   recordUpdates,
   type StoredChange,
 } from "./source";
+import { MARKDOWN } from "./shape";
 import { FRAGMENT, readState, StateError, type ReadState } from "./state";
 import { repairStructure } from "./structure";
 import { keyOf, listTargets, type Target } from "./targets";
 import { withTimeLimit } from "./time-limit";
+import { placesOf, withoutPlaces } from "./without-map";
 
 export type JoinResult =
   | {
@@ -21,6 +23,8 @@ export type JoinResult =
       change: Omit<StoredChange, "state"> | null;
       /** Objects the page did not point to before. */
       newTargets: Target[];
+      /** Objects the page pointed to before and does not any more. */
+      goneTargets: Target[];
     }
   /** It builds on something the page does not have (yet). */
   | { status: "incomplete" }
@@ -39,11 +43,15 @@ export class PageCopy {
   private bytes = 0;
   /** Null when it has to be read again. */
   private known: ReturnType<typeof summarize> | null = null;
+  /** Only of a description. */
+  private readonly markdown: Y.Map<unknown> | null;
 
   constructor(
     state: Uint8Array,
     private readonly format: number,
+    private readonly schema: SchemaName = "page",
   ) {
+    this.markdown = schema === "text" ? this.doc.getMap(MARKDOWN) : null;
     this.follow([state]);
   }
 
@@ -74,13 +82,24 @@ export class PageCopy {
     return Y.encodeStateAsUpdate(this.doc);
   }
 
+  /**
+   * What somebody with this state vector has not got, for those who have it open. Of a description without its
+   * Markdown, which still has what others have removed from the blocks.
+   */
+  since(stateVector?: Uint8Array): Uint8Array {
+    const update = Y.encodeStateAsUpdate(this.doc, stateVector);
+    return this.markdown
+      ? withoutPlaces(update, placesOf(this.markdown))
+      : update;
+  }
+
   private apply(update: Uint8Array) {
     Y.applyUpdate(this.doc, update);
     this.bytes += MAX_GROWTH * update.length;
   }
 
   private tryJoin(updates: Uint8Array[]): JoinResult {
-    const { doc, format } = this;
+    const { doc, format, markdown, schema } = this;
     this.known ??= summarize(readState(doc, format));
     const before = this.known;
     if (this.bytes > MAX_STATE_BYTES) this.bytes = this.state.length;
@@ -92,17 +111,18 @@ export class PageCopy {
       for (const update of updates) this.apply(update);
       if (doc.store.pendingStructs || doc.store.pendingDs) return "incomplete";
       // Nothing else would ever look at it.
-      if (doc.share.size > 1) throw new StateError();
+      if (doc.share.size > (markdown ? 2 : 1)) throw new StateError();
+      if (markdown && touches(transaction, markdown)) throw new StateError();
       if (!addsAnything(transaction)) return "ok";
       let state = readState(doc, format);
       repairIds(state);
-      let check = checkPage(state.page);
+      let check = checkPage(state.page, schema);
       // With too many blocks there is nothing to mend, and it could take any number of new ones.
       if (!check.ok && !blockLimit(check.issues)) {
         repairStructure(doc.getXmlFragment(FRAGMENT));
         state = readState(doc, format);
         repairIds(state);
-        check = checkPage(state.page);
+        check = checkPage(state.page, schema);
       }
       if (!check.ok) {
         return blockLimit(check.issues) ? "page_too_large" : "invalid_change";
@@ -116,7 +136,7 @@ export class PageCopy {
     const recorded = [...this.updates];
     if (recorded.length === 0) {
       this.bytes = bytesBefore;
-      return { status, change: null, newTargets: [] };
+      return { status, change: null, newTargets: [], goneTargets: [] };
     }
     if (this.bytes > MAX_STATE_BYTES) {
       this.bytes = this.state.length;
@@ -132,12 +152,14 @@ export class PageCopy {
         update: recorded.length === 1 ? recorded[0]! : Y.mergeUpdates(recorded),
         blocks,
       },
-      newTargets: [...after.targets]
-        .filter(([key]) => !before.targets.has(key))
-        .map(([, target]) => target),
+      newTargets: missingIn(before.targets, after.targets),
+      goneTargets: missingIn(after.targets, before.targets),
     };
   }
 }
+
+const missingIn = (known: Map<string, Target>, targets: Map<string, Target>) =>
+  [...targets].filter(([key]) => !known.has(key)).map(([, target]) => target);
 
 /** Also true for text that its author removed at once: later changes of the same author build on it. */
 function addsAnything({ doc, beforeState, deleteSet }: Y.Transaction) {
@@ -146,6 +168,22 @@ function addsAnything({ doc, beforeState, deleteSet }: Y.Transaction) {
     [...doc.store.clients.keys()].some(
       (client) =>
         Y.getState(doc.store, client) !== (beforeState.get(client) ?? 0),
+    )
+  );
+}
+
+/**
+ * Whether a change concerns the Markdown. That includes going on in the name of who wrote it: nobody who has got the
+ * description without it could apply that.
+ */
+function touches(
+  { changed, beforeState, doc }: Y.Transaction,
+  markdown: Y.Map<unknown>,
+): boolean {
+  return (
+    changed.has(markdown as never) ||
+    [...placesOf(markdown).keys()].some(
+      (client) => Y.getState(doc.store, client) !== beforeState.get(client),
     )
   );
 }

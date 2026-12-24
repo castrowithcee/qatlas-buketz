@@ -1,15 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  boardPath,
+  fileFolderPath,
+  filePath,
   pagePath,
-  projectBoardPath,
   projectDocumentationPath,
   projectPath,
   projectSettingsPath,
-  projectTablePath,
   taskPath,
   teamspacePath,
 } from "@/lib/auth/routes";
-import { parseInstanceAddress } from "./address";
+import {
+  parseAnyAddress,
+  parseInstanceAddress,
+  parseOwnAddress,
+} from "./address";
 
 const instance = new URL("https://buketz.example.com:8443");
 const w = "11111111-1111-4111-8111-111111111111";
@@ -26,9 +31,13 @@ describe("addresses of the instance", () => {
       [taskPath(w, p, id), "task", id],
       [pagePath(w, { kind: "project", id: p }, id), "page", id],
       [pagePath(w, { kind: "teamspace", id: p }, id), "page", id],
+      [boardPath(w, { kind: "project", id: p }, id), "board", id],
+      [boardPath(w, { kind: "teamspace", id: p }, id), "board", id],
+      [boardPath(w, { kind: "personal", id: p }, id), "board", id],
       [projectPath(w, p), "project", p],
-      [projectBoardPath(w, p), "project", p],
-      [projectTablePath(w, p), "project", p],
+      // Former addresses of board and table, which links in content still use.
+      [`${projectPath(w, p)}/board`, "project", p],
+      [`${projectPath(w, p)}/tabelle`, "project", p],
       [projectDocumentationPath(w, p), "project", p],
     ] as const;
     for (const [path, kind, object] of cases) {
@@ -65,4 +74,49 @@ describe("addresses of the instance", () => {
       expect(parse(href), href).toBeNull();
     }
   });
+});
+
+describe("parseOwnAddress", () => {
+  const own = (href: string) => parseOwnAddress(href, instance);
+
+  it("reads teamspaces and files besides pages, tasks and projects", () => {
+    expect(own(at(taskPath(w, p, id)))).toEqual({ kind: "task", id });
+    expect(own(at(teamspacePath(w, id)))).toEqual({ kind: "teamspace", id });
+    expect(own(`/api/v1/files/${id}/content`)).toEqual({ kind: "file", id });
+    for (const place of [
+      null,
+      { kind: "project" as const, id: p },
+      { kind: "teamspace" as const, id: p },
+      { kind: "personal" as const, id: p },
+      { kind: "base" as const, id: p },
+    ]) {
+      expect(own(filePath(w, place, id))).toEqual({ kind: "file", id });
+      expect(own(fileFolderPath(w, place, id))).toBeNull();
+    }
+  });
+
+  it("turns nothing else into a target", () => {
+    for (const href of [
+      `https://other.example.com${taskPath(w, p, id)}`,
+      `http://buketz.example.com:8443${teamspacePath(w, id)}`,
+      `ftp://buketz.example.com:8443${teamspacePath(w, id)}`,
+      at(`/workspaces/${w}/wissen/neu`),
+      at(projectSettingsPath(w, p)),
+      // No reference names one.
+      at(boardPath(w, { kind: "project", id: p }, id)),
+      at(`/api/v1/files/${id}`),
+    ]) {
+      expect(own(href), href).toBeNull();
+    }
+  });
+});
+
+it("reads everything with an address for the links on a board", () => {
+  const any = (href: string) => parseAnyAddress(href, instance);
+  const place = { kind: "teamspace" as const, id: p };
+  expect(any(at(boardPath(w, place, id)))).toEqual({ kind: "board", id });
+  expect(any(at(teamspacePath(w, id)))).toEqual({ kind: "teamspace", id });
+  expect(any(filePath(w, place, id))).toEqual({ kind: "file", id });
+  expect(any(taskPath(w, p, id))).toEqual({ kind: "task", id });
+  expect(any(`https://other.example.com${boardPath(w, place, id)}`)).toBeNull();
 });

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { devices, type BrowserContext, type Page } from "@playwright/test";
+import { devices, type Page } from "@playwright/test";
+import { createApiTokenValue } from "../../src/lib/tokens/token";
 import { baseUrl, psql } from "../integration/stack";
-import { expect, test } from "./fixtures";
+import { controlService, expect, reload, test } from "./fixtures";
 
 type Member = {
   userId: string;
@@ -34,33 +35,10 @@ async function addPage(
   expect(response.status(), await response.text()).toBe(201);
   const { id } = (await response.json()) as { id: string };
   return {
+    id,
     path: `${project.path}/dokumentation/${id}`,
     markdown: async () =>
       (await page.request.get(`/api/v1/pages/${id}/content`)).text(),
-  };
-}
-
-/** Lets the test take the service `collab` away and give it back, with everything else still there. */
-async function controlService(context: BrowserContext) {
-  const cuts = new Set<() => Promise<unknown>>();
-  let isGone = false;
-  await context.routeWebSocket(/\/collab\//, (socket) => {
-    if (isGone) return socket.close({ code: 1013, reason: "later" });
-    const service = socket.connectToServer();
-    cuts.add(() =>
-      Promise.all([
-        socket.close({ code: 1012, reason: "restart" }),
-        service.close(),
-      ]),
-    );
-  });
-  return {
-    async take() {
-      isGone = true;
-      for (const cut of cuts) await cut();
-      cuts.clear();
-    },
-    giveBack: () => void (isGone = false),
   };
 }
 
@@ -130,7 +108,7 @@ test("loses nothing without a connection, not even with a reload", async ({
   await expect(page.getByText(/Du kannst weiterschreiben/)).toBeVisible();
   expect(await markdown()).toBe("Anfang.\n");
 
-  await page.reload();
+  await reload(page);
   await expect(page.getByText(/gerade nicht schreiben/)).toBeVisible();
   await expect(page.getByText("Lokal gespeichert")).toBeVisible();
   await expect(page.getByText("Anfang.", { exact: true })).toBeVisible();
@@ -247,6 +225,10 @@ test("writes a page with every block with the keyboard alone", async ({
   await keyboard.press("Escape");
   await keyboard.press("Shift+Home");
   await keyboard.press("Alt+F10");
+  await expect(
+    page.getByRole("button", { name: /^Umwandeln in/ }),
+  ).toBeFocused();
+  await keyboard.press("ArrowRight");
   await expect(page.getByRole("button", { name: "Fett" })).toBeFocused();
   await keyboard.press("ArrowRight");
   await keyboard.press("Enter");
@@ -352,7 +334,9 @@ test("pastes from a web page and from Word", async ({ page, member }) => {
     `<div style="color:red"><h2>Titel</h2><p>Ein <b>Wort</b> <img src="https://example.org/a.png" alt="Bild"></p>
      <table><tr><th colspan="2">Kopf</th></tr><tr><td>a</td><td>b</td></tr></table></div><p>Danach</p>`,
   );
-  await expect(page.getByText(/Bilder lassen sich noch nicht/)).toBeVisible();
+  await expect(
+    page.getByText(/Fremde Bilder werden nicht übernommen/),
+  ).toBeVisible();
   const item = (level: number, text: string) =>
     `<p class=MsoListParagraph style='mso-list:l0 level${level} lfo1'><span style='mso-list:Ignore'>·<span>&nbsp;</span></span>${text}<o:p></o:p></p>`;
   await page.keyboard.press("Enter");
@@ -503,5 +487,45 @@ rechts
         .evaluate((box) => box.scrollWidth > box.clientWidth);
     expect(await tooWide('.ProseMirror [data-block="table"]')).toBe(true);
     expect(await tooWide("html")).toBe(false);
+  });
+});
+
+test("shows the cursor of another and what an agent writes", async ({
+  page,
+  member,
+  request,
+}) => {
+  await member.signIn();
+  const { id, path } = await addPage(page, member, "Ein Anfang.");
+  await page.goto(path);
+  const other = await page.context().newPage();
+  await other.goto(path);
+  await field(other).getByText("Ein Anfang.").click();
+  await expect(field(page).locator(".remote-cursor")).toHaveCount(1);
+  await expect(page.getByText("Auch hier: 1")).toBeVisible();
+
+  const token = createApiTokenValue();
+  psql(
+    "postgres",
+    `INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ('${member.userId}', 'Nachtlauf', '${token.hash}', 'x')`,
+  );
+  const content = `${baseUrl}/api/v1/pages/${id}/content`;
+  const headers = { Authorization: `Bearer ${token.token}` };
+  const before = await request.get(content, { headers });
+  const written = await request.put(content, {
+    headers: {
+      ...headers,
+      "Content-Type": "text/markdown",
+      "Idempotency-Key": randomUUID(),
+      "If-Match": before.headers().etag!,
+    },
+    data: `${await before.text()}\nVom Agenten.\n`,
+  });
+  expect(written.status(), await written.text()).toBe(200);
+
+  await expect(page.getByText("Agent ‚Nachtlauf‘ für Browser")).toBeVisible();
+  await expect(page.locator("[data-agent-mark]")).toHaveCount(1);
+  await expect(page.locator("[data-agent-mark]")).toHaveCount(0, {
+    timeout: 15_000,
   });
 });

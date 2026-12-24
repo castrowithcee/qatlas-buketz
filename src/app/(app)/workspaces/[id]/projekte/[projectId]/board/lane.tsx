@@ -1,29 +1,35 @@
 import Link from "next/link";
-import { buttonClass } from "@/app/_ui/button";
-import { Status, statusMark } from "@/app/_ui/status";
+import { BoardColumn, laneId } from "@/app/_ui/lane";
+import { signOf } from "../aufgaben/group-sign";
 import type { ListGroup } from "../aufgaben/list-data";
 import { moveChoices } from "../aufgaben/move-target";
+import { NewTaskLink, type NewTaskTarget } from "../aufgaben/new-task";
+import { canEditAny, projectOf, type TaskPlace } from "../aufgaben/place";
 import type { ViewOptions, ViewSource } from "../aufgaben/view-options";
-import { AddTask } from "./add-task";
 import { TaskCard } from "./card";
-import { laneId, type Lane } from "./lanes";
+import type { Lane } from "./lanes";
+import { NewTaskCards } from "./new-task-cards";
+
+const HIDDEN = {
+  open: "Offene ausgeblendet",
+  done: "Erledigte ausgeblendet",
+  discarded: "Verworfene ausgeblendet",
+};
 
 /** One column: its name and number, its tasks and what can be done with it. */
 export function BoardLane({
-  workspaceId,
-  projectId,
+  place,
   lane,
   columns,
   ordered,
   groups,
   sections,
   source,
-  canEdit,
+  target,
   moreHref,
   showHref,
 }: {
-  workspaceId: string;
-  projectId: string;
+  place: TaskPlace;
   lane: Lane;
   columns: ViewOptions["columns"];
   /** Whether a task can be given a place within the column. */
@@ -31,98 +37,72 @@ export function BoardLane({
   groups: ListGroup[];
   sections: { id: string; name: string }[];
   source: ViewSource;
-  canEdit: boolean;
+  /** Present while a task can be added to the column. */
+  target?: NewTaskTarget;
   moreHref: string;
   /** Shows the tasks of a column that hides them. */
   showHref: string;
 }) {
   const { key, name, category, open, group } = lane;
-  const title = group ? `${name} (${group.count})` : name;
-  const headingId = `${laneId(key)}-name`;
-  const target = canEdit && open;
+  const canDrop = canEditAny(place) && open && columns !== "projekt";
   return (
-    <section
+    <BoardColumn
       id={laneId(key)}
-      tabIndex={-1}
-      aria-labelledby={headingId}
-      className="bg-raise rounded-box flex w-[85%] max-w-80 shrink-0 snap-start flex-col gap-2 p-2 lg:w-72"
-    >
-      <h3
-        id={headingId}
-        className="min-h-target flex items-center px-1 font-semibold break-words"
-      >
-        {category ? (
-          <Status
-            name={title}
-            category={category}
-            mark={statusMark(source.statuses, key, category)}
-          />
-        ) : (
-          <span className="min-w-0">{title}</span>
-        )}
-      </h3>
-      {target && group && (
-        <AddTask
-          workspaceId={workspaceId}
-          projectId={projectId}
-          place={
-            columns === "status"
-              ? { name, status: key }
-              : { name, section: group.value as string | null }
-          }
-        />
-      )}
-      {!group && (
-        <div className="px-1 text-sm">
-          <p className="text-muted">
-            {category === "done"
-              ? "Erledigte Aufgaben sind ausgeblendet."
-              : "Verworfene Aufgaben sind ausgeblendet."}
+      // Only a column by status can be without its group.
+      sign={signOf(source, columns, {
+        value: group ? group.value : key,
+        name,
+      })}
+      name={name}
+      count={group?.count}
+      drop={canDrop ? { list: key, whole: !ordered } : undefined}
+      more={
+        group?.more
+          ? {
+              href: moreHref,
+              label: `Weitere Aufgaben laden: ${name}`,
+              text: "Weitere laden",
+            }
+          : null
+      }
+      above={
+        !group && (
+          <p className="text-muted flex flex-wrap items-center gap-x-2 px-2 text-sm">
+            {HIDDEN[category ?? "open"]}
+            <Link
+              href={showHref}
+              replace
+              scroll={false}
+              aria-label={`Einblenden: ${name}`}
+              className="min-h-target inline-flex items-center underline"
+            >
+              Einblenden
+            </Link>
           </p>
-          <Link
-            href={showHref}
-            scroll={false}
-            aria-label={`Einblenden: ${name}`}
-            className="min-h-target inline-flex items-center underline"
-          >
-            Einblenden
-          </Link>
-        </div>
-      )}
-      {/* Fills the column, so that a task can be dropped anywhere in it. */}
-      <ul
-        data-drag-list={target ? key : undefined}
-        data-drag-whole={(target && !ordered) || undefined}
-        data-drag-more={(target && group?.more) || undefined}
-        className="empty:border-control empty:min-h-target rounded-box flex flex-1 flex-col gap-2 empty:border empty:border-dashed"
-      >
-        {group?.tasks.map((task) => (
+        )
+      }
+      footer={target && <NewTaskLink target={target} />}
+    >
+      {target && <NewTaskCards group={key} atStart />}
+      {group?.tasks.map((task) => {
+        const { canEdit } = projectOf(place, task);
+        return (
           <TaskCard
             key={task.id}
-            workspaceId={workspaceId}
-            projectId={projectId}
+            place={place}
             task={task}
             source={source}
             columns={columns}
+            project={columns === "projekt" ? key : undefined}
             moves={
               canEdit && columns === "abschnitt"
                 ? moveChoices(groups, sections, key, task.id, ordered)
                 : undefined
             }
-            canEdit={canEdit}
           />
-        ))}
-      </ul>
-      {group?.more && (
-        <Link
-          href={moreHref}
-          scroll={false}
-          aria-label={`Weitere Aufgaben laden: ${name}`}
-          className={`${buttonClass()} self-start`}
-        >
-          Weitere laden
-        </Link>
-      )}
-    </section>
+        );
+      })}
+      {target && <NewTaskCards group={key} atStart={false} />}
+    </BoardColumn>
   );
 }

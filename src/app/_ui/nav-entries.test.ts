@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { currentEntry, navEntries, workspaceHome } from "./nav-entries";
+
+const titles = (workspaceId: string | null, hasPersonal?: boolean) =>
+  navEntries(workspaceId, hasPersonal).map((entry) => entry.title);
+
+describe("the entry of the personal area", () => {
+  it("is only there for who has one or may have one", () => {
+    expect(titles("w")).not.toContain("Persönlicher Bereich");
+    expect(titles(null, true)).not.toContain("Persönlicher Bereich");
+    expect(titles("w", true).slice(-2)).toEqual([
+      "Persönlicher Bereich",
+      "Papierkorb",
+    ]);
+  });
+
+  it("stays current inside an area", () => {
+    const entry = navEntries("w", true).at(-2)!;
+    expect(currentEntry(entry, "w", "/workspaces/w/persoenlich")).toBe("page");
+    expect(
+      currentEntry(entry, "w", "/workspaces/w/persoenlich/p/seiten/s"),
+    ).toBe("true");
+  });
+});
+
+describe("shared pages", () => {
+  const nothing = { id: "w", projects: [], teamspaces: [], bases: [] };
+
+  it("belong to the knowledge", () => {
+    const entry = navEntries("w").find(({ title }) => title === "Wissen")!;
+    expect(currentEntry(entry, "w", "/workspaces/w/geteilt/s")).toBe("true");
+  });
+
+  it("are where the workspace begins for who has nothing else there", () => {
+    expect(workspaceHome({ ...nothing, hasShared: true })).toBe(
+      "/workspaces/w/geteilt",
+    );
+    expect(workspaceHome(nothing)).toBe("/workspaces/w/projekte");
+    const base = {
+      id: "b",
+      name: "Lager",
+      version: 1,
+      canManage: false,
+      canEdit: false,
+      tables: [],
+    };
+    expect(workspaceHome({ ...nothing, bases: [base], hasShared: true })).toBe(
+      "/workspaces/w/projekte",
+    );
+  });
+});
+
+describe("a project in a personal area", () => {
+  it("marks the personal area, not the projects", () => {
+    const entries = navEntries("w", true);
+    const marked = (path: string) =>
+      entries
+        .filter((entry) => currentEntry(entry, "w", path, ["own"]))
+        .map((entry) => entry.title);
+    expect(marked("/workspaces/w/projekte/own/einstellungen")).toEqual([
+      "Persönlicher Bereich",
+    ]);
+    expect(marked("/workspaces/w/projekte/team")).toEqual(["Projekte"]);
+  });
+});
+
+describe("the boards of the workspace", () => {
+  it("are an area of their own in front of the files", () => {
+    expect(titles("w").slice(-4, -1)).toEqual(["Bases", "Boards", "Dateien"]);
+    expect(titles(null)).not.toContain("Boards");
+  });
+
+  it("take no board of a place for theirs", () => {
+    const entries = navEntries("w");
+    const marked = (path: string) =>
+      entries
+        .filter((entry) => currentEntry(entry, "w", path))
+        .map((entry) => entry.title);
+    expect(marked("/workspaces/w/boards/b")).toEqual(["Boards"]);
+    expect(marked("/workspaces/w/projekte/p/boards/b")).toEqual(["Projekte"]);
+  });
+});

@@ -1,0 +1,60 @@
+import { PlacePage } from "@/app/_ui/app-page";
+import { TabNav } from "@/app/_ui/tab-nav";
+import { baseRulesPath, baseTablesPath, filesPath } from "@/lib/auth/routes";
+import { requireBase } from "./base";
+import { BaseHeader } from "./base-header";
+import { LiveBase } from "./live-base";
+
+// Not an access barrier: a layout is not rendered again on navigation, every page checks itself.
+export default async function BaseLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ id: string; baseId: string }>;
+}) {
+  const { id, baseId } = await params;
+  const { actor, base, canManage } = await requireBase(id, baseId);
+
+  return (
+    <LiveBase
+      key={baseId}
+      accountId={actor.accountId}
+      workspaceId={id}
+      baseId={baseId}
+    >
+      <PlacePage
+        header={
+          <BaseHeader
+            workspaceId={id}
+            base={{
+              id: baseId,
+              name: base.name,
+              version: base.version,
+              archived: base.archived,
+            }}
+            canManage={canManage}
+          />
+        }
+        tabs={
+          <TabNav
+            label="Bereiche der Base"
+            className="px-4 md:px-6"
+            items={[
+              { title: "Tabellen", href: baseTablesPath(id, baseId) },
+              ...(canManage
+                ? [{ title: "Regeln", href: baseRulesPath(id, baseId) }]
+                : []),
+              {
+                title: "Dateien",
+                href: filesPath(id, { kind: "base", id: baseId }),
+              },
+            ]}
+          />
+        }
+      >
+        {children}
+      </PlacePage>
+    </LiveBase>
+  );
+}

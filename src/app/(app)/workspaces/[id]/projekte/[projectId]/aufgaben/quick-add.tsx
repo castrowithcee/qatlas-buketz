@@ -7,6 +7,7 @@ import { controlClass, Select } from "@/app/_ui/choice";
 import { FieldInput } from "@/app/_ui/field-input";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { quickAddAction } from "./actions";
+import type { Presets } from "./presets";
 import type { Choice, QuickAddOptions } from "./values";
 
 /**
@@ -17,29 +18,45 @@ export function QuickAdd({
   workspaceId,
   projectId,
   options,
-  section,
   sections,
-  status,
+  add = quickAddAction,
+  title = "",
+  presets = {},
   autoFocus,
   onOpenTask,
 }: {
   workspaceId: string;
   projectId: string;
   options: QuickAddOptions;
-  /** The section the task goes into, null for none. Ignored with `sections`. */
-  section?: string | null;
   /** Lets the section be chosen. */
   sections?: Choice[];
-  /** The status the task gets; without it the default one. */
-  status?: string;
+  /** The server action that adds the task. */
+  add?: typeof quickAddAction;
+  /** What the title starts with. */
+  title?: string;
+  /** What the task gets where nothing else is entered, section and status included. */
+  presets?: Presets;
   /** Takes the focus when the surrounding sheet opens. */
   autoFocus?: boolean;
   /** Closes the surrounding sheet, which would otherwise cover the opened task. */
   onOpenTask?: () => void;
 }) {
-  const [state, action, pending] = useActionState(quickAddAction, null);
-  const values = state?.values ?? {};
+  const [state, action, pending] = useActionState(add, null);
+  const preset = Object.fromEntries(
+    Object.entries(presets).map(([name, one]) => [name, [one]]),
+  );
+  // The next one starts like the first.
+  const values = state?.taskId
+    ? { ...preset, ...state.values }
+    : (state?.values ?? preset);
   const value = (name: string) => values[name]?.[0] ?? "";
+  const asked = [
+    "section",
+    "priority",
+    "deadline.date",
+    ...(options.assignees.length > 0 ? ["assignee"] : []),
+    ...options.required.map(({ name }) => name),
+  ];
   return (
     <div className="flex flex-col gap-2">
       {/* React empties a form after its action. The key fills it with what the action returned. */}
@@ -51,15 +68,20 @@ export function QuickAdd({
         <input type="hidden" name="workspaceId" value={workspaceId} />
         <input type="hidden" name="projectId" value={projectId} />
         {!sections && (
-          <input type="hidden" name="section" value={section ?? ""} />
+          <input type="hidden" name="section" value={presets.section ?? ""} />
         )}
-        {status && <input type="hidden" name="status" value={status} />}
+        {Object.entries(presets).map(
+          ([name, one]) =>
+            !asked.includes(name) && (
+              <input key={name} type="hidden" name={name} value={one} />
+            ),
+        )}
         <Field
           label="Titel"
           name="title"
           required
           autoComplete="off"
-          defaultValue={value("title")}
+          defaultValue={state ? value("title") : title}
           readOnly={pending}
           autoFocus={state !== null}
           data-autofocus={autoFocus || undefined}
@@ -81,7 +103,11 @@ export function QuickAdd({
             required
           />
         ))}
-        <details open={state?.tone === "error" || undefined}>
+        <details
+          open={
+            state?.tone === "error" || "deadline.date" in presets || undefined
+          }
+        >
           <summary className="min-h-target flex cursor-pointer items-center text-sm underline">
             Weitere Angaben
           </summary>
@@ -95,13 +121,15 @@ export function QuickAdd({
                 defaultValue={value("section")}
               />
             )}
-            <Select
-              label="Zuständig"
-              name="assignee"
-              options={options.assignees}
-              empty="Niemand"
-              defaultValue={value("assignee")}
-            />
+            {options.assignees.length > 0 && (
+              <Select
+                label="Zuständig"
+                name="assignee"
+                options={options.assignees}
+                empty="Niemand"
+                defaultValue={value("assignee")}
+              />
+            )}
             <label className="flex min-w-0 flex-col gap-1 text-sm">
               Deadline
               <input

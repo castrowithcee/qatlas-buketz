@@ -1,44 +1,56 @@
 import { Editor, Extension, type Extensions } from "@tiptap/core";
 import Collaboration from "@tiptap/extension-collaboration";
 import { Plugin } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type * as Y from "yjs";
 import { FRAGMENT } from "@/lib/pages/collab/shape";
+import type { SchemaName } from "@/lib/pages/format/validate";
 import { BlockIds } from "./block-ids";
 import { Keyboard } from "./keyboard";
+import type { LinkPreviews } from "./links/previews";
 import { pageLimits, type Refusal } from "./limits";
 import { nodeViews } from "./node-views";
 import { formatExtensions } from "./schema";
+import type { FileStates } from "./files/states";
 import type { PageTitles } from "./titles";
 import { findUnknownTypes, keyOfTypes } from "./unknown-types";
 
 /** Tells the style sheet to show what an empty page invites to. */
-const EmptyHint = Extension.create({
-  name: "emptyHint",
-  addProseMirrorPlugins: () => [
-    new Plugin({
-      props: {
-        attributes: ({ doc: { childCount, firstChild } }) => {
-          const isEmpty =
-            childCount === 1 &&
-            firstChild!.type.name === "paragraph" &&
-            firstChild!.childCount === 0;
-          return isEmpty
-            ? { "data-placeholder": "Schreibe hier oder tippe / für Bausteine" }
-            : ({} as Record<string, string>);
+const emptyHint = (hint: string) =>
+  Extension.create({
+    name: "emptyHint",
+    addProseMirrorPlugins: () => [
+      new Plugin({
+        props: {
+          decorations: ({ doc }) => {
+            const { childCount, firstChild } = doc;
+            const isEmpty =
+              childCount === 1 &&
+              firstChild!.type.name === "paragraph" &&
+              firstChild!.childCount === 0;
+            if (!isEmpty) return null;
+            const end = firstChild!.nodeSize;
+            const look = { "data-placeholder": hint };
+            return DecorationSet.create(doc, [Decoration.node(0, end, look)]);
+          },
         },
-      },
-    }),
-  ],
-});
+      }),
+    ],
+  });
 
 /**
- * An editor of the page in the document, with everything a page can hold. Menus and more shortcuts come in as
+ * An editor of the page in the document, with everything its schema can hold. Menus and more shortcuts come in as
  * further extensions.
  */
 export function createPageEditor({
   element,
   document,
+  schema = "page",
+  label = "Inhalt der Seite",
+  hint = "Schreibe hier oder tippe / für Bausteine",
   titles,
+  fileStates,
+  previews,
   extensions = [],
   onRefused,
   onUnknown,
@@ -46,7 +58,14 @@ export function createPageEditor({
 }: {
   element: HTMLElement;
   document: Y.Doc;
+  schema?: SchemaName;
+  /** Its name for a screen reader. */
+  label?: string;
+  /** Shown as long as it is empty. */
+  hint?: string;
   titles: PageTitles;
+  fileStates?: FileStates;
+  previews?: LinkPreviews;
   extensions?: Extensions;
   /** A change would break a limit of the format and is not made. */
   onRefused: (code: Refusal) => void;
@@ -65,13 +84,13 @@ export function createPageEditor({
     // Without it an editor removes what it does not know, for everybody.
     enableContentCheck: true,
     extensions: [
-      ...formatExtensions(unknown),
+      ...formatExtensions(unknown, schema),
       Collaboration.configure({ fragment }),
-      nodeViews(titles),
+      nodeViews(titles, fileStates, previews),
       BlockIds,
-      pageLimits(onRefused),
+      pageLimits(onRefused, schema),
       Keyboard,
-      EmptyHint,
+      emptyHint(hint),
       ...extensions,
     ],
     editorProps: {
@@ -79,7 +98,7 @@ export function createPageEditor({
         class: "page-content",
         role: "textbox",
         "aria-multiline": "true",
-        "aria-label": "Inhalt der Seite",
+        "aria-label": label,
       },
     },
     onContentError: () =>

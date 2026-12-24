@@ -1,11 +1,20 @@
 /** A stored page to what a reader gets. */
 
-import { pageToEmbeddedHtml, pageToHtml, type Heading } from "../format/html";
+import {
+  pageToEmbeddedHtml,
+  pageToHtml,
+  type Heading,
+  type LinkCard,
+} from "../format/html";
 import { findSection, listSections, pageOfRange } from "../format/sections";
+import type { FileState } from "../../files/states";
+import type { PageSymbol } from "../../symbols/rules";
 import type { Page } from "../format/types";
 import { checkPage, type Issue } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
 import type { TitleKind } from "../format/write-inline";
+import { closePage } from "./close-page";
+import { publishPage, type Publication } from "./publish-page";
 import { repairIds } from "./repair";
 import {
   failed,
@@ -16,7 +25,7 @@ import {
   type StateFailure,
 } from "./source";
 import { readState } from "./state";
-import { keyOf, listTargets, type Target } from "./targets";
+import { keyOf, listLinkAddresses, listTargets, type Target } from "./targets";
 
 /** The JSON of a page as a version keeps it. */
 export type StoredPage = { json: string };
@@ -30,6 +39,8 @@ export type OpenResult =
       page: Uint8Array<ArrayBuffer>;
       /** Every object whose title an output shows. The caller finds out which of them the reader may see. */
       targets: Target[];
+      /** Foreign addresses whose stored previews HTML shows. */
+      links: string[];
     }
   | Failure<StateFailure | { code: "unknown_section" }>;
 
@@ -38,9 +49,28 @@ export interface RenderInput {
   /** `outline` gives only the headings. */
   as: "markdown" | "html" | "outline";
   /** The objects the reader may see, any other reads as not available. `href` is only used in HTML. */
-  titles: (Target & { title: string; href?: string })[];
+  titles: (Target & {
+    title: string | null;
+    href?: string;
+    /** Of a file: the address of its content for this reader, if it is not the usual one. */
+    content?: string;
+    /** Of a task, shown in HTML. */
+    status?: string;
+    /** Name of the project or teamspace, shown on a card. */
+    place?: string;
+    /** Shown in embedded HTML. */
+    symbol?: PageSymbol;
+  })[];
+  /** Stored previews the reader may see, for HTML. */
+  previews?: (LinkCard & { href: string })[];
+  /** Files among them that are not known to be clean, for HTML. */
+  scans?: FileState[];
   /** HTML for a page of the interface, with its headings. */
   embedded?: boolean;
+  /** For whoever sees the page through a share alone: the address of this instance, see `closePage`. */
+  closedFor?: string;
+  /** For everybody, without an account, see `publishPage`. */
+  publishedFor?: Publication;
 }
 export type RenderResult =
   | { ok: true; text: Uint8Array<ArrayBuffer>; headings?: Heading[] }
@@ -61,6 +91,7 @@ export function openPage({ section, ...source }: OpenInput): OpenResult {
       ok: true,
       page: encode(JSON.stringify(page)),
       targets: listTargets(page.content ?? []),
+      links: listLinkAddresses(page.content ?? []),
     };
   });
 }
@@ -77,9 +108,18 @@ export function renderPage({
   page,
   as,
   titles,
+  scans,
+  previews,
   embedded,
+  closedFor,
+  publishedFor,
 }: RenderInput): RenderResult {
-  const value: unknown = JSON.parse(new TextDecoder().decode(page));
+  const stored: unknown = JSON.parse(new TextDecoder().decode(page));
+  const value = publishedFor
+    ? publishPage(stored as Page, titles, publishedFor)
+    : closedFor === undefined
+      ? stored
+      : closePage(stored as Page, titles, closedFor);
   const known = new Map(titles.map((it) => [keyOf(it), it]));
   const find = (kind: TitleKind, id: string) => known.get(keyOf({ kind, id }));
   const title = (kind: TitleKind, id: string) => find(kind, id)?.title;
@@ -103,7 +143,20 @@ export function renderPage({
   }
   if (as === "html") {
     const href = (kind: TitleKind, id: string) => find(kind, id)?.href;
-    const options = { titles: title, href };
+    const states = new Map(scans?.map(({ id, state }) => [id, state]));
+    const cards = new Map(previews?.map((card) => [card.href, card]));
+    const options = {
+      titles: title,
+      href,
+      fileUrl: (id: string) => find("file", id)?.content,
+      scans: (id: string) => states.get(id),
+      statuses: (id: string) => find("task", id)?.status,
+      places: (kind: TitleKind, id: string) => find(kind, id)?.place,
+      symbols: embedded
+        ? (kind: TitleKind, id: string) => find(kind, id)?.symbol
+        : undefined,
+      previews: (address: string) => cards.get(address),
+    };
     if (embedded) {
       const { html, headings } = pageToEmbeddedHtml(value, options);
       return { ok: true, text: encode(html), headings };

@@ -22,8 +22,9 @@ export type Reference = {
 };
 export type LinkProperty = "parent" | "blockedBy";
 export type LinkError = {
-  code: "missing_reference" | "cycle";
-  field: LinkProperty;
+  /** forbidden: the task itself, without a field. The actor does not reach the one of an earlier import. */
+  code: "missing_reference" | "cycle" | "forbidden";
+  field: LinkProperty | null;
   /** Ids in the source. */
   references: string[];
 };

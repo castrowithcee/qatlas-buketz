@@ -5,6 +5,7 @@ import type { StatusCategory } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { recordLinkChanges, setTaskReferences } from "@/lib/links/store";
+import { withoutMentions } from "@/lib/notifications/text-mentions";
 import {
   TEXT_KEY_LENGTH,
   checkFieldValues,
@@ -19,6 +20,7 @@ import { clientHasProjectPermission } from "@/lib/permissions";
 import { ATTACHMENT_SQL, type TaskAttachment } from "./attachments";
 import { CLAIM_SQL, type Claim } from "./claim";
 import { DEPENDENCY_SQL, type TaskDependencies } from "./dependencies";
+import { requestMissingPreviews, textLinkAddresses } from "@/lib/link-previews";
 import { CURRENT_DESCRIPTION_SQL, followSoon } from "./description-sql";
 import {
   INVALID_DESCRIPTION,
@@ -30,11 +32,11 @@ import {
   type PreparedTaskChange,
 } from "./description-write";
 import { saveDescription, saveSoon } from "./description-version";
-import { filteredTasksSql, type TaskFilter } from "./filter";
+import { filteredTasksSql, seesTimes, type TaskFilter } from "./filter";
 import { HIERARCHY_SQL, type TaskHierarchy } from "./hierarchy";
 import { historyOf, recordHistory } from "./history";
 import { PROJECT_SQL, type TaskProjects } from "./projects";
-import { recordTask, recordTasks } from "./record";
+import { recordNamedTasks, recordTask } from "./record";
 import {
   REQUIREMENT_SQL,
   describeMissing,
@@ -55,11 +57,14 @@ import {
 import { DEADLINE_END_SQL, instant, micros, utcDate, utcDayKey } from "./sql";
 
 export * from "./attachments";
+export * from "./calendar";
 export * from "./claim";
 export * from "./comments";
 export * from "./counts";
 export * from "./dependencies";
+export * from "./export";
 export { followTaskDescription } from "./description-follow";
+export * from "./description-live";
 export { IS_BEING_WRITTEN_SQL, TASK_DESCRIPTION_JOB } from "./description-sql";
 export {
   DESCRIPTION_CLEANUP_JOB,
@@ -78,12 +83,15 @@ export {
 } from "./description-write";
 export type { TaskFilter, WorkspaceTaskFilter } from "./filter";
 export * from "./hierarchy";
+export * from "./mine";
 export { listHistory, recordHistory, type HistoryEntry } from "./history";
 export * from "./history-names";
 export { recordTaskEvent } from "./record";
 export * from "./projects";
 export type { IncompleteTask, TaskRequirements } from "./requirements";
+export * from "./reschedule";
 export * from "./rules";
+export * from "./schedule";
 export * from "./search";
 export * from "./sections";
 export type { Subtree, SubtreeRefusal } from "./subtree";
@@ -183,13 +191,23 @@ export type ListedTask = Task & {
   section: string | null;
   position: string;
   placementVersion: number;
+  /** Fields that the project uses and that do not count for the task: it only shows a task of the team. */
+  hiddenFields: string[];
 };
 export type ListField = keyof ListedTask;
+/** SQL for that of the task and project of the task_project tp. */
+export const HIDDEN_FIELDS_SQL = `CASE WHEN tp.grants THEN '[]'::json ELSE (
+  SELECT COALESCE(json_agg(b.definition_id ORDER BY b.definition_id), '[]'::json) FROM project_field b
+   WHERE b.project_id = tp.project_id AND b.target = 'task' AND NOT EXISTS (
+     SELECT 1 FROM task_project o JOIN project_field ob ON ob.project_id = o.project_id
+      WHERE o.task_id = tp.task_id AND o.grants
+        AND ob.definition_id = b.definition_id AND ob.target = 'task')) END`;
 const LIST_SQL: Record<ListField, string> = {
   ...FIELD_SQL,
   section: "tp.section_id",
   position: "tp.position::text",
   placementVersion: "tp.version",
+  hiddenFields: HIDDEN_FIELDS_SQL,
 };
 
 const columns = (fields: readonly ListField[], sql = LIST_SQL) =>
@@ -288,6 +306,22 @@ export const isSortKey = (type: FieldSort["type"], key: string) =>
   key.isWellFormed() &&
   (type !== "double precision" || Number.isFinite(Number(key)));
 
+/** How the tasks of a project are ordered; null for a field that is not one of them. */
+export async function projectOrder(
+  client: PoolClient,
+  projectId: string,
+  sort: TaskOrder,
+  descending: boolean,
+  parameter: Parameter,
+): Promise<FieldSort | null> {
+  if (typeof sort === "object") {
+    return fieldSort(client, projectId, sort.fieldId, "t.id", parameter);
+  }
+  if (sort === "position") return { key: "tp.position", type: "numeric" };
+  const exact = await seesTimes(client, [projectId]);
+  return { key: sortKey(sort, descending, exact), type: "bigint" };
+}
+
 /** The tasks of a project. A change of the order needs a new start without after. */
 export function listTasksPage(
   actor: Actor,
@@ -318,23 +352,13 @@ export function listTasksPage(
     );
     if (matching.status === "invalid") return matching;
 
-    const order: FieldSort | null =
-      typeof sort === "object"
-        ? await fieldSort(client, projectId, sort.fieldId, "t.id", parameter)
-        : sort === "position"
-          ? { key: "tp.position", type: "numeric" }
-          : {
-              key: sortKey(
-                sort,
-                descending,
-                await clientHasProjectPermission(
-                  client,
-                  projectId,
-                  "project.history",
-                ),
-              ),
-              type: "bigint",
-            };
+    const order = await projectOrder(
+      client,
+      projectId,
+      sort,
+      descending,
+      parameter,
+    );
     if (!order) {
       return {
         status: "invalid" as const,
@@ -427,7 +451,8 @@ const invalid = (field: keyof Task, message: string): InvalidTask => ({
   message,
 });
 
-function checkContent(input: Content): Content | InvalidTask {
+/** For operations with a transaction of their own, like assignments. */
+export function checkContent(input: Content): Content | InvalidTask {
   const content: Content = {};
   if (input.title !== undefined) {
     const title = normalizeTitle(input.title);
@@ -475,8 +500,8 @@ async function areActive(
   return result.rows.length === ids.length;
 }
 
-/** Checks references that are chosen anew. */
-async function checkReferences(
+/** Checks references that are chosen anew, also ahead of the change that will use them. */
+export async function checkReferences(
   client: PoolClient,
   workspaceId: string,
   projectIds: string[],
@@ -518,7 +543,7 @@ async function checkReferences(
 }
 
 /** Columns and values of the given content and references, labels aside. */
-function assignments(change: Content & References): [string, unknown][] {
+export function assignments(change: Content & References): [string, unknown][] {
   const set: [string, unknown][] = [];
   if (change.title !== undefined) set.push(["title", change.title]);
   if (change.description !== undefined)
@@ -555,6 +580,24 @@ async function addLabels(
   );
 }
 
+/**
+ * Those of the projects that count for a task in all of them, for its fields and for who can be assigned:
+ * next to one of the team none in a personal area does.
+ */
+async function selectCounting(
+  client: PoolClient,
+  projectIds: string[],
+): Promise<string[]> {
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT p.id FROM place p
+      WHERE p.id = ANY ($1::uuid[])
+        AND (p.area_id IS NULL OR NOT EXISTS (
+          SELECT 1 FROM place o WHERE o.id = ANY ($1::uuid[]) AND o.area_id IS NULL))`,
+    [projectIds],
+  );
+  return rows.map(({ id }) => id);
+}
+
 const distinct = (ids: string[]) => [
   ...new Set(ids.map((id) => id.toLowerCase())),
 ];
@@ -573,8 +616,9 @@ export async function insertTask(
   const content = checkContent(input);
   if ("status" in content) return content;
   const { workspaceId, projectIds, parentId } = place;
+  const counting = await selectCounting(client, projectIds);
   const labels = distinct(input.labels ?? []);
-  const refused = await checkReferences(client, workspaceId, projectIds, {
+  const refused = await checkReferences(client, workspaceId, counting, {
     status: input.status,
     type: input.type,
     assignee: input.assignee,
@@ -583,7 +627,7 @@ export async function insertTask(
   if (refused) return refused;
   const fields = await checkFieldValues(client, {
     workspaceId,
-    projectIds,
+    projectIds: counting,
     target: "task",
     values: input.customFields,
     current: {},
@@ -595,7 +639,8 @@ export async function insertTask(
     const values = Object.fromEntries(
       fields.changes.map(({ field, value }) => [field.id, value]),
     );
-    const incomplete = await refuseDone(client, status, { projectIds }, values);
+    const of = { projectIds: counting };
+    const incomplete = await refuseDone(client, status, of, values);
     if (incomplete) return incomplete;
   } else {
     const first = await client.query<{ id: string }>(
@@ -636,6 +681,12 @@ export async function insertTask(
     fields.changes,
   );
   const linked = await setTaskReferences(client, id, content.description ?? "");
+  await requestMissingPreviews(
+    client,
+    actor,
+    workspaceId,
+    textLinkAddresses(content.description ?? ""),
+  );
   await recordHistory(client, { id, workspaceId }, [
     { field: "created", oldValue: null, newValue: content.title },
   ]);
@@ -644,8 +695,8 @@ export async function insertTask(
   }
   const task = (await selectTask(client, id)) as Task;
   await recordTask(client, task);
-  if (parentId !== undefined) await recordTasks(client, [parentId]);
-  await recordLinkChanges(client, linked);
+  if (parentId !== undefined) await recordNamedTasks(client, id, [parentId]);
+  await recordLinkChanges(client, linked, id);
   return { status: "created", task };
 }
 
@@ -771,7 +822,7 @@ export async function storeTaskChange(
 
     const before = (await selectTask(client, taskId)) as Task;
     const projects = await client.query<{ id: string }>(
-      "SELECT project_id AS id FROM task_project WHERE task_id = $1 ORDER BY project_id",
+      "SELECT project_id AS id FROM task_project WHERE task_id = $1 AND grants ORDER BY project_id",
       [taskId],
     );
     const projectIds = projects.rows.map(({ id }) => id);
@@ -855,7 +906,16 @@ export async function storeTaskChange(
     if (isSaved) await saveDescription(client, taskId, { tells: true });
     if (write) {
       ({ text } = write);
-      revision = await writeDescription(client, actor, taskId, write);
+      const store = () => writeDescription(client, actor, taskId, write);
+      revision = await (prepared.restores
+        ? withoutMentions(client, store)
+        : store());
+      await requestMissingPreviews(
+        client,
+        actor,
+        workspaceId,
+        textLinkAddresses(text),
+      );
       if (!isSaved) await saveSoon(client, taskId);
       else if (!isTitled)
         await saveDescription(client, taskId, { tells: false });
@@ -904,7 +964,7 @@ export async function storeTaskChange(
       ),
     );
     if (task.version !== before.version) await recordTask(client, task);
-    await recordLinkChanges(client, linked);
+    await recordLinkChanges(client, linked, taskId);
     return { status: "changed" as const, task };
   });
 }

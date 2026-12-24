@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth/client";
+import { tooManyAttempts } from "@/lib/rate-limit/wait";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 
 type Enrollment = { uri: string; secret: string; backupCodes: string[] };
@@ -20,6 +21,7 @@ export function TotpSetup({ next }: { next: string }) {
       password: String(form.get("password")),
     });
     setBusy(false);
+    if (error?.status === 429) return setError(tooManyAttempts(error));
     if (error || !data || !("totpURI" in data) || !data.totpURI) {
       return setError("Das Passwort stimmt nicht.");
     }
@@ -39,6 +41,7 @@ export function TotpSetup({ next }: { next: string }) {
       code: String(form.get("code")).replace(/\s/g, ""),
     });
     setBusy(false);
+    if (error?.status === 429) return setError(tooManyAttempts(error));
     if (error) return setError("Der Code stimmt nicht. Versuche es erneut.");
     window.location.assign(next);
   }

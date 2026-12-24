@@ -2,8 +2,8 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { decode } from "@toon-format/toon";
 import Ajv2020 from "ajv/dist/2020";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { encodeCursor } from "@/lib/api/query";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { changeCursorAt } from "./change-cursor";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
 // The list pattern, GET /api/v1/workspaces, the OpenAPI description, the limit and the token page
@@ -113,7 +113,7 @@ beforeAll(async () => {
   const tokens = (["u", "ia", "other", "lim", "ui"] as const)
     .map(
       (n) =>
-        `(${q(ids[n])}, ${q(`lists ${run}`)}, ${q(tok[n].hash)}, ${q(tok[n].displayPrefix)})`,
+        `(${q(ids[n])}, ${q(`lists ${run}`)}, ${q(tok[n].hash)}, ${q(tok[n].displayPrefix)}, ${n === "lim" ? 20 : "NULL"})`,
     )
     .join(",");
   const role = (key: string) =>
@@ -128,7 +128,7 @@ beforeAll(async () => {
     `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ${users};
 INSERT INTO app.instance_admin (user_id) VALUES (${q(ids.ia)});
 INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
-INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES ${tokens};
+INSERT INTO app.api_token (user_id, name, token_hash, prefix, request_limit) VALUES ${tokens};
 ${[...uWorkspaces, otherWorkspace, iaWorkspace, foreignWorkspace].map(workspace).join("\n")}
 ${uWorkspaces.map((w, i) => member(w, "u", i === 0 ? "admin" : "member")).join("\n")}
 ${member(otherWorkspace, "other", "admin")}
@@ -263,12 +263,28 @@ describe("TOON", () => {
     const own = randomUUID(); // a text of the first project, converted in the preview
     const task = randomUUID();
     const teamspace = randomUUID();
+    const deletedPlace = randomUUID();
+    const personal = randomUUID();
+    const base = randomUUID();
+    const table = randomUUID();
+    const column = randomUUID(); // a select of the base table
+    const entry = randomUUID();
     const group = randomUUID();
     const taskImport = randomUUID();
     const webhook = randomUUID();
+    const baseWebhook = randomUUID();
+    const automation = randomUUID();
+    const baseAutomation = randomUUID();
     const executedImport = randomUUID();
+    const pageImport = randomUUID();
+    const executedPageImport = randomUUID();
+    const baseImport = randomUUID();
+    const executedBaseImport = randomUUID();
     const parentPage = randomUUID();
     const usedFile = randomUUID();
+    const board = randomUUID();
+    const closed = randomUUID(); // a teamspace of others, with a page that is shared
+    const sharedPage = randomUUID();
     const out = psqlSession(
       "postgres",
       projects
@@ -309,10 +325,47 @@ INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, text_va
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${teamspace}', '${data[0]!.id}', 'W, ${run}');
 INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
   SELECT '${teamspace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
+INSERT INTO app.personal (id, workspace_id, owner_id) VALUES ('${personal}', '${data[0]!.id}', '${ids.u}');
+INSERT INTO app.base (id, workspace_id, name) VALUES ('${base}', '${data[0]!.id}', 'B, ${run}');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  SELECT '${base}', '${data[0]!.id}', 'base', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
+INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES ('${table}', '${data[0]!.id}', '${base}', 'T', 1);
+INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position) VALUES ('${column}', '${data[0]!.id}', '${base}', '${table}', 'S', 'single_select', 1);
+INSERT INTO app.base_field_option (workspace_id, base_id, table_id, field_id, name, color, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${column}', 'O', 'red', 1);
+INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position)
+  SELECT '${entry}', workspace_id, base_id, table_id, jsonb_build_object(field_id, id), 1 FROM app.base_field_option WHERE field_id = '${column}';
+WITH added AS (
+  INSERT INTO app.base_comment (entry_id, body) VALUES ('${entry}', 'K') RETURNING id, entry_id)
+INSERT INTO app.notification (account_id, event, base_entry_id, base_comment_id) SELECT '${ids.u}', 'mention', entry_id, id FROM added;
+WITH added AS (
+  INSERT INTO app.base_field (workspace_id, base_id, table_id, name, type, position)
+    VALUES ('${data[0]!.id}', '${base}', '${table}', 'F', 'formula', 3) RETURNING id, workspace_id, base_id, table_id)
+INSERT INTO app.base_formula (field_id, workspace_id, base_id, table_id, source, result, stored, bases)
+  SELECT id, workspace_id, base_id, table_id, '{#${column}}', '{"kind": "text"}', true, ARRAY[base_id] FROM added;
+INSERT INTO app.base_formula_use (field_id, used_field_id)
+  SELECT field_id, '${column}' FROM app.base_formula WHERE table_id = '${table}';
+INSERT INTO app.base_entry_file (workspace_id, base_id, entry_id, file_id, position)
+  SELECT workspace_id, base_id, id, '${usedFile}', 1 FROM app.base_entry WHERE id = '${entry}';
+INSERT INTO app.base_entry_reference (entry_id, workspace_id, target_task_id) VALUES ('${entry}', '${data[0]!.id}', '${task}');
+INSERT INTO app.base_entry_with_trash (workspace_id, base_id, table_id, position, deleted_at) VALUES ('${data[0]!.id}', '${base}', '${table}', 2, now());
+INSERT INTO app.base_view (workspace_id, base_id, table_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${ids.u}', 'V', 'table', '{}', 1);
+WITH kinds (kind, target) AS (VALUES ('task', '${task}'::uuid), ('project', '${projects[0]}'), ('page', '${parentPage}')),
+fields AS (
+  INSERT INTO app.base_field (workspace_id, base_id, table_id, name, type, multiple, position)
+    SELECT '${data[0]!.id}', '${base}', '${table}', kind, 'link', true, 2 FROM kinds RETURNING id, workspace_id, base_id, table_id, name),
+links AS (
+  INSERT INTO app.base_link (field_id, workspace_id, base_id, table_id, target_kind)
+    SELECT id, workspace_id, base_id, table_id, name FROM fields)
+INSERT INTO app.base_entry_link (field_id, base_id, entry_id, target_task_id, target_project_id, target_page_id, position, target_position)
+  SELECT f.id, f.base_id, e.id, CASE kind WHEN 'task' THEN target END, CASE kind WHEN 'project' THEN target END,
+         CASE kind WHEN 'page' THEN target END, 1, 1
+    FROM fields f JOIN kinds k ON k.kind = f.name JOIN app.base_entry e ON e.table_id = f.table_id;
 BEGIN;
 WITH added AS (
   INSERT INTO app.page (workspace_id, place_id, position, title, type_id)
-    SELECT workspace_id, '${teamspace}', 1, 'D', id FROM app.page_type WHERE workspace_id = '${data[0]!.id}' LIMIT 1
+    SELECT t.workspace_id, p.place, 1, 'D', t.id
+      FROM (SELECT * FROM app.page_type WHERE workspace_id = '${data[0]!.id}' LIMIT 1) t,
+           (VALUES ('${teamspace}'::uuid), ('${personal}'::uuid)) p (place)
   RETURNING id, workspace_id, title, type_id)
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
   SELECT id, workspace_id, 1, title, type_id, '' FROM added;
@@ -320,24 +373,54 @@ WITH added AS (
   INSERT INTO app.file (workspace_id, teamspace_id, name) VALUES ('${data[0]!.id}', '${teamspace}', 'B.txt') RETURNING id, workspace_id, name)
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
   SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '11/11/' || repeat('1', 32) FROM added;
+WITH added AS (
+  INSERT INTO app.file (workspace_id, personal_id, name) VALUES ('${data[0]!.id}', '${personal}', 'C.txt') RETURNING id, workspace_id, name)
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '55/55/' || repeat('5', 32) FROM added;
+WITH added AS (
+  INSERT INTO app.file (workspace_id, base_id, name) VALUES ('${data[0]!.id}', '${base}', 'E.txt') RETURNING id, workspace_id, name)
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '77/77/' || repeat('7', 32) FROM added;
+COMMIT;
+BEGIN;
+WITH added AS (
+  INSERT INTO app.file (workspace_id, project_id, teamspace_id, personal_id, base_id, name, deleted_at) VALUES
+    ('${data[0]!.id}', '${projects[0]}', NULL, NULL, NULL, '2.txt', now()),
+    ('${data[0]!.id}', NULL, '${teamspace}', NULL, NULL, '3.txt', now()),
+    ('${data[0]!.id}', NULL, NULL, '${personal}', NULL, '4.txt', now()),
+    ('${data[0]!.id}', NULL, NULL, NULL, '${base}', '8.txt', now()) RETURNING id, workspace_id, name)
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64),
+         repeat(left(name, 1), 2) || '/' || repeat(left(name, 1), 2) || '/' || repeat(left(name, 1), 32) FROM added;
 COMMIT;
 BEGIN;
 WITH added AS (
   INSERT INTO app.page (workspace_id, place_id, position, title, type_id, deleted_at)
     SELECT workspace_id, p.place, 2, 'G', id, now()
-      FROM app.page_type, (VALUES ('${projects[0]}'::uuid), ('${teamspace}'::uuid)) p (place)
+      FROM app.page_type, (VALUES ('${projects[0]}'::uuid), ('${teamspace}'::uuid), ('${personal}'::uuid)) p (place)
      WHERE workspace_id = '${data[0]!.id}'
   RETURNING id, workspace_id, title, type_id)
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
   SELECT id, workspace_id, 1, title, type_id, '' FROM added;
 COMMIT;
+INSERT INTO app.board (workspace_id, place_id, name, deleted_at)
+  SELECT '${data[0]!.id}', p.place, 'Z, 1', d.at
+    FROM (VALUES ('${projects[0]}'::uuid), ('${teamspace}'::uuid), ('${personal}'::uuid)) p (place), (VALUES (NULL), (now())) d (at);
+INSERT INTO app.board (id, workspace_id, place_id, name) VALUES ('${board}', '${data[0]!.id}', '${projects[0]}', 'Z, 2');
+INSERT INTO app.board_reference (board_id, workspace_id, element_id, target_teamspace_id)
+  SELECT id, workspace_id, 'e', '${teamspace}' FROM app.board WHERE place_id = '${projects[0]}' AND name = 'Z, 1' AND deleted_at IS NULL;
 INSERT INTO app.search_synonym (workspace_id, terms, keys) VALUES ('${data[0]!.id}', ARRAY['AGB', 'Bedingungen'], '{}');
 INSERT INTO app.project_section (workspace_id, project_id, name, position) VALUES ('${data[0]!.id}', '${projects[0]}', 'S', 1);
 INSERT INTO app.saved_view (workspace_id, project_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${projects[0]}', '${ids.u}', 'V', 'list', '{}', 1);
 INSERT INTO app.workspace_view (workspace_id, created_by, kind, name, options, position) VALUES ('${data[0]!.id}', '${ids.u}', 'tasks', 'V', '{}', 1);
+INSERT INTO app.project_list_view (workspace_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${ids.u}', 'V', 'table', '{}', 1);
 WITH added AS (
   INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${task}', '${data[0]!.id}', 'K') RETURNING id, task_id)
 INSERT INTO app.notification (account_id, event, task_id, comment_id) SELECT '${ids.u}', 'mention', task_id, id FROM added;
+INSERT INTO app.notification (account_id, event, events, count, task_id, page_id, project_id, actor_id) VALUES
+  ('${ids.u}', 'comment', '{status,comment}', 2, '${task}', NULL, NULL, '${ids.u}'),
+  ('${ids.u}', 'page_change', '{page_change}', 1, NULL, '${parentPage}', NULL, '${ids.u}'),
+  ('${ids.u}', 'new_task', '{new_task}', 3, NULL, NULL, '${projects[0]}', '${ids.u}');
 INSERT INTO app.task_history (task_id, workspace_id, field) VALUES ('${task}', '${data[0]!.id}', 'created');
 INSERT INTO app.task_import (id, workspace_id, project_id, created_by, created_by_token, source, format_version, task_count, comment_count, status)
   SELECT '${taskImport}', '${data[0]!.id}', '${projects[0]}', user_id, id, 'I', 1, 1, 0, 'previewed' FROM app.api_token WHERE token_hash = '${tok.u.hash}';
@@ -349,6 +432,32 @@ INSERT INTO app.task_import (id, workspace_id, project_id, created_by, created_b
 INSERT INTO app.task_import_item (import_id, workspace_id, number, data, outcome, step, executed, problems, comparison) VALUES
   ('${executedImport}', '${data[0]!.id}', 1, '{"id": "1", "title": "V"}', 'new', 'done', 'created', '[]', '{"outcome": "missing", "taskId": null}'),
   ('${executedImport}', '${data[0]!.id}', 2, '{"id": "2", "title": "W"}', 'invalid', 'done', 'rejected', '[{"code": "cycle", "field": "parent", "message": null, "references": ["1"]}]', '{"outcome": "missing", "taskId": null}');
+INSERT INTO app.page_import (id, workspace_id, place_id, created_by, created_by_token, source, status, page_count, file_count)
+  SELECT p.id::uuid, '${data[0]!.id}', p.place::uuid, t.user_id, t.id, 'I', 'previewed', 1, 0
+    FROM app.api_token t, (VALUES ('${pageImport}', '${projects[0]}'), ('${randomUUID()}', '${teamspace}')) p (id, place)
+   WHERE t.token_hash = '${tok.u.hash}';
+INSERT INTO app.page_import_item (import_id, workspace_id, number, kind, path, title, source_type, outcome, result)
+  VALUES ('${pageImport}', '${data[0]!.id}', 1, 'page', 'a.md', 'A, B', 'Konzept', 'new', '{"objectId": null}');
+INSERT INTO app.page_import (id, workspace_id, place_id, created_by, created_by_token, source, status, page_count, file_count, expires_at)
+  SELECT '${executedPageImport}', '${data[0]!.id}', '${projects[0]}', user_id, id, 'J', 'executed', 1, 0, NULL FROM app.api_token WHERE token_hash = '${tok.u.hash}';
+INSERT INTO app.page_import_item (import_id, workspace_id, number, kind, path, title, outcome, result, step, executed, problems, comparison)
+  VALUES ('${executedPageImport}', '${data[0]!.id}', 1, 'page', 'a.md', 'A, B', 'invalid', '{"objectId": null}', 'done', 'rejected', '[{"code": "content_error", "field": null}]', '{"outcome": "missing", "changes": [], "openLinks": [], "openLinkCount": 0}');
+INSERT INTO app.page_import_origin (workspace_id, place_id, source, kind, path, page_id, title)
+  VALUES ('${data[0]!.id}', '${projects[0]}', 'J', 'page', 'weg.md', '${parentPage}', 'Weg');
+INSERT INTO app.base_import (id, workspace_id, base_id, created_by, created_by_token, source, format, status, structure, entry_count, link_count, csv)
+  SELECT '${baseImport}', '${data[0]!.id}', '${base}', user_id, id, 'I', 'csv', 'previewed',
+         '{"base": {"name": "B"}, "persons": [], "files": [], "ignored": [], "tables": [{"id": "csv", "name": "T, U", "entryCount": 1, "fields": [{"id": "N", "name": "N", "type": "text"}]}]}',
+         1, 0, '{"skipped": [{"line": 2, "column": null, "name": null, "reason": "r"}, {"line": 3, "column": 1, "name": "T", "reason": "r"}, {"line": 4, "column": 1, "name": "T", "reason": "r"}]}'
+    FROM app.api_token WHERE token_hash = '${tok.u.hash}';
+INSERT INTO app.base_import_item (import_id, workspace_id, number, origin_table, origin_id, title, data, outcome, result)
+  VALUES ('${baseImport}', '${data[0]!.id}', 1, 'csv', '1', 'A, B', '{"id": "1", "values": {"N": "A, B"}}', 'new', '{"entryId": null, "changes": [], "exceptions": []}');
+INSERT INTO app.base_import (id, workspace_id, base_id, created_by, created_by_token, source, format, status, entry_count, link_count, expires_at)
+  SELECT '${executedBaseImport}', '${data[0]!.id}', '${base}', user_id, id, 'J', 'buketz-base', 'executed', 1, 0, NULL FROM app.api_token WHERE token_hash = '${tok.u.hash}';
+INSERT INTO app.base_import_item (import_id, workspace_id, number, origin_table, origin_id, title, data, outcome, result, step, executed, problems, comparison)
+  VALUES ('${executedBaseImport}', '${data[0]!.id}', 1, 'T', '1', 'A, B', '{"id": "1", "values": {}}', 'new', '{"entryId": null, "changes": [], "exceptions": []}',
+    'done', 'rejected', '[{"code": "not_created", "field": null, "message": null, "references": []}]', '{"outcome": "missing", "entryId": null, "changes": [], "exceptions": []}');
+INSERT INTO app.base_import_origin (workspace_id, base_id, source, kind, origin_table, origin_id, entry_id)
+  SELECT workspace_id, base_id, 'J', 'entry', 'T', 'weg', id FROM app.base_entry WHERE base_id = '${base}' LIMIT 1;
 INSERT INTO app.task_origin (workspace_id, project_id, source, origin_id, task_id) VALUES ('${data[0]!.id}', '${projects[0]}', 'I', '3', '${task}');
 WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES (gen_random_uuid(), '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
@@ -356,21 +465,76 @@ INSERT INTO app.task (id, workspace_id, title, status_id, deleted_at)
   SELECT task_id, '${data[0]!.id}', 'G', (SELECT id FROM app.task_status WHERE workspace_id = '${data[0]!.id}' LIMIT 1), now() FROM assigned;
 INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, secret, paused_at, pause_reason)
   VALUES ('${webhook}', '${data[0]!.id}', '${projects[0]}', '${ids.u}', 'https://example.com/', '{task.created}', 'x', now(), 'manual');
-INSERT INTO app.webhook_delivery (webhook_id, workspace_id, event, status) VALUES ('${webhook}', '${data[0]!.id}', 'webhook.test', 'failed');
+INSERT INTO app.webhook (id, workspace_id, base_id, account_id, url, events, table_ids, secret, paused_at, pause_reason)
+  VALUES ('${baseWebhook}', '${data[0]!.id}', '${base}', '${ids.u}', 'https://example.com/', '{entry.created}', '{${table}}', 'x', now(), 'manual');
+INSERT INTO app.webhook_delivery (webhook_id, workspace_id, event, status) VALUES
+  ('${webhook}', '${data[0]!.id}', 'webhook.test', 'failed'), ('${baseWebhook}', '${data[0]!.id}', 'webhook.test', 'failed');
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, trigger_type, action, paused_at, pause_reason)
+  VALUES ('${automation}', '${data[0]!.id}', '${projects[0]}', '${ids.u}', 'task.created', '{"type": "notify", "accountId": null}', now(), 'manual');
+INSERT INTO app.automation_run (automation_id, workspace_id, object_type, object_id, occasion, happened_at, status, finished_at)
+  VALUES ('${automation}', '${data[0]!.id}', 'task', '${task}', 'day:2090-01-01', now(), 'done', now());
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, table_id, trigger_type, action, paused_at, pause_reason)
+  VALUES ('${baseAutomation}', '${data[0]!.id}', '${base}', '${ids.u}', '${table}', 'entry.created', '{"type": "notify", "accountId": "${ids.u}"}', now(), 'manual');
+INSERT INTO app.automation_run (automation_id, workspace_id, object_type, object_id, occasion, happened_at, status, finished_at)
+  VALUES ('${baseAutomation}', '${data[0]!.id}', 'base_entry', '${entry}', 'day:2090-01-01', now(), 'done', now());
 INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${group}', '${data[0]!.id}', 'G');
 INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('${group}', '${data[0]!.id}', '${ids.u}');
 INSERT INTO app.place_group (place_id, workspace_id, kind, group_id, role_id)
   SELECT p.id, p.workspace_id, p.kind, '${group}', r.id FROM app.place p, app.role r
-   WHERE p.id IN ('${projects[0]}', '${teamspace}') AND r.workspace_id IS NULL AND r.key = 'project_viewer';
+   WHERE p.id IN ('${projects[0]}', '${teamspace}', '${base}') AND r.workspace_id IS NULL AND r.key = 'project_viewer';
 INSERT INTO app.object_link (workspace_id, source_page_id, target_task_id) VALUES ('${data[0]!.id}', '${parentPage}', '${task}');
+INSERT INTO app.object_link (workspace_id, source_board_id, target_task_id) VALUES ('${data[0]!.id}', '${board}', '${task}');
 INSERT INTO app.page_reference (page_id, workspace_id, block_id, target_project_id) VALUES ('${parentPage}', '${data[0]!.id}', 'b', '${projects[0]}');
-INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUES ('${parentPage}', '${data[0]!.id}', 'f', '${usedFile}');`,
+INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUES ('${parentPage}', '${data[0]!.id}', 'f', '${usedFile}');
+INSERT INTO app.symbol (workspace_id, project_id, page_id, icon, color) VALUES
+  ('${data[0]!.id}', NULL, NULL, 'wine', NULL), ('${data[0]!.id}', '${projects[0]}', NULL, NULL, '#4a7fe0'), ('${data[0]!.id}', NULL, '${parentPage}', 'leaf', '#3f9b57');
+INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${closed}', '${data[0]!.id}', 'Z, ${run}');
+BEGIN;
+WITH added AS (
+  INSERT INTO app.page (id, workspace_id, place_id, parent_id, position, title, type_id)
+    SELECT p.id::uuid, t.workspace_id, '${closed}', p.parent::uuid, 1, 'S', t.id
+      FROM (SELECT * FROM app.page_type WHERE workspace_id = '${data[0]!.id}' LIMIT 1) t,
+           (VALUES ('${sharedPage}', NULL), ('${randomUUID()}', '${sharedPage}')) p (id, parent)
+  RETURNING id, workspace_id, title, type_id)
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, content)
+  SELECT id, workspace_id, 1, title, type_id, '' FROM added;
+WITH added AS (
+  INSERT INTO app.file (workspace_id, teamspace_id, name) VALUES ('${data[0]!.id}', '${closed}', 'D.txt') RETURNING id, workspace_id, name),
+version AS (
+  INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+    SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64), '66/66/' || repeat('6', 32) FROM added)
+INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id)
+  SELECT '${sharedPage}', workspace_id, 'f', id FROM added;
+COMMIT;
+INSERT INTO app.page_share (id, page_id, place_id, workspace_id, user_id, role_id, subpages)
+  SELECT gen_random_uuid(), '${sharedPage}', '${closed}', '${data[0]!.id}', '${ids.u}', id, true
+    FROM app.role WHERE workspace_id IS NULL AND key = 'project_viewer';
+INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${deletedPlace}', '${data[0]!.id}', 'X, ${run}');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+  SELECT '${deletedPlace}', '${data[0]!.id}', 'teamspace', '${ids.u}', id FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager';
+INSERT INTO app.trashed_place (place_id, workspace_id, kind) VALUES ('${deletedPlace}', '${data[0]!.id}', 'teamspace');`,
     );
     expect(out).not.toContain("ERROR");
+    const drawn = await fetch(
+      new URL(`/api/v1/boards/${board}/elements`, baseUrl),
+      {
+        method: "POST",
+        headers: {
+          ...bearer(tok.u.token),
+          "Idempotency-Key": randomUUID(),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ add: [{ type: "text", text: "A, B" }] }),
+      },
+    );
+    expect(drawn.status).toBe(200);
     const lists = Object.entries(doc.paths)
       .filter(
-        ([, item]) =>
-          item.get && "text/toon" in item.get.responses[200].content,
+        ([path, item]) =>
+          item.get &&
+          "text/toon" in item.get.responses[200].content &&
+          // Of the same kind, but no list.
+          !path.endsWith("/summary"),
       )
       .map(([path]) =>
         path
@@ -378,50 +542,113 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
           .replace("{projectId}", projects[0]!)
           .replace("{fileId}", usedFile)
           .replace("{teamspaceId}", teamspace)
-          .replace("{fieldId}", path.endsWith("/conversion") ? own : field)
+          .replace("{personalId}", personal)
+          .replace("{baseId}", base)
+          .replace("{tableId}", table)
+          .replace("{entryId}", entry)
+          .replace(
+            "{fieldId}",
+            path.includes("/bases/")
+              ? column
+              : path.endsWith("/conversion")
+                ? own
+                : field,
+          )
           .replace("{taskId}", task)
-          .replace("{pageId}", parentPage)
+          .replace(
+            "{pageId}",
+            path.startsWith("/api/v1/shared-pages/") ? sharedPage : parentPage,
+          )
+          .replace("{boardId}", board)
+          .replace("{number}", "1")
           .replace("{groupId}", group)
-          .replace("{webhookId}", webhook)
+          .replace(
+            "{webhookId}",
+            path.includes("/bases/") ? baseWebhook : webhook,
+          )
+          .replace(
+            "{automationId}",
+            path.includes("/bases/") ? baseAutomation : automation,
+          )
           .replace(
             "{importId}",
-            /\/(execution|reconciliation|absent-tasks)$/.test(path)
-              ? executedImport
-              : taskImport,
+            path.startsWith("/api/v1/page-imports/")
+              ? /\/(execution|absent-entries)$/.test(path)
+                ? executedPageImport
+                : pageImport
+              : path.startsWith("/api/v1/base-imports/")
+                ? /\/(execution|reconciliation|absent-entries)$/.test(path)
+                  ? executedBaseImport
+                  : baseImport
+                : /\/(execution|reconciliation|absent-tasks)$/.test(path)
+                  ? executedImport
+                  : taskImport,
           ),
       );
-    const start = encodeCursor({ workspaceId: data[0]!.id, seq: 0 });
+    const start = changeCursorAt(data[0]!.id, 0);
     expect(lists).toContain("/api/v1/workspaces");
     expect(lists).toContain(`/api/v1/workspaces/${data[0]!.id}/tasks`);
     for (const path of lists) {
       forgetRequests();
-      // Webhooks are only for a person.
-      const who: Record<string, string> = path.includes("/webhooks")
-        ? { Cookie: cookies.u }
-        : bearer(tok.u.token);
-      // Versions are told apart by their number, mapped values by their name.
-      const key = path.endsWith("/versions")
-        ? "number"
-        : path.endsWith("/mapping")
-          ? "source"
-          : path.endsWith("/skipped-rows")
-            ? "line"
-            : "id";
+      // Webhooks and deleted places are only for a person.
+      const who: Record<string, string> =
+        path.includes("/webhooks") || path.endsWith("/trash/places")
+          ? { Cookie: cookies.u }
+          : bearer(tok.u.token);
+      // Versions and the pages of an import are told apart by their number, mapped values by their name.
+      const key =
+        /\/versions$|\/(page|base)-imports\/.+\/(preview|execution)$/.test(path)
+          ? "number"
+          : path.endsWith("/absent-entries")
+            ? path.includes("/base-imports/")
+              ? "entryId"
+              : "objectId"
+            : path.endsWith("/mapping")
+              ? "source"
+              : path.endsWith("/skipped-rows")
+                ? "line"
+                : "id";
       for (const list of ["limit=2", `fields=${key}`]) {
         // The changes have no entries without a position.
         const query = path.endsWith("/changes")
           ? `${list}&after=${start}`
           : path.endsWith("/conversion")
             ? `${list}&type=number`
-            : list;
+            : path.endsWith("/files/search")
+              ? `${list}&name=.`
+              : list;
         const json = await page(`${path}?${query}`, undefined, who);
         expect(json.data, path).not.toHaveLength(0);
         const byFormat = await get(`${path}?${query}&format=toon`, who);
         expect(byFormat.status, path).toBe(200);
         expect(byFormat.headers.get("content-type")).toContain("text/toon");
         expect(byFormat.headers.get("cache-control")).toBe("no-store");
-        expect(decode(await byFormat.text())).toEqual(json);
+        // The cursor of the changes is another one each time.
+        expect(decode(await byFormat.text())).toEqual(
+          path.endsWith("/changes")
+            ? { ...json, nextCursor: expect.any(String) }
+            : json,
+        );
       }
+    }
+    // Values by field are nested, and a summary has no page.
+    for (const path of [
+      `entries?fields=name,values.${column}`,
+      `entries/summary?groupBy=values.${column}`,
+    ]) {
+      forgetRequests();
+      const url = `/api/v1/bases/${base}/tables/${table}/${path}`;
+      const json = await page(url);
+      const toon = await get(`${url}&format=toon`, bearer(tok.u.token));
+      expect(toon.headers.get("content-type")).toContain("text/toon");
+      expect(decode(await toon.text()), path).toEqual(json);
+      expectMatches(
+        responseSchema(
+          `/api/v1/bases/{baseId}/tables/{tableId}/${path.split("?")[0]}`,
+        ),
+        json,
+        path,
+      );
     }
     // The details of a project are nested, and no core fields.
     forgetRequests();
@@ -494,9 +721,9 @@ describe("limit per token", () => {
   it("answers 429 with Retry-After over the limit, for that token only", async () => {
     const statuses: number[] = [];
     let limited: Response | undefined;
-    for (let batch = 0; batch < 7; batch++) {
+    for (let batch = 0; batch < 3; batch++) {
       const responses = await Promise.all(
-        Array.from({ length: 20 }, () =>
+        Array.from({ length: 10 }, () =>
           get("/api/v1/me", bearer(tok.lim.token)),
         ),
       );
@@ -505,13 +732,13 @@ describe("limit per token", () => {
         if (response.status === 429) limited ??= response;
       }
     }
-    expect(statuses.filter((s) => s === 200).length).toBe(120);
-    expect(statuses.filter((s) => s === 429).length).toBe(20);
+    // It fills up again meanwhile, by one in three seconds.
+    expect(statuses.filter((s) => s === 200).length).toBeGreaterThanOrEqual(20);
     expect(limited).toBeDefined();
     const retryAfter = Number(limited!.headers.get("retry-after"));
     expect(Number.isInteger(retryAfter)).toBe(true);
     expect(retryAfter).toBeGreaterThanOrEqual(1);
-    expect(retryAfter).toBeLessThanOrEqual(60);
+    expect(retryAfter).toBeLessThanOrEqual(3);
     expect(limited!.headers.get("cache-control")).toBe("no-store");
     const body = await limited!.json();
     expect(body.error.code).toBe("rate_limited");

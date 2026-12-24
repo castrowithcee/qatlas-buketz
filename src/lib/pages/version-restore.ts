@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
+import { withoutMentions } from "@/lib/notifications/text-mentions";
 import { prepareRestore, type WrittenChange } from "./collab";
 import {
   EMPTY_STATE,
@@ -121,7 +122,9 @@ export function restorePageVersion(
       if (isRetitled) await updateTitle(client, actor, page, next);
       const reached =
         stored.update.length > EMPTY_STATE.length
-          ? await insertChange(client, actor, page, stored)
+          ? await withoutMentions(client, () =>
+              insertChange(client, actor, page, stored),
+            )
           : revision;
       if (actor.tokenId !== undefined) {
         const result = { revision: reached, json: after };

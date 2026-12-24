@@ -15,14 +15,14 @@ export default async function TeamspaceOverviewPage({
   return (
     <>
       {teamspace.description !== "" && (
-        <p className="text-sm wrap-anywhere whitespace-pre-wrap">
+        <p className="text-muted max-w-2xl py-2 text-sm wrap-anywhere whitespace-pre-wrap">
           {teamspace.description}
         </p>
       )}
       <PlacePages
         actor={actor}
         workspaceId={id}
-        place={{ kind: "teamspace", id: teamspaceId }}
+        place={{ kind: "teamspace", id: teamspaceId, name: teamspace.name }}
         title="Seiten"
         empty={{
           title: "Noch keine Seiten",

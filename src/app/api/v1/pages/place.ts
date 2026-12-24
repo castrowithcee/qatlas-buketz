@@ -21,11 +21,15 @@ import {
   type NewContent,
   type PageField,
   type PagePlace,
+  type PlaceMovePreview,
 } from "@/lib/pages";
+import type { PlaceReader } from "@/lib/places/target";
+import type { EndingShares } from "@/lib/shares";
 import { converting, reportNotes, throwContentRefusal } from "./content-answer";
+import { filesPreviewAnswer } from "./files-answer";
 import { throwPageRefusal } from "./refusal";
 
-/** The list and the creation of the pages of a project or teamspace. */
+/** The list and the creation of the pages of a project, teamspace or personal area. */
 export async function listPlacePages(
   { request, auth }: ApiContext,
   place: PagePlace,
@@ -81,14 +85,50 @@ export async function createPlacePage(
   );
 }
 
-/** The place named by a body or query that holds exactly one of the two ids. */
-export const targetPlace = ({
+/** The place named by a body or query that holds one of the three ids; undefined without one. */
+export function namedPlace({
   projectId,
   teamspaceId,
+  personalId,
 }: {
   projectId?: string;
   teamspaceId?: string;
-}): PagePlace =>
-  projectId
-    ? { kind: "project", id: projectId }
-    : { kind: "teamspace", id: teamspaceId! };
+  personalId?: string;
+}): PagePlace | undefined {
+  if (projectId) return { kind: "project", id: projectId };
+  if (teamspaceId) return { kind: "teamspace", id: teamspaceId };
+  return personalId ? { kind: "personal", id: personalId } : undefined;
+}
+
+export const readerAnswer = ({ roleName, ...reader }: PlaceReader) => ({
+  ...reader,
+  role: roleName,
+});
+
+export const endingSharesAnswer = ({ total, shares }: EndingShares) => ({
+  total,
+  shares: shares.map(({ page, holder, role, subpages }) => ({
+    page,
+    kind: holder.kind,
+    id: holder.kind === "invitation" ? null : holder.id,
+    name: holder.kind === "invitation" ? holder.email : holder.name,
+    role: role.name,
+    subpages,
+  })),
+});
+
+/** What a move or a restoration of pages would do. */
+export const placePreviewAnswer = (
+  preview: Omit<
+    Extract<PlaceMovePreview, { status: "ok" }>,
+    "status" | "losesAccess"
+  >,
+) => ({
+  pages: preview.pages,
+  newReaders: preview.newReaders.map(readerAnswer),
+  losingReaders: preview.losingReaders.map(readerAnswer),
+  newHistoryReaders: preview.newHistoryReaders.map(readerAnswer),
+  files: filesPreviewAnswer(preview.files),
+  endingShares: endingSharesAnswer(preview.endingShares),
+  publicChange: preview.publicChange,
+});

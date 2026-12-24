@@ -101,7 +101,7 @@ describe("the text of a page", () => {
           href: `${new URL(baseUrl).origin}/workspaces/${ws.w1}/projekte/${places.b}`,
           title: secret,
         }),
-        ...["file", "database"].map((type) =>
+        ...["file", "base"].map((type) =>
           block(type, undefined, { [type]: randomUUID(), title: secret }),
         ),
         p(
@@ -567,7 +567,7 @@ DELETE FROM app.job WHERE key IN (SELECT id::text FROM app.page WHERE workspace_
     const jobs = await waitFor(
       async () =>
         sql(
-          `SELECT count(*) FROM app.job WHERE key = '${page.id}' AND status <> 'done';`,
+          `SELECT count(*) FROM app.job WHERE type = 'page_content' AND key = '${page.id}' AND status <> 'done';`,
         ),
       (count) => count === "0",
       60_000,

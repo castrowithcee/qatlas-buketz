@@ -9,10 +9,19 @@
  */
 export const WORKSPACE_PERMISSIONS = [
   "members.manage",
+  "groups.manage",
+  "roles.manage",
+  "usage.view",
   "workspace_catalog.manage",
   "workspace_settings.manage",
   "projects.create",
   "teamspaces.create",
+  "bases.create",
+  // A personal area of the own. Without it an existing one can only be read, also by those invited.
+  "personal.use",
+  // Looking into the personal area of somebody else with a reason, see src/lib/inspection. Never counts
+  // for an instance admin or a token.
+  "personal.inspect",
   // What makes an owner: the rights of a manager in every place of the workspace.
   "places.manage",
 ] as const;
@@ -33,6 +42,18 @@ export const PERMISSIONS = [
 export type WorkspacePermission = (typeof WORKSPACE_PERMISSIONS)[number];
 export type ProjectPermission = (typeof PROJECT_PERMISSIONS)[number];
 export type Permission = WorkspacePermission | ProjectPermission;
+
+/**
+ * Whether somebody loses a permission who has the one role and gets the other. Also when that is not
+ * known, as for a role that the actor cannot give.
+ */
+export const takesPermissions = (
+  before: { permissions?: string[] } | undefined,
+  next: { permissions?: string[] } | undefined,
+): boolean =>
+  !before?.permissions ||
+  !next?.permissions ||
+  before.permissions.some((it) => !next.permissions!.includes(it));
 
 export function isPermission(value: unknown): value is Permission {
   return (

@@ -2,72 +2,123 @@ import Link from "next/link";
 import { DragHandle } from "@/app/_ui/drag";
 import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
-import { Status } from "@/app/_ui/status";
 import { taskPath } from "@/lib/auth/routes";
-import { MoveMenu } from "./arrange";
 import type { ListTask } from "./list-data";
 import type { MoveChoice } from "./move-target";
-import { SubtaskTree } from "./subtask-tree";
+import {
+  canLeave,
+  entryOf,
+  projectIdOf,
+  projectOf,
+  type TaskPlace,
+} from "./place";
+import { SubtaskButton, SubtaskTree } from "./subtask-tree";
 import { TaskCheck } from "./task-check";
-import { statusOf, TaskFacts, TaskStatusMenu } from "./task-facts";
+import { checkedStatus, StatusFact, statusOf, TaskFacts } from "./task-facts";
+import { TaskItemMenu } from "./task-item-menu";
+import { menuTaskOf } from "./task-menus";
+import { RowFacts, RowFold } from "./task-row-parts";
+import { TaskSwipe } from "./task-swipe";
 import type { ViewSource } from "./view-options";
 
-/** One task of the list: only what it has is shown. */
+/** One task of the list. All of the row opens it, only what it has is shown. */
 export function TaskRow({
-  workspaceId,
-  projectId,
+  place,
   task,
   source,
-  canEdit,
+  project,
+  byStatus = false,
   moves,
 }: {
-  workspaceId: string;
-  projectId: string;
+  place: TaskPlace;
   task: ListTask;
   source: ViewSource;
-  canEdit: boolean;
-  /** Where the task can go; present while it can be moved. */
+  /** The one of the group, when the groups are projects. */
+  project?: string;
+  /** The heading of the group says the status. */
+  byStatus?: boolean;
+  /** Where the task can go; present while it can be moved within the list. */
   moves?: MoveChoice[];
 }) {
-  const { statuses } = source;
+  const { canEdit } = projectOf(place, task);
+  const entry = entryOf(task, project);
+  const canDrag = moves !== undefined || canLeave(place, task, project);
   const done = task.statusCategory === "done";
-  const next = statuses.find((status) =>
-    done ? status.active && status.category === "open" : status.isDefaultDone,
-  );
+  const next = checkedStatus(task, source);
+  const hasCheck = canEdit && next !== undefined;
   return (
     <li
-      data-drag-item={moves && task.id}
-      className="flex flex-wrap items-center gap-x-2 px-1 text-sm"
+      data-drag-item={canDrag ? entry : undefined}
+      className="group border-rule relative border-t text-sm"
     >
-      {moves && <DragHandle />}
-      {canEdit && next && (
-        <TaskCheck
-          taskId={task.id}
-          version={task.version}
-          title={task.title}
-          done={done}
-          nextStatus={next.id}
-        />
-      )}
-      <Link
-        href={taskPath(workspaceId, projectId, task.id)}
-        className="flex min-w-0 flex-1 basis-40 flex-col justify-center gap-1 px-2 py-1"
-      >
-        <span className="break-words">
-          {task.incomplete && <IncompleteMark />}
-          {task.milestone && <MilestoneMark />}
-          {task.title}
-        </span>
-        <span className="text-muted flex flex-wrap items-center gap-x-3 gap-y-1">
-          {!canEdit && <Status {...statusOf(task, source)} />}
-          <TaskFacts task={task} source={source} />
-        </span>
-      </Link>
-      {canEdit && <TaskStatusMenu task={task} source={source} />}
-      {moves && (
-        <MoveMenu taskId={task.id} title={task.title} choices={moves} />
-      )}
-      <SubtaskTree workspaceId={workspaceId} task={task} />
+      <RowFold>
+        <div
+          data-task-row
+          className="hover:bg-raise relative flex min-h-[2.625rem] items-center gap-2.5 py-1 pl-2 max-md:min-h-[3.25rem] max-md:pl-0"
+        >
+          {canDrag && (
+            // In the margin of the page, so that it takes no room.
+            <DragHandle className="absolute inset-y-0 -left-4 w-4 opacity-0 group-hover:opacity-100 md:-left-6 md:w-6" />
+          )}
+          {hasCheck && (
+            // The target is larger than the sign, which stands where the line begins.
+            <span className="relative z-1 mx-[calc((1.125rem-var(--target))/2)] flex shrink-0">
+              <TaskCheck
+                taskId={task.id}
+                version={task.version}
+                title={task.title}
+                done={done}
+                nextStatus={next.id}
+              />
+            </span>
+          )}
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="flex min-w-0 flex-1 basis-24 flex-wrap items-center gap-x-2">
+              <Link
+                href={taskPath(
+                  place.workspaceId,
+                  projectIdOf(place, task),
+                  task.id,
+                )}
+                className="after:outline-accent flex max-w-full min-w-0 items-center outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2"
+              >
+                <span
+                  className={`min-w-0 wrap-anywhere ${done ? "text-faint line-through" : ""}`}
+                >
+                  {task.incomplete && <IncompleteMark />}
+                  {task.milestone && <MilestoneMark />}
+                  {task.title}
+                </span>
+              </Link>
+              <SubtaskButton task={task} />
+            </span>
+            <RowFacts>
+              {!byStatus &&
+                !(done && hasCheck) &&
+                statusOf(task, source).mark !== "open" && (
+                  <StatusFact task={task} source={source} />
+                )}
+              <TaskFacts task={task} source={source} />
+            </RowFacts>
+          </div>
+          {canEdit && (
+            <span className="relative z-1 flex shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-aria-expanded:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100">
+              <TaskSwipe
+                task={menuTaskOf(place, task)}
+                next={next?.id}
+                done={done}
+              >
+                <TaskItemMenu
+                  entry={entry}
+                  task={menuTaskOf(place, task)}
+                  moves={moves}
+                />
+              </TaskSwipe>
+            </span>
+          )}
+        </div>
+        <SubtaskTree workspaceId={place.workspaceId} task={task} />
+      </RowFold>
     </li>
   );
 }

@@ -1,17 +1,11 @@
 import type { Claim } from "@/lib/tasks";
+import { actorLabel, type ShownActor } from "@/lib/tasks/actor-label";
 import { Icon } from "./icons";
+
+export { actorLabel, type ShownActor };
 
 /** Who acted, as history, comments and claims report it. */
 export type ActorRef = Claim["claimant"];
-
-export function actorLabel({ type, tokenName, account }: ActorRef): string {
-  if (type === "agent") {
-    // The name of another account's token is not always known.
-    const name = tokenName === null ? "" : ` ‚${tokenName}‘`;
-    return `Agent${name} für ${account?.name ?? "gelöschtes Konto"}`;
-  }
-  return account?.name ?? "Gelöschtes Konto";
-}
 
 /** Both sides of the colours of an initials circle; actor.test.tsx checks their contrast. */
 export function avatarColors(hue: number) {
@@ -60,7 +54,7 @@ export function Actor({
   prefix = "",
   suffix = "",
 }: {
-  actor: ActorRef;
+  actor: ShownActor;
   /** Words around the name, rendered with it as one text. */
   prefix?: string;
   suffix?: string;

@@ -119,7 +119,7 @@ export const listReconciliation = (
   listItems(actor, importId, input, {
     fields: Object.fromEntries(input.fields.map((f) => [f, ITEM_SQL[f]])),
     shown: "i.status = 'executed'",
-    filter: { by: "t.comparison->>'outcome'", value: input.outcome ?? null },
+    filters: [{ by: "t.comparison->>'outcome'", value: input.outcome }],
   });
 
 /** A task that an earlier import from the same source made. */

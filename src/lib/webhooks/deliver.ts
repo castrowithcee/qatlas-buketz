@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { accountActor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
 import { getInstanceSetting } from "@/lib/instance-settings";
-import { DELIVERY_JOB } from "@/lib/jobs";
 import { blockList, isAllowedAddress } from "./address";
 import { retryDelay, TEST_EVENT } from "./rules";
 import { send, type Outcome } from "./send";
@@ -24,6 +23,8 @@ type Due = {
   event: string;
   attempts: number;
   body: string;
+  /** Whether the account still sees the task it tells of, also in the trash, or the entry is still there. */
+  reached: boolean;
 };
 
 async function attempt(id: string, due: Due): Promise<Outcome> {
@@ -54,7 +55,11 @@ async function sendNext(webhookId: string, run: string): Promise<boolean> {
   // As the account, so its rights decide once more. No transaction is open while sending.
   const found = await withActingAccount(accountActor(account), (client) =>
     client.query<Due>(
-      `SELECT w.url, w.secret, w.failures, d.event, d.attempts, d.payload::text AS body
+      `SELECT w.url, w.secret, w.failures, d.event, d.attempts, d.payload::text AS body,
+              (d.payload #>> '{data,task,id}' IS NULL
+                OR app.has_task_project_permission((d.payload #>> '{data,task,id}')::uuid, 'project.view'))
+              AND (d.payload #>> '{data,entry,id}' IS NULL
+                OR app.is_base_entry_kept((d.payload #>> '{data,entry,id}')::uuid)) AS reached
          FROM webhook_delivery d JOIN webhook w ON w.id = d.webhook_id
         WHERE d.id = $1 AND d.status = 'pending'`,
       [id],
@@ -62,6 +67,15 @@ async function sendNext(webhookId: string, run: string): Promise<boolean> {
   );
   const due = found.rows[0];
   if (!due) return false;
+  if (!due.reached) {
+    await withActingAccount(accountActor(account), (client) =>
+      client.query(
+        "UPDATE webhook_delivery SET status = 'canceled', payload = NULL WHERE id = $1 AND status = 'pending'",
+        [id],
+      ),
+    );
+    return true;
+  }
   const { responseStatus, durationMs, error } = await attempt(id, due);
   await query("SELECT app.finish_webhook_attempt($1, $2, $3, $4, $5, $6)", [
     id,
@@ -101,11 +115,6 @@ export async function deliverWebhook(
 export async function tendWebhooks(): Promise<void> {
   await query(
     "DELETE FROM webhook_delivery WHERE created_at <= now() - interval '30 days'",
-  );
-  // Every event leaves one.
-  await query(
-    `DELETE FROM job WHERE type = $1 AND status = 'done' AND finished_at < now() - interval '1 day'`,
-    [DELIVERY_JOB],
   );
   await query("SELECT app.tend_webhooks()");
 }

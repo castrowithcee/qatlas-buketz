@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { hashPassword } from "better-auth/crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { compose, psqlSession } from "./stack";
+import { compose, psql, psqlSession, startWorker } from "./stack";
 
 // Backs up the stack under test and restores into a second, empty one. Only compose.yaml describes
 // the second stack, so it publishes no port and requests run inside its app container.
@@ -60,7 +60,7 @@ function inBackups(command: string): string {
   ]).trim();
 }
 
-// One line per table with a checksum of its rows. The running worker keeps changing its heartbeat.
+// One line per table with a checksum of its rows, except the heartbeat, which any worker rewrites.
 const CHECKSUMS = `SELECT table_name || ' ' || (xpath('//c/text()', query_to_xml(format(
   'SELECT count(*) || '':'' || coalesce(md5(string_agg(t::text, '','' ORDER BY t::text)), '''') AS c FROM app.%I t',
   table_name), false, true, '')))[1]
@@ -119,8 +119,17 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix)
   VALUES ('${user.id}', 'ok', '${token.hash}', '${token.displayPrefix}');`,
   );
   expect(out).not.toContain("ERROR");
-  const log = compose(["run", "--rm", "backup"]);
-  before = psqlSession("postgres", CHECKSUMS);
+  let log: string;
+  // Jobs left over from other test files would change rows between the backup and the checksums. A
+  // clean stop lets the running ones finish, the due one below has to come through the restore.
+  compose(["stop", "--timeout", "60", "worker"]);
+  try {
+    psql("postgres", "INSERT INTO app.job (type) VALUES ('files.cleanup')");
+    log = compose(["run", "--rm", "backup"]);
+    before = psqlSession("postgres", CHECKSUMS);
+  } finally {
+    await startWorker();
+  }
   file = /^backup written: (buketz-.+-\d{8}T\d{6}Z\.dump) \(\d+ bytes\)$/m.exec(
     log,
   )![1]!;

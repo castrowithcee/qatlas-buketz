@@ -228,6 +228,7 @@ describe("pages and versions", () => {
       expect(page).toEqual({
         id: page.id,
         ...place,
+        personalId: null,
         parentId: null,
         title: "Ein Plan",
         type: type.plan,
@@ -503,6 +504,46 @@ describe("the tree", () => {
       const toon = await get(`${url}?format=toon`, "manager");
       expect(await toon.text()).toContain(
         "data[2]{id,title,type,version,hasChildren}:",
+      );
+    }
+  });
+
+  it("tells the last change, when and who only with the history", async () => {
+    for (const url of [inProject(), inTeamspace()]) {
+      const above = await create({ content: "alt" }, url);
+      const page = await create({ content: "alt", parentId: above.id }, url);
+      const query = `parent=${above.id}&fields=id,lastChange`;
+      const seen = async (who: Who) => (await list(url, query, who)).data;
+      const written = await send("PUT", contentUrl(page.id), "neu", "manager", {
+        "If-Match": `"${page.revision}"`,
+      });
+      expect(written.status).toBe(200);
+      const at = expect.stringMatching(/^\d{4}-.*Z$/);
+      const on = expect.stringMatching(/^\d{4}-\d\d-\d\d$/);
+      const by = {
+        type: "agent",
+        tokenName: null,
+        account: { id: ids.manager, name: "manager" },
+      };
+      expect(await seen("editor")).toEqual([
+        { id: page.id, lastChange: { on, at, by } },
+      ]);
+      // The name of a token is only for its own account.
+      expect(await seen("manager")).toMatchObject([
+        { lastChange: { by: { ...by, tokenName: `seiten ${run}` } } },
+      ]);
+      expect(await seen("reader")).toEqual([
+        { id: page.id, lastChange: { on, at: null, by: null } },
+      ]);
+      for (const who of ["admin", "outsider", "stranger"] as const) {
+        await refusal(await get(`${url}?${query}`, who), 404, "not_found");
+      }
+      // Only of a list, and only when it is asked for.
+      expect((await list(url)).data[0]).not.toHaveProperty("lastChange");
+      await refusal(
+        await get(`${pageUrl(page.id)}?fields=lastChange`),
+        400,
+        "invalid_request",
       );
     }
   });

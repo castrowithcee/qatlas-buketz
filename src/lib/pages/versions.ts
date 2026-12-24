@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { entryActor, instant, type EntryActor } from "@/lib/tasks/sql";
+import type { EntryActor } from "@/lib/tasks/sql";
 import {
   comparePages,
   openPage,
@@ -10,7 +10,11 @@ import {
   type VersionSide,
 } from "./collab";
 import { convertContent, type ContentFormat } from "./content-read";
-import { selectRevision } from "./content-sql";
+import {
+  selectRevision,
+  VERSION_COLUMNS,
+  VERSION_HAS_CONTENT,
+} from "./content-sql";
 import { selectTitles } from "./content-titles";
 import { checkEditable, lockEditable } from "./content-write";
 import type { Heading } from "./format/html";
@@ -18,7 +22,6 @@ import { UUID } from "./read";
 import {
   PAGE_TITLE_MAX_LENGTH,
   normalizePageTitle,
-  type SaveReason,
   type VERSION_REASONS,
 } from "./rules";
 import { saveVersion, type PageState } from "./version-save";
@@ -44,12 +47,6 @@ export type PageVersion = {
   actors: EntryActor[];
   createdAt: string;
 };
-
-const COLUMNS = `v.number, v.title, v.type_id AS type, v.reason, v.name, v.format, v.revision,
-  (SELECT COALESCE(json_agg(${entryActor("a", "account_id")} ORDER BY a.position), '[]'::json)
-     FROM page_version_actor a WHERE a.page_id = v.page_id AND a.number = v.number) AS actors,
-  ${instant("v.created_at")} AS "createdAt"`;
-const HAS_CONTENT = "(v.content IS NOT NULL OR v.blocks IS NOT NULL)";
 
 type Refused = { status: "not_found" | "forbidden" };
 
@@ -86,10 +83,66 @@ export function listPageVersions(
       ? ["<", "DESC"]
       : [">", "ASC"];
     const { rows } = await client.query<PageVersion>(
-      `SELECT ${COLUMNS} FROM page_version v
-        WHERE v.page_id = $1 AND ${HAS_CONTENT}
+      `SELECT ${VERSION_COLUMNS} FROM page_version v
+        WHERE v.page_id = $1 AND ${VERSION_HAS_CONTENT}
           AND ($2::integer IS NULL OR v.number ${compare} $2)
         ORDER BY v.number ${direction}
+        LIMIT $3`,
+      [pageId, input.after, input.limit + 1],
+    );
+    const items = rows.slice(0, input.limit);
+    return {
+      status: "ok" as const,
+      items,
+      next: rows.length > input.limit ? items.at(-1)!.number : null,
+    };
+  });
+}
+
+/** A version, or an entry without content, which only tells of a new page, title or type. */
+export type PageHistoryEntry = PageVersion & {
+  hasContent: boolean;
+  /** Title and type of the entry before, null for the first one. */
+  before: { title: string; type: string } | null;
+};
+
+export type ListPageHistoryResult =
+  { status: "ok"; items: PageHistoryEntry[]; next: number | null } | Refused;
+
+/**
+ * Everything stored about the changes of a page, the newest first. after is the number of an entry.
+ * An entry with content that also has another title or type is about both.
+ */
+export function listPageHistory(
+  actor: Actor,
+  pageId: string,
+  input: {
+    limit: number;
+    after: number | null;
+    /** All entries without it. */
+    about?: "content" | "details";
+  },
+): Promise<ListPageHistoryResult> {
+  if (!UUID.test(pageId)) return Promise.resolve({ status: "not_found" });
+  const about = {
+    content: `(${VERSION_HAS_CONTENT} OR b.number IS NULL)`,
+    details: "(b.title <> v.title OR b.type_id <> v.type_id)",
+  };
+  return withActingAccount(actor, async (client) => {
+    const access = await checkHistory(client, pageId);
+    if (access.status !== "ok") return access;
+    const { rows } = await client.query<PageHistoryEntry>(
+      `SELECT ${VERSION_COLUMNS}, ${VERSION_HAS_CONTENT} AS "hasContent",
+              CASE WHEN b.number IS NOT NULL
+                   THEN json_build_object('title', b.title, 'type', b.type_id) END AS before
+         FROM page_version v
+         LEFT JOIN LATERAL (
+           SELECT o.number, o.title, o.type_id FROM page_version o
+            WHERE o.page_id = v.page_id AND o.number < v.number
+            ORDER BY o.number DESC LIMIT 1) b ON true
+        WHERE v.page_id = $1 AND ($2::integer IS NULL OR v.number < $2)
+          AND ${input.about ? about[input.about] : "true"}
+        ORDER BY v.number DESC
         LIMIT $3`,
       [pageId, input.after, input.limit + 1],
     );
@@ -124,7 +177,7 @@ export async function selectVersion(
     `SELECT v.page_id AS id, v.title, v.type_id AS type, v.content AS markdown,
             v.blocks::text AS json
        FROM page_version v
-      WHERE v.page_id = $1 AND v.number = $2 AND ${HAS_CONTENT}`,
+      WHERE v.page_id = $1 AND v.number = $2 AND ${VERSION_HAS_CONTENT}`,
     [pageId, number],
   );
   if (!rows[0]) return null;
@@ -229,7 +282,7 @@ export async function comparePageVersions(
 }
 
 /**
- * The current content for savePageState, in front of its transaction because it converts. Needs the
+ * The current content for a version, in front of its transaction because it converts. Needs the
  * right to edit. Throws a ConversionError when there is no time for the conversion.
  */
 export async function readPageState(
@@ -249,34 +302,6 @@ export async function readPageState(
   if (!opened?.ok) throw new Error("The stored page cannot be read");
   const json = Buffer.from(opened.page).toString();
   return { status: "ok", state: { revision: stored!.current, json } };
-}
-
-async function lockAndSave(
-  client: PoolClient,
-  pageId: string,
-  state: PageState,
-  reason: SaveReason,
-  name?: string,
-): Promise<{ status: "ok"; number: number | null } | Refused> {
-  const access = await lockEditable(client, pageId);
-  if (access.status !== "ok") return access;
-  const number = await saveVersion(client, pageId, state, reason, name);
-  return { status: "ok", number };
-}
-
-/**
- * Saves what readPageState gave as a version for the reason, if anything in it is new; otherwise
- * the number is null. A write that knows the content already calls saveVersion instead.
- */
-export function savePageState(
-  actor: Actor,
-  pageId: string,
-  state: PageState,
-  reason: Exclude<SaveReason, "requested">,
-): Promise<{ status: "ok"; number: number | null } | Refused> {
-  return withActingAccount(actor, (client) =>
-    lockAndSave(client, pageId, state, reason),
-  );
 }
 
 export type NamedVersion = { name: string; state: PageState };
@@ -316,11 +341,12 @@ export function saveNamedVersion(
   return withActingAccount(actor, async (client) => {
     const access = await checkHistory(client, pageId);
     if (access.status !== "ok") return access;
-    const saved = await lockAndSave(client, pageId, state, "requested", name);
-    if (saved.status !== "ok") return saved;
+    const editable = await lockEditable(client, pageId);
+    if (editable.status !== "ok") return editable;
+    const number = await saveVersion(client, pageId, state, "requested", name);
     const { rows } = await client.query<PageVersion>(
-      `SELECT ${COLUMNS} FROM page_version v WHERE v.page_id = $1 AND v.number = $2`,
-      [pageId, saved.number],
+      `SELECT ${VERSION_COLUMNS} FROM page_version v WHERE v.page_id = $1 AND v.number = $2`,
+      [pageId, number],
     );
     return { status: "saved" as const, version: rows[0]! };
   });

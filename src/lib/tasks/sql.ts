@@ -45,6 +45,18 @@ export const DEADLINE_PERIOD_SQL = `CASE
   WHEN ${DEADLINE_DAY_SQL} <= ${SUNDAY_SQL} + 7 THEN 'nextWeek'
   WHEN ${DEADLINE_DAY_SQL} IS NOT NULL THEN 'later' END`;
 
+/** The DueGroup of the task t with its status s. */
+export const DUE_GROUP_SQL = `CASE
+  WHEN ${DEADLINE_END_SQL} IS NULL THEN 'none'
+  WHEN ${DEADLINE_END_SQL} < now() THEN CASE WHEN s.category = 'open' THEN 'overdue' ELSE 'past' END
+  WHEN ${DEADLINE_DAY_SQL} <= ${TODAY_SQL} + 1 THEN 'soon'
+  WHEN ${DEADLINE_DAY_SQL} <= ${TODAY_SQL} + 7 THEN 'week'
+  ELSE 'later' END`;
+
+/** An account as id and name, NULL for none. */
+export const personSql = (id: string) =>
+  `(SELECT json_build_object('id', u.id, 'name', u.name) FROM auth_user u WHERE u.id = ${id})`;
+
 /**
  * Who made an entry. For an agent the type and the name of its token come first, so that its work
  * never reads as that of the account.
@@ -66,5 +78,4 @@ export const entryActor = (
   `json_build_object(
      'type', CASE WHEN ${row}.${tokenName} IS NULL THEN 'account' ELSE 'agent' END,
      'tokenName', ${row}.${tokenName},
-     'account', (SELECT json_build_object('id', u.id, 'name', u.name)
-                   FROM auth_user u WHERE u.id = ${row}.${account}))`;
+     'account', ${personSql(`${row}.${account}`)})`;

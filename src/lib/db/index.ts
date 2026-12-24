@@ -7,6 +7,7 @@ import {
   type QueryResultRow,
 } from "pg";
 import { actingStatements } from "./acting";
+import { sharedTransaction, type SharedTransaction } from "./shared";
 
 /**
  * The only module allowed to talk to the database. It connects with the runtime role
@@ -57,11 +58,78 @@ export function getPool(): Pool {
   return pool;
 }
 
+/**
+ * Half of what the shared pool has, so that the load of API clients leaves the app its connections
+ * and most of the database. Every process of the app adds it to the connections the database allows
+ * (100 by default): two of them, the worker and collab stay below 60, with those of snapshot.ts and
+ * for public readers below 81.
+ */
+const API_CONNECTIONS = 5;
+let apiPool: Pool | undefined;
+const chosenPool = new AsyncLocalStorage<() => Pool>();
+
+function getApiPool(): Pool {
+  if (!apiPool) {
+    apiPool = new Pool({
+      ...readDbConfig(),
+      max: API_CONNECTIONS,
+      options: "-c jit=off",
+    });
+    // The next query tells. Without a listener a lost connection would end the process.
+    apiPool.on("error", () => {});
+  }
+  return apiPool;
+}
+
+/** Everything fn does with the database runs on the connections for API clients. */
+export function withApiPool<T>(fn: () => T): T {
+  return chosenPool.run(getApiPool, fn);
+}
+
+/** Per process, see API_CONNECTIONS. */
+const PUBLIC_CONNECTIONS = 3;
+const PUBLIC_WAIT_MS = 2_000;
+const PUBLIC_STATEMENT_MS = 5_000;
+// The proxy, the pages and the route handlers each have a copy of this module.
+const perProcess = globalThis as { buketzPublicPool?: Pool };
+
+function getPublicPool(): Pool {
+  if (!perProcess.buketzPublicPool) {
+    perProcess.buketzPublicPool = new Pool({
+      ...readDbConfig(),
+      max: PUBLIC_CONNECTIONS,
+      connectionTimeoutMillis: PUBLIC_WAIT_MS,
+      options: `-c jit=off -c statement_timeout=${PUBLIC_STATEMENT_MS}`,
+    });
+    // As above.
+    perProcess.buketzPublicPool.on("error", () => {});
+  }
+  return perProcess.buketzPublicPool;
+}
+
+/**
+ * Everything fn does with the database runs on the connections for readers without an account. It
+ * fails when none gets free in time, so that they never hold up anybody else.
+ */
+export function withPublicPool<T>(fn: () => T): T {
+  return chosenPool.run(getPublicPool, fn);
+}
+
+const currentPool = (): Pool => (chosenPool.getStore() ?? getPool)();
+
+/**
+ * One statement on a connection of its own. Inside a shared transaction it takes part in that:
+ * waiting for a second connection while holding one would block the pool for good once enough
+ * requests do it at the same time.
+ */
 export function query<R extends QueryResultRow = QueryResultRow>(
   text: string,
   values?: unknown[],
 ): Promise<QueryResult<R>> {
-  return getPool().query<R>(text, values);
+  const shared = sharedTransaction.getStore();
+  return shared?.open
+    ? shared.client.query<R>(text, values)
+    : currentPool().query<R>(text, values);
 }
 
 const ANSWER_MS = 5_000;
@@ -93,7 +161,7 @@ export function queryInTime<R extends QueryResultRow = QueryResultRow>(
 export async function withTransaction<T>(
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
-  const client = await getPool().connect();
+  const client = await currentPool().connect();
   try {
     await client.query("BEGIN");
     const result = await fn(client);
@@ -107,19 +175,11 @@ export async function withTransaction<T>(
   }
 }
 
-type SharedTransaction = {
-  actor: Actor;
-  client: PoolClient;
-  open: boolean;
-  atEnd: (() => Promise<void>)[];
-};
-const sharedTransaction = new AsyncLocalStorage<SharedTransaction>();
-
 /**
  * Like withActingAccount, but every withActingAccount of the same actor inside fn joins this
  * transaction instead of opening its own. This is how a caller commits whole domain operations
- * together with something of its own. The operations in fn must run one after the other. Only what
- * goes through withActingAccount takes part, query() and withTransaction() do not.
+ * together with something of its own. The operations in fn must run one after the other. What goes
+ * through withActingAccount and query() takes part, withTransaction() does not.
  */
 export function withSharedTransaction<T>(
   actor: Actor,
@@ -184,8 +244,10 @@ export function withActingAccount<T>(
 }
 
 export async function closePool(): Promise<void> {
-  const current = [pool, timedPool];
+  const current = [pool, apiPool, timedPool, perProcess.buketzPublicPool];
   pool = undefined;
+  perProcess.buketzPublicPool = undefined;
+  apiPool = undefined;
   timedPool = undefined;
   await Promise.all(current.map((it) => it?.end()));
 }

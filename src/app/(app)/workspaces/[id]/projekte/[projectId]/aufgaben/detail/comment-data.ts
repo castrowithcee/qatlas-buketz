@@ -1,105 +1,37 @@
+import type { CommentObject } from "@/app/_ui/comments/comment-data";
 import type { Actor } from "@/lib/auth/actor";
+import { readTextLinkPreviews } from "@/lib/link-previews";
 import { getMentionNames } from "@/lib/notifications";
 import {
+  addComment,
+  changeComment,
+  deleteComment,
   getComment,
   getCommentRights,
   listComments,
-  type Comment,
+  readTextTargetTitles,
 } from "@/lib/tasks";
-import { entryTime } from "./entry-time";
 
-export const COMMENT_PAGE = 20;
-
-export type CommentItem = {
-  id: string;
-  author: Comment["author"];
-  /** Markdown, untrusted. Null once deleted. */
-  body: string | null;
-  /** The names of those the body mentions, by account id. */
-  mentions: Record<string, string>;
-  time: string;
-  createdAt: string;
-  edited: boolean;
-  version: number;
-  /** Only decides what is offered; the domain operations check themselves. */
-  editable: boolean;
-  deletable: boolean;
-};
-
-/** The comment a notification leads to. */
-export type CommentFocus = {
-  commentId: string;
-  notificationId: string | null;
-};
-
-export type Rights = { comment: boolean; manage: boolean };
-
-/** The actor is a signed-in person, so it wrote what carries no token name. */
-export function commentItem(
-  actor: Actor,
-  rights: Rights,
-  comment: Comment,
-  mentions: Record<string, string>,
-): CommentItem {
-  const { id, author, body, createdAt, editedAt, deletedAt, version } = comment;
-  // An imported comment is nobody's own, whoever imported it.
-  const by = author.type === "import" ? null : author;
-  const own = by?.account?.id === actor.accountId;
-  return {
-    id,
-    author,
-    body,
-    mentions,
-    time: entryTime(createdAt),
-    createdAt,
-    edited: editedAt !== null,
-    version,
-    editable:
-      deletedAt === null && rights.comment && own && by?.tokenName === null,
-    deletable: deletedAt === null && (rights.manage || (rights.comment && own)),
-  };
-}
-
-/**
- * A page of comments, the newest first. Null when the actor does not see the task. With `until` it
- * reaches back to that comment of the task.
- */
-export async function commentPage(
-  actor: Actor,
-  taskId: string,
-  after: string | null,
-  until: string | null = null,
-) {
-  const rights = await getCommentRights(actor, taskId);
-  if (!rights) return null;
-  const load = (from: string | null) =>
-    listComments(actor, taskId, {
-      descending: true,
-      limit: COMMENT_PAGE,
-      after: from,
-    });
-  let page = await load(after);
-  if (page.status !== "ok") return null;
-  const comments = page.items;
-  const wanted =
-    until !== null && (await getComment(actor, until))?.task === taskId;
-  // shortcut: everything newer than the comment is shown with it; load around it instead if
-  // threads grow to hundreds of comments.
-  while (wanted && page.next && !comments.some(({ id }) => id === until)) {
-    page = await load(page.next);
-    if (page.status !== "ok") return null;
-    comments.push(...page.items);
-  }
-  const names = await getMentionNames(
-    actor,
-    taskId,
-    comments.map(({ body }) => body ?? ""),
-  );
-  return {
-    rights,
-    items: comments.map((comment) =>
-      commentItem(actor, rights, comment, names),
+/** The comments of a task. */
+export const taskComments = (actor: Actor, taskId: string): CommentObject => ({
+  id: taskId,
+  actor,
+  rights: () => getCommentRights(actor, taskId),
+  async get(commentId) {
+    const comment = await getComment(actor, commentId);
+    return comment?.task === taskId ? comment : null;
+  },
+  list: (input) => listComments(actor, taskId, input),
+  readTexts: async (bodies) => ({
+    mentions: await getMentionNames(
+      actor,
+      { kind: "task", id: taskId },
+      bodies,
     ),
-    next: page.next,
-  };
-}
+    references: await readTextTargetTitles(actor, taskId, bodies),
+    previews: await readTextLinkPreviews(actor, taskId, bodies),
+  }),
+  add: (body) => addComment(actor, taskId, body),
+  change: (commentId, input) => changeComment(actor, commentId, input),
+  remove: (commentId, version) => deleteComment(actor, commentId, version),
+});

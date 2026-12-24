@@ -1,0 +1,143 @@
+/**
+ * The archive of pages, shared by its export and whoever reads it back. Without database access.
+ *
+ * In the ZIP: manifest.json, pages/page-N/{content.json,page.md,page.html,symbol.png} and
+ * files/file-N/NAME.
+ * The content is the block format with ids of the archive in the place of every id of an object:
+ * page-N and file-N are in the archive, outside-N is listed in the manifest and is not, "hidden" is
+ * one the account did not see. None of them names an object of the instance that reads the archive,
+ * so only page-N and file-N may ever be resolved. Ids inside unknown blocks, in texts and in
+ * addresses stay as they are written.
+ */
+
+import { z } from "zod";
+import { canonical } from "@/lib/pages/format/canonical";
+import { HIDDEN_TARGET, type Page } from "@/lib/pages/format/types";
+import { visitTargets } from "@/lib/pages/format/visit-targets";
+import type { TitleKind } from "@/lib/pages/format/write-inline";
+
+export const PAGE_ARCHIVE_FORMAT = "buketz-page";
+/** Goes up when a member changes its meaning or goes away, not when one is added. */
+export const PAGE_ARCHIVE_FORMAT_VERSION = 1;
+export const PAGE_ARCHIVE_MANIFEST = "manifest.json";
+
+/** What was exported. All but the first two are a place with all of its pages. */
+export const PAGE_ARCHIVE_SOURCES = [
+  "page",
+  "tree",
+  "teamspace",
+  "project",
+  "personal",
+] as const;
+export const PAGE_ARCHIVE_MISSING = [
+  "pending",
+  "blocked",
+  "replaced",
+  "unavailable",
+] as const;
+
+const pageId = z.string().regex(/^page-[1-9]\d{0,6}$/);
+const fileId = z.string().regex(/^file-[1-9]\d{0,6}$/);
+const pagePath = (name: string) =>
+  z.string().regex(new RegExp(`^pages/page-[1-9]\\d{0,6}/${name}$`));
+
+export const pageArchiveManifestSchema = z.object({
+  format: z.literal(PAGE_ARCHIVE_FORMAT),
+  formatVersion: z.literal(PAGE_ARCHIVE_FORMAT_VERSION),
+  /** The only member that differs between two exports of the same state. */
+  exportedAt: z.iso.datetime(),
+  source: z.object({
+    kind: z.enum(PAGE_ARCHIVE_SOURCES),
+    title: z.string(),
+  }),
+  /** Parents before their children, siblings in their order. */
+  pages: z.array(
+    z.object({
+      id: pageId,
+      /** The same in every export of this page: what a second import knows it by. */
+      origin: z.uuid(),
+      parent: pageId.nullable(),
+      title: z.string(),
+      /** Name of the page type. */
+      type: z.string(),
+      /** null: the stored content is broken, markdown and html are null then too. */
+      content: pagePath("content\\.json").nullable(),
+      /** Also null when the content is of a newer block format. */
+      markdown: pagePath("page\\.md").nullable(),
+      html: pagePath("page\\.html").nullable(),
+      /** What stands beside the title. Missing in archives from before there were symbols. */
+      symbol: z
+        .object({
+          icon: z
+            .string()
+            .regex(/^[a-z0-9-]{1,60}$/)
+            .nullable(),
+          color: z
+            .string()
+            .regex(/^#[0-9a-f]{6}$/)
+            .nullable(),
+          showsImage: z.boolean(),
+          image: pagePath("symbol\\.(?:png|jpg|webp)").nullable(),
+        })
+        .nullable()
+        .optional(),
+    }),
+  ),
+  files: z.array(
+    z.object({
+      id: fileId,
+      origin: z.uuid(),
+      name: z.string(),
+      contentType: z.string(),
+      size: z.int().min(0),
+      sha256: z.string().regex(/^[0-9a-f]{64}$/),
+      /** null when the content is missing, then missing says why. */
+      path: z
+        .string()
+        .regex(/^files\/file-[1-9]\d{0,6}\/[^/\\]+$/)
+        .nullable(),
+      missing: z.enum(PAGE_ARCHIVE_MISSING).nullable(),
+    }),
+  ),
+  /** Objects the content points to that are not part of the archive. */
+  outside: z.array(
+    z.object({
+      id: z.string().regex(/^outside-[1-9]\d{0,6}$/),
+      kind: z.enum([
+        "page",
+        "task",
+        "project",
+        "teamspace",
+        "file",
+        "base",
+        "account",
+      ]),
+      /** null when the app shows none, such as for a base. */
+      title: z.string().nullable(),
+    }),
+  ),
+  /** How often the content points to something the account did not see. */
+  hiddenReferences: z.int().min(0),
+});
+
+export type PageArchiveManifest = z.infer<typeof pageArchiveManifestSchema>;
+
+/**
+ * The page with what replace gives for the id of every object it points to, in the canonical
+ * spelling. hidden counts the references that hide their target already. Changes the given page.
+ */
+export function rewriteTargets(
+  page: Page,
+  replace: (kind: TitleKind, id: string) => string,
+): { page: Page; hidden: number } {
+  let hidden = 0;
+  visitTargets(page.content ?? [], ({ node, attribute, kind, id }) => {
+    if (id === HIDDEN_TARGET) hidden++;
+    else node.attrs[attribute] = replace(kind, id);
+    // There are no views of a base yet, so there is none to name.
+    if (node.type === "base" && node.attrs.view !== undefined) {
+      node.attrs.view = HIDDEN_TARGET;
+    }
+  });
+  return { page: canonical(page), hidden };
+}

@@ -273,7 +273,7 @@ describe("comparing two versions", () => {
     ]);
     expect(told).toEqual([[id("a"), "changed", "text"]]);
     expect(changed[0]!.before).toContain("Angebot");
-    expect(changed[0]!.after).toContain("nicht verfügbar");
+    expect(changed[0]!.after).toContain("Keine Berechtigung");
     expect(JSON.stringify(changed)).not.toContain("t-2");
   });
 
@@ -419,6 +419,24 @@ describe("restoring a version", () => {
       ["converted", id("d")],
       ["removed", id("e")],
     ]);
+  });
+
+  it("keeps the block that stood for a base under its former name", () => {
+    const former = block("database", "data", undefined, { database: "d-1" });
+    const base = store([paragraph("a", "Eins"), former]);
+    const { change } = write({
+      base,
+      markdown: `Zwei\n\n::unsupported[database]{#${id("data")}}`,
+    });
+    const next = after(base, change!.update);
+    expect(pageOf(next).content).toMatchObject([
+      { content: [text("Zwei")] },
+      former,
+    ]);
+    const without = store([paragraph("a", "Eins")]);
+    const version = versionOf([paragraph("a", "Eins"), former]);
+    expect(restore(next, version).page).toEqual(pageOf(base));
+    expect(restore(without, version).page).toEqual(pageOf(base));
   });
 
   it("has an empty change if nothing is different", () => {

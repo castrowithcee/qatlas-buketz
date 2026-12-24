@@ -18,7 +18,7 @@ import {
   styleOf,
 } from "./block-commands";
 import { blocksAt, nameOfBlocks, nodesOf } from "./block-range";
-import { CATALOG } from "./catalog";
+import { catalogOf } from "./catalog";
 import { canChange, type Change } from "./change";
 import {
   addPageColumn,
@@ -27,6 +27,9 @@ import {
   removePageColumn,
   setPageColumnWidth,
 } from "./column-commands";
+import { openImageSheet } from "./files/open";
+import { linkEntries } from "./links/actions";
+import { linkTargetAt } from "./links/convert";
 import {
   addColumn,
   addRow,
@@ -262,6 +265,20 @@ function pageColumnEntries(state: EditorState): MenuEntry[] {
   ];
 }
 
+function linkMenuEntries(state: EditorState): MenuEntry[] {
+  const found = linkTargetAt(state);
+  const entries = found ? linkEntries(state, found) : [];
+  if (entries.length === 0) return [];
+  return [
+    {
+      id: "link",
+      label: "Link darstellen",
+      icon: "link",
+      entries: () => entries,
+    },
+  ];
+}
+
 /**
  * The entries for the selected blocks. With a level those for a block around them, such as the callout a paragraph
  * stands in. What is not possible is disabled.
@@ -311,15 +328,26 @@ export function blockMenu(
       label: "Umwandeln in",
       icon: "convert",
       entries: () =>
-        CATALOG.flatMap(({ id, label, icon, convert }) =>
+        catalogOf(state.schema).flatMap(({ id, label, icon, convert }) =>
           convert
             ? [{ id: `convert-${id}`, label, icon, change: convert(find) }]
             : [],
         ),
     },
+    ...(level === 0 ? linkMenuEntries(state) : []),
     ...(level === 0 ? tableEntries(state) : []),
     ...(own?.type.name === "columns" || level === 0
       ? pageColumnEntries(state)
+      : []),
+    ...(own?.type.name === "image"
+      ? [
+          {
+            id: "image",
+            label: "Bildangaben",
+            icon: "edit" as const,
+            change: openImageSheet,
+          },
+        ]
       : []),
     ...(own?.type.name === "callout"
       ? [

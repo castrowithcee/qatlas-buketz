@@ -1,4 +1,7 @@
+import type { IconName } from "@/app/_ui/icons";
 import {
+  filesPath,
+  placeBoardsPath,
   projectDocumentationPath,
   projectPath,
   projectSettingsPath,
@@ -6,6 +9,8 @@ import {
 
 export type ProjectArea = {
   title: string;
+  /** The area is a sign at the right edge of the tabs. */
+  icon?: IconName;
   path: (workspaceId: string, projectId: string) => string;
 };
 
@@ -13,5 +18,14 @@ export type ProjectArea = {
 export const PROJECT_AREAS: readonly ProjectArea[] = [
   { title: "Aufgaben", path: projectPath },
   { title: "Dokumentation", path: projectDocumentationPath },
-  { title: "Einstellungen", path: projectSettingsPath },
+  {
+    title: "Boards",
+    path: (workspaceId, id) =>
+      placeBoardsPath(workspaceId, { kind: "project", id }),
+  },
+  {
+    title: "Dateien",
+    path: (workspaceId, id) => filesPath(workspaceId, { kind: "project", id }),
+  },
+  { title: "Einstellungen", path: projectSettingsPath, icon: "settings" },
 ];

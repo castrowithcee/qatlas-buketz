@@ -1,8 +1,9 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { offered } from "./frame";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
-// The app frame, the start page and /konto, as seen by browsers with a session cookie. Data is
+// The app frame, the start page, the project overview and /konto, as seen by browsers with a session cookie. Data is
 // created and removed with SQL.
 const run = randomBytes(4).toString("hex");
 const SESSION_COOKIE = "buketz.session_token";
@@ -113,15 +114,37 @@ afterAll(() => {
   psql("postgres", `DELETE FROM app.auth_user WHERE id IN (${list})`);
 });
 
+/** Without the navigation, which links to the overviews on every page. */
+const main = (html: string) => html.match(/<main[\s\S]*<\/main>/)![0];
+
 const projectHref = `/workspaces/${ws.own}/projekte/${project}`;
 const teamspaceHref = `/workspaces/${ws.own}/wissen/${teamspace}`;
-const createHref = `href="/workspaces/${ws.own}/projekte"`;
-const catalogsHref = `href="/workspaces/${ws.own}/kataloge"`;
-const membersHref = `href="/workspaces/${ws.own}/mitglieder"`;
+const projectsPath = `/workspaces/${ws.own}/projekte`;
+
+/** Where the start page leads, with the workspace the device remembers. */
+async function startOf(who: Name, remembered?: string) {
+  const response = await fetch(new URL("/", baseUrl), {
+    headers: {
+      Cookie: remembered
+        ? `${cookies[who]}; buketz-workspace=${remembered}`
+        : cookies[who],
+    },
+    redirect: "manual",
+  });
+  expect(response.status, who).toBe(307);
+  return new URL(response.headers.get("location")!, baseUrl).pathname;
+}
 
 describe("the app frame", () => {
-  it("shows a project to its members, on the start page and in the sidebar", async () => {
-    for (const path of ["/", "/konto"]) {
+  it("leads from the start page to the workspace last used, if it is one of the account", async () => {
+    const elsewhere = `/workspaces/${ws.other}/projekte`;
+    expect(await startOf("manager")).toBe(projectsPath);
+    expect(await startOf("foreign")).toBe(elsewhere);
+    expect(await startOf("foreign", ws.own)).toBe(elsewhere);
+  });
+
+  it("shows a project to its members, in the overview and in the sidebar", async () => {
+    for (const path of [projectsPath, "/hinweise"]) {
       const html = await page(path, "manager");
       expect(html, path).toContain(`href="${projectHref}"`);
       expect(html, path).toContain(projectName);
@@ -129,8 +152,8 @@ describe("the app frame", () => {
   });
 
   it("shows every place to an owner without membership, none to such an admin", async () => {
-    // "/" for the start page, "/konto" for the sidebar alone.
-    for (const path of ["/", "/konto"]) {
+    // The overview, and "/hinweise" for the sidebar alone.
+    for (const path of [projectsPath, "/hinweise"]) {
       const owner = await page(path, "boss");
       expect(owner, path).toContain(`href="${projectHref}"`);
       expect(owner, path).toContain(`href="${teamspaceHref}"`);
@@ -142,12 +165,12 @@ describe("the app frame", () => {
 
   it("lets such an owner manage a project and a teamspace", async () => {
     expect(await page(`${projectHref}/einstellungen`, "boss")).toContain(
-      "Projekt verwalten",
+      "Projekt abschließen",
     );
     await page(`${projectHref}/einstellungen/felder`, "boss");
-    expect(await page(`${teamspaceHref}/mitglieder`, "boss")).toContain(
-      "Mitglied hinzufügen",
-    );
+    expect(
+      await page(`${teamspaceHref}/einstellungen/personen`, "boss"),
+    ).toContain("Person oder Gruppe hinzufügen");
     await page(`${teamspaceHref}/einstellungen`, "boss");
   });
 
@@ -163,8 +186,10 @@ describe("the app frame", () => {
 
   it("shows a foreign account neither the project nor its workspace", async () => {
     for (const who of ["foreign", "nowhere"] as const) {
-      // "/" for the start page, "/konto" for the sidebar alone.
-      for (const path of ["/", "/konto"]) {
+      // The start page or where it leads, and "/hinweise" for the sidebar alone.
+      const start =
+        who === "foreign" ? `/workspaces/${ws.other}/projekte` : "/";
+      for (const path of [start, "/hinweise"]) {
         const html = await page(path, who);
         expect(html, `${who} ${path}`).not.toContain(projectName);
         expect(html, `${who} ${path}`).not.toContain(wsName);
@@ -175,22 +200,28 @@ describe("the app frame", () => {
 
   it("explains a missing workspace and a missing project", async () => {
     expect(await page("/", "nowhere")).toContain("in keinem Workspace");
-    expect(await page("/", "plain")).toContain("noch keine Projekte");
+    expect(await startOf("plain")).toBe(projectsPath);
+    expect(await page(projectsPath, "plain")).toContain("Womit fangt ihr an?");
   });
 
-  it("links catalogs, members and creating only with the right", async () => {
-    const manager = await page("/", "manager");
-    for (const href of [createHref, catalogsHref, membersHref]) {
-      expect(manager).toContain(href);
+  it("offers catalogs, members and creating only with the right", async () => {
+    for (const [who, canManageMembers, canCreate] of [
+      ["manager", true, true],
+      ["plain", false, true],
+      ["guest", false, false],
+    ] as const) {
+      const html = await page(projectsPath, who);
+      expect(offered(html, ws.own), who).toMatchObject({
+        canManageMembers,
+        canCreate,
+      });
+      expect(main(html).includes("Projekt anlegen"), who).toBe(canCreate);
+      // Who may manage the groups needs a second factor to open them.
+      const areas = canManageMembers ? [] : ["gruppen"];
+      for (const area of ["kataloge", "felder", ...areas]) {
+        await page(`/workspaces/${ws.own}/${area}`, who);
+      }
     }
-    const plain = await page("/", "plain");
-    expect(plain).toContain(createHref);
-    expect(plain).toContain(catalogsHref);
-    expect(plain).not.toContain(membersHref);
-    const guest = await page("/", "guest");
-    expect(guest).toContain(catalogsHref);
-    expect(guest).not.toContain(createHref);
-    expect(guest).not.toContain(membersHref);
   });
 
   it("offers the administration on /konto to instance admins only", async () => {
@@ -206,6 +237,8 @@ describe("the project areas", () => {
     "",
     "/dokumentation",
     "/einstellungen",
+    "/einstellungen/personen",
+    "/einstellungen/export",
     "/aufgaben/neu",
     `/aufgaben/${task}`,
   ];
@@ -233,22 +266,23 @@ describe("the project areas", () => {
   });
 
   it("shows a reader members and roles, but no management", async () => {
-    const html = await page(`${projectHref}/einstellungen`, "reader");
-    expect(html).toContain("Projektmitglieder");
+    const html = await page(`${projectHref}/einstellungen/personen`, "reader");
     expect(html).toContain("manager");
     expect(html).toContain("Leser");
     expect(html).not.toContain("<form");
-    expect(html).not.toContain("Projekt verwalten");
+    const settings = await page(`${projectHref}/einstellungen`, "reader");
+    expect(settings).toContain("wer das Projekt verwaltet");
+    expect(settings).not.toContain("<form");
+    expect(settings).not.toContain("Projekt abschließen");
   });
 
   it("keeps the settings off the task page", async () => {
     const html = await page(projectHref, "manager");
     expect(html).toContain(`href="${projectHref}/einstellungen"`);
     for (const text of [
-      "Projektmitglieder",
-      "Mitglied hinzufügen",
-      "Projekt verwalten",
-      "Umbenennen",
+      "Person oder Gruppe hinzufügen",
+      "Projekt abschließen",
+      "Aufgaben als CSV",
     ]) {
       expect(html).not.toContain(text);
     }

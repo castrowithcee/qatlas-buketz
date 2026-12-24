@@ -10,17 +10,43 @@ import {
 } from "@testing-library/react";
 import type { Editor } from "@tiptap/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { XmlElement, XmlText } from "yjs";
 import { COLLAB_CLOSE } from "@/lib/pages/collab-protocol";
 import { createTypes, FRAGMENT } from "@/lib/pages/collab/state";
 import { TestService } from "./editor/test-service";
 import { EditablePage } from "./editable-page";
 import { dismissText } from "./open-pages";
+import { OutlineMargin } from "./page-outline-margin";
+import { OutlineProvider } from "./page-outline-source";
 import { RescuedTextSheet } from "./rescued-text";
 import { SignOutButton } from "./sign-out-button";
 
 const router = { refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("./editor/actions", () => ({ loadTitlesAction: async () => [] }));
+const FILE = "00000000-0000-4000-8000-000000000001";
+const shared = vi.hoisted(() => ({
+  loadSharedTitlesAction: vi.fn(
+    async (pageId: string, targets: { kind: string; id: string }[]) =>
+      targets.map((target) => ({
+        ...target,
+        title: "plan.png",
+        content: `/api/v1/shared-pages/${pageId}/files/${target.id}/content`,
+      })),
+  ),
+  loadSharedFileStatesAction: vi.fn(async () => []),
+}));
+vi.mock("./editor/actions", () => ({
+  loadTitlesAction: async () => [],
+  loadSharedTitlesAction: shared.loadSharedTitlesAction,
+  loadLinkPreviewsAction: async () => [],
+}));
+vi.mock("./editor/files/actions", () => ({
+  loadFileStatesAction: async () => [],
+  loadSharedFileStatesAction: shared.loadSharedFileStatesAction,
+}));
+vi.mock("./follow-changes", () => ({
+  followChanges: () => ({ stop: () => {}, refreshed: () => {} }),
+}));
 const auth = vi.hoisted(() => ({
   getSession: vi.fn(async () => ({
     data: { user: { id: "anna" } },
@@ -49,6 +75,11 @@ beforeEach(() => {
         attrs: { id: "bbbbbbbbbbbb", level: 2 },
         content: [{ type: "text", text: "Teil zwei" }],
       },
+      {
+        type: "heading",
+        attrs: { id: "cccccccccccc", level: 2 },
+        content: [{ type: "text", text: "Teil drei" }],
+      },
     ]),
   );
   vi.stubGlobal("WebSocket", service.WebSocket);
@@ -66,7 +97,8 @@ const show = (pageId: string, canEdit = true) => (
     <EditablePage
       canEdit={canEdit}
       accountId="anna"
-      placeId="place"
+      workspaceId="w"
+      place={{ kind: "project", id: "place", maxFileBytes: 10 }}
       pageId={pageId}
     >
       <p>HTML vom Server</p>
@@ -88,13 +120,21 @@ describe("EditablePage", () => {
   });
 
   it("shows the HTML until everything is there, then the editor", async () => {
-    render(show("writer"));
+    document.cookie = "buketz-outline-pinned=1";
+    render(
+      <OutlineProvider headings={[]}>
+        <div>
+          {show("writer")}
+          <OutlineMargin isPinned />
+        </div>
+      </OutlineProvider>,
+    );
     expect(screen.getByText("HTML vom Server")).toBeTruthy();
     await soon(() => expect(field().textContent).toContain("Teil eins"));
     expect(screen.queryByText("HTML vom Server")).toBeNull();
     expect(screen.getByText("Vom Server bestätigt")).toBeTruthy();
     const outline = await screen.findByRole("navigation", {
-      name: "Gliederung",
+      name: "Inhaltsverzeichnis",
     });
     expect(outline.querySelector("a")?.getAttribute("href")).toBe(
       "#block-aaaaaaaaaaaa",
@@ -103,6 +143,20 @@ describe("EditablePage", () => {
 
     write("Mein ");
     await soon(() => expect(outline.textContent).toContain("Mein Teil eins"));
+    // Of somebody else.
+    const theirs = service.doc.getXmlFragment(FRAGMENT).get(1) as XmlElement;
+    service.doc.once("update", (update: Uint8Array) => {
+      for (const socket of service.sockets) {
+        socket.answer((it) => it.createSyncMessage().writeUpdate(update));
+      }
+    });
+    (theirs.get(0) as XmlText).insert(0, "Ihr ");
+    await soon(() => expect(outline.textContent).toContain("Ihr Teil zwei"));
+    fireEvent.click(screen.getByRole("link", { name: "Teil drei" }));
+    expect(window.location.hash).toBe("#block-cccccccccccc");
+    const { editor } = field() as HTMLElement & { editor: Editor };
+    expect(editor.state.selection.$from.parent.textContent).toBe("Teil drei");
+    expect(document.activeElement).toBe(field());
     await soon(() => {
       expect(service.doc.getXmlFragment(FRAGMENT).get(0).toString()).toContain(
         "Mein Teil eins",
@@ -194,6 +248,55 @@ describe("EditablePage", () => {
     );
     expect(screen.queryByText("HTML vom Server")).toBeNull();
     expect(document.body.textContent).not.toContain("Teil eins");
+  });
+});
+
+describe("a page that is shared", () => {
+  const PAGE = "00000000-0000-4000-8000-000000000002";
+  const showShared = (canEdit = true) => (
+    <EditablePage
+      canEdit={canEdit}
+      accountId="anna"
+      workspaceId="w"
+      place={null}
+      pageId={PAGE}
+    >
+      <p>HTML vom Server</p>
+    </EditablePage>
+  );
+
+  it("is written in without its place and shows its files from there", async () => {
+    service.doc
+      .getXmlFragment(FRAGMENT)
+      .insert(0, [
+        ...createTypes([
+          { type: "image", attrs: { id: "cccccccccccc", file: FILE } },
+        ]),
+      ]);
+    render(showShared());
+    await soon(() => expect(field().querySelector("img")).not.toBeNull());
+    expect(field().querySelector("img")!.getAttribute("src")).toBe(
+      `/api/v1/shared-pages/${PAGE}/files/${FILE}/content`,
+    );
+    expect(shared.loadSharedFileStatesAction).toHaveBeenCalledWith(PAGE, [
+      FILE,
+    ]);
+    write("Von außen ");
+    await soon(() =>
+      expect(screen.getByText("Vom Server bestätigt")).toBeTruthy(),
+    );
+  });
+
+  it("goes back to the HTML when the account may only read it from now on", async () => {
+    const { rerender } = render(showShared());
+    await soon(() => expect(field()).toBeTruthy());
+    act(() => service.close(COLLAB_CLOSE.notFound));
+    await soon(() => expect(router.refresh).toHaveBeenCalled());
+    rerender(showShared(false));
+    expect(screen.getByText("HTML vom Server")).toBeTruthy();
+    expect(
+      screen.getByText("Du darfst diese Seite nur noch lesen."),
+    ).toBeTruthy();
   });
 });
 

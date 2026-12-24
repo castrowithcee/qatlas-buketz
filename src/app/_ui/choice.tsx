@@ -4,7 +4,7 @@ import type {
   ReactNode,
   SelectHTMLAttributes,
 } from "react";
-import { Icon } from "./icons";
+import { StatusSign } from "./status";
 
 /** Look of text inputs, textareas and selects. */
 export const controlClass =
@@ -36,6 +36,20 @@ export function Select({
         ))}
       </select>
     </label>
+  );
+}
+
+/** The sign of a switch, inside the element with `role="switch"`. */
+export function SwitchMark({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex h-6 w-10 items-center rounded-full border p-0.5 ${on ? "border-accent bg-accent justify-end" : "border-control bg-bg justify-start"}`}
+    >
+      <span
+        className={`size-4 rounded-full ${on ? "bg-accent-fg" : "bg-control"}`}
+      />
+    </span>
   );
 }
 
@@ -72,12 +86,10 @@ export function CheckButton({
       className="min-h-target min-w-target flex shrink-0 items-center justify-center disabled:opacity-60"
       {...button}
     >
-      <span
-        aria-hidden="true"
-        className={`border-fg flex size-5 items-center justify-center rounded border ${checked ? "bg-accent text-accent-fg" : ""}`}
-      >
-        {checked && <Icon name="check" />}
-      </span>
+      <StatusSign
+        mark={checked ? "done" : "open"}
+        className="size-[1.125rem]"
+      />
     </button>
   );
 }
@@ -90,29 +102,45 @@ export function Segmented<T extends string>({
   value,
   defaultValue,
   onChange,
+  compact = false,
+  disabled,
 }: {
   label: string;
   name: string;
   options: { id: T; label: ReactNode }[];
-  value?: T;
+  /** Null: none of them. */
+  value?: T | null;
   defaultValue?: T;
   onChange?: (id: T) => void;
+  /** In a bar above some content: its label is only read aloud. */
+  compact?: boolean;
+  disabled?: boolean;
 }) {
   return (
-    <fieldset className="min-w-0">
-      <legend className="mb-1 text-sm">{label}</legend>
-      <div className="border-control rounded-control flex flex-wrap gap-1 border p-1">
+    <fieldset className="min-w-0 disabled:opacity-60" disabled={disabled}>
+      <legend className={compact ? "sr-only" : "mb-1 text-sm"}>{label}</legend>
+      <div
+        className={
+          compact
+            ? "bg-active rounded-control flex flex-wrap p-0.5"
+            : "border-control rounded-control flex flex-wrap gap-1 border p-1"
+        }
+      >
         {options.map((option) => (
           <label
             key={option.id}
-            className="min-h-target rounded-control has-checked:bg-active has-focus-visible:outline-accent flex flex-1 cursor-pointer items-center justify-center gap-2 px-3 text-sm has-checked:font-semibold has-focus-visible:outline-2"
+            className={`has-focus-visible:outline-accent flex flex-1 cursor-pointer items-center justify-center has-checked:font-semibold has-focus-visible:outline-2 ${compact ? "text-muted has-checked:bg-bg has-checked:text-fg has-checked:ring-control pointer-coarse:min-h-target min-h-7 rounded-[0.375rem] px-2.5 text-[0.8125rem] has-checked:ring-1 max-md:px-2" : "min-h-target rounded-control has-checked:bg-active gap-2 px-3 text-sm"}`}
           >
-            {/* The visible radio dot marks the choice without relying on colour. */}
+            {/* The radio dot marks the choice without relying on colour, else frame and weight do. */}
             <input
               type="radio"
               name={name}
               value={option.id}
-              className="accent-accent size-4 min-h-0 min-w-0 shrink-0"
+              className={
+                compact
+                  ? "sr-only min-h-0 min-w-0"
+                  : "accent-accent size-4 min-h-0 min-w-0 shrink-0"
+              }
               checked={value === undefined ? undefined : option.id === value}
               defaultChecked={
                 value === undefined ? option.id === defaultValue : undefined

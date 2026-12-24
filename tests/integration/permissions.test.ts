@@ -98,8 +98,7 @@ afterAll(() => {
     `DELETE FROM app.invitation WHERE email IN (${list(addresses)});
 DELETE FROM app.workspace WHERE id IN (${list([ids.w1, ids.w2])});
 DELETE FROM app.instance_admin WHERE user_id = '${ids.ia}';
-DELETE FROM app.auth_user WHERE email IN (${list(addresses)});
-DELETE FROM app.auth_rate_limit;`,
+DELETE FROM app.auth_user WHERE email IN (${list(addresses)});`,
   );
 });
 
@@ -129,9 +128,9 @@ describe("permission assignment", () => {
         WHERE r.workspace_id IS NULL AND r.level = 'workspace' GROUP BY r.key ORDER BY r.key`,
     ).split("\n");
     expect(rows).toEqual([
-      "admin:members.manage,projects.create,teamspaces.create,workspace_catalog.manage,workspace_settings.manage",
-      "member:projects.create,teamspaces.create",
-      "owner:members.manage,places.manage,projects.create,teamspaces.create,workspace_catalog.manage,workspace_settings.manage",
+      "admin:bases.create,groups.manage,members.manage,personal.use,projects.create,roles.manage,teamspaces.create,usage.view,workspace_catalog.manage,workspace_settings.manage",
+      "member:bases.create,personal.use,projects.create,teamspaces.create",
+      "owner:bases.create,groups.manage,members.manage,personal.inspect,personal.use,places.manage,projects.create,roles.manage,teamspaces.create,usage.view,workspace_catalog.manage,workspace_settings.manage",
     ]);
   });
 
@@ -139,7 +138,7 @@ describe("permission assignment", () => {
     for (const permission of WORKSPACE_PERMISSIONS) {
       expect(can(ids.owner, ids.w1, permission)).toContain("can=true");
       expect(can(ids.admin, ids.w1, permission)).toContain(
-        `can=${permission !== "places.manage"}`,
+        `can=${!["places.manage", "personal.inspect"].includes(permission)}`,
       );
     }
     expect(can(ids.member, ids.w1, "projects.create")).toContain("can=true");

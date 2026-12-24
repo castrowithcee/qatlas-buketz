@@ -135,7 +135,7 @@ describe("project roles and permissions", () => {
       "project_manager:project.comment,project.edit,project.history,project.manage,project.view",
       "project_viewer:project.view",
     ]);
-    expect(PERMISSIONS).toHaveLength(11);
+    expect(PERMISSIONS).toHaveLength(17);
   });
 
   it("answers has_project_permission per account and never counts workspace rights", () => {
@@ -468,6 +468,7 @@ describe("project operations", () => {
       {
         id: project,
         workspaceId: ws.w1,
+        personalAreaId: null,
         name: "Alpha",
         archived: false,
         version: 1,

@@ -14,18 +14,35 @@ export const WEBHOOK_EVENTS = [
   "comment.created",
 ] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
-/** Of the payload. app.webhook_payload writes the same number, tests/compat holds a sample of each. */
+/**
+ * Those of a webhook of a base. What one transaction does to an entry is one event: entry.created stands for its
+ * first values and links too, entry.changed has all fields that changed.
+ */
+export const BASE_WEBHOOK_EVENTS = [
+  "entry.created",
+  "entry.changed",
+  "entry.deleted",
+  "entry.restored",
+  "entry.commented",
+] as const;
+export type BaseWebhookEvent = (typeof BASE_WEBHOOK_EVENTS)[number];
+/**
+ * Of the payload. app.webhook_payload and app.base_webhook_payload write the same number, tests/compat holds a
+ * sample of each.
+ */
 export const WEBHOOK_PAYLOAD_VERSION = 1;
 /** Only sent on request, whatever events the webhook is for. */
 export const TEST_EVENT = "webhook.test";
+/** Only sent by a rule of the project or base whose action names the webhook, whatever events that is for. */
+export const AUTOMATION_EVENT = "automation.triggered";
 
 export const WEBHOOK_URL_MAX_LENGTH = 2000;
-/** Per project, because every change goes out once for each of them. */
+/** Per project or base, because every change goes out once for each of them. */
 export const MAX_WEBHOOKS = 20;
 
 /**
  * manual: by a manager. failing: the receiver did not accept anything for too long. access_lost:
- * the account the webhook runs for may not manage the project any more.
+ * the account the webhook runs for may not manage the project or base any more.
  */
 export const PAUSE_REASONS = ["manual", "failing", "access_lost"] as const;
 export type PauseReason = (typeof PAUSE_REASONS)[number];

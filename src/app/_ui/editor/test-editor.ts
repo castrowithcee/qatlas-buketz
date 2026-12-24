@@ -10,7 +10,11 @@ import { checkPage } from "@/lib/pages/format/validate";
 import type { Change } from "./change";
 import { applyChange } from "./change";
 import { createPageEditor } from "./create-editor";
+import type { FilesConfig } from "./files/plugin";
+import type { FileStates } from "./files/states";
 import { pageTools } from "./page-tools";
+import { references } from "./reference";
+import { textLimit } from "./text-limit";
 import { PageTitles, type LoadTitles } from "./titles";
 
 const editors: Editor[] = [];
@@ -68,10 +72,23 @@ export const table = (...rows: string[][]) =>
     ),
   );
 
+/** For an editor where files can be attached. */
+export const FILES: FilesConfig = {
+  accountId: "a",
+  pageId: "page",
+  place: { kind: "teamspace", id: "t" },
+  maxBytes: 10,
+};
+
 export function openEditor(
   content: unknown[],
   loadTitles: LoadTitles = async () => [],
+  /** With it the editor of a description that is no longer than this. */
+  maxLength?: number,
+  files?: FilesConfig,
+  fileStates?: FileStates,
 ) {
+  const schema = maxLength === undefined ? "page" : "text";
   const doc = new Y.Doc();
   doc.getXmlFragment(FRAGMENT).insert(0, createTypes(content));
   const element = document.body.appendChild(document.createElement("div"));
@@ -81,8 +98,14 @@ export function openEditor(
   const editor = createPageEditor({
     element,
     document: doc,
+    schema,
     titles,
-    extensions: pageTools({ titles, onNotice }),
+    fileStates,
+    extensions: [
+      ...pageTools({ schema, titles, files, onNotice }),
+      references,
+      ...(maxLength === undefined ? [] : [textLimit(maxLength)(onRefused)]),
+    ],
     onRefused,
     onUnknown: () => {
       throw new Error("The editor cannot show the page");
@@ -93,7 +116,7 @@ export function openEditor(
   const { view } = editor;
   const page = () => {
     const { page: stored } = readState(doc, 1);
-    const check = checkPage(stored);
+    const check = checkPage(stored, schema);
     if (!check.ok) throw new Error(JSON.stringify(check.issues));
     return stored.content as UnknownNode[];
   };

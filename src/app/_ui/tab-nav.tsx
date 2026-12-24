@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { Icon, type IconName } from "./icons";
 
 export type TabItem = {
   title: string;
   href: string;
   /** Added to the address, not part of the comparison with the current one. */
   query?: string;
+  /** Shows this sign alone, at the right edge; the title stays the accessible name. */
+  icon?: IconName;
 };
 
 /** Links between sibling pages. The entry with the longest address around the current one is marked. */
@@ -16,11 +19,16 @@ export function TabNav({
   label,
   items,
   current,
+  isBelow = false,
+  className = "",
 }: {
   label: string;
   items: TabItem[];
   /** Path of the shown page, where the address may name another one. */
   current?: string;
+  /** A second row below another one, a little smaller. */
+  isBelow?: boolean;
+  className?: string;
 }) {
   const address = usePathname();
   const pathname = current ?? address;
@@ -38,30 +46,43 @@ export function TabNav({
       box.getBoundingClientRect().left -
       (box.clientWidth - link.offsetWidth) / 2;
   }, [active?.href]);
+  const link = (item: TabItem) => (
+    <Link
+      href={item.href + (item.query ?? "")}
+      aria-current={
+        item === active ? (pathname === item.href ? "page" : "true") : undefined
+      }
+      aria-label={item.icon && item.title}
+      title={item.icon && item.title}
+      className={`text-muted hover:text-fg aria-[current]:border-fg aria-[current]:text-fg min-h-target min-w-target flex items-center justify-center border-b-2 border-transparent py-2 whitespace-nowrap focus-visible:-outline-offset-2 aria-[current]:font-semibold max-md:min-h-11 ${isBelow ? "text-[0.8125rem]" : "max-md:text-sm"}`}
+    >
+      {item.icon ? <Icon name={item.icon} /> : item.title}
+    </Link>
+  );
   return (
-    <nav aria-label={label} className="border-line min-w-0 border-b">
+    <nav
+      aria-label={label}
+      className={`border-line flex min-w-0 gap-2 border-b ${className}`}
+    >
       <ul
         ref={list}
-        className="-mb-px flex [scrollbar-width:none] gap-[1.125rem] overflow-x-auto max-md:gap-[1.375rem]"
+        className={`-mb-px flex min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto ${isBelow ? "gap-4" : "gap-[1.125rem] max-md:gap-3"}`}
       >
-        {items.map((item) => (
-          <li key={item.href} className="shrink-0">
-            <Link
-              href={item.href + (item.query ?? "")}
-              aria-current={
-                item === active
-                  ? pathname === item.href
-                    ? "page"
-                    : "true"
-                  : undefined
-              }
-              className="text-muted hover:text-fg aria-[current]:border-fg aria-[current]:text-fg min-h-target min-w-target flex items-center justify-center border-b-2 border-transparent py-2 whitespace-nowrap focus-visible:-outline-offset-2 aria-[current]:font-semibold max-md:min-h-11 max-md:text-[0.9375rem]"
-            >
-              {item.title}
-            </Link>
-          </li>
-        ))}
+        {items
+          .filter((item) => !item.icon)
+          .map((item) => (
+            <li key={item.href} className="shrink-0">
+              {link(item)}
+            </li>
+          ))}
       </ul>
+      {items
+        .filter((item) => item.icon)
+        .map((item) => (
+          <div key={item.href} className="-mb-px flex shrink-0">
+            {link(item)}
+          </div>
+        ))}
     </nav>
   );
 }

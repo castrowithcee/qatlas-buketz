@@ -1,5 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import { selectPreviewCards } from "@/lib/link-previews";
 import {
   openPage,
   renderPage,
@@ -8,6 +9,7 @@ import {
   type Target,
 } from "./collab";
 import { selectRevision } from "./content-sql";
+import { selectFileStates } from "../files/states";
 import { selectTitles } from "./content-titles";
 import type { Heading } from "./format/html";
 import { UUID } from "./read";
@@ -16,6 +18,7 @@ type Opened = {
   placeId: string;
   page: Uint8Array<ArrayBuffer>;
   targets: Target[];
+  links: string[];
 };
 
 export const CONTENT_FORMATS = ["markdown", "html", "json"] as const;
@@ -66,7 +69,16 @@ async function render(
   const { page } = opened;
   if (format === "json") return { body: page };
   const titles = await titlesOf(actor, opened);
-  const rendered = await renderPage({ page, as: format, titles, embedded });
+  const scans = format === "html" ? await scansOf(actor, opened) : [];
+  const previews = format === "html" ? await previewsOf(actor, opened) : [];
+  const rendered = await renderPage({
+    page,
+    as: format,
+    titles,
+    scans,
+    previews,
+    embedded,
+  });
   if (!rendered.ok) throw new Error("The stored page is not valid");
   return { body: rendered.text, headings: rendered.headings };
 }
@@ -97,7 +109,33 @@ async function openCurrent(actor: Actor, pageId: string, section?: string) {
     return null;
   }
   if (!opened?.ok) throw new Error("The stored page cannot be read");
-  return { revision, placeId, page: opened.page, targets: opened.targets };
+  const { page, targets, links } = opened;
+  return { revision, placeId, page, targets, links };
+}
+
+async function scansOf(actor: Actor, { targets }: Opened) {
+  const files = targets.filter(({ kind }) => kind === "file");
+  return files.length === 0
+    ? []
+    : withActingAccount(actor, (client) =>
+        selectFileStates(
+          client,
+          files.map(({ id }) => id),
+        ),
+      );
+}
+
+async function previewsOf(actor: Actor, { placeId, links }: Opened) {
+  if (links.length === 0) return [];
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<{ workspaceId: string }>(
+      `SELECT workspace_id AS "workspaceId" FROM place WHERE id = $1`,
+      [placeId],
+    );
+    return rows[0]
+      ? selectPreviewCards(client, rows[0].workspaceId, links)
+      : [];
+  });
 }
 
 async function titlesOf(actor: Actor, { placeId, targets }: Opened) {

@@ -7,11 +7,7 @@ import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { messageYjsSyncStep1, writeUpdate } from "y-protocols/sync";
 import * as Y from "yjs";
-import {
-  COLLAB_CLOSE,
-  COLLAB_SILENCE_MS,
-  collabPath,
-} from "@/lib/pages/collab-protocol";
+import { COLLAB_CLOSE, COLLAB_SILENCE_MS } from "@/lib/pages/collab-protocol";
 import { FORMAT_VERSION } from "@/lib/pages/format/types";
 import { countTogether, PART_BYTES } from "./change-parts";
 
@@ -23,7 +19,7 @@ const RETRY_MAX_MS = 30_000;
 const LASTING_MS = 30_000;
 const MESSAGE_SYNC = 0;
 /** Of a WebSocket. */
-const OPEN = 1;
+export const OPEN = 1;
 /** Closed by the WebSocket itself: a message was too large. */
 export const TOO_LARGE_CODE = 1009;
 
@@ -41,13 +37,13 @@ export const isFinal = (code: number) =>
 export class PageSocket extends HocuspocusProviderWebsocket {
   constructor(
     origin: string,
-    pageId: string,
+    path: string,
     { WebSocketPolyfill }: { WebSocketPolyfill?: unknown } = {},
   ) {
     let failures = 0;
     let since = Infinity;
     super({
-      url: origin.replace(/^http/, "ws") + collabPath(pageId),
+      url: origin.replace(/^http/, "ws") + path,
       WebSocketPolyfill,
       messageReconnectTimeout: COLLAB_SILENCE_MS,
       minDelay: RETRY_MS,
@@ -81,25 +77,27 @@ export class PageProvider extends HocuspocusProvider {
 
   constructor(
     private readonly pageSocket: PageSocket,
-    pageId: string,
+    /** Of the document in the protocol. */
+    name: string,
     document: Y.Doc,
     private readonly hooks: {
       /** Something was changed here or confirmed. */
       onChanges: () => void;
       /** Asked for each connection before anything is sent. False when the caller has ended it. */
       mayConnect: () => Promise<boolean>;
+      /** What to sign in with, asked like the one above. The format of a page without it. */
+      token?: () => string;
     },
   ) {
     super({
       websocketProvider: pageSocket,
-      name: pageId,
+      name,
       document,
       // The cookie says who it is, which leaves the token for the format.
       token: async () =>
         (await hooks.mayConnect())
-          ? String(FORMAT_VERSION)
+          ? (hooks.token?.() ?? String(FORMAT_VERSION))
           : new Promise<never>(() => {}),
-      awareness: null,
       flushDelay: COLLECT_MS,
     });
   }

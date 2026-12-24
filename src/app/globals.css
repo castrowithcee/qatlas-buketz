@@ -38,6 +38,16 @@
   --notice: light-dark(#7c4a03, #efc06f);
   --notice-soft: light-dark(#fcf1dc, #34280f);
 
+  /* A variable of a formula, also the innermost of its brackets. */
+  --variable: light-dark(#0a6579, #6fd0e4);
+  --variable-soft: light-dark(#dff3f7, #12323a);
+
+  /* What a swiped row uncovers. */
+  --swipe: light-dark(#5b6575, #4a5260);
+  --swipe-positive: light-dark(#177a4b, #1d7a4d);
+  --swipe-negative: light-dark(#c0362c, #b23a31);
+  --swipe-fg: light-dark(#ffffff, #ffffff);
+
   /* Label colours: mid tones that stand out on the light and the dark background. */
   --label-gray: #7c8493;
   --label-red: #dc4a4a;
@@ -89,6 +99,28 @@
   color-scheme: dark;
 }
 
+/* A board is drawn for a light background. In the dark its picture looks like the board itself, see excalidraw-theme.css. */
+.board-picture {
+  background: #fff;
+}
+:root[data-theme="dark"] .board-picture {
+  filter: invert(91%) hue-rotate(180deg);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .board-picture {
+    filter: invert(91%) hue-rotate(180deg);
+  }
+}
+
+/* An item as a whole page with room for its values beside its text. */
+@custom-variant item-wide {
+  @media (width >= 80rem) {
+    :where([data-open-as="whole"]) & {
+      @slot;
+    }
+  }
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-ground: var(--ground);
@@ -112,6 +144,11 @@
   --color-negative-soft: var(--negative-soft);
   --color-notice: var(--notice);
   --color-notice-soft: var(--notice-soft);
+  --color-mark-yellow: var(--mark-yellow);
+  --color-swipe: var(--swipe);
+  --color-swipe-positive: var(--swipe-positive);
+  --color-swipe-negative: var(--swipe-negative);
+  --color-swipe-fg: var(--swipe-fg);
 
   --radius-control: 0.4375rem;
   --radius-box: 0.625rem;
@@ -164,6 +201,28 @@ body {
     }
   }
 
+  /* A bar pinned at the bottom of the content must not hide a focused element either. */
+  html:has(main [data-pinned]) {
+    scroll-padding-bottom: var(--pinned-bar, 5rem);
+  }
+  @media (max-width: 47.99rem) {
+    html:has([data-app-nav]):has(main [data-pinned]) {
+      scroll-padding-bottom: calc(
+        var(--pinned-bar, 5rem) + 5rem + env(safe-area-inset-bottom)
+      );
+    }
+  }
+
+  /* The bar of the editor takes its place while somebody writes elsewhere, and room below it within it. */
+  @media (max-width: 47.99rem), (pointer: coarse) {
+    :root:has(.ProseMirror-focused:not([data-pinned] *)) [data-pinned] {
+      display: none;
+    }
+    [data-pinned]:has(.ProseMirror-focused) {
+      padding-bottom: 3.75rem !important;
+    }
+  }
+
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -199,6 +258,19 @@ body {
       font-weight: 600;
       line-height: 1.4;
       scroll-margin-top: 1rem;
+    }
+    /* Below the bar of the editor, and on a phone below the button of the outline. */
+    &.ProseMirror :where(h3, h4, h5, h6) {
+      scroll-margin-top: 4rem;
+    }
+    @media (max-width: 47.99rem) {
+      & :where(h3, h4, h5, h6) {
+        scroll-margin-top: 4rem;
+      }
+    }
+    /* What a notification about a mention leads to. */
+    & :is(p, tr)[id] {
+      scroll-margin-top: 4rem;
     }
     & h3 {
       font-size: 1.25rem;
@@ -364,9 +436,47 @@ body {
     & figure[data-width] img {
       width: attr(data-width %, auto);
     }
+    /* What the sheet offers, for browsers in which attr() cannot give a number. */
+    & figure[data-width="25"] img {
+      width: 25%;
+    }
+    & figure[data-width="33"] img {
+      width: 33%;
+    }
+    & figure[data-width="50"] img {
+      width: 50%;
+    }
+    & figure[data-width="67"] img {
+      width: 67%;
+    }
+    & figure[data-width="75"] img {
+      width: 75%;
+    }
+    & [data-block="scan"] {
+      border: 1px solid var(--control);
+      border-radius: var(--radius-box);
+      padding: 0.25rem 0.625rem;
+      font-size: 0.875rem;
+    }
     & figcaption {
       color: var(--muted);
       font-size: 0.875rem;
+    }
+    /* In the place of what a public page does not show. The words say it, the lock is decoration. */
+    & [data-block="withheld"] {
+      color: var(--muted);
+
+      &::before {
+        content: "";
+        display: inline-block;
+        width: 0.875em;
+        height: 0.875em;
+        margin-inline-end: 0.3em;
+        vertical-align: -0.05em;
+        background: currentColor;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='11' x='3' y='11' rx='2'/%3E%3Cpath d='M7 11V7a5 5 0 0 1 10 0v4'/%3E%3C/svg%3E")
+          center / contain no-repeat;
+      }
     }
     & [data-block="unknown"] {
       border: 1px dashed var(--control);
@@ -459,7 +569,120 @@ body {
       min-height: 0;
       accent-color: var(--accent);
     }
+  }
 
+  /* Also for Markdown that is shown without the rest of these styles. */
+  :is(.page-content, [data-markdown]) {
+    /* A reference or chip in the text. */
+    &
+      :is(
+        span[data-kind="page"],
+        span[data-kind="task"],
+        span[data-kind="project"],
+        span[data-kind="teamspace"],
+        span[data-kind="file"],
+        span[data-kind="mention"],
+        a[data-kind="web"]
+      ) {
+      background: var(--active);
+      border-radius: var(--radius-control);
+      padding-inline: 0.25rem;
+    }
+    /* The symbol of its kind, silent for screen readers. */
+    & span[data-kind="page"]:not([data-symbol])::before {
+      content: "▤ " / "";
+    }
+    & span[data-kind="task"]::before {
+      content: "☑ " / "";
+    }
+    & span[data-kind="project"]:not([data-symbol])::before {
+      content: "◫ " / "";
+    }
+    & span[data-kind="teamspace"]:not([data-symbol])::before {
+      content: "◎ " / "";
+    }
+    & span[data-kind="file"]::before {
+      content: "⎙ " / "";
+    }
+    & span[data-kind="mention"] {
+      font-weight: 600;
+    }
+    & span[data-kind="mention"]::before {
+      content: "@";
+    }
+    /* What leads away from this instance. */
+    & a[data-kind="web"][target]::after,
+    & [data-external] [data-part="title"] a[target]::after {
+      content: " ↗" / "";
+    }
+    & a img[data-part="icon"],
+    & [data-part="site"] img {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      margin: 0 0.25em 0 0;
+      vertical-align: -0.125em;
+    }
+    /* In place of that sign: what somebody chose for the target. */
+    & :is(svg, img)[data-part="symbol"] {
+      display: inline-block;
+      width: 1.125em;
+      height: 1.125em;
+      margin: 0 0.3em 0 0;
+      vertical-align: -0.2em;
+    }
+    & svg[data-part="symbol"] {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    & img[data-part="symbol"] {
+      object-fit: contain;
+      background: #ffffff;
+      border-radius: 0.2em;
+    }
+    /* A card. The link of its title covers it, so that the whole card is the target. */
+    & [data-block="bookmark"] {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      min-height: var(--spacing-target);
+      padding: 0.75rem;
+      border: 1px solid var(--control);
+      border-radius: var(--radius-control);
+      overflow-wrap: anywhere;
+    }
+    & [data-block="bookmark"] > p {
+      margin: 0;
+    }
+    & [data-block="bookmark"] > img[data-part="image"] {
+      width: 100%;
+      max-height: 12rem;
+      margin: 0;
+      object-fit: cover;
+      border-radius: var(--radius-control);
+    }
+    & [data-block="bookmark"] > [data-part="title"] {
+      font-weight: 600;
+    }
+    & [data-block="bookmark"] > [data-part="title"] a::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+    &
+      [data-block="bookmark"]
+      > :is([data-part="description"], [data-part="site"]) {
+      color: var(--muted);
+      font-size: 0.8125em;
+    }
+    & [data-status] {
+      color: var(--muted);
+      font-size: 0.8125em;
+    }
     & [data-align="left"] {
       text-align: left;
     }
@@ -556,7 +779,7 @@ body {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
-    &[data-placeholder] > p:first-child::before {
+    & > p[data-placeholder]::before {
       content: attr(data-placeholder);
       float: left;
       height: 0;
@@ -570,6 +793,45 @@ body {
       color: var(--muted);
       font-weight: 400;
       pointer-events: none;
+    }
+  }
+}
+
+/* Where others are in an open page. `--who` is their colour, their name is not part of the text. */
+@layer components {
+  .remote-selection {
+    background: color-mix(in srgb, var(--who) 15%, transparent);
+    text-decoration: underline 2px var(--who);
+  }
+  .remote-cursor {
+    position: relative;
+    margin-inline: -1px;
+    border-inline-start: 2px solid var(--who);
+    pointer-events: none;
+
+    & > span {
+      position: absolute;
+      bottom: 100%;
+      inset-inline-start: -2px;
+      max-width: 12rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      border-radius: var(--radius-control);
+      padding-inline: 0.25rem;
+      background: var(--who);
+      color: var(--bg);
+      font: 500 0.75rem/1.25rem var(--font-sans);
+      text-indent: 0;
+      user-select: none;
+
+      &::before {
+        content: attr(data-name);
+      }
+    }
+    /* Near the right edge the name ends at the cursor. */
+    &[data-end] > span {
+      inset-inline: auto -2px;
     }
   }
 }
@@ -666,9 +928,180 @@ body {
   }
 }
 
-/* The side panel of Sheet covers the right edge; the page moves beside it. */
-@media (min-width: 64rem) {
-  html:has([data-side-panel]) #inhalt {
-    padding-right: var(--panel-width);
+/* An item beside its view covers the right edge; the view moves beside it. */
+html:has(dialog[data-open-as="side"]) #inhalt {
+  padding-right: var(--panel-width);
+}
+
+/* Opened by the address of its view it stands in the place of all of that. */
+#inhalt :has(> [data-in-view]) > :not([data-in-view], dialog) {
+  display: none;
+}
+
+/*
+ * As a whole page it hides its view, which stays laid out as it is and so keeps its place. Only the
+ * head of the place and messages are still there.
+ */
+html:has(dialog[data-open-as="whole"]) {
+  overflow: hidden;
+  scroll-padding: 0;
+
+  & #inhalt {
+    position: relative;
+  }
+  & #inhalt > * {
+    visibility: hidden;
+  }
+  & #inhalt :is(dialog, [data-place-head], [role="status"], [role="alert"]) {
+    visibility: visible;
+  }
+  & [data-place-head] {
+    position: sticky;
+    top: calc(0.5rem + 1px);
+    z-index: 1;
+    background: var(--bg);
+  }
+}
+
+/* A board over the whole window: what it covers is out of reach of the keyboard, too. */
+html:has([data-board-full]) {
+  overflow: hidden;
+
+  & :is([data-app-nav], [data-place-head]) {
+    visibility: hidden;
+  }
+}
+
+/* A formula while it is written. Next to its colour every kind of part has a form of its own. */
+@layer components {
+  .formula-text.ProseMirror {
+    min-height: 7.875rem;
+    padding: 0.5625rem 0.8125rem;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.9375rem;
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+    tab-size: 2;
+  }
+  .formula-syntax,
+  .formula-example {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    overflow-wrap: anywhere;
+  }
+  .formula-syntax {
+    color: var(--ink-purple);
+  }
+  .formula-example {
+    font-size: 0.78125rem;
+    line-height: 1.75;
+    white-space: pre-wrap;
+  }
+  .formula-function {
+    color: var(--ink-purple);
+    font-weight: 600;
+  }
+  .formula-string {
+    color: var(--positive);
+  }
+  .formula-number {
+    color: var(--ink-orange);
+  }
+  .formula-variable {
+    color: var(--variable);
+    background: var(--variable-soft);
+    border-radius: 0.25rem;
+  }
+  .formula-operator {
+    color: var(--muted);
+  }
+  .formula-field {
+    color: var(--accent);
+  }
+  .formula-bracket-1 {
+    color: var(--notice);
+  }
+  .formula-bracket-2 {
+    color: var(--variable);
+  }
+  .ProseMirror-focused .formula-match {
+    background: var(--mark-yellow);
+    border-radius: 0.1875rem;
+    box-shadow: 0 0 0 1px var(--notice);
+  }
+  .formula-error {
+    text-decoration: underline wavy var(--negative) 0.1em;
+    text-decoration-skip-ink: none;
+    text-underline-offset: 0.3em;
+  }
+  .ProseMirror-focused.formula-cursor-drawn {
+    caret-color: transparent;
+  }
+  .ProseMirror-focused
+    :is(.formula-cursor-before, .formula-cursor-behind)::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    border-inline-start: 1px solid var(--fg);
+    animation: formula-cursor 1.1s step-end infinite;
+  }
+  .formula-cursor-before::after {
+    inset-inline-start: -1.5px;
+  }
+  .formula-cursor-behind::after {
+    inset-inline-end: -1.5px;
+  }
+  .formula-chip {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    margin-inline: 1px;
+    padding-inline: 0.3em;
+    border-radius: 0.375rem;
+    color: var(--fg);
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in oklab, var(--accent) 38%, transparent);
+    font-weight: 400;
+    line-height: 1.5;
+    vertical-align: baseline;
+
+    & svg {
+      display: inline;
+      width: 0.8em;
+      height: 0.8em;
+      margin-inline-end: 0.3em;
+      vertical-align: -0.05em;
+      color: var(--accent);
+      stroke-width: 2.4;
+    }
+    &[data-state="hidden"] {
+      color: var(--muted);
+      background: var(--active);
+      box-shadow: inset 0 0 0 1px var(--control);
+      & svg {
+        color: var(--muted);
+      }
+    }
+    &:is([data-state="deleted"], [data-state="wrong"]) {
+      background: var(--negative-soft);
+      box-shadow: inset 0 0 0 1px var(--negative);
+      & svg {
+        color: var(--negative);
+      }
+    }
+    /* Within quotes it is text like the rest of it. */
+    &[data-state="text"] {
+      display: inline;
+      margin: 0;
+      padding: 0;
+      color: inherit;
+      background: none;
+      box-shadow: none;
+    }
+  }
+}
+@keyframes formula-cursor {
+  50% {
+    opacity: 0;
   }
 }

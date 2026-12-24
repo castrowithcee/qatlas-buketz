@@ -48,7 +48,7 @@ afterEach(() => {
 function open(...content: object[]) {
   const opened = openEditor(content);
   opened.view.focus();
-  render(<TouchBar editor={opened.editor} />);
+  render(<TouchBar editor={opened.editor} onNotice={opened.onNotice} />);
   return opened;
 }
 const bar = () => screen.queryByRole("toolbar", { name: "Seite bearbeiten" });
@@ -74,6 +74,18 @@ describe("the bar", () => {
     // Nothing else comes up beside selected text.
     act(() => editor.select("Text", "Text"));
     expect(screen.getAllByRole("toolbar")).toHaveLength(1);
+  });
+
+  it("turns and formats selected text without a sheet", () => {
+    const editor = open(p("Ein Wort"));
+    act(() => editor.select("Wort", "Wort"));
+    expect(tool("Fett")).toBeTruthy();
+    const menu = within(bar()!).getByRole("menu", {
+      name: "Umwandeln in",
+      hidden: true,
+    });
+    fireEvent.click(within(menu).getByText("Zitat"));
+    expect(editor.outline()).toBe('quote(p("Ein Wort"))');
   });
 
   it("works on the text without taking the focus", () => {
@@ -124,7 +136,7 @@ describe("the sheets", () => {
     tap(tool("Einfügen"));
     const dialog = sheet("Baustein einfügen");
     const all = within(dialog).getAllByRole("menuitem");
-    expect(all).toHaveLength(17);
+    expect(all).toHaveLength(18);
     const search = within(dialog).getByRole("searchbox", {
       name: "Baustein suchen",
     });
@@ -147,10 +159,10 @@ describe("the sheets", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "Kein Baustein gefunden",
     );
-    fireEvent.submit(search);
+    fireEvent.keyDown(search, { key: "Enter" });
     expect(sheet("Baustein einfügen")).toBeTruthy();
     fireEvent.change(search, { target: { value: "h2" } });
-    fireEvent.submit(search);
+    fireEvent.keyDown(search, { key: "Enter" });
     editor.type("x");
     expect(editor.outline()).toBe('h2("x")');
   });
@@ -164,10 +176,10 @@ describe("the sheets", () => {
     fireEvent.click(bold);
     expect(bold.getAttribute("aria-pressed")).toBe("true");
     const colors = within(dialog).getByRole("menu", {
-      name: "Textfarbe",
+      name: "Farbe",
       hidden: true,
     });
-    fireEvent.click(within(colors).getByText("Blau"));
+    fireEvent.click(within(colors).getAllByText("Blau")[0]!);
     expect(hasFocus(editor)).toBe(false);
     fireEvent.click(within(dialog).getByRole("button", { name: "Fertig" }));
     expect(editor.outline()).toBe('p("Ein " "Wort"~color+bold)');
@@ -188,7 +200,7 @@ describe("the sheets", () => {
     });
     expect(document.activeElement).toBe(input);
     fireEvent.change(input, { target: { value: "example.org" } });
-    fireEvent.submit(input);
+    fireEvent.keyDown(input, { key: "Enter" });
     expect(JSON.stringify(editor.page())).toContain("https://example.org");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(hasFocus(editor)).toBe(true);

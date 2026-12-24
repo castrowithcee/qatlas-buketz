@@ -20,6 +20,7 @@ export {
   type ProjectPermission,
   type WorkspacePermission,
 } from "./catalog";
+export * from "./held";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -91,7 +92,11 @@ export async function clientWorkspaceAdministrationDenied(
 }
 
 /** What holds content and has members. The names are those of app.place. */
-export type PlaceKind = "project" | "teamspace";
+export type PlaceKind = "project" | "teamspace" | "base" | "personal";
+/** The kinds that take pages. Files lie in every kind of place. */
+export type ContentPlaceKind = Exclude<PlaceKind, "base">;
+/** The kinds that belong to a team. A personal area takes neither groups nor managers. */
+export type TeamPlaceKind = Exclude<PlaceKind, "personal">;
 
 /**
  * Whether the acting account of the transaction holds the permission in the place (which also needs
@@ -125,13 +130,23 @@ export function clientHasProjectPermission(
   return clientHasPlacePermission(client, "project", projectId, permission);
 }
 
-/** Whether the actor's account holds the permission in the project (own transaction). */
+/** Whether the actor's account holds the permission in the place (own transaction). */
+export function hasPlacePermission(
+  kind: PlaceKind,
+  actor: Actor,
+  placeId: string,
+  permission: ProjectPermission,
+): Promise<boolean> {
+  return withActingAccount(actor, (client) =>
+    clientHasPlacePermission(client, kind, placeId, permission),
+  );
+}
+
+/** The same for a project. */
 export function hasProjectPermission(
   actor: Actor,
   projectId: string,
   permission: ProjectPermission,
 ): Promise<boolean> {
-  return withActingAccount(actor, (client) =>
-    clientHasProjectPermission(client, projectId, permission),
-  );
+  return hasPlacePermission("project", actor, projectId, permission);
 }

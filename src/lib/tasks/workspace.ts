@@ -10,6 +10,7 @@ import {
 } from "@/lib/fields";
 import { GROUP_SQL, type TaskGroup } from "./counts";
 import {
+  seesTimes,
   workspaceTasksSql,
   type WorkspaceTaskFilter,
   type WorkspaceTasksSql,
@@ -29,7 +30,12 @@ import {
   type TaskOrder,
   type WorkspaceTaskGrouping,
 } from "./rules";
-import { DEADLINE_END_SQL, DEADLINE_PERIOD_SQL, micros } from "./sql";
+import {
+  DEADLINE_END_SQL,
+  DEADLINE_PERIOD_SQL,
+  DUE_GROUP_SQL,
+  micros,
+} from "./sql";
 
 /**
  * The tasks of all projects in a workspace that the actor sees, each of them once. They are found
@@ -39,7 +45,8 @@ import { DEADLINE_END_SQL, DEADLINE_PERIOD_SQL, micros } from "./sql";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function start(
+/** Whether the account is a member; prepares the transaction for the queries over all projects. */
+export async function openWorkspace(
   client: PoolClient,
   workspaceId: string,
 ): Promise<boolean> {
@@ -62,7 +69,7 @@ type Order = {
   joinsPlaced?: boolean;
 };
 
-async function orderOf(
+export async function workspaceOrder(
   client: PoolClient,
   workspaceId: string,
   matching: WorkspaceTasksSql,
@@ -90,12 +97,7 @@ async function orderOf(
       return { key: DEADLINE_END_SQL, type: "timestamptz", nullable: true };
     case "updatedAt": {
       // Exact only with the history in every project that counts, the order tells the time too.
-      const result = await client.query<{ exact: boolean }>(
-        `SELECT NOT EXISTS (SELECT unnest($1::uuid[])
-                            EXCEPT SELECT app.places_with_permission('project.history')) AS exact`,
-        [matching.places],
-      );
-      return result.rows[0]!.exact
+      return (await seesTimes(client, matching.places))
         ? { key: "t.updated_at", type: "timestamptz", nullable: false }
         : {
             key: sortKey(sort, descending, false),
@@ -195,7 +197,7 @@ export function listWorkspaceTasksPage(
   },
 ): Promise<ListWorkspaceTasksResult> {
   return withActingAccount(actor, async (client) => {
-    if (!(await start(client, workspaceId))) {
+    if (!(await openWorkspace(client, workspaceId))) {
       return { status: "not_found" as const };
     }
     const { after, descending, fields, filter, sort } = input;
@@ -209,7 +211,7 @@ export function listWorkspaceTasksPage(
       parameter,
     );
     if (matching.status === "invalid") return matching;
-    const order = await orderOf(
+    const order = await workspaceOrder(
       client,
       workspaceId,
       matching,
@@ -290,10 +292,14 @@ export type CountWorkspaceTasksResult =
 export function countWorkspaceTaskGroups(
   actor: Actor,
   workspaceId: string,
-  input: { filter: WorkspaceTaskFilter; groupBy: WorkspaceTaskGrouping },
+  input: {
+    filter: WorkspaceTaskFilter;
+    /** "due" is for the pages only. */
+    groupBy: WorkspaceTaskGrouping | "due";
+  },
 ): Promise<CountWorkspaceTasksResult> {
   return withActingAccount(actor, async (client) => {
-    if (!(await start(client, workspaceId))) {
+    if (!(await openWorkspace(client, workspaceId))) {
       return { status: "not_found" as const };
     }
     const values: unknown[] = [];
@@ -337,7 +343,7 @@ async function groupOf(
   client: PoolClient,
   workspaceId: string,
   matching: WorkspaceTasksSql,
-  groupBy: WorkspaceTaskGrouping,
+  groupBy: WorkspaceTaskGrouping | "due",
   parameter: Parameter,
 ): Promise<string | null> {
   if (typeof groupBy === "object") {
@@ -351,6 +357,8 @@ async function groupOf(
     return group && `SELECT ${group.key} AS value ${matching.from(group.join)}`;
   }
   switch (groupBy) {
+    case "due":
+      return `SELECT ${DUE_GROUP_SQL} AS value ${matching.from()}`;
     case "deadline":
       return `SELECT ${DEADLINE_PERIOD_SQL} AS value ${matching.from()}`;
     case "project":

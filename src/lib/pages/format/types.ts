@@ -34,6 +34,9 @@ export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 /** The type under which reading Markdown returns an `::unsupported` directive. It is never stored. */
 export const PLACEHOLDER = "unsupported";
 
+/** Stands in an export for the id of an object that the account does not see. Valid wherever such an id is. */
+export const HIDDEN_TARGET = "hidden";
+
 /** A type this version does not know. It is kept as it is. */
 export interface UnknownNode {
   type: string;
@@ -140,7 +143,7 @@ export type Block =
       }
     >
   | Leaf<"file", Id & { file: string }>
-  | Leaf<"database", Id & { database: string; view?: string }>
+  | Leaf<"base", Id & { base: string; view?: string }>
   | Leaf<
       "bookmark",
       Id &

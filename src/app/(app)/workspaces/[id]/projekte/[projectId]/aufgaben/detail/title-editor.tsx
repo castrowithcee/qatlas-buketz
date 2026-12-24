@@ -1,13 +1,15 @@
 "use client";
 
-import { SaveMark } from "@/app/_ui/save-state";
+import { useRef } from "react";
+import { flushSync } from "react-dom";
+import { NoScriptSubmit } from "@/app/_ui/form";
+import { itemTitle, itemTitleLine } from "@/app/_ui/property";
 import { ControlInput } from "../control-input";
 import type { Control } from "../values";
 import type { EditedTask } from "./edited-task";
-import { useTextEditor } from "./text-editor";
-import { useTaskValue } from "./use-task-value";
+import { useInPlace } from "./use-in-place";
 
-/** The heading of a task, with its own form to change it. */
+/** The heading of a task, which opens as an input. */
 export function TitleEditor({
   task,
   control,
@@ -15,47 +17,54 @@ export function TitleEditor({
   task: EditedTask;
   control: Control;
 }) {
-  const title = useTaskValue(task, control);
-  const { form, editing, close, edit } = useTextEditor(title);
+  const place = useInPlace(task, control);
+  const { trigger, editing } = place;
+  const input = useRef<HTMLDivElement>(null);
+  function open() {
+    // At once, because phones open the keyboard only while the tap is handled.
+    flushSync(place.open);
+    const field = input.current!.querySelector("input")!;
+    field.focus();
+    field.select();
+  }
   return (
-    <>
-      <h2
-        className={
-          editing
-            ? "sr-only"
-            : "min-w-0 flex-1 basis-40 text-xl font-semibold break-words"
-        }
-      >
-        {title.confirmed.title}
-      </h2>
-      {edit("Titel bearbeiten")}
-      <div className="order-last basis-full">
-        <SaveMark state={title.state} />
+    <form
+      {...place.form}
+      data-control={control.name}
+      className="flex min-w-0 flex-1 basis-40 flex-col gap-1"
+    >
+      {place.hidden}
+      <div className="flex min-w-0 items-start gap-1 noscript:flex-wrap">
+        <h2
+          className={`min-w-0 flex-1 ${itemTitle} ${editing ? "hidden" : ""}`}
+        >
+          <button
+            type="button"
+            ref={trigger}
+            title="Titel ändern"
+            onClick={open}
+            className={`hover:bg-raise rounded-control min-h-target -ml-2 w-[calc(100%+0.5rem)] cursor-text px-2 text-left wrap-anywhere ${itemTitleLine}`}
+          >
+            {place.value.title?.[0] ?? place.confirmed.title}
+          </button>
+        </h2>
+        <div
+          ref={input}
+          className={`min-w-0 flex-1 noscript:basis-full ${editing ? "" : "hidden noscript:block"}`}
+        >
+          <ControlInput
+            control={control}
+            values={place.value}
+            hideLabel
+            onChange={place.enter}
+          />
+        </div>
+        <span className="min-h-target flex min-w-4 shrink-0 items-center">
+          {place.mark}
+        </span>
       </div>
-      <form
-        ref={form}
-        data-control={control.name}
-        action={title.form.action}
-        onSubmit={(event) => {
-          title.form.onSubmit(event);
-          close();
-        }}
-        className={`order-last basis-full flex-col gap-2 ${editing ? "flex" : "hidden noscript:flex"}`}
-      >
-        {title.hidden}
-        <ControlInput
-          control={control}
-          values={title.value}
-          onChange={(name, texts) => title.edit({ [name]: texts })}
-        />
-        {title.bar({
-          editor: true,
-          onDiscard: () => {
-            title.discard();
-            close();
-          },
-        })}
-      </form>
-    </>
+      {place.bar}
+      <NoScriptSubmit />
+    </form>
   );
 }

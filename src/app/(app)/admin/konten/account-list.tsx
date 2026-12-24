@@ -170,7 +170,8 @@ export function AccountList({ accounts }: { accounts: AccountRow[] }) {
                           ebenso Anmeldedaten, Sitzungen, Tokens,
                           Mitgliedschaften, Zuständigkeiten und Personenfelder.
                           Aufgaben, Seiten, Kommentare und Verlauf bleiben unter
-                          „Gelöschtes Konto“.
+                          „Gelöschtes Konto“. Persönliche Bereiche werden nach
+                          der Frist des jeweiligen Workspace gelöscht.
                         </p>
                         <Check name="irreversible" required>
                           Ich will {account.name} endgültig löschen

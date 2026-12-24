@@ -1,37 +1,63 @@
 import { collectEndpoints } from "../registry";
 import { plattformEndpoints } from "./plattform";
 import { zugriffEndpoints } from "./zugriff";
+import { rollenEndpoints } from "./rollen";
 import { katalogeEndpoints } from "./kataloge";
 import { aufgabenEndpoints } from "./aufgaben";
+import { zeitplanEndpoints } from "./zeitplan";
 import { felderEndpoints } from "./felder";
 import { projektwissenEndpoints } from "./projektwissen";
+import { geteilteSeitenEndpoints } from "./geteilte-seiten";
 import { sucheEndpoints } from "./suche";
 import { agentenarbeitEndpoints } from "./agentenarbeit";
 import { syncEndpoints } from "./sync";
 import { uebernahmeEndpoints } from "./uebernahme";
+import { seitenimportEndpoints } from "./seitenimport";
 import { betriebEndpoints } from "./betrieb";
 import { dateienEndpoints } from "./dateien";
+import { dateiablageEndpoints } from "./dateiablage";
+import { dateipapierkorbEndpoints } from "./dateipapierkorb";
+import { ortspapierkorbEndpoints } from "./ortspapierkorb";
 import { ansichtenEndpoints } from "./ansichten";
 import { automatisierungEndpoints } from "./automatisierung";
 import { zusammenarbeitEndpoints } from "./zusammenarbeit";
 import { verweiseEndpoints } from "./verweise";
+import { basesEndpoints } from "./bases";
+import { boardInhaltEndpoints } from "./board-inhalt";
+import { boardsEndpoints } from "./boards";
+import { persoenlichEndpoints } from "./persoenlich";
+import { symboleEndpoints } from "./symbole";
+import { uebergabeEndpoints } from "./uebergabe";
 
 /** Every area is registered already: a new endpoint only changes the file of its area. */
 export const endpoints = collectEndpoints([
   plattformEndpoints,
   zugriffEndpoints,
+  rollenEndpoints,
   katalogeEndpoints,
   aufgabenEndpoints,
+  zeitplanEndpoints,
   felderEndpoints,
   projektwissenEndpoints,
+  geteilteSeitenEndpoints,
   sucheEndpoints,
   agentenarbeitEndpoints,
   syncEndpoints,
   uebernahmeEndpoints,
+  seitenimportEndpoints,
   betriebEndpoints,
   dateienEndpoints,
+  dateiablageEndpoints,
+  dateipapierkorbEndpoints,
+  ortspapierkorbEndpoints,
   ansichtenEndpoints,
   automatisierungEndpoints,
   zusammenarbeitEndpoints,
   verweiseEndpoints,
+  basesEndpoints,
+  boardsEndpoints,
+  boardInhaltEndpoints,
+  persoenlichEndpoints,
+  symboleEndpoints,
+  uebergabeEndpoints,
 ]);

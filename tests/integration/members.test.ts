@@ -1,5 +1,7 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { actionId, invoke } from "./forms";
+import { offered } from "./frame";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 
 // Member management through the pages and server actions of /workspaces/<id>/mitglieder, as seen
@@ -65,58 +67,33 @@ function get(pathname: string, cookie?: string): Promise<Response> {
   });
 }
 
-type Fields = [string, string][];
-type Kind = "add" | "role" | "remove";
-
-function attribute(input: string, name: string): string {
-  return (input.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? "")
-    .replace(/&quot;/g, '"')
-    .replace(/&#x27;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&");
+/** The start page leads on to the projects of a workspace. */
+async function home(cookie: string): Promise<string> {
+  const response = await fetch(new URL("/", baseUrl), {
+    headers: { Cookie: cookie },
+  });
+  return response.text();
 }
 
-/** The server action references of the three form kinds, as a browser without JavaScript sends them. */
-function templates(html: string): Record<Kind, Fields> {
-  const result = {} as Record<Kind, Fields>;
-  for (const form of html.match(/<form[^>]*>[\s\S]*?<\/form>/g) ?? []) {
-    const kind: Kind = form.includes('name="email"')
-      ? "add"
-      : form.includes("<select")
-        ? "role"
-        : "remove";
-    if (!form.includes('name="workspaceId"')) continue;
-    result[kind] ??= (form.match(/<input[^>]*type="hidden"[^>]*>/g) ?? []).map(
-      (input): [string, string] => [
-        attribute(input, "name"),
-        attribute(input, "value"),
-      ],
-    );
-  }
-  expect(Object.keys(result).sort()).toEqual(["add", "remove", "role"]);
-  return result;
-}
+const ACTIONS = {
+  add: "addMemberAction",
+  role: "changeRoleAction",
+  remove: "removeMemberAction",
+} as const;
+type Kind = keyof typeof ACTIONS;
+const actions = {} as Record<Kind, string>;
 
-const OWN = new Set(["workspaceId", "userId", "roleId", "email", "name"]);
-
-function act(
-  tmpl: Fields,
+/** Calls an action like the page does, with any cookie, and gives what it answered. */
+const act = (
+  kind: Kind,
   cookie: string,
   workspace: string,
   input: Record<string, string>,
-): Promise<Response> {
-  const body = new FormData();
-  for (const [key, value] of tmpl) if (!OWN.has(key)) body.append(key, value);
-  body.append("workspaceId", workspace);
-  for (const [key, value] of Object.entries(input)) body.append(key, value);
-  return fetch(new URL(path(workspace), baseUrl), {
-    method: "POST",
-    headers: { Origin: origin, Cookie: cookie },
-    body,
-    redirect: "manual",
-  });
-}
+): Promise<string> =>
+  invoke(path(workspace), cookie, actions[kind], [
+    ["workspaceId", workspace],
+    ...Object.entries(input),
+  ]);
 
 const members = (workspace: string) =>
   psql(
@@ -177,8 +154,6 @@ const accept = (token: string) =>
       password: randomBytes(18).toString("base64url"),
     }),
   });
-
-let tmpl: Record<Kind, Fields>;
 
 beforeAll(async () => {
   const secret = compose([
@@ -245,9 +220,9 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
   ].join(",")};`,
   );
   expect(out).not.toContain("ERROR");
-  const page = await get(path(ws.w1), cookies.admin);
-  expect(page.status).toBe(200);
-  tmpl = templates(await page.text());
+  for (const kind of Object.keys(ACTIONS) as Kind[]) {
+    actions[kind] = await actionId(path(ws.w1), cookies.admin, ACTIONS[kind]);
+  }
 });
 
 afterAll(async () => {
@@ -256,8 +231,7 @@ afterAll(async () => {
     "postgres",
     `DELETE FROM app.invitation WHERE email LIKE '%-${run}@buketz.test';
 DELETE FROM app.workspace WHERE name LIKE '% ${run}';
-DELETE FROM app.auth_user WHERE id IN (${list}) OR email LIKE '%-${run}@buketz.test';
-DELETE FROM app.auth_rate_limit;`,
+DELETE FROM app.auth_user WHERE id IN (${list}) OR email LIKE '%-${run}@buketz.test';`,
   );
   if (mailIds.length > 0) {
     await fetch(`${mailpitUrl}/api/v1/messages`, {
@@ -299,12 +273,14 @@ describe("members page", () => {
     );
   });
 
-  it("links the page from the start page for admins only", async () => {
-    expect(await (await get("/", cookies.admin)).text()).toContain(path(ws.w1));
+  it("offers the page to admins only", async () => {
+    expect(offered(await home(cookies.admin), ws.w1)).toMatchObject({
+      canManageMembers: true,
+    });
     for (const n of ["member", "guest"] as const) {
-      expect(await (await get("/", cookies[n])).text(), n).not.toContain(
-        path(ws.w1),
-      );
+      expect(offered(await home(cookies[n]), ws.w1), n).toMatchObject({
+        canManageMembers: false,
+      });
     }
   });
 });
@@ -313,20 +289,20 @@ describe("member operations need the permission and a confirmed TOTP", () => {
   it("refuses every operation to a member, a guest, a stranger, a foreign admin and an admin without TOTP", async () => {
     const before = members(ws.w1);
     for (const n of ["member", "guest", "x", "other", "admin2"] as const) {
-      await act(tmpl.add, cookies[n], ws.w1, {
+      await act("add", cookies[n], ws.w1, {
         email: email("target"),
         roleId: role("admin"),
       });
-      await act(tmpl.role, cookies[n], ws.w1, {
+      await act("role", cookies[n], ws.w1, {
         userId: ids.member,
         roleId: role("admin"),
       });
-      await act(tmpl.role, cookies[n], ws.w1, {
+      await act("role", cookies[n], ws.w1, {
         userId: ids[n],
         roleId: role("admin"),
       });
-      await act(tmpl.remove, cookies[n], ws.w1, { userId: ids.guest });
-      await act(tmpl.remove, cookies[n], ws.w1, { userId: ids.admin });
+      await act("remove", cookies[n], ws.w1, { userId: ids.guest });
+      await act("remove", cookies[n], ws.w1, { userId: ids.admin });
       expect(members(ws.w1), n).toBe(before);
     }
     expect(membershipCount(email("target"))).toBe("0");
@@ -341,39 +317,34 @@ describe("member operations need the permission and a confirmed TOTP", () => {
 
 describe("adding members", () => {
   it("makes an existing account a member at once and mails it", async () => {
-    const response = await act(tmpl.add, cookies.admin, ws.w1, {
+    const response = await act("add", cookies.admin, ws.w1, {
       email: email("target").toUpperCase(),
       roleId: role("guest"),
     });
-    expect(response.status).toBe(200);
-    expect(await response.text()).toContain("ist jetzt Mitglied");
+    expect(response).toContain("ist jetzt Mitglied");
     expect(roleOf(ws.w1, "target")).toBe("guest");
     expect(await latestMail(email("target"), 1)).toContain(wsName("w1"));
-    expect(await (await get("/", cookies.target)).text()).toContain(
-      wsName("w1"),
-    );
+    expect(await home(cookies.target)).toContain(wsName("w1"));
 
-    const again = await act(tmpl.add, cookies.admin, ws.w1, {
+    const again = await act("add", cookies.admin, ws.w1, {
       email: email("target"),
       roleId: role("admin"),
     });
-    expect(await again.text()).toContain("schon Mitglied");
+    expect(again).toContain("schon Mitglied");
     expect(roleOf(ws.w1, "target")).toBe("guest");
   });
 
   it("rejects an invalid address and a role of another workspace", async () => {
     const before = members(ws.w1);
-    await act(tmpl.add, cookies.admin, ws.w1, {
+    await act("add", cookies.admin, ws.w1, {
       email: "no-address",
       roleId: role("guest"),
     });
-    const foreign = await act(tmpl.add, cookies.admin, ws.w1, {
+    const foreign = await act("add", cookies.admin, ws.w1, {
       email: email("x"),
       roleId: customRoleW2,
     });
-    expect(await foreign.text()).toContain(
-      "Rolle gibt es in diesem Workspace nicht",
-    );
+    expect(foreign).toContain("Rolle gibt es in diesem Workspace nicht");
     expect(members(ws.w1)).toBe(before);
     expect(
       psql(
@@ -385,12 +356,12 @@ describe("adding members", () => {
 
   it("invites an unknown address with workspace and role, and accepting creates one membership", async () => {
     const address = email("newbie");
-    const response = await act(tmpl.add, cookies.admin, ws.w1, {
+    const response = await act("add", cookies.admin, ws.w1, {
       email: address,
       roleId: role("member"),
       name: "Newbie",
     });
-    expect(await response.text()).toContain(`Einladung an ${address}`);
+    expect(response).toContain(`Einladung an ${address}`);
     expect(
       psql(
         "postgres",
@@ -430,12 +401,12 @@ describe("adding members", () => {
 
   it("turns all open workspace invitations of an address into memberships when one is accepted", async () => {
     const address = email("multi");
-    await act(tmpl.add, cookies.admin, ws.w1, {
+    await act("add", cookies.admin, ws.w1, {
       email: address,
       roleId: role("member"),
     });
     const first = await invitationToken(address, 1);
-    await act(tmpl.add, cookies.other, ws.w2, {
+    await act("add", cookies.other, ws.w2, {
       email: address,
       roleId: role("guest"),
     });
@@ -448,7 +419,7 @@ describe("adding members", () => {
       ),
     ).toBe("2");
     // Expired invitations stay as they are.
-    await act(tmpl.add, cookies.aa, ws.w4, {
+    await act("add", cookies.aa, ws.w4, {
       email: address,
       roleId: role("guest"),
     });
@@ -479,38 +450,33 @@ describe("adding members", () => {
 
 describe("changing roles and removing members", () => {
   it("changes a role and rejects a role of another workspace", async () => {
-    const changed = await act(tmpl.role, cookies.admin, ws.w1, {
+    await act("role", cookies.admin, ws.w1, {
       userId: ids.member,
       roleId: role("guest"),
     });
-    expect(await changed.text()).toContain("Rolle geändert");
     expect(roleOf(ws.w1, "member")).toBe("guest");
-    await act(tmpl.role, cookies.admin, ws.w1, {
+    await act("role", cookies.admin, ws.w1, {
       userId: ids.member,
       roleId: customRoleW2,
     });
     expect(roleOf(ws.w1, "member")).toBe("guest");
     // A foreign account is not a member of this workspace.
-    const stranger = await act(tmpl.role, cookies.admin, ws.w1, {
+    const stranger = await act("role", cookies.admin, ws.w1, {
       userId: ids.x,
       roleId: role("guest"),
     });
-    expect(await stranger.text()).toContain("kein Mitglied");
+    expect(stranger).toContain("kein Mitglied");
     expect(membershipCount(email("x"))).toBe("0");
   });
 
   it("removes a member, who then no longer sees the workspace in the same session", async () => {
-    expect(await (await get("/", cookies.removable)).text()).toContain(
-      wsName("w1"),
-    );
-    const response = await act(tmpl.remove, cookies.admin, ws.w1, {
+    expect(await home(cookies.removable)).toContain(wsName("w1"));
+    const response = await act("remove", cookies.admin, ws.w1, {
       userId: ids.removable,
     });
-    expect(await response.text()).toContain("Mitglied entfernt");
+    expect(response).toContain("Mitglied entfernt");
     expect(membershipCount(email("removable"))).toBe("0");
-    expect(await (await get("/", cookies.removable)).text()).not.toContain(
-      wsName("w1"),
-    );
+    expect(await home(cookies.removable)).not.toContain(wsName("w1"));
     expect((await get(path(ws.w1), cookies.removable)).status).toBe(404);
     // Members of the other workspace are untouched.
     expect(roleOf(ws.w2, "other")).toBe("admin");
@@ -529,13 +495,8 @@ describe("changing roles and removing members", () => {
       },
     ];
     for (const input of attempts) {
-      const response = await act(
-        tmpl[input.kind],
-        cookies.solo,
-        ws.w3,
-        input.fields,
-      );
-      expect(await response.text()).toContain("letzte Person");
+      const response = await act(input.kind, cookies.solo, ws.w3, input.fields);
+      expect(response).toContain("letzte Person");
       expect(members(ws.w3)).toBe(`${email("solo")}:admin`);
     }
   });
@@ -543,8 +504,8 @@ describe("changing roles and removing members", () => {
   it("keeps one admin when two admins remove each other at once", async () => {
     for (let i = 0; i < 3; i += 1) {
       await Promise.all([
-        act(tmpl.remove, cookies.aa, ws.w4, { userId: ids.bb }),
-        act(tmpl.remove, cookies.bb, ws.w4, { userId: ids.aa }),
+        act("remove", cookies.aa, ws.w4, { userId: ids.bb }),
+        act("remove", cookies.bb, ws.w4, { userId: ids.aa }),
       ]);
       expect(
         psql(
@@ -569,7 +530,7 @@ describe("owners", () => {
     who: Name,
     kind: Kind,
     fields: Record<string, string>,
-  ) => (await act(tmpl[kind], cookies[who], ws.w5, fields)).text();
+  ) => act(kind, cookies[who], ws.w5, fields);
 
   it("are out of reach of an admin", async () => {
     const before = members(ws.w5);
@@ -637,15 +598,19 @@ describe("owners", () => {
   it("appoint and dismiss each other, but the last one stays", async () => {
     const change = (userId: string, key: string) =>
       operate("owner", "role", { userId, roleId: role(key) });
-    expect(await change(ids.deputy, "owner")).toContain("Rolle geändert");
-    expect(await change(ids.deputy, "admin")).toContain("Rolle geändert");
-    expect(await change(ids.owner2, "admin")).toContain("Rolle geändert");
+    await change(ids.deputy, "owner");
+    expect(roleOf(ws.w5, "deputy")).toBe("owner");
+    await change(ids.deputy, "admin");
+    expect(roleOf(ws.w5, "deputy")).toBe("admin");
+    await change(ids.owner2, "admin");
+    expect(roleOf(ws.w5, "owner2")).toBe("admin");
     expect(await change(ids.owner, "admin")).toContain("letzte aktive Owner");
     expect(await operate("owner", "remove", { userId: ids.owner })).toContain(
       "letzte aktive Owner",
     );
     expect(roleOf(ws.w5, "owner")).toBe("owner");
-    expect(await change(ids.owner2, "owner")).toContain("Rolle geändert");
+    await change(ids.owner2, "owner");
+    expect(roleOf(ws.w5, "owner2")).toBe("owner");
   });
 
   it("keep one when two remove each other at once", async () => {

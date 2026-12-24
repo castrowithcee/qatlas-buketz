@@ -4,7 +4,7 @@
 
 :::style{background="yellow" align="right"}
 **fett***kursiv*~~durch~~`code`:u[unter][Link](https://example.org/a?b=1 "Titel"):color[bunt]{text="red" background="gray"}\
-:ref[Plan \[Entwurf\]]{page="page-1"}:ref[Aufgabe | 1]{task="task-1"}:ref[Projekt \*A\*]{project="project-1"}:ref[nicht verfügbar]{teamspace="teamspace-1"}:ref[bericht_final.pdf]{file="file-1"}:web[Post]{href="mailto:a@example.org"}:mention[Anna]{account="account-1"}
+:ref[Plan \[Entwurf\]]{page="page-1"}:ref[Aufgabe | 1]{task="task-1"}:ref[Projekt \*A\*]{project="project-1"}:ref[Keine Berechtigung]{teamspace="teamspace-1"}:ref[bericht_final.pdf]{file="file-1"}:web[Post]{href="mailto:a@example.org"}:mention[Anna]{account="account-1"}
 :::
 
 ::unsupported[paragraph: Verlauf:]{#block0000003}
@@ -57,7 +57,7 @@ links
 
 ::file[bericht_final.pdf]{#block0000038 file="file-3"}
 
-::database[Kontakte]{#block0000039 database="database-1" view="view-1"}
+::base[Kontakte]{#block0000039 base="base-1" view="view-1"}
 
 ::bookmark[Plan \[Entwurf\]]{#block0000040 page="page-2"}
 

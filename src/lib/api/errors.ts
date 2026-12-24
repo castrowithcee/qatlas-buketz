@@ -1,9 +1,13 @@
+import type { FormulaError } from "@/lib/formulas";
+
 /**
  * The one error shape of /api/v1: { error: { code, message, field?, next } }. The code is stable
  * and machine readable, message is for people, field names the offending input where there is one,
  * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 413, 422, 429, 503 (and 500
  * for faults). A version conflict also carries currentVersion, a refused content of a page the blocks
- * or losses it is about, and a refused description of a task the one that is there now.
+ * or losses it is about, that of a board the elements, a refused move of files the tasks that keep
+ * them, a refused list of objects those that refuse, a refused description of a task the one that is
+ * there now, and a refused formula its errors.
  */
 
 export type ApiErrorStatus =
@@ -21,13 +25,35 @@ export type ApiErrorBody = {
 
 /**
  * A refusal is stored under its Idempotency-Key like every answer, so nothing beyond what the same
- * request gets when it succeeds. Of pages only IDs and kinds, never content.
+ * request gets when it succeeds. Of pages, boards and tasks only IDs, kinds and names of fields, never content.
  */
 type ApiErrorDetails = {
   blocks?: string[];
+  elements?: { id: string; field: string | null }[];
   losses?: { id: string | null; kind: string }[];
+  tasks?: { id: string; isInTrash: boolean }[];
+  refused?: RefusedItem[];
   current?: { description: string; descriptionRevision: number };
+  limit?: { name: LimitName; value: number; retryAfter: number };
+  formulaErrors?: FormulaError[];
 };
+
+/** One of several objects that a call names together, and why nothing was done with any of them. */
+export type RefusedItem = {
+  id: string;
+  code: "not_found" | "forbidden" | "version_conflict";
+  currentVersion?: number;
+};
+
+/** The limits a 429 may be about. */
+export type LimitName =
+  | "requests"
+  | "changes"
+  | "search"
+  | "exports"
+  | "concurrent"
+  | "concurrent_exports"
+  | "link_previews";
 
 export type ApiErrorInit = {
   status: ApiErrorStatus;
@@ -61,17 +87,26 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
         ? {}
         : { currentVersion: init.currentVersion }),
       ...(init.blocks === undefined ? {} : { blocks: init.blocks }),
+      ...(init.elements === undefined ? {} : { elements: init.elements }),
       ...(init.losses === undefined ? {} : { losses: init.losses }),
+      ...(init.tasks === undefined ? {} : { tasks: init.tasks }),
+      ...(init.refused === undefined ? {} : { refused: init.refused }),
       ...(init.current === undefined ? {} : { current: init.current }),
+      ...(init.limit === undefined ? {} : { limit: init.limit }),
+      ...(init.formulaErrors === undefined
+        ? {}
+        : { formulaErrors: init.formulaErrors }),
     },
   };
 }
+
+const wholeSeconds = (seconds: number) => Math.max(1, Math.ceil(seconds));
 
 export function errorResponse(init: ApiErrorInit): Response {
   const headers = new Headers(API_BASE_HEADERS);
   if (init.status === 401) headers.set("WWW-Authenticate", "Bearer");
   if (init.retryAfter !== undefined) {
-    headers.set("Retry-After", String(Math.max(1, Math.ceil(init.retryAfter))));
+    headers.set("Retry-After", String(wholeSeconds(init.retryAfter)));
   }
   return Response.json(errorBody(init), { status: init.status, headers });
 }
@@ -167,6 +202,23 @@ export const errors = {
       field,
       next: next ?? "Reload the resource and retry with its current state.",
     }),
+  /** With the first of the tasks. */
+  fileAttached: (tasks: NonNullable<ApiErrorDetails["tasks"]>, total: number) =>
+    new ApiError({
+      status: 409,
+      code: "file_attached",
+      message: `Nothing was changed. ${total} tasks that are not in the target have one of the files attached and would lose it.`,
+      next: "Put the tasks into the target project too, or detach the files first.",
+      tasks,
+    }),
+  itemsRefused: (refused: RefusedItem[]) =>
+    new ApiError({
+      status: 409,
+      code: "items_refused",
+      message: `Nothing was changed. ${refused.length} of the named objects cannot take part.`,
+      next: "Leave out those in 'refused', or read them again and send their current versions.",
+      refused,
+    }),
   groupRolledBack: () =>
     new ApiError({
       status: 409,
@@ -214,22 +266,44 @@ export const errors = {
       field: "Idempotency-Key",
       next: "Use a new key for a new request. Repeat a request unchanged.",
     }),
-  rateLimited: (retryAfter: number) =>
-    new ApiError({
+  rateLimited: (
+    retryAfter: number,
+    limit?: { name: LimitName; value: number },
+    message = "Too many requests.",
+    /** Another way to go on, a sentence. */
+    hint?: string,
+  ) => {
+    const seconds = wholeSeconds(retryAfter);
+    const next = `Wait ${seconds} seconds (see Retry-After) and retry.`;
+    return new ApiError({
       status: 429,
       code: "rate_limited",
-      message: "Too many requests.",
-      next: `Wait ${Math.max(1, Math.ceil(retryAfter))} seconds (see Retry-After) and retry.`,
+      message,
+      next: hint ? `${next} ${hint}` : next,
       retryAfter,
-    }),
+      ...(limit ? { limit: { ...limit, retryAfter: seconds } } : {}),
+    });
+  },
   /** Not stored, so a repetition with the same Idempotency-Key executes. */
-  unavailable: (retryAfter = 5) =>
+  unavailable: (
+    retryAfter = 5,
+    message = "There is no capacity for this request at the moment.",
+  ) =>
     new ApiError({
       status: 503,
       code: "unavailable",
-      message: "There is no capacity for this request at the moment.",
+      message,
       next: "Repeat the request unchanged, see Retry-After.",
       retryAfter,
+    }),
+  /** Asking again changes nothing. */
+  calculationTooLong: () =>
+    new ApiError({
+      status: 422,
+      code: "calculation_too_long",
+      message:
+        "The formulas that the request filters, sorts, groups or summarizes by take too long for all entries of the table.",
+      next: "Narrow the filter by other fields, or simplify the formula.",
     }),
   internal: () =>
     new ApiError({

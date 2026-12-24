@@ -8,7 +8,15 @@ import {
   within,
 } from "@testing-library/react";
 import { EditorView } from "@tiptap/pm/view";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { BlockMenu } from "./block-handle";
 import { blockMenu, type MenuEntry } from "./block-menu";
 import { applyChange } from "./change";
@@ -55,7 +63,7 @@ function Tools({ editor }: Pick<Opened, "editor">) {
     <div>
       <BlockMenu editor={editor} />
       <SlashMenu editor={editor} />
-      <FormatBar editor={editor} />
+      <FormatBar editor={editor} onNotice={() => {}} />
     </div>
   );
 }
@@ -103,7 +111,8 @@ describe("FormatBar", () => {
     expect(bold.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(bold);
     expect(bold.getAttribute("aria-pressed")).toBe("true");
-    const menu = within(bar).getByRole("menu", { name: "Hintergrund" });
+    const colors = within(bar).getByRole("menu", { name: "Farbe" });
+    const menu = within(colors).getByRole("group", { name: "Hintergrund" });
     fireEvent.click(within(menu).getByText("Gelb"));
     expect(editor.outline()).toBe('p("Text"~color+bold)');
     act(() => void editor.editor.commands.setTextSelection(1));
@@ -115,6 +124,10 @@ describe("FormatBar", () => {
     act(() => editor.select("Text", "Text"));
     fireEvent.keyDown(editor.view.dom, { key: "F10", altKey: true });
     const focused = () => document.activeElement!.getAttribute("aria-label");
+    expect(document.activeElement!.textContent).toBe(
+      "Umwandeln in, jetzt Text",
+    );
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
     expect(focused()).toBe("Fett");
     fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
     expect(focused()).toBe("Kursiv");
@@ -128,7 +141,9 @@ describe("FormatBar", () => {
     const editor = open(p("Text"));
     fireEvent.keyDown(editor.view.dom, { key: "F10", altKey: true });
     act(() => editor.select("Text", "Text"));
-    expect(document.activeElement!.getAttribute("aria-label")).toBe("Fett");
+    expect(document.activeElement!.textContent).toBe(
+      "Umwandeln in, jetzt Text",
+    );
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     act(() => void editor.editor.commands.setTextSelection(1));
     act(() => editor.select("Text", "Text"));
@@ -142,11 +157,11 @@ describe("FormatBar", () => {
     const input = screen.getByRole("textbox", { name: "Adresse" });
     expect(document.activeElement).toBe(input);
     fireEvent.change(input, { target: { value: "javascript:alert(1)" } });
-    fireEvent.submit(input);
+    fireEvent.keyDown(input, { key: "Enter" });
     expect(screen.getByRole("alert").textContent).toContain("geht nicht");
     expect(editor.outline()).toBe('p("Text")');
     fireEvent.change(input, { target: { value: "example.org" } });
-    fireEvent.submit(input);
+    fireEvent.keyDown(input, { key: "Enter" });
     expect(JSON.stringify(editor.page())).toContain("https://example.org");
     expect(screen.queryByRole("textbox", { name: "Adresse" })).toBeNull();
     expect(document.activeElement).toBe(editor.view.dom);
@@ -246,6 +261,19 @@ describe("a section that opens", () => {
     expect(isOpen(editor)).toBe(true);
     expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("opens for the block that the address names", async () => {
+    const seen = vi.spyOn(Element.prototype, "scrollIntoView");
+    location.hash = "#block-bbbbbbbbbbbb";
+    onTestFinished(() => void (location.hash = ""));
+    const inside = block("detailsContent", null, {}, p("Ziel", "bbbbbbbbbbbb"));
+    const editor = openEditor([
+      block("details", "a", {}, details.content![0] as object, inside),
+    ]);
+    await new Promise((done) => requestAnimationFrame(done));
+    expect(isOpen(editor)).toBe(true);
+    expect((seen.mock.contexts[0] as Element).textContent).toBe("Ziel");
   });
 
   it("never hides the cursor", () => {

@@ -6,7 +6,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { shareTaskAction, type SharePreview } from "../share-actions";
 import { ProjectList } from "./project-list";
 
@@ -14,6 +14,10 @@ const router = { back: vi.fn(), replace: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("../share-actions", () => ({ shareTaskAction: vi.fn() }));
 
+// happy-dom knows no popovers.
+beforeAll(() => {
+  HTMLElement.prototype.hidePopover ??= () => {};
+});
 afterEach(cleanup);
 
 const preview: SharePreview = {
@@ -30,6 +34,7 @@ const preview: SharePreview = {
     { id: "2", name: "Ben", roleName: "Leser", external: false },
   ],
   releasesAssignee: false,
+  personalAndTeam: false,
   message: null,
 };
 const show = () =>
@@ -41,22 +46,46 @@ const show = () =>
       targets={[{ id: "b", name: "Bad" }]}
     />,
   );
-const click = (name: string) =>
+const click = (name: string | RegExp) =>
   act(async () => {
     fireEvent.click(screen.getByRole("button", { name }));
   });
 const choose = async () => {
-  fireEvent.change(screen.getByLabelText("Weiteres Projekt"), {
-    target: { value: "b" },
-  });
+  await click(/^Weiteres Projekt:/);
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Bad" }));
   await click("Vorschau");
 };
 
 describe("ProjectList", () => {
+  it("is closed until there is something to see", async () => {
+    const { container } = show();
+    const details = container.querySelector("details")!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")?.textContent).toBe(
+      "Weitere Projekte",
+    );
+  });
+
   it("offers no removal that is not allowed and counts hidden projects", () => {
     show();
     expect(screen.getByText("2 Projekte ohne Zugriff")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /entfernen/ })).toBe(null);
+  });
+
+  it("says who decides where the team and a personal area have the task", async () => {
+    const rule = /^Solange die Aufgabe in einem Teamprojekt liegt/;
+    vi.mocked(shareTaskAction).mockResolvedValueOnce(preview);
+    show();
+    await choose();
+    expect(screen.queryByText(rule)).toBe(null);
+    vi.mocked(shareTaskAction).mockResolvedValueOnce({
+      ...preview,
+      personalAndTeam: true,
+      releasesAssignee: true,
+    });
+    await choose();
+    expect(screen.getByText(rule)).toBeTruthy();
+    expect(screen.getByText(/wird ausgetragen/)).toBeTruthy();
   });
 
   it("shows who is new, marking externals, before it can be confirmed", async () => {
@@ -93,8 +122,8 @@ describe("ProjectList", () => {
     await click("Bestätigen");
     expect(screen.getByRole("alert").textContent).toContain("Keine Antwort");
     expect(
-      screen.getByLabelText<HTMLSelectElement>("Weiteres Projekt").value,
-    ).toBe("b");
+      screen.getByRole("button", { name: "Weiteres Projekt: Bad" }),
+    ).toBeTruthy();
   });
 
   it("goes back to the view behind a sheet once the task left this project", async () => {

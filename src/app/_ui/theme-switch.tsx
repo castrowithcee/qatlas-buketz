@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { classifyPath } from "@/lib/auth/routes";
 import { Segmented } from "./choice";
 import { THEME_COOKIE, themeColor, themeOf, type Theme } from "./theme";
 
@@ -21,7 +22,9 @@ function apply(theme: Theme) {
   dispatchEvent(new Event(APPLIED));
 }
 
-function applyStored() {
+export function applyStoredTheme() {
+  // Public pages read nothing of whoever opens them: they stay with the system.
+  if (classifyPath(location.pathname) === "public-share") return;
   const found = document.cookie
     .split("; ")
     .find((part) => part.startsWith(`${THEME_COOKIE}=`));
@@ -32,12 +35,12 @@ function applyStored() {
 export function ThemeSync() {
   useEffect(() => {
     const channel = new BroadcastChannel(THEME_CHANNEL);
-    channel.onmessage = applyStored;
+    channel.onmessage = applyStoredTheme;
     // A page restored from the back/forward cache missed the message.
-    addEventListener("pageshow", applyStored);
+    addEventListener("pageshow", applyStoredTheme);
     return () => {
       channel.close();
-      removeEventListener("pageshow", applyStored);
+      removeEventListener("pageshow", applyStoredTheme);
     };
   }, []);
   return null;
@@ -48,7 +51,7 @@ function subscribe(listener: () => void) {
   return () => removeEventListener(APPLIED, listener);
 }
 
-function choose(theme: Theme) {
+export function chooseTheme(theme: Theme) {
   const age = theme === "system" ? 0 : 31_536_000;
   document.cookie = `${THEME_COOKIE}=${theme}; Path=/; Max-Age=${age}; SameSite=Lax`;
   apply(theme);
@@ -57,24 +60,35 @@ function choose(theme: Theme) {
   channel.close();
 }
 
-/** `initial` is what the server read from the cookie. */
-export function ThemeSwitch({ initial }: { initial: Theme }) {
-  const theme = useSyncExternalStore(
+/** The chosen theme; `initial` until the page is hydrated. */
+export function useTheme(initial: Theme): Theme {
+  return useSyncExternalStore(
     subscribe,
     () => themeOf(document.documentElement.dataset.theme),
     () => initial,
   );
+}
+
+/** `initial` is what the server read from the cookie. */
+export function ThemeSwitch({
+  initial,
+  name = "theme",
+}: {
+  initial: Theme;
+  name?: string;
+}) {
+  const theme = useTheme(initial);
   return (
     <Segmented
       label="Farbschema"
-      name="theme"
+      name={name}
       value={theme}
       options={[
         { id: "system", label: "Wie das System" },
         { id: "light", label: "Hell" },
         { id: "dark", label: "Dunkel" },
       ]}
-      onChange={choose}
+      onChange={chooseTheme}
     />
   );
 }

@@ -17,16 +17,32 @@ import {
   vi,
 } from "vitest";
 import type { PageAnswer } from "./page-actions";
-import { PageCommands } from "./page-commands";
+import type { NavWorkspace } from "./nav-entries";
+import { OwnPlacesProvider } from "./own-places";
+import { PageCommands, PageMenu } from "./page-commands";
+import { dropZone } from "./drag";
 import { PageTree } from "./page-tree";
+import { reloadPlace } from "./page-tree-store";
+import { offerUndo, UndoHost } from "./undo";
 
-const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+const router = vi.hoisted(() => ({
+  push: vi.fn(),
+  replace: vi.fn(),
+  refresh: vi.fn(),
+}));
 const location = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => location.pathname,
   useRouter: () => router,
 }));
 const pageAction = vi.hoisted(() => vi.fn());
+vi.mock("./share-actions", () => ({
+  loadSharesAction: async () => ({
+    tone: "info",
+    message: "",
+    list: { shares: [], roles: [], groups: [], takesGroups: true },
+  }),
+}));
 vi.mock("./page-actions", () => ({ pageAction }));
 
 type Stored = {
@@ -84,6 +100,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  offerUndo(null);
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -131,13 +149,114 @@ describe("the menu of a page", () => {
         .map(({ textContent }) => textContent),
     ).toEqual([
       "Umbenennen",
+      "Symbol ändern",
       "Unterseite anlegen",
       "Typ ändern",
+      "Beobachten",
+      "Stummschalten",
       "Nach oben",
       "Nach unten",
+      "Einrücken",
+      "Ausrücken",
       "Umhängen",
       "An anderen Ort verschieben",
+      "Als Archiv exportieren",
+      "Löschen",
     ]);
+  });
+
+  it("offers handing over in an own place, to places of the team only", async () => {
+    pages = [];
+    render(
+      <OwnPlacesProvider
+        workspaces={[
+          {
+            ownPlaces: [place.id],
+            personalProjects: ["mine"],
+          } as unknown as NavWorkspace,
+        ]}
+      >
+        <PageCommands workspaceId="w" place={place} canEdit>
+          <PageMenu
+            place={place}
+            page={{ ...page("a"), hasChildren: false }}
+            steps={{}}
+            parents={[]}
+          />
+        </PageCommands>
+      </OwnPlacesProvider>,
+    );
+    answer = () => ({
+      status: "places",
+      message: "",
+      places: [
+        { id: "mine", kind: "project", name: "Meins" },
+        { id: "q", kind: "teamspace", name: "Lager" },
+      ],
+    });
+    await choose("a", "Ans Team übergeben");
+    const dialog = screen.getByRole("dialog", {
+      name: "„Seite a“ ans Team übergeben",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /^Teamspace oder Projekt:/ }),
+    );
+    expect(
+      screen
+        .getAllByRole("menuitemradio")
+        .map(({ textContent }) => textContent),
+    ).toEqual(["Lager"]);
+  });
+
+  it("offers sharing to who manages the place, also where nothing can be edited", async () => {
+    render(
+      <PageCommands
+        workspaceId="w"
+        place={place}
+        canEdit={false}
+        sharesFrom="Handbuch"
+      >
+        <PageMenu
+          place={place}
+          page={{ ...page("a"), hasChildren: false }}
+          steps={null}
+          parents={[]}
+        />
+      </PageCommands>,
+    );
+    expect(
+      openMenu("a")
+        .getAllByRole("menuitem")
+        .map(({ textContent }) => textContent),
+    ).toEqual([
+      "Beobachten",
+      "Stummschalten",
+      "Teilen",
+      "Als Archiv exportieren",
+    ]);
+    await choose("a", "Teilen");
+    expect(
+      screen.getByRole("dialog", { name: "„Seite a“ teilen" }).textContent,
+    ).toContain("Alle mit Zugriff auf Handbuch");
+  });
+
+  it("downloads the archive of a page, with its subpages if it has any", async () => {
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.getAttribute("href")!);
+    });
+    await show(page("a"), page("a1", "a"), page("b"));
+    expect(
+      openMenu("b").queryByRole("menuitem", {
+        name: "Mit Unterseiten als Archiv exportieren",
+      }),
+    ).toBeNull();
+    await choose("a", "Als Archiv exportieren");
+    await choose("a", "Mit Unterseiten als Archiv exportieren");
+    const archive = `/api/v1/pages/${run}a/export/archive`;
+    expect(saved).toEqual([archive, `${archive}?subpages=true`]);
   });
 
   it("leads to the form for a subpage", async () => {
@@ -169,6 +288,32 @@ describe("the menu of a page", () => {
       after: `${run}a`,
     });
     expect(screen.getByRole("status").textContent).toBe("Erledigt.");
+  });
+
+  it("moves a page below the one before it and back behind its parent", async () => {
+    await show(page("a"), page("b"), page("b1", "b"), page("b2", "b"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Unterseiten von Seite b" }),
+    );
+    await settle();
+    const disabled = (id: string) =>
+      ["Einrücken", "Ausrücken"].map(
+        (name) =>
+          openMenu(id).getByRole<HTMLButtonElement>("menuitem", { name })
+            .disabled,
+      );
+    expect(disabled("a")).toEqual([true, true]);
+    expect(disabled("b1")).toEqual([true, false]);
+
+    await choose("b2", "Einrücken");
+    expect(asked.at(-1)).toMatchObject({
+      intent: "move",
+      parentId: `${run}b1`,
+    });
+    // To the end of the pages below.
+    expect(asked.at(-1)).not.toHaveProperty("after");
+    await choose("b2", "Ausrücken");
+    expect(asked.at(-1)).toMatchObject({ parentId: "", after: `${run}b` });
   });
 
   it("shows the new order at once and says why something was refused", async () => {
@@ -297,11 +442,19 @@ describe("the sheets", () => {
     expect(document.activeElement).toBe(trigger("a1"));
   });
 
+  const files = {
+    moving: 2,
+    left: [{ id: "f", name: "Plan.pdf" }],
+    leftHidden: 1,
+    copyable: 1,
+    isTooMuchToCopy: false,
+  };
   const preview = (
     seen: string,
     pageCount: number,
     message = "",
   ): PageAnswer => ({
+    files,
     status: "preview",
     message,
     version: 2,
@@ -310,6 +463,10 @@ describe("the sheets", () => {
     newReaders: [
       { id: "u", name: "Leonie", roleName: "Leser", external: true },
     ],
+    losingReaders: [],
+    publicChange: { ending: 0, hidden: false, opened: false },
+    newHistoryReaders: [],
+    endingShares: { total: 0, shares: [] },
   });
 
   it("moves to another place only after what that does was shown", async () => {
@@ -324,22 +481,45 @@ describe("the sheets", () => {
       ],
     });
     await choose("a", "An anderen Ort verschieben");
-    const select = screen.getByRole<HTMLSelectElement>("combobox");
-    expect([...select.options].map(({ text }) => text).slice(1)).toEqual([
-      "Shop (Projekt)",
-      "Lager (Teamspace)",
-    ]);
-    fireEvent.change(select, { target: { value: "p" } });
+    const pick = (name: string) => {
+      fireEvent.click(screen.getByRole("button", { name: /^Neuer Ort:/ }));
+      fireEvent.click(screen.getByRole("menuitemradio", { name }));
+    };
+    const asking = asked.length;
+    await submit("Weiter");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Wähle zuerst einen Ort.",
+    );
+    expect(asked).toHaveLength(asking);
+    fireEvent.click(screen.getByRole("button", { name: /^Neuer Ort:/ }));
+    expect(
+      screen
+        .getAllByRole("menuitemradio")
+        .map(({ textContent }) => textContent),
+    ).toEqual(["Shop", "Lager"]);
+    expect(screen.getByRole("group", { name: "Teamspaces" })).toBeDefined();
+    pick("Shop");
     answer = () => preview("s1", 3);
     await submit("Weiter");
     const shown = () => screen.getByRole("region", { name: "Vorschau" });
     expect(shown().textContent).toContain("3 Seiten kommen nach „Shop“");
     expect(shown().textContent).toContain("Leonie (Leser) Extern");
+    expect(shown().textContent).toContain("2 Dateien ziehen mit.");
+    expect(shown().textContent).toContain("2 Dateien bleiben");
+    expect(screen.getByText("Plan.pdf")).toBeDefined();
+    const copy = () =>
+      screen.getByRole<HTMLInputElement>("checkbox", {
+        name: "1 von 2 für den neuen Ort kopieren",
+      });
+    expect(copy().checked).toBe(false);
+    fireEvent.click(copy());
 
     // The preview belongs to the place it was made for.
-    fireEvent.change(select, { target: { value: "q" } });
+    pick("Lager");
     expect(screen.queryByRole("region", { name: "Vorschau" })).toBeNull();
     await submit("Weiter");
+    // What was chosen for the other place does not count here.
+    expect(copy().checked).toBe(false);
     answer = () => preview("s2", 4, "Es hat sich etwas geändert.");
     await submit("Jetzt verschieben");
     expect(asked.at(-1)).toMatchObject({
@@ -350,17 +530,314 @@ describe("the sheets", () => {
     });
     expect(screen.getByRole("alert").textContent).toContain("etwas geändert");
     expect(shown().textContent).toContain("4 Seiten");
+    expect(asked.at(-1)).not.toHaveProperty("copyLeft");
+    fireEvent.click(copy());
 
     answer = () => {
       pages.shift();
       return { status: "done", message: "Liegt dort.", href: "/neu" };
     };
     await submit("Jetzt verschieben");
-    expect(asked.at(-1)).toMatchObject({ seen: "s2", openPageId: `${run}a` });
+    expect(asked.at(-1)).toMatchObject({
+      seen: "s2",
+      openPageId: `${run}a`,
+      copyLeft: "on",
+    });
     expect(router.replace).toHaveBeenCalledWith("/neu");
     await settle();
     expect(screen.queryByRole("link", { name: "Seite a" })).toBeNull();
     // The row is gone, the focus stays at the pages.
     expect(document.activeElement).not.toBe(document.body);
+  });
+});
+
+describe("deleting a page", () => {
+  const undoBar = () => render(<UndoHost />);
+
+  it("goes at once without subpages and comes back with the undo", async () => {
+    await show(page("a"), page("b", null, 3));
+    undoBar();
+    answer = () => {
+      pages.pop();
+      return { status: "done", message: "„Seite b“ gelöscht.", deleted: 4 };
+    };
+    await choose("b", "Löschen");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ intent: "remove", version: "3" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Seite b" })).toBeNull();
+    // Not lost with the row.
+    expect(document.activeElement).not.toBe(document.body);
+
+    answer = () => {
+      pages.push({ ...page("b", null, 5), id: `${run}b` });
+      return { status: "done", message: "Wieder da." };
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+    await settle();
+    expect(asked.at(-1)).toMatchObject({
+      intent: "restore",
+      pageId: `${run}b`,
+      version: "4",
+    });
+    expect(screen.getByText("Wieder da.")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Seite b" })).toBeDefined();
+  });
+
+  it("asks before subpages go along, again when their number changed", async () => {
+    await show(page("a"), page("a1", "a"));
+    location.pathname = `/workspaces/w/wissen/${place.id}/seiten/${run}a1/verlauf`;
+    answer = () => ({
+      status: "deletion",
+      message: "",
+      subpages: 1,
+      until: "22.01.27, 09:00",
+    });
+    await choose("a", "Löschen");
+    const dialog = () => screen.getByRole("dialog").textContent;
+    expect(dialog()).toContain("1 Unterseite geht mit.");
+    expect(dialog()).toContain("Bis 22.01.27, 09:00");
+    answer = () => ({
+      status: "deletion",
+      message: "Hat sich geändert.",
+      subpages: 2,
+      until: null,
+    });
+    await submit("Löschen");
+    expect(dialog()).toContain("Hat sich geändert.");
+    // Somebody changed it: the next try is on top of that.
+    answer = () => ({
+      status: "refused",
+      message: "Inzwischen geändert.",
+      now: { title: "Seite a", type: "n", typeName: "Notiz", version: 6 },
+    });
+    await submit("Löschen");
+    expect(dialog()).toContain("Inzwischen geändert.");
+    answer = () => ({
+      status: "done",
+      message: "Weg.",
+      deleted: 2,
+      href: "/oben",
+    });
+    await submit("Löschen");
+    expect(asked.map(({ subpages }) => subpages)).toEqual([
+      undefined,
+      "1",
+      "2",
+      "2",
+    ]);
+    expect(asked.at(-1)).toMatchObject({
+      openPageId: `${run}a1`,
+      version: "6",
+    });
+    expect(router.replace).toHaveBeenCalledWith("/oben");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("dragging a page", () => {
+  const goal = () => ({ kind: "project" as const, id: `ziel-${run}` });
+  /** With a project as in the sidebar. Every row is as high as the box of its page. */
+  async function open(...stored: Stored[]) {
+    await show(...stored);
+    render(
+      <>
+        <div data-testid="goal" {...dropZone({ ...goal(), name: "Shop" })} />
+        <div
+          data-testid="table"
+          {...dropZone({ kind: "base", id: "t", name: "Tabelle" })}
+        />
+        <div data-testid="own" {...dropZone({ ...place, name: "Lager" })} />
+        <UndoHost />
+      </>,
+    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        const rows = [...document.querySelectorAll("[data-drag-row]")];
+        const own = this.hasAttribute("data-drag-row")
+          ? [this]
+          : [...this.querySelectorAll("[data-drag-row]")];
+        const top = rows.indexOf(own[0]!) * 40;
+        return new DOMRect(0, top, 200, own.length * 40);
+      },
+    );
+  }
+  const row = (id: string) =>
+    document.querySelector(`[data-drag-item="${run}${id}"]`)!;
+  /** Returns what stands at the target. Null: nothing is marked. */
+  function drag(id: string, to: Element, clientY = 0) {
+    const at = { pointerId: 1, clientX: 10, clientY };
+    fireEvent.pointerDown(row(id).querySelector("[data-drag-handle]")!, {
+      ...at,
+      button: 0,
+      clientY: -20,
+    });
+    vi.spyOn(document, "elementFromPoint").mockReturnValue(to);
+    fireEvent.pointerMove(window, at);
+    return document.querySelector("[data-drag-line]")?.textContent ?? null;
+  }
+  async function release() {
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await settle();
+  }
+  const said = () =>
+    screen
+      .getAllByRole("status")
+      .map(({ textContent }) => textContent)
+      .join(" ");
+  const from = (
+    parentId: string | null,
+    after: string | null,
+    files: string[] = [],
+  ) => ({ parentId, after, place, files });
+
+  it("names what a drop does, and marks only what takes the page", async () => {
+    await open(page("a"), page("a1", "a"), page("b"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Unterseiten von Seite a" }),
+    );
+    await settle();
+    const target = (id: string) => screen.getByTestId(id);
+    const cancel = () => fireEvent.keyDown(window, { key: "Escape" });
+    // Rows: a 0 to 40, a1 to 80, b to 120.
+    for (const [id, to, y, text] of [
+      ["a1", target("goal"), 0, "Nach „Shop“ verschieben"],
+      ["a1", target("own"), 0, "Auf die oberste Ebene verschieben"],
+      ["a1", target("table"), 0, null],
+      ["a", target("own"), 0, null],
+      ["b", row("a"), 20, "Unter „Seite a“ verschieben"],
+      ["b", row("a"), 2, ""],
+      // Into the page it is in, and below itself.
+      ["a1", row("a"), 20, null],
+      ["a", row("a1"), 60, null],
+    ] as const) {
+      expect(drag(id, to, y), `${id} ${text}`).toBe(text);
+      cancel();
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("moves at once when nobody sees more or less, and takes it back", async () => {
+    await open(page("a"), page("b"));
+    answer = () => ({
+      status: "done",
+      message: "Liegt in „Shop“.",
+      from: from(null, `${run}a`, ["f1", "f2"]),
+    });
+    drag("b", screen.getByTestId("goal"));
+    await release();
+    expect(asked).toEqual([
+      {
+        intent: "drop",
+        workspaceId: "w",
+        teamspaceId: place.id,
+        pageId: `${run}b`,
+        version: "1",
+        targetId: goal().id,
+        parentId: "",
+      },
+    ]);
+    expect(said()).toContain("Liegt in „Shop“.");
+
+    answer = () => ({ status: "done", message: "Wieder da." });
+    fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+    await settle();
+    expect(asked[1]).toEqual({
+      intent: "back",
+      workspaceId: "w",
+      projectId: goal().id,
+      pageId: `${run}b`,
+      movedTo: "",
+      targetId: place.id,
+      parentId: "",
+      after: `${run}a`,
+      files: "f1,f2",
+    });
+    expect(said()).toContain("Wieder da.");
+  });
+
+  it("asks first when somebody else would see it", async () => {
+    await open(page("a"));
+    answer = () => ({
+      status: "preview",
+      message: "",
+      version: 2,
+      seen: "s1",
+      pages: 1,
+      newReaders: [],
+      publicChange: { ending: 0, hidden: false, opened: false },
+      endingShares: { total: 2, shares: [] },
+      losingReaders: [],
+      newHistoryReaders: [],
+      files: {
+        moving: 0,
+        left: [],
+        leftHidden: 0,
+        copyable: 0,
+        isTooMuchToCopy: false,
+      },
+    });
+    drag("a", screen.getByTestId("goal"));
+    await release();
+    const preview = screen.getByRole("region", { name: "Vorschau" });
+    expect(preview.textContent).toContain("2 Freigaben");
+    // Whoever has a share does lose the page.
+    expect(preview.textContent).not.toContain("Niemand verliert");
+    expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
+    answer = () => ({
+      status: "done",
+      message: "Liegt in „Shop“.",
+      from: from(null, null),
+    });
+    await submit("Jetzt verschieben");
+    expect(asked.at(-1)).toMatchObject({
+      intent: "relocate",
+      targetId: goal().id,
+      parentId: "",
+      seen: "s1",
+      version: "2",
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Rückgängig" })).not.toBeNull();
+  });
+
+  it("offers the way back also after a drop within the place", async () => {
+    await open(page("a"), page("b"));
+    answer = () => ({
+      status: "done",
+      message: "Verschoben.",
+      from: from(null, `${run}a`),
+    });
+    expect(drag("b", row("a"), 20)).toBe("Unter „Seite a“ verschieben");
+    await release();
+    expect(asked[0]).toMatchObject({ intent: "move", parentId: `${run}a` });
+    fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+    await settle();
+    expect(asked[1]).toMatchObject({
+      intent: "back",
+      teamspaceId: place.id,
+      movedTo: `${run}a`,
+      targetId: place.id,
+    });
+  });
+
+  it("says why nothing happened, also when the page is gone meanwhile", async () => {
+    await open(page("a"), page("b"));
+    answer = () => ({ status: "refused", message: "Kein Recht mehr." });
+    drag("b", screen.getByTestId("goal"));
+    await release();
+    expect(screen.getByRole("alert").textContent).toContain("Kein Recht mehr.");
+    expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
+
+    // Away from the edge, where it would scroll without end.
+    drag("b", screen.getByTestId("goal"), 300);
+    pages = pages.slice(0, 1);
+    await act(async () => reloadPlace(place.id));
+    await settle();
+    await release();
+    expect(asked).toHaveLength(1);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "gibt es hier nicht mehr",
+    );
   });
 });

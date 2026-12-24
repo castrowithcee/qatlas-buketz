@@ -105,14 +105,14 @@ jobs:
         run: .github/scripts/report-failed-step.sh
 
   integration:
-    name: Integration tests (${{ matrix.part }}/4)
+    name: Integration tests (${{ matrix.part }}/5)
     needs: images
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,14 +121,14 @@ jobs:
 
       - name: Integration tests
         shell: bash .github/scripts/logged-step.sh integration-tests {0}
-        run: npm run test:integration -- --shard=${{ matrix.part }}/4
+        run: npm run test:integration -- --shard=${{ matrix.part }}/5
 
       - name: Report the failure
         if: failure()
         run: .github/scripts/report-stack-failure.sh
 
   browser:
-    name: Browser tests (${{ matrix.browser }})
+    name: Browser tests (${{ matrix.browser }}, ${{ matrix.part }}/2)
     needs: images
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -136,15 +136,16 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
+        part: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/start-stack
 
-      # Both look at the images only, so one of the jobs with a stack is enough.
+      # These look at the images only, so one of the jobs with a stack is enough.
       - name: Look for sharp and libvips in the app image
-        if: matrix.browser == 'chromium'
+        if: matrix.browser == 'chromium' && matrix.part == 1
         shell: bash .github/scripts/logged-step.sh look-for-sharp-and-libvips {0}
         run: |
           files="$(docker compose exec -T app find / -xdev 2> /dev/null)" || true
@@ -154,16 +155,20 @@ jobs:
             exit 1
           fi
       - name: Check the license notices in the images
-        if: matrix.browser == 'chromium'
+        if: matrix.browser == 'chromium' && matrix.part == 1
         shell: bash .github/scripts/logged-step.sh check-license-notices {0}
         run: .github/scripts/check-notices.sh
+      - name: Check that a failed migration stops the start
+        if: matrix.browser == 'chromium' && matrix.part == 1
+        shell: bash .github/scripts/logged-step.sh check-failed-migration {0}
+        run: .github/scripts/check-failed-migration.sh
 
       - name: Start the browsers
         shell: bash .github/scripts/logged-step.sh start-the-browsers {0}
         run: .github/scripts/start-browsers.sh
       - name: Browser tests
         shell: bash .github/scripts/logged-step.sh browser-tests {0}
-        run: npm run test:browser -- --project=${{ matrix.browser }}
+        run: npm run test:browser -- --project=${{ matrix.browser }} --shard=${{ matrix.part }}/2
 
       - name: Report the failure
         if: failure()

@@ -3,7 +3,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
-import { getStorage } from "@/lib/storage";
+import { getStorage, type ByteRange } from "@/lib/storage";
 import {
   FILE_WITH_VERSION,
   FINDING_SQL,
@@ -12,18 +12,30 @@ import {
 } from "./shown";
 
 export * from "./attachments";
+export * from "./copy";
+export * from "./embedded";
+export * from "./entries";
+export * from "./export";
+export * from "./folders";
+export * from "./move";
+export * from "./moved";
+export * from "./preview";
+export * from "./rename";
 export * from "./rules";
 export * from "./scan";
+export * from "./states";
+export * from "./trash";
 export * from "./upload";
 export * from "./usages";
+export * from "./versions";
 export { cleanUpFiles } from "./cleanup";
 export * from "./text";
 
 /**
- * The files of a place, a project or a teamspace. Reading and downloading needs project.view there,
- * uploading project.edit (see upload.ts). Until the virus scan has released a version, everybody but
- * its uploader keeps seeing the one before, or no file at all. The storage key stays inside this
- * module.
+ * The files of a place: a project, a teamspace, a personal area or a base. Reading and downloading
+ * needs project.view there, uploading project.edit (see upload.ts). Until the virus scan has released a
+ * version, everybody but its uploader keeps seeing the one before, or no file at all. The storage key
+ * stays inside this module.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,9 +44,13 @@ export type FilePlace = { kind: PlaceKind; id: string };
 
 export type StoredFileInfo = {
   id: string;
-  /** Of the two only the one of the kind of place the file lies in is set. */
+  /** Of the four only the one of the kind of place the file lies in is set. */
   projectId: string | null;
   teamspaceId: string | null;
+  personalId: string | null;
+  baseId: string | null;
+  /** Null at the top of the place. */
+  folderId: string | null;
   name: string;
   /** Determined from the content. */
   contentType: string;
@@ -60,12 +76,15 @@ export type FileField = keyof StoredFileInfo;
 const instant = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 const forHistory = (value: string) =>
-  `CASE WHEN app.has_place_permission(COALESCE(f.project_id, f.teamspace_id), 'project.history') THEN ${value} END`;
+  `CASE WHEN app.has_place_permission(f.place_id, 'project.history') THEN ${value} END`;
 
 const FIELD_SQL: Record<FileField, string> = {
   id: "f.id",
   projectId: "f.project_id",
   teamspaceId: "f.teamspace_id",
+  personalId: "f.personal_id",
+  baseId: "f.base_id",
+  folderId: "f.folder_id",
   name: "v.name",
   contentType: "v.content_type",
   // The driver returns bigint as text.
@@ -125,9 +144,14 @@ export const NAME_KEY = "lower(left(f.name, 60))";
 const PLACE_COLUMN: Record<PlaceKind, string> = {
   project: "f.project_id",
   teamspace: "f.teamspace_id",
+  personal: "f.personal_id",
+  base: "f.base_id",
 };
 
-/** The files of a place by name. Null when the actor does not see the place. */
+/**
+ * The files of a place by name, with name only those whose name contains it, whatever the case.
+ * Null when the actor does not see the place.
+ */
 export function listFilesPage(
   actor: Actor,
   place: FilePlace,
@@ -135,6 +159,7 @@ export function listFilesPage(
     limit: number;
     after: FileCursor | null;
     fields: readonly FileField[];
+    name?: string;
   },
 ): Promise<FilePage | null> {
   return withActingAccount(actor, async (client) => {
@@ -148,6 +173,9 @@ export function listFilesPage(
     ) {
       return null;
     }
+    const wanted = input.name?.trim().normalize("NFC") ?? "";
+    // Postgres takes no NUL, and no name contains one.
+    if (wanted.includes("\0")) return { items: [], next: null };
     // One extra row tells whether another page follows.
     const result = await client.query<{
       id: string;
@@ -159,6 +187,7 @@ export function listFilesPage(
          FROM ${FILE_WITH_VERSION}
         WHERE ${PLACE_COLUMN[place.kind]} = $1
           AND ($2::text IS NULL OR (${NAME_KEY}, f.id) > ($2::text, $3::uuid))
+          AND v.name ILIKE $5
         ORDER BY ${NAME_KEY}, f.id
         LIMIT $4`,
       [
@@ -166,6 +195,7 @@ export function listFilesPage(
         input.after?.name ?? null,
         input.after?.id ?? null,
         input.limit + 1,
+        `%${wanted.replace(/[\\%_]/g, "\\$&")}%`,
       ],
     );
     const page = result.rows.slice(0, input.limit);
@@ -184,8 +214,10 @@ export type DownloadableFile = {
   name: string;
   contentType: string;
   version: number;
+  /** In bytes. */
+  size: number;
   /** Opens the content, which whoever calls it must read to the end or destroy. */
-  open(): Promise<Readable>;
+  open(range?: ByteRange): Promise<Readable>;
 };
 
 export type DownloadResult =
@@ -207,7 +239,7 @@ export async function getDownload(
         threat: string | null;
       }
     >(
-      `SELECT ${columns(["name", "contentType", "version"])}, v.storage_key AS "storageKey", v.threat
+      `SELECT ${columns(["name", "contentType", "version", "size"])}, v.storage_key AS "storageKey", v.threat
          FROM ${FILE_WITH_VERSION} WHERE f.id = $1`,
       [fileId],
     );
@@ -218,6 +250,6 @@ export async function getDownload(
   if (threat !== null) return { status: "blocked", threat };
   return {
     status: "ok",
-    file: { ...info, open: () => getStorage().read(storageKey) },
+    file: { ...info, open: (range) => getStorage().read(storageKey, range) },
   };
 }

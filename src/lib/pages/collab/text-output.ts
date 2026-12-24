@@ -3,14 +3,14 @@
  * reading the result always gives the blocks.
  */
 
-import { canonical } from "../format/canonical";
+import { canonical, sortedJson } from "../format/canonical";
 import { commonSequence } from "../format/match-sequence";
 import type { SourcePlace } from "../format/read";
 import { isObject } from "../format/schema";
 import type { Page, UnknownNode } from "../format/types";
 import { pageToMarkdown } from "../format/write";
-import { readAnyText } from "./legacy";
-import { digestOf } from "./state";
+import type { TitleKind } from "../format/write-inline";
+import { readMarkdownText } from "./read-text";
 import { diffText, numberAll } from "./text-diff";
 import { respell, type Spelling } from "./text-respell";
 
@@ -52,14 +52,14 @@ export const isTextOf = (text: string, page: Page): boolean =>
   readsAs(text, toBlocks(page));
 
 function readText(text: string): ReadBlocks {
-  const { page, places } = readAnyText("", text, "text");
+  const { page, places } = readMarkdownText(text, "text");
   return { ...toBlocks(page), places };
 }
 
 function toBlocks(page: Page): Blocks {
   const { content = [] } = canonical(page);
   const nodes = content as UnknownNode[];
-  return { nodes, keys: nodes.map((node) => digestOf(withoutIds(node))) };
+  return { nodes, keys: nodes.map((node) => sortedJson(withoutIds(node))) };
 }
 
 function withoutIds(node: UnknownNode): UnknownNode {
@@ -82,8 +82,20 @@ const isEqual = (a: Blocks, b: Blocks) =>
 const readsAs = (text: string, blocks: Blocks) =>
   isEqual(readText(text), blocks);
 
+/** The text is the same for all its readers, so it names no title and nobody's access, only the kind. */
+const KIND_LABELS: Partial<Record<TitleKind, string>> = {
+  page: "Seite",
+  task: "Aufgabe",
+  project: "Projekt",
+  teamspace: "Teamspace",
+  file: "Datei",
+  account: "Person",
+};
 const toMarkdown = (content: UnknownNode[]) =>
-  pageToMarkdown({ formatVersion: 1, type: "doc", content });
+  pageToMarkdown(
+    { formatVersion: 1, type: "doc", content },
+    (kind) => KIND_LABELS[kind],
+  );
 const slice = ({ nodes, keys }: Blocks, from: number, to: number): Blocks => ({
   nodes: nodes.slice(from, to),
   keys: keys.slice(from, to),

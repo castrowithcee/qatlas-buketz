@@ -1,32 +1,52 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Consumption, Counter, Place } from "@/lib/rate-limit/counting";
+import { DEFAULT_LIMIT_VALUES, NO_TOKEN_LIMITS } from "@/lib/rate-limit/values";
 
 const ACCOUNT = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
 const authenticateRequest = vi.fn();
 vi.mock("./auth", () => ({ authenticateRequest }));
 vi.stubEnv("PUBLIC_URL", "http://app.test");
 vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
-const consumeRateLimit = vi.fn();
-vi.mock("@/lib/rate-limit", () => ({ consumeRateLimit }));
+// Everything fits and nothing is used up unless a test says so.
+const release = vi.fn(async () => {});
+const everything = (counters: Counter[], places: Place[] = []) => ({
+  allowed: true,
+  available: counters.map(({ capacity, cost }) => capacity - cost),
+  free: places.map(({ capacity }) => capacity - 1),
+  release,
+});
+const consumeLimits =
+  vi.fn<(counters: Counter[], places?: Place[]) => Promise<Consumption>>();
+vi.mock("@/lib/rate-limit/counting", async (original) => ({
+  ...(await original<typeof import("@/lib/rate-limit/counting")>()),
+  consumeLimits,
+  limitValues: async () => DEFAULT_LIMIT_VALUES,
+}));
+const inApiPool = vi.fn((run: () => unknown) => run());
+vi.mock("@/lib/db", () => ({ withApiPool: inApiPool }));
+vi.mock("@/lib/tokens", () => ({
+  hasBearerCredential: (headers: Headers) => headers.has("authorization"),
+}));
 const log = vi.fn();
 vi.mock("@/lib/log", () => ({
   log,
   errorFields: () => ({ error: "Error", code: "08006" }),
 }));
 
-const runIdempotent = vi.fn(
-  (_request: Request, _actor: object, execute: () => Promise<Response>) =>
-    execute(),
-);
 const runPrepared = vi.fn(
   async (
     _request: Request,
     _actor: object,
     begin: () => Promise<() => Promise<Response>>,
-  ) => (await begin())(),
+    charge: () => Promise<void>,
+  ) => {
+    await charge();
+    return (await begin())();
+  },
 );
-vi.mock("./idempotency", () => ({ runIdempotent, runPrepared }));
+vi.mock("./idempotency", () => ({ runPrepared }));
 
 const { apiRoute } = await import("./route");
 const { ApiError, errors, errorResponse } = await import("./errors");
@@ -37,6 +57,7 @@ const token = {
   via: "token",
   actor: { accountId: ACCOUNT, tokenId: "t" },
   readOnly: false,
+  limits: NO_TOKEN_LIMITS,
 };
 const readOnlyToken = { ...token, readOnly: true };
 const call = (handler: ReturnType<typeof apiRoute>, init: RequestInit = {}) =>
@@ -44,8 +65,12 @@ const call = (handler: ReturnType<typeof apiRoute>, init: RequestInit = {}) =>
 
 beforeEach(() => {
   authenticateRequest.mockReset();
-  consumeRateLimit.mockReset();
-  consumeRateLimit.mockResolvedValue({ allowed: true, retryAfter: 1 });
+  consumeLimits.mockReset();
+  consumeLimits.mockImplementation(async (counters, places) =>
+    everything(counters, places),
+  );
+  release.mockClear();
+  runPrepared.mockClear();
 });
 
 describe("apiRoute", () => {
@@ -64,6 +89,42 @@ describe("apiRoute", () => {
       next: expect.any(String),
     });
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("limits callers it does not know by address, and only those", async () => {
+    const headers = { "x-forwarded-for": "203.0.113.9" };
+    const handler = vi.fn(ok);
+    const route = apiRoute({ access: "any" }, handler);
+    authenticateRequest.mockResolvedValue(null);
+    consumeLimits.mockResolvedValue({
+      ...everything([]),
+      allowed: false,
+      available: [0],
+    });
+    const refused = await call(route, { headers });
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("6");
+    expect((await refused.json()).error).toMatchObject({
+      code: "rate_limited",
+      limit: { name: "requests", value: 600, retryAfter: 6 },
+    });
+    expect(consumeLimits.mock.calls[0]![0]).toEqual([
+      expect.objectContaining({ key: "address:203.0.113.9:requests" }),
+    ]);
+    expect(handler).not.toHaveBeenCalled();
+
+    consumeLimits.mockImplementation(async (counters, places) =>
+      everything(counters, places),
+    );
+    for (const auth of [token, session]) {
+      authenticateRequest.mockResolvedValue(auth);
+      expect((await call(route, { headers })).status).toBe(200);
+      expect(
+        consumeLimits.mock.lastCall![0].some(({ key }) =>
+          key.startsWith("address:"),
+        ),
+      ).toBe(false);
+    }
   });
 
   it("runs the handler for token and session and sets no-store", async () => {
@@ -111,16 +172,41 @@ describe("apiRoute", () => {
 
   it("runs every write once per key unless the handler changes nothing", async () => {
     authenticateRequest.mockResolvedValue(token);
-    runIdempotent.mockClear();
     await call(apiRoute({ access: "any" }, ok), { method: "GET" });
     await call(apiRoute({ access: "any", idempotent: false }, ok), {
       method: "POST",
     });
-    expect(runIdempotent).not.toHaveBeenCalled();
+    expect(runPrepared).not.toHaveBeenCalled();
     for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
       await call(apiRoute({ access: "any" }, ok), { method });
     }
-    expect(runIdempotent).toHaveBeenCalledTimes(4);
+    expect(runPrepared).toHaveBeenCalledTimes(4);
+  });
+
+  it("takes back what was prepared, however the write ends", async () => {
+    authenticateRequest.mockResolvedValue(token);
+    const discard = vi.fn(async () => {});
+    const write = (handler: () => Response, prepare = async () => "contents") =>
+      call(apiRoute({ access: "any", prepare, discard }, handler), {
+        method: "PUT",
+      });
+    expect((await write(ok)).status).toBe(200);
+    const refusing = () => {
+      throw errors.notFound();
+    };
+    expect((await write(refusing)).status).toBe(404);
+    // The answer of another request with the same key.
+    runPrepared.mockImplementationOnce(async (_request, _actor, begin) => {
+      await begin();
+      return ok();
+    });
+    expect((await write(refusing)).status).toBe(200);
+    expect(discard.mock.calls).toEqual(
+      Array(3).fill([expect.objectContaining({ auth: token }), "contents"]),
+    );
+    // Nothing was prepared.
+    await write(ok, refusing as unknown as () => Promise<string>);
+    expect(discard).toHaveBeenCalledTimes(3);
   });
 
   it("hands what was prepared to the handler", async () => {
@@ -133,6 +219,23 @@ describe("apiRoute", () => {
     expect(await response.json()).toEqual({ text: "long" });
     expect(runPrepared).toHaveBeenCalledOnce();
     expect(route.inner.options).toEqual({ access: "any" });
+  });
+
+  it("refuses a body beyond the limit of the route", async () => {
+    authenticateRequest.mockResolvedValue(token);
+    const route = apiRoute(
+      {
+        access: "any",
+        maxBytes: 5,
+        prepare: async ({ request }) => request.text(),
+      },
+      (_context, text) => Response.json({ text }),
+    );
+    const put = (body: string) => call(route, { method: "PUT", body });
+    expect(await (await put("ä 12")).json()).toEqual({ text: "ä 12" });
+    const refused = await put("ä 123");
+    expect(refused.status).toBe(413);
+    expect((await refused.json()).error.code).toBe("too_large");
   });
 
   it("hands the path parameters to the handler", async () => {
@@ -161,27 +264,6 @@ describe("apiRoute", () => {
     expect(read.status).toBe(200);
   });
 
-  it("limits per token, per account for cookie calls, with Retry-After", async () => {
-    const route = apiRoute({ access: "any" }, ok);
-    authenticateRequest.mockResolvedValue(token);
-    await call(route);
-    authenticateRequest.mockResolvedValue(session);
-    await call(route);
-    expect(consumeRateLimit.mock.calls.map(([key]) => key)).toEqual([
-      "t|/api/v1",
-      `${ACCOUNT}|/api/v1`,
-    ]);
-    expect(consumeRateLimit.mock.calls[0]![1].window).toBeLessThanOrEqual(900);
-
-    consumeRateLimit.mockResolvedValue({ allowed: false, retryAfter: 17 });
-    const handler = vi.fn(ok);
-    const response = await call(apiRoute({ access: "any" }, handler));
-    expect(response.status).toBe(429);
-    expect(response.headers.get("retry-after")).toBe("17");
-    expect((await response.json()).error.code).toBe("rate_limited");
-    expect(handler).not.toHaveBeenCalled();
-  });
-
   it("turns an ApiError into its status and hides other faults", async () => {
     authenticateRequest.mockResolvedValue(session);
     const response = await call(
@@ -201,6 +283,216 @@ describe("apiRoute", () => {
     );
     expect(fault.status).toBe(500);
     expect(JSON.stringify(await fault.json())).not.toContain("secret");
+  });
+});
+
+describe("limits", () => {
+  const costs = () =>
+    consumeLimits.mock.calls.map(([counters, places = []]) => [
+      ...counters.map(({ key, capacity, cost }) => [key, capacity, cost]),
+      ...places.map(({ key, capacity }) => [key, capacity]),
+    ]);
+  const at = (path: string, init?: RequestInit) =>
+    new Request(`http://app.test${path}`, init);
+  const refuse = (available: (key: string, capacity: number) => number) =>
+    consumeLimits.mockImplementationOnce(async (counters, places = []) => ({
+      allowed: false,
+      available: counters.map((c) => available(c.key, c.capacity)),
+      free: places.map(({ key, capacity }) => available(key, capacity)),
+      release,
+    }));
+
+  it("count a token together with its account, and a session on its own", async () => {
+    const route = apiRoute({ access: "any" }, ok);
+    authenticateRequest.mockResolvedValue(token);
+    await call(route);
+    authenticateRequest.mockResolvedValue(session);
+    await call(route);
+    expect(costs()).toEqual([
+      [
+        ["token:t:requests", 600, 1],
+        [`account:${ACCOUNT}:requests`, 1800, 1],
+        ["token:t:concurrent", 10],
+        [`account:${ACCOUNT}:concurrent`, 30],
+      ],
+      [[`app:${ACCOUNT}:requests`, 1200, 1]],
+    ]);
+  });
+
+  it("are tighter for a token that has its own, but never wider", async () => {
+    authenticateRequest.mockResolvedValue({
+      ...token,
+      limits: { requests: 5, changes: 9999, concurrent: 2 },
+    });
+    await call(apiRoute({ access: "any" }, ok), { method: "POST" });
+    expect(costs()).toEqual([
+      [
+        ["token:t:requests", 5, 1],
+        [`account:${ACCOUNT}:requests`, 1800, 1],
+        ["token:t:changes", 6000, 0],
+        [`account:${ACCOUNT}:changes`, 18_000, 0],
+        ["token:t:concurrent", 2],
+        [`account:${ACCOUNT}:concurrent`, 30],
+      ],
+      [
+        ["token:t:changes", 6000, 1],
+        [`account:${ACCOUNT}:changes`, 18_000, 1],
+      ],
+    ]);
+  });
+
+  it("take the class of the endpoint from its description", async () => {
+    authenticateRequest.mockResolvedValue(session);
+    const route = apiRoute({ access: "any" }, ok);
+    await route(at("/api/v1/search?q=a"));
+    await route(at(`/api/v1/pages/${ACCOUNT}/export`, { method: "HEAD" }));
+    expect(costs().map((entries) => entries.map(([key]) => key))).toEqual([
+      [`app:${ACCOUNT}:requests`, `app:${ACCOUNT}:search`],
+      [`app:${ACCOUNT}:requests`, `app:${ACCOUNT}:exports`],
+    ]);
+  });
+
+  it("count what the route says it changes", async () => {
+    authenticateRequest.mockResolvedValue(session);
+    const init = { method: "POST", headers: { origin: "http://app.test" } };
+    await call(apiRoute({ access: "any", changes: async () => 7 }, ok), init);
+    expect(costs()[1]).toEqual([[`app:${ACCOUNT}:changes`, 6000, 7]]);
+    // Changes nothing or counts itself.
+    consumeLimits.mockClear();
+    const own = apiRoute(
+      { access: "any", idempotent: "operations" },
+      async ({ charge }) => {
+        await charge(3);
+        return ok();
+      },
+    );
+    await call(own, init);
+    await call(apiRoute({ access: "any", idempotent: false }, ok), init);
+    expect(costs().map((entries) => entries.at(-1)![2])).toEqual([0, 3, 0]);
+  });
+
+  it("are told in every answer, the tighter one of token and account", async () => {
+    authenticateRequest.mockResolvedValue(token);
+    consumeLimits.mockImplementationOnce(async (_counters, places = []) => ({
+      allowed: true,
+      available: [599, 90.4],
+      free: places.map(() => 8),
+      release,
+    }));
+    const { headers } = await call(
+      apiRoute({ access: "any" }, () => {
+        throw errors.notFound();
+      }),
+    );
+    expect(headers.get("ratelimit-policy")).toBe(
+      '"requests";q=1800;w=60, "concurrent";q=10;qu="concurrent-requests"',
+    );
+    expect(headers.get("ratelimit")).toBe(
+      '"requests";r=90;t=57, "concurrent";r=8',
+    );
+  });
+
+  it("refuse with the limit, how long to wait and the batch as a way out", async () => {
+    authenticateRequest.mockResolvedValue(token);
+    const handler = vi.fn(ok);
+    const route = apiRoute({ access: "any" }, handler);
+    const refused = async (path: string, method: string) => {
+      const response = await route(at(path, { method }));
+      expect(response.status).toBe(429);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("ratelimit")).toContain("r=0");
+      const { error } = await response.json();
+      expect(error.code).toBe("rate_limited");
+      expect(response.headers.get("retry-after")).toBe(
+        String(error.limit.retryAfter),
+      );
+      return error;
+    };
+    const noRequests = (key: string, capacity: number) =>
+      key.endsWith(":requests") ? 0 : capacity;
+    refuse(noRequests);
+    const patch = await refused(`/api/v1/tasks/${ACCOUNT}`, "PATCH");
+    expect(patch.limit).toEqual({
+      name: "requests",
+      value: 600,
+      retryAfter: 1,
+    });
+    expect(patch.next).toContain("POST /api/v1/batch");
+    refuse(noRequests);
+    const get = await refused(`/api/v1/tasks/${ACCOUNT}`, "GET");
+    expect(get.next).not.toContain("batch");
+    refuse((key, capacity) => (key === "token:t:concurrent" ? 0 : capacity));
+    expect((await refused("/api/v1/me", "GET")).limit).toEqual({
+      name: "concurrent",
+      value: 10,
+      retryAfter: 1,
+    });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("give the place back at the end, whatever happened", async () => {
+    authenticateRequest.mockResolvedValue(token);
+    for (const handler of [
+      ok,
+      () => {
+        throw errors.notFound();
+      },
+      () => {
+        throw new Error("boom");
+      },
+    ]) {
+      release.mockClear();
+      await call(apiRoute({ access: "any" }, handler));
+      expect(release).toHaveBeenCalledOnce();
+    }
+  });
+
+  it.each([
+    `/api/v1/projects/${ACCOUNT}/export/tasks`,
+    `/api/v1/workspaces/${ACCOUNT}/export`,
+    `/api/v1/workspaces/${ACCOUNT}/export/archive`,
+  ])("keep the place of %s until its body is sent or dropped", async (path) => {
+    authenticateRequest.mockResolvedValue(token);
+    const parts = () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("a"));
+            controller.enqueue(new TextEncoder().encode("b"));
+            controller.close();
+          },
+        }),
+        { headers: { "Content-Type": "text/csv" } },
+      );
+    const route = apiRoute({ access: "any" }, parts);
+    const read = await route(at(path));
+    expect(release).not.toHaveBeenCalled();
+    expect(read.headers.get("content-type")).toBe("text/csv");
+    expect(await read.text()).toBe("ab");
+    expect(release).toHaveBeenCalled();
+
+    release.mockClear();
+    await (await route(at(path))).body!.cancel();
+    expect(release).toHaveBeenCalled();
+
+    release.mockClear();
+    const left = new AbortController();
+    await route(at(path, { signal: left.signal }));
+    expect(release).not.toHaveBeenCalled();
+    left.abort();
+    expect(release).toHaveBeenCalled();
+  });
+
+  it("leave the app its connections: a token has others", async () => {
+    inApiPool.mockClear();
+    authenticateRequest.mockResolvedValue(session);
+    await call(apiRoute({ access: "any" }, ok));
+    expect(inApiPool).not.toHaveBeenCalled();
+    authenticateRequest.mockResolvedValue(token);
+    await call(apiRoute({ access: "any" }, ok), {
+      headers: { authorization: "Bearer x" },
+    });
+    expect(inApiPool).toHaveBeenCalledOnce();
   });
 });
 

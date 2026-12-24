@@ -553,7 +553,7 @@ describe("what people write", () => {
     });
   });
 
-  it("waits for the next change when the last writer lost the right", async () => {
+  it("is saved also when the last writer lost the right", async () => {
     const page = await create("eins", "leaver");
     sql(
       `UPDATE app.job SET run_at = now() + interval '1 hour' WHERE ${jobOf(page.id)}`,
@@ -562,12 +562,12 @@ describe("what people write", () => {
       `DELETE FROM app.place_member WHERE place_id = '${project}' AND user_id = '${ids.leaver}'`,
     );
     await rest(page.id);
-    expect(await versions(page.id)).toEqual([]);
-    expect(covered(page.id)).toBe("1 none");
+    expect(covered(page.id)).toBe("1 1");
     await ok(await put(page.id, 1, "zwei"));
     await rest(page.id);
     expect(await told(page.id)).toEqual([
-      ["automatic", 2, [person("leaver"), person("anna")]],
+      ["automatic", 1, [person("leaver")]],
+      ["automatic", 2, [person("anna")]],
     ]);
   });
 
@@ -678,7 +678,7 @@ describe("reading", () => {
     expect(markup).toContain("<h1");
     expect(markup).not.toContain("Geheime Seite");
     expect(await textOf(page.id, saved.number, "ben")).toContain(
-      "nicht verfügbar",
+      "Keine Berechtigung",
     );
     await refusal(
       await contentOf(page.id, saved.number, "pdf"),
@@ -830,7 +830,7 @@ describe("comparing", () => {
     expect(row!.after).toContain("Der <ins>neue</ins> Satz");
     expect(row!.after).toContain("Geheime Seite");
     const hidden = JSON.stringify(await shown("ben"));
-    expect(hidden).toContain("nicht verfügbar");
+    expect(hidden).toContain("Keine Berechtigung");
     expect(hidden).not.toContain("Geheime Seite");
     expect(hidden).not.toContain(secretPage);
   });
@@ -1003,7 +1003,7 @@ describe("restoring", () => {
     const other = await (
       await get(`${pageUrl(page.id)}/content`, "ben")
     ).text();
-    expect(other).toContain("nicht verfügbar");
+    expect(other).toContain("Keine Berechtigung");
     expect(other).not.toContain("Geheime Seite");
     // Writing a new one is still refused.
     await refusal(

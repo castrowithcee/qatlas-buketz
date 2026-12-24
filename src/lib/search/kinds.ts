@@ -9,7 +9,22 @@ export const SEARCH_KINDS = [
   "comment",
   "project",
   "teamspace",
+  "base",
+  "personal",
   "file",
   "page",
+  "board",
+  "base_table",
+  "base_field",
+  "base_entry",
 ] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
+
+/** Those that are only found in the trash. */
+export const TRASH_ONLY_KINDS: readonly SearchKind[] = [
+  "base_table",
+  "base_field",
+];
+
+/** More objects of a kind than this are only "more than". The same number as in app.search. */
+export const SEARCH_MAX_COUNT = 1000;

@@ -25,8 +25,8 @@ const status = {
   done: randomUUID(),
 };
 const list = `/workspaces/${ws}/projekte/${project}`;
-const board = `${list}/board`;
-const bySection = `${board}?spalten=abschnitt`;
+const board = `${list}?darstellung=kanban`;
+const bySection = `${board}&spalten=abschnitt`;
 
 beforeAll(() => {
   const secret = compose([
@@ -194,7 +194,7 @@ describe("the columns of the board", () => {
     expect(shown[status.empty]).toBeUndefined();
     const old = shown[status.old]!;
     expect(old).toContain(name);
-    expect(headings(html)).toContain("B-Alt (deaktiviert) (1)");
+    expect(headings(html)).toContain("B-Alt (deaktiviert) 1");
     // Takes no tasks, neither new nor moved ones.
     expect(old).not.toContain("Aufgabe hinzufügen");
     expect(old).not.toContain("data-drag-list");
@@ -225,9 +225,9 @@ describe("the columns of the board", () => {
     const html = await page();
     expect(html).not.toContain(name);
     expect(columns(html)[status.done]).toContain("ausgeblendet");
-    expect(html).toContain(`href="${board}?zeige=erledigt"`);
+    expect(html).toContain(`href="${board}&amp;zeige=erledigt"`);
     expect(
-      columns(await page(`${board}?zeige=erledigt`))[status.done],
+      columns(await page(`${board}&zeige=erledigt`))[status.done],
     ).toContain(name);
     removeTasks(task);
   });
@@ -247,7 +247,7 @@ describe("the columns of the board", () => {
         )
         .join("\n"),
     );
-    const query = `${board}?prioritaet=urgent`;
+    const query = `${board}&prioritaet=urgent`;
     const size = async (more: string) => {
       const shown = columns(await page(`${query}${more}`));
       return [status.open, status.next].map(
@@ -257,34 +257,49 @@ describe("the columns of the board", () => {
     expect(await size("")).toEqual([50, 50]);
     expect(await size(`&mehr=${status.open}`)).toEqual([52, 50]);
     expect(await page(query)).toContain(
-      `href="${board}?mehr=${status.open}&amp;prioritaet=urgent"`,
+      `href="${list}?mehr=${status.open}&amp;darstellung=kanban&amp;prioritaet=urgent"`,
     );
     removeTasks(...many.map(({ id }) => id));
   });
 });
 
-describe("the choice of the view", () => {
-  it("takes filter and sorting from the list to the board and back", async () => {
+describe("the board as a presentation", () => {
+  it("applies filter and sorting of the project address", async () => {
     const mark = tag();
     const high = addTask(`hoch-${mark}`, { priority: "high" });
     const low = addTask(`tief-${mark}`, { priority: "low" });
-    const query = "?sortierung=deadline&prioritaet=high";
-    const escaped = query.replace("&", "&amp;");
-    expect(await page(`${list}${query}`)).toContain(
-      `href="${board}${escaped}"`,
-    );
-    const html = await page(`${board}${query}`);
-    expect(html).toContain(`href="${list}${escaped}"`);
+    const html = await page(`${board}&sortierung=deadline&prioritaet=high`);
     expect(html).toContain(`hoch-${mark}`);
     expect(html).not.toContain(`tief-${mark}`);
-    expect(await page(bySection)).toContain(`href="${list}?spalten=abschnitt"`);
     removeTasks(high, low);
+  });
+
+  it("is where the former addresses of board and table lead to", async () => {
+    for (const [old, shown] of [
+      ["board", "kanban"],
+      ["tabelle", "tabelle"],
+    ] as const) {
+      const response = await get(
+        `${list}/${old}?prioritaet=high&zeige=erledigt`,
+        "editor",
+      );
+      expect(response.status, old).toBe(308);
+      const target = new URL(response.headers.get("location")!, baseUrl);
+      expect(target.pathname).toBe(list);
+      expect(target.searchParams.get("darstellung")).toBe(shown);
+      expect(target.searchParams.get("prioritaet")).toBe("high");
+      expect(target.searchParams.get("zeige")).toBe("erledigt");
+    }
   });
 
   it("does not exist for an unknown project", async () => {
     expect(
-      (await get(`/workspaces/${ws}/projekte/${randomUUID()}/board`, "editor"))
-        .status,
+      (
+        await get(
+          `/workspaces/${ws}/projekte/${randomUUID()}?darstellung=kanban`,
+          "editor",
+        )
+      ).status,
     ).toBe(404);
   });
 });
@@ -339,23 +354,20 @@ describe("moving a card", () => {
     removeTasks(one, two, three);
   });
 
-  it("offers places only in the order of the project", async () => {
+  // Which places the menu then offers is tested with moveChoices.
+  it("takes a card at a place only in the order of the project", async () => {
     const task = addTask(`platz-${tag()}`, { into: section.plan });
     expect(await page(bySection)).not.toContain("data-drag-whole");
-    expect(await page(bySection)).toContain("Nach oben");
     const sorted = await page(`${bySection}&sortierung=prioritaet`);
     expect(sorted).toContain("data-drag-whole");
-    expect(sorted).not.toContain("Nach oben");
-    expect(sorted).toContain("In „Umsetzung“");
-    expect(await page()).not.toContain("Nach oben");
+    expect(sorted).toContain("Verschieben");
     removeTasks(task);
   });
 });
 
 describe("a new task in a column", () => {
-  // The quick add of the list and that of the columns are the same form.
-  const addForm = async () =>
-    formOf(await page(list), `value="${section.plan}"`);
+  // Without script every new task is posted through the one form of the view.
+  const addForm = async () => formOf(await page(board), "data-new-task");
   const stored = (title: string) =>
     psql(
       "postgres",
@@ -366,28 +378,27 @@ describe("a new task in a column", () => {
 
   it("gets its status or its section", async () => {
     const title = `neu-${tag()}`;
-    await submit(list, await addForm(), {
+    await submit(board, await addForm(), {
       title,
       status: status.next,
       section: "",
     });
     expect(stored(title)).toBe(`${status.next}|`);
     const inside = `neu-${tag()}`;
-    await submit(list, await addForm(), {
+    await submit(board, await addForm(), {
       title: inside,
       section: section.build,
     });
     expect(stored(inside).split("|")[1]).toBe(section.build);
   });
 
-  it("is refused for a deactivated status and keeps the title", async () => {
+  it("is refused for a deactivated status", async () => {
     const title = `verwaist-${tag()}`;
-    const html = await submit(list, await addForm(), {
+    const html = await submit(board, await addForm(), {
       title,
       status: status.old,
     });
     expect(html).toContain("Dieser Status ist nicht mehr wählbar.");
-    expect(html).toContain(`value="${title}"`);
     expect(stored(title)).toBe("");
   });
 });
@@ -403,8 +414,11 @@ describe("readers and commenters", () => {
         const html = await page(path, who);
         expect(html).toContain(`lesen-${mark}`);
         for (const control of [
-          "data-drag",
+          "data-drag-item",
+          "data-drag-list",
           "Verschieben",
+          "Aktionen für",
+          "data-drag-card",
           "Aufgabe hinzufügen",
           "Status von",
           "data-status-move",

@@ -1,7 +1,9 @@
 "use client";
 
 import { diffLines, diffWordsWithSpace } from "diff";
-import { TextArea } from "./form";
+import type { ReactNode } from "react";
+import { Button } from "./button";
+import { Notice, TextArea } from "./form";
 import { takeUnsent, type Unsent } from "./use-save";
 
 /** Says that something is gone, but not why. */
@@ -23,14 +25,39 @@ export function OwnTexts({ texts }: { texts: OwnText[] }) {
   ));
 }
 
+/** Stands for inputs that can no longer be saved, with what was entered in them. */
+export function LostInputs({
+  texts,
+  onDiscard,
+  children,
+}: {
+  texts: OwnText[];
+  onDiscard: () => void;
+  /** Says why. */
+  children: ReactNode;
+}) {
+  return (
+    <div className="border-line rounded-box my-2 flex flex-col items-stretch gap-2 border p-3">
+      <Notice tone="error">{children}</Notice>
+      <OwnTexts texts={texts} />
+      <Button className="self-start" onClick={onDiscard}>
+        Eingabe verwerfen
+      </Button>
+    </div>
+  );
+}
+
 /**
  * Takes the inputs below the prefix out of the store, for a place that is not available any more.
  * What is left holds nothing of the place: no name of a field and no text of others.
  */
 export function takeOwnTexts(prefix: string): OwnText[] {
   return takeUnsent(prefix).flatMap((input) => {
-    // Below a project the name still holds the task.
-    const name = input.name.replace(/^task:[^:]+:/, "");
+    // Below a place the name still holds the task or entry, or that it is a setting.
+    const name = input.name.replace(
+      /^(task:[^:]+|table:[^:]+:entry:[^:]+|setting):/,
+      "",
+    );
     const label = labelOf(name);
     const text = label && ownText({ ...input, name });
     return label && text ? [{ label, text }] : [];
@@ -39,23 +66,56 @@ export function takeOwnTexts(prefix: string): OwnText[] {
 
 // Signing out drops it like unsent input.
 const handedOver = (accountId: string) => `buketz.unsent:lost:${accountId}`;
+const awaitedAt = (accountId: string) => `buketz.unsent:lost-at:${accountId}`;
 
-/** Keeps the texts across the next load of the page; false when this browser cannot. */
-export function handOver(accountId: string, texts: OwnText[]): boolean {
+/**
+ * Whether this document only waits for the next load. A refresh that ends meanwhile still shows its
+ * answer here, and must leave the texts to the document that comes.
+ */
+let leaving = false;
+
+/**
+ * Keeps the texts across the next load of the page; false when this browser cannot. `address` is
+ * where they are to be offered, if not wherever the load ends.
+ */
+export function handOver(
+  accountId: string,
+  texts: OwnText[],
+  address?: string,
+): boolean {
   try {
     sessionStorage.setItem(handedOver(accountId), JSON.stringify(texts));
+    if (address) sessionStorage.setItem(awaitedAt(accountId), address);
+    else if (!leaving) sessionStorage.removeItem(awaitedAt(accountId));
+    leaving = true;
     return true;
   } catch {
     return false;
   }
 }
 
-/** What was handed over, once; null when nothing got lost. */
+/** What was handed over, only once in the next document; null when nothing got lost. */
 export function takeHandedOver(accountId: string): OwnText[] | null {
   try {
     const text = sessionStorage.getItem(handedOver(accountId));
-    sessionStorage.removeItem(handedOver(accountId));
+    if (!leaving) {
+      sessionStorage.removeItem(handedOver(accountId));
+      sessionStorage.removeItem(awaitedAt(accountId));
+    }
     return text === null ? null : JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The address the texts were handed over to when this is another one. WebKit cancels a refresh as
+ * soon as a load begins, and Next.js then loads the address of the refresh instead.
+ */
+export function strayedFrom(accountId: string): string | null {
+  try {
+    const address = sessionStorage.getItem(awaitedAt(accountId));
+    return address === window.location.href ? null : address;
   } catch {
     return null;
   }
@@ -83,6 +143,7 @@ export function OfferedTexts({ texts }: { texts: OwnText[] }) {
 
 const LABELS: Record<string, string> = {
   title: "Titel",
+  name: "Name",
   description: "Beschreibung",
   planned: "Geplant",
   deadline: "Deadline",
@@ -100,6 +161,13 @@ const CHOSEN = /^(true|false|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
 function ownText({ name, value, base }: Unsent): string {
   // Only its author changes a comment.
   if (name.startsWith("comment")) return (value as { body: string }).body;
+  // A setting.
+  if (typeof value === "string") return written(String(base), value);
+  // The description of an entry of a base, with its revision.
+  if (typeof (value as { text?: unknown }).text === "string") {
+    const [before, now] = [base, value] as { text: string }[];
+    return written(before!.text, now!.text);
+  }
   const before = base as Record<string, string[] | undefined>;
   return Object.entries(value as Record<string, string[]>)
     .map(([input, texts]) =>

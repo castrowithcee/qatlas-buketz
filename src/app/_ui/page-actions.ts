@@ -3,13 +3,18 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { entryTime } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/entry-time";
 import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/task-request";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
-import { pagePath, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { pagePath, placePagesPath, SIGN_IN_PATH } from "@/lib/auth/routes";
 import {
   changePage,
+  COPY_MAX_BYTES,
+  COPY_MAX_FILES,
+  COPY_MAX_PAGES,
   createPage,
+  deletePage,
   getPageCreation,
   getPageView,
   listPageMoveTargets,
@@ -17,12 +22,29 @@ import {
   movePageToPlace,
   PAGE_MOVE_MAX_PAGES,
   PAGE_TITLE_MAX_LENGTH,
+  previewPageDeletion,
   previewPageMove,
+  publicReturnOf,
+  restorePage,
+  type CopyRefusal,
+  type PageFiles,
   type PageMovePreview,
   type PageMoveTarget,
   type PagePlace,
+  type PageStanding,
   type PageView,
+  type PlaceMoveRefusal,
 } from "@/lib/pages";
+import { ConversionError } from "@/lib/pages/collab";
+import {
+  publicThrough,
+  readPublicMarks,
+  type EndingShares,
+} from "@/lib/shares";
+import type { PublicChange } from "@/lib/shares/public-moving";
+import { seenShares } from "./ending-shares";
+import { changesPublic, seenPublic } from "./public-change-note";
+import { seenFiles, shownFiles, type ShownFiles } from "./moving-files";
 
 // The page actions of every kind of place. The hidden inputs name the place, and the operations
 // treat an id of another kind as unknown.
@@ -40,7 +62,9 @@ const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 const placeOf = (form: FormData): PagePlace =>
   form.has("projectId")
     ? { kind: "project", id: field(form, "projectId") }
-    : { kind: "teamspace", id: field(form, "teamspaceId") };
+    : form.has("personalId")
+      ? { kind: "personal", id: field(form, "personalId") }
+      : { kind: "teamspace", id: field(form, "teamspaceId") };
 
 const REFUSED = {
   not_found: "Diesen Ort gibt es nicht mehr, oder du siehst ihn nicht.",
@@ -90,19 +114,39 @@ export async function createPageAction(
 
 type PageNow = Pick<PageView, "title" | "type" | "typeName" | "version">;
 
+/** Where a page was before it moved, for "back". */
+export type PageOrigin = PageStanding & {
+  place: PagePlace;
+  /**
+   * Those that went along, each with ":" and the folder it lay in, and the copies made for it. The
+   * way back takes these and no others.
+   */
+  files: string[];
+};
+
 export type PageAnswer = { message: string } & (
   | {
       status: "done";
       /** The new address of the page of the address, which moved along. */
       href?: string;
+      /** After a move. */
+      from?: PageOrigin;
+      /** After a deletion: the version to restore. */
+      deleted?: number;
+      /** The move within the place made it public, which nobody was asked about. */
+      publicly?: true;
     }
   | {
       status: "refused";
       /** The page as it is, when the change was based on an earlier version. */
       now?: PageNow;
+      /** Restoring makes it public, which has to be confirmed. */
+      publicly?: true;
     }
   | { status: "types"; page: PageNow; types: { id: string; name: string }[] }
   | { status: "places"; places: PageMoveTarget[] }
+  /** Pages below would be deleted along, which has to be confirmed. */
+  | { status: "deletion"; subpages: number; until: string | null }
   | {
       status: "preview";
       version: number;
@@ -110,6 +154,17 @@ export type PageAnswer = { message: string } & (
       seen: string;
       pages: number;
       newReaders: Extract<PageMovePreview, { status: "ok" }>["newReaders"];
+      losingReaders: Extract<
+        PageMovePreview,
+        { status: "ok" }
+      >["losingReaders"];
+      newHistoryReaders: Extract<
+        PageMovePreview,
+        { status: "ok" }
+      >["newHistoryReaders"];
+      files: ShownFiles;
+      endingShares: EndingShares;
+      publicChange: PublicChange;
     }
 );
 
@@ -126,6 +181,8 @@ const NOT_MOVED = {
   version_conflict:
     "Die Seite wurde inzwischen geändert. Nichts wurde verschoben, du siehst den aktuellen Stand. Versuche es bei Bedarf erneut.",
 } as const;
+const BUSY =
+  "Das geht gerade nicht, weil zu viel zu tun ist. Nichts wurde verschoben. Versuche es gleich noch einmal.";
 const PLACE_GONE =
   "Dorthin lässt sich die Seite nicht mehr verschieben. Wähle einen anderen Ort.";
 
@@ -144,9 +201,12 @@ const refused = (message: string, now?: PageNow): PageAnswer => ({
   message,
   ...(now && { now }),
 });
-const done = (message: string): PageAnswer => {
+const done = (
+  message: string,
+  from?: PageOrigin,
+): Extract<PageAnswer, { status: "done" }> => {
   refresh();
-  return { status: "done", message };
+  return { status: "done", message, ...(from && { from }) };
 };
 
 const nowOf = ({ title, type, typeName, version }: PageView): PageNow => ({
@@ -189,30 +249,85 @@ async function change(
   }
 }
 
+const positionOf = (form: FormData) => ({
+  parentId: field(form, "parentId") || null,
+  // Without it to the end of the level, which is not the same as the front.
+  after: form.has("after") ? field(form, "after") || null : undefined,
+});
+
+/** Whether everybody can read the page where it stands now. */
+async function isPublic(
+  { actor, workspaceId, page }: Asked,
+  place: PagePlace,
+): Promise<boolean> {
+  const at = await getPageView(actor, place, page.id);
+  return (
+    at !== null &&
+    publicThrough(await readPublicMarks(actor, workspaceId), {
+      id: at.id,
+      ancestorIds: at.ancestors.map(({ id }) => id),
+      placeId: place.id,
+    }) !== null
+  );
+}
+
+/** Says so in the answer of a change that made the page public. */
+const telling = (answer: PageAnswer, opened: boolean): PageAnswer =>
+  opened && answer.status === "done"
+    ? {
+        ...answer,
+        message: `${answer.message} Die Seite ist jetzt öffentlich lesbar, auch ohne Konto.`,
+        publicly: true,
+      }
+    : answer;
+
+/** Runs a change that takes the page to `to` and compares before and after. */
+async function noting(
+  asked: Asked,
+  to: PagePlace,
+  change: () => Promise<PageAnswer>,
+): Promise<PageAnswer> {
+  const was = await isPublic(asked, asked.place);
+  const answer = await change();
+  if (was || answer.status !== "done") return answer;
+  return telling(answer, await isPublic(asked, to));
+}
+
 /** Puts the page to a position in its place: behind another one, to the front or to the end. */
-async function move({
-  actor,
-  page,
-  version,
-  form,
-}: Asked): Promise<PageAnswer> {
-  const result = await movePage(actor, page.id, {
-    version,
-    parentId: field(form, "parentId") || null,
-    // Without it to the end of the level, which is not the same as the front.
-    after: form.has("after") ? field(form, "after") || null : undefined,
+async function move(asked: Asked): Promise<PageAnswer> {
+  const { actor, place, page, version, form } = asked;
+  return noting(asked, place, async () => {
+    const result = await movePage(actor, page.id, {
+      version,
+      ...positionOf(form),
+    });
+    if (result.status === "moved") {
+      const from = { ...result.before, place, files: [] };
+      return done(`„${page.title}“ verschoben.`, from);
+    }
+    // Shows the current state along with why nothing happened.
+    refresh();
+    // The page was read before the refusal, so a retry on it is still checked.
+    return refused(NOT_MOVED[result.status], nowOf(page));
   });
-  if (result.status === "moved") return done(`„${page.title}“ verschoben.`);
-  // Shows the current state along with why nothing happened.
-  refresh();
-  // The page was read before the refusal, so a retry on it is still checked.
-  return refused(NOT_MOVED[result.status], nowOf(page));
 }
 
 function placeRefusal(
-  status: Exclude<PageMovePreview["status"], "ok">,
+  status: (PlaceMoveRefusal | CopyRefusal)["status"],
 ): PageAnswer {
   switch (status) {
+    case "too_much_to_copy":
+      return refused(
+        `Es sind zu viele oder zu große Dateien, um sie auf einmal zu kopieren: höchstens ${COPY_MAX_FILES} Dateien mit zusammen ${COPY_MAX_BYTES / 1024 / 1024} MB auf ${COPY_MAX_PAGES} Seiten. Nichts wurde verschoben. Verschiebe ohne Kopie oder in mehreren Schritten.`,
+      );
+    case "pages_unchangeable":
+      return refused(
+        "Eine der Seiten lässt sich nicht so ändern, dass sie Kopien zeigt. Nichts wurde verschoben. Verschiebe ohne Kopie.",
+      );
+    case "copy_failed":
+      return refused(
+        "Die Dateien ließen sich nicht kopieren. Nichts wurde verschoben. Versuche es erneut oder verschiebe ohne Kopie.",
+      );
     case "not_found":
       return refused(PAGE_GONE);
     case "forbidden":
@@ -226,58 +341,298 @@ function placeRefusal(
   }
 }
 
-/** Shows what moving to another place does, and does it once exactly that is confirmed. */
-async function relocate({
-  actor,
-  workspaceId,
-  page,
-  version,
-  form,
-}: Asked): Promise<PageAnswer> {
-  const targets = await listPageMoveTargets(actor, page.id);
-  const target = targets.find(({ id }) => id === field(form, "targetId"));
+/** The answer once the page lies in another place, with the address of an open page that moved along. */
+async function arrived(
+  { actor, workspaceId, place, form }: Asked,
+  target: PagePlace,
+  message: string,
+  { before, files }: { before: PageStanding; files: PageFiles },
+): Promise<PageAnswer> {
+  const { moving, folders, copied } = files;
+  const taken = moving.map((id) =>
+    folders[id] === undefined ? id : `${id}:${folders[id]}`,
+  );
+  const from = { ...before, place, files: [...taken, ...copied] };
+  const openPageId = field(form, "openPageId");
+  if (openPageId && (await getPageView(actor, target, openPageId))) {
+    // No refresh: the address has no page any more, and the client leaves it first.
+    const href = pagePath(workspaceId, target, openPageId);
+    return { status: "done", message, href, from };
+  }
+  return done(message, from);
+}
+
+const targetOf = async ({ actor, page, form }: Asked) =>
+  (await listPageMoveTargets(actor, page.id)).find(
+    ({ id }) => id === field(form, "targetId"),
+  );
+
+/**
+ * Shows what moving to another place does, and does it once exactly that is confirmed. A drop is
+ * done at once when the same people see the page afterwards, no share of it ends and none of its
+ * files stay behind.
+ */
+async function relocate(asked: Asked): Promise<PageAnswer> {
+  const { actor, page, version, form } = asked;
+  const target = await targetOf(asked);
   if (!target) return refused(PLACE_GONE);
-  const preview = await previewPageMove(actor, page.id, target);
+  const position = positionOf(form);
+  const preview = await previewPageMove(
+    actor,
+    page.id,
+    target,
+    position.parentId,
+  );
   if (preview.status !== "ok") return placeRefusal(preview.status);
-  const { pages, newReaders } = preview;
+  const { pages, newReaders, losingReaders, losesAccess, endingShares } =
+    preview;
+  const { newHistoryReaders, publicChange } = preview;
+  const files = shownFiles(preview.files);
   const readers = newReaders.map(({ id }) => id).sort();
+  const losers = losingReaders.map(({ id }) => id).sort();
+  const history = newHistoryReaders.map(({ id }) => id).sort();
   const shown = {
     status: "preview" as const,
     message: "",
     version: page.version,
-    seen: JSON.stringify([target.id, pages, readers]),
+    seen: JSON.stringify([
+      target.id,
+      pages,
+      readers,
+      losers,
+      history,
+      seenFiles(files),
+      seenShares(endingShares),
+      seenPublic(publicChange),
+    ]),
     pages,
     newReaders,
+    losingReaders,
+    newHistoryReaders,
+    files,
+    endingShares,
+    publicChange,
   };
-  if (field(form, "intent") === "preview") return shown;
-  if (field(form, "seen") !== shown.seen) {
+  const intent = field(form, "intent");
+  const isPlain =
+    readers.length === 0 &&
+    history.length === 0 &&
+    !losesAccess &&
+    !changesPublic(publicChange) &&
+    files.left.length + files.leftHidden === 0;
+  if (intent === "preview" || (intent === "drop" && !isPlain)) {
+    return shown;
+  }
+  if (intent === "relocate" && field(form, "seen") !== shown.seen) {
     return {
       ...shown,
       message:
         "Seit der Vorschau hat sich etwas geändert. Prüfe sie und bestätige erneut.",
     };
   }
-  const result = await movePageToPlace(actor, page.id, target, version);
-  if (result.status === "version_conflict") {
+  const result = await movePageToPlace(
+    actor,
+    page.id,
+    target,
+    version,
+    position,
+    { copyLeft: intent === "relocate" && form.has("copyLeft") },
+  );
+  switch (result.status) {
+    case "moved":
+      return arrived(
+        asked,
+        target,
+        `„${page.title}“ liegt jetzt in „${target.name}“.`,
+        result,
+      );
+    case "version_conflict":
+      return {
+        ...shown,
+        version: result.currentVersion,
+        message:
+          "Die Seite wurde inzwischen geändert. Prüfe die Vorschau und bestätige erneut.",
+      };
+    case "unknown_parent":
+    case "invalid_after":
+      return refused(NOT_MOVED[result.status]);
+    default:
+      return placeRefusal(result.status);
+  }
+}
+
+/**
+ * Takes a move back, as far as the old surroundings are still there. Only while the page is where
+ * that move put it: its version does not tell that, and moving it again was somebody's decision.
+ */
+async function putBack(asked: Asked): Promise<PageAnswer> {
+  const { place, page, form } = asked;
+  if ((page.ancestors.at(-1)?.id ?? "") !== field(form, "movedTo")) {
+    return refused(
+      "Die Seite wurde inzwischen weiter verschoben. Sie bleibt, wo sie ist.",
+    );
+  }
+  const target =
+    field(form, "targetId") === place.id ? place : await targetOf(asked);
+  if (!target) {
+    return refused(
+      "Am alten Ort lässt sich nichts mehr ablegen. Die Seite bleibt, wo sie ist.",
+    );
+  }
+  const only = field(form, "files")
+    .split(",")
+    .map((file) => {
+      const [id = "", folderId = null] = file.split(":");
+      return { id, folderId };
+    });
+  return noting(asked, target, () => moveBack(asked, target, only));
+}
+
+async function moveBack(
+  asked: Asked,
+  target: PagePlace & { name?: string },
+  only: { id: string; folderId: string | null }[],
+): Promise<PageAnswer> {
+  const { actor, place, page, form } = asked;
+  const { version } = page;
+  const wanted = positionOf(form);
+  let to = wanted;
+  for (;;) {
+    const elsewhere =
+      target === place
+        ? null
+        : await movePageToPlace(actor, page.id, target, version, to, { only });
+    const result =
+      elsewhere ?? (await movePage(actor, page.id, { version, ...to }));
+    if (result.status === "moved") {
+      const message =
+        to === wanted
+          ? `„${page.title}“ liegt wieder an der alten Stelle.`
+          : `„${page.title}“ ist zurück, aber nicht genau an der alten Stelle: Dort hat sich inzwischen etwas geändert.`;
+      return elsewhere?.status === "moved"
+        ? arrived(asked, target, message, elsewhere)
+        : done(message);
+    }
+    if (result.status === "invalid_after" && to.after !== undefined) {
+      to = { parentId: to.parentId, after: undefined };
+    } else if (result.status === "unknown_parent" && to.parentId !== null) {
+      to = { parentId: null, after: undefined };
+    } else if (result.status in NOT_MOVED) {
+      return refused(NOT_MOVED[result.status as keyof typeof NOT_MOVED]);
+    } else {
+      return placeRefusal(
+        result.status as (PlaceMoveRefusal | CopyRefusal)["status"],
+      );
+    }
+  }
+}
+
+/** What needs the content of pages, for which there may be no time. */
+async function reading(work: Promise<PageAnswer>): Promise<PageAnswer> {
+  try {
+    return await work;
+  } catch (error) {
+    if (error instanceof ConversionError) return refused(BUSY);
+    throw error;
+  }
+}
+
+/** Deletes a page at once, one with subpages after their number was confirmed. */
+async function remove(asked: Asked): Promise<PageAnswer> {
+  const { actor, workspaceId, place, page, version, form } = asked;
+  const refusal = (status: "not_found" | "forbidden" | "too_many_pages") =>
+    refused(
+      status === "too_many_pages"
+        ? `Mit ihren Unterseiten sind es mehr als ${PAGE_MOVE_MAX_PAGES} Seiten. So viele lassen sich nicht auf einmal löschen. Lösche zuerst einzelne Unterseiten.`
+        : status === "forbidden"
+          ? REFUSED.forbidden
+          : PAGE_GONE,
+    );
+  const preview = await previewPageDeletion(actor, page.id);
+  if (preview.status !== "ok") return refusal(preview.status);
+  const { subpages, restorableUntil } = preview;
+  if (subpages !== Number(field(form, "subpages"))) {
     return {
-      ...shown,
-      version: result.currentVersion,
-      message:
-        "Die Seite wurde inzwischen geändert. Prüfe die Vorschau und bestätige erneut.",
+      status: "deletion",
+      message: form.has("subpages")
+        ? "Die Zahl der Unterseiten hat sich inzwischen geändert. Prüfe sie und bestätige erneut."
+        : "",
+      subpages,
+      until: restorableUntil && entryTime(restorableUntil),
     };
   }
-  if (result.status !== "moved") return placeRefusal(result.status);
-  const message = `„${page.title}“ liegt jetzt in „${target.name}“.`;
   const openPageId = field(form, "openPageId");
-  if (openPageId && (await getPageView(actor, target, openPageId))) {
-    // No refresh: the address has no page any more, and the client leaves it first.
+  const open = openPageId && (await getPageView(actor, place, openPageId));
+  const goesAlong =
+    open &&
+    (open.id === page.id || open.ancestors.some(({ id }) => id === page.id));
+  const result = await deletePage(actor, page.id, version);
+  if (result.status === "version_conflict") {
+    refresh();
+    return refused(
+      "Die Seite wurde inzwischen geändert. Nichts wurde gelöscht, du siehst den aktuellen Stand. Versuche es bei Bedarf erneut.",
+      nowOf(page),
+    );
+  }
+  if (result.status !== "deleted") return refusal(result.status);
+  const along =
+    result.subpages === 0
+      ? ""
+      : result.subpages === 1
+        ? " mit 1 Unterseite"
+        : ` mit ${result.subpages} Unterseiten`;
+  const message = `„${page.title}“${along} gelöscht.`;
+  const deleted = result.page.version;
+  if (!goesAlong) {
+    refresh();
+    return { status: "done", message, deleted };
+  }
+  // No refresh: the address has no page any more, and the client leaves it first.
+  const above = page.ancestors.at(-1);
+  const href = above
+    ? pagePath(workspaceId, place, above.id)
+    : placePagesPath(workspaceId, place);
+  return { status: "done", message, href, deleted };
+}
+
+/** Brings a deleted page back to where it was. */
+async function restore(
+  actor: Actor,
+  pageId: string,
+  version: number,
+  seenPublic: boolean,
+): Promise<PageAnswer> {
+  const publicly = (await publicReturnOf(actor, pageId)) !== null;
+  if (publicly && !seenPublic) {
     return {
-      status: "done",
-      message,
-      href: pagePath(workspaceId, target, openPageId),
+      status: "refused",
+      message:
+        "Die Seite wird dadurch öffentlich lesbar, auch ohne Konto. Bestätige das mit „Wiederherstellen“.",
+      publicly: true,
     };
   }
-  return done(message);
+  const result = await restorePage(actor, pageId, version);
+  switch (result.status) {
+    case "restored":
+      return telling(
+        done(`„${result.page.title}“ ist wiederhergestellt.`),
+        publicly,
+      );
+    case "version_conflict":
+      refresh();
+      return refused(
+        "Die Seite wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
+      );
+    case "too_many_pages":
+      return refused(
+        `Mit ihren Unterseiten sind es mehr als ${PAGE_MOVE_MAX_PAGES} Seiten. So viele kommen nicht auf einmal zurück.`,
+      );
+    default:
+      refresh();
+      return refused(
+        "Die Seite lässt sich nicht mehr wiederherstellen. Die Frist ist abgelaufen, sie wurde bereits wiederhergestellt, oder dir fehlt das Recht.",
+      );
+  }
 }
 
 /** Everything the menu of a page does, and what its sheets need to be shown. */
@@ -287,6 +642,16 @@ export async function pageAction(
 ): Promise<PageAnswer> {
   const actor = await getSessionActor(await headers());
   if (!actor) return refused(SIGNED_OUT);
+  const version = Number(field(form, "version"));
+  // The operation finds the place of a page that no place shows any more.
+  if (field(form, "intent") === "restore") {
+    return restore(
+      actor,
+      field(form, "pageId"),
+      version,
+      form.has("seenPublic"),
+    );
+  }
   const place = placeOf(form);
   const workspaceId = field(form, "workspaceId");
   const [creation, page] = await Promise.all([
@@ -295,7 +660,6 @@ export async function pageAction(
   ]);
   if (creation?.workspaceId !== workspaceId) return refused(REFUSED.not_found);
   if (!page) return refused(PAGE_GONE);
-  const version = Number(field(form, "version"));
   const asked = { actor, workspaceId, place, page, version, form };
   switch (field(form, "intent")) {
     case "rename":
@@ -324,8 +688,13 @@ export async function pageAction(
         places: await listPageMoveTargets(actor, page.id),
       };
     case "preview":
+    case "drop":
     case "relocate":
-      return relocate(asked);
+      return reading(relocate(asked));
+    case "back":
+      return reading(putBack(asked));
+    case "remove":
+      return remove(asked);
     default:
       return refused("Die Anfrage ist unvollständig. Lade die Seite neu.");
   }

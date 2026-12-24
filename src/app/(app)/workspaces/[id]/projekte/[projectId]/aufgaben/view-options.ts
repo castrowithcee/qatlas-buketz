@@ -1,18 +1,53 @@
-import type { FilterGroup, FilterValue } from "@/app/_ui/filter";
-import type { CatalogEntry } from "@/lib/catalogs";
-import type { ProjectFieldWithOptions } from "@/lib/fields";
 import {
-  checkFieldValue,
-  type FieldType,
-  type FieldValue,
-} from "@/lib/fields/value";
-import type { TaskFilter, TaskGroup, TaskGrouping } from "@/lib/tasks";
-import { PRIORITIES, type TaskOrder, type TaskSort } from "@/lib/tasks/rules";
-import { choicesOf, PRIORITY_LABELS, type Choice } from "./values";
+  catalogGroups,
+  choiceGroups,
+  countedGroups,
+  customFieldFilter,
+  displayQuery,
+  fieldChoices,
+  fieldFilterGroup,
+  fieldGroups,
+  fieldKey,
+  fieldOf,
+  groupableFields,
+  groupWithout,
+  idsOrNull,
+  ME_CHOICE,
+  namedEntries,
+  narrowTo,
+  NO_VALUE,
+  NOBODY,
+  NOBODY_CHOICE,
+  oneMore,
+  readDisplay,
+  YES_NO,
+  type DisplayChoices,
+  type DisplayField,
+  type DisplayGroup,
+  type DisplayOptions,
+  type GroupEntry,
+} from "@/app/_ui/display-options";
+import type { FilterGroup } from "@/app/_ui/filter";
+import type { CatalogEntry } from "@/lib/catalogs";
+import type { Color } from "@/lib/catalogs/rules";
+import type {
+  TaskFilter,
+  TaskGroup,
+  TaskGrouping,
+  WorkspaceTaskFilter,
+} from "@/lib/tasks";
+import {
+  PRIORITIES,
+  type DueGroup,
+  type TaskOrder,
+  type TaskSort,
+} from "@/lib/tasks/rules";
+import { PRESENTATIONS } from "@/lib/views/rules";
+import { PRIORITY_LABELS, type Choice } from "./values";
 
 /**
  * The display options of the tasks of a project: the one place where the address and the filter
- * meet. It knows no presentation, list, board and table use it alike.
+ * meet. Every presentation uses it alike.
  */
 
 /** What the project offers to filter, group and sort by; only what the actor sees. */
@@ -24,25 +59,21 @@ export type ViewSource = {
   labels: CatalogEntry[];
   sections: Choice[];
   people: Choice[];
-  fields: Pick<
-    ProjectFieldWithOptions,
-    "fieldId" | "name" | "type" | "archived" | "options"
-  >[];
+  /**
+   * Set on the page with the own tasks of several projects: there are no sections, no order by hand
+   * and no choice of the assignee, and each task names its project.
+   */
+  acrossProjects?: boolean;
+  /** The projects to filter and group by, on that page. */
+  projects?: (Choice & { color?: Color | null })[];
+  fields: DisplayField[];
+  /** Set in a calendar, where a deadline reads as it falls on the days of the account. */
+  timeZone?: string;
 };
 
-/** Everything as it is written in the address. */
-export type ViewOptions = {
-  group: string;
-  sort: string;
-  descending: boolean;
+export type ViewOptions = DisplayOptions & {
   /** What the columns of the board stand for, named like the groups of the list. */
-  columns: "status" | "abschnitt";
-  /** Address parameter to its chosen values. */
-  filters: FilterValue;
-  /** Columns of the table beside the title, in their order; null for the default. */
-  fields: string[] | null;
-  /** The open saved view; it travels with the display, which may differ from it. */
-  view?: string;
+  columns: "status" | "abschnitt" | "projekt";
 };
 
 export const DEFAULT_VIEW: ViewOptions = {
@@ -54,10 +85,11 @@ export const DEFAULT_VIEW: ViewOptions = {
   fields: null,
 };
 
-const FIELD_PREFIX = "feld.";
-const NO_VALUE = "ohne";
-const NOBODY = "niemand";
-const ME = "ich";
+/** What an address without options shows. */
+export const defaultView = ({ acrossProjects }: ViewSource): ViewOptions =>
+  acrossProjects
+    ? { ...DEFAULT_VIEW, group: "keine", sort: "deadline" }
+    : DEFAULT_VIEW;
 
 /** Address parameters of the filters, in the order they are written. Fields follow them. */
 const FILTER_KEYS = [
@@ -67,27 +99,14 @@ const FILTER_KEYS = [
   "prioritaet",
   "typ",
   "etikett",
+  "projekt",
+  "faellig",
   "deadline",
   "blockiert",
   "inarbeit",
   "meilenstein",
   "unvollstaendig",
 ];
-const OWN_KEYS = [
-  "felder",
-  "gruppe",
-  "spalten",
-  "sortierung",
-  "richtung",
-  ...FILTER_KEYS,
-];
-const isOwn = (key: string) =>
-  OWN_KEYS.includes(key) || key === VIEW_PARAM || key.startsWith(FIELD_PREFIX);
-
-const VIEW_PARAM = "ansicht";
-const VIEW_ID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 const GROUPS = {
   keine: "Keine",
   abschnitt: "Abschnitt",
@@ -96,6 +115,18 @@ const GROUPS = {
   prioritaet: "Priorität",
   typ: "Typ",
 };
+/** Only over several projects. */
+const ACROSS_GROUPS = { deadline: "Deadline", projekt: "Projekt" };
+/** As written in the address, the group and its name; in the order of the groups. */
+const DUE: [string, DueGroup, string][] = [
+  ["ueberfaellig", "overdue", "Überfällig"],
+  ["heute-morgen", "soon", "Heute und morgen"],
+  ["sieben-tage", "week", "In den nächsten 7 Tagen"],
+  ["spaeter", "later", "Später"],
+  ["ohne", "none", "Ohne Deadline"],
+  ["vergangen", "past", "Vergangen"],
+];
+const CLOSED_ONLY = "nur-abgeschlossene";
 const SORTS: Record<string, [TaskSort, string]> = {
   reihenfolge: ["position", "Reihenfolge im Projekt"],
   prioritaet: ["priority", "Priorität"],
@@ -103,42 +134,28 @@ const SORTS: Record<string, [TaskSort, string]> = {
   angelegt: ["createdAt", "Angelegt"],
   geaendert: ["updatedAt", "Letzte Änderung"],
 };
-const GROUPABLE: FieldType[] = ["single_select", "person", "checkbox"];
-
-type Field = ViewSource["fields"][number];
-const fieldKey = (field: Field) => `${FIELD_PREFIX}${field.fieldId}`;
-const fieldName = ({ name, archived }: Field) =>
-  archived ? `${name} (archiviert)` : name;
-const fieldOf = (source: ViewSource, key: string) =>
-  source.fields.find((field) => fieldKey(field) === key);
-/** A blank text is no value, so it cannot collide with a text that reads "ohne". */
-const emptyToken = (type: FieldType) =>
-  type === "text" ? "" : type === "person" ? NOBODY : NO_VALUE;
-
-const named = (entries: CatalogEntry[] | Field["options"]): Choice[] =>
-  choicesOf(
-    entries,
-    entries.map(({ id }) => id),
-  );
 
 export const groupChoices = (source: ViewSource): Choice[] => [
-  ...Object.entries(GROUPS).map(([id, name]) => ({ id, name })),
-  ...source.fields
-    .filter(({ type }) => GROUPABLE.includes(type))
-    .map((field) => ({ id: fieldKey(field), name: fieldName(field) })),
+  ...Object.entries(
+    source.acrossProjects ? { ...GROUPS, ...ACROSS_GROUPS } : GROUPS,
+  ).flatMap(([id, name]) =>
+    source.acrossProjects && (id === "abschnitt" || id === "zustaendig")
+      ? []
+      : [{ id, name }],
+  ),
+  ...fieldChoices(groupableFields(source.fields)),
 ];
 
 export const sortChoices = (source: ViewSource): Choice[] => [
-  ...Object.entries(SORTS).map(([id, [, name]]) => ({ id, name })),
-  ...source.fields.map((field) => ({
-    id: fieldKey(field),
-    name: fieldName(field),
-  })),
+  ...Object.entries(SORTS).flatMap(([id, [, name]]) =>
+    source.acrossProjects && id === "reihenfolge" ? [] : [{ id, name }],
+  ),
+  ...fieldChoices(source.fields),
 ];
 
 const BUILT_IN_COLUMNS = {
   status: "Status",
-  zustaendig: "Zuständige Person",
+  zustaendig: "Zuständig",
   prioritaet: "Priorität",
   typ: "Typ",
   etikett: "Etiketten",
@@ -146,88 +163,57 @@ const BUILT_IN_COLUMNS = {
   deadline: "Deadline",
 };
 
+/** The first column of the table. */
+export const NAME_COLUMN = { id: "titel", name: "Aufgabe" };
+/** Only over several projects. */
+export const PROJECT_COLUMN = { id: "projekt", name: "Projekt" };
+
 /** What the table can show beside the title. */
 export const columnChoices = (source: ViewSource): Choice[] => [
+  ...(source.acrossProjects ? [PROJECT_COLUMN] : []),
   ...Object.entries(BUILT_IN_COLUMNS).map(([id, name]) => ({ id, name })),
-  ...source.fields.map((field) => ({
-    id: fieldKey(field),
-    name: fieldName(field),
-  })),
+  ...fieldChoices(source.fields),
 ];
 
 export const defaultColumns = (source: ViewSource): string[] => [
+  ...(source.acrossProjects ? [PROJECT_COLUMN.id] : []),
   ...Object.keys(BUILT_IN_COLUMNS),
   ...source.fields.filter(({ archived }) => !archived).map(fieldKey),
 ];
 
-/** The chosen columns as they are kept: null when they are the default. */
-export function chosenColumns(
-  source: ViewSource,
-  ids: string[],
-): string[] | null {
-  return ids.join() === defaultColumns(source).join() ? null : ids;
-}
-
-/** The sorting that the heading of a column stands for, null when it cannot be sorted by. */
-export const sortOfColumn = (source: ViewSource, column: string) =>
-  sortChoices(source).some(({ id }) => id === column) ? column : null;
-
-/** An empty "felder=" is the title alone; only invalid ids are as good as none. */
-function readColumns(
-  params: URLSearchParams,
-  source: ViewSource,
-): string[] | null {
-  const raw = params.getAll("felder");
-  const known = columnChoices(source).map(({ id }) => id);
-  const ids = [...new Set(raw.filter((id) => known.includes(id)))];
-  if (ids.length === 0 && !(raw.length === 1 && raw[0] === "")) return null;
-  return chosenColumns(source, ids);
-}
-
-const NOBODY_CHOICE = { id: NOBODY, name: "Niemand" };
-const ME_CHOICE = { id: ME, name: "Ich" };
-const YES_NO = [
-  { id: "ja", name: "Ja" },
-  { id: "nein", name: "Nein" },
-];
-
-function fieldFilterGroup(source: ViewSource, field: Field): FilterGroup {
-  const empty = { id: emptyToken(field.type), name: "Ohne Wert" };
-  const group = { id: fieldKey(field), name: fieldName(field) };
-  switch (field.type) {
-    case "text":
-    case "number":
-    case "date":
-      return { ...group, input: field.type, options: [empty] };
-    case "checkbox":
-      return { ...group, options: [...YES_NO, empty] };
-    case "single_select":
-    case "multi_select":
-      return { ...group, options: [...named(field.options), empty] };
-    case "person":
-      return {
-        ...group,
-        options: [ME_CHOICE, NOBODY_CHOICE, ...source.people],
-      };
-  }
-}
-
 export function filterGroups(source: ViewSource): FilterGroup[] {
   return [
-    { id: "status", name: "Status", options: named(source.statuses) },
+    { id: "status", name: "Status", options: namedEntries(source.statuses) },
     {
       id: "zeige",
       name: "Einblenden",
       options: [
         { id: "erledigt", name: "Erledigte" },
         { id: "verworfen", name: "Verworfene" },
+        { id: CLOSED_ONLY, name: "Nur abgeschlossene" },
       ],
     },
-    {
-      id: "zustaendig",
-      name: "Zuständig",
-      options: [ME_CHOICE, NOBODY_CHOICE, ...source.people],
-    },
+    ...(source.acrossProjects
+      ? [
+          {
+            id: "projekt",
+            name: "Projekt",
+            options: source.projects ?? [],
+            kind: "project" as const,
+          },
+          {
+            id: "faellig",
+            name: "Deadline",
+            options: DUE.map(([id, , name]) => ({ id, name })),
+          },
+        ]
+      : [
+          {
+            id: "zustaendig",
+            name: "Zuständig",
+            options: [ME_CHOICE, NOBODY_CHOICE, ...source.people],
+          },
+        ]),
     {
       id: "prioritaet",
       name: "Priorität",
@@ -236,25 +222,32 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
     {
       id: "typ",
       name: "Typ",
-      options: [...named(source.types), { id: NO_VALUE, name: "Ohne Typ" }],
+      options: [
+        ...namedEntries(source.types),
+        { id: NO_VALUE, name: "Ohne Typ" },
+      ],
     },
     {
       id: "etikett",
       name: "Etikett",
       options: [
-        ...named(source.labels),
+        ...namedEntries(source.labels),
         { id: NO_VALUE, name: "Ohne Etikett" },
       ],
     },
     {
       id: "deadline",
-      name: "Deadline",
+      name: source.acrossProjects ? "Deadline bis" : "Deadline",
       single: true,
       input: "date",
-      options: [
-        { id: "ueberfaellig", name: "Überfällig" },
-        { id: NO_VALUE, name: "Ohne Deadline" },
-      ],
+      until: !source.acrossProjects,
+      // Over several projects the periods are a filter of their own.
+      options: source.acrossProjects
+        ? []
+        : [
+            { id: "ueberfaellig", name: "Überfällig" },
+            { id: NO_VALUE, name: "Ohne Deadline" },
+          ],
     },
     { id: "blockiert", name: "Blockiert", single: true, options: YES_NO },
     { id: "inarbeit", name: "In Bearbeitung", single: true, options: YES_NO },
@@ -265,175 +258,62 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
       single: true,
       options: YES_NO,
     },
-    ...source.fields.map((field) => fieldFilterGroup(source, field)),
+    ...source.fields.map((field) => fieldFilterGroup(source.people, field)),
   ];
 }
 
-/** The value as it is written in the address; null when it cannot be chosen. */
-function readValue(
-  source: ViewSource,
-  group: FilterGroup,
-  raw: string,
-): string | null {
-  const known = group.options.find(
-    ({ id }) => id === raw || id === raw.toLowerCase(),
-  );
-  if (known) return known.id;
-  if (!group.input) return null;
-  if (group.input === "number" && raw.trim() === "") return null;
-  const checked = checkFieldValue(
-    group.input,
-    group.input === "number" ? Number(raw) : raw,
-    { optionIds: new Set(), accountIds: new Set() },
-  );
-  if (!checked.ok) return null;
-  return checked.value === null
-    ? emptyToken(group.input)
-    : String(checked.value);
-}
-
-/** What Next.js hands to a page, as URLSearchParams. */
-export function toSearchParams(
-  record: Record<string, string | string[] | undefined>,
-): URLSearchParams {
-  return new URLSearchParams(
-    Object.entries(record).flatMap(([key, value]) =>
-      [value ?? []].flat().map((entry) => [key, entry]),
-    ),
-  );
-}
+/** What filter, sorting and display of this page offer. */
+export const displayChoices = (source: ViewSource): DisplayChoices => ({
+  presentations: PRESENTATIONS,
+  filters: filterGroups(source),
+  groups: groupChoices(source),
+  sorts: sortChoices(source),
+  defaultSort: DEFAULT_VIEW.sort,
+  nameColumn: NAME_COLUMN,
+  columns: columnChoices(source),
+  defaultColumns: defaultColumns(source),
+  lanes: [
+    { id: "status", name: "Status" },
+    source.acrossProjects
+      ? PROJECT_COLUMN
+      : { id: "abschnitt", name: "Abschnitt" },
+  ],
+});
 
 /** Reads the address. Whatever is invalid or no longer visible is left out without an error. */
-export function readView(
-  params: URLSearchParams,
-  source: ViewSource,
-): ViewOptions {
-  const chosen = (key: string, choices: Choice[], fallback: string) => {
-    const raw = params.get(key);
-    return choices.some(({ id }) => id === raw) ? raw! : fallback;
-  };
-  const filters: FilterValue = {};
-  for (const group of filterGroups(source)) {
-    const values = params
-      .getAll(group.id)
-      .map((raw) => readValue(source, group, raw))
-      .filter((value) => value !== null);
-    if (values.length > 0) {
-      filters[group.id] = group.single ? [values[0]!] : [...new Set(values)];
-    }
-  }
-  const view = params.get(VIEW_PARAM);
-  return {
-    ...(view && VIEW_ID.test(view) && { view: view.toLowerCase() }),
-    group: chosen("gruppe", groupChoices(source), DEFAULT_VIEW.group),
-    sort: chosen("sortierung", sortChoices(source), DEFAULT_VIEW.sort),
-    descending: params.get("richtung") === "ab",
-    columns: params.get("spalten") === "abschnitt" ? "abschnitt" : "status",
-    filters,
-    fields: readColumns(params, source),
-  };
-}
+export const readView = (params: URLSearchParams, source: ViewSource) =>
+  readDisplay(
+    params,
+    displayChoices(source),
+    defaultView(source),
+  ) as ViewOptions;
 
-/**
- * The query of the address for these options, with "?" or empty. Defaults are left out, the order
- * is stable and parameters of others in current stay.
- */
-export function viewQuery(
-  options: ViewOptions,
-  current: URLSearchParams = new URLSearchParams(),
-): string {
-  const query = new URLSearchParams(
-    [...current].filter(([key]) => !isOwn(key)),
+/** The query of the address for these options, see displayQuery. */
+export const viewQuery = (options: ViewOptions, current?: URLSearchParams) =>
+  displayQuery(
+    options,
+    {
+      defaults: DEFAULT_VIEW,
+      presentation: PRESENTATIONS[0],
+      filterKeys: FILTER_KEYS,
+    },
+    current,
   );
-  if (options.group !== DEFAULT_VIEW.group) {
-    query.append("gruppe", options.group);
-  }
-  if (options.columns !== DEFAULT_VIEW.columns) {
-    query.append("spalten", options.columns);
-  }
-  if (options.sort !== DEFAULT_VIEW.sort) {
-    query.append("sortierung", options.sort);
-  }
-  if (options.descending) query.append("richtung", "ab");
-  if (options.fields) {
-    for (const id of options.fields.length > 0 ? options.fields : [""]) {
-      query.append("felder", id);
-    }
-  }
-  const fields = Object.keys(options.filters)
-    .filter((key) => key.startsWith(FIELD_PREFIX))
-    .sort();
-  for (const key of [...FILTER_KEYS, ...fields]) {
-    for (const value of [...(options.filters[key] ?? [])].sort()) {
-      query.append(key, value);
-    }
-  }
-  if (options.view) query.append(VIEW_PARAM, options.view);
-  const text = query.toString();
-  return text && `?${text}`;
-}
 
-/** Address parameter that names a group once per further page of it. */
-export const MORE_PARAM = "mehr";
+/** `path` is the page that shows the view. */
+export const savedViewHref = (path: string, options: ViewOptions) =>
+  path + viewQuery(options);
 
 /** The query that shows one more page of the group besides those in more. */
 export const moreQuery = (options: ViewOptions, more: string[], key: string) =>
-  viewQuery(
-    options,
-    new URLSearchParams([...more, key].map((one) => [MORE_PARAM, one])),
-  );
+  viewQuery(options, oneMore(more, key));
 
-export type ActiveFilter = {
-  key: string;
-  value: string;
-  /** Such as "Status: Offen". */
-  name: string;
-  /** The query without this filter. */
-  query: string;
-};
-
-export function activeFilters(
-  options: ViewOptions,
-  source: ViewSource,
-  current?: URLSearchParams,
-): ActiveFilter[] {
-  return filterGroups(source).flatMap((group) =>
-    (options.filters[group.id] ?? []).map((value) => {
-      const known = group.options.find(({ id }) => id === value)?.name;
-      const typed =
-        group.input === "date"
-          ? value.split("-").reverse().join(".")
-          : group.input === "number"
-            ? value.replace(".", ",")
-            : value;
-      return {
-        key: group.id,
-        value,
-        name: `${group.name}: ${known ?? (group.id === "deadline" ? `bis ${typed}` : typed)}`,
-        query: viewQuery(
-          {
-            ...options,
-            filters: {
-              ...options.filters,
-              [group.id]: options.filters[group.id]!.filter((v) => v !== value),
-            },
-          },
-          current,
-        ),
-      };
-    }),
-  );
-}
-
-function fieldValue(type: FieldType, me: string, value: string): FieldValue {
-  if (value === emptyToken(type)) return null;
-  if (type === "number") return Number(value);
-  if (type === "checkbox") return value === "ja";
-  return value === ME ? me : value;
-}
+/** Over several projects also what only the tasks of a workspace can be narrowed to. */
+export type ViewFilter = TaskFilter &
+  Pick<WorkspaceTaskFilter, "project" | "due">;
 
 export type TaskQuery = {
-  filter: TaskFilter;
+  filter: ViewFilter;
   sort: TaskOrder;
   descending: boolean;
 };
@@ -441,26 +321,35 @@ export type TaskQuery = {
 /** What listTasksPage and countTaskGroups take for these options. */
 export function taskQuery(options: ViewOptions, source: ViewSource): TaskQuery {
   const { filters } = options;
-  const filter: TaskFilter = {};
-  const orNull = (values: string[], empty: string) => [
-    ...new Set(
-      values.map((v) => (v === empty ? null : v === ME ? source.me : v)),
-    ),
-  ];
+  const filter: ViewFilter = {};
+  const orNull = (values: string[], empty: string) =>
+    idsOrNull(values, empty, source.me);
 
   // A chosen status shows its tasks, whatever its category is.
   if (filters.status) filter.status = filters.status;
   else {
     const shown = filters.zeige ?? [];
-    if (shown.length < 2) {
-      filter.statusCategory = [
-        "open",
-        ...(shown.includes("erledigt") ? (["done"] as const) : []),
-        ...(shown.includes("verworfen") ? (["discarded"] as const) : []),
-      ];
+    const closed = [
+      ...(shown.includes("erledigt") ? (["done"] as const) : []),
+      ...(shown.includes("verworfen") ? (["discarded"] as const) : []),
+    ];
+    if (shown.includes(CLOSED_ONLY)) {
+      filter.statusCategory = closed.length
+        ? closed
+        : (["done", "discarded"] as const).slice();
+    } else if (closed.length < 2) {
+      filter.statusCategory = ["open", ...closed];
     }
   }
-  if (filters.zustaendig) {
+  if (source.acrossProjects) {
+    filter.assignee = [source.me];
+    if (filters.projekt) filter.project = filters.projekt;
+    if (filters.faellig) {
+      filter.due = DUE.flatMap(([id, due]) =>
+        filters.faellig!.includes(id) ? [due] : [],
+      );
+    }
+  } else if (filters.zustaendig) {
     filter.assignee = orNull(filters.zustaendig, NOBODY);
   }
   if (filters.prioritaet) {
@@ -483,16 +372,10 @@ export function taskQuery(options: ViewOptions, source: ViewSource): TaskQuery {
   if (filters.unvollstaendig) {
     filter.incomplete = filters.unvollstaendig[0] === "ja";
   }
-  for (const field of source.fields) {
-    const values = filters[fieldKey(field)];
-    if (!values) continue;
-    filter.customFields = {
-      ...filter.customFields,
-      [field.fieldId]: values.map((v) => fieldValue(field.type, source.me, v)),
-    };
-  }
+  const customFields = customFieldFilter(source.fields, filters, source.me);
+  if (customFields) filter.customFields = customFields;
 
-  const field = fieldOf(source, options.sort);
+  const field = fieldOf(source.fields, options.sort);
   return {
     filter,
     sort: field
@@ -514,111 +397,85 @@ const BUILT_IN_GROUPING: Record<string, Extract<TaskGrouping, string>> = {
 export function groupingOf(
   options: ViewOptions,
   source: ViewSource,
-): TaskGrouping {
-  const field = fieldOf(source, options.group);
+): TaskGrouping | "project" | "due" {
+  if (options.group === "projekt") return "project";
+  if (options.group === "deadline") return "due";
+  const field = fieldOf(source.fields, options.group);
   return field
     ? { fieldId: field.fieldId }
     : (BUILT_IN_GROUPING[options.group] ?? "priority");
 }
 
-export type ViewGroup = {
-  /** Stable within one grouping. */
-  key: string;
-  name: string;
-  /** The value of the tasks in it, null for those without one. */
-  value: string | boolean | null;
-  /** The complete filter for listTasksPage that yields the tasks of this group. */
-  filter: TaskFilter;
-  count: number;
-};
+export type ViewGroup = DisplayGroup<ViewFilter>;
 
-type Entry = {
-  value: string | boolean | null;
-  name: string;
-  /** Only listed while it holds tasks. */
-  retired?: boolean;
-};
-
-const entriesOf = (entries: CatalogEntry[] | Field["options"]): Entry[] =>
-  named(entries).map(({ id, name }) => ({
-    value: id,
-    name,
-    retired: !entries.find((entry) => entry.id === id)!.active,
-  }));
-const peopleEntries = (people: Choice[]): Entry[] =>
-  people.map(({ id, name }) => ({ value: id, name }));
-
-function groupEntries(source: ViewSource, group: string): Entry[] {
-  const without = (name: string): Entry => ({ value: null, name });
+function groupEntries(source: ViewSource, group: string): GroupEntry[] {
   switch (group) {
+    case "deadline":
+      // Each only while it holds tasks.
+      return DUE.map(([, value, name]) => ({ value, name, retired: true }));
+    case "projekt":
+      return choiceGroups(source.projects ?? []);
     case "abschnitt":
-      return [
-        ...source.sections.map(({ id, name }) => ({ value: id, name })),
-        without("Ohne Abschnitt"),
-      ];
+      return [...choiceGroups(source.sections), groupWithout("Ohne Abschnitt")];
     case "status":
-      return entriesOf(source.statuses);
+      return catalogGroups(source.statuses);
     case "zustaendig":
-      return [...peopleEntries(source.people), without("Niemand")];
+      return [...choiceGroups(source.people), groupWithout("Niemand")];
     case "prioritaet":
       return [...PRIORITIES]
         .reverse()
         .map((value) => ({ value, name: PRIORITY_LABELS[value] }));
     case "typ":
-      return [...entriesOf(source.types), without("Ohne Typ")];
+      return [...catalogGroups(source.types), groupWithout("Ohne Typ")];
   }
-  const field = fieldOf(source, group)!;
-  const values: Entry[] =
-    field.type === "checkbox"
-      ? [
-          { value: true, name: "Ja" },
-          { value: false, name: "Nein" },
-        ]
-      : field.type === "person"
-        ? peopleEntries(source.people)
-        : entriesOf(field.options);
-  return [...values, without("Ohne Wert")];
+  return fieldGroups(source.people, fieldOf(source.fields, group)!);
 }
 
 /** The filter narrowed to one group; null when the filter excludes the whole group. */
 function narrowed(
   source: ViewSource,
   group: string,
-  filter: TaskFilter,
-  value: Entry["value"],
-): TaskFilter | null {
-  const only = <T>(accepted: T[] | undefined, one: T) =>
-    accepted && !accepted.includes(one) ? null : [one];
+  filter: ViewFilter,
+  value: GroupEntry["value"],
+): ViewFilter | null {
   const id = value as string | null;
   switch (group) {
+    case "deadline": {
+      const due = narrowTo(filter.due, value as DueGroup);
+      return due && { ...filter, due };
+    }
+    case "projekt": {
+      const project = narrowTo(filter.project, id!);
+      return project && { ...filter, project };
+    }
     case "abschnitt":
       return { ...filter, section: [id] };
     case "status": {
       const category = source.statuses.find((s) => s.id === id)?.category;
-      const status = only(filter.status, id!);
+      const status = narrowTo(filter.status, id!);
       return status &&
         (!filter.statusCategory || filter.statusCategory.includes(category!))
         ? { ...filter, status }
         : null;
     }
     case "zustaendig": {
-      const assignee = only(filter.assignee, id);
+      const assignee = narrowTo(filter.assignee, id);
       return assignee && { ...filter, assignee };
     }
     case "prioritaet": {
-      const priority = only(
+      const priority = narrowTo(
         filter.priority,
         value as (typeof PRIORITIES)[number],
       );
       return priority && { ...filter, priority };
     }
     case "typ": {
-      const type = only(filter.type, id);
+      const type = narrowTo(filter.type, id);
       return type && { ...filter, type };
     }
   }
-  const { fieldId } = fieldOf(source, group)!;
-  const values = only<unknown>(filter.customFields?.[fieldId], value);
+  const { fieldId } = fieldOf(source.fields, group)!;
+  const values = narrowTo<unknown>(filter.customFields?.[fieldId], value);
   return (
     values && {
       ...filter,
@@ -642,20 +499,9 @@ export function viewGroups(
     const count = counts.reduce((sum, c) => sum + c.count, 0);
     return [{ key: "alle", name: "Aufgaben", value: null, filter, count }];
   }
-  const entries = groupEntries(source, group);
-  // Such as somebody who left the project and is still named by tasks.
-  for (const { value } of counts) {
-    if (!entries.some((entry) => entry.value === value)) {
-      entries.push({ value, name: "Unbekannt" });
-    }
-  }
-  return entries.flatMap(({ value, name, retired }) => {
-    const own = narrowed(source, group, filter, value);
-    const count = counts.find((c) => c.value === value)?.count ?? 0;
-    if (!own || (retired && count === 0)) return [];
-    const key = value === null ? NO_VALUE : String(value);
-    return [{ key, name, value, filter: own, count }];
-  });
+  return countedGroups(groupEntries(source, group), counts, (value) =>
+    narrowed(source, group, filter, value),
+  );
 }
 
 /**
@@ -670,10 +516,12 @@ export function hiddenStatuses(
   if (!shown) return [];
   return source.statuses.flatMap(({ id, active, category }) => {
     if (!active || !category || shown.includes(category)) return [];
-    const zeige = [
-      ...(options.filters.zeige ?? []),
-      category === "done" ? "erledigt" : "verworfen",
-    ];
+    const chosen = options.filters.zeige ?? [];
+    // Showing the open ones keeps what of the closed ones is shown.
+    const zeige =
+      category === "open"
+        ? shown.map((one) => (one === "done" ? "erledigt" : "verworfen"))
+        : [...chosen, category === "done" ? "erledigt" : "verworfen"];
     const filters = { ...options.filters, zeige };
     return [{ id, query: viewQuery({ ...options, filters }) }];
   });

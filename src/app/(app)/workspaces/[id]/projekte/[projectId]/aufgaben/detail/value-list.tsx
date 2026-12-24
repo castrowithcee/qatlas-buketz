@@ -7,8 +7,9 @@ import { taskKey, useUnsent, type Unsent } from "@/app/_ui/use-save";
 import { TimeZones } from "../control-input";
 import { isEmpty, type Control } from "../values";
 import type { EditedTask } from "./edited-task";
-import { LostField } from "./lost-field";
+import { LostInput } from "./lost-input";
 import { ValueForm } from "./value-form";
+import type { StatusEntry } from "./value-text";
 
 /**
  * The values of a task, each saved on its own. Empty ones are offered below "Hinzufügen". A field
@@ -18,12 +19,16 @@ import { ValueForm } from "./value-form";
 export function ValueList({
   task,
   controls,
+  statuses,
   timeZones,
+  late,
 }: {
   task: EditedTask;
   /** The archived ones only show such an input. */
   controls: Control[];
+  statuses: StatusEntry[];
   timeZones: string[];
+  late?: string;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const [latest, setLatest] = useState(controls);
@@ -35,7 +40,11 @@ export function ValueList({
   const open = controls.filter(({ archived }) => !archived);
   const filled = open.filter((control) => !isEmpty(control, task.values));
   // One that was emptied stays, so that it does not vanish under the hand.
-  const [seen, setSeen] = useState(() => filled.map(({ name }) => name));
+  const [seen, setSeen] = useState<string[]>([]);
+  const appeared = filled.filter(({ name }) => !seen.includes(name));
+  if (appeared.length > 0) {
+    setSeen([...seen, ...appeared.map(({ name }) => name)]);
+  }
   const prefix = taskKey(task.accountId, task.projectId, task.taskId);
   const unsent = useUnsent(prefix);
   const isUnsent = ({ name }: Control) =>
@@ -46,21 +55,21 @@ export function ValueList({
   );
   const collapsed = open.filter(
     (control) =>
-      !control.missing &&
-      !filled.includes(control) &&
-      !seen.includes(control.name) &&
-      !isUnsent(control),
+      !control.missing && !seen.includes(control.name) && !isUnsent(control),
   );
   const lostField = (input: Unsent) => (
-    <LostField
+    <LostInput
       key={input.name}
       controls={known}
-      input={input}
+      inputs={[input]}
       prefix={prefix}
-    />
+    >
+      Dieses Feld wurde archiviert oder aus dem Projekt entfernt. Deine Eingabe
+      ist nicht gespeichert. Kopiere sie, wenn du sie noch brauchst.
+    </LostInput>
   );
   return (
-    <div ref={list} className="flex flex-col gap-4">
+    <div ref={list} className="flex flex-col">
       <TimeZones names={timeZones} />
       {known.map((control) =>
         open.includes(control) ? (
@@ -68,6 +77,8 @@ export function ValueList({
             key={control.name}
             task={task}
             control={control}
+            statuses={statuses}
+            late={late}
             collapsed={collapsed.includes(control)}
           />
         ) : (
@@ -82,15 +93,16 @@ export function ValueList({
         <div className="noscript:hidden">
           <Menu
             label="Angabe hinzufügen"
+            look="quiet"
+            icon="plus"
+            className="-ml-3"
             items={collapsed.map(({ name, label }) => ({ id: name, label }))}
             onSelect={(name) => {
-              // At once, because phones open the keyboard only while the tap is handled.
+              // At once, so that it can open while the tap is handled.
               flushSync(() => setSeen([...seen, name]));
               list.current
-                ?.querySelector<HTMLElement>(
-                  `[data-control="${name}"] :is(input:not([type="hidden"]), select, textarea)`,
-                )
-                ?.focus();
+                ?.querySelector<HTMLElement>(`[data-control="${name}"] button`)
+                ?.click();
             }}
           >
             Hinzufügen

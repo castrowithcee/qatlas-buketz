@@ -2,18 +2,22 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
-import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
+import {
+  clientHasPlacePermission,
+  type TeamPlaceKind,
+} from "@/lib/permissions";
 import {
   EXTERNAL_SQL,
   isLastManagerError,
   lockPlace,
   type PlaceRole,
 } from "@/lib/places";
+import { OFFERED_ROLE_COLUMNS, OFFERED_ROLE_ORDER } from "@/lib/places/roles";
 import { lockGroup, pageOf, UUID, type GroupCursor } from "./shared";
 
 /**
  * The roles of groups in a place, for every kind of place. Listing needs project.view, every change
- * needs project.manage and a person, never a token. Nobody gives a role with rights they do not hold
+ * needs project.manage and a person, never a token. A project in a personal area takes no groups. Nobody gives a role with rights they do not hold
  * in the place themselves. The changes and what they do to the access of the members are recorded by
  * triggers.
  *
@@ -42,12 +46,18 @@ const FROM = `FROM place_group pg
 
 const mayManage = async (
   client: PoolClient,
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
 ) =>
   actor.tokenId === undefined &&
-  (await clientHasPlacePermission(client, kind, placeId, "project.manage"));
+  (await clientHasPlacePermission(client, kind, placeId, "project.manage")) &&
+  (
+    await client.query(
+      "SELECT 1 FROM place WHERE id = $1 AND area_id IS NULL",
+      [placeId],
+    )
+  ).rowCount === 1;
 
 export type ListPlaceGroupsResult =
   | {
@@ -63,7 +73,7 @@ export type ListPlaceGroupsResult =
 
 /** The groups with a role in the place, sorted by lower(name), id: a page, or all without a limit. */
 export function listPlaceGroups(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
   input: { limit: number | null; after: GroupCursor | null } = {
@@ -92,12 +102,11 @@ export function listPlaceGroups(
       ],
     );
     const roles = await client.query<PlaceRole>(
-      `SELECT r.id, r.name
+      `SELECT ${OFFERED_ROLE_COLUMNS}
          FROM role r JOIN place p ON p.id = $1
         WHERE r.level = 'project' AND (r.workspace_id IS NULL OR r.workspace_id = p.workspace_id)
           AND app.may_give_place_role(p.id, r.id)
-        ORDER BY (SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id),
-                 lower(r.name), r.id`,
+        ORDER BY ${OFFERED_ROLE_ORDER}`,
       [placeId],
     );
     const { items, next } = pageOf(rows, input.limit);
@@ -125,7 +134,7 @@ export type GroupCandidate = {
  * it. A guest of the workspace who manages a place finds only the groups it sees anyway.
  */
 export function listGroupCandidates(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
 ): Promise<GroupCandidate[] | null> {
@@ -188,7 +197,7 @@ export type AddPlaceGroupResult =
 
 /** Gives a group a role in the place. All its members have it from then on. */
 export function addPlaceGroup(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
   input: { groupId: string; roleId: string },
@@ -232,7 +241,7 @@ export type ChangePlaceGroupResult =
 
 /** Gives a group that has a role in the place another one. */
 export function changePlaceGroupRole(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
   groupId: string,
@@ -266,7 +275,7 @@ export type RemovePlaceGroupResult =
 
 /** Takes its role in the place from a group. Its members lose what they had through it alone. */
 export function removePlaceGroup(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
   groupId: string,
@@ -290,7 +299,7 @@ export function removePlaceGroup(
 
 /** Runs change on the role of a group in the place, after locks, rights and version. */
 async function withPlaceGroup<Result>(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
   groupId: string,

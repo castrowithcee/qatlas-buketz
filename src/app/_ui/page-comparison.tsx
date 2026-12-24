@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { PageComparison } from "@/lib/pages/collab";
+import { withSymbols } from "./symbol-html";
 
 /** What differs between two versions, readable without colour. */
 
@@ -26,7 +27,7 @@ const TYPES: Record<string, string> = {
   horizontalRule: "Trennlinie",
   image: "Bild",
   file: "Datei",
-  database: "Datenbank",
+  base: "Base",
   bookmark: "Lesezeichen",
 };
 const ATTRIBUTES: Record<string, string> = {
@@ -85,7 +86,7 @@ function Html({ html }: { html: string }) {
   return (
     <div
       className="page-content page-compare"
-      dangerouslySetInnerHTML={{ __html: html }}
+      dangerouslySetInnerHTML={{ __html: withSymbols(html) }}
     />
   );
 }

@@ -7,58 +7,71 @@ import { getSessionActor } from "@/lib/auth/access";
 import {
   getPageCreation,
   getPageView,
-  listPageVersions,
   PAGE_TITLE_MAX_LENGTH,
   prepareNamedVersion,
   prepareRestoration,
   restorePageVersion,
   saveNamedVersion,
   type ContentRefusal,
-  type PagePlace,
-  type PageVersion,
 } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
-import { VERSIONS_PER_PART } from "./page-version-part";
+import type { HistoryFilter, HistoryPart } from "./history/items";
+import { numberOf } from "./history/items";
+import type { VersionPart } from "./history/version-choice";
+import { pageHistory, versionOptions } from "./page-history-data";
+import type { PageAddress } from "./page-version-forms";
 
 const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 
-const placeOf = (form: FormData): PagePlace =>
-  form.has("projectId")
-    ? { kind: "project", id: field(form, "projectId") }
-    : { kind: "teamspace", id: field(form, "teamspaceId") };
-
-const GONE = "Diese Seite oder Version gibt es hier nicht mehr.";
+const GONE = "Diese Seite oder Fassung gibt es hier nicht mehr.";
 const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";
 const BUSY =
   "Das geht gerade nicht, weil zu viel zu tun ist. Versuche es gleich noch einmal.";
 
-/** The page of the form, which lies in its place and that in its workspace. */
-async function asked(form: FormData) {
+/** The page of an address, which lies in its place and that in its workspace. */
+async function pageAt({ workspaceId, place, pageId }: PageAddress) {
   const actor = await getSessionActor(await headers());
   if (!actor) return { message: SIGNED_OUT };
-  const place = placeOf(form);
   const [creation, page] = await Promise.all([
     getPageCreation(actor, place),
-    getPageView(actor, place, field(form, "pageId")),
+    getPageView(actor, place, pageId),
   ]);
-  if (creation?.workspaceId !== field(form, "workspaceId") || !page) {
-    return { message: GONE };
-  }
-  return { actor, pageId: page.id };
+  if (creation?.workspaceId !== workspaceId || !page) return { message: GONE };
+  return { actor, workspaceId, pageId: page.id };
 }
 
-export async function olderVersionsAction(
-  pageId: string,
-  after: number,
-): Promise<{ items: PageVersion[]; next: number | null } | null> {
-  const actor = await getSessionActor(await headers());
-  if (!actor || !Number.isInteger(after)) return null;
-  const list = await listPageVersions(actor, pageId, {
-    descending: true,
-    limit: VERSIONS_PER_PART,
-    after,
+const asked = (form: FormData) =>
+  pageAt({
+    workspaceId: field(form, "workspaceId"),
+    place: form.has("projectId")
+      ? { kind: "project", id: field(form, "projectId") }
+      : form.has("personalId")
+        ? { kind: "personal", id: field(form, "personalId") }
+        : { kind: "teamspace", id: field(form, "teamspaceId") },
+    pageId: field(form, "pageId"),
   });
-  return list.status === "ok" ? { items: list.items, next: list.next } : null;
+
+/** The entries of the history before the one with the number `after`; null when they cannot be read. */
+export async function olderPageHistoryAction(
+  address: PageAddress,
+  filter: HistoryFilter,
+  after: string,
+): Promise<HistoryPart | null> {
+  const number = numberOf(after);
+  if (number === null) return null;
+  const { actor, workspaceId, pageId } = await pageAt(address);
+  return actor ? pageHistory(actor, workspaceId, pageId, filter, number) : null;
+}
+
+/** The versions before the one with the number `after`; null when they cannot be read. */
+export async function olderPageVersionsAction(
+  address: PageAddress,
+  after: string,
+): Promise<VersionPart | null> {
+  const number = numberOf(after);
+  if (number === null) return null;
+  const { actor, pageId } = await pageAt(address);
+  return actor ? versionOptions(actor, pageId, number) : null;
 }
 
 export type VersionAnswer = {
@@ -101,7 +114,7 @@ export async function saveVersionAction(
     refresh();
     return {
       status: "done",
-      message: `Version „${saved.version.name}“ gesichert.`,
+      message: `Fassung „${saved.version.name}“ gesichert.`,
     };
   } catch (error) {
     if (error instanceof ConversionError) return refused(BUSY);
@@ -128,7 +141,7 @@ function restoreRefusal(refusal: ContentRefusal): VersionAnswer {
       }
   }
   return refused(
-    "Diese Version lässt sich nicht wiederherstellen. Nichts wurde geändert.",
+    "Diese Fassung lässt sich nicht wiederherstellen. Nichts wurde geändert.",
   );
 }
 
@@ -158,7 +171,7 @@ export async function restoreVersionAction(
     return {
       status: "done",
       revision: result.page.revision,
-      message: `Die Version ist wiederhergestellt. Der vorherige Stand bleibt als Version erhalten.${
+      message: `Die Fassung ist wiederhergestellt. Der vorherige Stand bleibt als Fassung erhalten.${
         merged > 0
           ? ` Bausteine, die inzwischen auch jemand anderes geändert hat, wurden zusammengeführt (${merged}). Prüfe die Seite.`
           : ""

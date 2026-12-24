@@ -8,7 +8,7 @@ import { Sheet } from "../sheet";
 import { useBlockMenu } from "./block-handle";
 import { searchCatalog } from "./catalog";
 import { canChange } from "./change";
-import { FormatControls, LinkForm } from "./format-bar";
+import { FormatControls, isEnter, LinkForm } from "./format-bar";
 import { openTool } from "./tool-state";
 import { leaveTool, useEditorValue } from "./use-editor";
 
@@ -66,20 +66,16 @@ function InsertSheet({ editor }: { editor: Editor }) {
       footer={null}
     >
       <div className={TALL}>
-        <form
+        <div
           role="search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            // The form of a surrounding page is another one.
-            event.stopPropagation();
-            if (query.trim()) choose();
+          onKeyDown={(event) => {
+            if (isEnter(event) && query.trim()) choose();
           }}
         >
           <label className="flex flex-col gap-1 text-sm">
             <span>Baustein suchen</span>
             <input
               type="search"
-              name="block"
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
@@ -89,7 +85,7 @@ function InsertSheet({ editor }: { editor: Editor }) {
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-        </form>
+        </div>
         <p role="status" className={blocks.length > 0 ? "sr-only" : "text-sm"}>
           {blocks.length === 0
             ? "Kein Baustein gefunden"
@@ -108,7 +104,9 @@ function InsertSheet({ editor }: { editor: Editor }) {
 
 function BlockSheet({ editor }: { editor: Editor }) {
   const close = () => leaveTool(editor);
-  const { title, items, select } = useBlockMenu(editor, close);
+  const { title, items, select } = useBlockMenu(editor, (change) =>
+    leaveTool(editor, change),
+  );
   const menu = useRef<HTMLDivElement>(null);
   // Other items of the same menu: the focus was on one that is gone.
   const shown = items.map((it) => it.id).join();

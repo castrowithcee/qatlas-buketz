@@ -14,17 +14,24 @@ import {
   listFilesPage,
   listFileUsages,
   type FileCursor,
+  type FileUsage,
   type FileUsageCursor,
 } from "@/lib/files";
-import { pagePath, taskPath } from "@/lib/auth/routes";
+import type { AttachmentAnswer } from "@/app/_ui/files/attachments";
+import {
+  baseEntryPath,
+  boardPath,
+  pagePath,
+  taskPath,
+} from "@/lib/auth/routes";
 import { createPage, prepareFilePage, type FilePageRefusal } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
 import type { NoteCode } from "@/lib/pages/format/read-context";
+import type { PageSymbol } from "@/lib/symbols/rules";
 import type { CommentTarget } from "./comment-actions";
 import { loadTaskForm } from "./data";
 
-export type AttachmentAnswer =
-  { status: "done" } | { status: "refused"; message: string };
+export type { AttachmentAnswer };
 
 const SIGNED_OUT = "Du bist nicht mehr angemeldet. Melde dich erneut an.";
 const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";
@@ -115,11 +122,13 @@ export async function projectFilesAction(
 
 export type FileUsages = {
   items: {
-    kind: "page" | "task";
+    kind: FileUsage["kind"];
     id: string;
     title: string;
+    /** Of a page. */
+    symbol: PageSymbol | null;
     placeName: string;
-    href: string;
+    href: string | null;
   }[];
   /** Only with the first page. */
   hidden?: number;
@@ -142,20 +151,29 @@ export async function fileUsagesAction(
   return (
     list && {
       ...list,
-      items: list.items.map(
-        ({ kind, id, title, placeKind, placeId, placeName }) => ({
-          kind,
-          id,
-          title,
-          placeName,
-          href:
-            kind === "task"
-              ? taskPath(workspaceId, placeId, id)
-              : pagePath(workspaceId, { kind: placeKind, id: placeId }, id),
-        }),
-      ),
+      items: list.items.map((usage) => ({
+        kind: usage.kind,
+        id: usage.id,
+        title: usage.title,
+        symbol: usage.symbol,
+        placeName: usage.placeName,
+        href: usagePath(workspaceId, usage),
+      })),
     }
   );
+}
+
+function usagePath(
+  workspaceId: string,
+  { kind, id, placeKind, placeId, tableId }: FileUsage,
+): string | null {
+  if (tableId) return baseEntryPath(workspaceId, placeId, tableId, id);
+  if (kind === "task") return taskPath(workspaceId, placeId, id);
+  // Neither of them lies in a base.
+  if (placeKind === "base") return null;
+  const place = { kind: placeKind, id: placeId };
+  if (kind === "page") return pagePath(workspaceId, place, id);
+  return boardPath(workspaceId, place, id);
 }
 
 export type FilePageAnswer =

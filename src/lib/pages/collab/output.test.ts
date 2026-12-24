@@ -86,8 +86,8 @@ describe("reading a page", () => {
               attrs: { id: "dddddddddddd", kind: "page", target: "p-1" },
             },
             {
-              type: "database",
-              attrs: { id: "eeeeeeeeeeee", database: "d-1", view: "v-1" },
+              type: "base",
+              attrs: { id: "eeeeeeeeeeee", base: "d-1", view: "v-1" },
             },
           ],
         },
@@ -102,13 +102,13 @@ describe("reading a page", () => {
       { kind: "account", id: "k-1" },
       { kind: "file", id: "f-1" },
       { kind: "page", id: "p-1" },
-      { kind: "database", id: "d-1" },
+      { kind: "base", id: "d-1" },
     ]);
     const titles = [
       { kind: "task" as const, id: "t-1", title: "Angebot", href: "/t/1" },
     ];
     expect(render("markdown", titles)).toContain(":ref[Angebot]");
-    expect(render("markdown", titles)).toContain("nicht verfügbar");
+    expect(render("markdown", titles)).toContain("Keine Berechtigung");
     expect(render("html", titles)).toContain('<a href="/t/1">Angebot</a>');
   });
 

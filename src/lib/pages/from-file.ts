@@ -1,11 +1,7 @@
 import type { Readable } from "node:stream";
 import type { Actor } from "@/lib/auth/actor";
 import { getDownload, getFile } from "@/lib/files";
-import {
-  isMarkdownName,
-  MARKDOWN_FILE_MAX_BYTES,
-  withoutMarkdownExtension,
-} from "@/lib/files/rules";
+import { isMarkdownName, MARKDOWN_FILE_MAX_BYTES } from "@/lib/files/rules";
 import { splitDocument } from "./collab";
 import {
   prepareNewContent,
@@ -13,7 +9,7 @@ import {
   type NewContent,
 } from "./content-write";
 import type { PagePlace } from "./read";
-import { normalizePageTitle, PAGE_TITLE_MAX_LENGTH } from "./rules";
+import { titleFromName } from "./rules";
 import { getPageCreation } from "./view";
 
 /**
@@ -57,13 +53,6 @@ async function readLimited(content: Readable): Promise<Buffer | null> {
   return Buffer.concat(chunks);
 }
 
-function titleFromName(name: string): string {
-  const cut = (value: string) =>
-    normalizePageTitle(value.slice(0, PAGE_TITLE_MAX_LENGTH).toWellFormed());
-  // A file name always makes a title, ".md" alone as it is.
-  return cut(withoutMarkdownExtension(name)) ?? cut(name)!;
-}
-
 /**
  * Reads the current version the actor sees and converts it. Without a type the page gets the first
  * active one of the workspace.
@@ -76,12 +65,23 @@ export async function prepareFilePage(
   const file = await getFile(actor, fileId, [
     "projectId",
     "teamspaceId",
+    "personalId",
+    "baseId",
     "size",
   ]);
   if (!file) return { status: "not_found" };
+  if (file.baseId) {
+    return {
+      status: "invalid",
+      field: "fileId",
+      message: "The file lies in a base, which holds no pages.",
+    };
+  }
   const place: PagePlace = file.projectId
     ? { kind: "project", id: file.projectId }
-    : { kind: "teamspace", id: file.teamspaceId! };
+    : file.teamspaceId
+      ? { kind: "teamspace", id: file.teamspaceId }
+      : { kind: "personal", id: file.personalId! };
   const download = await getDownload(actor, fileId);
   if (download.status !== "ok") return download;
   const { name } = download.file;
@@ -117,7 +117,7 @@ export async function prepareFilePage(
         // createPage refuses the empty one when the workspace has no active type.
         type: input.type ?? creation.types[0]?.id ?? "",
         parentId: input.parentId ?? null,
-        content: converted.content,
+        content: { ...converted.content, isCopy: true },
       },
     },
   };

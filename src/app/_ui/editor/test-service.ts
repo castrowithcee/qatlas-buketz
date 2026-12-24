@@ -9,6 +9,7 @@ import {
 } from "y-protocols/sync";
 import * as Y from "yjs";
 import {
+  COLLAB_CLOSE,
   COLLAB_MESSAGE_MAX_BYTES,
   type CollabClose,
 } from "@/lib/pages/collab-protocol";
@@ -16,23 +17,29 @@ import {
 type Listener = (event: object) => void;
 
 export class TestService {
-  readonly doc = new Y.Doc();
+  doc = new Y.Doc();
   /** The open connections. */
   readonly sockets = new Set<FakeSocket>();
   /** Changes that came in, for each connection one list. */
   readonly received: Uint8Array[][] = [];
   tokens: string[] = [];
+  /** Address and name of the document, for each connection that signs in. */
+  documents: string[] = [];
+  /** Of the own presence, how often it was set when it came in. */
+  clocks: number[] = [];
   scope: "readonly" | "read-write" = "read-write";
   isReachable = true;
   /** Whether changes are stored and confirmed. */
   isStoring = true;
+  /** Only for a board: which document it is. A connection that has another one ends. */
+  generation: number | null = null;
   /** Ends each connection that asks to be let in. */
   refusal: CollabClose | null = null;
 
   readonly WebSocket = ((service: TestService) =>
     class extends FakeSocket {
-      constructor() {
-        super(service);
+      constructor(url: string) {
+        super(service, url);
       }
     })(this);
 
@@ -54,7 +61,10 @@ class FakeSocket {
   private readonly listeners = new Map<string, Set<Listener>>();
   private readonly changes: Uint8Array[] = [];
 
-  constructor(private readonly service: TestService) {
+  constructor(
+    private readonly service: TestService,
+    private readonly url: string,
+  ) {
     setTimeout(() => {
       if (!service.isReachable) return this.end({ code: 1006, reason: "" });
       this.readyState = 1;
@@ -105,10 +115,30 @@ class FakeSocket {
     const type = decoding.readVarUint(decoder);
     if (type === MessageType.Auth) {
       decoding.readVarUint(decoder);
-      service.tokens.push(decoding.readVarString(decoder));
+      const token = decoding.readVarString(decoder);
+      service.tokens.push(token);
+      service.documents.push(`${new URL(this.url).pathname} ${this.name}`);
       const { refusal } = service;
       if (refusal) return void setTimeout(() => this.end(refusal));
       this.answer((it) => it.writeAuthenticated(service.scope === "readonly"));
+      const { generation } = service;
+      if (generation !== null) {
+        const [, known] = token.split(":");
+        if (known !== undefined && known !== String(generation)) {
+          return void setTimeout(() => this.end(COLLAB_CLOSE.generation));
+        }
+        const told = JSON.stringify({ type: "generation", generation });
+        this.answer((it) => it.writeStateless(told));
+      }
+    }
+    if (type === MessageType.Awareness) {
+      const update = decoding.createDecoder(
+        decoding.readVarUint8Array(decoder),
+      );
+      // One client with its ID and clock.
+      decoding.readVarUint(update);
+      decoding.readVarUint(update);
+      service.clocks.push(decoding.readVarUint(update));
     }
     if (type !== MessageType.Sync) return;
     if (decoding.readVarUint(decoder) === messageYjsSyncStep1) {

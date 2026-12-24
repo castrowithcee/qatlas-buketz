@@ -4,8 +4,8 @@ import { createApiTokenValue } from "@/lib/tokens/token";
 import { formOf, postForm, type Entered } from "./forms";
 import { baseUrl, compose, psql, psqlSession } from "./stack";
 
-// The versions of a page in the interface: list, comparison, content and restoring, in a project and
-// in a teamspace. Content is written through the API, by a person or by an agent.
+// The page with the history of a page: what was done, comparison, content and restoring, in a project
+// and in a teamspace. Content is written through the API, by a person or by an agent.
 const run = randomBytes(4).toString("hex");
 const names = [
   "anna", // edits both places
@@ -33,8 +33,12 @@ const pagePath = (where: Where, id: string) =>
   where === "project"
     ? `/workspaces/${ws.own}/projekte/${project}/dokumentation/${id}`
     : `/workspaces/${ws.own}/wissen/${teamspace}/seiten/${id}`;
-const versionsPath = (where: Where, id: string) =>
-  `${pagePath(where, id)}/versionen`;
+const historyPath = (where: Where, id: string, query = "") =>
+  `${pagePath(where, id)}/verlauf${query}`;
+/** What a version changed. */
+const versionPath = (where: Where, id: string, number: number) =>
+  historyPath(where, id, `?bis=${number}`);
+const restoreOf = (number: number) => `data-restore="${number}"`;
 
 const request = (
   method: string,
@@ -225,23 +229,24 @@ describe.each(["project", "teamspace"] as const)(
       const step = newest(page.id, "agent");
 
       expect(await main(pagePath(where, page.id))).toContain(
-        `href="${versionsPath(where, page.id)}"`,
+        `href="${historyPath(where, page.id)}"`,
       );
-      const list = await main(versionsPath(where, page.id));
+      const list = await main(historyPath(where, page.id));
       expect(list).toContain(`Agent ‚Nachtlauf ${run}‘ für Name anna`);
       expect(list).toContain("Änderung eines Agenten");
-      expect(list).toContain("Stand vorher");
+      expect(list).toContain("Von Hand gesichert: Stand vorher");
+      expect(list).toContain("hat die Seite angelegt");
 
-      const changes = await main(`${versionsPath(where, page.id)}/${step}`);
+      const changes = await main(versionPath(where, page.id, step));
       expect(changes).toContain("Geändert: Absatz");
       expect(changes).toMatch(/<del>alter<\/del>/);
       expect(changes).toMatch(/<ins>neuer<\/ins>/);
 
       const answer = await submit(
-        `${versionsPath(where, page.id)}/${before.number}`,
-        "data-restore",
+        historyPath(where, page.id, `?von=${before.number}`),
+        restoreOf(before.number),
       );
-      expect(answer).toContain("Die Version ist wiederhergestellt.");
+      expect(answer).toContain("Die Fassung ist wiederhergestellt.");
       expect(await currentText(page.id)).toBe("Ein alter Satz\n");
     });
   },
@@ -252,10 +257,10 @@ describe("restoring", () => {
     const page = await create("project", "eins\n");
     const old = await save(page.id, "nur eins");
     await put(page.id, 1, "eins\n\ndrei\n");
-    const path = `${versionsPath("project", page.id)}/${old.number}`;
+    const path = versionPath("project", page.id, old.number);
     const shown = await main(path);
     await put(page.id, 2, "eins\n\ndrei neu\n");
-    const answer = await submit(path, "data-restore", {}, "anna", shown);
+    const answer = await submit(path, restoreOf(old.number), {}, "anna", shown);
     expect(answer).toContain("Nichts wurde überschrieben.");
     expect(await currentText(page.id)).toBe("eins\n\ndrei neu\n");
   });
@@ -270,13 +275,16 @@ describe("restoring", () => {
       agent(),
       200,
     );
-    const path = `${versionsPath("project", page.id)}/${newest(page.id, "agent")}`;
+    const path = versionPath("project", page.id, newest(page.id, "agent"));
     const check = async () => {
       const shown = await main(path);
       expect(shown).toContain("Typ geändert");
       expect(shown).toMatch(/<del>Plan<\/del> <ins>Bericht<\/ins>/);
-      expect(shown).toContain("Typ dieser Version: Bericht");
+      expect(shown).toContain("hat den Typ von „Plan“ auf „Bericht“ geändert");
       expect(shown).not.toContain("nichts geändert");
+      expect(await main(`${path}&ansicht=inhalt`)).toContain(
+        "Typ dieser Fassung: Bericht",
+      );
     };
     await check();
     sql(`UPDATE app.page_type SET active = false WHERE id = '${type}'`);
@@ -297,7 +305,7 @@ describe("restoring", () => {
       person("anna"),
       200,
     );
-    const path = `${versionsPath("project", page.id)}/${old.number}`;
+    const path = versionPath("project", page.id, old.number);
     expect(await main(path)).toContain("Sie bekommt wieder den Typ „Plan“.");
     sql(`UPDATE app.page_type SET active = false WHERE id = '${type}'`);
     try {
@@ -311,9 +319,9 @@ describe("restoring", () => {
 
   it("saves the current state under a name", async () => {
     const page = await create("project", "eins\n");
-    const path = versionsPath("project", page.id);
+    const path = historyPath("project", page.id);
     const answer = await submit(path, "data-save-version", { name: "Abnahme" });
-    expect(answer).toContain("Version „Abnahme“ gesichert.");
+    expect(answer).toContain("Fassung „Abnahme“ gesichert.");
     expect(await main(path)).toContain("Abnahme");
     expect(await submit(path, "data-save-version", { name: "  " })).toContain(
       "Der Name fehlt",
@@ -331,8 +339,8 @@ describe("content of a version", () => {
     await put(page.id, 1, "sauber\n");
     const step = await save(page.id, "ohne");
     for (const path of [
-      `${versionsPath("project", page.id)}/${old.number}?ansicht=inhalt`,
-      `${versionsPath("project", page.id)}/${step.number}`,
+      `${versionPath("project", page.id, old.number)}&ansicht=inhalt`,
+      versionPath("project", page.id, step.number),
     ]) {
       const shown = await main(path);
       expect(shown, path).toContain("&#x3C;script>alert(1)");
@@ -349,30 +357,32 @@ describe("content of a version", () => {
     blocks[1000] = "geändert";
     await put(page.id, 1, `${blocks.join("\n\n")}\n`);
     const step = await save(page.id, "nachher");
-    const path = `${versionsPath("project", page.id)}/${step.number}`;
+    const path = versionPath("project", page.id, step.number);
     const folded = await main(path);
     expect(folded).toContain("1000 unveränderte Bausteine");
     expect(folded).not.toContain("Absatz 5<");
-    expect(folded.length).toBeLessThan(50_000);
-    const all = await main(`${path}?alles=1`);
+    // Without the page tree beside it, which grows with the pages of the project.
+    const version = folded.split('aria-label="Vergleich"')[1]!;
+    expect(version.length).toBeLessThan(50_000);
+    const all = await main(`${path}&alles=1`);
     expect(all).toContain("Absatz 5<");
     expect(all).toContain("<details");
   });
 });
 
 describe("access", () => {
-  it("offers no versions without the history and tells nothing by address", async () => {
+  it("offers no history without the right and tells nothing by address", async () => {
     const page = await create("project", "geheim\n", `Titel ${run}`);
     const old = await save(page.id, `Name ${run}`);
     const paths = [
-      versionsPath("project", page.id),
-      `${versionsPath("project", page.id)}/${old.number}`,
-      `${versionsPath("project", page.id)}/${old.number}?ansicht=inhalt`,
+      historyPath("project", page.id),
+      versionPath("project", page.id, old.number),
+      `${versionPath("project", page.id, old.number)}&ansicht=inhalt`,
     ];
     for (const who of ["reader", "writer", "outsider"] as const) {
       if (who !== "outsider") {
         expect(await main(pagePath("project", page.id), who)).not.toContain(
-          "/versionen",
+          "/verlauf",
         );
       }
       for (const path of paths) {
@@ -391,12 +401,32 @@ describe("access", () => {
     const page = await create("teamspace", "eins\n");
     const old = await save(page.id, "a");
     for (const path of [
-      `${versionsPath("teamspace", page.id)}/999999`,
-      `${versionsPath("teamspace", page.id)}/x`,
-      `${versionsPath("teamspace", page.id)}/${old.number}?von=999999`,
-      versionsPath("project", page.id),
+      versionPath("teamspace", page.id, 999999),
+      historyPath("teamspace", page.id, "?bis=x"),
+      `${versionPath("teamspace", page.id, old.number)}&von=999999`,
+      historyPath("project", page.id),
     ]) {
       expect((await get(path)).status, path).toBe(404);
+    }
+  });
+
+  it("leads from the former addresses to the history", async () => {
+    for (const where of ["project", "teamspace"] as const) {
+      const page = await create(where, "eins\n");
+      const former = `${pagePath(where, page.id)}/versionen`;
+      for (const [path, query] of [
+        ["", ""],
+        ["/7", "?bis=7"],
+        ["/7?von=3", "?von=3&bis=7"],
+      ] as const) {
+        const response = await get(former + path);
+        expect(response.status, path).toBe(308);
+        const to = new URL(response.headers.get("location")!, baseUrl);
+        expect(to.pathname).toBe(historyPath(where, page.id));
+        expect([...to.searchParams].toSorted()).toEqual(
+          [...new URLSearchParams(query)].toSorted(),
+        );
+      }
     }
   });
 });

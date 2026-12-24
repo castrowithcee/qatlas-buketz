@@ -1,7 +1,14 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
+import {
+  baseUrl,
+  killWorker,
+  psql,
+  psqlSession,
+  startWorker,
+  waitFor,
+} from "./stack";
 
 // Executing imports of tasks with the worker of the stack. Accounts, workspaces and projects are
 // created and removed with SQL, so the stack stays free of test data.
@@ -343,7 +350,7 @@ describe("executing a preview", () => {
     { id: "later", title: "neu Später", status: "Unbekannt" },
   ];
 
-  it("creates tasks with everything the preview names, without events for webhooks", async () => {
+  it("creates tasks with everything the preview names, without events for webhooks and notifications", async () => {
     sql(`INSERT INTO app.webhook (workspace_id, project_id, account_id, url, events, secret)
       VALUES ('${ws.own}', '${project}', '${ids.manager}', 'http://127.0.0.1/', '{task.created,comment.created}', 'x')`);
     const state = await execute(await prepare(source, tasks));
@@ -352,6 +359,11 @@ describe("executing a preview", () => {
         gone AS (DELETE FROM app.webhook WHERE workspace_id = '${ws.own}' RETURNING 1)
         SELECT sent.count, (SELECT count(*) FROM gone) FROM sent`),
     ).toBe("0|1");
+    expect(
+      sql(
+        `SELECT count(*) FROM app.job WHERE type = 'notifications.deliver' AND payload ->> 'accountId' = '${ids.editor}'`,
+      ),
+    ).toBe("0");
     expect(state.execution).toEqual({
       remaining: 0,
       created: 3,
@@ -750,14 +762,14 @@ UPDATE app.task_import_item SET step = 'links' WHERE import_id = '${own.id}' AND
       60_000,
       50,
     );
-    compose(["kill", "worker"]);
+    await killWorker();
     try {
       // The job it was at is taken over after minutes, so let them have passed.
       sql(
         `UPDATE app.job SET locked_at = now() - interval '1 hour' WHERE type = 'imports.execute' AND status = 'running'`,
       );
     } finally {
-      compose(["start", "worker"]);
+      await startWorker();
     }
     await settled(own.id, "executing");
     expect(await read(own.id)).toMatchObject({

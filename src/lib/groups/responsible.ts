@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { clientHasWorkspacePermission } from "@/lib/permissions";
 import { lockPlace, type PlaceRole } from "@/lib/places";
+import { OFFERED_ROLE_COLUMNS, OFFERED_ROLE_ORDER } from "@/lib/places/roles";
 import type { GroupCandidate } from "./places";
 import { UUID } from "./shared";
 
@@ -51,10 +52,21 @@ export type NewResponsibleGroupRefusal =
 export async function lockNewResponsibleGroup(
   client: PoolClient,
   workspaceId: string,
+  group: NewResponsibleGroup,
+): Promise<NewResponsibleGroupRefusal | null> {
+  if (UUID.test(group.id)) {
+    await client.query("SELECT app.lock_group_accounts($1)", [group.id]);
+  }
+  return checkNewResponsibleGroup(client, workspaceId, group);
+}
+
+/** The same without the locks: for a preview, and for a place that is there already. */
+export async function checkNewResponsibleGroup(
+  client: PoolClient,
+  workspaceId: string,
   { id, roleId }: NewResponsibleGroup,
 ): Promise<NewResponsibleGroupRefusal | null> {
   if (!UUID.test(id)) return "unknown_group";
-  await client.query("SELECT app.lock_group_accounts($1)", [id]);
   const group = await client.query(
     "SELECT 1 FROM app.own_groups($1) WHERE id = $2",
     [workspaceId, id],
@@ -163,9 +175,14 @@ export function listNewPlaceGroups(
     return Promise.resolve(null);
   }
   return withActingAccount(actor, async (client) => {
-    const may = (permission: "projects.create" | "teamspaces.create") =>
-      clientHasWorkspacePermission(client, workspaceId, permission);
-    if (!(await may("projects.create")) && !(await may("teamspaces.create"))) {
+    const may = (
+      permission: "projects.create" | "teamspaces.create" | "bases.create",
+    ) => clientHasWorkspacePermission(client, workspaceId, permission);
+    if (
+      !(await may("projects.create")) &&
+      !(await may("teamspaces.create")) &&
+      !(await may("bases.create"))
+    ) {
       return null;
     }
     const groups = await client.query<GroupCandidate>(
@@ -174,9 +191,8 @@ export function listNewPlaceGroups(
       [workspaceId],
     );
     const roles = await client.query<PlaceRole>(
-      `SELECT r.id, r.name FROM role r WHERE ${PLACE_ROLE_SQL} AND ${WITHIN_MANAGER_SQL}
-        ORDER BY (SELECT count(*) FROM role_permission rp WHERE rp.role_id = r.id),
-                 lower(r.name), r.id`,
+      `SELECT ${OFFERED_ROLE_COLUMNS} FROM role r WHERE ${PLACE_ROLE_SQL} AND ${WITHIN_MANAGER_SQL}
+        ORDER BY ${OFFERED_ROLE_ORDER}`,
       [workspaceId],
     );
     return { groups: groups.rows, roles: roles.rows };

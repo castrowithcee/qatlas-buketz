@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import "fake-indexeddb/auto";
 import {
   act,
   cleanup,
@@ -8,17 +9,34 @@ import {
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { writeChange } from "@/app/_ui/local-changes";
+import { RescuedTextSheet } from "@/app/_ui/rescued-text";
 import { Sheet } from "@/app/_ui/sheet";
 import { dropUnsent } from "@/app/_ui/use-save";
 import type { Control } from "../values";
 import { CommentList } from "./comment-list";
 import { TaskStand, TornStand } from "./task-stand";
+import { TitleEditor } from "./title-editor";
 
-const server = vi.hoisted(() => ({ restore: vi.fn(), add: vi.fn() }));
+const server = vi.hoisted(() => ({
+  restore: vi.fn(),
+  add: vi.fn(),
+  save: vi.fn(),
+}));
 vi.mock("../../einstellungen/papierkorb/actions", () => ({
   restoreTaskAction: server.restore,
 }));
-vi.mock("../comment-actions", () => ({ addCommentAction: server.add }));
+vi.mock("../actions", () => ({ saveValueAction: server.save }));
+// The comment field stays the text field that it is without the editor.
+vi.mock("@/app/_ui/editor/markdown-editor", () => ({
+  MarkdownEditor: () => null,
+}));
+vi.mock("../comment-actions", () => ({
+  addCommentAction: server.add,
+  changeCommentAction: vi.fn(),
+  deleteCommentAction: vi.fn(),
+  olderCommentsAction: vi.fn(),
+}));
 vi.mock("@/app/(app)/hinweise/actions", () => ({ markReadAction: vi.fn() }));
 
 afterEach(() => {
@@ -63,7 +81,7 @@ const stand = (
   </TaskStand>
 );
 const comment = () =>
-  screen.getByLabelText<HTMLTextAreaElement>("Neuer Kommentar (Markdown)");
+  screen.getByLabelText<HTMLTextAreaElement>("Neuer Kommentar");
 const write = (value: string) => {
   comment().focus();
   fireEvent.change(comment(), { target: { value } });
@@ -173,6 +191,102 @@ describe("TaskStand", () => {
     }
     render(stand("found"));
     expect(comment().value).toBe("");
+  });
+
+  it("offers what was not stored of the description only once the task is lost", async () => {
+    await writeChange({
+      id: "1",
+      accountId: "a",
+      pageId: "tasks/t",
+      updates: [],
+      text: "Mein Satz",
+      round: 1,
+    });
+    const page = (trash: Parameters<typeof stand>[0]) => (
+      <>
+        <RescuedTextSheet />
+        {stand(trash)}
+      </>
+    );
+    const { rerender } = render(page("found"));
+    rerender(page({ version: 4 }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByLabelText("Dein Text")).toBeNull();
+    rerender(page(null));
+    const own = await screen.findByLabelText<HTMLTextAreaElement>("Dein Text");
+    expect(own.value).toBe("Mein Satz");
+    fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text verwerfen" }));
+  });
+
+  it("offers what was entered once the right to change it ends, until it is back", () => {
+    const place = { accountId: "a", projectId: "p", taskId: "t" };
+    const task = {
+      ...place,
+      workspaceId: "w",
+      version: 1,
+      values: { title: ["Alt"] },
+    };
+    const allowed = (canEdit: boolean, canComment: boolean) => (
+      <TaskStand
+        {...place}
+        found
+        canEdit={canEdit}
+        controls={controls}
+        trash={null}
+      >
+        {canEdit && <TitleEditor task={task} control={controls[0]!} />}
+        <CommentList
+          accountId="a"
+          target={{ workspaceId: "w", projectId: "p", taskId: "t" }}
+          first={{ items: [], next: null }}
+          canComment={canComment}
+          draft="d"
+        />
+      </TaskStand>
+    );
+    const boxes = () =>
+      screen
+        .getAllByRole<HTMLTextAreaElement>("textbox")
+        .map(({ value, readOnly }) => [value, readOnly]);
+    const notices = () =>
+      screen.queryAllByRole("alert").map(({ textContent }) => textContent);
+
+    const { rerender, unmount } = render(allowed(true, true));
+    rerender(allowed(false, false));
+    expect(notices()).toEqual([]);
+    rerender(allowed(true, true));
+    write("Halb fertig");
+    fireEvent.click(screen.getByTitle("Titel ändern"));
+    fireEvent.change(screen.getByLabelText("Titel"), {
+      target: { value: "Neu" },
+    });
+
+    rerender(allowed(false, true));
+    expect(notices()).toEqual([expect.stringMatching(/nicht mehr bearbeiten/)]);
+    expect(boxes()).toEqual([
+      ["Neu", true],
+      ["Halb fertig", false],
+    ]);
+    rerender(allowed(false, false));
+    expect(notices()).toHaveLength(2);
+    expect(boxes()).toEqual([
+      ["Neu", true],
+      ["Halb fertig", true],
+    ]);
+
+    unmount();
+    const again = render(allowed(false, false));
+    expect(notices()).toHaveLength(2);
+    again.rerender(allowed(true, true));
+    expect(notices()).toEqual([]);
+    expect(boxes()).toEqual([
+      ["Neu", false],
+      ["Halb fertig", false],
+    ]);
+    expect([server.save, server.add].flatMap(({ mock }) => mock.calls)).toEqual(
+      [],
+    );
   });
 
   it("does not hold up the 404 of a task that was not open", () => {

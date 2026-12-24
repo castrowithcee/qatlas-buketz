@@ -1,5 +1,7 @@
 /** Environment values and limits of the sign-in layer. Imported by client code too. */
 
+/** Of the names of all cookies of the sign-in. */
+export const COOKIE_PREFIX = "buketz";
 export const PASSWORD_MIN_LENGTH = 12;
 export const PASSWORD_MAX_LENGTH = 128;
 
