@@ -165,7 +165,10 @@ test("copies a file that another page still shows when a page moves", async ({
       .toBe(1);
   await loaded();
 
-  await page.getByRole("button", { name: "Aktionen für Zieht um" }).click();
+  await page
+    .getByRole("list", { name: "Seiten" })
+    .getByRole("button", { name: "Aktionen für Zieht um" })
+    .click();
   await page
     .getByRole("menuitem", { name: "An anderen Ort verschieben" })
     .click();

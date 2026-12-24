@@ -1,5 +1,11 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import {
+  pagePath,
+  projectPath,
+  taskPath,
+  teamspacePath,
+} from "@/lib/auth/routes";
 import { withActingAccount } from "@/lib/db";
 import type { Target } from "./collab";
 import { UUID } from "./read";
@@ -9,13 +15,25 @@ import { UUID } from "./read";
  * yet, so none of them can be seen.
  */
 const TITLE_SQL: Partial<Record<Target["kind"], string>> = {
-  page: "SELECT id, title FROM page WHERE id = ANY ($1::uuid[])",
-  task: `SELECT t.id, t.title, s.name AS status FROM task t
+  page: `SELECT p.id, p.title, p.workspace_id AS workspace, p.place_id AS "placeId",
+      CASE WHEN pr.id IS NOT NULL THEN 'project' WHEN ts.id IS NOT NULL THEN 'teamspace' END AS "placeKind",
+      COALESCE(pr.name, ts.name) AS place
+    FROM page p
+    LEFT JOIN project pr ON pr.id = p.place_id
+    LEFT JOIN teamspace ts ON ts.id = p.place_id
+    WHERE p.id = ANY ($1::uuid[])`,
+  task: `SELECT t.id, t.title, s.name AS status, t.workspace_id AS workspace,
+      pr.id AS "placeId", pr.name AS place
+    FROM task t
     LEFT JOIN task_status s ON s.id = t.status_id
+    LEFT JOIN LATERAL (
+      SELECT x.id, x.name FROM task_project tp JOIN project x ON x.id = tp.project_id
+       WHERE tp.task_id = t.id ORDER BY x.id LIMIT 1) pr ON true
     WHERE t.id = ANY ($1::uuid[]) AND t.deleted_at IS NULL`,
-  project: "SELECT id, name AS title FROM project WHERE id = ANY ($1::uuid[])",
-  teamspace:
-    "SELECT id, name AS title FROM teamspace WHERE id = ANY ($1::uuid[])",
+  project: `SELECT id, name AS title, workspace_id AS workspace FROM project
+    WHERE id = ANY ($1::uuid[])`,
+  teamspace: `SELECT id, name AS title, workspace_id AS workspace FROM teamspace
+    WHERE id = ANY ($1::uuid[])`,
   file: "SELECT id, name AS title FROM file WHERE id = ANY ($1::uuid[])",
 };
 /** Accounts have no row level security. Who sees a place sees the names of who else does. */
@@ -25,8 +43,38 @@ const ACCOUNT_SQL = `SELECT id, name AS title FROM auth_user
 /** Accounts and teamspaces are never noted as deleted for good. */
 const PURGEABLE: Target["kind"][] = ["page", "task", "project", "file"];
 
-/** Title null: deleted for good. Only tasks have a status. */
-export type TargetTitle = Target & { title: string | null; status?: string };
+/**
+ * Title null: deleted for good. Only tasks have a status, only pages and tasks a place. `href` is the
+ * address in the interface; files have none here.
+ */
+export type TargetTitle = Target & {
+  title: string | null;
+  status?: string;
+  place?: string;
+  href?: string;
+};
+
+type TitleRow = {
+  id: string;
+  title: string;
+  status?: string | null;
+  workspace?: string;
+  placeId?: string | null;
+  placeKind?: "project" | "teamspace" | null;
+  place?: string | null;
+};
+
+function hrefOf(kind: Target["kind"], row: TitleRow): string | undefined {
+  const { id, workspace, placeId, placeKind } = row;
+  if (!workspace) return undefined;
+  if (kind === "project") return projectPath(workspace, id);
+  if (kind === "teamspace") return teamspacePath(workspace, id);
+  if (!placeId) return undefined;
+  if (kind === "task") return taskPath(workspace, placeId, id);
+  return kind === "page" && placeKind
+    ? pagePath(workspace, { kind: placeKind, id: placeId }, id)
+    : undefined;
+}
 
 /**
  * The titles of those objects that the actor may see from a page in the place, one query per kind.
@@ -42,17 +90,23 @@ export async function selectTitles(
     const ids = ofKind.map(({ id }) => id).filter((id) => UUID.test(id));
     const statement = kind === "account" ? ACCOUNT_SQL : TITLE_SQL[kind];
     if (!statement || ids.length === 0) continue;
-    const { rows } = await client.query<{
-      id: string;
-      title: string;
-      status?: string | null;
-    }>(statement, kind === "account" ? [ids, placeId] : [ids]);
+    const { rows } = await client.query<TitleRow>(
+      statement,
+      kind === "account" ? [ids, placeId] : [ids],
+    );
     const titles = new Map(rows.map((row) => [row.id, row]));
     for (const target of ofKind) {
       const row = titles.get(target.id.toLowerCase());
       if (!row) continue;
-      const { title, status } = row;
-      result.push({ ...target, title, ...(status && { status }) });
+      const { title, status, place } = row;
+      const href = hrefOf(kind, row);
+      result.push({
+        ...target,
+        title,
+        ...(status && { status }),
+        ...(place && { place }),
+        ...(href && { href }),
+      });
     }
     if (!PURGEABLE.includes(kind)) continue;
     const missing = ids.filter((id) => !titles.has(id.toLowerCase()));

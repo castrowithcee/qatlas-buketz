@@ -630,7 +630,20 @@ COMMIT;`,
     ).toContain(DONE);
     expect(places()).toEqual(before);
     expect(folderOf()).toBe("");
-    psql("postgres", `${contentOf(c)} ${contentOf(pages.below)}`);
+
+    // One that stays behind has to be confirmed, also when the same people see the page there.
+    psql(
+      "postgres",
+      `${contentOf(c, files.along)} ${contentOf(a, files.along)}`,
+    );
+    const asked = await ask("drop", c, { targetId: teamspace, parentId: "" });
+    expect(asked).toContain('"status":"preview"');
+    expect(asked).toContain(`"left":[{"id":"${files.along}"`);
+    expect(places()).toEqual(before);
+    psql(
+      "postgres",
+      `${contentOf(c)} ${contentOf(a)} ${contentOf(pages.below)}`,
+    );
   });
 
   it("moves to another place after the shown preview was confirmed", async () => {

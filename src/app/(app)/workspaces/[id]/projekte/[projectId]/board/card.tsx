@@ -1,10 +1,8 @@
 import Link from "next/link";
-import { DragHandle } from "@/app/_ui/drag";
 import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
 import { Status } from "@/app/_ui/status";
 import { taskPath } from "@/lib/auth/routes";
-import { MoveMenu } from "../aufgaben/arrange";
 import type { ListTask } from "../aufgaben/list-data";
 import type { MoveChoice } from "../aufgaben/move-target";
 import {
@@ -14,18 +12,13 @@ import {
   projectOf,
   type TaskPlace,
 } from "../aufgaben/place";
-import { TaskMoveMenu } from "../aufgaben/project-move";
 import { ParentHint } from "../aufgaben/subtask-info";
-import {
-  statusChoices,
-  statusOf,
-  TaskFacts,
-  TaskStatusMenu,
-} from "../aufgaben/task-facts";
+import { statusOf, TaskFacts } from "../aufgaben/task-facts";
+import { TaskItemMenu } from "../aufgaben/task-item-menu";
+import { menuTaskOf } from "../aufgaben/task-menus";
 import type { ViewOptions, ViewSource } from "../aufgaben/view-options";
-import { StatusMoveMenu } from "./status-lanes";
 
-/** One task of the board, with what its row in the list shows. */
+/** One task of the board. All of the card opens it, and the mouse drags it anywhere. */
 export function TaskCard({
   place,
   task,
@@ -51,28 +44,32 @@ export function TaskCard({
   return (
     <li
       data-drag-item={canDrag ? entry : undefined}
-      className="border-line bg-bg rounded-box flex flex-col border text-sm"
+      data-drag-card={canDrag || undefined}
+      className="group/card border-line bg-bg rounded-box hover:border-control relative flex flex-col border text-sm"
     >
       <Link
         href={taskPath(workspaceId, projectIdOf(place, task), task.id)}
-        className="flex min-w-0 flex-col justify-center gap-2 px-3 py-2.5"
+        className="flex min-w-0 flex-1 flex-col gap-2 px-3 py-2.5"
       >
-        <span className="font-medium break-words">
+        <span
+          className={`font-[550] break-words ${canEdit ? "pe-7 pointer-coarse:pe-9" : ""}`}
+        >
           {task.incomplete && <IncompleteMark />}
           {task.milestone && <MilestoneMark />}
           {task.title}
         </span>
         <span className="text-muted flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[0.8125rem] empty:hidden">
           {/* A column by status says it already. */}
-          {!canEdit && columns !== "status" && (
+          {columns !== "status" && statusOf(task, source).mark !== "open" && (
             <Status {...statusOf(task, source)} />
           )}
           <TaskFacts task={task} source={source} card />
         </span>
       </Link>
       {(task.parent || task.hiddenParent) && (
-        <div className="px-3 pb-1">
+        <div className="text-muted px-3 pb-1.5">
           <ParentHint
+            compact
             parent={task.parent}
             hidden={task.hiddenParent}
             href={
@@ -84,29 +81,13 @@ export function TaskCard({
         </div>
       )}
       {canEdit && (
-        <div className="flex flex-wrap items-center justify-between">
-          {canDrag && <DragHandle />}
-          {project ? (
-            <>
-              <TaskStatusMenu task={task} source={source} />
-              <TaskMoveMenu entry={entry} title={task.title} />
-            </>
-          ) : moves ? (
-            <>
-              <TaskStatusMenu task={task} source={source} />
-              <MoveMenu taskId={task.id} title={task.title} choices={moves} />
-            </>
-          ) : (
-            <StatusMoveMenu
-              taskId={task.id}
-              version={task.version}
-              title={task.title}
-              choices={statusChoices(source).filter(
-                ({ id }) => id !== task.status,
-              )}
-            />
-          )}
-        </div>
+        <span className="absolute end-1 top-1 flex opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 has-aria-expanded:opacity-100 pointer-coarse:opacity-100">
+          <TaskItemMenu
+            entry={entry}
+            task={menuTaskOf(place, task)}
+            moves={moves}
+          />
+        </span>
       )}
     </li>
   );

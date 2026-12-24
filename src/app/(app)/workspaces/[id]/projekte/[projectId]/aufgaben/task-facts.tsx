@@ -5,7 +5,7 @@ import { Icon, type IconName } from "@/app/_ui/icons";
 import { statusMark, StatusSign } from "@/app/_ui/status";
 import type { ListTask } from "./list-data";
 import { subtaskProgress } from "./subtask-info";
-import { StatusMenu, type StatusChoice } from "./status-menu";
+import type { StatusChoice } from "./status-menu";
 import { deadlineText, PRIORITY_LABELS, shortDate } from "./values";
 import type { ViewSource } from "./view-options";
 
@@ -30,18 +30,6 @@ export const statusChoices = ({ statuses }: ViewSource): StatusChoice[] =>
       ? [{ id, name, category, mark: statusMark(statuses, id, category) }]
       : [],
   );
-
-export function TaskStatusMenu({ task, source }: Props) {
-  return (
-    <StatusMenu
-      taskId={task.id}
-      version={task.version}
-      title={task.title}
-      current={statusOf(task, source)}
-      choices={statusChoices(source)}
-    />
-  );
-}
 
 /** A short sign; its full meaning is read aloud and shown on hover. */
 function Sign({

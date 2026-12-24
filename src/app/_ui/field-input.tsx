@@ -1,4 +1,5 @@
-import type { FieldType, FieldValue } from "@/lib/fields";
+import type { FieldValue } from "@/lib/fields";
+import type { BaseFieldType } from "@/lib/fields/value";
 import { Check, controlClass, Select } from "./choice";
 
 export type FieldChoice = { id: string; name: string; active?: boolean };
@@ -23,7 +24,8 @@ export function FieldInput({
   maxLength,
   onChange,
 }: {
-  type: FieldType;
+  /** One that can be written: not computed and no link. */
+  type: BaseFieldType;
   name: string;
   label: string;
   /** For an input whose name already stands beside it. */
@@ -114,7 +116,7 @@ export function FieldInput({
   return (
     <label className="flex min-w-0 flex-col gap-1 text-sm">
       <span className={hideLabel ? "sr-only" : "break-words"}>{label}</span>
-      {type === "text" ? (
+      {type === "text" || type === "long_text" ? (
         <textarea
           name={name}
           required={required}

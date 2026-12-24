@@ -23,8 +23,10 @@ export type StoredInstanceSetting<K extends InstanceSettingKey> = {
 /** A stored value that does not fit any more counts as none. */
 export async function readInstanceSetting<K extends InstanceSettingKey>(
   key: K,
+  /** For who is in a transaction and must not wait for a second connection. */
+  run: typeof query = query,
 ): Promise<StoredInstanceSetting<K>> {
-  const { rows } = await query<{ value: unknown; version: string }>(
+  const { rows } = await run<{ value: unknown; version: string }>(
     "SELECT value, updated_at::text AS version FROM instance_setting WHERE key = $1",
     [key],
   );

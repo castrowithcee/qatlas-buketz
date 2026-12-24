@@ -14,6 +14,7 @@ import {
   type UnknownNode,
 } from "@/lib/pages/format/types";
 import { EditorArea } from "./editor-area";
+import type { PreviewSource } from "./links/previews";
 import type { SearchPeople } from "./mention-field";
 import { EditorMentions, hideMentions, showMentions } from "./mention-menu";
 import { nodeJson } from "./node-json";
@@ -50,6 +51,7 @@ export function MarkdownEditor({
   isWritable,
   loadTitles,
   findTargets,
+  previews,
   mentions,
   compact,
   pinned = false,
@@ -66,6 +68,7 @@ export function MarkdownEditor({
   isWritable: boolean;
   loadTitles: LoadTitles;
   findTargets?: FindTargets;
+  previews?: PreviewSource;
   /** With it "@" offers people to mention. */
   mentions?: SearchPeople;
   compact?: boolean;
@@ -122,6 +125,7 @@ export function MarkdownEditor({
           isWritable={isWritable}
           loadTitles={loadTitles}
           findTargets={findTargets}
+          previews={previews}
           onChange={(changed) => {
             if (changed !== editor) {
               setEditor(changed);

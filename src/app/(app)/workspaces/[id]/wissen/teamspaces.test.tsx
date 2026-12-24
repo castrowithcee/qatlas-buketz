@@ -21,6 +21,12 @@ const actions = vi.hoisted(() => () => ({
 vi.mock("../projekte/actions", actions);
 vi.mock("./actions", actions);
 
+vi.mock("@/app/(app)/workspaces/[id]/bases/actions", () => ({
+  addBaseAction: vi.fn(),
+  renameBaseAction: vi.fn(),
+  archiveBaseAction: vi.fn(),
+}));
+
 afterEach(() => {
   cleanup();
   shown.segments = [];
@@ -62,6 +68,8 @@ describe("the list of teamspaces", () => {
           canCreateTeamspace: false,
           projects: [],
           teamspaces: [],
+          canCreateBase: false,
+          bases: [],
         }}
         teamspaces={[
           row,

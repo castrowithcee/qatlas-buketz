@@ -44,6 +44,12 @@ vi.mock("@/app/(app)/workspaces/[id]/wissen/actions", () => ({
   archiveTeamspaceAction: vi.fn(),
 }));
 
+vi.mock("@/app/(app)/workspaces/[id]/bases/actions", () => ({
+  addBaseAction: vi.fn(),
+  renameBaseAction: vi.fn(),
+  archiveBaseAction: vi.fn(),
+}));
+
 const answer = vi.hoisted(() => ({ unread: 0, open: [] as number[] }));
 class FakeSource extends EventTarget {
   static all: FakeSource[] = [];
@@ -99,6 +105,8 @@ const rights = {
   canManageSettings: false,
   canCreate: false,
   canCreateTeamspace: false,
+  canCreateBase: false,
+  bases: [] as NavWorkspace["bases"],
 };
 const managed = { version: 3, canManage: true, canEdit: true };
 
@@ -466,6 +474,32 @@ describe("AppFrame", () => {
       ["project", "p", "Offen"],
       ["teamspace", "t", "Handbuch"],
     ]);
+  });
+
+  it("lists the bases with their tables to fold out", () => {
+    const [werk] = workspaces;
+    const list = [
+      {
+        ...werk!,
+        bases: [
+          {
+            id: "b",
+            name: "Inventar",
+            ...managed,
+            tables: [{ id: "g", name: "Geräte", description: "", version: 1 }],
+          },
+        ],
+      },
+    ];
+    const nav = show("/workspaces/w/bases/b/tabellen/g", { list });
+    expect(nav.getByRole("link", { name: "Bases" }).getAttribute("href")).toBe(
+      "/workspaces/w/bases",
+    );
+    expect(currentOf(nav.getByRole("link", { name: "Inventar" }))).toBe("true");
+    act(() =>
+      nav.getByRole("button", { name: "Tabellen von Inventar" }).click(),
+    );
+    expect(currentOf(nav.getByRole("link", { name: "Geräte" }))).toBe("page");
   });
 
   it("lists an archived project only while it is open", () => {
