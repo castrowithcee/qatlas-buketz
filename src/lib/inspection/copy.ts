@@ -266,7 +266,11 @@ class Copying {
         }
       }
       for (const { upload, content, id } of files) {
-        const released = await releaseUpload(actor, upload, content, id);
+        const released = await releaseUpload(
+          actor,
+          { ...upload, newFileId: id },
+          content,
+        );
         if (released.status !== "released") {
           throw new Refused(refusalOf(released.status));
         }
@@ -385,10 +389,14 @@ export function copyInspectedBoard(
     });
     const stored = await copying.store(sources, files);
     const id = await copying.write(entryId, stored, async () => {
-      const copy = await duplicateBoard(actor, { ...prepared, target, board });
+      const copy = await duplicateBoard(actor, {
+        ...prepared,
+        ...{ target, board, symbol: null },
+      });
       if (copy.status === "created") return copy.board.id;
       throw new Refused(refusalOf(copy.status));
     });
+    if (prepared.symbol) omitted.push("symbol");
     return { status: "copied", id, omitted };
   });
 }

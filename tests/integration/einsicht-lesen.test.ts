@@ -316,6 +316,8 @@ UPDATE app.file SET only_for = '${ids.member}' WHERE id = '${file.pending}';`);
     target: { kind: "personal", id: at.area },
     name: "Zitherbrett",
     look: lookOf(DEFAULT_APP_STATE),
+    copies: [],
+    symbol: null,
     board: BoardDocument.create([
       element("bild", { type: "image", customData: { file: file.image } }),
       element("wort", {
