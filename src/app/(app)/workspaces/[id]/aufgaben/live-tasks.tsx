@@ -19,6 +19,7 @@ import {
   type Connection,
 } from "@/app/_ui/follow-changes";
 import { Notice } from "@/app/_ui/form";
+import { ItemSheet } from "@/app/_ui/item-view";
 import { AccessLost, ConnectionBanner, takeLost } from "@/app/_ui/live-place";
 import {
   dropPageData,
@@ -29,7 +30,6 @@ import {
   type OwnText,
 } from "@/app/_ui/own-text";
 import { RescuedTextSheet } from "@/app/_ui/rescued-text";
-import { Sheet } from "@/app/_ui/sheet";
 import { projectKey, unsentBelow } from "@/app/_ui/use-save";
 import { projectPath } from "@/lib/auth/routes";
 import type { MyTaskProject } from "@/lib/tasks/mine";
@@ -101,8 +101,7 @@ function TaskSheet({
     return () => document.removeEventListener("click", onClick, true);
   }, [only, router]);
   return (
-    <Sheet
-      side
+    <ItemSheet
       title="Aufgabe"
       head={
         project && (
@@ -113,11 +112,10 @@ function TaskSheet({
           />
         )
       }
-      footer={null}
       onClose={() => router.back()}
     >
       {children}
-    </Sheet>
+    </ItemSheet>
   );
 }
 

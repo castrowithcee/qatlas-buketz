@@ -54,9 +54,9 @@ async function confirm() {
 }
 
 describe("DeleteTask", () => {
-  it("goes back to the view behind a sheet and offers undoing there", async () => {
+  it("goes back to the view behind the task and offers undoing there", async () => {
     render(
-      <dialog open>
+      <dialog open data-open-as="popup">
         <DeleteTask {...task} onClose={() => {}} />
       </dialog>,
     );

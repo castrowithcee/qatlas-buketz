@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { ItemActions } from "@/app/_ui/item-view";
 import { Menu } from "@/app/_ui/menu";
-import { SheetActions } from "@/app/_ui/sheet";
 import { TASK_ACTIONS, type ActionTask, type TaskAction } from "./task-actions";
 import { useIsDeleted } from "./task-stand";
 
-/** The menu "Aktionen", in the head of the sheet; without an entry for this account there is none. */
+/** The menu "Aktionen", in the head of the task; without an entry for this account there is none. */
 export function TaskMenu({
   actions = TASK_ACTIONS,
   ...task
@@ -19,14 +19,14 @@ export function TaskMenu({
   return (
     <>
       {!deleted && (
-        <SheetActions>
+        <ItemActions>
           <Menu
             label="Aktionen"
             look="quiet"
             items={offered}
             onSelect={setChosen}
           />
-        </SheetActions>
+        </ItemActions>
       )}
       {Run && <Run {...task} onClose={() => setChosen(null)} />}
     </>

@@ -6,7 +6,6 @@ vi.mock("server-only", () => ({}));
 describe("TASK_SECTIONS", () => {
   it("puts further projects below the comments", () => {
     expect(TASK_SECTIONS.map(({ name }) => name)).toEqual([
-      "DetailsSection",
       "DescriptionSection",
       "LinksSection",
       "SubtasksSection",
