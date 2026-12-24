@@ -49,7 +49,9 @@ function Chips({
                 <ColorDot color={color} />
               </span>
             )}
-            <span className="min-w-0 wrap-anywhere">
+            <span
+              className={`min-w-0 ${short ? "wrap-break-word" : "wrap-anywhere"}`}
+            >
               {shorten(name, short)}
             </span>
           </Chip>

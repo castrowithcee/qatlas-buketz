@@ -103,7 +103,10 @@ export function useTableActions({
     setNotice(null);
     try {
       const state = await send(target, command, more);
-      if (state) tell(state.tone, state.message);
+      // The list shows a new order itself.
+      if (state && (state.tone === "error" || command === "duplicate")) {
+        tell(state.tone, state.message);
+      }
     } catch {
       tell("error", "Ändern fehlgeschlagen.");
     }

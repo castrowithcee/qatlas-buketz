@@ -72,22 +72,23 @@ export function EntryTable({
         className="flex min-w-0 flex-col gap-2"
       >
         <ValueHost isQuiet={open !== null} focus={keys.focus}>
-          {entries.length === 0 && !newEntry ? (
-            <EmptyState
-              title="Noch keine Einträge"
-              action={
-                canEdit && (
-                  <Button icon="plus" onClick={add}>
-                    Eintrag anlegen
-                  </Button>
-                )
-              }
-            >
-              Ein Eintrag ist eine Zeile dieser Tabelle, etwa ein Gerät oder ein
-              Kunde.
-            </EmptyState>
-          ) : (
-            <div ref={region} tabIndex={-1} {...keys.region}>
+          {/* Also around the empty state: the keys look for the region after every render. */}
+          <div ref={region} tabIndex={-1} {...keys.region}>
+            {entries.length === 0 && !newEntry ? (
+              <EmptyState
+                title="Noch keine Einträge"
+                action={
+                  canEdit && (
+                    <Button icon="plus" onClick={add}>
+                      Eintrag anlegen
+                    </Button>
+                  )
+                }
+              >
+                Ein Eintrag ist eine Zeile dieser Tabelle, etwa ein Gerät oder
+                ein Kunde.
+              </EmptyState>
+            ) : (
               <DataTable
                 label="Einträge"
                 head={{ title: first!.name, hint: first!.description }}
@@ -158,8 +159,8 @@ export function EntryTable({
                   },
                 ]}
               />
-            </div>
-          )}
+            )}
+          </div>
         </ValueHost>
         {open && (
           <EntrySheet

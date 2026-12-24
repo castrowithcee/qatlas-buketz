@@ -434,6 +434,19 @@ describe("a new entry", () => {
     expect(sessionStorage.length).toBe(0);
   });
 
+  it("is the first one of an empty table", async () => {
+    const { rerender } = render(table([], []));
+    fireEvent.click(screen.getByRole("button", { name: "Eintrag anlegen" }));
+    fireEvent.change(nameInput(), { target: { value: "Neu" } });
+    const entry = entryOf("n", { name: "Neu" });
+    server.create.mockResolvedValueOnce({ status: "created", entry });
+    fireEvent.keyDown(nameInput(), { key: "Enter" });
+    // Until the refresh brings the row, the table is empty again.
+    await screen.findByText("Noch keine Einträge");
+    rerender(table([], [entry]));
+    expect(document.activeElement).toBe(cell("n:name"));
+  });
+
   it("is not created on giving up", () => {
     render(table([], [entryOf("e")]));
     add();

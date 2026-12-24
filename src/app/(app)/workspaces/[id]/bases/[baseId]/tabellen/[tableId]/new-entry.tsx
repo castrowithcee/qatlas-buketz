@@ -150,7 +150,7 @@ export function NewEntry({
     <form
       {...shared}
       aria-label="Neuer Eintrag"
-      className="flex max-w-xl flex-col gap-2"
+      className="flex w-full flex-col gap-2 p-0.5 md:w-80"
     >
       {inputs}
       {message}

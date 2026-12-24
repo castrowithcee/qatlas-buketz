@@ -151,7 +151,7 @@ export function FieldList({
                 {sortable && <DragHandle />}
                 <Icon
                   name={TYPE_ICONS[field.type]}
-                  className="text-muted shrink-0"
+                  className="text-muted size-4 shrink-0"
                 />
                 <div className="flex min-w-0 flex-1 flex-col text-sm">
                   {renaming?.id === field.id ? (

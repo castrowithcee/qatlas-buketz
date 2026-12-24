@@ -202,9 +202,9 @@ export function ValueCell(shown: Shown) {
   ) : (
     <div
       data-cell={`${entry.id}:${field.id}`}
-      className="min-h-target flex max-w-64 min-w-20 items-center wrap-anywhere"
+      className="min-h-target flex max-w-64 min-w-20 items-center wrap-break-word"
     >
-      <div className="line-clamp-2">{value}</div>
+      <div className="line-clamp-2 min-w-0">{value}</div>
     </div>
   );
 }
@@ -261,7 +261,7 @@ function EditedValue({ entry, field, labelled = false }: Shown) {
         {labelled && <span className={propertyName}>{field.name}</span>}
         <div className="flex min-w-0 flex-1 items-center gap-1">
           <span
-            className={`min-w-0 flex-1 wrap-anywhere ${labelled ? "" : "line-clamp-2"}`}
+            className={`min-w-0 flex-1 ${labelled ? "wrap-anywhere" : "line-clamp-2 wrap-break-word"}`}
           >
             {content}
           </span>
@@ -294,9 +294,9 @@ function EditedValue({ entry, field, labelled = false }: Shown) {
   ) : (
     <button
       {...button}
-      className="hover:bg-active rounded-control min-h-target -mx-1 flex w-full max-w-64 min-w-20 items-center gap-1 px-1 text-left wrap-anywhere focus-visible:-outline-offset-2"
+      className="hover:bg-active rounded-control min-h-target -mx-1 flex w-[calc(100%+0.5rem)] max-w-64 min-w-20 items-center gap-1 px-1 text-left wrap-break-word focus-visible:-outline-offset-2"
     >
-      <span className="line-clamp-2 flex-1">{content}</span>
+      <span className="line-clamp-2 min-w-0 flex-1">{content}</span>
       {mark}
     </button>
   );
