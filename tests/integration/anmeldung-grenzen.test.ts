@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { hashPassword, symmetricEncrypt } from "better-auth/crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addressCounterKeys } from "@/lib/auth/attempts";
-import { formOf, postForm, type Fields } from "./forms";
+import { actionId, invoke } from "./forms";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 
 // The limits of the sign-in: failed attempts per account, device and address, codes of the second
@@ -564,27 +564,24 @@ describe("a new password by mail", () => {
 describe("the invitations of a workspace", () => {
   const page = (workspace: string) => `/workspaces/${workspace}/mitglieder`;
   const key = (workspace: string) => `invitation-mails:${workspace}`;
-  let form: Fields;
-  const invite = async (who: Manager, workspace: string, name: string) => {
-    const response = await postForm(page(workspace), cookies[who], form, {
-      workspaceId: workspace,
-      email: mailOf(name),
-      name: "Test",
-      roleId: sql(
-        "SELECT id FROM app.role WHERE workspace_id IS NULL AND level = 'workspace' AND key = 'guest'",
-      ),
-    });
-    return (await response.text()).replaceAll("<!-- -->", "");
-  };
+  let action: string;
+  const invite = (who: Manager, workspace: string, name: string) =>
+    invoke(page(workspace), cookies[who], action, [
+      ["workspaceId", workspace],
+      ["email", mailOf(name)],
+      ["name", "Test"],
+      [
+        "roleId",
+        sql(
+          "SELECT id FROM app.role WHERE workspace_id IS NULL AND level = 'workspace' AND key = 'guest'",
+        ),
+      ],
+    ]);
   const invited = (name: string) =>
     sql(`SELECT count(*) FROM app.invitation WHERE email = '${mailOf(name)}'`);
 
   beforeAll(async () => {
-    const response = await fetch(new URL(page(ws.w1), baseUrl), {
-      headers: { Cookie: cookies.chief },
-    });
-    expect(response.status).toBe(200);
-    form = formOf(await response.text(), 'name="email"');
+    action = await actionId(page(ws.w1), cookies.chief, "addMemberAction");
   });
 
   it("count together for all who may invite, and for nobody else", async () => {

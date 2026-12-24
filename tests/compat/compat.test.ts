@@ -5,7 +5,11 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import Ajv2020 from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { workspaceExportSchema } from "@/lib/api/endpoints/workspace-export";
+import { WORKSPACE_EXPORT_FORMAT_VERSION } from "@/lib/export/workspace-format";
 import { BUKETZ_CSV_MARKER } from "@/lib/import/buketz-csv";
 import { analyzeCsv, convertCsv, type CsvOptions } from "@/lib/import/columns";
 import { decodeCsv } from "@/lib/import/csv";
@@ -75,6 +79,24 @@ const FORMATS: Record<string, Format> = {
       });
       expect(unknown).toEqual([]);
       expect(markdownToPage(pageToMarkdown(page)).ok).toBe(true);
+    },
+  },
+  // Nothing in the app reads it. Members may be added, but none may go away or change its type.
+  "workspace-export": {
+    constant: "WORKSPACE_EXPORT_FORMAT_VERSION",
+    version: WORKSPACE_EXPORT_FORMAT_VERSION,
+    extension: "json",
+    read(sample, version) {
+      const file = JSON.parse(sample.toString());
+      expect(file.formatVersion).toBe(version);
+      const schema = z.toJSONSchema(workspaceExportSchema, {
+        override: ({ jsonSchema }) => {
+          delete jsonSchema.required;
+          if (jsonSchema.properties) jsonSchema.additionalProperties ??= false;
+        },
+      });
+      const ajv = new Ajv2020({ strict: false, validateFormats: false });
+      expect(ajv.validate(schema, file), ajv.errorsText()).toBe(true);
     },
   },
   // The database writes the payload, the integration tests compare a delivered one with these.

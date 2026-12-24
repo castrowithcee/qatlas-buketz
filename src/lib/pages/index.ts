@@ -4,6 +4,7 @@ export * from "./content-read";
 export { PAGE_CONTENT_JOB, PAGE_VERSION_JOB } from "./content-sql";
 export { readTargetTitles } from "./content-titles";
 export * from "./content-write";
+export * from "./export";
 export * from "./from-file";
 export * from "./move";
 export type { PageFilesPreview } from "./copy-files";

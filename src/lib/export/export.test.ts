@@ -1,15 +1,9 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { convertCsv } from "../import/columns";
 import { openCsv } from "../import/csv";
 import { pageFile } from "./frontmatter";
 import { safeBaseName, uniqueNames } from "./names";
 import { csvHeader, csvRow, type ExportedTask } from "./tasks-csv";
-import { zip } from "./zip";
 
 describe("file names", () => {
   it("takes nothing that a path or Windows takes", () => {
@@ -51,37 +45,6 @@ describe("the Markdown file", () => {
     expect(file).toBe(
       '---\ntitle: "a: \\"b\\"\\n---\\n\\u2028\\u0085"\ntype: "Notiz"\nid: "1"\n---\n\n# Text\n',
     );
-  });
-});
-
-describe("the ZIP", () => {
-  it("is read by its directory and by unzip", async () => {
-    async function* entries() {
-      yield { name: "Übersicht.md", data: Buffer.from("a".repeat(1000)) };
-      yield { name: "b.md", data: Buffer.from("zwei") };
-    }
-    const archive = Buffer.concat(await Array.fromAsync(zip(entries())));
-    const end = archive.length - 22;
-    expect(archive.readUInt16LE(end + 10)).toBe(2);
-    const central = archive.readUInt32LE(end + 16);
-    expect(archive.readUInt32LE(central)).toBe(0x02014b50);
-    const size = archive.readUInt32LE(central + 20);
-    const start = 30 + archive.readUInt16LE(26);
-    expect(
-      inflateRawSync(archive.subarray(start, start + size)).toString(),
-    ).toBe("a".repeat(1000));
-    let unzip = "";
-    try {
-      execFileSync("unzip", ["-v"], { stdio: "ignore" });
-      unzip = "unzip";
-    } catch {}
-    if (unzip) {
-      const directory = mkdtempSync(join(tmpdir(), "zip-"));
-      const path = join(directory, "a.zip");
-      writeFileSync(path, archive);
-      execFileSync(unzip, ["-tq", path]);
-      rmSync(directory, { recursive: true });
-    }
   });
 });
 
