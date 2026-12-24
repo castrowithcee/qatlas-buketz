@@ -103,3 +103,23 @@ export function listBlockFiles(content: unknown[]): BlockFile[] {
   for (const node of content) visit(node, "");
   return [...found.values()];
 }
+
+/** The id of the heading above a block, or of the block itself, for a link to that place. */
+export function headingAbove(content: unknown[], block: string): string | null {
+  let heading: string | null = null;
+  const visit = (nodes: unknown[]): string | null | undefined => {
+    for (const node of nodes) {
+      if (!isObject(node)) continue;
+      const attrs = isObject(node.attrs) ? node.attrs : {};
+      if (node.type === "heading" && typeof attrs.id === "string") {
+        heading = attrs.id;
+      }
+      if (attrs.id === block) return heading;
+      if (Array.isArray(node.content)) {
+        const found = visit(node.content);
+        if (found !== undefined) return found;
+      }
+    }
+  };
+  return visit(content) ?? null;
+}

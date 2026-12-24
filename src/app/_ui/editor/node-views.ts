@@ -31,7 +31,7 @@ const atomView =
       }
       const html = pageToHtml(
         { type: "doc", content: [json] },
-        { titles: titles.title },
+        { titles: titles.title, statuses: titles.status },
       );
       const { content } = Object.assign(document.createElement("template"), {
         innerHTML: html,

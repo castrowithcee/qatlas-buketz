@@ -17,6 +17,7 @@ import { EditorArea } from "./editor-area";
 import type { SearchPeople } from "./mention-field";
 import { EditorMentions, hideMentions, showMentions } from "./mention-menu";
 import { nodeJson } from "./node-json";
+import type { FindTargets } from "./reference";
 import { textLimit, withAttrs } from "./text-limit";
 import type { LoadTitles } from "./titles";
 
@@ -48,6 +49,7 @@ export function MarkdownEditor({
   maxLength,
   isWritable,
   loadTitles,
+  findTargets,
   mentions,
   compact,
   pinned = false,
@@ -63,6 +65,7 @@ export function MarkdownEditor({
   maxLength: number;
   isWritable: boolean;
   loadTitles: LoadTitles;
+  findTargets?: FindTargets;
   /** With it "@" offers people to mention. */
   mentions?: SearchPeople;
   compact?: boolean;
@@ -118,6 +121,7 @@ export function MarkdownEditor({
           limit={limit}
           isWritable={isWritable}
           loadTitles={loadTitles}
+          findTargets={findTargets}
           onChange={(changed) => {
             if (changed !== editor) {
               setEditor(changed);
