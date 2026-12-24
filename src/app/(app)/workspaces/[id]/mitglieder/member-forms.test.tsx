@@ -6,67 +6,184 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
-import { addMemberAction, changeRoleAction } from "./actions";
-import { AddMemberForm, ChangeRoleForm } from "./member-forms";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { dropUnsent } from "@/app/_ui/use-save";
+import {
+  addMemberAction,
+  changeRoleAction,
+  removeMemberAction,
+  resendInvitationAction,
+  revokeInvitationAction,
+} from "./actions";
+import { AddMemberForm, MemberTable } from "./member-forms";
 
 vi.mock("./actions", () => ({
   addMemberAction: vi.fn(),
   changeRoleAction: vi.fn(),
   removeMemberAction: vi.fn(),
+  resendInvitationAction: vi.fn(),
+  revokeInvitationAction: vi.fn(),
 }));
 
-afterEach(cleanup);
+// The test environment has no popovers.
+HTMLElement.prototype.hidePopover ??= () => {};
 
-it("shows the new role after the change", async () => {
-  vi.mocked(changeRoleAction).mockResolvedValue({
-    tone: "info",
-    message: "Rolle geändert.",
-  });
-  const form = (roleId: string) => (
-    <ChangeRoleForm
-      workspaceId="w"
-      userId="u"
-      roleId={roleId}
-      roles={[
-        { id: "member", name: "Mitglied" },
-        { id: "owner", name: "Owner" },
-      ]}
-    />
-  );
-  const { rerender } = render(form("member"));
-  const select = () => screen.getByRole<HTMLSelectElement>("combobox");
-  fireEvent.change(select(), { target: { value: "owner" } });
-  await act(async () => fireEvent.click(screen.getByRole("button")));
-  rerender(form("owner"));
-  expect(screen.getByText("Rolle geändert.")).toBeTruthy();
-  expect(select().value).toBe("owner");
+afterEach(() => {
+  cleanup();
+  dropUnsent();
+  vi.clearAllMocks();
 });
 
 const roles = [
-  { id: "member", name: "Mitglied" },
-  { id: "admin", name: "Admin" },
+  { id: "member", name: "Mitglied", isOwner: false },
+  { id: "admin", name: "Admin", isOwner: false },
+  { id: "owner", name: "Owner", isOwner: true },
 ];
-const select = () => screen.getByRole<HTMLSelectElement>("combobox");
-const input = (name: RegExp) =>
-  screen.getByRole<HTMLInputElement>("textbox", { name });
-
-it("keeps the chosen role after a refusal", async () => {
-  vi.mocked(changeRoleAction).mockResolvedValue({
-    tone: "error",
-    message: "Die letzte Person bleibt Mitglied.",
-    enteredRole: "member",
-  });
-  render(
-    <ChangeRoleForm workspaceId="w" userId="u" roleId="admin" roles={roles} />,
-  );
-  fireEvent.change(select(), { target: { value: "member" } });
-  await act(async () => fireEvent.click(screen.getByRole("button")));
-  expect(screen.getByRole("alert")).toBeTruthy();
-  expect(select().value).toBe("member");
+const person = (userId: string, roleId: string, canChange = true) => ({
+  id: userId,
+  userId,
+  name: userId,
+  email: `${userId}@example.org`,
+  roleId,
+  roleName: roles.find((role) => role.id === roleId)!.name,
+  isOwner: roleId === "owner",
+  canChange,
 });
 
-it("keeps what was entered for a new member after a refusal only", async () => {
+const table = (assignable = roles, canChangeOwner = true) =>
+  render(
+    <MemberTable
+      accountId="Anna"
+      workspaceId="w"
+      readAt={1}
+      roles={assignable}
+      members={[
+        person("Anna", "admin"),
+        person("Ben", "member"),
+        person("Cleo", "owner", canChangeOwner),
+      ]}
+      invitations={[
+        {
+          id: "i",
+          email: "neu@example.org",
+          roleName: "Mitglied",
+          validity: "abgelaufen",
+          canChange: true,
+        },
+      ]}
+    />,
+  );
+const role = (name: string) =>
+  screen.getByLabelText<HTMLSelectElement>(`Rolle von ${name}`);
+const choose = (name: string, value: string) =>
+  act(async () => fireEvent.change(role(name), { target: { value } }));
+const press = (name: string | RegExp) =>
+  act(async () =>
+    fireEvent.click(screen.getByRole("button", { name, hidden: true })),
+  );
+const pick = (item: string) =>
+  act(async () =>
+    fireEvent.click(screen.getByRole("menuitem", { name: item, hidden: true })),
+  );
+const saved = (value: string) =>
+  ({ status: "saved", value, version: 2 }) as const;
+
+describe("the member table", () => {
+  it("saves a stronger role at once", async () => {
+    vi.mocked(changeRoleAction).mockResolvedValue(saved("admin"));
+    table();
+    await choose("Ben", "admin");
+    const sent = vi.mocked(changeRoleAction).mock.calls[0]![1];
+    expect(Object.fromEntries(sent)).toEqual({
+      workspaceId: "w",
+      userId: "Ben",
+      roleId: "admin",
+      base: "member",
+    });
+  });
+
+  it.each([
+    ["a weaker role", "Anna", "member", "darf im Workspace dann weniger"],
+    ["giving the owner role", "Ben", "owner", "verwaltet dann jedes Projekt"],
+    ["taking the owner role", "Cleo", "admin", "ist dann kein Owner mehr"],
+  ])("asks before %s", async (_case, name, next, consequence) => {
+    vi.mocked(changeRoleAction).mockResolvedValue(saved(next));
+    table();
+    await choose(name, next);
+    expect(changeRoleAction).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog").textContent).toContain(consequence);
+    await press("Rolle ändern");
+    expect(changeRoleAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the refusal for the last owner at the row", async () => {
+    vi.mocked(changeRoleAction).mockResolvedValue({
+      status: "refused",
+      message: "Der letzte aktive Owner bleibt Mitglied.",
+      entered: "admin",
+    });
+    table();
+    await choose("Cleo", "admin");
+    await press("Rolle ändern");
+    const row = role("Cleo").closest("tr")!;
+    expect(row.textContent).toContain("Der letzte aktive Owner");
+  });
+
+  it("offers an admin no change of an owner", () => {
+    table(roles.slice(0, 2), false);
+    expect(screen.queryByLabelText("Rolle von Cleo")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Aktionen für Cleo" }),
+    ).toBeNull();
+    expect(screen.getByText("Nur ein Owner kann das ändern")).toBeTruthy();
+  });
+
+  it("asks before removing a member", async () => {
+    vi.mocked(removeMemberAction).mockResolvedValue({
+      tone: "info",
+      message: "Mitglied entfernt.",
+    });
+    table();
+    await press("Aktionen für Ben");
+    // Every row has its own menu; the one of Ben comes second.
+    await act(async () =>
+      fireEvent.click(
+        screen.getAllByRole("menuitem", {
+          name: "Entfernen…",
+          hidden: true,
+        })[1]!,
+      ),
+    );
+    expect(removeMemberAction).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog").textContent).toContain(
+      "Zuständigkeit für Aufgaben",
+    );
+    await press("Entfernen");
+    const sent = vi.mocked(removeMemberAction).mock.calls[0]![1];
+    expect(sent.get("userId")).toBe("Ben");
+  });
+
+  it("sends an invitation again at once and asks before withdrawing it", async () => {
+    vi.mocked(resendInvitationAction).mockResolvedValue({
+      tone: "info",
+      message: "Einladung verschickt.",
+    });
+    vi.mocked(revokeInvitationAction).mockResolvedValue({
+      tone: "info",
+      message: "Einladung zurückgezogen.",
+    });
+    table();
+    await pick("Einladung erneut senden");
+    expect(resendInvitationAction).toHaveBeenCalledTimes(1);
+    await pick("Einladung zurückziehen…");
+    expect(revokeInvitationAction).not.toHaveBeenCalled();
+    await press("Zurückziehen");
+    const sent = vi.mocked(revokeInvitationAction).mock.calls[0]![1];
+    expect(sent.get("invitationId")).toBe("i");
+  });
+});
+
+it("keeps what was entered for an existing address after a refusal only", async () => {
   const entered = { email: "a@example.org", name: "Anna", roleId: "admin" };
   vi.mocked(addMemberAction).mockResolvedValueOnce({
     tone: "error",
@@ -74,6 +191,9 @@ it("keeps what was entered for a new member after a refusal only", async () => {
     entered,
   });
   render(<AddMemberForm workspaceId="w" roles={roles} />);
+  const select = () => screen.getByRole<HTMLSelectElement>("combobox");
+  const input = (name: RegExp) =>
+    screen.getByRole<HTMLInputElement>("textbox", { name });
   const shown = () => ({
     email: input(/E-Mail/).value,
     name: input(/Name/).value,
@@ -86,6 +206,7 @@ it("keeps what was entered for a new member after a refusal only", async () => {
     act(async () => fireEvent.click(screen.getByRole("button")));
   await send();
   expect(shown()).toEqual(entered);
+  expect(screen.getByRole("alert").textContent).toContain("schon Mitglied");
 
   vi.mocked(addMemberAction).mockResolvedValueOnce({
     tone: "info",

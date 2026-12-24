@@ -19,6 +19,7 @@ import {
 } from "./shared";
 
 export * from "./members";
+export * from "./overview";
 export * from "./places";
 export * from "./responsible";
 export * from "./rules";

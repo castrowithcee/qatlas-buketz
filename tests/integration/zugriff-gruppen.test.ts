@@ -20,6 +20,7 @@ import {
   getGroup,
   listGroupCandidates,
   listGroupMembers,
+  listGroupOverview,
   listGroups,
   listPlaceGroups,
   removeGroupMember,
@@ -332,6 +333,34 @@ describe("managing groups", () => {
       removeGroupMember(actor("admin"), ws.own, id, ids.guest);
     expect(await remove()).toEqual({ status: "removed" });
     expect(await remove()).toEqual({ status: "unknown_member" });
+  });
+
+  it("lists who leads and only the places the reader sees", async () => {
+    const hidden = randomUUID(); // only the owner reaches it
+    admin(
+      `INSERT INTO app.project (id, workspace_id, name) VALUES ('${hidden}', '${ws.own}', 'Verborgen ${run}');`,
+    );
+    const id = group("Übersicht", ["anna", "ben"], {
+      [main]: "project_editor",
+      [space]: "project_viewer",
+      [hidden]: "project_viewer",
+    });
+    admin(
+      `UPDATE app.account_group_member SET lead = true WHERE group_id = '${id}' AND user_id = '${ids.anna}';`,
+    );
+    const seen = async (n: Name) => {
+      const entry = (await listGroupOverview(actor(n), ws.own)).get(id);
+      return (
+        entry && [entry.leads, entry.places.map((place) => place.id).sort()]
+      );
+    };
+    const all = [main, space, hidden].sort();
+    expect(await seen("owner")).toEqual([["anna"], all]);
+    const known = all.filter((place) => place !== hidden);
+    expect(await seen("lead")).toEqual([["anna"], known]);
+    for (const n of ["stranger", "guest", "outsider"] as const) {
+      expect(await seen(n), n).toBeUndefined();
+    }
   });
 
   it("is for whoever manages members, in person and with a second factor", async () => {
