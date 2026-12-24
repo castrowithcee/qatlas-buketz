@@ -64,18 +64,19 @@ function usePinned(initial: boolean) {
 export function OutlineMargin({
   isPinned: initial,
 }: {
-  /** For the first HTML. */
-  isPinned: boolean;
+  /** For the first HTML. Without it the list cannot be pinned, and no choice of a device counts. */
+  isPinned?: boolean;
 }) {
   const { headings, current, jump } = useOutline();
   const isShown = headings.length > 0;
   const { ref, hasRoom, isTight } = useRoom(isShown);
-  const { isPinned, toggle } = usePinned(initial);
+  const { isPinned, toggle } = usePinned(initial ?? false);
+  const canPin = initial !== undefined;
   const [isHovered, setHovered] = useState(false);
   const [hasFocus, setFocus] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const lines = useRef<HTMLButtonElement>(null);
-  const isColumn = isPinned && hasRoom;
+  const isColumn = canPin && isPinned && hasRoom;
   const isOpen = !isColumn && (isHovered || hasFocus);
 
   function close() {
@@ -168,7 +169,7 @@ export function OutlineMargin({
               >
                 <div className="flex shrink-0 items-center justify-between gap-2 pb-1 pl-2">
                   <p className="text-muted text-xs">Auf dieser Seite</p>
-                  {hasRoom && (
+                  {canPin && hasRoom && (
                     <Button
                       look="quiet"
                       icon={isPinned ? "pinOff" : "pin"}

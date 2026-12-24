@@ -9,8 +9,11 @@ const WIDE = "hidden @min-[53.75rem]:block";
 export function HistoryPanes({
   isComparing,
   list,
+  label = "Vergleich",
   children,
 }: {
+  /** Of the second part. */
+  label?: string;
   /** Whether somebody chose what is compared. */
   isComparing: boolean;
   list: ReactNode;
@@ -43,7 +46,7 @@ export function HistoryPanes({
       <section
         ref={panel}
         tabIndex={-1}
-        aria-label="Vergleich"
+        aria-label={label}
         className={`border-line outline-none @min-[53.75rem]:border-l ${isComparing ? "" : WIDE}`}
       >
         <div className="flex flex-col gap-3 p-4 pb-10 md:px-6 @min-[53.75rem]:sticky @min-[53.75rem]:top-0 @min-[53.75rem]:max-h-dvh @min-[53.75rem]:overflow-y-auto">

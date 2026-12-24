@@ -1,6 +1,7 @@
 import * as Y from "yjs";
 import { describe, expect, it } from "vitest";
-import { BoardCopy, BoardDocument, BoardStateError } from "./document";
+import { BoardCopy } from "./copy";
+import { BoardDocument, BoardStateError } from "./document";
 import type { BoardElement, Fields, Patch } from "./element";
 import { MAX_ELEMENTS } from "./limits";
 import { keysBetween } from "./order";

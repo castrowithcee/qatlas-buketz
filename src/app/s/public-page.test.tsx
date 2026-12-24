@@ -29,10 +29,30 @@ it("shows the pages around the one that is open", async () => {
     },
   });
   const html = renderToStaticMarkup(await PublicPage(address));
-  expect(html).toContain('<a href="/s/abc/1" class="underline">Start</a>');
-  expect(html).toMatch(/<a href="\/s\/abc\/2" aria-current="page"[^>]*>Bruch/);
+  expect(html).toMatch(/<a href="\/s\/abc\/1"(?![^>]*aria-current)[^>]*>/);
+  expect(html).toMatch(/<a href="\/s\/abc\/2" aria-current="page"/);
+  // The last page leads nowhere further.
+  expect(html).not.toContain("Weiter:");
   expect(html).toContain('<div class="page-content"><p>Text</p></div>');
   expect(await publicMetadata(address)).toEqual({ title: "Bruch" });
+});
+
+it("is headed by the shared page and leads on to the next", async () => {
+  getPublicSite.mockResolvedValue({
+    name: null,
+    pages: [
+      {
+        ...page("1", "Start", 0),
+        symbol: { icon: null, color: null, imageId: "9" },
+      },
+      page("2", "Bruch", 1),
+    ],
+    page: { id: "1", title: "Start", body: { status: "busy" } },
+  });
+  const html = renderToStaticMarkup(await PublicPage(address));
+  expect(html).toMatch(/<header[^>]*><img src="\/s\/abc\/symbole\/9"/);
+  expect(html).toMatch(/<p[^>]*>Start<\/p>/);
+  expect(html).toContain("Weiter: Bruch");
 });
 
 it("tells nothing of what is not public", async () => {

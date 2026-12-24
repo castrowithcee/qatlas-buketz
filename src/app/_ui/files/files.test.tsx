@@ -542,7 +542,13 @@ describe("adding", () => {
 });
 
 it("builds quick choices of the filter on each other", () => {
-  render(<PlaceFilter workspaceId="w" places={[site, team]} chosen={[]} />);
+  render(
+    <PlaceFilter
+      path="/workspaces/w/dateien"
+      places={[site, team]}
+      chosen={[]}
+    />,
+  );
   const menu = () =>
     within(screen.getByRole("menu", { name: "Nach Ort filtern" }));
   for (const name of ["Relaunch", "Handbuch"]) {

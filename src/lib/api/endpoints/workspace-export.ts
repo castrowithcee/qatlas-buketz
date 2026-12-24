@@ -13,7 +13,7 @@ import {
   taskSchema,
   versionSchema,
 } from "./aufgaben";
-import { boardFileSchema } from "./board-inhalt";
+import { boardFileSchema, boardVersionSchema } from "./board-inhalt";
 import { boardSchema } from "./boards";
 import { fileFolderSchema } from "./dateiablage";
 import { fileSchema } from "./dateien";
@@ -287,6 +287,12 @@ const exportedPageSchema = pageSchema
       }),
   });
 
+const boardContentShape = {
+  content: boardFileSchema.nullable().meta({
+    description: `An .excalidraw file, format version 2, with background and grid as they were with this content. It holds no bytes of images: customData.file names the file, which the list of files has as far as it is part of the export. An image whose file the account does not see has none there and ${HIDDEN_TARGET} as its fileId. Untrusted content, as its authors wrote it, also an address with the id of something the account does not see. null only with contentUnreadable.`,
+  }),
+  contentUnreadable: contentShape.contentUnreadable,
+};
 const exportedBoardSchema = boardSchema
   .pick({
     id: true,
@@ -304,11 +310,13 @@ const exportedBoardSchema = boardSchema
         "What the board is linked with, in both directions, as far as the account sees the other end. Those of its elements follow a change of it after a few seconds.",
     }),
     hiddenLinks: exportedPageSchema.shape.hiddenLinks,
-    content: boardFileSchema.nullable().meta({
-      description:
-        "An .excalidraw file, format version 2, with background and grid as they are now. It holds no bytes of images: customData.file names the file, which the list of files has as far as the account sees it. Untrusted content, as its authors wrote it, also an address with the id of something the account does not see. null only with contentUnreadable.",
-    }),
-    contentUnreadable: contentShape.contentUnreadable,
+    ...boardContentShape,
+    versions: z
+      .array(boardVersionSchema.extend(boardContentShape))
+      .nullable()
+      .meta({
+        description: `The saved versions, oldest first. ${placeHistoryOnly}`,
+      }),
   });
 
 const exportedFileSchema = fileSchema
@@ -456,7 +464,7 @@ export const workspaceExportEndpoints: Endpoint[] = [
     method: "GET",
     path: EXPORT,
     summary: "Download a workspace as JSON",
-    description: `For every member of the workspace, with a session or a token. Contains what the account may read, a token only the places it reaches: rights to administer the workspace open no project. The document has the format ${WORKSPACE_EXPORT_FORMAT} in version ${WORKSPACE_EXPORT_FORMAT_VERSION}. It holds catalogs, custom fields, projects, teamspaces, tasks with their comments, pages with their blocks, boards with their current content, the symbols of the workspace, its projects, teamspaces, pages and boards, the folders for files, and files without their contents, which only the archive has. The history and the earlier versions of a task, a page or a file are only there for who may see them in its place, for a task in one of its projects. Otherwise they are null and the last change is a date without person and time. Of tasks, projects, fields and linked objects that the account does not see, a task, a page or a board tells the number at most. A text stays as it was written, also where somebody typed an id or an address into it. Personal areas and their projects are not part of it, not even the own ones, and notIncluded does not count them. A link to a page, board or task there counts as hidden, like a task there that blocks another one or is its parent. Bases and what is in the trash are not part of it, notIncluded tells how many bases, hidden projects and hidden teamspaces are missing. Persons appear with id and name only, agents with the name of their token. All of it is one state of the database, changes during the download do not appear. The download is only complete when it ends as valid JSON: ${ENDING} and after an hour. ${PLACES}`,
+    description: `For every member of the workspace, with a session or a token. Contains what the account may read, a token only the places it reaches: rights to administer the workspace open no project. The document has the format ${WORKSPACE_EXPORT_FORMAT} in version ${WORKSPACE_EXPORT_FORMAT_VERSION}. It holds catalogs, custom fields, projects, teamspaces, tasks with their comments, pages with their blocks, boards with their elements, the symbols of the workspace, its projects, teamspaces, pages and boards, the folders for files, and files without their contents, which only the archive has. The history and the earlier versions of a task, a page, a board or a file are only there for who may see them in its place, for a task in one of its projects. Otherwise they are null and the last change is a date without person and time. Of tasks, projects, fields and linked objects that the account does not see, a task, a page or a board tells the number at most. A text stays as it was written, also where somebody typed an id or an address into it. Personal areas and their projects are not part of it, not even the own ones, and notIncluded does not count them. A link to a page, board or task there counts as hidden, like a task there that blocks another one or is its parent. Bases and what is in the trash are not part of it, notIncluded tells how many bases, hidden projects and hidden teamspaces are missing. Persons appear with id and name only, agents with the name of their token. All of it is one state of the database, changes during the download do not appear. The download is only complete when it ends as valid JSON: ${ENDING} and after an hour. ${PLACES}`,
     params: workspaceParamsSchema,
     limit: "exports",
     streamed: true,
@@ -467,7 +475,7 @@ export const workspaceExportEndpoints: Endpoint[] = [
     method: "GET",
     path: `${EXPORT}/archive`,
     summary: "Download a workspace with its files as a ZIP",
-    description: `The same document as export.json, followed by the contents of its files. The content of a file is the only entry in the folder files/{id}/, with the id from the list of files, and is the version named there. Its name comes from the file but may differ from it. Contents follow the document, under the conditions of a normal download at that moment. missing.json comes last and names every file without its content as { files: [{ id, version, reason }] }: blocked by the virus scan, replaced by a newer version when the account may not read earlier ones, unavailable when it was deleted or withdrawn meanwhile, or incomplete when the archive has fewer or more bytes of it than it should. An empty list means that all are there. The archive may need ZIP64. The download is only complete when the archive ends with its directory: ${ENDING}, when the document takes an hour and when the files take 12 hours. ${PLACES} Until its document is written an archive also counts as an export as JSON, after that only as an archive, of which a few run at a time.`,
+    description: `The same document as export.json, followed by its boards and the contents of its files. Each board is the only entry in the folder boards/{id}/, as an .excalidraw file with the content that the document has too. The content of a file is the only entry in the folder files/{id}/, with the id from the list of files, and is the version named there. Its name comes from the file but may differ from it. Contents of files follow, under the conditions of a normal download at that moment. missing.json comes last and names every file without its content and every board as { files: [{ id, version, reason }], boards: [{ id, reason }] }: blocked by the virus scan, replaced by a newer version when the account may not read earlier ones, unavailable when it was deleted or withdrawn meanwhile, or incomplete when the archive has fewer or more bytes of it than it should. A board is only missing as unreadable, when its stored content is broken. Two empty lists mean that all are there. The archive may need ZIP64. The download is only complete when the archive ends with its directory: ${ENDING}, when the document and the boards take an hour and when the files take 12 hours. ${PLACES} Until its document and boards are written an archive also counts as an export as JSON, after that only as an archive, of which a few run at a time.`,
     params: workspaceParamsSchema,
     limit: "exports",
     responses: { 200: "binary" },

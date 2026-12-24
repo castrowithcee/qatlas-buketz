@@ -2,7 +2,6 @@ import type { SearchChoices, SearchCount, SearchFilter } from "@/lib/search";
 import { SEARCH_MAX_COUNT, type SearchKind } from "@/lib/search/kinds";
 import type { FilterValue } from "../filter";
 import type { IconName } from "../icons";
-import { SHOWS_BOARDS } from "../shows-boards";
 import type { SignKind } from "../symbol";
 
 /**
@@ -37,6 +36,7 @@ export const TRASH_KINDS: Partial<
     places: ["project", "teamspace", "personal"],
     below: ["Unterseite", "Unterseiten"],
   },
+  board: { places: ["project", "teamspace", "personal"] },
   file: { places: ["project", "teamspace", "personal", "base"] },
   // A place only comes back as itself.
   project: { places: [] },
@@ -56,9 +56,7 @@ export const SEARCH_TABS: {
 }[] = [
   { id: "aufgaben", name: "Aufgaben", kinds: ["task"] },
   { id: "seiten", name: "Seiten", kinds: ["page"] },
-  ...(SHOWS_BOARDS
-    ? [{ id: "boards", name: "Boards", kinds: ["board" as const] }]
-    : []),
+  { id: "boards", name: "Boards", kinds: ["board"] },
   { id: "dateien", name: "Dateien", kinds: ["file"] },
   { id: "kommentare", name: "Kommentare", kinds: ["comment"] },
   {

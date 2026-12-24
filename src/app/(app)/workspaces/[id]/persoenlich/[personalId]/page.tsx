@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BoardsSection } from "@/app/_ui/boards/place-boards";
 import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
 import { AreaRules } from "@/app/_ui/inspection/area-rules";
@@ -80,6 +81,11 @@ export default async function PersonalOverviewPage({
           canCreate={projects.canCreate}
         />
       )}
+      <BoardsSection
+        actor={actor}
+        workspaceId={id}
+        place={{ kind: "personal", id: personalId }}
+      />
       <section data-wide className="flex flex-col gap-1">
         <h2 className="text-sm font-[650]">Dateien</h2>
         <PersonalFiles

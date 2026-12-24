@@ -25,6 +25,7 @@ import {
 } from "@/lib/projects";
 import type { PlaceReader } from "@/lib/places/target";
 import type { EndingShares } from "@/lib/shares";
+import type { PublicChange } from "@/lib/shares/public-moving";
 import { shownFiles, type ShownFiles } from "./moving-files";
 
 const SIGNED_OUT = "Deine Anmeldung ist abgelaufen. Melde dich neu an.";
@@ -72,6 +73,7 @@ export type PagesPreview = {
   newHistoryReaders: PlaceReader[];
   files: ShownFiles;
   endingShares: EndingShares;
+  publicChange: PublicChange;
 };
 
 const PAGE_REFUSALS: Record<
@@ -117,6 +119,7 @@ async function pagesPreview(
     newHistoryReaders,
     files: shownFiles(result.files),
     endingShares,
+    publicChange: result.publicChange,
   };
   return { status: "preview", seen: seenOf([target.id, shown]), ...shown };
 }

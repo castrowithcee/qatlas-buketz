@@ -1,4 +1,6 @@
+import { boardTrashCursorSchema } from "@/lib/api/endpoints/boards";
 import type { Actor } from "@/lib/auth/actor";
+import { listTrashedBoards, type BoardTrashCursor } from "@/lib/boards";
 import { trashCursorSchema } from "@/lib/api/endpoints/aufgaben";
 import { pageTrashCursorSchema } from "@/lib/api/endpoints/projektwissen";
 import { fileTrashCursorSchema } from "@/lib/api/endpoints/dateipapierkorb";
@@ -132,6 +134,34 @@ export async function fileTrashPage(
   return {
     items: page.items.map((file) =>
       shown({ ...file, title: file.name, deletedWith: null }),
+    ),
+    next: page.next && encodeCursor(page.next),
+  };
+}
+
+/** The same of the deleted boards. */
+export async function boardTrashPage(
+  actor: Actor,
+  projectId: string,
+  after: string | null,
+): Promise<TrashPage | null> {
+  let cursor: BoardTrashCursor | null = null;
+  if (after !== null) {
+    try {
+      cursor = decodeCursor(after, boardTrashCursorSchema);
+    } catch {
+      return null;
+    }
+  }
+  const page = await listTrashedBoards(
+    actor,
+    { kind: "project", id: projectId },
+    { limit: TRASH_PAGE, after: cursor },
+  );
+  if (page.status !== "ok") return null;
+  return {
+    items: page.items.map((board) =>
+      shown({ ...board, title: board.name, deletedWith: null }),
     ),
     next: page.next && encodeCursor(page.next),
   };

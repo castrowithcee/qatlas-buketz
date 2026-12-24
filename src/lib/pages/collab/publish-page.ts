@@ -1,5 +1,6 @@
 /** A page for everybody on the internet, and nothing of what is not public with it. */
 
+import { WITHHELD } from "../format/html";
 import { childPlace, isObject, NODES } from "../format/schema";
 import type { Page } from "../format/types";
 import { closePage } from "./close-page";
@@ -18,6 +19,12 @@ export interface Publication {
 }
 
 type Node = Record<string, unknown>;
+
+const marked = (text: string): Node => ({
+  type: "text",
+  text,
+  marks: [{ type: WITHHELD }],
+});
 
 /**
  * The nodes that hold content of their own and stand for nothing else. Named one by one, so that a
@@ -91,11 +98,23 @@ export function publishPage(
     return waiting.has(target) ? NOT_RELEASED : NOT_PUBLIC;
   }
 
+  /** A stored note would pass for one of these: only publishPage sets them. */
+  const unmarked = (node: Node): Node =>
+    Array.isArray(node.marks)
+      ? {
+          ...node,
+          marks: node.marks.filter(
+            (mark) => !(isObject(mark) && mark.type === WITHHELD),
+          ),
+        }
+      : node;
+
   const publish = (content: unknown[], isInline: boolean): Node[] =>
-    content.filter(isObject).map((node) => {
+    content.filter(isObject).map((stored) => {
+      const node = unmarked(stored);
       const note = noteOf(node);
       if (note !== null) {
-        const text = { type: "text", text: note };
+        const text = marked(note);
         return isInline ? text : { type: "paragraph", content: [text] };
       }
       return Array.isArray(node.content)
@@ -113,5 +132,5 @@ export function publishPage(
     ...page,
     content: publish(page.content ?? [], false),
   } as unknown as Page;
-  return closePage(published, visible, instance, NOT_PUBLIC);
+  return closePage(published, visible, instance, marked(NOT_PUBLIC));
 }

@@ -2,19 +2,11 @@
 
 import { headers } from "next/headers";
 import { z } from "zod";
-import { SHOWS_BOARDS } from "@/app/_ui/shows-boards";
 import { getTimeZone } from "@/lib/accounts/time-zone";
 import { fileEntryCursorSchema } from "@/lib/api/endpoints/dateiablage";
 import { decodeCursor } from "@/lib/api/query";
 import { getSessionActor } from "@/lib/auth/access";
-import {
-  boardPath,
-  filePath,
-  pagePath,
-  projectPath,
-  taskPath,
-  teamspacePath,
-} from "@/lib/auth/routes";
+import { boardPath, filePath, pagePath, taskPath } from "@/lib/auth/routes";
 import {
   copyInspectedBoard,
   copyInspectedFile,
@@ -50,7 +42,7 @@ export type CopyKind = "page" | "task" | "board" | "file";
 export type CopyAnswer =
   | {
       status: "copied";
-      /** Of the copy, or of its place when the copy has no page of its own. */
+      /** Of the copy. */
       href: string;
       omitted: string | null;
     }
@@ -98,14 +90,11 @@ export async function copyInspectedAction(
       isGone: result.status === "not_open",
     };
   }
-  const place = target.kind === "project" ? projectPath : teamspacePath;
   const href = {
     page: pagePath(workspaceId, target, result.id),
     task: taskPath(workspaceId, target.id, result.id),
     file: filePath(workspaceId, target, result.id),
-    board: SHOWS_BOARDS
-      ? boardPath(workspaceId, target, result.id)
-      : place(workspaceId, target.id),
+    board: boardPath(workspaceId, target, result.id),
   }[kind];
   return { status: "copied", href, omitted: omittedText(result.omitted) };
 }

@@ -63,3 +63,20 @@ describe("a project in a personal area", () => {
     expect(marked("/workspaces/w/projekte/team")).toEqual(["Projekte"]);
   });
 });
+
+describe("the boards of the workspace", () => {
+  it("are an area of their own in front of the files", () => {
+    expect(titles("w").slice(-4, -1)).toEqual(["Bases", "Boards", "Dateien"]);
+    expect(titles(null)).not.toContain("Boards");
+  });
+
+  it("take no board of a place for theirs", () => {
+    const entries = navEntries("w");
+    const marked = (path: string) =>
+      entries
+        .filter((entry) => currentEntry(entry, "w", path))
+        .map((entry) => entry.title);
+    expect(marked("/workspaces/w/boards/b")).toEqual(["Boards"]);
+    expect(marked("/workspaces/w/projekte/p/boards/b")).toEqual(["Projekte"]);
+  });
+});
