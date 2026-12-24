@@ -7,7 +7,11 @@ import { parseQuery } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
 import { converting } from "@/app/api/v1/pages/content-answer";
 import { filesPreviewAnswer } from "@/app/api/v1/pages/files-answer";
-import { namedPlace, readerAnswer } from "@/app/api/v1/pages/place";
+import {
+  endingSharesAnswer,
+  namedPlace,
+  readerAnswer,
+} from "@/app/api/v1/pages/place";
 import { throwPlaceMoveRefusal } from "@/app/api/v1/pages/refusal";
 import { previewPageMove } from "@/lib/pages";
 
@@ -30,6 +34,7 @@ export const GET = apiRoute(
       newReaders: result.newReaders.map(readerAnswer),
       losingReaders: result.losingReaders.map(readerAnswer),
       files: filesPreviewAnswer(result.files),
+      endingShares: endingSharesAnswer(result.endingShares),
     });
   },
 );
