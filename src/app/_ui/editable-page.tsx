@@ -18,6 +18,7 @@ export function EditablePage({
 }: {
   canEdit: boolean;
   accountId: string;
+  workspaceId: string;
   placeKind: "project" | "teamspace";
   placeId: string;
   pageId: string;

@@ -24,27 +24,9 @@ const fetched = vi.fn(async (url: string) =>
   }),
 );
 
-class FakeRequest {
-  static sent: FakeRequest[] = [];
-  upload = {};
-  onloadend?: () => void;
-  status = 0;
-  responseText = "";
-  url = "";
-  open(_method: string, url: string) {
-    this.url = url;
-  }
-  setRequestHeader() {}
-  send() {
-    FakeRequest.sent.push(this);
-  }
-  abort() {}
-}
-
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("fetch", fetched);
-  vi.stubGlobal("XMLHttpRequest", FakeRequest);
 });
 afterEach(() => {
   cleanup();
@@ -54,14 +36,14 @@ afterEach(() => {
 const wait = () => act(() => vi.advanceTimersByTimeAsync(500));
 
 describe("FilePicker", () => {
-  it("chooses a listed, a found and an uploaded file of the place", async () => {
+  it("chooses a listed and a found file of the place, and hands new ones over", async () => {
     const onPick = vi.fn();
+    const onFiles = vi.fn();
     render(
       <FilePicker
-        accountId="a"
         place={{ kind: "teamspace", id: "t" }}
-        maxBytes={10}
         onPick={onPick}
+        onFiles={onFiles}
       />,
     );
     await wait();
@@ -83,18 +65,10 @@ describe("FilePicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "Plan.png" }));
     expect(onPick).toHaveBeenLastCalledWith(entry("f2", "Plan.png"));
 
+    const file = new File(["x"], "neu.png");
     fireEvent.change(screen.getByLabelText("Dateien zum Hochladen"), {
-      target: { files: [new File(["x"], "neu.png")] },
+      target: { files: [file] },
     });
-    const [sent] = FakeRequest.sent;
-    expect(sent!.url).toBe("/api/v1/teamspaces/t/files?name=neu.png");
-    sent!.status = 201;
-    sent!.responseText = JSON.stringify({
-      ...entry("f4", "neu.png", "pending"),
-      size: 1,
-    });
-    act(() => sent!.onloadend!());
-    expect(onPick).toHaveBeenLastCalledWith(entry("f4", "neu.png", "pending"));
-    expect(screen.queryByRole("list", { name: "Uploads" })).toBeNull();
+    expect(onFiles).toHaveBeenLastCalledWith([file]);
   });
 });

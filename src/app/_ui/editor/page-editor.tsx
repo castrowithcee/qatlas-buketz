@@ -1,17 +1,21 @@
 "use client";
 
 import type { Editor } from "@tiptap/core";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Heading } from "@/lib/pages/format/html";
 import { MAX_BLOCKS } from "@/lib/pages/format/limits";
 import type { UploadPlace } from "../uploads/uploads";
 import type { PageDisplay } from "../editable-page";
 import { Outline } from "../page-outline";
+import { followChanges } from "../follow-changes";
 import { loadTitlesAction } from "./actions";
+import { loadFileStatesAction } from "./files/actions";
+import { FileStates } from "./files/states";
 import { LiveEditor, type LiveWords } from "./live-editor";
 
 export type PageEditorProps = {
   accountId: string;
+  workspaceId: string;
   placeKind: UploadPlace["kind"];
   placeId: string;
   pageId: string;
@@ -59,15 +63,28 @@ function headingsOf(editor: Editor): Heading[] {
 /** The page to write in. */
 export function PageEditor(props: PageEditorProps) {
   const [headings, setHeadings] = useState<Heading[]>([]);
-  const { accountId, placeKind, placeId, pageId, maxFileBytes } = props;
+  const { accountId, workspaceId, placeKind, placeId, pageId, maxFileBytes } =
+    props;
+  const [states] = useState(() => new FileStates(loadFileStatesAction));
+  // What the virus scan says arrives with the changes of the files.
+  useEffect(() => {
+    const following = followChanges({
+      workspaceId,
+      concerns: ({ type }) => type === "file",
+      refresh: () => void states.refresh().then(() => following.refreshed()),
+      onConnection: () => {},
+    });
+    return following.stop;
+  }, [workspaceId, states]);
   const files = useMemo(
     () => ({
       accountId,
       pageId,
       place: { kind: placeKind, id: placeId },
       maxBytes: maxFileBytes,
+      states,
     }),
-    [accountId, placeKind, placeId, pageId, maxFileBytes],
+    [accountId, placeKind, placeId, pageId, maxFileBytes, states],
   );
   return (
     <LiveEditor

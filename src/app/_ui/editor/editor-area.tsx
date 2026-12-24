@@ -10,6 +10,7 @@ import { AgentMarks } from "./agent-marks";
 import { BlockHandle, BlockMenu } from "./block-handle";
 import { createPageEditor } from "./create-editor";
 import type { FilesConfig } from "./files/plugin";
+import { ImageSheet } from "./files/image-sheet";
 import { FilesSheet } from "./files/sheet";
 import { keepFilesOut } from "./files/keep-out";
 import { FormatBar } from "./format-bar";
@@ -104,6 +105,7 @@ export function EditorArea({
       label: words.field,
       hint: words.hint,
       titles,
+      fileStates: files?.states,
       extensions: [
         ...pageTools({
           schema,
@@ -162,6 +164,7 @@ export function EditorArea({
         <>
           <SlashMenu editor={ready} />
           <FilesSheet editor={ready} />
+          <ImageSheet editor={ready} />
           {isTouch ? (
             <TouchBar
               editor={ready}

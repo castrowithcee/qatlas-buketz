@@ -22,9 +22,7 @@ export function FilesSheet({ editor }: { editor: Editor }) {
     >
       <div className="flex min-h-[60dvh] flex-col">
         <FilePicker
-          accountId={config.accountId}
           place={config.place}
-          maxBytes={config.maxBytes}
           onPick={(file) =>
             leaveTool(editor, (tr) =>
               insertFile(tr, tr.selection.from, file, createBlockId()),

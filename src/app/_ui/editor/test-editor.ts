@@ -89,6 +89,7 @@ export function openEditor(
     document: doc,
     schema,
     titles,
+    fileStates: files?.states,
     extensions: [
       ...pageTools({ schema, titles, files, onNotice }),
       ...(maxLength === undefined ? [] : [textLimit(maxLength)(onRefused)]),

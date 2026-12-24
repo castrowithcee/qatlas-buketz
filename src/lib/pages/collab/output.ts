@@ -2,6 +2,7 @@
 
 import { pageToEmbeddedHtml, pageToHtml, type Heading } from "../format/html";
 import { findSection, listSections, pageOfRange } from "../format/sections";
+import type { FileState } from "../../files/states";
 import type { Page } from "../format/types";
 import { checkPage, type Issue } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
@@ -39,6 +40,8 @@ export interface RenderInput {
   as: "markdown" | "html" | "outline";
   /** The objects the reader may see, any other reads as not available. `href` is only used in HTML. */
   titles: (Target & { title: string; href?: string })[];
+  /** Files among them that are not known to be clean, for HTML. */
+  scans?: FileState[];
   /** HTML for a page of the interface, with its headings. */
   embedded?: boolean;
 }
@@ -77,6 +80,7 @@ export function renderPage({
   page,
   as,
   titles,
+  scans,
   embedded,
 }: RenderInput): RenderResult {
   const value: unknown = JSON.parse(new TextDecoder().decode(page));
@@ -103,7 +107,12 @@ export function renderPage({
   }
   if (as === "html") {
     const href = (kind: TitleKind, id: string) => find(kind, id)?.href;
-    const options = { titles: title, href };
+    const states = new Map(scans?.map(({ id, state }) => [id, state]));
+    const options = {
+      titles: title,
+      href,
+      scans: (id: string) => states.get(id),
+    };
     if (embedded) {
       const { html, headings } = pageToEmbeddedHtml(value, options);
       return { ok: true, text: encode(html), headings };

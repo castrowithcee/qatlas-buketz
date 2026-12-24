@@ -195,6 +195,7 @@ export async function PlacePage({
         key={page.id}
         canEdit={canEdit}
         accountId={actor.accountId}
+        workspaceId={workspaceId}
         placeKind={place.kind}
         placeId={place.id}
         pageId={page.id}

@@ -4,16 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { Field, Notice } from "@/app/_ui/form";
 import { FILE_NAME_MAX_LENGTH } from "@/lib/files/rules";
-import { UploadList } from "./upload-list";
-import {
-  placeFilesUrl,
-  removeUpload,
-  startUpload,
-  useUploads,
-  type StoredUpload,
-  type Upload,
-  type UploadPlace,
-} from "./uploads";
+import { placeFilesUrl, type StoredUpload, type UploadPlace } from "./uploads";
 
 export type PickedFile = StoredUpload;
 
@@ -27,27 +18,17 @@ type Answer = {
   failed: boolean;
 };
 
-/**
- * Chooses a file of a place, one that is there already or new ones from the device. onPick is called
- * once per file, for a new one after its upload, which goes on when the picker is closed.
- */
+/** Chooses a file of a place, one that is there already (onPick) or new ones from the device (onFiles). */
 export function FilePicker({
-  accountId,
   place,
-  maxBytes,
   onPick,
   onFiles,
 }: {
-  accountId: string;
   place: UploadPlace;
-  maxBytes: number;
   onPick: (file: PickedFile) => void;
-  /** With it new files from the device are handed over instead of being uploaded here. */
-  onFiles?: (files: File[]) => void;
+  onFiles: (files: File[]) => void;
 }) {
   const url = placeFilesUrl(place);
-  const scope = `${accountId}:${place.kind}:${place.id}`;
-  const uploads = useUploads(scope);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState<Query>({
     name: "",
@@ -97,19 +78,6 @@ export function FilePicker({
     };
   }, [url, query]);
 
-  const reload = () =>
-    setQuery(({ name, attempt }) => ({
-      name,
-      cursor: null,
-      attempt: attempt + 1,
-    }));
-  const settled = (upload?: Upload) => {
-    if (!upload?.stored) return reload();
-    removeUpload(scope, upload.key);
-    const { id, name, contentType, scanStatus } = upload.stored;
-    onPick({ id, name, contentType, scanStatus });
-  };
-
   return (
     <div className="flex flex-col gap-3">
       <Button
@@ -127,18 +95,11 @@ export function FilePicker({
         hidden
         aria-label="Dateien zum Hochladen"
         onChange={(event) => {
-          const chosen = [...(event.target.files ?? [])];
-          if (onFiles) onFiles(chosen);
-          else {
-            for (const file of chosen) {
-              startUpload(scope, url, file, settled, maxBytes);
-            }
-          }
+          onFiles([...(event.target.files ?? [])]);
           // The same file can be chosen again.
           event.target.value = "";
         }}
       />
-      <UploadList scope={scope} url={url} uploads={uploads} settled={settled} />
       <Field
         label="Vorhandene Datei nach Namen suchen"
         type="search"

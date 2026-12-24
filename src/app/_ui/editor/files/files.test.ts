@@ -4,7 +4,11 @@ import * as Y from "yjs";
 import { createTypes, FRAGMENT } from "@/lib/pages/collab/state";
 import { block, closeEditors, openEditor, p } from "../test-editor";
 import { droppedFiles, pastedFiles } from "./incoming";
+import { blockMenu } from "../block-menu";
+import { applyChange } from "../change";
+import { asLine, setImage } from "./image";
 import { addFiles } from "./plugin";
+import { FileStates, type LoadFileStates } from "./states";
 
 class FakeRequest {
   static sent: FakeRequest[] = [];
@@ -153,5 +157,79 @@ describe("attaching files", () => {
     const image = { "text/html": '<img src="https://a.de/x.png">' };
     expect(pastedFiles(data(files, image))).toEqual(files);
     expect(droppedFiles(data(files, image))).toBeNull();
+  });
+});
+
+describe("what an image says", () => {
+  const file = "0f8b1c2e-5a53-4d0a-9d0e-0d6f0c9b8a11";
+  const image = () => block("image", "bild", { file });
+
+  it("is offered in the menu and changed in one step", () => {
+    const editor = openEditor([image(), p("Text")]);
+    editor.editor.commands.setNodeSelection(0);
+    const entries = blockMenu(editor.view.state)!.entries;
+    expect(entries.find((it) => it.id === "image")).toMatchObject({
+      disabled: false,
+    });
+    const id = editor.view.state.doc.firstChild!.attrs.id as string;
+    applyChange(
+      editor.view,
+      setImage(id, {
+        alt: asLine("Ein\tPlan "),
+        caption: asLine(" "),
+        width: 50,
+        align: "center",
+      }),
+    );
+    expect(editor.view.state.doc.firstChild!.attrs).toMatchObject({
+      alt: "Ein Plan",
+      caption: null,
+      width: 50,
+      align: "center",
+    });
+    editor.undo();
+    expect(editor.view.state.doc.firstChild!.attrs).toMatchObject({
+      alt: null,
+      width: null,
+      align: null,
+    });
+  });
+
+  it("shows the scan state and follows it", async () => {
+    vi.useFakeTimers();
+    const load = vi
+      .fn<LoadFileStates>()
+      .mockResolvedValue([{ id: file, state: "pending" }]);
+    const states = new FileStates(load);
+    let name = "";
+    const editor = openEditor(
+      [image()],
+      async (targets) =>
+        name ? targets.map((it) => ({ ...it, title: name })) : [],
+      undefined,
+      {
+        accountId: "a",
+        pageId: "scan",
+        place: { kind: "teamspace", id: "t" },
+        maxBytes: 10,
+        states,
+      },
+    );
+    const text = () => editor.view.dom.textContent;
+    await vi.advanceTimersByTimeAsync(200);
+    // Hidden from this reader: neither the name nor the state is shown.
+    expect(text()).toContain("nicht verfügbar");
+    expect(text()).not.toContain("Viren");
+
+    name = "plan.png";
+    void states.refresh();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(text()).toContain("Wird auf Viren geprüft.");
+    load.mockResolvedValue([]);
+    void states.refresh();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(text()).not.toContain("Viren");
+    expect(editor.view.dom.querySelector("img")).not.toBeNull();
+    vi.useRealTimers();
   });
 });

@@ -22,6 +22,7 @@ import {
 } from "../../uploads/uploads";
 import { asStep } from "../change";
 import { insertFile, placeFor } from "./insert";
+import type { FileStates } from "./states";
 import { uploadWidget, type Waiting, type WidgetActions } from "./widget";
 
 export type FilesConfig = {
@@ -29,6 +30,7 @@ export type FilesConfig = {
   pageId: string;
   place: UploadPlace;
   maxBytes: number;
+  states?: FileStates;
 };
 
 type Entry = Waiting & {

@@ -532,3 +532,26 @@ describe("PAGE_HTML_HEADERS", () => {
     expect(PAGE_HTML_HEADERS["X-Content-Type-Options"]).toBe("nosniff");
   });
 });
+
+describe("scan notes", () => {
+  const page = (file: string) => ({
+    type: "doc",
+    content: [
+      { type: "image", attrs: { id: "aaaaaaaaaaaa", file, width: 50 } },
+      { type: "file", attrs: { id: "bbbbbbbbbbbb", file } },
+    ],
+  });
+  const html = (state: "blocked" | "unscanned", title?: string) =>
+    pageToHtml(page("f1"), { titles: () => title, scans: () => state });
+
+  it("marks what is unchecked or blocked, and shows no blocked image", () => {
+    expect(html("unscanned", "a.png").match(/Ungeprüft\./g)).toHaveLength(2);
+    expect(html("unscanned", "a.png")).toContain("<img");
+    expect(html("blocked", "a.png").match(/Gesperrt:/g)).toHaveLength(2);
+    expect(html("blocked", "a.png")).not.toContain("<img");
+  });
+
+  it("says nothing about a file the reader does not see", () => {
+    expect(html("blocked")).not.toContain("Gesperrt");
+  });
+});

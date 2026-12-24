@@ -8,6 +8,7 @@ import {
   type Target,
 } from "./collab";
 import { selectRevision } from "./content-sql";
+import { selectFileStates } from "../files/states";
 import { selectTitles } from "./content-titles";
 import type { Heading } from "./format/html";
 import { UUID } from "./read";
@@ -66,7 +67,14 @@ async function render(
   const { page } = opened;
   if (format === "json") return { body: page };
   const titles = await titlesOf(actor, opened);
-  const rendered = await renderPage({ page, as: format, titles, embedded });
+  const scans = format === "html" ? await scansOf(actor, opened) : [];
+  const rendered = await renderPage({
+    page,
+    as: format,
+    titles,
+    scans,
+    embedded,
+  });
   if (!rendered.ok) throw new Error("The stored page is not valid");
   return { body: rendered.text, headings: rendered.headings };
 }
@@ -98,6 +106,18 @@ async function openCurrent(actor: Actor, pageId: string, section?: string) {
   }
   if (!opened?.ok) throw new Error("The stored page cannot be read");
   return { revision, placeId, page: opened.page, targets: opened.targets };
+}
+
+async function scansOf(actor: Actor, { targets }: Opened) {
+  const files = targets.filter(({ kind }) => kind === "file");
+  return files.length === 0
+    ? []
+    : withActingAccount(actor, (client) =>
+        selectFileStates(
+          client,
+          files.map(({ id }) => id),
+        ),
+      );
 }
 
 async function titlesOf(actor: Actor, { placeId, targets }: Opened) {
