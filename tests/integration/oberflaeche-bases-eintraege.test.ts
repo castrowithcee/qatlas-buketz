@@ -114,6 +114,31 @@ const write = (
     writes,
   ]);
 };
+/** Writes the description of the main entry unless something else is named. */
+const describeEntry = (
+  text: string,
+  revision: number,
+  more: Partial<Record<"workspaceId" | "baseId" | "tableId", string>> = {},
+  who: Name = "editor",
+  entryId = entry.main,
+) => {
+  const { workspaceId, baseId, tableId } = { ...place, ...more };
+  return callWithValues("saveEntryDescriptionAction", page(), cookies[who], [
+    { workspaceId, baseId, tableId },
+    { entryId, text, revision },
+  ]);
+};
+const readDescription = (
+  more: Partial<Record<"workspaceId" | "baseId" | "tableId", string>> = {},
+  who: Name = "editor",
+  entryId = entry.main,
+) => {
+  const { workspaceId, baseId, tableId } = { ...place, ...more };
+  return callWithValues("readEntryDescriptionAction", page(), cookies[who], [
+    { workspaceId, baseId, tableId },
+    entryId,
+  ]);
+};
 const versionOf = (id: string) =>
   Number(sql(`SELECT version FROM app.base_entry WHERE id = '${id}'`));
 const doc = (id: string = entry.main) =>
@@ -361,6 +386,36 @@ describe("the entries of a table", () => {
     );
   });
 
+  it("have a description, based on the revision that was seen", async () => {
+    expect(await describeEntry("Nur **eins**", 0)).toContain(
+      '"status":"saved"',
+    );
+    const conflict = await describeEntry("Anders", 0);
+    expect(conflict).toContain('"status":"refused"');
+    expect(conflict).toContain("inzwischen geändert");
+    expect(conflict).toContain("Nur **eins**");
+    expect(await describeEntry("x".repeat(100_001), 1)).toContain(
+      '"status":"refused"',
+    );
+    expect(await describeEntry("Nur **zwei**", 1)).toContain(
+      '"status":"saved"',
+    );
+    for (const who of ["editor", "reader"] as const) {
+      expect(await readDescription({}, who), who).toContain("zwei");
+      const seen = await html(
+        page(table.main, base.main, `?eintrag=${entry.main}`),
+        who,
+      );
+      expect(seen, who).toContain("<strong>zwei</strong>");
+      expect(seen, who).toContain('data-open-as="whole"');
+    }
+    const unknown = await html(
+      page(table.main, base.main, `?eintrag=${entry.other}`),
+    );
+    expect(unknown).toContain("Diesen Eintrag gibt es hier nicht");
+    expect(unknown).not.toContain(secret);
+  });
+
   it("begin with the first ones, whatever the address says", async () => {
     admin(`INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
   SELECT '${ws.own}', '${base.main}', '${table.second}', jsonb_build_object('${field.secondName}', 'Raum ' || n || '.'), 10 + n
@@ -388,6 +443,7 @@ describe("access to entries", () => {
         // Nor does the answer tell whether the value was guessed.
         await save(field.name, name, ["Geraten"], {}, who),
         await create({ [field.name]: ["Fremd"] }, {}, who),
+        await describeEntry("Fremd", 2, {}, who),
         await write(
           [
             {
@@ -453,6 +509,35 @@ describe("access to entries", () => {
       expect(answer).not.toContain(secret);
     }
     expect(everything()).toBe(before);
+  });
+
+  it("gives and takes a description only where the entry is, and to who sees it", async () => {
+    const descriptions = () =>
+      sql(
+        `SELECT string_agg(d::text, ';' ORDER BY entry_id) FROM app.base_entry_description d WHERE entry_id IN ('${entry.main}', '${entry.second}', '${entry.other}')`,
+      );
+    const before = descriptions();
+    for (const who of ["plain", "stranger", "outsider"] as const) {
+      const seen = await readDescription({}, who);
+      expect(seen, who).not.toContain("zwei");
+      expect(seen, who).not.toContain('"revision"');
+    }
+    for (const [more, id] of [
+      [{}, entry.second],
+      [{}, entry.other],
+      [{}, randomUUID()],
+      [{ tableId: table.other }, entry.main],
+      [{ workspaceId: ws.other }, entry.main],
+      [{ baseId: base.other, tableId: table.other }, entry.main],
+    ] as const) {
+      expect(await describeEntry("Fremd", 0, more, "editor", id)).toMatch(
+        REFUSED,
+      );
+      expect(await readDescription(more, "editor", id)).not.toContain(
+        '"revision"',
+      );
+    }
+    expect(descriptions()).toBe(before);
   });
 
   it("shows the page to nobody without a role, and none of an archived base to change", async () => {

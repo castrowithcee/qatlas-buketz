@@ -122,7 +122,8 @@ export function EntryLines({
   /** The keys of the closed groups. */
   closed: ReadonlySet<string>;
   onToggle: (key: string) => void;
-  onOpen: (entry: BaseEntry) => void;
+  /** `key`: of the section that it was opened in. */
+  onOpen: (entry: BaseEntry, key: string) => void;
   /** Undefined for a group that no new entry can be in. */
   onAdd: (section: Section) => (() => void) | undefined;
   chosen: Chosen;

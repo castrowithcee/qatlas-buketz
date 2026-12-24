@@ -1,8 +1,10 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ViewBar, type ViewBarProps } from "@/app/_ui/view-bar";
 import type { DisplayOptions } from "@/app/_ui/display-options";
+import { ENTRY_PARAM } from "@/lib/auth/routes";
 import type { BasePerson } from "@/lib/bases";
 import {
   ColumnFields,
@@ -32,6 +34,7 @@ export function EntryViews({
   managed: ManagedFields | null;
 }) {
   const [task, setTask] = useState<ColumnTask | null>(null);
+  const entryId = useSearchParams().get(ENTRY_PARAM);
   return (
     <ViewBar
       {...bar}
@@ -39,6 +42,8 @@ export function EntryViews({
       query={entriesQuery}
       fixed={fixedViews(bar.path)}
       words={WORDS}
+      // One that is open beside the table stays so with another filter.
+      carried={entryId ? `${ENTRY_PARAM}=${entryId}` : ""}
       columnActions={
         managed
           ? {

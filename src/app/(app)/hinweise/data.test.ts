@@ -94,10 +94,10 @@ describe("a notification about an entry of a base", () => {
     deadlines: null,
   };
 
-  it("names entry and base, opens the table and is read by that", () => {
+  it("names entry and base, opens the entry and is read by that", () => {
     expect(toItem(mention, "Europe/Berlin")).toMatchObject({
       text: "Du wurdest in „Barolo“ (Base „Keller“) erwähnt",
-      href: "/workspaces/w/bases/b/tabellen/t",
+      href: "/workspaces/w/bases/b/tabellen/t?eintrag=e",
       readOnOpen: true,
       watch: { kind: "base_entry", id: "e" },
     });

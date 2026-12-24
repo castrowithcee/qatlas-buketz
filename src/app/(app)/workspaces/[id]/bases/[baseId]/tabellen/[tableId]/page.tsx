@@ -9,6 +9,7 @@ import { hasPlacePermission } from "@/lib/permissions";
 import { requireBaseTables } from "../../base";
 import { TableBar, TableLink } from "../../table-bar";
 import { loadFields, loadFirst, loadViews } from "./data";
+import { EntryMarkdown } from "./entry-markdown";
 import { EntryTable } from "./entry-table";
 import { EntryViews } from "./entry-views";
 import { loadShownFields } from "./felder/shown-fields";
@@ -111,6 +112,22 @@ export default async function BaseTablePage({
             first={first}
             options={options}
             maxBytes={maxFileBytes()}
+            tableName={table.name}
+            read={
+              first.entry
+                ? {
+                    revision: first.entry.descriptionRevision!,
+                    content: (
+                      <EntryMarkdown
+                        actor={actor}
+                        workspaceId={id}
+                        entryId={first.entry.id}
+                        text={first.entry.description!}
+                      />
+                    ),
+                  }
+                : null
+            }
           />
         )}
       </EntryViews>

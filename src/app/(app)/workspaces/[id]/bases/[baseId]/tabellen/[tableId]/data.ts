@@ -1,6 +1,8 @@
 import type { SavedViewItem } from "@/app/_ui/saved-view";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  findBaseEntryOffset,
+  findTrashedBaseEntry,
   getBaseEntry,
   getBaseField,
   listBaseFieldOptions,
@@ -16,7 +18,7 @@ import {
   type BaseField,
   type BasePerson,
 } from "@/lib/bases";
-import { comparedAs, resultAs } from "@/lib/bases/entry";
+import { comparedAs, isMoment, resultAs } from "@/lib/bases/entry";
 import { filterConditions } from "@/lib/bases/entry-filter";
 import { startReading, type FormulaReading } from "@/lib/bases/formula-live";
 import {
@@ -32,6 +34,7 @@ import type {
   EntriesAnswer,
   EntriesRequest,
   EntryWindow,
+  GroupValue,
   Stand,
   Summaries,
 } from "./request";
@@ -270,13 +273,61 @@ async function loadSummaries(
     : null;
 }
 
+/** With several values an entry stands in several groups. The first of them will do. */
+const TRIED_GROUPS = 3;
+
+/** The groups that an entry stands in, by what summarizeBaseEntries calls them. */
+function groupsOf(
+  { values }: BaseEntry,
+  { fieldId, interval = "day" }: NonNullable<BaseViewOptions["group"]>,
+  fields: Fields,
+): GroupValue[] {
+  const field = fields.find(({ id }) => id === fieldId);
+  const type = field && comparedAs(field)?.type;
+  const isTime = type === "date" || (type !== undefined && isMoment(type));
+  const length = { day: 10, month: 7, year: 4 }[interval];
+  const held = [values[fieldId] ?? []].flat();
+  return held.length === 0
+    ? [null]
+    : held
+        .slice(0, TRIED_GROUPS)
+        .map((value) =>
+          isTime && typeof value === "string" ? value.slice(0, length) : value,
+        );
+}
+
+async function loadOffset(
+  { actor, baseId, tableId, reading }: Place,
+  { filter, sort, group }: BaseViewOptions,
+  fields: Fields,
+  entryId: string,
+): Promise<EntriesAnswer["offset"] | TooSlow> {
+  const entry =
+    group && (await getBaseEntry(actor, baseId, tableId, entryId, reading));
+  if (entry === null) return null;
+  const groups = entry ? groupsOf(entry, group!, fields) : [undefined];
+  for (const value of groups) {
+    const found = await findBaseEntryOffset(actor, baseId, tableId, entryId, {
+      filter: filterFor(actor.accountId, filter, fields),
+      sort,
+      reading,
+      ...(group && value !== undefined && { group: { ...group, value } }),
+    });
+    if (found.status === "too_slow") return found.status;
+    if (found.status === "ok" && found.offset !== null) {
+      return { offset: found.offset, value };
+    }
+  }
+  return null;
+}
+
 const PEOPLE = ["person", "created_by", "updated_by"];
 
 /** The accounts that the entries and groups name. */
 function namedIn(
   fields: Fields,
   { group }: BaseViewOptions,
-  { windows, entry, stand }: Omit<EntriesAnswer, "people">,
+  { windows, entry, stand }: Pick<EntriesAnswer, "windows" | "entry" | "stand">,
 ): string[] {
   const naming = fields.filter((field) =>
     PEOPLE.includes(comparedAs(field)?.type ?? ""),
@@ -316,23 +367,32 @@ export async function answerRequest(
   const reading = readingFor(options, request.summary ? options.summaries : {});
   const place = { actor, baseId, tableId, reading };
   const fields = listed.map(entryField);
-  const [windows, stand, summary, entry] = await Promise.all([
+  const { entryId } = request;
+  const [windows, stand, summary, entry, offset] = await Promise.all([
     loadWindows(place, options, fields, request.windows),
     request.stand ? loadStand(place, options, fields) : undefined,
     request.summary ? loadSummaries(place, options, fields) : undefined,
-    request.entryId
-      ? getBaseEntry(actor, baseId, tableId, request.entryId, reading)
+    entryId
+      ? getBaseEntry(actor, baseId, tableId, entryId, reading)
+      : undefined,
+    entryId && request.offset
+      ? loadOffset(place, options, fields, entryId)
       : undefined,
   ]);
   if (
     windows === "too_slow" ||
     stand === "too_slow" ||
-    summary === "too_slow"
+    summary === "too_slow" ||
+    offset === "too_slow"
   ) {
     return "too_slow";
   }
   if (!windows || stand === null || summary === null) return null;
-  const answer = { windows, stand, summary, entry };
+  const trash =
+    entryId && entry === null
+      ? await findTrashedBaseEntry(actor, baseId, tableId, entryId)
+      : undefined;
+  const answer = { windows, stand, summary, entry, trash, offset };
   const named = namedIn(fields, options, answer);
   const people =
     named.length > 0 ? await listBasePeople(actor, baseId, named) : [];

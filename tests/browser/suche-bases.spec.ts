@@ -51,10 +51,12 @@ test("finds an entry of a base and opens it, by keyboard", async ({
   await expect(hits.locator("[data-hit]")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`${base.path}\\?eintrag=`));
-  const sheet = page.getByRole("dialog", { name: "Bohrer", exact: true });
-  await expect(sheet).toContainText("Ersatzkoffer");
-  await page.keyboard.press("Escape");
-  await expect(sheet).toHaveCount(0);
+  // Opened by its address it is a whole page.
+  const name = page.getByRole("heading", { name: "Bohrer", exact: true });
+  await expect(name).toBeVisible();
+  await expect(page.getByRole("main")).toContainText("Ersatzkoffer");
+  await page.getByRole("link", { name: "Schließen" }).press("Enter");
+  await expect(name).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`${base.path}$`));
 
   // A filter that hides it does not matter, and one that is not there is told the same way as a foreign one.
@@ -63,7 +65,7 @@ test("finds an entry of a base and opens it, by keyboard", async ({
     `${base.path}?filter=${encodeURIComponent(base.filter)}&eintrag=${base.entry}`,
   );
   await expect(
-    filtered.getByRole("dialog", { name: "Bohrer", exact: true }),
+    filtered.getByRole("heading", { name: "Bohrer", exact: true }),
   ).toBeVisible();
   const missing = await openBeside(
     page,
@@ -72,5 +74,5 @@ test("finds an entry of a base and opens it, by keyboard", async ({
   await expect(missing.getByRole("region", { name: "Ergebnis" })).toContainText(
     "gibt es hier nicht",
   );
-  await expect(missing.getByRole("dialog")).toHaveCount(0);
+  await expect(missing.getByRole("table")).toBeVisible();
 });

@@ -23,6 +23,8 @@ export type EntriesRequest = {
   summary: boolean;
   /** An entry that is open and may be in none of the windows. */
   entryId: string | null;
+  /** Where that one stands, which can take long. */
+  offset: boolean;
 };
 
 /** How many entries there are, in all and in each group. */
@@ -48,6 +50,10 @@ export type EntriesAnswer = {
   summary?: Summaries;
   /** Null when it is gone. */
   entry?: BaseEntry | null;
+  /** Of one that is gone, for who may restore it. */
+  trash?: { version: number } | null;
+  /** Where the entry stands, null when the view does not have it. */
+  offset?: Pick<EntryWindow, "offset" | "value"> | null;
   /** Whom these entries and groups name. */
   people: BasePerson[];
 };
@@ -63,6 +69,7 @@ const WINDOW = "fenster";
 const STAND = "stand";
 const SUMMARY = "zusammenfassung";
 const ENTRY = "eintrag";
+const OFFSET = "stelle";
 
 /** The parameters for a request, to put behind those of the address. */
 export function requestParams({
@@ -70,6 +77,7 @@ export function requestParams({
   stand,
   summary,
   entryId,
+  offset,
 }: Partial<EntriesRequest>): [string, string][] {
   return [
     ...windows.map(({ offset, limit, value }): [string, string] => [
@@ -81,6 +89,7 @@ export function requestParams({
     ...(stand ? [[STAND, "1"] as [string, string]] : []),
     ...(summary ? [[SUMMARY, "1"] as [string, string]] : []),
     ...(entryId ? [[ENTRY, entryId] as [string, string]] : []),
+    ...(offset ? [[OFFSET, "1"] as [string, string]] : []),
   ];
 }
 
@@ -119,6 +128,7 @@ export function readRequest(params: URLSearchParams): EntriesRequest | null {
     stand: params.has(STAND),
     summary: params.has(SUMMARY),
     entryId: params.get(ENTRY),
+    offset: params.has(OFFSET),
   };
   return windows.length > 0 ||
     request.stand ||

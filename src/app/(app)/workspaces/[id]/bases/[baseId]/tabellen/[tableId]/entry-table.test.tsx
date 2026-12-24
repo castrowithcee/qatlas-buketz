@@ -22,6 +22,7 @@ import { takeOwnTexts } from "@/app/_ui/own-text";
 import { dropUnsent, projectKey } from "@/app/_ui/use-save";
 import type { BaseEntry } from "@/lib/bases";
 import type { BaseFieldType } from "@/lib/fields/value";
+import { resetAddress } from "./test-address";
 import {
   answerFetch,
   entryOf,
@@ -37,7 +38,7 @@ vi.mock("../../../entry-actions", () => ({
   createEntryAction: server.create,
 }));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => import("./test-address"));
 const stream = vi.hoisted(() => ({ changed: () => {} }));
 vi.mock("@/app/_ui/follow-changes", () => ({
   followChanges: ({ refresh }: { refresh: () => void }) => {
@@ -56,6 +57,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   resetHeld();
+  resetAddress();
   vi.stubGlobal("fetch", answerFetch);
 });
 afterEach(() => {
@@ -422,7 +424,8 @@ describe("the sheet of an entry", () => {
     render(table(fields, [entryOf("e", { n38: 1 })]));
     fireEvent.click(screen.getByRole("button", { name: /^Titel e 1$/ }));
     const sheet = screen.getByRole("dialog", { name: "Titel e" });
-    expect(within(sheet).getAllByRole("listitem")).toHaveLength(40);
+    // The name is the heading.
+    expect(within(sheet).getAllByRole("listitem")).toHaveLength(39);
     fireEvent.click(cell("e:n38", sheet));
     expect(sheet.contains(editor())).toBe(true);
     fireEvent.change(input(), { target: { value: "2" } });
@@ -536,33 +539,6 @@ describe("a new entry", () => {
     fireEvent.keyDown(nameInput(), { key: "Enter" });
     await waitFor(() =>
       expect(screen.getByRole("dialog", { name: "Neu" })).toBeTruthy(),
-    );
-  });
-});
-
-describe("the entry that the address names", () => {
-  afterEach(() => window.history.replaceState(null, "", "/"));
-
-  it("is open although no line shows it, and not once more after closing it", () => {
-    window.history.replaceState(null, "", "/tabelle?eintrag=x&felder=");
-    const hidden = entryOf("x");
-    const page = render(table([], [entryOf("e")], { entry: hidden }));
-    const sheet = screen.getByRole("dialog", { name: "Titel x" });
-    fireEvent.click(within(sheet).getByRole("button", { name: "Schließen" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(window.location.search).toBe("?felder=");
-    page.rerender(table([], [entryOf("e")]));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    // The quick search on the same page leads to another one.
-    page.rerender(table([], [entryOf("e")], { entry: entryOf("y") }));
-    expect(screen.getByRole("dialog", { name: "Titel y" })).toBeTruthy();
-  });
-
-  it("is told not to be there", () => {
-    render(table([], [entryOf("e")], { entry: null }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("region", { name: "Ergebnis" }).textContent).toBe(
-      "Diesen Eintrag gibt es hier nicht, oder du hast keinen Zugriff darauf.",
     );
   });
 });

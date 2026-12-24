@@ -21,9 +21,11 @@ export const held: {
   within: (entry: BaseEntry, value: unknown) => boolean;
   summary?: EntriesAnswer["summary"];
   pendingEntries?: number;
+  /** The versions of those in the trash that may be restored, by id. */
+  trash: Record<string, number>;
   /** The addresses the page has asked for. */
   asked: string[];
-} = { entries: [], groups: null, within: () => true, asked: [] };
+} = { entries: [], groups: null, within: () => true, trash: {}, asked: [] };
 const standOf = (): Stand => ({
   count: held.entries.length,
   groups:
@@ -44,20 +46,26 @@ export function resetHeld() {
   held.within = () => true;
   held.summary = undefined;
   held.pendingEntries = undefined;
+  held.trash = {};
   held.asked = [];
 }
 /** In place of fetch. */
 export async function answerFetch(address: string) {
   held.asked.push(address);
   const params = new URLSearchParams(address.split("?")[1]);
-  const { windows, stand, summary, entryId } = readRequest(params)!;
+  const { windows, stand, summary, entryId, offset } = readRequest(params)!;
+  const at = held.entries.findIndex(({ id }) => id === entryId);
+  const version = held.trash[entryId ?? ""];
   const answer: EntriesAnswer = {
     windows: windows.map(windowed),
     ...(stand && { stand: standOf() }),
     ...(summary && { summary: held.summary }),
     ...(entryId && {
-      entry: held.entries.find(({ id }) => id === entryId) ?? null,
+      entry: held.entries[at] ?? null,
+      trash: version === undefined ? null : { version },
     }),
+    // Without groups.
+    ...(offset && { offset: at < 0 ? null : { offset: at } }),
     people: [],
   };
   return Response.json(answer);
@@ -94,6 +102,7 @@ export const entryOf = (
   name: null,
   values: { name: `Titel ${id}`, ...values },
   description: "",
+  descriptionRevision: 0,
   version: 1,
   ...more,
 });
@@ -150,6 +159,7 @@ export const table = (
         }}
         options={all}
         maxBytes={1_000_000}
+        tableName="Geräte"
       />
     </DisplayContext>
   );

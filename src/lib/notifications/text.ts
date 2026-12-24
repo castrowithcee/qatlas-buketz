@@ -1,5 +1,5 @@
 import {
-  baseTablePath,
+  baseEntryPath,
   commentPath,
   myTasksPath,
   pagePath,
@@ -86,10 +86,15 @@ export function notificationText(item: Notification): string {
 export const isReadWithComment = (item: Notification): boolean =>
   item.commentId !== null && item.taskId !== null;
 
-/** The object it is about, for an entry of a base its table. */
+/** The object it is about. */
 export function notificationTarget(item: Notification): string {
   if (item.baseEntryId) {
-    return baseTablePath(item.workspaceId, item.baseId!, item.baseTableId!);
+    return baseEntryPath(
+      item.workspaceId,
+      item.baseId!,
+      item.baseTableId!,
+      item.baseEntryId,
+    );
   }
   const { workspaceId, projectId, teamspaceId, personalId, taskId, pageId } =
     item;

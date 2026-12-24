@@ -15,6 +15,7 @@ import { Menu } from "@/app/_ui/menu";
 import { RowSwipe } from "@/app/_ui/swipe-row";
 import type { BaseEntry } from "@/lib/bases";
 import { cellId } from "./cell-editor";
+import { NameCellValue } from "./entry-names";
 import { entryName, entryPreview } from "./entry-text";
 import { useSource } from "./source";
 import type { EntryField } from "./types";
@@ -88,7 +89,7 @@ function EntryMenu({
 }: Pick<Choosing, "canChoose" | "isChosen" | "onMark"> & {
   entry: BaseEntry;
   line: number;
-  onOpen: (entry: BaseEntry) => void;
+  onOpen: () => void;
 }) {
   const { fields, people, remove } = useSource();
   return (
@@ -122,7 +123,7 @@ function EntryMenu({
         onSelect={(id) => {
           if (id === "mark") onMark(line, false);
           else if (id === "delete") remove!([entry]);
-          else onOpen(entry);
+          else onOpen();
         }}
       />
     </RowSwipe>
@@ -214,7 +215,8 @@ type RowProps = Place &
     columns: EntryField[];
     /** See cellId. */
     within: string;
-    onOpen: (entry: BaseEntry) => void;
+    /** `within` as above. */
+    onOpen: (entry: BaseEntry, within: string) => void;
   };
 
 export const EntryRow = memo(function EntryRow({
@@ -237,6 +239,7 @@ export const EntryRow = memo(function EntryRow({
   const first = fields[0]!;
   const name = entryName(entry, fields, people);
   const { line } = place;
+  const open = () => onOpen(entry, within);
   const choosing = { isChoosing, isChosen, onMark, line };
   const cell = (at: number) => ({
     "data-at": at,
@@ -258,7 +261,7 @@ export const EntryRow = memo(function EntryRow({
           <button
             type="button"
             aria-haspopup="dialog"
-            onClick={() => onOpen(entry)}
+            onClick={open}
             className="min-h-target w-full min-w-0 text-left md:hidden"
           >
             <span className={nameLook}>
@@ -271,7 +274,12 @@ export const EntryRow = memo(function EntryRow({
             </span>
           </button>
           <div className={`${INNER} text-fg font-[550] max-md:hidden`}>
-            <ValueCell entry={entry} field={first} within={within} />
+            <NameCellValue
+              entry={entry}
+              field={first}
+              within={within}
+              onOpen={open}
+            />
           </div>
         </div>
         <Tint
@@ -294,7 +302,10 @@ export const EntryRow = memo(function EntryRow({
         </td>
       ))}
       <MenuCell>
-        <EntryMenu {...{ entry, onOpen, canChoose, line, isChosen, onMark }} />
+        <EntryMenu
+          {...{ entry, canChoose, line, isChosen, onMark }}
+          onOpen={open}
+        />
       </MenuCell>
     </tr>
   );
@@ -316,6 +327,7 @@ export const EntryItem = memo(function EntryItem({
   const first = fields[0]!;
   const name = entryName(entry, fields, people);
   const { line } = place;
+  const open = () => onOpen(entry, within);
   return (
     <li
       {...listItem(place)}
@@ -333,7 +345,7 @@ export const EntryItem = memo(function EntryItem({
         type="button"
         aria-haspopup="dialog"
         data-cell={cellId(entry.id, first.id, within)}
-        onClick={() => onOpen(entry)}
+        onClick={open}
         className="rounded-control flex h-[calc(var(--line)-1px)] min-w-0 flex-1 items-center gap-4 text-left focus-visible:-outline-offset-2"
       >
         <span className="text-fg min-w-0 truncate md:max-w-3/5 md:shrink-0">
@@ -344,7 +356,10 @@ export const EntryItem = memo(function EntryItem({
         </span>
       </button>
       <div className="pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:focus-within:opacity-100">
-        <EntryMenu {...{ entry, onOpen, canChoose, line, isChosen, onMark }} />
+        <EntryMenu
+          {...{ entry, canChoose, line, isChosen, onMark }}
+          onOpen={open}
+        />
       </div>
     </li>
   );

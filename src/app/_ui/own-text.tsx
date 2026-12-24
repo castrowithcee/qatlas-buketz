@@ -139,6 +139,11 @@ function ownText({ name, value, base }: Unsent): string {
   if (name.startsWith("comment")) return (value as { body: string }).body;
   // A setting.
   if (typeof value === "string") return written(String(base), value);
+  // The description of an entry of a base, with its revision.
+  if (typeof (value as { text?: unknown }).text === "string") {
+    const [before, now] = [base, value] as { text: string }[];
+    return written(before!.text, now!.text);
+  }
   const before = base as Record<string, string[] | undefined>;
   return Object.entries(value as Record<string, string[]>)
     .map(([input, texts]) =>

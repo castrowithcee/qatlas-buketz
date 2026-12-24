@@ -13,7 +13,7 @@ import { Button } from "@/app/_ui/button";
 import { readFieldValue } from "@/app/_ui/field-value";
 import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
-import { OwnTexts } from "@/app/_ui/own-text";
+import { OwnTexts, type OwnText } from "@/app/_ui/own-text";
 import { propertyButton, propertyName, propertyRow } from "@/app/_ui/property";
 import { SaveLook } from "@/app/_ui/save-state";
 import { discardUnsent, useSaved, useUnsent } from "@/app/_ui/use-save";
@@ -29,7 +29,15 @@ import {
 } from "./entry-text";
 import { addressOf, EntryValue } from "./entry-value";
 import { FieldFiles } from "./field-files";
-import { inputName, inputsKey, NEW, readInputName, useSource } from "./source";
+import {
+  descriptionName,
+  inputName,
+  inputsKey,
+  NEW,
+  readInputName,
+  useSource,
+  type EntryText,
+} from "./source";
 import type { EntryField } from "./types";
 
 const OpenContext = createContext<((cell: OpenCell) => void) | null>(null);
@@ -87,8 +95,9 @@ export function ValueHost({
       if (cell && canEdit && name === inputName(cell.entry.id, cell.field.id)) {
         return false;
       }
-      // The form of a new entry shows its own.
+      // The form of a new entry and the description of an open one show their own.
       if (input.entryId === NEW && canEdit) return false;
+      if (input.fieldId === null && entryId !== undefined) return false;
       return entryId === undefined || input.entryId === entryId;
     });
   return (
@@ -150,11 +159,86 @@ function Confirmation({ cell: { entry, field } }: { cell: OpenCell }) {
   );
 }
 
+const unsavedBox =
+  "border-control bg-bg rounded-box flex flex-col items-start gap-2 border p-2";
+
 /** What was entered and is not saved: with the way back to it, or to copy where that has ended. */
 function UnsavedInput({ name }: { name: string }) {
+  const { entryId, fieldId } = readInputName(name);
+  return fieldId === null ? (
+    <UnsavedDescription entryId={entryId} />
+  ) : (
+    <UnsavedValue name={name} entryId={entryId} fieldId={fieldId} />
+  );
+}
+
+/** Says why an input can only be copied by now. */
+export function LostTexts({
+  title,
+  texts,
+  onDiscard,
+}: {
+  /** What the entry is called. */
+  title: string;
+  texts: OwnText[];
+  onDiscard: () => void;
+}) {
+  return (
+    <div className={`${unsavedBox} items-stretch!`}>
+      <Notice tone="error">
+        {`„${title}“ kannst du hier nicht mehr ändern. Deine Eingabe ist nicht gespeichert. Kopiere sie, wenn du sie noch brauchst.`}
+      </Notice>
+      <OwnTexts texts={texts} />
+      <Button className="self-start" onClick={onDiscard}>
+        Eingabe verwerfen
+      </Button>
+    </div>
+  );
+}
+
+/** Of an entry that is not open, which shows its own. */
+function UnsavedDescription({ entryId }: { entryId: string }) {
+  const { place, fields, find, people, canEdit, open } = useSource();
+  const key = inputsKey(place) + descriptionName(entryId);
+  const saved = useSaved<EntryText>({
+    key,
+    value: { text: "", revision: 0 },
+    version: 0,
+    pinned: true,
+  });
+  if (!saved.unsent || saved.sending) return null;
+  const entry = find(entryId);
+  const title = entry ? entryName(entry, fields, people) : "Eintrag";
+  if (!canEdit) {
+    return (
+      <LostTexts
+        title={title}
+        texts={[{ label: "Beschreibung", text: saved.value.text }]}
+        onDiscard={() => discardUnsent(key)}
+      />
+    );
+  }
+  return (
+    <div className={unsavedBox}>
+      <Notice tone={saved.state === "failed" ? "error" : "info"}>
+        {`Beschreibung von „${title}“: ${saved.message ?? "Dein Text ist noch nicht gespeichert."}`}
+      </Notice>
+      <Button onClick={() => open(entryId)}>Eintrag öffnen</Button>
+    </div>
+  );
+}
+
+function UnsavedValue({
+  name,
+  entryId,
+  fieldId,
+}: {
+  name: string;
+  entryId: string;
+  fieldId: string;
+}) {
   const { place, fields, find, people, canEdit } = useSource();
   const open = useContext(OpenContext)!;
-  const { entryId, fieldId } = readInputName(name);
   const key = inputsKey(place) + name;
   const saved = useSaved<Texts>({ key, value: {}, version: 0, pinned: true });
   if (!saved.unsent || saved.sending) return null;
@@ -166,11 +250,9 @@ function UnsavedInput({ name }: { name: string }) {
         ? entryName(entry, fields, people)
         : "Eintrag";
   const field = fields.find(({ id }) => id === fieldId);
-  const box =
-    "border-control bg-bg rounded-box flex flex-col items-start gap-2 border p-2";
   if (canEdit && field && isEditable(field)) {
     return (
-      <div className={box}>
+      <div className={unsavedBox}>
         <Notice tone={saved.state === "failed" ? "error" : "info"}>
           {`„${field.name}“ von „${title}“: ${saved.message ?? "Deine Eingabe ist noch nicht gespeichert."}`}
         </Notice>
@@ -197,19 +279,15 @@ function UnsavedInput({ name }: { name: string }) {
     return text ? [{ label: of?.name ?? "Angabe", text }] : [];
   });
   return (
-    <div className={`${box} items-stretch!`}>
-      <Notice tone="error">
-        {`„${title}“ kannst du hier nicht mehr ändern. Deine Eingabe ist nicht gespeichert. Kopiere sie, wenn du sie noch brauchst.`}
-      </Notice>
-      <OwnTexts texts={texts} />
-      <Button className="self-start" onClick={() => discardUnsent(key)}>
-        Eingabe verwerfen
-      </Button>
-    </div>
+    <LostTexts
+      title={title}
+      texts={texts}
+      onDiscard={() => discardUnsent(key)}
+    />
   );
 }
 
-type Shown = {
+export type Shown = {
   entry: BaseEntry;
   field: EntryField;
   /** With the name of the field beside it, instead of in a table. */
@@ -275,7 +353,8 @@ function FileCell({ entry, field, labelled = false, within }: Shown) {
   );
 }
 
-function EditedValue({ entry, field, labelled = false, within }: Shown) {
+/** A value as it is by now, also before the server has it, and what opens its input. */
+export function useEdited({ entry, field, labelled = false, within }: Shown) {
   const { place, fields, people } = useSource();
   const open = useContext(OpenContext)!;
   const rendered = textsOf(entry.values[field.id]);
@@ -288,33 +367,44 @@ function EditedValue({ entry, field, labelled = false, within }: Shown) {
   const value = sameTexts(texts, rendered)
     ? entry.values[field.id]
     : readFieldValue(field.type, texts);
-  const content = (
-    <EntryValue
-      field={field}
-      entry={entry}
-      value={value}
-      people={people}
-      short={!labelled}
-    />
-  );
-  const mark = saved.state && <SaveLook state={saved.state} compact="always" />;
-  const button = {
-    type: "button",
-    "data-cell": cellId(entry.id, field.id, within),
-    title: `${field.name} ändern`,
-    "aria-haspopup": "dialog",
-    onClick: () =>
-      open({
-        entry: {
-          id: entry.id,
-          name: entryName(entry, fields, people),
-          version: entry.version,
-        },
-        field,
-        texts: saved.confirmed[field.id] ?? [],
-        at: cellId(entry.id, field.id, within),
-      }),
+  return {
+    value,
+    content: (
+      <EntryValue
+        field={field}
+        entry={entry}
+        value={value}
+        people={people}
+        short={!labelled}
+      />
+    ),
+    mark: saved.state && <SaveLook state={saved.state} compact="always" />,
+    button: {
+      type: "button",
+      title: `${field.name} ändern`,
+      "aria-haspopup": "dialog",
+      onClick: () =>
+        open({
+          entry: {
+            id: entry.id,
+            name: entryName(entry, fields, people),
+            version: entry.version,
+          },
+          field,
+          texts: saved.confirmed[field.id] ?? [],
+          at: cellId(entry.id, field.id, within),
+        }),
+    },
   } as const;
+}
+
+function EditedValue(shown: Shown) {
+  const { entry, field, labelled = false, within } = shown;
+  const { value, content, mark, ...edited } = useEdited(shown);
+  const button = {
+    ...edited.button,
+    "data-cell": cellId(entry.id, field.id, within),
+  };
   // A link cannot stand within a button.
   if (addressOf(field.type, value)) {
     return (

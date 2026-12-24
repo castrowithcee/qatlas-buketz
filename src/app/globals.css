@@ -904,6 +904,11 @@ html:has(dialog[data-open-as="side"]) #inhalt {
   padding-right: var(--panel-width);
 }
 
+/* Opened by the address of its view it stands in the place of all of that. */
+#inhalt :has(> [data-in-view]) > :not([data-in-view], dialog) {
+  display: none;
+}
+
 /*
  * As a whole page it hides its view, which stays laid out as it is and so keeps its place. Only the
  * head of the place and messages are still there.

@@ -12,14 +12,16 @@ export type EntrySource = {
   people: BasePerson[];
   /** An entry as far as it is loaded. */
   find: (entryId: string) => BaseEntry | undefined;
-  /** Takes over an entry that this account has just changed. */
-  put: (entry: BaseEntry) => void;
+  /** Takes over an entry that this account has just changed. `isQuiet`: no list shows what has changed of it. */
+  put: (entry: BaseEntry, isQuiet?: boolean) => void;
   /** Keeps this entry up to date wherever it stands, until called with null. */
   follow: (entry: BaseEntry | null) => void;
   /** Loads anew what is shown, after a change that did not answer with the entry. */
   reload: () => void;
   /** Of an upload. */
   maxBytes: number;
+  /** Opens an entry, whatever is known of it. */
+  open: (entryId: string) => void;
   /** Asks to delete them. Missing for who may not. */
   remove?: (entries: BaseEntry[]) => void;
 };
@@ -32,6 +34,9 @@ export function useSource(): EntrySource {
   return source;
 }
 
+/** The description of an entry as it is entered, with the revision that it was made from. */
+export type EntryText = { text: string; revision: number };
+
 /** Stands for the id of an entry that is not created yet. */
 export const NEW = "new";
 
@@ -43,7 +48,11 @@ export const inputsKey = ({ accountId, baseId, tableId }: TablePlace) =>
 export const inputName = (entryId: string, fieldId: string) =>
   `${entryId}:field.${fieldId}`;
 
+/** The same for the description of an entry. */
+export const descriptionName = (entryId: string) => `${entryId}:description`;
+
+/** `fieldId`: null for the description. */
 export function readInputName(name: string) {
-  const [entryId = "", fieldId = ""] = name.split(":field.");
-  return { entryId, fieldId };
+  const [entryId = "", fieldId = null] = name.split(":field.");
+  return { entryId: entryId.replace(/:description$/, ""), fieldId };
 }

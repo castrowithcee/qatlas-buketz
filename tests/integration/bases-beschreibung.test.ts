@@ -13,6 +13,7 @@ import {
   listBaseComments,
   listBaseEntries,
   listEntryFiles,
+  readEntryTargetTitles,
   writeBaseEntries,
 } from "@/lib/bases";
 import { getLinkOverview, listLinks } from "@/lib/links";
@@ -361,6 +362,30 @@ describe("access to a description", () => {
     expect(stored(entry.id)).toBe(before);
   });
 
+  it("tells the names in it to who sees the entry, as far as they see those", async () => {
+    const table = await newPlace();
+    const entry = await add(table, "a");
+    const targets = [
+      { kind: "task", id: task },
+      { kind: "account", id: ids.reader },
+      { kind: "account", id: ids.plain },
+    ] as const;
+    const titles = async (n: Name, id = entry.id) =>
+      (await readEntryTargetTitles(actor(n), id, [...targets])).map(
+        ({ id }) => id,
+      );
+    // Who does not see the base cannot be mentioned at its entries.
+    expect(await titles("manager")).toEqual([task, ids.reader]);
+    expect(await titles("reader")).toEqual([task, ids.reader]);
+    expect(await titles("editor")).toEqual([ids.reader]);
+    for (const n of nobody) expect(await titles(n), n).toEqual([]);
+    for (const id of ["x", randomUUID()]) {
+      expect(await titles("manager", id)).toEqual([]);
+    }
+    await remove.entry(table, entry.id);
+    expect(await titles("manager")).toEqual([]);
+  });
+
   it("only reads in an archived base", async () => {
     const table = await newPlace();
     const entry = await add(table, "a", "Bleibt");
@@ -462,7 +487,13 @@ describe("the links of a description", () => {
     });
     expect(
       (await getLinkOverview(manager, "task", task))!.entries,
-    ).toContainEqual(expect.objectContaining({ kind: "base_entry", id }));
+    ).toContainEqual(
+      expect.objectContaining({
+        kind: "base_entry",
+        id,
+        table: { id: table.id, baseId: table.base },
+      }),
+    );
 
     // Whoever does not see the targets keeps what is there, and adds nothing that would tell of it.
     const text = (await readEntry(table, id)).description!;
