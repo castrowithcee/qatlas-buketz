@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { getSessionActor } from "@/lib/auth/access";
+import { restoreFiles } from "@/lib/files";
 import { getTrashedPage, restorePage } from "@/lib/pages";
 import {
   deleteTask,
@@ -14,7 +15,7 @@ import { loadTaskForm } from "../../aufgaben/data";
 import type { CommentTarget as TaskTarget } from "../../aufgaben/comment-actions";
 import { entryTime } from "../../aufgaben/detail/entry-time";
 import { isTaskId } from "../../aufgaben/detail/task-id";
-import { pageTrashPage, trashPage } from "./trash-data";
+import { fileTrashPage, pageTrashPage, trashPage } from "./trash-data";
 import type { TrashAnswer } from "./trash-list";
 
 const SIGNED_OUT =
@@ -192,4 +193,42 @@ export async function restorePageAction(
 export async function olderPageTrashAction(projectId: string, after: string) {
   const who = await sessionActor();
   return who && pageTrashPage(who, String(projectId), String(after));
+}
+
+export async function restoreFileAction(
+  previous: TrashAnswer | null,
+  form: FormData,
+): Promise<TrashAnswer> {
+  const id = String(form.get("fileId") ?? "");
+  const before = previous?.gone ?? [];
+  const who = await sessionActor();
+  if (!who) {
+    return { status: "refused", message: SIGNED_OUT, id, gone: before };
+  }
+  const result = await restoreFiles(who, [id]);
+  refresh();
+  if (result.status === "restored") {
+    const title = result.files[0]!.name;
+    return { status: "restored", title, id, gone: [...before, id] };
+  }
+  return result.status === "elsewhere"
+    ? {
+        status: "refused",
+        message: "Das hat nicht geklappt. Versuche es erneut.",
+        id,
+        gone: before,
+      }
+    : {
+        status: "refused",
+        message:
+          "Die Datei lässt sich nicht mehr wiederherstellen. Die Frist ist abgelaufen, oder sie wurde bereits wiederhergestellt.",
+        id,
+        gone: [...before, id],
+      };
+}
+
+/** The files deleted before those shown; null when they cannot be read. */
+export async function olderFileTrashAction(projectId: string, after: string) {
+  const who = await sessionActor();
+  return who && fileTrashPage(who, String(projectId), String(after));
 }

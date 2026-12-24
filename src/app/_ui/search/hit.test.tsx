@@ -166,7 +166,7 @@ describe("hitPath", () => {
       { kind: "page", place: teamspace },
       "/workspaces/w/wissen/t/seiten/id",
     ],
-    ["file", { kind: "file" }, "/api/v1/files/id/content"],
+    ["file", { kind: "file" }, "/workspaces/w/projekte/p/dateien/id"],
     ["project", { kind: "project" }, "/workspaces/w/projekte/id"],
     ["teamspace", { kind: "teamspace" }, "/workspaces/w/wissen/id"],
     ["base", { kind: "base" }, null],

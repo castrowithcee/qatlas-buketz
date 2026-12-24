@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { fileAction } from "@/app/_ui/files/actions";
 import { pageAction } from "@/app/_ui/page-actions";
 import { archiveProjectAction, renameProjectAction } from "../../../../actions";
 import {
@@ -29,6 +30,7 @@ void [
   addSubtaskAction,
   arrangeAction,
   deleteTaskAction,
+  fileAction,
   moveToProjectAction,
   previewDeletionAction,
   quickAddAction,

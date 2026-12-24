@@ -562,7 +562,8 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
     expect(tree()).toBe(before);
   });
 
-  it("takes the files of a page along, and back only those it took", async () => {
+  it("takes the files of a page along, and back only those it took into their folder", async () => {
+    const folder = randomUUID();
     const files = {
       along: randomUUID(), // in the teamspace of the page, goes along
       there: randomUUID(), // lies at the target already, and only this page shows it
@@ -577,6 +578,8 @@ INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type,
     const out = psqlSession(
       "postgres",
       `BEGIN;${add(files.along, room)}${add(files.there, teamspace)}${add(files.used, teamspace)}
+INSERT INTO app.file_folder (id, workspace_id, place_id, name) VALUES ('${folder}', '${ws.own}', '${room}', 'Pläne');
+UPDATE app.file SET folder_id = '${folder}' WHERE id = '${files.along}';
 ${contentOf(c, ...Object.values(files))}${contentOf(pages.below, files.used)}
 COMMIT;`,
     );
@@ -588,10 +591,16 @@ COMMIT;`,
           `SELECT teamspace_id FROM app.file WHERE id = '${id}'`,
         ),
       );
+    const folderOf = () =>
+      psql(
+        "postgres",
+        `SELECT folder_id FROM app.file WHERE id = '${files.along}'`,
+      );
     const before = places();
     const moved = await ask("drop", c, { targetId: teamspace, parentId: "" });
     expect(moved).toContain(DONE);
-    expect(moved).toContain(`"files":["${files.along}"]`);
+    expect(moved).toContain(`"files":["${files.along}:${folder}"]`);
+    expect(folderOf()).toBe("");
     expect(places()).toEqual([teamspace, teamspace, teamspace]);
 
     const back = (names: string[]) =>
@@ -603,17 +612,24 @@ COMMIT;`,
         after: a1,
         files: names.join(","),
       });
-    expect(await back([files.along])).toContain(DONE);
+    expect(await back([`${files.along}:${folder}`])).toContain(DONE);
     expect(places()).toEqual(before);
+    expect(folderOf()).toBe(folder);
 
     // What the client names is checked like any other move.
     expect(
       await ask("drop", c, { targetId: teamspace, parentId: "" }),
     ).toContain(DONE);
-    expect(await back(["x", files.along, files.used, randomUUID()])).toContain(
-      DONE,
-    );
+    expect(
+      await back([
+        "x",
+        `${files.along}:${randomUUID()}`,
+        `${files.used}:${folder}`,
+        randomUUID(),
+      ]),
+    ).toContain(DONE);
     expect(places()).toEqual(before);
+    expect(folderOf()).toBe("");
 
     // One that stays behind has to be confirmed, also when the same people see the page there.
     psql(

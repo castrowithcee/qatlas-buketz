@@ -2,9 +2,14 @@ import { cookies } from "next/headers";
 import { AppFrame } from "@/app/_ui/app-frame";
 import { devicePrefs } from "@/app/_ui/device-prefs";
 import { PushSync } from "@/app/_ui/push-sync";
+import { fileAction } from "@/app/_ui/files/actions";
 import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
 import { requireSession } from "@/lib/auth/page";
 import { ownWorkspaces } from "./own-workspaces";
+
+// Taking a change back is offered on every page. An action that the page does not know would
+// be answered with the page that does, in place of the shown one.
+void [fileAction];
 
 // Not an access barrier: a layout is not rendered again on navigation, every page checks itself.
 export default async function AppLayout({

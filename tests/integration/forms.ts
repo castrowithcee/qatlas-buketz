@@ -58,11 +58,15 @@ const filled = (fields: Fields, entered: Entered): Fields => [
 function post(
   pathname: string,
   cookie: string,
-  body: Fields,
+  body: Fields | string,
   headers: Record<string, string> = {},
 ): Promise<Response> {
-  const form = new FormData();
-  for (const [name, value] of body) form.append(name, value);
+  let sent: FormData | string = "";
+  if (typeof body === "string") sent = body;
+  else {
+    sent = new FormData();
+    for (const [name, value] of body) sent.append(name, value);
+  }
   return fetch(new URL(pathname, baseUrl), {
     method: "POST",
     headers: {
@@ -70,7 +74,7 @@ function post(
       Cookie: cookie,
       ...headers,
     },
-    body: form,
+    body: sent,
     redirect: "manual",
   });
 }
@@ -148,13 +152,8 @@ export async function invoke(
   return response.text();
 }
 
-/** Calls an action that no server rendered form refers to, by its name in the build. */
-export function callByName(
-  name: string,
-  pathname: string,
-  cookie: string,
-  fields: Fields,
-): Promise<string> {
+/** The id of an action in the build. */
+function idOf(name: string): string {
   const manifest = JSON.parse(
     compose([
       "exec",
@@ -164,11 +163,34 @@ export function callByName(
       ".next/server/server-reference-manifest.json",
     ]),
   ) as { node: Record<string, { exportedName?: string }> };
-  const id = Object.keys(manifest.node).find(
+  return Object.keys(manifest.node).find(
     (key) => manifest.node[key]!.exportedName === name,
   )!;
-  return callAction(pathname, cookie, [
-    ["$ACTION_1:0", JSON.stringify({ id })],
+}
+
+/** Calls an action that no server rendered form refers to, by its name in the build. */
+export const callByName = (
+  name: string,
+  pathname: string,
+  cookie: string,
+  fields: Fields,
+): Promise<string> =>
+  callAction(pathname, cookie, [
+    ["$ACTION_1:0", JSON.stringify({ id: idOf(name) })],
     ...fields,
   ]);
+
+/** The same for an action that takes plain values instead of a form. */
+export async function callWithValues(
+  name: string,
+  pathname: string,
+  cookie: string,
+  values: unknown[],
+): Promise<string> {
+  const response = await post(pathname, cookie, JSON.stringify(values), {
+    "Next-Action": idOf(name),
+    Accept: "text/x-component",
+    "Content-Type": "text/plain;charset=UTF-8",
+  });
+  return response.text();
 }

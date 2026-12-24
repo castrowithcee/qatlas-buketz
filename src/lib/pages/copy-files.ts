@@ -73,6 +73,7 @@ export type PageFilesPreview = PageFiles & {
 };
 export const NO_FILES_PREVIEW: PageFilesPreview = {
   moving: [],
+  folders: {},
   left: [],
   leftHidden: 0,
   copied: [],
