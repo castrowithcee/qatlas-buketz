@@ -32,7 +32,9 @@ export async function BoardsArea({
   workspaceId: string;
   query: URLSearchParams;
 }) {
-  const places = await listFilePlaces(actor, workspaceId);
+  const places = (await listFilePlaces(actor, workspaceId)).flatMap(
+    ({ kind, ...place }) => (kind === "base" ? [] : [{ kind, ...place }]),
+  );
   const read = readBoards(query);
   const address = {
     ...read,

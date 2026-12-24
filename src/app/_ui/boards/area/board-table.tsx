@@ -2,12 +2,11 @@
 
 import { useState } from "react";
 import { boardPath } from "@/lib/auth/routes";
-import type { PlacedBoardTile } from "@/lib/boards";
+import type { BoardPlace, PlacedBoardTile } from "@/lib/boards";
 import { BOARD_NAME_MAX_LENGTH } from "@/lib/boards/rules";
 import { Actor } from "../../actor";
 import { renameBoardAction } from "../../board-actions";
 import { DataTable } from "../../data-table";
-import type { PickedPlace } from "../../place-picker";
 import { rememberOpened } from "../../history/history-link";
 import { lastChangeDay } from "../../last-change";
 import { placeLabel } from "../../place-names";
@@ -16,9 +15,12 @@ import { Named, Sign } from "../../symbol";
 import { SaidLine, type Said } from "../../watch";
 import { BoardMenu } from "../board-menu";
 
+/** Where a board can lie, so never a base. */
+export type NamedPlace = BoardPlace & { name: string };
+
 /** A board with the place it lies in. */
 export type ListedBoard = PlacedBoardTile & {
-  place: PickedPlace;
+  place: NamedPlace;
   canEdit: boolean;
 };
 
