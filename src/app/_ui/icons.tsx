@@ -83,6 +83,11 @@ const SHAPES = {
       <path d="M12 3v18" />
     </>
   ),
+  comment: (
+    <>
+      <path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" />
+    </>
+  ),
   convert: (
     <>
       <path d="m17 2 4 4-4 4" />
@@ -95,6 +100,13 @@ const SHAPES = {
     <>
       <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
       <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </>
+  ),
+  database: (
+    <>
+      <ellipse cx="12" cy="5" rx="9" ry="3" />
+      <path d="M3 5V19A9 3 0 0 0 21 19V5" />
+      <path d="M3 12A9 3 0 0 0 21 12" />
     </>
   ),
   details: (
@@ -184,6 +196,12 @@ const SHAPES = {
       <path d="M13 19h8" />
       <path d="m3 17 2 2 4-4" />
       <path d="m3 7 2 2 4-4" />
+    </>
+  ),
+  restore: (
+    <>
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
     </>
   ),
   text: (
@@ -300,6 +318,15 @@ const SHAPES = {
       <path d="M14 2v4a2 2 0 0 0 2 2h4" />
     </>
   ),
+  page: (
+    <>
+      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+      <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+      <path d="M10 9H8" />
+      <path d="M16 13H8" />
+      <path d="M16 17H8" />
+    </>
+  ),
   filter: (
     <>
       <path d="M3 6h18" />
@@ -340,6 +367,31 @@ const SHAPES = {
     <>
       <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
       <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </>
+  ),
+  tree: (
+    <>
+      <path d="M8 5h13" />
+      <path d="M13 12h8" />
+      <path d="M13 19h8" />
+      <path d="M3 10a2 2 0 0 0 2 2h3" />
+      <path d="M3 5v12a2 2 0 0 0 2 2h3" />
+    </>
+  ),
+  indent: (
+    <>
+      <path d="M21 5H11" />
+      <path d="M21 12H11" />
+      <path d="M21 19H11" />
+      <path d="m3 8 4 4-4 4" />
+    </>
+  ),
+  outdent: (
+    <>
+      <path d="M21 5H11" />
+      <path d="M21 12H11" />
+      <path d="M21 19H11" />
+      <path d="m7 8-4 4 4 4" />
     </>
   ),
   move: (

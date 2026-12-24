@@ -467,7 +467,9 @@ export function DragArea({
     if (target.closest("[data-drag-handle]")) {
       return start(event, locate, element);
     }
-    if (event.pointerType !== "touch" || target.closest(NO_HOLD)) return;
+    // The area may lie in a dialog itself.
+    const isBusy = area.current!.contains(target.closest(NO_HOLD));
+    if (event.pointerType !== "touch" || isBusy) return;
     start(event, locate, element, () => {
       const row = element.querySelector(":scope > [data-drag-row]") ?? element;
       const menu = row.querySelector<HTMLElement>("[data-drag-menu] button");

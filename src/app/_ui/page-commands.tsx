@@ -384,17 +384,19 @@ export function PageCommands({
 export function PageMenu({
   page,
   steps,
-  parent = null,
+  parents,
 }: {
   page: CommandPage;
   steps: PageSteps;
-  parent?: Parent | null;
+  /** The pages it lies under, the top one first. */
+  parents: Parent[];
 }) {
   const { open, moveTo, addBelow } = usePageCommands();
   // A level may hold hundreds of rows, so the items come with the first click.
   const [used, setUsed] = useState(false);
-  const step = (after: string | null | undefined) =>
-    moveTo(page, parent ? [parent.id] : [], after);
+  const parent = parents.at(-1) ?? null;
+  const way = parents.map(({ id }) => id);
+  const step = (after: string | null | undefined) => moveTo(page, way, after);
   const items = [
     {
       id: "rename",
@@ -428,6 +430,20 @@ export function PageMenu({
       icon: "down" as const,
       disabled: steps.down === undefined,
       run: () => step(steps.down),
+    },
+    {
+      id: "in",
+      label: "Einrücken",
+      icon: "indent" as const,
+      disabled: steps.previous === undefined,
+      run: () => moveTo(page, [...way, steps.previous!]),
+    },
+    {
+      id: "out",
+      label: "Ausrücken",
+      icon: "outdent" as const,
+      disabled: parent === null,
+      run: () => moveTo(page, way.slice(0, -1), parent!.id),
     },
     {
       id: "parent",

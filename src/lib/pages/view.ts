@@ -1,12 +1,10 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { clientHasPlacePermission } from "@/lib/permissions";
-import type { Claim } from "@/lib/tasks";
 import { ConversionError } from "./collab";
 import { readPageContent } from "./content-read";
-import { LAST_CHANGE_JOINS } from "./content-sql";
 import type { Heading } from "./format/html";
-import { UUID, type PagePlace } from "./read";
+import { lastChangeSql, UUID, type LastChange, type PagePlace } from "./read";
 
 /** What the interface shows around the pages of a place. */
 
@@ -55,15 +53,7 @@ export type PageView = {
   revision: number;
   /** The pages it lies under, the top one first. */
   ancestors: { id: string; title: string }[];
-  lastChange: {
-    /** Calendar date in the given time zone, without project.history in UTC: a chosen zone would
-     * narrow down the time. */
-    on: string;
-    /** When and who only with project.history, null without it. */
-    at: string | null;
-    /** Also null when the log does not show who changed the content. */
-    by: Claim["claimant"] | null;
-  };
+  lastChange: LastChange;
 };
 
 /** A page with its way through the tree; null when it is none the actor sees in this place. */
@@ -86,23 +76,10 @@ export function getPageView(
               (SELECT COALESCE(json_agg(json_build_object('id', up.id, 'title', up.title)
                                         ORDER BY up.height DESC), '[]'::json)
                  FROM up WHERE up.height > 0) AS ancestors,
-              json_build_object(
-                'on', to_char(l.at AT TIME ZONE CASE WHEN x.history THEN $4 ELSE 'UTC' END,
-                              'YYYY-MM-DD'),
-                'at', CASE WHEN x.history
-                        THEN to_char(l.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
-                'by', CASE WHEN x.history AND w.known THEN json_build_object(
-                        'type', CASE WHEN w.token IS NULL THEN 'account' ELSE 'agent' END,
-                        -- Only the own tokens are visible.
-                        'tokenName', (SELECT k.name FROM api_token k WHERE k.id = w.token),
-                        'account', (SELECT json_build_object('id', u.id, 'name', u.name)
-                                      FROM auth_user u WHERE u.id = w.account)) END
-              ) AS "lastChange"
+              ${lastChangeSql("$4")} AS "lastChange"
          FROM page p JOIN page_type t ON t.id = p.type_id
          JOIN place pl ON pl.id = p.place_id
-         JOIN page_head h ON h.page_id = p.id ${LAST_CHANGE_JOINS}
-        CROSS JOIN LATERAL (
-          SELECT p.place_id IN (SELECT app.places_with_permission('project.history')) AS history) x
+         JOIN page_head h ON h.page_id = p.id
         WHERE p.id = $1 AND pl.id = $2 AND pl.kind = $3`,
       [pageId, place.id, place.kind, timeZone],
     );
@@ -115,6 +92,8 @@ export type PageSteps = {
   /** The page it then stands behind, null for the front. */
   up?: string | null;
   down?: string;
+  /** The page before it, below which it can go. */
+  previous?: string;
 };
 
 /** The steps of a page that lies below the parent; null: at the top of the place. */
@@ -142,7 +121,10 @@ export function getPageSteps(
     );
     const { before, next } = rows[0] ?? { before: [], next: null };
     return {
-      ...(before.length > 0 && { up: before[1] ?? null }),
+      ...(before.length > 0 && {
+        up: before[1] ?? null,
+        previous: before[0],
+      }),
       ...(next && { down: next }),
     };
   });

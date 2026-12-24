@@ -2,6 +2,7 @@
 
 import { useId, useRef } from "react";
 import { flushSync } from "react-dom";
+import { NoScriptSubmit } from "@/app/_ui/form";
 import { MenuPopover, type MenuItem } from "@/app/_ui/menu";
 import { propertyButton, propertyName, propertyRow } from "@/app/_ui/property";
 import { ControlInput } from "../control-input";
@@ -178,15 +179,4 @@ function chosenAfter(
   return choices
     .map((choice) => choice.id)
     .filter((one) => (one === id) !== chosen.includes(one));
-}
-
-/** For browsers without JavaScript, where nothing else offers to save. */
-export function NoScriptSubmit() {
-  return (
-    <div className="hidden noscript:block">
-      <button type="submit" className="underline">
-        Speichern
-      </button>
-    </div>
-  );
 }

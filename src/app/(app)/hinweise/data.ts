@@ -1,6 +1,11 @@
 import type { ActorRef } from "@/app/_ui/actor";
 import type { Actor } from "@/lib/auth/actor";
-import { pagePath, projectPath, taskPath } from "@/lib/auth/routes";
+import {
+  commentPath,
+  pagePath,
+  projectPath,
+  taskPath,
+} from "@/lib/auth/routes";
 import {
   listNotifications,
   type Notification,
@@ -61,10 +66,9 @@ function hrefOf(item: Notification): string {
     return pagePath(workspaceId, place, pageId);
   }
   if (!taskId) return projectPath(workspaceId, projectId!);
-  const task = taskPath(workspaceId, projectId!, taskId);
   return item.commentId
-    ? `${task}?kommentar=${item.commentId}&hinweis=${item.id}`
-    : task;
+    ? `${commentPath(workspaceId, projectId!, taskId, item.commentId)}&hinweis=${item.id}`
+    : taskPath(workspaceId, projectId!, taskId);
 }
 
 /** What the page shows of a notification. */

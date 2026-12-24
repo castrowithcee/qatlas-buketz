@@ -15,7 +15,7 @@ export default async function TeamspaceOverviewPage({
   return (
     <>
       {teamspace.description !== "" && (
-        <p className="text-sm wrap-anywhere whitespace-pre-wrap">
+        <p className="text-muted max-w-2xl py-2 text-sm wrap-anywhere whitespace-pre-wrap">
           {teamspace.description}
         </p>
       )}

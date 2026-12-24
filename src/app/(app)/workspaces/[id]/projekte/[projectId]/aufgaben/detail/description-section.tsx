@@ -1,4 +1,4 @@
-import { listVersions } from "@/lib/tasks";
+import { listVersions, readTextTargetTitles } from "@/lib/tasks";
 import { SafeMarkdown } from "../markdown";
 import type { TaskContext } from "./context";
 import { Description } from "./description-editor";
@@ -19,7 +19,13 @@ export async function DescriptionSection(context: TaskContext) {
       }
     >
       {task.description !== "" && (
-        <SafeMarkdown>{task.description}</SafeMarkdown>
+        <SafeMarkdown
+          titles={await readTextTargetTitles(actor, task.id, [
+            task.description,
+          ])}
+        >
+          {task.description}
+        </SafeMarkdown>
       )}
     </Description>
   );
@@ -31,7 +37,7 @@ export async function DescriptionSection(context: TaskContext) {
   });
   return (
     // The same around both: the editor would begin anew when the task is deleted between the two reads.
-    <div className="flex min-w-0 flex-col gap-2">
+    <div id="beschreibung" className="flex min-w-0 flex-col gap-2">
       {description}
       {history.status === "ok" && (
         <TaskVersions

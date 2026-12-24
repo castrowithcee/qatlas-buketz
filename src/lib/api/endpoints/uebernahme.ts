@@ -23,6 +23,7 @@ import {
 import { normalizeTaskDate, PRIORITIES } from "@/lib/tasks/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
+import { teamspaceParamsSchema } from "./projektwissen";
 import { workspaceExportEndpoints } from "./workspace-export";
 import { projectParamsSchema } from "./zugriff";
 
@@ -617,6 +618,16 @@ export const uebernahmeEndpoints: Endpoint[] = [
     responses: { 200: "binary" },
   },
   ...workspaceExportEndpoints,
+  {
+    method: "GET",
+    path: "/api/v1/teamspaces/{teamspaceId}/export/pages",
+    summary: "Download the pages of a teamspace as a ZIP of Markdown files",
+    description:
+      "Needs project.view in the teamspace. One file per page with title, type and id as front matter, the current content only.",
+    params: teamspaceParamsSchema,
+    limit: "exports",
+    responses: { 200: "binary" },
+  },
   {
     method: "GET",
     path: IMPORTS,

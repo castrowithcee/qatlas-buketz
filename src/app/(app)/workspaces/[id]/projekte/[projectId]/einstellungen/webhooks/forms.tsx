@@ -6,6 +6,7 @@ import { Check } from "@/app/_ui/choice";
 import { useDraft } from "@/app/_ui/draft";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
+import { flatList } from "@/app/_ui/property";
 import { Sheet } from "@/app/_ui/sheet";
 import {
   WEBHOOK_EVENTS,
@@ -304,12 +305,9 @@ export function WebhookList({
       {webhooks.length === 0 ? (
         <p className="text-muted text-sm">Noch kein Webhook.</p>
       ) : (
-        <ul
-          aria-label="Webhooks"
-          className="divide-line border-line rounded-box divide-y border"
-        >
+        <ul aria-label="Webhooks" className={flatList}>
           {webhooks.map((webhook) => (
-            <li key={webhook.id} className="flex flex-col gap-3 p-3">
+            <li key={webhook.id} className="flex flex-col gap-3 py-3">
               <h3 className="font-semibold wrap-anywhere">{webhook.url}</h3>
               <div className="flex flex-col gap-1 text-sm">
                 <p className="flex items-start gap-2">

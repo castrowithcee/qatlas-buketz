@@ -10,7 +10,9 @@ import {
   type Target,
 } from "@/lib/pages/collab";
 import type { PageCopy } from "@/lib/pages/collab/copy";
-import { selectTitles } from "@/lib/pages/content-titles";
+import { listTargets } from "@/lib/pages/collab/targets";
+import { selectTitles, type TargetTitle } from "@/lib/pages/content-titles";
+import { markdownToPage } from "@/lib/pages/format/read";
 import { UUID } from "@/lib/pages/read";
 import {
   followSoon,
@@ -146,13 +148,13 @@ async function selectSeen(
   client: PoolClient,
   taskId: string,
   targets: Target[],
-): Promise<(Target & { title: string })[]> {
+): Promise<TargetTitle[]> {
   if (targets.length === 0) return [];
   const projects = await client.query<{ id: string }>(
     "SELECT project_id AS id FROM task_project WHERE task_id = $1 ORDER BY project_id",
     [taskId],
   );
-  const result: (Target & { title: string })[] = [];
+  const result: TargetTitle[] = [];
   let left = targets;
   for (const { id } of projects.rows) {
     const seen = await selectTitles(client, id, left);
@@ -173,11 +175,30 @@ export async function readTaskTargetTitles(
   actor: Actor,
   taskId: string,
   targets: Target[],
-): Promise<(Target & { title: string })[]> {
+): Promise<TargetTitle[]> {
   if (!UUID.test(taskId)) return [];
   return withActingAccount(actor, (client) =>
     selectSeen(client, taskId, targets),
   );
+}
+
+/** The titles of what Markdown texts of the task refer to, for who reads them. */
+export async function readTextTargetTitles(
+  actor: Actor,
+  taskId: string,
+  texts: string[],
+): Promise<TargetTitle[]> {
+  const content = texts
+    // Parsing is only worth it where a reference can be.
+    .filter((text) => text.includes(":ref["))
+    .flatMap((text) => {
+      const read = markdownToPage(text, "text");
+      return read.ok ? (read.page.content ?? []) : [];
+    });
+  const targets = listTargets(content);
+  return targets.length === 0
+    ? []
+    : readTaskTargetTitles(actor, taskId, targets);
 }
 
 /** The same for a description that is written before its task exists. */
@@ -185,7 +206,7 @@ export async function readProjectTargetTitles(
   actor: Actor,
   projectId: string,
   targets: Target[],
-): Promise<(Target & { title: string })[]> {
+): Promise<TargetTitle[]> {
   if (!UUID.test(projectId)) return [];
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query("SELECT 1 FROM project WHERE id = $1", [
@@ -244,7 +265,10 @@ export function storeLiveDescription(
       return { status: "stored", revision: head.revision, updates: missed };
     }
     const seen = await selectSeen(client, taskId, newTargets);
-    const [target] = withoutSeen(newTargets, seen);
+    const [target] = withoutSeen(
+      newTargets,
+      seen.filter((it) => it.title !== null),
+    );
     if (target) return { status: "unknown_target", target };
     const { state } = copy;
     const text = await writeOut(state);

@@ -13,25 +13,25 @@ import {
   renameTeamspaceAction,
 } from "@/app/(app)/workspaces/[id]/wissen/actions";
 import {
+  placeSettingsPath,
   projectPath,
-  projectSettingsPath,
   teamspacePath,
   workspaceMembersPath,
   workspaceProjectsPath,
 } from "@/lib/auth/routes";
 import { Button } from "./button";
+import { ConfirmSheet } from "./confirm-sheet";
 import { Notice } from "./form";
 import { Icon } from "./icons";
 import { Menu, type MenuItem } from "./menu";
 import type { NavPlace, NavWorkspace } from "./nav-entries";
 import { Rename } from "./rename";
-import { Sheet } from "./sheet";
 import { readableAreas, workspaceSettings } from "./settings-nav";
 
-type Kind = "project" | "teamspace";
+export type Kind = "project" | "teamspace";
 
 /** What differs between the two kinds of place. */
-const KINDS = {
+export const KINDS = {
   project: {
     idField: "projectId",
     label: "Name des Projekts",
@@ -154,6 +154,46 @@ export const ARCHIVE = {
   separated: true,
 } as const;
 
+/**
+ * The menu of a place. What leads to a page has its address as id. The settings are offered to who
+ * may change them, everybody else gets the pages of them that they may use.
+ */
+export function placeItems(
+  kind: Kind,
+  workspaceId: string,
+  place: { id: string; archived: boolean },
+  canManage: boolean,
+): MenuItem[] {
+  const path = (page?: string) =>
+    placeSettingsPath(workspaceId, { kind, id: place.id }, page);
+  return [
+    ...(canManage
+      ? [
+          RENAME,
+          {
+            id: path("/personen"),
+            label: "Personen einladen",
+            icon: "userPlus" as const,
+          },
+          {
+            id: path(),
+            label: "Einstellungen",
+            icon: "settings" as const,
+          },
+        ]
+      : [
+          {
+            id: path("/personen"),
+            label: "Personen",
+            icon: "users" as const,
+          },
+        ]),
+    { id: path("/export"), label: "Exportieren", icon: "download" },
+    COPY,
+    ...(canManage && !place.archived ? [ARCHIVE] : []),
+  ];
+}
+
 export function placeForm(
   kind: Kind,
   { id, version }: { id: string; version: number },
@@ -189,20 +229,15 @@ export function ArchiveProjectConfirm({
   onConfirm: () => void;
 }) {
   return (
-    <Sheet
+    <ConfirmSheet
       title="Projekt archivieren"
+      confirm="Archivieren"
       onClose={onClose}
-      footer={
-        <Button look="danger" onClick={onConfirm}>
-          Archivieren
-        </Button>
-      }
+      onConfirm={onConfirm}
     >
-      <p className="text-sm wrap-anywhere">
-        „{name}“ archivieren? Ein archiviertes Projekt lässt sich nicht
-        zurückholen.
-      </p>
-    </Sheet>
+      „{name}“ archivieren? Ein archiviertes Projekt lässt sich nicht
+      zurückholen.
+    </ConfirmSheet>
   );
 }
 
@@ -288,22 +323,17 @@ export function useRowActions(
     );
   }
 
-  function placeMenu(
-    kind: Kind,
-    place: NavPlace,
-    archivable: boolean,
-    pages: { id: string; label: string; icon: "settings" | "users" }[],
-  ) {
+  function placeMenu(kind: Kind, place: NavPlace, archived: boolean) {
     const path = KINDS[kind].path(workspace!.id, place.id);
     return (
       <RowMenu
         name={place.name}
-        items={[
-          ...(place.canManage ? [RENAME] : []),
-          ...pages,
-          COPY,
-          ...(place.canManage && archivable ? [ARCHIVE] : []),
-        ]}
+        items={placeItems(
+          kind,
+          workspace!.id,
+          { id: place.id, archived },
+          place.canManage,
+        )}
         onSelect={(id) => {
           if (id === "rename") {
             const { name, version } = place;
@@ -323,24 +353,9 @@ export function useRowActions(
     create,
     field,
     projectMenu: (project: NavPlace & { archived: boolean }) =>
-      placeMenu("project", project, !project.archived, [
-        {
-          id: projectSettingsPath(workspace!.id, project.id),
-          label: "Einstellungen und Mitglieder",
-          icon: "settings",
-        },
-      ]),
-    teamspaceMenu: (teamspace: NavPlace) => {
-      const path = teamspacePath(workspace!.id, teamspace.id);
-      return placeMenu("teamspace", teamspace, true, [
-        {
-          id: `${path}/einstellungen`,
-          label: "Einstellungen",
-          icon: "settings",
-        },
-        { id: `${path}/mitglieder`, label: "Mitglieder", icon: "users" },
-      ]);
-    },
+      placeMenu("project", project, project.archived),
+    teamspaceMenu: (teamspace: NavPlace, archived = false) =>
+      placeMenu("teamspace", teamspace, archived),
     workspaceMenu: () =>
       workspace && (
         <RowMenu

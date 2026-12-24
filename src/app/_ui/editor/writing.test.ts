@@ -53,7 +53,8 @@ describe("the slash menu", () => {
       editor.type("x");
       const outline = editor.outline();
       expect(outline).not.toContain("/");
-      expect(outline).toContain('"x"');
+      // A reference goes on as the search for its target.
+      expect(outline).toContain(id === "reference" ? '"[[x"' : '"x"');
       if (id === "columns") {
         expect(outline).toBe('columns(column(p("x")) column(p())) p()');
       } else if (id === "horizontalRule") expect(outline).toBe('hr() p("x")');

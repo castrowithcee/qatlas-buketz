@@ -19,13 +19,12 @@ import {
   type Target,
 } from "./collab";
 import {
-  LAST_CHANGE_JOINS,
   selectRevision,
   VERSION_COLUMNS,
   VERSION_HAS_CONTENT,
 } from "./content-sql";
 import { selectTitles } from "./content-titles";
-import { UUID } from "./read";
+import { lastChangeSql, UUID, type LastChange } from "./read";
 import type { PageVersion } from "./versions";
 
 /**
@@ -86,7 +85,10 @@ export function listPagesForExport(
     if (ids.length === 0) return { items: [], next: null };
 
     const { rows } = await client.query<
-      ExportedPage & { seesHistory: boolean }
+      Omit<ExportedPage, `updated${string}`> & {
+        lastChange: LastChange;
+        seesHistory: boolean;
+      }
     >(
       `SELECT p.id, CASE WHEN pl.kind = 'project' THEN p.place_id END AS "projectId",
               CASE WHEN pl.kind = 'teamspace' THEN p.place_id END AS "teamspaceId",
@@ -96,16 +98,13 @@ export function listPagesForExport(
                         ORDER BY e.direction, e.origin, e.kind, e.id), '[]'::json)
                  FROM (${linkEntriesSql("'page'", "p.id")}) e) AS links,
               app.count_hidden_links('page', p.id) AS "hiddenLinks",
-              ${utcDate("p.created_at")} AS "createdOn", ${utcDate("l.at")} AS "updatedOn",
+              ${utcDate("p.created_at")} AS "createdOn",
               CASE WHEN x.history THEN ${instant("p.created_at")} END AS "createdAt",
-              CASE WHEN x.history THEN ${instant("l.at")} END AS "updatedAt",
               CASE WHEN x.history THEN ${personSql("p.created_by")} END AS "createdBy",
               CASE WHEN x.history THEN p.created_by_token IS NOT NULL END AS "createdByAgent",
-              CASE WHEN x.history AND w.known THEN ${personSql("w.account")} END AS "updatedBy",
-              CASE WHEN x.history AND w.known THEN w.token IS NOT NULL END AS "updatedByAgent",
+              ${lastChangeSql("'UTC'")} AS "lastChange",
               x.history AS "seesHistory"
          FROM page p JOIN place pl ON pl.id = p.place_id
-         JOIN page_head h ON h.page_id = p.id ${LAST_CHANGE_JOINS}
         CROSS JOIN LATERAL (
           SELECT p.place_id IN (SELECT app.places_with_permission('project.history')) AS history) x
         WHERE p.id = ANY ($1::uuid[])
@@ -117,7 +116,16 @@ export function listPagesForExport(
       throw new Error("A listed page cannot be read");
     }
     return {
-      items: rows.map(({ seesHistory, ...page }) => ({ page, seesHistory })),
+      items: rows.map(({ lastChange, seesHistory, ...page }) => ({
+        page: {
+          ...page,
+          updatedOn: lastChange.on,
+          updatedAt: lastChange.at,
+          updatedBy: lastChange.by?.account ?? null,
+          updatedByAgent: lastChange.by && lastChange.by.type === "agent",
+        },
+        seesHistory,
+      })),
       next: listed.rows.length > input.limit ? ids.at(-1)! : null,
     };
   });

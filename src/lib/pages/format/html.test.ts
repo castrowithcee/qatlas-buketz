@@ -222,7 +222,7 @@ describe("pageToHtml", () => {
     ]) {
       expect(html).not.toContain(id);
     }
-    expect(root.textContent).toContain("nicht verfügbar");
+    expect(root.textContent).toContain("Keine Berechtigung");
     expect(root.textContent).toContain("Unterschrift");
     expect(root.textContent).toContain("Bild");
   });
@@ -530,5 +530,18 @@ describe("PAGE_HTML_HEADERS", () => {
     expect(policy).toContain("sandbox");
     expect(policy).not.toMatch(/allow-scripts|unsafe/);
     expect(PAGE_HTML_HEADERS["X-Content-Type-Options"]).toBe("nosniff");
+  });
+});
+
+describe("a target that is deleted for good", () => {
+  it("says so without a link or an image", () => {
+    const { root } = render(examplePage(), {
+      titles: () => null,
+      href: (kind, id) => `/o/${kind}/${id}`,
+    });
+    expect(root.querySelector("img")).toBeNull();
+    expect(root.querySelector('a[href^="/o/"]')).toBeNull();
+    expect(root.textContent).toContain("Gelöscht");
+    expect(root.textContent).not.toContain("Keine Berechtigung");
   });
 });

@@ -19,7 +19,8 @@ export function AppPage({
 
 /**
  * A page of a place with areas: header, tabs and content stand close together over the whole width.
- * The content keeps a readable width, unless it is marked `data-wide`.
+ * The content keeps a readable width, unless it is marked `data-wide`. With `data-flush` it lies
+ * directly below the tabs and at the edges.
  */
 export function PlacePage({
   header,
@@ -27,14 +28,15 @@ export function PlacePage({
   children,
 }: {
   header: ReactNode;
-  tabs: ReactNode;
+  /** A line, where the place has no areas to choose from. */
+  tabs?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <main className="flex w-full min-w-0 flex-col">
       <div className="px-4 py-1 md:px-6 md:py-2.5">{header}</div>
-      {tabs}
-      <div className="flex w-full max-w-2xl min-w-0 flex-col gap-6 p-4 has-[[data-wide]]:max-w-none has-[[data-wide]]:gap-2 has-[[data-wide]]:pt-2 md:px-6">
+      {tabs ?? <div className="border-line border-b" />}
+      <div className="flex w-full max-w-2xl min-w-0 flex-col gap-6 p-4 has-[[data-flush]]:max-w-none has-[[data-flush]]:gap-0 has-[[data-flush]]:p-0 has-[[data-wide]]:max-w-none has-[[data-wide]]:gap-2 has-[[data-wide]]:pt-2 md:px-6">
         {children}
       </div>
     </main>

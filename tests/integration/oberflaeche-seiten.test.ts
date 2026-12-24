@@ -191,11 +191,23 @@ describe("the page tree", () => {
     expect(shown).toContain("Weitere Seiten laden");
   });
 
+  it("shows the pages beside an open one of a project, not of a teamspace", async () => {
+    const beside = /<aside aria-label="Seitenbaum"[\s\S]*?<\/aside>/;
+    const shown = main(await html(inProject(pages.inProject), "reader"));
+    const tree = shown.match(beside)![0];
+    expect(links(tree)).toContain(inProject(pages.inProject));
+    expect(links(tree).filter((href) => href!.includes("/neu"))).toEqual([]);
+    expect(main(await html(`${projectPath()}/dokumentation`))).not.toMatch(
+      beside,
+    );
+    expect(main(await html(inTeamspace(pages.top)))).not.toMatch(beside);
+  });
+
   it("shows a page with its way to the place and its type", async () => {
     const shown = main(await html(inTeamspace(pages.below)));
     const way = shown.match(/<nav aria-label="Pfad"[\s\S]*?<\/nav>/)![0];
     expect(links(way)).toEqual([teamspacePath, inTeamspace(pages.top)]);
-    expect(shown).toMatch(new RegExp(`<h2[^>]*>Darunter ${run}</h2>`));
+    expect(shown).toMatch(new RegExp(`<h1[^>]*>Darunter ${run}</h1>`));
     expect(shown).toContain("Typ: Plan");
     const other = main(await html(inProject(pages.inProject)));
     expect(links(other)).toContain(`${projectPath()}/dokumentation`);
@@ -410,8 +422,12 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
       }
       return (await response.text()).match(/"steps":(\{.*?\})/)?.[1];
     };
-    expect(JSON.parse((await steps(b))!)).toEqual({ up: null, down: c });
-    expect(JSON.parse((await steps(c))!)).toEqual({ up: a });
+    expect(JSON.parse((await steps(b))!)).toEqual({
+      up: null,
+      previous: a,
+      down: c,
+    });
+    expect(JSON.parse((await steps(c))!)).toEqual({ up: a, previous: b });
   });
 
   it("orders pages and puts them under others, but not where they do not fit", async () => {
@@ -456,7 +472,7 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
       DONE,
     );
     expect(main(await html(`${roomPath}/seiten/${b}`))).toMatch(
-      /Neu B<\/h2>[\s\S]*Typ: Plan/,
+      /Neu B<\/h1>[\s\S]*Typ: Plan/,
     );
   });
 

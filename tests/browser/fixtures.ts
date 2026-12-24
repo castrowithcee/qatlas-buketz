@@ -34,6 +34,8 @@ type Member = {
   ) => string;
   /** Puts a task into the trash, as somebody else would; `expired`: nobody can restore it. */
   deleteTask: (title: string, expired?: boolean) => void;
+  /** Puts a page into the trash, as somebody else would. */
+  deletePage: (title: string) => void;
   /** Changes the title of a task, as somebody else would. */
   renameTask: (title: string, next: string) => void;
   /** Adds a label of the workspace. */
@@ -140,6 +142,13 @@ SELECT app.append_change('${workspace.id}', '${projectId}', 'task', id, 'delete'
   FROM app.task WHERE workspace_id = '${workspace.id}' AND title = '${title}';
 COMMIT;`);
       },
+      deletePage(title) {
+        sql(`BEGIN;
+SELECT set_config('buketz.acting_account', '${userId}', true);
+UPDATE app.page SET deleted_at = now(), deleted_with = id
+ WHERE workspace_id = '${workspace.id}' AND title = '${title}';
+COMMIT;`);
+      },
       renameTask(title, next) {
         sql(`BEGIN;
 SELECT set_config('buketz.acting_account', '${userId}', true);
@@ -243,6 +252,13 @@ export async function hydrated(element: Locator) {
       ),
     )
     .toBe(true);
+}
+
+/** In a window of its own: WebKit takes back a navigation that cuts off the refresh of the view. */
+export async function openBeside(page: Page, path: string) {
+  const other = await page.context().newPage();
+  await other.goto(path);
+  return other;
 }
 
 /** Signs the account in through the form, with a password set for it. */

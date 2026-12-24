@@ -1,0 +1,22 @@
+import type { Metadata } from "next";
+import { PlaceAccess } from "@/app/_ui/place-access";
+import { requireProject } from "../../project";
+
+export const metadata: Metadata = { title: "Personen und Gruppen – Buketz" };
+
+export default async function ProjectAccessPage({
+  params,
+}: {
+  params: Promise<{ id: string; projectId: string }>;
+}) {
+  const { id, projectId } = await params;
+  const { actor, project } = await requireProject(id, projectId);
+  return (
+    <PlaceAccess
+      actor={actor}
+      place={{ kind: "project", id: projectId }}
+      version={project.version}
+      responsible={project.responsibleGroup}
+    />
+  );
+}
