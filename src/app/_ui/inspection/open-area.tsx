@@ -16,12 +16,17 @@ import {
 import type { Opening } from "./data";
 
 type Person = { id: string; name: string };
+/** leftAt: set for who has left the workspace and left the area behind. */
+type Member = Person & { leftAt?: string | null };
 
 const RADIO = "accent-accent size-5 min-h-0 min-w-0 shrink-0";
 const DAYS = 7;
 
 /** When the member hears of it. */
-function toldText(name: string, opening: Opening): string {
+function toldText({ name, leftAt }: Member, opening: Opening): string {
+  if (leftAt) {
+    return "Wer ausgeschieden ist, erfährt davon erst bei einer Rückkehr. Der Zugriff steht im Protokoll.";
+  }
   const when = opening.tellsAfterEnd
     ? "nach dem Ende, spätestens nach 30 Tagen,"
     : opening.asksSecondPerson
@@ -40,8 +45,8 @@ export function OpenAreaSheet({
 }: {
   opening: Opening;
   /** Null: to be chosen from the members. */
-  member: Person | null;
-  members?: Person[];
+  member: Member | null;
+  members?: Member[];
   onClose: () => void;
   /** Once there is nothing more to do here. */
   onAnswer: (answer: InspectionAnswer) => void;
@@ -180,7 +185,7 @@ export function OpenAreaSheet({
           />
         )
       )}
-      {member && <p className="text-muted">{toldText(member.name, opening)}</p>}
+      {member && <p className="text-muted">{toldText(member, opening)}</p>}
     </FormSheet>
   );
 }
@@ -191,7 +196,7 @@ export function OpenAreaButton({
   members,
 }: {
   opening: Opening;
-  members: Person[];
+  members: Member[];
 }) {
   const [isOpen, setOpen] = useState(false);
   return (
