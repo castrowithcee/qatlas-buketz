@@ -163,6 +163,7 @@ describe("what a table offers", () => {
       fieldOf("long_text"),
       fieldOf("person"),
       fieldOf("link"),
+      fieldOf("file"),
       fieldOf("url"),
       fieldOf("formula"),
       fieldOf("formula", {
@@ -191,7 +192,7 @@ describe("what a table offers", () => {
     expect(comparisons("person")).toEqual(["eq", "ne", "empty", "filled"]);
     expect(comparisons("url")).toEqual(["contains", "empty", "filled"]);
     // The formula is hidden as well.
-    for (const field of ["link", "hidden", "formula"]) {
+    for (const field of ["link", "file", "hidden", "formula"]) {
       expect(comparisons(field), field).toEqual(["empty", "filled"]);
     }
     expect(comparisons("kept")).toEqual(
@@ -206,10 +207,13 @@ describe("what a table offers", () => {
   it("sorts and groups by what has an order and a value of its own", () => {
     const ids = (list: { id: string }[]) => list.map(({ id }) => id);
     expect(ids(choices.sorts)).not.toContain("list");
+    expect(ids(choices.sorts)).not.toContain("file");
+    expect(ids(choices.groups)).not.toContain("file");
     expect(ids(choices.sorts)).toContain("long_text");
     expect(ids(choices.groups)).not.toContain("long_text");
     expect(ids(choices.groups)).not.toContain("list");
     expect(choices.periods).toEqual(["date", "kept"]);
+    expect(choices.summaries!.file).toEqual(["count"]);
     expect(choices.summaries!.kept).toEqual(["count", "min", "max"]);
     expect(choices.summaries!.number).toContain("average");
     expect(choices.summaries!.date).toEqual(["count", "min", "max"]);

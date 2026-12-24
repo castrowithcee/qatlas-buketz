@@ -247,6 +247,42 @@ describe("the pages of bases", () => {
   });
 });
 
+describe("the files of a base", () => {
+  it("stand behind a tab, with the head of the base around a folder and a file", async () => {
+    const [folder, file] = [randomUUID(), randomUUID()];
+    const out = psqlSession(
+      "postgres",
+      `BEGIN;
+INSERT INTO app.file_folder (id, workspace_id, place_id, name) VALUES ('${folder}', '${ws.own}', '${main}', 'Belege ${run}');
+INSERT INTO app.file (id, workspace_id, base_id, folder_id, name) VALUES ('${file}', '${ws.own}', '${main}', '${folder}', 'Rechnung ${run}.pdf');
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  VALUES ('${file}', '${ws.own}', 1, 'Rechnung ${run}.pdf', 'application/pdf', 0, repeat('0', 64), '${file}');
+COMMIT;`,
+    );
+    expect(out).not.toContain("ERROR");
+    const files = page(main, "/dateien");
+    const inFolder = `${files}/ordner/${folder}`;
+    const opened = `${files}/${file}`;
+    expect(await html(page(main, `/tabellen/${first}`))).toContain(
+      `href="${files}"`,
+    );
+    expect(await html(files, "reader")).toContain(`Belege ${run}`);
+    expect(await html(inFolder, "reader")).toContain(`href="${opened}"`);
+    for (const path of [files, inFolder, opened]) {
+      const seen = await html(path);
+      expect(seen).toContain('aria-label="Bereiche der Base"');
+      expect(seen).toContain(mainName);
+      for (const who of ["plain", "stranger", "outsider"] as const) {
+        expect((await get(path, who)).status, `${who} ${path}`).toBe(404);
+      }
+    }
+    // Also among all files of the workspace.
+    const all = `/workspaces/${ws.own}/dateien`;
+    expect(await html(all, "reader")).toContain(`Belege ${run}`);
+    expect(await html(all, "plain")).not.toContain(`Belege ${run}`);
+  });
+});
+
 describe("access to bases", () => {
   it("shows a reader everything read only and refuses the posts of all others", async () => {
     const settings = page(main, "/einstellungen");

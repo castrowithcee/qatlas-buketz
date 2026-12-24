@@ -94,6 +94,7 @@ const FIELDS = [
   field(24, "Zwilling", "text"),
   field(25, "Lager", "number"),
   field(26, "LAGER", "number"),
+  field(27, "Belege", "file"),
   field(30, "Name", "text", maker),
   field(31, "Ort", "text", maker),
   field(32, "Umsatz", "number", { ...maker, ...euro }),
@@ -574,6 +575,14 @@ describe("the stored form", () => {
     expect(value(`SUM({Fremd}.{#${id(98)}})`)).toBe("unavailable");
     expect(errors("{Fremd.Umsatz}")).toHaveLength(1);
   });
+});
+
+it("tells that a field with files cannot be read", () => {
+  for (const source of ["{Belege}", "COUNT({Belege})"]) {
+    expect(errors(source)[0]![1], source).toBe(
+      "„Belege“ enthält Dateien. Formeln können Dateien nicht lesen",
+    );
+  }
 });
 
 describe("variables", () => {

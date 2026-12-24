@@ -1,13 +1,10 @@
 import type { PoolClient } from "pg";
-import {
-  clientHasPlacePermission,
-  type ContentPlaceKind,
-} from "@/lib/permissions";
+import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
 import { EXTERNAL_SQL, strongestRoleSql } from "./roles";
 
-/** What everything has in common that moves from one project, teamspace or personal area to another. */
+/** What everything has in common that moves from one place to another. */
 
-type ContentPlace = { kind: ContentPlaceKind; id: string };
+type Place = { kind: PlaceKind; id: string };
 
 /** From the outside in: after the lock of a tree and before that of any page, folder or file. */
 export async function lockPlaces(
@@ -21,7 +18,7 @@ export async function lockPlaces(
 export async function checkTarget(
   client: PoolClient,
   workspaceId: string,
-  target: ContentPlace,
+  target: Place,
 ): Promise<
   | { status: "ok"; archived: boolean }
   | { status: "place_not_found" | "place_forbidden" }
@@ -31,13 +28,33 @@ export async function checkTarget(
   if (!(await may("project.view"))) return { status: "place_not_found" };
   const place = await client.query<{ archived: boolean }>(
     `SELECT COALESCE((SELECT archived_at IS NOT NULL FROM project WHERE id = $1),
-                     (SELECT archived_at IS NOT NULL FROM teamspace WHERE id = $1), false) AS archived
+                     (SELECT archived_at IS NOT NULL FROM teamspace WHERE id = $1),
+                     (SELECT archived_at IS NOT NULL FROM base WHERE id = $1), false) AS archived
        FROM place WHERE id = $1 AND workspace_id = $2`,
     [target.id, workspaceId],
   );
   if (!place.rows[0]) return { status: "place_not_found" };
   if (!(await may("project.edit"))) return { status: "place_forbidden" };
   return { status: "ok", archived: place.rows[0].archived };
+}
+
+/** SQL: whether the place is an archived base, whose files and folders stay as they are. */
+export const inArchivedBaseSql = (placeId: string) =>
+  `EXISTS (SELECT 1 FROM base ab WHERE ab.id = ${placeId} AND ab.archived_at IS NOT NULL)`;
+
+/**
+ * Keeps the bases among the places from being archived until the end of the transaction, and tells
+ * whether none of them is. After lockPlaces.
+ */
+export async function holdBases(
+  client: PoolClient,
+  placeIds: string[],
+): Promise<boolean> {
+  const { rows } = await client.query<{ open: boolean }>(
+    "SELECT app.hold_bases($1) AS open",
+    [placeIds],
+  );
+  return rows[0]!.open;
 }
 
 /** Somebody who sees one of two places and not the other. */

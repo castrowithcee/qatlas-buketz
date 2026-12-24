@@ -10,6 +10,7 @@ import { useScript } from "./use-script";
 const GROUPS = {
   project: "Projekte",
   teamspace: "Teamspaces",
+  base: "Bases",
   personal: "Persönliche Bereiche",
 } as const;
 

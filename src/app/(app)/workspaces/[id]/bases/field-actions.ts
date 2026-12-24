@@ -44,7 +44,7 @@ const REFUSALS = {
   invalid_format: "Die Währung braucht drei Großbuchstaben, etwa EUR.",
   invalid_default: "Der Standardwert passt nicht zum Typ.",
   computed_type: "Dieser Typ kennt weder Pflicht noch Standardwert.",
-  link_type: "Eine Verknüpfung kennt weder Pflicht noch Standardwert.",
+  link_type: "Dieser Typ kennt weder Pflicht noch Standardwert.",
   invalid_after: "Diese Stelle gibt es nicht mehr. Versuche es erneut.",
   invalid_first_field:
     "Vorn steht der Name eines Eintrags. Dafür eignet sich dieser Typ nicht.",

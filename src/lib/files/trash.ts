@@ -1,11 +1,14 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { query, withActingAccount } from "@/lib/db";
+import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
 import {
-  clientHasPlacePermission,
-  type ContentPlaceKind,
-} from "@/lib/permissions";
-import { checkTarget, lockPlaces, type PlaceReader } from "@/lib/places/target";
+  checkTarget,
+  holdBases,
+  inArchivedBaseSql,
+  lockPlaces,
+  type PlaceReader,
+} from "@/lib/places/target";
 import {
   entryActor,
   instant,
@@ -37,7 +40,8 @@ import {
 /**
  * The trash for files. The database hides a deleted file from everybody and everything, only the
  * operations here reach it, and only with project.edit in its place. When the time its workspace
- * keeps the trash is over (app.trash_until), the worker deletes it for good.
+ * keeps the trash is over (app.trash_until), the worker deletes it for good. In an archived base
+ * nothing is deleted or restored.
  *
  * What points to a file stays: attachments and blocks of pages show nothing of it meanwhile and
  * work again once it is back. Several files are deleted or restored all or none.
@@ -156,8 +160,14 @@ function checkIds(
     : { status: "not_found" };
 }
 
-type Item = { id: string; workspaceId: string; placeId: string };
-const ITEM = `f.id, f.workspace_id AS "workspaceId", f.place_id AS "placeId"`;
+type Item = {
+  id: string;
+  workspaceId: string;
+  placeId: string;
+  isInArchivedBase: boolean;
+};
+const ITEM = `f.id, f.workspace_id AS "workspaceId", f.place_id AS "placeId",
+  ${inArchivedBaseSql("f.place_id")} AS "isInArchivedBase"`;
 const placesOf = (items: Item[]) => [
   ...new Set(items.map(({ placeId }) => placeId)),
 ];
@@ -168,6 +178,8 @@ export type FileDeletionRefusal = {
     | "not_found"
     /** The actor may not edit where one of them lies. */
     | "forbidden"
+    /** One of them lies in an archived base. */
+    | "archived"
     /** More than FILE_MOVE_MAX_ITEMS. */
     | "too_many"
     /** One of them has moved to another place just now. */
@@ -178,7 +190,8 @@ async function selectDeletion(
   client: PoolClient,
   ids: string[],
 ): Promise<
-  { status: "ok"; items: Item[] } | { status: "not_found" | "forbidden" }
+  | { status: "ok"; items: Item[] }
+  | { status: "not_found" | "forbidden" | "archived" }
 > {
   const { rows } = await client.query<Item & { isEditable: boolean }>(
     `SELECT ${ITEM},
@@ -187,12 +200,18 @@ async function selectDeletion(
     [ids],
   );
   if (rows.length < ids.length) return { status: "not_found" };
-  return rows.every(({ isEditable }) => isEditable)
-    ? { status: "ok", items: rows }
-    : { status: "forbidden" };
+  if (rows.some(({ isEditable }) => !isEditable)) {
+    return { status: "forbidden" };
+  }
+  return rows.some(({ isInArchivedBase }) => isInArchivedBase)
+    ? { status: "archived" }
+    : { status: "ok", items: rows };
 }
 
-/** From the outside in, see app.file_folder: the trees and places, so that no folder goes meanwhile. */
+/**
+ * From the outside in, see app.file_folder: the trees and places, so that no folder goes and no base
+ * is archived meanwhile.
+ */
 async function lockAround(
   client: PoolClient,
   items: Item[],
@@ -201,6 +220,7 @@ async function lockAround(
   const workspaces = new Set(items.map(({ workspaceId }) => workspaceId));
   for (const id of [...workspaces].sort()) await lockFolderTree(client, id);
   await lockPlaces(client, placeIds);
+  await holdBases(client, placeIds);
 }
 
 /** Where the files are used, and until when they could be restored. Refused like the deletion. */
@@ -295,6 +315,7 @@ export type FileRestorationRefusal =
         /** No place of their workspace that the actor sees. */
         | "place_not_found"
         | "place_forbidden"
+        /** The target, or a base in which one of them lies. */
         | "archived"
         | "elsewhere";
     }
@@ -313,6 +334,9 @@ async function selectRestoration(
     [ids],
   );
   if (items.length < ids.length) return { status: "not_found" };
+  if (items.some(({ isInArchivedBase }) => isInArchivedBase)) {
+    return { status: "archived" };
+  }
   if (!target) return { status: "ok", items, leaving: [] };
   const { workspaceId } = items[0]!;
   const place = await checkTarget(client, workspaceId, target);
@@ -341,7 +365,7 @@ const normalizeTarget = (target: FilePlace | undefined) =>
 export type RestoredFile = {
   id: string;
   name: string;
-  placeKind: ContentPlaceKind;
+  placeKind: PlaceKind;
   placeId: string;
   folderId: string | null;
 };
@@ -370,7 +394,9 @@ export function restoreFiles(
       if (place) locked.push(place.id);
       await lockAround(client, before.items, locked);
       // Holds off the archiving. The answer comes with the next look.
-      if (place) await client.query("SELECT app.place_is_open($1)", [place.id]);
+      if (place) {
+        await client.query("SELECT app.place_takes_files($1)", [place.id]);
+      }
       await client.query("SELECT app.hold_moving_files($1, '{}')", [ids]);
       const found = await selectRestoration(client, ids, place);
       if (found.status !== "ok") return found;

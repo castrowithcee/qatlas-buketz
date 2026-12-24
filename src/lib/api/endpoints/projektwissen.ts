@@ -539,9 +539,17 @@ type Targets = {
   projectId?: string;
   teamspaceId?: string;
   personalId?: string;
+  /** Only takes files. */
+  baseId?: string;
 };
-export const countTargets = ({ projectId, teamspaceId, personalId }: Targets) =>
-  [projectId, teamspaceId, personalId].filter((id) => id !== undefined).length;
+export const countTargets = ({
+  projectId,
+  teamspaceId,
+  personalId,
+  baseId,
+}: Targets) =>
+  [projectId, teamspaceId, personalId, baseId].filter((id) => id !== undefined)
+    .length;
 export const oneTarget = (targets: Targets) => countTargets(targets) === 1;
 export const ONE_TARGET =
   "Send one of 'projectId', 'teamspaceId' and 'personalId'.";
@@ -924,7 +932,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     method: "POST",
     path: "/api/v1/files/{fileId}/page",
     summary: "Create a page from a Markdown file",
-    description: `Needs the permission to edit in the place of the file, where the page lies. Takes the current version of a file that ends in .md or .markdown, is valid UTF-8 and has at most ${CONTENT_MAX_BYTES} bytes, otherwise 400 or 413; a blocked one answers 403 file_blocked. The title comes from the front matter, else from the first heading, which the content then lacks, else from the file name. The file stays as it is, and later changes of one do not reach the other. Returns the page without its content, with notes on what it does not hold as the file says it.`,
+    description: `Needs the permission to edit in the place of the file, where the page lies, so a file of a base answers 400. Takes the current version of a file that ends in .md or .markdown, is valid UTF-8 and has at most ${CONTENT_MAX_BYTES} bytes, otherwise 400 or 413; a blocked one answers 403 file_blocked. The title comes from the front matter, else from the first heading, which the content then lacks, else from the file name. The file stays as it is, and later changes of one do not reach the other. Returns the page without its content, with notes on what it does not hold as the file says it.`,
     params: pageFromFileParamsSchema,
     body: pageFromFileSchema,
     responses: { 201: pageCreatedSchema },
