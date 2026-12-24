@@ -171,6 +171,36 @@ test("shares a view with „oder“, sorting and groups, and keeps a personal on
   await expect(wine(other, "Knapp")).toBeVisible();
 });
 
+test("keeps the views in their place while the page comes to life", async ({
+  page,
+  member,
+}) => {
+  const base = addWines(member);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await member.signIn();
+  let release = () => {};
+  const released = new Promise<void>((done) => (release = done));
+  await page.route("**/*.js*", async (route) => {
+    await released;
+    await route.continue();
+  });
+  // Another font would move the views as well.
+  await page.route("**/*.woff2", (route) => route.abort());
+  await page.goto(base.path, { waitUntil: "commit" });
+  const all = view(page, "Alle Einträge");
+  await expect(all).toBeVisible();
+  const before = await all.boundingBox();
+  expect(
+    await all.evaluate((link) =>
+      Object.keys(link).some((key) => key.startsWith("__reactProps")),
+    ),
+  ).toBe(false);
+  release();
+  await hydrated(button(page, "Weine"));
+  await hydrated(button(page, "Aktionen für Tabelle Weine"));
+  expect(await all.boundingBox()).toEqual(before);
+});
+
 test("opens a view whose field is gone and says so", async ({
   page,
   member,

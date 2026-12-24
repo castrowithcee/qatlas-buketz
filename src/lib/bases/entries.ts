@@ -22,6 +22,8 @@ import {
   type EntryRow,
 } from "./entry";
 import { seesTable } from "./fields";
+import type { FormulaReading } from "./formula-live";
+import { addFormulas, calculateWritten } from "./formula-results";
 import { MAX_WRITTEN_ENTRIES, normalizeBaseDescription } from "./rules";
 import { UUID, type Refused } from "./shared";
 
@@ -36,6 +38,7 @@ async function selectEntry(
   client: PoolClient,
   tableId: string,
   entryId: string,
+  reading?: FormulaReading,
 ): Promise<BaseEntry | null> {
   if (!UUID.test(entryId)) return null;
   const { rows } = await client.query<EntryRow>(
@@ -46,7 +49,10 @@ async function selectEntry(
   if (!rows[0]) return null;
   const shape = await loadShape(client, tableId);
   const entries = [toEntry(rows[0], shape)];
-  return (await addLinked(client, tableId, shape, entries))[0]!;
+  const linked = await addLinked(client, tableId, shape, entries);
+  return (
+    await addFormulas(client, tableId, shape, linked, undefined, reading)
+  )[0]!;
 }
 
 /** One entry; null when it does not exist in this table for the actor. */
@@ -55,10 +61,12 @@ export function getBaseEntry(
   baseId: string,
   tableId: string,
   entryId: string,
+  /** Shared with the other queries of a request. */
+  reading?: FormulaReading,
 ): Promise<BaseEntry | null> {
   return withActingAccount(actor, async (client) =>
     (await seesTable(client, baseId, tableId))
-      ? selectEntry(client, tableId, entryId)
+      ? selectEntry(client, tableId, entryId, reading)
       : null,
   );
 }
@@ -569,6 +577,10 @@ async function writeEntries(
     const versions = written.get(entry.baseId) ?? new Map<string, number>();
     written.set(entry.baseId, versions.set(entry.id, entry.version));
   }
+  await calculateWritten(
+    client,
+    [...written.values()].flatMap((versions) => [...versions.keys()]),
+  );
   for (const [projectId, versions] of written) {
     await recordChanges(
       client,
