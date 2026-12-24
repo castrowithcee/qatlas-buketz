@@ -22,8 +22,8 @@ import {
   type Kind,
   type Who,
 } from "./ort-loeschen-daten";
+import { heldBy, isStored, keysIn, MAY_NAME, rowsNaming } from "./nothing-left";
 import {
-  compose,
   filesScanned,
   psql,
   psqlConnection,
@@ -96,79 +96,6 @@ function session(role: "postgres" | "buketz_app") {
     close: () => stdin!.end(),
   };
 }
-
-/** The ids of all that goes with a place, by the foreign keys, and the keys of its contents. */
-const heldBy = (id: string) =>
-  admin(`CREATE TEMP TABLE held (id text PRIMARY KEY);
-INSERT INTO held SELECT '${id}' UNION
-  SELECT tp.task_id::text FROM app.task_project tp WHERE tp.project_id = '${id}' AND NOT EXISTS (
-    SELECT 1 FROM app.task_project o WHERE o.task_id = tp.task_id AND o.project_id <> tp.project_id);
-DO $$
-DECLARE
-  r record;
-  n bigint := 0;
-BEGIN
-  WHILE n < (SELECT count(*) FROM held) LOOP
-    n := (SELECT count(*) FROM held);
-    FOR r IN
-      SELECT c.conrelid::regclass AS child, a.attname AS via
-        FROM pg_constraint c
-       CROSS JOIN LATERAL unnest(c.conkey, c.confkey) k(own, other)
-        JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.own
-        JOIN pg_attribute o ON o.attrelid = c.confrelid AND o.attnum = k.other AND o.attname = 'id'
-       WHERE c.contype = 'f' AND c.confdeltype = 'c' AND c.connamespace = 'app'::regnamespace
-         AND EXISTS (SELECT 1 FROM pg_attribute i
-                      WHERE i.attrelid = c.conrelid AND i.attname = 'id' AND NOT i.attisdropped)
-    LOOP
-      EXECUTE format('INSERT INTO held SELECT id::text FROM %s WHERE %I::text IN (SELECT id FROM held)
-                      ON CONFLICT DO NOTHING', r.child, r.via);
-    END LOOP;
-  END LOOP;
-END $$;
-INSERT INTO held SELECT v.storage_key FROM app.file_version v WHERE v.file_id::text IN (SELECT id FROM held)
-  UNION SELECT u.storage_key FROM app.file_upload u WHERE '${id}' IN (u.project_id::text, u.teamspace_id::text, u.base_id::text)
-  UNION SELECT c.storage_key FROM app.page_import_content c WHERE c.import_id::text IN (SELECT id FROM held);
-SELECT string_agg(id, ' ') FROM held;`).split(" ");
-
-/**
- * How many rows of every table name one of these anywhere. Of the history only its own: that of
- * another task goes on naming what it was linked with, as after the deletion of a single task.
- */
-const rowsNaming = (held: string[]): Record<string, number> =>
-  JSON.parse(
-    admin(`CREATE TEMP TABLE found (name text, n bigint);
-DO $$
-DECLARE
-  r record;
-BEGIN
-  FOR r IN SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'app'::regnamespace AND c.relkind = 'r' LOOP
-    EXECUTE format('INSERT INTO found SELECT %L, count(*) FROM app.%I x WHERE %s ~ %L', r.relname, r.relname,
-                   CASE r.relname WHEN 'task_history' THEN 'concat(x.task_id, x.project_id)' ELSE 'x::text' END,
-                   '${held.join("|")}');
-  END LOOP;
-END $$;
-SELECT json_object_agg(name, n) FROM found WHERE n > 0;`),
-  );
-/**
- * What may still name them: the id of what is gone, the log of changes and what else the server
- * forgets by itself after some time.
- */
-const MAY_NAME = ["purged", "change", "idempotency_key", "job"];
-const isStored = (key: string) =>
-  compose([
-    "exec",
-    "-T",
-    "app",
-    "sh",
-    "-c",
-    `test -e '/data/files/${key}' && echo yes || echo no`,
-  ]).trim() === "yes";
-const keysIn = (id: string) =>
-  sql(
-    `SELECT v.storage_key FROM app.file_version v JOIN app.file f ON f.id = v.file_id WHERE f.place_id = '${id}'`,
-  )
-    .split("\n")
-    .filter(Boolean);
 
 /** Deletes the place for good and shows that nothing of it is left. */
 async function leavesNothing(kind: Kind, id: string, tables: string[]) {

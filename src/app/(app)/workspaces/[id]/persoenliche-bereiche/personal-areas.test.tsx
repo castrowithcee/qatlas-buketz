@@ -11,6 +11,7 @@ import type { ComponentProps, ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   answerInspectionAction,
+  changeDepartureDaysAction,
   changeInspectionRuleAction,
   endInspectionAction,
 } from "@/app/_ui/inspection/actions";
@@ -23,7 +24,9 @@ const saved = { tone: "info", message: "Gespeichert." } as const;
 vi.mock("@/app/_ui/inspection/actions", () => ({
   answerInspectionAction: vi.fn(),
   changeInspectionRuleAction: vi.fn(),
+  changeDepartureDaysAction: vi.fn(),
   endInspectionAction: vi.fn(),
+  extendFormerAreaAction: vi.fn(),
 }));
 const mocks = vi.hoisted(() => ({
   loadInspections: vi.fn(),
@@ -33,7 +36,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/app/_ui/inspection/data", () => ({
   loadInspections: mocks.loadInspections,
 }));
-vi.mock("@/lib/inspection", () => ({ listMembersToInspect: async () => [] }));
+vi.mock("@/lib/personal", () => ({
+  listFormerAreas: async () => ({ status: "ok", areas: [] }),
+  getDepartureDays: async () => 30,
+}));
 vi.mock("@/lib/permissions", () => ({
   hasWorkspacePermission: async () => mocks.isOwner,
 }));
@@ -73,6 +79,7 @@ const rows = (more: Partial<Settings> = {}, hasOpen = false) =>
       settings={{ ...settings, ...more }}
       timeZone="Europe/Berlin"
       hasOpen={hasOpen}
+      departureDays={30}
     />,
   );
 const press = (name: string, role = "button") =>
@@ -105,6 +112,17 @@ describe("the rules", () => {
     expect(changeInspectionRuleAction).toHaveBeenLastCalledWith("w", {
       access: "off",
     });
+  });
+
+  it("save the time after the departure at once", async () => {
+    vi.mocked(changeDepartureDaysAction).mockResolvedValue(saved);
+    rows();
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Nach dem Ausscheiden"), {
+        target: { value: "90" },
+      });
+    });
+    expect(changeDepartureDaysAction).toHaveBeenCalledWith("w", 90);
   });
 
   it("say before that a looser one waits and that all members hear of it", async () => {
@@ -192,6 +210,7 @@ describe("the page", () => {
     mocks.loadInspections.mockResolvedValue({
       ...{ denied, settings, timeZone: "Europe/Berlin", bars: [] },
       opening: null,
+      members: [],
     });
     const params = Promise.resolve({ id: "w" });
     render((await PersonalAreasPage({ params })) as ReactElement);

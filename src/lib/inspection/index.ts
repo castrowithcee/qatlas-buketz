@@ -41,6 +41,10 @@ export function inspectionDenied(
 }
 
 type Person = { id: string; name: string };
+export type MemberToInspect = Person & {
+  /** When the member left the workspace, whose area is still there. Null for a member of today. */
+  leftAt: string | null;
+};
 
 /** Who may agree to an inspection of the member when the actor asks for it, by name. */
 export function listInspectionApprovers(
@@ -63,19 +67,26 @@ export function listInspectionApprovers(
 
 /**
  * Everybody whose area the actor may ask for, by name: every other member, also one without an area,
- * which only the answer to startInspection tells. Empty without the right.
+ * which only the answer to startInspection tells, and those who have left one behind. Empty without the
+ * right.
  */
 export function listMembersToInspect(
   actor: Actor,
   workspaceId: string,
-): Promise<Person[]> {
+): Promise<MemberToInspect[]> {
   if (!UUID.test(workspaceId)) return Promise.resolve([]);
   return withActingAccount(actor, async (client) => {
-    const { rows } = await client.query<Person>(
-      `SELECT u.id, u.name FROM workspace_member m JOIN auth_user u ON u.id = m.user_id
-        WHERE m.workspace_id = $1 AND m.workspace_id IN (SELECT app.workspaces_to_inspect())
-          AND m.user_id <> app.acting_account()
-        ORDER BY lower(u.name), u.id`,
+    const { rows } = await client.query<MemberToInspect>(
+      `SELECT o.id, o.name, ${instant("o.left_at")} AS "leftAt"
+         FROM (SELECT u.id, u.name, NULL::timestamptz AS left_at
+                 FROM workspace_member m JOIN auth_user u ON u.id = m.user_id
+                WHERE m.workspace_id = $1 AND m.user_id <> app.acting_account()
+               UNION ALL
+               SELECT d.member_id, COALESCE(u.name, 'Gelöschtes Konto'), d.left_at
+                 FROM personal_departure d LEFT JOIN auth_user u ON u.id = d.member_id
+                WHERE d.workspace_id = $1 AND d.purge_started_at IS NULL) o
+        WHERE $1 IN (SELECT app.workspaces_to_inspect())
+        ORDER BY lower(o.name), o.left_at, o.id`,
       [workspaceId],
     );
     return rows;
@@ -93,7 +104,7 @@ export type StartInspectionResult =
         | "own_area"
         | "invalid_reason"
         | "invalid_end"
-        /** No such member, or none with a personal area. */
+        /** Nobody of the workspace, now or before, with a personal area that is still there. */
         | "nothing_to_inspect"
         /** The workspace wants a second person and there is none. */
         | "no_approver"
