@@ -352,8 +352,11 @@ describe("managing groups", () => {
     const all = [["anna"], [main, space].sort()];
     expect(await seen("owner")).toEqual(all);
     expect(await seen("lead")).toEqual(all);
-    expect(await seen("stranger")).toEqual([["anna"], []]);
-    expect(await seen("outsider")).toBeUndefined();
+    // Manages another project, so the group is in reach and its places are not.
+    expect(await seen("guest")).toEqual([["anna"], []]);
+    for (const n of ["stranger", "outsider"] as const) {
+      expect(await seen(n), n).toBeUndefined();
+    }
   });
 
   it("is for whoever manages members, in person and with a second factor", async () => {
