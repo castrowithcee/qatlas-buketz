@@ -442,6 +442,9 @@ function LoadedLinkSheet({
       <p>
         <span className="text-muted">Ziel:</span> {goal}
       </p>
+      <p className="text-muted">
+        Ziel und Typ stehen fest. Lege für anderes ein neues Feld an.
+      </p>
       <Amount
         label={`Ein Eintrag aus ${opened.tableName} verweist auf`}
         value={multiple}

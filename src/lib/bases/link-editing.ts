@@ -2,13 +2,8 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { clientHasPlacePermission } from "@/lib/permissions";
-import { fitsResult } from "./formula-plan";
-import {
-  FITS,
-  getBaseField,
-  listBaseFields,
-  listLackingBaseFields,
-} from "./fields";
+import { FITS, fitsResult } from "./formula-plan";
+import { getBaseField, listBaseFields, listLackingBaseFields } from "./fields";
 import { LOOKUP_AGGREGATIONS, type LookupAggregation } from "./rules";
 import { UUID } from "./shared";
 import { getBaseTable } from "./tables";
