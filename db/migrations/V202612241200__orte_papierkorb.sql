@@ -18,6 +18,8 @@ CREATE TABLE app.trashed_place (
   deleted_at   timestamptz NOT NULL DEFAULT now(),
   -- Always a person, a token may not delete a place.
   deleted_by   uuid REFERENCES app.auth_user (id) ON DELETE SET NULL,
+  -- From then on the worker is deleting it for good, and nothing brings it back, see app.purge_place.
+  purge_started_at timestamptz,
   FOREIGN KEY (place_id, workspace_id, kind) REFERENCES app.place (id, workspace_id, kind) ON DELETE CASCADE
 );
 CREATE INDEX trashed_place_workspace_id_idx ON app.trashed_place (workspace_id, deleted_at);
@@ -63,7 +65,8 @@ CREATE FUNCTION app.restorable_places() RETURNS SETOF uuid
   SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT x.place_id FROM app.trashed_place x
-   WHERE app.acting_token() IS NULL AND app.trash_until(x.workspace_id, x.deleted_at) > now()
+   WHERE app.acting_token() IS NULL AND x.purge_started_at IS NULL
+     AND app.trash_until(x.workspace_id, x.deleted_at) > now()
      AND x.place_id IN (
        SELECT a.place_id FROM app.account_places_with_trash(app.acting_account(), 'project.manage') a)
 $$;

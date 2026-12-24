@@ -110,13 +110,29 @@ export const post = async <T = Row>(
 
 export const pathOf = (kind: Kind, id: string) => `/${kind}s/${id}`;
 
+/** A new place with its manager. The API adds teamspaces and bases, but no projects. */
+export async function newPlace(
+  kind: Kind,
+  name: string,
+  by: Name = "manager",
+): Promise<{ id: string; version: number }> {
+  if (kind !== "project") {
+    return post(`/workspaces/${ws.own}/${kind}s`, { name }, by);
+  }
+  const id = randomUUID();
+  admin(
+    `INSERT INTO app.project (id, workspace_id, name) VALUES ('${id}', '${ws.own}', '${name}');`,
+  );
+  enter(kind, id, by, "manager");
+  return { id, version: versionOf(kind, id) };
+}
 /** A new place of the manager, with others who edit in it. */
 export async function place(
   kind: Kind,
   name: string,
   ...editors: Name[]
 ): Promise<string> {
-  const { id } = await post(`/workspaces/${ws.own}/${kind}s`, { name });
+  const { id } = await newPlace(kind, name);
   for (const n of editors) enter(kind, id, n);
   return id;
 }

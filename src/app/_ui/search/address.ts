@@ -36,6 +36,10 @@ export const TRASH_KINDS: Partial<
     below: ["Unterseite", "Unterseiten"],
   },
   file: { places: ["project", "teamspace"] },
+  // A place only comes back as itself.
+  project: { places: [] },
+  teamspace: { places: [] },
+  base: { places: [] },
 };
 
 /** Every kind belongs to one tab. */

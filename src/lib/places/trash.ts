@@ -17,7 +17,8 @@ import { lockPlace } from "./members";
  * from everybody, so all that is in it is gone at once and comes back as it was. Nothing in it is
  * touched. Only the operations here reach a deleted place, and only for a person who would manage
  * it without the trash: a token neither deletes nor restores one. When the time its workspace keeps
- * the trash is over (app.trash_until), it cannot be restored any more.
+ * the trash is over (app.trash_until), it cannot be restored any more, and the worker deletes it for
+ * good, see purge.ts.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

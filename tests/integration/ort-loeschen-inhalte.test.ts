@@ -5,6 +5,7 @@ import {
   call,
   get,
   ids,
+  newPlace,
   ok,
   pathOf,
   place,
@@ -328,11 +329,7 @@ INSERT INTO app.project_field (workspace_id, project_id, definition_id, target, 
 
   it("does not tell of other projects that its manager does not see", async () => {
     const goes = await place("project", "Mit Verborgenem");
-    const { id: hidden } = await post(
-      `/workspaces/${ws.own}/projects`,
-      { name: "Verborgen" },
-      "leaver",
-    );
+    const { id: hidden } = await newPlace("project", "Verborgen", "leaver");
     const task = await newTask(goes, "Auch verborgen");
     sql(
       `INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES ('${task.id}', '${hidden}', '${ws.own}')`,

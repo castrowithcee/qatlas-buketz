@@ -54,7 +54,7 @@ const hitShape = {
     })
     .meta({
       description:
-        "One place where the account sees the object, the one asked for with place. In the trash one where it may edit. Other places stay unnamed.",
+        "One place where the account sees the object, the one asked for with place. In the trash one where it may edit, of a deleted place the place itself. Other places stay unnamed.",
     }),
   excerpt: z
     .object({ text: z.string(), matches: matchesSchema })
@@ -108,7 +108,10 @@ const hitShape = {
         .array(
           z.object({ id: z.uuid(), kind: placeKindSchema, name: z.string() }),
         )
-        .meta({ description: "Where it was, as far as the account sees it." }),
+        .meta({
+          description:
+            "Where it was, as far as the account sees it. Empty for a deleted place.",
+        }),
       hiddenPlaces: z.int().meta({
         description: "Number of further places that the account does not see.",
       }),
@@ -208,7 +211,7 @@ const SEARCH_DESCRIPTION = [
   "A page is found by its title and by the text of its blocks, without the titles of the objects it points to. A change of the title, the place or the trash counts at once, one of the content some seconds later, at most about a minute. path names the pages above it, section the heading under which the excerpt stands.",
   "A base is found by its name and description and by the names and descriptions of its tables, which are no hits of their own.",
   "A file is found by its name, its content type and the text of its current version, some seconds after the version is released. Of a long text the first 100000 characters are searched. Name and content type rank before the text, and every word of the text counts once, so a long file does not rank higher. A file that the virus scan blocks is not found by its content. contentState tells whether the text is searched.",
-  "state=deleted searches the trash of all places instead, tasks, pages and files, with the same search language and also without q. Only places where the account may edit count. The last deleted object comes first, with q too. deletion tells who deleted it and when, without the right to see the history only the day, how many objects below come back with it, how many days are left and the version that restoring needs. Without this state nothing from the trash is found or counted.",
+  "state=deleted searches the trash of all places instead, tasks, pages and files, and the deleted projects, teamspaces and bases, with the same search language and also without q. Only places where the account may edit count, and of the deleted ones those that it may restore. Nothing in a deleted place is found, not even what was deleted before it. The last deleted object comes first, with q too. deletion tells who deleted it and when, without the right to see the history only the day, how many objects below come back with it, how many days are left and the version that restoring needs. Without this state nothing from the trash is found or counted.",
   "updatedAt and person are null without the right to see the history of the place, except for comments.",
 ].join("\n\n");
 

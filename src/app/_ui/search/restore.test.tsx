@@ -166,7 +166,13 @@ it("is always about what is deleted, whatever the address says", () => {
     within(screen.getByRole("group", { name: "Art" }))
       .getAllByRole("button")
       .map(({ textContent }) => textContent),
-  ).toEqual(["Alles 0", "Aufgaben 0", "Seiten 0", "Dateien 0"]);
+  ).toEqual([
+    "Alles 0",
+    "Aufgaben 0",
+    "Seiten 0",
+    "Dateien 0",
+    "Projekte und Teamspaces 0",
+  ]);
 });
 
 it("offers restoring only for what is deleted", () => {

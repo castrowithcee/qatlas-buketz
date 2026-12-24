@@ -11,6 +11,7 @@ import {
   ids,
   KINDS,
   leave,
+  newPlace,
   ok,
   pathOf,
   place,
@@ -485,9 +486,9 @@ describe("members who leave meanwhile", () => {
   it("are not held by a deleted place, and an owner brings it back", async () => {
     const made: { kind: Kind; id: string; version: number }[] = [];
     for (const kind of KINDS) {
-      const { id, version } = await post(
-        `/workspaces/${ws.own}/${kind}s`,
-        { name: `Verwaist ${kind}` },
+      const { id, version } = await newPlace(
+        kind,
+        `Verwaist ${kind}`,
         "leaver",
       );
       enter(kind, id, "member");
