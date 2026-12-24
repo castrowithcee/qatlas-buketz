@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
+import { createApiTokenValue } from "@/lib/tokens/token";
 import {
   countWorkspaceTaskGroups,
   getMyTaskSetup,
@@ -15,8 +16,9 @@ import {
   givenViews,
   listMyViews,
   removeMyView,
+  type MyView,
 } from "@/lib/views/my-tasks";
-import { psql, psqlSession } from "./stack";
+import { baseUrl, psql, psqlSession } from "./stack";
 
 // The tasks of one account across the projects of a workspace and its saved views: the operations
 // against the runtime role through psql-db.ts. Everything is created and removed with SQL.
@@ -34,6 +36,14 @@ const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
   string
 >;
 const actor = (name: Name): Actor => ({ accountId: ids[name] });
+// "single" belongs to "me" and reaches the first project only.
+const tokens = {
+  me: createApiTokenValue(),
+  other: createApiTokenValue(),
+  stranger: createApiTokenValue(),
+  single: createApiTokenValue(),
+};
+type Who = keyof typeof tokens;
 const ws = { own: randomUUID(), other: randomUUID() };
 const project = {
   first: randomUUID(),
@@ -125,7 +135,11 @@ INSERT INTO app.project (id, workspace_id, name) VALUES
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES
   ${[member("me", "first"), member("me", "second"), member("me", "archived"), member("other", "first")].join(",")};
 ${inserts.join("\n")}
-UPDATE app.project SET archived_at = now() WHERE id = '${project.archived}';`,
+UPDATE app.project SET archived_at = now() WHERE id = '${project.archived}';
+INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
+  ${names.map((n) => `('${ids[n]}', 'ma ${run}', '${tokens[n].hash}', '${tokens[n].displayPrefix}')`).join(",")};
+INSERT INTO app.api_token (user_id, name, token_hash, prefix, workspace_ids, project_ids) VALUES
+  ('${ids.me}', 'ma single ${run}', '${tokens.single.hash}', '${tokens.single.displayPrefix}', '{}', ARRAY['${project.first}']::uuid[]);`,
   );
   expect(out).not.toContain("ERROR");
 });
@@ -291,5 +305,165 @@ describe("the views of the own tasks", () => {
     }
     expect(await listMyViews(actor("me"), ws.own)).toEqual(given());
     expect(stored()).toBe("0");
+  });
+
+  const VIEWS = `/api/v1/workspaces/${ws.own}/my-task-views`;
+  const send = (
+    method: "GET" | "POST" | "PATCH" | "DELETE",
+    path: string,
+    who: Who,
+    body?: object,
+    headers: Record<string, string> = {},
+  ) =>
+    fetch(new URL(path, baseUrl), {
+      method,
+      headers: {
+        Authorization: `Bearer ${tokens[who].token}`,
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...(method === "GET" ? {} : { "Idempotency-Key": randomUUID() }),
+        ...headers,
+      },
+      body: body && JSON.stringify(body),
+    });
+  async function answer<T>(response: Response, status = 200): Promise<T> {
+    const body = await response.json();
+    expect(response.status, JSON.stringify(body)).toBe(status);
+    return body;
+  }
+  const list = async (query = "", who: Who = "me") =>
+    answer<{ data: MyView[]; nextCursor: string | null }>(
+      await send("GET", `${VIEWS}${query}`, who),
+    );
+  const remove = async (view: MyView, who: Who = "me") =>
+    (
+      await send("DELETE", `${VIEWS}/${view.id}`, who, undefined, {
+        "If-Match": String(view.version),
+      })
+    ).status;
+
+  it("are managed through the API like in the app", async () => {
+    const core = given().map(({ id, name, version }) => ({
+      id,
+      name,
+      given: true,
+      version,
+    }));
+    expect(await list()).toEqual({ data: core, nextCursor: null });
+    const page = await list("?limit=3");
+    const rest = await list(
+      `?limit=3&cursor=${encodeURIComponent(page.nextCursor!)}`,
+    );
+    expect([...page.data, ...rest.data]).toEqual(core);
+    const [first] = given();
+    expect(
+      await answer(await send("GET", `${VIEWS}/${first!.id}`, "me")),
+    ).toMatchObject({
+      ...first,
+      resolved: { query: expect.stringContaining("deadline"), ignored: [] },
+    });
+    expect(stored()).toBe("0");
+
+    const key = { "Idempotency-Key": randomUUID() };
+    const body = {
+      name: "Agent",
+      presentation: "board",
+      options: { columns: "projekt", filters: { projekt: [project.second] } },
+    };
+    const view = await answer<MyView>(
+      await send("POST", VIEWS, "me", body, key),
+      201,
+    );
+    expect(view).toMatchObject({
+      name: "Agent",
+      given: false,
+      presentation: "board",
+      options: { ...body.options, group: "keine", sort: "deadline" },
+      version: 1,
+    });
+    expect(
+      await answer(await send("POST", VIEWS, "me", body, key), 201),
+    ).toEqual(view);
+    // The page reads the same.
+    expect(await names()).toEqual([...core.map(({ name }) => name), "Agent"]);
+
+    const moved = await answer<MyView>(
+      await send("PATCH", `${VIEWS}/${view.id}`, "me", {
+        version: 1,
+        name: "Von mir",
+        after: first!.id,
+      }),
+    );
+    expect(moved).toMatchObject({ name: "Von mir", version: 2 });
+    expect((await list()).data.map(({ name, given }) => [name, given])).toEqual(
+      [
+        ["Offen", true],
+        ["Von mir", false],
+        ["Abgeschlossen", true],
+        ["Nach Projekt", true],
+        ["Alle", true],
+      ],
+    );
+    const renamed = await answer<MyView>(
+      await send("PATCH", `${VIEWS}/${first!.id}`, "me", {
+        version: 1,
+        name: "Zu tun",
+      }),
+    );
+    expect(renamed).toMatchObject({ given: false, version: 2 });
+    await answer(
+      await send("PATCH", `${VIEWS}/${view.id}`, "me", {
+        version: 1,
+        name: "x",
+      }),
+      409,
+    );
+    for (const filters of [
+      { projekt: [project.hidden] },
+      { unbekannt: ["x"] },
+    ]) {
+      const refused = await answer<{ error: { field: string } }>(
+        await send("PATCH", `${VIEWS}/${view.id}`, "me", {
+          version: 2,
+          options: { filters },
+        }),
+        400,
+      );
+      expect(refused.error.field).toBe("options");
+    }
+    expect(await remove(moved)).toBe(204);
+  });
+
+  it("are out of reach of others and of a token for single projects", async () => {
+    const view = await answer<MyView>(
+      await send("POST", VIEWS, "me", {
+        name: "Meine",
+        presentation: "list",
+        options: {},
+      }),
+      201,
+    );
+    expect((await list("", "other")).data.map(({ id }) => id)).toEqual(
+      givenViews(actor("other"), ws.own).map(({ id }) => id),
+    );
+    for (const who of ["other", "stranger", "single"] as const) {
+      const one = `${VIEWS}/${view.id}`;
+      await answer(await send("GET", one, who), 404);
+      await answer(
+        await send("PATCH", one, who, { version: 1, name: "x" }),
+        404,
+      );
+      expect(await remove(view, who)).toBe(404);
+      if (who === "other") continue;
+      await answer(await send("GET", VIEWS, who), 404);
+      await answer(
+        await send("POST", VIEWS, who, {
+          name: "x",
+          presentation: "list",
+          options: {},
+        }),
+        404,
+      );
+    }
+    expect((await list()).data.at(-1)).toMatchObject({ name: "Meine" });
   });
 });
