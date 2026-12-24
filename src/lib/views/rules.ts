@@ -45,18 +45,18 @@ const optionsSchema = <C extends string>(
     });
 
 export const viewOptionsSchema = optionsSchema(["status", "abschnitt"]);
-/** Of "Meine Aufgaben", whose board can also have a column per project. */
-export const myViewOptionsSchema = optionsSchema([
-  "status",
-  "abschnitt",
-  "projekt",
-]);
+/** Of "Meine Aufgaben", which spans projects: their sections and order mean nothing there. */
+export const myViewOptionsSchema = optionsSchema(["status", "projekt"], {
+  group: "keine",
+  sort: "deadline",
+});
 /** Of the project overview. */
 export const projectViewOptionsSchema = optionsSchema(["status"], {
   group: "keine",
   sort: "name",
 });
-export type StoredViewOptions = z.output<typeof myViewOptionsSchema>;
+export type StoredViewOptions =
+  z.output<typeof viewOptionsSchema> | z.output<typeof myViewOptionsSchema>;
 export type StoredProjectViewOptions = z.output<
   typeof projectViewOptionsSchema
 >;

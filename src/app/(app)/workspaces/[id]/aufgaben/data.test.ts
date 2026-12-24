@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { filterValueName } from "@/app/_ui/display-options";
 import { givenViews } from "@/lib/views/my-tasks";
+import { resolveOptions } from "@/lib/views/content";
+import { myViewOptionsSchema } from "@/lib/views/rules";
 import {
   filterGroups,
   groupingOf,
@@ -108,6 +110,17 @@ describe("the given views", () => {
   const items = myViewItems(views, "/w", source);
   const open = (query: string) =>
     openDisplay(new URLSearchParams(query), items, source);
+
+  it("are what every saved view starts from: options the page offers", () => {
+    const bare = myViewOptionsSchema.parse({});
+    expect(resolveOptions(bare, source)).toMatchObject({
+      options: { group: "keine", sort: "deadline", columns: "status" },
+      ignored: [],
+    });
+    expect(
+      myViewOptionsSchema.safeParse({ columns: "abschnitt" }).success,
+    ).toBe(false);
+  });
 
   it("keep their ids and leave nothing out", () => {
     expect(views.map(({ name }) => name)).toEqual([

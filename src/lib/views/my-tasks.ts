@@ -1,9 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
+import { loadMyTasks } from "@/app/(app)/workspaces/[id]/aufgaben/data";
+import { viewQuery } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/view-options";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { resolveOptions, type IgnoredPart } from "./content";
 import {
   myViewOptionsSchema,
   normalizeViewName,
@@ -17,6 +20,7 @@ import {
   selectView,
   selectViewsSql,
   UUID,
+  type TaskViewCursor,
 } from "./workspace";
 
 /**
@@ -30,6 +34,8 @@ export type MyView = {
   name: string;
   presentation: Presentation;
   options: StoredViewOptions;
+  /** One of the given views that the account has not changed yet. */
+  given: boolean;
   version: number;
 };
 
@@ -88,25 +94,73 @@ export const givenViews = (actor: Actor, workspaceId: string): MyView[] =>
     name,
     presentation,
     options: myViewOptionsSchema.parse(options),
+    given: true,
     version: 1,
   }));
 
+const isGiven = (actor: Actor, workspaceId: string, id: string) =>
+  givenViews(actor, workspaceId).some((view) => view.id === id);
+
+type StoredRow = Omit<MyView, "given"> & { position: string };
+
+const toView = (
+  actor: Actor,
+  workspaceId: string,
+  { id, name, presentation, options, version }: StoredRow,
+): MyView => ({
+  id,
+  name,
+  presentation,
+  options,
+  given: version === 1 && isGiven(actor, workspaceId, id),
+  version,
+});
+
+/** The stored views in their order, `limit` of them behind a position when asked for a page. */
 async function stored(
   client: PoolClient,
   actor: Actor,
   workspaceId: string,
-): Promise<MyView[]> {
-  const result = await client.query<MyView>(
-    `${selectViewsSql("my_tasks")} ORDER BY workspace_view.position, id`,
-    [workspaceId, actor.accountId],
+  page: { after: TaskViewCursor | null; limit: number | null } = {
+    after: null,
+    limit: null,
+  },
+): Promise<StoredRow[]> {
+  const result = await client.query<StoredRow>(
+    `${selectViewsSql("my_tasks")}
+        AND ($3::numeric IS NULL OR (position, id) > ($3::numeric, $4::uuid))
+      ORDER BY workspace_view.position, id LIMIT $5`,
+    [
+      workspaceId,
+      actor.accountId,
+      page.after?.position ?? null,
+      page.after?.id ?? null,
+      page.limit,
+    ],
   );
-  return result.rows.map(({ id, name, presentation, options, version }) => ({
-    id,
-    name,
-    presentation,
-    options,
-    version,
+  return result.rows;
+}
+
+/** The given views with the positions they get once they are stored. */
+const givenRows = (actor: Actor, workspaceId: string): StoredRow[] =>
+  givenViews(actor, workspaceId).map((view, at) => ({
+    ...view,
+    position: String(at + 1),
   }));
+
+/** The view as the account has it, stored or not. */
+async function findView(
+  client: PoolClient,
+  actor: Actor,
+  workspaceId: string,
+  viewId: string,
+): Promise<MyView | null> {
+  if (!UUID.test(viewId) || !(await reaches(client, workspaceId))) return null;
+  const id = viewId.toLowerCase();
+  const rows = await stored(client, actor, workspaceId);
+  const known = rows.length > 0 ? rows : givenRows(actor, workspaceId);
+  const row = known.find((view) => view.id === id);
+  return row ? toView(actor, workspaceId, row) : null;
 }
 
 /** Stores the given views unless the account has views. Takes the lock on their order. */
@@ -140,7 +194,7 @@ async function toChange(
 ) {
   if (!UUID.test(viewId) || !(await reaches(client, workspaceId))) return null;
   const id = viewId.toLowerCase();
-  if (givenViews(actor, workspaceId).some((view) => view.id === id)) {
+  if (isGiven(actor, workspaceId, id)) {
     await keepGiven(client, actor, workspaceId);
   } else {
     await lockViewOrder(client, actor, workspaceId);
@@ -155,28 +209,106 @@ export function listMyViews(
 ): Promise<MyView[] | null> {
   return withActingAccount(actor, async (client) => {
     if (!(await reaches(client, workspaceId))) return null;
-    const views = await stored(client, actor, workspaceId);
-    return views.length > 0 ? views : givenViews(actor, workspaceId);
+    const rows = await stored(client, actor, workspaceId);
+    return rows.length > 0
+      ? rows.map((row) => toView(actor, workspaceId, row))
+      : givenViews(actor, workspaceId);
   });
 }
 
-type Refused = { status: "invalid_name" | "invalid_options" | "not_found" };
+/** listMyViews page by page. */
+export function listMyViewsPage(
+  actor: Actor,
+  workspaceId: string,
+  { limit, after }: { limit: number; after: TaskViewCursor | null },
+): Promise<{ items: MyView[]; next: TaskViewCursor | null } | null> {
+  return withActingAccount(actor, async (client) => {
+    if (!(await reaches(client, workspaceId))) return null;
+    let rows = await stored(client, actor, workspaceId, {
+      after,
+      limit: limit + 1,
+    });
+    if (
+      rows.length === 0 &&
+      (!after || (await stored(client, actor, workspaceId)).length === 0)
+    ) {
+      rows = givenRows(actor, workspaceId).filter(
+        ({ position }) => !after || Number(position) > Number(after.position),
+      );
+    }
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      items: page.map((row) => toView(actor, workspaceId, row)),
+      next:
+        last && rows.length > limit
+          ? { position: last.position, id: last.id }
+          : null,
+    };
+  });
+}
 
-export function createMyView(
+/** The view as it opens for the account: what no longer exists is left out and named. */
+export async function resolveMyView(
+  actor: Actor,
+  workspaceId: string,
+  viewId: string,
+) {
+  const view = await withActingAccount(actor, (client) =>
+    findView(client, actor, workspaceId, viewId),
+  );
+  const loaded = view && (await loadMyTasks(actor, workspaceId));
+  if (!view || !loaded) return null;
+  const { options, ignored } = resolveOptions(view.options, loaded.source);
+  const query = viewQuery({ ...options, presentation: view.presentation });
+  return { view, options, query, ignored };
+}
+
+type InvalidOptions = {
+  status: "invalid_options";
+  /** The parts the page does not offer, none when the shape is wrong. */
+  ignored: IgnoredPart[];
+};
+type Refused = InvalidOptions | { status: "invalid_name" | "not_found" };
+
+/** New content is taken only when the display options of the page understand all of it. */
+async function checkOptions(
+  actor: Actor,
+  workspaceId: string,
+  input: unknown,
+): Promise<
+  | { status: "ok"; options: StoredViewOptions }
+  | InvalidOptions
+  | { status: "not_found" }
+> {
+  const parsed = myViewOptionsSchema.safeParse(input);
+  if (!parsed.success) return { status: "invalid_options", ignored: [] };
+  const loaded = await loadMyTasks(actor, workspaceId);
+  if (!loaded) return { status: "not_found" };
+  const { ignored } = resolveOptions(parsed.data, loaded.source);
+  return ignored.length > 0
+    ? { status: "invalid_options", ignored }
+    : { status: "ok", options: parsed.data };
+}
+
+export async function createMyView(
   actor: Actor,
   workspaceId: string,
   input: { name: string; presentation: Presentation; options: unknown },
-): Promise<
-  { status: "created"; view: { id: string; name: string } } | Refused
-> {
+): Promise<{ status: "created"; view: MyView } | Refused> {
+  // Judged in this order: access, name, options. The options need transactions of their own.
+  const reached = await withActingAccount(actor, (client) =>
+    reaches(client, workspaceId),
+  );
+  if (!reached) return { status: "not_found" };
+  const name = normalizeViewName(input.name);
+  if (name === null) return { status: "invalid_name" };
+  const checked = await checkOptions(actor, workspaceId, input.options);
+  if (checked.status !== "ok") return checked;
   return withActingAccount(actor, async (client) => {
     if (!(await reaches(client, workspaceId))) {
       return { status: "not_found" as const };
     }
-    const name = normalizeViewName(input.name);
-    if (name === null) return { status: "invalid_name" as const };
-    const parsed = myViewOptionsSchema.safeParse(input.options);
-    if (!parsed.success) return { status: "invalid_options" as const };
     await keepGiven(client, actor, workspaceId);
     const id = randomUUID();
     await insertView(client, actor, workspaceId, {
@@ -184,14 +316,15 @@ export function createMyView(
       kind: "my_tasks",
       name,
       presentation: input.presentation,
-      options: parsed.data,
+      options: checked.options,
     });
-    return { status: "created" as const, view: { id, name } };
+    const view = (await findView(client, actor, workspaceId, id))!;
+    return { status: "created" as const, view };
   });
 }
 
 /** Renames a view, changes what it shows or moves it directly behind another one (null: front). */
-export function changeMyView(
+export async function changeMyView(
   actor: Actor,
   workspaceId: string,
   viewId: string,
@@ -203,22 +336,25 @@ export function changeMyView(
     after?: string | null;
   },
 ): Promise<
-  | { status: "changed"; name: string }
+  | { status: "changed"; view: MyView }
   | { status: "invalid_after" }
   | Refused
   | VersionConflict
 > {
+  // Judged before the input, so that a hidden view answers like a missing one.
+  const known = await withActingAccount(actor, (client) =>
+    findView(client, actor, workspaceId, viewId),
+  );
+  if (!known) return { status: "not_found" };
+  const name =
+    change.name === undefined ? undefined : normalizeViewName(change.name);
+  if (name === null) return { status: "invalid_name" };
+  const checked =
+    change.options === undefined
+      ? undefined
+      : await checkOptions(actor, workspaceId, change.options);
+  if (checked && checked.status !== "ok") return checked;
   return withActingAccount(actor, async (client) => {
-    const name =
-      change.name === undefined ? undefined : normalizeViewName(change.name);
-    if (name === null) return { status: "invalid_name" as const };
-    const parsed =
-      change.options === undefined
-        ? undefined
-        : myViewOptionsSchema.safeParse(change.options);
-    if (parsed && !parsed.success) {
-      return { status: "invalid_options" as const };
-    }
     const before = await toChange(client, actor, workspaceId, viewId);
     if (!before) return { status: "not_found" as const };
     const conflict = await lockVersion(
@@ -251,11 +387,12 @@ export function changeMyView(
         before.id,
         name ?? before.name,
         change.presentation ?? before.presentation,
-        JSON.stringify(parsed ? parsed.data : before.options),
+        JSON.stringify(checked ? checked.options : before.options),
         position,
       ],
     );
-    return { status: "changed" as const, name: name ?? before.name };
+    const view = (await findView(client, actor, workspaceId, before.id))!;
+    return { status: "changed" as const, view };
   });
 }
 
