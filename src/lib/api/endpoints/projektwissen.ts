@@ -537,9 +537,9 @@ const readerSchema = z.object({
   }),
   external: z.boolean().meta({ description: "A guest of the workspace." }),
 });
-const copyLeftField = z.boolean().optional().meta({
+export const copyLeftField = z.boolean().optional().meta({
   description:
-    "Copies the files that would stay for the target and lets the pages show the copies: as new files with their current released version. false without it.",
+    "Copies the files that would stay for the target and lets what moves show the copies: as new files with their current released version. false without it.",
 });
 export const pagePlaceSchema = z
   .strictObject({
@@ -557,7 +557,7 @@ const pageFilesShape = {
   }),
   left: z.array(z.object({ id: z.uuid(), name: z.string() })).meta({
     description:
-      "Those that stay, because another page, also one in the trash, a task or an import still uses them. A page in a personal area that the account does not see does not count.",
+      "Those that stay, because another page or board, also one in the trash, a task or an import still uses them. A page or board in a personal area that the account does not see does not count.",
   }),
   leftHidden: z.int().meta({
     description: "How many more stay that the account does not see.",

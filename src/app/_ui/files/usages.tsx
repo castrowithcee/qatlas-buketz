@@ -9,7 +9,13 @@ import {
 import { Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
 
-/** Which tasks and pages use a file. Without `first` they load when it is shown. */
+export const USAGE_NOUNS = {
+  board: "Board",
+  page: "Seite",
+  task: "Aufgabe",
+};
+
+/** Which tasks, pages and boards use a file. Without `first` they load when it is shown. */
 export function FileUsages({
   workspaceId,
   file,
@@ -36,7 +42,11 @@ export function FileUsages({
   const focusFrom = useRef<number | null>(null);
   useEffect(() => {
     if (focusFrom.current === null) return;
-    list.current?.querySelectorAll("a")[focusFrom.current]?.focus();
+    // A board has no link.
+    [...(list.current?.children ?? [])]
+      .slice(focusFrom.current)
+      .flatMap((item) => item.querySelector("a") ?? [])[0]
+      ?.focus();
     focusFrom.current = null;
   }, [usages]);
 
@@ -89,14 +99,18 @@ export function FileUsages({
           {usages.items.map((usage) => (
             <li key={`${usage.kind} ${usage.id}`} className="break-words">
               <span className="text-muted">
-                {usage.kind === "task" ? "Aufgabe: " : "Seite: "}
+                {`${USAGE_NOUNS[usage.kind]}: `}
               </span>
-              <Link
-                href={usage.href}
-                className="min-h-target inline-flex items-center underline"
-              >
-                {usage.title}
-              </Link>
+              {usage.href ? (
+                <Link
+                  href={usage.href}
+                  className="min-h-target inline-flex items-center underline"
+                >
+                  {usage.title}
+                </Link>
+              ) : (
+                usage.title
+              )}
               <span className="text-muted">{` (${usage.placeName})`}</span>
             </li>
           ))}

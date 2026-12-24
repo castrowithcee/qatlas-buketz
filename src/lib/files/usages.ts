@@ -3,15 +3,16 @@ import { withActingAccount } from "@/lib/db";
 import type { ContentPlaceKind } from "@/lib/permissions";
 
 /**
- * Where a file is used: the tasks it is attached to and the pages that show it. Row level security
- * shows those the actor sees; of the others it learns the number, without pages in personal areas.
+ * Where a file is used: the tasks it is attached to, the pages that show it and the boards that show it
+ * or link to it. Row level security shows those the actor sees; of the others it learns the number,
+ * without pages and boards in personal areas.
  * A usage gives no access.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type FileUsage = {
-  kind: "page" | "task";
+  kind: "board" | "page" | "task";
   id: string;
   title: string;
   /** Where it lies; of a task the project of the attachment. */
@@ -42,12 +43,24 @@ export function listFileUsages(
     // One extra row tells whether another page follows.
     const { rows } = await client.query<FileUsage>(
       `SELECT * FROM (
-         (SELECT 'page' AS kind, p.id, p.title,
+         (SELECT 'board' AS kind, b.id, b.name AS title,
+                 pl.kind AS "placeKind", b.place_id AS "placeId",
+                 COALESCE(pr.name, ts.name, app.personal_name(b.place_id)) AS "placeName"
+            FROM (SELECT DISTINCT board_id FROM board_file_usage
+                   WHERE file_id = $1
+                     AND ($2::text IS NULL OR ($2 = 'board' AND board_id > $3::uuid))
+                   ORDER BY board_id LIMIT $4) u
+            JOIN board b ON b.id = u.board_id AND b.deleted_at IS NULL
+            JOIN place pl ON pl.id = b.place_id
+            LEFT JOIN project pr ON pr.id = b.place_id
+            LEFT JOIN teamspace ts ON ts.id = b.place_id)
+         UNION ALL
+         (SELECT 'page', p.id, p.title,
                  pl.kind AS "placeKind", p.place_id AS "placeId",
                  COALESCE(pr.name, ts.name, app.personal_name(p.place_id)) AS "placeName"
             FROM (SELECT DISTINCT page_id FROM page_file_usage
                    WHERE file_id = $1
-                     AND ($2::text IS NULL OR ($2 = 'page' AND page_id > $3::uuid))
+                     AND ($2::text IS NULL OR $2 = 'board' OR ($2 = 'page' AND page_id > $3::uuid))
                    ORDER BY page_id LIMIT $4) u
             JOIN page p ON p.id = u.page_id AND p.deleted_at IS NULL
             JOIN place pl ON pl.id = p.place_id
@@ -59,7 +72,7 @@ export function listFileUsages(
             JOIN task t ON t.id = a.task_id AND t.deleted_at IS NULL
             JOIN project pr ON pr.id = a.project_id
            WHERE a.file_id = $1
-             AND ($2::text IS NULL OR $2 = 'page' OR a.task_id > $3::uuid)
+             AND ($2::text IS NULL OR $2 <> 'task' OR a.task_id > $3::uuid)
            ORDER BY a.task_id LIMIT $4)
        ) x
        ORDER BY kind, id LIMIT $4`,
@@ -79,9 +92,10 @@ export function listFileUsages(
 }
 
 /**
- * Whether each file is used by a task or by a page other than the given ones, also by what the actor
- * does not see and what is in the trash. Files the actor does not see are not in the answer. Only
- * for operations of the server: the answer about hidden places must not reach a client as such.
+ * Whether each file is used by a task or by a page or board other than the given ones, also by what
+ * the actor does not see and what is in the trash. Files the actor does not see are not in the
+ * answer. Only for operations of the server: the answer about hidden places must not reach a client
+ * as such.
  */
 export function filesUsedOutside(
   actor: Actor,

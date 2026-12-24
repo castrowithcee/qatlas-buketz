@@ -44,7 +44,9 @@ const lostSearch = (form: FormData) => ({
 const GROUPS: [LinkKind, string][] = [
   ["task", "Aufgaben"],
   ["page", "Seiten"],
+  ["board", "Boards"],
   ["project", "Projekte"],
+  ["teamspace", "Teamspaces"],
 ];
 
 /** What an object is linked with, and for who may edit it the way to link and unlink. */

@@ -13,7 +13,7 @@ import {
   type CheckedValue,
   type FieldValue,
 } from "@/lib/fields/value";
-import type { LinkKind } from "@/lib/links";
+import type { NamedKind } from "@/lib/links";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
 import { isOrdered } from "./entry-filter";
@@ -43,7 +43,7 @@ export const FIRST_FIELD_TYPES: readonly BaseFieldType[] = [
 
 export type BaseFieldLink = {
   /** What the field links to, always one of them. */
-  kind: "entry" | LinkKind;
+  kind: "entry" | NamedKind;
   /** Whether an entry takes several links. */
   multiple: boolean;
   /** Only for entries. Null when the actor may not see the table. */
@@ -512,7 +512,7 @@ export type NewBaseFieldLink = { multiple: boolean } & (
       /** A field of that table to add for the other side. */
       otherSide?: { name: string; multiple: boolean };
     }
-  | { kind: LinkKind }
+  | { kind: NamedKind }
 );
 
 /** What a new field of type lookup reads. */

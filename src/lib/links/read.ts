@@ -5,8 +5,8 @@ import { isPrivateTaskSql, PRIVATE_PLACES } from "@/lib/places/private";
 import type { LinkKind } from "./address";
 
 /**
- * The links of a page, task or project at both ends. Row level security shows those whose two ends
- * the actor sees; of the others it learns the number.
+ * The links of an object at both ends. Row level security shows those whose two ends the actor sees;
+ * of the others it learns the number.
  */
 
 export type LinkDirection = "incoming" | "outgoing";
@@ -30,11 +30,13 @@ export type LinkList = {
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Sees the object, a task in the trash or a deleted page not. */
+/** Sees the object, one in the trash not. */
 const VISIBLE_SQL: Record<LinkKind, string> = {
   page: "SELECT 1 FROM page WHERE id = $1 AND deleted_at IS NULL",
   task: "SELECT 1 FROM task WHERE id = $1 AND deleted_at IS NULL",
   project: "SELECT 1 FROM project WHERE id = $1",
+  board: "SELECT 1 FROM board WHERE id = $1 AND deleted_at IS NULL",
+  teamspace: "SELECT 1 FROM teamspace WHERE id = $1",
 };
 
 /**
@@ -51,7 +53,9 @@ export const linkEntriesSql = (kind: string, id: string) =>
 /** The other end lies in a personal area or its projects, which are no part of an export of the workspace. */
 const PRIVATE_END = `CASE e.kind
   WHEN 'page' THEN EXISTS (SELECT 1 FROM page x WHERE x.id = e.id AND x.place_id IN (${PRIVATE_PLACES}))
+  WHEN 'board' THEN EXISTS (SELECT 1 FROM board x WHERE x.id = e.id AND x.place_id IN (${PRIVATE_PLACES}))
   WHEN 'project' THEN e.id IN (${PRIVATE_PLACES})
+  WHEN 'teamspace' THEN false
   ELSE ${isPrivateTaskSql("e.id")} END`;
 
 /** As linkEntriesSql, without the ends in personal areas, not even those that the actor sees. */
@@ -74,12 +78,14 @@ export async function selectLinks(
     `WITH entries (direction, origin, kind, id) AS (
        ${linkEntriesSql("$1", "$2")}
      )
-     SELECT e.direction, e.origin, e.kind, e.id, COALESCE(p.title, t.title, pr.name) AS title
+     SELECT e.direction, e.origin, e.kind, e.id, COALESCE(p.title, t.title, pr.name, b.name, ts.name) AS title
        FROM entries e
        LEFT JOIN page p ON e.kind = 'page' AND p.id = e.id AND p.deleted_at IS NULL
        LEFT JOIN task t ON e.kind = 'task' AND t.id = e.id AND t.deleted_at IS NULL
        LEFT JOIN project pr ON e.kind = 'project' AND pr.id = e.id
-      WHERE COALESCE(p.id, t.id, pr.id) IS NOT NULL
+       LEFT JOIN board b ON e.kind = 'board' AND b.id = e.id AND b.deleted_at IS NULL
+       LEFT JOIN teamspace ts ON e.kind = 'teamspace' AND ts.id = e.id
+      WHERE COALESCE(p.id, t.id, pr.id, b.id, ts.id) IS NOT NULL
         AND ($3::text IS NULL OR (e.direction, e.origin, e.kind, e.id) > ($3, $4, $5, $6::uuid))
       ORDER BY e.direction, e.origin, e.kind, e.id
       LIMIT $7`,

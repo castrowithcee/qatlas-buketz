@@ -1,6 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { seesObject, type LinkKind } from "@/lib/links";
+import { seesObject, type NamedKind } from "@/lib/links";
 
 /**
  * The entries whose link fields name a task, project or page. Row level security shows those of the
@@ -29,7 +29,7 @@ export type LinkingEntryPage = {
 /** One page, sorted by field and entry; null when the actor does not see the object. */
 export function listLinkingEntries(
   actor: Actor,
-  kind: LinkKind,
+  kind: NamedKind,
   id: string,
   { limit, after }: { limit: number; after: LinkingEntryCursor | null },
 ): Promise<LinkingEntryPage | null> {

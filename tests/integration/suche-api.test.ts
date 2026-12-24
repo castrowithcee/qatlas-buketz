@@ -210,6 +210,7 @@ describe("GET /api/v1/search", () => {
       base: none,
       personal: none,
       page: none,
+      board: none,
     });
     expect((await find({ q: '"Sache' })).notes).toEqual(["unclosed_quote"]);
     expect((await find({ q: "!" })).notes).toContain("no_terms");

@@ -17,13 +17,12 @@ import { SEARCH_MAX_LENGTH } from "@/lib/search/language";
 import { buttonClass } from "../button";
 import { Icon } from "../icons";
 import { Sheet } from "../sheet";
-import { countText, SEARCH_TABS, searchQuery, sumCounts } from "./address";
+import { countText, searchQuery, SHOWN_KINDS, sumCounts } from "./address";
 import { HitIcon, HitLink, HitTitle, pathText, type ShownHit } from "./hit";
 import { Marked } from "./marked";
 import { TYPING_MS } from "./use-search-address";
 
 const LIMIT = 7;
-const KINDS = SEARCH_TABS.flatMap(({ kinds }) => kinds);
 
 /** What came back for one term. */
 type Answer = { term: string; hits: ShownHit[]; total: SearchCount };
@@ -49,6 +48,7 @@ function useHits(term: string) {
       const query = new URLSearchParams({
         limit: String(LIMIT),
         archived: "false",
+        kind: SHOWN_KINDS.join(","),
         ...(term && { q: term }),
       });
       const response = await fetch(`${API_V1_PREFIX}search?${query}`, {
@@ -67,7 +67,10 @@ function useHits(term: string) {
       setAnswer({
         term,
         hits: body.data,
-        total: sumCounts(body.counts as Record<SearchKind, SearchCount>, KINDS),
+        total: sumCounts(
+          body.counts as Record<SearchKind, SearchCount>,
+          SHOWN_KINDS,
+        ),
       });
     }
     // What changed last is there without waiting.

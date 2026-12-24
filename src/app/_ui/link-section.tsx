@@ -1,12 +1,23 @@
 import type { Actor } from "@/lib/auth/actor";
-import { pagePath, projectPath, taskPath } from "@/lib/auth/routes";
+import {
+  boardPath,
+  pagePath,
+  projectPath,
+  taskPath,
+  teamspacePath,
+} from "@/lib/auth/routes";
 import { getLinkOverview, type LinkEntry } from "@/lib/links";
 import type { LinkKind } from "@/lib/links/address";
 import { LinkList, type LinkItem } from "./link-list";
+import { SHOWS_BOARDS } from "./shows-boards";
 import { statusMark } from "./status";
 
 function hrefOf(workspaceId: string, entry: LinkEntry): string | null {
   if (entry.kind === "project") return projectPath(workspaceId, entry.id);
+  if (entry.kind === "teamspace") return teamspacePath(workspaceId, entry.id);
+  if (entry.kind === "board") {
+    return entry.place && boardPath(workspaceId, entry.place, entry.id);
+  }
   if (entry.kind === "page") {
     return entry.place && pagePath(workspaceId, entry.place, entry.id);
   }
@@ -49,7 +60,10 @@ export async function LinkSection({
 }) {
   const overview = await getLinkOverview(actor, kind, id, only);
   if (!overview) return null;
-  const { entries, hidden, more, editable, statuses } = overview;
+  const { hidden, more, editable, statuses } = overview;
+  const entries = overview.entries.filter(
+    (entry) => SHOWS_BOARDS || entry.kind !== "board",
+  );
   const add = editable ? addKinds : [];
   if (entries.length === 0 && hidden === 0 && add.length === 0) return null;
   const items: LinkItem[] = entries.map((entry) => {

@@ -9,15 +9,16 @@ import {
   type CopySource,
 } from "@/lib/files";
 import { errorFields, log } from "@/lib/log";
-import { relinkFiles } from "./collab";
+import { openPage, relinkFiles } from "./collab";
 import { selectRevision } from "./content-sql";
-import { storePrepared } from "./content-write";
+import { storePrepared, type PreparedChange } from "./content-write";
 import {
   Outdated,
   readPages,
   selectPageFiles,
   shownAt,
   type CopyRefusal,
+  type FileHolders,
   type PageChange,
   type PageFiles,
   type PreparedFiles,
@@ -33,6 +34,47 @@ import { COPY_MAX_BYTES, COPY_MAX_FILES, COPY_MAX_PAGES } from "./rules";
  * the new place, and each page gets its change like any other write of the actor. Whatever is
  * different by then ends the transaction, and all of it is prepared again.
  */
+
+export const PAGES: FileHolders<PreparedChange> = {
+  async read(within, page) {
+    const stored = await within((client) => selectRevision(client, page));
+    if (!stored) return null;
+    const opened = stored.source && (await openPage(stored.source));
+    // The files of a page that cannot be read stay where they are.
+    const json = opened?.ok ? Buffer.from(opened.page).toString() : "{}";
+    return shownAt(page, stored.current, json);
+  },
+  async relink(within, page, files) {
+    const stored = await within((client) => selectRevision(client, page));
+    if (!stored) return null;
+    if (!stored.source) return "refused";
+    const result = await relinkFiles({ base: stored.source, files });
+    if (!result.ok) return "refused";
+    const { change, converted, plan, newTargets } = result;
+    const shown = shownAt(page, stored.current, change?.after ?? result.page);
+    // Within a block that only a newer version of the app knows.
+    if (files.some(([source]) => shown.files.includes(source))) {
+      return "refused";
+    }
+    return {
+      read: shownAt(page, stored.current, result.page),
+      change: change && {
+        base: stored.current,
+        converted,
+        change,
+        plan,
+        newTargets,
+        changes: [],
+        notes: [],
+        omittedNotes: 0,
+      },
+    };
+  },
+  async store(client, actor, page, change) {
+    const { status } = await storePrepared(client, actor, page, change);
+    return status === "stored";
+  },
+};
 
 type CopyPlan = {
   sources: CopySource[];
@@ -108,14 +150,16 @@ export type SelectLeaving = (
  * for it. `known` holds copies of an earlier attempt, which are used again. The caller releases or
  * discards those of the answer.
  */
-export async function prepareFiles(
+export async function prepareFiles<Change>(
+  holders: FileHolders<Change>,
   actor: Actor,
   within: Within,
   select: SelectLeaving,
   target: PagePlace | null,
   { copies: known }: Pick<PreparedFiles, "copies"> = { copies: [] },
-): Promise<PreparedFiles | CopyRefusal> {
+): Promise<PreparedFiles<Change> | CopyRefusal> {
   const read = await readPages(
+    holders,
     within,
     async (client) => (await select(client))?.pages ?? [],
   );
@@ -153,7 +197,7 @@ export async function prepareFiles(
   const copies = [...reused, ...added];
   let isReady = false;
   try {
-    const changed = await relinkPages(within, plan.pages, copies);
+    const changed = await relinkPages(holders, within, plan.pages, copies);
     if (!changed) return { status: "pages_unchangeable" };
     const pages = new Map(
       [...read, ...changed.read].map((shown) => [shown.page, shown]),
@@ -166,39 +210,21 @@ export async function prepareFiles(
 }
 
 /** The change of each page that lets it show the copies. Null when a page cannot be changed. */
-async function relinkPages(
+async function relinkPages<Change>(
+  holders: FileHolders<Change>,
   within: Within,
   pages: string[],
   copies: PreparedFiles["copies"],
-): Promise<{ read: ReadPage[]; changes: PageChange[] } | null> {
+): Promise<{ read: ReadPage[]; changes: PageChange<Change>[] } | null> {
   const files = copies.map(({ source, id }): [string, string] => [source, id]);
   const read: ReadPage[] = [];
-  const changes: PageChange[] = [];
+  const changes: PageChange<Change>[] = [];
   for (const page of pages) {
-    const stored = await within((client) => selectRevision(client, page));
-    if (!stored) continue;
-    if (!stored.source) return null;
-    const result = await relinkFiles({ base: stored.source, files });
-    if (!result.ok) return null;
-    const { change, converted, plan, newTargets } = result;
-    const shown = shownAt(page, stored.current, change?.after ?? result.page);
-    // Within a block that only a newer version of the app knows.
-    if (copies.some(({ source }) => shown.files.includes(source))) return null;
-    read.push(shownAt(page, stored.current, result.page));
-    if (!change) continue;
-    changes.push({
-      page,
-      change: {
-        base: stored.current,
-        converted,
-        change,
-        plan,
-        newTargets,
-        changes: [],
-        notes: [],
-        omittedNotes: 0,
-      },
-    });
+    const result = await holders.relink(within, page, files);
+    if (result === "refused") return null;
+    if (!result) continue;
+    read.push(result.read);
+    if (result.change) changes.push({ page, change: result.change });
   }
   return { read, changes };
 }
@@ -210,13 +236,14 @@ const isSame = (one: string[], other: string[]) =>
  * Makes the copies files of the place that the pages have moved to, and lets the pages show them.
  * Returns the ids of the copies. Throws Outdated when that is not what was prepared.
  */
-export async function storeCopies(
+export async function storeCopies<Change>(
+  { store }: FileHolders<Change>,
   client: PoolClient,
   actor: Actor,
   placeId: string,
   pages: string[],
   { left }: PageFiles,
-  { read, copies, changes }: PreparedFiles,
+  { read, copies, changes }: PreparedFiles<Change>,
 ): Promise<string[]> {
   const plan = await planCopies(client, pages, left, read);
   if (
@@ -233,8 +260,7 @@ export async function storeCopies(
   }
   await releaseCopies(client, copies, placeId);
   for (const { page, change } of changes) {
-    const { status } = await storePrepared(client, actor, page, change);
-    if (status !== "stored") throw new Outdated();
+    if (!(await store(client, actor, page, change))) throw new Outdated();
   }
   return copies.map(({ id }) => id);
 }

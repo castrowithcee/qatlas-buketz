@@ -487,6 +487,22 @@ INSERT INTO app.api_token (id, user_id, name, token_hash, prefix, workspace_ids,
   await ok(
     call("member", "PUT", `/pages/${page.shared}/links/task/${team.task}`),
   );
+  // The board leads to the page, shows its file and holds the word that finds it.
+  await ok(
+    call("member", "PUT", `/boards/${board.id}/links/page/${page.shared}`),
+  );
+  await ok(
+    call("member", "POST", `/boards/${board.id}/elements`, {
+      add: [
+        {
+          type: "text",
+          text: `${hidden.drawing} ${WORD}`,
+          link: `${new URL(baseUrl).origin}/workspaces/${ws.own}/wissen/${team.teamspace}/seiten/${page.shared}`,
+        },
+        { type: "image", file: file.plan },
+      ],
+    }),
+  );
   insertAround();
   admin(`UPDATE app.file SET only_for = '${ids.colleague}' WHERE id = '${file.restricted}';
 UPDATE app.page_version SET content = ':ref[x]{page="${page.shared}"}' WHERE page_id = '${team.page}';
@@ -512,7 +528,10 @@ COMMIT;`);
   const followed = await waitFor(
     async () =>
       sql(`SELECT (SELECT count(*) FROM app.page_file_usage WHERE page_id = '${page.shared}' AND file_id = '${file.plan}') > 0
-  AND EXISTS (SELECT 1 FROM app.search_entry WHERE kind = 'page' AND object_id = '${page.shared}' AND body LIKE '%${WORD}%')`),
+  AND EXISTS (SELECT 1 FROM app.search_entry WHERE kind = 'page' AND object_id = '${page.shared}' AND body LIKE '%${WORD}%')
+  AND EXISTS (SELECT 1 FROM app.search_entry WHERE kind = 'board' AND object_id = '${around.board}' AND body LIKE '%${WORD}%')
+  AND EXISTS (SELECT 1 FROM app.board_reference WHERE target_page_id = '${page.shared}')
+  AND EXISTS (SELECT 1 FROM app.board_file_usage WHERE file_id = '${file.plan}')`),
     (done) => done === "t",
     60_000,
     200,
@@ -561,7 +580,10 @@ describe("the answers of the API", () => {
       `/pages/${page.shared}/content?format=html`,
       `/pages/${page.shared}/links`,
       `/files/${file.elsewhere}/usages`,
+      `/files/${file.plan}/usages`,
+      `/boards/${around.board}/links`,
       `/search?q=${TITLE}`,
+      `/search?q=${WORD}&kind=board`,
     ];
     for (const address of answers) {
       const response = await get("member", address);
