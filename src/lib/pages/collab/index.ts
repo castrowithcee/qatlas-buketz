@@ -29,6 +29,7 @@ import type {
   RenderResult,
 } from "./output";
 import type { PrepareInput, PrepareResult } from "./prepare";
+import type { CountMentionsInput, CountMentionsResult } from "./mentions";
 import type { HideTargetsInput } from "./hide-targets";
 import type { MergeInput, MergeResult } from "./merge";
 import type { CompareInput } from "./compare";
@@ -122,6 +123,11 @@ export const comparePages = (
 /** Before the lock: turns the way back to a version into a change of the revision its author has read. */
 export const prepareRestore = (input: RestoreInput): Promise<RestoreResult> =>
   conversions.run("prepareRestore", input);
+
+/** Who is mentioned anew on a page or in a description since it was last counted. */
+export const countMentions = (
+  input: CountMentionsInput,
+): Promise<CountMentionsResult> => conversions.run("countMentions", input);
 
 /** Before the lock: lets the blocks of a page show other files. */
 export const relinkFiles = (input: RelinkInput): Promise<RelinkResult> =>

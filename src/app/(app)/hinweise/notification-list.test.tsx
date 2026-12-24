@@ -37,6 +37,7 @@ const mention: Notification = {
   pageId: null,
   pageTitle: null,
   commentId: "c",
+  blockId: null,
   deadlines: null,
   createdOn: "2027-01-01",
   createdAt: "2027-01-01T00:00:00.000Z",
@@ -95,6 +96,28 @@ describe("NotificationList", () => {
     expect(hidden).toMatchObject({ dateTime: "2027-01-01", time: "01.01.27" });
     render(<NotificationList first={{ items: [hidden], next: null }} />);
     expect(screen.getByRole("link").textContent).not.toContain("Ada");
+  });
+
+  it("leads to where somebody is mentioned in a description or on a page", () => {
+    const inText = { ...mention, commentId: null };
+    expect(toItem(inText)).toMatchObject({
+      href: "/workspaces/w/projekte/p/aufgaben/t#beschreibung",
+      text: "hat dich in „Dach“ erwähnt",
+      readOnOpen: true,
+    });
+    const page = {
+      ...inText,
+      taskId: null,
+      taskTitle: null,
+      pageId: "x",
+      pageTitle: "Plan",
+      blockId: "abc",
+      actor: null,
+    };
+    expect(toItem(page)).toMatchObject({
+      href: "/workspaces/w/projekte/p/dokumentation/x#block-abc",
+      text: "Du wurdest in „Plan“ erwähnt",
+    });
   });
 
   it("leads to the project or the page", () => {

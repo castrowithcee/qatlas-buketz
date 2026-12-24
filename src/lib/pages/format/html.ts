@@ -35,7 +35,7 @@ export interface HtmlOptions {
   previews?: (href: string) => LinkCard | undefined;
   /**
    * For a comparison: what happened to a node, in small letters. Added and removed text becomes `ins` and `del`,
-   * everything else gets `data-change`. Headings have no `id` then, because both states may stand on one page.
+   * everything else gets `data-change`. Blocks have no `id` then, because both states may stand on one page.
    */
   changes?: ReadonlyMap<unknown, string>;
 }
@@ -100,7 +100,8 @@ const SCHEMA: Schema = {
   attributes: {
     "*": [["dataChange", /^[a-z ]{1,50}$/]],
     ...Object.fromEntries(HEADINGS.map((tag) => [tag, ["id", ...styled]])),
-    p: [...styled, "dataPart"],
+    p: ["id", ...styled, "dataPart"],
+    tr: ["id"],
     span: ["dataBlock", "dataKind", "dataStatus", ...colors],
     a: [
       "href",
@@ -472,6 +473,15 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
     const note = state && SCAN_NOTES[state];
     return note ? [el("p", { dataBlock: "scan" }, [text(note)])] : [];
   };
+  /** Where a heading, or a notification about a mention, leads to. Each only once. */
+  const anchor = (node: Node): string | undefined => {
+    const { id } = attrsOf(node);
+    if (options.changes || !isBlockId(id) || ids.has(id)) return undefined;
+    ids.add(id);
+    return id;
+  };
+  const mentions = (content: unknown[]) =>
+    content.some((it) => typeOf(it) === "mention");
   const withChange = (node: unknown, element: Element): Element => {
     const dataChange = options.changes?.get(node);
     if (dataChange) element.properties.dataChange = dataChange;
@@ -528,16 +538,20 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
 
     switch (type) {
       case "paragraph":
-        return [el("p", style(), inline(content, options))];
+        return [
+          el(
+            "p",
+            { id: mentions(content) ? anchor(node) : undefined, ...style() },
+            inline(content, options),
+          ),
+        ];
       case "heading": {
         const depth = nodeAttr<number>(node, "level");
-        const id = attrsOf(node).id;
-        const isNew = !options.changes && isBlockId(id) && !ids.has(id);
-        if (isNew) ids.add(id);
+        const id = anchor(node);
         return [
           el(
             depth ? HEADINGS[depth - 1]! : "p",
-            { id: isNew && depth ? id : undefined, ...style() },
+            { id: depth ? id : undefined, ...style() },
             inline(content, options),
           ),
         ];
@@ -710,6 +724,9 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
       if (typeOf(row) !== "tableRow") {
         return el("tr", {}, [el("td", {}, blocks([row], level))]);
       }
+      const isNamed = contentOf(row as Node).some(
+        (cell) => isObject(cell) && mentions(contentOf(cell)),
+      );
       const cells = contentOf(row as Node).map((cell) => {
         const type = typeOf(cell);
         if (type !== "tableHeader" && type !== "tableCell") {
@@ -728,7 +745,8 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
           ),
         );
       });
-      return withChange(row, el("tr", {}, cells));
+      const id = isNamed ? anchor(row as Node) : undefined;
+      return withChange(row, el("tr", { id }, cells));
     });
   }
 

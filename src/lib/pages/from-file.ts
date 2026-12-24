@@ -109,7 +109,7 @@ export async function prepareFilePage(
         // createPage refuses the empty one when the workspace has no active type.
         type: input.type ?? creation.types[0]?.id ?? "",
         parentId: input.parentId ?? null,
-        content: converted.content,
+        content: { ...converted.content, isCopy: true },
       },
     },
   };

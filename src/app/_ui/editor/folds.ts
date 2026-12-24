@@ -134,14 +134,24 @@ export const foldsPlugin = () =>
         if (closed.length > 0) folds.set(closed, true);
         return closed.length > 0;
       };
-      /** The outline of the page leads to headings, also to those in a closed section. */
+      /** The outline of the page leads to headings and a notification to any block, also in a closed section. */
       const follow = () => {
-        const heading = document.getElementById(location.hash.slice(1));
-        if (!heading || !view.dom.contains(heading)) return;
-        const $pos = view.state.doc.resolve(view.posAtDOM(heading, 0));
-        if (open(sectionsAround($pos, true))) heading.scrollIntoView();
+        const [, id] = /^#block-(.+)$/.exec(location.hash) ?? [];
+        let at: number | undefined;
+        view.state.doc.descendants((node, pos) => {
+          if (id && at === undefined && node.attrs.id === id) at = pos;
+          return at === undefined && !node.isTextblock;
+        });
+        if (at === undefined) return;
+        open(sectionsAround(view.state.doc.resolve(at + 1), true));
+        const block = view.nodeDOM(at);
+        if (!(block instanceof HTMLElement)) return;
+        const isHeading = /^H\d$/.test(block.tagName);
+        block.scrollIntoView({ block: isHeading ? "start" : "center" });
       };
       window.addEventListener("hashchange", follow);
+      // Once the text of the server that the editor takes the place of is gone.
+      const first = requestAnimationFrame(follow);
       return {
         update({ state }, before) {
           const { $anchor, $head } = state.selection;
@@ -155,7 +165,10 @@ export const foldsPlugin = () =>
           const inContent = state.doc === before.doc;
           open([$anchor, $head].flatMap((it) => sectionsAround(it, inContent)));
         },
-        destroy: () => window.removeEventListener("hashchange", follow),
+        destroy() {
+          cancelAnimationFrame(first);
+          window.removeEventListener("hashchange", follow);
+        },
       };
     },
   });
