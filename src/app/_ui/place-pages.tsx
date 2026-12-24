@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
+import { cache, type ReactNode } from "react";
 import { DEFAULT_TIME_ZONE } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/values";
 import { encodeCursor } from "@/lib/api/query";
 import type { Actor } from "@/lib/auth/actor";
@@ -23,12 +23,20 @@ import { buttonClass } from "./button";
 import { EditablePage } from "./editable-page";
 import { EmptyState } from "./empty-state";
 import { Icon } from "./icons";
+import { LastChange } from "./last-change";
 import { LinkSection } from "./link-section";
-import { LastChange, PageBodyView } from "./page-content";
+import { PageBodyView } from "./page-content";
 import { PageCommands, PageMenu } from "./page-commands";
 import { NewPageForm } from "./page-form";
+import { PagePath } from "./page-path";
 import { PageTree, RevealPage } from "./page-tree";
-import { PAGES_PER_PART, TREE_FIELDS, type TreePage } from "./page-tree-part";
+import { NewPageLink, PageTreeButton } from "./page-tree-panel";
+import {
+  PAGES_PER_PART,
+  TREE_FIELDS,
+  type LevelPart,
+  type TreePage,
+} from "./page-tree-part";
 
 // The page views of projects and teamspaces. The calling page has checked the place and that it
 // belongs to the workspace of the address.
@@ -39,7 +47,33 @@ type Where = {
   place: PagePlace & { name: string };
 };
 
-/** The tree with the way to a first or another page. */
+// Shared by the layout and the page of one request, so that nothing is read twice.
+export const pageCreation = cache(
+  (actor: Actor, kind: PagePlace["kind"], id: string) =>
+    getPageCreation(actor, { kind, id }),
+);
+
+/** The first part of the top pages; null when the actor does not see the place. */
+export const topPages = cache(
+  async (
+    actor: Actor,
+    kind: PagePlace["kind"],
+    id: string,
+  ): Promise<LevelPart | null> => {
+    const top = await listPages(
+      actor,
+      { kind, id },
+      { limit: PAGES_PER_PART, after: null, fields: TREE_FIELDS },
+    );
+    if (top.status !== "ok") return null;
+    return {
+      items: top.items as TreePage[],
+      next: top.next && encodeCursor(top.next),
+    };
+  },
+);
+
+/** All pages of the place as a tree. The way to a new one is in the head of the place, too. */
 export async function PlacePages({
   actor,
   workspaceId,
@@ -51,33 +85,19 @@ export async function PlacePages({
   empty: { title: string; hint: string };
 }) {
   const [creation, top] = await Promise.all([
-    getPageCreation(actor, place),
-    listPages(actor, place, {
-      limit: PAGES_PER_PART,
-      after: null,
-      fields: TREE_FIELDS,
-    }),
+    pageCreation(actor, place.kind, place.id),
+    topPages(actor, place.kind, place.id),
   ]);
-  if (!creation || top.status !== "ok") notFound();
+  if (!creation || !top) notFound();
   const { canCreate } = creation;
-  const add = (label: string) =>
-    canCreate && (
-      <div className="flex flex-wrap gap-2">
-        <Link
-          href={newPagePath(workspaceId, place)}
-          className={`${buttonClass("primary")} self-start`}
-        >
-          <Icon name="plus" />
-          {label}
-        </Link>
-        <Link
-          href={pageImportPath(workspaceId, place)}
-          className={`${buttonClass()} self-start`}
-        >
-          Seiten importieren
-        </Link>
-      </div>
-    );
+  const importLink = canCreate && (
+    <Link
+      href={pageImportPath(workspaceId, place)}
+      className={`${buttonClass("quiet")} text-sm`}
+    >
+      Seiten importieren
+    </Link>
+  );
 
   // Around both, so that a message outlives the last page that left.
   return (
@@ -87,60 +107,107 @@ export async function PlacePages({
       name={place.name}
       canEdit={canCreate}
     >
-      {top.items.length === 0 ? (
-        <EmptyState title={empty.title} action={add("Erste Seite anlegen")}>
-          {empty.hint}
-        </EmptyState>
-      ) : (
-        <section className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold">{title}</h2>
-            {add("Neue Seite")}
-          </div>
-          <PageTree
-            workspaceId={workspaceId}
-            place={place}
-            canEdit={canCreate}
-            first={{
-              items: top.items as TreePage[],
-              next: top.next && encodeCursor(top.next),
-            }}
-          />
-        </section>
-      )}
+      <section data-wide>
+        <h2 className="sr-only">{title}</h2>
+        {top.items.length === 0 ? (
+          <EmptyState
+            title={empty.title}
+            action={
+              canCreate && (
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href={newPagePath(workspaceId, place)}
+                    className={buttonClass("primary")}
+                  >
+                    <Icon name="plus" />
+                    Erste Seite anlegen
+                  </Link>
+                  {importLink}
+                </div>
+              )
+            }
+          >
+            {empty.hint}
+          </EmptyState>
+        ) : (
+          <>
+            <div className="border-rule border-b">
+              <PageTree
+                workspaceId={workspaceId}
+                place={place}
+                canEdit={canCreate}
+                overview
+                first={top}
+              />
+            </div>
+            {canCreate && (
+              <div className="flex flex-wrap items-center gap-2 py-1">
+                <NewPageLink workspaceId={workspaceId} place={place} />
+                {importLink}
+              </div>
+            )}
+          </>
+        )}
+      </section>
     </PageCommands>
   );
 }
 
-/** The way from the place down to a page, as links. */
-export function PagePathNav({
+/** Below PageHead, beside the column of PageTreePanel. */
+export const PAGE_BODY =
+  "col-start-2 row-start-2 mx-auto flex w-full max-w-[48rem] min-w-0 flex-col gap-3 p-4 md:px-6";
+
+/** The head of a page and of what belongs to it: the way there, its title and what can be done. */
+export function PageHead({
   workspaceId,
   place,
   pages,
-}: Omit<Where, "actor"> & { pages: { id: string; title: string }[] }) {
-  const steps: { href: string; name: ReactNode }[] = [
-    { href: placePagesPath(workspaceId, place), name: place.name },
+  title,
+  menu,
+  action,
+  canEdit = false,
+}: Omit<Where, "actor"> & {
+  /** The pages above, the top one first. */
+  pages: { id: string; title: string }[];
+  title: string;
+  /** Needs `canEdit`. */
+  menu?: ReactNode;
+  action?: ReactNode;
+  canEdit?: boolean;
+}) {
+  const steps = [
+    {
+      href: placePagesPath(workspaceId, place),
+      name: place.kind === "project" ? "Dokumentation" : "Seiten",
+    },
     ...pages.map(({ id, title }) => ({
       href: pagePath(workspaceId, place, id),
       name: title,
     })),
   ];
+  const above = steps.at(-1)!;
   return (
-    <nav aria-label="Pfad">
-      <ol className="text-muted flex flex-wrap items-center gap-x-2 text-sm">
-        {steps.map(({ href, name }) => (
-          <li key={href} className="flex min-w-0 items-center gap-2">
-            <Link
-              href={href}
-              className="hover:text-fg min-h-target inline-flex items-center underline"
-            >
-              <span className="min-w-0 wrap-anywhere">{name}</span>
-            </Link>
-            <span aria-hidden="true">/</span>
-          </li>
-        ))}
-      </ol>
-    </nav>
+    <PageCommands
+      workspaceId={workspaceId}
+      place={place}
+      canEdit={canEdit}
+      className="border-rule @container col-span-full border-b"
+    >
+      <header className="flex min-h-12 items-center gap-1.5 px-1 py-1 md:px-4 @max-[16rem]:flex-wrap">
+        <Link
+          href={above.href}
+          aria-label={`Zurück zu ${above.name}`}
+          className="text-muted rounded-control flex size-[44px] shrink-0 items-center justify-center md:hidden"
+        >
+          <Icon name="back" className="size-5" />
+        </Link>
+        <PageTreeButton />
+        <PagePath steps={steps} />
+        <h1 className="min-w-16 font-[650] wrap-anywhere">{title}</h1>
+        {menu}
+        {action && <div className="ml-auto shrink-0">{action}</div>}
+      </header>
+    </PageCommands>
   );
 }
 
@@ -152,72 +219,78 @@ export async function PlacePage({
 }: Where & { pageId: string }) {
   const [page, creation] = await Promise.all([
     getPageView(actor, place, pageId, DEFAULT_TIME_ZONE),
-    getPageCreation(actor, place),
+    pageCreation(actor, place.kind, place.id),
   ]);
   if (!page || !creation) notFound();
   const { canCreate: canEdit } = creation;
-  const parent = page.ancestors.at(-1) ?? null;
+  const { ancestors } = page;
   const [body, steps] = await Promise.all([
     getPageBody(actor, page.id),
-    canEdit ? getPageSteps(actor, place, page.id, parent?.id ?? null) : null,
+    canEdit
+      ? getPageSteps(actor, place, page.id, ancestors.at(-1)?.id ?? null)
+      : null,
   ]);
   if (!body) notFound();
   return (
-    <article className="flex min-w-0 flex-col gap-2">
-      <PagePathNav
+    <>
+      <PageHead
         workspaceId={workspaceId}
         place={place}
-        pages={page.ancestors}
-      />
-      <PageCommands workspaceId={workspaceId} place={place} canEdit={canEdit}>
-        <div className="flex items-start gap-1">
-          <h2 className="min-h-target min-w-0 content-center text-xl font-semibold wrap-anywhere">
-            {page.title}
-          </h2>
-          {steps && (
+        pages={ancestors}
+        title={page.title}
+        canEdit={canEdit}
+        menu={
+          steps && (
             <PageMenu
               page={{ id: page.id, title: page.title, version: page.version }}
               steps={steps}
-              parent={parent}
+              parents={ancestors}
             />
-          )}
-        </div>
-      </PageCommands>
-      <p className="text-muted text-sm wrap-anywhere">Typ: {page.typeName}</p>
-      <LastChange {...page.lastChange} />
-      {/* The time is only there for who may see the history. */}
-      {page.lastChange.at !== null && (
-        <Link
-          href={pageVersionsPath(workspaceId, place, page.id)}
-          className={`${buttonClass()} self-start`}
-        >
-          <Icon name="clock" />
-          Versionen
-        </Link>
-      )}
-      <EditablePage
-        key={page.id}
-        canEdit={canEdit}
-        accountId={actor.accountId}
-        placeId={place.id}
-        pageId={page.id}
-      >
-        <PageBodyView body={body} />
-      </EditablePage>
-      <LinkSection
-        actor={actor}
-        workspaceId={workspaceId}
-        kind="page"
-        id={page.id}
-        title="Verknüpfungen"
-        addKinds={["task", "page"]}
+          )
+        }
+        // The time is only there for who may see the history.
+        action={
+          page.lastChange.at !== null && (
+            <Link
+              href={pageVersionsPath(workspaceId, place, page.id)}
+              title="Versionen"
+              className={buttonClass("quiet", "compact")}
+            >
+              <Icon name="history" />
+              <span className="max-md:sr-only">Versionen</span>
+            </Link>
+          )
+        }
       />
+      <article className={PAGE_BODY}>
+        <div className="text-muted flex flex-wrap items-center gap-x-4 gap-y-1 text-sm wrap-anywhere">
+          <LastChange {...page.lastChange} />
+          <p>Typ: {page.typeName}</p>
+        </div>
+        <EditablePage
+          key={page.id}
+          canEdit={canEdit}
+          accountId={actor.accountId}
+          placeId={place.id}
+          pageId={page.id}
+        >
+          <PageBodyView body={body} />
+        </EditablePage>
+        <LinkSection
+          actor={actor}
+          workspaceId={workspaceId}
+          kind="page"
+          id={page.id}
+          title="Verknüpfungen"
+          addKinds={["task", "page"]}
+        />
+      </article>
       <RevealPage
         place={place}
-        ancestors={page.ancestors.map(({ id }) => id)}
+        ancestors={ancestors.map(({ id }) => id)}
         pageId={page.id}
       />
-    </article>
+    </>
   );
 }
 
@@ -228,7 +301,7 @@ export async function NewPlacePage({
   place,
   parentId,
 }: Where & { parentId: string | string[] | undefined }) {
-  const creation = await getPageCreation(actor, place);
+  const creation = await pageCreation(actor, place.kind, place.id);
   if (!creation?.canCreate) notFound();
   const parent =
     parentId === undefined
@@ -236,21 +309,21 @@ export async function NewPlacePage({
       : await getPageView(actor, place, String(parentId));
   if (parentId !== undefined && !parent) notFound();
   return (
-    <section className="flex flex-col gap-2">
-      <PagePathNav
+    <>
+      <PageHead
         workspaceId={workspaceId}
         place={place}
         pages={parent ? [...parent.ancestors, parent] : []}
+        title={parent ? "Neue Unterseite" : "Neue Seite"}
       />
-      <h2 className="text-xl font-semibold">
-        {parent ? "Neue Unterseite" : "Neue Seite"}
-      </h2>
-      <NewPageForm
-        workspaceId={workspaceId}
-        place={place}
-        parentId={parent?.id ?? null}
-        types={creation.types}
-      />
-    </section>
+      <section className={PAGE_BODY}>
+        <NewPageForm
+          workspaceId={workspaceId}
+          place={place}
+          parentId={parent?.id ?? null}
+          types={creation.types}
+        />
+      </section>
+    </>
   );
 }

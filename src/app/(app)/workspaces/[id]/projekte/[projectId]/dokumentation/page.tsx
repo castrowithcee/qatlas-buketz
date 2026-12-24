@@ -24,14 +24,16 @@ export default async function ProjectDocumentationPage({
           hint: "Hier steht, was zum Projekt gehört: Anforderungen, Entscheidungen und Protokolle.",
         }}
       />
-      <LinkSection
-        actor={actor}
-        workspaceId={id}
-        kind="project"
-        id={projectId}
-        title="Seiten, die dieses Projekt nennen"
-        only="page"
-      />
+      <div className="max-w-2xl">
+        <LinkSection
+          actor={actor}
+          workspaceId={id}
+          kind="project"
+          id={projectId}
+          title="Seiten, die dieses Projekt nennen"
+          only="page"
+        />
+      </div>
     </>
   );
 }

@@ -1,0 +1,154 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useSelectedLayoutSegment } from "next/navigation";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { newPagePath } from "@/lib/auth/routes";
+import type { PagePlace } from "@/lib/pages";
+import { Button } from "./button";
+import { PAGE_TREE_CLOSED_COOKIE, remember } from "./device-prefs";
+import { Icon } from "./icons";
+import { PageCommands } from "./page-commands";
+import { PageTree } from "./page-tree";
+import type { LevelPart } from "./page-tree-part";
+import { Sheet } from "./sheet";
+
+type Panel = {
+  /** Null where wide screens have the tree in the sidebar only. */
+  column: { isOpen: boolean; onToggle: () => void } | null;
+  onSheet: () => void;
+};
+const Context = createContext<Panel | null>(null);
+
+/** Leads to the form for a new page of the place. */
+export function NewPageLink({
+  workspaceId,
+  place,
+}: {
+  workspaceId: string;
+  place: PagePlace;
+}) {
+  return (
+    <Link
+      href={newPagePath(workspaceId, place)}
+      aria-label="Neue Seite anlegen"
+      className="text-muted hover:text-fg hover:bg-hover rounded-control min-h-target flex items-center gap-2 px-2 text-sm"
+    >
+      <Icon name="plus" />
+      Seite
+    </Link>
+  );
+}
+
+/**
+ * Around the views of single pages: the page tree of the place, in a column that can be folded or on
+ * a phone in a sheet, both opened with PageTreeButton. It belongs into a layout, so that the tree
+ * stays while one goes from page to page. The view is a head and a body, see place-pages.tsx.
+ */
+export function PageTreePanel({
+  workspaceId,
+  place,
+  canEdit,
+  column,
+  children,
+}: {
+  workspaceId: string;
+  place: PagePlace & { name: string };
+  canEdit: boolean;
+  column: { first: LevelPart; isOpen: boolean } | null;
+  children: ReactNode;
+}) {
+  const pathname = usePathname();
+  // Not from the address, which names a task that lies beside the page.
+  const isList = useSelectedLayoutSegment() === null;
+  const [isOpen, setOpen] = useState(column?.isOpen ?? false);
+  /** The address on which the sheet was opened. */
+  const [sheetOn, setSheetOn] = useState<string | null>(null);
+  if (sheetOn !== null && sheetOn !== pathname) setSheetOn(null);
+  // The list of all pages is the tree itself.
+  if (isList) return children;
+
+  const tree = (first?: LevelPart) => (
+    <PageCommands
+      workspaceId={workspaceId}
+      place={place}
+      name={place.name}
+      canEdit={canEdit}
+    >
+      <PageTree
+        workspaceId={workspaceId}
+        place={place}
+        canEdit={canEdit}
+        first={first}
+      />
+      {canEdit && <NewPageLink workspaceId={workspaceId} place={place} />}
+    </PageCommands>
+  );
+  const panel: Panel = {
+    column: column && {
+      isOpen,
+      onToggle: () => {
+        remember(PAGE_TREE_CLOSED_COOKIE, isOpen ? "1" : "0");
+        setOpen(!isOpen);
+      },
+    },
+    onSheet: () => setSheetOn(pathname),
+  };
+  return (
+    <Context value={panel}>
+      <div
+        data-flush
+        // As high as the window below the head of the place.
+        className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] md:min-h-[calc(100dvh-8.5rem)]"
+      >
+        {column && isOpen && (
+          <aside
+            aria-label="Seitenbaum"
+            className="border-line col-start-1 row-start-2 w-[15.75rem] max-w-[40vw] border-r max-md:hidden"
+          >
+            <div className="sticky top-0 max-h-dvh overflow-y-auto p-2 pb-6">
+              {tree(column.first)}
+            </div>
+          </aside>
+        )}
+        {children}
+      </div>
+      {sheetOn === pathname && (
+        <Sheet
+          title={place.name}
+          onClose={() => setSheetOn(null)}
+          footer={null}
+        >
+          {tree()}
+        </Sheet>
+      )}
+    </Context>
+  );
+}
+
+/** Opens and folds the page tree around it. */
+export function PageTreeButton() {
+  const { column, onSheet } = useContext(Context)!;
+  return (
+    <>
+      <Button
+        look="quiet"
+        icon="tree"
+        label="Seiten zeigen"
+        aria-haspopup="dialog"
+        className="md:hidden"
+        onClick={onSheet}
+      />
+      {column && (
+        <Button
+          look="quiet"
+          icon="tree"
+          label="Seitenbaum"
+          aria-expanded={column.isOpen}
+          className="aria-expanded:bg-active aria-expanded:text-fg max-md:hidden"
+          onClick={column.onToggle}
+        />
+      )}
+    </>
+  );
+}

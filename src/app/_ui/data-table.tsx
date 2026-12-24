@@ -222,7 +222,7 @@ export function DataTable<Row extends { id: string }>({
                 <tr
                   key={row.id}
                   role="row"
-                  className={`${ROW} group/row text-muted hover:bg-raise max-md:min-h-15 max-md:hover:bg-transparent @max-[16rem]:flex-wrap`}
+                  className={`${ROW} group group/row text-muted hover:bg-raise max-md:min-h-15 max-md:hover:bg-transparent @max-[16rem]:flex-wrap`}
                 >
                   <th
                     role="rowheader"
