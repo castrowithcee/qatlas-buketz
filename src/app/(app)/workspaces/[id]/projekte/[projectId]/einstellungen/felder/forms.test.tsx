@@ -7,7 +7,6 @@ const server = vi.hoisted(() => ({ save: vi.fn() }));
 vi.mock("./actions", () => ({
   addFieldAction: server.save,
   changeBindingAction: server.save,
-  orderFieldAction: server.save,
   saveValueAction: server.save,
 }));
 afterEach(() => {

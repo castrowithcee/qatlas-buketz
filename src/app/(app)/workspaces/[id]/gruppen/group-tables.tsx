@@ -334,8 +334,8 @@ export type GroupPlaceRow = {
   name: string;
   kind: string;
   role: string;
-  /** Where the role is changed; a base has no such page. */
-  href: string | null;
+  /** Where the role is changed. */
+  href: string;
 };
 
 export function GroupPlaceTable({ places }: { places: GroupPlaceRow[] }) {
@@ -344,9 +344,7 @@ export function GroupPlaceTable({ places }: { places: GroupPlaceRow[] }) {
       label="Rollen an Orten"
       rows={places}
       name={(place) => place.name}
-      renderName={(place, usual) =>
-        place.href ? <Link href={place.href}>{usual}</Link> : usual
-      }
+      renderName={(place, usual) => <Link href={place.href}>{usual}</Link>}
       subline={(place) => place.kind}
       columns={[
         { key: "kind", title: "Art", render: (place) => place.kind },
