@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { projectSettingsPath } from "@/lib/auth/routes";
+import { buttonClass } from "@/app/_ui/button";
+import { Icon } from "@/app/_ui/icons";
+import { Disclosure } from "@/app/_ui/section";
 import { listWebhooks } from "@/lib/webhooks";
 import { requireProject } from "../../project";
 import { deliveryPage } from "./delivery-data";
@@ -29,29 +30,31 @@ export default async function ProjectWebhooksPage({
     })),
   );
   return (
-    <>
-      <Link
-        href={projectSettingsPath(id, projectId)}
-        className="min-h-target flex items-center self-start text-sm underline"
+    <section className="flex flex-col gap-3">
+      <h2 className="sr-only">Webhooks</h2>
+      <p className="text-muted text-sm">
+        Buketz meldet gewählte Ereignisse des Projekts signiert an eine Adresse,
+        zum Beispiel an Make oder n8n.
+      </p>
+      <Disclosure
+        chevron={false}
+        summary={
+          <>
+            <Icon name="plus" />
+            Webhook
+          </>
+        }
+        summaryClass={`${buttonClass("primary")} w-fit`}
       >
-        Zurück zu den Einstellungen
-      </Link>
-      <section className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold">Webhooks</h2>
-        <p className="text-muted text-sm">
-          Buketz meldet gewählte Ereignisse des Projekts signiert an eine
-          Adresse, zum Beispiel an Make oder n8n.
-        </p>
-        <WebhookList
-          projectId={projectId}
-          selfId={session.user.id}
-          webhooks={webhooks}
-        />
-      </section>
-      <section className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold">Neuer Webhook</h2>
-        <CreateWebhookForm projectId={projectId} />
-      </section>
-    </>
+        <div className="pt-2 pb-4">
+          <CreateWebhookForm projectId={projectId} />
+        </div>
+      </Disclosure>
+      <WebhookList
+        projectId={projectId}
+        selfId={session.user.id}
+        webhooks={webhooks}
+      />
+    </section>
   );
 }

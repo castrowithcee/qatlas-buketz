@@ -65,6 +65,17 @@ export function SubmitButton({
   );
 }
 
+/** For browsers without JavaScript, where nothing else offers to save. */
+export function NoScriptSubmit() {
+  return (
+    <div className="hidden noscript:block">
+      <button type="submit" className="underline">
+        Speichern
+      </button>
+    </div>
+  );
+}
+
 export function Notice({
   tone = "info",
   children,

@@ -183,17 +183,26 @@ export function placePagesPath(workspaceId: string, place: Place): string {
     : teamspacePath(workspaceId, place.id);
 }
 
+/** The settings of a place, or with a segment such as "/personen" one page of them. */
+export function placeSettingsPath(
+  workspaceId: string,
+  place: Place,
+  page = "",
+): string {
+  const path =
+    place.kind === "project"
+      ? projectPath(workspaceId, place.id)
+      : teamspacePath(workspaceId, place.id);
+  return `${path}/einstellungen${page}`;
+}
+
 /** The imports of Markdown collections as pages of a place, or one of them. */
 export function pageImportPath(
   workspaceId: string,
   place: Place,
   importId?: string,
 ): string {
-  const settings =
-    place.kind === "project"
-      ? projectSettingsPath(workspaceId, place.id)
-      : `${teamspacePath(workspaceId, place.id)}/einstellungen`;
-  const base = `${settings}/seiten-import`;
+  const base = placeSettingsPath(workspaceId, place, "/seiten-import");
   return importId ? `${base}/${importId}` : base;
 }
 
