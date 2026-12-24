@@ -134,6 +134,11 @@ const leaksIn = (text: string) => {
   const lower = text.toLowerCase();
   return secrets().filter((secret) => lower.includes(secret));
 };
+/** Without what the address of the request says itself, which Next.js repeats in its data. */
+const leaksBeyond = (path: string, text: string) => {
+  const asked = decodeURIComponent(path).toLowerCase();
+  return leaksIn(text).filter((leak) => !asked.includes(leak));
+};
 
 /** Each one from another address, so that the limits stay out of the way. */
 const someAddress = () =>
@@ -540,7 +545,9 @@ describe("what is not public", () => {
       publicSharePath(at.toUpperCase()),
     ]) {
       expect(await shapeOf(path), path).toEqual(unknown);
-      expect(leaksIn(await said(await visit(path))), path).toEqual([]);
+      expect(leaksBeyond(path, await said(await visit(path))), path).toEqual(
+        [],
+      );
     }
   });
 
@@ -591,7 +598,7 @@ describe("what is not public", () => {
     }
     const answer = async (path: string) => {
       const response = await visit(path);
-      expect(leaksIn(await said(response)), path).toEqual([]);
+      expect(leaksBeyond(path, await said(response)), path).toEqual([]);
       return response;
     };
     // Whether it counts as the link is up to Next.js. If so, everything holds that holds there.
@@ -864,10 +871,7 @@ describe("without an account", () => {
         if (!(ANSWERED[route]?.includes(status) ?? isKept)) {
           problems.push(`${path} answers with ${status}`);
         }
-        const leaks = leaksIn(await said(response)).filter(
-          // Its own address, and what the address of the request says.
-          (leak) => !path.toLowerCase().includes(leak),
-        );
+        const leaks = leaksBeyond(path, await said(response));
         if (leaks.length > 0) problems.push(`${path}: ${leaks.join(", ")}`);
         if (route.startsWith("/s/")) {
           expect(response.headers.get("cache-control"), path).toBe("no-store");
