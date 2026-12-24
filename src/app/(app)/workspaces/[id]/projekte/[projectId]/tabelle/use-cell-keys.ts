@@ -40,15 +40,31 @@ function neighbour(cell: HTMLElement, key: string): HTMLElement | undefined {
  */
 export function useCellKeys(
   region: RefObject<HTMLElement | null>,
-  { singleStop = false } = {},
+  {
+    singleStop = false,
+    travel,
+    instead,
+  }: {
+    singleStop?: boolean;
+    /**
+     * For a table that holds only the rows in sight: puts the cell that a key leads to into it and
+     * returns its id, undefined for a key that leads nowhere.
+     */
+    travel?: (cell: HTMLElement, event: KeyboardEvent) => string | undefined;
+    /** The id of what such a table has now where the focused cell was. */
+    instead?: () => string | undefined;
+  } = {},
 ) {
   const active = useRef({ id: "", index: 0 });
   const inside = useRef(false);
 
   function find(cells: HTMLElement[]) {
     const { id, index } = active.current;
+    const byId = (id?: string) =>
+      cells.find((cell) => cell.dataset.cell === id);
     return (
-      cells.find((cell) => cell.dataset.cell === id) ??
+      byId(id) ??
+      (instead && byId(instead())) ??
       cells[Math.min(index, cells.length - 1)]
     );
   }
@@ -74,11 +90,13 @@ export function useCellKeys(
     }
   });
 
+  function focus(id: string) {
+    active.current.id = id;
+    (mark() ?? region.current!).focus();
+  }
+
   return {
-    focus(id: string) {
-      active.current.id = id;
-      (mark() ?? region.current!).focus();
-    },
+    focus,
     /** To the next cell that can be opened, or the one before, from the cell with this id. */
     step(id: string, by: 1 | -1) {
       const cells = cellsIn(region.current).filter(
@@ -87,7 +105,7 @@ export function useCellKeys(
       );
       const at = cells.findIndex((cell) => cell.dataset.cell === id);
       const next = at < 0 ? undefined : cells[at + by];
-      this.focus(next?.dataset.cell ?? id);
+      focus(next?.dataset.cell ?? id);
     },
     region: {
       onFocus({ target }: FocusEvent) {
@@ -104,7 +122,15 @@ export function useCellKeys(
       onKeyDown(event: KeyboardEvent) {
         const { altKey, ctrlKey, metaKey, shiftKey } = event;
         const cell = cellOf(event.target);
-        if (!cell || altKey || ctrlKey || metaKey || shiftKey) return;
+        if (!cell || altKey || shiftKey) return;
+        if (travel) {
+          const id = travel(cell, event);
+          if (id === undefined) return;
+          event.preventDefault();
+          focus(id);
+          return;
+        }
+        if (ctrlKey || metaKey) return;
         const next = neighbour(cell, event.key);
         if (!next) return;
         event.preventDefault();

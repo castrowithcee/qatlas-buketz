@@ -64,14 +64,18 @@ export function NameCell({
 export function RowName({
   sign,
   below,
+  oneLine = false,
   children,
 }: {
+  /** Name and what is below it are cut off, for rows that all have the same height. */
+  oneLine?: boolean;
   /** Decorative, before the name. */
   sign?: ReactNode;
   /** Shown below the name on a phone only. */
   below?: ReactNode;
   children: ReactNode;
 }) {
+  const long = oneLine ? "truncate" : "break-words";
   return (
     <>
       {sign && (
@@ -80,9 +84,11 @@ export function RowName({
         </span>
       )}
       <span className="min-w-0">
-        <span className="block break-words">{children}</span>
+        <span className={`block ${long}`}>{children}</span>
         {below && (
-          <span className="text-muted block text-[0.8125rem] font-normal break-words md:hidden">
+          <span
+            className={`text-muted block text-[0.8125rem] font-normal ${long} md:hidden`}
+          >
             {below}
           </span>
         )}

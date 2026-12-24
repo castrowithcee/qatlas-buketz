@@ -5,7 +5,12 @@ import {
   type FieldType,
   type FieldValue,
 } from "@/lib/fields/value";
+import { filterConditions, type BaseFilter } from "@/lib/bases/entry-filter";
+import type { BaseInterval } from "@/lib/bases/rules";
+import type { BaseSummary } from "@/lib/bases/view-options";
 import { COLUMN_WIDTH, type Presentation } from "@/lib/views/rules";
+import type { ConditionField } from "./conditions";
+import type { IconName } from "./icons";
 
 /**
  * How filter, sorting, grouping and columns of a list stand in the address. What there is to choose
@@ -17,7 +22,9 @@ export type Choice = {
   name: string;
   /** What a column of a table explains itself with. */
   description?: string;
+  icon?: IconName;
 };
+export type SortBy = { id: string; descending: boolean };
 
 /** Everything as it is written in the address. */
 export type DisplayOptions = {
@@ -36,6 +43,15 @@ export type DisplayOptions = {
   presentation?: Presentation;
   /** The open saved view; it travels with the display, which may differ from it. */
   view?: string;
+  /** What is sorted by behind `sort`, where the page offers more than one. */
+  thenBy?: SortBy[];
+  /** In place of `filters`, where the page offers conditions. */
+  conditions?: BaseFilter;
+  /** Of groups that are periods, a day without one. */
+  interval?: BaseInterval;
+  groupsDescending?: boolean;
+  /** What the last line tells, by column. */
+  summaries?: Record<string, BaseSummary>;
 };
 
 /** What a page offers; only what the actor sees. */
@@ -54,6 +70,14 @@ export type DisplayChoices = {
   defaultColumns: string[];
   /** What the columns of the board can stand for. */
   lanes: Choice[];
+  /** What conditions can be about; there are no `filters` then. */
+  conditions?: ConditionField[];
+  /** How many of `sorts` count at once, one by default. */
+  maxSorts?: number;
+  /** Those of `groups` that are periods. */
+  periods?: string[];
+  /** What the last line can tell, by column. */
+  summaries?: Record<string, BaseSummary[]>;
 };
 
 export type DisplayField = Pick<
@@ -151,6 +175,42 @@ export const chosenColumns = (
   { defaultColumns }: Pick<DisplayChoices, "defaultColumns">,
   ids: string[],
 ): string[] | null => (ids.join() === defaultColumns.join() ? null : ids);
+
+/** What is sorted by, the first counts most; empty for the usual order. */
+export const sortedBy = (
+  { defaultSort }: Pick<DisplayChoices, "defaultSort">,
+  { sort, descending, thenBy = [] }: DisplayOptions,
+): SortBy[] =>
+  sort === defaultSort ? [] : [{ id: sort, descending }, ...thenBy];
+
+export const withSorting = <Options extends DisplayOptions>(
+  { defaultSort }: Pick<DisplayChoices, "defaultSort">,
+  options: Options,
+  [first = { id: defaultSort, descending: false }, ...thenBy]: SortBy[],
+): Options => ({
+  ...options,
+  sort: first.id,
+  descending: first.descending,
+  thenBy,
+});
+
+/** How many filters are set. */
+export const filterCount = (
+  { filters }: Pick<DisplayChoices, "filters">,
+  options: DisplayOptions,
+) =>
+  options.conditions
+    ? filterConditions(options.conditions).length
+    : activeFilters(options.filters, filters).length;
+
+/** Whether what a column shows is filtered. */
+export const isFiltered = (
+  { filters, conditions }: DisplayOptions,
+  id: string,
+) =>
+  conditions
+    ? filterConditions(conditions).some(({ fieldId }) => fieldId === id)
+    : filters[id] !== undefined;
 
 /** The ids of the columns the table shows beside the name. */
 export const shownColumns = (

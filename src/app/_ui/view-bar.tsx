@@ -13,8 +13,14 @@ import {
 } from "react";
 import { VIEW_NAME_MAX_LENGTH, type Presentation } from "@/lib/views/rules";
 import { Button, buttonClass } from "./button";
+import { ConditionSheet } from "./condition-chips";
+import { NO_CONDITIONS } from "./conditions";
 import { DisplayContext, type FieldLinks } from "./display-context";
-import type { DisplayChoices, DisplayOptions } from "./display-options";
+import {
+  filterCount,
+  type DisplayChoices,
+  type DisplayOptions,
+} from "./display-options";
 import { Notice } from "./form";
 import { Icon } from "./icons";
 import { Menu, type MenuItem } from "./menu";
@@ -70,6 +76,10 @@ export type ViewBarProps<Options extends DisplayOptions> = {
   canShare: boolean;
   /** Where the fields behind the columns of a table can be edited. */
   fieldLinks?: FieldLinks;
+  /** Before the views, such as what chooses between several tables. A phone then shows no more than fits in one line. */
+  before?: ReactNode;
+  /** Beside filter, sorting and display. */
+  beside?: ReactNode;
   /** What the page lists. A table offers in its headings what the bar offers. */
   children?: ReactNode;
 };
@@ -90,6 +100,8 @@ export function ViewBar<Options extends DisplayOptions>({
   unavailable,
   canShare,
   fieldLinks,
+  before,
+  beside,
   children,
   fixed,
   words,
@@ -108,7 +120,10 @@ export function ViewBar<Options extends DisplayOptions>({
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [answer, setAnswer] = useState<SavedViewAnswer | null>(null);
+  const [nesting, setNesting] = useState(false);
   const list = useRef<HTMLUListElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const changing = useRef(false);
   // Ahead of the server while the page loads, so that the next choice builds on the last one.
   const [options, setOptions] = useOptimistic(loaded);
 
@@ -139,7 +154,16 @@ export function ViewBar<Options extends DisplayOptions>({
       (box.clientWidth - link.offsetWidth) / 2;
   }, [open.id]);
 
+  // A condition that was removed took the focus with it.
+  useEffect(() => {
+    if (!changing.current) return;
+    changing.current = false;
+    if (document.activeElement !== document.body) return;
+    root.current!.querySelector<HTMLElement>("[data-filters] button")?.focus();
+  });
+
   function change(next: Options) {
+    changing.current = choices.conditions !== undefined;
     startTransition(() => {
       setOptions(next);
       router.replace(hrefOf(next), { scroll: false });
@@ -233,11 +257,28 @@ export function ViewBar<Options extends DisplayOptions>({
     ].map((one) => ({ ...one, disabled: pending || one.disabled }));
   }
 
+  const add = (
+    <Menu
+      label="Neue Ansicht"
+      icon="plus"
+      look="quiet"
+      items={choices.presentations.map((id) => ({
+        id,
+        label: PRESENTATION[id].name,
+        icon: PRESENTATION[id].icon,
+        disabled: pending,
+      }))}
+      onSelect={(id) => create(id as Presentation)}
+    />
+  );
   const bar = (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div ref={root} className="flex min-w-0 flex-col gap-2">
       {/* With large text the menus get a line of their own instead of squeezing out the views. */}
       <div className="flex min-w-0 flex-wrap items-center gap-1">
-        <div className="flex min-w-0 grow basis-48 items-center gap-1">
+        {before}
+        <div
+          className={`flex min-w-0 grow items-center gap-1 ${before ? "basis-28 md:basis-48" : "basis-48"}`}
+        >
           <nav aria-label="Ansichten" className="min-w-0">
             <ul
               ref={list}
@@ -320,22 +361,14 @@ export function ViewBar<Options extends DisplayOptions>({
                   )}
                 </li>
               ))}
+              {before && <li className="shrink-0">{add}</li>}
             </ul>
           </nav>
-          <Menu
-            label="Neue Ansicht"
-            icon="plus"
-            look="quiet"
-            items={choices.presentations.map((id) => ({
-              id,
-              label: PRESENTATION[id].name,
-              icon: PRESENTATION[id].icon,
-              disabled: pending,
-            }))}
-            onSelect={(id) => create(id as Presentation)}
-          />
+          {!before && add}
         </div>
+        {beside}
         <ViewMenus
+          onNest={() => setNesting(true)}
           choices={choices}
           options={options}
           onChange={change}
@@ -355,9 +388,14 @@ export function ViewBar<Options extends DisplayOptions>({
           {view.ignored.join(", ")}.
         </Notice>
       )}
-      {(changed || Object.keys(options.filters).length > 0) && (
+      {(changed || filterCount(choices, options) > 0) && (
         <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 md:flex-wrap">
-          <FilterChips choices={choices} options={options} onChange={change} />
+          <FilterChips
+            choices={choices}
+            options={options}
+            onChange={change}
+            onNest={() => setNesting(true)}
+          />
           {changed && (
             <div className="ml-auto flex shrink-0 gap-1 max-md:order-first max-md:ml-0">
               <p className="sr-only">
@@ -406,6 +444,14 @@ export function ViewBar<Options extends DisplayOptions>({
         <Notice tone={answer.ok ? "info" : "error"}>{answer.message}</Notice>
       )}
 
+      {nesting && choices.conditions && (
+        <ConditionSheet
+          fields={choices.conditions}
+          filter={options.conditions ?? NO_CONDITIONS}
+          onFilter={(conditions) => change({ ...options, conditions })}
+          onClose={() => setNesting(false)}
+        />
+      )}
       {removal && (
         <Sheet
           title={`Ansicht „${removal.name}“ löschen`}

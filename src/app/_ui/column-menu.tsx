@@ -126,9 +126,12 @@ export function afterColumnItem<Options extends DisplayOptions>(
     case "up":
     case "down": {
       const descending = item === "down";
-      return options.sort === column && options.descending === descending
-        ? { ...options, sort: choices.defaultSort, descending: false }
-        : { ...options, sort: column, descending };
+      const next =
+        options.sort === column && options.descending === descending
+          ? { ...options, sort: choices.defaultSort, descending: false }
+          : { ...options, sort: column, descending };
+      // The heading sorts by its column alone.
+      return options.thenBy ? { ...next, thenBy: [] } : next;
     }
     case "group":
       return {
