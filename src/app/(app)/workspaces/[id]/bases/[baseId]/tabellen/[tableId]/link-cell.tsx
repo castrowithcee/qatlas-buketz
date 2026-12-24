@@ -81,7 +81,7 @@ export function LinkCell({
       }}
       className="hover:bg-active rounded-control min-h-target -mx-1 flex w-[calc(100%+0.5rem)] shrink-0 items-center px-1 text-left focus-visible:-outline-offset-2"
     >
-      <span className="line-clamp-2 min-w-0">{value}</span>
+      <span className="min-w-0">{value}</span>
     </button>
   );
 }

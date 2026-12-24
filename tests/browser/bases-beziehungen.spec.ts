@@ -16,6 +16,7 @@ INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES
   ('${wines}', ${place}, 'Weine', 1), ('${suppliers}', ${place}, 'Lieferanten', 2);
 INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position, multiple) VALUES
   ('${name}', ${place}, '${wines}', 'Name', 'text', 1, NULL),
+  (gen_random_uuid(), ${place}, '${suppliers}', 'Name', 'text', 1, NULL),
   ('${link}', ${place}, '${wines}', 'Lieferant', 'link', 2, false);
 INSERT INTO app.base_link (field_id, workspace_id, base_id, table_id, target_kind, target_base_id, target_table_id)
   VALUES ('${link}', ${place}, '${wines}', 'entry', '${base}', '${suppliers}');
