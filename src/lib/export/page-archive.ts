@@ -13,6 +13,8 @@ import { listTargets } from "@/lib/pages/collab/targets";
 import { sortedJson } from "@/lib/pages/format/canonical";
 import { HIDDEN_TARGET, type Page } from "@/lib/pages/format/types";
 import type { TitleKind } from "@/lib/pages/format/write-inline";
+import { locateOwnPlace } from "@/lib/personal/export";
+import type { ExportScope } from "@/lib/places/private";
 import { getSymbolForExport } from "@/lib/symbols/export";
 import { SYMBOL_IMAGE_TYPES, type SymbolImageType } from "@/lib/symbols/rules";
 import { getTeamspace } from "@/lib/teamspaces";
@@ -36,7 +38,9 @@ import { zip, type ZipEntry } from "./zip";
 
 export type PageArchiveSource =
   | { kind: "page" | "tree"; pageId: string }
-  | { kind: "teamspace"; teamspaceId: string };
+  | { kind: "teamspace"; teamspaceId: string }
+  /** The own personal area or a project in it, no other. */
+  | { kind: "personal" | "project"; placeId: string };
 
 type Located = { workspaceId: string; placeId: string; title: string };
 
@@ -44,9 +48,8 @@ async function locate(
   actor: Actor,
   source: PageArchiveSource,
 ): Promise<Located | null> {
-  if (source.kind !== "teamspace") {
-    return locatePageForExport(actor, source.pageId);
-  }
+  if ("pageId" in source) return locatePageForExport(actor, source.pageId);
+  if ("placeId" in source) return locateOwnPlace(actor, source.placeId);
   const teamspace = await getTeamspace(actor, source.teamspaceId);
   return (
     teamspace && {
@@ -64,9 +67,9 @@ function selected(
 ): { page: PlacePage; parent: PlacePage | null }[] {
   const children = Map.groupBy(pages, ({ parentId }) => parentId);
   const roots =
-    source.kind === "teamspace"
-      ? (children.get(null) ?? [])
-      : pages.filter(({ id }) => id === source.pageId.toLowerCase());
+    "pageId" in source
+      ? pages.filter(({ id }) => id === source.pageId.toLowerCase())
+      : (children.get(null) ?? []);
   const result: { page: PlacePage; parent: PlacePage | null }[] = [];
   const stack = roots
     .toReversed()
@@ -83,14 +86,17 @@ function selected(
 }
 
 /**
- * A page, a page with its subpages or all pages of a teamspace as a ZIP in the format of
+ * A page, a page with its subpages or all pages of a place as a ZIP in the format of
  * page-format.ts, with the files their content shows. not_found without project.view. Only what the account may read is in it, and it breaks off like the export of a
- * workspace.
+ * workspace. Of files that lie in places of the team an own place only has the name.
  */
 export async function exportPageArchive(
   actor: Actor,
   source: PageArchiveSource,
-  options: { authenticated: () => Promise<boolean>; signal?: AbortSignal },
+  options: Pick<
+    Parameters<typeof heldDelivery>[2],
+    "authenticated" | "signal" | "limits" | "readHeld"
+  >,
 ): Promise<HeldDelivery> {
   const found = await locate(actor, source);
   if (!found) return { status: "not_found" };
@@ -107,14 +113,22 @@ export async function exportPageArchive(
         source,
         await listPlacePagesForExport(actor, placeId),
       );
-      return source.kind !== "teamspace" && pages.length === 0
+      return "pageId" in source && pages.length === 0
         ? null
         : { title: current.title, pages };
     },
     ({ title, pages }, context) => ({
       fileName: `${safeBaseName(title, "Seiten")}-Seitenarchiv.zip`,
       source: gathered(
-        zip(entries(actor, { kind: source.kind, title }, pages, context)),
+        zip(
+          entries(
+            actor,
+            { kind: source.kind, title },
+            pages,
+            context,
+            "placeId" in source ? "own" : "team",
+          ),
+        ),
       ),
     }),
   );
@@ -129,6 +143,7 @@ async function* entries(
   source: PageArchiveManifest["source"],
   pages: ReturnType<typeof selected>,
   { check, documentDone, signal }: HeldContext,
+  scope: ExportScope,
 ): AsyncGenerator<ZipEntry> {
   const pageIds = new Map(
     pages.map(({ page }, i) => [page.id, `page-${i + 1}`]),
@@ -169,7 +184,7 @@ async function* entries(
       listed.symbol = { ...chosen, image: path };
       if (path) yield { name: path, data: image.content };
     }
-    const { content } = await readPageForExport(actor, page.id);
+    const { content } = await readPageForExport(actor, page.id, scope);
     if (content === null) continue;
 
     const stored = JSON.parse(content) as Page;
@@ -186,7 +201,10 @@ async function* entries(
       kind === "file" && !files.has(id.toLowerCase()) ? [id.toLowerCase()] : [],
     );
     const fetched = new Map(
-      (await getFilesForArchive(actor, unknown)).map((it) => [it.id, it]),
+      (await getFilesForArchive(actor, unknown, scope)).map((it) => [
+        it.id,
+        it,
+      ]),
     );
 
     /** What the rendering of this page shows of its targets, by their ids in the archive. */
