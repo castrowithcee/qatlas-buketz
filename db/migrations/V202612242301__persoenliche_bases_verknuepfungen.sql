@@ -569,7 +569,7 @@ AS $$
     LEFT JOIN LATERAL (
      SELECT f.id, f.type FROM app.base_field f
       WHERE f.table_id = e.other_table_id ORDER BY f.position, f.id LIMIT 1) first ON true
-    JOIN app.base_entry b ON b.id = ANY (entries) AND b.table_id = t
+    JOIN app.base_entry b ON e.other_kind = 'entry' AND b.id = ANY (entries) AND b.table_id = t
    CROSS JOIN LATERAL (
      SELECT CASE WHEN e.concealed THEN LEAST(app.count_links_with_trash(b.id, e.link_id, e.outgoing), 1)
                  ELSE count(*)::integer END AS total,
