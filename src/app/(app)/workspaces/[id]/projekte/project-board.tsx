@@ -81,14 +81,8 @@ export function ProjectBoard({
           <BoardColumn
             key={key}
             id={laneId(key)}
-            heading={
-              <span className="min-w-0">
-                {name}{" "}
-                <span className="text-muted font-normal tabular-nums">
-                  {count}
-                </span>
-              </span>
-            }
+            name={name}
+            count={count}
             // A deactivated status only keeps those it has.
             drop={
               value === null || status?.active
