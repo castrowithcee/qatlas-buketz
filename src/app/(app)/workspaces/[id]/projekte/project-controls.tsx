@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/app/_ui/button";
+import { COPY, copyLink } from "@/app/_ui/copy-link";
 import { RowSection, WideRow } from "@/app/_ui/data-table";
 import { NO_VALUE } from "@/app/_ui/display-options";
 import { DragArea } from "@/app/_ui/drag";
@@ -13,13 +14,7 @@ import { BoardColumn, laneId, LANES } from "@/app/_ui/lane";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { Rename } from "@/app/_ui/rename";
 import { Sheet } from "@/app/_ui/sheet";
-import {
-  ARCHIVE,
-  COPY,
-  copyLink,
-  placeForm,
-  RENAME,
-} from "@/app/_ui/sidebar-actions";
+import { ARCHIVE, placeForm, RENAME } from "@/app/_ui/sidebar-actions";
 import { projectPath, projectSettingsPath } from "@/lib/auth/routes";
 import type { NewPlaceGroups } from "@/lib/groups";
 import { renameProjectAction } from "./actions";

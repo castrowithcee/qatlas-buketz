@@ -21,6 +21,7 @@ import {
 } from "@/lib/auth/routes";
 import { Button } from "./button";
 import { ConfirmSheet } from "./confirm-sheet";
+import { COPY, copyLink } from "./copy-link";
 import { Notice } from "./form";
 import { Icon } from "./icons";
 import { Menu, type MenuItem } from "./menu";
@@ -137,11 +138,6 @@ export function AddFirst({
   );
 }
 
-export const COPY = {
-  id: "copy",
-  label: "Link kopieren",
-  icon: "link",
-} as const;
 export const RENAME = {
   id: "rename",
   label: "Umbenennen",
@@ -205,17 +201,6 @@ export function placeForm(
   if (name !== undefined) data.set("name", name);
   else data.set("archived", "true");
   return data;
-}
-
-export async function copyLink(path: string) {
-  const url = new URL(path, window.location.href).href;
-  try {
-    await navigator.clipboard.writeText(url);
-    return { tone: "info" as const, text: "Link kopiert." };
-  } catch {
-    const text = `Kopieren nicht möglich. Die Adresse ist ${url}`;
-    return { tone: "error" as const, text };
-  }
 }
 
 /** There is no way back for a project, so it asks first. */

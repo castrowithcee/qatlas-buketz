@@ -50,7 +50,11 @@ export const loadMyTasks = cache(async (actor: Actor, workspaceId: string) => {
     labels: data.catalogs.labels,
     sections: [],
     people: setup.people,
-    projects: setup.projects.map(({ id, name }) => ({ id, name })),
+    projects: setup.projects.map(({ id, name, color }) => ({
+      id,
+      name,
+      color,
+    })),
     fields: setup.fields,
   };
   const place: TaskPlace = {
@@ -171,7 +175,7 @@ export async function loadMyTaskGroups(
   });
 }
 
-/** The place for a table with these groups: only their projects, with the people a task can name. */
+/** The place for a view of these groups: only their projects, with the people a task can name. */
 export async function withPeople(
   actor: Actor,
   place: TaskPlace,
