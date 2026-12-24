@@ -46,6 +46,8 @@ export type NavWorkspace = {
   canManageCatalogs?: boolean;
   /** Whether the account may change its name and symbol. */
   canRename?: boolean;
+  /** Whether the account may look into the personal areas of others. */
+  canInspect?: boolean;
   /** Whether the account may create a project. */
   canCreate: boolean;
   canCreateTeamspace: boolean;

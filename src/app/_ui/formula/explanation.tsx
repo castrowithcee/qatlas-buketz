@@ -1,32 +1,7 @@
-import { formulaPieces, type FormulaPlace } from "@/lib/formulas";
 import { EXAMPLE_TABLE } from "@/lib/formulas/example";
-import { Icon } from "../icons";
-import { chipLook } from "./chip";
+import { FormulaText } from "./formula-text";
 import type { Outcome } from "./result";
-import { classOf } from "./state";
 import type { Choice } from "./suggest";
-
-/** A formula to be read, with the look that it has where it is written. */
-function FormulaText({ text, place }: { text: string; place: FormulaPlace }) {
-  return formulaPieces(text, place).map((piece) => {
-    const part = text.slice(piece.start, piece.end);
-    if (piece.kind !== "field" || piece.path.length === 0) {
-      return (
-        <span key={piece.start} className={classOf(piece) ?? undefined}>
-          {part}
-        </span>
-      );
-    }
-    const ids = piece.path.map(({ fieldId }) => fieldId);
-    const { icon, label } = chipLook(place, ids, false);
-    return (
-      <span key={piece.start} className="formula-chip">
-        {icon && <Icon name={icon} className="" />}
-        {label}
-      </span>
-    );
-  });
-}
 
 function EntryValue({ name, outcome }: { name: string; outcome: Outcome }) {
   const text = {

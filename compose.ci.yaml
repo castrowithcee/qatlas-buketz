@@ -35,6 +35,8 @@ services:
 
   worker:
     environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
       NODE_EXTRA_CA_CERTS: /receiver-cert.pem
     volumes:
       - ${CI_TLS_PATH:?CI_TLS_PATH missing}/cert.pem:/receiver-cert.pem:ro

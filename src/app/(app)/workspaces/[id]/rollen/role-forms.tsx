@@ -189,6 +189,9 @@ export function RoleForm({
               key={permission}
               className="border-rule flex flex-col border-b py-1"
             >
+              {permission === "personal.inspect" && (
+                <h3 className="mt-4 mb-1 text-sm font-semibold">Ausnahmen</h3>
+              )}
               <Check
                 checked={shown.permissions.includes(permission)}
                 disabled={locked || always || missing}
