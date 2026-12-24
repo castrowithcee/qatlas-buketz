@@ -1,3 +1,4 @@
+import { FieldDescription } from "@/app/_ui/field-description";
 import { propertyName, propertyRow } from "@/app/_ui/property";
 import { timeZones } from "../time-zones";
 import { deadlineText, displayValue, labelOf } from "../values";
@@ -54,6 +55,12 @@ export function DetailsSection(context: TaskContext) {
               <dt className={propertyName}>
                 {labelOf(control)}
                 {canEdit && " (archiviert)"}
+                {control.description && (
+                  <FieldDescription
+                    name={control.label}
+                    text={control.description}
+                  />
+                )}
               </dt>
               <dd className="min-w-0 wrap-anywhere whitespace-pre-wrap">
                 <ValueText
