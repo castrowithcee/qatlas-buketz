@@ -127,7 +127,8 @@ export function ReferenceMenu({
   const choose = (hit: TargetHit) => insertReference(editor, start!, hit);
 
   const onKey = useRef<(event: KeyboardEvent) => void>(undefined);
-  useEffect(() => {
+  // Not later than the list itself: the next key may come before other effects run.
+  useLayoutEffect(() => {
     onKey.current = (event) => {
       const { key, shiftKey, ctrlKey, metaKey, altKey } = event;
       if (!isOpen || event.isComposing || ctrlKey || metaKey || altKey) return;
