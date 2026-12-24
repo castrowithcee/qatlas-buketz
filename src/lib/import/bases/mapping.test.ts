@@ -38,6 +38,7 @@ const target = (
   name: id,
   type,
   required: false,
+  hasDefault: false,
   link: null,
   options: [],
   ...more,

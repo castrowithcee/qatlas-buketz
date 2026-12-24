@@ -5,6 +5,7 @@ import {
   isEmpty,
   valuesOf,
   type SourceEntry,
+  type SourceField,
   type SourceValue,
 } from "./format";
 import type { BaseStructure } from "./format";
@@ -250,7 +251,9 @@ export function compareEntry(
         value: hidden,
       });
     }
-    const raw = named.has(id) ? named.get(id) : computedValue(field, data);
+    const raw = named.has(id)
+      ? named.get(id)
+      : computedValue(field.source, data);
     if (raw === undefined || isComputed(type)) continue;
     let value: MappedValue | undefined;
     if (type === "link") {
@@ -360,8 +363,8 @@ export function compareEntry(
 }
 
 /** What the entry tells about itself where the source has a field for it but no value. */
-function computedValue(
-  { source }: FieldPlan,
+export function computedValue(
+  source: SourceField,
   data: SourceEntry,
 ): SourceValue | undefined {
   switch (source.type) {

@@ -176,7 +176,7 @@ export async function requestBaseReading(
     await client.query(
       `UPDATE base_import
           SET status = 'reading', error_code = NULL, error = NULL, csv = $2, structure = NULL,
-              entry_count = NULL, link_count = NULL, summary = NULL,
+              entry_count = NULL, link_count = NULL, summary = NULL, objects = NULL,
               expires_at = now() + interval '7 days'
         WHERE id = $1`,
       [importId, csv && JSON.stringify(csv)],

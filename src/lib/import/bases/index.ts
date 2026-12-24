@@ -8,12 +8,16 @@ import { clientHasPlacePermission } from "@/lib/permissions";
 import type { SkippedRow } from "../columns";
 import type { CsvDelimiter } from "../csv";
 import { listSkippedRows, type ListSkippedRowsResult } from "../skipped";
+import { EXECUTION_SHOWN_SQL } from "../job";
+import type { BaseReconciliation } from "./count";
 import type { BaseCsvOptions, CsvAnalysis } from "./csv";
 import type { BaseImportSummary } from "./preview";
-import type {
-  BaseImportError,
-  BaseImportFormat,
-  BaseImportStatus,
+import {
+  BASE_EXECUTION_RESULTS,
+  type BaseExecutionResult,
+  type BaseImportError,
+  type BaseImportFormat,
+  type BaseImportStatus,
 } from "./rules";
 
 export * from "./assign";
@@ -24,15 +28,38 @@ export {
   baseFormatSchema,
   type BaseFile,
 } from "./format";
+export type {
+  BaseReconciliation,
+  ReconciledBaseEntry,
+  ReconciledBaseField,
+} from "./count";
+export {
+  listBaseExecution,
+  requestBaseExecution,
+  type BaseExecutionField,
+  type BaseExecutionItem,
+  type BaseOverwrite,
+  type RequestBaseExecutionResult,
+} from "./execute";
 export { BASE_IMPORT_JOB } from "./job";
 export type {
   BaseDecision,
   BaseMappingEntry,
   InvalidBaseMapping,
 } from "./mapping";
+export type { BaseProblem } from "./plan";
 export * from "./preview";
+export {
+  listAbsentBaseEntries,
+  listBaseReconciliation,
+  type AbsentBaseEntry,
+  type AbsentBaseEntryPage,
+  type BaseReconciledItem,
+  type BaseReconciledItemField,
+} from "./reconciliation";
 export * from "./rules";
 export * from "./run";
+export type { StructureGap } from "./structure";
 export * from "./upload";
 
 /**
@@ -82,7 +109,16 @@ export type BaseImport = BaseImportState & {
     | null;
   /** Null while there is no complete preview for the current mapping. */
   summary: BaseImportSummary | null;
+  /** Null until the preview is executed. */
+  execution: BaseImportExecution | null;
+  /** Null until the execution is over. */
+  reconciliation: BaseReconciliation | null;
 };
+/** How far the execution is: entries by what became of them, and what it left out. */
+export type BaseImportExecution = Record<
+  BaseExecutionResult | "remaining" | "problems",
+  number
+>;
 export type BaseImportField = keyof BaseImport;
 /** What app.base_import.csv holds. */
 export type StoredCsv = {
@@ -122,6 +158,13 @@ const FIELD_SQL: Record<BaseImportField, string> = {
     'missingOriginId', i.csv->'missingOriginId',
     'skippedRows', jsonb_array_length(i.csv->'skipped')) END`,
   summary: "i.summary",
+  execution: `CASE WHEN ${EXECUTION_SHOWN_SQL} THEN (
+    SELECT json_build_object(
+             'remaining', count(*) FILTER (WHERE t.step <> 'done'),
+             ${BASE_EXECUTION_RESULTS.map((result) => `'${result}', count(*) FILTER (WHERE t.executed = '${result}')`).join(", ")},
+             'problems', COALESCE(sum(jsonb_array_length(t.problems)), 0))
+      FROM base_import_item t WHERE t.import_id = i.id) END`,
+  reconciliation: "i.reconciliation",
 };
 const columns = (sql: Record<string, string>) =>
   Object.entries(sql)

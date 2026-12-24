@@ -91,6 +91,7 @@ export async function loadBaseTargets(
         name: field.name,
         type: field.type,
         required: field.required,
+        hasDefault: field.defaultValue !== null,
         link: field.link && {
           multiple: field.link.multiple,
           tableId: field.link.target?.tableId ?? null,
@@ -237,8 +238,8 @@ export async function changeBaseMapping(
       );
       if (changed.status === "invalid") return changed;
       await client.query(
-        `UPDATE base_import SET mapping = $2, status = 'read', summary = NULL, error_code = NULL,
-              error = NULL
+        `UPDATE base_import SET mapping = $2, status = 'read', summary = NULL, objects = NULL,
+              error_code = NULL, error = NULL
         WHERE id = $1`,
         [importId, JSON.stringify(changed.decisions)],
       );

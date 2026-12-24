@@ -9,6 +9,7 @@ import {
 } from "@/lib/import/bases/format";
 import {
   BASE_EXCEPTIONS,
+  BASE_EXECUTION_RESULTS,
   BASE_IMPORT_ERRORS,
   BASE_IMPORT_FORMATS,
   BASE_IMPORT_STATUSES,
@@ -17,6 +18,9 @@ import {
   BASE_MAPPING_REASONS,
   BASE_NOTICES,
   BASE_PREVIEW_OUTCOMES,
+  BASE_PROBLEM_CODES,
+  BASE_RECONCILED_OUTCOMES,
+  BASE_STRUCTURE_GAPS,
   MAX_BASE_ENTRIES,
   MAX_BASE_FILE_BYTES,
   SOURCE_MAX_LENGTH,
@@ -37,7 +41,7 @@ const stateShape = {
   format: z.enum(BASE_IMPORT_FORMATS),
   status: z.enum(BASE_IMPORT_STATUSES).meta({
     description:
-      "uploading: takes the file. reading: it is being read. analyzed: the columns of a CSV file are known, and it waits to be read with those that were chosen. read: has no preview for its current mapping. previewing: the preview is being made. previewed: the preview is complete. executing, executed: it is being or was written. failed: see errorCode. A step that makes no progress for minutes can be requested again.",
+      "uploading: takes the file. reading: it is being read. analyzed: the columns of a CSV file are known, and it waits to be read with those that were chosen. read: has no preview for its current mapping. previewing: the preview is being made. previewed: the preview is complete. executing: it is being written and then compared with the source, execution tells how far. executed: done, also when it left out something. failed: see errorCode; when summary is not null, its execution stopped and can be requested again. A step that makes no progress for minutes can be requested again.",
   }),
   errorCode: z.enum(BASE_IMPORT_ERRORS).nullable().meta({
     description:
@@ -55,7 +59,7 @@ const stateShape = {
   }),
   version: z.int().meta({
     description:
-      "Needed to change or discard it. Counts every change of the status too, but not the content while it is uploading.",
+      "Needed to change or discard it. Counts every change of the status too, but not the content while it is uploading. It also goes up while the execution adds tables, fields and options.",
   }),
   createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
   expiresAt: z.string().nullable().meta({
@@ -115,6 +119,39 @@ const csvShape = {
 const outcomes = Object.fromEntries(
   BASE_PREVIEW_OUTCOMES.map((outcome) => [outcome, z.int()]),
 ) as Record<(typeof BASE_PREVIEW_OUTCOMES)[number], z.ZodInt>;
+
+const both = (source: string, base: string) =>
+  z.object({
+    source: z.int().meta({ description: source }),
+    base: z.int().meta({ description: base }),
+  });
+const countedShape = {
+  entries: both("Entries in the source.", "Those of them that are in the base.")
+    .extend({
+      different: z.int(),
+      missing: z.int(),
+      skipped: z.int(),
+    })
+    .meta({
+      description:
+        "different: in the base, but lacks or differs in something. missing: not in the base, the execution tells why. skipped: in a table that is left out.",
+    }),
+  values: both(
+    "Values that are not empty.",
+    "Values in the fields that the source names for the entry.",
+  ),
+  links: both(
+    "Links that the entries name, at each end that does.",
+    "Links of the entries in the fields that the source names for them.",
+  ),
+  exceptions: z.int().meta({
+    description: "What did not come as the source says it, as in the preview.",
+  }),
+  absentEntries: z.int().meta({
+    description:
+      "Entries of earlier imports from the same source that this one does not name. Nothing happens to them.",
+  }),
+};
 
 export const baseImportSchema = z.object({
   ...stateShape,
@@ -198,6 +235,76 @@ export const baseImportSchema = z.object({
     .meta({
       description:
         "Totals of the preview: entries by outcome, exceptions of them, and what is added to the structure. The mapping lists that by action new. null while there is no complete preview for the current mapping.",
+    }),
+  execution: z
+    .object({
+      remaining: z.int().meta({
+        description:
+          "Entries that are not complete yet, 0 once it is executed.",
+      }),
+      created: z.int(),
+      unchanged: z.int(),
+      overwritten: z.int(),
+      rejected: z.int(),
+      skipped: z.int(),
+      problems: z.int(),
+    })
+    .nullable()
+    .meta({
+      description:
+        "How far the execution is: entries by result, and problems. null until the preview is executed.",
+    }),
+  reconciliation: z
+    .object({
+      ...countedShape,
+      structure: z
+        .array(
+          z.object({
+            kind: z.enum(BASE_MAPPING_KINDS),
+            table: z.string().nullable(),
+            field: z.string().nullable(),
+            source: untrusted("Its id in the source."),
+            name: untrusted("In the source."),
+            reason: z.enum(BASE_STRUCTURE_GAPS).meta({
+              description:
+                "missing: it was not added. not_required, no_default, still_active: it is there without that setting of the source.",
+            }),
+          }),
+        )
+        .meta({
+          description:
+            "Tables, fields and options that the import was to add and that are not in the base as they should be. That happens when the permission to manage the base ends meanwhile, or for a default without a counterpart.",
+        }),
+      tables: z.array(
+        z.object({
+          table: untrusted("Id in the source."),
+          name: untrusted("In the source."),
+          action: z.enum(BASE_MAPPING_ACTIONS),
+          tableId: z.uuid().nullable(),
+          ...countedShape,
+          fields: z.array(
+            z.object({
+              field: untrusted("Id in the source."),
+              name: untrusted("In the source."),
+              action: z.enum(BASE_MAPPING_ACTIONS),
+              fieldId: z.uuid().nullable(),
+              source: z.int().meta({
+                description:
+                  "Entries with a value in the source, of a link field its links.",
+              }),
+              base: z.int().nullable().meta({
+                description:
+                  "The same in the base, only for entries where the source says something about the field. null for a field that Buketz fills itself.",
+              }),
+            }),
+          ),
+        }),
+      ),
+    })
+    .nullable()
+    .meta({
+      description:
+        "What the source holds and what is in the base, read from the base itself when the execution was over. Once a complete import left nothing out, source and base are the same everywhere. null while the import is not executed. Rows of a CSV file that were left out are not part of the source, see csv.skippedRows.",
     }),
 });
 export const BASE_IMPORT_FIELDS = Object.keys(baseImportSchema.shape);
@@ -422,6 +529,132 @@ const previewItemShape = {
       "As uploaded, by the id of the field in the source. Untrusted content.",
   }),
 };
+const ofTable = z.string().max(200).optional().meta({
+  description: "Only entries of this table, by its id in the source.",
+});
+export const baseExecutionSchema = z.strictObject({
+  version: versionField,
+  overwrite: z
+    .union([
+      z.literal("different"),
+      z
+        .array(
+          z.strictObject({
+            table: z.string().max(200).meta({
+              description: "Id of its table in the source.",
+            }),
+            id: z.string().max(200).meta({ description: "Id in the source." }),
+          }),
+        )
+        .min(1)
+        .max(MAX_BASE_ENTRIES),
+    ])
+    .optional()
+    .meta({
+      description:
+        "Which entries of earlier imports get what the source says: different for all with this outcome in the preview, or a list of them. None without it. Needs the permission to manage the base.",
+    }),
+});
+
+const executionItemShape = {
+  number: previewItemShape.number,
+  table: previewItemShape.table,
+  id: previewItemShape.id,
+  title: previewItemShape.title,
+  result: z.enum(BASE_EXECUTION_RESULTS).nullable().meta({
+    description:
+      "null: still to come. created: a new entry. unchanged: it was there already and stays as it is, also where the source differs. One that was chosen to be overwritten tells the reason in problems. overwritten: it has the values that the preview showed, except for what problems names. rejected: not created, see problems. skipped: its table is left out.",
+  }),
+  entryId: z.uuid().nullable().meta({
+    description: "The entry, null for one that is not in the base.",
+  }),
+  problems: z
+    .array(
+      z.object({
+        code: z.enum(BASE_PROBLEM_CODES).meta({
+          description:
+            "forbidden: the account no longer manages the base and may not overwrite. conflict: somebody changed the entry or its links since the preview, and that stays. stale_preview: the entry is no longer what the preview saw, make a new import. not_created: its table, or the field or option of the value, could not be added, see structure in the reconciliation. required: the base requires a value of the field that message names. invalid_value: the base does not take the value any more, see message. missing_link: the entries in references are not in the base. link_taken: they take one link and have another one.",
+        }),
+        field: z.string().nullable().meta({
+          description:
+            "Id of the field in the source, null for the whole entry. Untrusted content.",
+        }),
+        message: z.string().nullable(),
+        references: z.array(z.string()).meta({
+          description:
+            "Ids in the source of the linked entries that cause it. Untrusted content.",
+        }),
+      }),
+    )
+    .meta({
+      description:
+        "Why the entry was rejected or not overwritten, or what it lacks. What the preview tells in exceptions is not repeated.",
+    }),
+};
+export const BASE_EXECUTION_CORE_FIELDS = [
+  "number",
+  "table",
+  "id",
+  "result",
+  "entryId",
+  "problems",
+] as const;
+export const baseExecutionListQuerySchema = listQuery(
+  Object.keys(executionItemShape),
+  BASE_EXECUTION_CORE_FIELDS,
+).extend({
+  table: ofTable,
+  result: z.enum(BASE_EXECUTION_RESULTS).optional(),
+  problems: z.enum(["true"]).optional().meta({
+    description: "Only entries with a problem.",
+  }),
+});
+
+const reconciledItemShape = {
+  number: previewItemShape.number,
+  table: previewItemShape.table,
+  id: previewItemShape.id,
+  title: previewItemShape.title,
+  outcome: z.enum(BASE_RECONCILED_OUTCOMES).meta({
+    description:
+      "complete: everything that the source says is in the base, or came as text where it leads out of the file. different: something is not, see changes and exceptions. missing: the entry is not in the base, the execution tells why. skipped: its table is left out.",
+  }),
+  entryId: z.uuid().nullable(),
+  changes: previewItemShape.changes.meta({
+    description: "What still differs, as in the preview.",
+  }),
+  exceptions: previewItemShape.exceptions,
+};
+export const BASE_RECONCILED_CORE_FIELDS = [
+  "number",
+  "table",
+  "id",
+  "outcome",
+  "entryId",
+] as const;
+export const baseReconciledListQuerySchema = listQuery(
+  Object.keys(reconciledItemShape),
+  BASE_RECONCILED_CORE_FIELDS,
+).extend({
+  table: ofTable,
+  outcome: z.enum(BASE_RECONCILED_OUTCOMES).optional(),
+  exceptions: z.enum(["true"]).optional().meta({
+    description: "Only entries with an exception.",
+  }),
+});
+
+const absentEntryShape = {
+  table: untrusted("Id of its table in the source."),
+  id: untrusted("Id in the source."),
+  entryId: z.uuid(),
+};
+export const ABSENT_BASE_ENTRY_FIELDS = Object.keys(absentEntryShape);
+export const absentBaseEntryListQuerySchema = listQuery(
+  ABSENT_BASE_ENTRY_FIELDS,
+  ABSENT_BASE_ENTRY_FIELDS,
+);
+export const absentBaseEntryCursorSchema = z.object({ entryId: z.uuid() });
+
 export const BASE_PREVIEW_CORE_FIELDS = [
   "number",
   "table",
@@ -434,9 +667,7 @@ export const basePreviewListQuerySchema = listQuery(
   Object.keys(previewItemShape),
   BASE_PREVIEW_CORE_FIELDS,
 ).extend({
-  table: z.string().max(200).optional().meta({
-    description: "Only entries of this table, by its id in the source.",
-  }),
+  table: ofTable,
   outcome: z.enum(BASE_PREVIEW_OUTCOMES).optional(),
   exceptions: z.enum(["true"]).optional().meta({
     description: "Only entries with an exception.",
@@ -539,7 +770,7 @@ export const baseImportEndpoints: Endpoint[] = [
     method: "GET",
     path: `${IMPORT}/mapping`,
     summary: "The mapping of an import into a base",
-    description: `Every table, field and option of the source and every person, once, with what it is in the base, in the order of the source. Without a decision that is what an earlier import from this source made of it, else the only one of the same name, else a new one; a person without a counterpart is left out. The same source is found again by the ids it gives. 409 until it was read. ${ownOnly}`,
+    description: `Every table, field and option of the source and every person, once, with what it is in the base, in the order of the source. Without a decision that is what an earlier import from this source made of it, else the only one of the same name, else a new one; a person without a counterpart is left out. The same source is found again by the ids it gives. Once its execution was requested it stays as it was in the preview, and what the import has added becomes existing with its target. 409 until it was read. ${ownOnly}`,
     params: baseImportParamsSchema,
     query: baseMappingListQuerySchema,
     responses: {
@@ -579,6 +810,69 @@ export const baseImportEndpoints: Endpoint[] = [
     responses: {
       200: z.object({
         data: z.array(z.object(previewItemShape).partial()),
+        ...pageShape,
+      }),
+    },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: `${IMPORT}/execution`,
+    summary: "Execute the preview of an import into a base",
+    description: [
+      "Needs a complete preview, and its version. The base is written in the background with the rights that whoever requests it here has at that time: first new tables, fields and options, then the entries, then the links between them, and last what a new field requires, its default and its place. New entries come without defaults. An entry that is there already keeps everything it has, also where the source differs, unless overwrite names it. What cannot be written is kept as a problem of its entry and does not stop the others. The status and execution of the import tell how far it is, its reconciliation what arrived.",
+      "Adding tables, fields or options needs the permission to manage the base, 403 when the summary says needsManage and it is not there. When it ends meanwhile, new entries still come as far as their tables and fields are there.",
+      "overwrite needs the permission to manage the base as well, 403 without it. Such an entry gets exactly the changes that the preview shows, emptied values and links it loses included. When anybody changed it since the preview, or the permission is gone by then, it stays as it is. An entry that is not in the import, or has not the outcome different, answers 400 and starts nothing.",
+      "Request it again with the current version and without overwrite when it failed or makes no progress: it goes on where it stopped with the entries chosen first, and does nothing twice. Naming overwrite then answers 409. To choose others, begin a new import from the same source, which finds everything again that is there.",
+      ownOnly,
+    ].join("\n\n"),
+    params: baseImportParamsSchema,
+    body: baseExecutionSchema,
+    optionalBody: true,
+    responses: { 200: baseImportStateSchema },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: `${IMPORT}/execution`,
+    summary: "What became of the entries of an import into a base",
+    description: `In the order of the source, also while the import is being executed. Answers 409 when its preview was not executed. ${ownOnly}`,
+    params: baseImportParamsSchema,
+    query: baseExecutionListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(executionItemShape).partial()),
+        ...pageShape,
+      }),
+    },
+    errors: [409],
+  },
+  {
+    method: "GET",
+    path: `${IMPORT}/reconciliation`,
+    summary: "What of an import is in the base, entry by entry",
+    description: `Every entry of the source compared with the one in the base at the end of the execution, in the order of the source. The totals are in the reconciliation of the import. Answers 409 while the import is not executed. ${ownOnly}`,
+    params: baseImportParamsSchema,
+    query: baseReconciledListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(reconciledItemShape).partial()),
+        ...pageShape,
+      }),
+    },
+    errors: [409],
+  },
+  {
+    method: "GET",
+    path: `${IMPORT}/absent-entries`,
+    summary:
+      "Entries of earlier imports that an import into a base does not name",
+    description: `Entries in the base from the same source whose id is not in the import, as they are now. They may be gone in the source. Nothing happens to them. Answers 409 while the import is not executed. ${ownOnly}`,
+    params: baseImportParamsSchema,
+    query: absentBaseEntryListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(z.object(absentEntryShape).partial()),
         ...pageShape,
       }),
     },

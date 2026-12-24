@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { enqueue } from "@/lib/jobs";
-import { whileFound, type ImportJob } from "../job";
+import { EXECUTION_SHOWN_SQL, whileFound, type ImportJob } from "../job";
 import type { BaseStructure } from "./format";
 import type { BaseDecision } from "./mapping";
 import type { BaseImportError, BaseImportFormat } from "./rules";
@@ -68,14 +68,18 @@ export type StoredBaseMapping = {
   decisions: BaseDecision[];
 };
 
-/** Null when the actor does not see the import or it was not read. */
+/**
+ * What was decided, or once the execution has begun what the preview made of everything. Null when the
+ * actor does not see the import or it was not read.
+ */
 export async function selectBaseMapping(
   client: PoolClient,
   importId: string,
 ): Promise<StoredBaseMapping | null> {
   const { rows } = await client.query<StoredBaseMapping>(
-    `SELECT base_id AS "baseId", source, version, structure, mapping AS decisions
-       FROM base_import WHERE id = $1 AND entry_count IS NOT NULL`,
+    `SELECT i.base_id AS "baseId", i.source, i.version, i.structure,
+            CASE WHEN ${EXECUTION_SHOWN_SQL} THEN i.objects ELSE i.mapping END AS decisions
+       FROM base_import i WHERE i.id = $1 AND i.entry_count IS NOT NULL`,
     [importId],
   );
   return rows[0] ?? null;

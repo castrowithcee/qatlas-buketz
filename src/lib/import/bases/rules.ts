@@ -110,4 +110,45 @@ export const BASE_EXCEPTIONS = [
 ] as const;
 export type BaseException = (typeof BASE_EXCEPTIONS)[number];
 
+/** What became of an entry when the import was executed. */
+export const BASE_EXECUTION_RESULTS = [
+  "created",
+  "unchanged",
+  "overwritten",
+  "rejected",
+  "skipped",
+] as const;
+export type BaseExecutionResult = (typeof BASE_EXECUTION_RESULTS)[number];
+
+/** Why the execution did not write an entry or a part of it. */
+export const BASE_PROBLEM_CODES = [
+  "forbidden",
+  "conflict",
+  "stale_preview",
+  "not_created",
+  "required",
+  "invalid_value",
+  "missing_link",
+  "link_taken",
+] as const;
+export type BaseProblemCode = (typeof BASE_PROBLEM_CODES)[number];
+
+/** How an entry of the base compares with the source after the execution. */
+export const BASE_RECONCILED_OUTCOMES = [
+  "complete",
+  "different",
+  "missing",
+  "skipped",
+] as const;
+export type BaseReconciledOutcome = (typeof BASE_RECONCILED_OUTCOMES)[number];
+
+/** What an added table, field or option lacks after the execution. */
+export const BASE_STRUCTURE_GAPS = [
+  "missing",
+  "not_required",
+  "no_default",
+  "still_active",
+] as const;
+export type BaseStructureGap = (typeof BASE_STRUCTURE_GAPS)[number];
+
 export const SOURCE_MAX_LENGTH = 200;

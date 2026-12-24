@@ -1,5 +1,6 @@
 import { StorageNotFoundError } from "@/lib/storage";
 import type { ImportJob } from "../job";
+import { executeBaseImport } from "./execute";
 import { BaseImportFailure, whileCurrent } from "./job";
 import { makeBasePreview } from "./preview";
 import { readBaseUpload } from "./read";
@@ -10,6 +11,7 @@ const STEPS: Partial<
 > = {
   reading: readBaseUpload,
   previewing: makeBasePreview,
+  executing: executeBaseImport,
 };
 
 /** The one kind of job for imports into bases. The import tells what is to be done. */

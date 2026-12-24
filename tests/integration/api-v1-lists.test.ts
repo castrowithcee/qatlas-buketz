@@ -274,6 +274,7 @@ describe("TOON", () => {
     const pageImport = randomUUID();
     const executedPageImport = randomUUID();
     const baseImport = randomUUID();
+    const executedBaseImport = randomUUID();
     const parentPage = randomUUID();
     const usedFile = randomUUID();
     const out = psqlSession(
@@ -417,6 +418,13 @@ INSERT INTO app.base_import (id, workspace_id, base_id, created_by, created_by_t
     FROM app.api_token WHERE token_hash = '${tok.u.hash}';
 INSERT INTO app.base_import_item (import_id, workspace_id, number, origin_table, origin_id, title, data, outcome, result)
   VALUES ('${baseImport}', '${data[0]!.id}', 1, 'csv', '1', 'A, B', '{"id": "1", "values": {"N": "A, B"}}', 'new', '{"entryId": null, "changes": [], "exceptions": []}');
+INSERT INTO app.base_import (id, workspace_id, base_id, created_by, created_by_token, source, format, status, entry_count, link_count, expires_at)
+  SELECT '${executedBaseImport}', '${data[0]!.id}', '${base}', user_id, id, 'J', 'buketz-base', 'executed', 1, 0, NULL FROM app.api_token WHERE token_hash = '${tok.u.hash}';
+INSERT INTO app.base_import_item (import_id, workspace_id, number, origin_table, origin_id, title, data, outcome, result, step, executed, problems, comparison)
+  VALUES ('${executedBaseImport}', '${data[0]!.id}', 1, 'T', '1', 'A, B', '{"id": "1", "values": {}}', 'new', '{"entryId": null, "changes": [], "exceptions": []}',
+    'done', 'rejected', '[{"code": "not_created", "field": null, "message": null, "references": []}]', '{"outcome": "missing", "entryId": null, "changes": [], "exceptions": []}');
+INSERT INTO app.base_import_origin (workspace_id, base_id, source, kind, origin_table, origin_id, entry_id)
+  SELECT workspace_id, base_id, 'J', 'entry', 'T', 'weg', id FROM app.base_entry WHERE base_id = '${base}' LIMIT 1;
 INSERT INTO app.task_origin (workspace_id, project_id, source, origin_id, task_id) VALUES ('${data[0]!.id}', '${projects[0]}', 'I', '3', '${task}');
 WITH assigned AS (
   INSERT INTO app.task_project (task_id, project_id, workspace_id) VALUES (gen_random_uuid(), '${projects[0]}', '${data[0]!.id}') RETURNING task_id)
@@ -471,7 +479,9 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
                 ? executedPageImport
                 : pageImport
               : path.startsWith("/api/v1/base-imports/")
-                ? baseImport
+                ? /\/(execution|reconciliation|absent-entries)$/.test(path)
+                  ? executedBaseImport
+                  : baseImport
                 : /\/(execution|reconciliation|absent-tasks)$/.test(path)
                   ? executedImport
                   : taskImport,
@@ -491,7 +501,9 @@ INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUE
         /\/versions$|\/(page|base)-imports\/.+\/(preview|execution)$/.test(path)
           ? "number"
           : path.endsWith("/absent-entries")
-            ? "objectId"
+            ? path.includes("/base-imports/")
+              ? "entryId"
+              : "objectId"
             : path.endsWith("/mapping")
               ? "source"
               : path.endsWith("/skipped-rows")

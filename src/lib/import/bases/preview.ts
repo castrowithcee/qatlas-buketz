@@ -18,6 +18,7 @@ import {
   type BaseImportState,
 } from "./index";
 import { enqueueBaseImport, whileCurrent } from "./job";
+import { toObject } from "./plan";
 import {
   BASE_PREVIEW_OUTCOMES,
   type BaseMappingAction,
@@ -51,8 +52,8 @@ export async function requestBasePreview(
     // The new time also raises the version for a request while one is being made.
     await client.query(
       `UPDATE base_import
-          SET status = 'previewing', summary = NULL, error_code = NULL, error = NULL,
-              expires_at = now() + interval '7 days'
+          SET status = 'previewing', summary = NULL, objects = NULL, error_code = NULL, error = NULL,
+              previewed_at = now(), expires_at = now() + interval '7 days'
         WHERE id = $1`,
       [importId],
     );
@@ -178,8 +179,12 @@ export async function makeBasePreview(job: ImportJob): Promise<void> {
   summary.tables = [...tables.values()];
   await whileCurrent(job, (client) =>
     client.query(
-      "UPDATE base_import SET status = 'previewed', summary = $2 WHERE id = $1",
-      [job.importId, JSON.stringify(summary)],
+      "UPDATE base_import SET status = 'previewed', summary = $2, objects = $3 WHERE id = $1",
+      [
+        job.importId,
+        JSON.stringify(summary),
+        JSON.stringify(plan.entries.map(toObject)),
+      ],
     ),
   );
 }

@@ -14,6 +14,7 @@ import {
   type ComparedEntry,
   type CurrentEntry,
   type LinkedEntry,
+  type ValueContext,
 } from "./compare";
 import {
   keyOf,
@@ -40,9 +41,20 @@ export type ComparedBaseItem = ComparedEntry & {
   data: SourceEntry;
   /** Null for one that is not in the base. */
   version: number | null;
+  current: CurrentEntry | null;
+  /** What it is linked with in the source, as in compareEntry. */
+  linked: ReadonlyMap<string, LinkedEntry[]>;
 };
+type UploadedItem = Pick<ComparedBaseItem, "number" | "table" | "data">;
 export type BaseComparison = {
   plan: BasePlan;
+  context: ValueContext;
+  /** Compares entries of one table, a few hundred at most. */
+  compare: (
+    client: PoolClient,
+    base: ImportBase,
+    items: UploadedItem[],
+  ) => Promise<ComparedBaseItem[]>;
   /** Compares the entries after the given number, COMPARED at most and those of one table. */
   next: (
     client: PoolClient,
@@ -72,17 +84,7 @@ export async function startBaseComparison(
   const ends = linkEnds(structure.tables);
   const context = valueContext(plan, structure);
 
-  const next: BaseComparison["next"] = async (client, base, after) => {
-    const { rows } = await client.query<{
-      number: number;
-      table: string;
-      data: SourceEntry;
-    }>(
-      `SELECT number, origin_table AS "table", data FROM base_import_item
-        WHERE import_id = $1 AND number > $2 ORDER BY number LIMIT $3`,
-      [job.importId, after, COMPARED],
-    );
-    const items = rows.filter(({ table }) => table === rows[0]!.table);
+  const compare: BaseComparison["compare"] = async (client, base, items) => {
     if (items.length === 0) return [];
     const table = plan.tables.get(items[0]!.table)!;
     if (table.entry.action === "skip") {
@@ -113,12 +115,26 @@ export async function startBaseComparison(
         table: table.source.id,
         data,
         version: entry?.version ?? null,
+        current: entry,
+        linked: named,
         ...compareEntry(table, data, entry, named, context),
       };
     });
   };
-  return { plan, next };
+  const next: BaseComparison["next"] = async (client, base, after) => {
+    const { rows } = await client.query<UploadedItem>(
+      `SELECT number, origin_table AS "table", data FROM base_import_item
+        WHERE import_id = $1 AND number > $2 ORDER BY number LIMIT $3`,
+      [job.importId, after, COMPARED],
+    );
+    return compare(client, base, ofOneTable(rows));
+  };
+  return { plan, context, compare, next };
 }
+
+/** The first ones, as far as they belong to the same table. */
+export const ofOneTable = <T extends { table: string }>(items: T[]): T[] =>
+  items.filter(({ table }) => table === items[0]!.table);
 
 const SKIPPED = {
   entryId: null,
@@ -126,6 +142,8 @@ const SKIPPED = {
   changes: [],
   exceptions: [],
   version: null,
+  current: null,
+  linked: new Map<string, LinkedEntry[]>(),
 };
 
 /** The entries that earlier imports made of these ids, as long as they are in the table. */

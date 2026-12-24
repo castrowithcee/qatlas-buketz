@@ -59,6 +59,7 @@ export type TargetOption = Target & { active: boolean };
 export type TargetField = Target & {
   type: BaseFieldType;
   required: boolean;
+  hasDefault: boolean;
   /** Of a link alone. tableId only when it leads to entries of a table that the actor sees. */
   link: {
     multiple: boolean;
@@ -193,8 +194,10 @@ function noticesOf(field: SourceField, type: BaseFieldType): BaseNotice[] {
   return notices;
 }
 
-/** What a new table or field is called and how it is described, with what else would be lost. */
-export function newTexts(source: SourceTable | SourceField): {
+/** What a new table, field or option is called and how it is described, with what else would be lost. */
+export function newTexts(
+  source: Pick<SourceTable, "name" | "description"> | SourceField,
+): {
   name: string;
   description: string;
   isShortened: boolean;
@@ -518,12 +521,13 @@ function planOptions(
       source: option.id,
     };
     const decision = decided.get(objectKey(object));
-    // Several options of the source can become one.
+    // Several options of the source can become one. An inactive one stays the target: somebody took it
+    // out of use, so it must not come back as a new one.
     const pick = (): Assigned => {
       if (decision && decision.action !== "existing") {
         return { action: decision.action, target: null, because: "decision" };
       }
-      if (decision && byId.get(decision.target ?? "")?.active) {
+      if (decision && byId.has(decision.target ?? "")) {
         return {
           action: "existing",
           target: decision.target,
@@ -533,7 +537,6 @@ function planOptions(
       const origin = to.origins.get(
         originKey("option", table.source.id, field.source.id, option.id),
       );
-      // Also an inactive one: somebody took it out of use, so it must not come back as a new one.
       if (origin && byId.has(origin)) {
         return { action: "existing", target: origin, because: "origin" };
       }
@@ -628,6 +631,11 @@ export function changeBaseDecisions(
     ),
   );
   const tables = new Map(structure.tables.map((table) => [table.id, table]));
+  const inactive = new Set(
+    to.tables
+      .flatMap(({ fields }) => fields.flatMap(({ options }) => options))
+      .flatMap(({ id, active }) => (active ? [] : id)),
+  );
   for (const [index, one] of change.entries()) {
     const found = after.get(objectKey(one));
     if (!found) {
@@ -651,7 +659,10 @@ export function changeBaseDecisions(
         );
       }
     }
-    if (one.action === "existing" && found.target !== one.target) {
+    if (
+      one.action === "existing" &&
+      (found.target !== one.target || inactive.has(one.target!))
+    ) {
       return invalid(index, "target", TARGET_MESSAGE[one.kind]);
     }
   }

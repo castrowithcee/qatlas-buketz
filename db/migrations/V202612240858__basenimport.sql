@@ -39,10 +39,13 @@ CREATE TABLE app.base_import (
   mapping          jsonb       NOT NULL DEFAULT '[]',
   -- Totals of the preview, only while the preview is complete and counts.
   summary          jsonb,
-  -- What the execution writes to: the ids of tables, fields and options in the base by those of the
-  -- source. NULL until all of them are there. What it has made is not decided again when it goes on.
+  -- What the preview made of every table, field, option and person, NULL without one. The execution
+  -- goes by it instead of deciding again, and notes here what it has added to the base
+  -- (src/lib/import/bases/structure.ts).
   objects          jsonb,
-  -- What the source and the base hold once the import is executed, only while it is.
+  -- When the preview was requested. What other imports have added since then it may not know.
+  previewed_at     timestamptz,
+  -- What the source and the base hold, NULL until the import is executed.
   reconciliation   jsonb,
   version          integer     NOT NULL DEFAULT 1,
   created_at       timestamptz NOT NULL DEFAULT now(),

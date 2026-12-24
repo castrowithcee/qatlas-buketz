@@ -509,6 +509,23 @@ export type LinkEnd = {
 };
 export const keyOf = (...ids: string[]) => JSON.stringify(ids);
 
+/** The key of the field on the other side of a link, by that of each. Only one of the two may name the other. */
+export function otherSides(
+  tables: readonly Pick<SourceTable, "id" | "fields">[],
+): Map<string, string> {
+  const others = new Map<string, string>();
+  for (const { id: table, fields } of tables) {
+    for (const field of fields) {
+      if (!linksInside(field) || field.link.otherSide == null) continue;
+      const key = keyOf(table, field.id);
+      const other = keyOf(field.link.table, field.link.otherSide);
+      others.set(key, other);
+      others.set(other, key);
+    }
+  }
+  return others;
+}
+
 /** The fields that link to entries of the file, by keyOf(table, field). */
 export function linkEnds(
   tables: readonly Pick<SourceTable, "id" | "fields">[],
@@ -521,14 +538,7 @@ export function linkEnds(
       all.set(keyOf(table, field.id), { table, field });
     }
   }
-  // Only one of the two may name the other.
-  const others = new Map<string, string>();
-  for (const [key, { field }] of all) {
-    if (!linksInside(field) || field.link.otherSide == null) continue;
-    const other = keyOf(field.link.table, field.link.otherSide);
-    others.set(key, other);
-    others.set(other, key);
-  }
+  const others = otherSides(tables);
   const ends = new Map<string, LinkEnd>();
   for (const [key, { field }] of all) {
     if (!linksInside(field)) continue;

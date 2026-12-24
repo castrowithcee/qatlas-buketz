@@ -363,18 +363,43 @@ async function recordNewFields(
   }
 }
 
-/** The field every new table starts with. */
+/** What names the entries of a new table. */
+export type NewFirstField = {
+  name: string;
+  description: string;
+  type: BaseFieldType;
+  format: NumberFormat | null;
+};
+
+/** The first field of a new table. */
 export async function addNameField(
   client: PoolClient,
   workspaceId: string,
   baseId: string,
   tableId: string,
-): Promise<void> {
-  const id = await insertField(client, workspaceId, baseId, tableId, {
+  input: NewFirstField = {
     name: "Name",
     description: "",
     type: "text",
-    format: [null, null],
+    format: null,
+  },
+): Promise<void> {
+  const name = normalizeEntryName(input.name);
+  const description = normalizeBaseDescription(input.description);
+  const format = formatColumns(input.type, input.format);
+  if (
+    name === null ||
+    description === null ||
+    !format ||
+    !FIRST_FIELD_TYPES.includes(input.type)
+  ) {
+    throw new Error("Not a field that can name an entry");
+  }
+  const id = await insertField(client, workspaceId, baseId, tableId, {
+    name,
+    description,
+    type: input.type,
+    format,
     required: false,
     defaultValue: null,
   });
