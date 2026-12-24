@@ -26,6 +26,8 @@ export type Control = {
   maxLength?: number;
   /** Shown, but no longer changed. */
   archived?: boolean;
+  /** Of a custom field that has one. */
+  description?: string;
   /** Type of the custom field behind the control, whose id is fieldId. */
   field?: { id: string; type: FieldType };
   /** Says that the task needs the field to get done. */
@@ -84,6 +86,7 @@ type ShownTask = {
 type ShownField = {
   fieldId: string;
   name: string;
+  description?: string;
   type: FieldType;
   archived: boolean;
   defaultValue: FieldValue;
@@ -182,6 +185,7 @@ export function controlsOf(source: FormSource): Control[] {
       name: `field.${field.fieldId}`,
       label: field.name,
       archived: field.archived,
+      ...(field.description && { description: field.description }),
       field: { id: field.fieldId, type: field.type },
       ...fieldControl(field, value, people),
     });

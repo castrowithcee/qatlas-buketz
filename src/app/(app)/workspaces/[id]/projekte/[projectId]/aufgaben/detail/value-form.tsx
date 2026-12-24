@@ -2,6 +2,7 @@
 
 import { useId, useRef } from "react";
 import { flushSync } from "react-dom";
+import { FieldDescription } from "@/app/_ui/field-description";
 import { NoScriptSubmit } from "@/app/_ui/form";
 import { MenuPopover, type MenuItem } from "@/app/_ui/menu";
 import { propertyButton, propertyName, propertyRow } from "@/app/_ui/property";
@@ -112,6 +113,9 @@ export function ValueForm({
               onChange={place.enter}
             />
           </div>
+          {control.description && (
+            <FieldDescription name={control.label} text={control.description} />
+          )}
           <span className="min-h-target flex min-w-4 shrink-0 items-center">
             {place.mark}
           </span>
