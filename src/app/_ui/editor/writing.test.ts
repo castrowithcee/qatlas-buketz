@@ -119,6 +119,8 @@ describe("the slash menu", () => {
     const fragment = editor.doc.getXmlFragment("default");
     editor.doc.transact(() => fragment.delete(0, 1), "other");
     expect(menu(editor)?.query).toBe("zi");
+    // The first one turns the line into a quote.
+    editor.press("ArrowDown");
     editor.press("Tab");
     expect(editor.outline()).toBe('p("unten ") quote(p())');
   });
@@ -127,6 +129,7 @@ describe("the slash menu", () => {
     const editor = openEditor([list("bulletList", item("a "), item("b"))]);
     editor.editor.commands.setTextSelection(editor.placeOf("a ") + 2);
     editor.type("/code");
+    editor.press("ArrowDown");
     editor.press("Enter");
     editor.type("x");
     expect(editor.outline()).toBe('ul(li(p("a ") code("x")) li(p("b")))');
