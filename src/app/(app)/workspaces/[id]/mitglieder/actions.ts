@@ -7,7 +7,10 @@ import { tooManyInvitations } from "@/lib/rate-limit/wait";
 import {
   addMember,
   changeMemberRole,
+  listMembers,
   removeMember,
+  resendInvitation,
+  revokeInvitation,
   type AddMemberResult,
   type ChangeMemberResult,
 } from "@/lib/workspaces/members";
@@ -17,8 +20,12 @@ export type MemberState = {
   message: string;
   /** What was entered, kept in the form after a refusal. */
   entered?: { email: string; name: string; roleId: string };
-  enteredRole?: string;
 } | null;
+
+export type RoleAnswer =
+  /** `version` is when it was saved: the role of a member has no version of its own. */
+  | { status: "saved"; value: string; version: number }
+  | { status: "refused"; message: string; entered: string; current?: string };
 
 const DENIED = {
   unauthenticated: "Deine Sitzung ist abgelaufen. Bitte melde dich neu an.",
@@ -63,6 +70,8 @@ const CHANGE_MESSAGES: Record<
     "Die Person ist in mindestens einem Projekt, einem Teamspace oder einer Base die letzte mit Verwaltungsrecht und bleibt Mitglied, bis dort eine andere Person die Verwaltung übernimmt.",
 };
 
+const UNKNOWN_INVITATION = "Diese Einladung ist nicht mehr offen.";
+
 const field = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 // The operations check the caller before they read anything else of the input.
@@ -81,6 +90,13 @@ export async function addMemberAction(
     field(form, "workspaceId"),
     entered,
   );
+  return addedState(result, entered);
+}
+
+function addedState(
+  result: AddMemberResult,
+  entered?: NonNullable<MemberState>["entered"],
+): NonNullable<MemberState> {
   if (result.status === "added") {
     refresh();
     return {
@@ -110,27 +126,81 @@ export async function addMemberAction(
   return { tone: "error", message, entered };
 }
 
-export async function changeRoleAction(
+export async function resendInvitationAction(
   _previous: MemberState,
   form: FormData,
 ): Promise<MemberState> {
-  const roleId = field(form, "roleId");
-  const result = await changeMemberRole(
+  const result = await resendInvitation(
     await headers(),
     field(form, "workspaceId"),
-    field(form, "userId"),
-    roleId,
+    field(form, "invitationId"),
   );
-  if (result.status === "changed") {
+  if (result.status === "unknown_invitation") {
     refresh();
-    return { tone: "info", message: "Rolle geändert." };
+    return { tone: "error", message: UNKNOWN_INVITATION };
   }
-  if (result.status === "removed") return null;
+  return addedState(result);
+}
+
+export async function revokeInvitationAction(
+  _previous: MemberState,
+  form: FormData,
+): Promise<MemberState> {
+  const result = await revokeInvitation(
+    await headers(),
+    field(form, "workspaceId"),
+    field(form, "invitationId"),
+  );
+  if (result.status === "revoked") {
+    refresh();
+    return { tone: "info", message: "Einladung zurückgezogen." };
+  }
+  if (result.status === "unknown_invitation") {
+    refresh();
+    return { tone: "error", message: UNKNOWN_INVITATION };
+  }
   return {
     tone: "error",
-    message: CHANGE_MESSAGES[result.status],
-    enteredRole: roleId,
+    message:
+      result.status === "owner_only"
+        ? "Die Einladung eines Owners zieht nur ein Owner zurück."
+        : DENIED[result.status],
   };
+}
+
+export async function changeRoleAction(
+  _previous: RoleAnswer | null,
+  form: FormData,
+): Promise<RoleAnswer> {
+  const who = await headers();
+  const workspaceId = field(form, "workspaceId");
+  const userId = field(form, "userId");
+  const roleId = field(form, "roleId");
+  const refused = (message: string, current?: string): RoleAnswer => ({
+    status: "refused",
+    message,
+    entered: roleId,
+    current,
+  });
+  // `base` is the role the person saw.
+  if (form.has("base")) {
+    const list = await listMembers(who, workspaceId);
+    if (list.status !== "ok") return refused(DENIED[list.status]);
+    const now = list.members.find((member) => member.userId === userId);
+    if (now && now.roleId !== roleId && now.roleId !== field(form, "base")) {
+      refresh();
+      return refused(
+        "Die Rolle wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
+        now.roleId,
+      );
+    }
+  }
+  const result = await changeMemberRole(who, workspaceId, userId, roleId);
+  if (result.status !== "changed" && result.status !== "removed") {
+    return refused(CHANGE_MESSAGES[result.status]);
+  }
+  refresh();
+  return { status: "saved", value: roleId, version: Date.now() };
 }
 
 export async function removeMemberAction(
