@@ -360,6 +360,7 @@ describe("a button", () => {
     );
     expect(await readButton(button.id)).toMatchObject({ usable: false });
     await refusal(await press(entry.id, button.id), 409, "button_unavailable");
+    sql("SELECT app.tend_automations()"); // the hourly job of the worker
     expect(await paused(own)).toBe("project_unavailable");
   });
 
