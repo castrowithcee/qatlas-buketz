@@ -243,7 +243,7 @@ export function buildOpenApiDocument(
           "No such endpoint or resource (code not_found).",
         ),
         Conflict: errorResponse(
-          "The current state does not allow this (codes conflict, version_conflict with currentVersion, for the content of a page also revision_expired, block_conflict with blocks and content_would_be_lost with losses, for the description of a task revision_expired and block_conflict with current).",
+          "The current state does not allow this (codes conflict, version_conflict with currentVersion, for the content of a page also revision_expired, block_conflict with blocks and content_would_be_lost with losses, for moving files file_attached with tasks, for the description of a task revision_expired and block_conflict with current).",
         ),
         Gone: errorResponse(
           "The cursor is too old to continue without a gap (code cursor_expired).",

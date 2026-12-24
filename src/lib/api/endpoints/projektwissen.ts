@@ -503,21 +503,21 @@ export const pagePositionSchema = z.strictObject({
   }),
 });
 
-const targetShape = {
+export const targetShape = {
   projectId: z.uuid().optional().meta({ description: "The target project." }),
   teamspaceId: z
     .uuid()
     .optional()
     .meta({ description: "The target teamspace." }),
 };
-const oneTarget = ({
+export const oneTarget = ({
   projectId,
   teamspaceId,
 }: {
   projectId?: string;
   teamspaceId?: string;
 }) => (projectId === undefined) !== (teamspaceId === undefined);
-const ONE_TARGET = "Send either 'projectId' or 'teamspaceId'.";
+export const ONE_TARGET = "Send either 'projectId' or 'teamspaceId'.";
 const copyLeftField = z.boolean().optional().meta({
   description:
     "Copies the files that would stay for the target and lets the pages show the copies: as new files with their current released version. false without it.",

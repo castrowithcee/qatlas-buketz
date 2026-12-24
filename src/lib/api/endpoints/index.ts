@@ -12,6 +12,7 @@ import { uebernahmeEndpoints } from "./uebernahme";
 import { seitenimportEndpoints } from "./seitenimport";
 import { betriebEndpoints } from "./betrieb";
 import { dateienEndpoints } from "./dateien";
+import { dateiablageEndpoints } from "./dateiablage";
 import { ansichtenEndpoints } from "./ansichten";
 import { automatisierungEndpoints } from "./automatisierung";
 import { zusammenarbeitEndpoints } from "./zusammenarbeit";
@@ -33,6 +34,7 @@ export const endpoints = collectEndpoints([
   seitenimportEndpoints,
   betriebEndpoints,
   dateienEndpoints,
+  dateiablageEndpoints,
   ansichtenEndpoints,
   automatisierungEndpoints,
   zusammenarbeitEndpoints,

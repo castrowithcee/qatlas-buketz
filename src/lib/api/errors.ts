@@ -3,7 +3,7 @@
  * and machine readable, message is for people, field names the offending input where there is one,
  * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 413, 422, 429, 503 (and 500
  * for faults). A version conflict also carries currentVersion, a refused content of a page the blocks
- * or losses it is about, and a refused description of a task the one that is there now.
+ * or losses it is about, a refused move of files the tasks that keep them, and a refused description of a task the one that is there now.
  */
 
 export type ApiErrorStatus =
@@ -21,11 +21,12 @@ export type ApiErrorBody = {
 
 /**
  * A refusal is stored under its Idempotency-Key like every answer, so nothing beyond what the same
- * request gets when it succeeds. Of pages only IDs and kinds, never content.
+ * request gets when it succeeds. Of pages and tasks only IDs and kinds, never content.
  */
 type ApiErrorDetails = {
   blocks?: string[];
   losses?: { id: string | null; kind: string }[];
+  tasks?: { id: string; isInTrash: boolean }[];
   current?: { description: string; descriptionRevision: number };
   limit?: { name: LimitName; value: number; retryAfter: number };
 };
@@ -72,6 +73,7 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
         : { currentVersion: init.currentVersion }),
       ...(init.blocks === undefined ? {} : { blocks: init.blocks }),
       ...(init.losses === undefined ? {} : { losses: init.losses }),
+      ...(init.tasks === undefined ? {} : { tasks: init.tasks }),
       ...(init.current === undefined ? {} : { current: init.current }),
       ...(init.limit === undefined ? {} : { limit: init.limit }),
     },
@@ -179,6 +181,15 @@ export const errors = {
       message,
       field,
       next: next ?? "Reload the resource and retry with its current state.",
+    }),
+  /** With the first of the tasks. */
+  fileAttached: (tasks: NonNullable<ApiErrorDetails["tasks"]>, total: number) =>
+    new ApiError({
+      status: 409,
+      code: "file_attached",
+      message: `Nothing was changed. ${total} tasks that are not in the target have one of the files attached and would lose it.`,
+      next: "Put the tasks into the target project too, or detach the files first.",
+      tasks,
     }),
   groupRolledBack: () =>
     new ApiError({
