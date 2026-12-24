@@ -18,7 +18,7 @@ import { buttonClass } from "../button";
 import { Icon } from "../icons";
 import { Sheet } from "../sheet";
 import { countText, SEARCH_TABS, searchQuery, sumCounts } from "./address";
-import { HitIcon, HitLink, HitTitle, pathText, type ShownHit } from "./hit";
+import { HitIcon, HitLink, HitPath, HitTitle, type ShownHit } from "./hit";
 import { Marked } from "./marked";
 import { TYPING_MS } from "./use-search-address";
 
@@ -227,7 +227,7 @@ export function QuickSearch({
               }}
               className="rounded-box aria-selected:bg-raise min-h-target relative flex gap-3 px-2 py-2"
             >
-              <HitIcon kind={hit.kind} />
+              <HitIcon hit={hit} />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex flex-wrap items-baseline gap-x-3">
                   <HitLink
@@ -240,7 +240,7 @@ export function QuickSearch({
                     <HitTitle hit={hit} />
                   </HitLink>
                   <span className="text-faint text-xs wrap-anywhere">
-                    {pathText(hit, withWorkspace)}
+                    <HitPath hit={hit} withWorkspace={withWorkspace} />
                   </span>
                 </div>
                 {hit.excerpt && (

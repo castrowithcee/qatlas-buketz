@@ -22,6 +22,7 @@ import {
   RowMenu,
   type RowActions,
 } from "./sidebar-actions";
+import { Sign } from "./symbol";
 import { tableItems } from "./table-menu";
 
 export function ProjectLinks({
@@ -67,8 +68,9 @@ export function ProjectLinks({
                 href={href}
                 aria-current={currentPlace(pathname, href)}
                 title={label}
-                className="text-muted aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center py-1 pr-2 text-sm aria-[current]:font-semibold"
+                className="text-muted aria-[current]:text-fg min-h-target flex min-w-0 flex-1 items-center gap-2 py-1 pr-2 text-sm aria-[current]:font-semibold"
               >
+                <Sign kind="project" id={project.id} />
                 <span className="min-w-0 truncate">{label}</span>
               </Link>
             )}
@@ -118,6 +120,7 @@ export function TeamspaceLinks({
               <TreeRow
                 name={name}
                 href={href}
+                sign={<Sign kind="teamspace" id={id} />}
                 current={onPage ? undefined : currentPlace(pathname, href)}
                 fold={{
                   open: open.has(id),
@@ -194,6 +197,7 @@ export function BaseLinks({
             <TreeRow
               name={name}
               href={href}
+              sign={<Sign kind="base" id={id} />}
               current={onTable ? undefined : currentPlace(pathname, href)}
               fold={{
                 open: open.has(id),

@@ -3,10 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { Button, type ButtonLook } from "@/app/_ui/button";
-import { Select } from "@/app/_ui/choice";
 import { Notice } from "@/app/_ui/form";
 import { NewReaders } from "@/app/_ui/new-readers";
+import { PlacePicker } from "@/app/_ui/place-picker";
 import { Disclosure, sectionClass, sectionHeading } from "@/app/_ui/section";
+import { Named } from "@/app/_ui/symbol";
 import { projectPath } from "@/lib/auth/routes";
 import type { CommentTarget } from "../comment-actions";
 import {
@@ -175,8 +176,8 @@ export function ProjectList({
         <ul aria-label="Projekte der Aufgabe" className="flex flex-col gap-1">
           {projects.map((project) => (
             <li key={project.id} className="flex flex-wrap items-center gap-2">
-              <span className="min-w-0 flex-1 basis-40 break-words">
-                {project.name}
+              <span className="min-w-0 flex-1 basis-40">
+                <Named kind="project" id={project.id} name={project.name} />
               </span>
               {project.removable &&
                 button(
@@ -203,12 +204,11 @@ export function ProjectList({
           >
             <Hidden fields={{ ...target, change: "add", intent: "preview" }} />
             <div className="min-w-0 flex-1 basis-40">
-              <Select
+              <PlacePicker
                 label="Weiteres Projekt"
                 name="targetId"
-                required
                 empty="Projekt wählen"
-                options={targets}
+                places={targets.map((one) => ({ ...one, kind: "project" }))}
                 defaultValue={chosen}
                 onChange={share.reset}
               />

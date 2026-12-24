@@ -34,6 +34,7 @@ afterEach(() => {
 
 const MANAGED = [
   "Umbenennen",
+  "Symbol ändern",
   "Personen einladen",
   "Einstellungen",
   "Exportieren",

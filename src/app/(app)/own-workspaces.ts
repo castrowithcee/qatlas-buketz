@@ -49,6 +49,7 @@ export const ownWorkspaces = cache(async () => {
         personal,
         canManageSettings,
         canManageCatalogs,
+        canRename,
       ] = await Promise.all([
         workspaceProjects(workspace.id),
         workspaceTeamspaces(workspace.id),
@@ -56,6 +57,7 @@ export const ownWorkspaces = cache(async () => {
         actor && listPersonal(actor, workspace.id),
         may("workspace_settings.manage"),
         may("workspace_catalog.manage"),
+        may("places.manage"),
       ]);
       // Null: the membership ended between the two reads.
       if (!data) return [];
@@ -67,6 +69,7 @@ export const ownWorkspaces = cache(async () => {
           canCreateBase: bases?.canCreate ?? false,
           canManageSettings,
           canManageCatalogs,
+          canRename,
           hasPersonal:
             !!personal && (personal.canOpen || personal.areas.length > 0),
           // Only what the browser needs; the frame hands this to a client component.

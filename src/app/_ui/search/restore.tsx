@@ -21,6 +21,7 @@ import { reloadPlace } from "../page-tree-store";
 import { placeLabel } from "../place-names";
 import { Sheet } from "../sheet";
 import { RowSwipe } from "../swipe-row";
+import { Sign } from "../symbol";
 import { offerUndo } from "../undo";
 import { TRASH_KINDS } from "./address";
 import type { ShownHit } from "./hit";
@@ -136,6 +137,7 @@ function TargetMenu({
           : shown.map(({ id, kind, name }) => ({
               id,
               text: name,
+              sign: <Sign kind={kind} id={id} />,
               group: GROUPS[kind],
               label: former.has(id) ? (
                 <>

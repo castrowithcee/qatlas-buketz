@@ -19,7 +19,7 @@ import { SignOutButton } from "./sign-out-button";
 import { useHeightVar } from "./use-height-var";
 import { ThemeSwitch } from "./theme-switch";
 import { UnreadBadge, UnreadText } from "./unread";
-import { Mark } from "./workspace-mark";
+import { SymbolTile } from "./symbol";
 import { readableAreas, workspaceSettings } from "./settings-nav";
 
 const ITEM =
@@ -152,7 +152,7 @@ function MoreSheet({
               onChoose(id);
             }}
           >
-            <Mark name={name} />
+            <SymbolTile kind="workspace" id={id} name={name} size="mark" />
             <span className="min-w-0 flex-1 wrap-anywhere">{name}</span>
             {id === workspaceId && <Icon name="check" />}
           </button>

@@ -8,6 +8,7 @@ import type { Element, ElementContent, Properties, Root } from "hast";
 import { sanitize, type Schema } from "hast-util-sanitize";
 import { toHtml } from "hast-util-to-html";
 import type { ScanStatus } from "../../files/shown";
+import { symbolImagePath, type PageSymbol } from "../../symbols/rules";
 import { isBlockId } from "./ids";
 import { MAX_DEPTH } from "./limits";
 import { isObject, MARKS, NODES } from "./schema";
@@ -31,6 +32,8 @@ export interface HtmlOptions {
   statuses?: (id: string) => string | undefined;
   /** Name of the project or teamspace of a target the reader may see, for its card. */
   places?: (kind: TitleKind, id: string) => string | undefined;
+  /** The symbol of a target the reader may see. An icon needs `withSymbols` of the interface. */
+  symbols?: (kind: TitleKind, id: string) => PageSymbol | undefined;
   /** The stored preview of a foreign address. Without one the address stands there. */
   previews?: (href: string) => LinkCard | undefined;
   /**
@@ -76,6 +79,9 @@ const MAX_NESTING = 4 * MAX_DEPTH;
 const FILE_URL = /^\/api\/v1\/files\/[A-Za-z0-9_-]{1,64}\/content$/;
 const PREVIEW_URL =
   /^\/api\/v1\/workspaces\/[0-9a-f-]{36}\/link-previews\/[0-9a-f-]{36}\/(image|icon)$/;
+const SYMBOL_IMAGE_URL = /^\/api\/symbol-images\/[0-9a-f-]{36}$/;
+const SYMBOL_ICON = /^#symbol-[a-z0-9-]{1,60}$/;
+const SYMBOL_COLOR = /^#[0-9a-f]{6}$/;
 const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"];
 
 const colors = [
@@ -95,6 +101,8 @@ const SCHEMA: Schema = {
       " ",
     ),
     ..."aside details summary div figure img figcaption ins del".split(" "),
+    "svg",
+    "use",
     ...HEADINGS,
   ],
   attributes: {
@@ -102,7 +110,9 @@ const SCHEMA: Schema = {
     ...Object.fromEntries(HEADINGS.map((tag) => [tag, ["id", ...styled]])),
     p: ["id", ...styled, "dataPart"],
     tr: ["id"],
-    span: ["dataBlock", "dataKind", "dataStatus", ...colors],
+    span: ["dataBlock", "dataKind", "dataStatus", "dataSymbol", ...colors],
+    svg: ["dataPart", "viewBox", "ariaHidden", ["dataColor", SYMBOL_COLOR]],
+    use: [["href", SYMBOL_ICON]],
     a: [
       "href",
       "ariaLabel",
@@ -112,7 +122,7 @@ const SCHEMA: Schema = {
       ["target", "_blank"],
     ],
     img: [
-      ["src", FILE_URL, PREVIEW_URL],
+      ["src", FILE_URL, PREVIEW_URL, SYMBOL_IMAGE_URL],
       "alt",
       ["loading", "lazy"],
       "dataPart",
@@ -213,12 +223,38 @@ function pointer(
   return el("span", {}, [shown, text(" "), state]);
 }
 
+/** What stands before a title instead of the sign of its kind. Without the title there is nothing. */
+function symbolOf(
+  kind: TitleKind | undefined,
+  id: string | undefined,
+  { titles, symbols }: HtmlOptions,
+): Element | undefined {
+  if (!kind || id === undefined || !titles?.(kind, id)) return undefined;
+  const symbol = symbols?.(kind, id);
+  if (symbol?.imageId) {
+    return picture(symbolImagePath(symbol.imageId), "symbol");
+  }
+  if (!symbol?.icon) return undefined;
+  return el(
+    "svg",
+    {
+      dataPart: "symbol",
+      viewBox: "0 0 24 24",
+      ariaHidden: "true",
+      dataColor: symbol.color ?? undefined,
+    },
+    [el("use", { href: `#symbol-${symbol.icon}` })],
+  );
+}
+
 const reference = (node: Node, options: HtmlOptions) => {
   // A bookmark has the same two attributes.
   const spec = NODES.get("reference");
   const kind = attr<ReferenceKind>(spec, node, "kind");
   const target = attr(spec, node, "target");
-  return el("span", { dataKind: kind }, [
+  const symbol = symbolOf(kind, target, options);
+  return el("span", { dataKind: kind, dataSymbol: symbol && "" }, [
+    ...(symbol ? [symbol] : []),
     kind ? pointer(kind, target, options) : text(NO_TITLE),
   ]);
 };
@@ -299,7 +335,8 @@ function ownCard(node: Node, options: HtmlOptions): ElementContent[] {
   const target = attr(spec, node, "target");
   if (!kind) return [part("title", [text(NO_TITLE)])];
   const title = pointer(kind, target, { ...options, statuses: undefined });
-  const result = [part("title", [title])];
+  const symbol = symbolOf(kind, target, options);
+  const result = [part("title", [...(symbol ? [symbol] : []), title])];
   // Without the title the reader learns neither the place nor the status.
   if (target === undefined || !options.titles?.(kind, target)) return result;
   const place = options.places?.(kind, target) ?? KIND_LABELS[kind];

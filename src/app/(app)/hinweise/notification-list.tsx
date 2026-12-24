@@ -6,6 +6,7 @@ import { Actor } from "@/app/_ui/actor";
 import { Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
 import { OlderButton } from "@/app/_ui/older-button";
+import { Sign } from "@/app/_ui/symbol";
 import { notificationsRead, readHere } from "@/app/_ui/unread";
 import { useOlder } from "@/app/_ui/use-older";
 import {
@@ -75,7 +76,14 @@ export function NotificationList({
               className={`rounded-box hover:bg-active flex flex-col gap-1 border p-3 text-sm ${unread(item) ? "border-control border-l-accent border-l-4" : "border-line"}`}
             >
               {item.actor && <Actor actor={item.actor} />}
-              <span className="break-words">{item.text}</span>
+              <span className="flex min-w-0 items-start gap-1.5">
+                {item.about && (
+                  <span className="flex h-lh items-center">
+                    <Sign {...item.about} />
+                  </span>
+                )}
+                <span className="min-w-0 break-words">{item.text}</span>
+              </span>
               <span className="flex flex-wrap gap-x-2">
                 <time dateTime={item.dateTime} className="text-muted">
                   {item.time}

@@ -15,6 +15,7 @@ import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { Rename } from "@/app/_ui/rename";
 import { Sheet } from "@/app/_ui/sheet";
 import { ARCHIVE, placeForm, RENAME } from "@/app/_ui/sidebar-actions";
+import { SYMBOL, useSymbolWindow } from "@/app/_ui/symbol-window";
 import { projectPath, projectSettingsPath } from "@/lib/auth/routes";
 import type { NewPlaceGroups } from "@/lib/groups";
 import { renameProjectAction } from "./actions";
@@ -205,6 +206,7 @@ const STATUS = "status:";
 /** What can be done with a project. Its status is also the way to another column without dragging. */
 export function ProjectMenu({ project }: { project: ProjectRow }) {
   const router = useRouter();
+  const openSymbol = useSymbolWindow();
   const { workspaceId, statuses, setRenaming, setStatus, askArchive, tell } =
     useProjects();
   const [choosing, setChoosing] = useState(false);
@@ -230,6 +232,7 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
         ...(canManage
           ? [
               RENAME,
+              SYMBOL,
               {
                 id: "status",
                 label: "Status ändern",
@@ -252,6 +255,7 @@ export function ProjectMenu({ project }: { project: ProjectRow }) {
       const next = chosen.slice(STATUS.length) || null;
       if (next !== statusId) setStatus(project, next);
     } else if (chosen === RENAME.id) setRenaming(project);
+    else if (chosen === SYMBOL.id) openSymbol({ kind: "project", id, name });
     else if (chosen === ARCHIVE.id) askArchive(project);
     else if (chosen === COPY.id) {
       tell(await copyLink(projectPath(workspaceId, id)));

@@ -10,12 +10,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Select } from "@/app/_ui/choice";
 import { DragArea, type Drop } from "@/app/_ui/drag";
 import { Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
 import { isItemOver } from "@/app/_ui/item-view";
 import { NewReaders } from "@/app/_ui/new-readers";
+import { PlacePicker } from "@/app/_ui/place-picker";
 import { offerUndo } from "@/app/_ui/undo";
 import { taskPath } from "@/lib/auth/routes";
 import type { CompleteAnswer, Fill } from "./actions";
@@ -299,6 +299,9 @@ const errorOf = ({ status, message }: ProjectMoveAnswer) =>
 
 const titleOf = ({ task }: Asked) => `„${task.title}“ verschieben`;
 
+const projectsOf = (projects: { id: string; name: string }[]) =>
+  projects.map(({ id, name }) => ({ id, name, kind: "project" as const }));
+
 /** Asks for the project the task goes to and, where that is not clear, for the one it leaves. */
 function TargetSheet({
   asked,
@@ -321,31 +324,31 @@ function TargetSheet({
       error={error}
       onClose={onClose}
       onSend={async (form) => {
+        if (!to) return setError("Wähle zuerst ein Projekt.");
         setError(undefined);
         const from = sources.length > 1 ? form.get("from") : sources[0]?.id;
+        if (!from) return setError("Wähle, welches Projekt sie verlässt.");
         setError(errorOf(await onMove({ ...asked, to, from: String(from) })));
       }}
     >
-      <Select
+      <PlacePicker
         label="Neues Projekt"
         name="to"
-        required
-        data-autofocus={asked.to ? undefined : ""}
+        autoFocus={!asked.to}
         empty="Projekt wählen"
-        options={targets}
+        places={projectsOf(targets)}
         value={to}
-        onChange={(event) => setTo(event.target.value)}
+        onChange={setTo}
       />
       {to && sources.length > 1 && (
-        <Select
+        <PlacePicker
           // The choice may be the new project now.
           key={to}
           label="Welches Projekt verlässt die Aufgabe dafür?"
           name="from"
-          required
-          data-autofocus={asked.to ? "" : undefined}
+          autoFocus={!!asked.to}
           empty="Projekt wählen"
-          options={sources}
+          places={projectsOf(sources)}
         />
       )}
     </FormSheet>

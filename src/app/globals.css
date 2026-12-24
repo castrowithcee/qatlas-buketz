@@ -547,16 +547,16 @@ body {
       padding-inline: 0.25rem;
     }
     /* The symbol of its kind, silent for screen readers. */
-    & span[data-kind="page"]::before {
+    & span[data-kind="page"]:not([data-symbol])::before {
       content: "▤ " / "";
     }
     & span[data-kind="task"]::before {
       content: "☑ " / "";
     }
-    & span[data-kind="project"]::before {
+    & span[data-kind="project"]:not([data-symbol])::before {
       content: "◫ " / "";
     }
-    & span[data-kind="teamspace"]::before {
+    & span[data-kind="teamspace"]:not([data-symbol])::before {
       content: "◎ " / "";
     }
     & span[data-kind="file"]::before {
@@ -580,6 +580,26 @@ body {
       height: 1em;
       margin: 0 0.25em 0 0;
       vertical-align: -0.125em;
+    }
+    /* In place of that sign: what somebody chose for the target. */
+    & :is(svg, img)[data-part="symbol"] {
+      display: inline-block;
+      width: 1.125em;
+      height: 1.125em;
+      margin: 0 0.3em 0 0;
+      vertical-align: -0.2em;
+    }
+    & svg[data-part="symbol"] {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    & img[data-part="symbol"] {
+      object-fit: contain;
+      background: #ffffff;
+      border-radius: 0.2em;
     }
     /* A card. The link of its title covers it, so that the whole card is the target. */
     & [data-block="bookmark"] {

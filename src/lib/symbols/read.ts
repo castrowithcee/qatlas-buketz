@@ -3,6 +3,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { knownSymbol } from "./library";
 import type {
+  PageSymbol,
   ShownSymbol,
   ShownSymbols,
   SymbolState,
@@ -134,6 +135,20 @@ const byId = (rows: ShownRow[]): ShownSymbols =>
 
 const SHOWN = `s.icon, s.color, CASE WHEN s.shows_image THEN s.image_id END AS "imageId"`;
 
+/** The symbol of the page whose id is `page`, as a value of a query. Read it with pageSymbol. */
+export const pageSymbolSql = (page: string) =>
+  `(SELECT json_build_object('icon', s.icon, 'color', s.color,
+                             'imageId', CASE WHEN s.shows_image THEN s.image_id END)
+      FROM symbol s WHERE s.id = ${page})`;
+
+/** Null for none, and for one that shows nothing. */
+export function pageSymbol(read: PageSymbol | null): PageSymbol | null {
+  if (!read) return null;
+  const { color, imageId } = read;
+  const icon = knownSymbol(read.icon);
+  return icon || color || imageId ? { icon, color, imageId } : null;
+}
+
 /**
  * The symbols of all workspaces, projects, teamspaces and bases that the actor sees, and the colors
  * of its projects. One query for everything around the pages of the app.
@@ -163,6 +178,18 @@ export async function selectShownSymbols(
   );
   return byId(rows);
 }
+
+/** The same without the color of a project, for what pages and places have in common. */
+export async function selectSymbolsOf(
+  client: PoolClient,
+  ids: readonly string[],
+): Promise<(id: string) => PageSymbol | null> {
+  const shown = await selectShownSymbols(client, ids);
+  return (id) => pageSymbol(shown[id] ?? null);
+}
+
+export const readSymbolsOf = (actor: Actor, ids: readonly string[]) =>
+  withActingAccount(actor, (client) => selectSymbolsOf(client, ids));
 
 export const readShownSymbols = (
   actor: Actor,

@@ -256,6 +256,15 @@ export async function hydrated(element: Locator) {
     .toBe(true);
 }
 
+/** Chooses a place in a sheet, whose list opens at the button with this label. */
+export async function choosePlace(sheet: Locator, label: string, name: string) {
+  const button = sheet.getByRole("button", { name: new RegExp(`^${label}`) });
+  await hydrated(button);
+  await button.click();
+  await sheet.getByRole("menuitemradio", { name, exact: true }).click();
+  await expect(button).toContainText(name);
+}
+
 /** In a window of its own: WebKit takes back a navigation that cuts off the refresh of the view. */
 export async function openBeside(page: Page, path: string) {
   const other = await page.context().newPage();

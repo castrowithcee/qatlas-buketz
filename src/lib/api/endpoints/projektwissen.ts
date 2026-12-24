@@ -154,7 +154,24 @@ export const PAGE_CORE_FIELDS = [
   "hasChildren",
 ] as const;
 
+/** What stands beside a name. */
+export const shownSymbolSchema = z
+  .object({
+    icon: z.string().nullable().meta({
+      description: "Name of an icon of Lucide, null without one.",
+    }),
+    color: z.string().nullable().meta({ description: "#rrggbb, or null." }),
+    imageId: z.uuid().nullable().meta({
+      description:
+        "Set when an image is shown instead of the icon. The address of the object plus /symbol/image has its content.",
+    }),
+  })
+  .nullable();
+
 const listedPageSchema = pageSchema.extend({
+  symbol: shownSymbolSchema.meta({
+    description: "What stands beside the title, null without a symbol.",
+  }),
   lastChange: z
     .object({
       on: z.string().meta({ description: "Date in UTC, YYYY-MM-DD." }),

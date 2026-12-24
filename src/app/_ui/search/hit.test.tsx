@@ -11,6 +11,7 @@ const hit = (more: Partial<ShownHit> = {}): ShownHit => ({
   id: "id",
   title: "Weinliste",
   titleMatches: [],
+  symbol: null,
   parent: null,
   path: null,
   workspace: { id: "w", name: "Werk" },

@@ -6,6 +6,7 @@ import { requireSession } from "@/lib/auth/page";
 import { workspaceTeamspacesPath } from "@/lib/auth/routes";
 import { listOwnWorkspaces } from "@/lib/workspaces";
 import { AppPage } from "@/app/_ui/app-page";
+import { Sign } from "@/app/_ui/symbol";
 
 export const metadata: Metadata = { title: "Wissen – Buketz" };
 
@@ -28,8 +29,9 @@ export default async function KnowledgePage() {
             <li key={workspace.id}>
               <Link
                 href={workspaceTeamspacesPath(workspace.id)}
-                className="hover:bg-active flex items-center p-3"
+                className="hover:bg-active flex items-center gap-2 p-3"
               >
+                <Sign kind="workspace" id={workspace.id} />
                 <span className="min-w-0 wrap-anywhere">
                   Teamspaces in {workspace.name}
                 </span>

@@ -366,6 +366,46 @@ describe("choosing a symbol", () => {
     );
   });
 
+  it("stands beside the name in lists and hits, only for whoever sees the object", async () => {
+    const { icon, color } = await read(objects.page);
+    expect(icon).not.toBeNull();
+    const symbols = await ask(
+      "reader",
+      "GET",
+      `${objects.project}/pages?fields=id,symbol`,
+    );
+    expect(symbols.body).toMatchObject({
+      data: [{ id: page, symbol: { icon, color } }],
+    });
+    const hits = async (who: Caller) => {
+      const { status, body } = await ask(
+        who,
+        "GET",
+        `/search?q=Seite&workspace=${ws.own}&fields=id,symbol`,
+      );
+      expect(status, JSON.stringify(body)).toBe(200);
+      return (body as unknown as { data: { id: string; symbol: object }[] })
+        .data;
+    };
+    expect((await hits("reader")).find(({ id }) => id === page)).toMatchObject({
+      symbol: { icon },
+    });
+    expect(await hits("member")).toEqual([]);
+
+    // What the frame of the app asks for.
+    const places = async (who: Name) => {
+      const response = await inPerson(who, "GET", "/api/symbols");
+      expect(response.status).toBe(200);
+      return (await response.json()) as Record<string, object>;
+    };
+    expect((await places("reader"))[project]).toMatchObject({
+      icon: (await read(objects.project)).icon,
+    });
+    expect(await places("reader")).not.toHaveProperty(page);
+    for (const who of ["member", "stranger"] as const)
+      expect(await places(who)).not.toHaveProperty(project);
+  });
+
   it("of a workspace is for its owners in person", async () => {
     const path = `/api/v1${workspace}/symbol`;
     const wanted = { version: 0, icon: "grape", color: "#8a6fd1" };

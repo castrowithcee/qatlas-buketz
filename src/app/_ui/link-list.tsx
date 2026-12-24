@@ -22,11 +22,13 @@ import {
 import { KIND_NAMES, RESTRICTED_NOTE } from "./link-targets";
 import { Disclosure, sectionClass, sectionHeading } from "./section";
 import { Status, type StatusMark } from "./status";
+import { Sign, type ObjectSymbol } from "./symbol";
 
 export type LinkItem = {
   kind: LinkKind;
   id: string;
   title: string;
+  symbol?: ObjectSymbol | null;
   href: string | null;
   manual: boolean;
   /** Whether a text names it, and where, if that is known. */
@@ -46,6 +48,14 @@ const GROUPS: [LinkKind, string][] = [
   ["page", "Seiten"],
   ["project", "Projekte"],
 ];
+
+/** Nothing before a task, which has its status. */
+const LinkSign = ({
+  kind,
+  id,
+  symbol,
+}: Pick<LinkItem, "kind" | "id" | "symbol">) =>
+  kind === "task" ? null : <Sign kind={kind} id={id} symbol={symbol} />;
 
 /** What an object is linked with, and for who may edit it the way to link and unlink. */
 export function LinkList({
@@ -116,6 +126,7 @@ export function LinkList({
             <ul className="flex flex-col">
               {group.map((item) => (
                 <li key={item.id} className="flex flex-wrap items-center gap-2">
+                  <LinkSign {...item} />
                   <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
                     {item.href ? (
                       <Link
@@ -219,6 +230,7 @@ export function LinkList({
             <ul aria-label="Treffer" className="flex flex-col gap-1">
               {hits.map((hit) => (
                 <li key={hit.id} className="flex flex-wrap items-center gap-2">
+                  <LinkSign {...hit} />
                   <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
                     {hit.title}
                     <span className="text-muted block text-[0.8125rem]">

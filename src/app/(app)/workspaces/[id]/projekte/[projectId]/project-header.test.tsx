@@ -57,6 +57,7 @@ describe("the header of a project", () => {
     header(true, false, true);
     expect(items()).toEqual([
       "Umbenennen",
+      "Symbol ändern",
       "Personen einladen",
       "Einstellungen",
       "Exportieren",

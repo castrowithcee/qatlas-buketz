@@ -162,6 +162,18 @@ const submit = (name: string) =>
     fireEvent.submit(button.closest("dialog")!.querySelector("form")!);
   });
 
+/** Chooses in a list of projects and tells what it offered. */
+function pick(label: RegExp, name: string) {
+  const button = screen.getByRole("button", { name: label });
+  fireEvent.click(button);
+  const menu = within(button.parentElement!);
+  const offered = menu
+    .getAllByRole("menuitemradio")
+    .map(({ textContent }) => textContent);
+  fireEvent.click(menu.getByRole("menuitemradio", { name }));
+  return offered;
+}
+
 describe("a task dragged to a project", () => {
   it("is offered only to projects that can take it", () => {
     const { rerender } = render(view({ t: ["a"] }, "a"));
@@ -217,13 +229,12 @@ describe("a task dragged to a project", () => {
     drag("c");
     await release();
     expect(asked).toEqual([]);
-    const from = screen.getByLabelText<HTMLSelectElement>(/^Welches Projekt/);
-    expect([...from.options].map(({ text }) => text)).toEqual([
-      "Projekt wählen",
-      "Alpha",
-      "Beta",
-    ]);
-    fireEvent.change(from, { target: { value: "b" } });
+    await submit("Verschieben");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Wähle, welches Projekt sie verlässt.",
+    );
+    expect(asked).toEqual([]);
+    expect(pick(/^Welches Projekt/, "Beta")).toEqual(["Alpha", "Beta"]);
     await submit("Verschieben");
     expect(asked[0]).toMatchObject({ projectId: "b", targetId: "c" });
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -367,14 +378,10 @@ describe("the menu of a task", () => {
   it("moves to a chosen project", async () => {
     render(view({ t: ["a"] }, "a"));
     fireEvent.click(menu()!);
-    const to = screen.getByLabelText<HTMLSelectElement>("Neues Projekt");
-    expect([...to.options].map(({ text }) => text)).toEqual([
-      "Projekt wählen",
-      "Beta",
-      "Gamma",
-    ]);
-    fireEvent.change(to, { target: { value: "c" } });
-    expect(screen.queryByLabelText(/^Welches Projekt/)).toBeNull();
+    expect(pick(/^Neues Projekt/, "Gamma")).toEqual(["Beta", "Gamma"]);
+    expect(
+      screen.queryByRole("button", { name: /^Welches Projekt/ }),
+    ).toBeNull();
     await submit("Verschieben");
     expect(asked[0]).toMatchObject({ projectId: "a", targetId: "c" });
   });

@@ -57,6 +57,7 @@ describe("the pages of a base", () => {
     render(<BaseHeader workspaceId="w" base={base} canManage />);
     expect(items("Aktionen für Base Inventar")).toEqual([
       "Umbenennen",
+      "Symbol ändern",
       "Personen einladen",
       "Einstellungen",
       "Link kopieren",

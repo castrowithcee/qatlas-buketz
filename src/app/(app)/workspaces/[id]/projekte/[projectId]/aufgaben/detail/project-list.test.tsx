@@ -6,7 +6,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { shareTaskAction, type SharePreview } from "../share-actions";
 import { ProjectList } from "./project-list";
 
@@ -14,6 +14,10 @@ const router = { back: vi.fn(), replace: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("../share-actions", () => ({ shareTaskAction: vi.fn() }));
 
+// happy-dom knows no popovers.
+beforeAll(() => {
+  HTMLElement.prototype.hidePopover ??= () => {};
+});
 afterEach(cleanup);
 
 const preview: SharePreview = {
@@ -46,9 +50,8 @@ const click = (name: string) =>
     fireEvent.click(screen.getByRole("button", { name }));
   });
 const choose = async () => {
-  fireEvent.change(screen.getByLabelText("Weiteres Projekt"), {
-    target: { value: "b" },
-  });
+  await click("Weiteres Projekt: Projekt wählen");
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Bad" }));
   await click("Vorschau");
 };
 
@@ -102,8 +105,8 @@ describe("ProjectList", () => {
     await click("Bestätigen");
     expect(screen.getByRole("alert").textContent).toContain("Keine Antwort");
     expect(
-      screen.getByLabelText<HTMLSelectElement>("Weiteres Projekt").value,
-    ).toBe("b");
+      screen.getByRole("button", { name: "Weiteres Projekt: Bad" }),
+    ).toBeTruthy();
   });
 
   it("goes back to the view behind a sheet once the task left this project", async () => {

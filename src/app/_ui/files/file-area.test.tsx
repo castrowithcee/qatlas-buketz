@@ -8,7 +8,15 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { FileEntry } from "@/lib/files/entries";
 import { dropZone } from "../drag";
 import { offerUndo, UndoHost } from "../undo";
@@ -58,6 +66,11 @@ const entry = (more: Partial<FileEntry>): FileEntry => ({
 });
 const folder = (id: string, name: string, more: Partial<FileEntry> = {}) =>
   entry({ kind: "folder", id, name, entries: 0, scanStatus: null, ...more });
+
+// happy-dom knows no popovers.
+beforeAll(() => {
+  HTMLElement.prototype.hidePopover ??= () => {};
+});
 
 let asked: FileRequest[] = [];
 let answer: (request: FileRequest) => FileAnswer;
@@ -325,9 +338,16 @@ describe("files from the device", () => {
     await settle();
     expect(startUpload).not.toHaveBeenCalled();
     const sheet = screen.getByRole("dialog", { name: "2 Dateien hochladen" });
-    fireEvent.change(within(sheet).getByRole("combobox", { name: "Ort" }), {
-      target: { value: "t" },
-    });
+    fireEvent.submit(sheet.querySelector("form")!);
+    await settle();
+    expect(within(sheet).getByRole("alert").textContent).toBe(
+      "Wähle zuerst einen Ort.",
+    );
+    expect(startUpload).not.toHaveBeenCalled();
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Ort:/ }));
+    fireEvent.click(
+      within(sheet).getByRole("menuitemradio", { name: "Handbuch" }),
+    );
     fireEvent.submit(sheet.querySelector("form")!);
     await settle();
     expect(sent().map(([url]) => url)).toEqual([

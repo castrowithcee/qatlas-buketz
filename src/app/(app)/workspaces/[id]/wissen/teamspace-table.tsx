@@ -2,10 +2,10 @@
 
 import { usePathname } from "next/navigation";
 import { DataTable } from "@/app/_ui/data-table";
-import { Icon } from "@/app/_ui/icons";
 import { lastChangeDay, ShortLastChange } from "@/app/_ui/last-change";
 import type { NavPlace, NavWorkspace } from "@/app/_ui/nav-entries";
 import { useRowActions } from "@/app/_ui/sidebar-actions";
+import { Sign } from "@/app/_ui/symbol";
 import { teamspacePath } from "@/lib/auth/routes";
 import type { TeamspaceUse } from "@/lib/pages";
 
@@ -36,7 +36,7 @@ export function TeamspaceTable({
         name={({ name }) => name}
         renderName={({ id }, usual) => rows.field("teamspace", id) ?? usual}
         href={({ id }) => teamspacePath(workspace.id, id)}
-        icon={() => <Icon name="knowledge" className="text-muted size-4" />}
+        icon={({ id }) => <Sign kind="teamspace" id={id} />}
         subline={({ use }) =>
           use
             ? `${pagesText(use.pages)}, ${lastChangeDay(use.lastChange)}`

@@ -20,6 +20,7 @@ import { pagePath, taskPath } from "@/lib/auth/routes";
 import { createPage, prepareFilePage, type FilePageRefusal } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
 import type { NoteCode } from "@/lib/pages/format/read-context";
+import type { PageSymbol } from "@/lib/symbols/rules";
 import type { CommentTarget } from "./comment-actions";
 import { loadTaskForm } from "./data";
 
@@ -118,6 +119,8 @@ export type FileUsages = {
     kind: "page" | "task";
     id: string;
     title: string;
+    /** Of a page. */
+    symbol: PageSymbol | null;
     placeName: string;
     href: string;
   }[];
@@ -143,10 +146,11 @@ export async function fileUsagesAction(
     list && {
       ...list,
       items: list.items.map(
-        ({ kind, id, title, placeKind, placeId, placeName }) => ({
+        ({ kind, id, title, symbol, placeKind, placeId, placeName }) => ({
           kind,
           id,
           title,
+          symbol,
           placeName,
           href:
             kind === "task"

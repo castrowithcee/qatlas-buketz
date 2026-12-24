@@ -8,6 +8,7 @@ import {
 } from "../format/html";
 import { findSection, listSections, pageOfRange } from "../format/sections";
 import type { FileState } from "../../files/states";
+import type { PageSymbol } from "../../symbols/rules";
 import type { Page } from "../format/types";
 import { checkPage, type Issue } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
@@ -53,6 +54,8 @@ export interface RenderInput {
     status?: string;
     /** Name of the project or teamspace, shown on a card. */
     place?: string;
+    /** Shown in embedded HTML. */
+    symbol?: PageSymbol;
   })[];
   /** Stored previews the reader may see, for HTML. */
   previews?: (LinkCard & { href: string })[];
@@ -133,6 +136,9 @@ export function renderPage({
       scans: (id: string) => states.get(id),
       statuses: (id: string) => find("task", id)?.status,
       places: (kind: TitleKind, id: string) => find(kind, id)?.place,
+      symbols: embedded
+        ? (kind: TitleKind, id: string) => find(kind, id)?.symbol
+        : undefined,
       previews: (address: string) => cards.get(address),
     };
     if (embedded) {

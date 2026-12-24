@@ -59,6 +59,7 @@ export async function LinkSection({
       kind: entry.kind,
       id: entry.id,
       title: entry.title,
+      symbol: entry.symbol,
       href,
       manual: entry.manual,
       named: entry.named && { href: namedHref(kind, entry, href) },

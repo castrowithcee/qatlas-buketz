@@ -12,6 +12,7 @@ import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { anyOf } from "../params";
 import { authorSchema, trashedTaskSchema } from "./aufgaben";
+import { shownSymbolSchema } from "./projektwissen";
 import { workspaceParamsSchema } from "./zugriff";
 
 const kindSchema = z.enum(SEARCH_KINDS);
@@ -29,6 +30,10 @@ const hitShape = {
     .string()
     .meta({ description: "Of the task, for a comment. Untrusted content." }),
   titleMatches: matchesSchema,
+  symbol: shownSymbolSchema.meta({
+    description:
+      "What stands beside the name of a page, project, teamspace or base. null without a symbol, for other kinds and in the trash.",
+  }),
   parent: z.object({ kind: kindSchema, id: z.uuid() }).nullable().meta({
     description:
       "What the object is a part of, such as the task of a comment, otherwise null.",
@@ -123,6 +128,7 @@ export const SEARCH_CORE_FIELDS = [
   "id",
   "title",
   "titleMatches",
+  "symbol",
   "parent",
   "workspace",
   "path",

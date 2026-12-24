@@ -34,6 +34,8 @@ const ELSEWHERE = new Set([
   "file",
   "workspace_view",
   "project_list_view",
+  // Of a workspace, which only the frame shows.
+  "symbol",
 ]);
 
 const placeOf = ({ projectId, teamspaceId, baseId, personalId }: Change) =>
@@ -252,7 +254,7 @@ export function followChanges({
   concerns: (change: Change) => boolean;
   /** The caller reports the end of the refresh with refreshed(). */
   refresh: () => void;
-  /** Pages of this place changed; null when that may be true of any place. */
+  /** Pages of this place or their symbols changed; null when that may be true of any place. */
   onPages?: (placeId: string | null) => void;
   /** The account can no longer see this project, another place than `placeId`. */
   onProjectLost?: (projectId: string) => void;
@@ -301,7 +303,15 @@ export function followChanges({
         return onConnection("lost");
       }
       const changedIn = placeOf(change);
-      if (changedIn && (lost || change.type === "page")) onPages(changedIn);
+      if (
+        changedIn &&
+        // A place has a symbol as well, which none of its pages shows.
+        (lost ||
+          change.type === "page" ||
+          (change.type === "symbol" && change.id !== changedIn))
+      ) {
+        onPages(changedIn);
+      }
       if (lost && change.type === "project") onProjectLost(change.id);
       if (concerns(change)) request();
     },

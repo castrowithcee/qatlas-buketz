@@ -1,11 +1,11 @@
 import type { ComponentProps } from "react";
 import { Avatar } from "@/app/_ui/actor";
 import { Chip } from "@/app/_ui/chip";
-import { ColorDot } from "@/app/_ui/color";
 import { fieldOf, namedEntries, type Choice } from "@/app/_ui/display-options";
 import { formatFieldValue } from "@/app/_ui/field-value";
 import { Icon } from "@/app/_ui/icons";
 import { Progress } from "@/app/_ui/progress";
+import { Sign } from "@/app/_ui/symbol";
 import type { Color } from "@/lib/catalogs/rules";
 import type { OverviewProject } from "@/lib/projects";
 import { isTargetOverdue } from "@/lib/projects/overview-rules";
@@ -29,12 +29,10 @@ const TONES: Record<Color, ComponentProps<typeof Chip>["tone"]> = {
   purple: "accent",
 };
 
-export function ProjectSign({ project: { color } }: Pick<Props, "project">) {
-  return color ? (
-    <ColorDot color={color} />
-  ) : (
-    <Icon name="projects" className="text-muted size-4" />
-  );
+export function ProjectSign({
+  project: { id, color },
+}: Pick<Props, "project">) {
+  return <Sign kind="project" id={id} color={color} />;
 }
 
 export function ProjectStatus({ project, source }: Props) {

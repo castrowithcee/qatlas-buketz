@@ -17,6 +17,8 @@ export type ShownSymbol = {
   /** Of a project, its color as everything else shows it. Counts where color is null. */
   paletteColor: Color | null;
 };
+/** The same of a page, which has no color apart from it. */
+export type PageSymbol = Omit<ShownSymbol, "paletteColor">;
 /** By the id of the project, teamspace, base, workspace or page. Whatever has none is missing. */
 export type ShownSymbols = Record<string, ShownSymbol>;
 
@@ -65,8 +67,8 @@ export function normalizeSymbolColor(input: string): string | null {
   return /^#[0-9a-f]{6}$/i.test(input) ? input.toLowerCase() : null;
 }
 
-// The values of --label-* in src/app/globals.css.
-const PALETTE: Record<Color, string> = {
+/** The values of --label-* in src/app/globals.css. */
+export const PALETTE: Record<Color, string> = {
   gray: "#7c8493",
   red: "#dc4a4a",
   orange: "#dd7a2b",

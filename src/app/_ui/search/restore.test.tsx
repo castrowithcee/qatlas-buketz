@@ -58,6 +58,7 @@ const hit = (
   id: title,
   title,
   titleMatches: [],
+  symbol: null,
   parent: null,
   path: null,
   workspace: { id: "w", name: "Werk" },

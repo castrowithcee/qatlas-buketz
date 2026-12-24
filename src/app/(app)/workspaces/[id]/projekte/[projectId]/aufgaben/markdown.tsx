@@ -128,10 +128,15 @@ function render(
         />
       ),
       img: ({ src, alt, node }) =>
-        // The icon of a chip, loaded from this instance.
-        node?.properties["data-part"] === "icon" ? (
+        // The icon or symbol of a chip, loaded from this instance.
+        node?.properties["data-part"] ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt="" data-part="icon" />
+          <img
+            src={src}
+            alt=""
+            loading="lazy"
+            data-part={String(node.properties["data-part"])}
+          />
         ) : (
           <ForeignLink href={typeof src === "string" ? src : undefined}>
             {alt || "Bild"}

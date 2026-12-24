@@ -22,6 +22,7 @@ import { AppFrame } from "./app-frame";
 import { devicePrefs, type DevicePrefs } from "./device-prefs";
 import { closeEditors, openEditor, p } from "./editor/test-editor";
 import type { NavWorkspace } from "./nav-entries";
+import { readSymbolAction } from "./symbol-actions";
 import { notificationsRead } from "./unread";
 
 const location = vi.hoisted(() => ({ pathname: "/", query: "" }));
@@ -32,6 +33,10 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(location.query),
 }));
 vi.mock("./page-actions", () => ({ pageAction: vi.fn() }));
+vi.mock("./symbol-actions", () => ({
+  readSymbolAction: vi.fn(),
+  saveSymbolAction: vi.fn(),
+}));
 const projectActions = vi.hoisted(() => ({
   addProjectAction: vi.fn(),
   renameProjectAction: vi.fn(),
@@ -50,7 +55,11 @@ vi.mock("@/app/(app)/workspaces/[id]/bases/actions", () => ({
   archiveBaseAction: vi.fn(),
 }));
 
-const answer = vi.hoisted(() => ({ unread: 0, open: [] as number[] }));
+const answer = vi.hoisted(() => ({
+  unread: 0,
+  open: [] as number[],
+  symbols: {} as object,
+}));
 class FakeSource extends EventTarget {
   static all: FakeSource[] = [];
   constructor(public url: string) {
@@ -68,6 +77,7 @@ class FakeSource extends EventTarget {
 beforeEach(() => {
   answer.unread = 0;
   answer.open = [];
+  answer.symbols = {};
   FakeSource.all = [];
   vi.stubGlobal("EventSource", FakeSource);
   vi.stubGlobal(
@@ -77,7 +87,9 @@ beforeEach(() => {
       Response.json(
         path.includes("/task-counts")
           ? { data: answer.open.map((count) => ({ value: null, count })) }
-          : { unread: answer.unread },
+          : path === "/api/symbols"
+            ? answer.symbols
+            : { unread: answer.unread },
         { status: path.includes("/search") ? 503 : 200 },
       ),
     ),
@@ -149,6 +161,7 @@ function show(
     <AppFrame
       workspaces={list}
       account={{ id: "me", name: "Mira", admin }}
+      symbols={{}}
       prefs={{ ...devicePrefs(() => undefined), ...prefs }}
     >
       <main>Inhalt</main>
@@ -594,6 +607,32 @@ describe("AppFrame", () => {
     );
   });
 
+  it("follows the symbols of places and opens the window for one", async () => {
+    const nav = show("/workspaces/w/projekte/p");
+    const link = nav.getByRole("link", { name: "Offen" });
+    expect(link.querySelector("use")).toBeNull();
+    const [stream] = FakeSource.all;
+    act(() => stream!.send("cursor"));
+    answer.symbols = { p: { icon: "wine" } };
+    act(() =>
+      stream!.send("change", {
+        type: "symbol",
+        id: "p",
+        projectId: "p",
+        kind: "upsert",
+      }),
+    );
+    await waitFor(() => expect(link.querySelector("use")).not.toBeNull());
+
+    vi.mocked(readSymbolAction).mockResolvedValue(null);
+    fireEvent.click(nav.getByRole("button", { name: "Aktionen für Offen" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Symbol ändern" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Symbol für „Offen“" }),
+    ).toBeDefined();
+    expect(readSymbolAction).toHaveBeenCalledWith({ kind: "project", id: "p" });
+  });
+
   it("folds a group, remembers it and keeps what is open visible", () => {
     const nav = show("/workspaces/w/projekte/p");
     const fold = nav.getByRole("button", {
@@ -617,6 +656,7 @@ describe("AppFrame", () => {
         .map((item) => item.textContent);
     expect(names("Offen")).toEqual([
       "Umbenennen",
+      "Symbol ändern",
       "Personen einladen",
       "Einstellungen",
       "Exportieren",
@@ -695,6 +735,7 @@ describe("AppFrame", () => {
       <AppFrame
         workspaces={[{ ...workspaces[0]!, canCreate: true }]}
         account={{ id: "me", name: "Mira", admin: false }}
+        symbols={{}}
         prefs={devicePrefs(() => undefined)}
       >
         {null}

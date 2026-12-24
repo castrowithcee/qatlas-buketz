@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { baseUrl, filesScanned, psql } from "../integration/stack";
-import { expect, openBeside, test } from "./fixtures";
+import { choosePlace, expect, openBeside, test } from "./fixtures";
 
 /** A picture of one black pixel. */
 const PNG = Buffer.from(
@@ -173,7 +173,7 @@ test("copies a file that another page still shows when a page moves", async ({
     .getByRole("menuitem", { name: "An anderen Ort verschieben" })
     .click();
   const sheet = page.getByRole("dialog", { name: "„Zieht um“ verschieben" });
-  await sheet.getByLabel("Neuer Ort").selectOption("Ziel (Projekt)");
+  await choosePlace(sheet, "Neuer Ort", "Ziel");
   await sheet.getByRole("button", { name: "Weiter" }).click();
   await expect(sheet.getByText("punkt.png")).toBeVisible();
   await sheet

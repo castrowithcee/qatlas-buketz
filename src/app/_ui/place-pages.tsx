@@ -37,6 +37,7 @@ import { NewPageForm } from "./page-form";
 import { PagePath } from "./page-path";
 import { PageTree, RevealPage } from "./page-tree";
 import { NewPageLink, PageTreeButton } from "./page-tree-panel";
+import { Sign, type ObjectSymbol } from "./symbol";
 import {
   PAGES_PER_PART,
   TREE_FIELDS,
@@ -178,13 +179,16 @@ export function PageHead({
   place,
   pages,
   title,
+  sign,
   menu,
   action,
   canEdit = false,
 }: Omit<Where, "actor"> & {
   /** The pages above, the top one first. */
-  pages: { id: string; title: string }[];
+  pages: { id: string; title: string; symbol?: ObjectSymbol | null }[];
   title: string;
+  /** Before the title, decorative. */
+  sign?: ReactNode;
   menu?: ReactNode;
   action?: ReactNode;
   canEdit?: boolean;
@@ -194,9 +198,10 @@ export function PageHead({
       href: placePagesPath(workspaceId, place),
       name: place.kind === "project" ? "Dokumentation" : "Seiten",
     },
-    ...pages.map(({ id, title }) => ({
+    ...pages.map(({ id, title, symbol }) => ({
       href: pagePath(workspaceId, place, id),
       name: title,
+      sign: <Sign kind="page" id={id} symbol={symbol} />,
     })),
   ];
   const above = steps.at(-1)!;
@@ -218,6 +223,7 @@ export function PageHead({
         </Link>
         <PageTreeButton />
         <PagePath steps={steps} />
+        {sign}
         <h1 className="min-w-16 font-[650] wrap-anywhere">{title}</h1>
         {menu}
         {action && <div className="ml-auto shrink-0">{action}</div>}
@@ -282,6 +288,14 @@ export async function PlacePage({
         place={place}
         pages={ancestors}
         title={page.title}
+        sign={
+          <Sign
+            kind="page"
+            id={page.id}
+            symbol={page.symbol}
+            className="size-5"
+          />
+        }
         canEdit={canEdit}
         menu={
           <PageMenu

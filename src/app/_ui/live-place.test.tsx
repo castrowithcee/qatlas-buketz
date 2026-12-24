@@ -217,8 +217,16 @@ describe("LivePlace", () => {
       change({ type: "page", projectId: null, teamspaceId: "t" }),
       "c4",
     );
-    source().send("expired", {}, "c5");
-    expect(vi.mocked(pagesChanged).mock.calls).toEqual([["p"], ["t"], [null]]);
+    // Trees show the symbol of a page, but not that of the place.
+    source().send("change", change({ type: "symbol", id: "s" }), "c5");
+    source().send("change", change({ type: "symbol", id: "p" }), "c6");
+    source().send("expired", {}, "c7");
+    expect(vi.mocked(pagesChanged).mock.calls).toEqual([
+      ["p"],
+      ["t"],
+      ["p"],
+      [null],
+    ]);
   });
 
   it("closes in a hidden tab and continues from the last cursor", async () => {
