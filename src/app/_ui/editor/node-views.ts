@@ -24,6 +24,11 @@ const atomView =
     const dom: HTMLElement = document.createElement(
       first.isInline ? "span" : "div",
     );
+    if (!first.isInline) {
+      // Chromium moves the selection of such a block to the start of the page when text in it can be selected.
+      dom.style.userSelect = "none";
+      dom.style.setProperty("-webkit-user-select", "none");
+    }
     let shown = first;
     let isGone = false;
     let watched: string | undefined;

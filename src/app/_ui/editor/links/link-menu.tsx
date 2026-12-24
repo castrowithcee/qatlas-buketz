@@ -37,10 +37,15 @@ export function LinkMenu({ editor }: { editor: Editor }) {
       placeBox(box.current!, { left: start.left, top: start.top, bottom });
     };
     place();
+    // A card grows when its preview arrives.
+    const dom = editor.view.nodeDOM(linkTargetAt(editor.state)?.from ?? -1);
+    const observer = new ResizeObserver(place);
+    if (dom instanceof HTMLElement) observer.observe(dom);
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
     window.visualViewport?.addEventListener("resize", place);
     return () => {
+      observer.disconnect();
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
       window.visualViewport?.removeEventListener("resize", place);

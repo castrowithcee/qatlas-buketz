@@ -59,6 +59,15 @@ test("turns a pasted address into a chip or card", async ({ page, member }) => {
   await expect(card).toContainText("Test <b>page</b>", { timeout: 45_000 });
   await expect(card).toContainText("linkvorschau-site");
   await expect(card.locator('img[data-part="image"]')).toBeVisible();
+  // The menu makes room for what has arrived.
+  const menu = page.getByRole("toolbar", { name: "Darstellung des Links" });
+  await expect
+    .poll(async () => {
+      const at = (await card.boundingBox())!;
+      const box = (await menu.boundingBox())!;
+      return box.y >= at.y + at.height || box.y + box.height <= at.y;
+    })
+    .toBe(true);
   await saved(page);
 
   await page.keyboard.press("Enter");
@@ -77,6 +86,15 @@ test("turns a pasted address into a chip or card", async ({ page, member }) => {
   ).toHaveCount(0);
   await page.keyboard.press(`${mod}+z`);
   await expect(plain).toHaveCount(0);
+  await saved(page);
+
+  // Behind two cards at the end of the page writing goes on below them.
+  await paste(field(page), address);
+  await page.getByRole("button", { name: "Karte", exact: true }).click();
+  await expect(card).toHaveCount(2);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Ende");
+  await expect(field(page).locator(":scope > p").last()).toHaveText("Ende");
   await saved(page);
 
   sql(`BEGIN;
