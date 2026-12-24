@@ -394,6 +394,8 @@ COMMIT;`,
     ).toEqual([
       ["Weine", null, "ok"],
       ["Lieferanten", "Einkauf", "ok"],
+      ["Kisten", "Einkauf", "ok"],
+      ["Plaetze", "Einkauf", "ok"],
       ["Verschlusssache", "Geheim", "ok"],
     ]);
     const links = (await listBaseLookupChoices(actor("manager"), base, wines))!;
