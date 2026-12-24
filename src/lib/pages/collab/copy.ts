@@ -23,6 +23,8 @@ export type JoinResult =
       change: Omit<StoredChange, "state"> | null;
       /** Objects the page did not point to before. */
       newTargets: Target[];
+      /** Objects the page pointed to before and does not any more. */
+      goneTargets: Target[];
     }
   /** It builds on something the page does not have (yet). */
   | { status: "incomplete" }
@@ -134,7 +136,7 @@ export class PageCopy {
     const recorded = [...this.updates];
     if (recorded.length === 0) {
       this.bytes = bytesBefore;
-      return { status, change: null, newTargets: [] };
+      return { status, change: null, newTargets: [], goneTargets: [] };
     }
     if (this.bytes > MAX_STATE_BYTES) {
       this.bytes = this.state.length;
@@ -150,12 +152,14 @@ export class PageCopy {
         update: recorded.length === 1 ? recorded[0]! : Y.mergeUpdates(recorded),
         blocks,
       },
-      newTargets: [...after.targets]
-        .filter(([key]) => !before.targets.has(key))
-        .map(([, target]) => target),
+      newTargets: missingIn(before.targets, after.targets),
+      goneTargets: missingIn(after.targets, before.targets),
     };
   }
 }
+
+const missingIn = (known: Map<string, Target>, targets: Map<string, Target>) =>
+  [...targets].filter(([key]) => !known.has(key)).map(([, target]) => target);
 
 /** Also true for text that its author removed at once: later changes of the same author build on it. */
 function addsAnything({ doc, beforeState, deleteSet }: Y.Transaction) {

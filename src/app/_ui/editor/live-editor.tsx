@@ -19,6 +19,7 @@ import { Notice } from "../form";
 import { SaveLook, type SaveState } from "../save-state";
 import { EditorArea, type AreaWords } from "./editor-area";
 import type { FilesConfig } from "./files/plugin";
+import type { FileStates } from "./files/states";
 import type { PreviewSource } from "./links/previews";
 import type { SearchPeople } from "./mention-field";
 import { countBlocks, type Refusal } from "./limits";
@@ -93,6 +94,7 @@ export function LiveEditor({
   words,
   limit,
   files,
+  fileStates,
   loadTitles,
   findTargets,
   previews,
@@ -105,16 +107,18 @@ export function LiveEditor({
   onDisplay,
 }: PageTarget & {
   accountId: string;
-  placeId: string;
+  /** Null for a page that is shared with the account. */
+  placeId: string | null;
   schema: SchemaName;
   /** Stays the same one, like the next. */
   words: LiveWords;
   limit?: (onRefused: (code: Refusal) => void) => Extension;
   files?: FilesConfig;
+  fileStates?: FileStates;
   loadTitles: LoadTitles;
   findTargets?: FindTargets;
   previews?: PreviewSource;
-  mentions: SearchPeople;
+  mentions?: SearchPeople;
   /** Nothing can be written for now. Afterwards it is tried again by itself. */
   isPaused?: boolean;
   /** In front of the state, in the bar that stays in view. */
@@ -253,6 +257,7 @@ export function LiveEditor({
           words={words}
           limit={limit}
           files={files}
+          fileStates={fileStates}
           // Without a connection writing goes on, but not once it is known that it cannot be stored.
           isWritable={end === null && !isPaused}
           loadTitles={loadTitles}

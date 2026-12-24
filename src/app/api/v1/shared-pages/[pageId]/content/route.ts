@@ -1,11 +1,20 @@
 import { converting, CONTENT_HEADERS } from "@/app/api/v1/pages/content-answer";
-import { sharedContentQuerySchema } from "@/lib/api/endpoints/geteilte-seiten";
+import { contentWrites } from "@/app/api/v1/pages/content-writes";
+import { throwSharedRefusal } from "@/app/api/v1/shared-pages/refusal";
+import {
+  sharedContentQuerySchema,
+  sharedContentWriteQuerySchema,
+} from "@/lib/api/endpoints/geteilte-seiten";
 import { pageParamsSchema } from "@/lib/api/endpoints/projektwissen";
 import { errors } from "@/lib/api/errors";
 import { parseInput } from "@/lib/api/input";
 import { parseQuery } from "@/lib/api/query";
 import { apiRoute } from "@/lib/api/route";
-import { readSharedPageContent } from "@/lib/shares";
+import {
+  prepareSharedContent,
+  readSharedPageContent,
+  storeSharedContent,
+} from "@/lib/shares";
 
 export const dynamic = "force-dynamic";
 
@@ -30,3 +39,10 @@ export const GET = apiRoute(
     });
   },
 );
+
+export const { PUT, POST } = contentWrites({
+  replaceQuery: sharedContentWriteQuerySchema,
+  prepare: prepareSharedContent,
+  store: storeSharedContent,
+  refuse: throwSharedRefusal,
+});

@@ -9,10 +9,11 @@ import {
   type MergeResult,
   type PrepareInput,
   type PrepareResult,
+  type Source,
   type Target,
   type WrittenChange,
 } from "./collab";
-import { listLinkAddresses } from "./collab/targets";
+import { keyOf, listLinkAddresses, listTargets } from "./collab/targets";
 import {
   EMPTY_STATE,
   insertChange,
@@ -106,6 +107,25 @@ export async function checkEditable(
     : { status: "forbidden" };
 }
 
+/** How an actor reaches a page it writes: in its place, or through a share (src/lib/shares/editing.ts). */
+export type Reach = {
+  /** Runs fn with what this way shows and lets change. */
+  open<T>(client: PoolClient, fn: () => Promise<T>): Promise<T>;
+  check: typeof checkEditable;
+  findHidden: typeof findHidden;
+  /** Only where the actor is given less than the page: what `prepareWrite` has to know of that. */
+  closed?(
+    actor: Actor,
+    page: { id: string; placeId: string },
+    source: Source,
+  ): Promise<PrepareInput["closed"]>;
+};
+export const IN_PLACE: Reach = {
+  open: (_, fn) => fn(),
+  check: checkEditable,
+  findHidden,
+};
+
 export type PreparedChange = Pick<
   Prepared,
   "converted" | "change" | "plan" | "newTargets"
@@ -126,13 +146,14 @@ export async function prepareContent(
     PrepareInput,
     "markdown" | "allowLoss" | "section" | "position"
   >,
+  reach = IN_PLACE,
 ): Promise<{ status: "prepared"; prepared: PreparedChange } | ContentRefusal> {
   const { revision, ...change } = input;
   const refusal = checkMarkdown(change.markdown);
   if (refusal) return refusal;
   if (!UUID.test(pageId)) return { status: "not_found" };
-  const base = await withActingAccount(actor, async (client) => {
-    const access = await checkEditable(client, pageId);
+  const read = async (client: PoolClient) => {
+    const access = await reach.check(client, pageId);
     if (access.status !== "ok") return access;
     const stored = await selectRevision(client, pageId, revision);
     if (!stored) return { status: "not_found" as const };
@@ -149,12 +170,30 @@ export async function prepareContent(
     if (latest && !latest.source) {
       return { status: "revision_expired" as const };
     }
+    const { placeId } = access;
     return latest
-      ? { status: "ok" as const, source: latest.source!, at: latest.current }
-      : { status: "ok" as const, source: stored.source, at: revision };
-  });
+      ? {
+          status: "ok" as const,
+          source: latest.source!,
+          at: latest.current,
+          placeId,
+        }
+      : { status: "ok" as const, source: stored.source, at: revision, placeId };
+  };
+  const base = await withActingAccount(actor, (client) =>
+    reach.open(client, () => read(client)),
+  );
   if (base.status !== "ok") return base;
-  const result = await prepareWrite({ base: base.source, ...change });
+  // An insertion leaves all that is there as it is.
+  const closed =
+    change.position === undefined
+      ? await reach.closed?.(
+          actor,
+          { id: pageId, placeId: base.placeId },
+          base.source,
+        )
+      : undefined;
+  const result = await prepareWrite({ base: base.source, ...change, closed });
   if (!result.ok) return refuse(result.error);
   return { status: "prepared", prepared: { base: base.at, ...result } };
 }
@@ -178,12 +217,13 @@ export type StoreContentResult =
 export async function lockEditable(
   client: PoolClient,
   pageId: string,
+  reach = IN_PLACE,
 ): Promise<Access> {
   // Locks nothing without the right to edit, which the next step answers.
   await client.query("SELECT 1 FROM page WHERE id = $1 FOR KEY SHARE", [
     pageId,
   ]);
-  return checkEditable(client, pageId);
+  return reach.check(client, pageId);
 }
 
 /** The second lock, only after the first one said that the actor may edit. */
@@ -212,9 +252,12 @@ export function storeContent(
   pageId: string,
   prepared: PreparedChange,
   insert = insertWrite,
+  reach = IN_PLACE,
 ): Promise<StoreContentResult> {
   return withActingAccount(actor, (client) =>
-    storePrepared(client, actor, pageId, prepared, insert),
+    reach.open(client, () =>
+      storePrepared(client, actor, pageId, prepared, insert, reach),
+    ),
   );
 }
 
@@ -225,10 +268,11 @@ export async function storePrepared(
   pageId: string,
   { base, converted, change, plan, newTargets }: PreparedChange,
   insert = insertWrite,
+  reach = IN_PLACE,
 ): Promise<StoreContentResult> {
-  const access = await lockEditable(client, pageId);
+  const access = await lockEditable(client, pageId, reach);
   if (access.status !== "ok") return access;
-  const target = await findHidden(client, access.placeId, newTargets);
+  const target = await reach.findHidden(client, access.placeId, newTargets);
   if (target) return { status: "unknown_target" as const, target };
   const { id, revision, stateRevision } = await lockHead(client, pageId);
   if (!change) return { status: "stored" as const, revision, merged: [] };
@@ -249,6 +293,16 @@ export async function storePrepared(
     });
     if (!result.ok) return refuse(result.error);
     ({ change: stored, merged } = result);
+    // What others took off the page since the base was not new there. Through a share it must not
+    // come back: a file would be open again to everybody the page is shared with.
+    if (reach !== IN_PLACE) {
+      const added = await reach.findHidden(
+        client,
+        access.placeId,
+        addedTargets(stored),
+      );
+      if (added) return { status: "unknown_target" as const, target: added };
+    }
   } else if (stateRevision === null) {
     // The Markdown of the page, which this change is based on.
     await insertCheckpoint(client, page, base, converted!);
@@ -334,6 +388,14 @@ export async function insertFirstContent(
   if (!change) return;
   await insertWrite(client, actor, page, 0, change);
   await requestNewPreviews(client, actor, page.workspaceId, change);
+}
+
+/** The objects that the page points to only since the change. */
+function addedTargets({ before, after }: WrittenChange): Target[] {
+  const targetsOf = (json: string) =>
+    listTargets(JSON.parse(json).content ?? []);
+  const known = new Set(targetsOf(before).map(keyOf));
+  return targetsOf(after).filter((target) => !known.has(keyOf(target)));
 }
 
 /** For the addresses that the change adds. */

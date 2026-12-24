@@ -19,6 +19,7 @@ import {
 } from "@/lib/notifications";
 import { readTargetTitles } from "@/lib/pages";
 import { REFERENCE_KINDS } from "@/lib/pages/format/types";
+import { readSharedTitles } from "@/lib/shares";
 import { readProjectTargetTitles, readTaskTargetTitles } from "@/lib/tasks";
 import { MAX_TITLES, type LoadTitles } from "./titles";
 
@@ -48,6 +49,14 @@ export async function loadTitlesAction(
   targets: Parameters<LoadTitles>[0],
 ): ReturnType<LoadTitles> {
   return load(readTargetTitles, pageId, targets);
+}
+
+/** The same for a page that is shared with the account. */
+export async function loadSharedTitlesAction(
+  pageId: string,
+  targets: Parameters<LoadTitles>[0],
+): ReturnType<LoadTitles> {
+  return load(readSharedTitles, pageId, targets);
 }
 
 /** The same for the description of a task. */
@@ -88,6 +97,9 @@ const SCOPE = z.object({
   kind: z.enum(["page", "task", "project"]),
   id: z.string().max(64),
 });
+const PREVIEW_SCOPE = SCOPE.extend({
+  kind: z.enum([...SCOPE.shape.kind.options, "workspace"]),
+});
 const ADDRESS = z.string().max(URL_MAX_LENGTH);
 const ADDRESSES = z.array(ADDRESS).max(MAX_PREVIEW_ADDRESSES);
 
@@ -100,7 +112,7 @@ export async function loadLinkPreviewsAction(
   addresses: string[],
 ): Promise<LinkPreviewCard[]> {
   const actor = await getSessionActor(await headers());
-  const at = SCOPE.safeParse(scope);
+  const at = PREVIEW_SCOPE.safeParse(scope);
   const asked = ADDRESSES.safeParse(addresses);
   if (!actor || !at.success || !asked.success) return [];
   return readPreviewCards(actor, at.data, asked.data);
@@ -113,7 +125,7 @@ export async function requestLinkPreviewAction(
   reload = false,
 ): Promise<CardResult> {
   const actor = await getSessionActor(await headers());
-  const at = SCOPE.safeParse(scope);
+  const at = PREVIEW_SCOPE.safeParse(scope);
   const url = ADDRESS.safeParse(address);
   if (!actor || !at.success) return { status: "not_found" };
   if (!url.success) return { status: "invalid" };

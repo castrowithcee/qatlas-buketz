@@ -45,6 +45,7 @@ import {
   listSharedFiles,
   listSharedSubpages,
   listSharedWithMe,
+  readSharedFileStates,
   readSharedTitles,
   sharePageWithAccount,
   type PageShare,
@@ -602,6 +603,7 @@ describe("the answers of the API", () => {
         id: page.shared,
         workspaceId: ws.own,
         title: TITLE,
+        version: expect.any(Number),
         updatedOn: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
         canEdit: false,
         path: [],
@@ -831,6 +833,8 @@ describe("the operations behind the interface", () => {
     "subpages of the shared page": () =>
       listSharedSubpages(who, page.shared, part),
     "files of the shared page": () => listSharedFiles(who, page.shared, part),
+    "states of the files of the shared page": () =>
+      readSharedFileStates(who, page.shared, Object.values(file)),
     "titles of the shared page": () =>
       readSharedTitles(who, page.shared, [
         { kind: "page", id: around.parent! },

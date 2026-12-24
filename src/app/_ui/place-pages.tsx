@@ -315,10 +315,12 @@ export async function PlacePage({
           canEdit={canEdit}
           accountId={actor.accountId}
           workspaceId={workspaceId}
-          placeKind={place.kind}
-          placeId={place.id}
+          place={{
+            kind: place.kind,
+            id: place.id,
+            maxFileBytes: maxFileBytes(),
+          }}
           pageId={page.id}
-          maxFileBytes={maxFileBytes()}
         >
           <PageBodyView body={body} />
         </EditablePage>
