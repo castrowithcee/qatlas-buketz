@@ -43,16 +43,12 @@ const titles = (card: boolean) =>
   ].map((node) => node.getAttribute("title"));
 
 describe("the short form of a task", () => {
-  const shared = [
-    "Agent ‚Nachtlauf‘ für Mara Vogt arbeitet daran",
-    "Deadline: 01.01.2020, überfällig",
-    "Priorität: Dringend",
-    "Etikett: Shop",
-  ];
-
   it("gives every sign of a card its full meaning", () => {
     expect(titles(true)).toEqual([
-      ...shared,
+      "Agent ‚Nachtlauf‘ für Mara Vogt arbeitet daran",
+      "Deadline: 01.01.2020, überfällig",
+      "Priorität: Dringend",
+      "Etikett: Shop",
       "Unteraufgaben: 1 von 3 abgeschlossen",
       "Blockiert: wartet auf eine andere Aufgabe",
       "Zuständig: Mara Vogt",
@@ -61,9 +57,12 @@ describe("the short form of a task", () => {
 
   it("names no hidden parent in a row and leaves subtasks to the tree", () => {
     expect(titles(false)).toEqual([
-      ...shared,
+      "Agent ‚Nachtlauf‘ für Mara Vogt arbeitet daran",
       "Blockiert: wartet auf eine andere Aufgabe",
       "Hauptaufgabe ohne Zugriff",
+      "Priorität: Dringend",
+      "Deadline: 01.01.2020, überfällig",
+      "Etikett: Shop",
       "Zuständig: Mara Vogt",
     ]);
   });

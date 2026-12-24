@@ -1,0 +1,46 @@
+"use client";
+
+import Link from "next/link";
+import { StatusSign } from "@/app/_ui/status";
+import { taskPath } from "@/lib/auth/routes";
+import { NewTaskField, useNewTasks } from "./new-task";
+
+const ROW =
+  "border-rule flex min-h-[2.625rem] items-center gap-2.5 border-t py-1 pl-2 text-sm max-md:min-h-[3.25rem] max-md:pl-0";
+
+/**
+ * The new tasks of a group as rows of the list: those the view does not show by itself, and the
+ * names being entered.
+ */
+export function NewTaskRows({
+  group,
+  atStart,
+}: {
+  /** Its key. Null: whatever belongs to no group of the list. */
+  group: string | null;
+  atStart?: boolean;
+}) {
+  const { workspaceId, projectId, inGroup } = useNewTasks();
+  const { created, entries } = inGroup(group, atStart);
+  return (
+    <>
+      {created.map(({ id, title }) => (
+        <li key={id} className={`${ROW} hover:bg-raise`}>
+          <Link
+            href={taskPath(workspaceId, projectId, id)}
+            className="flex min-h-full min-w-0 flex-1 items-center gap-2.5 self-stretch"
+          >
+            <StatusSign mark="open" className="size-[1.125rem]" />
+            <span className="min-w-0 wrap-anywhere">{title}</span>
+          </Link>
+        </li>
+      ))}
+      {entries.map((entry) => (
+        <li key={entry.id} className={ROW}>
+          <StatusSign mark="open" className="size-[1.125rem]" />
+          <NewTaskField entry={entry} />
+        </li>
+      ))}
+    </>
+  );
+}

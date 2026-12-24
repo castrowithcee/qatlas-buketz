@@ -119,18 +119,15 @@ export default async function MyTasksPage({
       table ? ["type", "planned", "customFields"] : [],
     );
     if (!groups) notFound();
+    const named = { ...shared, place: await withPeople(actor, place, groups) };
     content = (
       <>
         <SavedViews {...bar} />
         {table ? (
-          <TaskTable
-            {...shared}
-            place={await withPeople(actor, place, groups)}
-            groups={groups as TableGroup[]}
-          />
+          <TaskTable {...named} groups={groups as TableGroup[]} />
         ) : (
           <TaskList
-            {...shared}
+            {...named}
             groups={await withSubtasksBelow(actor, anyProject, groups)}
           />
         )}

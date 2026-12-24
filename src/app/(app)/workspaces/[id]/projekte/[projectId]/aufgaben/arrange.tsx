@@ -32,15 +32,18 @@ export function useArrange(): Arrange {
   return value;
 }
 
+/** Moves a task within the view; null where it has no order and no sections to choose from. */
+export const useMove = () => useContext(Context)?.move ?? null;
+
 /**
- * Puts the focus on the moved task. A task that changed its place is a new row, and the focus would
- * be lost with the old one.
+ * Puts the focus on the menu of the moved task. A task that changed its place is a new row, and the
+ * focus would be lost with the old one.
  */
 export function focusMoved(taskId: string) {
   if (document.activeElement !== document.body) return;
   document
     .querySelector<HTMLElement>(
-      `[data-drag-item="${taskId}"] button[aria-label^="Verschieben"]`,
+      `[data-drag-item="${taskId}"] [data-drag-menu] button`,
     )
     ?.focus();
 }
