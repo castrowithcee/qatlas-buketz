@@ -833,6 +833,7 @@ describe("without an account", () => {
         return ["synonyme"];
       // None of these exists here.
       case "boardId":
+      case "entryId":
       case "folderId":
       case "groupId":
       case "importId":

@@ -5,6 +5,7 @@ import {
   deleteBaseEntry,
   deleteBaseField,
   deleteBaseTable,
+  findTrashedBaseEntry,
   getBase,
   getBaseEntry,
   getBaseField,
@@ -91,6 +92,33 @@ describe("the operations", () => {
     got(await edits.entriesPreview(), "ok");
     got(await edits.entry(), "deleted");
     expect(await trashOf(orders.base)).toEqual([`entry ${first}`]);
+  });
+
+  it("tell of an entry in the trash only who may restore it", async () => {
+    const { orders, first, second } = await shop();
+    const find = (n: Name, id = first, table = orders.id) =>
+      findTrashedBaseEntry(actor(n), orders.base, table, id);
+    expect(await find("editor")).toBeNull();
+    const { version } = await remove.entry(orders, first);
+    for (const n of ["manager", "editor"] as const) {
+      expect(await find(n), n).toEqual({ version });
+    }
+    for (const n of ["reader", ...UNKNOWN] as const) {
+      expect(await find(n), n).toBeNull();
+    }
+    for (const id of [second, randomUUID(), "x"]) {
+      expect(await find("editor", id)).toBeNull();
+    }
+    expect(await find("editor", first, randomUUID())).toBeNull();
+    const other = await shop();
+    expect(
+      await findTrashedBaseEntry(
+        actor("editor"),
+        other.orders.base,
+        orders.id,
+        first,
+      ),
+    ).toBeNull();
   });
 
   it("restore nothing for those who may not", async () => {

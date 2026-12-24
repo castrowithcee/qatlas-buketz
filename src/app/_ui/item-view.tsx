@@ -7,6 +7,7 @@ import {
   useId,
   useMemo,
   useState,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -188,14 +189,25 @@ export function ItemSheet({
   );
 }
 
+/** A click that a link may take for itself, instead of another tab or window. */
+export const isPlainClick = (event: MouseEvent) =>
+  event.button === 0 &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.shiftKey &&
+  !event.altKey;
+
 /** An item that was opened by its address, always as a whole page. */
 export function ItemPage({
   view,
+  inView,
   head,
   children,
 }: {
   /** Address of the view it belongs to: the way out, and what it lies over as anything else. */
   view: string;
+  /** The view is this page itself, which shows it without being loaded. Whatever stands beside the item is hidden. */
+  inView?: { close: () => void; openOver: () => void };
   head: ReactNode;
   children: ReactNode;
 }) {
@@ -203,6 +215,7 @@ export function ItemPage({
   return (
     <div
       data-open-as="whole"
+      data-in-view={inView ? "" : undefined}
       data-flush
       // As high as the window below the head of its place.
       className="flex min-w-0 flex-1 flex-col [--inset:1rem] md:min-h-[calc(100dvh-1rem-2px-var(--place-head,7.5rem))] md:[--inset:1.5rem]"
@@ -212,12 +225,19 @@ export function ItemPage({
         current="whole"
         onChoose={(next) => {
           choose(next);
-          if (next !== "whole") openOver(view);
+          if (next === "whole") return;
+          if (inView) inView.openOver();
+          else openOver(view);
         }}
         head={head}
         close={
           <Link
             href={view}
+            onClick={(event) => {
+              if (!inView || !isPlainClick(event)) return;
+              event.preventDefault();
+              inView.close();
+            }}
             aria-label="Schließen"
             title="Schließen"
             data-edge-back

@@ -255,76 +255,106 @@ function checkGroup(
   return group[0]!;
 }
 
+type PageQuery = Omit<EntriesQuery, "limit" | "descriptions"> & {
+  after: BaseEntryCursor | null;
+  group?: BaseGroupValue;
+};
+
+/** Checks what a page is asked for and turns it into the request of app.base_entry_page. */
+async function preparePage(
+  client: PoolClient,
+  baseId: string,
+  tableId: string,
+  query: PageQuery,
+) {
+  const { after } = query;
+  if (!(await seesTable(client, baseId, tableId))) {
+    return { status: "not_found" } as const;
+  }
+  const shape = await loadShape(client, tableId);
+  const { fields } = shape;
+  if (fields.length === 0) return { status: "not_found" } as const;
+  const sort = query.sort ?? [];
+  const order = pickFields(
+    fields,
+    sort.map(({ fieldId }) => fieldId),
+    "sort",
+  );
+  if ("status" in order) return order;
+  if (order.length < sort.length) {
+    return invalidQuery("sort", "A field is named twice.");
+  }
+  if (order.length > MAX_SORT_FIELDS) {
+    return invalidQuery("sort", `At most ${MAX_SORT_FIELDS} fields.`);
+  }
+  const shown = query.fieldIds && pickFields(fields, query.fieldIds, "fields");
+  if (shown && "status" in shown) return shown;
+  const filter = await loadFilter(client, fields, query.filter);
+  if (filter.status !== "ok") return filter;
+  let within: CheckedCondition[] | undefined;
+  if (query.group) {
+    const field = checkGroup(fields, query.group);
+    if ("status" in field) return field;
+    const checked = checkConditions(
+      groupConditions(field, query.group),
+      fields,
+      await loadOptionIds(client, fields, [field.id]),
+    );
+    if (checked.status !== "ok") {
+      return invalidQuery("groupBy", checked.message);
+    }
+    within = checked.conditions;
+  }
+  if (after && !fitsOrder(after, order)) {
+    return invalidQuery("cursor", "The cursor is not valid.");
+  }
+  const wanted = shown && new Set(shown.map(({ id }) => id));
+  // Every page follows the same time, otherwise entries would change their place between two of them.
+  const reading =
+    query.reading ??
+    startReading([], after?.now ? new Date(after.now) : undefined);
+  const results = await loadResultSets(
+    client,
+    tableId,
+    fields,
+    [
+      ...fieldsIn(filter.filter),
+      ...fieldsIn(within ?? []),
+      ...order.map(({ id }) => id),
+    ],
+    filter.filter,
+    reading,
+  );
+  return {
+    status: "ok",
+    shape,
+    wanted,
+    reading,
+    request: {
+      filter: filter.filter,
+      within,
+      sort: order.map(({ id }, n) => ({
+        field: id,
+        direction: sort[n]!.descending ? "desc" : "asc",
+      })),
+      ...(after && { after }),
+      ...(wanted && { fields: [...wanted, fields[0]!.id] }),
+      results,
+    },
+  } as const;
+}
+
 function readEntries(
   actor: Actor,
   baseId: string,
   tableId: string,
-  query: EntriesQuery & {
-    after: BaseEntryCursor | null;
-    offset?: number;
-    group?: BaseGroupValue;
-  },
+  query: PageQuery &
+    Pick<EntriesQuery, "limit" | "descriptions"> & { offset?: number },
 ): Promise<ListBaseEntriesResult> {
-  const { after } = query;
   const read = async (client: PoolClient): Promise<ListBaseEntriesResult> => {
-    if (!(await seesTable(client, baseId, tableId))) {
-      return { status: "not_found" };
-    }
-    const shape = await loadShape(client, tableId);
-    const { fields } = shape;
-    if (fields.length === 0) return { status: "not_found" };
-    const sort = query.sort ?? [];
-    const order = pickFields(
-      fields,
-      sort.map(({ fieldId }) => fieldId),
-      "sort",
-    );
-    if ("status" in order) return order;
-    if (order.length < sort.length) {
-      return invalidQuery("sort", "A field is named twice.");
-    }
-    if (order.length > MAX_SORT_FIELDS) {
-      return invalidQuery("sort", `At most ${MAX_SORT_FIELDS} fields.`);
-    }
-    const shown =
-      query.fieldIds && pickFields(fields, query.fieldIds, "fields");
-    if (shown && "status" in shown) return shown;
-    const filter = await loadFilter(client, fields, query.filter);
-    if (filter.status !== "ok") return filter;
-    let within: CheckedCondition[] | undefined;
-    if (query.group) {
-      const field = checkGroup(fields, query.group);
-      if ("status" in field) return field;
-      const checked = checkConditions(
-        groupConditions(field, query.group),
-        fields,
-        await loadOptionIds(client, fields, [field.id]),
-      );
-      if (checked.status !== "ok") {
-        return invalidQuery("groupBy", checked.message);
-      }
-      within = checked.conditions;
-    }
-    if (after && !fitsOrder(after, order)) {
-      return invalidQuery("cursor", "The cursor is not valid.");
-    }
-    const wanted = shown && new Set(shown.map(({ id }) => id));
-    // Every page follows the same time, otherwise entries would change their place between two of them.
-    const reading =
-      query.reading ??
-      startReading([], after?.now ? new Date(after.now) : undefined);
-    const results = await loadResultSets(
-      client,
-      tableId,
-      fields,
-      [
-        ...fieldsIn(filter.filter),
-        ...fieldsIn(within ?? []),
-        ...order.map(({ id }) => id),
-      ],
-      filter.filter,
-      reading,
-    );
+    const prepared = await preparePage(client, baseId, tableId, query);
+    if (prepared.status !== "ok") return prepared;
+    const { shape, wanted, reading, request } = prepared;
     // One extra row tells whether another page follows.
     const { rows } = await client.query<
       EntryRow & Pick<BaseEntryCursor, "keys" | "position">
@@ -334,17 +364,9 @@ function readEntries(
       [
         tableId,
         JSON.stringify({
-          filter: filter.filter,
-          within,
-          sort: order.map(({ id }, n) => ({
-            field: id,
-            direction: sort[n]!.descending ? "desc" : "asc",
-          })),
+          ...request,
           limit: query.limit + 1,
-          ...(after && { after }),
           ...(query.offset && { offset: query.offset }),
-          ...(wanted && { fields: [...wanted, fields[0]!.id] }),
-          results,
         }),
       ],
     );
@@ -372,12 +394,57 @@ function readEntries(
               keys: last.keys,
               position: last.position,
               id: last.id,
-              ...(results && { now: reading.now.toISOString() }),
+              ...(request.results && { now: reading.now.toISOString() }),
             }
           : null,
     };
   };
   return inTime(() => withActingAccount(actor, read));
+}
+
+/**
+ * How many entries stand before this one in what readBaseEntries reads, null when it is not among them.
+ *
+ * shortcut: goes through all entries that match, count only those before it once that takes too long.
+ */
+export function findBaseEntryOffset(
+  actor: Actor,
+  baseId: string,
+  tableId: string,
+  entryId: string,
+  query: Pick<EntriesQuery, "filter" | "sort" | "reading"> & {
+    group?: BaseGroupValue;
+  },
+): Promise<
+  | { status: "ok"; offset: number | null }
+  | Exclude<ListBaseEntriesResult, { status: "ok" }>
+> {
+  return inTime(() =>
+    withActingAccount(actor, async (client) => {
+      const prepared = await preparePage(client, baseId, tableId, {
+        ...query,
+        after: null,
+      });
+      if (prepared.status !== "ok") return prepared;
+      const { rows } = await client.query<{ offset: number }>(
+        `SELECT (e.n - 1)::integer AS "offset"
+           FROM app.base_entry_page($1, $2::jsonb) WITH ORDINALITY
+             AS e (id, version, doc, created_at, created_by, updated_at, updated_by, sort_keys, sort_position, n)
+          WHERE e.id::text = $3`,
+        [
+          tableId,
+          JSON.stringify({
+            ...prepared.request,
+            // Without the values.
+            fields: [],
+            limit: 2 ** 31 - 1,
+          }),
+          entryId.toLowerCase(),
+        ],
+      );
+      return { status: "ok" as const, offset: rows[0]?.offset ?? null };
+    }),
+  );
 }
 
 /** What the values of a field come to, null without any. A time is ISO 8601 in UTC. */

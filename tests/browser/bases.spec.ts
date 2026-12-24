@@ -300,13 +300,15 @@ test("keeps 40 fields within a phone and saves in the sheet", async ({
   await line.click();
   const sheet = page.getByRole("dialog", { name: "Vielfeld", exact: true });
   const last = button(sheet, /^Feld 39 /);
-  await expect(sheet.getByRole("listitem")).toHaveCount(40);
+  // The name is the heading above them.
+  const fields = sheet.getByRole("list", { name: "Felder" });
+  await expect(fields.getByRole("listitem")).toHaveCount(39);
   await last.click();
   const editor = editorOf(page, "Feld 39");
   await editor.getByRole("textbox").fill("Ganz unten");
   await expectNoOverflow(page);
   // Leaving the input saves it.
-  await sheet.getByRole("heading", { name: "Vielfeld" }).click();
+  await sheet.getByRole("heading", { name: "Beschreibung" }).click();
   await expect(editor).toBeHidden();
   await expect(sheet).toBeVisible();
   await expect(last).toContainText("Ganz unten");

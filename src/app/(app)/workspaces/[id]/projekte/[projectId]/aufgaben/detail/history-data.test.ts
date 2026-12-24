@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bundlesOf, type HistoryItem } from "@/app/_ui/history/items";
 import type { HistoryEntry, TaskVersion } from "@/lib/tasks";
 import { actorLabel } from "@/lib/tasks/actor-label";
-import type { CommentItem } from "./comment-data";
+import type { CommentItem } from "@/app/_ui/comments/comment-data";
 import { taskHistory } from "./history-data";
 
 type Start = { after: string | null; including?: boolean };
@@ -56,8 +56,9 @@ vi.mock("@/lib/tasks", () => ({
     };
   },
 }));
-vi.mock("./comment-data", () => ({
-  commentPage: async (_: unknown, __: string, from: Start) => {
+vi.mock("./comment-data", () => ({ taskComments: () => ({}) }));
+vi.mock("@/app/_ui/comments/comment-data", () => ({
+  commentPage: async (_: unknown, from: Start) => {
     calls("comments");
     const start = startIn(stored.comments, from);
     const { items, hasMore } = pageOf(stored.comments, start, 20);
