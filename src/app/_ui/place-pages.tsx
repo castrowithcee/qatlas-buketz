@@ -103,7 +103,7 @@ export async function PlacePages({
     topPages(actor, place.kind, place.id),
   ]);
   if (!creation || !top) notFound();
-  const { canCreate } = creation;
+  const { canCreate, canShare } = creation;
   const link = `${buttonClass("quiet")} text-sm`;
   const furtherLinks = canCreate && (
     <>
@@ -125,6 +125,7 @@ export async function PlacePages({
       place={place}
       name={place.name}
       canEdit={canCreate}
+      sharesFrom={canShare ? place.name : undefined}
     >
       <section data-wide>
         <h2 className={showTitle ? "mb-1 text-sm font-[650]" : "sr-only"}>
@@ -187,6 +188,7 @@ export function PageHead({
   menu,
   action,
   canEdit = false,
+  canShare = false,
 }: Omit<Where, "actor"> & {
   /** The pages above, the top one first. */
   pages: { id: string; title: string }[];
@@ -194,6 +196,7 @@ export function PageHead({
   menu?: ReactNode;
   action?: ReactNode;
   canEdit?: boolean;
+  canShare?: boolean;
 }) {
   const steps = [
     {
@@ -211,6 +214,7 @@ export function PageHead({
       workspaceId={workspaceId}
       place={place}
       canEdit={canEdit}
+      sharesFrom={canShare ? place.name : undefined}
       className="border-rule @container col-span-full row-start-1 border-b"
     >
       <header className="flex min-h-12 items-center gap-1.5 px-1 py-1 md:px-4 @max-[16rem]:flex-wrap">
@@ -275,7 +279,7 @@ export async function PlacePage({
       </>
     );
   }
-  const { canCreate: canEdit } = creation;
+  const { canCreate: canEdit, canShare } = creation;
   const { ancestors } = page;
   const [body, steps, jar] = await Promise.all([
     getPageBody(actor, page.id),
@@ -296,6 +300,7 @@ export async function PlacePage({
         pages={ancestors}
         title={page.title}
         canEdit={canEdit}
+        canShare={canShare}
         menu={
           <PageMenu
             place={place}
@@ -335,10 +340,12 @@ export async function PlacePage({
             canEdit={canEdit}
             accountId={actor.accountId}
             workspaceId={workspaceId}
-            placeKind={place.kind}
-            placeId={place.id}
+            place={{
+              kind: place.kind,
+              id: place.id,
+              maxFileBytes: maxFileBytes(),
+            }}
             pageId={page.id}
-            maxFileBytes={maxFileBytes()}
           >
             <PageBodyView body={body} hasOutline />
           </EditablePage>

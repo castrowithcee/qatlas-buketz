@@ -12,6 +12,7 @@ import { createPageEditor } from "./create-editor";
 import type { FilesConfig } from "./files/plugin";
 import { ImageSheet } from "./files/image-sheet";
 import { FilesSheet } from "./files/sheet";
+import type { FileStates } from "./files/states";
 import { keepFilesOut } from "./files/keep-out";
 import { FormatBar } from "./format-bar";
 import type { Refusal } from "./limits";
@@ -60,6 +61,7 @@ export function EditorArea({
   words,
   limit,
   files,
+  fileStates,
   isWritable,
   loadTitles,
   findTargets,
@@ -80,6 +82,8 @@ export function EditorArea({
   limit?: (onRefused: (code: Refusal) => void) => Extension;
   /** Stays the same one. Without it no files can be attached. */
   files?: FilesConfig;
+  /** Of the files that the text shows. Stays the same one. */
+  fileStates?: FileStates;
   isWritable: boolean;
   loadTitles: LoadTitles;
   /** With it a reference can be inserted. */
@@ -136,7 +140,7 @@ export function EditorArea({
       label: words.field,
       hint: words.hint,
       titles,
-      fileStates: files?.states,
+      fileStates,
       previews: linkPreviews,
       extensions: [
         ...pageTools({
@@ -166,11 +170,22 @@ export function EditorArea({
       created.destroy();
       editor.current = null;
     };
-  }, [doc, presence, round, schema, words, limit, files, canRefer]);
+  }, [doc, presence, round, schema, words, limit, files, fileStates, canRefer]);
 
   useEffect(() => {
     editor.current?.setEditable(isWritable, false);
-  }, [isWritable, doc, presence, round, schema, words, limit, files, canRefer]);
+  }, [
+    isWritable,
+    doc,
+    presence,
+    round,
+    schema,
+    words,
+    limit,
+    files,
+    fileStates,
+    canRefer,
+  ]);
 
   return (
     <div

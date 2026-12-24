@@ -39,7 +39,7 @@ const INVALID_TYPE: PageRefusal = {
   message: "Not an active page type of this workspace.",
 };
 
-const INVALID_TITLE: PageRefusal = {
+export const INVALID_TITLE: PageRefusal = {
   status: "invalid",
   field: "title",
   message: `The title is empty, longer than ${PAGE_TITLE_MAX_LENGTH} characters or holds control characters.`,
@@ -126,7 +126,7 @@ export async function updateTitle(
     [id, next.title, next.type],
   );
   // With its text the entry is a version already.
-  if (next.content === null) await saveSoon(client, actor, id.toLowerCase());
+  if (next.content === null) await saveSoon(client, id.toLowerCase());
 }
 
 /** Takes the lock of the tree the page is in; does nothing for a page the actor does not see. */

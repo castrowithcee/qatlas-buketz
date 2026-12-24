@@ -22,7 +22,6 @@ import { UUID } from "./read";
 import {
   PAGE_TITLE_MAX_LENGTH,
   normalizePageTitle,
-  type SaveReason,
   type VERSION_REASONS,
 } from "./rules";
 import { saveVersion, type PageState } from "./version-save";
@@ -283,7 +282,7 @@ export async function comparePageVersions(
 }
 
 /**
- * The current content for savePageState, in front of its transaction because it converts. Needs the
+ * The current content for a version, in front of its transaction because it converts. Needs the
  * right to edit. Throws a ConversionError when there is no time for the conversion.
  */
 export async function readPageState(
@@ -303,34 +302,6 @@ export async function readPageState(
   if (!opened?.ok) throw new Error("The stored page cannot be read");
   const json = Buffer.from(opened.page).toString();
   return { status: "ok", state: { revision: stored!.current, json } };
-}
-
-async function lockAndSave(
-  client: PoolClient,
-  pageId: string,
-  state: PageState,
-  reason: SaveReason,
-  name?: string,
-): Promise<{ status: "ok"; number: number | null } | Refused> {
-  const access = await lockEditable(client, pageId);
-  if (access.status !== "ok") return access;
-  const number = await saveVersion(client, pageId, state, reason, name);
-  return { status: "ok", number };
-}
-
-/**
- * Saves what readPageState gave as a version for the reason, if anything in it is new; otherwise
- * the number is null. A write that knows the content already calls saveVersion instead.
- */
-export function savePageState(
-  actor: Actor,
-  pageId: string,
-  state: PageState,
-  reason: Exclude<SaveReason, "requested">,
-): Promise<{ status: "ok"; number: number | null } | Refused> {
-  return withActingAccount(actor, (client) =>
-    lockAndSave(client, pageId, state, reason),
-  );
 }
 
 export type NamedVersion = { name: string; state: PageState };
@@ -370,11 +341,12 @@ export function saveNamedVersion(
   return withActingAccount(actor, async (client) => {
     const access = await checkHistory(client, pageId);
     if (access.status !== "ok") return access;
-    const saved = await lockAndSave(client, pageId, state, "requested", name);
-    if (saved.status !== "ok") return saved;
+    const editable = await lockEditable(client, pageId);
+    if (editable.status !== "ok") return editable;
+    const number = await saveVersion(client, pageId, state, "requested", name);
     const { rows } = await client.query<PageVersion>(
       `SELECT ${VERSION_COLUMNS} FROM page_version v WHERE v.page_id = $1 AND v.number = $2`,
-      [pageId, saved.number],
+      [pageId, number],
     );
     return { status: "saved" as const, version: rows[0]! };
   });

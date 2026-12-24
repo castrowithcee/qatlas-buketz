@@ -8,6 +8,8 @@ export type LoadTitles = (targets: Target[]) => Promise<
     status?: string;
     place?: string;
     href?: string;
+    /** Of a file: the address of its content for this reader, if it is not the usual one. */
+    content?: string;
   })[]
 >;
 
@@ -24,6 +26,7 @@ export class PageTitles {
   private readonly statuses = new Map<string, string>();
   private readonly places = new Map<string, string>();
   private readonly hrefs = new Map<string, string>();
+  private readonly contents = new Map<string, string>();
   private waiting = new Map<string, Target>();
   private round: Promise<void> | null = null;
 
@@ -40,6 +43,9 @@ export class PageTitles {
 
   readonly href = (kind: TitleKind, id: string) =>
     this.hrefs.get(keyOf({ kind, id }));
+
+  readonly fileUrl = (id: string) =>
+    this.contents.get(keyOf({ kind: "file", id }));
 
   /** Asks anew with the next `find`, such as for a file that may have been released meanwhile. */
   readonly forget = (kind: TitleKind, id: string) =>
@@ -81,6 +87,7 @@ export class PageTitles {
         if (it.status) this.statuses.set(keyOf(it), it.status);
         if (it.place) this.places.set(keyOf(it), it.place);
         if (it.href) this.hrefs.set(keyOf(it), it.href);
+        if (it.content) this.contents.set(keyOf(it), it.content);
       }
     }
   }

@@ -8,8 +8,11 @@ import type { PageDisplay } from "../editable-page";
 import { OutlineButtonRoom } from "../page-outline-button";
 import { useSetLiveOutline } from "../page-outline-source";
 import { followChanges } from "../follow-changes";
-import { loadTitlesAction } from "./actions";
-import { loadFileStatesAction } from "./files/actions";
+import { loadSharedTitlesAction, loadTitlesAction } from "./actions";
+import {
+  loadFileStatesAction,
+  loadSharedFileStatesAction,
+} from "./files/actions";
 import { FileStates } from "./files/states";
 import { previewsFrom } from "./links/source";
 import { LiveEditor, type LiveWords } from "./live-editor";
@@ -20,10 +23,12 @@ import { findFrom } from "./reference-search";
 export type PageEditorProps = {
   accountId: string;
   workspaceId: string;
-  placeKind: UploadPlace["kind"];
-  placeId: string;
   pageId: string;
-  maxFileBytes: number;
+  /**
+   * Where the page lies. Null for one that the account has through a share alone: no files can be
+   * attached then, and neither people nor pages are offered to be named.
+   */
+  place: (UploadPlace & { maxFileBytes: number }) | null;
   onDisplay: (display: PageDisplay) => void;
 };
 
@@ -96,11 +101,19 @@ function useLiveOutline(onDisplay: PageEditorProps["onDisplay"]) {
 /** The page to write in. */
 export function PageEditor(props: PageEditorProps) {
   const outline = useLiveOutline(props.onDisplay);
-  const { accountId, workspaceId, placeKind, placeId, pageId, maxFileBytes } =
-    props;
-  const [states] = useState(() => new FileStates(loadFileStatesAction));
-  // What the virus scan says arrives with the changes of the files.
+  const { accountId, workspaceId, place, pageId } = props;
+  const isShared = place === null;
+  const [states] = useState(
+    () =>
+      new FileStates(
+        isShared
+          ? (ids) => loadSharedFileStatesAction(pageId, ids)
+          : loadFileStatesAction,
+      ),
+  );
+  // What the virus scan says arrives with the changes of the files, which nobody is told of a shared page.
   useEffect(() => {
+    if (isShared) return;
     const following = followChanges({
       workspaceId,
       concerns: ({ type }) => type === "file",
@@ -108,27 +121,43 @@ export function PageEditor(props: PageEditorProps) {
       onConnection: () => {},
     });
     return following.stop;
-  }, [workspaceId, states]);
+  }, [workspaceId, states, isShared]);
+  const { kind, id, maxFileBytes } = place ?? {};
   const files = useMemo(
-    () => ({
-      accountId,
-      pageId,
-      place: { kind: placeKind, id: placeId },
-      maxBytes: maxFileBytes,
-      states,
-    }),
-    [accountId, placeKind, placeId, pageId, maxFileBytes, states],
+    () =>
+      kind && id && maxFileBytes !== undefined
+        ? {
+            accountId,
+            pageId,
+            place: { kind, id },
+            maxBytes: maxFileBytes,
+          }
+        : undefined,
+    [accountId, kind, id, pageId, maxFileBytes],
   );
   return (
     <LiveEditor
-      {...props}
+      accountId={accountId}
+      placeId={id ?? null}
+      pageId={pageId}
       schema="page"
       files={files}
+      fileStates={states}
       words={WORDS}
-      loadTitles={(targets) => loadTitlesAction(props.pageId, targets)}
-      findTargets={findFrom("page", props.pageId)}
-      previews={previewsFrom("page", props.pageId)}
-      mentions={mentionsFrom("page", props.pageId)}
+      loadTitles={(targets) =>
+        isShared
+          ? loadSharedTitlesAction(pageId, targets)
+          : loadTitlesAction(pageId, targets)
+      }
+      previews={
+        isShared
+          ? previewsFrom("workspace", workspaceId)
+          : previewsFrom("page", pageId)
+      }
+      {...(!isShared && {
+        findTargets: findFrom("page", pageId),
+        mentions: mentionsFrom("page", pageId),
+      })}
       action={() => <OutlineButtonRoom />}
       onEdit={outline.read}
       onDisplay={outline.show}

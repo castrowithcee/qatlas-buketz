@@ -6,6 +6,7 @@ import { PageCopy } from "@/lib/pages/collab/copy";
 import { FORMAT_VERSION } from "@/lib/pages/format/types";
 import { DOCUMENTS, type Address } from "./documents";
 import type { Peer } from "./peer";
+import { TakenOff } from "./taken-off";
 
 type Content = { revision: number; updates: Uint8Array[] };
 
@@ -47,6 +48,7 @@ export class OpenPage {
    */
   private copy: PageCopy | null = null;
   private revision: number;
+  private readonly takenOff = new TakenOff();
   /** One after the other, because each builds on the revision the one before leaves behind. */
   private turn: Promise<unknown> = Promise.resolve();
 
@@ -67,10 +69,12 @@ export class OpenPage {
 
   /**
    * Stores changes in the name of the actor and then hands them out. Throws when that fails. Which
-   * ones is asked when it is their turn. Null when there are none by then.
+   * ones is asked when it is their turn. Null when there are none by then. `connection` is the key of
+   * the peer they come from.
    */
   store(
     actor: Actor,
+    connection: string,
     takeChanges: () => Uint8Array[],
   ): Promise<StoreLiveResult["status"] | null> {
     const work = async () => {
@@ -86,10 +90,12 @@ export class OpenPage {
         copy,
         revision,
         changes,
+        this.takenOff.by(connection),
       );
       if (result.status === "stored") {
         this.copy = copy;
         this.handOut(result.revision, result.updates);
+        this.takenOff.add(connection, result.takenOff ?? []);
       }
       return result.status;
     };
@@ -166,6 +172,7 @@ export class OpenPage {
 
   private handOut(revision: number, updates: Uint8Array[]) {
     const after = this.revision;
+    this.takenOff.forgetNamedIn(updates);
     if (this.address.kind === "task") {
       if (revision === after) return;
       updates = [this.copy!.since(Y.encodeStateVector(this.document))];
