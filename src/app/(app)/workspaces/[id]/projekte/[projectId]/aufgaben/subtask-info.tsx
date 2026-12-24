@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/app/_ui/icons";
 import type { Task } from "@/lib/tasks";
 
 // What view and sheet of a task say about its hierarchy.
@@ -30,18 +31,29 @@ export function ParentHint({
   parent,
   hidden,
   href,
+  compact = false,
 }: {
   parent: Task["parent"];
   hidden: boolean;
   /** Null: the parent has no page for this account. */
   href: string | null;
+  /** For a card: small, with a sign instead of the word. */
+  compact?: boolean;
 }) {
+  const size = compact ? "text-[0.8125rem]" : "text-sm";
   if (!parent) {
-    return hidden ? <p className="text-sm">Hauptaufgabe ohne Zugriff</p> : null;
+    return hidden ? <p className={size}>Hauptaufgabe ohne Zugriff</p> : null;
   }
   return (
-    <p className="flex flex-wrap items-center gap-x-1 text-sm">
-      <span className="text-muted">Hauptaufgabe:</span>
+    <p className={`flex flex-wrap items-center gap-x-1 ${size}`}>
+      {compact ? (
+        <span title="Hauptaufgabe" className="text-muted flex shrink-0">
+          <Icon name="up" className="size-3.5" />
+          <span className="sr-only">Hauptaufgabe:</span>
+        </span>
+      ) : (
+        <span className="text-muted">Hauptaufgabe:</span>
+      )}
       {href ? (
         <Link
           href={href}

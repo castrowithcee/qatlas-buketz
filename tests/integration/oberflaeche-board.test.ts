@@ -194,7 +194,7 @@ describe("the columns of the board", () => {
     expect(shown[status.empty]).toBeUndefined();
     const old = shown[status.old]!;
     expect(old).toContain(name);
-    expect(headings(html)).toContain("B-Alt (deaktiviert) (1)");
+    expect(headings(html)).toContain("B-Alt (deaktiviert) 1");
     // Takes no tasks, neither new nor moved ones.
     expect(old).not.toContain("Aufgabe hinzufügen");
     expect(old).not.toContain("data-drag-list");
@@ -354,22 +354,20 @@ describe("moving a card", () => {
     removeTasks(one, two, three);
   });
 
-  it("offers places only in the order of the project", async () => {
+  // Which places the menu then offers is tested with moveChoices.
+  it("takes a card at a place only in the order of the project", async () => {
     const task = addTask(`platz-${tag()}`, { into: section.plan });
     expect(await page(bySection)).not.toContain("data-drag-whole");
-    expect(await page(bySection)).toContain("Nach oben");
     const sorted = await page(`${bySection}&sortierung=prioritaet`);
     expect(sorted).toContain("data-drag-whole");
-    expect(sorted).not.toContain("Nach oben");
-    expect(sorted).toContain("In „Umsetzung“");
-    expect(await page()).not.toContain("Nach oben");
+    expect(sorted).toContain("Verschieben");
     removeTasks(task);
   });
 });
 
 describe("a new task in a column", () => {
-  // The list and the columns send the same form.
-  const addForm = async () => formOf(await page(list), "data-new-task");
+  // Without script every new task is posted through the one form of the view.
+  const addForm = async () => formOf(await page(board), "data-new-task");
   const stored = (title: string) =>
     psql(
       "postgres",
@@ -380,14 +378,14 @@ describe("a new task in a column", () => {
 
   it("gets its status or its section", async () => {
     const title = `neu-${tag()}`;
-    await submit(list, await addForm(), {
+    await submit(board, await addForm(), {
       title,
       status: status.next,
       section: "",
     });
     expect(stored(title)).toBe(`${status.next}|`);
     const inside = `neu-${tag()}`;
-    await submit(list, await addForm(), {
+    await submit(board, await addForm(), {
       title: inside,
       section: section.build,
     });
@@ -396,7 +394,7 @@ describe("a new task in a column", () => {
 
   it("is refused for a deactivated status", async () => {
     const title = `verwaist-${tag()}`;
-    const html = await submit(list, await addForm(), {
+    const html = await submit(board, await addForm(), {
       title,
       status: status.old,
     });
@@ -419,6 +417,8 @@ describe("readers and commenters", () => {
           "data-drag-item",
           "data-drag-list",
           "Verschieben",
+          "Aktionen für",
+          "data-drag-card",
           "Aufgabe hinzufügen",
           "Status von",
           "data-status-move",

@@ -3,6 +3,7 @@ import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
 import { PAGE_IMPORT_JOB } from "@/lib/import/pages/job";
 import { FETCH_JOB } from "@/lib/link-previews/job";
+import { tellDeadlines } from "@/lib/notifications/deadlines";
 import {
   claimNext,
   complete,
@@ -28,6 +29,7 @@ const MAX_DELIVERIES = 4;
 const MAX_FETCHES = 2;
 const SCAN_ROUND_INTERVAL_MS = 60_000;
 const UNREAD_ROUND_INTERVAL_MS = 30_000;
+const DEADLINE_ROUND_INTERVAL_MS = 60_000;
 // Read by the container healthcheck (compose.yaml): touched after each successful heartbeat.
 const ALIVE_FILE = "/tmp/worker-alive";
 
@@ -153,6 +155,18 @@ async function maintainSearchIndex(): Promise<void> {
   }
 }
 
+/** Not a job either, and apart from the queue, so that no long job delays a reminder. */
+async function remindOfDeadlines(): Promise<void> {
+  while (!stopping) {
+    try {
+      await tellDeadlines();
+    } catch (error) {
+      log("error", "deadline reminders failed", errorFields(error));
+    }
+    await sleep(DEADLINE_ROUND_INTERVAL_MS);
+  }
+}
+
 async function main(): Promise<void> {
   log("info", "worker started", { service: "worker" });
   // Fail fast (and let the restart policy retry) if the database is unreachable at startup.
@@ -204,6 +218,7 @@ async function main(): Promise<void> {
     runJobs({ only: READ_JOB }, 1, unread),
     runJobs({ only: FETCH_JOB }, MAX_FETCHES),
     maintainSearchIndex(),
+    remindOfDeadlines(),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
   ]);
 
