@@ -3,6 +3,7 @@ import { CommentsSection } from "./comments-section";
 import type { TaskSection } from "./context";
 import { DependenciesSection } from "./dependencies-section";
 import { DescriptionSection } from "./description-section";
+import { EntriesSection } from "./entries-section";
 import { LinksSection } from "./links-section";
 import { ProjectsSection } from "./projects-section";
 import { SubtasksSection } from "./subtasks-section";
@@ -11,6 +12,7 @@ import { SubtasksSection } from "./subtasks-section";
 export const TASK_SECTIONS: readonly TaskSection[] = [
   DescriptionSection,
   LinksSection,
+  EntriesSection,
   SubtasksSection,
   DependenciesSection,
   AttachmentsSection,

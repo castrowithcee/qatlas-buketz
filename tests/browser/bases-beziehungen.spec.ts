@@ -56,3 +56,33 @@ test("the relations show the tables, list the links and keep an arrangement", as
     .toBe(50);
   await expect(head).toHaveAttribute("href", new RegExp(`^${tables}/`));
 });
+
+test("a task shows the entry that links to it and leads there", async ({
+  member,
+  page,
+}) => {
+  const tables = addBase(member);
+  const task = member.addTask("Verkostung");
+  const [field, entry] = [randomUUID(), randomUUID()];
+  sql(`INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position, multiple)
+  SELECT '${field}', workspace_id, base_id, id, 'Aufgabe', 'link', 3, true FROM app.base_table
+   WHERE workspace_id = '${member.workspace.id}' AND name = 'Weine';
+INSERT INTO app.base_link (field_id, workspace_id, base_id, table_id, target_kind)
+  SELECT id, workspace_id, base_id, table_id, 'task' FROM app.base_field WHERE id = '${field}';
+INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position)
+  SELECT '${entry}', f.workspace_id, f.base_id, f.table_id, jsonb_build_object(f.id::text, 'Riesling'), 1
+    FROM app.base_field f WHERE f.table_id = (SELECT table_id FROM app.base_field WHERE id = '${field}')
+     AND f.name = 'Name';
+INSERT INTO app.base_entry_link (field_id, base_id, entry_id, target_task_id, position, target_position)
+  SELECT id, base_id, '${entry}', '${task.split("/").at(-1)}', 1, 1 FROM app.base_field WHERE id = '${field}';`);
+  await member.signIn();
+  await page.goto(task);
+
+  await expect(page.getByText(`Weine in Sortiment`)).toBeVisible();
+  const link = page.getByRole("link", { name: "Riesling" });
+  await hydrated(link);
+  await link.click();
+  await expect(page).toHaveURL(
+    new RegExp(`${tables}/[^/]+\\?eintrag=${entry}$`),
+  );
+});
