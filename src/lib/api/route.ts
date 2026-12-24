@@ -60,9 +60,30 @@ export type ApiRouteOptions<Prepared = undefined> = {
    * uses, and must not throw. Not for a route that a batch may name.
    */
   discard?: (context: ApiContext, prepared: Prepared) => Promise<void>;
+  /** For a route with largeBody, whose body nothing else limits. Beyond it the answer is 413. */
+  maxBytes?: number;
   /** How many objects the write is about to change, 1 without it. It must leave the body unread. */
   changes?: (context: ApiContext) => Promise<number>;
 };
+
+/** The request with its body read, of which no more than the limit is ever held in memory. */
+async function readWithin(request: Request, maxBytes: number) {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of (request.body ?? []) as AsyncIterable<Uint8Array>) {
+    size += chunk.byteLength;
+    if (size > maxBytes) {
+      throw errors.tooLarge(
+        `The body is larger than ${maxBytes} bytes.`,
+        "body",
+        "Send less at once.",
+      );
+    }
+    chunks.push(chunk);
+  }
+  const { url, method, headers } = request;
+  return new Request(url, { method, headers, body: Buffer.concat(chunks) });
+}
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -116,6 +137,9 @@ export function apiRoute<Prepared = undefined>(
       throw errors.originMismatch();
     }
     const params = (await context?.params) ?? {};
+    if (options.maxBytes !== undefined) {
+      request = await readWithin(request, options.maxBytes);
+    }
     const called = { request, auth, params, charge };
     let undo: (() => Promise<void>) | undefined;
     const open = () =>

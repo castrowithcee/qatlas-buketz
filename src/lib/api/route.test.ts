@@ -221,6 +221,23 @@ describe("apiRoute", () => {
     expect(route.inner.options).toEqual({ access: "any" });
   });
 
+  it("refuses a body beyond the limit of the route", async () => {
+    authenticateRequest.mockResolvedValue(token);
+    const route = apiRoute(
+      {
+        access: "any",
+        maxBytes: 5,
+        prepare: async ({ request }) => request.text(),
+      },
+      (_context, text) => Response.json({ text }),
+    );
+    const put = (body: string) => call(route, { method: "PUT", body });
+    expect(await (await put("ä 12")).json()).toEqual({ text: "ä 12" });
+    const refused = await put("ä 123");
+    expect(refused.status).toBe(413);
+    expect((await refused.json()).error.code).toBe("too_large");
+  });
+
   it("hands the path parameters to the handler", async () => {
     authenticateRequest.mockResolvedValue(token);
     const route = apiRoute({ access: "any" }, ({ params }) =>

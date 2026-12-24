@@ -9,6 +9,7 @@ import {
   throwContentRefusal,
 } from "@/app/api/v1/boards/content-answer";
 import { converting } from "@/app/api/v1/pages/content-answer";
+import { MAX_FILE_BYTES } from "@/lib/boards/format/limits";
 import { discardFile, openBoard, prepareFile, storeFile } from "@/lib/boards";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ export const GET = apiRoute({ access: "any" }, async ({ auth, params }) => {
 export const PUT = apiRoute(
   {
     access: "any",
+    maxBytes: MAX_FILE_BYTES,
     prepare: async ({ request, auth, params }) => {
       const { boardId } = parseInput(boardParamsSchema, params, "parameter");
       const revision = requestedVersion(request, undefined, "revision");

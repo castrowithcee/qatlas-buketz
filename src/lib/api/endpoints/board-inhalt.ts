@@ -251,6 +251,7 @@ export const boardInhaltEndpoints: Endpoint[] = [
     description: `Read it, change the file and send the whole back, up to ${MAX_FILE_BYTES} bytes, with the revision from the ETag in If-Match, which is required. Elements are the same if they have the same id. Only what differs from that revision is written, so what others changed elsewhere since stays. ${CONFLICT} An element that is missing goes. Background and grid follow the file. A file that cannot be read as a board answers 422 invalid_content. The images that it brings along in files become files of the place, one for the same content, and the elements name them as customData.file from then on. Like every upload they wait for the virus scan, until then only who sent them sees them. Only PNG, JPEG, GIF and WebP, told by the content, otherwise 422 unsupported_image, and none larger than a file may be, otherwise 413. A call that is refused leaves none of them. 422 unknown_file for a file that does not lie there or is hidden from the account. 413 board_too_large beyond ${MAX_ELEMENTS} elements. ${EDIT} What it replaces is saved as a version first, unless it is one already. The answer holds IDs, never content.`,
     params: boardParamsSchema,
     body: boardFileSchema,
+    largeBody: true,
     responses: { 200: replacedSchema },
     versioned: "revision",
     errors: [413, 503],
