@@ -37,7 +37,7 @@ test("hands over a page after its preview", async ({ page, member }) => {
   await addPage(page, area, "Notiz");
 
   const menu = page
-    .getByRole("main")
+    .getByRole("list", { name: "Seiten" })
     .getByRole("button", { name: "Aktionen für Notiz" });
   await hydrated(menu);
   await menu.click();
