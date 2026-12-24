@@ -1,8 +1,11 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const checkHealth = vi.fn(async () => ({ status: "ok" }));
 vi.mock("@/lib/health", () => ({ checkHealth }));
 const { GET } = await import("./route");
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 
 it("limits an address without the database and leaves the container alone", async () => {
   const ask = (address: string) =>
