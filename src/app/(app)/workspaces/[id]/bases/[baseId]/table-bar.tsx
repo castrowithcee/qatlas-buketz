@@ -1,14 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
 import type { NavTable } from "@/app/_ui/nav-entries";
 import { useScript } from "@/app/_ui/use-script";
-import { tableItems, useTableActions } from "@/app/_ui/table-menu";
-import { baseFieldsPath, baseTablePath } from "@/lib/auth/routes";
+import { IMPORT_ITEM, tableItems, useTableActions } from "@/app/_ui/table-menu";
+import {
+  baseFieldsPath,
+  baseImportPath,
+  baseTablePath,
+} from "@/lib/auth/routes";
 import { TableSwitcher } from "./table-switcher";
 
 /** The way from the entries of a table to its fields and back. */
@@ -49,6 +53,7 @@ export function TableBar({
   current,
   view,
   canManage,
+  canImport = false,
 }: {
   workspaceId: string;
   baseId: string;
@@ -56,7 +61,9 @@ export function TableBar({
   current: string;
   view: "entries" | "fields";
   canManage: boolean;
+  canImport?: boolean;
 }) {
+  const router = useRouter();
   const pathname = usePathname();
   const script = useScript();
   const actions = useTableActions({
@@ -69,8 +76,14 @@ export function TableBar({
   const table = tables[index]!;
   const rename = canManage ? actions.field(current) : undefined;
   const isAbove = view === "entries";
-  const items = canManage ? tableItems(index, tables.length) : [];
-  const select = (id: string) => actions.select(baseId, table, id);
+  const items = [
+    ...(canManage ? tableItems(index, tables.length) : []),
+    ...(canImport ? [IMPORT_ITEM] : []),
+  ];
+  const select = (id: string) => {
+    if (id !== IMPORT_ITEM.id) return actions.select(baseId, table, id);
+    router.push(baseImportPath(workspaceId, baseId, undefined, current));
+  };
   const content = (
     <>
       {rename ? (
@@ -90,7 +103,7 @@ export function TableBar({
           phoneActions={isAbove ? { items, onSelect: select } : undefined}
         />
       )}
-      {canManage && script && (
+      {items.length > 0 && script && (
         <span className={isAbove ? "max-md:hidden" : "contents"}>
           <Menu
             label={`Aktionen für Tabelle ${table.name}`}

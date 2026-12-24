@@ -1,0 +1,493 @@
+{
+  "metadata": {
+    "tables": [
+      {
+        "_id": "Cmp0",
+        "name": "Companies",
+        "description": "Customers and suppliers",
+        "columns": [
+          {
+            "key": "0000",
+            "name": "Name",
+            "type": "text",
+            "data": null,
+            "description": "Legal name"
+          },
+          {
+            "key": "c001",
+            "name": "Industry",
+            "type": "single-select",
+            "data": {
+              "options": [
+                {
+                  "id": "101",
+                  "name": "Outdoor",
+                  "color": "#46A1FD",
+                  "textColor": "#FFFFFF"
+                },
+                {
+                  "id": "102",
+                  "name": "Food",
+                  "color": "#ADDF84",
+                  "textColor": "#FFFFFF"
+                },
+                {
+                  "id": "103",
+                  "name": "Other",
+                  "color": "#C2C2C2",
+                  "textColor": "#FFFFFF"
+                }
+              ]
+            }
+          },
+          {
+            "key": "c002",
+            "name": "Tags",
+            "type": "multiple-select",
+            "data": {
+              "options": [
+                {
+                  "id": "201",
+                  "name": "Partner",
+                  "color": "#DC82D2",
+                  "textColor": "#FFFFFF"
+                },
+                {
+                  "id": "202",
+                  "name": "Lead",
+                  "color": "#FF8000",
+                  "textColor": "#FFFFFF"
+                },
+                {
+                  "id": "203",
+                  "name": "Risk",
+                  "color": "#F4667C",
+                  "textColor": "#FFFFFF"
+                }
+              ]
+            }
+          },
+          {
+            "key": "c003",
+            "name": "Website",
+            "type": "url",
+            "data": null
+          },
+          {
+            "key": "c004",
+            "name": "Mail",
+            "type": "email",
+            "data": null
+          },
+          {
+            "key": "c005",
+            "name": "Notes",
+            "type": "long-text",
+            "data": null
+          },
+          {
+            "key": "c006",
+            "name": "Revenue",
+            "type": "number",
+            "data": {
+              "format": "euro",
+              "decimal": "dot",
+              "thousands": "no"
+            }
+          },
+          {
+            "key": "c007",
+            "name": "Margin",
+            "type": "number",
+            "data": {
+              "format": "percent",
+              "decimal": "dot",
+              "thousands": "no"
+            }
+          },
+          {
+            "key": "c008",
+            "name": "Score",
+            "type": "number",
+            "data": {
+              "format": "number",
+              "decimal": "dot",
+              "thousands": "no"
+            }
+          },
+          {
+            "key": "c009",
+            "name": "Founded",
+            "type": "date",
+            "data": {
+              "format": "DD.MM.YYYY"
+            }
+          },
+          {
+            "key": "c010",
+            "name": "Logo",
+            "type": "image",
+            "data": null
+          },
+          {
+            "key": "c011",
+            "name": "Location",
+            "type": "geolocation",
+            "data": {
+              "geo_format": "lng_lat"
+            }
+          },
+          {
+            "key": "c012",
+            "name": "Market",
+            "type": "geolocation",
+            "data": {
+              "geo_format": "country_region"
+            }
+          },
+          {
+            "key": "c013",
+            "name": "Contacts",
+            "type": "link",
+            "data": {
+              "table_id": "Cmp0",
+              "other_table_id": "Cnt0",
+              "link_id": "L001",
+              "is_multiple": true,
+              "is_internal_link": true
+            }
+          },
+          {
+            "key": "c014",
+            "name": "Parent",
+            "type": "link",
+            "data": {
+              "table_id": "Cmp0",
+              "other_table_id": "Cmp0",
+              "link_id": "L004",
+              "is_multiple": false,
+              "is_internal_link": true
+            }
+          },
+          {
+            "key": "c015",
+            "name": "Contact count",
+            "type": "link-formula",
+            "data": {
+              "formula": "count_links",
+              "link_column_key": "c013"
+            }
+          }
+        ]
+      },
+      {
+        "_id": "Cnt0",
+        "name": "Contacts",
+        "columns": [
+          {
+            "key": "0000",
+            "name": "Name",
+            "type": "text",
+            "data": null
+          },
+          {
+            "key": "k001",
+            "name": "Company",
+            "type": "link",
+            "data": {
+              "table_id": "Cmp0",
+              "other_table_id": "Cnt0",
+              "link_id": "L001",
+              "is_multiple": false,
+              "is_internal_link": true
+            }
+          },
+          {
+            "key": "k002",
+            "name": "Projects",
+            "type": "link",
+            "data": {
+              "table_id": "Cnt0",
+              "other_table_id": "Prj0",
+              "link_id": "L002",
+              "is_multiple": true,
+              "is_internal_link": true
+            }
+          },
+          {
+            "key": "k003",
+            "name": "Owner",
+            "type": "collaborator",
+            "data": null
+          },
+          {
+            "key": "k004",
+            "name": "Number",
+            "type": "auto-number",
+            "data": {
+              "format": "0000"
+            }
+          },
+          {
+            "key": "k005",
+            "name": "Created",
+            "type": "ctime",
+            "data": null
+          },
+          {
+            "key": "k006",
+            "name": "Creator",
+            "type": "creator",
+            "data": null
+          },
+          {
+            "key": "k007",
+            "name": "Modified",
+            "type": "mtime",
+            "data": null
+          },
+          {
+            "key": "k008",
+            "name": "Modifier",
+            "type": "last-modifier",
+            "data": null
+          }
+        ]
+      },
+      {
+        "_id": "Prj0",
+        "name": "Projects",
+        "columns": [
+          {
+            "key": "0000",
+            "name": "Title",
+            "type": "text",
+            "data": null
+          },
+          {
+            "key": "p001",
+            "name": "Contacts",
+            "type": "link",
+            "data": {
+              "table_id": "Cnt0",
+              "other_table_id": "Prj0",
+              "link_id": "L002",
+              "is_multiple": true,
+              "is_internal_link": true
+            }
+          },
+          {
+            "key": "p002",
+            "name": "Tasks",
+            "type": "link",
+            "data": {
+              "table_id": "Prj0",
+              "other_table_id": "Tsk0",
+              "link_id": "L003",
+              "is_multiple": true,
+              "is_internal_link": true
+            }
+          },
+          {
+            "key": "p003",
+            "name": "Products",
+            "type": "link",
+            "data": {
+              "table_id": "Prj0",
+              "other_table_id": "Prd0",
+              "link_id": "L005",
+              "is_multiple": true,
+              "is_internal_link": true
+            }
+          },
+          {
+            "key": "p004",
+            "name": "Budget",
+            "type": "number",
+            "data": {
+              "format": "custom_currency",
+              "decimal": "dot",
+              "thousands": "no",
+              "currency_symbol": "CHF"
+            }
+          },
+          {
+            "key": "p005",
+            "name": "Rating",
+            "type": "rate",
+            "data": {
+              "rate_max_number": 5
+            }
+          },
+          {
+            "key": "p006",
+            "name": "Planned time",
+            "type": "duration",
+            "data": {
+              "format": "duration",
+              "duration_format": "h:mm"
+            }
+          },
+          {
+            "key": "p007",
+            "name": "Kickoff",
+            "type": "date",
+            "data": {
+              "format": "YYYY-MM-DD HH:mm"
+            }
+          },
+          {
+            "key": "p008",
+            "name": "Team",
+            "type": "collaborator",
+            "data": null
+          },
+          {
+            "key": "p009",
+            "name": "Attachments",
+            "type": "file",
+            "data": null
+          },
+          {
+            "key": "p010",
+            "name": "Sign-off",
+            "type": "digital-sign",
+            "data": null
+          },
+          {
+            "key": "p011",
+            "name": "Start",
+            "type": "button",
+            "data": {
+              "button_type": "modify_row",
+              "button_name": "Start"
+            }
+          },
+          {
+            "key": "p012",
+            "name": "Contact names",
+            "type": "link-formula",
+            "data": {
+              "formula": "lookup",
+              "link_column_key": "p001",
+              "column_key_in_linked_record": "0000"
+            }
+          },
+          {
+            "key": "p013",
+            "name": "Total hours",
+            "type": "link-formula",
+            "data": {
+              "formula": "rollup",
+              "link_column_key": "p002",
+              "column_key_in_linked_record": "t002",
+              "summary_method": "sum"
+            }
+          },
+          {
+            "key": "p014",
+            "name": "Latest task",
+            "type": "link-formula",
+            "data": {
+              "formula": "findmax",
+              "link_column_key": "p002",
+              "column_key_in_linked_record": "0000",
+              "column_key_for_comparison": "t002"
+            }
+          },
+          {
+            "key": "p015",
+            "name": "Label",
+            "type": "formula",
+            "data": {
+              "formula": "concatenate({Title}, ' project')",
+              "result_type": "string"
+            }
+          },
+          {
+            "key": "p016",
+            "name": "Budget with reserve",
+            "type": "formula",
+            "data": {
+              "formula": "{Budget}*1.1",
+              "result_type": "number"
+            }
+          }
+        ]
+      },
+      {
+        "_id": "Tsk0",
+        "name": "Tasks",
+        "columns": [
+          {
+            "key": "0000",
+            "name": "Title",
+            "type": "text",
+            "data": null
+          },
+          {
+            "key": "t001",
+            "name": "Done",
+            "type": "checkbox",
+            "data": null
+          },
+          {
+            "key": "t002",
+            "name": "Hours",
+            "type": "number",
+            "data": {
+              "format": "number",
+              "decimal": "dot",
+              "thousands": "no"
+            }
+          },
+          {
+            "key": "t003",
+            "name": "Project",
+            "type": "link",
+            "data": {
+              "table_id": "Prj0",
+              "other_table_id": "Tsk0",
+              "link_id": "L003",
+              "is_multiple": false,
+              "is_internal_link": true
+            }
+          }
+        ]
+      },
+      {
+        "_id": "Prd0",
+        "name": "Products",
+        "columns": [
+          {
+            "key": "0000",
+            "name": "Name",
+            "type": "text",
+            "data": null
+          },
+          {
+            "key": "g001",
+            "name": "Projects",
+            "type": "link",
+            "data": {
+              "table_id": "Prj0",
+              "other_table_id": "Prd0",
+              "link_id": "L005",
+              "is_multiple": true,
+              "is_internal_link": true
+            }
+          },
+          {
+            "key": "g002",
+            "name": "Shade",
+            "type": "color-picker",
+            "data": null
+          }
+        ]
+      }
+    ],
+    "version": 1,
+    "format_version": 9,
+    "settings": {}
+  }
+}

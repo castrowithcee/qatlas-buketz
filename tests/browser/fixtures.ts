@@ -257,7 +257,11 @@ export async function hydrated(element: Locator) {
 }
 
 /** Chooses a place in a sheet, whose list opens at the button with this label. */
-export async function choosePlace(sheet: Locator, label: string, name: string) {
+export async function choosePlace(
+  sheet: Locator | Page,
+  label: string,
+  name: string,
+) {
   const button = sheet.getByRole("button", { name: new RegExp(`^${label}`) });
   await hydrated(button);
   await button.click();

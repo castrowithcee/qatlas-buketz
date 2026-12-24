@@ -32,7 +32,7 @@ export type NumberFormat =
   { kind: "plain" | "percent" } | { kind: "currency"; currency: string };
 
 /** What can stand in front, because it reads as the name of an entry. */
-const FIRST_FIELD_TYPES: readonly BaseFieldType[] = [
+export const FIRST_FIELD_TYPES: readonly BaseFieldType[] = [
   "text",
   "url",
   "email",
@@ -363,18 +363,43 @@ async function recordNewFields(
   }
 }
 
-/** The field every new table starts with. */
+/** What names the entries of a new table. */
+export type NewFirstField = {
+  name: string;
+  description: string;
+  type: BaseFieldType;
+  format: NumberFormat | null;
+};
+
+/** The first field of a new table. */
 export async function addNameField(
   client: PoolClient,
   workspaceId: string,
   baseId: string,
   tableId: string,
-): Promise<void> {
-  const id = await insertField(client, workspaceId, baseId, tableId, {
+  input: NewFirstField = {
     name: "Name",
     description: "",
     type: "text",
-    format: [null, null],
+    format: null,
+  },
+): Promise<void> {
+  const name = normalizeEntryName(input.name);
+  const description = normalizeBaseDescription(input.description);
+  const format = formatColumns(input.type, input.format);
+  if (
+    name === null ||
+    description === null ||
+    !format ||
+    !FIRST_FIELD_TYPES.includes(input.type)
+  ) {
+    throw new Error("Not a field that can name an entry");
+  }
+  const id = await insertField(client, workspaceId, baseId, tableId, {
+    name,
+    description,
+    type: input.type,
+    format,
     required: false,
     defaultValue: null,
   });
@@ -503,7 +528,8 @@ export type NewBaseFieldLookup = {
     }
 );
 
-const FITS: Record<
+/** What each aggregation can be made of. */
+export const FITS: Record<
   Exclude<LookupAggregation, "count">,
   (type: BaseFieldType) => boolean
 > = {

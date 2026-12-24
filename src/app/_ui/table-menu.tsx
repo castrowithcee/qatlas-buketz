@@ -25,6 +25,12 @@ type Renaming = Target & { at?: string };
 /** A table created on the page of another one: the bar of the new page takes it over. */
 let handedOver: Renaming | null = null;
 
+export const IMPORT_ITEM: MenuItem = {
+  id: "import",
+  label: "CSV importieren",
+  icon: "upload",
+};
+
 export function tableItems(index: number, count: number): MenuItem[] {
   return [
     { id: "rename", label: "Umbenennen", icon: "edit" },

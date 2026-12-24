@@ -282,6 +282,27 @@ export function pageImportPath(
   return importId ? `${base}/${importId}` : base;
 }
 
+/** The imports into a base, or one of them; `tableId`: a CSV file goes into this table. */
+export function baseImportPath(
+  workspaceId: string,
+  baseId: string,
+  importId?: string,
+  tableId?: string,
+): string {
+  const path = placeSettingsPath(
+    workspaceId,
+    { kind: "base", id: baseId },
+    "/import",
+  );
+  const address = importId ? `${path}/${importId}` : path;
+  return tableId ? `${address}?tabelle=${tableId}` : address;
+}
+
+/** The form that creates a base from a file. */
+export function newImportedBasePath(workspaceId: string): string {
+  return `${workspaceBasesPath(workspaceId)}/importieren`;
+}
+
 /** Of a page, and with "neu" of the form for a new one. */
 export function pagePath(
   workspaceId: string,
