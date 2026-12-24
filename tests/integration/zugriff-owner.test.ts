@@ -17,6 +17,8 @@ import {
   changeMemberRole,
   listMembers,
   removeMember,
+  resendInvitation,
+  revokeInvitation,
 } from "@/lib/workspaces/members";
 import { withActingAccount } from "./psql-db";
 import { baseUrl, psql, psqlSession } from "./stack";
@@ -502,6 +504,80 @@ describe("the owners of a workspace", () => {
         `SELECT r.key FROM app.invitation i JOIN app.role r ON r.id = i.role_id WHERE i.email = '${email}'`,
       ),
     ).toBe("owner");
+  });
+
+  it("are the only ones to send again and withdraw such an invitation", async () => {
+    const mails: string[] = [];
+    const deliver = async ({ to, text }: { to: string; text: string }) => {
+      mails.push(`${to} ${text}`);
+    };
+    const invite = async (n: Name, key: string) => {
+      const email = `open-${key}-owner-${run}@buketz.test`;
+      expect(
+        await addMember(
+          as(n),
+          ws.own,
+          { email, roleId: roleId(key), name: "Neu" },
+          deliver,
+        ),
+      ).toMatchObject({ status: "invited", replaced: false });
+      return email;
+    };
+    const open = (email: string) =>
+      sql(
+        `SELECT id FROM app.invitation WHERE email = '${email}' AND accepted_at IS NULL`,
+      );
+    const stored = (email: string) =>
+      sql(
+        `SELECT i.token_hash || ' ' || i.name || ' ' || r.key FROM app.invitation i JOIN app.role r ON r.id = i.role_id WHERE i.email = '${email}'`,
+      ).split(" ");
+
+    const ofOwner = await invite("owner", "owner");
+    const ofMember = await invite("admin", "member");
+    const list = await listMembers(as("admin"), ws.own);
+    if (!("invitations" in list)) throw new Error(JSON.stringify(list));
+    const changeable = (email: string) =>
+      list.invitations.find((entry) => entry.email === email)?.canChange;
+    expect(changeable(ofOwner)).toBe(false);
+    expect(changeable(ofMember)).toBe(true);
+
+    const id = open(ofOwner);
+    const before = stored(ofOwner);
+    expect(
+      await resendInvitation(as("admin"), ws.own, id, deliver),
+    ).not.toMatchObject({ status: "invited" });
+    expect(await revokeInvitation(as("admin"), ws.own, id)).toEqual({
+      status: "owner_only",
+    });
+    // The id of an invitation counts in its own workspace alone.
+    for (const act of [resendInvitation, revokeInvitation]) {
+      expect(await act(as("outsider"), ws.other, id)).toEqual({
+        status: "unknown_invitation",
+      });
+    }
+    expect(stored(ofOwner)).toEqual(before);
+    expect(mails).toHaveLength(2);
+
+    expect(
+      await resendInvitation(as("owner"), ws.own, id, deliver),
+    ).toMatchObject({ status: "invited", email: ofOwner, replaced: true });
+    expect(mails).toHaveLength(3);
+    const after = stored(ofOwner);
+    expect(after[0]).not.toBe(before[0]);
+    expect(after.slice(1)).toEqual(["Neu", "owner"]);
+    for (const [who, email] of [
+      ["owner", ofOwner],
+      ["admin", ofMember],
+    ] as const) {
+      const target = open(email);
+      expect(await revokeInvitation(as(who), ws.own, target)).toEqual({
+        status: "revoked",
+      });
+      expect(open(email)).toBe("");
+      expect(await revokeInvitation(as(who), ws.own, target)).toEqual({
+        status: "unknown_invitation",
+      });
+    }
   });
 
   it("are never none", async () => {

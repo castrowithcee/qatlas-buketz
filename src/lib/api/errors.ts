@@ -37,6 +37,7 @@ export type LimitName =
   | "search"
   | "exports"
   | "concurrent"
+  | "concurrent_exports"
   | "link_previews";
 
 export type ApiErrorInit = {
@@ -246,11 +247,14 @@ export const errors = {
     });
   },
   /** Not stored, so a repetition with the same Idempotency-Key executes. */
-  unavailable: (retryAfter = 5) =>
+  unavailable: (
+    retryAfter = 5,
+    message = "There is no capacity for this request at the moment.",
+  ) =>
     new ApiError({
       status: 503,
       code: "unavailable",
-      message: "There is no capacity for this request at the moment.",
+      message,
       next: "Repeat the request unchanged, see Retry-After.",
       retryAfter,
     }),

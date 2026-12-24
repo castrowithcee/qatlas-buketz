@@ -29,8 +29,10 @@ import type {
   RenderResult,
 } from "./output";
 import type { PrepareInput, PrepareResult } from "./prepare";
+import type { HideTargetsInput } from "./hide-targets";
 import type { MergeInput, MergeResult } from "./merge";
 import type { CompareInput } from "./compare";
+import type { RelinkInput, RelinkResult } from "./relink";
 import type { RestoreInput, RestoreResult } from "./restore";
 import { ProcessPool } from "./process-pool";
 
@@ -97,6 +99,11 @@ export const openPage = (source: OpenInput): Promise<OpenResult> =>
 export const renderPage = (input: RenderInput): Promise<RenderResult> =>
   conversions.run("renderPage", input);
 
+/** What `openPage` gave, without the ids of the objects that the reader does not see. */
+export const hideTargets = (
+  input: HideTargetsInput,
+): Promise<Uint8Array<ArrayBuffer>> => conversions.run("hideTargets", input);
+
 /** The Yjs state of a page that still holds its Markdown, the same bytes every time. */
 export const convertMarkdown = (input: {
   pageId: string;
@@ -115,6 +122,10 @@ export const comparePages = (
 /** Before the lock: turns the way back to a version into a change of the revision its author has read. */
 export const prepareRestore = (input: RestoreInput): Promise<RestoreResult> =>
   conversions.run("prepareRestore", input);
+
+/** Before the lock: lets the blocks of a page show other files. */
+export const relinkFiles = (input: RelinkInput): Promise<RelinkResult> =>
+  conversions.run("relinkFiles", input);
 
 /** Takes the title out of a Markdown document that becomes a page. */
 export const splitDocument = (markdown: string): Promise<SplitResult> =>

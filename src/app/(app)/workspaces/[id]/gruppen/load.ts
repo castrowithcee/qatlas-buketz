@@ -21,6 +21,3 @@ export async function requireGroups(
   if (page.denied === "totp_required") redirect(TOTP_SETUP_PATH);
   return { session, actor, page, canManage: page.denied === null };
 }
-
-export const memberCount = (count: number) =>
-  count === 1 ? "1 Mitglied" : `${count} Mitglieder`;
