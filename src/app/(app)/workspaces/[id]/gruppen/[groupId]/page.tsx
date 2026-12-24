@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { AppPage } from "@/app/_ui/app-page";
 import { placeSettingsPath, workspaceGroupsPath } from "@/lib/auth/routes";
-import { getGroup, listGroupMembers, listGroupOverview } from "@/lib/groups";
-import { listMembers } from "@/lib/workspaces/members";
+import {
+  getGroup,
+  listGroupMemberCandidates,
+  listGroupMembers,
+  listGroupOverview,
+} from "@/lib/groups";
 import {
   AddGroupMemberButton,
   GroupMemberTable,
@@ -29,18 +32,10 @@ export default async function GroupPage({
   if (!group || !members) notFound();
   const places =
     (await listGroupOverview(actor, id)).get(groupId)?.places ?? [];
-  const workspace = canManage ? await listMembers(await headers(), id) : null;
-  const inGroup = new Set(members.items.map((member) => member.userId));
+  const candidates = canManage
+    ? await listGroupMemberCandidates(actor, id, groupId)
+    : null;
   const ref = { workspaceId: id, groupId };
-  const candidates =
-    workspace?.status === "ok"
-      ? workspace.members
-          .filter((member) => !inGroup.has(member.userId))
-          .map((member) => ({
-            id: member.userId,
-            name: `${member.name} <${member.email}>`,
-          }))
-      : null;
   const edit = {
     ...ref,
     version: group.version,
@@ -56,7 +51,15 @@ export default async function GroupPage({
       back={list}
       menu={canManage && <GroupMenu {...edit} />}
       action={
-        candidates && <AddGroupMemberButton {...ref} candidates={candidates} />
+        candidates && (
+          <AddGroupMemberButton
+            {...ref}
+            candidates={candidates.map(({ userId, name, email }) => ({
+              id: userId,
+              name: `${name} <${email}>`,
+            }))}
+          />
+        )
       }
     >
       {group.description && (

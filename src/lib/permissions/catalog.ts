@@ -9,6 +9,9 @@
  */
 export const WORKSPACE_PERMISSIONS = [
   "members.manage",
+  "groups.manage",
+  "roles.manage",
+  "usage.view",
   "workspace_catalog.manage",
   "workspace_settings.manage",
   "projects.create",

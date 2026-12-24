@@ -104,6 +104,7 @@ beforeAll(() => {
 
 const rights = {
   canManageMembers: false,
+  canManageGroups: false,
   canManageSettings: false,
   canCreate: false,
   canCreateTeamspace: false,

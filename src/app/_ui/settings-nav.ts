@@ -34,6 +34,7 @@ export type SettingsFrame = {
 export function workspaceSettings({
   id,
   canManageMembers,
+  canManageGroups,
   canManageSettings,
   canManageCatalogs,
 }: NavWorkspace): SettingsEntry[] {
@@ -47,10 +48,10 @@ export function workspaceSettings({
       ? [entry("Allgemein", workspaceSettingsPath(id), "settings")]
       : []),
     ...(canManageMembers
-      ? [
-          entry("Mitglieder", workspaceMembersPath(id), "account"),
-          entry("Gruppen", workspaceGroupsPath(id), "users"),
-        ]
+      ? [entry("Mitglieder", workspaceMembersPath(id), "account")]
+      : []),
+    ...(canManageGroups
+      ? [entry("Gruppen", workspaceGroupsPath(id), "users")]
       : []),
     ...(canManageCatalogs
       ? [
@@ -76,10 +77,10 @@ export function workspaceSettings({
 /** Areas that every member may read, for an account that finds them in no settings frame. */
 export const readableAreas = ({
   id,
-  canManageMembers,
+  canManageGroups,
   canManageCatalogs,
 }: NavWorkspace): SettingsEntry[] => [
-  ...(canManageMembers
+  ...(canManageGroups
     ? []
     : [
         {
