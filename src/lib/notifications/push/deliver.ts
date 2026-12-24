@@ -95,7 +95,7 @@ const tryAgain = (job: PushJob, seconds: number) =>
 async function push(job: PushJob): Promise<unknown> {
   const signer = readSigner();
   if (typeof signer === "string") return giveUp(job);
-  const allowed = await getInstanceSetting("webhooks.allowed_networks");
+  const allowed = await getInstanceSetting("push.allowed_networks");
   const { rows } = await query<Target>(
     `SELECT account_id AS "accountId", endpoint, p256dh, auth FROM app.push_target($1, $2)`,
     [job.notificationId, job.deviceId],

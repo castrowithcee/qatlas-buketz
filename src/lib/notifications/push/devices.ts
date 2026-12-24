@@ -117,7 +117,7 @@ export async function signUpPushDevice(
 ): Promise<SignUpPushDeviceResult> {
   const endpoint = pushEndpoint(
     subscription.endpoint,
-    await getInstanceSetting("webhooks.allowed_networks"),
+    await getInstanceSetting("push.allowed_networks"),
   );
   if (!endpoint) return { status: "invalid", field: "endpoint" };
   if (!areKeys(subscription.keys)) return { status: "invalid", field: "keys" };

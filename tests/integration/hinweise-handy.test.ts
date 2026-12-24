@@ -46,7 +46,7 @@ function together(...statements: string[]) {
 }
 
 const RECEIVER = `http://127.0.0.1:${process.env.CI_WEBHOOK_PORT ?? "8090"}`;
-const NETWORKS = "key = 'webhooks.allowed_networks'";
+const NETWORKS = "key = 'push.allowed_networks'";
 /** The setting of the stack before this file, empty without a row. */
 let networksBefore = "";
 let secret = "";
@@ -284,7 +284,7 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix) VALUES
   ]).trim();
   networksBefore = sql(
     `WITH before AS (SELECT value FROM app.instance_setting WHERE ${NETWORKS})
-     INSERT INTO app.instance_setting (key, value) VALUES ('webhooks.allowed_networks', '["${receiver}/32"]')
+     INSERT INTO app.instance_setting (key, value) VALUES ('push.allowed_networks', '["${receiver}/32"]')
      ON CONFLICT (key) DO UPDATE SET value = excluded.value
      RETURNING (SELECT value FROM before)`,
   );

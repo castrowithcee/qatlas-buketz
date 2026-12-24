@@ -7,6 +7,9 @@ export const NOTIFICATIONS_PATH = "/hinweise";
 /** Marks the notification as read and leads to what it is about. For a whole page load, not for a link. */
 export const openNotificationPath = (notificationId: string) =>
   `${NOTIFICATIONS_PATH}/${notificationId}`;
+export const NOTIFICATION_SETTINGS_PATH = `${NOTIFICATIONS_PATH}/einstellungen`;
+/** Shows notifications on a device. In the root, so that it can open every page of the app. */
+export const SERVICE_WORKER_PATH = "/sw.js";
 export const SEARCH_PATH = "/suche";
 export const TRASH_PATH = "/papierkorb";
 /** The trash with only what was deleted in this place. */
@@ -130,6 +133,7 @@ const PUBLIC_PAGES = new Set([
   MANIFEST_PATH,
   APPLE_ICON_PATH,
   FAVICON_PATH,
+  SERVICE_WORKER_PATH,
   ...Object.values(ICON_PATHS),
 ]);
 
