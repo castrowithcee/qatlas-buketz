@@ -771,8 +771,8 @@ it("nothing of a deleted place is found or listed anywhere", async () => {
 it("a share reaches nothing in a deleted place, and does again when it is back", async () => {
   const teamspace = await place("teamspace", "Geteilt");
   const page = await newPage("teamspace", teamspace, "Für Gäste");
-  admin(`INSERT INTO app.page_share (workspace_id, place_id, page_id, user_id, role_id)
-VALUES ('${ws.own}', '${teamspace}', '${page.id}', '${ids.plain}', ${role("project_editor")});`);
+  admin(`INSERT INTO app.page_share (id, workspace_id, place_id, page_id, user_id, role_id)
+VALUES (gen_random_uuid(), '${ws.own}', '${teamspace}', '${page.id}', '${ids.plain}', ${role("project_editor")});`);
   const reached = () =>
     acting(
       "plain",
