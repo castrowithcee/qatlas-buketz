@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, hydrated, sql, test } from "./fixtures";
+import { expect, hydrated, openBeside, sql, test } from "./fixtures";
 
 type Owner = { userId: string; workspace: { id: string; name: string } };
 
@@ -58,13 +58,19 @@ test("finds an entry of a base and opens it, by keyboard", async ({
   await expect(page).toHaveURL(new RegExp(`${base.path}$`));
 
   // A filter that hides it does not matter, and one that is not there is told the same way as a foreign one.
-  await page.goto(
+  const filtered = await openBeside(
+    page,
     `${base.path}?filter=${encodeURIComponent(base.filter)}&eintrag=${base.entry}`,
   );
-  await expect(sheet).toBeVisible();
-  await page.goto(`${base.path}?eintrag=${randomUUID()}`);
-  await expect(page.getByRole("region", { name: "Ergebnis" })).toContainText(
+  await expect(
+    filtered.getByRole("dialog", { name: "Bohrer", exact: true }),
+  ).toBeVisible();
+  const missing = await openBeside(
+    page,
+    `${base.path}?eintrag=${randomUUID()}`,
+  );
+  await expect(missing.getByRole("region", { name: "Ergebnis" })).toContainText(
     "gibt es hier nicht",
   );
-  await expect(sheet).toHaveCount(0);
+  await expect(missing.getByRole("dialog")).toHaveCount(0);
 });
