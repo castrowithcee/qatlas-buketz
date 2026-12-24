@@ -706,9 +706,13 @@ describe("a notification", () => {
     const phone = await phoneOf("rita");
     await choose("rita", "status", { onPhone: true });
     await choose("rita", "comment", { onPhone: true });
-    tell("rita", "status", addTask("rita"));
+    tell("rita", "status", addTask(null));
     await settle();
-    const task = addTask("rita", "Keller");
+    // Who only reads cannot be responsible, but watch.
+    const task = addTask(null, "Keller");
+    await ok(
+      send("PUT", `/tasks/${task}/watch`, "rita", { state: "watching" }),
+    );
     await ok(
       send("POST", `/tasks/${task}/comments`, "anna", {
         body: `geheim-${run}`,
