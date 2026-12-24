@@ -128,6 +128,129 @@ test("keeps files of a project in folders, from the upload to the trash and back
   ).toBeVisible();
 });
 
+const label = (page: Page) => page.locator("[data-drag-label]");
+
+/** Takes a row with the mouse and holds it over the target. */
+async function dragOver(page: Page, row: Locator, target: Locator) {
+  await hydrated(row);
+  await row.scrollIntoViewIfNeeded();
+  const middle = async (element: Locator) => {
+    const box = (await element.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const from = await middle(row);
+  const to = await middle(target);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y + 4, { steps: 8 });
+  await page.mouse.move(to.x, to.y, { steps: 2 });
+}
+
+/** Holds a file over the element, as from a file manager, and lets go of it. */
+async function dropFile(target: Locator, name: string, shown: Locator) {
+  const send = (type: "dragover" | "drop") =>
+    target.evaluate(
+      (node, [kind, file]) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(
+          new File(["Inhalt"], file!, { type: "text/plain" }),
+        );
+        node.dispatchEvent(
+          new DragEvent(kind!, {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer,
+          }),
+        );
+      },
+      [type, name],
+    );
+  // The mark goes by itself when nothing follows, so it is asked for again.
+  await expect(async () => {
+    await send("dragover");
+    await expect(shown).toBeVisible({ timeout: 300 });
+  }).toPass();
+  await send("drop");
+}
+
+test("drags files into folders, to other places and from the device", async ({
+  page,
+  member,
+}) => {
+  const goal = `Ziel ${member.workspace.name}`;
+  member.addProject(goal);
+  await member.signIn();
+  const path = `${member.project.path}/dateien`;
+  await page.goto(path);
+  await addFolder(page, "Verträge");
+  const folder = entry(page, "Verträge");
+  await expect(folder).toBeVisible();
+
+  // From the device: into the list, and onto the row of a folder.
+  await dropFile(
+    tableOf(page),
+    "Oben.txt",
+    label(page).filter({ hasText: `Hochladen in „${member.project.name}“` }),
+  );
+  await expect(entry(page, "Oben.txt")).toBeVisible();
+  await dropFile(
+    folder,
+    "Darin.txt",
+    label(page).filter({ hasText: "Hochladen in „Verträge“" }),
+  );
+  await expect(
+    page.getByText("„Darin.txt“ in „Verträge“ hochgeladen."),
+  ).toBeVisible();
+  await expect(entry(page, "Darin.txt")).toHaveCount(0);
+  await filesScanned(member.workspace.id);
+
+  // Escape leaves it where it is, and the release opens nothing.
+  await dragOver(page, entry(page, "Oben.txt"), folder);
+  await expect(label(page)).toHaveText("In „Verträge“ ablegen");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(label(page)).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`${path}$`));
+
+  await dragOver(page, entry(page, "Oben.txt"), folder);
+  await expect(label(page)).toHaveText("In „Verträge“ ablegen");
+  await page.mouse.up();
+  await expect(entry(page, "Oben.txt")).toHaveCount(0);
+  await folder.click();
+  await expect(entry(page, "Oben.txt")).toBeVisible();
+  await expect(entry(page, "Darin.txt")).toBeVisible();
+
+  // Up the path, and to another project where the same people see it.
+  await dragOver(
+    page,
+    entry(page, "Darin.txt"),
+    page
+      .getByRole("navigation", { name: "Pfad" })
+      .getByRole("link", { name: "Dateien" }),
+  );
+  await page.mouse.up();
+  await expect(page.getByText("„Darin.txt“ verschoben.")).toBeVisible();
+  await expect(entry(page, "Darin.txt")).toHaveCount(0);
+  await undo(page).click();
+  await expect(entry(page, "Darin.txt")).toBeVisible();
+
+  await dragOver(
+    page,
+    entry(page, "Oben.txt"),
+    page
+      .getByRole("group", { name: "Seitenleiste" })
+      .getByRole("link", { name: goal, exact: true }),
+  );
+  await expect(label(page)).toHaveText(`Nach „${goal}“ verschieben`);
+  await page.mouse.up();
+  await expect(
+    page.getByText(`„Oben.txt“ nach „${goal}“ verschoben.`),
+  ).toBeVisible();
+  await expect(entry(page, "Oben.txt")).toHaveCount(0);
+  await undo(page).click();
+  await expect(entry(page, "Oben.txt")).toBeVisible();
+});
+
 test("asks for the place in the files of the workspace, and before others see a file", async ({
   page,
   member,

@@ -7,7 +7,12 @@ export type FilePlace = {
 };
 
 /** Where files lie or go: a folder of a place, or its top. */
-export type Spot = { place: FilePlace; folderId: string | null };
+export type Spot = {
+  place: FilePlace;
+  folderId: string | null;
+  /** Of the folder, where it is said. */
+  folderName?: string;
+};
 
 /** A file or folder as it was shown when its menu was used. */
 export type Subject = Pick<
@@ -21,6 +26,12 @@ export type Subject = Pick<
   | "placeName"
   | "folderId"
   | "scanStatus"
+>;
+
+/** What the rules for a drop have to know of an entry. */
+export type Listed = Pick<
+  Subject,
+  "kind" | "id" | "name" | "projectId" | "teamspaceId" | "placeName"
 >;
 
 export const placeOf = ({

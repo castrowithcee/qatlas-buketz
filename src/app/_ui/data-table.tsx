@@ -147,6 +147,7 @@ export function DataTable<Row extends { id: string }>({
   icon,
   subline,
   menu,
+  rowData,
 }: {
   label: string;
   /** Either the rows or, with headings, their groups. */
@@ -168,6 +169,8 @@ export function DataTable<Row extends { id: string }>({
   /** Shown below the name on a phone only. */
   subline?: (row: Row) => string;
   menu?: (row: Row) => ReactNode;
+  /** Attributes of the row, such as those of `DragArea`. */
+  rowData?: (row: Row) => Record<`data-${string}`, string | undefined>;
 }) {
   const width = 1 + columns.length + (menu ? 1 : 0);
   const hidden = (column: Column<Row>) => (column.keep ? "" : "max-md:hidden");
@@ -242,6 +245,7 @@ export function DataTable<Row extends { id: string }>({
               return (
                 <tr
                   key={row.id}
+                  {...rowData?.(row)}
                   role="row"
                   className={`${ROW} group group/row text-muted hover:bg-raise max-md:min-h-15 max-md:hover:bg-transparent @max-[16rem]:flex-wrap`}
                 >

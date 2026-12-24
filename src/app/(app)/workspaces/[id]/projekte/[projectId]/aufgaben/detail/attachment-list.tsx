@@ -22,6 +22,7 @@ import { Sheet } from "@/app/_ui/sheet";
 import { ScanNote } from "@/app/_ui/uploads/scan-note";
 import { UploadList } from "@/app/_ui/uploads/upload-list";
 import {
+  hasFiles,
   removeUpload,
   startUpload,
   useUploads,
@@ -69,9 +70,6 @@ const unanswered = (): AttachmentAnswer => ({
   status: "refused",
   message: NO_ANSWER,
 });
-
-const hasFiles = (event: DragEvent) =>
-  event.dataTransfer.types.includes("Files");
 
 export function AttachmentList({
   accountId,

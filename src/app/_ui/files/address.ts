@@ -23,9 +23,7 @@ export type ListAddress = {
 function cursorOf(value: string | null): FileEntryCursor | null {
   if (!value) return null;
   try {
-    const cursor = decodeCursor(value, fileEntryCursorSchema);
-    // Postgres takes no NUL.
-    return cursor.name.includes("\0") ? null : cursor;
+    return decodeCursor(value, fileEntryCursorSchema);
   } catch {
     return null;
   }

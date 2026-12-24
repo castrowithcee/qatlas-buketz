@@ -97,7 +97,7 @@ type Mark = {
 };
 export type Found<T> = { drop: T; mark: Mark };
 
-const rowOf = (item: Element) =>
+export const rowOf = (item: Element) =>
   (
     item.querySelector(":scope > [data-drag-row]") ?? item
   ).getBoundingClientRect();

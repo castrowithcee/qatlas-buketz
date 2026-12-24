@@ -2,9 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { dropZone, type DropZone } from "./drag";
 import { Menu } from "./menu";
 
-export type PathStep = { href: string; name: string };
+export type PathStep = {
+  href: string;
+  name: string;
+  /** What can be dropped on it. */
+  zone?: DropZone;
+};
 
 /** From this many steps on only the first and the last are shown, the others in a menu. */
 const SHORTENED_FROM = 4;
@@ -14,12 +20,13 @@ const ITEM =
 
 const slash = <span aria-hidden="true">/</span>;
 
-function Step({ href, name }: PathStep) {
+function Step({ href, name, zone }: PathStep) {
   return (
     <li className={ITEM}>
       <Link
         href={href}
         title={name}
+        {...(zone && dropZone(zone))}
         className="hover:text-fg min-h-target inline-flex max-w-44 min-w-0 items-center"
       >
         <span className="truncate">{name}</span>

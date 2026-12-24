@@ -34,6 +34,7 @@ import {
 import { FileCommands, FileMessages } from "./commands";
 import { FileContent } from "./content";
 import { hasPreview, iconOf } from "./content-type";
+import { FileArea } from "./file-area";
 import { FileHead } from "./head";
 import { LiveFiles } from "./live-files";
 import { AddMenu, NewVersion } from "./menus";
@@ -136,43 +137,46 @@ async function Entries({
   if (!page) notFound();
   const path = fileFolderPath(workspaceId, place, folder?.id ?? null);
   const start = path + listQuery({ placeIds, parts: 1, after: null });
-  if (page.items.length === 0) {
-    return after || isFiltered ? (
-      <p className="text-muted flex flex-wrap items-center gap-x-2 text-sm">
-        {after
-          ? "Ab hier gibt es nichts mehr."
-          : "An den gewählten Orten liegt hier nichts."}
-        <Link
-          href={after ? start : path}
-          className="min-h-target inline-flex items-center underline"
-        >
-          {after ? "Zum Anfang der Liste" : "Filter entfernen"}
-        </Link>
-      </p>
-    ) : (
-      <EmptyState
-        title={folder ? "Dieser Ordner ist leer" : "Noch keine Dateien"}
-        action={canAdd && <AddMenu only="upload" />}
-      >
-        {canAdd
-          ? "Lade Dateien vom Rechner oder Handy hoch oder lege Ordner an."
-          : "Hier liegt nichts, das du sehen kannst."}
-      </EmptyState>
-    );
-  }
+  const isEmpty = page.items.length === 0;
   return (
-    <FileTable
-      entries={page.items}
-      more={
-        page.next && parts < MAX_PARTS
-          ? path + listQuery({ ...address, parts: parts + 1 })
-          : null
-      }
-      next={
-        page.next && path + listQuery({ placeIds, parts: 1, after: page.next })
-      }
-      start={after && start}
-    />
+    <FileArea entries={page.items} canAdd={canAdd}>
+      {isEmpty && (after || isFiltered) ? (
+        <p className="text-muted flex flex-wrap items-center gap-x-2 text-sm">
+          {after
+            ? "Ab hier gibt es nichts mehr."
+            : "An den gewählten Orten liegt hier nichts."}
+          <Link
+            href={after ? start : path}
+            className="min-h-target inline-flex items-center underline"
+          >
+            {after ? "Zum Anfang der Liste" : "Filter entfernen"}
+          </Link>
+        </p>
+      ) : isEmpty ? (
+        <EmptyState
+          title={folder ? "Dieser Ordner ist leer" : "Noch keine Dateien"}
+          action={canAdd && <AddMenu only="upload" />}
+        >
+          {canAdd
+            ? "Zieh Dateien vom Rechner hierher, lade sie hoch oder lege Ordner an."
+            : "Hier liegt nichts, das du sehen kannst."}
+        </EmptyState>
+      ) : (
+        <FileTable
+          entries={page.items}
+          more={
+            page.next && parts < MAX_PARTS
+              ? path + listQuery({ ...address, parts: parts + 1 })
+              : null
+          }
+          next={
+            page.next &&
+            path + listQuery({ placeIds, parts: 1, after: page.next })
+          }
+          start={after && start}
+        />
+      )}
+    </FileArea>
   );
 }
 
@@ -277,7 +281,11 @@ export async function FolderPage({
     <Frame
       {...where}
       places={places}
-      home={{ place: placeOf(subject), folderId: folder.id }}
+      home={{
+        place: placeOf(subject),
+        folderId: folder.id,
+        folderName: folder.name,
+      }}
       current={subject}
     >
       <Page place={place}>

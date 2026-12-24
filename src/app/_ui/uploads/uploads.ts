@@ -40,6 +40,13 @@ export type UploadPlace = { kind: "project" | "teamspace"; id: string };
 export const placeFilesUrl = ({ kind, id }: UploadPlace) =>
   `/api/v1/${kind}s/${id}/files`;
 
+/** Whether a drag carries files from the device. */
+export const hasFiles = ({
+  dataTransfer,
+}: {
+  dataTransfer: DataTransfer | null;
+}) => dataTransfer !== null && dataTransfer.types.includes("Files");
+
 const uploads = new Map<string, readonly Upload[]>();
 const requests = new Map<string, XMLHttpRequest>();
 const listeners = new Set<() => void>();

@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useState,
+  type ComponentProps,
+} from "react";
 import type { UsageSummary } from "@/lib/files";
 import { FILE_NAME_MAX_LENGTH } from "@/lib/files/rules";
 import { Select } from "../choice";
@@ -225,13 +230,7 @@ export function MoveSheet({
         if (next.status === "preview") setShown({ of: placeId, answer: next });
       }}
     >
-      <Select
-        label="Ort"
-        name="place"
-        options={places.map(({ id, kind, name }) => ({
-          id,
-          name: `${name} (${PLACE_KINDS[kind]})`,
-        }))}
+      <PlaceSelect
         value={placeId}
         onChange={(event) => {
           setPlaceId(event.target.value);
@@ -264,5 +263,90 @@ export function MoveSheet({
         )}
       </div>
     </FormSheet>
+  );
+}
+
+/** Asks before something that was dropped goes where others see it. */
+export function DropSheet({
+  subject,
+  to,
+  asked,
+  onClose,
+}: {
+  subject: Subject;
+  to: Spot;
+  asked: Preview;
+  onClose: () => void;
+}) {
+  const { move } = useFileCommands();
+  const [preview, setPreview] = useState(asked);
+  const [error, setError] = useState<string>();
+  return (
+    <FormSheet
+      title={`„${subject.name}“ verschieben`}
+      submit="Verschieben"
+      error={error ?? (preview.message || undefined)}
+      onClose={onClose}
+      onSend={async () => {
+        setError(undefined);
+        const next = await move([subject], to, preview.seen);
+        if (next.status === "refused") setError(next.message);
+        if (next.status === "preview") setPreview(next);
+      }}
+    >
+      <div aria-live="polite">
+        <MovePreview preview={preview} name={to.place.name} />
+      </div>
+    </FormSheet>
+  );
+}
+
+/** Asks where files go that were dropped on a list without a place of its own. */
+export function UploadSheet({
+  files,
+  onClose,
+}: {
+  files: File[];
+  onClose: () => void;
+}) {
+  const { places, upload } = useFileCommands();
+  return (
+    <FormSheet
+      title={
+        files.length === 1
+          ? `„${files[0]!.name}“ hochladen`
+          : `${files.length} Dateien hochladen`
+      }
+      submit="Hochladen"
+      error={undefined}
+      onClose={onClose}
+      onSend={async (form) => {
+        const place = places.find(({ id }) => id === form.get("place"));
+        if (place) upload(files, { place, folderId: null });
+      }}
+    >
+      <PlaceSelect
+        data-autofocus
+        required
+        empty="Projekt oder Teamspace wählen"
+      />
+    </FormSheet>
+  );
+}
+
+function PlaceSelect(
+  select: Omit<ComponentProps<typeof Select>, "label" | "name" | "options">,
+) {
+  const { places } = useFileCommands();
+  return (
+    <Select
+      label="Ort"
+      name="place"
+      options={places.map(({ id, kind, name }) => ({
+        id,
+        name: `${name} (${PLACE_KINDS[kind]})`,
+      }))}
+      {...select}
+    />
   );
 }

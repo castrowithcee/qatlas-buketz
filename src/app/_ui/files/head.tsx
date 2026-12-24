@@ -4,7 +4,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { fileFolderPath } from "@/lib/auth/routes";
 import { Icon } from "../icons";
-import { PagePath } from "../page-path";
+import { dropZone } from "../drag";
+import { PagePath, type PathStep } from "../page-path";
 import { useFileCommands } from "./commands";
 import { FileMenu } from "./menus";
 import type { Subject } from "./subject";
@@ -21,12 +22,20 @@ export function FileHead({
   folders: { id: string; name: string }[];
   action?: ReactNode;
 }) {
-  const { workspaceId, shown } = useFileCommands();
-  const steps = [
-    { href: fileFolderPath(workspaceId, shown, null), name: "Dateien" },
+  const { workspaceId, shown, canEdit } = useFileCommands();
+  const isTarget = canEdit(subject);
+  const steps: PathStep[] = [
+    {
+      href: fileFolderPath(workspaceId, shown, null),
+      name: "Dateien",
+      // The top of the whole workspace is no place to put something.
+      ...(shown &&
+        isTarget && { zone: { kind: "folder", id: "", name: shown.name } }),
+    },
     ...folders.map(({ id, name }) => ({
       href: fileFolderPath(workspaceId, shown, id),
       name,
+      ...(isTarget && { zone: { kind: "folder", id, name } }),
     })),
   ];
   const above = steps.at(-1)!;
@@ -36,6 +45,7 @@ export function FileHead({
         <Link
           href={above.href}
           aria-label={`Zurück zu ${above.name}`}
+          {...(above.zone && dropZone(above.zone))}
           className="text-muted rounded-control flex size-[44px] shrink-0 items-center justify-center md:hidden"
         >
           <Icon name="back" className="size-5" />

@@ -17,6 +17,7 @@ import { Notice } from "../form";
 import { offerUndo } from "../undo";
 import { UploadList } from "../uploads/upload-list";
 import {
+  hasFiles,
   placeFilesUrl,
   removeUpload,
   startUpload,
@@ -24,10 +25,17 @@ import {
   type Upload,
 } from "../uploads/uploads";
 import { fileAction, type FileAnswer, type FileRequest } from "./actions";
-import { DeleteSheet, FolderSheet, MoveSheet } from "./sheets";
+import {
+  DeleteSheet,
+  DropSheet,
+  FolderSheet,
+  MoveSheet,
+  UploadSheet,
+} from "./sheets";
 import { placeOf, type FilePlace, type Spot, type Subject } from "./subject";
 
 type Usages = Extract<FileAnswer, { status: "usages" }>;
+type Preview = Extract<FileAnswer, { status: "preview" }>;
 
 type Commands = {
   workspaceId: string;
@@ -49,11 +57,17 @@ type Commands = {
   /** Without what was confirmed it answers with a preview when that changes who sees them. */
   move: (subjects: Subject[], to: Spot, seen?: string) => Promise<FileAnswer>;
   previewMove: (subjects: Subject[], to: Spot) => Promise<FileAnswer>;
+  /** Moves what was dropped, and asks before when that changes who sees it. Undefined: it is gone. */
+  drop: (subject: Subject | undefined, to: Spot) => Promise<void>;
   addFolder: (spot: Spot) => void;
   saveFolder: (spot: Spot, name: string) => Promise<FileAnswer>;
   /** Opens the choice of files on the device. */
   chooseFiles: (spot: Spot) => void;
   chooseVersion: (subject: Subject) => void;
+  upload: (files: File[], spot: Spot) => void;
+  /** Asks for the place first. */
+  askUpload: (files: File[]) => void;
+  say: (error: string) => void;
   message: { tone: "info" | "error"; text: string } | null;
   uploads: Pick<
     ComponentProps<typeof UploadList>,
@@ -118,6 +132,8 @@ export function FileCommands({
   const [sheet, setSheet] = useState<
     | { name: "folder"; spot: Spot }
     | { name: "move"; subjects: Subject[] }
+    | { name: "drop"; subject: Subject; to: Spot; asked: Preview }
+    | { name: "upload"; files: File[] }
     | { name: "remove"; subject: Subject; asked: Usages }
     | null
   >(null);
@@ -149,16 +165,32 @@ export function FileCommands({
     }
   });
 
+  // What is dropped beside a target would replace the page with the file.
+  useEffect(() => {
+    const refuseFiles = (event: DragEvent) => {
+      if (!hasFiles(event) || event.defaultPrevented) return;
+      event.preventDefault();
+      event.dataTransfer!.dropEffect = "none";
+    };
+    window.addEventListener("dragover", refuseFiles);
+    window.addEventListener("drop", refuseFiles);
+    return () => {
+      window.removeEventListener("dragover", refuseFiles);
+      window.removeEventListener("drop", refuseFiles);
+    };
+  }, []);
+
   const pathIn = (place: FilePlace | null, { kind, id }: Subject) =>
     kind === "file"
       ? filePath(workspaceId, place, id)
       : fileFolderPath(workspaceId, place, id);
   const above = ({ folderId }: Subject) =>
     fileFolderPath(workspaceId, shown, folderId);
+  const say = (text: string) => setMessage({ tone: "error", text });
   const refuse = (answer: FileAnswer) => {
     if (answer.status !== "refused") return;
     focusUntil.current = Date.now() + FOCUS_WAIT_MS;
-    setMessage({ tone: "error", text: answer.message });
+    say(answer.message);
   };
 
   const removeNow: Commands["remove"] = async (subject, seen) => {
@@ -213,8 +245,10 @@ export function FileCommands({
       subjects.length === 1
         ? `„${subjects[0]!.name}“`
         : `${subjects.length} Einträge`;
+    const where =
+      to.folderName ?? (shown?.id === to.place.id ? null : to.place.name);
     offerUndo({
-      text: `${what} ${shown?.id === to.place.id ? "" : `nach „${to.place.name}“ `}verschoben.`,
+      text: `${what} ${where === null ? "" : `nach „${where}“ `}verschoben.`,
       undo: async () => {
         const isThere =
           !!from && from !== there && window.location.pathname === there;
@@ -250,12 +284,16 @@ export function FileCommands({
     });
   };
 
-  function upload(chosen: Iterable<File>, { place, folderId }: Spot) {
+  function upload(
+    chosen: Iterable<File>,
+    { place, folderId, folderName }: Spot,
+  ) {
     setMessage(null);
+    setSheet(null);
     const url = `${placeFilesUrl(place)}${folderId ? `?folder=${folderId}` : ""}`;
     for (const file of chosen) {
       const settled = settledAt(
-        `„${file.name}“ in „${place.name}“ hochgeladen.`,
+        `„${file.name}“ in „${folderName ?? place.name}“ hochgeladen.`,
       );
       startUpload(scope, url, file, settled, maxBytes);
     }
@@ -327,6 +365,17 @@ export function FileCommands({
         items: subjects.map(itemOf),
         target: spotOf(to),
       }),
+    drop: async (subject, to) => {
+      if (!subject) {
+        say("Das gibt es hier nicht mehr. Nichts wurde verschoben.");
+        return router.refresh();
+      }
+      const answer = await move([subject], to);
+      refuse(answer);
+      if (answer.status === "preview") {
+        setSheet({ name: "drop", subject, to, asked: answer });
+      }
+    },
     addFolder: (where) => {
       setMessage(null);
       setSheet({ name: "folder", spot: where });
@@ -353,6 +402,12 @@ export function FileCommands({
       versioned.current = subject;
       version.current!.click();
     },
+    upload,
+    askUpload: (chosen) => {
+      setMessage(null);
+      setSheet({ name: "upload", files: chosen });
+    },
+    say,
     message,
     uploads: {
       scope,
@@ -397,6 +452,12 @@ export function FileCommands({
         )}
         {sheet?.name === "move" && (
           <MoveSheet subjects={sheet.subjects} onClose={() => setSheet(null)} />
+        )}
+        {sheet?.name === "drop" && (
+          <DropSheet {...sheet} onClose={() => setSheet(null)} />
+        )}
+        {sheet?.name === "upload" && (
+          <UploadSheet files={sheet.files} onClose={() => setSheet(null)} />
         )}
         {sheet?.name === "remove" && (
           <DeleteSheet

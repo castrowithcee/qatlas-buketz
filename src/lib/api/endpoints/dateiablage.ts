@@ -146,7 +146,8 @@ export const fileEntryListQuerySchema = listQuery(
 });
 export const fileEntryCursorSchema = z.object({
   kind: z.enum(["folder", "file"]),
-  name: z.string(),
+  // Postgres takes no NUL.
+  name: z.string().refine((name) => !name.includes("\0")),
   id: z.uuid(),
 });
 

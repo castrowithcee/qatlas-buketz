@@ -65,7 +65,7 @@ export function FileTable({
   /** The address of the first one, where this one begins further on. */
   start: string | null;
 }) {
-  const { shown, home, hrefOf } = useFileCommands();
+  const { shown, home, hrefOf, canEdit } = useFileCommands();
   const withPlace = shown === null && home === null;
   const columns: Column<FileEntry>[] = [
     ...(withPlace
@@ -153,7 +153,23 @@ export function FileTable({
             ].join(", ")
           }
           columns={columns}
-          menu={(entry) => <FileMenu subject={entry} />}
+          menu={(entry) => (
+            <span data-drag-menu className="contents">
+              <FileMenu subject={entry} />
+            </span>
+          )}
+          rowData={(entry) =>
+            canEdit(entry)
+              ? {
+                  "data-drag-item": entry.id,
+                  "data-drag-card": "",
+                  ...(entry.kind === "folder" && {
+                    "data-drag-list": entry.id,
+                    "data-drag-whole": "",
+                  }),
+                }
+              : {}
+          }
         />
       </div>
       {(more ?? next) && (
