@@ -12,9 +12,11 @@ import {
   getBaseEntry,
   listBaseEntries,
   listBaseFields,
+  readBaseEntries,
   summarizeBaseEntries,
   writeBaseEntries,
   type BaseCondition,
+  type BaseFilter,
   type LookupAggregation,
 } from "@/lib/bases";
 import type { BaseFieldType } from "@/lib/fields/value";
@@ -183,7 +185,11 @@ const when = (
 ): BaseCondition => ({ fieldId, comparison, values });
 const by = (fieldId: string, descending = false) => ({ fieldId, descending });
 /** The names of the entries that match, in one word. The count has to say the same. */
-async function matching(place: Place, filter: BaseCondition[], who = manager) {
+async function matching(
+  place: Place,
+  filter: BaseCondition[] | BaseFilter,
+  who = manager,
+) {
   const { items } = await list(place, { filter }, who);
   expect((await summarize(place, { filter }, who)).count).toBe(items.length);
   return items.map(({ name }) => name).join("");
@@ -712,6 +718,92 @@ describe("a filter", () => {
   });
 });
 
+describe("a filter with 'or'", () => {
+  const any = (...conditions: BaseFilter["conditions"]): BaseFilter => ({
+    match: "any",
+    conditions,
+  });
+  const both = (...conditions: BaseCondition[]) => ({
+    match: "all" as const,
+    conditions,
+  });
+
+  it("joins links and what is read through them with other fields", async () => {
+    for (const [filter, found] of [
+      [any(when(link, "eq", x), when(amount, "eq", 8)), "ADE"],
+      [any(when(link, "eq", x), when(link, "eq", z)), "ABE"],
+      [any(when(link, "ne", empty), when(amount, "eq", 4)), "ACDE"],
+      [any(when(link, "eq", null), when(link, "eq", z)), "BD"],
+      [any(when(link, "eq", null, z), when(amount, "eq", 1)), "ABD"],
+      [any(when(link, "ne", null, y), when(amount, "eq", 8)), "CDE"],
+      [any(when(listOf.name, "eq", "Mitte"), when(amount, "gt", 8)), "BE"],
+      [any(when(listOf.name, "eq", null), when(amount, "eq", 1)), "ACD"],
+      [any(when(listOf.name, "ne", "Zeta"), when(amount, "eq", 1)), "ABCD"],
+      [any(when(lookup.sum, "gt", 10), when(lookup.count, "eq", 3)), "AB"],
+      [any(when(lookup.sum, "eq", null), when(link, "eq", y)), "ABCD"],
+      [
+        any(
+          both(when(link, "eq", y), when(link, "eq", x)),
+          both(when(listOf.name, "ne", null), when(amount, "gt", 10)),
+        ),
+        "AE",
+      ],
+      [
+        both(when(link, "eq", y), when(amount, "lt", 2)) satisfies BaseFilter,
+        "A",
+      ],
+    ] as const) {
+      expect(await matching(source, filter), JSON.stringify(filter)).toBe(
+        found,
+      );
+    }
+    const page = await list(source, {
+      filter: any(when(link, "eq", x), when(link, "eq", y)),
+      sort: [by(lookup.sum, true)],
+    });
+    expect(page.items.map(({ name }) => name)).toEqual(["A", "E", "B"]);
+  });
+
+  it("finds nothing by what is hidden, also around a 'not'", async () => {
+    const none = when(amount, "eq", 99);
+    const every = when(amount, "ne", 99);
+    for (const [condition, found] of [
+      [when(link, "eq", x), ""],
+      [when(link, "ne", x), "ABCDE"],
+      [when(link, "eq", null), "ABCDE"],
+      [when(link, "ne", null), ""],
+      [when(link, "eq", null, x), "ABCDE"],
+      [when(link, "ne", null, x), ""],
+      [when(listOf.name, "eq", "Zeta"), ""],
+      [when(listOf.name, "ne", "Zeta"), "ABCDE"],
+      [when(listOf.name, "ne", null), ""],
+      [when(lookup.sum, "gte", 0), ""],
+      [when(lookup.count, "gt", 0), ""],
+    ] as const) {
+      const what = JSON.stringify(condition);
+      expect(await matching(source, any(condition, none), half), what).toBe(
+        found,
+      );
+      expect(
+        await matching(source, any(none, both(every, condition)), half),
+        what,
+      ).toBe(found);
+      // Like an id or a name that does not exist.
+      const unknown = condition.values.map((value) =>
+        value === x ? randomUUID() : value === "Zeta" ? "gibt es nicht" : value,
+      );
+      expect(
+        await matching(
+          source,
+          any(when(condition.fieldId, condition.comparison, ...unknown), none),
+          half,
+        ),
+        what,
+      ).toBe(found);
+    }
+  });
+});
+
 describe("the order", () => {
   it("is that of the first name or the value, with empty ones last, page by page", async () => {
     expect(await sorted(source, [by(link)])).toBe("BAECD");
@@ -810,18 +902,70 @@ describe("a summary", () => {
       [null, 1],
     ]);
     const { summary } = await summarize(source, { fieldIds: [lookup.made] });
-    expect(summary[lookup.made]).toEqual({ min: made, max: made, hidden: 0 });
+    expect(summary[lookup.made]).toEqual({
+      filled: 4,
+      min: made,
+      max: made,
+      hidden: 0,
+    });
   });
 
-  it("has nothing of a list and none of a link itself", async () => {
-    for (const query of [
-      { groupBy: { fieldId: listOf.name } },
-      { fieldIds: [listOf.number] },
-      { fieldIds: [link] },
-    ]) {
-      expect(await askSummary(source, query)).toMatchObject({
-        status: "invalid",
-      });
+  it("of a list and of a link itself has the entries with a value alone", async () => {
+    const fieldIds = [link, listOf.name, listOf.date, listOf.multi_select];
+    const only = (filled: number) => ({ filled, hidden: 0 });
+    const { summary, groups } = await summarize(source, {
+      fieldIds,
+      groupBy: { fieldId: link },
+    });
+    expect(fieldIds.map((id) => summary[id])).toEqual([4, 3, 3, 3].map(only));
+    // By their links: y, z, x, empty and none.
+    expect(
+      groups.map((group) => fieldIds.map((id) => group.summary[id]!.filled)),
+    ).toEqual([
+      [2, 2, 2, 2],
+      [1, 1, 1, 1],
+      [2, 2, 2, 2],
+      [2, 1, 1, 1],
+      [0, 0, 0, 0],
+    ]);
+    for (const id of fieldIds) {
+      expect(
+        (await summarize(source, { filter: [when(id, "ne", null)] })).count,
+      ).toBe(summary[id]!.filled);
+    }
+    expect(
+      await askSummary(source, { groupBy: { fieldId: listOf.name } }),
+    ).toMatchObject({ status: "invalid" });
+  });
+
+  it("has groups with as many entries as they count", async () => {
+    for (const [fieldId, interval] of [
+      [link, undefined],
+      [lookup.count, undefined],
+      [lookup.sum, undefined],
+      [lookup.average, undefined],
+      [lookup.first, undefined],
+      [lookup.first, "month"],
+      [lookup.made, "day"],
+      [lookup.made, "year"],
+    ] as const) {
+      for (const who of [manager, half]) {
+        const { groups } = await summarize(
+          source,
+          { groupBy: { fieldId, interval } },
+          who,
+        );
+        for (const { value, count } of groups) {
+          const found = await readBaseEntries(who, source.base, source.table, {
+            limit: 200,
+            offset: 0,
+            group: { fieldId, interval, value },
+          });
+          expect(done(found, "ok").items, `${fieldId} ${value}`).toHaveLength(
+            count,
+          );
+        }
+      }
     }
   });
 });
@@ -868,6 +1012,17 @@ async function everything(who: Actor) {
         who,
       );
     }
+    answers[`${name} empty or not x`] = await askSummary(
+      source,
+      {
+        filter: {
+          match: "any",
+          conditions: [when(id, "eq", null), when(id, "ne", x)],
+        },
+        fieldIds: [id],
+      },
+      who,
+    );
     answers[`${name} grouped`] = await askSummary(
       source,
       {

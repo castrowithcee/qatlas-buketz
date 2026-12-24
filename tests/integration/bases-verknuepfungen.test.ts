@@ -795,7 +795,10 @@ describe("links", () => {
       await summarizeBaseEntries(manager, source.base, source.table, {
         fieldIds: [field],
       }),
-    ).toMatchObject({ status: "invalid", field: "summarize" });
+    ).toMatchObject({
+      status: "ok",
+      summary: { [field]: { filled: 1, hidden: 0 } },
+    });
     expect(
       acting(
         "manager",

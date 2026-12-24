@@ -323,6 +323,7 @@ INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, pos
 INSERT INTO app.base_field_option (workspace_id, base_id, table_id, field_id, name, color, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${column}', 'O', 'red', 1);
 INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
   SELECT workspace_id, base_id, table_id, jsonb_build_object(field_id, id), 1 FROM app.base_field_option WHERE field_id = '${column}';
+INSERT INTO app.base_view (workspace_id, base_id, table_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${ids.u}', 'V', 'table', '{}', 1);
 WITH kinds (kind, target) AS (VALUES ('task', '${task}'::uuid), ('project', '${projects[0]}'), ('page', '${parentPage}')),
 fields AS (
   INSERT INTO app.base_field (workspace_id, base_id, table_id, name, type, multiple, position)
