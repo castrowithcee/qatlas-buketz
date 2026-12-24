@@ -1,6 +1,10 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ENTRY_PARAM } from "@/lib/auth/routes";
+import {
+  COMMENT_PARAM,
+  ENTRY_PARAM,
+  NOTIFICATION_PARAM,
+} from "@/lib/auth/routes";
 
 /**
  * The entry that is open is a parameter of the address of its view, which stays where it is. It is changed
@@ -21,6 +25,9 @@ export type EntryAddress = {
 
 function addressWith(path: string, search: string, id: string | null): string {
   const params = new URLSearchParams(search);
+  // They belong to the entry that was opened by the address.
+  params.delete(COMMENT_PARAM);
+  params.delete(NOTIFICATION_PARAM);
   if (id === null) params.delete(ENTRY_PARAM);
   else params.set(ENTRY_PARAM, id);
   const query = params.toString();

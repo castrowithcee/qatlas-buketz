@@ -10,6 +10,7 @@ import { EntryTable } from "./entry-table";
 import { firstPages, windowOf } from "./lines";
 import { readRequest, type EntriesAnswer, type Stand } from "./request";
 import type { EntryField } from "./types";
+import type { EntryParts } from "./use-entry-parts";
 import { entryDisplay, shownDisplay } from "./view-options";
 
 /** For tests alone: the page of a table with the route that it asks, both from memory. */
@@ -23,9 +24,18 @@ export const held: {
   pendingEntries?: number;
   /** The versions of those in the trash that may be restored, by id. */
   trash: Record<string, number>;
+  /** The files and comments of entries, by id. None for the others. */
+  parts: Record<string, EntryParts>;
   /** The addresses the page has asked for. */
   asked: string[];
-} = { entries: [], groups: null, within: () => true, trash: {}, asked: [] };
+} = {
+  entries: [],
+  groups: null,
+  within: () => true,
+  trash: {},
+  parts: {},
+  asked: [],
+};
 const standOf = (): Stand => ({
   count: held.entries.length,
   groups:
@@ -47,11 +57,22 @@ export function resetHeld() {
   held.summary = undefined;
   held.pendingEntries = undefined;
   held.trash = {};
+  held.parts = {};
   held.asked = [];
 }
+const noParts: EntryParts = {
+  files: { files: [], hidden: 0, unavailable: 0 },
+  comments: { items: [], next: null },
+};
 /** In place of fetch. */
 export async function answerFetch(address: string) {
   held.asked.push(address);
+  const [, entry] = /\/eintraege\/([^/?]+)/.exec(address) ?? [];
+  if (entry) {
+    return held.entries.some(({ id }) => id === entry)
+      ? Response.json(held.parts[entry] ?? noParts)
+      : Response.json({ error: "not_found" }, { status: 404 });
+  }
   const params = new URLSearchParams(address.split("?")[1]);
   const { windows, stand, summary, entryId, offset } = readRequest(params)!;
   const at = held.entries.findIndex(({ id }) => id === entryId);
@@ -117,12 +138,14 @@ export const table = (
   entries: BaseEntry[],
   {
     canEdit = true,
+    canComment = canEdit,
     options,
     presentation,
     onChange = () => {},
     entry,
   }: {
     canEdit?: boolean;
+    canComment?: boolean;
     options?: Partial<BaseViewOptions>;
     presentation?: "table" | "list";
     /** Takes what the page chooses for the bar. */
@@ -150,6 +173,7 @@ export const table = (
       <EntryTable
         place={place}
         canEdit={canEdit}
+        canComment={canComment}
         fields={fields}
         first={{
           stand,

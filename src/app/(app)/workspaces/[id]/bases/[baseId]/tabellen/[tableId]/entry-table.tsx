@@ -24,6 +24,7 @@ import { baseTablePath } from "@/lib/auth/routes";
 import type { BaseEntry } from "@/lib/bases";
 import { MAX_WRITTEN_ENTRIES } from "@/lib/bases/rules";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
+import { duplicateEntryAction } from "../../../entry-actions";
 import { useOfferMainAction } from "../../main-action";
 import type { FirstEntries } from "./data";
 import { EntryLines, type EditedArea, type LinesHandle } from "./entry-lines";
@@ -36,6 +37,7 @@ import {
   EntryWindows,
   type LoadEntries,
 } from "./entry-windows";
+import { NO_ANSWER } from "./field-files";
 import { linesOf, pageOf, placesOn, type Section } from "./lines";
 import { NewEntry } from "./new-entry";
 import { planCells } from "./paste";
@@ -95,6 +97,7 @@ type Adding = { presets: Texts; group?: string; elsewhere: boolean };
 export function EntryTable({
   place,
   canEdit,
+  canComment,
   fields,
   first,
   options,
@@ -104,6 +107,7 @@ export function EntryTable({
 }: {
   place: TablePlace;
   canEdit: boolean;
+  canComment: boolean;
   fields: EntryField[];
   /** What the server rendered. */
   first: FirstEntries;
@@ -212,9 +216,37 @@ export function EntryTable({
     steps.begin(entry, key);
     address.open(entry.id);
   }
-  const latest = useRef({ open, address });
+  const [isWriting, setWriting] = useState(false);
+  const writing = useRef(false);
+  /** Says why there is no copy, else it is open. */
+  async function duplicate(entry: BaseEntry): Promise<string | null> {
+    if (writing.current) {
+      return "Hier wird noch gespeichert. Versuche es gleich erneut.";
+    }
+    writing.current = true;
+    setWriting(true);
+    try {
+      const { tableId } = place;
+      const answer = await duplicateEntryAction({
+        workspaceId,
+        baseId,
+        tableId,
+        entryId: entry.id,
+      }).catch(() => null);
+      if (!answer) return NO_ANSWER;
+      if (answer.status === "refused") return answer.message;
+      // So that its place is known.
+      await windows.refresh();
+      latest.current.open(answer.entry);
+      return null;
+    } finally {
+      writing.current = false;
+      setWriting(false);
+    }
+  }
+  const latest = useRef({ open, address, duplicate });
   useEffect(() => {
-    latest.current = { open, address };
+    latest.current = { open, address, duplicate };
   });
   // Always the same, so that not every row renders anew.
   const onOpen = useCallback(
@@ -226,10 +258,14 @@ export function EntryTable({
     () => ({
       place,
       canEdit,
+      canComment,
       fields,
       people,
       find: windows.find,
-      ...(canEdit && { remove: setDeleting }),
+      ...(canEdit && {
+        duplicate: (entry) => latest.current.duplicate(entry),
+        remove: setDeleting,
+      }),
       put(entry, isQuiet) {
         windows.put(entry);
         if (!isQuiet) void windows.refresh();
@@ -243,7 +279,7 @@ export function EntryTable({
       reload: () => void windows.refresh(),
       maxBytes,
     }),
-    [place, canEdit, fields, people, windows, maxBytes],
+    [place, canEdit, canComment, fields, people, windows, maxBytes],
   );
 
   const toggle = (key: string) =>
@@ -301,8 +337,6 @@ export function EntryTable({
     !openedEntry &&
     opened?.state !== "lost" &&
     (opened?.state === "unknown" || first.entry === null);
-  const [isWriting, setWriting] = useState(false);
-  const writing = useRef(false);
   /** Changes many values, one after the other: each builds on how the entries are by then. */
   async function change(
     plan: () => Promise<{ jobs: Job[]; problems: Problem[]; notes: string[] }>,

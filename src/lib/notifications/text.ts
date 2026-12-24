@@ -1,7 +1,10 @@
 import {
+  baseCommentPath,
   baseEntryPath,
   commentPath,
+  LAST_COMMENT,
   myTasksPath,
+  NOTIFICATION_PARAM,
   pagePath,
   projectPath,
   taskPath,
@@ -79,23 +82,29 @@ export function notificationText(item: Notification): string {
     : `${what}${often}: ${title}`;
 }
 
-/**
- * Whether it is marked as read once its comment is shown, instead of when it is opened. Nothing shows the
- * comments of an entry on its own yet.
- */
+/** Whether it is marked as read once its comment is shown, instead of when it is opened. */
 export const isReadWithComment = (item: Notification): boolean =>
-  item.commentId !== null && item.taskId !== null;
+  item.commentId !== null;
+
+function entryTarget(item: Notification): string {
+  const entry = [
+    item.workspaceId,
+    item.baseId!,
+    item.baseTableId!,
+    item.baseEntryId!,
+  ] as const;
+  if (item.commentId) {
+    return `${baseCommentPath(...entry, item.commentId)}&${NOTIFICATION_PARAM}=${item.id}`;
+  }
+  // It stands for all comments since it was read last, so it names none.
+  return item.event === "comment"
+    ? baseCommentPath(...entry, LAST_COMMENT)
+    : `${baseEntryPath(...entry)}#beschreibung`;
+}
 
 /** The object it is about. */
 export function notificationTarget(item: Notification): string {
-  if (item.baseEntryId) {
-    return baseEntryPath(
-      item.workspaceId,
-      item.baseId!,
-      item.baseTableId!,
-      item.baseEntryId,
-    );
-  }
+  if (item.baseEntryId) return entryTarget(item);
   const { workspaceId, projectId, teamspaceId, personalId, taskId, pageId } =
     item;
   if (pageId) {
@@ -111,7 +120,7 @@ export function notificationTarget(item: Notification): string {
   if (!taskId && item.deadlines) return myTasksPath(workspaceId);
   if (!taskId) return projectPath(workspaceId, projectId!);
   if (item.commentId) {
-    return `${commentPath(workspaceId, projectId!, taskId, item.commentId)}&hinweis=${item.id}`;
+    return `${commentPath(workspaceId, projectId!, taskId, item.commentId)}&${NOTIFICATION_PARAM}=${item.id}`;
   }
   const path = taskPath(workspaceId, projectId!, taskId);
   return item.event === "mention" ? `${path}#beschreibung` : path;

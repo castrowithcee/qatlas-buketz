@@ -33,6 +33,7 @@ import {
   descriptionName,
   inputName,
   inputsKey,
+  isCommentName,
   NEW,
   readInputName,
   useSource,
@@ -91,6 +92,8 @@ export function ValueHost({
   const unsent = useUnsent(inputsKey(place))
     .map(({ name }) => name)
     .filter((name) => {
+      // They wait where they were written.
+      if (isCommentName(name)) return false;
       const input = readInputName(name);
       if (cell && canEdit && name === inputName(cell.entry.id, cell.field.id)) {
         return false;

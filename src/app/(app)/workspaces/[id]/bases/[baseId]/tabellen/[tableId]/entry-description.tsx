@@ -1,8 +1,11 @@
 "use client";
 
 import {
+  createContext,
+  useContext,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -96,12 +99,22 @@ const Head = () => (
     <Heading />
   </div>
 );
+/** Told when something begins to stand in for a text that is still being loaded, and when that ends. */
+export const WaitContext = createContext<(by: 1 | -1) => void>(() => {});
+
 /** As high as the empty editor. */
-const Waiting = () => (
-  <div className="min-h-24">
-    <span className="sr-only">Die Beschreibung wird geladen</span>
-  </div>
-);
+function Waiting() {
+  const wait = useContext(WaitContext);
+  useLayoutEffect(() => {
+    wait(1);
+    return () => wait(-1);
+  }, [wait]);
+  return (
+    <div className="min-h-24">
+      <span className="sr-only">Die Beschreibung wird geladen</span>
+    </div>
+  );
+}
 
 const useTextKey = ({ id }: BaseEntry) =>
   inputsKey(useSource().place) + descriptionName(id);

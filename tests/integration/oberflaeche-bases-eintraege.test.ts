@@ -139,6 +139,72 @@ const readDescription = (
     entryId,
   ]);
 };
+type Target = typeof target;
+const target = {
+  workspaceId: ws.own,
+  baseId: base.main,
+  tableId: table.main,
+  entryId: entry.main,
+};
+/** The files and comments of an entry, as its open page asks for them. */
+async function partsOf(
+  who: Name,
+  more: Partial<Target> = {},
+): Promise<{
+  files: { files: { id: string }[]; hidden: number };
+  comments: {
+    items: {
+      id: string;
+      body: string;
+      version: number;
+      editable: boolean;
+      deletable: boolean;
+    }[];
+  };
+} | null> {
+  const { workspaceId, baseId, tableId, entryId } = { ...target, ...more };
+  const response = await get(
+    `/workspaces/${workspaceId}/bases/${baseId}/tabellen/${tableId}/eintraege/${entryId}`,
+    who,
+  );
+  if (response.status === 200) return response.json();
+  expect(response.status, who).toBe(404);
+  expect(await response.json()).toEqual({ error: "not_found" });
+  return null;
+}
+/** Everything that a person can do to the files and comments of an entry, and its copy. */
+const changesOf = (
+  who: Name,
+  more: Partial<Target>,
+  { comment, file }: { comment: string; file: string },
+) => {
+  const at = { ...target, ...more };
+  const ask = (name: string, ...values: unknown[]) =>
+    callWithValues(name, page(), cookies[who], values);
+  return [
+    () =>
+      act("addEntryCommentAction", { ...at, body: "Fremd", draft: "d" }, who),
+    () =>
+      act(
+        "changeEntryCommentAction",
+        { ...at, commentId: comment, body: "Fremd", base: "Hallo" },
+        who,
+      ),
+    () =>
+      act(
+        "deleteEntryCommentAction",
+        { ...at, commentId: comment, version: "1" },
+        who,
+      ),
+    () => ask("attachEntryFileAction", at, file),
+    () => ask("duplicateEntryAction", at),
+  ];
+};
+/** What hangs on the entries of both bases, to show that a refusal changed nothing. */
+const attached = () =>
+  sql(`SELECT concat_ws('|',
+  (SELECT string_agg(c::text, ';' ORDER BY id) FROM app.base_comment c WHERE base_id IN ('${base.main}', '${base.other}')),
+  (SELECT string_agg(concat(entry_id, file_id), ';' ORDER BY entry_id, file_id) FROM app.base_entry_file WHERE entry_id IN ('${entry.main}', '${entry.second}', '${entry.other}')))`);
 const versionOf = (id: string) =>
   Number(sql(`SELECT version FROM app.base_entry WHERE id = '${id}'`));
 const doc = (id: string = entry.main) =>
@@ -416,6 +482,68 @@ describe("the entries of a table", () => {
     expect(unknown).not.toContain(secret);
   });
 
+  it("have comments and files, each with what the reader may do", async () => {
+    const files = [randomUUID(), randomUUID()] as const;
+    admin(`BEGIN;
+INSERT INTO app.file (id, workspace_id, base_id, name) VALUES
+  ('${files[0]}', '${ws.own}', '${base.main}', 'sichtbar-${run}'), ('${files[1]}', '${ws.own}', '${base.other}', '${secret}');
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_state)
+  SELECT id, workspace_id, 1, name, 'text/plain', 0, repeat('0', 64), substr(k, 1, 2) || '/' || substr(k, 3, 2) || '/' || k, 'unscanned'
+    FROM (SELECT f.*, md5(f.id::text) AS k FROM app.file f WHERE f.id IN ('${files.join("','")}')) f;
+COMMIT;`);
+    for (const file of files) {
+      expect(
+        await callWithValues("attachEntryFileAction", page(), cookies.editor, [
+          target,
+          file,
+        ]),
+      ).toContain('"status":"done"');
+    }
+    const written = { ...target, body: "Hallo", draft: `d-${run}` };
+    for (let n = 0; n < 2; n++) {
+      // Sent again after an answer that got lost.
+      expect(await act("addEntryCommentAction", written, "editor")).toContain(
+        '"status":"saved"',
+      );
+    }
+    const mine = (await partsOf("editor"))!;
+    expect(mine.files.files.map(({ id }) => id)).toEqual([...files]);
+    expect(mine.comments.items).toMatchObject([
+      { body: "Hallo", editable: true, deletable: true },
+    ]);
+    const seen = (await partsOf("reader"))!;
+    expect(seen.files.files.map(({ id }) => id)).toEqual([files[0]]);
+    expect(seen.files.hidden).toBe(1);
+    expect(seen.comments.items).toMatchObject([
+      { body: "Hallo", editable: false, deletable: false },
+    ]);
+    expect(JSON.stringify(seen)).not.toContain(secret);
+    expect(
+      await act(
+        "detachEntryFileAction",
+        { ...target, attachmentId: files[1] },
+        "editor",
+      ),
+    ).toContain('"status":"done"');
+    expect((await partsOf("reader"))!.files.hidden).toBe(0);
+
+    const copied = await callWithValues(
+      "duplicateEntryAction",
+      page(),
+      cookies.editor,
+      [target],
+    );
+    expect(copied).toContain('"status":"created"');
+    const copy = sql(
+      `SELECT id FROM app.base_entry WHERE table_id = '${table.main}' AND id <> '${entry.main}' AND doc = (SELECT doc FROM app.base_entry WHERE id = '${entry.main}')`,
+    );
+    expect(await partsOf("editor", { entryId: copy })).toMatchObject({
+      files: { files: [{ id: files[0] }] },
+      comments: { items: [] },
+    });
+    admin(`DELETE FROM app.base_entry WHERE id = '${copy}';`);
+  });
+
   it("begin with the first ones, whatever the address says", async () => {
     admin(`INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
   SELECT '${ws.own}', '${base.main}', '${table.second}', jsonb_build_object('${field.secondName}', 'Raum ' || n || '.'), 10 + n
@@ -540,6 +668,52 @@ describe("access to entries", () => {
     expect(descriptions()).toBe(before);
   });
 
+  it("gives and takes comments, files and a copy only where the entry is, and to who may", async () => {
+    const [comment] = (await partsOf("editor"))!.comments.items;
+    const file = sql(
+      `SELECT file_id FROM app.base_entry_file WHERE entry_id = '${entry.main}'`,
+    );
+    const held = { comment: comment!.id, file };
+    const before = [attached(), everything()];
+    for (const who of ["reader", "plain", "stranger", "outsider"] as const) {
+      for (const change of changesOf(who, {}, held)) {
+        const answer = await change();
+        expect(answer, who).toMatch(REFUSED);
+        expect(answer, who).not.toContain("Hallo");
+      }
+      await act(
+        "detachEntryFileAction",
+        { ...target, attachmentId: file },
+        who,
+      );
+      if (who !== "reader") expect(await partsOf(who), who).toBeNull();
+    }
+    for (const more of [
+      { entryId: entry.second },
+      { entryId: entry.other },
+      { entryId: randomUUID() },
+      { entryId: "x" },
+      { tableId: table.other },
+      { workspaceId: ws.other },
+      { baseId: base.other, tableId: table.other },
+    ]) {
+      expect(await partsOf("editor", more)).toBeNull();
+      for (const change of changesOf("editor", more, held)) {
+        const answer = await change();
+        expect(answer, JSON.stringify(more)).toMatch(REFUSED);
+        expect(answer).not.toContain(secret);
+      }
+      const older = await callWithValues(
+        "olderEntryCommentsAction",
+        page(),
+        cookies.editor,
+        [{ ...target, ...more }, comment!.id],
+      );
+      expect(older).not.toContain('"items"');
+    }
+    expect([attached(), everything()]).toEqual(before);
+  });
+
   it("shows the page to nobody without a role, and none of an archived base to change", async () => {
     for (const who of ["plain", "stranger", "outsider"] as const) {
       const response = await get(page(), who);
@@ -572,6 +746,19 @@ describe("access to entries", () => {
         { values: { [field.name]: ["Neu"] } },
       ]),
     ).toContain("Die Base ist archiviert");
+    const { comments } = (await partsOf("editor"))!;
+    expect(comments.items).toMatchObject([
+      { body: "Hallo", editable: false, deletable: false },
+    ]);
+    const hanging = attached();
+    const file = sql(
+      `SELECT file_id FROM app.base_entry_file WHERE entry_id = '${entry.main}'`,
+    );
+    const held = { comment: comments.items[0]!.id, file };
+    for (const change of changesOf("editor", {}, held)) {
+      expect(await change()).toContain("Die Base ist archiviert");
+    }
+    expect(attached()).toBe(hanging);
     expect(everything()).toBe(before);
   });
 });

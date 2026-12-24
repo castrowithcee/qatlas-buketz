@@ -19,6 +19,7 @@ import {
   it,
   vi,
 } from "vitest";
+import type { Change } from "@/app/_ui/follow-changes";
 import { dropUnsent } from "@/app/_ui/use-save";
 import type { BaseEntry } from "@/lib/bases";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
@@ -50,13 +51,23 @@ vi.mock("@/app/_ui/base-trash-actions", () => ({
   restoreBaseAction: server.restore,
 }));
 vi.mock("next/navigation", () => import("./test-address"));
-const stream = vi.hoisted(() => ({ changed: () => {} }));
+type Follower = { refresh: () => void; concerns: (change: Change) => boolean };
+const followers = vi.hoisted(() => new Set<Follower>());
 vi.mock("@/app/_ui/follow-changes", () => ({
-  followChanges: ({ refresh }: { refresh: () => void }) => {
-    stream.changed = refresh;
-    return { refreshed() {}, stop() {} };
+  followChanges: (follower: Follower) => {
+    followers.add(follower);
+    return { refreshed() {}, stop: () => void followers.delete(follower) };
   },
 }));
+/** Something of this base changes, as the stream tells it. */
+const tell = (change: Partial<Change>) =>
+  act(async () => {
+    const told = { baseId: "b", projectId: null, id: "x", kind: "upsert" };
+    for (const { concerns, refresh } of [...followers]) {
+      if (concerns({ ...told, type: "base_entry", ...change })) refresh();
+    }
+    await new Promise((resolve) => setTimeout(resolve));
+  });
 
 vi.setConfig({ testTimeout: 60_000 });
 configure({ asyncUtilTimeout: 20_000 });
@@ -81,10 +92,7 @@ afterEach(() => {
 
 const changeElsewhere = (entries: BaseEntry[]) => {
   held.entries = entries;
-  return act(async () => {
-    stream.changed();
-    await new Promise((resolve) => setTimeout(resolve));
-  });
+  return tell({});
 };
 const cell = (id: string, scope: ParentNode = document) =>
   scope.querySelector<HTMLElement>(`[data-cell="${id}"]`)!;
@@ -314,9 +322,11 @@ describe("the way to the next entry", () => {
 
 /** The text field of the description, which stands in for the editor on request. */
 async function rawText(): Promise<HTMLTextAreaElement> {
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Als Markdown schreiben" }),
-  );
+  // The form for a comment has one as well.
+  const [first] = await screen.findAllByRole("button", {
+    name: "Als Markdown schreiben",
+  });
+  fireEvent.click(first!);
   return document.querySelector<HTMLTextAreaElement>(
     "textarea[name=description]",
   )!;

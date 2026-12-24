@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   useEffect,
   useEffectEvent,
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -11,7 +12,6 @@ import {
   type RefObject,
 } from "react";
 import { Button } from "@/app/_ui/button";
-import { COPY, copyLink } from "@/app/_ui/copy-link";
 import { Notice } from "@/app/_ui/form";
 import { Icon } from "@/app/_ui/icons";
 import {
@@ -20,11 +20,15 @@ import {
   ItemPage,
   ItemSheet,
 } from "@/app/_ui/item-view";
-import { Menu } from "@/app/_ui/menu";
 import { UNAVAILABLE } from "@/app/_ui/own-text";
-import { baseEntryPath } from "@/lib/auth/routes";
 import type { BaseEntry } from "@/lib/bases";
-import { EntryDescription, type ReadText } from "./entry-description";
+import {
+  EntryDescription,
+  WaitContext,
+  type ReadText,
+} from "./entry-description";
+import { EntryExtras } from "./entry-extras";
+import { OpenEntryMenu } from "./entry-menu";
 import { NameHeading } from "./entry-names";
 import { DeletedEntry, LostEntry } from "./entry-stand";
 import type { EntrySteps } from "./entry-steps";
@@ -99,7 +103,8 @@ export function EntryItem({
       <div
         ref={frame}
         tabIndex={-1}
-        className="flex min-w-0 flex-1 flex-col gap-4 focus:outline-none"
+        // A sheet in the middle of the window has the same height for each of them, or its buttons would move.
+        className="flex min-w-0 flex-1 flex-col gap-4 focus:outline-none md:in-data-[open-as=sheet]:min-h-[calc(88dvh-4rem)]"
       >
         <p role="status" className="sr-only">
           {steps.message ?? (id === start ? "" : name)}
@@ -182,45 +187,6 @@ function useStepKeys(
   }, [frame]);
 }
 
-function EntryMenu({ entry }: { entry: BaseEntry }) {
-  const { place, remove } = useSource();
-  const [said, setSaid] = useState<Awaited<ReturnType<typeof copyLink>>>();
-  const { workspaceId, baseId, tableId } = place;
-  return (
-    <>
-      <ItemActions>
-        <Menu
-          label="Aktionen"
-          look="quiet"
-          items={[
-            COPY,
-            ...(remove
-              ? [
-                  {
-                    id: "delete",
-                    label: "Eintrag löschen",
-                    icon: "trash" as const,
-                    separated: true,
-                    danger: true,
-                  },
-                ]
-              : []),
-          ]}
-          onSelect={async (id) => {
-            if (id === "delete") return remove!([entry]);
-            setSaid(
-              await copyLink(
-                baseEntryPath(workspaceId, baseId, tableId, entry.id),
-              ),
-            );
-          }}
-        />
-      </ItemActions>
-      {said && <Notice tone={said.tone}>{said.text}</Notice>}
-    </>
-  );
-}
-
 function EntryDetail({
   entry,
   trash,
@@ -235,6 +201,12 @@ function EntryDetail({
 }) {
   const source = useSource();
   const isDeleted = trash !== null;
+  /** How many parts of the description are still being loaded. */
+  const [waiting, setWaiting] = useState(0);
+  const wait = useCallback(
+    (by: 1 | -1) => setWaiting((count) => count + by),
+    [],
+  );
   // A deleted one is only read, like one without the right to edit.
   const shown = useMemo(
     () => (isDeleted ? { ...source, canEdit: false } : source),
@@ -247,7 +219,7 @@ function EntryDetail({
         <article className="item-wide:grid item-wide:grid-cols-[minmax(0,1fr)_18.5rem] item-wide:grid-rows-[auto_1fr] item-wide:gap-x-11 flex min-w-0 flex-1 flex-col gap-4">
           <header className="flex min-w-0 flex-col gap-2">
             <NameHeading entry={entry} />
-            {!isDeleted && <EntryMenu entry={entry} />}
+            {!isDeleted && <OpenEntryMenu entry={entry} />}
           </header>
           {source.fields.length > 1 && (
             <ul
@@ -266,12 +238,22 @@ function EntryDetail({
               ))}
             </ul>
           )}
-          <EntryDescription
-            entry={entry}
-            isLocked={isDeleted && source.canEdit}
-            read={read}
-            hasFailed={hasFailed}
-          />
+          {/* A column of its own beside the values, otherwise only their neighbours. */}
+          <div className="item-wide:col-start-1 item-wide:flex item-wide:min-w-0 item-wide:flex-col item-wide:gap-4 contents">
+            <WaitContext value={wait}>
+              <EntryDescription
+                entry={entry}
+                isLocked={isDeleted && source.canEdit}
+                read={read}
+                hasFailed={hasFailed}
+              />
+            </WaitContext>
+            <EntryExtras
+              entryId={entry.id}
+              isDeleted={isDeleted}
+              isSettled={waiting === 0}
+            />
+          </div>
         </article>
       </ValueHost>
     </SourceContext>

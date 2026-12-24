@@ -6,6 +6,7 @@ import type { SaveAnswer } from "@/app/_ui/use-save";
 import {
   changeBaseEntry,
   createBaseEntry,
+  duplicateBaseEntry,
   getBaseEntry,
   getBaseField,
   listBaseFields,
@@ -29,7 +30,17 @@ import {
   textsOf,
   type Texts,
 } from "./[baseId]/tabellen/[tableId]/entry-text";
-import { GONE, KEEP, placeSchema, targetAt, type Place } from "./entry-target";
+import {
+  entrySchema,
+  GONE,
+  KEEP,
+  NO_ENTRY,
+  placeSchema,
+  targetAt,
+  whyNot,
+  type EntryTarget,
+  type Place,
+} from "./entry-target";
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 
@@ -184,6 +195,30 @@ export async function createEntryAction(
     };
   }
   return { status: "created", entry: result.entry };
+}
+
+/** Adds a copy of an entry behind it. */
+export async function duplicateEntryAction(
+  entry: EntryTarget,
+): Promise<CreatedEntry> {
+  const refused = (message: string) =>
+    ({ status: "refused", message }) as const;
+  const at = entrySchema.safeParse(entry);
+  if (!at.success) return refused(NO_ENTRY);
+  const found = await targetAt(at.data);
+  if (typeof found === "string") return refused(found);
+  const { who, baseId, tableId } = found;
+  const result = await duplicateBaseEntry(who, {
+    baseId,
+    tableId,
+    entryId: at.data.entryId,
+  });
+  if ("entry" in result) return { status: "created", entry: result.entry };
+  return refused(
+    result.status === "invalid_value"
+      ? "Der Eintrag lässt sich nicht duplizieren, weil einer seiner Werte nicht mehr passt."
+      : whyNot(result.status),
+  );
 }
 
 const writesSchema = z

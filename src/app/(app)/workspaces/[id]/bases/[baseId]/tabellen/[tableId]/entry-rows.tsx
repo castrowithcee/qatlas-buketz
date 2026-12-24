@@ -12,9 +12,11 @@ import {
 import { GroupTitle } from "@/app/_ui/group-title";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
+import { offerUndo } from "@/app/_ui/undo";
 import { RowSwipe } from "@/app/_ui/swipe-row";
 import type { BaseEntry } from "@/lib/bases";
 import { cellId } from "./cell-editor";
+import { entryActions, runEntryAction } from "./entry-menu";
 import { NameCellValue } from "./entry-names";
 import { entryName, entryPreview } from "./entry-text";
 import { useSource } from "./source";
@@ -91,7 +93,8 @@ function EntryMenu({
   line: number;
   onOpen: () => void;
 }) {
-  const { fields, people, remove } = useSource();
+  const source = useSource();
+  const { fields, people } = source;
   return (
     <RowSwipe>
       <Menu
@@ -108,22 +111,14 @@ function EntryMenu({
                 },
               ]
             : []),
-          ...(remove
-            ? [
-                {
-                  id: "delete",
-                  label: "Eintrag löschen",
-                  icon: "trash" as const,
-                  separated: true,
-                  danger: true,
-                },
-              ]
-            : []),
+          ...entryActions(source),
         ]}
-        onSelect={(id) => {
-          if (id === "mark") onMark(line, false);
-          else if (id === "delete") remove!([entry]);
-          else onOpen();
+        onSelect={async (id) => {
+          if (id === "mark") return onMark(line, false);
+          if (id === "open") return onOpen();
+          const said = await runEntryAction(id, entry, source);
+          // The row may be gone by then.
+          if (said) offerUndo({ text: said.text });
         }}
       />
     </RowSwipe>

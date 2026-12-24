@@ -94,12 +94,21 @@ describe("a notification about an entry of a base", () => {
     deadlines: null,
   };
 
-  it("names entry and base, opens the entry and is read by that", () => {
+  it("names entry and base, and is read once its comment is shown", () => {
     expect(toItem(mention, "Europe/Berlin")).toMatchObject({
       text: "Du wurdest in „Barolo“ (Base „Keller“) erwähnt",
-      href: "/workspaces/w/bases/b/tabellen/t?eintrag=e",
-      readOnOpen: true,
+      href: "/workspaces/w/bases/b/tabellen/t?eintrag=e&kommentar=c&hinweis=n",
+      readOnOpen: false,
       watch: { kind: "base_entry", id: "e" },
+    });
+  });
+
+  it("leads to the description it mentions somebody in", () => {
+    expect(
+      toItem({ ...mention, commentId: null }, "Europe/Berlin"),
+    ).toMatchObject({
+      href: "/workspaces/w/bases/b/tabellen/t?eintrag=e#beschreibung",
+      readOnOpen: true,
     });
   });
 
@@ -115,8 +124,10 @@ describe("a notification about an entry of a base", () => {
       },
       "Europe/Berlin",
     );
-    expect(comments.text).toBe(
-      "Neuer Kommentar (2 Ereignisse): „Ohne Namen“ (Base „Keller“)",
-    );
+    expect(comments).toMatchObject({
+      text: "Neuer Kommentar (2 Ereignisse): „Ohne Namen“ (Base „Keller“)",
+      href: "/workspaces/w/bases/b/tabellen/t?eintrag=e&kommentar=letzter",
+      readOnOpen: true,
+    });
   });
 });

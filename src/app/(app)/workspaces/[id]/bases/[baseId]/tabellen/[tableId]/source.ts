@@ -7,6 +7,8 @@ import type { EntryField, TablePlace } from "./types";
 export type EntrySource = {
   place: TablePlace;
   canEdit: boolean;
+  /** Whether this account may write comments. */
+  canComment: boolean;
   /** In their order, the first one names the entry. */
   fields: EntryField[];
   people: BasePerson[];
@@ -22,6 +24,8 @@ export type EntrySource = {
   maxBytes: number;
   /** Opens an entry, whatever is known of it. */
   open: (entryId: string) => void;
+  /** Adds a copy behind the entry and opens it, or says why not. Missing for who may not. */
+  duplicate?: (entry: BaseEntry) => Promise<string | null>;
   /** Asks to delete them. Missing for who may not. */
   remove?: (entries: BaseEntry[]) => void;
 };
@@ -50,6 +54,9 @@ export const inputName = (entryId: string, fieldId: string) =>
 
 /** The same for the description of an entry. */
 export const descriptionName = (entryId: string) => `${entryId}:description`;
+
+/** Whether it is a comment on an entry, whose key ends as that of a comment on a task. */
+export const isCommentName = (name: string) => /^[^:]+:comment/.test(name);
 
 /** `fieldId`: null for the description. */
 export function readInputName(name: string) {
