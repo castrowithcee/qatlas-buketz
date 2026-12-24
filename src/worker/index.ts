@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { raiseDueAutomations } from "@/lib/automations";
 import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
 import { BASE_IMPORT_JOB } from "@/lib/import/bases/job";
@@ -35,7 +36,7 @@ const MAX_PUSHES = 8;
 const MAX_FETCHES = 2;
 const SCAN_ROUND_INTERVAL_MS = 60_000;
 const UNREAD_ROUND_INTERVAL_MS = 30_000;
-const DEADLINE_ROUND_INTERVAL_MS = 60_000;
+const DATE_ROUND_INTERVAL_MS = 60_000;
 // Read by the container healthcheck (compose.yaml): touched after each successful heartbeat.
 const ALIVE_FILE = "/tmp/worker-alive";
 
@@ -75,6 +76,7 @@ async function scheduleCleanup(): Promise<void> {
       "files.cleanup",
       "imports.cleanup",
       "webhooks.cleanup",
+      "automations.cleanup",
       "page_history.cleanup",
       "task_descriptions.cleanup",
       "pages.purge",
@@ -164,15 +166,18 @@ async function maintainSearchIndex(): Promise<void> {
   }
 }
 
-/** Not a job either, and apart from the queue, so that no long job delays a reminder. */
-async function remindOfDeadlines(): Promise<void> {
+/** Not a job either, and apart from the queue, so that no long job delays a date that has come. */
+async function watchDates(
+  name: string,
+  look: () => Promise<void>,
+): Promise<void> {
   while (!stopping) {
     try {
-      await tellDeadlines();
+      await look();
     } catch (error) {
-      log("error", "deadline reminders failed", errorFields(error));
+      log("error", `${name} failed`, errorFields(error));
     }
-    await sleep(DEADLINE_ROUND_INTERVAL_MS);
+    await sleep(DATE_ROUND_INTERVAL_MS);
   }
 }
 
@@ -239,7 +244,8 @@ async function main(): Promise<void> {
     runJobs({ only: READ_JOB }, 1, unread),
     runJobs({ only: FETCH_JOB }, MAX_FETCHES),
     maintainSearchIndex(),
-    remindOfDeadlines(),
+    watchDates("deadline reminders", tellDeadlines),
+    watchDates("dates of rules", raiseDueAutomations),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
     runJobs({ only: BASE_IMPORT_JOB }, 1),
     runJobs({ only: PLACE_PURGE_JOB }, 1),
