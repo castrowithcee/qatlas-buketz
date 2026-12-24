@@ -3,16 +3,18 @@
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { entryTime } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/entry-time";
 import { SIGNED_OUT } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/task-request";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
-import { pagePath, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { pagePath, placePagesPath, SIGN_IN_PATH } from "@/lib/auth/routes";
 import {
   changePage,
   COPY_MAX_BYTES,
   COPY_MAX_FILES,
   COPY_MAX_PAGES,
   createPage,
+  deletePage,
   getPageCreation,
   getPageView,
   listPageMoveTargets,
@@ -20,7 +22,9 @@ import {
   movePageToPlace,
   PAGE_MOVE_MAX_PAGES,
   PAGE_TITLE_MAX_LENGTH,
+  previewPageDeletion,
   previewPageMove,
+  restorePage,
   type CopyRefusal,
   type PageFiles,
   type PageMovePreview,
@@ -112,6 +116,8 @@ export type PageAnswer = { message: string } & (
       href?: string;
       /** After a move. */
       from?: PageOrigin;
+      /** After a deletion: the version to restore. */
+      deleted?: number;
     }
   | {
       status: "refused";
@@ -120,6 +126,8 @@ export type PageAnswer = { message: string } & (
     }
   | { status: "types"; page: PageNow; types: { id: string; name: string }[] }
   | { status: "places"; places: PageMoveTarget[] }
+  /** Pages below would be deleted along, which has to be confirmed. */
+  | { status: "deletion"; subpages: number; until: string | null }
   | {
       status: "preview";
       version: number;
@@ -412,6 +420,91 @@ async function reading(work: Promise<PageAnswer>): Promise<PageAnswer> {
   }
 }
 
+/** Deletes a page at once, one with subpages after their number was confirmed. */
+async function remove(asked: Asked): Promise<PageAnswer> {
+  const { actor, workspaceId, place, page, version, form } = asked;
+  const refusal = (status: "not_found" | "forbidden" | "too_many_pages") =>
+    refused(
+      status === "too_many_pages"
+        ? `Mit ihren Unterseiten sind es mehr als ${PAGE_MOVE_MAX_PAGES} Seiten. So viele lassen sich nicht auf einmal löschen. Lösche zuerst einzelne Unterseiten.`
+        : status === "forbidden"
+          ? REFUSED.forbidden
+          : PAGE_GONE,
+    );
+  const preview = await previewPageDeletion(actor, page.id);
+  if (preview.status !== "ok") return refusal(preview.status);
+  const { subpages, restorableUntil } = preview;
+  if (subpages !== Number(field(form, "subpages"))) {
+    return {
+      status: "deletion",
+      message: form.has("subpages")
+        ? "Die Zahl der Unterseiten hat sich inzwischen geändert. Prüfe sie und bestätige erneut."
+        : "",
+      subpages,
+      until: restorableUntil && entryTime(restorableUntil),
+    };
+  }
+  const openPageId = field(form, "openPageId");
+  const open = openPageId && (await getPageView(actor, place, openPageId));
+  const goesAlong =
+    open &&
+    (open.id === page.id || open.ancestors.some(({ id }) => id === page.id));
+  const result = await deletePage(actor, page.id, version);
+  if (result.status === "version_conflict") {
+    refresh();
+    return refused(
+      "Die Seite wurde inzwischen geändert. Nichts wurde gelöscht, du siehst den aktuellen Stand. Versuche es bei Bedarf erneut.",
+      nowOf(page),
+    );
+  }
+  if (result.status !== "deleted") return refusal(result.status);
+  const along =
+    result.subpages === 0
+      ? ""
+      : result.subpages === 1
+        ? " mit 1 Unterseite"
+        : ` mit ${result.subpages} Unterseiten`;
+  const message = `„${page.title}“${along} gelöscht.`;
+  const deleted = result.page.version;
+  if (!goesAlong) {
+    refresh();
+    return { status: "done", message, deleted };
+  }
+  // No refresh: the address has no page any more, and the client leaves it first.
+  const above = page.ancestors.at(-1);
+  const href = above
+    ? pagePath(workspaceId, place, above.id)
+    : placePagesPath(workspaceId, place);
+  return { status: "done", message, href, deleted };
+}
+
+/** Brings a deleted page back to where it was. */
+async function restore(
+  actor: Actor,
+  pageId: string,
+  version: number,
+): Promise<PageAnswer> {
+  const result = await restorePage(actor, pageId, version);
+  switch (result.status) {
+    case "restored":
+      return done(`„${result.page.title}“ ist wiederhergestellt.`);
+    case "version_conflict":
+      refresh();
+      return refused(
+        "Die Seite wurde inzwischen geändert. Prüfe den aktuellen Stand und versuche es erneut.",
+      );
+    case "too_many_pages":
+      return refused(
+        `Mit ihren Unterseiten sind es mehr als ${PAGE_MOVE_MAX_PAGES} Seiten. So viele kommen nicht auf einmal zurück.`,
+      );
+    default:
+      refresh();
+      return refused(
+        "Die Seite lässt sich nicht mehr wiederherstellen. Die Frist ist abgelaufen, sie wurde bereits wiederhergestellt, oder dir fehlt das Recht.",
+      );
+  }
+}
+
 /** Everything the menu of a page does, and what its sheets need to be shown. */
 export async function pageAction(
   _previous: PageAnswer | null,
@@ -419,6 +512,11 @@ export async function pageAction(
 ): Promise<PageAnswer> {
   const actor = await getSessionActor(await headers());
   if (!actor) return refused(SIGNED_OUT);
+  const version = Number(field(form, "version"));
+  // The operation finds the place of a page that no place shows any more.
+  if (field(form, "intent") === "restore") {
+    return restore(actor, field(form, "pageId"), version);
+  }
   const place = placeOf(form);
   const workspaceId = field(form, "workspaceId");
   const [creation, page] = await Promise.all([
@@ -427,7 +525,6 @@ export async function pageAction(
   ]);
   if (creation?.workspaceId !== workspaceId) return refused(REFUSED.not_found);
   if (!page) return refused(PAGE_GONE);
-  const version = Number(field(form, "version"));
   const asked = { actor, workspaceId, place, page, version, form };
   switch (field(form, "intent")) {
     case "rename":
@@ -461,6 +558,8 @@ export async function pageAction(
       return reading(relocate(asked));
     case "back":
       return reading(putBack(asked));
+    case "remove":
+      return remove(asked);
     default:
       return refused("Die Anfrage ist unvollständig. Lade die Seite neu.");
   }

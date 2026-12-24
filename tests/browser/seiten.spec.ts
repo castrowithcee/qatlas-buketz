@@ -54,3 +54,55 @@ test("adds a page on a phone, moves it to another project and opens it there", a
   ).toHaveAttribute("aria-current", "page");
   await expect(other.getByRole("complementary")).toHaveCount(0);
 });
+
+test("deletes an open page with its subpage and takes it back", async ({
+  page,
+  member,
+}) => {
+  await member.signIn();
+  const docs = `${member.project.path}/dokumentation`;
+  const add = async (path: string, title: string) => {
+    await page.goto(path);
+    const field = page.getByLabel("Titel", { exact: true });
+    await hydrated(field);
+    await field.fill(title);
+    await page.getByRole("button", { name: "Seite anlegen" }).tap();
+    await expect(
+      page.getByRole("heading", { name: title, exact: true }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/dokumentation\/[0-9a-f-]{36}$/);
+    return new URL(page.url()).pathname;
+  };
+  const above = await add(`${docs}/neu`, "Oben");
+  const work = await openBeside(
+    page,
+    `${docs}/neu?unter=${above.split("/").at(-1)}`,
+  );
+  const field = work.getByLabel("Titel", { exact: true });
+  await hydrated(field);
+  await field.fill("Darunter");
+  await work.getByRole("button", { name: "Seite anlegen" }).tap();
+  await expect(
+    work.getByRole("heading", { name: "Darunter", exact: true }),
+  ).toBeVisible();
+
+  // The other tab shows the subpage while the page above it is deleted.
+  const menu = page.getByRole("button", { name: "Aktionen für Oben" });
+  await hydrated(menu);
+  await menu.tap();
+  await page.getByRole("menuitem", { name: "Löschen" }).tap();
+  const sheet = page.getByRole("dialog", { name: "„Oben“ löschen?" });
+  await expect(sheet.getByText("1 Unterseite geht mit.")).toBeVisible();
+  await sheet.getByRole("button", { name: "Löschen" }).tap();
+  await expect(page).toHaveURL(new RegExp(`${docs}$`));
+  // Not lost with the page.
+  await expect(page.locator("body")).not.toBeFocused();
+  await expect(work.getByText("Diese Seite wurde gelöscht.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Rückgängig" }).tap();
+  await expect(page.getByText("„Oben“ ist wiederhergestellt.")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Oben", exact: true }),
+  ).toBeVisible();
+  await expect(work.getByText("Diese Seite wurde gelöscht.")).toHaveCount(0);
+});
