@@ -38,7 +38,13 @@ INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position) 
     async remove(page: Page, n: number) {
       const response = await page.request.delete(
         `/api/v1/bases/${base}/tables/${table}/entries/${ids[n]}`,
-        { headers: { Origin: baseUrl, "If-Match": "1" } },
+        {
+          headers: {
+            Origin: baseUrl,
+            "If-Match": "1",
+            "Idempotency-Key": randomUUID(),
+          },
+        },
       );
       expect(response.status(), await response.text()).toBe(200);
     },
@@ -157,6 +163,7 @@ test("gives the view back as it was, with Escape and by going back", async ({
   await hydrated(first);
   await first.focus();
   await page.keyboard.press("Control+End");
+  await page.keyboard.press("Home");
   await expect(last).toBeFocused();
   const scrolled = () =>
     page
