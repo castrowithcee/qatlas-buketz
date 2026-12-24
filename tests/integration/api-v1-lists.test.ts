@@ -347,6 +347,15 @@ INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type,
 COMMIT;
 BEGIN;
 WITH added AS (
+  INSERT INTO app.file (workspace_id, project_id, teamspace_id, name, deleted_at) VALUES
+    ('${data[0]!.id}', '${projects[0]}', NULL, '2.txt', now()),
+    ('${data[0]!.id}', NULL, '${teamspace}', '3.txt', now()) RETURNING id, workspace_id, name)
+INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key)
+  SELECT id, workspace_id, 1, name, 'application/octet-stream', 0, repeat('0', 64),
+         repeat(left(name, 1), 2) || '/' || repeat(left(name, 1), 2) || '/' || repeat(left(name, 1), 32) FROM added;
+COMMIT;
+BEGIN;
+WITH added AS (
   INSERT INTO app.page (workspace_id, place_id, position, title, type_id, deleted_at)
     SELECT workspace_id, p.place, 2, 'G', id, now()
       FROM app.page_type, (VALUES ('${projects[0]}'::uuid), ('${teamspace}'::uuid)) p (place)

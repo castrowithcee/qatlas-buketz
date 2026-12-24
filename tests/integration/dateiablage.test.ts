@@ -333,7 +333,7 @@ INSERT INTO app.file (id, workspace_id, teamspace_id, folder_id, name, created_b
   SELECT gen_random_uuid(), '${ws.own}', '${teamspace}', '${full.id}', 'n' || lpad(n::text, 5, '0'), '${ids.manager}'
     FROM generate_series(1, 5000) n;
 INSERT INTO app.file_version (file_id, workspace_id, number, name, content_type, size, sha256, storage_key, scan_tried_at)
-  SELECT f.id, f.workspace_id, 1, f.name, 'text/plain', 1, repeat('0', 64), 'aa/bb/' || replace(f.id::text, '-', ''), clock_timestamp()
+  SELECT f.id, f.workspace_id, 1, f.name, 'text/plain', 1, repeat('0', 64), substr(f.id::text, 1, 2) || '/' || substr(f.id::text, 3, 2) || '/' || replace(f.id::text, '-', ''), clock_timestamp()
     FROM app.file f WHERE f.folder_id = '${full.id}';
 COMMIT;
 ANALYZE app.file;`,
