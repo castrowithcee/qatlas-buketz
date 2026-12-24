@@ -77,6 +77,9 @@ function inspectionText(
     new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone }).format(
       new Date(at),
     );
+  if (item.kind === "deletion_announced") {
+    return `Der persönliche Bereich von ${item.memberName} wird am ${day(item.appliesAt!)} endgültig gelöscht`;
+  }
   if (item.rule) {
     if (item.kind === "rule_kept") {
       return "nimmt zurück, was für den Zugriff auf persönliche Bereiche angekündigt war";
@@ -144,6 +147,7 @@ function inspectionTarget(
   workspaceId: string,
   { id, kind, memberName, own, closedAt }: NotifiedInspection,
 ): string {
+  if (kind === "deletion_announced") return personalAreasPath(workspaceId);
   // The rules and who looked into the own area stand on one page.
   if (!id || memberName === null) return ownInspectionsPath(workspaceId);
   const isOpen = kind === "opened" || kind === "approved";

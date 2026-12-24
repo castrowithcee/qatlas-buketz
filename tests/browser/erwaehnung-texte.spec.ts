@@ -152,7 +152,7 @@ test("mentions somebody in a description, and leads there", async ({
   await expect(
     list.getByRole("option", { name: colleague.name }),
   ).toBeVisible();
-  // The sheet around it does not close with the list.
+  // Right away, as somebody who types fast. The sheet around it does not close with the list.
   await page.keyboard.press("Tab");
   await page.keyboard.type("macht es");
   await expect(field.locator('[data-kind="mention"]')).toHaveText(

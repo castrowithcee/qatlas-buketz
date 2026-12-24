@@ -95,6 +95,23 @@ describe("a notification about an inspection", () => {
     expect(text(rule)).toBe(`lockert eine Regel des Workspace. ${change}`);
   });
 
+  it("tells the owners when the area of a former member is deleted", () => {
+    const deletion = {
+      id: null,
+      kind: "deletion_announced",
+      memberName: "Mia",
+      reason: null,
+      openedAt: null,
+      appliesAt: "2026-07-31T10:00:00Z",
+    } as const;
+    expect(text(deletion, null)).toBe(
+      "Der persönliche Bereich von Mia wird am 31.07.2026 endgültig gelöscht",
+    );
+    expect(notificationTarget(item(deletion, null))).toBe(
+      "/workspaces/w/persoenliche-bereiche",
+    );
+  });
+
   it("leads to where it goes on", () => {
     const target = (...of: Parameters<typeof item>) =>
       notificationTarget(item(...of));

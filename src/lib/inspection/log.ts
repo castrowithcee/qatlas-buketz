@@ -19,7 +19,17 @@ export type InspectionEventKind =
   /** Counts from appliesAt on. */
   | "rule_loosened"
   /** A loosened one was taken back before it counted. oldValue is what it would have been. */
-  | "rule_kept";
+  | "rule_kept"
+  /** The owner of an area has left the workspace. appliesAt is when it will be deleted, as in the next two. */
+  | "departed"
+  /** An owner of the workspace gave the area more time. */
+  | "departure_extended"
+  /** The owners of the workspace were told. */
+  | "deletion_announced"
+  /** The member is back in the workspace and has the area again. */
+  | "returned"
+  /** Together with everything in it. */
+  | "area_deleted";
 export type InspectionEndReason =
   | "by_account"
   | "by_other"
@@ -40,7 +50,9 @@ export type InspectionLogEntry = {
   kind: InspectionEventKind;
   /** Who did it, null for what happened by itself. */
   account: Person | null;
-  /** Null for a changed rule. */
+  /** Whose area it is about without an inspection, from the departure of the member on. */
+  member: Person | null;
+  /** Null for a changed rule and with member. */
   inspection: {
     id: string;
     member: Person;
@@ -59,7 +71,8 @@ export type InspectionLogEntry = {
   /** Where a copy went. Null for the member, who only learns that there is one. */
   target: { id: string; name: string | null } | null;
   endReason: InspectionEndReason | null;
-  rule: keyof InspectionRules | null;
+  /** departure_days: how long an area stays after its owner has left. */
+  rule: keyof InspectionRules | "departure_days" | null;
   /** Both null for the notice. */
   oldValue: string | null;
   newValue: string | null;
@@ -117,6 +130,7 @@ export function listInspectionLog(
     const { rows } = await client.query<InspectionLogEntry & { seq: string }>(
       `SELECT e.seq::text, e.id, ${instant("e.at")} AS at, e.kind,
               CASE WHEN e.account_id IS NOT NULL THEN ${person("e.account_id")} END AS account,
+              CASE WHEN e.member_id IS NOT NULL THEN ${person("e.member_id")} END AS member,
               CASE WHEN i.id IS NOT NULL THEN json_build_object('id', i.id, 'member', ${person("i.member_id")},
                 'account', ${person("i.account_id")}, 'reason', i.reason, 'openedAt', ${instant("i.opened_at")},
                 'endsAt', ${instant("i.ends_at")}, 'closedAt', ${instant("i.closed_at")}) END AS inspection,
@@ -132,7 +146,7 @@ export function listInspectionLog(
         CROSS JOIN LATERAL (SELECT ${TITLE} AS title) t
         WHERE e.workspace_id = $1 AND ($2::uuid IS NULL OR e.inspection_id = $2)
           AND ($3::bigint IS NULL OR e.seq < $3)
-          AND (NOT $4 OR i.member_id = app.acting_account())
+          AND (NOT $4 OR COALESCE(e.member_id, i.member_id) = app.acting_account())
         ORDER BY e.seq DESC LIMIT $5`,
       [workspaceId, inspectionId, after, mine, limit + 1, right],
     );

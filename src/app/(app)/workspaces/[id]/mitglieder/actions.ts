@@ -2,7 +2,10 @@
 
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
+import { getTimeZone } from "@/lib/accounts/time-zone";
+import { getSessionActor } from "@/lib/auth/access";
 import { INVITATION_DAYS } from "@/lib/invitations";
+import { getDeletionAfterRemoval } from "@/lib/personal";
 import { tooManyInvitations } from "@/lib/rate-limit/wait";
 import {
   addMember,
@@ -219,4 +222,33 @@ export async function removeMemberAction(
   }
   if (result.status === "changed") return null;
   return { tone: "error", message: CHANGE_MESSAGES[result.status] };
+}
+
+/**
+ * The day on which the personal area of the member would be deleted if removed now. Null without one.
+ */
+export async function deletionDayAction(
+  workspaceId: string,
+  userId: string,
+): Promise<{ day: string | null } | { error: string }> {
+  const actor = await getSessionActor(await headers());
+  if (!actor) return { error: DENIED.unauthenticated };
+  const result = await getDeletionAfterRemoval(actor, workspaceId, userId);
+  if (result.status !== "ok") {
+    return {
+      error:
+        result.status === "not_found"
+          ? "Diesen Workspace gibt es nicht."
+          : DENIED[result.status],
+    };
+  }
+  const { deletesAt } = result;
+  if (!deletesAt) return { day: null };
+  const timeZone = await getTimeZone(actor);
+  return {
+    day: new Intl.DateTimeFormat("de-DE", {
+      dateStyle: "long",
+      timeZone,
+    }).format(new Date(deletesAt)),
+  };
 }

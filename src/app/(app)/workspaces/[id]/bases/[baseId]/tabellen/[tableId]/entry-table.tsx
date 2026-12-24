@@ -252,6 +252,8 @@ export function EntryTable({
     id === null || opened?.state === "lost" || opened?.state === "unknown"
       ? null
       : (opened?.entry ??
+        // Until the page comes to life. The entries of the list come without their descriptions.
+        (address.isPage && !shown.opened ? given : undefined) ??
         windows.find(id) ??
         given ??
         (seen?.id === id ? seen : null));
