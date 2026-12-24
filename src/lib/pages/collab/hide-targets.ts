@@ -21,6 +21,12 @@ export function hideTargets({
   visible,
 }: HideTargetsInput): Uint8Array<ArrayBuffer> {
   const value = JSON.parse(new TextDecoder().decode(page)) as Page;
+  hideIn(value, visible);
+  return new TextEncoder().encode(JSON.stringify(value));
+}
+
+/** The same in the page itself. */
+export function hideIn(value: Page, visible: Target[]): void {
   const known = new Set(visible.map(keyOf));
   const shown = (kind: unknown, id: unknown) =>
     known.has(keyOf({ kind: kind as TitleKind, id: id as string }))
@@ -49,5 +55,4 @@ export function hideTargets({
     }
     if (Array.isArray(node.content)) stack.push(...node.content);
   }
-  return new TextEncoder().encode(JSON.stringify(value));
 }

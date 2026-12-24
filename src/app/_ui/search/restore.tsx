@@ -385,7 +385,7 @@ export function useRestore(
           },
         });
       };
-      const place = target ?? hit.place;
+      const place = target ?? hit.place!;
       if (isPlace(hit)) {
         drop(hit);
         setDone({
