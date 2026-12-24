@@ -6,6 +6,7 @@ import { PageCopy } from "@/lib/pages/collab/copy";
 import { FORMAT_VERSION } from "@/lib/pages/format/types";
 import { DOCUMENTS, type PageAddress } from "./documents";
 import { OpenDocument } from "./open-document";
+import { TakenOff } from "./taken-off";
 
 type Content = { revision: number; updates: Uint8Array[] };
 
@@ -42,6 +43,7 @@ export class OpenPage extends OpenDocument<StoreLiveResult["status"]> {
    * the document, that of a description from what is stored.
    */
   private copy: PageCopy | null = null;
+  private readonly takenOff = new TakenOff();
 
   constructor(
     document: Document,
@@ -59,6 +61,7 @@ export class OpenPage extends OpenDocument<StoreLiveResult["status"]> {
 
   store(
     actor: Actor,
+    connection: string,
     takeChanges: () => Uint8Array[],
   ): Promise<StoreLiveResult["status"] | null> {
     const work = async () => {
@@ -74,10 +77,12 @@ export class OpenPage extends OpenDocument<StoreLiveResult["status"]> {
         copy,
         revision,
         changes,
+        this.takenOff.by(connection),
       );
       if (result.status === "stored") {
         this.copy = copy;
         this.handOut(result.revision, result.updates);
+        this.takenOff.add(connection, result.takenOff ?? []);
       }
       return result.status;
     };
@@ -127,6 +132,7 @@ export class OpenPage extends OpenDocument<StoreLiveResult["status"]> {
   }
 
   protected override handOut(revision: number, updates: Uint8Array[]) {
+    this.takenOff.forgetNamedIn(updates);
     if (this.of.kind === "task") {
       if (revision === this.revision) return;
       updates = [this.copy!.since(Y.encodeStateVector(this.document))];

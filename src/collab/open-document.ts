@@ -22,10 +22,12 @@ export abstract class OpenDocument<Status = unknown> {
 
   /**
    * Stores changes in the name of the actor and then hands them out. Throws when that fails. Which
-   * ones is asked when it is their turn. Null when there are none by then.
+   * ones is asked when it is their turn. Null when there are none by then. `connection` is the key of
+   * the peer they come from.
    */
   abstract store(
     actor: Actor,
+    connection: string,
     takeChanges: () => Uint8Array[],
   ): Promise<Status | null>;
 

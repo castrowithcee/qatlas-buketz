@@ -954,6 +954,42 @@ describe("presence", () => {
     await soon(() => expect(names(reader.messages)).toHaveLength(3));
   });
 
+  it("names nobody to who edits through a share, and ends with that right", async () => {
+    startWith("Start");
+    stored.noHistory.add("guest");
+    const anna = await editing("anna");
+    const heardByAnna = listen(anna);
+    const guest = await editing("guest");
+    const heardByGuest = listen(guest);
+    for (const client of [anna, guest]) {
+      client.provider.awareness!.setLocalStateField("cursor", null);
+    }
+    await soon(() => expect(presenceOf(guest)).toHaveLength(1));
+    await soon(() => expect(names(heardByAnna)).toEqual(["Name guest"]));
+    guest.text.insert(5, "!");
+    await reads(anna, "Start!");
+    stored.agents = { [log().length + 1]: ["aaaaaaaaaaaa"] };
+    anna.text.insert(6, "?");
+    await soon(() =>
+      expect(heardByGuest).toEqual([
+        { type: "agent", blocks: ["aaaaaaaaaaaa"], by: null },
+      ]),
+    );
+
+    // Whoever may only read through a share has no access here, see app.live_access.
+    stored.rights = { guest: null };
+    const scopes: string[] = [];
+    guest.provider.on("authenticated", ({ scope }: { scope: string }) =>
+      scopes.push(scope),
+    );
+    collab.accessChanged("guest");
+    anna.text.insert(7, "Später");
+    await soon(() => expect(guest.closed).toEqual([COLLAB_CLOSE.notFound]));
+    expect(scopes).toEqual([]);
+    expect(guest.text.toString()).toBe("Start!?");
+    await soon(() => expect(storedText()).toBe("Start!?Später"));
+  });
+
   it("tells what an agent changes, by name only who may see it", async () => {
     startWith("Start");
     // What was stored before the page was opened is not told.

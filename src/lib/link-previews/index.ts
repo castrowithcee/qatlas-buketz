@@ -290,13 +290,17 @@ export async function selectPreviewCards(
   });
 }
 
-/** An object whose workspace a text or page stands in. */
-export type PreviewScope = { kind: "page" | "task" | "project"; id: string };
+/** An object whose workspace a text or page stands in, or the workspace of a shared page. */
+export type PreviewScope = {
+  kind: "page" | "task" | "project" | "workspace";
+  id: string;
+};
 
 const SCOPE_SQL: Record<PreviewScope["kind"], string> = {
   page: `SELECT workspace_id AS id FROM page WHERE id = $1`,
   task: `SELECT workspace_id AS id FROM task WHERE id = $1`,
   project: `SELECT workspace_id AS id FROM project WHERE id = $1`,
+  workspace: `SELECT id FROM workspace WHERE id = $1`,
 };
 
 /** Null when the acting account does not see the object. */

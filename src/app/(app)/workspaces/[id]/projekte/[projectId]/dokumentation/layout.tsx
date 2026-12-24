@@ -26,6 +26,7 @@ export default async function DocumentationLayout({
       workspaceId={id}
       place={{ kind: "project", id: projectId, name: project.name }}
       canEdit={creation.canCreate}
+      canShare={creation.canShare}
       column={{
         first,
         isOpen: jar.get(PAGE_TREE_CLOSED_COOKIE)?.value !== "1",

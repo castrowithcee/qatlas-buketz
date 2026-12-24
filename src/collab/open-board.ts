@@ -39,6 +39,7 @@ export class OpenBoard extends OpenDocument<StoreLiveBoardResult["status"]> {
 
   store(
     actor: Actor,
+    _connection: string,
     takeChanges: () => Uint8Array[],
   ): Promise<StoreLiveBoardResult["status"] | null> {
     return this.inTurn(async () => {
