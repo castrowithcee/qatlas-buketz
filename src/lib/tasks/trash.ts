@@ -624,7 +624,9 @@ export async function restoreTask(
     await resumeDescriptions(client, actor, all);
     // The projects that the tasks left were told of the deletion already.
     await recordTasks(client, all);
-    await recordNeighbours(client, all);
+    await recordNeighbours(client, all, {
+      wereKnown: (moved?.left.length ?? 0) > 0,
+    });
     return {
       status: "restored" as const,
       task,

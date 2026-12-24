@@ -9,12 +9,18 @@ import {
   type InvalidFieldValue,
   type RequiredField,
 } from "@/lib/fields";
-import { listProjectMembers } from "@/lib/projects";
+import { EXTERNAL_SQL, strongestRoleSql } from "@/lib/places";
 import type { DependentTask } from "./dependencies";
 import { lockHierarchy } from "./hierarchy";
 import { recordHistories } from "./history";
-import { selectTask, type Task } from "./index";
-import { recordNeighbours, recordRemovedTasks, recordTasks } from "./record";
+import { areUnnoticedFields, selectTask, type Task } from "./index";
+import {
+  recordKeptTasks,
+  recordNeighbours,
+  recordRemovedTasks,
+  recordTaskIn,
+  recordTasks,
+} from "./record";
 import type { SubtreeScope } from "./rules";
 import { lockOrder } from "./sections";
 import {
@@ -34,6 +40,9 @@ import {
  *
  * By default both concern everything below the task as well. Adding leaves out what is in the
  * project already, removing what is not in it: nothing changes there, so it needs no permission.
+ *
+ * Coming into a project of a personal area or leaving one is told in that project alone. It does not
+ * raise the version, because the team would see that something happened.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -80,6 +89,8 @@ type Ends = {
   elsewhere: boolean;
   /** Whether the project is archived. */
   archived: boolean;
+  /** Whether the project lies in a personal area. */
+  personal: boolean;
 };
 
 /**
@@ -93,7 +104,10 @@ async function selectEnds(
 ): Promise<Ends | SharingRefusal> {
   if (!UUID.test(taskId)) return { status: "not_found" };
   const found = await client.query<
-    Omit<Ends, "status" | "projectId" | "elsewhere" | "archived"> & {
+    Omit<
+      Ends,
+      "status" | "projectId" | "elsewhere" | "archived" | "personal"
+    > & {
       shareable: boolean;
     }
   >(
@@ -113,11 +127,12 @@ async function selectEnds(
     archived: boolean;
     shareable: boolean;
     elsewhere: boolean;
+    personal: boolean;
   }>(
     `SELECT p.id, p.workspace_id AS "workspaceId", p.archived_at IS NOT NULL AS archived,
             app.may_share_tasks_of(p.id) AS shareable,
-            app.has_other_project($2, p.id) AS elsewhere
-       FROM project p WHERE p.id = $1`,
+            app.has_other_project($2, p.id) AS elsewhere, pl.area_id IS NOT NULL AS personal
+       FROM project p JOIN place pl ON pl.id = p.id WHERE p.id = $1`,
     [projectId, task.taskId],
   );
   const project = projects.rows[0];
@@ -131,8 +146,15 @@ async function selectEnds(
     }
     if (project.archived) return { status: "archived" };
   }
-  const { id, elsewhere, archived } = project;
-  return { status: "ok", ...rest, projectId: id, elsewhere, archived };
+  const { id, elsewhere, archived, personal } = project;
+  return {
+    status: "ok",
+    ...rest,
+    projectId: id,
+    elsewhere,
+    archived,
+    personal,
+  };
 }
 
 /**
@@ -217,17 +239,61 @@ async function joinProject(
   );
 }
 
+/** The changes after joinProject, of tasks that everybody notices or, in a personal area, nobody else. */
+async function recordJoined(
+  client: PoolClient,
+  { workspaceId, projectId, personal }: Ends,
+  ids: string[],
+): Promise<void> {
+  if (!personal) {
+    await recordTasks(client, ids);
+    await recordNeighbours(client, ids);
+    return;
+  }
+  const { rows } = await client.query<{ id: string; version: number }>(
+    "SELECT id, version FROM task WHERE id = ANY ($1::uuid[]) ORDER BY id",
+    [ids],
+  );
+  for (const task of rows) {
+    await recordTaskIn(client, workspaceId, projectId, task);
+  }
+  await recordNeighbours(client, ids, { onlyIn: projectId });
+}
+
+/** The changes after leaveProject. counted are the tasks whose version it raised. */
+async function recordLeft(
+  client: PoolClient,
+  { projectId, personal }: Ends,
+  ids: string[],
+  counted: string[],
+): Promise<void> {
+  await recordTasks(client, counted);
+  if (!personal) {
+    await recordNeighbours(client, counted, { wereKnown: true });
+    return;
+  }
+  await recordKeptTasks(
+    client,
+    projectId,
+    ids.filter((id) => !counted.includes(id)),
+  );
+  await recordNeighbours(client, ids, { onlyIn: projectId });
+}
+
 /**
  * Takes the tasks out of the project, under the locks of lockTasks with their assignees. An
  * assignee who may edit one only there is no longer assigned. changed are further tasks whose
- * version counts along.
+ * version counts along. counted are all the tasks whose version was raised.
  */
 async function leaveProject(
   client: PoolClient,
-  { workspaceId, projectId }: Ends,
+  { workspaceId, projectId, personal }: Ends,
   ids: string[],
   changed: string[] = [],
-): Promise<{ taskId: string; assignee: string }[]> {
+): Promise<{
+  released: { taskId: string; assignee: string }[];
+  counted: string[];
+}> {
   const { rows: released } = await client.query<{
     taskId: string;
     assignee: string;
@@ -257,14 +323,23 @@ async function leaveProject(
       newValue: null,
     })),
   );
-  const touched = [...new Set([...ids, ...changed])];
-  const updated = await client.query<{ id: string; version: number }>(
-    `UPDATE task SET updated_at = clock_timestamp(),
-                     assignee_id = CASE WHEN id = ANY ($2::uuid[]) THEN NULL ELSE assignee_id END
-      WHERE id = ANY ($1::uuid[]) RETURNING id, version`,
-    [touched, released.map(({ taskId }) => taskId)],
+  const freed = released.map(({ taskId }) => taskId);
+  const counted = [
+    ...new Set([...(personal ? [] : ids), ...freed, ...changed]),
+  ];
+  expectAll(
+    await client.query(
+      `UPDATE task SET updated_at = clock_timestamp(),
+                       assignee_id = CASE WHEN id = ANY ($2::uuid[]) THEN NULL ELSE assignee_id END
+        WHERE id = ANY ($1::uuid[])`,
+      [counted, freed],
+    ),
+    counted,
   );
-  expectAll(updated, touched);
+  const left = await client.query<{ id: string; version: number }>(
+    "SELECT id, version FROM task WHERE id = ANY ($1::uuid[]) ORDER BY id",
+    [ids],
+  );
   expectAll(
     await client.query(
       "DELETE FROM task_project WHERE task_id = ANY ($1::uuid[]) AND project_id = $2",
@@ -273,13 +348,8 @@ async function leaveProject(
     ids,
   );
   // First for the project they left: who reads a task through another one keeps it.
-  await recordRemovedTasks(
-    client,
-    workspaceId,
-    projectId,
-    updated.rows.filter(({ id }) => ids.includes(id)),
-  );
-  return released;
+  await recordRemovedTasks(client, workspaceId, projectId, left.rows);
+  return { released, counted };
 }
 
 export type NewReader = {
@@ -363,22 +433,33 @@ export async function previewSharing(
   return { status: "add", subtasks: result.subtasks, newReaders };
 }
 
-/** These members of the project; null when the actor does not see it any more. */
-export async function describeNewReaders(
+/**
+ * These accounts with their role in the project; null when the actor does not see it any more. An
+ * owner of the workspace without one is new where a task was in projects of personal areas alone.
+ */
+export function describeNewReaders(
   actor: Actor,
   projectId: string,
   ids: string[],
 ): Promise<NewReader[] | null> {
-  const list = await listProjectMembers(actor, projectId);
-  if (list.status !== "ok") return null;
-  return list.members
-    .filter(({ userId }) => ids.includes(userId))
-    .map(({ userId, name, roleName, external }) => ({
-      id: userId,
-      name,
-      roleName,
-      external,
-    }));
+  return withActingAccount(actor, async (client) => {
+    const project = await client.query("SELECT 1 FROM project WHERE id = $1", [
+      projectId,
+    ]);
+    if (!project.rowCount) return null;
+    const { rows } = await client.query<NewReader>(
+      `SELECT u.id, u.name, COALESCE(s.name, r.name) AS "roleName", ${EXTERNAL_SQL} AS external
+         FROM project p
+         JOIN workspace_member wm ON wm.workspace_id = p.workspace_id
+         JOIN auth_user u ON u.id = wm.user_id
+         JOIN role r ON r.id = wm.role_id
+         LEFT JOIN LATERAL (${strongestRoleSql("$1", "u.id")}) s ON true
+        WHERE p.id = $1 AND u.id = ANY ($2::uuid[])
+        ORDER BY lower(u.name), lower(u.email), u.id`,
+      [projectId, ids],
+    );
+    return rows;
+  });
 }
 
 export type AddToProjectResult =
@@ -413,20 +494,19 @@ export function addTaskToProject(
       const conflict = await lockVersion(client, "task", ends.taskId, version);
       if (conflict) return conflict;
       await joinProject(client, ends, added);
-      expectAll(
-        await client.query(
-          "UPDATE task SET updated_at = clock_timestamp() WHERE id = ANY ($1::uuid[])",
-          [added],
-        ),
-        added,
-      );
+      if (!ends.personal) {
+        expectAll(
+          await client.query(
+            "UPDATE task SET updated_at = clock_timestamp() WHERE id = ANY ($1::uuid[])",
+            [added],
+          ),
+          added,
+        );
+      }
     }
     const task = (await selectTask(client, ends.taskId)) as Task;
     const affected = await selectDependentTasks(client, below.ids);
-    if (added.length > 0) {
-      await recordTasks(client, added);
-      await recordNeighbours(client, added);
-    }
+    if (added.length > 0) await recordJoined(client, ends, added);
     return {
       status: "ok" as const,
       task,
@@ -466,9 +546,8 @@ export function removeTaskFromProject(
     const conflict = await lockVersion(client, "task", ends.taskId, version);
     if (conflict) return conflict;
     const affected = await selectDependentTasks(client, below.ids);
-    await leaveProject(client, ends, removed);
-    await recordTasks(client, removed);
-    await recordNeighbours(client, removed);
+    const { counted } = await leaveProject(client, ends, removed);
+    await recordLeft(client, ends, removed, counted);
     return {
       status: "removed" as const,
       subtree: { affected, hidden: below.hidden },
@@ -780,14 +859,23 @@ export function moveTaskToProject(
         newValue: value,
       })),
     );
-    const released = await leaveProject(client, source, leaving, all);
+    const isNoticed =
+      fields.changes.length > 0 &&
+      !(await areUnnoticedFields(client, main, fields.changes));
+    const { released, counted } = await leaveProject(client, source, leaving, [
+      ...(target.personal ? [] : source.personal ? joining : all),
+      ...(isNoticed ? [main] : []),
+    ]);
     const task = (await selectTask(client, main)) as Task;
     const affected = await selectDependentTasks(
       client,
       all.filter((id) => id !== main),
     );
-    await recordTasks(client, all);
-    await recordNeighbours(client, all);
+    if (target.personal) await recordJoined(client, target, joining);
+    await recordLeft(client, source, leaving, counted);
+    if (source.personal && !target.personal) {
+      await recordNeighbours(client, joining);
+    }
     return {
       status: "moved" as const,
       task,

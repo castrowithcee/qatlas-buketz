@@ -106,12 +106,15 @@ async function humanAccount(
   return { ok: true, actor: accountActor(session.user.id) };
 }
 
-const offeredPlaces = (kind: TeamPlaceKind) => `(
+const offeredPlaces = (kind: TeamPlaceKind, more = "") => `(
               SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', p.name,
-                                                         'archived', p.archived_at IS NOT NULL)
+                                                         'archived', p.archived_at IS NOT NULL${more})
                                        ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id), '[]')
                 FROM ${kind} p
                WHERE p.workspace_id = w.id)`;
+
+const PERSONAL_MARK = `, 'personal',
+                (SELECT pl.area_id IS NOT NULL FROM place pl WHERE pl.id = p.id)`;
 
 // Filters by membership: an instance admin may read every workspace row.
 async function selectScopeOptions(
@@ -119,7 +122,7 @@ async function selectScopeOptions(
   accountId: string,
 ): Promise<ScopeOption[]> {
   const result = await client.query<ScopeOption>(
-    `SELECT w.id, w.name, ${offeredPlaces("project")} AS projects,
+    `SELECT w.id, w.name, ${offeredPlaces("project", PERSONAL_MARK)} AS projects,
             ${offeredPlaces("teamspace")} AS teamspaces,
             ${offeredPlaces("base")} AS bases,
             (SELECT coalesce(json_agg(json_build_object('id', p.id, 'name', app.personal_name(p.id))
@@ -160,8 +163,8 @@ export type CreateApiTokenInput = {
   /** Personal areas the account sees. */
   personalIds?: string[];
   /**
-   * Leaves out every personal area, the own one and those the account is invited to. Not together
-   * with personalIds.
+   * Leaves out every personal area with its projects, the own one and those the account is invited
+   * to. Not together with personalIds or a project in one.
    */
   excludesPersonal?: boolean;
   /** Tighter than those of the instance, which stay the upper bound. */
@@ -209,12 +212,15 @@ export async function createApiToken(
     if (Number(active.rows[0]!.count) >= MAX_ACTIVE_TOKENS) {
       return { status: "limit_reached" as const };
     }
-    const scope = resolveScope(
-      await selectScopeOptions(client, who.actor.accountId),
-      input,
-    );
+    const options = await selectScopeOptions(client, who.actor.accountId);
+    const scope = resolveScope(options, input);
     const excludesPersonal = input.excludesPersonal ?? false;
-    if (!scope || (excludesPersonal && input.personalIds?.length)) {
+    const choosesPersonal =
+      !!input.personalIds?.length ||
+      options.some(({ projects }) =>
+        projects.some((p) => p.personal && input.projectIds.includes(p.id)),
+      );
+    if (!scope || (excludesPersonal && choosesPersonal)) {
       return { status: "invalid_scope" as const };
     }
     const inserted = await client.query<ApiTokenSummary>(

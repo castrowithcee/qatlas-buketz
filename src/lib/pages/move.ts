@@ -452,7 +452,8 @@ async function selectReadersOfOne(
   placeId: string,
   otherId: string,
 ): Promise<PageReader[]> {
-  // Owners see every place but a personal area, so they appear only where one is involved.
+  // Owners see every place but a personal area and its projects, so they appear only where one is
+  // involved.
   const { rows } = await client.query<PageReader>(
     `SELECT u.id, u.name, COALESCE(s.name, r.name) AS "roleName", ${EXTERNAL_SQL} AS external
        FROM place pl

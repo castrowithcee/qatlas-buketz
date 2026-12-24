@@ -64,7 +64,7 @@ export const meSchema = accountSchema.extend({
             .array(z.object({ id: z.uuid(), name: reachableName }))
             .meta({
               description:
-                "Reachable with everything in them that the account sees, its personal areas there included unless excludesPersonal is true.",
+                "Reachable with everything in them that the account sees, personal areas and their projects included unless excludesPersonal is true.",
             }),
           projects: scopedPlaces.meta({
             description:
@@ -80,7 +80,7 @@ export const meSchema = accountSchema.extend({
           }),
           personal: scopedPlaces.meta({
             description:
-              "Single personal areas; their workspace is reachable only with these and the other single places.",
+              "Single personal areas, each with its pages and files alone; projects in one are named under projects. Their workspace is reachable only with these and the other single places.",
           }),
         })
         .nullable()
@@ -89,7 +89,8 @@ export const meSchema = accountSchema.extend({
             "Workspaces, projects, teamspaces, bases and personal areas the token is restricted to, null without such a restriction.",
         }),
       excludesPersonal: z.boolean().meta({
-        description: "Whether the token leaves out every personal area.",
+        description:
+          "Whether the token leaves out every personal area and the projects in it.",
       }),
     })
     .nullable()
@@ -173,6 +174,7 @@ export const responsibleGroupFilter = {
 export const PROJECT_FIELDS = [
   "id",
   "name",
+  "personalAreaId",
   "archived",
   "version",
   "customFields",
@@ -209,6 +211,10 @@ const projectLinks = z.array(
 export const projectSchema = z.object({
   id: z.uuid(),
   name: z.string(),
+  personalAreaId: z.uuid().nullable().meta({
+    description:
+      "The personal area the project lies in, for good: only its owner and accounts invited into the project see it, no owner of the workspace. null for a project of the team.",
+  }),
   archived: z.boolean(),
   version: z.int().meta({ description: "Needed to change the project." }),
   customFields: customFieldsSchema,
@@ -268,6 +274,10 @@ const projectFilterShape = {
     description:
       "overdue: the target date is before today in UTC. none: projects without a target date. YYYY-MM-DD: target date up to and including this day.",
   }),
+  personalAreaId: anyOf(
+    orNone,
+    "Only projects in this personal area, none for those of the team. Default all.",
+  ),
   archive: z.enum(PROJECT_ARCHIVE_FILTERS).optional().meta({
     description:
       "Only projects that are not archived (active), only archived ones, or all. Default all.",
@@ -338,6 +348,16 @@ export const projectListSchema = z.object({
   ),
   nextCursor: z.string().nullable().meta({
     description: "Cursor of the next page, null on the last page.",
+  }),
+});
+
+export const projectCreationSchema = z.strictObject({
+  name: z.string().meta({
+    description: "1 to 100 characters after trimming.",
+  }),
+  personal: z.literal(true).meta({
+    description:
+      "Creates it in the personal area of the calling account, where it stays.",
   }),
 });
 
@@ -701,10 +721,20 @@ export const zugriffEndpoints: Endpoint[] = [
     path: "/api/v1/workspaces/{workspaceId}/projects",
     summary: "The projects of a workspace that the calling account sees",
     description:
-      "Only projects the account is a member of, itself or through a group, also for a workspace admin, and all of them for an owner of the workspace, archived ones included unless archive says otherwise. Several filters all have to match. Sorted by name unless sort says otherwise, paged with limit and cursor. A cursor belongs to its sort and order. Without fields only id and name are returned.",
+      "Only projects the account is a member of, itself or through a group, also for a workspace admin, and all of them for an owner of the workspace, except those in personal areas of others. The projects in the personal area of the account and those it is invited to are among them, personalAreaId tells them apart. Archived ones included unless archive says otherwise. Several filters all have to match. Sorted by name unless sort says otherwise, paged with limit and cursor. A cursor belongs to its sort and order. Without fields only id and name are returned.",
     params: workspaceParamsSchema,
     query: projectListQuerySchema,
     responses: { 200: projectListSchema },
+  },
+  {
+    method: "POST",
+    path: "/api/v1/workspaces/{workspaceId}/projects",
+    summary: "Create a project in the own personal area",
+    description:
+      "Nobody else sees it without an invitation into the project, owners of the workspace neither. The area is created with it when there is none yet. 403 for an account that may not have one, such as a guest, and for a token that leaves personal areas out or is restricted to single places. Projects of the team are created by a signed-in person.",
+    params: workspaceParamsSchema,
+    body: projectCreationSchema,
+    responses: { 201: projectSchema },
   },
   {
     method: "GET",

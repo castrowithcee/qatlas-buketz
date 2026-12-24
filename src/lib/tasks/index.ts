@@ -35,7 +35,7 @@ import { filteredTasksSql, type TaskFilter } from "./filter";
 import { HIERARCHY_SQL, type TaskHierarchy } from "./hierarchy";
 import { historyOf, recordHistory } from "./history";
 import { PROJECT_SQL, type TaskProjects } from "./projects";
-import { recordTask, recordTasks } from "./record";
+import { recordNamedTasks, recordPrivateChange, recordTask } from "./record";
 import {
   REQUIREMENT_SQL,
   describeMissing,
@@ -558,6 +558,23 @@ async function addLabels(
   );
 }
 
+/**
+ * Whether only projects in personal areas use the fields at the task, which is in one of the team as
+ * well: then nobody there may notice the change, neither by the version nor by an entry.
+ */
+export async function areUnnoticedFields(
+  client: PoolClient,
+  taskId: string,
+  changes: { field: { id: string } }[],
+): Promise<boolean> {
+  const { rows } = await client.query<{ unnoticed: boolean }>(
+    `SELECT COALESCE(bool_and(app.is_unnoticed_field($1, f)), true) AS unnoticed
+       FROM unnest($2::uuid[]) AS f`,
+    [taskId, changes.map(({ field }) => field.id)],
+  );
+  return rows[0]!.unnoticed;
+}
+
 const distinct = (ids: string[]) => [
   ...new Set(ids.map((id) => id.toLowerCase())),
 ];
@@ -653,8 +670,8 @@ export async function insertTask(
   }
   const task = (await selectTask(client, id)) as Task;
   await recordTask(client, task);
-  if (parentId !== undefined) await recordTasks(client, [parentId]);
-  await recordLinkChanges(client, linked);
+  if (parentId !== undefined) await recordNamedTasks(client, id, [parentId]);
+  await recordLinkChanges(client, linked, id);
   return { status: "created", task };
 }
 
@@ -882,13 +899,16 @@ export async function storeTaskChange(
     } else if (write) {
       await followSoon(client, actor, taskId);
     }
+    const isUnnoticed =
+      fields.changes.length > 0 &&
+      (await areUnnoticedFields(client, taskId, fields.changes));
     // Labels and field values are part of the task: a new time makes the triggers count the change.
     // So it does for the description, which otherwise only follows its log.
     if (
       isCounted ||
       added.length > 0 ||
       (removed && removed.length > 0) ||
-      fields.changes.length > 0
+      (fields.changes.length > 0 && !isUnnoticed)
     ) {
       set.push(["updated_at", new Date()]);
     }
@@ -919,7 +939,8 @@ export async function storeTaskChange(
       ),
     );
     if (task.version !== before.version) await recordTask(client, task);
-    await recordLinkChanges(client, linked);
+    else if (isUnnoticed) await recordPrivateChange(client, [taskId]);
+    await recordLinkChanges(client, linked, taskId);
     return { status: "changed" as const, task };
   });
 }

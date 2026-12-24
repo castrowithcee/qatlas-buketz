@@ -178,7 +178,13 @@ describe("the project a task is opened in", () => {
     const known = [
       { id: "a", canEdit: false },
       { id: "b", canEdit: true },
-    ].map((one) => ({ ...one, name: one.id, color: null, fieldIds: [] }));
+    ].map((one) => ({
+      ...one,
+      name: one.id,
+      color: null,
+      personalAreaId: null,
+      fieldIds: [],
+    }));
     expect(
       orderProjects([{ id: "archived" }, { id: "a" }, { id: "b" }], known),
     ).toEqual([{ id: "b" }, { id: "a" }]);

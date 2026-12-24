@@ -468,6 +468,7 @@ describe("project operations", () => {
       {
         id: project,
         workspaceId: ws.w1,
+        personalAreaId: null,
         name: "Alpha",
         archived: false,
         version: 1,

@@ -19,12 +19,14 @@ export const GET = apiRoute(
       params,
       "parameter",
     );
-    const { groupBy, responsibleGroupId, ...filter } = parseQuery(
-      projectCountQuerySchema,
-      new URL(request.url),
-    );
+    const { groupBy, responsibleGroupId, personalAreaId, ...filter } =
+      parseQuery(projectCountQuerySchema, new URL(request.url));
     const result = await countProjectGroups(auth.actor, workspaceId, {
-      filter: { ...filter, responsibleGroup: responsibleGroupId },
+      filter: {
+        ...filter,
+        responsibleGroup: responsibleGroupId,
+        personalAreaId: personalAreaId ?? "any",
+      },
       groupBy: projectGrouping(groupBy),
     });
     switch (result.status) {

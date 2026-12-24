@@ -2,10 +2,19 @@
 export type ScopeOption = {
   id: string;
   name: string;
-  projects: { id: string; name: string; archived: boolean }[];
+  projects: {
+    id: string;
+    name: string;
+    archived: boolean;
+    /** Whether it lies in a personal area. */
+    personal: boolean;
+  }[];
   teamspaces: { id: string; name: string; archived: boolean }[];
   bases: { id: string; name: string; archived: boolean }[];
-  /** The own personal area, if there is one yet, and those the account is invited to. */
+  /**
+   * The own personal area, if there is one yet, and those the account is invited to. Each stands for
+   * its pages and files alone, its projects are chosen one by one.
+   */
   personal: { id: string; name: string }[];
 };
 

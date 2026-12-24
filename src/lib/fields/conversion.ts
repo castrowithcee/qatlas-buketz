@@ -4,13 +4,14 @@ import type { Actor } from "@/lib/auth/actor";
 import { runAtEnd, withActingAccount } from "@/lib/db";
 import type { AdministrationDenied } from "@/lib/permissions";
 // Not from the index of the module, which imports the fields itself.
-import { recordTasks } from "@/lib/tasks/record";
+import { recordPrivateChange, recordTasks } from "@/lib/tasks/record";
 import {
   canConvert,
   CONVERSIONS,
   fieldValueText,
   planConversion,
   PREVIEW_OPTION_NAMES,
+  type ConversionPlan,
   type ExistingOption,
 } from "./conversion-rules";
 import { managementDenied, selectField, type Field } from "./definitions";
@@ -20,7 +21,8 @@ import { hasOptions, type FieldType, type FieldValue } from "./value";
 /**
  * Changing the type of a field together with all of its values. The preview and the conversion make
  * the same plan. It covers every value, also of tasks in the trash and of objects that the actor
- * does not see, and tells about those nothing but their number.
+ * does not see, and tells about those nothing but their number. What is concealed in projects of
+ * personal areas is converted as well, but not even counted.
  */
 
 const SORT_KEY_LENGTH = 100;
@@ -121,18 +123,28 @@ async function makePlan(client: PoolClient, field: Field, to: FieldType) {
   const { rows: contents } = await client.query<{
     key: string;
     value: Exclude<FieldValue, null>;
-  }>("SELECT key, value FROM app.field_contents($1) ORDER BY key", [field.id]);
+    /** It only occurs where the actor must not learn of it. */
+    concealed: boolean;
+  }>(
+    "SELECT key, value, concealed FROM app.field_contents($1) ORDER BY concealed, key",
+    [field.id],
+  );
   const { rows: options } = await client.query<ExistingOption>(
     `SELECT id, name, active FROM field_option WHERE definition_id = $1
       ORDER BY active DESC, position, id`,
     [field.id],
   );
+  const valuesOf = (concealed: boolean) =>
+    contents.flatMap((row) => (row.concealed === concealed ? row.value : []));
   const { results, ...planned } = planConversion(
     field.type,
     to,
-    contents.map(({ value }) => value),
+    valuesOf(false),
     options,
     randomUUID,
+  );
+  results.push(
+    ...planConcealed(field.type, to, valuesOf(true), options, planned),
   );
   const entries = contents.map((content, index) => ({
     ...content,
@@ -162,6 +174,42 @@ async function makePlan(client: PoolClient, field: Field, to: FieldType) {
   };
 }
 type Plan = Awaited<ReturnType<typeof makePlan>>;
+
+/**
+ * The same for concealed values, with the options there are after the plan for all others. A value
+ * that needs one more stays empty: the option would show everybody its text.
+ */
+function planConcealed(
+  from: FieldType,
+  to: FieldType,
+  values: Exclude<FieldValue, null>[],
+  options: ExistingOption[],
+  {
+    newOptions,
+    reactivatedOptions,
+  }: Pick<ConversionPlan, "newOptions" | "reactivatedOptions">,
+): ConversionPlan["results"] {
+  const chosen = new Set(reactivatedOptions.map(({ id }) => id));
+  const plan = planConversion(
+    from,
+    to,
+    values,
+    [
+      ...options.map((option) => ({
+        ...option,
+        active: option.active || chosen.has(option.id),
+      })),
+      ...newOptions.map((option) => ({ ...option, active: true })),
+    ],
+    randomUUID,
+  );
+  const refused = new Set(
+    [...plan.newOptions, ...plan.reactivatedOptions].map(({ name }) => name),
+  );
+  return plan.results.map((result) =>
+    result?.option != null && refused.has(result.option) ? null : result,
+  );
+}
 
 /** What the actor sees of the values and defaults, through the policies. */
 async function readSeen(client: PoolClient, field: Field, plan: Plan) {
@@ -422,6 +470,8 @@ export function convertField(
     const done = await client.query<{
       changed: {
         tasks: string[];
+        /** Of which only those learn who see them in a personal area. */
+        privateTasks: string[];
         projects: Changed[];
         projectFields: (Changed & { projectId: string })[];
       };
@@ -446,8 +496,10 @@ export function convertField(
     options.push(...switched.rows);
     const field = (await selectField(client, workspaceId, fieldId))!;
 
-    const { tasks, projects, projectFields } = done.rows[0]!.changed;
+    const { tasks, privateTasks, projects, projectFields } =
+      done.rows[0]!.changed;
     await recordTasks(client, tasks);
+    await recordPrivateChange(client, privateTasks);
     const own = { projectId: field.projectId };
     const changes = [
       { ...field, type: "field_definition" },

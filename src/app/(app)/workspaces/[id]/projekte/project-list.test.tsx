@@ -93,6 +93,7 @@ const source: ProjectSource = {
 const project = (over: Partial<OverviewProject> = {}): OverviewProject => ({
   id: "p",
   workspaceId: "w",
+  personalAreaId: null,
   name: "Relaunch",
   archived: false,
   customFields: {},
