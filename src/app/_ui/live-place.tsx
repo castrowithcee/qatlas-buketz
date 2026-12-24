@@ -14,6 +14,7 @@ import { buttonClass } from "./button";
 import {
   followChanges,
   shownIn,
+  shownInPersonal,
   type Change,
   type Connection,
 } from "./follow-changes";
@@ -64,12 +65,13 @@ export function LivePlace({
   accountId: string;
   workspaceId: string;
   /** Null for the whole workspace. */
-  place?: { kind: PlaceKind; id: string } | null;
+  place?: { kind: PlaceKind; id: string; inPersonalArea?: boolean } | null;
   /** Which changes the page shows; by default those of its place. Stable between renders. */
   concerns?: (change: Change) => boolean;
   children: ReactNode;
 }) {
   const placeId = place?.id ?? null;
+  const inPersonalArea = place?.inPersonalArea ?? false;
   const router = useRouter();
   const [connection, setConnection] = useState<Connection>("ok");
   const [texts, setTexts] = useState<OwnText[]>([]);
@@ -80,7 +82,8 @@ export function LivePlace({
     const following = followChanges({
       workspaceId,
       placeId,
-      concerns: concerns ?? shownIn(placeId ?? ""),
+      concerns:
+        concerns ?? (inPersonalArea ? shownInPersonal : shownIn)(placeId ?? ""),
       refresh: () => startRefresh(() => router.refresh()),
       onPages: pagesChanged,
       onConnection(next) {
@@ -98,7 +101,7 @@ export function LivePlace({
     });
     follower.current = following;
     return following.stop;
-  }, [accountId, workspaceId, placeId, concerns, router]);
+  }, [accountId, workspaceId, placeId, inPersonalArea, concerns, router]);
 
   useEffect(() => {
     if (!refreshing) follower.current?.refreshed();

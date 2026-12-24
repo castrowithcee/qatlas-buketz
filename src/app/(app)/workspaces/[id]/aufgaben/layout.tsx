@@ -38,11 +38,14 @@ export default async function MyTasksLayout({
         key={workspaceId}
         accountId={actor.accountId}
         workspaceId={workspaceId}
-        projects={loaded.projects.map(({ id, name, color }) => ({
-          id,
-          name,
-          color,
-        }))}
+        projects={loaded.projects.map(
+          ({ id, name, color, personalAreaId }) => ({
+            id,
+            name,
+            color,
+            personalAreaId,
+          }),
+        )}
         back={{
           href: myTasksPath(workspaceId),
           label: "Zu „Meine Aufgaben“",

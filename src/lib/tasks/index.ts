@@ -32,7 +32,7 @@ import {
   type PreparedTaskChange,
 } from "./description-write";
 import { saveDescription, saveSoon } from "./description-version";
-import { filteredTasksSql, type TaskFilter } from "./filter";
+import { filteredTasksSql, seesTimes, type TaskFilter } from "./filter";
 import { HIERARCHY_SQL, type TaskHierarchy } from "./hierarchy";
 import { historyOf, recordHistory } from "./history";
 import { PROJECT_SQL, type TaskProjects } from "./projects";
@@ -332,11 +332,7 @@ export function listTasksPage(
               key: sortKey(
                 sort,
                 descending,
-                await clientHasProjectPermission(
-                  client,
-                  projectId,
-                  "project.history",
-                ),
+                await seesTimes(client, [projectId]),
               ),
               type: "bigint",
             };
@@ -507,8 +503,12 @@ async function checkReferences(
   if (assignee) {
     const editor = UUID.test(assignee)
       ? await client.query(
-          `SELECT 1 FROM unnest($2::uuid[]) AS p (id)
-            WHERE $1::uuid IN (SELECT app.accounts_with_permission(p.id, 'project.edit'))`,
+          // Next to a project of the team one in a personal area gives no right to the task.
+          `SELECT 1 FROM place p
+            WHERE p.id = ANY ($2::uuid[])
+              AND (p.area_id IS NULL OR NOT EXISTS (
+                SELECT 1 FROM place o WHERE o.id = ANY ($2::uuid[]) AND o.area_id IS NULL))
+              AND $1::uuid IN (SELECT app.accounts_with_permission(p.id, 'project.edit'))`,
           [assignee, projectIds],
         )
       : null;

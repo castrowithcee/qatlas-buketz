@@ -56,7 +56,11 @@ export default async function ProjectLayout({
       key={projectId}
       accountId={actor.accountId}
       workspaceId={id}
-      place={{ kind: "project", id: projectId }}
+      place={{
+        kind: "project",
+        id: projectId,
+        inPersonalArea: areaId !== null,
+      }}
     >
       <PlacePage
         header={

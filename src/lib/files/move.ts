@@ -67,7 +67,10 @@ export type MoveFilesRefusal =
 /** Tasks outside the target have one of the files attached. */
 export type AttachedRefusal = {
   status: "attached";
-  /** The first of them. In the trash means it would come back without its attachment. */
+  /**
+   * The first of them that the actor sees. In the trash means it would come back without its
+   * attachment.
+   */
   tasks: { id: string; title: string; isInTrash: boolean }[];
   total: number;
 };
@@ -219,7 +222,8 @@ export async function findKeepingTasks(
   { files, folders }: Pick<MoveFilesRequest, "files" | "folders">,
   targetId: string,
 ): Promise<AttachedRefusal | null> {
-  const { rows } = await client.query<AttachedRefusal["tasks"][number]>(
+  type Keeping = AttachedRefusal["tasks"][number];
+  const { rows } = await client.query<Keeping | { id: null }>(
     `SELECT id, title, trashed AS "isInTrash" FROM app.tasks_keeping_files($1, $2, $3)
       ORDER BY lower(title), id`,
     [files, folders, targetId],
@@ -228,7 +232,7 @@ export async function findKeepingTasks(
     ? null
     : {
         status: "attached",
-        tasks: rows.slice(0, TASKS_NAMED),
+        tasks: rows.filter((row) => row.id !== null).slice(0, TASKS_NAMED),
         total: rows.length,
       };
 }

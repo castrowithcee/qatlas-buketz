@@ -18,6 +18,15 @@ export function NewReaders({ readers }: { readers: NewReader[] }) {
   );
 }
 
+/** Where a task lies in the team and in a project of a personal area, now or after a change. */
+export const TeamDecides = () => (
+  <p>
+    Solange die Aufgabe in einem Teamprojekt liegt, sehen und bearbeiten sie nur
+    Personen mit Zugang zu einem ihrer Teamprojekte, auch in deinem eigenen
+    Projekt.
+  </p>
+);
+
 /** Who could read pages before a move and cannot afterwards. */
 export function LosingReaders({
   readers,

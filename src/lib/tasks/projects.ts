@@ -18,8 +18,9 @@ import {
   recordKeptTasks,
   recordNeighbours,
   recordRemovedTasks,
-  recordTaskIn,
   recordTasks,
+  recordTasksIn,
+  recordTeamEntry,
 } from "./record";
 import type { SubtreeScope } from "./rules";
 import { lockOrder } from "./sections";
@@ -34,7 +35,7 @@ import {
 
 /**
  * The projects of a task. Sharing it with a further one needs project.edit there and in a project
- * it is in already, taking it out needs project.edit in that project alone. Where the project
+ * it is in already, taking it out needs project.edit in that project and at the task. Where the project
  * leaves sharing to its managers, project.manage takes that place. The projects count as part of
  * the task, so a change raises its version.
  *
@@ -42,7 +43,9 @@ import {
  * project already, removing what is not in it: nothing changes there, so it needs no permission.
  *
  * Coming into a project of a personal area or leaving one is told in that project alone. It does not
- * raise the version, because the team would see that something happened.
+ * raise the version, because the team would see that something happened. As long as a project of the
+ * team has the task, the one in the personal area gives no right to it and only shows it to those who
+ * reach it through the team (task_project.grants).
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -108,10 +111,12 @@ async function selectEnds(
       Ends,
       "status" | "projectId" | "elsewhere" | "archived" | "personal"
     > & {
+      editable: boolean;
       shareable: boolean;
     }
   >(
     `SELECT t.id AS "taskId", t.workspace_id AS "workspaceId",
+            app.has_task_permission(t.id, 'project.edit') AS editable,
             EXISTS (SELECT 1 FROM task_project tp
                      WHERE tp.task_id = t.id AND tp.project_id::text = lower($2)) AS assigned,
             app.may_share_task(t.id) AS shareable
@@ -137,8 +142,9 @@ async function selectEnds(
   );
   const project = projects.rows[0];
   if (!project) return { status: "project_not_found" };
-  if (!project.shareable) return { status: "forbidden" };
-  const { shareable, ...rest } = task;
+  const { editable, shareable, ...rest } = task;
+  // In a personal area the own project can hold a task that the actor only reads in the team.
+  if (!project.shareable || !editable) return { status: "forbidden" };
   if (!task.assigned) {
     if (!shareable) return { status: "forbidden" };
     if (project.workspaceId !== task.workspaceId) {
@@ -239,33 +245,89 @@ async function joinProject(
   );
 }
 
-/** The changes after joinProject, of tasks that everybody notices or, in a personal area, nobody else. */
+/** Those of the tasks that only projects of personal areas have: everybody in these has a right to them. */
+async function selectPrivate(
+  client: PoolClient,
+  ids: string[],
+): Promise<string[]> {
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT DISTINCT tp.task_id AS id FROM task_project tp JOIN place pl ON pl.id = tp.project_id
+      WHERE tp.task_id = ANY ($1::uuid[]) AND tp.grants AND pl.area_id IS NOT NULL`,
+    [ids],
+  );
+  return rows.map(({ id }) => id);
+}
+
+type Release = { taskId: string; assignee: string };
+
+/** The assignees who may not edit their task once it is out of the project, or as it is now with null. */
+async function selectReleased(
+  client: PoolClient,
+  ids: string[],
+  projectId: string | null,
+): Promise<Release[]> {
+  const { rows } = await client.query<Release>(
+    `SELECT id AS "taskId", assignee_id AS assignee FROM task
+      WHERE id = ANY ($1::uuid[]) AND app.assignee_needs_project(id, $2)`,
+    [ids, projectId],
+  );
+  return rows;
+}
+
+/** Raises the version of the tasks and ends these assignments, with their history. */
+async function countTasks(
+  client: PoolClient,
+  workspaceId: string,
+  ids: string[],
+  released: Release[],
+): Promise<void> {
+  await recordHistories(
+    client,
+    workspaceId,
+    released.map(({ taskId, assignee }) => ({
+      taskId,
+      field: "assignee",
+      oldValue: assignee,
+      newValue: null,
+    })),
+  );
+  expectAll(
+    await client.query(
+      `UPDATE task SET updated_at = clock_timestamp(),
+                       assignee_id = CASE WHEN id = ANY ($2::uuid[]) THEN NULL ELSE assignee_id END
+        WHERE id = ANY ($1::uuid[])`,
+      [ids, released.map(({ taskId }) => taskId)],
+    ),
+    ids,
+  );
+}
+
+/**
+ * The changes after joinProject, of tasks that everybody notices or, in a personal area, nobody else.
+ * entering are those that came from personal areas into the team.
+ */
 async function recordJoined(
   client: PoolClient,
-  { workspaceId, projectId, personal }: Ends,
+  { projectId, personal }: Ends,
   ids: string[],
+  entering: string[] = [],
 ): Promise<void> {
   if (!personal) {
+    await recordTeamEntry(client, entering);
     await recordTasks(client, ids);
     await recordNeighbours(client, ids);
     return;
   }
-  const { rows } = await client.query<{ id: string; version: number }>(
-    "SELECT id, version FROM task WHERE id = ANY ($1::uuid[]) ORDER BY id",
-    [ids],
-  );
-  for (const task of rows) {
-    await recordTaskIn(client, workspaceId, projectId, task);
-  }
+  await recordTasksIn(client, projectId, ids);
   await recordNeighbours(client, ids, { onlyIn: projectId });
 }
 
-/** The changes after leaveProject. counted are the tasks whose version it raised. */
+/** The changes after leaveProject, with what that told. */
 async function recordLeft(
   client: PoolClient,
   { projectId, personal }: Ends,
   ids: string[],
-  counted: string[],
+  { counted, shared }: Pick<Left, "counted" | "shared">,
 ): Promise<void> {
   await recordTasks(client, counted);
   if (!personal) {
@@ -276,31 +338,40 @@ async function recordLeft(
     client,
     projectId,
     ids.filter((id) => !counted.includes(id)),
+    shared,
   );
   await recordNeighbours(client, ids, { onlyIn: projectId });
 }
 
+type Left = {
+  released: Release[];
+  /** All the tasks whose version was raised. */
+  counted: string[];
+  /** Those that a project of the team had while the one that they left lies in a personal area. */
+  shared: string[];
+};
+
 /**
  * Takes the tasks out of the project, under the locks of lockTasks with their assignees. An
- * assignee who may edit one only there is no longer assigned. changed are further tasks whose
- * version counts along. counted are all the tasks whose version was raised.
+ * assignee who may no longer edit one is no longer assigned. changed are further tasks whose version
+ * counts along, entering those that just came from personal areas into the team.
  */
 async function leaveProject(
   client: PoolClient,
   { workspaceId, projectId, personal }: Ends,
   ids: string[],
-  changed: string[] = [],
-): Promise<{
-  released: { taskId: string; assignee: string }[];
-  counted: string[];
-}> {
-  const { rows: released } = await client.query<{
-    taskId: string;
-    assignee: string;
-  }>(
-    `SELECT id AS "taskId", assignee_id AS assignee FROM task
-      WHERE id = ANY ($1::uuid[]) AND app.assignee_needs_project(id, $2)`,
-    [ids, projectId],
+  {
+    changed = [],
+    entering = [],
+  }: { changed?: string[]; entering?: string[] } = {},
+): Promise<Left> {
+  const known = personal
+    ? [...entering, ...(await selectPrivate(client, ids))]
+    : ids;
+  const released = await selectReleased(
+    client,
+    [...new Set([...ids, ...entering])],
+    projectId,
   );
   // All of it before the assignments go, which may be what allows the actor to do it.
   await recordHistories(
@@ -313,29 +384,11 @@ async function leaveProject(
       newValue: null,
     })),
   );
-  await recordHistories(
-    client,
-    workspaceId,
-    released.map(({ taskId, assignee }) => ({
-      taskId,
-      field: "assignee",
-      oldValue: assignee,
-      newValue: null,
-    })),
-  );
   const freed = released.map(({ taskId }) => taskId);
   const counted = [
     ...new Set([...(personal ? [] : ids), ...freed, ...changed]),
   ];
-  expectAll(
-    await client.query(
-      `UPDATE task SET updated_at = clock_timestamp(),
-                       assignee_id = CASE WHEN id = ANY ($2::uuid[]) THEN NULL ELSE assignee_id END
-        WHERE id = ANY ($1::uuid[])`,
-      [counted, freed],
-    ),
-    counted,
-  );
+  await countTasks(client, workspaceId, counted, released);
   const left = await client.query<{ id: string; version: number }>(
     "SELECT id, version FROM task WHERE id = ANY ($1::uuid[]) ORDER BY id",
     [ids],
@@ -348,8 +401,13 @@ async function leaveProject(
     ids,
   );
   // First for the project they left: who reads a task through another one keeps it.
-  await recordRemovedTasks(client, workspaceId, projectId, left.rows);
-  return { released, counted };
+  await recordRemovedTasks(
+    client,
+    workspaceId,
+    projectId,
+    left.rows.filter(({ id }) => known.includes(id)),
+  );
+  return { released, counted, shared: ids.filter((id) => !known.includes(id)) };
 }
 
 export type NewReader = {
@@ -362,14 +420,58 @@ export type NewReader = {
 
 /** subtasks is the number of tasks below that would change along. */
 export type SharingPreview =
-  | { status: "add"; newReaders: NewReader[]; subtasks: number }
-  | {
-      status: "remove";
-      /** Whether an assignee may no longer edit one of the tasks then and it belongs to nobody. */
-      releasesAssignee: boolean;
-      subtasks: number;
-    }
+  | ({ status: "add"; subtasks: number } & Consequences)
+  | ({ status: "remove"; subtasks: number } & Consequences)
   | SharingRefusal;
+
+/** What a change of the projects means for others. */
+type Consequences = {
+  /** Who would see one of the tasks for the first time. */
+  newReaders: NewReader[];
+  /** Whether an assignee may no longer edit one of the tasks then and it belongs to nobody. */
+  releasesAssignee: boolean;
+  /**
+   * Whether both the team and a personal area have the task, now or afterwards: only those with access
+   * to a project of the team see and edit it then. False for whoever does not see the personal one.
+   */
+  personalAndTeam: boolean;
+};
+
+type Reader = { id: string; projectId: string };
+
+/** The same with the ids alone, for tasks that leave the one project and come into the other. */
+async function selectConsequences(
+  client: PoolClient,
+  taskIds: string[],
+  sourceId: string | null,
+  targetId: string | null,
+): Promise<{
+  readers: Reader[];
+  releasesAssignee: boolean;
+  personalAndTeam: boolean;
+}> {
+  const readers = await client.query<Reader>(
+    `SELECT account_id AS id, project_id AS "projectId"
+       FROM app.new_task_readers($1::uuid[], $2, $3)`,
+    [taskIds, sourceId, targetId],
+  );
+  const { rows } = await client.query<{ releases: boolean; both: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM task x
+                     WHERE x.id = ANY ($1::uuid[]) AND x.assignee_id IS NOT NULL
+                       AND CASE WHEN $3::uuid IS NULL THEN app.assignee_needs_project(x.id, $2)
+                                ELSE app.lacks_after_move(x.assignee_id, x.id, $2, $3, 'project.edit') END) AS releases,
+            (SELECT COALESCE(bool_or(pl.area_id IS NULL) AND bool_or(pl.area_id IS NOT NULL), false)
+               FROM place pl
+              WHERE pl.id = $3 OR pl.id IN (
+                SELECT project_id FROM task_project WHERE task_id = ANY ($1::uuid[]))) AS both`,
+    [taskIds, sourceId, targetId],
+  );
+  return {
+    readers: readers.rows,
+    releasesAssignee: rows[0]!.releases,
+    personalAndTeam: rows[0]!.both,
+  };
+}
 
 /**
  * What adding the task to the project would do, or removing it. Without a named change it is
@@ -400,47 +502,37 @@ export async function previewSharing(
     const subtasks = below.ids.length;
     const affected =
       removing || !ends.assigned ? [ends.taskId, ...below.ids] : below.ids;
-    if (removing) {
-      const { rows } = await client.query<{ needed: boolean }>(
-        `SELECT bool_or(app.assignee_needs_project(id, $2)) AS needed
-           FROM unnest($1::uuid[]) AS id`,
-        [affected, ends.projectId],
-      );
-      return {
-        status: "remove" as const,
-        releasesAssignee: rows[0]!.needed,
-        subtasks,
-      };
-    }
-    if (affected.length > 0 && ends.archived) {
+    if (!removing && affected.length > 0 && ends.archived) {
       return { status: "archived" as const };
     }
-    const readers = await client.query<{ id: string }>(
-      `SELECT m.id FROM app.accounts_with_permission($2, 'project.view') AS m (id)
-        WHERE EXISTS (SELECT 1 FROM unnest($1::uuid[]) AS t (id)
-                       WHERE NOT app.reads_task_already(m.id, t.id))`,
-      [affected, ends.projectId],
-    );
     return {
-      status: "add" as const,
-      ids: readers.rows.map(({ id }) => id),
+      status: removing ? ("remove" as const) : ("add" as const),
       subtasks,
+      ...(await selectConsequences(
+        client,
+        affected,
+        removing ? ends.projectId : null,
+        removing ? null : ends.projectId,
+      )),
     };
   });
-  if (result.status !== "add") return result;
-  const newReaders = await describeNewReaders(actor, projectId, result.ids);
-  if (!newReaders) return { status: "project_not_found" };
-  return { status: "add", subtasks: result.subtasks, newReaders };
+  if (!("readers" in result)) return result;
+  const { readers, ...preview } = result;
+  const newReaders = await describeNewReaders(actor, projectId, readers);
+  return newReaders
+    ? { ...preview, newReaders }
+    : { status: "project_not_found" };
 }
 
 /**
- * These accounts with their role in the project; null when the actor does not see it any more. An
- * owner of the workspace without one is new where a task was in projects of personal areas alone.
+ * These accounts, each with its role in the project that shows it the tasks; null when the actor does
+ * not see projectId any more. An owner of the workspace without one is new where a task was in projects
+ * of personal areas alone.
  */
 export function describeNewReaders(
   actor: Actor,
   projectId: string,
-  ids: string[],
+  readers: Reader[],
 ): Promise<NewReader[] | null> {
   return withActingAccount(actor, async (client) => {
     const project = await client.query("SELECT 1 FROM project WHERE id = $1", [
@@ -449,14 +541,14 @@ export function describeNewReaders(
     if (!project.rowCount) return null;
     const { rows } = await client.query<NewReader>(
       `SELECT u.id, u.name, COALESCE(s.name, r.name) AS "roleName", ${EXTERNAL_SQL} AS external
-         FROM project p
-         JOIN workspace_member wm ON wm.workspace_id = p.workspace_id
-         JOIN auth_user u ON u.id = wm.user_id
+         FROM unnest($1::uuid[], $2::uuid[]) AS n (account_id, project_id)
+         JOIN project p ON p.id = n.project_id
+         JOIN auth_user u ON u.id = n.account_id
+         JOIN workspace_member wm ON wm.workspace_id = p.workspace_id AND wm.user_id = u.id
          JOIN role r ON r.id = wm.role_id
-         LEFT JOIN LATERAL (${strongestRoleSql("$1", "u.id")}) s ON true
-        WHERE p.id = $1 AND u.id = ANY ($2::uuid[])
+         LEFT JOIN LATERAL (${strongestRoleSql("p.id", "u.id")}) s ON true
         ORDER BY lower(u.name), lower(u.email), u.id`,
-      [projectId, ids],
+      [readers.map(({ id }) => id), readers.map((reader) => reader.projectId)],
     );
     return rows;
   });
@@ -469,7 +561,9 @@ export type AddToProjectResult =
 
 /**
  * Adds a task to a further project of its workspace, at the end. Everybody who sees that project
- * then sees the whole task. What is in the project already stays as it is.
+ * then sees the whole task. What is in the project already stays as it is. A task that comes from
+ * personal areas into the team is only for those who reach it there then: an assignee who may not
+ * edit it there is no longer assigned.
  */
 export function addTaskToProject(
   actor: Actor,
@@ -488,25 +582,22 @@ export function addTaskToProject(
     const below = await selectAffected(client, ends, false, scope);
     if (below.status !== "ok") return below;
     const added = ends.assigned ? below.ids : [ends.taskId, ...below.ids];
+    let entering: string[] = [];
     if (added.length > 0) {
       if (ends.archived) return { status: "archived" as const };
-      await lockTasks(client, [ends.taskId, ...below.ids]);
+      entering = ends.personal ? [] : await selectPrivate(client, added);
+      await lockTasks(client, [ends.taskId, ...below.ids], entering.length > 0);
       const conflict = await lockVersion(client, "task", ends.taskId, version);
       if (conflict) return conflict;
       await joinProject(client, ends, added);
       if (!ends.personal) {
-        expectAll(
-          await client.query(
-            "UPDATE task SET updated_at = clock_timestamp() WHERE id = ANY ($1::uuid[])",
-            [added],
-          ),
-          added,
-        );
+        const released = await selectReleased(client, entering, null);
+        await countTasks(client, ends.workspaceId, added, released);
       }
     }
     const task = (await selectTask(client, ends.taskId)) as Task;
     const affected = await selectDependentTasks(client, below.ids);
-    if (added.length > 0) await recordJoined(client, ends, added);
+    if (added.length > 0) await recordJoined(client, ends, added, entering);
     return {
       status: "ok" as const,
       task,
@@ -546,8 +637,8 @@ export function removeTaskFromProject(
     const conflict = await lockVersion(client, "task", ends.taskId, version);
     if (conflict) return conflict;
     const affected = await selectDependentTasks(client, below.ids);
-    const { counted } = await leaveProject(client, ends, removed);
-    await recordLeft(client, ends, removed, counted);
+    const left = await leaveProject(client, ends, removed);
+    await recordLeft(client, ends, removed, left);
     return {
       status: "removed" as const,
       subtree: { affected, hidden: below.hidden },
@@ -673,16 +764,13 @@ async function selectMoved(
 }
 
 export type MovePreview =
-  | {
+  | ({
       status: "ok";
-      /** Members of the target who would see one of the tasks for the first time. */
-      newReaders: NewReader[];
       /** Whether a member of the source would no longer see one of the tasks. */
       losesAccess: boolean;
-      releasesAssignee: boolean;
       /** Number of tasks below that would move along. */
       subtasks: number;
-    }
+    } & Consequences)
   | MoveRefusal;
 
 /**
@@ -700,33 +788,28 @@ export async function previewProjectMove(
     const moved = await selectMoved(client, ends, move.scope ?? "subtree");
     if (moved.status !== "ok") return moved;
     const { source, target } = ends;
-    const readers = await client.query<{ id: string }>(
-      `SELECT m.id FROM app.accounts_with_permission($2, 'project.view') AS m (id)
-        WHERE EXISTS (SELECT 1 FROM unnest($1::uuid[]) AS t (id)
-                       WHERE NOT app.reads_task_already(m.id, t.id))`,
-      [moved.joining, target.projectId],
-    );
-    const { rows } = await client.query<{ loses: boolean; releases: boolean }>(
+    const { rows } = await client.query<{ loses: boolean }>(
       `SELECT EXISTS (SELECT 1
                         FROM app.accounts_with_permission($2, 'project.view') AS m (id),
                              unnest($1::uuid[]) AS t (id)
-                       WHERE app.lacks_after_move(m.id, t.id, $2, $3, 'project.view')) AS loses,
-              EXISTS (SELECT 1 FROM task x
-                       WHERE x.id = ANY ($1::uuid[]) AND x.assignee_id IS NOT NULL
-                         AND app.lacks_after_move(x.assignee_id, x.id, $2, $3, 'project.edit')) AS releases`,
+                       WHERE app.lacks_after_move(m.id, t.id, $2, $3, 'project.view')) AS loses`,
       [moved.leaving, source.projectId, target.projectId],
     );
     return {
       status: "ok" as const,
-      ids: readers.rows.map(({ id }) => id),
+      ...(await selectConsequences(
+        client,
+        moved.leaving,
+        source.projectId,
+        target.projectId,
+      )),
       losesAccess: rows[0]!.loses,
-      releasesAssignee: rows[0]!.releases,
       subtasks: moved.leaving.length - 1,
     };
   });
   if (result.status !== "ok") return result;
-  const { ids, ...preview } = result;
-  const newReaders = await describeNewReaders(actor, move.to, ids);
+  const { readers, ...preview } = result;
+  const newReaders = await describeNewReaders(actor, move.to, readers);
   if (!newReaders) return { status: "project_not_found" };
   return { ...preview, newReaders };
 }
@@ -840,6 +923,9 @@ export function moveTaskToProject(
       }
     }
 
+    const entering = target.personal
+      ? []
+      : await selectPrivate(client, joining);
     const placement = await selectStanding(client, source.projectId, main);
     if (joining.length > 0) await joinProject(client, target, joining);
     // After joining: a field of the target is one of the task only now.
@@ -862,17 +948,21 @@ export function moveTaskToProject(
     const isNoticed =
       fields.changes.length > 0 &&
       !(await areUnnoticedFields(client, main, fields.changes));
-    const { released, counted } = await leaveProject(client, source, leaving, [
-      ...(target.personal ? [] : source.personal ? joining : all),
-      ...(isNoticed ? [main] : []),
-    ]);
+    const left = await leaveProject(client, source, leaving, {
+      changed: [
+        ...(target.personal ? [] : source.personal ? joining : all),
+        ...(isNoticed ? [main] : []),
+      ],
+      entering,
+    });
+    await recordTeamEntry(client, entering);
     const task = (await selectTask(client, main)) as Task;
     const affected = await selectDependentTasks(
       client,
       all.filter((id) => id !== main),
     );
     if (target.personal) await recordJoined(client, target, joining);
-    await recordLeft(client, source, leaving, counted);
+    await recordLeft(client, source, leaving, left);
     if (source.personal && !target.personal) {
       await recordNeighbours(client, joining);
     }
@@ -880,7 +970,7 @@ export function moveTaskToProject(
       status: "moved" as const,
       task,
       subtree: { affected, hidden: moved.hidden },
-      released,
+      released: left.released,
       placement,
       undo: {
         from: target.projectId,

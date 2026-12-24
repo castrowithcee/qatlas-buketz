@@ -657,28 +657,52 @@ describe("a task in the team as well", () => {
     expect(data.filter(({ hidden }) => hidden)).toEqual([]);
   });
 
-  it("keeps the assignee when the private project was not the only way", async () => {
+  it("is nobody's when it comes into the team and the assignee may not edit there", async () => {
     await invite("friend", "project_editor");
     const task = await newTask("Zuständig", { assignee: ids.friend });
-    await ok(
-      call("member", "PUT", `/tasks/${task.id}/projects/${team.project}`, {
-        version: task.version,
-      }),
-    );
-    expect(assigneeOf(task.id)).toBe(ids.friend);
-    const { version } = await ok(call("member", "GET", `/tasks/${task.id}`));
+    const own = await newTask("Auch in zweien", { assignee: ids.member });
+    const look = (id: string) =>
+      previewSharing(actor("member"), id, team.project);
+    expect(await look(task.id)).toMatchObject({
+      status: "add",
+      releasesAssignee: true,
+      personalAndTeam: true,
+    });
+    expect(await look(own.id)).toMatchObject({ releasesAssignee: false });
+    for (const { id, version } of [task, own]) {
+      await ok(
+        call("member", "PUT", `/tasks/${id}/projects/${team.project}`, {
+          version,
+        }),
+      );
+      // The loss counts along with the project.
+      expect(versionOf(id)).toBe(version + 1);
+    }
+    expect(assigneeOf(task.id)).toBe("");
+    expect(assigneeOf(own.id)).toBe(ids.member);
+    expect(await status(call("friend", "GET", `/tasks/${task.id}`))).toBe(404);
+
+    // The other way round: the private project gives rights again, and says so before.
+    const left = await previewSharing(actor("member"), task.id, team.project);
+    if (left.status !== "remove") throw new Error(left.status);
+    expect(left.personalAndTeam).toBe(true);
+    expect(left.newReaders).toMatchObject([
+      { id: ids.friend, roleName: "Bearbeiter" },
+    ]);
+    // Nobody who does not see the private project learns of it.
+    expect(
+      await previewSharing(actor("colleague"), task.id, team.project),
+    ).toEqual({ status: "last_project" });
     await ok(
       call(
         "member",
         "DELETE",
-        `/tasks/${task.id}/projects/${project}`,
+        `/tasks/${task.id}/projects/${team.project}`,
         undefined,
-        { "If-Match": String(version) },
+        { "If-Match": String(versionOf(task.id)) },
       ),
     );
-    // The loss is one of the task, so everybody notices.
-    expect(assigneeOf(task.id)).toBe("");
-    expect(versionOf(task.id)).toBe(version + 1);
+    expect(await status(call("friend", "GET", `/tasks/${task.id}`))).toBe(200);
   });
 
   it("is nobody's when the way of the team ends, whatever the private project allows", async () => {
@@ -733,7 +757,7 @@ describe("a task in the team as well", () => {
     expect(assigneeOf(own.id)).toBe(ids.colleague);
     expect(claims(own.id)).toBe("1");
     expect(await status(call("colleague", "GET", `/tasks/${both.id}`))).toBe(
-      200,
+      404,
     );
 
     // The other way round the project of the team keeps it.

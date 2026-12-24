@@ -83,7 +83,7 @@ const historyIn = (place: string) =>
  */
 const KNOWS = `CASE
   WHEN n.task_id IS NOT NULL THEN n.comment_id IS NOT NULL OR n.event = 'comment' OR EXISTS (
-    SELECT 1 FROM task_project tp WHERE tp.task_id = n.task_id AND ${historyIn("tp.project_id")})
+    SELECT 1 FROM task_project tp WHERE tp.task_id = n.task_id AND tp.grants AND ${historyIn("tp.project_id")})
   WHEN n.page_id IS NOT NULL THEN EXISTS (
     SELECT 1 FROM page p WHERE p.id = n.page_id AND ${historyIn("p.place_id")})
   WHEN n.workspace_id IS NOT NULL THEN true

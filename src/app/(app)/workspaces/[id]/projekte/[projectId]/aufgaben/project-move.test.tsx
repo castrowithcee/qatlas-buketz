@@ -247,6 +247,7 @@ describe("a task dragged to a project", () => {
       ],
       losesAccess: true,
       releasesAssignee: true,
+      personalAndTeam: true,
       subtasks: 2,
     };
     answer = () => preview;
@@ -257,6 +258,7 @@ describe("a task dragged to a project", () => {
       "Xenia (Gast) Extern",
       "2 Unteraufgaben kommen mit.",
       "nur über „Alpha“",
+      "Solange die Aufgabe in einem Teamprojekt liegt",
       "wird ausgetragen",
     ]) {
       expect(text).toContain(part);

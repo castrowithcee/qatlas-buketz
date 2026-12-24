@@ -191,7 +191,7 @@ export const FILE_UPLOAD =
 const ATTACHMENTS = "/api/v1/tasks/{taskId}/attachments";
 const ATTACHMENT = "/api/v1/attachments/{attachmentId}";
 const ATTACHMENT_RIGHTS =
-  "Needs the permission to edit in the project of the file. The version of the task stays, the changes of the workspace name the attachment in that project as task_attachment.";
+  "Needs the permission to edit in the project of the file and at the task. The version of the task stays, the changes of the workspace name the attachment in that project as task_attachment.";
 
 export const dateienEndpoints: Endpoint[] = [
   {

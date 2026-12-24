@@ -479,23 +479,21 @@ describe("for everybody who is not invited", () => {
 });
 
 describe("the owner and the invited", () => {
-  it("see what the task has there, each in full", async () => {
-    for (const n of ["member", "friend"] as const) {
-      const all = await ok<Doc & { customFields: object; projects: Doc[] }>(
-        call(n, "GET", `/tasks/${team.task}?fields=${TASK_FIELDS}`),
-      );
-      expect(all.customFields, n).toEqual({ [field]: "12" });
-      expect(
-        all.projects.map(({ id }) => id),
-        n,
-      ).toContain(project);
-    }
-    // The invited sees the project of the team as a hidden one, as in every other project.
-    expect(
-      await ok(
-        call("friend", "GET", `/tasks/${team.task}?fields=hiddenProjects`),
-      ),
-    ).toEqual({ hiddenProjects: 1 });
+  it("see what the task has there, but only with access to it in the team", async () => {
+    const all = await ok<Doc & { customFields: object; projects: Doc[] }>(
+      call("member", "GET", `/tasks/${team.task}?fields=${TASK_FIELDS}`),
+    );
+    expect(all.customFields).toEqual({ [field]: "12" });
+    expect(all.projects.map(({ id }) => id)).toContain(project);
+    // Who is invited into the private project alone does not even see that it is there.
+    expect(await status(call("friend", "GET", `/tasks/${team.task}`))).toBe(
+      404,
+    );
+    const listed = await (
+      await call("friend", "GET", `/projects/${project}/tasks`)
+    ).text();
+    expect(listed).toContain(task.id);
+    expect(listed).not.toContain(team.task);
     const { data } = await ok<{ data: { field: string }[] }>(
       call("member", "GET", `/tasks/${team.task}/history?limit=100`),
     );
