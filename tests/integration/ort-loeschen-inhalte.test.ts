@@ -14,6 +14,7 @@ import {
   refusal,
   remove,
   restore,
+  role,
   setUp,
   sql,
   tearDown,
@@ -63,6 +64,7 @@ const TABLES = [
   "page_head",
   "page_change",
   "page_version",
+  "page_share",
   "object_link",
   "file_folder",
   "file",
@@ -764,4 +766,21 @@ it("nothing of a deleted place is found or listed anywhere", async () => {
   await ok(await restore("project", project));
   for (const path of lists)
     expect(await named(path, "member"), path).toBe(true);
+});
+
+it("a share reaches nothing in a deleted place, and does again when it is back", async () => {
+  const teamspace = await place("teamspace", "Geteilt");
+  const page = await newPage("teamspace", teamspace, "Für Gäste");
+  admin(`INSERT INTO app.page_share (workspace_id, place_id, page_id, user_id, role_id)
+VALUES ('${ws.own}', '${teamspace}', '${page.id}', '${ids.plain}', ${role("project_editor")});`);
+  const reached = () =>
+    acting(
+      "plain",
+      `SELECT count(*) FROM app.shared_pages('project.view') UNION ALL SELECT count(*) FROM app.shared_pages('project.edit');`,
+    );
+  expect(reached()).toBe("1\n1");
+  await ok(await remove("teamspace", teamspace));
+  expect(reached()).toBe("0\n0");
+  await ok(await restore("teamspace", teamspace));
+  expect(reached()).toBe("1\n1");
 });

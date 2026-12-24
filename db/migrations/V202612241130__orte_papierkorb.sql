@@ -777,3 +777,30 @@ BEGIN
      FROM (SELECT DISTINCT d.webhook_id FROM app.webhook_delivery d WHERE d.status = 'pending') p;
 END;
 $$;
+
+-- As before, but a share reaches nothing in a deleted place.
+CREATE OR REPLACE FUNCTION app.account_shared_pages(account uuid, perm text)
+  RETURNS TABLE (page_id uuid, place_id uuid, workspace_id uuid)
+  LANGUAGE sql STABLE AS $$
+  WITH RECURSIVE reached (id, place_id, workspace_id, subpages) AS (
+    SELECT p.id, p.place_id, p.workspace_id, s.subpages
+      FROM app.account_shares(account) s
+      JOIN app.role_permission rp ON rp.role_id = s.role_id AND rp.permission = perm
+      JOIN app.page p ON p.id = s.page_id
+     WHERE perm IN ('project.view', 'project.comment', 'project.edit') AND p.deleted_at IS NULL
+    UNION
+    SELECT c.id, c.place_id, c.workspace_id, true
+      FROM reached r JOIN app.page c ON c.parent_id = r.id
+     WHERE r.subpages AND c.deleted_at IS NULL
+  )
+  SELECT DISTINCT r.id, r.place_id, r.workspace_id FROM reached r
+   WHERE NOT app.is_place_trashed(r.place_id) AND (perm = 'project.view'
+      OR (NOT EXISTS (SELECT 1 FROM app.project pr WHERE pr.id = r.place_id AND pr.archived_at IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM app.teamspace ts WHERE ts.id = r.place_id AND ts.archived_at IS NOT NULL)
+        AND NOT EXISTS (
+          SELECT 1 FROM app.personal pe
+           WHERE pe.id = app.private_area(r.place_id) AND NOT EXISTS (
+             SELECT 1 FROM app.workspace_member wm
+               JOIN app.role_permission u ON u.role_id = wm.role_id AND u.permission = 'personal.use'
+              WHERE wm.workspace_id = pe.workspace_id AND wm.user_id = pe.owner_id))))
+$$;
