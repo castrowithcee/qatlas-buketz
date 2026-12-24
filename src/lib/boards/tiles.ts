@@ -70,3 +70,90 @@ export function listBoardTiles(
     return rows.map((row) => ({ ...row, symbol: pageSymbol(row.symbol) }));
   });
 }
+
+export type BoardSort = "changed" | "name";
+
+/** A board in a list over several places. */
+export type PlacedBoardTile = BoardTile & { placeId: string };
+
+export type WorkspaceBoards = {
+  items: PlacedBoardTile[];
+  /** Whether more follow. */
+  more: boolean;
+  /** All places with a board that the actor sees, whatever is filtered. */
+  placeIds: string[];
+};
+
+// When LAST_CHANGE was. Without project.history only its day counts, as only that is shown.
+const CHANGED_AT = `(
+  SELECT CASE WHEN b.place_id IN (SELECT app.places_with_permission('project.history'))
+              THEN l.at ELSE date_trunc('day', l.at, 'UTC') END
+    FROM (SELECT GREATEST(
+            b.updated_at,
+            (SELECT c.created_at FROM board_change c
+              WHERE c.board_id = b.id ORDER BY c.revision DESC LIMIT 1),
+            (SELECT s.created_at FROM board_state s
+              WHERE s.board_id = b.id AND s.revision = h.state_revision AND h.revision > 0))
+          AS at) l)`;
+
+const ORDERS: Record<BoardSort, string> = {
+  changed: `${CHANGED_AT} DESC, b.name_key, b.id`,
+  name: "b.name_key, b.id",
+};
+
+/**
+ * The boards of all places of a workspace that the actor sees, a part of them; null when it does not
+ * see the workspace. The policies of the database leave out the deleted and the unseen ones.
+ */
+export function listAllBoardTiles(
+  actor: Actor,
+  workspaceId: string,
+  input: {
+    /** Null: of all places. */
+    placeIds: string[] | null;
+    sort: BoardSort;
+    limit: number;
+    offset: number;
+  },
+  zone = "UTC",
+): Promise<WorkspaceBoards | null> {
+  if (!UUID.test(workspaceId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    const seen = await client.query("SELECT 1 FROM workspace WHERE id = $1", [
+      workspaceId,
+    ]);
+    if (!seen.rowCount) return null;
+    const places = await client.query<{ id: string }>(
+      "SELECT DISTINCT place_id AS id FROM board WHERE workspace_id = $1",
+      [workspaceId],
+    );
+    // One extra row tells whether another part follows.
+    const { rows } = await client.query<PlacedBoardTile>(
+      `WITH part AS MATERIALIZED (
+         SELECT b.id, row_number() OVER (ORDER BY ${ORDERS[input.sort]}) AS position
+           FROM board b JOIN board_head h ON h.board_id = b.id
+          WHERE b.workspace_id = $1
+            AND ($3::uuid[] IS NULL OR b.place_id = ANY($3))
+          ORDER BY position LIMIT $4 OFFSET $5)
+       SELECT b.id, b.place_id AS "placeId", b.name, b.version, h.revision,
+              ${pageSymbolSql("b.id")} AS symbol, ${LAST_CHANGE} AS "lastChange"
+         FROM part JOIN board b ON b.id = part.id
+         JOIN board_head h ON h.board_id = b.id
+        ORDER BY part.position`,
+      [
+        workspaceId,
+        zone,
+        input.placeIds?.filter((id) => UUID.test(id)) ?? null,
+        input.limit + 1,
+        input.offset,
+      ],
+    );
+    return {
+      items: rows
+        .slice(0, input.limit)
+        .map((row) => ({ ...row, symbol: pageSymbol(row.symbol) })),
+      more: rows.length > input.limit,
+      placeIds: places.rows.map(({ id }) => id),
+    };
+  });
+}
