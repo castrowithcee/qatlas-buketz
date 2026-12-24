@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { ArchiveSetting } from "@/app/_ui/archive-setting";
-import { COLOR_OPTIONS } from "@/app/_ui/color";
 import { DeleteSetting } from "@/app/_ui/delete-place";
 import { linksText } from "@/app/_ui/link-text";
 import {
@@ -9,6 +8,7 @@ import {
   SettingRow,
   TextSetting,
 } from "@/app/_ui/setting";
+import { SymbolSetting } from "@/app/_ui/symbol-button";
 import { getWorkspaceCatalogs } from "@/lib/catalogs";
 import {
   listProjectLeadCandidates,
@@ -117,14 +117,9 @@ export default async function ProjectSettingsPage({
           type="date"
           value={project.targetDate ?? ""}
         />
-        <SelectSetting
-          {...place}
-          setting="color"
-          label="Farbe"
-          value={project.color ?? ""}
-          options={COLOR_OPTIONS}
-          empty="Keine"
-        />
+        <SettingRow label="Symbol und Farbe">
+          <SymbolSetting kind="project" id={projectId} name={project.name} />
+        </SettingRow>
         {progress}
       </section>
       <section className="flex flex-col gap-2.5">

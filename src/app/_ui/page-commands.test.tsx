@@ -143,6 +143,7 @@ describe("the menu of a page", () => {
         .map(({ textContent }) => textContent),
     ).toEqual([
       "Umbenennen",
+      "Symbol ändern",
       "Unterseite anlegen",
       "Typ ändern",
       "Beobachten",
@@ -429,12 +430,24 @@ describe("the sheets", () => {
       ],
     });
     await choose("a", "An anderen Ort verschieben");
-    const select = screen.getByRole<HTMLSelectElement>("combobox");
-    expect([...select.options].map(({ text }) => text).slice(1)).toEqual([
-      "Shop (Projekt)",
-      "Lager (Teamspace)",
-    ]);
-    fireEvent.change(select, { target: { value: "p" } });
+    const pick = (name: string) => {
+      fireEvent.click(screen.getByRole("button", { name: /^Neuer Ort:/ }));
+      fireEvent.click(screen.getByRole("menuitemradio", { name }));
+    };
+    const asking = asked.length;
+    await submit("Weiter");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Wähle zuerst einen Ort.",
+    );
+    expect(asked).toHaveLength(asking);
+    fireEvent.click(screen.getByRole("button", { name: /^Neuer Ort:/ }));
+    expect(
+      screen
+        .getAllByRole("menuitemradio")
+        .map(({ textContent }) => textContent),
+    ).toEqual(["Shop", "Lager"]);
+    expect(screen.getByRole("group", { name: "Teamspaces" })).toBeDefined();
+    pick("Shop");
     answer = () => preview("s1", 3);
     await submit("Weiter");
     const shown = () => screen.getByRole("region", { name: "Vorschau" });
@@ -451,7 +464,7 @@ describe("the sheets", () => {
     fireEvent.click(copy());
 
     // The preview belongs to the place it was made for.
-    fireEvent.change(select, { target: { value: "q" } });
+    pick("Lager");
     expect(screen.queryByRole("region", { name: "Vorschau" })).toBeNull();
     await submit("Weiter");
     // What was chosen for the other place does not count here.

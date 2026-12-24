@@ -20,6 +20,7 @@ const hit = (id: string, title = id): ShownHit => ({
   id,
   title,
   titleMatches: [],
+  symbol: null,
   parent: null,
   path: null,
   workspace: { id: "w", name: "Werk" },

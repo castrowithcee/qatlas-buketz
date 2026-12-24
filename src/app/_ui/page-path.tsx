@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
 import { dropZone, type DropZone } from "./drag";
 import { Menu } from "./menu";
 
 export type PathStep = {
   href: string;
   name: string;
+  /** Before the name, decorative. */
+  sign?: ReactNode;
   /** What can be dropped on it. */
   zone?: DropZone;
 };
@@ -20,15 +23,16 @@ const ITEM =
 
 const slash = <span aria-hidden="true">/</span>;
 
-function Step({ href, name, zone }: PathStep) {
+function Step({ href, name, sign, zone }: PathStep) {
   return (
     <li className={ITEM}>
       <Link
         href={href}
         title={name}
         {...(zone && dropZone(zone))}
-        className="hover:text-fg min-h-target inline-flex max-w-44 min-w-0 items-center"
+        className="hover:text-fg min-h-target inline-flex max-w-44 min-w-0 items-center gap-1.5"
       >
+        {sign}
         <span className="truncate">{name}</span>
       </Link>
       {slash}
@@ -60,9 +64,11 @@ export function PagePath({
                 label={above}
                 look="quiet"
                 className="px-1.5!"
-                items={steps
-                  .slice(1, -1)
-                  .map(({ href, name }) => ({ id: href, label: name }))}
+                items={steps.slice(1, -1).map(({ href, name, sign }) => ({
+                  id: href,
+                  label: name,
+                  sign,
+                }))}
                 onSelect={(href) => router.push(href)}
               >
                 <span aria-hidden="true">…</span>

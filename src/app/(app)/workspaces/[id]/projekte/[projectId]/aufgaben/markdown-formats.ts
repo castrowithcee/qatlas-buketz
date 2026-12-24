@@ -7,6 +7,9 @@ import { isAllowedUrl } from "@/lib/pages/format/url";
 import { DELETED_TITLE, NO_TITLE } from "@/lib/pages/format/write-inline";
 import type { TargetTitle } from "@/lib/pages/content-titles";
 import type { LinkPreviewCard } from "@/lib/link-previews";
+import { signColor } from "@/lib/symbols/color";
+import { symbolImagePath, type PageSymbol } from "@/lib/symbols/rules";
+import { symbolHref } from "@/lib/symbols/sprite";
 
 type Checks = Record<string, (value: unknown) => boolean>;
 type Attributes = TextDirective["attributes"];
@@ -30,6 +33,33 @@ const element = (
   hProperties: Record<string, string | string[]> = {},
 ) => ({ ...node, data: { hName, hProperties } });
 
+/** An element without text. */
+const mark = (
+  hName: string,
+  hProperties: Record<string, string>,
+  children: PhrasingContent[] = [],
+): PhrasingContent => ({
+  type: "emphasis",
+  data: { hName, hProperties },
+  children,
+});
+
+/** The symbol of what is referred to, in place of the sign of its kind. */
+function symbolOf({ imageId, icon, color }: PageSymbol): PhrasingContent[] {
+  if (imageId) {
+    const src = symbolImagePath(imageId);
+    return [mark("img", { src, alt: "", "data-part": "symbol" })];
+  }
+  if (!icon) return [];
+  const properties = {
+    viewBox: "0 0 24 24",
+    "data-part": "symbol",
+    "aria-hidden": "true",
+    ...(color && { style: `color: ${signColor(color)}` }),
+  };
+  return [mark("svg", properties, [mark("use", { href: symbolHref(icon) })])];
+}
+
 /** A reference as the reader may see it, whatever its source calls it. */
 function reference(node: TextDirective, titles: TargetTitle[]): Nodes {
   const [kind, id] = Object.entries(node.attributes ?? {})[0] ?? [];
@@ -47,7 +77,9 @@ function reference(node: TextDirective, titles: TargetTitle[]): Nodes {
           ? `/api/v1/files/${found.id}/content`
           : undefined))
       : undefined;
+  const symbol = title?.trim() && found?.symbol ? symbolOf(found.symbol) : [];
   const shown: PhrasingContent[] = [
+    ...symbol,
     href
       ? {
           type: "link",
@@ -68,7 +100,10 @@ function reference(node: TextDirective, titles: TargetTitle[]): Nodes {
     );
   }
   return {
-    ...element(node, "span", { "data-kind": String(kind) }),
+    ...element(node, "span", {
+      "data-kind": String(kind),
+      ...(symbol.length > 0 && { "data-symbol": "" }),
+    }),
     children: shown,
   };
 }
@@ -131,20 +166,7 @@ export function showFormats(
             : [{ type: "text", value: preview?.title || href }];
         if (!isAllowedUrl(href)) return label;
         const icon: PhrasingContent[] = preview?.icon
-          ? [
-              {
-                type: "emphasis",
-                data: {
-                  hName: "img",
-                  hProperties: {
-                    src: preview.icon,
-                    alt: "",
-                    "data-part": "icon",
-                  },
-                },
-                children: [],
-              },
-            ]
+          ? [mark("img", { src: preview.icon, alt: "", "data-part": "icon" })]
           : [];
         // The host stays visible as a hint, because a title can deceive.
         const host = /^(https?|mailto|tel):/i.test(href)

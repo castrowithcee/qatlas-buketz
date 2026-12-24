@@ -33,7 +33,7 @@ function show(task: string[], children: string[] = []) {
   render(
     <>
       <a href={`/p/aufgaben/${two}`}>Zweite</a>
-      <TaskPane projectHref="/p" name="Umbau" color={null}>
+      <TaskPane projectHref="/p" id="p" name="Umbau" color={null}>
         Inhalt der Aufgabe
       </TaskPane>
     </>,

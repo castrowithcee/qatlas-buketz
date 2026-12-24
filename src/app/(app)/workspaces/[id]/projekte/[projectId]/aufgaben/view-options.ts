@@ -195,7 +195,12 @@ export function filterGroups(source: ViewSource): FilterGroup[] {
     },
     ...(source.acrossProjects
       ? [
-          { id: "projekt", name: "Projekt", options: source.projects ?? [] },
+          {
+            id: "projekt",
+            name: "Projekt",
+            options: source.projects ?? [],
+            kind: "project" as const,
+          },
           {
             id: "faellig",
             name: "Deadline",

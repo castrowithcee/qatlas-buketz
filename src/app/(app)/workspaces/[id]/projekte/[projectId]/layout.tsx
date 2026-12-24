@@ -102,6 +102,7 @@ export default async function ProjectLayout({
       </PlacePage>
       <TaskPane
         projectHref={projectPath(id, projectId)}
+        id={projectId}
         name={project.name}
         color={project.color}
       >

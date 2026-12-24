@@ -1,6 +1,7 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { search } from "@/lib/search";
+import type { PageSymbol } from "@/lib/symbols/rules";
 import type { LinkKind, LinkTarget } from "./address";
 import { seesObject, UUID } from "./read";
 
@@ -11,6 +12,8 @@ import { seesObject, UUID } from "./read";
 
 export type TargetHit = LinkTarget & {
   title: string;
+  /** Of a page or project. */
+  symbol: PageSymbol | null;
   /** Name of the project or teamspace. */
   place: string;
   /** Somebody who sees the source does not see this one. A link gives no access. */
@@ -96,6 +99,7 @@ export async function findLinkTargets(
     kind: hit.kind as LinkKind,
     id: hit.id,
     title: hit.title,
+    symbol: hit.symbol,
     place: hit.place!.name,
     restricted: restricted.has(hit.id),
   }));

@@ -2,6 +2,8 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { PlaceKind } from "@/lib/permissions";
 import { withSharedPages } from "@/lib/shares/access";
+import { selectSymbolsOf } from "@/lib/symbols/read";
+import type { PageSymbol } from "@/lib/symbols/rules";
 import { entryActor, type EntryActor, type ImportedAuthor } from "@/lib/tasks";
 import {
   instant,
@@ -113,6 +115,8 @@ export type SearchHit = {
   /** Of the object it is a part of, where it has none itself, such as a comment. */
   title: string;
   titleMatches: TextMatch[];
+  /** What stands beside its name. Null without a symbol, for a kind without one and in the trash. */
+  symbol: PageSymbol | null;
   /** What the object is a part of, such as the task of a comment. */
   parent: { kind: SearchKind; id: string } | null;
   /**
@@ -182,7 +186,10 @@ type Found = {
   byText: boolean;
 };
 
-type Row = Omit<SearchHit, "titleMatches" | "excerpt" | "deletion"> & {
+type Row = Omit<
+  SearchHit,
+  "titleMatches" | "symbol" | "excerpt" | "deletion"
+> & {
   deletion?: Deletion;
   ownTitle: boolean;
   part: string;
@@ -263,10 +270,15 @@ export function search(
     const rows = hits.flatMap(
       ({ kind, id }) => rowOf.get(`${kind} ${id}`) ?? [],
     );
+    const symbolOf = await selectSymbolsOf(
+      client,
+      rows.filter(({ kind }) => WITH_SYMBOL.has(kind)).map(({ id }) => id),
+    );
     return {
       items: rows.map(
         ({ ownTitle, part, cutStart, cutEnd, ...hit }): SearchHit => ({
           ...hit,
+          symbol: symbolOf(hit.id),
           deletion: hit.deletion ?? null,
           titleMatches: ownTitle
             ? findMatches(hit.title, pattern?.js ?? null)
@@ -306,6 +318,13 @@ export function search(
     };
   });
 }
+
+const WITH_SYMBOL = new Set<SearchKind>([
+  "page",
+  "project",
+  "teamspace",
+  "base",
+]);
 
 /** A heading can be as long as any text, so only its beginning is returned. */
 const HEADING_LENGTH = 500;

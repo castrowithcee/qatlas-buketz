@@ -2,9 +2,9 @@
 
 import { usePathname } from "next/navigation";
 import { DataTable } from "@/app/_ui/data-table";
-import { Icon } from "@/app/_ui/icons";
 import type { NavWorkspace } from "@/app/_ui/nav-entries";
 import { useRowActions } from "@/app/_ui/sidebar-actions";
+import { Sign } from "@/app/_ui/symbol";
 import { basePath } from "@/lib/auth/routes";
 import type { WorkspaceBase } from "@/lib/bases";
 
@@ -28,7 +28,7 @@ export function BaseList({
         name={({ name }) => name}
         renderName={({ id }, usual) => rows.field("base", id) ?? usual}
         href={({ id }) => basePath(workspace.id, id)}
-        icon={() => <Icon name="database" className="text-muted size-4" />}
+        icon={({ id }) => <Sign kind="base" id={id} />}
         subline={({ tables, entryCount }) =>
           `${counted(tables.length, "Tabelle", "Tabellen")}, ${counted(entryCount ?? 0, "Eintrag", "Einträge")}`
         }

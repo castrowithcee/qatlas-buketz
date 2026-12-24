@@ -203,4 +203,24 @@ describe("chips", () => {
     );
     expect(shown).not.toContain("target=");
   });
+
+  it("have the symbol of what they name, but not of what is hidden", () => {
+    const show = (title: string | null) =>
+      renderToStaticMarkup(
+        <SafeMarkdown
+          titles={[
+            {
+              kind: "page",
+              id,
+              title,
+              symbol: { icon: "wine", color: "#4a7fe0", imageId: null },
+            },
+          ]}
+        >{`:ref[t]{page="${id}"}`}</SafeMarkdown>,
+      );
+    expect(show("Ziel")).toMatch(
+      /data-symbol=""><svg [^>]*data-part="symbol"[^>]*><use href="[^"]*#wine">/,
+    );
+    expect(show(null)).not.toContain("symbol");
+  });
 });

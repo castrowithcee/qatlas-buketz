@@ -7,6 +7,7 @@ import { Button } from "../button";
 import { download } from "../download";
 import { Menu, type MenuItem } from "../menu";
 import { RowPulled } from "../swipe-row";
+import { Sign } from "../symbol";
 import { useFileCommands } from "./commands";
 import { PLACE_GROUPS, type Spot, type Subject } from "./subject";
 
@@ -143,6 +144,7 @@ export function AddMenu({ only }: { only?: Step }) {
           .map(({ id, name }) => ({
             id,
             label: name,
+            sign: <Sign kind={wanted} id={id} />,
             group,
           })),
       )

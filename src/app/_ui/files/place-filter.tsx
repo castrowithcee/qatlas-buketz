@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { filesPath } from "@/lib/auth/routes";
 import { Menu } from "../menu";
+import { Sign } from "../symbol";
 import { PLACE_GROUPS, PLACE_PARAM, type FilePlace } from "./subject";
 
 /** Narrows the files of the workspace down to some places, which stand in the address. */
@@ -48,6 +49,7 @@ export function PlaceFilter({
             .map(({ id, name }) => ({
               id,
               label: name,
+              sign: <Sign kind={wanted} id={id} />,
               checked: ids.includes(id),
               toggle: true,
               keep: true,

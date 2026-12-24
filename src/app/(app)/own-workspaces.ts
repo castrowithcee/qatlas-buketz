@@ -60,6 +60,7 @@ export const ownWorkspaces = cache(async () => {
         canManageGroups,
         canManageRoles,
         canViewUsage,
+        canRename,
         inPersonal,
       ] = await Promise.all([
         workspaceProjects(workspace.id),
@@ -73,6 +74,7 @@ export const ownWorkspaces = cache(async () => {
         may("groups.manage"),
         may("roles.manage"),
         may("usage.view"),
+        may("places.manage"),
         ownProjects(workspace.id),
       ]);
       // Null: the membership ended between the two reads.
@@ -92,6 +94,7 @@ export const ownWorkspaces = cache(async () => {
           canManageGroups,
           canManageRoles,
           canViewUsage,
+          canRename,
           hasPersonal:
             (!!personal && (personal.canOpen || personal.areas.length > 0)) ||
             personalProjects.length > 0,

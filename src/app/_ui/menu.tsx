@@ -23,6 +23,8 @@ export type MenuItem = {
   text?: string;
   disabled?: boolean;
   icon?: IconName;
+  /** In place of an icon, such as the symbol of a project. Decorative. */
+  sign?: ReactNode;
   /** One of several that can be chosen. */
   checked?: boolean;
   /** With `checked`: on or off by itself. */
@@ -78,12 +80,13 @@ export function MenuItems({
       onClick={() => onSelect(item)}
       className={`hover:bg-hover focus-visible:bg-hover min-h-target flex w-full items-center gap-2.5 rounded-[0.375rem] px-[0.5625rem] py-1 text-left text-sm focus-visible:-outline-offset-2 disabled:opacity-60 max-md:min-h-12 max-md:gap-3.5 max-md:px-3 max-md:text-base ${item.danger ? "text-negative" : ""}`}
     >
-      {item.icon && (
-        <Icon
-          name={item.icon}
-          className={`size-4 ${item.danger ? "" : "text-muted"}`}
-        />
-      )}
+      {item.sign ??
+        (item.icon && (
+          <Icon
+            name={item.icon}
+            className={`size-4 ${item.danger ? "" : "text-muted"}`}
+          />
+        ))}
       <span className="min-w-0 flex-1 break-words">{item.label}</span>
       {item.checked && <Icon name="check" />}
       {item.more && <Icon name="chevron" className="size-3 -rotate-90" />}
@@ -344,6 +347,7 @@ export function Menu({
   searchable,
   footer,
   description,
+  autoFocus = false,
 }: {
   label: string;
   items: MenuItem[];
@@ -362,6 +366,8 @@ export function Menu({
   footer?: ReactNode;
   /** See MenuPopover; it describes the trigger as well. */
   description?: string;
+  /** The trigger has the focus when the sheet around it opens. */
+  autoFocus?: boolean;
 }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -371,6 +377,7 @@ export function Menu({
     <>
       <Button
         ref={button}
+        data-autofocus={autoFocus ? "" : undefined}
         look={look}
         compact={compact}
         className={`${look === "primary" ? "" : "aria-expanded:bg-active"} ${className ?? ""}`}

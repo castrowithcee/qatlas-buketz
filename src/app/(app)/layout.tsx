@@ -8,7 +8,8 @@ import { saveOpenAsAction } from "@/app/_ui/open-as-actions";
 import { getOpenAs } from "@/lib/accounts/open-as";
 import { getInstanceAdminStatus } from "@/lib/auth/instance-admin";
 import { requireSession } from "@/lib/auth/page";
-import { ownWorkspaces } from "./own-workspaces";
+import { listPlaceSymbols } from "@/lib/symbols";
+import { currentActor, ownWorkspaces } from "./own-workspaces";
 
 // Taking a change back is offered on every page. An action that the page does not know would
 // be answered with the page that does, in place of the shown one.
@@ -21,8 +22,10 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const { user } = await requireSession();
-  const [workspaces, { admin }, openAs, jar] = await Promise.all([
+  const actor = await currentActor();
+  const [workspaces, symbols, { admin }, openAs, jar] = await Promise.all([
     ownWorkspaces(),
+    actor ? listPlaceSymbols(actor) : {},
     getInstanceAdminStatus(user.id),
     getOpenAs({ accountId: user.id }),
     cookies(),
@@ -31,6 +34,7 @@ export default async function AppLayout({
     <AppFrame
       account={{ id: user.id, name: user.name || user.email, admin }}
       prefs={devicePrefs((name) => jar.get(name)?.value)}
+      symbols={symbols}
       workspaces={workspaces.map(
         ({
           id,
@@ -41,6 +45,7 @@ export default async function AppLayout({
           canCreate,
           canCreateTeamspace,
           canCreateBase,
+          canRename,
           hasPersonal,
           hasShared,
           personalProjects,
@@ -59,6 +64,7 @@ export default async function AppLayout({
           canCreate,
           canCreateTeamspace,
           canCreateBase,
+          canRename,
           hasPersonal,
           hasShared,
           personalProjects,

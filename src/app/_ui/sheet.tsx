@@ -112,8 +112,8 @@ export function Sheet({
   onClose: () => void;
   /** null: no footer. */
   footer?: ReactNode;
-  /** A dialog that shows content, such as a preview, instead of a few inputs. */
-  wide?: boolean;
+  /** A dialog that shows content, such as a preview, instead of a few inputs. "extra" has room for two columns. */
+  wide?: boolean | "extra";
   children: ReactNode;
 }) {
   const ref = useDialog();
@@ -125,7 +125,7 @@ export function Sheet({
       tabIndex={-1}
       aria-labelledby={titleId}
       {...closeRequests(onClose)}
-      className={`text-fg bg-surface rounded-t-sheet backdrop:bg-scrim sm:rounded-sheet mt-auto mb-0 max-h-[88dvh] w-full max-w-none flex-col overflow-hidden shadow-lg open:flex sm:m-auto ${wide ? "sm:max-w-3xl" : "sm:max-w-md"}`}
+      className={`text-fg bg-surface rounded-t-sheet backdrop:bg-scrim sm:rounded-sheet mt-auto mb-0 max-h-[88dvh] w-full max-w-none flex-col overflow-hidden shadow-lg open:flex sm:m-auto ${wide === "extra" ? "sm:max-w-[min(61.25rem,calc(100vw-3rem))]" : wide ? "sm:max-w-3xl" : "sm:max-w-md"}`}
     >
       <PullHandle className="mx-auto mt-2 -mb-1.5 sm:hidden" />
       <header className="flex min-h-14 items-center justify-between gap-2 py-1 pr-3 pl-5">

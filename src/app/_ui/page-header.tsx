@@ -23,7 +23,7 @@ export function PageHeader({
   crumb?: { href: string; label: string };
   /** Shown in place of the title, such as the field that renames. */
   titleField?: ReactNode;
-  /** Decorative sign before the title. */
+  /** Sign before the title, decorative unless it can be used. */
   icon?: ReactNode;
   menu?: ReactNode;
   /** A `Button` with `compact` shows only its icon on a phone. */
@@ -57,11 +57,7 @@ export function PageHeader({
             <span aria-hidden="true">/</span>
           </p>
         )}
-        {icon && (
-          <span aria-hidden="true" className="flex shrink-0">
-            {icon}
-          </span>
-        )}
+        {icon && <span className="flex shrink-0">{icon}</span>}
         {titleField ?? (
           <Title className="max-w-full min-w-0 text-xl leading-[1.625rem] font-[650] tracking-tight break-words">
             {titleHref ? <Link href={titleHref}>{title}</Link> : title}

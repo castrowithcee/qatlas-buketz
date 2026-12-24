@@ -160,11 +160,15 @@ export const numberOf = (value: unknown): number | null =>
 /** How long somebody may pause within one bundle. */
 const PAUSE_MS = 15 * 60_000;
 
-/** The account together with the token; nobody can be told apart from a deleted account. */
+/** The account together with the token or a rule; nobody can be told apart from a deleted account. */
 const whoOf = ({ id, actors }: HistoryEntry) =>
   actors.length > 0 && actors.every(({ account }) => account?.id)
     ? JSON.stringify(
-        actors.map(({ account, tokenName }) => [account!.id, tokenName]),
+        actors.map(({ account, tokenName, byRule }) => [
+          account!.id,
+          tokenName,
+          Boolean(byRule),
+        ]),
       )
     : id;
 

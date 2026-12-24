@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useScript } from "@/app/_ui/sidebar-actions";
+import { useScript } from "@/app/_ui/use-script";
 import { Icon } from "@/app/_ui/icons";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { useMedia } from "@/app/_ui/use-media";

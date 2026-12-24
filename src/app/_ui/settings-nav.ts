@@ -27,6 +27,8 @@ export type SettingsEntry = { title: string; href: string; icon: IconName };
 export type SettingsFrame = {
   /** Heading of the list: the workspace, the instance or the own account. */
   title: string;
+  /** Of the workspace, for its symbol. */
+  workspaceId?: string;
   entries: SettingsEntry[];
 };
 
@@ -137,7 +139,7 @@ export function settingsFrame(
       workspace.canManageCatalogs &&
       within(pathname, workspaceCatalogsPath(workspace.id));
     if (isCatalogs || entries.some(({ href }) => within(pathname, href))) {
-      return { title: workspace.name, entries };
+      return { title: workspace.name, workspaceId: workspace.id, entries };
     }
   }
   return null;
