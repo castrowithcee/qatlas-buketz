@@ -128,6 +128,23 @@ export type GuestBoard = LiveBoardContent & {
   canDraw: boolean;
 };
 
+/** What stands around the elements of the board, without them. */
+export async function readGuestBoardFrame(
+  session: string,
+): Promise<Pick<GuestBoard, "name" | "look" | "canDraw"> | null> {
+  if (!SECRET.test(session)) return null;
+  const { rows } = await readPublic((client) =>
+    client.query<Pick<GuestBoard, "name" | "look" | "canDraw">>(
+      `SELECT ${FRAME} FROM app.read_board_as_guest($1)`,
+      [hashOf(session)],
+    ),
+  );
+  return rows[0] ?? null;
+}
+
+const FRAME = `name, json_build_object('background', background, 'gridSize', grid_size,
+    'gridEnabled', grid_enabled) AS look, may_draw AS "canDraw"`;
+
 async function selectBoard(
   client: PoolClient,
   session: string,
@@ -135,9 +152,7 @@ async function selectBoard(
   const { rows } = await client.query<
     Omit<GuestBoard, "updates"> & StoredUpdates
   >(
-    `SELECT name, json_build_object('background', background, 'gridSize', grid_size,
-              'gridEnabled', grid_enabled) AS look,
-            may_draw AS "canDraw", revision, generation, state_revision AS "stateRevision", format,
+    `SELECT ${FRAME}, revision, generation, state_revision AS "stateRevision", format,
             state, changes
        FROM app.read_board_as_guest($1)`,
     [hashOf(session)],

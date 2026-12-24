@@ -1,3 +1,4 @@
+import type { Actor } from "@/lib/auth/actor";
 import {
   checkLiveBoardAccess,
   checkLiveBoards,
@@ -23,6 +24,7 @@ import {
   readLiveDescriptionChanges,
   storeLiveDescription,
 } from "@/lib/tasks";
+import { checkGuests, type GuestLiveAccess } from "./guests";
 
 /** What can be open: the content of a page, the description of a task or a board. */
 type DocumentKind = "page" | "task" | "board";
@@ -36,14 +38,28 @@ type AddressOf<Kind extends DocumentKind> = {
   name: string;
 };
 export type PageAddress = AddressOf<"page" | "task">;
-export type BoardAddress = AddressOf<"board">;
+export type BoardAddress = AddressOf<"board"> & {
+  /** Of the link through which guests come. Without one the address is only for accounts. */
+  guestLink?: string;
+};
 export type Address = PageAddress | BoardAddress;
 
-const PATH =
-  /^\/collab\/(?:(tasks|boards)\/)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const PATH = new RegExp(`^/collab/(?:(tasks|boards)/)?(${UUID})$`);
+const GUEST_PATH = new RegExp(`^/collab/boards/(${UUID})/gast/(${UUID})$`);
 
 export function readAddress(url: string): Address | null {
-  const [, folder, id] = PATH.exec(new URL(url).pathname) ?? [];
+  const { pathname } = new URL(url);
+  const [, board, guestLink] = GUEST_PATH.exec(pathname) ?? [];
+  if (board) {
+    return {
+      kind: "board",
+      id: board,
+      name: collabBoardName(board),
+      guestLink,
+    };
+  }
+  const [, folder, id] = PATH.exec(pathname) ?? [];
   if (!id) return null;
   if (folder === "boards") {
     return { kind: "board", id, name: collabBoardName(id) };
@@ -101,8 +117,17 @@ export const DOCUMENTS = {
   },
 };
 
+/** With whose rights something is read or stored: those of an account, or of a guest on the board. */
+export type Reader = Actor | { guestSession: string };
+
 type Who = { accountId: string; sessionId: string };
-export type OpenConnection = Who & { address: Address };
+type MemberConnection = Who & { address: Address };
+type GuestConnection = { guestSession: string; address: Address };
+export type OpenConnection = MemberConnection | GuestConnection;
+const isOfGuest = (it: OpenConnection): it is GuestConnection =>
+  "guestSession" in it;
+const isOfMember = (it: OpenConnection): it is MemberConnection =>
+  !isOfGuest(it);
 
 const CHECKS: Record<
   DocumentKind,
@@ -121,16 +146,24 @@ const CHECKS: Record<
 /** What connections may do now, in the order asked. */
 export async function checkConnections(
   connections: OpenConnection[],
-): Promise<LiveAccess[]> {
-  const byKind = Map.groupBy(connections, ({ address }) => address.kind);
+): Promise<(LiveAccess | GuestLiveAccess)[]> {
+  const guests = connections.filter(isOfGuest);
+  const byKind = Map.groupBy(
+    connections.filter(isOfMember),
+    ({ address }) => address.kind,
+  );
   // Asked about nobody at all, the database still has to show that it answers.
-  if (byKind.size === 0) byKind.set("page", []);
-  const answers = new Map<OpenConnection, LiveAccess>();
+  if (connections.length === 0) byKind.set("page", []);
+  const answers = new Map<OpenConnection, LiveAccess | GuestLiveAccess>();
   for (const [kind, all] of byKind) {
     const found = await CHECKS[kind](
       all.map(({ address, ...who }) => ({ ...who, id: address.id })),
     );
     all.forEach((it, n) => answers.set(it, found[n]!));
+  }
+  if (guests.length > 0) {
+    const found = await checkGuests(guests.map((it) => it.guestSession));
+    guests.forEach((it, n) => answers.set(it, found[n]!));
   }
   return connections.map((it) => answers.get(it)!);
 }

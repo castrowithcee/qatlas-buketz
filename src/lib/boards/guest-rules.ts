@@ -15,6 +15,16 @@ export const GUEST_LIMITS = {
   /** Per link, for whoever holds the connections. */
   guestsAtOnce: 50,
   sessionsPerHour: 200,
+  /** Connections at once: of one session, to one board, from one address and of all guests together. */
+  sessionConnections: 4,
+  boardConnections: 100,
+  addressConnections: 100,
+  connections: 300,
+  /** Per address and minute, for a whole workshop behind one: requests, and attempts to connect. */
+  addressRequests: 1_200,
+  addressConnects: 300,
+  /** Per address and quarter of an hour. Only those that did not let anybody in count. */
+  failedJoins: 60,
   /** Per session, what was refused by the storage included. */
   images: 20,
   imageBytes: 5_000_000,

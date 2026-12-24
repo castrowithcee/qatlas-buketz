@@ -1,7 +1,6 @@
 import type { Document } from "@hocuspocus/server";
 import * as Y from "yjs";
-import type { Actor } from "@/lib/auth/actor";
-import type { Address } from "./documents";
+import type { Address, Reader } from "./documents";
 import type { Peer } from "./peer";
 
 /**
@@ -21,33 +20,32 @@ export abstract class OpenDocument<Status = unknown> {
   ) {}
 
   /**
-   * Stores changes in the name of the actor and then hands them out. Throws when that fails. Which
+   * Stores changes in the name of the reader and then hands them out. Throws when that fails. Which
    * ones is asked when it is their turn. Null when there are none by then. `connection` is the key of
    * the peer they come from.
    */
   abstract store(
-    actor: Actor,
+    reader: Reader,
     connection: string,
     takeChanges: () => Uint8Array[],
   ): Promise<Status | null>;
 
-  /** Reads what others stored since. False when the actor does not see it. */
-  protected abstract readOn(actor: Actor): Promise<boolean>;
+  /** Reads what others stored since. False when the reader does not see it. */
+  protected abstract readOn(reader: Reader): Promise<boolean>;
 
   /** Reads what others stored, with the rights of whoever has it open. */
   catchUp(revision = Infinity): Promise<void> {
     return this.inTurn(async () => {
-      const connections = this.document.getConnections();
-      const actors = new Map(
-        connections.map(({ context }) => {
-          const { actor } = (context as { peer: Peer }).peer.account!;
-          return [actor.accountId, actor];
-        }),
-      );
-      for (const actor of actors.values()) {
+      const peers = this.document
+        .getConnections()
+        .map(({ context }) => (context as { peer: Peer }).peer)
+        // Guests last: they share few connections to the database.
+        .sort((a, b) => Number(!!a.guest) - Number(!!b.guest));
+      const readers = new Map(peers.map(({ who, reader }) => [who, reader]));
+      for (const reader of readers.values()) {
         if (this.revision >= revision) return;
         // Somebody else may still see it.
-        if (await this.readOn(actor)) return;
+        if (await this.readOn(reader)) return;
       }
     });
   }

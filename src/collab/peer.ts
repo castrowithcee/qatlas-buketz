@@ -9,7 +9,8 @@ import {
   COLLAB_PRESENCE_PER_SECOND,
   type CollabClose,
 } from "@/lib/pages/collab-protocol";
-import type { Address } from "./documents";
+import type { Address, OpenConnection, Reader } from "./documents";
+import type { Guest } from "./guests";
 
 /** How long a browser may take to answer that the connection ends. */
 const CLOSE_MS = 2_000;
@@ -46,8 +47,9 @@ export class Peer implements WebSocketLike {
   isEnded = false;
   /** Whether it has sent what it signs in with. */
   hasAsked = false;
-  /** Known once it is let in, like the next two. */
+  /** One of the two is known once it is let in, like the next two. */
   account?: { actor: Actor; sessionId: string; name: string };
+  guest?: Guest;
   /** Of what it has open. Known after the first answer of AccessWatch. */
   workspaceId?: string;
   canEdit = false;
@@ -66,6 +68,7 @@ export class Peer implements WebSocketLike {
   hasNames = false;
   hasStaleNames = false;
   private presence = { since: 0, count: 0 };
+  private expiry: NodeJS.Timeout | undefined;
   /** Changes that build on something this browser has not sent yet, without a confirmation. */
   readonly incomplete: Uint8Array[] = [];
 
@@ -82,6 +85,34 @@ export class Peer implements WebSocketLike {
     private readonly terminate: () => void,
     private readonly onEnd: () => void,
   ) {}
+
+  get isLetIn(): boolean {
+    return !!(this.account ?? this.guest);
+  }
+
+  /** Whose rights count, only for one that is let in like the next three. */
+  get reader(): Reader {
+    return this.account?.actor ?? { guestSession: this.guest!.session };
+  }
+  /** The same for all connections of an account or of a guest. */
+  get who(): string {
+    return this.account?.actor.accountId ?? this.guest!.session;
+  }
+  /** What AccessWatch asks about. */
+  get asOpen(): OpenConnection {
+    const { account, guest, address } = this;
+    return account
+      ? {
+          accountId: account.actor.accountId,
+          sessionId: account.sessionId,
+          address,
+        }
+      : { guestSession: guest!.session, address };
+  }
+  /** Whether it gets to know what the others are called. A guest does, but nothing else of them. */
+  get seesNames(): boolean {
+    return this.canSeeHistory || !!this.guest;
+  }
 
   /** Whether it is not known right now what it may see. */
   get isHeld(): boolean {
@@ -116,11 +147,21 @@ export class Peer implements WebSocketLike {
   end({ code, reason }: CollabClose): void {
     if (this.isEnded) return;
     this.isEnded = true;
+    clearTimeout(this.expiry);
     this.held?.end();
     this.held = null;
     this.socket.close(code, reason);
     setTimeout(this.terminate, CLOSE_MS).unref();
     this.onEnd();
+  }
+
+  /** Of a guest: when the link or the session is over, unless told otherwise until then. */
+  endAt(time: number): void {
+    clearTimeout(this.expiry);
+    this.expiry = setTimeout(
+      () => this.end(COLLAB_CLOSE.guestEnded),
+      time - Date.now(),
+    ).unref();
   }
 
   /** Without a word, for who has not signed in. The browser comes back as after any lost connection. */

@@ -10,12 +10,15 @@ import crossws from "crossws/adapters/node";
 import * as decoding from "lib0/decoding";
 import { messageYjsSyncStep1, messageYjsUpdate } from "y-protocols/sync";
 import { getSessionFor } from "@/lib/auth/access";
-import { accountActor, type Actor } from "@/lib/auth/actor";
+import { accountActor } from "@/lib/auth/actor";
 import { readAuthEnv } from "@/lib/auth/config";
-import { readLiveBoard, type StoreLiveBoardResult } from "@/lib/boards";
+import { readGuestBoard, readLiveBoard } from "@/lib/boards";
 import { errorFields, log } from "@/lib/log";
 import type { StoreLiveResult } from "@/lib/pages";
-import { sessionOrAddressLimit } from "@/lib/rate-limit/clients";
+import {
+  guestConnectLimit,
+  sessionOrAddressLimit,
+} from "@/lib/rate-limit/clients";
 import { memoryLimit } from "@/lib/rate-limit/memory";
 import {
   COLLAB_CLOSE,
@@ -35,8 +38,10 @@ import {
   readAddress,
   readToken,
   type Address,
+  type Reader,
 } from "./documents";
-import { OpenBoard } from "./open-board";
+import { admitGuest, isFullFor } from "./guests";
+import { OpenBoard, type StoreBoardStatus } from "./open-board";
 import type { OpenDocument } from "./open-document";
 import { OpenPage } from "./open-page";
 import { Peer, type QueueLimit, type Waiting } from "./peer";
@@ -53,15 +58,21 @@ const LIMITS = {
   connectionsPerPage: 200,
   /** Connections that are not let in yet, and how long they have for that. */
   strangers: 500,
+  /** The same for guests of boards. How many are let in stands in GUEST_LIMITS, beside these here. */
+  strangeGuests: 100,
   signInMs: 10_000,
   signInQueue: { messages: 100, bytes: COLLAB_SIGN_IN_MAX_BYTES } as QueueLimit,
   queue: { messages: 1_000, bytes: 4 * COLLAB_MESSAGE_MAX_BYTES } as QueueLimit,
+  guestQueue: {
+    messages: 1_000,
+    bytes: 2 * COLLAB_MESSAGE_MAX_BYTES,
+  } as QueueLimit,
   heartbeatMs: COLLAB_HEARTBEAT_MS,
 };
 
 type Context = { peer: Peer };
 
-type StoreStatus = StoreLiveResult["status"] | StoreLiveBoardResult["status"];
+type StoreStatus = StoreLiveResult["status"] | StoreBoardStatus;
 
 const CLOSE_AFTER: Record<
   Exclude<StoreStatus, "stored" | "incomplete">,
@@ -69,6 +80,8 @@ const CLOSE_AFTER: Record<
 > = {
   forbidden: COLLAB_CLOSE.forbidden,
   archived: COLLAB_CLOSE.archived,
+  view_only: COLLAB_CLOSE.forbidden,
+  ended: COLLAB_CLOSE.guestEnded,
   not_found: COLLAB_CLOSE.notFound,
   outdated_generation: COLLAB_CLOSE.generation,
   invalid_change: COLLAB_CLOSE.invalidChange,
@@ -81,6 +94,8 @@ const CLOSE_AFTER: Record<
 const OF_ALL_CHANGES: ReadonlySet<StoreStatus> = new Set([
   "forbidden",
   "archived",
+  "view_only",
+  "ended",
   "not_found",
   "outdated_generation",
 ]);
@@ -132,7 +147,9 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
     shareNames(peer, othersOn(peer.address, peer)),
   );
   /** In the order they came. */
-  const strangers = new Set<Peer>();
+  const strangers = { members: new Set<Peer>(), guests: new Set<Peer>() };
+  const strangersLike = ({ address }: Peer) =>
+    "guestLink" in address ? strangers.guests : strangers.members;
   /** By the name of the document. One without an entry could not be loaded. */
   const documents = new Map<string, OpenDocument<StoreStatus>>();
 
@@ -157,20 +174,24 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
     }
   }
 
-  /** Null when the actor does not see it. */
+  /** Null when the reader does not see it. */
   async function open(
     document: Document,
     address: Address,
-    actor: Actor,
+    reader: Reader,
   ): Promise<OpenDocument<StoreStatus> | null> {
     const onApplied = (after: number, upTo: number) =>
       void reportAgents(address, after, upTo);
     if (address.kind !== "board") {
+      if ("guestSession" in reader) return null;
       const { read } = DOCUMENTS[address.kind];
-      const content = await read(actor, address.id);
+      const content = await read(reader, address.id);
       return content && new OpenPage(document, address, content, onApplied);
     }
-    const content = await readLiveBoard(actor, address.id);
+    const content =
+      "guestSession" in reader
+        ? await readGuestBoard(reader.guestSession)
+        : await readLiveBoard(reader, address.id);
     if (!content) return null;
     const board: OpenBoard = new OpenBoard(
       document,
@@ -224,26 +245,33 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       );
       if ("code" in admitted) end(peer, admitted);
       if (peer.isEnded) throw COLLAB_CLOSE.later;
-      if (
-        watch.count >= limits.connections ||
-        watch.countOf(peer.address) >= limits.connectionsPerPage
-      ) {
-        log("warn", "collab full", { count: watch.count });
+      const { account, guest, canEdit } = admitted;
+      const isFull = guest
+        ? isFullFor(guest, watch.guests())
+        : watch.countMembers() >= limits.connections ||
+          watch.countMembers(peer.address) >= limits.connectionsPerPage;
+      if (isFull) {
+        log("warn", "collab full", {
+          count: watch.countMembers(),
+          guests: watch.guests().length,
+        });
         end(peer, COLLAB_CLOSE.full);
       }
-      strangers.delete(peer);
-      peer.account = admitted;
-      peer.canEdit = admitted.canEdit;
+      strangersLike(peer).delete(peer);
+      peer.account = account;
+      peer.guest = guest;
+      peer.workspaceId = guest?.workspaceId;
+      peer.canEdit = canEdit;
       peer.limitMessage(COLLAB_MESSAGE_MAX_BYTES);
       watch.add(peer);
       joinPage(peer, othersOn(peer.address, peer));
-      connectionConfig.readOnly = !admitted.canEdit;
+      connectionConfig.readOnly = !canEdit;
     },
 
     async onLoadDocument({ document, documentName, context: { peer } }) {
       const { address } = peer;
       try {
-        const opened = await open(document, address, peer.account!.actor);
+        const opened = await open(document, address, peer.reader);
         if (!opened) return;
         documents.set(documentName, opened);
         document.on("destroy", () => {
@@ -339,7 +367,7 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       if (!peer.canEdit) return false;
       let bundle: Waiting[] = [];
       const status = await opened
-        .store(peer.account!.actor, peer.key, () => {
+        .store(peer.reader, peer.key, () => {
           bundle = peer.bundle();
           const changes = bundle.map(({ change }) => change!);
           return changes.length > 0 ? [...peer.incomplete, ...changes] : [];
@@ -359,12 +387,13 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       }
       const mayStillRead =
         status === "archived" ||
+        status === "view_only" ||
         // In the trash.
         (status === "not_found" && peer.address.kind === "task");
       if (mayStillRead && !hasAsked) {
         // The rights decide what becomes of the connection.
         hasAsked = true;
-        watch.changed(peer.account!.actor.accountId);
+        watch.changed(peer.who);
         continue;
       }
       if (bundle.length > 1 && !OF_ALL_CHANGES.has(status)) {
@@ -404,8 +433,12 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
         if (headers.get("origin") !== origin) {
           return new Response(null, { status: 403 });
         }
-        if (!readAddress(url)) return new Response(null, { status: 404 });
-        const { key, capacity } = sessionOrAddressLimit(headers);
+        const address = readAddress(url);
+        if (!address) return new Response(null, { status: 404 });
+        const { key, capacity } =
+          "guestLink" in address
+            ? guestConnectLimit(headers)
+            : sessionOrAddressLimit(headers);
         const seconds = refusedFor(key, capacity);
         if (seconds > 0) {
           // To the browser a connection that failed, so it comes back by itself.
@@ -427,10 +460,15 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
         const client = hocuspocus.handleConnection(peer, request, { peer });
         connections.set(socket, { peer, client });
         setTimeout(() => {
-          if (!peer.account) peer.end(COLLAB_CLOSE.later);
+          if (!peer.isLetIn) peer.end(COLLAB_CLOSE.later);
         }, limits.signInMs).unref();
-        strangers.add(peer);
-        if (strangers.size > limits.strangers) dropStranger();
+        strangersLike(peer).add(peer);
+        if (strangers.members.size > limits.strangers) {
+          dropStranger(strangers.members);
+        }
+        if (strangers.guests.size > limits.strangeGuests) {
+          dropStranger(strangers.guests);
+        }
       },
       message(socket, message) {
         const { peer, client } = connections.get(socket)!;
@@ -458,7 +496,11 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
           !peer.take(
             data,
             read.change,
-            peer.account ? limits.queue : limits.signInQueue,
+            peer.account
+              ? limits.queue
+              : peer.guest
+                ? limits.guestQueue
+                : limits.signInQueue,
           )
         ) {
           return peer.end(COLLAB_CLOSE.later);
@@ -467,9 +509,9 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       },
       close(socket, { code = 1005, reason = "" }) {
         const { peer, client } = connections.get(socket)!;
-        strangers.delete(peer);
+        strangersLike(peer).delete(peer);
         // Of somebody who was let in, what has arrived is still stored. onDisconnect comes after that.
-        if (!peer.account) peer.end(COLLAB_CLOSE.later);
+        if (!peer.isLetIn) peer.end(COLLAB_CLOSE.later);
         client.handleClose({ code, reason });
       },
     },
@@ -479,10 +521,10 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
    * The oldest that has not even asked to be let in, so nobody can take all places for long. Who has
    * asked gets an answer soon and leaves the place then.
    */
-  function dropStranger() {
-    for (const peer of strangers) {
+  function dropStranger(among: Set<Peer>) {
+    for (const peer of among) {
       if (peer.hasAsked && !peer.isEnded) continue;
-      strangers.delete(peer);
+      among.delete(peer);
       peer.drop();
       return;
     }
@@ -543,13 +585,15 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
   };
 }
 
+type Admitted = Pick<Peer, "account" | "guest" | "canEdit">;
+
+/** An address for guests never lets an account in, nor another address a guest. */
 async function admit(
   headers: Headers,
-  { kind, id }: Address,
-): Promise<
-  | { actor: Actor; sessionId: string; name: string; canEdit: boolean }
-  | CollabClose
-> {
+  address: Address,
+): Promise<Admitted | CollabClose> {
+  if ("guestLink" in address) return admitGuest(headers, address);
+  const { kind, id } = address;
   const session = await getSessionFor(headers);
   if (!session) return COLLAB_CLOSE.unauthenticated;
   const actor = accountActor(session.user.id);
@@ -557,9 +601,7 @@ async function admit(
   if (access === null) return COLLAB_CLOSE.notFound;
   if (access === "newer_format") return COLLAB_CLOSE.pageFormat;
   return {
-    actor,
-    sessionId: session.session.id,
-    name: session.user.name,
+    account: { actor, sessionId: session.session.id, name: session.user.name },
     canEdit: access === "edit",
   };
 }

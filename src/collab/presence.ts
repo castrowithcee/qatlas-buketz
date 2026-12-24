@@ -27,7 +27,7 @@ export function joinPage(peer: Peer, others: Peer[]): void {
     used(color) < used(best) ? color : best,
   );
   for (const other of others) {
-    if (!other.canSeeHistory) continue;
+    if (!other.seesNames) continue;
     // Queued now it would go out even if the right turns out to be gone.
     if (other.isHeld) other.hasStaleNames = true;
     else tell(other, names(false, [peer]));
@@ -36,7 +36,7 @@ export function joinPage(peer: Peer, others: Peer[]): void {
 
 /** Call it whenever it was just found out what a connection may see. */
 export function shareNames(peer: Peer, others: Peer[]): void {
-  if (peer.canSeeHistory) {
+  if (peer.seesNames) {
     if (peer.hasNames && !peer.hasStaleNames) return;
     tell(peer, names(true, others));
     peer.hasNames = true;
@@ -66,7 +66,9 @@ export function tellAgentChanges(
 const names = (replace: boolean, of: Peer[]): CollabMessage => ({
   type: "names",
   replace,
-  names: Object.fromEntries(of.map((it) => [it.key, it.account!.name])),
+  names: Object.fromEntries(
+    of.map((it) => [it.key, (it.account ?? it.guest)!.name]),
+  ),
 });
 
 export function tell(
@@ -110,7 +112,7 @@ export function filterPresence(
     const user: CollabPresence["user"] = {
       key: peer.key,
       color: peer.color,
-      kind: "account",
+      kind: peer.guest ? "guest" : "account",
     };
     const presence: CollabPresence | CollabBoardPresence =
       peer.address.kind === "board"

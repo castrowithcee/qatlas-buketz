@@ -25,6 +25,7 @@ export {
   joinBoard,
   readGuestBoard,
   readGuestBoardChanges,
+  readGuestBoardFrame,
   storeGuestBoardChange,
   type GuestAccess,
   type GuestBoard,

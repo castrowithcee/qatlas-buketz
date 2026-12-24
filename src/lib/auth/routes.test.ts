@@ -3,7 +3,12 @@ import {
   boardPath,
   classifyPath,
   guestBoardPath,
+  guestImagePath,
+  guestImagesPath,
+  guestJoinPath,
   guestLinkPath,
+  guestSessionPath,
+  isGuestRoute,
   isPublicContentPath,
   placeBoardsPath,
   publicFilePath,
@@ -55,6 +60,26 @@ describe("classifyPath", () => {
     }
     for (const path of ["/s", "/S/abc", "/sx/abc", "/x/s/abc"]) {
       expect(classifyPath(path), path).toBe("page");
+    }
+  });
+
+  it("keeps guests of boards apart as well", () => {
+    for (const path of ["/g/1", "/g/1/beitritt", "/g/1/x/y", "/g/"]) {
+      expect(classifyPath(path), path).toBe("guest-board");
+    }
+    for (const path of ["/g", "/G/1", "/gx/1", "/x/g/1", "/api/g/1"]) {
+      expect(classifyPath(path), path).not.toBe("guest-board");
+    }
+    for (const path of [
+      guestJoinPath("1"),
+      guestSessionPath("1"),
+      guestImagesPath("1"),
+      guestImagePath("1", "2"),
+    ]) {
+      expect(isGuestRoute(path), path).toBe(true);
+    }
+    for (const path of ["/g/1", "/g/1/x", "/g/1/beitritt/x", "/g/1/2/bilder"]) {
+      expect(isGuestRoute(path), path).toBe(false);
     }
   });
 

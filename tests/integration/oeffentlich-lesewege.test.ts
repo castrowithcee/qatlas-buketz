@@ -5,12 +5,14 @@ import { basename, dirname } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { endpoints } from "@/lib/api/endpoints";
 import {
+  guestJoinPath,
   publicFilePath,
   publicSharePath,
   publicSymbolPath,
 } from "@/lib/auth/routes";
 import {
   changePublicShare,
+  createGuestLink,
   endPublicShare,
   publish,
   type PublicShare,
@@ -55,6 +57,7 @@ const hidden = {
   teamspace: mark("geheimort"),
   project: mark("geheimprojekt"),
   base: mark("geheimbase"),
+  board: mark("geheimboard"),
   task: mark("geheimaufgabe"),
   parent: mark("geheimmutter"),
   sibling: mark("geheimgeschwister"),
@@ -119,6 +122,9 @@ const madeSaid = [
   String(Math.floor(Date.parse(MADE) / 1000)),
 ];
 let cookie = "";
+/** A link for guests to a board, and somebody who came through it. */
+const guest = { linkId: "", session: "" };
+const GUEST_BOARD = mark("gastboard");
 const started = new Date().toISOString();
 /** What the app has said since these tests began: everything before may be more than fits. */
 const appLogs = () =>
@@ -379,6 +385,26 @@ UPDATE app.page SET deleted_at = '${MADE}' WHERE id = '${page.gone}';
 UPDATE app.page_version SET created_at = '${MADE}' WHERE workspace_id = '${ws.own}';
 UPDATE app.file SET created_at = '${MADE}' WHERE workspace_id = '${ws.own}';
 UPDATE app.file_version SET created_at = '${MADE}' WHERE workspace_id = '${ws.own}';`);
+  const newBoard = (name: string) =>
+    ok(
+      call("member", "POST", `/projects/${team.project}/boards`, { name }),
+      201,
+    );
+  around.board = (await newBoard(hidden.board)).id;
+  const link = await createGuestLink(
+    actor("owner"),
+    (await newBoard(GUEST_BOARD)).id,
+    { canDraw: true },
+  );
+  if (link.status !== "created") throw new Error(link.status);
+  guest.linkId = link.link.id;
+  const joined = await visit(guestJoinPath(guest.linkId), {
+    method: "POST",
+    headers: { Origin: new URL(baseUrl).origin },
+    body: JSON.stringify({ secret: link.path.split("#")[1], name: "Gast" }),
+  });
+  expect(joined.status).toBe(200);
+  guest.session = /=([\w-]+);/.exec(joined.headers.getSetCookie()[0]!)![1]!;
   // In a workspace that allows none any more.
   const resting = { teamspace: randomUUID(), token: "r".repeat(32) };
   admin(`INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${resting.teamspace}', '${ws.other}', 'Ruht');
@@ -765,6 +791,16 @@ const ANSWERED: Record<string, number[]> = {
   "/s/[token]/[seite]": [200, 404],
   "/s/[token]/[seite]/dateien/[dateiId]": [200, 404],
   "/s/[token]/symbole/[bildId]": [200, 404],
+  // The same for every link. The rest is for who has come in through it, see board-gast-verbindung.test.ts.
+  "/g/[linkId]": [200],
+  "/g/[linkId]/beitritt": [405],
+  "/g/[linkId]/sitzung": [404],
+  "/g/[linkId]/bilder": [405],
+  "/g/[linkId]/bilder/[dateiId]": [404],
+};
+/** What the session of a guest opens beyond that. */
+const FOR_GUESTS: Record<string, number[]> = {
+  "/g/[linkId]/sitzung": [200, 404],
 };
 
 /** Every file that makes Next.js answer an address, with the name of what it makes. */
@@ -795,6 +831,8 @@ describe("without an account", () => {
         return route.startsWith("/s/")
           ? [...Object.values(shares).map(token), "u".repeat(32)]
           : ["u".repeat(32)];
+      case "linkId":
+        return [guest.linkId, randomUUID()];
       case "seite":
         return [
           page.shared,
@@ -831,8 +869,9 @@ describe("without an account", () => {
         return [file.plan];
       case "bereich":
         return ["synonyme"];
-      // None of these exists here.
       case "boardId":
+        return [around.board!];
+      // None of these exists here.
       case "folderId":
       case "groupId":
       case "importId":
@@ -847,52 +886,72 @@ describe("without an account", () => {
     }
   };
 
-  it("every route of the app says nothing of what is hidden", async () => {
-    const routes = new Set(
-      globSync("src/app/**/*.{ts,tsx,js,jsx}")
-        .flatMap(routeOf)
-        .filter((path) => !path.startsWith("/api/v1/"))
-        // Slots and intercepted routes show the page of another address.
-        .filter((path) => !/\/@|\/\(\.+\)/.test(path))
-        .map((path) => path.replace(/\/\(\w+\)/g, "") || "/"),
-    );
-    expect(routes.size).toBeGreaterThan(80);
-    // Those that the search for route files has to find.
-    expect([...routes]).toEqual(expect.arrayContaining(Object.keys(ANSWERED)));
-    const opened = new Set<string>();
-    const problems: string[] = [];
-    for (const route of routes) {
-      let paths = [route];
-      for (const [part, name] of route.matchAll(/\[(?:\.{3})?(\w+)\]/g)) {
-        paths = paths.flatMap((it) =>
-          values(route, name!).map((value) => it.replace(part, value)),
-        );
-      }
-      for (const path of paths) {
-        const response = await visit(path);
-        const { status } = response;
-        if (status === 200) opened.add(route);
-        const isKept =
-          status === 401 ||
-          (status === 307 &&
-            response.headers.get("location")?.endsWith("/anmelden"));
-        if (!(ANSWERED[route]?.includes(status) ?? isKept)) {
-          problems.push(`${path} answers with ${status}`);
+  it.each([
+    ["nobody", false],
+    ["a guest of a board", true],
+  ])(
+    "every route of the app says nothing of what is hidden to %s",
+    async (_, isGuest) => {
+      // A browser sends it to its own link alone.
+      const headers: Record<string, string> = isGuest
+        ? {
+            Cookie: `buketz-gast=${guest.session}`,
+            Authorization: `Bearer ${guest.session}`,
+          }
+        : {};
+      const routes = new Set(
+        globSync("src/app/**/*.{ts,tsx,js,jsx}")
+          .flatMap(routeOf)
+          .filter((path) => !path.startsWith("/api/v1/"))
+          // Slots and intercepted routes show the page of another address.
+          .filter((path) => !/\/@|\/\(\.+\)/.test(path))
+          .map((path) => path.replace(/\/\(\w+\)/g, "") || "/"),
+      );
+      expect(routes.size).toBeGreaterThan(80);
+      // Those that the search for route files has to find.
+      expect([...routes]).toEqual(
+        expect.arrayContaining(Object.keys(ANSWERED)),
+      );
+      const opened = new Set<string>();
+      const problems: string[] = [];
+      for (const route of routes) {
+        let paths = [route];
+        for (const [part, name] of route.matchAll(/\[(?:\.{3})?(\w+)\]/g)) {
+          paths = paths.flatMap((it) =>
+            values(route, name!).map((value) => it.replace(part, value)),
+          );
         }
-        const leaks = leaksBeyond(path, await said(response));
-        if (leaks.length > 0) problems.push(`${path}: ${leaks.join(", ")}`);
-        if (route.startsWith("/s/")) {
-          expect(response.headers.get("cache-control"), path).toBe("no-store");
-          expect(response.headers.getSetCookie(), path).toEqual([]);
+        for (const path of paths) {
+          const response = await visit(path, { headers });
+          const { status } = response;
+          if (status === 200) opened.add(route);
+          const isKept =
+            status === 401 ||
+            (status === 307 &&
+              response.headers.get("location")?.endsWith("/anmelden"));
+          const answers =
+            (isGuest ? FOR_GUESTS[route] : undefined) ?? ANSWERED[route];
+          if (!(answers?.includes(status) ?? isKept)) {
+            problems.push(`${path} answers with ${status}`);
+          }
+          const leaks = leaksBeyond(path, await said(response));
+          if (leaks.length > 0) problems.push(`${path}: ${leaks.join(", ")}`);
+          if (/^\/[sg]\//.test(route)) {
+            expect(response.headers.get("cache-control"), path).toBe(
+              "no-store",
+            );
+            expect(response.headers.getSetCookie(), path).toEqual([]);
+          }
         }
       }
-    }
-    expect(problems).toEqual([]);
-    // Otherwise nothing of what a public route says was looked at.
-    expect(
-      [...routes].filter((it) => it.startsWith("/s/") && !opened.has(it)),
-    ).toEqual([]);
-  });
+      expect(problems).toEqual([]);
+      // Otherwise nothing of what a public route says was looked at.
+      expect(
+        [...routes].filter((it) => it.startsWith("/s/") && !opened.has(it)),
+      ).toEqual([]);
+      expect(opened.has("/g/[linkId]/sitzung")).toBe(isGuest);
+    },
+  );
 
   it("no reading operation of the API answers at all", async () => {
     const reads = endpoints.filter(({ method }) => method === "GET");
@@ -905,6 +964,7 @@ describe("without an account", () => {
       taskId: team.task,
       pageId: page.shared,
       fileId: file.plan,
+      boardId: around.board!,
     };
     const answered: string[] = [];
     for (const { path } of reads) {
@@ -923,6 +983,12 @@ describe("without an account", () => {
       });
       if (asShare.status !== 401) answered.push(`with the link ${address}`);
       await asShare.body?.cancel();
+      // Neither is the session of a guest, whichever way it comes.
+      const asGuest = await visit(address, {
+        headers: { Cookie: `buketz-gast=${guest.session}` },
+      });
+      if (asGuest.status !== 401) answered.push(`as a guest ${address}`);
+      await asGuest.body?.cancel();
     }
     expect(answered).toEqual([]);
   });
