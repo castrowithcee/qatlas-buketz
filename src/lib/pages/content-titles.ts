@@ -13,6 +13,8 @@ import { withActingAccount } from "@/lib/db";
 import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
 import type { PageSymbol } from "@/lib/symbols/rules";
 import type { Target } from "./collab";
+import { listTargets } from "./collab/targets";
+import { markdownToPage } from "./format/read";
 import { UUID, type PagePlace } from "./read";
 
 /**
@@ -168,6 +170,18 @@ export async function selectTitles(
     }
   }
   return result;
+}
+
+/** What Markdown texts, such as descriptions, refer to and whom they mention. */
+export function targetsInTexts(texts: string[]): Target[] {
+  const content = texts
+    // Parsing is only worth it where a reference or mention can be.
+    .filter((text) => /:(ref|mention)/.test(text))
+    .flatMap((text) => {
+      const read = markdownToPage(text, "text");
+      return read.ok ? (read.page.content ?? []) : [];
+    });
+  return listTargets(content);
 }
 
 /** Keeps files that a content is about to name in their place until the transaction ends. */

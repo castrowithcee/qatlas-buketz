@@ -17,8 +17,9 @@ import {
   type FileUsage,
   type FileUsageCursor,
 } from "@/lib/files";
+import type { AttachmentAnswer } from "@/app/_ui/files/attachments";
 import {
-  baseTablePath,
+  baseEntryPath,
   boardPath,
   pagePath,
   taskPath,
@@ -30,8 +31,7 @@ import type { PageSymbol } from "@/lib/symbols/rules";
 import type { CommentTarget } from "./comment-actions";
 import { loadTaskForm } from "./data";
 
-export type AttachmentAnswer =
-  { status: "done" } | { status: "refused"; message: string };
+export type { AttachmentAnswer };
 
 const SIGNED_OUT = "Du bist nicht mehr angemeldet. Melde dich erneut an.";
 const FORBIDDEN = "Dafür fehlt dir die Berechtigung.";
@@ -163,12 +163,11 @@ export async function fileUsagesAction(
   );
 }
 
-/** An entry has no address of its own yet, so it is the one of its table. */
 function usagePath(
   workspaceId: string,
   { kind, id, placeKind, placeId, tableId }: FileUsage,
 ): string | null {
-  if (tableId) return baseTablePath(workspaceId, placeId, tableId);
+  if (tableId) return baseEntryPath(workspaceId, placeId, tableId, id);
   if (kind === "task") return taskPath(workspaceId, placeId, id);
   // Neither of them lies in a base.
   if (placeKind === "base") return null;

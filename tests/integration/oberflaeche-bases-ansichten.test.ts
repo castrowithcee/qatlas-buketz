@@ -62,6 +62,8 @@ type Answer = {
     groups: { value: unknown }[];
   };
   entry?: { id: string } | null;
+  trash?: { version: number } | null;
+  offset?: { offset: number; value?: unknown } | null;
   people: { id: string; name: string }[];
 };
 const ask = (params: Params, who?: Name, page = pageOf()) =>
@@ -270,6 +272,58 @@ describe("more entries", () => {
       { id: ids.second, name: `second ${run}`, member: true },
     ]);
     expect(namesIn(await answer(mine, "editor"))).toEqual([[]]);
+  });
+
+  it("tell where an entry stands in what the address asks for", async () => {
+    const idOf = (name: string) =>
+      sql(
+        `SELECT id FROM app.base_entry WHERE table_id = '${table.main}' AND doc ->> '${field.name}' = '${name}'`,
+      ).trim();
+    const find = async (name: string, params: Params = []) =>
+      (
+        await answer(
+          [...params, ["eintrag", idOf(name)], ["stelle", "1"]],
+          "reader",
+        )
+      ).offset;
+    const down: Params = [["sortierung", `${field.stock}:ab`]];
+    expect(await find("Wein 118.")).toEqual({ offset: 117 });
+    expect(await find("Wein 118.", down)).toEqual({ offset: 2 });
+    expect(await find("Wein 118.", [["gruppe", field.kind], ...down])).toEqual({
+      offset: 1,
+      value: option.red,
+    });
+    expect(await find("Wein 007.", [["gruppe", field.who]])).toEqual({
+      offset: 0,
+      value: ids.second,
+    });
+    expect(await find("Wein 008.", [["gruppe", field.who]])).toEqual({
+      offset: 6,
+      value: null,
+    });
+    expect(
+      await find("Wein 118.", [filterOf([field.stock, "lte", 3])]),
+    ).toBeNull();
+  });
+
+  it("tell of a deleted entry only who may restore it", async () => {
+    const id = randomUUID();
+    admin(`INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position)
+  VALUES ('${id}', '${ws.own}', '${base.main}', '${table.main}', '{"${field.name}": "Korken"}', 999);
+UPDATE app.base_entry_with_trash SET deleted_at = now() WHERE id = '${id}';`);
+    for (const [who, trash] of [
+      ["editor", { version: expect.any(Number) }],
+      ["second", { version: expect.any(Number) }],
+      ["reader", null],
+    ] as const) {
+      const found = await answer([["eintrag", id]], who);
+      expect(found, who).toMatchObject({ entry: null, trash });
+      expect(JSON.stringify(found)).not.toContain("Korken");
+    }
+    // Everybody is told the same as of one that never was.
+    const never = await answer([["eintrag", randomUUID()]], "reader");
+    expect(await answer([["eintrag", id]], "reader")).toEqual(never);
+    admin(`DELETE FROM app.base_entry_with_trash WHERE id = '${id}';`);
   });
 
   it("are refused outside of the bounds", async () => {

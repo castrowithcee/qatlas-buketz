@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { commentPage } from "./comment-data";
+import { commentPage } from "@/app/_ui/comments/comment-data";
+import { taskComments } from "./comment-data";
 import { CommentList } from "./comment-list";
 import type { TaskContext } from "./context";
 import { TornStand } from "./task-stand";
@@ -13,8 +14,7 @@ export async function CommentsSection({
   focus,
 }: TaskContext) {
   const page = await commentPage(
-    actor,
-    task.id,
+    taskComments(actor, task.id),
     { after: null },
     focus?.commentId,
   );

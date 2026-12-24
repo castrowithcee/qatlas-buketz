@@ -35,6 +35,8 @@ export type LinkEntry = {
   place: { kind: PagePlace["kind"]; id: string; name: string } | null;
   /** Of a board: the address of its picture as it is now. */
   picture: string | null;
+  /** Of an entry of a base: where it is. */
+  table: { id: string; baseId: string } | null;
   /** Of a task: a project the actor sees it in. */
   projectId: string | null;
   status: TaskStatus | null;
@@ -118,6 +120,14 @@ export function getLinkOverview(
          FROM task t JOIN task_status s ON s.id = t.status_id WHERE t.id = ANY ($1::uuid[])`,
       [idsOf("task")],
     );
+    const tables = await client.query<{
+      entryId: string;
+      id: string;
+      baseId: string;
+    }>(
+      `SELECT id AS "entryId", table_id AS id, base_id AS "baseId" FROM base_entry WHERE id = ANY ($1::uuid[])`,
+      [idsOf("base_entry")],
+    );
     const statuses =
       tasks.rows.length === 0
         ? []
@@ -142,6 +152,7 @@ export function getLinkOverview(
       if (!entry) {
         const page = pages.rows.find((row) => row.id === link.id);
         const task = tasks.rows.find((row) => row.taskId === link.id);
+        const table = tables.rows.find((row) => row.entryId === link.id);
         entry = {
           kind: link.kind,
           id: link.id,
@@ -153,6 +164,7 @@ export function getLinkOverview(
             ? { kind: page.placeKind, id: page.placeId, name: page.placeName }
             : null,
           picture: page?.state ? boardPicturePath(link.id, page.state) : null,
+          table: table ? { id: table.id, baseId: table.baseId } : null,
           projectId: task?.projectId ?? null,
           status: task
             ? { id: task.id, name: task.name, category: task.category }

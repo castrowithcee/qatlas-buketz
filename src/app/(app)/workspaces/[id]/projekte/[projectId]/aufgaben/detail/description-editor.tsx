@@ -13,8 +13,8 @@ import { collabTaskName } from "@/lib/pages/collab-protocol";
 import { ControlInput } from "../control-input";
 import { descriptionValues, type Control } from "../values";
 import type { EditedTask } from "./edited-task";
-import { useIsDeleted } from "./task-stand";
-import { useTextEditor } from "./text-editor";
+import { useIsDeleted } from "@/app/_ui/item-deleted";
+import { useTextEditor } from "@/app/_ui/use-text-editor";
 import { useTaskValue } from "./use-task-value";
 
 /**

@@ -1,5 +1,6 @@
 import type { Actor } from "@/lib/auth/actor";
 import {
+  baseEntryPath,
   boardPath,
   pagePath,
   projectPath,
@@ -23,8 +24,17 @@ function hrefOf(workspaceId: string, entry: LinkEntry): string | null {
   if (entry.kind === "page") {
     return entry.place && pagePath(workspaceId, entry.place, entry.id);
   }
+  if (entry.kind === "base_entry") {
+    const { table } = entry;
+    return (
+      table && baseEntryPath(workspaceId, table.baseId, table.id, entry.id)
+    );
+  }
   return entry.projectId && taskPath(workspaceId, entry.projectId, entry.id);
 }
+
+/** Those whose text is a description, which has an anchor of its own. */
+const DESCRIBED: LinkKind[] = ["task", "base_entry"];
 
 /** Where the text that names one of the two stands, as far as it is known. */
 function namedHref(own: LinkKind, entry: LinkEntry, href: string | null) {
@@ -32,10 +42,10 @@ function namedHref(own: LinkKind, entry: LinkEntry, href: string | null) {
   if (!named) return null;
   const anchor = named.heading ? `#${named.heading}` : "";
   if (named.in === "own") {
-    return own === "task" ? "#beschreibung" : anchor || null;
+    return DESCRIBED.includes(own) ? "#beschreibung" : anchor || null;
   }
   if (!href) return null;
-  return `${href}${entry.kind === "task" ? "#beschreibung" : anchor}`;
+  return `${href}${DESCRIBED.includes(entry.kind) ? "#beschreibung" : anchor}`;
 }
 
 /**
@@ -62,11 +72,7 @@ export async function LinkSection({
 }) {
   const overview = await getLinkOverview(actor, kind, id, only);
   if (!overview) return null;
-  const { hidden, more, editable, statuses } = overview;
-  const entries = overview.entries.filter(
-    // Nothing opens an entry of a base yet.
-    ({ kind }) => kind !== "base_entry",
-  );
+  const { entries, hidden, more, editable, statuses } = overview;
   const add = editable ? addKinds : [];
   if (entries.length === 0 && hidden === 0 && add.length === 0) return null;
   const items: LinkItem[] = entries.map((entry) => {
@@ -75,7 +81,7 @@ export async function LinkSection({
     return {
       kind: entry.kind,
       id: entry.id,
-      title: entry.title,
+      title: entry.title || "Ohne Namen",
       symbol: entry.symbol,
       href,
       manual: entry.manual,

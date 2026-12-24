@@ -18,6 +18,7 @@ import {
   type MentionPlace,
 } from "@/lib/notifications";
 import { WATCHED_KINDS } from "@/lib/notifications/rules";
+import { readEntryTargetTitles } from "@/lib/bases";
 import { readTargetTitles } from "@/lib/pages";
 import { REFERENCE_KINDS } from "@/lib/pages/format/types";
 import { readSharedTitles } from "@/lib/shares";
@@ -74,6 +75,14 @@ export async function loadProjectTitlesAction(
   targets: Parameters<LoadTitles>[0],
 ): ReturnType<LoadTitles> {
   return load(readProjectTargetTitles, projectId, targets);
+}
+
+/** The same for the description of an entry of a base. */
+export async function loadEntryTitlesAction(
+  entryId: string,
+  targets: Parameters<LoadTitles>[0],
+): ReturnType<LoadTitles> {
+  return load(readEntryTargetTitles, entryId, targets);
 }
 
 const SUGGESTIONS = 8;

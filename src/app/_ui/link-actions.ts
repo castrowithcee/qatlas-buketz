@@ -7,11 +7,12 @@ import { getSessionActor } from "@/lib/auth/access";
 import { addLink, removeLink } from "@/lib/links";
 import { findLinkTargets, type TargetHit } from "@/lib/links/targets";
 
+const TARGET = ["page", "task", "project"] as const;
 const SOURCE = z.object({
-  kind: z.enum(["page", "task", "project"]),
+  kind: z.enum([...TARGET, "base_entry"]),
   id: z.string().max(64),
 });
-const KIND = z.enum([...SOURCE.shape.kind.options, "board"]);
+const KIND = z.enum([...TARGET, "board"]);
 const INPUT = z.object({
   text: z.string().max(500),
   kinds: z.array(KIND).max(4),
@@ -27,7 +28,7 @@ const GONE =
 const sessionActor = async () => getSessionActor(await headers());
 const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 
-/** Targets to name, link or show from a page, task or project. Null when the source is not seen. */
+/** Targets to name, link or show from a page, task, project or entry of a base. Null when the source is not seen. */
 export async function findTargetsAction(
   source: z.infer<typeof SOURCE>,
   input: z.infer<typeof INPUT>,
