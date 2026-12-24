@@ -218,12 +218,7 @@ BEGIN
         WHERE COALESCE(d.revision, 0) = (e.entry ->> 'revision')::integer) THEN
     RAISE EXCEPTION 'not an entry of the table with this revision' USING ERRCODE = 'check_violation';
   END IF;
-  INSERT INTO app.base_entry_description AS d (entry_id, workspace_id, base_id, text, changed_by, changed_by_token)
-  SELECT b.id, b.workspace_id, b.base_id, e.entry ->> 'text', app.acting_account(), app.acting_token()
-    FROM jsonb_array_elements(entries) e(entry) JOIN app.base_entry b ON b.id = (e.entry ->> 'id')::uuid
-  ON CONFLICT ON CONSTRAINT base_entry_description_pkey DO UPDATE
-    SET text = excluded.text, revision = d.revision + 1, changed_by = excluded.changed_by,
-        changed_by_token = excluded.changed_by_token, changed_at = excluded.changed_at;
+  -- First, because the search takes the time of the change from the entry once the text is written.
   RETURN QUERY
   UPDATE app.base_entry b
      SET version = b.version + CASE WHEN (e.entry ->> 'counted')::boolean THEN 0 ELSE 1 END,
@@ -231,6 +226,12 @@ BEGIN
     FROM jsonb_array_elements(entries) e(entry)
    WHERE b.id = (e.entry ->> 'id')::uuid
   RETURNING b.id, b.base_id, 'changed', NULL::uuid, b.version, true;
+  INSERT INTO app.base_entry_description AS d (entry_id, workspace_id, base_id, text, changed_by, changed_by_token)
+  SELECT b.id, b.workspace_id, b.base_id, e.entry ->> 'text', app.acting_account(), app.acting_token()
+    FROM jsonb_array_elements(entries) e(entry) JOIN app.base_entry b ON b.id = (e.entry ->> 'id')::uuid
+  ON CONFLICT ON CONSTRAINT base_entry_description_pkey DO UPDATE
+    SET text = excluded.text, revision = d.revision + 1, changed_by = excluded.changed_by,
+        changed_by_token = excluded.changed_by_token, changed_at = excluded.changed_at;
 END;
 $$;
 
