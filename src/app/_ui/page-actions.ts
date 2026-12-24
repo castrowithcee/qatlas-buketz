@@ -299,7 +299,7 @@ const targetOf = async ({ actor, page, form }: Asked) =>
 
 /**
  * Shows what moving to another place does, and does it once exactly that is confirmed. A drop is
- * done at once when the same people see the page afterwards.
+ * done at once when the same people see the page afterwards and none of its files stay behind.
  */
 async function relocate(asked: Asked): Promise<PageAnswer> {
   const { actor, page, version, form } = asked;
@@ -320,8 +320,11 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
     files,
   };
   const intent = field(form, "intent");
-  const isSeenBySame = readers.length === 0 && !losesAccess;
-  if (intent === "preview" || (intent === "drop" && !isSeenBySame)) {
+  const isPlain =
+    readers.length === 0 &&
+    !losesAccess &&
+    files.left.length + files.leftHidden === 0;
+  if (intent === "preview" || (intent === "drop" && !isPlain)) {
     return shown;
   }
   if (intent === "relocate" && field(form, "seen") !== shown.seen) {
