@@ -223,6 +223,8 @@ describe("the content of a page", () => {
     "",
     "## Ablauf",
     "",
+    "## Ablauf",
+    "",
     "![Fremd](https://evil.example.org/a.png)",
   ].join("\n");
   const id = randomUUID();
@@ -243,12 +245,19 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
   });
 
   it("shows it checked, with its headings to jump to", async () => {
-    const shown = main(await html(inTeamspace(id), "reader"));
+    // Pinned on this device it comes with the page.
+    const response = await fetch(new URL(inTeamspace(id), baseUrl), {
+      headers: {
+        Cookie: `${cookies.reader}; buketz-outline-pinned=1`,
+        Connection: "close",
+      },
+    });
+    const shown = main(await response.text());
     const outline = shown.match(
-      /<nav aria-label="Gliederung"[\s\S]*?<\/nav>/,
+      /<nav aria-label="Inhaltsverzeichnis"[\s\S]*?<\/nav>/,
     )![0];
     const targets = links(outline);
-    expect(targets).toHaveLength(2);
+    expect(new Set(targets).size).toBe(3);
     for (const target of targets) {
       expect(shown).toContain(`id="${target!.slice(1)}"`);
     }

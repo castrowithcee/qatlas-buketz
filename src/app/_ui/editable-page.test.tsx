@@ -10,11 +10,14 @@ import {
 } from "@testing-library/react";
 import type { Editor } from "@tiptap/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { XmlElement, XmlText } from "yjs";
 import { COLLAB_CLOSE } from "@/lib/pages/collab-protocol";
 import { createTypes, FRAGMENT } from "@/lib/pages/collab/state";
 import { TestService } from "./editor/test-service";
 import { EditablePage } from "./editable-page";
 import { dismissText } from "./open-pages";
+import { OutlineMargin } from "./page-outline-margin";
+import { OutlineProvider } from "./page-outline-source";
 import { RescuedTextSheet } from "./rescued-text";
 import { SignOutButton } from "./sign-out-button";
 
@@ -54,6 +57,11 @@ beforeEach(() => {
         type: "heading",
         attrs: { id: "bbbbbbbbbbbb", level: 2 },
         content: [{ type: "text", text: "Teil zwei" }],
+      },
+      {
+        type: "heading",
+        attrs: { id: "cccccccccccc", level: 2 },
+        content: [{ type: "text", text: "Teil drei" }],
       },
     ]),
   );
@@ -97,13 +105,21 @@ describe("EditablePage", () => {
   });
 
   it("shows the HTML until everything is there, then the editor", async () => {
-    render(show("writer"));
+    document.cookie = "buketz-outline-pinned=1";
+    render(
+      <OutlineProvider headings={[]}>
+        <div>
+          {show("writer")}
+          <OutlineMargin isPinned />
+        </div>
+      </OutlineProvider>,
+    );
     expect(screen.getByText("HTML vom Server")).toBeTruthy();
     await soon(() => expect(field().textContent).toContain("Teil eins"));
     expect(screen.queryByText("HTML vom Server")).toBeNull();
     expect(screen.getByText("Vom Server bestätigt")).toBeTruthy();
     const outline = await screen.findByRole("navigation", {
-      name: "Gliederung",
+      name: "Inhaltsverzeichnis",
     });
     expect(outline.querySelector("a")?.getAttribute("href")).toBe(
       "#block-aaaaaaaaaaaa",
@@ -112,6 +128,20 @@ describe("EditablePage", () => {
 
     write("Mein ");
     await soon(() => expect(outline.textContent).toContain("Mein Teil eins"));
+    // Of somebody else.
+    const theirs = service.doc.getXmlFragment(FRAGMENT).get(1) as XmlElement;
+    service.doc.once("update", (update: Uint8Array) => {
+      for (const socket of service.sockets) {
+        socket.answer((it) => it.createSyncMessage().writeUpdate(update));
+      }
+    });
+    (theirs.get(0) as XmlText).insert(0, "Ihr ");
+    await soon(() => expect(outline.textContent).toContain("Ihr Teil zwei"));
+    fireEvent.click(screen.getByRole("link", { name: "Teil drei" }));
+    expect(window.location.hash).toBe("#block-cccccccccccc");
+    const { editor } = field() as HTMLElement & { editor: Editor };
+    expect(editor.state.selection.$from.parent.textContent).toBe("Teil drei");
+    expect(document.activeElement).toBe(field());
     await soon(() => {
       expect(service.doc.getXmlFragment(FRAGMENT).get(0).toString()).toContain(
         "Mein Teil eins",

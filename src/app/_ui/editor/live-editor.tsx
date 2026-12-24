@@ -100,8 +100,7 @@ export function LiveEditor({
   isPaused = false,
   head,
   action,
-  outline,
-  onSettled,
+  onEdit,
   onDisplay,
 }: PageTarget & {
   accountId: string;
@@ -121,10 +120,8 @@ export function LiveEditor({
   head?: ReactNode;
   /** At the end of that bar. `tell` shows a message until the next change. */
   action?: (save: SaveState, tell: (message: string) => void) => ReactNode;
-  /** Between the bar and the text. */
-  outline?: ReactNode;
-  /** Nobody has written for a moment. */
-  onSettled?: (editor: Editor) => void;
+  /** Somebody has changed the text. Also once in the beginning. */
+  onEdit?: (editor: Editor) => void;
   onDisplay: (display: PageDisplay) => void;
 }) {
   const router = useRouter();
@@ -151,11 +148,11 @@ export function LiveEditor({
 
   function changed(editor: Editor) {
     setNotice("");
+    onEdit?.(editor);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       if (editor.isDestroyed) return;
       setBlocks(countBlocks(editor.state.doc));
-      onSettled?.(editor);
     }, 300);
   }
 
@@ -244,7 +241,6 @@ export function LiveEditor({
           {MAX_BLOCKS.toLocaleString("de-DE")} Bausteinen.
         </Notice>
       )}
-      {isShown && outline}
       {isShown && (
         <EditorArea
           doc={doc}
