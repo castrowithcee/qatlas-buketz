@@ -3,6 +3,7 @@ import {
   baseEntryBatchFrameSchema,
   baseEntryCreationSchema,
   ENTRIES_MAX_BYTES,
+  toEntryChange,
 } from "@/lib/api/endpoints/base-entries";
 import { baseFieldTableParamsSchema } from "@/lib/api/endpoints/base-fields";
 import { ApiError, errorBody, errors } from "@/lib/api/errors";
@@ -30,7 +31,7 @@ function parseEntry(
 ): BaseEntryChange | BaseEntryCreation | ApiError {
   try {
     return typeof entry === "object" && entry !== null && "id" in entry
-      ? parseInput(baseEntryBatchChangeSchema, entry, "field")
+      ? toEntryChange(parseInput(baseEntryBatchChangeSchema, entry, "field"))
       : parseInput(baseEntryCreationSchema, entry, "field");
   } catch (error) {
     if (error instanceof ApiError) return error;

@@ -69,7 +69,7 @@ COMMIT;`,
   );
 
 export function send(
-  method: "GET" | "POST" | "DELETE",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   who: Name = "manager",
   body?: object,

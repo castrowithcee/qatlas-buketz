@@ -1,4 +1,5 @@
-import { FIRST_FIELD_TYPES, FITS } from "@/lib/bases/fields";
+import { FIRST_FIELD_TYPES } from "@/lib/bases/fields";
+import { FITS } from "@/lib/bases/formula-plan";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
   normalizeBaseDescription,

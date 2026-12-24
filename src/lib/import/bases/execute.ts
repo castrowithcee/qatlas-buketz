@@ -355,6 +355,7 @@ function refusal(
         message: result.message,
       });
     case "version_conflict":
+    case "description_conflict":
       return problem("conflict");
     default:
       return problem("invalid_value", null, {
@@ -470,14 +471,20 @@ async function overwriteEntries(
       })),
     ),
   ]);
-  const { rows } = await client.query<{ id: string; version: number }>(
-    "SELECT id, version FROM base_entry WHERE id = ANY ($1::uuid[])",
+  const { rows } = await client.query<{
+    id: string;
+    version: number;
+    revision: number;
+  }>(
+    `SELECT e.id, e.version, COALESCE(d.revision, 0) AS revision
+       FROM base_entry e LEFT JOIN base_entry_description d ON d.entry_id = e.id
+      WHERE e.id = ANY ($1::uuid[])`,
     [changes.map(({ id }) => id)],
   );
-  const versions = new Map(rows.map(({ id, version }) => [id, version]));
+  const current = new Map(rows.map((entry) => [entry.id, entry]));
   const open = changes.filter(({ item, id }) => {
     const isSame =
-      versions.get(id) === item.entryVersion &&
+      current.get(id)?.version === item.entryVersion &&
       item.compared.version === item.entryVersion;
     if (!isSame) keep(item, problem("conflict"));
     return isSame;
@@ -489,7 +496,11 @@ async function overwriteEntries(
       id,
       version: item.entryVersion!,
       values,
-      description,
+      // The entry has the version that was compared, and with it that description.
+      description:
+        description === undefined
+          ? undefined
+          : { text: description, revision: current.get(id)!.revision },
     })),
   );
   results.forEach((result, i) => {

@@ -135,7 +135,7 @@ async function goods() {
   got(
     await changeBaseEntry(manager, base, table.id, entry, {
       version,
-      description: "Liegt im Hochregal",
+      description: { text: "Liegt im Hochregal", revision: 0 },
     }),
     "changed",
   );
@@ -251,6 +251,20 @@ UPDATE app.base_entry SET version = version + 1 WHERE id = '${entry}'`);
     expect(await found("Ventilbau")).toContain(entry);
     expect(
       await found("Armaturenwerk", "manager", { place: [table.base] }),
+    ).toEqual([]);
+    got(
+      await changeBaseEntry(manager, table.base, table.id, entry, {
+        description: { text: "Liegt im Tiefgeschoss", revision: 1 },
+      }),
+      "changed",
+    );
+    expect(await found("Tiefgeschoss")).toContain(entry);
+    expect(
+      sql(`SELECT s.changed_at = e.updated_at FROM app.search_entry s JOIN app.base_entry e ON e.id = s.object_id
+            WHERE e.id = '${entry}'`),
+    ).toBe("t");
+    expect(
+      await found("Hochregal", "manager", { place: [table.base] }),
     ).toEqual([]);
   });
 

@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { BaseFieldType } from "@/lib/fields/value";
+import { addDescriptions } from "./entry-descriptions";
 import {
   addLinked,
   comparedAs,
@@ -10,6 +11,7 @@ import {
   loadOptionIds,
   loadShape,
   toEntry,
+  withoutPending,
   type BaseEntry,
   type EntryField,
   type EntryRow,
@@ -168,6 +170,8 @@ type EntriesQuery = {
   filter?: Filter;
   sort?: BaseSort[];
   fieldIds?: string[];
+  /** Whether the entries come with their descriptions. */
+  descriptions?: boolean;
   limit: number;
   /** Shared with the other queries of a request. */
   reading?: FormulaReading;
@@ -341,13 +345,18 @@ function readEntries(
         }),
       ],
     );
-    const page = rows.slice(0, query.limit);
+    const page = await withoutPending(
+      client,
+      shape,
+      rows.slice(0, query.limit),
+    );
     const last = page.at(-1);
+    const entries = page.map((row) => toEntry(row, shape, wanted));
     const linked = await addLinked(
       client,
       tableId,
       shape,
-      page.map((row) => toEntry(row, shape, wanted)),
+      query.descriptions ? await addDescriptions(client, entries) : entries,
       wanted,
     );
     return {

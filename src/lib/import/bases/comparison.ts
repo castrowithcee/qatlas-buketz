@@ -4,8 +4,10 @@ import {
   ENTRY_COLUMNS,
   loadShape,
   toEntry,
+  withoutPending,
   type EntryRow,
 } from "@/lib/bases/entry";
+import { addDescriptions } from "@/lib/bases/entry-descriptions";
 import type { ImportJob } from "../job";
 import { loadBaseTargets } from "./assign";
 import {
@@ -237,10 +239,13 @@ async function selectCurrent(
     client,
     target.id,
     shape,
-    rows.map((row) => toEntry(row, shape)),
+    (await withoutPending(client, shape, rows)).map((row) =>
+      toEntry(row, shape),
+    ),
     links,
   );
-  return new Map(entries.map((entry) => [entry.id, entry]));
+  const described = await addDescriptions(client, entries);
+  return new Map(described.map((entry) => [entry.id, entry]));
 }
 
 /**

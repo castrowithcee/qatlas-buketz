@@ -57,7 +57,9 @@ const LinkSign = ({
   id,
   symbol,
 }: Pick<LinkItem, "kind" | "id" | "symbol">) =>
-  kind === "task" ? null : <Sign kind={kind} id={id} symbol={symbol} />;
+  kind === "task" || kind === "base_entry" ? null : (
+    <Sign kind={kind} id={id} symbol={symbol} />
+  );
 
 /** What an object is linked with, and for who may edit it the way to link and unlink. */
 export function LinkList({

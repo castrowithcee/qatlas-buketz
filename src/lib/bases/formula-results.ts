@@ -48,7 +48,7 @@ export async function calculateWritten(client: PoolClient, entryIds: string[]) {
 
 /**
  * Calculates entries that the transaction has locked, of any tables, and keeps the results. Those that
- * it does not reach in time still wait then.
+ * it does not reach in time still wait then, like those that need a value which is still to be converted.
  */
 export async function calculateAndKeep(
   client: PoolClient,
@@ -62,10 +62,11 @@ export async function calculateAndKeep(
   for (const sources of all) {
     const { tableId, revision, entries } = sources;
     const results = await calculateEntries(sources, until);
-    if (results.length > 0) {
+    const known = results.filter(({ unavailable }) => !unavailable);
+    if (known.length > 0) {
       await client.query(
         "SELECT app.keep_base_results($1, $2, $3::jsonb) AS written",
-        [tableId, revision, JSON.stringify(results)],
+        [tableId, revision, JSON.stringify(known)],
       );
     }
     kept.push({ tableId, results, isAll: results.length === entries.length });
@@ -78,7 +79,7 @@ export type BaseEntryFormula =
   | ({ status: "error" } & FormulaProblem)
   /** It depends on something that the account may not see, or that is gone. */
   | { status: "unavailable" }
-  /** Nobody has calculated it yet, and it takes too long for now. */
+  /** Nobody has calculated it yet, and it takes too long for now or reads a value that is still to be converted. */
   | { status: "not_calculated" };
 
 export const TOO_LONG: FormulaProblem = {
@@ -122,9 +123,11 @@ export async function addFormulas(
       const found = all[kept ? "kept" : "live"].get(entry.id);
       const problem = found?.errors?.[id];
       const value = found?.values[id];
-      if (!result || found?.unavailable?.includes(id)) {
+      const isLacking = found?.unavailable?.includes(id);
+      if (!result || (isLacking && !kept)) {
         told[id] = { status: "unavailable" };
-      } else if (!found) {
+      } else if (isLacking) told[id] = { status: "not_calculated" };
+      else if (!found) {
         told[id] = kept
           ? { status: "not_calculated" }
           : { status: "error", ...TOO_LONG };

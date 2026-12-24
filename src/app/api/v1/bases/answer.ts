@@ -5,6 +5,7 @@ import { throwResponsibleGroupRefusal } from "@/app/api/v1/responsible-group";
 import {
   getBase,
   type Base,
+  type BaseConversionDenied,
   type ChangeBaseFieldOptionResult,
   type ChangeBaseFieldResult,
   type ChangeBaseResult,
@@ -14,6 +15,7 @@ import {
   type CreateBaseFieldResult,
   type CreateBaseResult,
   type CreateBaseTableResult,
+  type ConvertBaseFieldResult,
   type CreateBaseViewResult,
   type FormulaInUse,
   type RemoveBaseViewResult,
@@ -128,6 +130,76 @@ type FieldRefusal =
   | Exclude<ChangeBaseFieldResult, { status: "changed" }>
   | Exclude<CreateBaseFieldOptionResult, { status: "created" }>
   | Exclude<ChangeBaseFieldOptionResult, { status: "changed" }>;
+
+/** The refusals of the preview and of the conversion of a type. */
+export function throwBaseConversionRefusal(
+  result:
+    | BaseConversionDenied
+    | Exclude<ConvertBaseFieldResult, { status: "started" }>,
+): never {
+  const conflict = (
+    code: string,
+    message: string,
+    field: string,
+    next: string,
+  ) => new ApiError({ status: 409, code, message, field, next });
+  switch (result.status) {
+    case "same_type":
+      throw conflict(
+        "same_type",
+        "The field already has this type.",
+        "type",
+        "Choose another type, or leave it as it is.",
+      );
+    case "not_convertible":
+      throw conflict(
+        "not_convertible",
+        "The field cannot be converted to this type.",
+        "type",
+        result.targets.length > 0
+          ? `Possible from its current type: ${result.targets.join(", ")}. Otherwise create a new field.`
+          : "Its current type cannot be converted at all. Create a new field with the wanted type.",
+      );
+    case "invalid_first_field":
+      throw new ApiError({
+        status: 400,
+        code: "invalid_first_field",
+        message: "The first field names the entries, which this type cannot.",
+        field: "type",
+        next: "Choose a type that reads as one line, or move another field to the front first.",
+      });
+    case "already_converting":
+      throw conflict(
+        "conversion_running",
+        "The values of the field are still being converted.",
+        "type",
+        "Read the field until its conversion is null, then ask for the preview again.",
+      );
+    case "too_many_options":
+      throw conflict(
+        "too_many_options",
+        `The field would get more than ${result.limit} options.`,
+        "type",
+        "Keep the type, or make the values alike first.",
+      );
+    case "outdated":
+      throw conflict(
+        "conversion_outdated",
+        "Nothing was changed. The field, its options or what reads it changed since the preview.",
+        "state",
+        "Read the preview again, check it and send its state with a new Idempotency-Key.",
+      );
+    case "unconfirmed":
+      throw conflict(
+        "conversion_unconfirmed",
+        `Nothing was changed. ${result.notConvertible} values cannot be converted and would be lost, which is more than 'emptied' confirms.`,
+        "emptied",
+        "Check the preview and send its values.notConvertible as 'emptied' with a new Idempotency-Key.",
+      );
+    default:
+      return throwBaseFieldRefusal(result);
+  }
+}
 
 export function throwBaseFieldRefusal(result: FieldRefusal): never {
   const invalid = (
@@ -300,6 +372,22 @@ export function baseEntryRefusal(
       return errors.invalidRequest(result.message, `values.${result.fieldId}`);
     case "invalid_description":
       return invalidDescription();
+    case "unknown_revision":
+      return errors.invalidRequest(
+        "The description has no such revision yet.",
+        "descriptionRevision",
+        "Read the entry and send its descriptionRevision.",
+      );
+    case "description_conflict":
+      return new ApiError({
+        status: 409,
+        code: "block_conflict",
+        message:
+          "Nothing was changed. Others changed the description in the meantime.",
+        field: "description",
+        next: "Apply the change to current.description and send it with current.descriptionRevision and a new Idempotency-Key.",
+        current: result.current,
+      });
     case "invalid_after":
       return invalidAfter();
     case "named_twice":

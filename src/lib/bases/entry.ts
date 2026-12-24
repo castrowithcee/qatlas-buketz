@@ -80,15 +80,14 @@ export type BaseEntry = {
   lookups?: Record<string, BaseEntryLookup>;
   /** By field id, why a formula has no value. Only when fields of type formula were read. */
   formulas?: Record<string, BaseEntryFormula>;
-  /** Plain text, empty when there is none. */
-  description: string;
+  /** Markdown, untrusted, empty when there is none. Of a single entry, and in a list that asks for it. */
+  description?: string;
+  /** Of the description next to it, 0 as long as there never was one. */
+  descriptionRevision?: number;
   version: number;
 };
 
-export type EntryRow = Pick<
-  BaseEntry,
-  "id" | "tableId" | "description" | "version"
-> & {
+export type EntryRow = Pick<BaseEntry, "id" | "tableId" | "version"> & {
   doc: FieldValues;
   createdAt: Date | string;
   updatedAt: Date | string;
@@ -97,7 +96,7 @@ export type EntryRow = Pick<
 };
 
 /** The columns of an EntryRow from the entry e, except tableId. */
-export const ENTRY_COLUMNS = `e.id, e.description, e.version, e.doc,
+export const ENTRY_COLUMNS = `e.id, e.version, e.doc,
             e.created_at AS "createdAt", e.updated_at AS "updatedAt",
             e.created_by AS "createdBy", e.updated_by AS "updatedBy"`;
 
@@ -117,6 +116,8 @@ export type EntryField = {
   result?: FormulaType | null;
   /** Whether the entries keep them, otherwise they are calculated whenever they are read. */
   kept?: boolean;
+  /** Of the conversion that its values are in, see conversion.ts. */
+  conversionId?: string | null;
 };
 
 /** What a field is compared, ordered and summarized as. */
@@ -194,7 +195,8 @@ export async function loadShape(
             CASE WHEN bf.type = 'formula' THEN (
               SELECT m.result FROM base_formula m WHERE m.field_id = bf.id) END AS result,
             CASE WHEN bf.type = 'formula' THEN EXISTS (
-              SELECT 1 FROM base_formula m WHERE m.field_id = bf.id AND m.stored) END AS kept
+              SELECT 1 FROM base_formula m WHERE m.field_id = bf.id AND m.stored) END AS kept,
+            bf.conversion_id AS "conversionId"
        FROM base_field bf WHERE bf.table_id = $1 ORDER BY bf.position, bf.id`,
     [tableId],
   );
@@ -233,6 +235,37 @@ export async function loadOptionIds(
         )
       : { rows: [] };
   return new Map(rows.map(({ fieldId, ids }) => [fieldId, new Set(ids)]));
+}
+
+/**
+ * The rows without values that are still to be converted, which have the former type of their field. For every
+ * row whose document is read. An entry that has changed since it was read counts as not converted.
+ */
+export async function withoutPending<
+  Row extends Pick<EntryRow, "id" | "version" | "doc">,
+>(
+  client: PoolClient,
+  { fields }: Pick<EntryShape, "fields">,
+  rows: Row[],
+): Promise<Row[]> {
+  const converting = fields.filter(({ conversionId }) => conversionId);
+  if (converting.length === 0 || rows.length === 0) return rows;
+  const { rows: found } = await client.query<{
+    key: string;
+    converted: string[] | null;
+  }>(
+    `SELECT e.id || ' ' || e.version AS key, e.converted FROM base_entry e WHERE e.id = ANY ($1::uuid[])`,
+    [rows.map(({ id }) => id)],
+  );
+  const done = new Map(found.map(({ key, converted }) => [key, converted]));
+  return rows.map((row) => {
+    const doc = { ...row.doc };
+    const known = done.get(`${row.id} ${row.version}`) ?? [];
+    for (const { id, conversionId } of converting) {
+      if (!known.includes(conversionId!)) delete doc[id];
+    }
+    return { ...row, doc };
+  });
 }
 
 /** The value of a computed field, undefined for every other type. */
@@ -274,7 +307,6 @@ export function toEntry(
           ? (optionNames.get(name) ?? null)
           : String(name),
     values,
-    description: row.description,
     version: row.version,
   };
 }

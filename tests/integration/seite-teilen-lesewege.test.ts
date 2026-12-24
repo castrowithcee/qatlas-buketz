@@ -295,6 +295,9 @@ const QUERIES: Record<string, () => string[]> = {
   "/api/v1/workspaces/{workspaceId}/fields/{fieldId}/conversion": () => [
     "type=number",
   ],
+  "/api/v1/bases/{baseId}/tables/{tableId}/fields/{fieldId}/conversion": () => [
+    "type=number",
+  ],
   "/api/v1/pages/{pageId}/place/preview": () => [
     `teamspaceId=${team.teamspace}`,
     `projectId=${own.project}`,
@@ -392,6 +395,8 @@ INSERT INTO app.base_entry_link (field_id, base_id, entry_id, target_page_id, po
   VALUES ('${other.linkField}', '${T.base}', '${other.entry}', '${page.shared}', 1, 1);
 INSERT INTO app.base_entry_file (workspace_id, base_id, entry_id, file_id, position)
   VALUES ('${ws.own}', '${T.base}', '${other.entry}', '${file.elsewhere}', 1);
+INSERT INTO app.base_entry_description (entry_id, workspace_id, base_id, text) VALUES ('${other.entry}', '${ws.own}', '${T.base}', '${hidden.entry}');
+INSERT INTO app.base_entry_reference (entry_id, workspace_id, target_page_id) VALUES ('${other.entry}', '${ws.own}', '${page.shared}');
 INSERT INTO app.base_comment (id, entry_id, body) VALUES ('${other.entryComment}', '${other.entry}', '${hidden.comment}');
 INSERT INTO app.base_view (id, workspace_id, base_id, table_id, created_by, name, presentation, options, position)
   VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${ids.member}', '${hidden.view}', 'table', '{}', 1);
