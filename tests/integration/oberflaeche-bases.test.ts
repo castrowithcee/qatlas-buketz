@@ -246,6 +246,91 @@ describe("the pages of bases", () => {
   });
 });
 
+describe("the time zone of a base", () => {
+  const base = randomUUID();
+  const table = randomUUID();
+  const settings = page(base, "/einstellungen");
+  const marker = 'data-setting="timeZone"';
+  const stored = () =>
+    sql(`SELECT time_zone FROM app.base WHERE id = '${base}'`);
+
+  beforeAll(() => {
+    const out = psqlSession(
+      "postgres",
+      `INSERT INTO app.base (id, workspace_id, name) VALUES ('${base}', '${ws.own}', 'Zeiten ${run}');
+INSERT INTO app.base_table (id, workspace_id, base_id, name, position)
+  VALUES ('${table}', '${ws.own}', '${base}', 'Termine', 1);
+INSERT INTO app.base_field (workspace_id, base_id, table_id, name, type, position)
+  VALUES ('${ws.own}', '${base}', '${table}', 'Name', 'text', 1);
+INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
+  VALUES ('${ws.own}', '${base}', '${table}', '{}', 1);
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ('${base}', '${ws.own}', 'base', '${ids.manager}', ${role("project_manager")}),
+  ('${base}', '${ws.own}', 'base', '${ids.reader}', ${role("project_viewer")});`,
+    );
+    expect(out).not.toContain("ERROR");
+  });
+
+  it("changes in the settings, and formulas show the time of the new one", async () => {
+    const api = `/api/v1/bases/${base}/tables/${table}`;
+    const made = await fetch(new URL(`${api}/fields`, baseUrl), {
+      method: "POST",
+      headers: {
+        Cookie: cookies.manager,
+        Origin: baseUrl,
+        "Content-Type": "application/json",
+        "Idempotency-Key": randomUUID(),
+      },
+      body: JSON.stringify({
+        name: "Uhrzeit",
+        type: "formula",
+        formula:
+          'DATETIME_FORMAT(DATETIME_PARSE("2026-07-01T12:00:00Z"), "HH:mm")',
+      }),
+    });
+    const field = (await made.json()) as { id: string };
+    expect(made.status, JSON.stringify(field)).toBe(201);
+    const shown = async () => {
+      const response = await get(`${api}/entries`, "manager");
+      const { items } = (await response.json()) as {
+        items: { values: Record<string, unknown> }[];
+      };
+      return items[0]?.values[field.id];
+    };
+    // The worker calculates again.
+    const waiting = { timeout: 60_000, interval: 500 };
+    await expect.poll(shown, waiting).toBe("14:00");
+
+    const saved = await send(settings, form(await html(settings), marker), {
+      value: "Asia/Tokyo",
+    });
+    expect(saved.status).toBe(200);
+    expect(stored()).toBe("Asia/Tokyo");
+    await expect.poll(shown, waiting).toBe("21:00");
+  });
+
+  it("refuses an unknown one, one changed meanwhile and all who do not manage", async () => {
+    const before = stored();
+    const fields = form(await html(settings), marker);
+    const unknown = await send(settings, fields, { value: "Nirgendwo" });
+    expect(unknown.html).toContain("Diese Angabe ist ungültig.");
+    const seen = await html(settings, "reader");
+    expect(seen).toContain(before);
+    expect(seen).not.toContain(marker);
+    for (const who of ["reader", "plain", "stranger", "outsider"] as const) {
+      await send(settings, fields, { value: "UTC" }, who);
+    }
+    expect(stored()).toBe(before);
+
+    sql(
+      `UPDATE app.base SET time_zone = 'America/New_York' WHERE id = '${base}'`,
+    );
+    const late = await send(settings, fields, { value: "UTC" });
+    expect(late.html).toContain("Diese Angabe wurde inzwischen geändert.");
+    expect(stored()).toBe("America/New_York");
+  }, 60_000);
+});
+
 describe("access to bases", () => {
   it("shows a reader everything read only and refuses the posts of all others", async () => {
     const settings = page(main, "/einstellungen");
