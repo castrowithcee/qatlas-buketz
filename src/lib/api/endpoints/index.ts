@@ -1,6 +1,7 @@
 import { collectEndpoints } from "../registry";
 import { plattformEndpoints } from "./plattform";
 import { zugriffEndpoints } from "./zugriff";
+import { rollenEndpoints } from "./rollen";
 import { katalogeEndpoints } from "./kataloge";
 import { aufgabenEndpoints } from "./aufgaben";
 import { zeitplanEndpoints } from "./zeitplan";
@@ -22,6 +23,8 @@ import { automatisierungEndpoints } from "./automatisierung";
 import { zusammenarbeitEndpoints } from "./zusammenarbeit";
 import { verweiseEndpoints } from "./verweise";
 import { basesEndpoints } from "./bases";
+import { boardInhaltEndpoints } from "./board-inhalt";
+import { boardsEndpoints } from "./boards";
 import { persoenlichEndpoints } from "./persoenlich";
 import { symboleEndpoints } from "./symbole";
 
@@ -29,6 +32,7 @@ import { symboleEndpoints } from "./symbole";
 export const endpoints = collectEndpoints([
   plattformEndpoints,
   zugriffEndpoints,
+  rollenEndpoints,
   katalogeEndpoints,
   aufgabenEndpoints,
   zeitplanEndpoints,
@@ -50,6 +54,8 @@ export const endpoints = collectEndpoints([
   zusammenarbeitEndpoints,
   verweiseEndpoints,
   basesEndpoints,
+  boardsEndpoints,
+  boardInhaltEndpoints,
   persoenlichEndpoints,
   symboleEndpoints,
 ]);

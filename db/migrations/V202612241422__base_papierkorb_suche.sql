@@ -120,6 +120,10 @@ AS $$
                    WHERE f.deleted_at IS NOT NULL
                      AND NOT app.is_private_place(f.place_id)
                   UNION ALL
+                  SELECT b.workspace_id, b.deleted_at FROM app.board b
+                   WHERE b.deleted_at IS NOT NULL
+                     AND NOT app.is_private_place(b.place_id)
+                  UNION ALL
                   SELECT x.workspace_id, x.deleted_at FROM app.trashed_place x
                    WHERE x.purge_started_at IS NULL AND NOT app.is_private_place(x.place_id)
                   UNION ALL

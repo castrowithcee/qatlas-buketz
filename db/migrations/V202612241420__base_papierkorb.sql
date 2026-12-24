@@ -187,6 +187,7 @@ AS $$
 BEGIN
   UPDATE app.page SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
   UPDATE app.file SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
+  UPDATE app.board SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
   UPDATE app.base_table_with_trash SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
   UPDATE app.base_field_with_trash SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;
   UPDATE app.base_entry_with_trash SET deleted_token_name = NEW.name WHERE deleted_by_token = NEW.id;

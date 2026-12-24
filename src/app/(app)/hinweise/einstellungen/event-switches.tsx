@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useRef } from "react";
+import { SwitchMark } from "@/app/_ui/choice";
 import { SaveBar, SaveMark } from "@/app/_ui/save-state";
 import { outcomeOf, useSave } from "@/app/_ui/use-save";
 import type {
@@ -86,14 +87,7 @@ function Switch({
           value={String(!on)}
           className="flex size-[44px] items-center justify-center"
         >
-          <span
-            aria-hidden="true"
-            className={`flex h-6 w-10 items-center rounded-full border p-0.5 ${on ? "border-accent bg-accent justify-end" : "border-control bg-bg justify-start"}`}
-          >
-            <span
-              className={`size-4 rounded-full ${on ? "bg-accent-fg" : "bg-control"}`}
-            />
-          </span>
+          <SwitchMark on={on} />
         </button>
         <SaveMark
           compact="always"

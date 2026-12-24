@@ -10,6 +10,7 @@ import {
   type FormEvent,
 } from "react";
 import type { PlaceKind } from "@/lib/permissions";
+import { takesPermissions } from "@/lib/permissions/catalog";
 import { Avatar } from "./actor";
 import { Button } from "./button";
 import { controlClass, Select } from "./choice";
@@ -169,8 +170,6 @@ type Shared = {
   place: Place;
   /** When the entries were read, in milliseconds. */
   readAt: number;
-  /** Every role of the place, the one with the fewest permissions first. */
-  order: string[];
 };
 
 export function AccessList({
@@ -282,7 +281,6 @@ function RoleForm({
   accountId,
   place,
   readAt,
-  order,
   entry,
   roleId,
 }: Shared & { entry: AccessEntry; roleId: string }) {
@@ -339,11 +337,10 @@ function RoleForm({
             value={save.value}
             className={controlClass}
             onChange={({ target }) => {
-              // shortcut: fewer permissions stand for less access, compare the permissions once
-              // workspaces have roles of their own.
-              const isWeaker =
-                order.indexOf(target.value) < order.indexOf(save.confirmed);
-              if (isWeaker) setAsked(target.value);
+              const [before, next] = [save.confirmed, target.value].map((id) =>
+                entry.roles.find((r) => r.id === id),
+              );
+              if (takesPermissions(before, next)) setAsked(target.value);
               else store(target.value);
             }}
           >

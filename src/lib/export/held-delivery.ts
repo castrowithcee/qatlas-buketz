@@ -50,6 +50,8 @@ export async function heldDelivery<Head>(
     signal,
     archive,
     needed = {},
+    limits,
+    readHeld = readHeldPermissions,
   }: {
     authenticated: () => Promise<boolean>;
     signal?: AbortSignal;
@@ -57,6 +59,10 @@ export async function heldDelivery<Head>(
     archive: boolean;
     /** Without these there is nothing to find. */
     needed?: HeldPermissions;
+    /** Instead of the places for downloads. Whoever holds the first one is told as own. */
+    limits?: SnapshotLimit[];
+    /** The rights that must not end meanwhile. */
+    readHeld?: typeof readHeldPermissions;
   },
   begin: () => Promise<Head | null>,
   build: (
@@ -71,21 +77,16 @@ export async function heldDelivery<Head>(
     key: `export:account:${actor.accountId}`,
     places: 1,
   };
-  const opened = await openSnapshot(actor, [
-    own,
-    SNAPSHOTS,
-    ...(archive ? [ARCHIVES] : []),
-  ]);
+  const places = limits ?? [own, SNAPSHOTS, ...(archive ? [ARCHIVES] : [])];
+  const opened = await openSnapshot(actor, places);
   if (opened.status === "busy") {
-    return { status: "busy", own: opened.key === own.key };
+    return { status: "busy", own: opened.key === places[0]?.key };
   }
   const { run, leave, keep, close } = opened.snapshot;
   try {
     const start = await run(async () => {
       const head = await begin();
-      return (
-        head && { head, held: await readHeldPermissions(actor, workspaceId) }
-      );
+      return head && { head, held: await readHeld(actor, workspaceId) };
     });
     if (!start) {
       await close();

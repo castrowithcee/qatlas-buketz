@@ -44,7 +44,7 @@ const ADD_MESSAGES: Record<
   role_not_assignable:
     "Diese Rolle umfasst Rechte, die du selbst nicht hast. Du kannst sie nicht vergeben.",
   owner_only:
-    "Diese Adresse ist als Owner eingeladen. Das ändert nur ein Owner.",
+    "Für diese Adresse ist eine Rolle mit Verwaltungsrechten offen, die dir fehlen. Die Einladung eines Owners ändert nur ein Owner.",
   already_member: "Die Person ist schon Mitglied.",
   account_exists:
     "Zu dieser Adresse gibt es bereits ein Konto. Versuche es erneut.",
@@ -60,7 +60,8 @@ const CHANGE_MESSAGES: Record<
   invalid_role: "Diese Rolle gibt es in diesem Workspace nicht.",
   role_not_assignable:
     "Diese Rolle umfasst Rechte, die du selbst nicht hast. Du kannst sie nicht vergeben.",
-  owner_only: "Einen Owner ändert oder entfernt nur ein Owner.",
+  owner_only:
+    "Die Rolle umfasst Verwaltungsrechte, die dir fehlen. Einen Owner ändert oder entfernt nur ein Owner.",
   unknown_member: "Die Person ist kein Mitglied.",
   last_owner:
     "Der letzte aktive Owner bleibt Mitglied und behält seine Rolle. Ernenne zuerst einen weiteren Owner.",
@@ -163,7 +164,7 @@ export async function revokeInvitationAction(
     tone: "error",
     message:
       result.status === "owner_only"
-        ? "Die Einladung eines Owners zieht nur ein Owner zurück."
+        ? "Die Rolle umfasst Verwaltungsrechte, die dir fehlen. Die Einladung eines Owners zieht nur ein Owner zurück."
         : DENIED[result.status],
   };
 }
