@@ -118,7 +118,10 @@ test("loads a board only near the view, and shows those of a task on a phone", a
   await expect.poll(() => loaded).toBeGreaterThan(0);
   await fits();
 
-  await page.goto(task);
+  // As in reload: WebKit may be busy with a refresh of the view.
+  await expect(async () => {
+    await page.goto(task);
+  }).toPass();
   const links = page.locator("[data-links=task]");
   await expect(
     links.getByRole("heading", { name: "Verknüpfte Inhalte" }),
