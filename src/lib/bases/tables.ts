@@ -6,6 +6,7 @@ import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { addNameField, copyFields, type NewFirstField } from "./fields";
+import { lockFormulas } from "./formula-store";
 import { recordChange } from "@/lib/sync";
 import { normalizeBaseDescription, normalizeBaseName } from "./rules";
 import { ENTRY_COUNT_SQL, lockBase, UUID, type Refused } from "./shared";
@@ -22,18 +23,21 @@ export type BaseTable = {
   /** Plain text, empty when there is none. */
   description: string;
   entryCount: number;
+  /** How many of them wait for their formulas to be calculated again, 0 as a rule. */
+  pendingEntries: number;
   version: number;
 };
 type TableRow = BaseTable & { position: string };
 
 const COLUMNS = `bt.id, bt.base_id AS "baseId", bt.name, bt.description,
-       ${ENTRY_COUNT_SQL} AS "entryCount", bt.version, bt.position::text AS position`;
+       ${ENTRY_COUNT_SQL} AS "entryCount", app.base_pending_count(bt.id) AS "pendingEntries", bt.version, bt.position::text AS position`;
 const toTable = ({
   id,
   baseId,
   name,
   description,
   entryCount,
+  pendingEntries,
   version,
 }: TableRow): BaseTable => ({
   id,
@@ -41,6 +45,7 @@ const toTable = ({
   name,
   description,
   entryCount,
+  pendingEntries,
   version,
 });
 
@@ -218,6 +223,7 @@ export async function duplicateBaseTable(
   const name = normalizeBaseName(input.name);
   if (name === null) return { status: "invalid_name" };
   return withActingAccount<CreateBaseTableResult>(actor, async (client) => {
+    await lockFormulas(client, baseId);
     const base = await lockBase(client, baseId);
     if (base.status !== "ok") return base;
     const original = await selectTable(client, baseId, tableId);

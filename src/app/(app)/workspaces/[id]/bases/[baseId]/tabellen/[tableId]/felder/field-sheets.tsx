@@ -27,7 +27,7 @@ import { typeText } from "./field-text";
 import type { People, Place, ShownField } from "./types";
 
 const CREATABLE = BASE_FIELD_TYPES.filter(
-  (type) => type !== "link" && type !== "lookup",
+  (type) => type !== "link" && type !== "lookup" && type !== "formula",
 );
 const takesValue = (type: BaseFieldType) =>
   !isComputed(type) && type !== "link";

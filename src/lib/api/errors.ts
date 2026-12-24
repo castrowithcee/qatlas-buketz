@@ -1,9 +1,11 @@
+import type { FormulaError } from "@/lib/formulas";
+
 /**
  * The one error shape of /api/v1: { error: { code, message, field?, next } }. The code is stable
  * and machine readable, message is for people, field names the offending input where there is one,
  * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 413, 422, 429, 503 (and 500
  * for faults). A version conflict also carries currentVersion, a refused content of a page the blocks
- * or losses it is about, a refused move of files the tasks that keep them, a refused list of objects those that refuse, and a refused description of a task the one that is there now.
+ * or losses it is about, a refused move of files the tasks that keep them, a refused list of objects those that refuse, a refused description of a task the one that is there now, and a refused formula its errors.
  */
 
 export type ApiErrorStatus =
@@ -30,6 +32,7 @@ type ApiErrorDetails = {
   refused?: RefusedItem[];
   current?: { description: string; descriptionRevision: number };
   limit?: { name: LimitName; value: number; retryAfter: number };
+  formulaErrors?: FormulaError[];
 };
 
 /** One of several objects that a call names together, and why nothing was done with any of them. */
@@ -86,6 +89,9 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
       ...(init.refused === undefined ? {} : { refused: init.refused }),
       ...(init.current === undefined ? {} : { current: init.current }),
       ...(init.limit === undefined ? {} : { limit: init.limit }),
+      ...(init.formulaErrors === undefined
+        ? {}
+        : { formulaErrors: init.formulaErrors }),
     },
   };
 }
@@ -285,6 +291,15 @@ export const errors = {
       message,
       next: "Repeat the request unchanged, see Retry-After.",
       retryAfter,
+    }),
+  /** Asking again changes nothing. */
+  calculationTooLong: () =>
+    new ApiError({
+      status: 422,
+      code: "calculation_too_long",
+      message:
+        "The formulas that the request filters, sorts, groups or summarizes by take too long for all entries of the table.",
+      next: "Narrow the filter by other fields, or simplify the formula.",
     }),
   internal: () =>
     new ApiError({

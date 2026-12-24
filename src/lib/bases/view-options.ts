@@ -133,7 +133,9 @@ export const entryField = ({
   id,
   type,
   lookup,
-}: Pick<BaseField, "id" | "type" | "lookup">): EntryField => ({
+  formula,
+}: Pick<BaseField, "id" | "type" | "lookup"> &
+  Partial<Pick<BaseField, "formula">>): EntryField => ({
   id,
   type,
   lookup: lookup?.aggregation
@@ -141,8 +143,11 @@ export const entryField = ({
         aggregation: lookup.aggregation,
         fieldId: lookup.target?.fieldId ?? null,
         type: lookup.target?.type ?? null,
+        result: lookup.target?.result,
       }
     : null,
+  result: formula?.result ?? null,
+  kept: formula?.kept ?? false,
 });
 
 const isPerson = (field: EntryField) =>

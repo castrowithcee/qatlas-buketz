@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   calculateFormula,
   checkFormula,
+  copyFormula,
   formatFormulaValue,
   formulaPieces,
   FormulaSchema,
@@ -429,6 +430,56 @@ describe("the stored form", () => {
     expect(showFormula(stored, place)).toBe(source);
     const loaded = loadFormula(stored, place);
     expect(loaded.ok && loaded.formula.stored).toBe(stored);
+  });
+
+  it("reads other fields in a copy, told apart by the way to them", () => {
+    const stored = `{#${id(2)}} / SUM({#${id(8)}}.{#${id(33)}}.{#${id(2)}}) & {#${id(1)}}`;
+    const ways: string[] = [];
+    const copy = copyFormula(stored, place, (field, paths) => {
+      ways.push(`${paths.map((path) => path.length)}`);
+      return paths[0]!.length > 0 || field === id(1) ? field : id(3);
+    });
+    expect(copy).toBe(
+      `{#${id(3)}} / SUM({#${id(3)}}.{#${id(33)}}.{#${id(2)}}) & {#${id(1)}}`,
+    );
+    expect(ways).toEqual(["0", "0", "1", "2", "0"]);
+    expect(copyFormula(stored, place, () => null)).toBeNull();
+  });
+
+  it("knows whether the format of a number is part of the result", () => {
+    for (const [source, writes] of [
+      ['{Preis} & ""', true],
+      ['JOIN({Hersteller.Kunden.Menge}, ";")', true],
+      ["CONCATENATE({Preis})", true],
+      ["{Preis} * 2", false],
+      ["{Name} & {Tag}", false],
+      ["IF({Preis} > 2, {Name}, {Hersteller.Ort})", false],
+    ] as const) {
+      const checked = checkFormula(source, place);
+      if (checked.ok)
+        expect(checked.formula.writesNumbers, source).toBe(writes);
+      else if (writes) expect.fail(source);
+    }
+  });
+
+  it("sees the format of a formula in place of the calculated one", () => {
+    const schema = (format: FormulaField["format"]) =>
+      new FormulaSchema([
+        field(90, "F", "formula", {
+          format,
+          result: { kind: "list", of: { kind: "number", ...euro } },
+        }),
+      ]);
+    const type = (format: FormulaField["format"]) => {
+      const at = { schema: schema(format), tableId: "wares" };
+      const checked = checkFormula("SUM({F})", at);
+      return checked.ok && checked.formula.type;
+    };
+    expect(type(null)).toEqual({ kind: "number", ...euro });
+    expect(type({ kind: "percent" })).toEqual({
+      kind: "number",
+      format: { kind: "percent" },
+    });
   });
 
   const renamed = (changes: Record<number, Partial<FormulaField>>) => ({

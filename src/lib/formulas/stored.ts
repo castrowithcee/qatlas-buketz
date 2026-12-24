@@ -36,6 +36,29 @@ export const toStored = (source: string, references: Reference[]) =>
     ),
   );
 
+/** A stored formula with other fields. Null when one of them has no replacement. */
+export function replaceFields(
+  source: string,
+  references: Reference[],
+  idOf: (fieldId: string, paths: string[][]) => string | null,
+): string | null {
+  const edits: Edit[] = [];
+  for (const reference of references) {
+    if (reference.kind !== "field") continue;
+    let { paths } = reference;
+    const ids: string[] = [];
+    for (const { id } of reference.fields) {
+      const other = idOf(id, paths);
+      if (other === null) return null;
+      ids.push(`{#${other}}`);
+      paths = paths.map((path) => [...path, id]);
+    }
+    const { start, end } = reference;
+    edits.push({ start, end, text: ids.join(".") });
+  }
+  return edit(source, edits);
+}
+
 /**
  * With the names of today. Where a name would not lead back to the same field, the id stays, so
  * that saving a formula again never changes what it means.

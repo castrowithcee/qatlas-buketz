@@ -44,6 +44,7 @@ export const GET = apiRoute(
         : null,
     });
     if (page.status === "not_found") throw errors.notFound();
+    if (page.status === "too_slow") throw errors.calculationTooLong();
     if (page.status === "invalid") {
       throw page.field === "cursor"
         ? invalidCursor()
@@ -58,6 +59,7 @@ export const GET = apiRoute(
           order: baseEntryOrder(sort),
           ...page.next,
         }),
+      page.pendingEntries ? { pendingEntries: page.pendingEntries } : {},
     );
   },
 );

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { carryOutNextRun, raiseDueAutomations } from "@/lib/automations";
+import { FORMULA_JOB } from "@/lib/bases/formula-results";
 import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
 import { BASE_IMPORT_JOB } from "@/lib/import/bases/job";
@@ -237,7 +238,7 @@ async function main(): Promise<void> {
     return true;
   };
   // Other people's servers, a file that takes its whole time limit, a large import, a large place to
-  // delete and a large export hold up nothing else.
+  // delete, a table that is calculated again and a large export hold up nothing else.
   await Promise.all([
     runJobs(
       {
@@ -250,6 +251,7 @@ async function main(): Promise<void> {
           BASE_IMPORT_JOB,
           PLACE_PURGE_JOB,
           PERSONAL_EXPORT_JOB,
+          FORMULA_JOB,
         ],
       },
       1,
@@ -267,6 +269,7 @@ async function main(): Promise<void> {
     runJobs({ only: BASE_IMPORT_JOB }, 1),
     runJobs({ only: PLACE_PURGE_JOB }, 1),
     runJobs({ only: PERSONAL_EXPORT_JOB }, 1),
+    runJobs({ only: FORMULA_JOB }, 1),
   ]);
 
   clearInterval(heartbeat);

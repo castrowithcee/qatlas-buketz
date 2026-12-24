@@ -15,7 +15,9 @@ import {
   type BaseField,
   type BasePerson,
 } from "@/lib/bases";
-import { comparedAs } from "@/lib/bases/entry";
+import { comparedAs, resultAs } from "@/lib/bases/entry";
+import { filterConditions } from "@/lib/bases/entry-filter";
+import { startReading, type FormulaReading } from "@/lib/bases/formula-live";
 import {
   entryField,
   filterFor,
@@ -23,6 +25,7 @@ import {
   type BaseViewOptions,
 } from "@/lib/bases/view-options";
 import { hasOptions } from "@/lib/fields/value";
+import { withFormat } from "@/lib/formulas/types";
 import { firstPages, windowOf } from "./lines";
 import type {
   EntriesAnswer,
@@ -53,6 +56,18 @@ async function readAs(
   return { type, format, options: options?.items ?? [] };
 }
 
+/** The values of a formula read like those of a field with their type. Null when that is hidden. */
+function resultShownAs({ format, formula }: BaseField): ShownAs | null {
+  const result = withFormat(formula?.result ?? null, format);
+  if (!result) return null;
+  const item = result.kind === "list" ? result.of : result;
+  return {
+    type: resultAs(item).type,
+    format: item.kind === "number" ? item.format : null,
+    options: [],
+  };
+}
+
 /** What a lookup shows is told by the field it reads, in whatever base that is. */
 async function lookupAs(
   actor: Actor,
@@ -66,6 +81,7 @@ async function lookupAs(
   const read =
     target &&
     (await getBaseField(actor, target.baseId, target.tableId, target.fieldId));
+  if (read?.type === "formula") return resultShownAs(read);
   return read && readAs(actor, target.baseId, read);
 }
 
@@ -89,8 +105,12 @@ export async function loadFields(
           description: field.description,
           required: field.required,
           defaultValue: field.defaultValue,
-          reads: await lookupAs(actor, field),
+          reads:
+            field.type === "formula"
+              ? resultShownAs(field)
+              : await lookupAs(actor, field),
           lookup: entryField(field).lookup,
+          result: entryField(field).result,
         })),
       )
     : null;
@@ -143,15 +163,35 @@ export async function loadViews(
 /** Queries of one request at once, so that it does not take the whole connection pool. */
 const PARALLEL = 4;
 
-type Place = { actor: Actor; baseId: string; tableId: string };
+type Place = {
+  actor: Actor;
+  baseId: string;
+  tableId: string;
+  reading: FormulaReading;
+};
+/** The formulas that the answer needs for all entries take too long. */
+type TooSlow = "too_slow";
+
+/** For all queries of one answer together. */
+const readingFor = (
+  { filter, sort, group }: BaseViewOptions,
+  summaries: BaseViewOptions["summaries"] = {},
+) =>
+  startReading([
+    ...[...filterConditions(filter), ...sort, ...(group ? [group] : [])].map(
+      ({ fieldId }) => fieldId,
+    ),
+    ...Object.keys(summaries),
+  ]);
+
 type Fields = ReturnType<typeof entryField>[];
 
 async function loadWindows(
-  { actor, baseId, tableId }: Place,
+  { actor, baseId, tableId, reading }: Place,
   { filter, sort, group }: BaseViewOptions,
   fields: Fields,
   windows: EntryWindow[],
-): Promise<BaseEntry[][] | null> {
+): Promise<BaseEntry[][] | null | TooSlow> {
   const loaded: BaseEntry[][] = [];
   for (let start = 0; start < windows.length; start += PARALLEL) {
     const pages = await Promise.all(
@@ -161,12 +201,14 @@ async function loadWindows(
           sort,
           offset,
           limit,
+          reading,
           ...(group && value !== undefined && { group: { ...group, value } }),
         }),
       ),
     );
     for (const page of pages) {
       if (page.status === "not_found") return null;
+      if (page.status === "too_slow") return page.status;
       // Such as of a group whose option has just gone.
       loaded.push(page.status === "ok" ? page.items : []);
     }
@@ -175,7 +217,7 @@ async function loadWindows(
 }
 
 const summarize = (
-  { actor, baseId, tableId }: Place,
+  { actor, baseId, tableId, reading }: Place,
   { filter, group }: BaseViewOptions,
   fields: Fields,
   fieldIds: string[] = [],
@@ -184,16 +226,18 @@ const summarize = (
     filter: filterFor(actor.accountId, filter, fields),
     ...(group && { groupBy: group }),
     fieldIds,
+    reading,
   });
 
 async function loadStand(
   place: Place,
   options: BaseViewOptions,
   fields: Fields,
-): Promise<Stand | null> {
+): Promise<Stand | null | TooSlow> {
   const found = await summarize(place, options, fields);
+  if (found.status === "too_slow") return found.status;
   if (found.status !== "ok") return null;
-  const { count, groups, moreGroups, hidden = 0 } = found;
+  const { count, groups, moreGroups, hidden = 0, pendingEntries } = found;
   return {
     count,
     groups:
@@ -201,6 +245,7 @@ async function loadStand(
       groups.map(({ value, name, count }) => ({ value, name, count })),
     moreGroups,
     ...(hidden > 0 && { hidden: true }),
+    ...(pendingEntries && { pendingEntries }),
   };
 }
 
@@ -208,9 +253,10 @@ async function loadSummaries(
   place: Place,
   options: BaseViewOptions,
   fields: Fields,
-): Promise<Summaries | null> {
+): Promise<Summaries | null | TooSlow> {
   const fieldIds = Object.keys(options.summaries);
   const found = await summarize(place, options, fields, fieldIds);
+  if (found.status === "too_slow") return found.status;
   return found.status === "ok"
     ? {
         all: found.summary,
@@ -252,8 +298,7 @@ export async function answerRequest(
   tableId: string,
   params: URLSearchParams,
   request: EntriesRequest,
-): Promise<EntriesAnswer | null> {
-  const place = { actor, baseId, tableId };
+): Promise<EntriesAnswer | null | TooSlow> {
   const listed = await listFields(actor, baseId, tableId);
   const resolved = await resolveBaseOptions(
     actor,
@@ -263,15 +308,24 @@ export async function answerRequest(
   );
   if (!listed || !resolved) return null;
   const { options } = resolved;
+  const reading = readingFor(options, request.summary ? options.summaries : {});
+  const place = { actor, baseId, tableId, reading };
   const fields = listed.map(entryField);
   const [windows, stand, summary, entry] = await Promise.all([
     loadWindows(place, options, fields, request.windows),
     request.stand ? loadStand(place, options, fields) : undefined,
     request.summary ? loadSummaries(place, options, fields) : undefined,
     request.entryId
-      ? getBaseEntry(actor, baseId, tableId, request.entryId)
+      ? getBaseEntry(actor, baseId, tableId, request.entryId, reading)
       : undefined,
   ]);
+  if (
+    windows === "too_slow" ||
+    stand === "too_slow" ||
+    summary === "too_slow"
+  ) {
+    return "too_slow";
+  }
   if (!windows || stand === null || summary === null) return null;
   const answer = { windows, stand, summary, entry };
   const named = namedIn(fields, options, answer);
@@ -295,13 +349,17 @@ export async function loadFirst(
   tableId: string,
   options: BaseViewOptions,
   shown: EntryField[],
-): Promise<FirstEntries | null> {
-  const place = { actor, baseId, tableId };
+): Promise<FirstEntries | null | TooSlow> {
+  const place = { actor, baseId, tableId, reading: readingFor(options) };
   const stand = await loadStand(place, options, shown);
-  const windows =
-    stand &&
-    (await loadWindows(place, options, shown, firstPages(stand).map(windowOf)));
-  if (!windows) return null;
+  if (!stand || stand === "too_slow") return stand;
+  const windows = await loadWindows(
+    place,
+    options,
+    shown,
+    firstPages(stand).map(windowOf),
+  );
+  if (!windows || windows === "too_slow") return windows;
   return {
     stand,
     windows,

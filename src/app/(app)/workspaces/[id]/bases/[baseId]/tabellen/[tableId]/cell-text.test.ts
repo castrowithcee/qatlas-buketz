@@ -164,6 +164,12 @@ describe("what is copied", () => {
 
   it("is empty without a value, and names what is linked", () => {
     expect(copyCell(entryOf("e"), plain, people)).toBe("");
+    const formula = fieldOf("formula", {
+      reads: { type: "number", format: { kind: "percent" }, options: [] },
+    });
+    const precise = entryOf("e", { formula: 0.123456789012 });
+    expect(copyCell(precise, formula, people)).toBe("0,123456789012");
+    expect(copyCell(entryOf("e"), formula, people)).toBe("");
     const link = fieldOf("link");
     const targets = [
       { id: "1", name: "Halle" },
