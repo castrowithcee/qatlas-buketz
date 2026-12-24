@@ -149,7 +149,7 @@ describe("a task in several projects", () => {
     const of = async (who: Name, filter: SearchFilter = {}) =>
       (await find("=Fund =und", who, filter)).items.map(({ id, place }) => [
         id,
-        place.id,
+        place!.id,
       ]);
     expect(await of("viewer")).toEqual([[ids.both, places.a]]);
     expect(await of("editor")).toHaveLength(1);

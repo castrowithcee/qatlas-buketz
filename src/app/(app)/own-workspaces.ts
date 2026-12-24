@@ -8,6 +8,7 @@ import {
 } from "@/lib/permissions";
 import { listPersonal } from "@/lib/personal";
 import { getWorkspaceProjects, listOwnProjects } from "@/lib/projects";
+import { listSharedWithMe } from "@/lib/shares";
 import { getWorkspaceTeamspaces } from "@/lib/teamspaces";
 import { listOwnWorkspaces } from "@/lib/workspaces";
 
@@ -53,6 +54,7 @@ export const ownWorkspaces = cache(async () => {
         knowledge,
         bases,
         personal,
+        shared,
         canManageSettings,
         canManageCatalogs,
         inPersonal,
@@ -61,6 +63,8 @@ export const ownWorkspaces = cache(async () => {
         workspaceTeamspaces(workspace.id),
         workspaceBases(workspace.id),
         actor && listPersonal(actor, workspace.id),
+        actor &&
+          listSharedWithMe(actor, workspace.id, { limit: 1, after: null }),
         may("workspace_settings.manage"),
         may("workspace_catalog.manage"),
         ownProjects(workspace.id),
@@ -83,6 +87,7 @@ export const ownWorkspaces = cache(async () => {
             (!!personal && (personal.canOpen || personal.areas.length > 0)) ||
             personalProjects.length > 0,
           personalProjects,
+          hasShared: !!shared && shared.items.length > 0,
           // Only what the browser needs; the frame hands this to a client component.
           projects: data.projects.map(
             ({ id, name, archived, version, canEdit, canManage }) => ({

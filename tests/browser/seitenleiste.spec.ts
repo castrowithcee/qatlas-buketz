@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, hydrated, test } from "./fixtures";
+import { expect, hydrated, reload, test } from "./fixtures";
 
 const sidebarOf = (page: Page) =>
   page.getByRole("group", { name: "Seitenleiste" });
@@ -65,7 +65,7 @@ test("creates and renames a project in the sidebar", async ({
   await expect(actions(`Angelegt neu ${run}`)).toBeFocused();
 
   // What the server holds, not only what the page shows.
-  await page.reload();
+  await reload(page);
   await expect(link(`Angelegt neu ${run}`)).toBeVisible();
 });
 

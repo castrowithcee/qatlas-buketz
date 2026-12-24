@@ -26,6 +26,7 @@ export default async function PersonalPagesLayout({
       workspaceId={id}
       place={{ kind: "personal", id: personalId, name: personal.name }}
       canEdit={creation.canCreate}
+      canShare={creation.canShare}
       column={{
         first,
         isOpen: jar.get(PAGE_TREE_CLOSED_COOKIE)?.value !== "1",

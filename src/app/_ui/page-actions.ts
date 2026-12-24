@@ -35,6 +35,8 @@ import {
   type PlaceMoveRefusal,
 } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
+import type { EndingShares } from "@/lib/shares";
+import { seenShares } from "./ending-shares";
 import { seenFiles, shownFiles, type ShownFiles } from "./moving-files";
 
 // The page actions of every kind of place. The hidden inputs name the place, and the operations
@@ -146,6 +148,7 @@ export type PageAnswer = { message: string } & (
         { status: "ok" }
       >["losingReaders"];
       files: ShownFiles;
+      endingShares: EndingShares;
     }
 );
 
@@ -312,7 +315,8 @@ const targetOf = async ({ actor, page, form }: Asked) =>
 
 /**
  * Shows what moving to another place does, and does it once exactly that is confirmed. A drop is
- * done at once when the same people see the page afterwards and none of its files stay behind.
+ * done at once when the same people see the page afterwards, no share of it ends and none of its
+ * files stay behind.
  */
 async function relocate(asked: Asked): Promise<PageAnswer> {
   const { actor, page, version, form } = asked;
@@ -320,7 +324,8 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
   if (!target) return refused(PLACE_GONE);
   const preview = await previewPageMove(actor, page.id, target);
   if (preview.status !== "ok") return placeRefusal(preview.status);
-  const { pages, newReaders, losingReaders, losesAccess } = preview;
+  const { pages, newReaders, losingReaders, losesAccess, endingShares } =
+    preview;
   const files = shownFiles(preview.files);
   const readers = newReaders.map(({ id }) => id).sort();
   const losers = losingReaders.map(({ id }) => id).sort();
@@ -328,11 +333,19 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
     status: "preview" as const,
     message: "",
     version: page.version,
-    seen: JSON.stringify([target.id, pages, readers, losers, seenFiles(files)]),
+    seen: JSON.stringify([
+      target.id,
+      pages,
+      readers,
+      losers,
+      seenFiles(files),
+      seenShares(endingShares),
+    ]),
     pages,
     newReaders,
     losingReaders,
     files,
+    endingShares,
   };
   const intent = field(form, "intent");
   const isPlain =

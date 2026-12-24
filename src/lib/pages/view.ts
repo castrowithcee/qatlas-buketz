@@ -1,6 +1,9 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { clientHasPlacePermission } from "@/lib/permissions";
+import {
+  clientHasPlacePermission,
+  type ProjectPermission,
+} from "@/lib/permissions";
 import { ConversionError } from "./collab";
 import { readPageContent } from "./content-read";
 import type { Heading } from "./format/html";
@@ -12,6 +15,8 @@ export type PageCreation = {
   workspaceId: string;
   /** Whether the actor may add pages. Never in an archived place. */
   canCreate: boolean;
+  /** Whether the actor manages the place and so may share single pages of it. */
+  canShare: boolean;
   /** The active page types in their order. */
   types: { id: string; name: string }[];
 };
@@ -22,12 +27,13 @@ export function getPageCreation(
   place: PagePlace,
 ): Promise<PageCreation | null> {
   return withActingAccount(actor, async (client) => {
-    const may = (permission: "project.view" | "project.edit") =>
+    const may = (permission: ProjectPermission) =>
       clientHasPlacePermission(client, place.kind, place.id, permission);
     if (!(await may("project.view"))) return null;
     const canEdit = await may("project.edit");
+    const canShare = await may("project.manage");
     const { rows } = await client.query<
-      Omit<PageCreation, "canCreate"> & { archived: boolean }
+      Omit<PageCreation, "canCreate" | "canShare"> & { archived: boolean }
     >(
       `SELECT pl.workspace_id AS "workspaceId",
               EXISTS (SELECT 1 FROM project x WHERE x.id = pl.id AND x.archived_at IS NOT NULL)
@@ -39,7 +45,7 @@ export function getPageCreation(
       [place.id],
     );
     const { archived, ...creation } = rows[0]!;
-    return { ...creation, canCreate: canEdit && !archived };
+    return { ...creation, canCreate: canEdit && !archived, canShare };
   });
 }
 
@@ -139,14 +145,18 @@ export type PageBody =
   | { status: "busy" };
 
 /** The content as a page of the interface shows it; null when the actor does not see the page. */
-export async function getPageBody(
+export const getPageBody = (
   actor: Actor,
   pageId: string,
+): Promise<PageBody | null> =>
+  toPageBody(readPageContent(actor, pageId, "html", { embedded: true }));
+
+/** From embedded HTML. */
+export async function toPageBody(
+  reading: Promise<{ body: Uint8Array; headings?: Heading[] } | null>,
 ): Promise<PageBody | null> {
   try {
-    const content = await readPageContent(actor, pageId, "html", {
-      embedded: true,
-    });
+    const content = await reading;
     if (!content) return null;
     const html = new TextDecoder().decode(content.body);
     return {

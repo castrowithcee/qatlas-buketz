@@ -1,7 +1,7 @@
 "use client";
 
-import type { ContentPlaceKind } from "@/lib/permissions";
 import { useState, type ReactNode } from "react";
+import type { PageEditorProps } from "./editor/page-editor";
 import { Notice } from "./form";
 import { useLazyComponent } from "./use-lazy-component";
 
@@ -16,14 +16,8 @@ export function EditablePage({
   canEdit,
   children,
   ...page
-}: {
+}: Omit<PageEditorProps, "onDisplay"> & {
   canEdit: boolean;
-  accountId: string;
-  workspaceId: string;
-  placeKind: ContentPlaceKind;
-  placeId: string;
-  pageId: string;
-  maxFileBytes: number;
   /** The content as HTML, also as long as the editor cannot show it. */
   children: ReactNode;
 }) {

@@ -13,8 +13,8 @@ import {
 
 export type OpenPage = {
   accountId: string;
-  /** Project or teamspace. */
-  placeId: string;
+  /** Project or teamspace. Null for a page that is shared with the account. */
+  placeId: string | null;
   /** Of the document at the service, another one for a page and a task with the same ID. */
   name: string;
   /**

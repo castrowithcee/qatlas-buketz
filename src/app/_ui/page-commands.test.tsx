@@ -17,7 +17,7 @@ import {
   vi,
 } from "vitest";
 import type { PageAnswer } from "./page-actions";
-import { PageCommands } from "./page-commands";
+import { PageCommands, PageMenu } from "./page-commands";
 import { dropZone } from "./drag";
 import { PageTree } from "./page-tree";
 import { reloadPlace } from "./page-tree-store";
@@ -30,6 +30,13 @@ vi.mock("next/navigation", () => ({
   useRouter: () => router,
 }));
 const pageAction = vi.hoisted(() => vi.fn());
+vi.mock("./share-actions", () => ({
+  loadSharesAction: async () => ({
+    tone: "info",
+    message: "",
+    list: { shares: [], roles: [], groups: [], takesGroups: true },
+  }),
+}));
 vi.mock("./page-actions", () => ({ pageAction }));
 
 type Stored = {
@@ -149,6 +156,38 @@ describe("the menu of a page", () => {
       "Als Archiv exportieren",
       "Löschen",
     ]);
+  });
+
+  it("offers sharing to who manages the place, also where nothing can be edited", async () => {
+    render(
+      <PageCommands
+        workspaceId="w"
+        place={place}
+        canEdit={false}
+        sharesFrom="Handbuch"
+      >
+        <PageMenu
+          place={place}
+          page={{ ...page("a"), hasChildren: false }}
+          steps={null}
+          parents={[]}
+        />
+      </PageCommands>,
+    );
+    expect(
+      openMenu("a")
+        .getAllByRole("menuitem")
+        .map(({ textContent }) => textContent),
+    ).toEqual([
+      "Beobachten",
+      "Stummschalten",
+      "Teilen",
+      "Als Archiv exportieren",
+    ]);
+    await choose("a", "Teilen");
+    expect(
+      screen.getByRole("dialog", { name: "„Seite a“ teilen" }).textContent,
+    ).toContain("Alle mit Zugriff auf Handbuch");
   });
 
   it("downloads the archive of a page, with its subpages if it has any", async () => {
@@ -375,6 +414,7 @@ describe("the sheets", () => {
       { id: "u", name: "Leonie", roleName: "Leser", external: true },
     ],
     losingReaders: [],
+    endingShares: { total: 0, shares: [] },
   });
 
   it("moves to another place only after what that does was shown", async () => {
@@ -661,9 +701,8 @@ describe("dragging a page", () => {
       seen: "s1",
       pages: 1,
       newReaders: [],
-      losingReaders: [
-        { id: "v", name: "Jonas", roleName: "Bearbeiter", external: false },
-      ],
+      endingShares: { total: 2, shares: [] },
+      losingReaders: [],
       files: {
         moving: 0,
         left: [],
@@ -674,7 +713,10 @@ describe("dragging a page", () => {
     });
     drag("a", screen.getByTestId("goal"));
     await release();
-    expect(screen.getByRole("region", { name: "Vorschau" })).not.toBeNull();
+    const preview = screen.getByRole("region", { name: "Vorschau" });
+    expect(preview.textContent).toContain("2 Freigaben");
+    // Whoever has a share does lose the page.
+    expect(preview.textContent).not.toContain("Niemand verliert");
     expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
     answer = () => ({
       status: "done",

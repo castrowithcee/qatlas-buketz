@@ -11,6 +11,7 @@ import type { Change } from "./change";
 import { applyChange } from "./change";
 import { createPageEditor } from "./create-editor";
 import type { FilesConfig } from "./files/plugin";
+import type { FileStates } from "./files/states";
 import { pageTools } from "./page-tools";
 import { references } from "./reference";
 import { textLimit } from "./text-limit";
@@ -71,12 +72,21 @@ export const table = (...rows: string[][]) =>
     ),
   );
 
+/** For an editor where files can be attached. */
+export const FILES: FilesConfig = {
+  accountId: "a",
+  pageId: "page",
+  place: { kind: "teamspace", id: "t" },
+  maxBytes: 10,
+};
+
 export function openEditor(
   content: unknown[],
   loadTitles: LoadTitles = async () => [],
   /** With it the editor of a description that is no longer than this. */
   maxLength?: number,
   files?: FilesConfig,
+  fileStates?: FileStates,
 ) {
   const schema = maxLength === undefined ? "page" : "text";
   const doc = new Y.Doc();
@@ -90,7 +100,7 @@ export function openEditor(
     document: doc,
     schema,
     titles,
-    fileStates: files?.states,
+    fileStates,
     extensions: [
       ...pageTools({ schema, titles, files, onNotice }),
       references,
