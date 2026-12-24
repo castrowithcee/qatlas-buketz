@@ -35,7 +35,7 @@ import { placeOf } from "./subject";
 const NAME = z.string().max(1_000);
 const ITEM = z.object({ kind: z.enum(["file", "folder"]), id: z.guid() });
 const PLACE = z.object({
-  kind: z.enum(["project", "teamspace", "personal"]),
+  kind: z.enum(["project", "teamspace", "personal", "base"]),
   id: z.guid(),
 });
 const SPOT = PLACE.extend({ folderId: z.guid().nullable() });
@@ -147,6 +147,8 @@ const CHANGED =
 const PLACE_GONE =
   "Dort lässt sich nichts ablegen, weil es den Ort nicht mehr gibt oder dir dort das Recht fehlt.";
 const ARCHIVED = "Der Ort ist archiviert und nimmt nichts auf.";
+const READ_ONLY =
+  "Die Base ist archiviert. Was darin liegt, lässt sich nur lesen.";
 const TOO_DEEP = `Ordner lassen sich höchstens ${FOLDER_MAX_DEPTH} Ebenen tief ineinander legen.`;
 const FOLDER_GONE =
   "Den Ordner, in den es sollte, gibt es dort nicht mehr. Wähle ein anderes Ziel.";
@@ -187,6 +189,8 @@ async function rename(
       );
     case "forbidden":
       return refused(FORBIDDEN);
+    case "archived":
+      return refused(READ_ONLY);
     default:
       return refused(GONE[item.kind]);
   }
@@ -219,6 +223,8 @@ function notDeleted({ status }: FileDeletionRefusal): FileAnswer {
   switch (status) {
     case "forbidden":
       return refused(FORBIDDEN);
+    case "archived":
+      return refused(READ_ONLY);
     case "elsewhere":
       return stale(
         "Die Datei ist gerade an einen anderen Ort gekommen. Nichts wurde gelöscht. Versuche es erneut.",
@@ -247,6 +253,8 @@ async function remove(
         );
       case "forbidden":
         return refused(FORBIDDEN);
+      case "archived":
+        return refused(READ_ONLY);
       default:
         return stale(GONE.folder);
     }
@@ -288,6 +296,7 @@ const attachedTo = ({
 async function restore(actor: Actor, ids: string[]): Promise<FileAnswer> {
   const result = await restoreFiles(actor, ids);
   if (result.status === "restored") return done();
+  if (result.status === "archived") return refused(READ_ONLY);
   return stale(
     result.status === "elsewhere"
       ? "Gerade hat sich der Ort geändert. Versuche es erneut."
@@ -304,7 +313,7 @@ function notMoved(refusal: MoveFilesRefusal): FileAnswer {
     case "forbidden":
       return refused(FORBIDDEN);
     case "archived":
-      return refused(`${ARCHIVED} Nichts wurde verschoben.`);
+      return refused("Einer der Orte ist archiviert. Nichts wurde verschoben.");
     case "unknown_folder":
       return refused(FOLDER_GONE);
     case "cycle":

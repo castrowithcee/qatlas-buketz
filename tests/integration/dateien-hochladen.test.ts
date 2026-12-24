@@ -260,6 +260,7 @@ describe("upload and download", () => {
       projectId: projects[0],
       teamspaceId: null,
       personalId: null,
+      baseId: null,
       folderId: null,
       name: "Große Datei.bin",
       contentType: "application/octet-stream",

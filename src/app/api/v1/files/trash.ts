@@ -1,4 +1,4 @@
-import { namedPlace } from "@/app/api/v1/pages/place";
+import { namedFilePlace } from "@/app/api/v1/files/place";
 import { throwMoveRefusal } from "@/app/api/v1/files/move/request";
 import {
   FILE_TRASH_RESPONSE_FIELDS,
@@ -33,7 +33,7 @@ export async function parseRestoration(
   request: Request,
 ): Promise<{ files: string[]; target: FilePlace | undefined }> {
   const { files, ...place } = await parseBody(fileRestorationSchema, request);
-  return { files, target: namedPlace(place) };
+  return { files, target: namedFilePlace(place) };
 }
 
 export function throwTrashRefusal(

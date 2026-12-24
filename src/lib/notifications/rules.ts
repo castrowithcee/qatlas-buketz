@@ -38,8 +38,8 @@ export type DeadlineKind = (typeof DEADLINE_KINDS)[number];
 /** Whether an account wants to hear about an object. none: only what concerns itself. */
 export const WATCH_STATES = ["watching", "muted", "none"] as const;
 export type WatchState = (typeof WATCH_STATES)[number];
-/** What can be watched. */
-export const WATCHED_KINDS = ["task", "page", "project"] as const;
+/** What can be watched. Each names its table. */
+export const WATCHED_KINDS = ["task", "page", "project", "base_entry"] as const;
 export type WatchedKind = (typeof WATCHED_KINDS)[number];
 
 /** As in app.notify_mentions and app.tell_mentions. */

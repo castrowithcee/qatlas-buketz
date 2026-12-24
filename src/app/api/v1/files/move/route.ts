@@ -1,4 +1,5 @@
 import { countItems } from "@/app/api/v1/files/items";
+import { placeIds } from "@/app/api/v1/files/place";
 import { apiRoute } from "@/lib/api/route";
 import { moveFiles } from "@/lib/files";
 import { parseMove, throwMoveRefusal } from "./request";
@@ -18,9 +19,7 @@ export const POST = apiRoute(
         kind,
         id,
         from: {
-          projectId: from.kind === "project" ? from.id : null,
-          teamspaceId: from.kind === "teamspace" ? from.id : null,
-          personalId: from.kind === "personal" ? from.id : null,
+          ...placeIds(from),
           folderId: from.folderId,
         },
       })),

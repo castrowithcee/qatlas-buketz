@@ -18,17 +18,45 @@ type Answer = {
   failed: boolean;
 };
 
-/** Chooses a file of a place, one that is there already (onPick) or new ones from the device (onFiles). */
+type Listed = Omit<PickedFile, "name"> & { name?: string; title?: string };
+
+/** Where the files are listed and searched. The search of a workspace tells their names alone. */
+function listOf(
+  place: UploadPlace | { workspaceId: string },
+  name: string,
+): [string, URLSearchParams] {
+  if ("workspaceId" in place) {
+    const params = new URLSearchParams({
+      kind: "file",
+      workspace: place.workspaceId,
+      titleOnly: "true",
+      fields: "id,title",
+      ...(name && { q: name }),
+    });
+    return ["/api/v1/search", params];
+  }
+  const params = new URLSearchParams(name ? { name } : {});
+  return [`${placeFilesUrl(place)}${name ? "/search" : ""}`, params];
+}
+
+/**
+ * Chooses a file of a place or of a whole workspace, one that is there already (onPick) or new ones
+ * from the device (onFiles).
+ */
 export function FilePicker({
   place,
   onPick,
   onFiles,
 }: {
-  place: UploadPlace;
+  place: UploadPlace | { workspaceId: string };
   onPick: (file: PickedFile) => void;
   onFiles: (files: File[]) => void;
 }) {
-  const url = placeFilesUrl(place);
+  const from = "workspaceId" in place ? place.workspaceId : place.id;
+  const current = useRef(place);
+  useEffect(() => {
+    current.current = place;
+  });
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState<Query>({
     name: "",
@@ -41,22 +69,26 @@ export function FilePicker({
   useEffect(() => {
     const abort = new AbortController();
     const { name, cursor } = query;
-    const params = new URLSearchParams();
-    if (name) params.set("name", name);
+    const [url, params] = listOf(current.current, name);
     if (cursor) params.set("cursor", cursor);
     const timer = setTimeout(
       async () => {
         try {
-          const response = await fetch(
-            `${url}${name ? "/search" : ""}?${params}`,
-            { signal: abort.signal },
-          );
+          const response = await fetch(`${url}?${params}`, {
+            signal: abort.signal,
+          });
           if (!response.ok) throw new Error(String(response.status));
-          const page: { data: PickedFile[]; nextCursor: string | null } =
+          const page: { data: Listed[]; nextCursor: string | null } =
             await response.json();
           setAnswer((before) => ({
             query,
-            items: [...(cursor ? (before?.items ?? []) : []), ...page.data],
+            items: [
+              ...(cursor ? (before?.items ?? []) : []),
+              ...page.data.map(({ title, ...file }) => ({
+                ...file,
+                name: file.name ?? title ?? "",
+              })),
+            ],
             next: page.nextCursor,
             failed: false,
           }));
@@ -76,7 +108,7 @@ export function FilePicker({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [url, query]);
+  }, [from, query]);
 
   return (
     <div className="flex flex-col gap-3">

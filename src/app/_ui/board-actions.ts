@@ -160,16 +160,23 @@ export async function restoreBoardAction(id: string, version: number) {
   });
 }
 
+export type BoardTarget = RestoreTarget & {
+  kind: Exclude<RestoreTarget["kind"], "base">;
+};
+
 /** The other places of the workspace that the board can go to. */
 export async function boardTargetsAction(
   workspaceId: string,
   placeId: string,
-): Promise<{ status: "ok"; places: RestoreTarget[] } | Refused> {
+): Promise<{ status: "ok"; places: BoardTarget[] } | Refused> {
   return asActor(async (actor) => {
     const places = await listRestoreTargets(actor, workspaceId);
     return {
       status: "ok" as const,
-      places: places.filter(({ id }) => id !== placeId),
+      places: places.filter(
+        (place): place is BoardTarget =>
+          place.id !== placeId && place.kind !== "base",
+      ),
     };
   });
 }

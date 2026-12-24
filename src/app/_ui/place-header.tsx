@@ -218,7 +218,9 @@ export function PlaceHeader({
           </>
         }
         action={
-          view === "tasks" || kind === "base" ? (
+          view === "files" || view === "settings" ? (
+            <PlaceActionSlot />
+          ) : view === "tasks" || kind === "base" ? (
             action
           ) : view === "boards" ? (
             canAddPages && (
@@ -228,8 +230,6 @@ export function PlaceHeader({
                 compact
               />
             )
-          ) : view === "files" || view === "settings" ? (
-            <PlaceActionSlot />
           ) : (
             view === "pages" &&
             canAddPages && (

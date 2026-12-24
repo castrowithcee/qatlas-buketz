@@ -242,6 +242,9 @@ export function ownValue(
       return field.format?.kind === "percent"
         ? shift(value as number, -2)
         : (value as number);
+    // No formula names it, see the check of formulas.
+    case "file":
+      return null;
     case "formula":
       return isPercentResult(resultOf(field))
         ? each(value as FormulaOutput, (one) => shift(one, -2))

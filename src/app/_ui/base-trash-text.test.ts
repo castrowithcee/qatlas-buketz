@@ -7,6 +7,7 @@ const nothing: BaseDeletionPreview = {
   restorableUntil: null,
   entryCount: 0,
   linkCount: 0,
+  commentCount: 0,
   otherSide: null,
   linkFields: [],
   hiddenLinkFields: 0,
@@ -43,6 +44,7 @@ describe("deletionLines", () => {
         ...nothing,
         entryCount: 2,
         linkCount: 1,
+        commentCount: 3,
         linkFields: [field],
         hiddenLinkFields: 1,
         hiddenViews: 2,
@@ -52,6 +54,7 @@ describe("deletionLines", () => {
     );
     expect(lines).toContain("2 Einträge gehen mit.");
     expect(lines).toContain("1 Verknüpfung zwischen Einträgen entfällt.");
+    expect(lines).toContain("3 Kommentare gehen mit.");
     expect(lines).toContain(
       "Diese Verknüpfungsfelder verlieren ihre Ziele: „Weingut“ (Tabelle Güter) und 1 weitere, die du nicht siehst.",
     );

@@ -428,7 +428,12 @@ export const workspaceExportSchema = z.object({
   }),
   fileFolders: z
     .array(
-      fileFolderSchema.omit({ personalId: true, version: true, path: true }),
+      fileFolderSchema.omit({
+        personalId: true,
+        baseId: true,
+        version: true,
+        path: true,
+      }),
     )
     .meta({
       description:

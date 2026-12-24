@@ -41,9 +41,9 @@ export function readTexts(form: FormData, name: string): Texts {
   }
 }
 
-/** Links are edited elsewhere, the rest fills itself. */
+/** Links and files are edited elsewhere, the rest fills itself. */
 export const isEditable = ({ type }: Pick<EntryField, "type">) =>
-  !isComputed(type) && type !== "link";
+  !isComputed(type) && type !== "link" && type !== "file";
 
 const moment = new Intl.DateTimeFormat("de-DE", {
   dateStyle: "medium",
@@ -109,7 +109,7 @@ export const entryName = (
 
 /** The value of any field as text, empty without one. */
 export function fieldText(
-  { values, links = {} }: BaseEntry,
+  { values, links = {}, files = {} }: BaseEntry,
   field: EntryField,
   people: BasePerson[],
 ): string {
@@ -117,6 +117,9 @@ export function fieldText(
     return (links[field.id]?.targets ?? [])
       .map(({ name }) => name ?? "Ohne Namen")
       .join(", ");
+  }
+  if (field.type === "file") {
+    return (files[field.id]?.files ?? []).map(({ name }) => name).join(", ");
   }
   const as = shownAs(field);
   return as ? valueTexts(as, values[field.id], people).join(", ") : "";

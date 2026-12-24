@@ -25,7 +25,7 @@ type Preview = Extract<
 
 /**
  * Says what a deletion in a base changes, deletes on "Löschen" and offers to take it back. Render it
- * where it stays when what is deleted goes. A single entry without links goes without asking.
+ * where it stays when what is deleted goes. A single entry without links and comments goes without asking.
  */
 export function DeleteBaseSheet({
   target,
@@ -116,7 +116,8 @@ export function DeleteBaseSheet({
         return setError(answer.message);
       }
       setPreview(answer);
-      if (isSingle && answer.preview.linkCount === 0) await sendQuietly();
+      const { linkCount, commentCount } = answer.preview;
+      if (isSingle && linkCount + commentCount === 0) await sendQuietly();
       setQuiet(false);
     });
     return () => {

@@ -11,6 +11,7 @@ import {
 import {
   DEADLINE_LABELS,
   EVENT_LABELS,
+  isReadWithComment,
   notificationTarget,
   notificationText,
 } from "@/lib/notifications/text";
@@ -37,7 +38,7 @@ export type NotificationItem = {
   clock: string | null;
   dateTime: string;
   href: string;
-  /** Marked as read when it is opened. A mention in a comment is once that is shown. */
+  /** Marked as read when it is opened. A mention in the comment of a task is once that is shown. */
   readOnOpen: boolean;
   read: boolean;
   deadline: boolean;
@@ -69,6 +70,7 @@ function partsOf(item: Notification): string[] {
 }
 
 function watchOf(item: Notification): NotificationItem["watch"] {
+  if (item.baseEntryId) return { kind: "base_entry", id: item.baseEntryId };
   if (item.pageId) return { kind: "page", id: item.pageId };
   if (item.taskId) return { kind: "task", id: item.taskId };
   if (item.deadlines || !item.projectId) return null;
@@ -102,7 +104,7 @@ export const toItem = (
       }).format(at),
     dateTime: item.createdAt ?? item.createdOn,
     href: notificationTarget(item),
-    readOnOpen: item.commentId === null,
+    readOnOpen: !isReadWithComment(item),
     read: item.readAt !== null,
     deadline: item.deadlines !== null,
     watch: watchOf(item),
