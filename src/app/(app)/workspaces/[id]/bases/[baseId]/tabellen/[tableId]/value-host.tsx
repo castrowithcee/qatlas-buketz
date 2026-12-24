@@ -28,10 +28,15 @@ import {
   type Texts,
 } from "./entry-text";
 import { addressOf, EntryValue } from "./entry-value";
+import { FieldFiles } from "./field-files";
 import { inputName, inputsKey, NEW, readInputName, useSource } from "./source";
 import type { EntryField } from "./types";
 
 const OpenContext = createContext<((cell: OpenCell) => void) | null>(null);
+
+/** The window of the files of one field, with the entry as it was when it was opened. */
+type OpenFiles = { entry: BaseEntry; fieldId: string; at: string };
+const FilesContext = createContext<((files: OpenFiles) => void) | null>(null);
 
 /**
  * Around the values that open their input: holds the one that is open, and says what was entered
@@ -51,7 +56,15 @@ export function ValueHost({
   focus?: (id: string) => void;
   children: ReactNode;
 }) {
-  const { place, canEdit } = useSource();
+  const { place, canEdit, follow } = useSource();
+  const [files, setFiles] = useState<OpenFiles | null>(null);
+  const openFiles = useCallback(
+    (next: OpenFiles) => {
+      follow(next.entry);
+      setFiles(next);
+    },
+    [follow],
+  );
   const host = useRef<HTMLDivElement>(null);
   const [cell, setCell] = useState<OpenCell | null>(null);
   const [last, setLast] = useState<OpenCell | null>(null);
@@ -80,29 +93,42 @@ export function ValueHost({
     });
   return (
     <OpenContext value={open}>
-      <div ref={host} className="contents">
-        {!isQuiet && unsent.length > 0 && (
-          <div className="sticky top-0 z-10 flex max-h-[40dvh] flex-col gap-2 overflow-y-auto">
-            {unsent.map((name) => (
-              <UnsavedInput key={name} name={name} />
-            ))}
-          </div>
-        )}
-        {last && <Confirmation key={`last ${last.at}`} cell={last} />}
-        {children}
-        {cell && canEdit && (
-          <CellEditor
-            key={cell.at}
-            cell={cell}
-            anchor={() => find(cell.at)}
-            onClose={(done) => {
-              const id = cell.at;
-              setCell((now) => (now?.at === id ? null : now));
-              if (done) (focus ?? ((id) => find(id)?.focus()))(id);
-            }}
-          />
-        )}
-      </div>
+      <FilesContext value={openFiles}>
+        <div ref={host} className="contents">
+          {!isQuiet && unsent.length > 0 && (
+            <div className="sticky top-0 z-10 flex max-h-[40dvh] flex-col gap-2 overflow-y-auto">
+              {unsent.map((name) => (
+                <UnsavedInput key={name} name={name} />
+              ))}
+            </div>
+          )}
+          {last && <Confirmation key={`last ${last.at}`} cell={last} />}
+          {children}
+          {cell && canEdit && (
+            <CellEditor
+              key={cell.at}
+              cell={cell}
+              anchor={() => find(cell.at)}
+              onClose={(done) => {
+                const id = cell.at;
+                setCell((now) => (now?.at === id ? null : now));
+                if (done) (focus ?? ((id) => find(id)?.focus()))(id);
+              }}
+            />
+          )}
+          {files && (
+            <FieldFiles
+              {...files}
+              onClose={() => {
+                // At once, so that the window has given the focus back before it goes to the value.
+                flushSync(() => setFiles(null));
+                follow(null);
+                (focus ?? ((id) => find(id)?.focus()))(files.at);
+              }}
+            />
+          )}
+        </div>
+      </FilesContext>
     </OpenContext>
   );
 }
@@ -196,6 +222,7 @@ type Shown = {
 export function ValueCell(shown: Shown) {
   const { canEdit, people } = useSource();
   const { entry, field, labelled, within } = shown;
+  if (field.type === "file") return <FileCell {...shown} />;
   if (canEdit && isEditable(field)) return <EditedValue {...shown} />;
   const value = (
     <EntryValue field={field} entry={entry} people={people} short={!labelled} />
@@ -212,6 +239,39 @@ export function ValueCell(shown: Shown) {
     >
       <div className="line-clamp-2 min-w-0">{value}</div>
     </div>
+  );
+}
+
+/** Opens the window of the files, for readers as well. */
+function FileCell({ entry, field, labelled = false, within }: Shown) {
+  const { canEdit, people } = useSource();
+  const open = useContext(FilesContext)!;
+  const at = cellId(entry.id, field.id, within);
+  const value = (
+    <EntryValue field={field} entry={entry} people={people} short={!labelled} />
+  );
+  const button = {
+    type: "button",
+    "data-cell": at,
+    title: `${field.name} ${canEdit ? "ändern" : "ansehen"}`,
+    "aria-haspopup": "dialog",
+    onClick: () => open({ entry, fieldId: field.id, at }),
+  } as const;
+  return labelled ? (
+    <button
+      {...button}
+      className={`${propertyRow} ${propertyButton} grid w-full`}
+    >
+      <span className={propertyName}>{field.name} </span>
+      <span className="min-w-0">{value}</span>
+    </button>
+  ) : (
+    <button
+      {...button}
+      className="hover:bg-active rounded-control min-h-target -mx-1 flex w-[calc(100%+0.5rem)] shrink-0 items-center px-1 text-left focus-visible:-outline-offset-2"
+    >
+      {value}
+    </button>
   );
 }
 

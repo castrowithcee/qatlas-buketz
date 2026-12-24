@@ -14,6 +14,12 @@ export type EntrySource = {
   find: (entryId: string) => BaseEntry | undefined;
   /** Takes over an entry that this account has just changed. */
   put: (entry: BaseEntry) => void;
+  /** Keeps this entry up to date wherever it stands, until called with null. */
+  follow: (entry: BaseEntry | null) => void;
+  /** Loads anew what is shown, after a change that did not answer with the entry. */
+  reload: () => void;
+  /** Of an upload. */
+  maxBytes: number;
 };
 
 export const SourceContext = createContext<EntrySource | null>(null);
