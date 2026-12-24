@@ -1,7 +1,24 @@
 export * from "./access";
 export * from "./candidates";
+export * from "./content";
 export type { EndingShares } from "./ending";
+export {
+  getSharedDownload,
+  listSharedFiles,
+  type SharedDownload,
+  type SharedFile,
+  type SharedFileCursor,
+  type SharedFiles,
+} from "./files";
+export type { SharedContentFormat } from "./formats";
 export * from "./invite";
 export * from "./manage";
+export {
+  getSharedPage,
+  listSharedSubpages,
+  type SharedPage,
+  type SharedSubpage,
+  type SharedSubpages,
+} from "./page";
 export type { PageShare, ShareHolder, ShareRole } from "./shared";
 export * from "./with-me";

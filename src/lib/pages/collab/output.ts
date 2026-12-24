@@ -12,6 +12,7 @@ import type { Page } from "../format/types";
 import { checkPage, type Issue } from "../format/validate";
 import { pageToMarkdown } from "../format/write";
 import type { TitleKind } from "../format/write-inline";
+import { closePage } from "./close-page";
 import { repairIds } from "./repair";
 import {
   failed,
@@ -49,6 +50,8 @@ export interface RenderInput {
   titles: (Target & {
     title: string | null;
     href?: string;
+    /** Of a file: the address of its content for this reader, if it is not the usual one. */
+    content?: string;
     /** Of a task, shown in HTML. */
     status?: string;
     /** Name of the project or teamspace, shown on a card. */
@@ -60,6 +63,8 @@ export interface RenderInput {
   scans?: FileState[];
   /** HTML for a page of the interface, with its headings. */
   embedded?: boolean;
+  /** For whoever sees the page through a share alone: the address of this instance, see `closePage`. */
+  closedFor?: string;
 }
 export type RenderResult =
   | { ok: true; text: Uint8Array<ArrayBuffer>; headings?: Heading[] }
@@ -100,8 +105,13 @@ export function renderPage({
   scans,
   previews,
   embedded,
+  closedFor,
 }: RenderInput): RenderResult {
-  const value: unknown = JSON.parse(new TextDecoder().decode(page));
+  const stored: unknown = JSON.parse(new TextDecoder().decode(page));
+  const value =
+    closedFor === undefined
+      ? stored
+      : closePage(stored as Page, titles, closedFor);
   const known = new Map(titles.map((it) => [keyOf(it), it]));
   const find = (kind: TitleKind, id: string) => known.get(keyOf({ kind, id }));
   const title = (kind: TitleKind, id: string) => find(kind, id)?.title;
@@ -130,6 +140,7 @@ export function renderPage({
     const options = {
       titles: title,
       href,
+      fileUrl: (id: string) => find("file", id)?.content,
       scans: (id: string) => states.get(id),
       statuses: (id: string) => find("task", id)?.status,
       places: (kind: TitleKind, id: string) => find(kind, id)?.place,

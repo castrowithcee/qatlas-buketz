@@ -221,7 +221,7 @@ describe("a deleted place", () => {
       [],
     );
     const [archived] = await look(true, "Nebelkammer", "manager");
-    expect(archived!.place.archived).toBe(true);
+    expect(archived!.place!.archived).toBe(true);
     sql(
       `UPDATE app.teamspace SET archived_at = NULL WHERE id = '${places.t}';`,
     );

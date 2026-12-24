@@ -164,6 +164,21 @@ export function fileContentPath(fileId: string): string {
   return `${API_V1_PREFIX}files/${fileId}/content`;
 }
 
+/** What is shared with the account in a workspace, without any place. */
+export function sharedPagesPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/geteilt`;
+}
+
+/** A page for whoever has a share of it. The address does not tell where the page lies. */
+export function sharedPagePath(workspaceId: string, pageId: string): string {
+  return `${sharedPagesPath(workspaceId)}/${pageId}`;
+}
+
+/** A file that a shared page shows. Only for whoever has a share of the page. */
+export function sharedFileContentPath(pageId: string, fileId: string): string {
+  return `${API_V1_PREFIX}shared-pages/${pageId}/files/${fileId}/content`;
+}
+
 export type PathKind = "public" | "page" | "api" | "api-v1";
 
 /**
