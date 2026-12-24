@@ -1,8 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { EntryField } from "@/lib/bases/entry";
 import type { BaseFieldType } from "@/lib/fields/value";
 import { createBlockId } from "@/lib/pages/format/ids";
-import sample from "../../../../tests/compat/apps/v1.json";
 import {
   APP_FORMAT_VERSION,
   appViewsSchema,
@@ -27,6 +27,7 @@ import {
   type Steps,
 } from "./index";
 
+const sample = JSON.parse(readFileSync("tests/compat/apps/v1.json", "utf8"));
 const UNKNOWN = "0b7f6a52-3f0e-4b8e-9d25-0d4d1f6c1a11";
 const read = (input: unknown): AppDocument => {
   const result = readApp(input);
