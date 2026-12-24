@@ -43,7 +43,10 @@ const heading: Rules = {
 };
 const cell: Rules = { "data-align": side, "data-width": number };
 const ALLOWED: Record<string, Rules> = {
-  p: styled,
+  p: {
+    ...styled,
+    "data-part": word("title", "description", "site"),
+  },
   br: {},
   strong: {},
   em: {},
@@ -59,12 +62,24 @@ const ALLOWED: Record<string, Rules> = {
       "file",
       "mention",
     ),
+    "data-status": word(""),
     "data-color": color,
     "data-background": color,
   },
   code: { "data-language": any },
-  a: { href: address, title: any, rel: word("noopener noreferrer") },
-  img: { src: (v) => FILE.test(v), alt: any, loading: word("lazy") },
+  a: {
+    href: address,
+    title: any,
+    rel: word("noopener noreferrer"),
+    target: word("_blank"),
+    "data-kind": word("web"),
+  },
+  img: {
+    src: (v) => FILE.test(v),
+    alt: any,
+    loading: word("lazy"),
+    "data-part": word("icon", "image"),
+  },
   ul: { "data-block": block },
   ol: { start: (v) => /^\d{1,9}$/.test(v) },
   li: { "data-checked": word("true", "false") },
@@ -82,7 +97,12 @@ const ALLOWED: Record<string, Rules> = {
   },
   details: {},
   summary: {},
-  div: { "data-block": block, "data-width": number },
+  div: {
+    "data-block": block,
+    "data-width": number,
+    "data-external": word(""),
+    "data-kind": word("page", "task", "project", "teamspace", "file"),
+  },
   figure: { "data-block": block, "data-align": side, "data-width": number },
   figcaption: {},
   h1: heading,

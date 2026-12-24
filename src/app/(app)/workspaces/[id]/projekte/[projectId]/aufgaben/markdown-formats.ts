@@ -6,6 +6,7 @@ import { MARKS, NODES } from "@/lib/pages/format/schema";
 import { isAllowedUrl } from "@/lib/pages/format/url";
 import { DELETED_TITLE, NO_TITLE } from "@/lib/pages/format/write-inline";
 import type { TargetTitle } from "@/lib/pages/content-titles";
+import type { LinkPreviewCard } from "@/lib/link-previews";
 
 type Checks = Record<string, (value: unknown) => boolean>;
 type Attributes = TextDirective["attributes"];
@@ -34,11 +35,26 @@ function reference(node: TextDirective, titles: TargetTitle[]): Nodes {
   const [kind, id] = Object.entries(node.attributes ?? {})[0] ?? [];
   const found = titles.find((it) => it.kind === kind && it.id === id);
   const title = found?.title;
+  const named: PhrasingContent = {
+    type: "text",
+    value: title?.trim() ? title : title === null ? DELETED_TITLE : NO_TITLE,
+  };
+  // Without a title there is nothing to open. A file has no page, its address is its content.
+  const href =
+    title?.trim() && found
+      ? found.kind === "file"
+        ? `/api/v1/files/${found.id}/content`
+        : found.href
+      : undefined;
   const shown: PhrasingContent[] = [
-    {
-      type: "text",
-      value: title?.trim() ? title : title === null ? DELETED_TITLE : NO_TITLE,
-    },
+    href
+      ? {
+          type: "link",
+          url: href,
+          data: { hProperties: { "data-own": "" } },
+          children: [named],
+        }
+      : named,
   ];
   if (found?.status) {
     shown.push(
@@ -65,6 +81,7 @@ export function showFormats(
   source: string,
   mentions: Record<string, string>,
   titles?: TargetTitle[],
+  previews: LinkPreviewCard[] = [],
 ) {
   let cells = 0;
   const sourceOf = ({ position }: Nodes) =>
@@ -106,11 +123,39 @@ export function showFormats(
         return titles ? reference(node, titles) : children;
       case "web": {
         const href = attributes?.href ?? "";
+        const preview = previews.find((it) => it.href === href);
         const label: PhrasingContent[] =
-          children.length > 0 ? children : [{ type: "text", value: href }];
-        return isAllowedUrl(href)
-          ? { type: "link", url: href, children: label }
-          : label;
+          children.length > 0
+            ? children
+            : [{ type: "text", value: preview?.title || href }];
+        if (!isAllowedUrl(href)) return label;
+        const icon: PhrasingContent[] = preview?.icon
+          ? [
+              {
+                type: "emphasis",
+                data: {
+                  hName: "img",
+                  hProperties: {
+                    src: preview.icon,
+                    alt: "",
+                    "data-part": "icon",
+                  },
+                },
+                children: [],
+              },
+            ]
+          : [];
+        // The host stays visible as a hint, because a title can deceive.
+        const host = /^(https?|mailto|tel):/i.test(href)
+          ? new URL(href).hostname
+          : "";
+        return {
+          type: "link",
+          url: href,
+          title: host || undefined,
+          data: { hProperties: { "data-kind": "web" } },
+          children: [...icon, ...label],
+        };
       }
       case "mention": {
         const account = attributes?.account?.toLowerCase();

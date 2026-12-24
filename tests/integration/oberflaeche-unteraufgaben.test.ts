@@ -223,7 +223,9 @@ describe("subtasks in list and board", () => {
 
   it("leads from a card to its main task", async () => {
     expect(await page("?darstellung=kanban&zeige=erledigt")).toMatch(
-      new RegExp(`Hauptaufgabe:</span><a [^>]*href="${pathOf(tasks.main)}"`),
+      new RegExp(
+        `Hauptaufgabe:</span></span><a [^>]*href="${pathOf(tasks.main)}"`,
+      ),
     );
   });
 });

@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { loadProjectTitlesAction } from "@/app/_ui/editor/actions";
+import { previewsFrom } from "@/app/_ui/editor/links/source";
 import { MarkdownField } from "@/app/_ui/editor/markdown-field";
 import { Notice, SubmitButton } from "@/app/_ui/form";
 import { createTaskAction } from "./actions";
@@ -53,6 +54,7 @@ export function TaskForm({
               loadTitles={(targets) =>
                 loadProjectTitlesAction(projectId, targets)
               }
+              previews={previewsFrom("project", projectId)}
             />
           ) : (
             <ControlInput
