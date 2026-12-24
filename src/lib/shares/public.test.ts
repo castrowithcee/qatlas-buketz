@@ -94,7 +94,9 @@ describe("a public page", () => {
     );
     expect(body.html).toContain(`<a href="${file}">plan.txt</a>`);
     expect(body.html).toContain("Ungeprüft");
-    expect(body.html).toContain("<p>Nicht öffentlich</p>");
+    expect(body.html).toContain(
+      '<p><span data-block="withheld">Nicht öffentlich</span></p>',
+    );
     expect(body.html).toContain("Diese Datei ist gerade nicht verfügbar");
     expect(body.html).not.toMatch(new RegExp(`${id(3)}|${id(5)}`));
   });

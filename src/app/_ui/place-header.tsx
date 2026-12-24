@@ -20,6 +20,8 @@ import { useOwnPlaces } from "./own-places";
 import { Menu } from "./menu";
 import { PageHeader } from "./page-header";
 import { PlaceActionSlot } from "./place-action";
+import { PublicMark, usePublicMarks } from "./public-mark";
+import { TeamspaceShareSheet } from "./public-share-section";
 import { Rename } from "./rename";
 import {
   ARCHIVE,
@@ -28,6 +30,7 @@ import {
   KINDS,
   placeForm,
   placeItems,
+  PUBLISH,
   RENAME,
   type Kind,
 } from "./sidebar-actions";
@@ -101,6 +104,8 @@ export function PlaceHeader({
   } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const marks = usePublicMarks();
   const [notice, setNotice] = useState<{
     tone: "info" | "error";
     text: string;
@@ -141,6 +146,8 @@ export function PlaceHeader({
       setHandsOver(true);
     } else if (id === DELETE.id) {
       setDeleting(true);
+    } else if (id === PUBLISH.id) {
+      setPublishing(true);
     } else if (id === COPY.id) {
       const { tone, text } = await copyLink(home);
       tell(tone, text);
@@ -213,6 +220,11 @@ export function PlaceHeader({
                 />
               )}
             </span>
+            {kind === "teamspace" && marks.teamspaces.includes(place.id) && (
+              <PublicMark
+                onOpen={canManage ? () => setPublishing(true) : undefined}
+              />
+            )}
             {badge}
             {place.archived && <Chip>Archiviert</Chip>}
           </>
@@ -255,6 +267,12 @@ export function PlaceHeader({
           name={place.name}
           onClose={() => setConfirming(false)}
           onConfirm={() => void archive()}
+        />
+      )}
+      {publishing && (
+        <TeamspaceShareSheet
+          teamspace={place}
+          onClose={() => setPublishing(false)}
         />
       )}
       {handsOver && (

@@ -1,5 +1,6 @@
 /** A page for whoever sees it through a share alone, and nothing of what lies around it. */
 
+import { WITHHELD } from "../format/html";
 import { isObject, MARKS, NODES } from "../format/schema";
 import type { Page } from "../format/types";
 import { NO_TITLE } from "../format/write-inline";
@@ -50,7 +51,7 @@ export function closePage(
   page: Page,
   visible: Target[],
   instance: string,
-  note = NO_TITLE,
+  note: Node = { type: "text", text: NO_TITLE },
 ): Page {
   const inside = (attrs: unknown) =>
     leadsInside(isObject(attrs) ? attrs.href : undefined, instance);
@@ -70,7 +71,7 @@ export function closePage(
       // One link can run through several texts.
       return index > 0 && linkOf(content[index - 1]) === link
         ? []
-        : [{ type: "text", text: note }];
+        : [{ ...note }];
     });
   }
 
@@ -82,7 +83,7 @@ export function closePage(
       return { type, ...(own.id !== undefined && { attrs: { id: own.id } }) };
     }
     if (type === "weblink" && inside(own)) {
-      return { type: "text", text: note };
+      return { ...note };
     }
     if (
       type === "bookmark" &&
@@ -92,7 +93,7 @@ export function closePage(
       return {
         type: "paragraph",
         attrs: { id: own.id },
-        content: [{ type: "text", text: note }],
+        content: [{ ...note }],
       };
     }
     return {
@@ -102,7 +103,9 @@ export function closePage(
       ...(type === "text" && { text }),
       ...(Array.isArray(marks) && {
         marks: marks.flatMap((mark) => {
-          const known = isObject(mark) && MARKS.get(mark.type as string);
+          const known =
+            isObject(mark) &&
+            (mark.type === WITHHELD ? {} : MARKS.get(mark.type as string));
           if (!known) return [];
           return [
             {

@@ -96,6 +96,7 @@ it("previews the chosen pages and names what stands in the way", async () => {
       isTooMuchToCopy: false,
     },
     endingShares: { total: 0, shares: [] },
+    publicChange: { ending: 0, hidden: false, opened: false },
   });
   await press("Seiten", "Vorschau für Seiten");
   const preview = pages.getByRole("region", { name: "Vorschau" });
@@ -156,6 +157,7 @@ it("asks for a manager and previews the projects", async () => {
     losingReaders: [],
     newHistoryReaders: [],
     endingShares: { total: 0, shares: [] },
+    publicChange: { ending: 0, hidden: false, opened: false },
     tasks: {
       newReaders: [],
       losingReaders: [],

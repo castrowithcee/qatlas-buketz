@@ -10,6 +10,10 @@ import {
   type PlaceReader,
 } from "@/lib/places/target";
 import { selectEndingShares } from "@/lib/shares/ending";
+import {
+  NO_PUBLIC_CHANGE,
+  selectPublicChange,
+} from "@/lib/shares/public-moving";
 import { PAGES, previewPageFiles } from "./copy-files";
 import {
   endOfLevel,
@@ -229,6 +233,15 @@ export async function previewPagesMove(
             total,
             shares: shares.flatMap((ending) => ending.shares),
           },
+          publicChange:
+            plan.roots.length === 0
+              ? NO_PUBLIC_CHANGE
+              : await selectPublicChange(
+                  client,
+                  plan.roots.map(({ id }) => id),
+                  plan.leaving.flatMap(({ ids }) => ids),
+                  { placeId: target.id },
+                ),
         };
       },
     );

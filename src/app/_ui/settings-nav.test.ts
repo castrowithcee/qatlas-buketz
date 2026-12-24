@@ -38,6 +38,7 @@ describe("settingsFrame", () => {
     });
     expect(titles("/workspaces/w/felder", [managed])).toEqual([
       "Allgemein",
+      "Öffentliche Freigaben",
       "Mitglieder",
       "Gruppen",
       "Rollen",
@@ -75,12 +76,15 @@ describe("settingsFrame", () => {
   });
 
   it("lists the personal areas for owners and whoever may look into them", () => {
-    for (const rights of [{ canRename: true }, { canInspect: true }]) {
+    for (const [rights, before] of [
+      [{ canRename: true }, ["Öffentliche Freigaben"]],
+      [{ canInspect: true }, []],
+    ] as const) {
       expect(
         titles("/workspaces/w/persoenliche-bereiche/protokoll", [
           workspace(rights),
         ]),
-      ).toEqual(["Persönliche Bereiche", "Export"]);
+      ).toEqual([...before, "Persönliche Bereiche", "Export"]);
     }
     const none = [workspace({ canManageMembers: true })];
     expect(titles("/workspaces/w/persoenliche-bereiche", none)).toBeNull();
@@ -183,6 +187,18 @@ describe("readableAreas", () => {
     expect(names({ canManageGroups: true })).toEqual(["Felder", "Kataloge"]);
     expect(names({ canManageGroups: true, canManageCatalogs: true })).toEqual(
       [],
+    );
+  });
+});
+
+describe("public shares", () => {
+  it("are listed for owners alone", () => {
+    const owner = workspace({ canManageSettings: true, canRename: true });
+    const path = "/workspaces/w/einstellungen/freigaben";
+    expect(titles(path, [owner])).toContain("Öffentliche Freigaben");
+    const manager = workspace({ canManageSettings: true });
+    expect(titles("/workspaces/w/einstellungen", [manager])).not.toContain(
+      "Öffentliche Freigaben",
     );
   });
 });

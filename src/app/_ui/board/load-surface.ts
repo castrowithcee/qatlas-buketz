@@ -34,10 +34,29 @@ function keepFontsHome() {
   };
 }
 
-/** The one way to the drawing surface. It is large, so only an open board loads it, and only in the browser. */
-export async function loadSurface(): Promise<ComponentType<BoardSurfaceProps>> {
-  // Read when the package is loaded. See next.config.ts for what is there.
+/** Before the package is loaded, which reads this then. See next.config.ts for what is there. */
+function prepare() {
   window.EXCALIDRAW_ASSET_PATH = "/excalidraw/";
   keepFontsHome();
+}
+
+/** The one way to the drawing surface. It is large, so only an open board loads it, and only in the browser. */
+export async function loadSurface(): Promise<ComponentType<BoardSurfaceProps>> {
+  prepare();
   return (await import("./excalidraw-adapter")).ExcalidrawSurface;
+}
+
+/** A content as of an `.excalidraw` file, from outside or from the API. */
+export type BoardFileContent = {
+  elements: unknown[];
+  appState?: { viewBackgroundColor?: unknown };
+  files?: Record<string, { dataURL?: unknown } | undefined>;
+};
+
+/** Draws such a content as a PNG, which needs the same package. `side` limits the longer one. */
+export async function loadPicture(): Promise<
+  (content: BoardFileContent, side?: number) => Promise<Blob>
+> {
+  prepare();
+  return (await import("./excalidraw-adapter")).drawPicture;
 }

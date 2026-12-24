@@ -7,6 +7,7 @@ import "./excalidraw-theme.css";
 import {
   CaptureUpdateAction,
   Excalidraw,
+  exportToCanvas,
   isInvisiblySmallElement,
   MainMenu,
   restoreElements,
@@ -40,6 +41,7 @@ import {
 } from "@/lib/boards/format/element";
 import { isColor, type BoardLook } from "@/lib/boards/format/look";
 import { compareOrder } from "@/lib/boards/format/order";
+import { fileContentPath } from "@/lib/auth/routes";
 import { isAllowedUrl } from "@/lib/pages/format/url";
 import type {
   BoardEditor,
@@ -48,7 +50,9 @@ import type {
   BoardPoint,
   BoardSurfaceProps,
 } from "./board-editor";
+import type { BoardFileContent } from "./load-surface";
 import { isBoardImage, NOT_AN_IMAGE, withoutScene } from "./image-files";
+import { pictureSize } from "./picture-size";
 
 /**
  * Of any other type Excalidraw shows nothing and reports an error for each picture it draws. An "iframe" would show
@@ -120,6 +124,74 @@ function asShown(element: BoardElement, version: number): SceneElement {
     versionNonce: Math.floor(Math.random() * 2 ** 31),
     isDeleted: false,
   } as SceneElement;
+}
+
+/** Only bytes that the content brings itself, or a file of this app. Never an address from somewhere else. */
+function imageOf(
+  element: Fields,
+  files: BoardFileContent["files"],
+): { id: string; url: string } | null {
+  const named = typeof element.fileId === "string" ? element.fileId : null;
+  const own = named ? files?.[named]?.dataURL : undefined;
+  if (named && typeof own === "string" && own.startsWith("data:image/")) {
+    return { id: named, url: own };
+  }
+  const id = fileOf(element) ?? (isFileId(named) ? named : null);
+  return id ? { id, url: `${fileContentPath(id)}?disposition=inline` } : null;
+}
+
+/** A content as a PNG, with the fonts of the editor and its images. */
+export async function drawPicture(
+  content: BoardFileContent,
+  side?: number,
+): Promise<Blob> {
+  const images: Record<string, BinaryFileData> = {};
+  const elements = (content.elements as (Fields | null)[]).flatMap(
+    (element) => {
+      if (!element || element.isDeleted || !TYPES.has(String(element.type))) {
+        return [];
+      }
+      // Without their indexes they stay in the order they come in, from back to front.
+      const shown: Fields = { ...element, index: null };
+      if (shown.fontFamily === LIBERATION_SANS) shown.fontFamily = HELVETICA;
+      if (element.type === "image") {
+        const image = imageOf(element, content.files);
+        shown.fileId = image?.id ?? null;
+        shown.status = "saved";
+        if (image) {
+          images[image.id] = {
+            id: image.id,
+            dataURL: image.url,
+            mimeType: "image/png",
+            created: 0,
+          } as unknown as BinaryFileData;
+        }
+      }
+      return [shown];
+    },
+  );
+  const background = content.appState?.viewBackgroundColor;
+  const canvas = await exportToCanvas({
+    elements: restoreElements(
+      elements as unknown as ExcalidrawElement[],
+      null,
+    ) as Parameters<typeof exportToCanvas>[0]["elements"],
+    files: images,
+    appState: {
+      exportBackground: true,
+      viewBackgroundColor: isColor(background) ? background : "#ffffff",
+    },
+    exportPadding: 20,
+    getDimensions: (width: number, height: number) =>
+      pictureSize(width, height, side),
+  });
+  return new Promise((done, fail) =>
+    canvas.toBlob(
+      (blob: Blob | null) =>
+        blob ? done(blob) : fail(new Error("No picture")),
+      "image/png",
+    ),
+  );
 }
 
 /** The hue Excalidraw gives a person follows from its `id`: ten degrees for each character from "%" on. */
@@ -640,7 +712,13 @@ export function ExcalidrawSurface({
         onPaste={async (pasted) => {
           if (pasted.text && DIAGRAM.test(pasted.text)) {
             // As the text it is.
-            const text = { type: "text", x: 0, y: 0, text: pasted.text };
+            const text = {
+              type: "text",
+              x: 0,
+              y: 0,
+              text: pasted.text,
+              fontFamily: NUNITO,
+            };
             pasted.elements = [text] as unknown as typeof pasted.elements;
             pasted.programmaticAPI = true;
           } else if (editor.current) {
