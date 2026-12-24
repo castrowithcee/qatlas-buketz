@@ -16,6 +16,8 @@ import {
   listBoardVersionsForExport,
   readGuestBoard,
   readGuestBoardChanges,
+  readGuestClients,
+  refuseGuest,
   rewriteGrownBoard,
   saveRestingBoard,
   storeGuestBoardChange,
@@ -110,7 +112,9 @@ const store = (
   session: string,
   { at, copy, editor }: Awaited<ReturnType<typeof open>>,
   ...patches: Patch[]
-) => storeGuestBoardChange(session, copy, at, [editor.edit(patches)!]);
+) =>
+  // Which client IDs are of the guest is for the service to know, see src/collab/guest.test.ts.
+  storeGuestBoardChange(session, copy, at, [editor.edit(patches)!], () => true);
 const draw = async (session: string, ...patches: Patch[]) =>
   store(session, await open(session), ...patches);
 const elementsOf = async (session: string) =>
@@ -192,6 +196,8 @@ beforeAll(() => {
   vi.stubEnv("STORAGE_DRIVER", "filesystem");
   vi.stubEnv("STORAGE_PATH", storage);
   vi.stubEnv("VIRUS_SCAN", "1");
+  vi.stubEnv("PUBLIC_URL", baseUrl);
+  vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   setUp();
   admin(`INSERT INTO app.auth_two_factor (secret, backup_codes, user_id, verified) VALUES ('s', 'b', '${ids.owner}', true), ('s', 'b', '${ids.admin}', true);
 UPDATE app.auth_user SET two_factor_enabled = true WHERE id IN ('${ids.owner}', '${ids.admin}');
@@ -525,6 +531,7 @@ describe("a guest", () => {
     if (joined.status !== "joined") throw new Error(joined.status);
     const { session, guest } = joined;
     expect(guest).toEqual({
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
       linkId: link.id,
       boardId: board.id,
       workspaceId: ws.own,
@@ -711,7 +718,7 @@ COMMIT;`);
     expect(
       psqlSession(
         "buketz_app",
-        `SELECT app.draw_as_guest('${hash}', '\\x0000', '{a}', NULL, NULL);
+        `SELECT app.draw_as_guest('${hash}', '\\x0000', '{a}', NULL, NULL, '{1}', 9);
 SELECT app.save_board_before_guest('${hash}', 0, 1, '[]');`,
       ).match(/may not draw/g),
     ).toHaveLength(2);
@@ -784,7 +791,14 @@ ${tables.map((table) => `SELECT count(*) FROM ${table} WHERE workspace_id = '${w
     const { board, session } = await visited();
     const place = { kind: "teamspace", id: team.teamspace } as const;
     const link = new URL(pagePath(ws.own, place, team.page), baseUrl).href;
-    await draw(session, shape("g", { link }));
+    const refused = { status: "invalid_change" };
+    for (const it of [link, new URL(link).pathname, baseUrl]) {
+      expect(await draw(session, shape("g", { link: it })), it).toEqual(
+        refused,
+      );
+    }
+    const outside = shape("g", { link: "https://example.org/" });
+    expect(await draw(session, outside)).toMatchObject({ status: "stored" });
     await followed(board);
     const references = () =>
       sql(
@@ -796,7 +810,7 @@ ${tables.map((table) => `SELECT count(*) FROM ${table} WHERE workspace_id = '${w
         add: [{ type: "rectangle", link }],
       }),
     );
-    await draw(session, shape("h", { link }));
+    expect(await draw(session, { id: "g", set: { link } })).toEqual(refused);
     await followed(board);
     // That of the member alone, and a guest who only moves it changes nothing about it.
     expect(references()).toBe(added[0]);
@@ -811,6 +825,208 @@ SELECT app.author_sees('${board.id}', 'g', 'page', '${team.page}') AS seen \\gse
 SELECT 1 / 0;
 \\endif
 ROLLBACK;`);
+  });
+});
+
+describe("what a guest leaves behind", () => {
+  const generationOf = ({ id }: Doc) =>
+    Number(
+      sql(`SELECT generation FROM app.board_head WHERE board_id = '${id}'`),
+    );
+  /** Everything that somebody gets who opens the board, whether it is shown or not. */
+  const bytesOf = async (session: string) =>
+    Buffer.from(
+      BoardDocument.load((await readGuestBoard(session))!.updates).state(),
+    ).toString("latin1");
+  const write = (board: Doc, text: string) =>
+    ok(
+      call("member", "POST", `/boards/${board.id}/elements`, {
+        change: [{ id: "note", text }],
+      }),
+    );
+  const job = (board: Doc) => ({
+    boardId: board.id,
+    accountId: ids.member,
+    tokenId: null,
+  });
+  const letRest = ({ id }: Doc) =>
+    sql(
+      `UPDATE app.board_change SET created_at = now() - interval '2 hours' WHERE board_id = '${id}'`,
+    );
+  const isQueued = ({ id }: Doc) =>
+    sql(
+      `SELECT count(*) FROM app.job WHERE type = 'board_rewrite' AND key = '${id}' AND status = 'queued'`,
+    );
+
+  it("does not show what was replaced before the link was made", async () => {
+    const { board, link, session } = await visited();
+    const note = { type: "text", text: "Entwurf" };
+    await draw(session, shape("note", note));
+    const old = await open(session);
+    await draw(session, { id: "note", set: { text: "Fertig" } });
+    expect(generationOf(board)).toBe(1);
+    expect(await bytesOf(session)).toContain("Entwurf");
+
+    const next = await enter(await letIn(board));
+    expect(generationOf(board)).toBe(2);
+    expect(await bytesOf(next)).not.toContain("Entwurf");
+    expect(await elementsOf(next)).toMatchObject([{ text: "Fertig" }]);
+    // Whoever still has the old document makes the change again in the new one.
+    expect(await store(session, old, shape("b"))).toEqual({
+      status: "outdated_generation",
+    });
+    expect(await draw(session, shape("b"))).toMatchObject({
+      status: "stored",
+      revision: 3,
+    });
+    // Nothing is replaced since, so another link leaves the document.
+    await letIn(board);
+    expect(generationOf(board)).toBe(2);
+
+    // Nor when a link that had expired is extended, in an archived place too.
+    await draw(session, { id: "note", set: { text: "Endgültig" } });
+    sql(
+      `UPDATE app.board_guest_link SET expires_at = now() WHERE id = '${link.id}'`,
+    );
+    sql(
+      `UPDATE app.project SET archived_at = now() WHERE id = '${team.project}'`,
+    );
+    try {
+      const expiresAt = new Date(Date.now() + 3_600_000);
+      expect(
+        await changeGuestLink(owner, link.id, { version: 2, expiresAt }),
+      ).toMatchObject({ status: "changed" });
+      expect(generationOf(board)).toBe(3);
+      expect(await bytesOf(await enter(link))).not.toContain("Fertig");
+    } finally {
+      sql(
+        `UPDATE app.project SET archived_at = NULL WHERE id = '${team.project}'`,
+      );
+    }
+    for (const n of ["member", "outsider"] as const) {
+      for (const call of [
+        `hold_board_for_guests('${board.id}')`,
+        `rewrite_board_for_guests('${board.id}', 4, 3, 1, '\\x0000')`,
+      ]) {
+        expect(acting(n, `SELECT app.${call};`), n).toContain(
+          "only who lets guests in",
+        );
+      }
+    }
+  });
+
+  it("loses what members replace as well once the board rests", async () => {
+    const { board, link, session } = await visited();
+    await draw(session, shape("note", { type: "text", text: "Entwurf" }));
+    sql(`DELETE FROM app.job WHERE key = '${board.id}'`);
+    await write(board, "Fertig");
+    expect(isQueued(board)).toBe("1");
+    // Too small to be written anew for its size.
+    await rewriteGrownBoard(job(board));
+    expect(generationOf(board)).toBe(1);
+    letRest(board);
+    await rewriteGrownBoard(job(board));
+    expect(generationOf(board)).toBe(2);
+    expect(await bytesOf(session)).not.toContain("Entwurf");
+
+    // Without a link nobody but members has the document.
+    await endGuestLink(owner, link.id, 1);
+    sql(`DELETE FROM app.job WHERE key = '${board.id}'`);
+    await write(board, "Endgültig");
+    expect(isQueued(board)).toBe("0");
+    letRest(board);
+    await rewriteGrownBoard(job(board));
+    expect(generationOf(board)).toBe(2);
+  });
+
+  it("has a limit for each session and link, and then the guest only looks", async () => {
+    const { link, session } = await visited();
+    const ben = await enter(link, "Ben");
+    await draw(session, shape("a"));
+    const drawn = (table: string) =>
+      Number(
+        sql(
+          `SELECT max(drawn_bytes) FROM app.${table} WHERE ${table === "board_guest" ? "link_id" : "id"} = '${link.id}'`,
+        ),
+      );
+    expect(drawn("board_guest")).toBeGreaterThan(20);
+    expect(drawn("board_guest_link")).toBe(drawn("board_guest"));
+    sql(
+      `UPDATE app.board_guest SET drawn_bytes = ${GUEST_LIMITS.sessionDrawnBytes} WHERE link_id = '${link.id}' AND name = 'Anna'`,
+    );
+    const only = { status: "view_only" };
+    expect(await draw(session, shape("b"))).toEqual(only);
+    expect(await getGuest(session)).toMatchObject({ canDraw: false });
+    expect(await storeGuestImage(session, PNG)).toEqual(only);
+    expect(await elementsOf(session)).toHaveLength(1);
+    expect(await draw(ben, shape("b"))).toMatchObject({ status: "stored" });
+    sql(
+      `UPDATE app.board_guest_link SET drawn_bytes = ${GUEST_LIMITS.linkDrawnBytes} WHERE id = '${link.id}'`,
+    );
+    expect(await draw(ben, shape("c"))).toEqual(only);
+    expect(await getGuest(await enter(link))).toMatchObject({ canDraw: false });
+  });
+
+  it("is a version only so often within an hour", async () => {
+    const { board, link } = await visited();
+    const count = async () => (await versionsOf(board)).data.length;
+    for (let n = 0; n < GUEST_LIMITS.versionsPerHour + 2; n++) {
+      const session = await enter(link, `Gast ${n}`);
+      expect(await draw(session, shape(`g${n}`))).toMatchObject({
+        status: "stored",
+      });
+    }
+    expect(await count()).toBe(GUEST_LIMITS.versionsPerHour);
+    sql(
+      `UPDATE app.board_version SET created_at = now() - interval '61 minutes' WHERE board_id = '${board.id}'`,
+    );
+    await draw(await enter(link), shape("later"));
+    expect(await count()).toBe(GUEST_LIMITS.versionsPerHour + 1);
+  });
+
+  it("names the client IDs of Yjs, which stay with the guest until the board has another document", async () => {
+    const { board, link, session } = await visited();
+    const mine = await open(session);
+    const result = await store(session, mine, shape("a"));
+    if (result.status !== "stored") throw new Error(result.status);
+    const { id: guestId } = (await getGuest(session))!;
+    const known = await readGuestClients(board.id);
+    expect(known).toEqual([{ client: expect.any(Number), guestId }]);
+    const hash = (of: string) => createHash("sha256").update(of).digest("hex");
+    const ben = await enter(link, "Ben");
+    const drawUnder = (of: string, client: number, most = 9) =>
+      psqlSession(
+        "buketz_app",
+        `SELECT app.draw_as_guest('${hash(of)}', '\\x0000', '{a}', NULL, NULL, '{${client}}', ${most});`,
+      );
+    const refused = "not of this guest";
+    expect(drawUnder(ben, known[0]!.client)).toContain(refused);
+    expect(drawUnder(session, 5, 1)).toContain(refused);
+    expect(revisionOf(board)).toBe(1);
+    expect(drawUnder(session, known[0]!.client)).toBe("2");
+    // Nobody gets them from a guest who is gone.
+    sql(`DELETE FROM app.board_guest WHERE id = '${guestId}'`);
+    expect(drawUnder(ben, known[0]!.client)).toContain(refused);
+    expect(await readGuestClients(board.id)).toEqual([
+      { ...known[0], guestId: null },
+    ]);
+    sql(
+      `UPDATE app.board_head SET generation = generation + 1 WHERE board_id = '${board.id}'`,
+    );
+    expect(await readGuestClients(board.id)).toEqual([]);
+  });
+
+  it("ends the session when it is refused too often", async () => {
+    const { link, session } = await visited();
+    const ben = await enter(link, "Ben");
+    for (let n = 1; n < GUEST_LIMITS.refusals; n++) {
+      expect(await refuseGuest(session)).toBe(false);
+    }
+    expect(await getGuest(session)).not.toBeNull();
+    expect(await refuseGuest(session)).toBe(true);
+    expect(await getGuest(session)).toBeNull();
+    expect(await refuseGuest(session)).toBe(false);
+    expect(await getGuest(ben)).not.toBeNull();
   });
 });
 
@@ -945,6 +1161,44 @@ describe("the images of a guest", () => {
     });
     await cleanUpBoardGuests();
     expect(sql(`SELECT count(*) FROM app.file WHERE id = '${file}'`)).toBe("0");
+  });
+
+  it("are gone with the session when nobody has used them", async () => {
+    const { board, link, session } = await visited();
+    const files = {
+      unused: await upload(session),
+      drawn: await upload(session),
+      renamed: await upload(session),
+      byMember: await upload(session),
+    };
+    Object.values(files).forEach((id) => usable(id));
+    await draw(session, image("i", files.drawn));
+    await draw(session, { id: "i", set: null });
+    await ok(
+      call("member", "PATCH", `/files/${files.renamed}`, {
+        name: "Skizze.png",
+        currentName: "Bild.png",
+      }),
+    );
+    await ok(
+      call("member", "POST", `/boards/${board.id}/elements`, {
+        add: [{ type: "image", file: files.byMember, width: 9, height: 9 }],
+      }),
+    );
+    const left = () =>
+      Object.entries(files)
+        .filter(
+          ([, id]) =>
+            sql(`SELECT count(*) FROM app.file WHERE id = '${id}'`) === "1",
+        )
+        .map(([name]) => name);
+    await cleanUpBoardGuests();
+    expect(left()).toEqual(Object.keys(files));
+    sql(
+      `UPDATE app.board_guest SET expires_at = now() WHERE link_id = '${link.id}'`,
+    );
+    await cleanUpBoardGuests();
+    expect(left()).toEqual(["drawn", "renamed", "byMember"]);
   });
 });
 
@@ -1086,7 +1340,7 @@ INSERT INTO app.board_guest_link (id, workspace_id, place_id, board_id, secret_h
       BoardDocument.create().edit([shape("a")])!,
     ).toString("hex");
     const finish = await meanwhile(
-      `SELECT app.draw_as_guest('${hash}', '\\x${change}', '{a}', NULL, NULL);`,
+      `SELECT app.draw_as_guest('${hash}', '\\x${change}', '{a}', NULL, NULL, '{1}', 9);`,
     );
     let isOver = false;
     const ending = endGuestLink(owner, link.id, 1).then((result) => {

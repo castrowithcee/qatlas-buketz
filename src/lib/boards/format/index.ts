@@ -1,6 +1,6 @@
 /** The format of a board, without database, API or service. */
 
-export { BoardCopy, type JoinResult } from "./copy";
+export { BoardCopy, type GuestRules, type JoinResult } from "./copy";
 export { BoardDocument, BoardStateError, loadBoard } from "./document";
 export {
   byId,

@@ -8,6 +8,8 @@ import type { BoardAddress } from "./documents";
 
 /** Somebody without an account on the board of a link, see src/lib/boards/guest.ts. */
 export type Guest = {
+  /** The same for all connections of a session. */
+  id: string;
   /** A secret: it must not get into a log or to anybody else. */
   session: string;
   name: string;
@@ -35,10 +37,10 @@ export async function admitGuest(
   ) {
     return COLLAB_CLOSE.guestEnded;
   }
-  const { name, linkId, boardId, workspaceId, canDraw } = found;
+  const { id, name, linkId, boardId, workspaceId, canDraw } = found;
   const ip = clientIp(headers);
   return {
-    guest: { session, name, linkId, boardId, workspaceId, ip },
+    guest: { id, session, name, linkId, boardId, workspaceId, ip },
     canEdit: canDraw,
   };
 }

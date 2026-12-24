@@ -92,6 +92,8 @@ export function filterPresence(
   document: Document,
   states: Map<number, Record<string, unknown>>,
   removedClients: Set<number>,
+  /** Whether the connection may take a client ID, also once whoever had it is gone. */
+  mayTake: (id: number) => boolean = () => true,
 ): void {
   const { awareness } = document;
   for (const id of removedClients) {
@@ -104,6 +106,7 @@ export function filterPresence(
       !mayShare ||
       !isFree ||
       id === awareness.clientID ||
+      (peer.clientId === undefined && !mayTake(id)) ||
       id !== (peer.clientId ??= id)
     ) {
       states.delete(id);

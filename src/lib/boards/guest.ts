@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
+import { readAuthEnv } from "@/lib/auth/config";
 import { query, queryInTime } from "@/lib/db";
 import { readPublic, writeAsGuest } from "@/lib/shares/public-access";
 import type { LiveBoardContent } from "./content-live";
@@ -19,8 +20,10 @@ import {
   BoardStateError,
   type BoardCopy,
   type BoardLook,
+  type GuestRules,
 } from "./format";
 import { GUEST_LIMITS, normalizeGuestName } from "./guest-rules";
+import { isOwnAddress } from "./own-address";
 import { UUID } from "./read";
 import { elementsOf } from "./version-save";
 
@@ -84,6 +87,8 @@ export async function joinBoard(
 
 /** Who a session belongs to and what it opens now. Only the name and canDraw are for others to know. */
 export type GuestAccess = {
+  /** Of the guest, the same as long as the session lasts. */
+  id: string;
   linkId: string;
   boardId: string;
   workspaceId: string;
@@ -94,13 +99,13 @@ export type GuestAccess = {
   expiresAt: string;
 };
 
-const ACCESS = `SELECT link_id AS "linkId", board_id AS "boardId", workspace_id AS "workspaceId", name,
+const ACCESS = `SELECT guest_id AS id, link_id AS "linkId", board_id AS "boardId", workspace_id AS "workspaceId", name,
     may_draw AS "canDraw",
     to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "expiresAt"
   FROM app.live_board_guests($1::text[])`;
 type AccessRow = { [Field in keyof GuestAccess]: GuestAccess[Field] | null };
 const accessOf = (row: AccessRow) =>
-  row.linkId === null ? null : (row as GuestAccess);
+  row.id === null ? null : (row as GuestAccess);
 
 /** For a single request. */
 export async function getGuest(session: string): Promise<GuestAccess | null> {
@@ -198,6 +203,32 @@ export const readGuestBoardChanges = (
 ): Promise<LiveBoardContent | null> =>
   readPublic((client) => selectSince(client, session, since));
 
+/** Of the board, under which client IDs of Yjs guests have drawn in its current document. For whoever holds the connections. */
+export async function readGuestClients(
+  boardId: string,
+): Promise<{ client: number; guestId: string | null }[]> {
+  const { rows } = await queryInTime<{
+    client: number;
+    guestId: string | null;
+  }>(
+    `SELECT client_id::double precision AS client, guest_id AS "guestId"
+       FROM app.live_board_guest_clients($1::uuid)`,
+    [boardId],
+  );
+  return rows;
+}
+
+/** Counts a change that no browser of the app sends. True when the session is over with that. */
+export async function refuseGuest(session: string): Promise<boolean> {
+  const { rows } = await writeAsGuest((client) =>
+    client.query<{ ended: boolean }>(
+      "SELECT app.refuse_board_guest($1, $2) AS ended",
+      [hashOf(session), GUEST_LIMITS.refusals],
+    ),
+  );
+  return rows[0]!.ended;
+}
+
 export type StoreGuestChangeResult =
   | {
       status: "stored";
@@ -206,7 +237,7 @@ export type StoreGuestChangeResult =
       updates: Uint8Array[];
     }
   | { status: "ended" }
-  /** The link is for looking only, or the place is archived. */
+  /** The link is for looking only, the place is archived, or as much was drawn as one may. */
   | { status: "view_only" }
   /** As those of storeLiveBoardChange. */
   | { status: "incomplete" | "invalid_change" | "board_too_large" }
@@ -216,7 +247,7 @@ export type StoreGuestChangeResult =
 
 /**
  * Stores what a guest draws, as storeLiveBoardChange does for a member and with the same rules for
- * `copy`. Before the first change of a session the board is saved as a version. Once the end of the
+ * `copy`, unless that is still intact. `mayUse` tells which client IDs of Yjs are of this guest. Before the first change of a session the board is saved as a version. Once the end of the
  * link is confirmed to anybody, nothing is stored any more.
  */
 export async function storeGuestBoardChange(
@@ -224,10 +255,16 @@ export async function storeGuestBoardChange(
   copy: BoardCopy,
   at: Position,
   changes: Uint8Array[],
+  mayUse: GuestRules["mayUse"],
 ): Promise<StoreGuestChangeResult> {
-  const joined = copy.join(...changes);
+  const { publicUrl } = readAuthEnv();
+  const joined = copy.joinAsGuest(changes, {
+    mayUse,
+    // The next member who changes the element would otherwise link to it in their own name.
+    isRefused: (link) => isOwnAddress(link, publicUrl),
+  });
   if (joined.status !== "ok") return { status: joined.status };
-  const { change } = joined;
+  const { change, clients } = joined;
   return writeAsGuest<StoreGuestChangeResult>(async (client) => {
     const { rows } = await client.query<
       Position & {
@@ -242,8 +279,15 @@ export async function storeGuestBoardChange(
       `SELECT board_id AS "boardId", may_draw AS "canDraw", unknown_file AS "unknownFile", revision,
               generation, state_bytes AS "stateBytes", log_bytes::double precision AS "logBytes",
               is_saved AS "isSaved"
-         FROM app.begin_drawing_as_guest($1, $2::uuid[])`,
-      [hashOf(session), change?.newFiles ?? []],
+         FROM app.begin_drawing_as_guest($1, $2::uuid[], $3, $4, $5, $6)`,
+      [
+        hashOf(session),
+        change?.newFiles ?? [],
+        change?.update.length ?? 0,
+        GUEST_LIMITS.sessionDrawnBytes,
+        GUEST_LIMITS.linkDrawnBytes,
+        GUEST_LIMITS.versionsPerHour,
+      ],
     );
     const board = rows[0];
     if (!board) return { status: "ended" };
@@ -264,16 +308,19 @@ export async function storeGuestBoardChange(
       board.logBytes + change.update.length >
       Math.max(board.stateBytes, CHECKPOINT_BYTES);
     const stored = await client.query<{ revision: number }>(
-      "SELECT app.draw_as_guest($1, $2, $3::text[], $4, $5) AS revision",
+      "SELECT app.draw_as_guest($1, $2, $3::text[], $4, $5, $6::bigint[], $7) AS revision",
       [
         hashOf(session),
         change.update,
         change.ids,
         BOARD_FORMAT,
         isDue ? copy.state() : null,
+        clients,
+        GUEST_LIMITS.clientIds,
       ],
     );
-    if (isDue) await rewriteSoon(client, null, boardId);
+    // Guests who come later are not to read what was replaced today.
+    await rewriteSoon(client, null, boardId);
     await followSoon(client, null, boardId);
     await saveSoon(client, null, boardId);
     return {
@@ -296,7 +343,10 @@ async function saveBefore(client: PoolClient, session: string): Promise<void> {
 
 const CLEAN_UP_BATCH = 500;
 
-/** Takes away sessions and links whose time is over, and blocked images of guests. For the worker. */
+/**
+ * Takes away sessions and links whose time is over, and of the images of guests the blocked ones and
+ * those that nobody has ever used. For the worker.
+ */
 export async function cleanUpBoardGuests(): Promise<void> {
   let ended: number;
   do {

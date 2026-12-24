@@ -12,6 +12,7 @@ import {
 } from "react";
 import { MAX_ELEMENT_BYTES, MAX_ELEMENTS } from "@/lib/boards/format/limits";
 import type { BoardLook } from "@/lib/boards/format/look";
+import { isOwnAddress } from "@/lib/boards/own-address";
 import { Button } from "../button";
 import { useTheme } from "../theme-switch";
 import { useLazyComponent } from "../use-lazy-component";
@@ -22,7 +23,6 @@ import { connectEditor, type Refusal } from "./connect-editor";
 import { storedImages, type ImageTarget } from "./image-files";
 import { loadSurface } from "./load-surface";
 import type { OpenBoard } from "./open-board";
-import { isOwnAddress } from "./own-address";
 
 /** From here on the board may be slow on an old device. */
 export const MANY_ELEMENTS = 5_000;

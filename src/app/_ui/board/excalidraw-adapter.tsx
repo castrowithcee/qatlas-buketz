@@ -97,10 +97,8 @@ const toElements = (elements: readonly ExcalidrawElement[]) =>
 function asStored(element: SceneElement): BoardElement {
   const fields = withoutEditorFields(element) as BoardElement;
   if (element.type === "image") {
-    // Both only say something to this editor. The board names the file in its own field.
-    const { fileId } = fields;
-    delete fields.fileId;
-    delete fields.status;
+    // The board names the file in its own field.
+    const { fileId } = element;
     if (isFileId(fileId) && fileOf(fields) !== fileId) {
       fields.customData = { ...(fields.customData as object), file: fileId };
     }
@@ -237,7 +235,7 @@ export class ExcalidrawEditor implements BoardEditor {
   private readonly late = new Set<string>();
   /** The file of each image that was added here. A step that is done again can have forgotten it. */
   private readonly files = new Map<string, string>();
-  /** The link of each element that is shown without it. Kept for one that is deleted, which can come back. */
+  /** The link of each element that is shown without it. One that is deleted comes back without its link. */
   private readonly hidden = new Map<string, string>();
   private look: BoardLook | null = null;
   private pointer: BoardPoint | null = null;
@@ -308,6 +306,7 @@ export class ExcalidrawEditor implements BoardEditor {
       if (!known && this.isUnfinished(element)) continue;
       if (id === drawn && known && !hasGrown(known.fields, element)) continue;
       const fields = asStored(element);
+      if (!known) this.hidden.delete(id);
       const hidden = this.hidden.get(id);
       const { link } = fields;
       if (link && (hidden || this.hides(link))) {
@@ -315,8 +314,7 @@ export class ExcalidrawEditor implements BoardEditor {
         notLinked.push(id);
       }
       if (!known) {
-        const whole = hidden ? { ...fields, link: hidden } : fields;
-        patches.push({ id, set: whole, whole });
+        patches.push({ id, set: fields, whole: fields });
       } else {
         const set = changedFields(known.fields, fields);
         if (Object.keys(set).length > 0) patches.push({ id, set });

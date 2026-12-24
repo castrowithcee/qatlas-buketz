@@ -135,6 +135,7 @@ it("ends a guest by the clock, whatever the database last said or says", async (
   const { peer, socket } = join("anna");
   peer.account = undefined;
   peer.guest = {
+    id: "g",
     session: "s",
     name: "Gast",
     linkId: "l",

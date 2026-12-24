@@ -12,7 +12,7 @@ export const CHECKPOINT_BYTES = 256 * 1024;
 export const BOARD_CONTENT_JOB = "board_content";
 /** The job that saves a version of a board once it rests. */
 export const BOARD_VERSION_JOB = "board_version";
-/** The job that writes the document of a board anew once it rests and has grown. */
+/** The job that writes the document of a board anew once it rests, see rewriteGrownBoard. */
 export const BOARD_REWRITE_JOB = "board_rewrite";
 /** So long nobody may have changed a board before its document is written anew. */
 export const REWRITE_REST = "1 hour";
@@ -218,13 +218,16 @@ export async function insertChange(
   change: { update: Uint8Array; ids: string[] },
   stateAfter: () => Uint8Array,
 ): Promise<number> {
-  const { rows } = await client.query<Position & { isDue: boolean }>(
+  const { rows } = await client.query<
+    Position & { isDue: boolean; hasGuestLinks: boolean }
+  >(
     `UPDATE board_head SET revision = revision + 1, log_bytes = log_bytes + $2
       WHERE board_id = $1
-      RETURNING revision, generation, log_bytes > GREATEST(state_bytes, $3) AS "isDue"`,
+      RETURNING revision, generation, log_bytes > GREATEST(state_bytes, $3) AS "isDue",
+                app.has_board_guest_links(board_id) AS "hasGuestLinks"`,
     [board.id, change.update.length, CHECKPOINT_BYTES],
   );
-  const { isDue, ...position } = rows[0]!;
+  const { isDue, hasGuestLinks, ...position } = rows[0]!;
   await client.query(
     `INSERT INTO board_change
        (board_id, workspace_id, revision, yjs_update, elements, created_by, created_by_token)
@@ -241,8 +244,8 @@ export async function insertChange(
   );
   if (isDue) {
     await insertCheckpoint(client, board, position, stateAfter());
-    await rewriteSoon(client, actor, board.id);
   }
+  if (isDue || hasGuestLinks) await rewriteSoon(client, actor, board.id);
   // Instead of recordChange, which would lock the changes of the whole workspace each time.
   await followSoon(client, actor, board.id);
   await saveSoon(client, actor, board.id);

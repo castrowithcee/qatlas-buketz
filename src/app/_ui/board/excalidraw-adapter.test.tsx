@@ -479,17 +479,18 @@ describe("the editor", () => {
 
     await editor.step("a", { x: 40 });
     expect(guest.board.get("a")).toMatchObject({ x: 40, link });
-    await editor.step("a", { isDeleted: true });
-    expect(guest.board.get("a")).toBeUndefined();
-    await editor.press("z");
-    expect(guest.board.get("a")).toMatchObject({ x: 40, link });
-    expect(editor.element("a")!.link).toBeNull();
-
     await editor.step("a", { link: "https://example.org/x" });
     await editor.settle();
     expect(stored()).toBe(link);
     expect(editor.element("a")!.link).toBeNull();
     expect(notices).toHaveLength(1);
+    await editor.step("a", { isDeleted: true });
+    expect(guest.board.get("a")).toBeUndefined();
+    // It comes back without the link, which the service would refuse. Then the element is like any other.
+    await editor.press("z");
+    expect(guest.board.get("a")).toMatchObject({ x: 40, link: null });
+    await editor.step("a", { link: "https://example.org/x" });
+    expect(stored()).toBe("https://example.org/x");
     // Nor can somebody put one there who would not see it.
     await editor.step("b", { link: "/suche" });
     await editor.settle();

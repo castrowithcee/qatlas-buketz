@@ -563,16 +563,77 @@ describe("a guest on the connection", () => {
       }),
     );
     const guest = await drawing(board, link, cookie);
-    expect(guest.ids()).toHaveLength(1);
-    guest.edit(shape("g", { link: href }));
+    const [id] = guest.ids();
+    guest.edit({ id: id!, set: { x: 7 } });
     await ready(guest);
     await followed(board);
     expect(guest.received()).not.toContain("Teamseite");
-    expect(
+    const references = () =>
       sql(
-        `SELECT count(*) FROM app.board_reference WHERE board_id = '${board.id}' AND element_id = 'g'`,
-      ),
-    ).toBe("0");
+        `SELECT string_agg(element_id, ',') FROM app.board_reference WHERE board_id = '${board.id}'`,
+      );
+    expect(references()).toBe(id);
+    // Nobody puts one there without an account, and no browser of the app tries to.
+    guest.edit(shape("g", { link: href }));
+    await endedWith(guest, COLLAB_CLOSE.invalidChange);
+    await followed(board);
+    expect(references()).toBe(id);
+  });
+
+  it("draws in the same tab after an interruption, and in the new document of the board", async () => {
+    const { board, link, cookie } = await visited();
+    const guest = await drawing(board, link, cookie);
+    guest.edit(...Array.from({ length: 500 }, (_, n) => shape(`p${n}`)));
+    await ready(guest);
+    guest.socket.disconnect();
+    await until("it is away", () => guest.closed.length === 1);
+    guest.edit({ id: "p0", set: { text: "Überholt" } });
+    guest.edit({ id: "p0", set: { text: "Neu" } });
+    void guest.socket.connect();
+    await until("it is back and saved", guest.isSaved);
+
+    // Whoever comes through another link starts with what the board shows now.
+    const member = await asMember(board);
+    const second = await letIn(board);
+    for (const client of [guest, member]) {
+      await until("it is told", () =>
+        client.closed.some(({ code }) => code === COLLAB_CLOSE.generation.code),
+      );
+    }
+    const again = await drawing(board, link, cookie);
+    again.edit({ id: "p1", set: { x: 3 } });
+    await ready(again);
+    const other = await drawing(board, second, await enter(second));
+    expect(other.ids()).toHaveLength(500);
+    expect(other.get("p0")).toMatchObject({ text: "Neu" });
+    expect(other.get("p1")).toMatchObject({ x: 3 });
+  });
+
+  it("is out for good after some changes that no browser sends", async () => {
+    const { board, link, cookie } = await visited();
+    const member = await asMember(board);
+    member.edit(shape("m"));
+    await ready(member);
+    for (let n = 1; n <= GUEST_LIMITS.refusals; n++) {
+      const guest = await drawing(board, link, cookie);
+      // Under the client ID of somebody else, whose next change this would replace.
+      guest.provider.document.clientID = member.provider.document.clientID;
+      guest.edit({ id: "m", set: { x: n } });
+      await endedWith(
+        guest,
+        n < GUEST_LIMITS.refusals
+          ? COLLAB_CLOSE.invalidChange
+          : COLLAB_CLOSE.guestEnded,
+      );
+    }
+    await endedWith(
+      openAsGuest(board.id, link.id, cookie),
+      COLLAB_CLOSE.guestEnded,
+    );
+    member.edit({ id: "m", set: { x: 40 } });
+    await ready(member);
+    const later = await drawing(board, link, await enter(link));
+    expect(later.get("m")).toMatchObject({ x: 40 });
   });
 
   it("ends with a file that is not for guests", async () => {

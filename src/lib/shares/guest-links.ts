@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { guestLinkPath } from "@/lib/auth/routes";
+import { rewriteForGuests } from "@/lib/boards/content-follow";
 import { GUEST_LIMITS } from "@/lib/boards/guest-rules";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
@@ -211,6 +212,7 @@ export function createGuestLink(
       ],
     );
     const { id } = inserted.rows[0]!;
+    await rewriteForGuests(client, boardId);
     const [link] = await selectLinks(client, "l.id = $1", id);
     return { status: "created", link: link!, path: guestLinkPath(id, secret) };
   });
@@ -237,11 +239,14 @@ export function changeGuestLink(
       if (expiresAt && !(await isPossibleEnd(client, expiresAt))) {
         return { status: "invalid_expiry" };
       }
+      const [before] = await selectLinks(client, "l.id = $1", linkId);
       await client.query(
         `UPDATE board_guest_link SET may_draw = COALESCE($2::boolean, may_draw),
                 expires_at = COALESCE($3::timestamptz, expires_at) WHERE id = $1`,
         [linkId, canDraw ?? null, expiresAt?.toISOString() ?? null],
       );
+      // It rested, and may let guests in again.
+      if (before!.isExpired) await rewriteForGuests(client, before!.board.id);
       const [link] = await selectLinks(client, "l.id = $1", linkId);
       return { status: "changed", link: link! };
     },

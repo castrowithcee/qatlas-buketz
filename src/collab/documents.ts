@@ -118,7 +118,7 @@ export const DOCUMENTS = {
 };
 
 /** With whose rights something is read or stored: those of an account, or of a guest on the board. */
-export type Reader = Actor | { guestSession: string };
+export type Reader = Actor | { guestSession: string; guestId: string };
 
 type Who = { accountId: string; sessionId: string };
 type MemberConnection = Who & { address: Address };

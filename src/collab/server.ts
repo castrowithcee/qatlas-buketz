@@ -12,7 +12,13 @@ import { messageYjsSyncStep1, messageYjsUpdate } from "y-protocols/sync";
 import { getSessionFor } from "@/lib/auth/access";
 import { accountActor } from "@/lib/auth/actor";
 import { readAuthEnv } from "@/lib/auth/config";
-import { readGuestBoard, readLiveBoard } from "@/lib/boards";
+import {
+  readGuestBoard,
+  readGuestClients,
+  readLiveBoard,
+  refuseGuest,
+} from "@/lib/boards";
+import { MAX_STATE_BYTES } from "@/lib/boards/format";
 import { errorFields, log } from "@/lib/log";
 import type { StoreLiveResult } from "@/lib/pages";
 import {
@@ -40,7 +46,7 @@ import {
   type Address,
   type Reader,
 } from "./documents";
-import { admitGuest, isFullFor } from "./guests";
+import { admitGuest, isFullFor, type Guest } from "./guests";
 import { OpenBoard, type StoreBoardStatus } from "./open-board";
 import type { OpenDocument } from "./open-document";
 import { OpenPage } from "./open-page";
@@ -67,6 +73,17 @@ const LIMITS = {
     messages: 1_000,
     bytes: 2 * COLLAB_MESSAGE_MAX_BYTES,
   } as QueueLimit,
+  /** Bytes that wait for a browser: a whole board, and what others do until that has arrived. */
+  unsent: MAX_STATE_BYTES + 8 * COLLAB_MESSAGE_MAX_BYTES,
+  /** The same where a whole document is asked for once more. */
+  unsentForMore: COLLAB_MESSAGE_MAX_BYTES,
+  /**
+   * How often a minute the whole document may be asked for or offered. A browser does each once for a connection,
+   * and again when the right to edit is back.
+   */
+  syncs: 20,
+  /** Of all connections of one guest. */
+  guestSyncs: 60,
   heartbeatMs: COLLAB_HEARTBEAT_MS,
 };
 
@@ -150,7 +167,7 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
   const strangers = { members: new Set<Peer>(), guests: new Set<Peer>() };
   const strangersLike = ({ address }: Peer) =>
     "guestLink" in address ? strangers.guests : strangers.members;
-  /** By the name of the document. One without an entry could not be loaded. */
+  /** By the name of the document. */
   const documents = new Map<string, OpenDocument<StoreStatus>>();
 
   /** Who else is let in to a document. */
@@ -199,6 +216,7 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       content,
       onApplied,
       () => leaveBehind(board),
+      await readGuestClients(address.id),
     );
     return board;
   }
@@ -270,21 +288,26 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
 
     async onLoadDocument({ document, documentName, context: { peer } }) {
       const { address } = peer;
-      try {
-        const opened = await open(document, address, peer.reader);
-        if (!opened) return;
-        documents.set(documentName, opened);
-        document.on("destroy", () => {
-          if (documents.get(documentName) === opened) {
-            documents.delete(documentName);
-          }
-        });
-      } catch (error) {
-        log("error", "document not opened", {
-          ...idField(address),
-          ...errorFields(error),
-        });
+      const opened = await open(document, address, peer.reader).catch(
+        (error) => {
+          log("error", "document not opened", {
+            ...idField(address),
+            ...errorFields(error),
+          });
+          return null;
+        },
+      );
+      if (!opened) {
+        // Others wait for the same document. An empty one must not stay in its place.
+        for (const it of othersOn(address)) it.end(COLLAB_CLOSE.later);
+        throw COLLAB_CLOSE.later;
       }
+      documents.set(documentName, opened);
+      document.on("destroy", () => {
+        if (documents.get(documentName) === opened) {
+          documents.delete(documentName);
+        }
+      });
     },
 
     async connected({ connection }) {
@@ -304,6 +327,9 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
     },
 
     async beforeSync({ connection, context: { peer }, document, type }) {
+      if (type !== messageYjsUpdate && !maySync(peer, type)) {
+        end(peer, COLLAB_CLOSE.later);
+      }
       if (type === messageYjsSyncStep1) return;
       // Asked by Hocuspocus right after this. Read only it applies nothing of the message and answers
       // that it is not saved. Otherwise it finds everything applied and confirms that.
@@ -338,12 +364,21 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       transactionOrigin,
     }) {
       const origin = transactionOrigin as { connection: Connection };
+      const { peer } = context!;
+      const opened = documents.get(document.name);
+      const board = opened instanceof OpenBoard ? opened : null;
+      const [id] = states.keys();
+      if (id !== undefined && board?.isOfAnother(id, peer.person)) {
+        // What this browser draws would be lost. In a new document it has another client ID.
+        end(peer, COLLAB_CLOSE.generation);
+      }
       filterPresence(
-        context!.peer,
+        peer,
         document.getClients(origin.connection),
         document,
         states,
         removedClients,
+        (it) => board?.take(it, peer.person, !!peer.guest) ?? true,
       );
     },
 
@@ -352,6 +387,18 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       context.peer.end(COLLAB_CLOSE.later);
     },
   });
+
+  const syncedBy = memoryLimit();
+  /** Whether it may ask for the whole document, or offer all it has, once more. */
+  function maySync({ key, guest, unsent }: Peer, type: number): boolean {
+    if (type === messageYjsSyncStep1 && unsent > limits.unsentForMore) {
+      return false;
+    }
+    return (
+      syncedBy(key, limits.syncs) === 0 &&
+      (!guest || syncedBy(guest.id, limits.guestSyncs) === 0)
+    );
+  }
 
   /**
    * Stores the change that is handled now, and with it what the same browser has sent meanwhile.
@@ -403,6 +450,9 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       }
       if (status !== "incomplete") {
         log("warn", "change refused", { ...idField(peer.address), status });
+        if (peer.guest && status === "invalid_change") {
+          await refuse(peer, peer.guest);
+        }
         end(peer, CLOSE_AFTER[status]);
       }
       // After a new connection the browser may send what is typed before what was typed offline.
@@ -416,6 +466,17 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
       }
       return false;
     }
+  }
+
+  /** No browser of the app sends that, so a guest may not try it for long. */
+  async function refuse(peer: Peer, { session }: Guest) {
+    const isOver = await refuseGuest(session).catch((error) => {
+      log("error", "guest not refused", errorFields(error));
+      return false;
+    });
+    if (!isOver) return;
+    watch.changed(peer.who);
+    end(peer, COLLAB_CLOSE.guestEnded);
   }
 
   /** Attempts to connect. */
@@ -455,6 +516,7 @@ export function createCollab(overrides: Partial<typeof LIMITS> = {}): Collab {
           socket.websocket as ConstructorParameters<typeof Peer>[1],
           () => socket.terminate(),
           () => watch.delete(peer),
+          limits.unsent,
         );
         peer.limitMessage(COLLAB_SIGN_IN_MAX_BYTES);
         const client = hocuspocus.handleConnection(peer, request, { peer });

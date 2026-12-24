@@ -117,16 +117,26 @@ const SPARE_BYTES = 128 * 1024;
  * Writes the document of a board anew when it has grown well beyond what is in it and nobody has
  * changed it for a while. An open document holds on to every step ever made. Whoever still has the
  * old one learns by its generation that its changes do not fit any more.
+ *
+ * With links for guests a value that was replaced is reason enough. Then no account has to be able to
+ * edit the board any more.
  */
 export async function rewriteGrownBoard(payload: unknown): Promise<void> {
-  const { boardId, writer } = parseJob(payload);
+  const { boardId, writer: lastWriter } = parseJob(payload);
+  const links = await query<{ exist: boolean }>(
+    "SELECT app.has_board_guest_links($1) AS exist",
+    [boardId],
+  );
+  const hasGuestLinks = links.rows[0]!.exist;
+  const writer = hasGuestLinks ? null : lastWriter;
   const stored = await readAsWriter(writer, boardId);
   if (!stored) return;
   const { revision, generation, updates } = stored;
   const board = BoardDocument.load(updates);
   const fresh = board.rewrite().state();
   const spare = Math.max(SPARE_BYTES, fresh.length / 2);
-  if (board.state().length - fresh.length <= spare) return;
+  const isGrown = board.state().length - fresh.length > spare;
+  if (!isGrown && !(hasGuestLinks && board.hasCoveredValues())) return;
   if (!writer) {
     await withTransaction(async (client) => {
       const { rows } = await client.query<{ done: boolean }>(
@@ -157,6 +167,26 @@ export async function rewriteGrownBoard(payload: unknown): Promise<void> {
       fresh,
     );
   });
+}
+
+/**
+ * The same at once, for who lets guests in, within the transaction that does: nobody who comes through
+ * the link gets to read what was replaced before. Whoever has the board open goes on in the new
+ * document. Takes the lock of the head, so only after the one of the link.
+ */
+export async function rewriteForGuests(
+  client: PoolClient,
+  boardId: string,
+): Promise<void> {
+  await client.query("SELECT app.hold_board_for_guests($1)", [boardId]);
+  const stored = await selectRevision(client, boardId);
+  const { revision, generation, updates } = stored!;
+  const board = BoardDocument.load(updates);
+  if (!board.hasCoveredValues()) return;
+  await client.query(
+    "SELECT app.rewrite_board_for_guests($1, $2, $3, $4, $5)",
+    [boardId, revision, generation, BOARD_FORMAT, board.rewrite().state()],
+  );
 }
 
 const DELETE_BATCH = 1_000;

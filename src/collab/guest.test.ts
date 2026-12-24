@@ -1,6 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import * as encoding from "lib0/encoding";
+import { writeSyncStep1, writeUpdate } from "y-protocols/sync";
 import {
   afterAll,
   afterEach,
@@ -11,6 +13,7 @@ import {
   it,
   vi,
 } from "vitest";
+import * as Y from "yjs";
 import type { LiveBoardConnection, Position } from "@/lib/boards";
 import {
   BoardDocument,
@@ -18,11 +21,13 @@ import {
   type BoardElement,
   type Patch,
 } from "@/lib/boards/format";
+import { slowUpdate } from "@/lib/boards/format/test-board";
 import { GUEST_LIMITS } from "@/lib/boards/guest-rules";
 import {
   COLLAB_CLOSE,
   collabBoardName,
   collabTaskName,
+  collabGuestPath,
   type CollabBoardPresence,
 } from "@/lib/pages/collab-protocol";
 import { isFullFor, type Guest } from "./guests";
@@ -43,6 +48,7 @@ const ANNA = "11111111-aaaa-4aaa-8aaa-111111111111";
 const board = { id: "", link: "" };
 
 type Session = {
+  id: string;
   linkId: string;
   boardId: string;
   workspaceId: string;
@@ -53,6 +59,14 @@ type Session = {
 const db = vi.hoisted(() => ({
   state: new Uint8Array() as Uint8Array,
   log: [] as Uint8Array[],
+  generation: 1,
+  /** Under which client IDs guests have drawn in this generation. */
+  clients: [] as { client: number; guestId: string }[],
+  /** How often reading the board fails from now on. */
+  failures: 0,
+  refusals: {} as Record<string, number>,
+  /** What trying out a change of a guest takes longer. */
+  busyMs: 0,
   guests: {} as Record<string, Session>,
   /** Files that are not for this guest. */
   hidden: new Set<string>(),
@@ -74,23 +88,29 @@ vi.mock("@/lib/auth/access", () => ({
       : null;
   },
 }));
-vi.mock("@/lib/boards", () => {
+vi.mock("@/lib/boards", async () => {
+  const { GUEST_LIMITS } = await import("@/lib/boards/guest-rules");
   const content = () => ({
     revision: db.log.length,
-    generation: 1,
+    generation: db.generation,
     updates: [db.state, ...db.log],
   });
-  const since = ({ revision }: Position) => ({
-    ...content(),
-    updates: db.log.slice(revision),
-  });
+  const read = () => {
+    if (db.failures === 0) return content();
+    db.failures--;
+    throw new Error("no answer");
+  };
+  const since = ({ revision, generation }: Position) =>
+    generation === db.generation
+      ? { ...content(), updates: db.log.slice(revision) }
+      : content();
   const store = (
     copy: BoardCopy,
-    { revision }: Position,
-    changes: Uint8Array[],
+    { revision, generation }: Position,
+    joined: ReturnType<BoardCopy["join"]>,
   ) => {
-    const joined = copy.join(...changes);
     if (joined.status !== "ok") return { status: joined.status };
+    if (generation !== db.generation) return { status: "outdated_generation" };
     const { change } = joined;
     const file = change?.newFiles.find((it) => db.hidden.has(it));
     if (file) return { status: "unknown_file", file };
@@ -117,7 +137,14 @@ vi.mock("@/lib/boards", () => {
     readLiveBoardAgentChanges: async () => [
       { elements: ["a"], tokenName: "Nachtlauf", accountName: "Anna Adler" },
     ],
-    readLiveBoard: async () => content(),
+    readLiveBoard: async () => read(),
+    readGuestClients: async () => [...db.clients],
+    refuseGuest: async (session: string) => {
+      db.refusals[session] = (db.refusals[session] ?? 0) + 1;
+      if (db.refusals[session] < GUEST_LIMITS.refusals) return false;
+      delete db.guests[session];
+      return true;
+    },
     readLiveBoardChanges: async (_: object, _id: string, at: Position) =>
       since(at),
     storeLiveBoardChange: async (
@@ -126,13 +153,13 @@ vi.mock("@/lib/boards", () => {
       copy: BoardCopy,
       at: Position,
       changes: Uint8Array[],
-    ) => store(copy, at, changes),
+    ) => store(copy, at, copy.join(...changes)),
     getGuest: async (session: string) => open(session),
     checkLiveGuests: async (sessions: string[]) => {
       if (db.isSilent) await new Promise(() => {});
       return sessions.map(open);
     },
-    readGuestBoard: async (session: string) => open(session) && content(),
+    readGuestBoard: async (session: string) => open(session) && read(),
     readGuestBoardChanges: async (session: string, at: Position) =>
       open(session) && since(at),
     storeGuestBoardChange: async (
@@ -140,10 +167,22 @@ vi.mock("@/lib/boards", () => {
       copy: BoardCopy,
       at: Position,
       changes: Uint8Array[],
+      mayUse: (client: number) => boolean,
     ) => {
+      const isRefused = (link: string) => link.startsWith("/");
+      const joined = copy.joinAsGuest(changes, { mayUse, isRefused });
+      copy.busyMs += db.busyMs;
       const guest = open(session);
       if (!guest) return { status: "ended" };
-      return guest.canDraw ? store(copy, at, changes) : { status: "view_only" };
+      if (!guest.canDraw) return { status: "view_only" };
+      const result = store(copy, at, joined);
+      if (result.status === "stored" && joined.status === "ok") {
+        for (const client of joined.clients) {
+          if (db.clients.some((it) => it.client === client)) continue;
+          db.clients.push({ client, guestId: guest.id });
+        }
+      }
+      return result;
     },
   };
 });
@@ -172,6 +211,11 @@ beforeEach(() => {
   board.link = randomUUID();
   db.state = BoardDocument.create([shape("a").whole!]).state();
   db.log = [];
+  db.generation = 1;
+  db.clients = [];
+  db.failures = 0;
+  db.refusals = {};
+  db.busyMs = 0;
   db.guests = {};
   db.hidden.clear();
   db.isSilent = false;
@@ -196,6 +240,7 @@ const cookieOf = (session: string) => `buketz-gast=${session}`;
 function enter(more: Partial<Session> = {}) {
   const session = randomBytes(32).toString("base64url");
   db.guests[session] = {
+    id: randomUUID(),
     linkId: board.link,
     boardId: board.id,
     workspaceId: "workspace",
@@ -398,6 +443,7 @@ describe("who is let in", () => {
 
   it("is limited without members losing a place", () => {
     const guest = (more: Partial<Guest> = {}): Guest => ({
+      id: "g",
       session: randomUUID(),
       name: "G",
       linkId: "link",
@@ -523,4 +569,300 @@ describe("the end", () => {
     await endedWith(guest, COLLAB_CLOSE.guestEnded);
     expect(db.log).toEqual([]);
   });
+});
+
+/** As the worker does it, and whoever makes a link. */
+function rewrite() {
+  const document = stored().rewrite();
+  // Revisions go on.
+  db.log = db.log.map(() => Uint8Array.of(0, 0));
+  db.state = document.state();
+  db.generation++;
+  db.clients = [];
+  collab.boardChanged(board.id, db.log.length, db.generation);
+}
+const clientOf = ({ provider }: BoardClient) => provider.document.clientID;
+
+describe("drawing goes on", () => {
+  it("for a tab that comes back with what is not confirmed, also after the service has started anew", async () => {
+    const session = enter();
+    const guest = await drawing(session);
+    guest.edit(shape("g"));
+    await ready(guest);
+    guest.socket.disconnect();
+    await soon(() => expect(guest.closed).toHaveLength(1));
+    guest.edit({ id: "g", set: { x: 5 } });
+    // Nobody has the board open, so the service forgets what it knew of it.
+    await arrive();
+    void guest.socket.connect();
+    await soon(() => expect(stored().get("g")).toMatchObject({ x: 5 }));
+    await ready(guest);
+    guest.edit({ id: "g", set: null }, shape("h"));
+    await ready(guest);
+    expect(guest.closed).toHaveLength(1);
+    expect([...stored().ids()].toSorted()).toEqual(["a", "h"]);
+  });
+
+  it("in two tabs of a session, with a whole drawing pasted", async () => {
+    const session = enter();
+    const [one, two] = [await drawing(session), await drawing(session)];
+    one.edit(...Array.from({ length: 500 }, (_, n) => shape(`p${n}`)));
+    for (let n = 0; n < 20; n++) {
+      one.edit({ id: "a", set: { x: n } });
+      two.edit({ id: "a", set: { y: n } });
+      await new Promise((done) => setTimeout(done, 5));
+    }
+    await ready(one);
+    await ready(two);
+    expect(stored().size).toBe(501);
+    expect(stored().get("a")).toMatchObject({ x: 19, y: 19 });
+    expect([one.closed, two.closed]).toEqual([[], []]);
+    expect(new Set(db.clients.map(({ client }) => client))).toEqual(
+      new Set([clientOf(one), clientOf(two)]),
+    );
+  });
+
+  it("in the new document when the board is written anew", async () => {
+    const session = enter();
+    const guest = await drawing(session);
+    guest.edit(shape("g"));
+    await ready(guest);
+    rewrite();
+    await endedWith(guest, COLLAB_CLOSE.generation);
+    const again = await drawing(session);
+    again.edit({ id: "g", set: { x: 3 } });
+    await ready(again);
+    expect(stored().get("g")).toMatchObject({ x: 3 });
+  });
+});
+
+describe("the client IDs of Yjs", () => {
+  /** A browser that has this client ID and says so. */
+  function saidBy<T extends BoardClient>(client: T, id: number): T {
+    const awareness = client.provider.awareness!;
+    client.provider.document.clientID = id;
+    awareness.clientID = id;
+    // The first state of an awareness is never taken over.
+    awareness.setLocalState({});
+    awareness.setLocalState({ selection: ["a"] });
+    return client;
+  }
+
+  it("of a member stay with the member, who was only looking and is away for a moment", async () => {
+    const [member, guest] = [await ready(openAsMember()), await drawing()];
+    member.provider.awareness!.setLocalState({ selection: [] });
+    await soon(() => expect(presenceOf(guest)).toHaveLength(1));
+    member.socket.disconnect();
+    await soon(() => expect(presenceOf(guest)).toEqual([]));
+
+    const other = saidBy(openAsGuest(cookieOf(enter())), clientOf(member));
+    await endedWith(other, COLLAB_CLOSE.generation);
+    expect(presenceOf(guest)).toEqual([]);
+
+    member.edit({ id: "a", set: { x: 7 } });
+    void member.socket.connect();
+    await soon(() => expect(stored().get("a")).toMatchObject({ x: 7 }));
+    await soon(() => expect(guest.get("a")).toMatchObject({ x: 7 }));
+    expect(guest.closed).toEqual([]);
+  });
+
+  it("are not taken for a change either, and trying it ends the session", async () => {
+    const member = await ready(openAsMember());
+    member.edit(shape("m"));
+    await ready(member);
+    const session = enter();
+    for (let n = 1; n <= GUEST_LIMITS.refusals; n++) {
+      const guest = await drawing(session);
+      guest.provider.document.clientID = clientOf(member);
+      guest.edit({ id: "m", set: { x: n } });
+      const isOver = n === GUEST_LIMITS.refusals;
+      await endedWith(
+        guest,
+        isOver ? COLLAB_CLOSE.guestEnded : COLLAB_CLOSE.invalidChange,
+      );
+    }
+    await endedWith(openAsGuest(cookieOf(session)), COLLAB_CLOSE.guestEnded);
+    member.edit({ id: "m", set: { x: 40 } });
+    await ready(member);
+    expect(stored().get("m")).toMatchObject({ x: 40 });
+    expect(member.closed).toEqual([]);
+  });
+
+  it("send a member who has one of a guest into a new document, with nothing lost", async () => {
+    db.clients = [{ client: 4711, guestId: randomUUID() }];
+    const member = saidBy(openAsMember(), 4711);
+    member.edit(shape("m"));
+    await endedWith(member, COLLAB_CLOSE.generation);
+    expect(member.isSaved()).toBe(false);
+    expect(db.log).toEqual([]);
+  });
+});
+
+/** Speaks the protocol by itself, and reads only when told to. */
+async function openRaw(session = enter(), at = url) {
+  const path = collabGuestPath(board.id, board.link);
+  const socket = await new Promise<import("node:net").Socket>((done) => {
+    const headers = {
+      Cookie: cookieOf(session),
+      Origin: ORIGIN,
+      Connection: "Upgrade",
+      Upgrade: "websocket",
+      "Sec-WebSocket-Version": "13",
+      "Sec-WebSocket-Key": randomBytes(16).toString("base64"),
+    };
+    const asking = request(at + path, { headers });
+    asking.on("upgrade", (_, socket) => done(socket as never));
+    asking.end();
+  });
+  let bytes = 0;
+  let isClosed = false;
+  socket.on("data", ({ length }) => (bytes += length));
+  socket.on("close", () => (isClosed = true));
+  socket.on("error", () => {});
+  clients.push({ destroy: () => socket.destroy() });
+  function send(write: (encoder: encoding.Encoder) => void) {
+    const encoder = encoding.createEncoder();
+    encoding.writeVarString(encoder, collabBoardName(board.id));
+    write(encoder);
+    const payload = encoding.toUint8Array(encoder);
+    const length = Buffer.alloc(8);
+    length.writeUInt32BE(payload.length, 4);
+    // A key of zeros leaves the message as it is.
+    const head = [0x82, 0x80 | 127, ...length, 0, 0, 0, 0];
+    socket.write(Buffer.concat([Uint8Array.from(head), payload]));
+  }
+  send((encoder) => {
+    for (const byte of [2, 0]) encoding.writeVarUint(encoder, byte);
+    encoding.writeVarString(encoder, "1");
+  });
+  await soon(() => expect(bytes).toBeGreaterThan(100));
+  return {
+    socket,
+    send,
+    askForAll: () =>
+      send((encoder) => {
+        encoding.writeVarUint(encoder, 0);
+        writeSyncStep1(encoder, new Y.Doc());
+      }),
+    received: () => bytes,
+    isClosed: () => isClosed,
+  };
+}
+
+describe("a connection that asks for more than a browser does", () => {
+  const large = () =>
+    BoardDocument.create(
+      Array.from(
+        { length: 100 },
+        (_, n) => shape(`s${n}`, { text: "x".repeat(10_000) }).whole!,
+      ),
+    ).state();
+
+  it("gets the whole board only so often", async () => {
+    const raw = await openRaw(enter({ canDraw: false }));
+    // More often than a browser ever does.
+    for (let n = 0; n < 5; n++) raw.askForAll();
+    await arrive();
+    expect(raw.isClosed()).toBe(false);
+    for (let n = 0; n < 20; n++) raw.askForAll();
+    await soon(() => expect(raw.isClosed()).toBe(true));
+  });
+
+  it("is ended when it does not take what it asked for", async () => {
+    db.state = large();
+    const raw = await openRaw(enter({ canDraw: false }));
+    raw.socket.pause();
+    const member = await ready(openAsMember());
+    for (let n = 0; n < 15; n++) raw.askForAll();
+    await arrive();
+    raw.socket.resume();
+    await soon(() => expect(raw.isClosed()).toBe(true));
+    expect(raw.received()).toBeLessThan(10 * db.state.length);
+    expect(member.closed).toEqual([]);
+  });
+
+  it("is ended when others draw more than it takes", async () => {
+    const small = createCollab({ unsent: 3_000_000 });
+    await new Promise<void>((done) => small.server.listen(0, done));
+    const { port } = small.server.address() as AddressInfo;
+    try {
+      const raw = await openRaw(enter(), `http://127.0.0.1:${port}`);
+      raw.socket.pause();
+      const headers = { Cookie: `account=${ANNA}`, Origin: ORIGIN };
+      const member = await ready(
+        openBoardClient(`http://127.0.0.1:${port}`, board.id, headers),
+      );
+      clients.push(member);
+      const count = 60;
+      for (let n = 0; n < count; n++) {
+        member.edit(shape(`m${n}`, { text: `${n}`.repeat(100_000) }));
+        await ready(member);
+      }
+      raw.socket.resume();
+      await soon(() => expect(raw.isClosed()).toBe(true));
+      expect(raw.received()).toBeLessThan((count * 200_000) / 2 + 6_000_000);
+      expect(member.closed).toEqual([]);
+    } finally {
+      await small.stop();
+    }
+  });
+});
+
+it("opens the board for members although it failed for a guest who stays", async () => {
+  db.failures = 1;
+  const session = enter();
+  const silent = new WebSocket(
+    url.replace("http", "ws") + collabGuestPath(board.id, board.link),
+    { headers: { Cookie: cookieOf(session), Origin: ORIGIN } } as never,
+  );
+  clients.push({ destroy: () => silent.close() });
+  let code = 0;
+  silent.onclose = (event) => (code = event.code);
+  await new Promise((done) => (silent.onopen = done));
+  const encoder = encoding.createEncoder();
+  encoding.writeVarString(encoder, collabBoardName(board.id));
+  for (const byte of [2, 0]) encoding.writeVarUint(encoder, byte);
+  encoding.writeVarString(encoder, "1");
+  silent.send(encoding.toUint8Array(encoder));
+  await soon(() => expect(db.failures).toBe(0));
+  await soon(() => expect(code).toBe(COLLAB_CLOSE.later.code));
+  const member = await ready(openAsMember());
+  expect(member.ids()).toEqual(["a"]);
+  expect(member.closed).toEqual([]);
+});
+
+it("gives up soon on a change that takes long", async () => {
+  const [member, raw] = [await ready(openAsMember()), await openRaw()];
+  const update = slowUpdate(db.state, "a");
+  const since = performance.now();
+  raw.send((encoder) => {
+    encoding.writeVarUint(encoder, 0);
+    writeUpdate(encoder, update);
+  });
+  await soon(() => expect(Object.values(db.refusals)).toEqual([1]));
+  expect(performance.now() - since).toBeLessThan(3 * GUEST_LIMITS.changeMs);
+  member.edit(shape("m"));
+  await ready(member);
+  expect(stored().get("m")).toBeDefined();
+});
+
+it("lets members go first after a change of a guest that took long", async () => {
+  const member = await ready(openAsMember());
+  const [one, two, three] = [await drawing(), await drawing(), await drawing()];
+  db.busyMs = 200;
+  const since = performance.now();
+  one.edit(shape("one"));
+  await ready(one);
+  two.edit(shape("two"));
+  three.edit(shape("three"));
+  member.edit(shape("m"));
+  await ready(member);
+  expect([...stored().ids()].toSorted()).toEqual(["a", "m", "one"]);
+  await ready(two);
+  await ready(three);
+  // Neither do those who have waited go together.
+  expect(performance.now() - since).toBeGreaterThan(
+    0.9 * 2 * (db.busyMs / GUEST_LIMITS.busyShare),
+  );
+  expect([two.closed, three.closed]).toEqual([[], []]);
 });

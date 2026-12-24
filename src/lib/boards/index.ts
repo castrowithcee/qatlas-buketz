@@ -26,6 +26,8 @@ export {
   readGuestBoard,
   readGuestBoardChanges,
   readGuestBoardFrame,
+  readGuestClients,
+  refuseGuest,
   storeGuestBoardChange,
   type GuestAccess,
   type GuestBoard,
