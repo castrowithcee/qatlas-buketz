@@ -16,7 +16,7 @@ import { focusMenu, MenuPopover, type MenuItem } from "../menu";
 import { moveBlocks } from "./block-commands";
 import { blockMenu, type MenuEntry } from "./block-menu";
 import { blocksAround, isItem, nodesOf, selectedBlocks } from "./block-range";
-import { applyChange, canChange } from "./change";
+import { applyChange, canChange, type Change } from "./change";
 import { EntryLabel } from "./entry-label";
 import { openTool, setTool } from "./tool-state";
 import { useEditorValue } from "./use-editor";
@@ -25,9 +25,12 @@ const BACK = "back";
 
 /**
  * The menu of the selected blocks as the items of one level, with the way back to the one before. `onDone` is called
- * when something was chosen that is no further level.
+ * when something was chosen that is no further level, and makes its change.
  */
-export function useBlockMenu(editor: Editor, onDone: () => void) {
+export function useBlockMenu(
+  editor: Editor,
+  onDone: (change?: Change) => void,
+) {
   // Everything it offers depends on the page as it is.
   useEditorValue(editor, (state) => state);
   const [level, setLevel] = useState(0);
@@ -63,10 +66,7 @@ export function useBlockMenu(editor: Editor, onDone: () => void) {
       else setLevel(level - 1);
     } else if (entry?.level !== undefined) setLevel(entry.level);
     else if (entry?.entries) setPath([...path, id]);
-    else {
-      if (entry?.change) applyChange(editor.view, entry.change);
-      onDone();
-    }
+    else onDone(entry?.change);
   }
   return { title, items, select };
 }
@@ -87,7 +87,10 @@ export function BlockMenu({ editor }: { editor: Editor }) {
 function OpenBlockMenu({ editor }: { editor: Editor }) {
   const { view } = editor;
   const popover = useRef<HTMLDivElement>(null);
-  const { title, items, select } = useBlockMenu(editor, () => view.focus());
+  const { title, items, select } = useBlockMenu(editor, (change) => {
+    if (change) applyChange(view, change);
+    view.focus();
+  });
   useEffect(() => {
     popover.current!.showPopover();
     // At once: as long as the text has the focus, the editor takes the Escape that closes the menu.
@@ -105,7 +108,10 @@ function OpenBlockMenu({ editor }: { editor: Editor }) {
       onSelect={({ id }) => select(id)}
       onClose={() => view.focus()}
       onToggle={(isOpen) => {
-        if (!isOpen && !view.isDestroyed) setTool(view, null);
+        // Not where what was chosen has opened the next tool.
+        if (!isOpen && !view.isDestroyed && openTool(view.state) === "block") {
+          setTool(view, null);
+        }
       }}
     />
   );

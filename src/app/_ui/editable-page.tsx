@@ -18,8 +18,11 @@ export function EditablePage({
 }: {
   canEdit: boolean;
   accountId: string;
+  workspaceId: string;
+  placeKind: "project" | "teamspace";
   placeId: string;
   pageId: string;
+  maxFileBytes: number;
   /** The content as HTML, also as long as the editor cannot show it. */
   children: ReactNode;
 }) {
