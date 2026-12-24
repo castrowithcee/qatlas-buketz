@@ -6,6 +6,10 @@
 //   MEASURE_ADMIN_URL=postgres://postgres:…@host/db MEASURE_APP_URL=postgres://buketz_app:…@host/db
 //     node <file>.js
 //
+// Afterwards it writes a thousand entries in one call, and tells how long the worker takes to bring
+// everything into the search. Without a worker for that it leaves this out, so that the script also runs
+// on an earlier version.
+//
 // Refuses a database that holds accounts. No worker may run on it, because the script does the jobs
 // itself. MEASURE_ENTRIES sets the entries of both tables together (default 10000), MEASURE_LINKS the
 // links between them (default 20000), MEASURE_RUNS how often, each time into another base (default 3).
@@ -16,6 +20,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { Client } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import { writeBaseEntries } from "@/lib/bases";
 import { closePool } from "@/lib/db";
 import {
   BASE_IMPORT_JOB,
@@ -269,6 +274,52 @@ async function importInto(
   return { done, times };
 }
 
+/** One call with the values of a thousand entries, as pasting them does. */
+async function writeAtOnce(
+  admin: Client,
+  actor: Actor,
+  base: string,
+): Promise<Times> {
+  const { rows } = await admin.query<{ table: string; field: string }>(
+    `SELECT f.table_id AS "table", f.id AS field FROM app.base_field f
+      WHERE f.table_id = (SELECT id FROM app.base_table WHERE base_id = $1 ORDER BY id LIMIT 1)
+        AND f.type IN ('text', 'long_text') ORDER BY f.position`,
+    [base],
+  );
+  const start = performance.now();
+  ok(
+    await writeBaseEntries(
+      actor,
+      base,
+      rows[0]!.table,
+      Array.from({ length: 1000 }, (_, n) => ({
+        values: Object.fromEntries(
+          rows.map(({ field }, i) => [field, valueOf("text", n, i)]),
+        ),
+      })),
+    ),
+    "written",
+  );
+  return [["1000 entries in one call", performance.now() - start]];
+}
+
+/** What the worker does for the search until nothing waits any more. */
+async function indexWaiting(admin: Client): Promise<Times> {
+  const { rows } = await admin.query<{ known: boolean }>(
+    "SELECT to_regprocedure('app.index_waiting_entries()') IS NOT NULL AS known",
+  );
+  if (!rows[0]!.known) return [];
+  const start = performance.now();
+  let more = true;
+  while (more) {
+    const { rows } = await admin.query<{ more: boolean }>(
+      "SELECT app.index_waiting_entries() AS more",
+    );
+    more = rows[0]!.more;
+  }
+  return [["search, by the worker", performance.now() - start]];
+}
+
 async function measure(admin: Client): Promise<void> {
   const { actor, ws } = await setup(admin);
   const file = makeFile();
@@ -311,6 +362,8 @@ async function measure(admin: Client): Promise<void> {
     ) {
       throw new Error("The second import has changed something");
     }
+    keep("then", await writeAtOnce(admin, actor, base));
+    keep("then", await indexWaiting(admin));
   }
   console.log("\n| Step | Median ms | Maximum ms |\n| --- | ---: | ---: |");
   for (const [step, all] of columns) {

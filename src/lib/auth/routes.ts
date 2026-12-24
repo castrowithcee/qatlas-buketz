@@ -285,6 +285,19 @@ export function baseTablePath(
   return `${baseTablesPath(workspaceId, baseId)}/${tableId}`;
 }
 
+/** The parameter of a table that names the entry to open. */
+export const ENTRY_PARAM = "eintrag";
+
+/** The table with this entry open. */
+export function baseEntryPath(
+  workspaceId: string,
+  baseId: string,
+  tableId: string,
+  entryId: string,
+): string {
+  return `${baseTablePath(workspaceId, baseId, tableId)}?${ENTRY_PARAM}=${entryId}`;
+}
+
 export function baseFieldsPath(
   workspaceId: string,
   baseId: string,

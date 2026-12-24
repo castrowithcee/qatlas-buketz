@@ -116,8 +116,8 @@ function NothingFound({
     if (!filtered)
       return (
         <EmptyState title="Noch nichts da">
-          Hier steht, was sich in deinen Projekten, Teamspaces und persönlichen
-          Bereichen zuletzt geändert hat.
+          Hier steht, was sich in deinen Projekten, Teamspaces, Bases und
+          persönlichen Bereichen zuletzt geändert hat.
         </EmptyState>
       );
   }
