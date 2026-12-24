@@ -77,7 +77,8 @@ export function Sheet({
       aria-labelledby={titleId}
       data-side-panel={panel ? "" : undefined}
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
+        // While the input method composes, Escape belongs to it.
+        if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
         event.preventDefault();
         // A sheet inside another one closes alone.
         event.stopPropagation();
