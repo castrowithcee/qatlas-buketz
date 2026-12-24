@@ -40,14 +40,15 @@ vi.mock("../../../entry-actions", () => ({
 
 vi.mock("next/navigation", () => import("./test-address"));
 type Follower = {
-  concerns: (change: { type: string; baseId: string }) => boolean;
+  concerns: (change: { type: string; kind: string; baseId: string }) => boolean;
   refresh: () => void;
 };
 const stream = vi.hoisted(() => ({ changed: () => {} }));
 vi.mock("@/app/_ui/follow-changes", () => ({
   followChanges: ({ concerns, refresh }: Follower) => {
     // Not what an open entry shows besides.
-    if (concerns({ type: "base_entry", baseId: "b" })) stream.changed = refresh;
+    if (concerns({ type: "base_entry", kind: "upsert", baseId: "b" }))
+      stream.changed = refresh;
     return { refreshed() {}, stop() {} };
   },
 }));
