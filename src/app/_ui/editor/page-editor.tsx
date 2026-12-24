@@ -8,6 +8,7 @@ import type { PageDisplay } from "../editable-page";
 import { Outline } from "../page-outline";
 import { loadTitlesAction } from "./actions";
 import { LiveEditor, type LiveWords } from "./live-editor";
+import { findFrom } from "./reference-search";
 
 export type PageEditorProps = {
   accountId: string;
@@ -62,6 +63,7 @@ export function PageEditor(props: PageEditorProps) {
       schema="page"
       words={WORDS}
       loadTitles={(targets) => loadTitlesAction(props.pageId, targets)}
+      findTargets={findFrom("page", props.pageId)}
       outline={<Outline headings={headings} />}
       onSettled={(editor) => {
         const now = headingsOf(editor);

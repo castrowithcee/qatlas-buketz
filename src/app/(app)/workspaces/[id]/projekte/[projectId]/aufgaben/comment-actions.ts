@@ -14,6 +14,7 @@ import {
   deleteComment,
   getComment,
   getCommentRights,
+  readTextTargetTitles,
   type AddCommentResult,
 } from "@/lib/tasks";
 import { loadTaskForm } from "./data";
@@ -195,7 +196,13 @@ export async function changeCommentAction(
       status: "saved",
       value: { body: comment.body! },
       version: comment.version,
-      item: commentItem(who, rights, comment, names),
+      item: commentItem(
+        who,
+        rights,
+        comment,
+        names,
+        await readTextTargetTitles(who, taskId, [comment.body!]),
+      ),
     };
   }
   return refused(
