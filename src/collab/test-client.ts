@@ -1,4 +1,4 @@
-/** Test helper: a browser that has a page or the description of a task open. */
+/** Test helper: a browser that has a page, the description of a task or a board open. */
 
 import {
   HocuspocusProvider,
@@ -6,11 +6,16 @@ import {
   type ConstructableOutgoingMessage,
 } from "@hocuspocus/provider";
 import * as Y from "yjs";
+import { BOARD_FORMAT, BoardDocument, type Patch } from "@/lib/boards/format";
 import {
   COLLAB_SILENCE_MS,
+  collabBoardName,
+  collabBoardPath,
+  collabBoardToken,
   collabPath,
   collabTaskName,
   collabTaskPath,
+  type CollabBoardMessage,
 } from "@/lib/pages/collab-protocol";
 import { FRAGMENT } from "@/lib/pages/collab/state";
 import { FORMAT_VERSION } from "@/lib/pages/format/types";
@@ -30,6 +35,40 @@ export const openTaskClient = (
   headers: Record<string, string>,
   token?: string,
 ) => open(base, collabTaskPath(taskId), collabTaskName(taskId), headers, token);
+
+export type BoardClient = ReturnType<typeof openBoardClient>;
+
+/** Signs in with the generation it was told. Whoever wants another document opens another client. */
+export function openBoardClient(
+  base: string,
+  boardId: string,
+  headers: Record<string, string>,
+  token?: string,
+) {
+  const messages: CollabBoardMessage[] = [];
+  /** Of the document this client has. */
+  const generation = () =>
+    messages.findLast((it) => it.type === "generation")?.generation;
+  const client = open(
+    base,
+    collabBoardPath(boardId),
+    collabBoardName(boardId),
+    headers,
+    () => token ?? collabBoardToken(BOARD_FORMAT, generation()),
+  );
+  client.provider.on("stateless", ({ payload }: { payload: string }) =>
+    messages.push(JSON.parse(payload) as CollabBoardMessage),
+  );
+  const elements = new BoardDocument(client.provider.document);
+  // Without a copy, which would ask for the text of a page.
+  return Object.assign(client, {
+    messages,
+    generation,
+    get: (id: string) => elements.get(id),
+    ids: () => [...elements.ids()].toSorted(),
+    edit: (...patches: Patch[]) => elements.edit(patches),
+  });
+}
 
 /**
  * After an interruption the provider alone expects a single confirmation, however many messages it
@@ -76,7 +115,7 @@ function open(
   path: string,
   name: string,
   headers: Record<string, string>,
-  token = String(FORMAT_VERSION),
+  token: string | (() => string) = String(FORMAT_VERSION),
 ) {
   // Only Node lets a WebSocket have headers.
   class Socket extends WebSocket {

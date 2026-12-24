@@ -80,6 +80,8 @@ export type WriteInput<Refusal> = {
    * is worked out again when somebody was faster.
    */
   displaces?: "before_restore" | "before_replace";
+  /** Where the board is while the change is worked out. It is stored in its place anyway. */
+  from?: "trash";
   /** The files that it names must be there for the actor. Not for what a version brings back. */
   checksFiles: boolean;
   /** Whether the actor may do that at all, besides editing. */
@@ -122,7 +124,7 @@ async function read<Refusal>(
   boardId: string,
   input: WriteInput<Refusal>,
 ): Promise<({ status: "ok" } & Read) | ContentRefusal | Refusal> {
-  const source = await selectSource(client, boardId);
+  const source = await selectSource(client, boardId, input.from);
   if (source.status !== "ok") return source;
   const refused = await input.isAllowed?.(client);
   if (refused) return refused;
@@ -137,9 +139,11 @@ async function read<Refusal>(
     base = old.updates;
   }
   const reason = reasonBefore(actor, input);
+  // In the trash none is ever due, so there it is decided when it is stored.
   const saves =
     reason !== null &&
-    (await isVersionDue(client, boardId, board.current, reason));
+    (input.from === "trash" ||
+      (await isVersionDue(client, boardId, board.current, reason)));
   return { status: "ok", board, base, saves };
 }
 
@@ -196,16 +200,16 @@ const isPrepared = <Refusal>(
 ): prepared is PreparedWrite<Refusal> =>
   (prepared as { status: string }).status === "prepared";
 
-/** Works out a change of the current content. */
+/** Works out a change of the current content. `within`: a transaction in which the actor sees the board. */
 export async function prepareWrite<Refusal extends { status: string } = never>(
   actor: Actor,
   boardId: string,
   input: WriteInput<Refusal>,
+  within: <T>(fn: (client: PoolClient) => Promise<T>) => Promise<T> = (fn) =>
+    withActingAccount(actor, fn),
 ): Promise<PreparedWrite<Refusal> | ContentRefusal | Refusal> {
   if (!UUID.test(boardId)) return { status: "not_found" };
-  const found = await withActingAccount(actor, (client) =>
-    read(client, actor, boardId, input),
-  );
+  const found = await within((client) => read(client, actor, boardId, input));
   return "board" in found ? build(actor, found, input) : found;
 }
 
@@ -269,74 +273,84 @@ export function storeWrite<Refusal extends { status: string } = never>(
   boardId: string,
   prepared: PreparedWrite<Refusal>,
 ): Promise<StoredWrite | ContentRefusal | Refusal> {
-  return withActingAccount(actor, async (client) => {
-    const { input } = prepared;
-    const access = await (prepared.details ? lockAnyVersion : lockEditable)(
-      client,
-      boardId,
-    );
-    if (access.status !== "ok") return access;
-    const { placeId, workspaceId } = access;
-    const hiddenIn = async ({ change }: typeof prepared) =>
-      input.checksFiles && change
-        ? findHiddenFile(client, placeId, change.newFiles)
-        : undefined;
-    let file = await hiddenIn(prepared);
+  return withActingAccount(actor, (client) =>
+    storeWithin(client, actor, boardId, prepared),
+  );
+}
+
+/** The same within a transaction of the actor. */
+export async function storeWithin<Refusal extends { status: string } = never>(
+  client: PoolClient,
+  actor: Actor,
+  boardId: string,
+  prepared: PreparedWrite<Refusal>,
+): Promise<StoredWrite | ContentRefusal | Refusal> {
+  const { input } = prepared;
+  const access = await (prepared.details ? lockAnyVersion : lockEditable)(
+    client,
+    boardId,
+  );
+  if (access.status !== "ok") return access;
+  const { placeId, workspaceId } = access;
+  const hiddenIn = async ({ change }: typeof prepared) =>
+    input.checksFiles && change
+      ? findHiddenFile(client, placeId, change.newFiles)
+      : undefined;
+  let file = await hiddenIn(prepared);
+  if (file) return { status: "unknown_file", file };
+
+  const head = await lockHead(client, boardId);
+  let write = prepared;
+  const { revision, generation } = prepared.at;
+  if (
+    head.generation !== generation ||
+    (head.revision !== revision &&
+      (input.revision !== undefined || input.displaces))
+  ) {
+    const found = await read(client, actor, boardId, input);
+    const again = "board" in found ? build(actor, found, input) : found;
+    if (!isPrepared<Refusal>(again)) return again;
+    write = again;
+    file = await hiddenIn(write);
     if (file) return { status: "unknown_file", file };
+  } else if (head.revision !== revision) {
+    const { copy, result } = prepared;
+    const since = await selectSince(client, boardId, prepared.at);
+    copy.follow(since!.updates);
+    const reached = head.revision + (prepared.change ? 1 : 0);
+    write = { ...prepared, result: result && elementsOf(reached, copy) };
+  }
 
-    const head = await lockHead(client, boardId);
-    let write = prepared;
-    const { revision, generation } = prepared.at;
-    if (
-      head.generation !== generation ||
-      (head.revision !== revision &&
-        (input.revision !== undefined || input.displaces))
-    ) {
-      const found = await read(client, actor, boardId, input);
-      const again = "board" in found ? build(actor, found, input) : found;
-      if (!isPrepared<Refusal>(again)) return again;
-      write = again;
-      file = await hiddenIn(write);
-      if (file) return { status: "unknown_file", file };
-    } else if (head.revision !== revision) {
-      const { copy, result } = prepared;
-      const since = await selectSince(client, boardId, prepared.at);
-      copy.follow(since!.updates);
-      const reached = head.revision + (prepared.change ? 1 : 0);
-      write = { ...prepared, result: result && elementsOf(reached, copy) };
-    }
-
-    const { change, copy, details, report } = write;
-    const board = { id: head.id, workspaceId };
-    const now = await readBoard(client, boardId);
-    const isRenamed =
-      details !== undefined &&
-      (details.name !== now.name ||
-        details.background !== now.background ||
-        details.gridSize !== now.gridSize ||
-        details.gridEnabled !== now.gridEnabled);
-    if (!change && !isRenamed) {
-      return { status: "stored", revision: head.revision, report, board: now };
-    }
-    const reason = reasonBefore(actor, input);
-    if (reason && write.displaced) {
-      await saveVersion(client, boardId, write.displaced, reason);
-    }
-    const reached = change
-      ? await insertChange(client, actor, board, change, () => copy.state())
-      : head.revision;
-    if (isRenamed) {
-      await updateBoard(client, boardId, details);
-      await saveSoon(client, actor, boardId);
-    }
-    if (write.result) await saveVersion(client, boardId, write.result, "agent");
-    return {
-      status: "stored",
-      revision: reached,
-      report,
-      board: isRenamed
-        ? await finish(client, workspaceId, placeId, boardId)
-        : await readBoard(client, boardId),
-    };
-  });
+  const { change, copy, details, report } = write;
+  const board = { id: head.id, workspaceId };
+  const now = await readBoard(client, boardId);
+  const isRenamed =
+    details !== undefined &&
+    (details.name !== now.name ||
+      details.background !== now.background ||
+      details.gridSize !== now.gridSize ||
+      details.gridEnabled !== now.gridEnabled);
+  if (!change && !isRenamed) {
+    return { status: "stored", revision: head.revision, report, board: now };
+  }
+  const reason = reasonBefore(actor, input);
+  if (reason && write.displaced) {
+    await saveVersion(client, boardId, write.displaced, reason);
+  }
+  const reached = change
+    ? await insertChange(client, actor, board, change, () => copy.state())
+    : head.revision;
+  if (isRenamed) {
+    await updateBoard(client, boardId, details);
+    await saveSoon(client, actor, boardId);
+  }
+  if (write.result) await saveVersion(client, boardId, write.result, "agent");
+  return {
+    status: "stored",
+    revision: reached,
+    report,
+    board: isRenamed
+      ? await finish(client, workspaceId, placeId, boardId)
+      : await readBoard(client, boardId),
+  };
 }

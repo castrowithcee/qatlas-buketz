@@ -372,6 +372,15 @@ export function pagePath(
   return `${place.kind === "project" ? base : `${base}/seiten`}/${pageId}`;
 }
 
+/** Of a board. */
+export function boardPath(
+  workspaceId: string,
+  place: Place,
+  boardId: string,
+): string {
+  return `${PLACE_PATHS[place.kind](workspaceId, place.id)}/boards/${boardId}`;
+}
+
 /** What was changed on a task or page, with its earlier versions. Takes the address of the object. */
 export const historyPath = (path: string) => `${path}/verlauf`;
 

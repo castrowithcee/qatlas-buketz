@@ -1,5 +1,5 @@
 import type { NumberFormat } from "@/lib/bases/fields";
-import type { LinkKind } from "@/lib/links";
+import type { NamedKind } from "@/lib/links";
 
 /** What a formula results in. */
 export type FormulaScalarType =
@@ -16,7 +16,7 @@ export type Format = NumberFormat | { kind: "mixed" };
 
 export type EntryType = {
   kind: "entry";
-  to: "entry" | LinkKind;
+  to: "entry" | NamedKind;
   /** Null when it only has a name, or when the table is hidden. */
   tableId: string | null;
   /** The link fields that lead to it, from the entry of the formula. */

@@ -4,8 +4,8 @@ import type { Actor } from "@/lib/auth/actor";
 import type { StoreLiveResult } from "@/lib/pages";
 import { PageCopy } from "@/lib/pages/collab/copy";
 import { FORMAT_VERSION } from "@/lib/pages/format/types";
-import { DOCUMENTS, type Address } from "./documents";
-import type { Peer } from "./peer";
+import { DOCUMENTS, type PageAddress } from "./documents";
+import { OpenDocument } from "./open-document";
 import { TakenOff } from "./taken-off";
 
 type Content = { revision: number; updates: Uint8Array[] };
@@ -34,44 +34,31 @@ async function whenFree<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /**
- * A page or description that somebody has open. Its document only ever holds what is stored:
- * Hocuspocus sends every change of the document to all connections at once, so a change gets there
- * last.
- *
- * What is stored of a description holds more than anybody may get. That stays in the copy, and the
- * document only gets what `since` gives out.
+ * A page or description. What is stored of a description holds more than anybody may get. That stays
+ * in the copy, and the document only gets what `since` gives out.
  */
-export class OpenPage {
+export class OpenPage extends OpenDocument<StoreLiveResult["status"]> {
   /**
    * Another document that holds the same, or null when it has to be made again: that of a page from
    * the document, that of a description from what is stored.
    */
   private copy: PageCopy | null = null;
-  private revision: number;
   private readonly takenOff = new TakenOff();
-  /** One after the other, because each builds on the revision the one before leaves behind. */
-  private turn: Promise<unknown> = Promise.resolve();
 
   constructor(
-    readonly document: Document,
-    readonly address: Address,
+    document: Document,
+    private readonly of: PageAddress,
     { revision, updates }: Content,
-    /** Told which revisions were just handed out. */
-    private readonly onApplied: (after: number, upTo: number) => void,
+    onApplied: (after: number, upTo: number) => void,
   ) {
-    this.revision = revision;
-    if (address.kind === "task") this.copy = copyOfDescription(updates);
+    super(document, of, revision, onApplied);
+    if (of.kind === "task") this.copy = copyOfDescription(updates);
     const visible = this.copy ? [this.copy.since()] : updates;
     document.transact(() => {
       for (const update of visible) Y.applyUpdate(document, update);
     });
   }
 
-  /**
-   * Stores changes in the name of the actor and then hands them out. Throws when that fails. Which
-   * ones is asked when it is their turn. Null when there are none by then. `connection` is the key of
-   * the peer they come from.
-   */
   store(
     actor: Actor,
     connection: string,
@@ -83,7 +70,7 @@ export class OpenPage {
       const taken = await this.takeCopy(actor);
       if (!taken) return "not_found";
       const { copy, revision } = taken;
-      const { kind, id } = this.address;
+      const { kind, id } = this.of;
       const result = await DOCUMENTS[kind].store(
         actor,
         id,
@@ -99,37 +86,11 @@ export class OpenPage {
       }
       return result.status;
     };
-    return this.inTurn(
-      this.address.kind === "task" ? () => whenFree(work) : work,
-    );
+    return this.inTurn(this.of.kind === "task" ? () => whenFree(work) : work);
   }
 
-  /** Reads what others stored, with the rights of whoever has it open. */
-  catchUp(revision = Infinity): Promise<void> {
-    return this.inTurn(async () => {
-      const connections = this.document.getConnections();
-      const actors = new Map(
-        connections.map(({ context }) => {
-          const { actor } = (context as { peer: Peer }).peer.account!;
-          return [actor.accountId, actor];
-        }),
-      );
-      for (const actor of actors.values()) {
-        if (this.revision >= revision) return;
-        // Somebody else may still see it.
-        if (await this.readOn(actor)) return;
-      }
-    });
-  }
-
-  /** Resolves when nothing is being stored any more. */
-  async settled(): Promise<void> {
-    await this.turn;
-  }
-
-  /** False when the actor does not see it. */
-  private async readOn(actor: Actor): Promise<boolean> {
-    const { kind, id } = this.address;
+  protected async readOn(actor: Actor): Promise<boolean> {
+    const { kind, id } = this.of;
     if (kind === "task" && !this.copy) {
       const taken = await this.takeCopy(actor);
       if (!taken) return false;
@@ -154,14 +115,14 @@ export class OpenPage {
   private async takeCopy(
     actor: Actor,
   ): Promise<{ copy: PageCopy; revision: number } | null> {
-    const { copy, revision, address } = this;
+    const { copy, revision, of } = this;
     this.copy = null;
     if (copy) return { copy, revision };
-    if (address.kind === "page") {
+    if (of.kind === "page") {
       const state = Y.encodeStateAsUpdate(this.document);
       return { copy: new PageCopy(state, FORMAT_VERSION), revision };
     }
-    const content = await DOCUMENTS.task.read(actor, address.id);
+    const content = await DOCUMENTS.task.read(actor, of.id);
     return (
       content && {
         copy: copyOfDescription(content.updates),
@@ -170,27 +131,12 @@ export class OpenPage {
     );
   }
 
-  private handOut(revision: number, updates: Uint8Array[]) {
-    const after = this.revision;
+  protected override handOut(revision: number, updates: Uint8Array[]) {
     this.takenOff.forgetNamedIn(updates);
-    if (this.address.kind === "task") {
-      if (revision === after) return;
+    if (this.of.kind === "task") {
+      if (revision === this.revision) return;
       updates = [this.copy!.since(Y.encodeStateVector(this.document))];
     }
-    // In one transaction Yjs drops text that is gone again before anybody gets to see it.
-    this.document.transact(
-      () => {
-        for (const update of updates) Y.applyUpdate(this.document, update);
-      },
-      { source: "local", skipStoreHooks: true },
-    );
-    this.revision = revision;
-    if (revision > after) this.onApplied(after, revision);
-  }
-
-  private inTurn<T>(work: () => Promise<T>): Promise<T> {
-    const result = this.turn.then(work);
-    this.turn = result.catch(() => {});
-    return result;
+    super.handOut(revision, updates);
   }
 }

@@ -626,9 +626,9 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/projects/{projectId}/export/pages",
-    summary: "Download the pages of a project as a ZIP of Markdown files",
+    summary: "Download the pages and boards of a project as a ZIP",
     description:
-      "Needs project.view. One file per page with title, type and id as front matter, the current content only. Projekt.md holds status, lead, period, color and links of the project as front matter, then its description.",
+      "Needs project.view. One Markdown file per page with title, type and id as front matter, the current content only. Projekt.md holds status, lead, period, color and links of the project as front matter, then its description. Each board is an .excalidraw file, whose images name their file by id only. One whose content cannot be read is a text file that says so.",
     params: projectParamsSchema,
     limit: "exports",
     responses: { 200: "binary" },
@@ -658,9 +658,9 @@ export const uebernahmeEndpoints: Endpoint[] = [
   {
     method: "GET",
     path: "/api/v1/teamspaces/{teamspaceId}/export/pages",
-    summary: "Download the pages of a teamspace as a ZIP of Markdown files",
+    summary: "Download the pages and boards of a teamspace as a ZIP",
     description:
-      "Needs project.view in the teamspace. One file per page with title, type and id as front matter, the current content only.",
+      "Needs project.view in the teamspace. One Markdown file per page with title, type and id as front matter, the current content only. Each board is an .excalidraw file, whose images name their file by id only. One whose content cannot be read is a text file that says so.",
     params: teamspaceParamsSchema,
     limit: "exports",
     responses: { 200: "binary" },

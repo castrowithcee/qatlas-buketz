@@ -1,4 +1,5 @@
 import type { Actor } from "@/lib/auth/actor";
+import { listBoardsForExport, readBoardForExport } from "@/lib/boards";
 import { CATALOGS, listCatalogPage, type Catalog } from "@/lib/catalogs";
 import type { EntryCursor } from "@/lib/db/entries";
 import {
@@ -355,6 +356,34 @@ async function* pages(
   }
 }
 
+async function* boards({
+  actor,
+  workspaceId,
+  scope,
+  enterPlaces,
+}: ExportContext) {
+  for await (const page of allPages(async (after: string | null) => {
+    const { items, next } = await listBoardsForExport(
+      actor,
+      workspaceId,
+      { limit: PAGE_PAGE, after },
+      scope,
+    );
+    return { items: [items], next };
+  })) {
+    await enterPlaces(placesOf(page));
+    for (const board of page) {
+      const content = await readBoardForExport(actor, board.id);
+      if (!content) throw new Error("A listed board cannot be read");
+      yield {
+        ...board,
+        symbol: await exportedSymbol(actor, board.id),
+        ...rawContent(content),
+      };
+    }
+  }
+}
+
 const rawContent = <T extends { content: string | null }>(found: T) => ({
   ...found,
   content: found.content === null ? null : new RawJson(found.content),
@@ -457,6 +486,7 @@ export function workspaceLists(context: ExportContext) {
     teamspaces: new StreamedList(teamspaces(context)),
     tasks: new StreamedList(tasks(context, named)),
     pages: new StreamedList(pages(context, named)),
+    boards: new StreamedList(boards(context)),
     fileFolders: new StreamedList(fileFolders(context)),
     files: new StreamedList(files(context)),
   };
