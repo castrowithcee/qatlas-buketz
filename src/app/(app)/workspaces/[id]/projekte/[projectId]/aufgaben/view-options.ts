@@ -153,7 +153,7 @@ export const sortChoices = (source: ViewSource): Choice[] => [
 
 const BUILT_IN_COLUMNS = {
   status: "Status",
-  zustaendig: "Zuständige Person",
+  zustaendig: "Zuständig",
   prioritaet: "Priorität",
   typ: "Typ",
   etikett: "Etiketten",
@@ -161,6 +161,8 @@ const BUILT_IN_COLUMNS = {
   deadline: "Deadline",
 };
 
+/** The first column of the table. */
+export const NAME_COLUMN = { id: "titel", name: "Aufgabe" };
 /** Only over several projects. */
 export const PROJECT_COLUMN = { id: "projekt", name: "Projekt" };
 
@@ -176,10 +178,6 @@ export const defaultColumns = (source: ViewSource): string[] => [
   ...Object.keys(BUILT_IN_COLUMNS),
   ...source.fields.filter(({ archived }) => !archived).map(fieldKey),
 ];
-
-/** The sorting that the heading of a column stands for, null when it cannot be sorted by. */
-export const sortOfColumn = (source: ViewSource, column: string) =>
-  sortChoices(source).some(({ id }) => id === column) ? column : null;
 
 export function filterGroups(source: ViewSource): FilterGroup[] {
   return [
@@ -264,6 +262,7 @@ export const displayChoices = (source: ViewSource): DisplayChoices => ({
   groups: groupChoices(source),
   sorts: sortChoices(source),
   defaultSort: DEFAULT_VIEW.sort,
+  nameColumn: NAME_COLUMN,
   columns: columnChoices(source),
   defaultColumns: defaultColumns(source),
   lanes: [

@@ -9,6 +9,8 @@ export const PRESENTATIONS = ["list", "board", "table"] as const;
 export type Presentation = (typeof PRESENTATIONS)[number];
 
 export const VIEW_NAME_MAX_LENGTH = 100;
+/** Of a column of the table, in CSS pixels at the default text size. */
+export const COLUMN_WIDTH = { min: 64, max: 1200 } as const;
 /** Of the options as JSON. */
 export const OPTIONS_MAX_LENGTH = 16_000;
 
@@ -39,6 +41,9 @@ const optionsSchema = <C extends string>(
         .refine((filters) => Object.keys(filters).length <= 100)
         .default({}),
       fields: z.array(text(60)).max(200).nullable().default(null),
+      widths: z
+        .record(text(60), z.int().min(COLUMN_WIDTH.min).max(COLUMN_WIDTH.max))
+        .optional(),
     })
     .refine((options) => JSON.stringify(options).length <= OPTIONS_MAX_LENGTH, {
       message: `At most ${OPTIONS_MAX_LENGTH} characters as JSON.`,

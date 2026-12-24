@@ -157,6 +157,7 @@ export const projectDisplay = (source: ProjectSource): DisplayChoices => ({
   ],
   sorts: [...builtIn(Object.keys(SORTS)), ...fieldChoices(source.fields)],
   defaultSort: DEFAULT_PROJECT_VIEW.sort,
+  nameColumn: builtIn(["name"])[0]!,
   columns: [...builtIn(Object.keys(BUILT_IN)), ...fieldChoices(source.fields)],
   defaultColumns: DEFAULT_COLUMNS,
   // The columns of the board always stand for the status.
@@ -214,19 +215,6 @@ export const fixedProjectViews = (path: string): FixedView[] => [
     presentation: "board",
   },
 ];
-
-/** The query that sorts by a column, the other way round when it already does; null when it cannot. */
-export function sortQuery(
-  options: DisplayOptions,
-  source: ProjectSource,
-  column: string,
-): string | null {
-  if (!projectDisplay(source).sorts.some(({ id }) => id === column)) {
-    return null;
-  }
-  const descending = options.sort === column && !options.descending;
-  return projectViewQuery({ ...options, sort: column, descending });
-}
 
 export type ProjectQuery = {
   filter: ProjectFilter;

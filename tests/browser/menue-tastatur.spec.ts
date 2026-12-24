@@ -160,11 +160,10 @@ test("moves a card of the board and adds one by keyboard", async ({
   await expect(name).toBeFocused();
   await name.fill(added);
   await page.keyboard.press("Enter");
+  const card = column("In Arbeit").getByRole("link", { name: added });
+  // A reload before the answer would take the request back.
+  await expect(card).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(async () => {
-    await page.reload();
-    await expect(
-      column("In Arbeit").getByRole("link", { name: added }),
-    ).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 30_000 });
+  await page.reload();
+  await expect(card).toBeVisible();
 });

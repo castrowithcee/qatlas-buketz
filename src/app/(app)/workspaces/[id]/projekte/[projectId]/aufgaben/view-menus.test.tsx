@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within as inside,
+} from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { FilterChips, ViewMenus } from "@/app/_ui/view-menus";
@@ -11,12 +17,18 @@ import {
   type ViewSource,
 } from "./view-options";
 
+const router = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
 // happy-dom has no popover API. Opening and the top layer are the browser's part.
 beforeAll(() => {
   HTMLElement.prototype.showPopover ??= () => {};
   HTMLElement.prototype.hidePopover ??= () => {};
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const source: ViewSource = {
   me: "me",
@@ -44,7 +56,7 @@ function Host({ start = DEFAULT_VIEW }: { start?: ViewOptions }) {
   };
   return (
     <>
-      <ViewMenus {...props} columnHint="" />
+      <ViewMenus {...props} />
       <FilterChips {...props} />
     </>
   );
@@ -93,5 +105,32 @@ describe("the menus of the view", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(changed).toHaveBeenLastCalledWith("?deadline=2027-02-01");
     expect(item("menuitemradio", "bis 01.02.2027")).toBeTruthy();
+  });
+
+  it("offers on a phone what the headings of the table do", () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    render(<Host start={{ ...DEFAULT_VIEW, presentation: "table" }} />);
+    const choose = (menu: string, name: string) =>
+      fireEvent.click(
+        inside(screen.getByRole("menu", { name: menu })).getByRole("menuitem", {
+          name,
+        }),
+      );
+    choose("Anzeige", "Spalte wählen");
+    choose("Spalte wählen", "Deadline");
+    // It stays open for more than one step.
+    choose("Spalte Deadline", "Nach links schieben");
+    choose("Spalte Deadline", "Nach links schieben");
+    expect(changed.mock.lastCall![0]).toMatch(
+      /felder=typ&felder=deadline&felder=etikett&felder=termin$/,
+    );
+    choose("Spalte Deadline", "Zurück");
+    choose("Spalte wählen", "Zurück");
+    choose("Anzeige", "Standardspalten");
+    expect(changed).toHaveBeenLastCalledWith("?darstellung=tabelle");
   });
 });

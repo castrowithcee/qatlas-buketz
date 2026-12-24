@@ -32,6 +32,7 @@ import type { PrepareInput, PrepareResult } from "./prepare";
 import type { CountMentionsInput, CountMentionsResult } from "./mentions";
 import type { MergeInput, MergeResult } from "./merge";
 import type { CompareInput } from "./compare";
+import type { RelinkInput, RelinkResult } from "./relink";
 import type { RestoreInput, RestoreResult } from "./restore";
 import { ProcessPool } from "./process-pool";
 
@@ -121,6 +122,10 @@ export const prepareRestore = (input: RestoreInput): Promise<RestoreResult> =>
 export const countMentions = (
   input: CountMentionsInput,
 ): Promise<CountMentionsResult> => conversions.run("countMentions", input);
+
+/** Before the lock: lets the blocks of a page show other files. */
+export const relinkFiles = (input: RelinkInput): Promise<RelinkResult> =>
+  conversions.run("relinkFiles", input);
 
 /** Takes the title out of a Markdown document that becomes a page. */
 export const splitDocument = (markdown: string): Promise<SplitResult> =>

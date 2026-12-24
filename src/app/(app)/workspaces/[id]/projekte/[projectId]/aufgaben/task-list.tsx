@@ -3,10 +3,10 @@ import { ArrangeProvider } from "./arrange";
 import { signOf } from "./group-sign";
 import type { ListGroup } from "./list-data";
 import { movable, moveChoices, sectionPlaces } from "./move-target";
-import { NewTaskLink, NewTaskProvider, type NewTaskTarget } from "./new-task";
+import { NewTaskLink, NewTaskProvider } from "./new-task";
+import { newTaskPlaces } from "./new-task-places";
 import { NewTaskRows } from "./new-task-rows";
-import { projectOf, statusProjects, type TaskPlace } from "./place";
-import { presetsOf } from "./presets";
+import { statusProjects, type TaskPlace } from "./place";
 import { NewSection, SectionMenu } from "./section-controls";
 import { TaskDragArea } from "./project-move";
 import { ProjectMoves } from "./project-moves";
@@ -50,13 +50,13 @@ export function TaskList({
       )
     : null;
   const places = sectionPlaces(sections);
-  const people = at.projectId === null ? [] : projectOf(at, {}).members;
-  const targets = groups.flatMap(({ key, name, value }): NewTaskTarget[] => {
-    const presets = quickAdd && presetsOf(options, source, people, value);
-    return presets
-      ? [{ key, name: options.group === "keine" ? "" : name, presets }]
-      : [];
-  });
+  const { targets, fallback } = newTaskPlaces(
+    at,
+    groups,
+    source,
+    options,
+    quickAdd,
+  );
   const list = groups.map((group) => {
     const place = places.find(({ id }) => id === group.value);
     return (
@@ -94,7 +94,6 @@ export function TaskList({
     ) : (
       <TaskDragArea className={AREA}>{list}</TaskDragArea>
     );
-  const presets = presetsOf({ ...options, group: "keine" }, source, people)!;
   return (
     <section data-wide className="flex min-w-0 flex-col gap-2">
       <h2 className="sr-only">Aufgaben</h2>
@@ -114,14 +113,16 @@ export function TaskList({
                 projectId={at.projectId!}
                 options={quickAdd}
                 targets={targets}
-                fallback={presets}
+                fallback={fallback}
                 shown={groups.flatMap(({ tasks }) => tasks.map(({ id }) => id))}
               >
                 <ul className="empty:hidden">
                   <NewTaskRows group={null} />
                 </ul>
                 {targets.length === 0 && (
-                  <NewTaskLink target={{ key: "", name: "", presets }} />
+                  <NewTaskLink
+                    target={{ key: "", name: "", presets: fallback }}
+                  />
                 )}
                 {content}
               </NewTaskProvider>

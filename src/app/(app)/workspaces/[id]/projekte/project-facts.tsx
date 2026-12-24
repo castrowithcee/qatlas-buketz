@@ -10,7 +10,7 @@ import type { Color } from "@/lib/catalogs/rules";
 import type { OverviewProject } from "@/lib/projects";
 import { isTargetOverdue } from "@/lib/projects/overview-rules";
 import { shortDate } from "./[projectId]/aufgaben/values";
-import { Empty } from "./[projectId]/tabelle/cells";
+import { Empty, PersonName } from "./[projectId]/tabelle/cells";
 import type { ProjectSource } from "./view-options";
 
 /** What table and board show of a project beside its name. */
@@ -62,7 +62,7 @@ const germanDate = (date: string) => date.split("-").reverse().join(".");
 function TargetDate({ project: { targetDate } }: Pick<Props, "project">) {
   if (!targetDate) return <Empty />;
   return isTargetOverdue(targetDate) ? (
-    <span className="text-negative font-medium whitespace-nowrap">
+    <span className="text-negative font-medium">
       {germanDate(targetDate)}, überfällig
     </span>
   ) : (
@@ -122,14 +122,7 @@ export function ProjectCell({
     case "status":
       return <ProjectStatus project={project} source={source} />;
     case "leitung":
-      return project.lead ? (
-        <span className="flex items-center gap-2">
-          <Avatar name={project.lead.name} id={project.lead.id} />
-          <span className="whitespace-nowrap">{project.lead.name}</span>
-        </span>
-      ) : (
-        <Empty />
-      );
+      return project.lead ? <PersonName {...project.lead} /> : <Empty />;
     case "fortschritt":
       return <ProjectProgress project={project} />;
     case "zieltermin":
@@ -138,10 +131,7 @@ export function ProjectCell({
       return project.responsibleGroup?.name ?? <Empty />;
     case "beteiligt":
       return project.members?.length ? (
-        <span
-          title={names(project.members)}
-          className="line-clamp-2 max-w-80 min-w-40"
-        >
+        <span title={names(project.members)} className="line-clamp-2">
           {names(project.members)}
         </span>
       ) : (
@@ -149,7 +139,7 @@ export function ProjectCell({
       );
     case "links":
       return project.webLinks.length > 0 ? (
-        <ul className="flex max-w-80 flex-wrap gap-x-3">
+        <ul className="flex flex-wrap gap-x-3">
           {project.webLinks.map(({ label, url }, at) => (
             <li key={at} className="min-w-0">
               <a
