@@ -67,11 +67,9 @@ export function PersonalHeader({
         }
         hasOwnTitle={area === "seiten" || (isFiles && below !== undefined)}
         back={
-          area === "einstellungen" || area === "export"
+          area === "einstellungen" || area === "export" || area === "uebergeben"
             ? { href: home, label: `Zurück zu ${personal.name}` }
-            : area === "uebergeben"
-              ? { href: home, label: `Zurück zu ${personal.name}` }
-              : undefined
+            : undefined
         }
         menu={
           personal.own &&
