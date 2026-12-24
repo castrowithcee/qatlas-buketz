@@ -91,6 +91,8 @@ export type PageImportSummary = {
   openLinks: number;
   /** Of those, the ones to issues. They still lead to their address. */
   issueLinks: number;
+  /** Of openLinks, those that were hidden from whoever exported the pages. */
+  hiddenLinks: number;
   notes: number;
   /** Pages and files with a content that cannot be taken over. */
   errors: number;
@@ -182,6 +184,7 @@ export async function makePagePreview(job: PageImportJob): Promise<void> {
     unfilled: 0,
     openLinks: 0,
     issueLinks: 0,
+    hiddenLinks: 0,
     notes: 0,
     errors: 0,
     unmappedTypes: 0,
@@ -223,6 +226,7 @@ export async function makePagePreview(job: PageImportJob): Promise<void> {
       if (item.isUnfilled) summary.unfilled++;
       summary.openLinks += item.openLinkCount;
       summary.issueLinks += item.issueLinkCount;
+      summary.hiddenLinks += item.hiddenLinkCount;
       summary.notes += item.noteCount;
       if (item.hasError) summary.errors++;
       if (item.isUnmapped) summary.unmappedTypes++;

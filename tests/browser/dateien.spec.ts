@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { filesScanned } from "../integration/stack";
-import { expect, hydrated, test } from "./fixtures";
+import { expect, hydrated, openBeside, test } from "./fixtures";
 
 const tableOf = (page: Page) =>
   page.getByRole("table", { name: "Dateien und Ordner" });
@@ -115,8 +115,8 @@ test("keeps files of a project in folders, from the upload to the trash and back
   // From the trash the way leads back to the file in its place.
   await choose(page, menuOf(page, "Mietvertrag.txt"), "Löschen");
   await expect(undo(page)).toBeVisible();
-  await page.goto("/papierkorb");
-  const restore = page
+  const trash = await openBeside(page, "/papierkorb");
+  const restore = trash
     .getByRole("list", { name: "Treffer" })
     .getByRole("button", {
       name: "Wiederherstellen: Mietvertrag.txt",
@@ -124,10 +124,10 @@ test("keeps files of a project in folders, from the upload to the trash and back
     });
   await hydrated(restore);
   await restore.click();
-  await page.getByRole("link", { name: "Öffnen", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`${path}/[0-9a-f-]{36}$`));
+  await trash.getByRole("link", { name: "Öffnen", exact: true }).click();
+  await expect(trash).toHaveURL(new RegExp(`${path}/[0-9a-f-]{36}$`));
   await expect(
-    page.getByRole("heading", { name: "Mietvertrag.txt", exact: true }),
+    trash.getByRole("heading", { name: "Mietvertrag.txt", exact: true }),
   ).toBeVisible();
 });
 

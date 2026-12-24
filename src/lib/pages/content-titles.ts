@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  filePath,
   pagePath,
   projectPath,
   taskPath,
@@ -33,7 +34,10 @@ const TITLE_SQL: Partial<Record<Target["kind"], string>> = {
     WHERE id = ANY ($1::uuid[])`,
   teamspace: `SELECT id, name AS title, workspace_id AS workspace FROM teamspace
     WHERE id = ANY ($1::uuid[])`,
-  file: "SELECT id, name AS title FROM file WHERE id = ANY ($1::uuid[])",
+  file: `SELECT f.id, f.name AS title, f.workspace_id AS workspace, f.place_id AS "placeId",
+      p.kind AS "placeKind"
+    FROM file f JOIN place p ON p.id = f.place_id
+    WHERE f.id = ANY ($1::uuid[])`,
 };
 /** Accounts have no row level security. Who sees a place sees the names of who else does. */
 const ACCOUNT_SQL = `SELECT id, name AS title FROM auth_user
@@ -44,7 +48,7 @@ const PURGEABLE: Target["kind"][] = ["page", "task", "project", "file"];
 
 /**
  * Title null: deleted for good. Only tasks have a status, only pages and tasks a place. `href` is the
- * address in the interface; files have none here.
+ * address in the interface.
  */
 export type TargetTitle = Target & {
   title: string | null;
@@ -63,12 +67,22 @@ type TitleRow = {
   place?: string | null;
 };
 
-function hrefOf(kind: Target["kind"], row: TitleRow): string | undefined {
+function hrefOf(
+  kind: Target["kind"],
+  row: TitleRow,
+  from: string,
+): string | undefined {
   const { id, workspace, placeId, placeKind } = row;
   if (!workspace) return undefined;
   if (kind === "project") return projectPath(workspace, id);
   if (kind === "teamspace") return teamspacePath(workspace, id);
   if (!placeId) return undefined;
+  // From its own place a file opens there, from elsewhere among all files.
+  if (kind === "file") {
+    const place =
+      placeId === from && placeKind ? { kind: placeKind, id: placeId } : null;
+    return filePath(workspace, place, id);
+  }
   if (kind === "task") return taskPath(workspace, placeId, id);
   return kind === "page" && placeKind
     ? pagePath(workspace, { kind: placeKind, id: placeId }, id)
@@ -98,7 +112,7 @@ export async function selectTitles(
       const row = titles.get(target.id.toLowerCase());
       if (!row) continue;
       const { title, status, place } = row;
-      const href = hrefOf(kind, row);
+      const href = hrefOf(kind, row, placeId);
       result.push({
         ...target,
         title,

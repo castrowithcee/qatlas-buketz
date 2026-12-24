@@ -72,6 +72,7 @@ const ALLOWED: Record<string, Rules> = {
     rel: word("noopener noreferrer"),
     target: word("_blank"),
     "data-kind": word("web"),
+    "aria-label": (v) => v.startsWith("Datei öffnen: "),
   },
   img: {
     src: (v) => FILE.test(v),
@@ -215,7 +216,8 @@ describe("pageToHtml", () => {
       "details > summary",
       "div[data-block='column'][data-width='30']",
       "figure img[loading='lazy'][alt='Bild'][src='/api/v1/files/file-2/content']",
-      "a[href='/api/v1/files/file-3/content']",
+      "a[href='/o/file/file-3']",
+      "figure a[href='/o/file/file-2'] img",
       "a[href='/o/base/base-1']",
       "a[href='/o/account/account-1']",
       "a[href='https://example.org/a?b=1'][rel='noopener noreferrer']",

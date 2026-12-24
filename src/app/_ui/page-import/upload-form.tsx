@@ -162,7 +162,7 @@ export function UploadForm({
       className={`rounded-box flex flex-col gap-4 ${over ? "outline-accent bg-active outline-2 outline-offset-4 outline-dashed" : ""}`}
     >
       <label className="flex min-w-0 flex-col gap-1 text-sm">
-        <span>Ein ZIP oder mehrere Dateien</span>
+        <span>Ein ZIP (Markdown oder Seitenarchiv) oder mehrere Dateien</span>
         <input
           type="file"
           multiple
@@ -213,6 +213,8 @@ export function UploadForm({
             Lädst du dieselbe Sammlung später mit demselben Namen hoch, wird der
             Import wiederholt: Vorhandene Seiten werden wiedererkannt und nicht
             doppelt angelegt.
+            {selection.archive &&
+              " Ein Seitenarchiv von Buketz bringt seine Kennung selbst mit, der Name zählt dort nicht."}
           </p>
         </>
       )}

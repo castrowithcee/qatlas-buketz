@@ -17,6 +17,7 @@ import {
   renameFile,
   renameFileFolder,
   restoreFiles,
+  restoreFileVersion,
   type FileDeletionRefusal,
   type FileMovePreview,
   type MoveFilesRefusal,
@@ -61,6 +62,13 @@ const REQUEST = z.discriminatedUnion("intent", [
     leaves,
   }),
   z.object({ intent: z.literal("restore"), ids: z.array(z.guid()).max(100) }),
+  z.object({
+    intent: z.literal("restoreVersion"),
+    id: z.guid(),
+    number: z.int().positive().max(2_147_483_647),
+    /** The current version. */
+    version: z.int().positive(),
+  }),
   z.object({
     intent: z.enum(["preview", "move"]),
     items: z.array(ITEM).max(FILE_MOVE_MAX_ITEMS),
@@ -393,6 +401,31 @@ async function putBack(
   return done({}, leaves);
 }
 
+async function restoreVersion(
+  actor: Actor,
+  { id, number, version }: Asked<"restoreVersion">,
+): Promise<FileAnswer> {
+  const result = await restoreFileVersion(actor, id, number, version);
+  switch (result.status) {
+    case "released":
+      return done();
+    case "version_conflict":
+      return stale(
+        "Inzwischen gibt es eine neuere Version. Prüfe sie und wiederhole das Wiederherstellen.",
+      );
+    case "forbidden":
+      return refused(FORBIDDEN);
+    case "archived":
+      return refused(ARCHIVED);
+    case "invalid":
+      return refused(
+        "Diese Version ist größer, als ein Upload sein darf, und lässt sich nicht wiederherstellen.",
+      );
+    default:
+      return stale(GONE.file);
+  }
+}
+
 /** Everything the menus of files and folders do, and what their sheets show before. */
 export async function fileAction(input: FileRequest): Promise<FileAnswer> {
   const actor = await currentActor();
@@ -411,6 +444,8 @@ export async function fileAction(input: FileRequest): Promise<FileAnswer> {
       return restore(actor, asked.ids);
     case "back":
       return putBack(actor, asked);
+    case "restoreVersion":
+      return restoreVersion(actor, asked);
     default:
       return move(actor, asked);
   }

@@ -184,7 +184,6 @@ export function PageHead({
   /** The pages above, the top one first. */
   pages: { id: string; title: string }[];
   title: string;
-  /** Needs `canEdit`. */
   menu?: ReactNode;
   action?: ReactNode;
   canEdit?: boolean;
@@ -283,13 +282,17 @@ export async function PlacePage({
         title={page.title}
         canEdit={canEdit}
         menu={
-          steps && (
-            <PageMenu
-              page={{ id: page.id, title: page.title, version: page.version }}
-              steps={steps}
-              parents={ancestors}
-            />
-          )
+          <PageMenu
+            place={place}
+            page={{
+              id: page.id,
+              title: page.title,
+              version: page.version,
+              hasChildren: page.hasChildren,
+            }}
+            steps={steps}
+            parents={ancestors}
+          />
         }
         // The time is only there for who may see the history.
         action={

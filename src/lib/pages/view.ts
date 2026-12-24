@@ -51,6 +51,7 @@ export type PageView = {
   version: number;
   /** Of the content. */
   revision: number;
+  hasChildren: boolean;
   /** The pages it lies under, the top one first. */
   ancestors: { id: string; title: string }[];
   lastChange: LastChange;
@@ -73,6 +74,7 @@ export function getPageView(
        )
        SELECT p.id, p.title, p.type_id AS type, t.name AS "typeName", p.version,
               h.revision,
+              EXISTS (SELECT 1 FROM page c WHERE c.parent_id = p.id AND c.deleted_at IS NULL) AS "hasChildren",
               (SELECT COALESCE(json_agg(json_build_object('id', up.id, 'title', up.title)
                                         ORDER BY up.height DESC), '[]'::json)
                  FROM up WHERE up.height > 0) AS ancestors,

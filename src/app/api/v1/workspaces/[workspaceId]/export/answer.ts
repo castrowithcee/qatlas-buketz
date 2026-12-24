@@ -4,7 +4,7 @@ import { workspaceParamsSchema } from "@/lib/api/endpoints/zugriff";
 import { errors } from "@/lib/api/errors";
 import { parseInput } from "@/lib/api/input";
 import type { ApiContext } from "@/lib/api/route";
-import { exportWorkspace } from "@/lib/export";
+import { exportWorkspace, type WorkspaceExport } from "@/lib/export";
 
 /** Nobody knows when a running export ends. */
 const RETRY_SECONDS = 30;
@@ -19,11 +19,27 @@ export async function answerExport(
     params,
     "parameter",
   );
+  return answerDownload(
+    request,
+    withFiles ? "application/zip" : "application/json",
+    (options) =>
+      exportWorkspace(auth.actor, workspaceId, { ...options, withFiles }),
+  );
+}
+
+/** A download that breaks off when the access ends, with its refusals. */
+export async function answerDownload(
+  request: Request,
+  type: string,
+  open: (options: {
+    authenticated: () => Promise<boolean>;
+    signal: AbortSignal;
+  }) => Promise<WorkspaceExport>,
+): Promise<Response> {
   const headers = new Headers(request.headers);
-  const result = await exportWorkspace(auth.actor, workspaceId, {
+  const result = await open({
     authenticated: async () => (await authenticateRequest(headers)) !== null,
     signal: request.signal,
-    withFiles,
   });
   if (result.status === "not_found") throw errors.notFound();
   if (result.status === "busy") {
@@ -37,9 +53,5 @@ export async function answerExport(
   }
   // Nobody reads the content then.
   if (request.method === "HEAD") await result.chunks.return();
-  return downloadResponse(
-    request,
-    withFiles ? "application/zip" : "application/json",
-    result,
-  );
+  return downloadResponse(request, type, result);
 }

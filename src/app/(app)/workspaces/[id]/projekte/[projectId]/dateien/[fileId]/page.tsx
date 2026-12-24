@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { FilePage } from "@/app/_ui/files/views";
+import { FilePage } from "@/app/_ui/files/file-page";
 import { requireProject } from "../../project";
 
 export const metadata: Metadata = { title: "Datei – Buketz" };

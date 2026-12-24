@@ -117,13 +117,16 @@ export const fileVersionQuerySchema = z.strictObject({
 });
 
 export const fileParamsSchema = z.object({ fileId: z.uuid() });
+export const fileRestorationParamsSchema = fileParamsSchema.extend({
+  number: z.coerce.number().int().min(1).max(2_147_483_647),
+});
 export const fileQuerySchema = z.strictObject({
   fields: fieldsParam(FILE_FIELDS, FILE_FIELDS),
 });
 export const fileContentQuerySchema = z.strictObject({
   disposition: z.enum(["attachment", "inline"]).default("attachment").meta({
     description:
-      "inline asks for a preview in the browser. It is granted for PNG, JPEG, GIF and WebP only, everything else stays an attachment. Default: attachment.",
+      "inline asks for a preview in the browser. It is granted for PNG, JPEG, GIF and WebP and for MP4, WebM, Ogg, MP3 and WAV audio and video only, everything else stays an attachment. Default: attachment.",
   }),
 });
 
@@ -271,7 +274,7 @@ export const dateienEndpoints: Endpoint[] = [
     path: `${FILE}/content`,
     summary: "The content of a file",
     description:
-      "For everybody who may see its place, the current version with its number in the ETag header. Content-Type is the type the server determined. A blocked file answers 403 file_blocked.",
+      "For everybody who may see its place, the current version with its number in the ETag header. Content-Type is the type the server determined. A Range header with one range of bytes answers 206 with that part, or 416 when it lies beyond the content. A blocked file answers 403 file_blocked.",
     params: fileParamsSchema,
     query: fileContentQuerySchema,
     responses: { 200: "binary" },
@@ -308,6 +311,17 @@ export const dateienEndpoints: Endpoint[] = [
     responses: { 201: fileSchema },
     versioned: true,
     errors: [413],
+  },
+  {
+    method: "POST",
+    path: `${FILE}/versions/{number}/restore`,
+    summary: "Restore an earlier version of a file",
+    description:
+      "Needs the permission to edit in its place, an archived teamspace answers 409. The content of the released version {number} becomes a new version, which is scanned like an upload; the name stays. If-Match names the current version.",
+    params: fileRestorationParamsSchema,
+    responses: { 201: fileSchema },
+    versioned: true,
+    errors: [409, 413],
   },
   {
     method: "GET",

@@ -105,6 +105,7 @@ const SCHEMA: Schema = {
     span: ["dataBlock", "dataKind", "dataStatus", ...colors],
     a: [
       "href",
+      "ariaLabel",
       "title",
       "dataKind",
       ["rel", "noopener", "noreferrer"],
@@ -202,7 +203,9 @@ function pointer(
   if (id === undefined || typeof title !== "string" || !title.trim()) {
     return text(title === null ? DELETED_TITLE : NO_TITLE);
   }
-  const href = kind === "file" ? fileUrl(id) : options.href?.(kind, id);
+  const own = options.href?.(kind, id);
+  // A file without an address in the interface, as in an export, leads to its content.
+  const href = kind === "file" && !isAllowedUrl(own) ? fileUrl(id) : own;
   const shown = isAllowedUrl(href) ? link(href, [text(title)]) : text(title);
   const status = kind === "task" ? options.statuses?.(id) : undefined;
   if (!status) return shown;
@@ -628,7 +631,12 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
         const isBlocked = isShown && options.scans?.(file!) === "blocked";
         if (isShown && !isBlocked) {
           const src = fileUrl(file!);
-          children.push(el("img", { src, alt: alt ?? "", loading: "lazy" }));
+          const image = el("img", { src, alt: alt ?? "", loading: "lazy" });
+          const href = options.href?.("file", file!);
+          const ariaLabel = `Datei öffnen: ${alt || title}`;
+          children.push(
+            isAllowedUrl(href) ? el("a", { href, ariaLabel }, [image]) : image,
+          );
         } else if (!isShown) {
           const gone = title === null ? DELETED_TITLE : NO_TITLE;
           children.push(el("p", {}, [text(`Bild: ${gone}`)]));
