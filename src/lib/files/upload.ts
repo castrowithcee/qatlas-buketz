@@ -35,10 +35,14 @@ import { FILE_WITH_VERSION } from "./shown";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A new file in a project or teamspace, there in a folder or at the top, or a new version of a file based on one of its versions. */
+/**
+ * A new file in a project, teamspace or personal area, there in a folder or at the top, or a new
+ * version of a file based on one of its versions.
+ */
 export type UploadTarget =
   | { projectId: string; name: string; folderId?: string }
   | { teamspaceId: string; name: string; folderId?: string }
+  | { personalId: string; name: string; folderId?: string }
   | { fileId: string; version: number; name?: string };
 
 export type UploadRefusal =
@@ -60,12 +64,18 @@ export function maxFileBytes(): number {
 type Destination = {
   status: "ok";
   workspaceId: string;
-  /** One of the two is set. */
+  /** One of the three is set. */
   projectId: string | null;
   teamspaceId: string | null;
+  personalId: string | null;
   /** The normalized name, unset to keep the one the file has. */
   name: string | undefined;
 };
+
+type ContentPlace = Pick<
+  Destination,
+  "workspaceId" | "projectId" | "teamspaceId" | "personalId"
+>;
 
 /** Where the upload goes, or why it may not. */
 async function findDestination(
@@ -86,33 +96,43 @@ async function findDestination(
       ? target.fileId
       : "projectId" in target
         ? target.projectId
-        : target.teamspaceId;
+        : "teamspaceId" in target
+          ? target.teamspaceId
+          : target.personalId;
   if (!UUID.test(id)) return { status: "not_found" };
   const found = await client.query<{
     workspaceId: string;
     projectId: string | null;
     teamspaceId: string | null;
+    personalId: string | null;
     version: number | null;
   }>(
     "fileId" in target
       ? `SELECT f.workspace_id AS "workspaceId", f.project_id AS "projectId",
-                f.teamspace_id AS "teamspaceId", v.number AS version
+                f.teamspace_id AS "teamspaceId", f.personal_id AS "personalId", v.number AS version
            FROM ${FILE_WITH_VERSION} WHERE f.id = $1`
       : "projectId" in target
         ? `SELECT workspace_id AS "workspaceId", id AS "projectId", NULL AS "teamspaceId",
-                  NULL AS version FROM project WHERE id = $1`
-        : `SELECT workspace_id AS "workspaceId", NULL AS "projectId", id AS "teamspaceId",
-                  NULL AS version FROM teamspace WHERE id = $1`,
+                  NULL AS "personalId", NULL AS version FROM project WHERE id = $1`
+        : "teamspaceId" in target
+          ? `SELECT workspace_id AS "workspaceId", NULL AS "projectId", id AS "teamspaceId",
+                    NULL AS "personalId", NULL AS version FROM teamspace WHERE id = $1`
+          : `SELECT workspace_id AS "workspaceId", NULL AS "projectId", NULL AS "teamspaceId",
+                    id AS "personalId", NULL AS version FROM personal WHERE id = $1`,
     [id],
   );
   const place = found.rows[0];
   if (!place) return { status: "not_found" };
-  const { workspaceId, projectId, teamspaceId, version } = place;
+  const { workspaceId, projectId, teamspaceId, personalId, version } = place;
   if (
     !(await clientHasPlacePermission(
       client,
-      teamspaceId === null ? "project" : "teamspace",
-      (teamspaceId ?? projectId)!,
+      projectId !== null
+        ? "project"
+        : teamspaceId !== null
+          ? "teamspace"
+          : "personal",
+      (projectId ?? teamspaceId ?? personalId)!,
       "project.edit",
     ))
   ) {
@@ -128,7 +148,14 @@ async function findDestination(
   if ("fileId" in target && version !== null && version !== target.version) {
     return { status: "version_conflict", currentVersion: version };
   }
-  return { status: "ok", workspaceId, projectId, teamspaceId, name };
+  return {
+    status: "ok",
+    workspaceId,
+    projectId,
+    teamspaceId,
+    personalId,
+    name,
+  };
 }
 
 /**
@@ -137,12 +164,12 @@ async function findDestination(
  */
 async function selectUploadFolder(
   client: PoolClient,
-  { projectId, teamspaceId }: Pick<Destination, "projectId" | "teamspaceId">,
+  { projectId, teamspaceId, personalId }: ContentPlace,
   folderId: string | undefined,
   { lock }: { lock: boolean },
 ): Promise<string | null> {
   if (folderId === undefined || !UUID.test(folderId)) return null;
-  const placeId = (projectId ?? teamspaceId)!;
+  const placeId = (projectId ?? teamspaceId ?? personalId)!;
   if (lock) await lockPlaces(client, [placeId]);
   const { rows } = await client.query<{ id: string }>(
     `SELECT id FROM file_folder WHERE id = $1 AND place_id = $2 ${lock ? "FOR KEY SHARE" : ""}`,
@@ -151,10 +178,7 @@ async function selectUploadFolder(
   return rows[0]?.id ?? null;
 }
 
-type UploadPlace = Pick<
-  Destination,
-  "workspaceId" | "projectId" | "teamspaceId"
-> & {
+type UploadPlace = ContentPlace & {
   /** Of a new version, whose upload changes the place with the file. */
   fileId?: string;
 };
@@ -183,14 +207,15 @@ export async function registerKeys(
 ): Promise<void> {
   await client.query(
     `INSERT INTO file_upload
-       (storage_key, workspace_id, project_id, teamspace_id, created_by, created_by_token, file_id)
-     SELECT key, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::uuid
+       (storage_key, workspace_id, project_id, teamspace_id, personal_id, created_by, created_by_token, file_id)
+     SELECT key, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::uuid, $8::uuid
        FROM unnest($1::text[]) AS key`,
     [
       keys,
       place.workspaceId,
       place.projectId,
       place.teamspaceId,
+      place.personalId,
       actor.accountId,
       actor.tokenId ?? null,
       place.fileId ?? null,
@@ -288,7 +313,7 @@ export function releaseUpload(
     }
     const destination = await findDestination(client, target);
     if (destination.status !== "ok") return destination;
-    const { workspaceId, projectId, teamspaceId } = destination;
+    const { workspaceId, projectId, teamspaceId, personalId } = destination;
     const by = [actor.accountId, actor.tokenId ?? null];
     let { name } = destination;
     let fileId: string;
@@ -312,10 +337,19 @@ export function releaseUpload(
       fileId = randomUUID();
       await client.query(
         `INSERT INTO file
-           (id, workspace_id, project_id, teamspace_id, name, created_by, created_by_token,
-            only_for, folder_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $6, $8)`,
-        [fileId, workspaceId, projectId, teamspaceId, name, ...by, folderId],
+           (id, workspace_id, project_id, teamspace_id, personal_id, name, created_by,
+            created_by_token, only_for, folder_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $7, $9)`,
+        [
+          fileId,
+          workspaceId,
+          projectId,
+          teamspaceId,
+          personalId,
+          name,
+          ...by,
+          folderId,
+        ],
       );
     }
     await client.query(

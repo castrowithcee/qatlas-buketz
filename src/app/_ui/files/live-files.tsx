@@ -15,6 +15,8 @@ const SHOWN = new Set([
   "teamspace",
   "teamspace_member",
   "teamspace_group",
+  "personal",
+  "personal_member",
   "group",
   "workspace_member",
 ]);

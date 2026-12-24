@@ -2,7 +2,10 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import type { VersionConflict } from "@/lib/db/version";
-import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
+import {
+  clientHasPlacePermission,
+  type TeamPlaceKind,
+} from "@/lib/permissions";
 import {
   EXTERNAL_SQL,
   isLastManagerError,
@@ -42,7 +45,7 @@ const FROM = `FROM place_group pg
 
 const mayManage = async (
   client: PoolClient,
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
 ) =>
@@ -63,7 +66,7 @@ export type ListPlaceGroupsResult =
 
 /** The groups with a role in the place, sorted by lower(name), id: a page, or all without a limit. */
 export function listPlaceGroups(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
   input: { limit: number | null; after: GroupCursor | null } = {
@@ -125,7 +128,7 @@ export type GroupCandidate = {
  * it. A guest of the workspace who manages a place finds only the groups it sees anyway.
  */
 export function listGroupCandidates(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
 ): Promise<GroupCandidate[] | null> {
@@ -188,7 +191,7 @@ export type AddPlaceGroupResult =
 
 /** Gives a group a role in the place. All its members have it from then on. */
 export function addPlaceGroup(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
   input: { groupId: string; roleId: string },
@@ -232,7 +235,7 @@ export type ChangePlaceGroupResult =
 
 /** Gives a group that has a role in the place another one. */
 export function changePlaceGroupRole(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
   groupId: string,
@@ -266,7 +269,7 @@ export type RemovePlaceGroupResult =
 
 /** Takes its role in the place from a group. Its members lose what they had through it alone. */
 export function removePlaceGroup(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
   groupId: string,
@@ -290,7 +293,7 @@ export function removePlaceGroup(
 
 /** Runs change on the role of a group in the place, after locks, rights and version. */
 async function withPlaceGroup<Result>(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
   groupId: string,

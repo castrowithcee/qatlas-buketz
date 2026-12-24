@@ -234,12 +234,31 @@ export function baseFieldsPath(
   return `${baseTablePath(workspaceId, baseId, tableId)}/felder`;
 }
 
-type Place = { kind: "project" | "teamspace"; id: string };
+/** The personal areas of a workspace that the account sees; the own one opens here. */
+export function workspacePersonalPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/persoenlich`;
+}
+
+/** A personal area, the own one or one the account is invited to. */
+export function personalPath(workspaceId: string, personalId: string): string {
+  return `${workspacePersonalPath(workspaceId)}/${personalId}`;
+}
+
+type Place = { kind: "project" | "teamspace" | "personal"; id: string };
+const PLACE_PATHS = {
+  project: projectPath,
+  teamspace: teamspacePath,
+  base: basePath,
+  personal: personalPath,
+};
 
 /** Where the page tree of a place is shown. */
 export function placePagesPath(workspaceId: string, place: Place): string {
-  return place.kind === "project"
-    ? projectDocumentationPath(workspaceId, place.id)
+  if (place.kind === "project") {
+    return projectDocumentationPath(workspaceId, place.id);
+  }
+  return place.kind === "personal"
+    ? personalPath(workspaceId, place.id)
     : teamspacePath(workspaceId, place.id);
 }
 
@@ -249,12 +268,7 @@ export function placeSettingsPath(
   place: { kind: Place["kind"] | "base"; id: string },
   page = "",
 ): string {
-  const of = {
-    project: projectPath,
-    teamspace: teamspacePath,
-    base: basePath,
-  }[place.kind];
-  const path = of(workspaceId, place.id);
+  const path = PLACE_PATHS[place.kind](workspaceId, place.id);
   return `${path}/einstellungen${page}`;
 }
 
@@ -309,8 +323,7 @@ export function newPagePath(
 /** Where the files of a place are shown, or without a place those of the whole workspace. */
 export function filesPath(workspaceId: string, place: Place | null): string {
   if (!place) return `/workspaces/${workspaceId}/dateien`;
-  const path = place.kind === "project" ? projectPath : teamspacePath;
-  return `${path(workspaceId, place.id)}/dateien`;
+  return `${PLACE_PATHS[place.kind](workspaceId, place.id)}/dateien`;
 }
 
 /** One folder there; without a folder their top. */

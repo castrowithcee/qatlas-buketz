@@ -9,16 +9,39 @@ const options: ScopeOption[] = [
     projects: [place("a1"), place("a2")],
     teamspaces: [place("t1")],
     bases: [place("d1")],
+    personal: [{ id: "m1", name: "m1" }],
   },
-  { id: "B", name: "B", projects: [place("b1")], teamspaces: [], bases: [] },
-  { id: "C", name: "C", projects: [], teamspaces: [], bases: [] },
+  {
+    id: "B",
+    name: "B",
+    projects: [place("b1")],
+    teamspaces: [],
+    bases: [],
+    personal: [],
+  },
+  {
+    id: "C",
+    name: "C",
+    projects: [],
+    teamspaces: [],
+    bases: [],
+    personal: [],
+  },
 ];
 const resolve = (
   workspaceIds: string[],
   projectIds: string[],
   teamspaceIds: string[] = [],
   baseIds: string[] = [],
-) => resolveScope(options, { workspaceIds, projectIds, teamspaceIds, baseIds });
+  personalIds?: string[],
+) =>
+  resolveScope(options, {
+    workspaceIds,
+    projectIds,
+    teamspaceIds,
+    baseIds,
+    personalIds,
+  });
 
 describe("resolveScope", () => {
   it("leaves a token without a selection unrestricted", () => {
@@ -51,6 +74,14 @@ describe("resolveScope", () => {
     // Named as the other kind it is not offered.
     expect(resolve([], ["t1"])).toBeNull();
     expect(resolve([], [], ["a1"])).toBeNull();
+  });
+
+  it("takes a single personal area the same way", () => {
+    expect(resolve(["A", "B"], [], [], [], ["m1"])).toEqual({
+      workspaceIds: ["B"],
+      placeIds: ["m1"],
+    });
+    expect(resolve([], [], [], [], ["a1"])).toBeNull();
   });
 
   it("takes single bases the same way", () => {

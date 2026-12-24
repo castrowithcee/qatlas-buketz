@@ -1,4 +1,4 @@
-import { targetPlace } from "@/app/api/v1/pages/place";
+import { namedPlace } from "@/app/api/v1/pages/place";
 import { throwMoveRefusal } from "@/app/api/v1/files/move/request";
 import {
   FILE_TRASH_RESPONSE_FIELDS,
@@ -33,8 +33,7 @@ export async function parseRestoration(
   request: Request,
 ): Promise<{ files: string[]; target: FilePlace | undefined }> {
   const { files, ...place } = await parseBody(fileRestorationSchema, request);
-  const isElsewhere = place.projectId ?? place.teamspaceId;
-  return { files, target: isElsewhere ? targetPlace(place) : undefined };
+  return { files, target: namedPlace(place) };
 }
 
 export function throwTrashRefusal(
@@ -58,7 +57,7 @@ export function throwTrashRefusal(
   }
 }
 
-/** The trash of the files of a project or teamspace. */
+/** The trash of the files of a place, the same for each kind. */
 export async function listPlaceFileTrash(
   { request, auth }: ApiContext,
   place: FilePlace,

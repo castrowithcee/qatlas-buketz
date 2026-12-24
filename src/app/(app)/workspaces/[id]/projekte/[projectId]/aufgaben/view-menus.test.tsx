@@ -107,6 +107,32 @@ describe("the menus of the view", () => {
     expect(item("menuitemradio", "bis 01.02.2027")).toBeTruthy();
   });
 
+  it("offers for a Gantt chart alone what happens to waiting tasks", () => {
+    render(<Host />);
+    const weekends = "Wochenenden überspringen";
+    expect(
+      screen.queryByRole("menuitemcheckbox", { name: weekends }),
+    ).toBeNull();
+    fireEvent.click(item("menuitemradio", "Gantt"));
+    const none = "Nicht verschieben, Konflikte zeigen";
+    expect(item("menuitemradio", none).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    fireEvent.click(item("menuitemcheckbox", weekends));
+    fireEvent.click(
+      item("menuitemradio", "Immer mit gleichem Abstand verschieben"),
+    );
+    fireEvent.click(item("menuitemradio", "Status"));
+    expect(changed).toHaveBeenLastCalledWith(
+      "?darstellung=gantt&gruppe=status&abhaengige=abstand&wochenenden=ohne",
+    );
+    fireEvent.click(item("menuitemcheckbox", weekends));
+    fireEvent.click(item("menuitemradio", none));
+    expect(changed).toHaveBeenLastCalledWith(
+      "?darstellung=gantt&gruppe=status",
+    );
+  });
+
   it("offers on a phone what the headings of the table do", () => {
     vi.stubGlobal("matchMedia", () => ({
       matches: true,

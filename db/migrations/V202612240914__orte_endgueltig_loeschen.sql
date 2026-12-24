@@ -109,9 +109,12 @@ AS $$
     FROM (SELECT count(*)::integer AS entries
             FROM (SELECT workspace_id, deleted_at FROM app.task WHERE deleted_at IS NOT NULL
                   UNION ALL
-                  SELECT workspace_id, deleted_at FROM app.page WHERE deleted_at IS NOT NULL
+                  SELECT p.workspace_id, p.deleted_at FROM app.page p
+                   WHERE p.deleted_at IS NOT NULL
+                     AND NOT EXISTS (SELECT 1 FROM app.personal pe WHERE pe.id = p.place_id)
                   UNION ALL
-                  SELECT workspace_id, deleted_at FROM app.file WHERE deleted_at IS NOT NULL
+                  SELECT workspace_id, deleted_at FROM app.file
+                   WHERE deleted_at IS NOT NULL AND personal_id IS NULL
                   UNION ALL
                   SELECT workspace_id, deleted_at FROM app.trashed_place WHERE purge_started_at IS NULL) e
             JOIN app.workspace_setting s ON s.workspace_id = e.workspace_id

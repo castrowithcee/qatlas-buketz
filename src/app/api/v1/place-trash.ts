@@ -15,7 +15,7 @@ import {
   selectFields,
 } from "@/lib/api/query";
 import type { ApiContext } from "@/lib/api/route";
-import type { PlaceKind } from "@/lib/permissions";
+import type { TeamPlaceKind } from "@/lib/permissions";
 import {
   deletePlace,
   listTrashedPlaces,
@@ -28,7 +28,7 @@ import {
 /** The trash for places, the same for every kind of place. */
 
 function throwRefusal(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   refusal:
     | Exclude<DeletePlaceResult, { status: "deleted" }>
     | Exclude<RestorePlaceResult, { status: "restored" }>,
@@ -45,7 +45,7 @@ function throwRefusal(
 
 export async function answerPlaceDeletion(
   { request, auth }: ApiContext,
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   id: string,
 ): Promise<Response> {
   const result = await deletePlace(
@@ -60,7 +60,7 @@ export async function answerPlaceDeletion(
 
 export async function answerPlaceDeletionPreview(
   { auth }: ApiContext,
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   id: string,
 ): Promise<Response> {
   const { status, ...preview } = await previewPlaceDeletion(
@@ -74,7 +74,7 @@ export async function answerPlaceDeletionPreview(
 
 export async function answerPlaceRestoration(
   { request, auth }: ApiContext,
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   id: string,
 ): Promise<Response> {
   const { version } = await parseBody(placeRestorationSchema, request);

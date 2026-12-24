@@ -48,7 +48,7 @@ afterEach(() => {
 function open(...content: object[]) {
   const opened = openEditor(content);
   opened.view.focus();
-  render(<TouchBar editor={opened.editor} />);
+  render(<TouchBar editor={opened.editor} onNotice={opened.onNotice} />);
   return opened;
 }
 const bar = () => screen.queryByRole("toolbar", { name: "Seite bearbeiten" });
@@ -74,6 +74,18 @@ describe("the bar", () => {
     // Nothing else comes up beside selected text.
     act(() => editor.select("Text", "Text"));
     expect(screen.getAllByRole("toolbar")).toHaveLength(1);
+  });
+
+  it("turns and formats selected text without a sheet", () => {
+    const editor = open(p("Ein Wort"));
+    act(() => editor.select("Wort", "Wort"));
+    expect(tool("Fett")).toBeTruthy();
+    const menu = within(bar()!).getByRole("menu", {
+      name: "Umwandeln in",
+      hidden: true,
+    });
+    fireEvent.click(within(menu).getByText("Zitat"));
+    expect(editor.outline()).toBe('quote(p("Ein Wort"))');
   });
 
   it("works on the text without taking the focus", () => {
@@ -164,10 +176,10 @@ describe("the sheets", () => {
     fireEvent.click(bold);
     expect(bold.getAttribute("aria-pressed")).toBe("true");
     const colors = within(dialog).getByRole("menu", {
-      name: "Textfarbe",
+      name: "Farbe",
       hidden: true,
     });
-    fireEvent.click(within(colors).getByText("Blau"));
+    fireEvent.click(within(colors).getAllByText("Blau")[0]!);
     expect(hasFocus(editor)).toBe(false);
     fireEvent.click(within(dialog).getByRole("button", { name: "Fertig" }));
     expect(editor.outline()).toBe('p("Ein " "Wort"~color+bold)');

@@ -57,6 +57,7 @@ describe("folders", () => {
       id: outer.id,
       projectId: project,
       teamspaceId: null,
+      personalId: null,
       parentId: null,
       name: "Pläne",
       version: 1,
@@ -257,7 +258,7 @@ describe("the list", () => {
       (await entries({ folder: mine.id })).data[0]!,
     ).join();
     expect(fields).toBe(
-      "kind,id,name,projectId,teamspaceId,entries,size,scanStatus",
+      "kind,id,name,projectId,teamspaceId,personalId,entries,size,scanStatus",
     );
     const detailed = (who?: Name) =>
       entries(
@@ -573,7 +574,12 @@ describe("moving", () => {
     expect(whereIs(one)).toBe(at(project));
     const moved = await ok<Moved>(move(body, "writer"));
     expect(moved).toMatchObject({ files: 2, folders: 1 });
-    const top = { projectId: project, teamspaceId: null, folderId: null };
+    const top = {
+      projectId: project,
+      teamspaceId: null,
+      personalId: null,
+      folderId: null,
+    };
     expect(moved.moved).toHaveLength(3);
     expect(moved.moved.map(({ from }) => from)).toEqual([top, top, top]);
     expect([one, two].map(whereIs)).toEqual([

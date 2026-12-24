@@ -2,7 +2,10 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { runAtEnd, withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
-import { clientHasPlacePermission, type PlaceKind } from "@/lib/permissions";
+import {
+  clientHasPlacePermission,
+  type TeamPlaceKind,
+} from "@/lib/permissions";
 import {
   instant,
   micros,
@@ -38,7 +41,7 @@ async function withTrash<T>(
 
 export type TrashedPlace = {
   id: string;
-  kind: PlaceKind;
+  kind: TeamPlaceKind;
   name: string;
   deletedAt: string;
   /** Always a person. */
@@ -62,7 +65,7 @@ const TABLES = `trashed_place x
 /** Needs the open trash. Undefined also for a place that the actor may not restore. */
 async function selectTrashed(
   client: PoolClient,
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   placeId: string,
 ): Promise<TrashedPlace | undefined> {
   const { rows } = await client.query<TrashedPlace>(
@@ -82,7 +85,7 @@ type DeletionRefusal = { status: "not_found" | "forbidden" };
 
 async function refuseDeletion(
   client: PoolClient,
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
 ): Promise<DeletionRefusal | null> {
@@ -111,7 +114,7 @@ export type PlaceContents = {
  * nothing.
  */
 export function previewPlaceDeletion(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
 ): Promise<
@@ -155,7 +158,7 @@ export type DeletePlaceResult =
  * there. Needs project.manage in the place and a person.
  */
 export function deletePlace(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
   version: number,
@@ -230,7 +233,7 @@ export function listTrashedPlaces(
 export type RestorePlaceResult =
   | {
       status: "restored";
-      place: { id: string; kind: PlaceKind; name: string; version: number };
+      place: { id: string; kind: TeamPlaceKind; name: string; version: number };
     }
   /** Also for a place that is not in the trash, or no longer, and for one the actor may not restore. */
   | { status: "not_found" }
@@ -242,7 +245,7 @@ export type RestorePlaceResult =
  * person. Whoever left the workspace meanwhile has no role in it any more, but its owners reach it.
  */
 export function restorePlace(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
   version: number,

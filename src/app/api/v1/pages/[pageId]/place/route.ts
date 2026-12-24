@@ -7,7 +7,7 @@ import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
 import { converting } from "@/app/api/v1/pages/content-answer";
 import { filesAnswer } from "@/app/api/v1/pages/files-answer";
-import { targetPlace } from "@/app/api/v1/pages/place";
+import { namedPlace } from "@/app/api/v1/pages/place";
 import { throwPlaceMoveRefusal } from "@/app/api/v1/pages/refusal";
 import { movePageToPlace, preparePageMove } from "@/lib/pages";
 
@@ -19,7 +19,7 @@ export const PUT = apiRoute(
     prepare: async ({ request, auth, params }) => {
       const { pageId } = parseInput(pageParamsSchema, params, "parameter");
       const body = await parseBody(pagePlaceSchema, request);
-      const target = targetPlace(body);
+      const target = namedPlace(body)!;
       const version = requestedVersion(request, body.version);
       const { copyLeft } = body;
       const prepared = await converting(

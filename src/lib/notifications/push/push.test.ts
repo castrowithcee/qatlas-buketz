@@ -40,6 +40,7 @@ const item: Notification = {
   projectId: "p",
   projectName: "Haus",
   teamspaceId: null,
+  personalId: null,
   taskId: "t",
   taskTitle: "Dach",
   pageId: null,

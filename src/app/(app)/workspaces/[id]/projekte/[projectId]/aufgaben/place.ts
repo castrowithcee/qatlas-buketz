@@ -67,6 +67,10 @@ export const canMoveAny = (place: TaskPlace) =>
 export const entryOf = (task: { id: string }, project?: string) =>
   project === undefined ? task.id : `${project}:${task.id}`;
 
+/** The id of the task with that entry. */
+export const taskIdOf = (entry: string) =>
+  entry.slice(entry.lastIndexOf(":") + 1);
+
 /**
  * The projects a task can be moved out of; none: it cannot be moved. `project`: that of the group,
  * when the groups are projects. An entry only leaves the one it is shown in.

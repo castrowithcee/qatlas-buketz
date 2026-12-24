@@ -237,10 +237,10 @@ export async function FilesPage({
 /** The place in which something lies, null where the address does not show it. */
 export async function placeAround(
   { actor, workspaceId, place }: Where,
-  lies: { projectId: string | null; teamspaceId: string | null } | null,
+  lies: Pick<FileFolder, "projectId" | "teamspaceId" | "personalId"> | null,
 ) {
   const places = await listFilePlaces(actor, workspaceId);
-  const placeId = lies?.projectId ?? lies?.teamspaceId;
+  const placeId = lies?.projectId ?? lies?.teamspaceId ?? lies?.personalId;
   const home = places.find(({ id }) => id === placeId);
   return home && (!place || place.id === home.id) ? { places, home } : null;
 }

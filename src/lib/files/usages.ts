@@ -1,9 +1,11 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
+import type { ContentPlaceKind } from "@/lib/permissions";
 
 /**
  * Where a file is used: the tasks it is attached to and the pages that show it. Row level security
- * shows those the actor sees; of the others it learns the number. A usage gives no access.
+ * shows those the actor sees; of the others it learns the number, without pages in personal areas.
+ * A usage gives no access.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -13,7 +15,7 @@ export type FileUsage = {
   id: string;
   title: string;
   /** Where it lies; of a task the project of the attachment. */
-  placeKind: "project" | "teamspace";
+  placeKind: ContentPlaceKind;
   placeId: string;
   placeName: string;
 };
@@ -41,13 +43,14 @@ export function listFileUsages(
     const { rows } = await client.query<FileUsage>(
       `SELECT * FROM (
          (SELECT 'page' AS kind, p.id, p.title,
-                 CASE WHEN pr.id IS NULL THEN 'teamspace' ELSE 'project' END AS "placeKind",
-                 p.place_id AS "placeId", COALESCE(pr.name, ts.name) AS "placeName"
+                 pl.kind AS "placeKind", p.place_id AS "placeId",
+                 COALESCE(pr.name, ts.name, app.personal_name(p.place_id)) AS "placeName"
             FROM (SELECT DISTINCT page_id FROM page_file_usage
                    WHERE file_id = $1
                      AND ($2::text IS NULL OR ($2 = 'page' AND page_id > $3::uuid))
                    ORDER BY page_id LIMIT $4) u
             JOIN page p ON p.id = u.page_id AND p.deleted_at IS NULL
+            JOIN place pl ON pl.id = p.place_id
             LEFT JOIN project pr ON pr.id = p.place_id
             LEFT JOIN teamspace ts ON ts.id = p.place_id)
          UNION ALL

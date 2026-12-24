@@ -24,7 +24,7 @@ export const TRASH_KINDS: Partial<
   Record<
     SearchKind,
     {
-      places: readonly ("project" | "teamspace")[];
+      places: readonly ("project" | "teamspace" | "personal")[];
       /** What comes along, for a kind that has something below it. */
       below?: [one: string, many: string];
     }
@@ -32,10 +32,10 @@ export const TRASH_KINDS: Partial<
 > = {
   task: { places: ["project"], below: ["Unteraufgabe", "Unteraufgaben"] },
   page: {
-    places: ["project", "teamspace"],
+    places: ["project", "teamspace", "personal"],
     below: ["Unterseite", "Unterseiten"],
   },
-  file: { places: ["project", "teamspace"] },
+  file: { places: ["project", "teamspace", "personal"] },
   // A place only comes back as itself.
   project: { places: [] },
   teamspace: { places: [] },
@@ -55,7 +55,7 @@ export const SEARCH_TABS: {
   {
     id: "orte",
     name: "Projekte und Teamspaces",
-    kinds: ["project", "teamspace", "base"],
+    kinds: ["project", "teamspace", "base", "personal"],
   },
 ];
 
@@ -92,6 +92,7 @@ const PLACE_GROUPS = [
   { kind: "project", name: "Projekte" },
   { kind: "teamspace", name: "Teamspaces" },
   { kind: "base", name: "Bases" },
+  { kind: "personal", name: "Persönliche Bereiche" },
 ];
 
 export type SearchGroup = {

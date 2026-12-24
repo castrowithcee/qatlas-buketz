@@ -19,6 +19,7 @@ import {
 } from "./excerpt";
 import { SEARCH_KINDS, SEARCH_MAX_COUNT, type SearchKind } from "./kinds";
 import { parseSearch, type SearchNote } from "./language";
+import { placeNameSql } from "./place-name";
 
 export * from "./choices";
 export * from "./kinds";
@@ -46,7 +47,7 @@ export type SearchFilter = {
    */
   deleted?: boolean;
   workspace?: string[];
-  /** Projects and teamspaces. */
+  /** Places of every kind. */
   place?: string[];
   kind?: SearchKind[];
   /**
@@ -286,7 +287,8 @@ const CONTENT_SQL = `
     SELECT a.page_id, a.level + 1, u.id, u.title, u.parent_id
       FROM above a JOIN page u ON u.id = a.parent_id
   )
-  SELECT e.kind, e.object_id AS id, CASE WHEN e.title <> '' THEN e.title ELSE o.title END AS title,
+  SELECT e.kind, e.object_id AS id, CASE WHEN e.kind = 'personal' THEN app.personal_name(e.object_id)
+              WHEN e.title <> '' THEN e.title ELSE o.title END AS title,
          e.title <> '' AS "ownTitle",
          CASE WHEN e.parent_id IS NOT NULL
               THEN json_build_object('kind', e.parent_kind, 'id', e.parent_id) END AS parent,
@@ -296,7 +298,7 @@ const CONTENT_SQL = `
          (SELECT json_build_object('id', t.id, 'name', t.name) FROM page_type t WHERE t.id = e.type_id)
            AS "pageType",
          json_build_object('id', w.id, 'name', w.name) AS workspace,
-         json_build_object('id', p.id, 'kind', p.kind, 'name', pe.title, 'archived', pe.archived) AS place,
+         json_build_object('id', p.id, 'kind', p.kind, 'name', ${placeNameSql("p", "pe")}, 'archived', pe.archived) AS place,
          to_char(e.changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "updatedOn",
          CASE WHEN h.sees THEN to_char(e.changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END
            AS "updatedAt",
@@ -353,7 +355,7 @@ const TRASH_SQL = `
          json_build_object('id', w.id, 'name', w.name) AS workspace,
          CASE WHEN h.place = h.id
               THEN json_build_object('id', h.id, 'kind', h.kind, 'name', e.title, 'archived', h.archived)
-              ELSE json_build_object('id', p.id, 'kind', p.kind, 'name', pe.title, 'archived', pe.archived) END
+              ELSE json_build_object('id', p.id, 'kind', p.kind, 'name', ${placeNameSql("p", "pe")}, 'archived', pe.archived) END
            AS place,
          ${utcDate("e.deleted_at")} AS "updatedOn",
          d.at AS "updatedAt",
@@ -370,7 +372,7 @@ const TRASH_SQL = `
            'below', h.below,
            'deletedWith', h."deletedWith",
            'places', (
-             SELECT COALESCE(json_agg(json_build_object('id', q.id, 'kind', q.kind, 'name', qe.title)
+             SELECT COALESCE(json_agg(json_build_object('id', q.id, 'kind', q.kind, 'name', ${placeNameSql("q", "qe")})
                                       ORDER BY lower(qe.title), q.id), '[]')
                FROM place q JOIN search_entry qe ON qe.kind = q.kind AND qe.object_id = q.id
               WHERE q.id = ANY (h.places)),

@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { dateOfDay, dayNumber, moveToDay } from "./calendar-days";
 import type { TaskDate } from "./rules";
 import {
-  dateOfDay,
-  dayNumber,
   findOverlaps,
-  moveToDay,
   reschedule,
   type ScheduleDates,
   type ScheduledTask,

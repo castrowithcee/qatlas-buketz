@@ -5,9 +5,9 @@ type MemberStatus = Awaited<
   ReturnType<typeof addPlaceMember | typeof changePlaceMemberRole>
 >["status"];
 
-/** 204 for a change of the members of a teamspace or a base, or the refusal. */
+/** 204 for a change of the members of a teamspace, a base or a personal area, or the refusal. */
 export async function placeMemberAnswer(
-  kind: "teamspace" | "base",
+  kind: "teamspace" | "base" | "personal area",
   seen: () => Promise<unknown>,
   status: MemberStatus,
 ): Promise<Response> {

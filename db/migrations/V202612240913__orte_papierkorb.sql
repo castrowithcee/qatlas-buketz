@@ -184,7 +184,7 @@ CREATE OR REPLACE FUNCTION app.place_has_other_manager(p uuid, account uuid) RET
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT app.is_place_trashed(p) OR EXISTS (
+  SELECT app.is_place_trashed(p) OR EXISTS (SELECT 1 FROM app.personal WHERE id = p) OR EXISTS (
     SELECT 1 FROM app.place_people(p) pp JOIN app.auth_user u ON u.id = pp.user_id
      WHERE pp.user_id IS DISTINCT FROM account AND u.locked_at IS NULL
        AND app.role_has_permission(pp.role_id, 'project.manage')
@@ -377,9 +377,12 @@ CREATE OR REPLACE FUNCTION app.sees_link_end(kind text, object uuid) RETURNS boo
   SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT CASE kind
-    WHEN 'page' THEN (SELECT app.has_place_permission(p.place_id, 'project.view')
+    WHEN 'page' THEN (SELECT CASE WHEN p.deleted_at IS NULL THEN v.sees
+                                  WHEN NOT v.sees AND EXISTS (SELECT 1 FROM app.personal pe WHERE pe.id = p.place_id)
+                                    THEN false END
                         FROM app.page p
-                       WHERE p.id = object AND p.deleted_at IS NULL AND NOT app.is_place_trashed(p.place_id))
+                       CROSS JOIN LATERAL (SELECT app.has_place_permission(p.place_id, 'project.view') AS sees) v
+                       WHERE p.id = object AND NOT app.is_place_trashed(p.place_id))
     WHEN 'task' THEN (SELECT app.has_task_permission(t.id, 'project.view')
                         FROM app.task t
                        WHERE t.id = object AND t.deleted_at IS NULL AND NOT app.is_task_away(t.id))
@@ -404,7 +407,8 @@ AS $$
     (SELECT count(DISTINCT u.page_id)
        FROM app.page_file_usage u JOIN app.page p ON p.id = u.page_id AND p.deleted_at IS NULL
       WHERE u.file_id IN (SELECT s.id FROM seen s)
-        AND p.place_id NOT IN (SELECT v.id FROM visible v) AND NOT app.is_place_trashed(p.place_id))
+        AND p.place_id NOT IN (SELECT v.id FROM visible v) AND NOT app.is_place_trashed(p.place_id)
+        AND NOT EXISTS (SELECT 1 FROM app.personal pe WHERE pe.id = p.place_id))
     + (SELECT count(DISTINCT a.task_id)
          FROM app.task_attachment a JOIN app.task t ON t.id = a.task_id AND t.deleted_at IS NULL
         WHERE a.file_id IN (SELECT s.id FROM seen s)
@@ -444,7 +448,10 @@ AS $$
      AND NOT app.is_place_trashed(p.id)
   UNION ALL
   SELECT p.id, p.title, p.place_id IN (SELECT v.id FROM places v)
-    FROM app.page p WHERE kind = 'page' AND p.id = ANY (ids) AND p.workspace_id = ws AND p.deleted_at IS NULL
+    FROM app.page p WHERE kind = 'page' AND p.id = ANY (ids) AND p.workspace_id = ws
+     AND (p.deleted_at IS NULL
+       OR p.place_id NOT IN (SELECT v.id FROM places v)
+          AND EXISTS (SELECT 1 FROM app.personal pe WHERE pe.id = p.place_id))
      AND p.place_id <> ALL (ARRAY(SELECT x.place_id FROM app.trashed_place x))
 $$;
 

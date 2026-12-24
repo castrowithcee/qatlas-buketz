@@ -1,11 +1,18 @@
 import { z } from "zod";
+import { SCHEDULE_RULES } from "@/lib/tasks/schedule";
 
 /**
  * What a saved view may look like. The meaning of the options is that of the display options of the
  * tasks (aufgaben/view-options.ts), here only their shape and size. Without database access.
  */
 
-export const PRESENTATIONS = ["list", "board", "table", "calendar"] as const;
+export const PRESENTATIONS = [
+  "list",
+  "board",
+  "table",
+  "calendar",
+  "gantt",
+] as const;
 export type Presentation = (typeof PRESENTATIONS)[number];
 
 export const VIEW_NAME_MAX_LENGTH = 100;
@@ -26,9 +33,19 @@ export function normalizeViewName(input: string): string | null {
     : null;
 }
 
-const optionsSchema = <C extends string>(
+/** What moving a task in time does, for the views of tasks. Without them nothing moves along. */
+const scheduleShape = {
+  rule: z.enum(SCHEDULE_RULES).optional(),
+  skipWeekends: z.boolean().optional(),
+};
+
+const optionsSchema = <
+  C extends string,
+  More extends z.ZodRawShape = Record<never, never>,
+>(
   columns: [C, ...C[]],
-  defaults = { group: "abschnitt", sort: "reihenfolge" },
+  defaults: { group: string; sort: string },
+  more?: More,
 ) =>
   z
     .strictObject({
@@ -44,17 +61,23 @@ const optionsSchema = <C extends string>(
       widths: z
         .record(text(60), z.int().min(COLUMN_WIDTH.min).max(COLUMN_WIDTH.max))
         .optional(),
+      ...(more as More),
     })
     .refine((options) => JSON.stringify(options).length <= OPTIONS_MAX_LENGTH, {
       message: `At most ${OPTIONS_MAX_LENGTH} characters as JSON.`,
     });
 
-export const viewOptionsSchema = optionsSchema(["status", "abschnitt"]);
+export const viewOptionsSchema = optionsSchema(
+  ["status", "abschnitt"],
+  { group: "abschnitt", sort: "reihenfolge" },
+  scheduleShape,
+);
 /** Of "Meine Aufgaben", which spans projects: their sections and order mean nothing there. */
-export const myViewOptionsSchema = optionsSchema(["status", "projekt"], {
-  group: "keine",
-  sort: "deadline",
-});
+export const myViewOptionsSchema = optionsSchema(
+  ["status", "projekt"],
+  { group: "keine", sort: "deadline" },
+  scheduleShape,
+);
 /** Of the project overview. */
 export const projectViewOptionsSchema = optionsSchema(["status"], {
   group: "keine",

@@ -158,6 +158,7 @@ describe("deleting files", () => {
       name,
       projectId: project,
       teamspaceId: null,
+      personalId: null,
       folderId: box.id,
     });
     expect(await since(before, "viewer")).toEqual(
