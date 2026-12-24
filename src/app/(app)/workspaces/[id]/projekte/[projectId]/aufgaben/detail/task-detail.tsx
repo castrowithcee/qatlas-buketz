@@ -1,9 +1,11 @@
 import { Actor } from "@/app/_ui/actor";
 import { IncompleteMark } from "@/app/_ui/incomplete";
 import { MilestoneMark } from "@/app/_ui/milestone";
+import { itemTitle, itemTitleLine } from "@/app/_ui/property";
 import { historyPath, taskPath } from "@/lib/auth/routes";
 import { DEFAULT_TIME_ZONE } from "../values";
 import type { TaskContext } from "./context";
+import { DetailsSection } from "./details-section";
 import { editedTask } from "./edited-task";
 import { seesHistory } from "./history-access";
 import { ParentLine } from "./parent-line";
@@ -19,7 +21,7 @@ const claimEnd = new Intl.DateTimeFormat("de-DE", {
   timeZone: DEFAULT_TIME_ZONE,
 });
 
-/** One task, as a page and beside a view alike. */
+/** One task, the same in every shape. */
 export function TaskDetail(context: TaskContext) {
   const { workspaceId, projectId, task, canEdit, controls, statuses } = context;
   const control = (name: string) =>
@@ -28,8 +30,11 @@ export function TaskDetail(context: TaskContext) {
   const title = control("title");
   return (
     // The key resets what is open when another task takes the place of this one.
-    <article key={task.id} className="flex min-w-0 flex-1 flex-col gap-4">
-      <header className="flex flex-col gap-2">
+    <article
+      key={task.id}
+      className="item-wide:grid item-wide:grid-cols-[minmax(0,1fr)_18.5rem] item-wide:grid-rows-[auto_1fr] item-wide:gap-x-11 flex min-w-0 flex-1 flex-col gap-4"
+    >
+      <header className="flex min-w-0 flex-col gap-2">
         <ParentLine {...context} />
         <div className="flex flex-wrap items-start gap-x-2">
           {status && (
@@ -49,7 +54,9 @@ export function TaskDetail(context: TaskContext) {
           {title ? (
             <TitleEditor task={editedTask(context, [title])} control={title} />
           ) : (
-            <h2 className="min-w-0 flex-1 basis-40 py-1 text-lg leading-6 font-[650] wrap-anywhere">
+            <h2
+              className={`min-w-0 flex-1 basis-40 wrap-anywhere ${itemTitle} ${itemTitleLine}`}
+            >
               {task.title}
             </h2>
           )}
@@ -77,9 +84,13 @@ export function TaskDetail(context: TaskContext) {
           </p>
         )}
       </header>
-      {TASK_SECTIONS.map((Section, index) => (
-        <Section key={index} {...context} />
-      ))}
+      <DetailsSection {...context} />
+      {/* A column of its own beside the values, otherwise only their neighbours. */}
+      <div className="item-wide:flex item-wide:min-w-0 item-wide:flex-col item-wide:gap-4 contents">
+        {TASK_SECTIONS.map((Section, index) => (
+          <Section key={index} {...context} />
+        ))}
+      </div>
     </article>
   );
 }

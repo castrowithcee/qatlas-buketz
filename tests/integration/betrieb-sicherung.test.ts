@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { hashPassword } from "better-auth/crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { compose, psql, psqlSession } from "./stack";
+import { compose, psql, psqlSession, startWorker } from "./stack";
 
 // Backs up the stack under test and restores into a second, empty one. Only compose.yaml describes
 // the second stack, so it publishes no port and requests run inside its app container.
@@ -128,7 +128,7 @@ INSERT INTO app.api_token (user_id, name, token_hash, prefix)
     log = compose(["run", "--rm", "backup"]);
     before = psqlSession("postgres", CHECKSUMS);
   } finally {
-    compose(["start", "worker"]);
+    await startWorker();
   }
   file = /^backup written: (buketz-.+-\d{8}T\d{6}Z\.dump) \(\d+ bytes\)$/m.exec(
     log,
