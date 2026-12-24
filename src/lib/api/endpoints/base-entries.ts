@@ -336,6 +336,19 @@ export const baseEntryEndpoints: Endpoint[] = [
   },
   {
     method: "POST",
+    path: `${ENTRY}/duplicate`,
+    summary: "Duplicate an entry",
+    description: `${RULE} The copy stands directly behind the entry, with its values, links, files, attachments and description and without its comments. Files are not copied, both name the same. What the account may not see stays with the original alone, and so do links to an entry that takes only one or lies in an archived base. Calculated values are those of the copy. The mentions in the description notify nobody again.`,
+    params: baseEntryParamsSchema,
+    responses: { 201: baseEntrySchema },
+    errors: [409],
+    batch: async () =>
+      (
+        await import("@/app/api/v1/bases/[baseId]/tables/[tableId]/entries/[entryId]/duplicate/route")
+      ).POST,
+  },
+  {
+    method: "POST",
     path: `${ENTRIES}/batch`,
     summary: "Create and change many entries",
     description: `${RULE} Takes up to ${MAX_WRITTEN_ENTRIES} entries of one table and counts as one request, each entry as one change. The valid ones are written together, a wrong one does not stop the others: the answer is 200 as soon as the call itself is valid, so read the status of each result. ${MERGE} ${DESCRIPTION} ${LINKS} Links are set in the order of the entries sent. ${COMPUTED} The order is changed with the single call. The body is at most ${ENTRIES_MAX_BYTES / 1024 / 1024} MiB, about 8 KB for each of ${MAX_WRITTEN_ENTRIES} entries, else 413: split it then into several calls.`,
