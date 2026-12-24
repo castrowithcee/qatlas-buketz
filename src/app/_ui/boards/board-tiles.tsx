@@ -45,9 +45,9 @@ export function BoardTile({
         loading="lazy"
         decoding="async"
         draggable={false}
-        className="border-line bg-raise h-[140px] w-full border-b object-contain p-2 md:h-[150px]"
+        className="board-picture h-[140px] w-full object-contain p-2 md:h-[150px]"
       />
-      <div className="flex min-w-0 items-start gap-1 py-2.5 pr-2 pl-3.5">
+      <div className="border-line flex min-w-0 items-start gap-1 border-t py-2.5 pr-2 pl-3.5">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h3 className="flex min-w-0 items-center gap-[7px] text-sm font-semibold">
             <Sign kind="board" id={id} symbol={symbol} />

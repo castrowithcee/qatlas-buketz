@@ -216,7 +216,7 @@ export function BoardCanvas({
         </div>
       )}
       {isShown && isWritable && elements === 0 && (
-        <div className="pointer-events-none absolute inset-0 grid place-content-center p-4 text-center">
+        <div className="pointer-events-none absolute inset-0 z-10 grid place-content-center p-4 text-center">
           <h2 className="text-base font-semibold">Leere Fläche</h2>
           <p className="text-muted">Wähle oben ein Werkzeug und leg los.</p>
         </div>

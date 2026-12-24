@@ -58,7 +58,7 @@ async function replace(page: Page, id: string, elements: object[]) {
   expect(response.status(), await response.text()).toBe(200);
 }
 
-/** Draws a rectangle of 150 by 100 pixels, which stays selected. */
+/** Draws a rectangle of 150 by 100 pixels, which stays selected. On a wide screen its settings stand on the left. */
 async function draw(page: Page, x: number, y: number, name?: string) {
   const area = canvas(page, name);
   await expect(area).toBeVisible();
@@ -93,7 +93,7 @@ test("keeps what is drawn on a board of the project", async ({
 }) => {
   await member.signIn();
   const id = await createAtProject(page, member);
-  await draw(page, 200, 200);
+  await draw(page, 400, 200);
   await countOf(page, id).toBe(1);
   await saved(page);
   await reload(page);
@@ -121,7 +121,7 @@ test("shows two people on a board to each other", async ({
 
   await expect(page.getByText("Auch hier: 1")).toBeVisible();
   await expect(other.getByText("Auch hier: 1")).toBeVisible();
-  await draw(other, 200, 200);
+  await draw(other, 400, 200);
   await countOf(page, id).toBe(1);
   // Only what has arrived here can be removed here.
   await expect(
@@ -147,15 +147,15 @@ test("keeps a change of others to an element that is being moved", async ({
   );
   await member.signIn();
   const id = await createAtProject(page, member);
-  await draw(page, 200, 200);
+  await draw(page, 400, 200);
   await countOf(page, id).toBe(1);
   await saved(page);
   const [before] = await elementsOf(page, id);
 
   const box = (await canvas(page).boundingBox())!;
-  await page.mouse.move(box.x + 275, box.y + 250);
+  await page.mouse.move(box.x + 475, box.y + 250);
   await page.mouse.down();
-  await page.mouse.move(box.x + 375, box.y + 250, { steps: 5 });
+  await page.mouse.move(box.x + 575, box.y + 250, { steps: 5 });
   const seen = received;
   await replace(page, id, [{ ...before, backgroundColor: "#ffc9c9" }]);
   await expect.poll(() => received).toBeGreaterThan(seen);
@@ -185,7 +185,7 @@ test("turns to reading when the right to edit ends while drawing", async ({
   await member.signIn();
   const id = await createAtProject(page, member);
   await service.take();
-  await draw(page, 200, 200);
+  await draw(page, 400, 200);
   await expect(page.getByText("Lokal gespeichert")).toBeVisible();
   member.mayEdit(false);
   service.giveBack();
@@ -193,7 +193,7 @@ test("turns to reading when the right to edit ends while drawing", async ({
     page.getByText("Du darfst dieses Board nur noch ansehen."),
   ).toBeVisible({ timeout: 45_000 });
   await countOf(page, id).toBe(0);
-  await page.getByRole("button", { name: /^Aktionen für / }).click();
+  await page.getByRole("button", { name: "Aktionen für Neues Board" }).click();
   await expect(
     page.getByRole("menuitem", { name: "Link kopieren" }),
   ).toBeVisible();
@@ -205,7 +205,7 @@ test("loses nothing while the service is away", async ({ page, member }) => {
   await member.signIn();
   const id = await createAtProject(page, member);
   await service.take();
-  await draw(page, 200, 200);
+  await draw(page, 400, 200);
   await expect(page.getByText("Lokal gespeichert")).toBeVisible();
   await expect(page.getByText(/Du kannst weiterzeichnen/)).toBeVisible();
   await countOf(page, id).toBe(0);
@@ -312,7 +312,7 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Vollbild", exact: true }).tap();
     await isNarrow(page);
     await page.getByRole("button", { name: "Vollbild beenden" }).tap();
-    await page.getByRole("button", { name: /^Aktionen für / }).tap();
+    await page.getByRole("button", { name: "Aktionen für Neues Board" }).tap();
     await expect(
       page.getByRole("menuitem", { name: "Umbenennen" }),
     ).toBeVisible();
