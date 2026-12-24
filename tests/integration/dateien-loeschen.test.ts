@@ -4,8 +4,8 @@ import { afterAll, expect, it } from "vitest";
 import { createStorageKey } from "@/lib/storage";
 import { psql, psqlConnection, psqlSession, waitFor } from "./stack";
 
-// A workspace, project or teamspace is deleted while the worker writes about one of its files. What
-// the worker does is called with SQL here, so that both overlap for sure.
+// A workspace, project or teamspace is deleted while the worker writes about one of its files or
+// pages. What the worker does is called with SQL here, so that both overlap for sure.
 const run = randomBytes(4).toString("hex");
 const workspaces: string[] = [];
 
@@ -27,6 +27,7 @@ function fixture(
     workspace: randomUUID(),
     project: randomUUID(),
     teamspace: randomUUID(),
+    page: randomUUID(),
   };
   const files = Array.from({ length: count }, () => randomUUID());
   workspaces.push(ids.workspace);
@@ -36,6 +37,11 @@ function fixture(
 INSERT INTO app.workspace (id, name) VALUES ('${ids.workspace}', 'Löschen ${run}');
 INSERT INTO app.project (id, workspace_id, name) VALUES ('${ids.project}', '${ids.workspace}', 'P');
 INSERT INTO app.teamspace (id, workspace_id, name) VALUES ('${ids.teamspace}', '${ids.workspace}', 'T');
+INSERT INTO app.page (id, workspace_id, place_id, position, title, type_id)
+  SELECT '${ids.page}', '${ids.workspace}', '${ids[place]}', 1, 'Seite', id FROM app.page_type
+   WHERE workspace_id = '${ids.workspace}' ORDER BY position LIMIT 1;
+INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id)
+  SELECT id, workspace_id, 1, title, type_id FROM app.page WHERE id = '${ids.page}';
 ${files
   .map(
     (
@@ -137,6 +143,51 @@ it.each([
         "postgres",
         `SELECT count(*) FROM app.file WHERE id = '${files[0]}'`,
       ),
+    ).toBe("0");
+  },
+);
+
+// As the job does that follows the content of a page. New words of the search need the workspace.
+const content = (page: string, marker: string) =>
+  `BEGIN; SELECT set_config('buketz.followed_page', '${page}', true);
+SELECT app.lock_page_content('${page}') /* ${marker} */;
+INSERT INTO app.page_content (page_id, workspace_id, revision, content)
+  SELECT id, workspace_id, 1, '{"type": "doc", "content": [{"type": "paragraph",
+         "content": [{"type": "text", "text": "Neu${run}"}]}]}' FROM app.page WHERE id = '${page}'
+  /* ${marker} */;
+COMMIT;`;
+const change = (page: string, marker: string) =>
+  `SELECT app.record_page_change('${page}') /* ${marker} */;`;
+
+it.each([
+  ["workspace", "project", content],
+  ["workspace", "teamspace", content],
+  ["project", "project", content],
+  ["teamspace", "teamspace", content],
+  ["workspace", "project", change],
+] as const)(
+  "deletes a %s with a page in a %s while the worker follows it",
+  async (table, place, follow) => {
+    const { page, ...ids } = fixture(place);
+    const deletion = session();
+    const worker = session();
+    try {
+      await deletion.run(
+        `BEGIN; SELECT 1 FROM app.${table} WHERE id = '${ids[table]}' FOR UPDATE;`,
+      );
+      const marker = randomUUID();
+      const followed = worker.run(follow(page, marker));
+      expect(await isWaiting(marker)).toBe("1");
+      const deleted = await deletion.run(
+        `DELETE FROM app.${table} WHERE id = '${ids[table]}'; COMMIT;`,
+      );
+      expect(deleted).not.toContain("ERROR");
+      expect(await followed).not.toContain("ERROR");
+    } finally {
+      await Promise.all([deletion.end(), worker.end()]);
+    }
+    expect(
+      psql("postgres", `SELECT count(*) FROM app.page WHERE id = '${page}'`),
     ).toBe("0");
   },
 );
