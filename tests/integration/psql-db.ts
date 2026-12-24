@@ -58,8 +58,12 @@ class Session {
       .replace(/\$(\d+)/g, (_, n: string) => literal(values[Number(n) - 1]))
       .trim();
     if (/^(select|with)\b/i.test(sql)) {
+      const rowsOf =
+        "SELECT coalesce(json_agg(row_to_json(t)), '[]'::json) FROM";
+      // A statement that writes may only stand in a WITH, not in a subquery.
+      const writes = /^with\b[\s\S]*\b(insert into|delete from)\b/i.test(sql);
       const out = await this.run(
-        `SELECT coalesce(json_agg(row_to_json(t)), '[]'::json) FROM (${sql}) t;`,
+        writes ? `WITH t AS (${sql}) ${rowsOf} t;` : `${rowsOf} (${sql}) t;`,
       );
       const rows = JSON.parse(out.trim()) as unknown[];
       return { rows, rowCount: rows.length };

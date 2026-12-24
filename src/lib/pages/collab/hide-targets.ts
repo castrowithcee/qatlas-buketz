@@ -1,0 +1,53 @@
+/** A page for a reader who must not learn which objects it points to that they do not see. */
+
+import { isObject, NODES } from "../format/schema";
+import { HIDDEN_TARGET, type Page } from "../format/types";
+import type { TitleKind } from "../format/write-inline";
+import { keyOf, type Target } from "./targets";
+
+export interface HideTargetsInput {
+  /** From `openPage`. */
+  page: Uint8Array;
+  /** The objects that the reader sees. Every other target is hidden, whatever the reason. */
+  visible: Target[];
+}
+
+/**
+ * The page as JSON in UTF-8 with `HIDDEN_TARGET` in the place of those ids. Unknown blocks stay as they are with all
+ * that stands in them, and so do texts and addresses.
+ */
+export function hideTargets({
+  page,
+  visible,
+}: HideTargetsInput): Uint8Array<ArrayBuffer> {
+  const value = JSON.parse(new TextDecoder().decode(page)) as Page;
+  const known = new Set(visible.map(keyOf));
+  const shown = (kind: unknown, id: unknown) =>
+    known.has(keyOf({ kind: kind as TitleKind, id: id as string }))
+      ? id
+      : HIDDEN_TARGET;
+  const stack: unknown[] = [...(value.content ?? [])];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!isObject(node) || !NODES.has(node.type as string)) continue;
+    if (isObject(node.attrs)) {
+      const { attrs } = node;
+      if (node.type === "mention") {
+        attrs.account = shown("account", attrs.account);
+      } else if (node.type === "image" || node.type === "file") {
+        attrs.file = shown("file", attrs.file);
+      } else if (node.type === "base") {
+        attrs.base = shown("base", attrs.base);
+        // There are no views of a base yet, so nobody sees one.
+        if (attrs.view !== undefined) attrs.view = HIDDEN_TARGET;
+      } else if (
+        (node.type === "reference" || node.type === "bookmark") &&
+        attrs.target !== undefined
+      ) {
+        attrs.target = shown(attrs.kind, attrs.target);
+      }
+    }
+    if (Array.isArray(node.content)) stack.push(...node.content);
+  }
+  return new TextEncoder().encode(JSON.stringify(value));
+}

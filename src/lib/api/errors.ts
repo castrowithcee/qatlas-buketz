@@ -38,6 +38,7 @@ export type LimitName =
   | "search"
   | "exports"
   | "concurrent"
+  | "concurrent_exports"
   | "link_previews";
 
 export type ApiErrorInit = {

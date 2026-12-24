@@ -17,6 +17,7 @@ import {
 export * from "./attachments";
 export * from "./copy";
 export * from "./entries";
+export * from "./export";
 export * from "./folders";
 export * from "./move";
 export * from "./moved";
