@@ -243,7 +243,9 @@ describe("a value", () => {
       ["later", "Noch nicht berechnet"],
       ["unseen", "Nicht verfügbar"],
     ]) {
-      expect(cell(`e:${id}`).tagName).toBe("DIV");
+      // Files open their window, for readers as well.
+      const tag = id === "file" || id === "nothing" ? "BUTTON" : "DIV";
+      expect(cell(`e:${id}`).tagName).toBe(tag);
       expect(cell(`e:${id}`).textContent).toBe(text);
     }
   });

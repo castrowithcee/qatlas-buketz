@@ -2,13 +2,14 @@ import { Chip } from "@/app/_ui/chip";
 import { ColorDot } from "@/app/_ui/color";
 import type { BaseEntry, BasePerson } from "@/lib/bases";
 import { valueTexts } from "./entry-text";
+import { FileValue } from "./file-value";
 import type { EntryField, ShownAs } from "./types";
 
 /** In a cell of the table, whose rows stay low. */
 const LIMIT = { chips: 4, text: 200 };
 
 /** Set apart from the number 0 and from "Nein". */
-function Empty() {
+export function Empty() {
   return (
     <>
       <span aria-hidden="true">–</span>
@@ -20,7 +21,7 @@ function Empty() {
 const shorten = (text: string, short: boolean) =>
   short && text.length > LIMIT.text ? `${text.slice(0, LIMIT.text)}…` : text;
 
-function Chips({
+export function Chips({
   names,
   colors,
   more = 0,
@@ -144,10 +145,7 @@ export function EntryValue({
     );
   }
   if (field.type === "file") {
-    const { files: named = [], ...more } = files?.[field.id] ?? {};
-    return (
-      <Chips names={named.map(({ name }) => name)} {...more} short={short} />
-    );
+    return <FileValue held={files?.[field.id]} short={short} />;
   }
   if (field.type !== "lookup" && field.type !== "formula") {
     return <One as={field} value={value} people={people} short={short} />;
