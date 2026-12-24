@@ -49,7 +49,8 @@ const atomView =
     // A click selects the node and must not leave the text; with Strg or Cmd it opens beside it.
     dom.addEventListener("click", (event) => {
       const link = (event.target as Element).closest("a");
-      if (!link || !view.editable) return;
+      // The name in a file block opens the file, the rest of the block selects it.
+      if (!link || !view.editable || type.name === "file") return;
       event.preventDefault();
       if (event.ctrlKey || event.metaKey) {
         window.open(link.href, "_blank", "noopener,noreferrer");
