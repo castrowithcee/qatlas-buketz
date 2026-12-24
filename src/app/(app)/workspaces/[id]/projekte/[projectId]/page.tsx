@@ -13,6 +13,7 @@ import { SavedViews } from "./aufgaben/saved-views";
 import { readView } from "./aufgaben/view-options";
 import { Board } from "./board/board";
 import { boardLanes } from "./board/lanes";
+import { fieldLinks } from "../field-links";
 import { requireProject } from "./project";
 import { TaskTable, type TableGroup } from "./tabelle/table";
 
@@ -56,7 +57,6 @@ export default async function ProjectPage({
     source,
     ...saved,
   };
-  const bar = <SavedViews {...views} />;
 
   if (options.presentation === "board") {
     const groups = await loadTaskGroups(
@@ -99,10 +99,16 @@ export default async function ProjectPage({
     );
     if (!groups) notFound();
     return (
-      <>
-        {bar}
-        <TaskTable {...shared} groups={groups as TableGroup[]} />
-      </>
+      <SavedViews
+        {...views}
+        fieldLinks={await fieldLinks(actor, id, projectId)}
+      >
+        <TaskTable
+          {...shared}
+          groups={groups as TableGroup[]}
+          quickAdd={quickAdd}
+        />
+      </SavedViews>
     );
   }
 
@@ -110,7 +116,7 @@ export default async function ProjectPage({
   if (!groups) notFound();
   return (
     <>
-      {bar}
+      <SavedViews {...views} />
       <TaskList
         {...shared}
         groups={await withSubtasksBelow(actor, projectId, groups)}

@@ -147,7 +147,8 @@ export function ValueForm({
   );
 }
 
-function menuItems(
+/** The choices of a control as the items of a menu. */
+export function menuItems(
   control: Control,
   chosen: string[],
   statuses: StatusEntry[],
@@ -170,7 +171,7 @@ function menuItems(
 }
 
 /** What is chosen once the item was, in the order of the choices. */
-function chosenAfter(
+export function chosenAfter(
   { choices = [], kind }: Control,
   chosen: string[],
   id: string,

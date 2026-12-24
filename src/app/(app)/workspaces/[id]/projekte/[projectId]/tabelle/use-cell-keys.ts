@@ -34,10 +34,14 @@ function neighbour(cell: HTMLElement, key: string): HTMLElement | undefined {
 
 /**
  * Arrow keys between the elements marked with `data-cell`, one in each cell of the table inside the
- * region. All of them are a single stop for Tab. When a refresh takes the focused one away, the
- * focus goes to where it is now, or to what took its place.
+ * region; Tab goes through those that can be opened by itself. When a refresh takes the focused one
+ * away, the focus goes to where it is now, or to what took its place. With `singleStop` all of them
+ * are one stop for Tab, for tables with many rows.
  */
-export function useCellKeys(region: RefObject<HTMLElement | null>) {
+export function useCellKeys(
+  region: RefObject<HTMLElement | null>,
+  { singleStop = false } = {},
+) {
   const active = useRef({ id: "", index: 0 });
   const inside = useRef(false);
 
@@ -56,7 +60,9 @@ export function useCellKeys(region: RefObject<HTMLElement | null>) {
       id: current?.dataset.cell ?? "",
       index: current ? cells.indexOf(current) : 0,
     };
-    for (const cell of cells) cell.tabIndex = cell === current ? 0 : -1;
+    if (singleStop) {
+      for (const cell of cells) cell.tabIndex = cell === current ? 0 : -1;
+    }
     return current;
   }
 
@@ -73,10 +79,20 @@ export function useCellKeys(region: RefObject<HTMLElement | null>) {
       active.current.id = id;
       (mark() ?? region.current!).focus();
     },
+    /** To the next cell that can be opened, or the one before, from the cell with this id. */
+    step(id: string, by: 1 | -1) {
+      const cells = cellsIn(region.current).filter(
+        (cell) =>
+          isShown(cell) && (cell.tabIndex >= 0 || cell.dataset.cell === id),
+      );
+      const at = cells.findIndex((cell) => cell.dataset.cell === id);
+      const next = at < 0 ? undefined : cells[at + by];
+      this.focus(next?.dataset.cell ?? id);
+    },
     region: {
       onFocus({ target }: FocusEvent) {
-        inside.current = true;
         const cell = cellOf(target);
+        inside.current = cell !== null;
         if (!cell) return;
         active.current.id = cell.dataset.cell!;
         mark();

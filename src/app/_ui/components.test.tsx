@@ -52,33 +52,30 @@ describe("page header, table, chip and empty state", () => {
     expect(html.match(/<td[^>]*max-md:hidden/g)).toHaveLength(1);
   });
 
-  it("groups rows, sorts by headings and lets the caller replace the name", () => {
+  it("groups rows and lets the caller replace the name", () => {
     const html = renderToStaticMarkup(
       <DataTable
         label="Projekte"
         groups={[
-          { key: "a", title: "Neu (1)", rows: [{ id: "1" }], footer: "Mehr" },
-          { key: "b", title: "Alt (1)", rows: [{ id: "2" }] },
+          {
+            key: "a",
+            title: "Neu",
+            count: 7,
+            rows: [{ id: "1" }],
+            footer: "Mehr",
+          },
+          { key: "b", title: "Alt", rows: [{ id: "2" }] },
         ]}
         name={({ id }) => `Projekt ${id}`}
-        nameSort={{ href: "/p?richtung=ab", sorted: "ascending" }}
         renderName={({ id }, usual) => (id === "1" ? <input /> : usual)}
-        columns={[
-          {
-            key: "state",
-            title: "Stand",
-            render: () => "x",
-            sort: { href: "/s" },
-          },
-        ]}
+        columns={[{ key: "state", title: "Stand", render: () => "x" }]}
       />,
     );
     expect(html.match(/<tbody/g)).toHaveLength(2);
-    expect(html).toMatch(/<th[^>]*scope="rowgroup"[^>]*colSpan="2"[^>]*>Neu/i);
-    expect(html).toMatch(
-      /<th[^>]*aria-sort="ascending"[^>]*><a[^>]*\/p\?richtung/,
-    );
-    expect(html.match(/aria-sort/g)).toHaveLength(1);
+    expect(html).toMatch(/<th[^>]*scope="rowgroup"[^>]*colSpan="2"/i);
+    expect(html.replace(/<[^>]*>/g, "")).toContain("Neu 7");
+    // Without display options a heading only names its column.
+    expect(html).not.toContain("<button");
     expect(html).toContain("<input/>");
     expect(html).not.toContain("Projekt 1");
     expect(html).toContain("Projekt 2");
