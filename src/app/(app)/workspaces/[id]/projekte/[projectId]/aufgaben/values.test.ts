@@ -3,6 +3,7 @@ import {
   deadlineText,
   labelOf,
   quickAddOf,
+  shortDate,
   withDuties,
   type Control,
 } from "./values";
@@ -34,6 +35,36 @@ describe("deadlineText", () => {
     expect(deadlineText({ at, timeZone: "UTC" }, "open", now).text).toBe(
       "10.03.2026, 08:00 Uhr (UTC)",
     );
+  });
+});
+
+describe("a deadline in the calendar of an account", () => {
+  // 01:30 on the 11th in Berlin, 20:30 on the 10th in New York.
+  const now = new Date("2026-03-11T00:30:00Z");
+
+  it("reads as it falls on the days there", () => {
+    const deadline = { at: "2026-03-10T23:15:00.000Z", timeZone: "UTC" };
+    const there = (zone: string) => [
+      deadlineText(deadline, "open", now, zone).text,
+      shortDate(deadline, now, zone),
+    ];
+    expect(there("Europe/Berlin")).toEqual([
+      "11.03.2026, 00:15 Uhr",
+      "11. März",
+    ]);
+    expect(there("America/New_York")).toEqual([
+      "10.03.2026, 19:15 Uhr",
+      "10. März",
+    ]);
+  });
+
+  it("is overdue once its day is over there", () => {
+    const deadline = { date: "2026-03-10" };
+    const overdue = (zone: string, category = "open") =>
+      deadlineText(deadline, category, now, zone).overdue;
+    expect(overdue("Europe/Berlin")).toBe(true);
+    expect(overdue("America/New_York")).toBe(false);
+    expect(overdue("Europe/Berlin", "done")).toBe(false);
   });
 });
 
