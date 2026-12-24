@@ -54,6 +54,8 @@ export type NavWorkspace = {
   hasShared?: boolean;
   /** Ids of the projects in personal areas that the account sees; `projects` leaves them out. */
   personalProjects?: string[];
+  /** Ids of the own personal area and of the projects in it. */
+  ownPlaces?: string[];
   /** Those in use, as far as the account may see them. */
   bases: (NavPlace & { tables: NavTable[] })[];
 };

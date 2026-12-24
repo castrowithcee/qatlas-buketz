@@ -36,6 +36,7 @@ export function PersonalHeader({
     name: string;
     canEdit: boolean;
     canManage: boolean;
+    own: boolean;
   };
   maxFileBytes: number;
   canAddProjects: boolean;
@@ -68,7 +69,28 @@ export function PersonalHeader({
         back={
           area === "einstellungen"
             ? { href: home, label: `Zurück zu ${personal.name}` }
-            : undefined
+            : area === "uebergeben"
+              ? { href: home, label: `Zurück zu ${personal.name}` }
+              : undefined
+        }
+        menu={
+          personal.own &&
+          isOverview && (
+            <span className="flex size-[32px] shrink-0 pointer-coarse:size-[44px]">
+              <Menu
+                label={`Aktionen für ${personal.name}`}
+                look="quiet"
+                items={[
+                  {
+                    id: "handover",
+                    label: "Mehreres ans Team übergeben",
+                    icon: "users",
+                  },
+                ]}
+                onSelect={() => router.push(`${home}/uebergeben`)}
+              />
+            </span>
+          )
         }
         action={
           isFiles ? (

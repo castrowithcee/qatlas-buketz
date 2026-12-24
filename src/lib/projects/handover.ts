@@ -234,14 +234,14 @@ async function selectReaders(client: PoolClient, plan: Plan) {
     PlaceReader & Record<"gains" | "loses" | "gainsHistory", boolean>
   >(
     `SELECT u.id, u.name, ${EXTERNAL_SQL} AS external,
-            COALESCE(CASE WHEN x.sees THEN r.name ELSE s.name END, wr.name) AS "roleName",
+            COALESCE(CASE WHEN x.sees THEN r.name ELSE s.name END, wr.name, 'Eigene Rolle') AS "roleName",
             x.sees AND NOT x.saw AS gains, x.saw AND NOT x.sees AS loses,
             x.reads_history AND NOT x.read_history AS "gainsHistory"
        FROM project p
       CROSS JOIN LATERAL app.handover_people(p.id, ${CHOICE}) x
        JOIN auth_user u ON u.id = x.account_id
        JOIN workspace_member wm ON wm.workspace_id = p.workspace_id AND wm.user_id = u.id
-       JOIN role wr ON wr.id = wm.role_id
+       LEFT JOIN role wr ON wr.id = wm.role_id
        LEFT JOIN role r ON r.id = x.role_id
        LEFT JOIN LATERAL (${strongestRoleSql("p.id", "u.id")}) s ON true
       WHERE p.id = ANY ($4::uuid[])
@@ -261,12 +261,12 @@ async function selectTaskConsequences(client: PoolClient, plan: Plan) {
   const values = [...choiceOf(plan), plan.projectIds];
   const people = await client.query<PlaceReader & { gains: boolean }>(
     `SELECT u.id, u.name, ${EXTERNAL_SQL} AS external, x.gains,
-            COALESCE(s.name, wr.name) AS "roleName"
+            COALESCE(s.name, wr.name, 'Eigene Rolle') AS "roleName"
        FROM app.handover_task_people($4::uuid[], ${CHOICE}) x
        JOIN project p ON p.id = x.project_id
        JOIN auth_user u ON u.id = x.account_id
        JOIN workspace_member wm ON wm.workspace_id = p.workspace_id AND wm.user_id = u.id
-       JOIN role wr ON wr.id = wm.role_id
+       LEFT JOIN role wr ON wr.id = wm.role_id
        LEFT JOIN LATERAL (${strongestRoleSql("p.id", "u.id")}) s ON true
       ORDER BY ${ORDER}, p.id`,
     values,
