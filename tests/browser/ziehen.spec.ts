@@ -249,7 +249,7 @@ test.describe("with a finger", () => {
     const finger = await hold(page, link);
     await finger.lift();
     await expect(
-      page.getByRole("menu", { name: `Verschieben: ${title}` }),
+      page.getByRole("menu", { name: `Aktionen für ${title}` }),
     ).toBeVisible();
     await expect(page).toHaveURL(`${baseUrl}${member.project.path}`);
   });

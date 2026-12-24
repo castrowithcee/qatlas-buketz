@@ -7,6 +7,7 @@ import { controlClass, Select } from "@/app/_ui/choice";
 import { FieldInput } from "@/app/_ui/field-input";
 import { Field, Notice, SubmitButton } from "@/app/_ui/form";
 import { quickAddAction } from "./actions";
+import type { Presets } from "./presets";
 import type { Choice, QuickAddOptions } from "./values";
 
 /**
@@ -22,6 +23,7 @@ export function QuickAdd({
   status,
   add = quickAddAction,
   title = "",
+  presets = {},
   autoFocus,
   onOpenTask,
 }: {
@@ -38,14 +40,26 @@ export function QuickAdd({
   add?: typeof quickAddAction;
   /** What the title starts with. */
   title?: string;
+  /** What the task gets where nothing else is entered, section and status included. */
+  presets?: Presets;
   /** Takes the focus when the surrounding sheet opens. */
   autoFocus?: boolean;
   /** Closes the surrounding sheet, which would otherwise cover the opened task. */
   onOpenTask?: () => void;
 }) {
   const [state, action, pending] = useActionState(add, null);
-  const values = state?.values ?? {};
+  const values =
+    state?.values ??
+    Object.fromEntries(
+      Object.entries(presets).map(([name, one]) => [name, [one]]),
+    );
   const value = (name: string) => values[name]?.[0] ?? "";
+  const asked = [
+    "section",
+    "priority",
+    ...(options.assignees.length > 0 ? ["assignee"] : []),
+    ...options.required.map(({ name }) => name),
+  ];
   return (
     <div className="flex flex-col gap-2">
       {/* React empties a form after its action. The key fills it with what the action returned. */}
@@ -57,9 +71,19 @@ export function QuickAdd({
         <input type="hidden" name="workspaceId" value={workspaceId} />
         <input type="hidden" name="projectId" value={projectId} />
         {!sections && (
-          <input type="hidden" name="section" value={section ?? ""} />
+          <input
+            type="hidden"
+            name="section"
+            value={section ?? presets.section ?? ""}
+          />
         )}
         {status && <input type="hidden" name="status" value={status} />}
+        {Object.entries(presets).map(
+          ([name, one]) =>
+            !asked.includes(name) && (
+              <input key={name} type="hidden" name={name} value={one} />
+            ),
+        )}
         <Field
           label="Titel"
           name="title"

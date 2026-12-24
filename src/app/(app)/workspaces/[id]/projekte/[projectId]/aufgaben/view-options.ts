@@ -29,6 +29,7 @@ import {
 } from "@/app/_ui/display-options";
 import type { FilterGroup } from "@/app/_ui/filter";
 import type { CatalogEntry } from "@/lib/catalogs";
+import type { Color } from "@/lib/catalogs/rules";
 import type {
   TaskFilter,
   TaskGroup,
@@ -64,7 +65,7 @@ export type ViewSource = {
    */
   acrossProjects?: boolean;
   /** The projects to filter and group by, on that page. */
-  projects?: Choice[];
+  projects?: (Choice & { color?: Color | null })[];
   fields: DisplayField[];
 };
 
