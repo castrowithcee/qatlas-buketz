@@ -27,6 +27,7 @@ import {
   removePageColumn,
   setPageColumnWidth,
 } from "./column-commands";
+import { openImageSheet } from "./files/open";
 import {
   addColumn,
   addRow,
@@ -320,6 +321,16 @@ export function blockMenu(
     ...(level === 0 ? tableEntries(state) : []),
     ...(own?.type.name === "columns" || level === 0
       ? pageColumnEntries(state)
+      : []),
+    ...(own?.type.name === "image"
+      ? [
+          {
+            id: "image",
+            label: "Bildangaben",
+            icon: "edit" as const,
+            change: openImageSheet,
+          },
+        ]
       : []),
     ...(own?.type.name === "callout"
       ? [

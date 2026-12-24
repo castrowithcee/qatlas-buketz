@@ -9,6 +9,10 @@ import { useMedia } from "../use-media";
 import { AgentMarks } from "./agent-marks";
 import { BlockHandle, BlockMenu } from "./block-handle";
 import { createPageEditor } from "./create-editor";
+import type { FilesConfig } from "./files/plugin";
+import { ImageSheet } from "./files/image-sheet";
+import { FilesSheet } from "./files/sheet";
+import { keepFilesOut } from "./files/keep-out";
 import { FormatBar } from "./format-bar";
 import type { Refusal } from "./limits";
 import { pageTools } from "./page-tools";
@@ -51,6 +55,7 @@ export function EditorArea({
   schema,
   words,
   limit,
+  files,
   isWritable,
   loadTitles,
   findTargets,
@@ -66,6 +71,8 @@ export function EditorArea({
   words: AreaWords;
   /** One more limit, see `textLimit`. Stays the same one. */
   limit?: (onRefused: (code: Refusal) => void) => Extension;
+  /** Stays the same one. Without it no files can be attached. */
+  files?: FilesConfig;
   isWritable: boolean;
   loadTitles: LoadTitles;
   /** With it a reference can be inserted. */
@@ -104,8 +111,14 @@ export function EditorArea({
       label: words.field,
       hint: words.hint,
       titles,
+      fileStates: files?.states,
       extensions: [
-        ...pageTools({ schema, titles, onNotice: (it) => notice(it) }),
+        ...pageTools({
+          schema,
+          titles,
+          files,
+          onNotice: (it) => notice(it),
+        }),
         ...(canRefer ? [references] : []),
         ...(limit ? [limit(refuse)] : []),
         ...(presence ? [remoteCursors(presence)] : []),
@@ -126,16 +139,17 @@ export function EditorArea({
       created.destroy();
       editor.current = null;
     };
-  }, [doc, presence, round, schema, words, limit, canRefer]);
+  }, [doc, presence, round, schema, words, limit, files, canRefer]);
 
   useEffect(() => {
     editor.current?.setEditable(isWritable, false);
-  }, [isWritable, doc, presence, round, schema, words, limit, canRefer]);
+  }, [isWritable, doc, presence, round, schema, words, limit, files, canRefer]);
 
   return (
     <div
       ref={area}
       className="relative"
+      {...keepFilesOut}
       onKeyDown={(event) => {
         // It has closed something in the text, and must not close the sheet around it, too.
         if (event.key === "Escape" && event.defaultPrevented) {
@@ -156,6 +170,8 @@ export function EditorArea({
       {ready && isWritable && (
         <>
           <SlashMenu editor={ready} />
+          <FilesSheet editor={ready} />
+          <ImageSheet editor={ready} />
           {findTargets && <ReferenceMenu editor={ready} find={findTargets} />}
           {isTouch ? (
             <TouchBar
