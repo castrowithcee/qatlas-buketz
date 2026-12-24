@@ -163,6 +163,23 @@ describe("files of a teamspace", () => {
     ]);
   });
 
+  it("are found by a part of their name, % and _ standing for themselves", async () => {
+    const names = async (name: string) =>
+      (
+        await get<{ data: FileInfo[] }>(
+          "viewer",
+          `${filesUrl}/search?name=${encodeURIComponent(name)}`,
+        )
+      ).data.map((found) => found.name);
+    expect(await names("lAn.t")).toEqual(["Plan.txt"]);
+    for (const none of ["%", "_", "\\", "nichts"]) {
+      expect(await names(none), none).toEqual([]);
+    }
+    expect(await status(tokens.viewer.token, `${filesUrl}/search?name=`)).toBe(
+      400,
+    );
+  });
+
   it("do not exist for anybody else or for a token of a project", async () => {
     for (const token of [
       tokens.project.token,
@@ -172,6 +189,7 @@ describe("files of a teamspace", () => {
     ]) {
       for (const url of [
         filesUrl,
+        `${filesUrl}/search?name=Plan`,
         fileUrl(file.id),
         `${fileUrl(file.id)}/content`,
       ]) {

@@ -28,6 +28,10 @@ export class PageTitles {
   readonly status = (id: string) =>
     this.statuses.get(keyOf({ kind: "task", id }));
 
+  /** Asks anew with the next `find`, such as for a file that may have been released meanwhile. */
+  readonly forget = (kind: TitleKind, id: string) =>
+    void this.known.delete(keyOf({ kind, id }));
+
   /** Resolves when all of them are known. Null when they are already. */
   find(targets: Target[]): Promise<void> | null {
     const missing = targets.filter((it) => !this.known.has(keyOf(it)));

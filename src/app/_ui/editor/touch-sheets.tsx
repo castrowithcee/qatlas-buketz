@@ -104,7 +104,9 @@ function InsertSheet({ editor }: { editor: Editor }) {
 
 function BlockSheet({ editor }: { editor: Editor }) {
   const close = () => leaveTool(editor);
-  const { title, items, select } = useBlockMenu(editor, close);
+  const { title, items, select } = useBlockMenu(editor, (change) =>
+    leaveTool(editor, change),
+  );
   const menu = useRef<HTMLDivElement>(null);
   // Other items of the same menu: the focus was on one that is gone.
   const shown = items.map((it) => it.id).join();
