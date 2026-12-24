@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
+import { changeBase, getBase, type Base, type BaseChange } from "@/lib/bases";
 import type { Color } from "@/lib/catalogs/rules";
 import {
   changeProject,
@@ -27,8 +28,8 @@ import {
 } from "@/lib/teamspaces";
 import { linksText, parseLinks } from "./link-text";
 
-// The settings of projects and teamspaces, each saved on its own. A value is the text of its input,
-// "" for none, links as JSON. A new setting is an entry in one of the two lists.
+// The settings of places, each saved on its own. A value is the text of its input,
+// "" for none, links as JSON. A new setting is an entry in one of the lists.
 
 type Setting<Place, Change> = {
   read: (place: Place) => string;
@@ -102,6 +103,18 @@ const TEAMSPACE_SETTINGS = {
     change: (id) => ({ responsibleGroupId: id || null }),
   },
 } satisfies Record<string, Setting<Teamspace, TeamspaceChange>>;
+
+const BASE_SETTINGS = {
+  name: { read: (b) => b.name, change: (name) => ({ name }) },
+  description: {
+    read: (b) => b.description,
+    change: (description) => ({ description }),
+  },
+  responsibleGroupId: {
+    read: (b) => b.responsibleGroup?.id ?? "",
+    change: (id) => ({ responsibleGroupId: id || null }),
+  },
+} satisfies Record<string, Setting<Base, BaseChange>>;
 
 export type SettingName =
   keyof typeof PROJECT_SETTINGS | keyof typeof TEAMSPACE_SETTINGS;
@@ -178,6 +191,17 @@ const TEAMSPACE: Kind<Teamspace, TeamspaceChange> = {
     const result = await changeTeamspace(...input);
     return result.status === "changed"
       ? { status: "changed", place: result.teamspace }
+      : result;
+  },
+};
+
+const BASE: Kind<Base, BaseChange> = {
+  settings: BASE_SETTINGS,
+  read: getBase,
+  async change(...input) {
+    const result = await changeBase(...input);
+    return result.status === "changed"
+      ? { status: "changed", place: result.base }
       : result;
   },
 };
@@ -264,7 +288,9 @@ export async function saveSettingAction(
   const rest = [name, value, text("base")] as const;
   return form.has("projectId")
     ? save(PROJECT, who, text("projectId"), ...rest)
-    : save(TEAMSPACE, who, text("teamspaceId"), ...rest);
+    : form.has("baseId")
+      ? save(BASE, who, text("baseId"), ...rest)
+      : save(TEAMSPACE, who, text("teamspaceId"), ...rest);
 }
 
 /** Without JavaScript the inputs of a new link arrive beside the links there are. */

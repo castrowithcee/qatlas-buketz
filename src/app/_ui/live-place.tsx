@@ -8,8 +8,8 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
+import type { PlaceKind } from "@/lib/permissions";
 import { HOME_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
-import type { PagePlace } from "@/lib/pages";
 import { buttonClass } from "./button";
 import {
   followChanges,
@@ -64,7 +64,7 @@ export function LivePlace({
   accountId: string;
   workspaceId: string;
   /** Null for the whole workspace. */
-  place?: PagePlace | null;
+  place?: { kind: PlaceKind; id: string } | null;
   /** Which changes the page shows; by default those of its place. Stable between renders. */
   concerns?: (change: Change) => boolean;
   children: ReactNode;
