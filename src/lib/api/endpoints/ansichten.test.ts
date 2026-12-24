@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  myTaskViewCreationSchema,
   projectViewChangeSchema,
   projectViewCreationSchema,
   projectViewListQuerySchema,
+  viewCreationSchema,
 } from "./ansichten";
+
+describe("a calendar", () => {
+  it("is a view of tasks, but not of the project overview", () => {
+    const view = { name: "A", presentation: "calendar", options: {} };
+    expect(viewCreationSchema.safeParse(view).success).toBe(true);
+    expect(myTaskViewCreationSchema.safeParse(view).success).toBe(true);
+    expect(projectViewCreationSchema.safeParse(view).success).toBe(false);
+  });
+});
 
 describe("the views of the project overview", () => {
   it("take table and board with the options of the overview", () => {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { MORE_PARAM, toSearchParams } from "@/app/_ui/display-options";
+import { getTimeZone } from "@/lib/accounts/time-zone";
 import { projectPath } from "@/lib/auth/routes";
 import { listMoveProjects } from "@/lib/tasks";
 import { withParentLinks, withSubtasksBelow } from "./aufgaben/hierarchy-data";
@@ -14,6 +15,9 @@ import { readView } from "./aufgaben/view-options";
 import { Board } from "./board/board";
 import { boardLanes } from "./board/lanes";
 import { fieldLinks } from "../field-links";
+import { readShown } from "./kalender/address";
+import { Calendar } from "./kalender/calendar";
+import { loadCalendar } from "./kalender/data";
 import { requireProject } from "./project";
 import { TaskTable, type TableGroup } from "./tabelle/table";
 
@@ -82,6 +86,36 @@ export default async function ProjectPage({
           groups={await withParentLinks(actor, projectId, groups)}
           quickAdd={quickAdd}
           sections={sections}
+        />
+      </>
+    );
+  }
+
+  if (options.presentation === "calendar") {
+    const timeZone = await getTimeZone(actor);
+    const shown = readShown(query, timeZone);
+    const month = await loadCalendar(
+      actor,
+      { projectId },
+      source,
+      options,
+      shown,
+      timeZone,
+      more,
+    );
+    if (!month) notFound();
+    const [chosen, undated] = await withSubtasksBelow(actor, projectId, [
+      month.chosen,
+      month.undated,
+    ]);
+    return (
+      <>
+        <SavedViews {...views} carried={shown.params.toString()} />
+        <Calendar
+          {...shared}
+          month={{ ...month, chosen: chosen!, undated: undated! }}
+          canEdit={quickAdd !== null}
+          quickAdd={quickAdd}
         />
       </>
     );

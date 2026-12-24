@@ -15,6 +15,7 @@ import {
 } from "../../../aufgaben/actions";
 import { changeLinkAction, searchTargetsAction } from "@/app/_ui/link-actions";
 import { arrangeAction } from "../../../aufgaben/arrange-actions";
+import { moveDeadlineAction } from "../../../aufgaben/deadline-actions";
 import { moveToProjectAction } from "../../../aufgaben/project-move-actions";
 import { savedViewAction } from "../../../aufgaben/saved-view-actions";
 import { addSubtaskAction } from "../../../aufgaben/subtask-actions";
@@ -23,6 +24,7 @@ import {
   previewDeletionAction,
   restoreTaskAction,
 } from "../../../einstellungen/papierkorb/actions";
+import { dayTasksAction } from "../../../kalender/day-actions";
 import { OpenTask } from "../../../aufgaben/detail/open-task";
 import { isTaskId } from "../../../aufgaben/detail/task-id";
 
@@ -35,8 +37,10 @@ void [
   renameProjectAction,
   addSubtaskAction,
   arrangeAction,
+  dayTasksAction,
   deleteTaskAction,
   fileAction,
+  moveDeadlineAction,
   moveToProjectAction,
   olderPageHistoryAction,
   olderPageVersionsAction,

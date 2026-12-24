@@ -9,7 +9,7 @@ export type TaskProject = {
   fieldIds?: string[];
 };
 
-/** Where list, board and table show tasks: the page of one project, or one over several. */
+/** Where the views show tasks: the page of one project, or one over several. */
 export type TaskPlace = {
   workspaceId: string;
   /** Address of the page, without query. */

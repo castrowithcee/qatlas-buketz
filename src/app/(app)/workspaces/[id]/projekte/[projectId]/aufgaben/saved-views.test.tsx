@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SavedViewItem } from "@/app/_ui/saved-view";
 import { SavedViews } from "./saved-views";
@@ -10,8 +16,9 @@ import {
   type ViewSource,
 } from "./view-options";
 
+const replace = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace, refresh: vi.fn() }),
 }));
 
 // happy-dom has no popover API.
@@ -46,9 +53,10 @@ const item = (id: string, canChange: boolean): SavedViewItem => ({
   ignored: [],
 });
 
-const show = (options: Partial<ViewOptions>) =>
+const show = (options: Partial<ViewOptions>, carried?: string) =>
   render(
     <SavedViews
+      carried={carried}
       path="/workspaces/w/projekte/p"
       act={vi.fn()}
       source={source}
@@ -94,6 +102,35 @@ describe("the bar of views", () => {
     show({});
     expect(screen.queryByText(/weicht von/)).toBeNull();
     expect(screen.queryByRole("button", { name: /entfernen/ })).toBeNull();
+  });
+
+  it("keeps the shown month beside a choice, but not as a change of the view", async () => {
+    const month = "monat=2027-02";
+    const choose = (name: string) =>
+      act(async () => {
+        fireEvent.click(
+          screen.getAllByRole("menuitemradio", { name, hidden: true })[0]!,
+        );
+      });
+    show({ view: "ours", presentation: "board" }, month);
+    expect(screen.queryByText("Verwerfen")).toBeNull();
+    await choose("Absteigend");
+    expect(replace).toHaveBeenLastCalledWith(
+      "/workspaces/w/projekte/p?darstellung=kanban&richtung=ab&ansicht=ours&monat=2027-02",
+      { scroll: false },
+    );
+    // Another presentation shows no month.
+    await choose("Tabelle");
+    expect(replace.mock.lastCall![0]).not.toContain("monat");
+  });
+
+  it("offers a calendar, whose days take the place of groups", () => {
+    show({ presentation: "calendar" });
+    expect(
+      screen.getAllByRole("menuitem", { name: "Kalender", hidden: true }),
+    ).toHaveLength(1);
+    expect(screen.queryByText("Gruppieren nach")).toBeNull();
+    expect(screen.getAllByText("Sortieren nach").length).toBeGreaterThan(0);
   });
 
   it("is quiet while the open view shows what it stores", () => {
