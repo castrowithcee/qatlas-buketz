@@ -17,6 +17,8 @@ export type Outcome = {
   durationMs: number;
   /** Null when the receiver accepted the message. */
   error: DeliveryError | null;
+  /** As the receiver sent it, if it did. */
+  retryAfter?: string;
 };
 
 function errorOf(error: Error & { code?: string }): DeliveryError {
@@ -41,7 +43,7 @@ function errorOfStatus(status: number): DeliveryError | null {
 export function send(
   address: string,
   headers: Record<string, string>,
-  body: string,
+  body: string | Buffer,
   allows: AddressCheck,
   timeoutMs = SEND_TIMEOUT_MS,
 ): Promise<Outcome> {
@@ -51,6 +53,7 @@ export function send(
     const finish = (
       error: DeliveryError | null,
       responseStatus: number | null = null,
+      retryAfter?: string,
     ) =>
       resolve({
         responseStatus,
@@ -58,6 +61,7 @@ export function send(
         durationMs:
           error === "address" ? 0 : Math.round(performance.now() - startedAt),
         error,
+        retryAfter,
       });
     // No name is looked up for an address, so nothing else would check it.
     const literal = literalAddress(url);
@@ -81,7 +85,7 @@ export function send(
       },
       (response) => {
         const status = response.statusCode!;
-        finish(errorOfStatus(status), status);
+        finish(errorOfStatus(status), status, response.headers["retry-after"]);
         response.destroy();
       },
     );

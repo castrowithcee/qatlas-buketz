@@ -20,6 +20,16 @@ export const NOTIFICATION_EVENTS = [
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
+/** Where an account wants to hear of an event. The defaults are in app.notification_default. */
+export type NotificationSetting = {
+  event: NotificationEvent;
+  inApp: boolean;
+  onPhone: boolean;
+};
+/** As in app.sign_up_push_device. */
+export const MAX_PUSH_DEVICES = 10;
+export const PUSH_DEVICE_NAME_MAX_LENGTH = 100;
+
 /** Which reminder of a deadline it is. As in app.notification_task. */
 export const DEADLINE_KINDS = ["tomorrow", "hour", "overdue"] as const;
 export type DeadlineKind = (typeof DEADLINE_KINDS)[number];

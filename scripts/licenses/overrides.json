@@ -51,6 +51,10 @@
     "reason": "No license file and no repository field; its issue tracker is github.com/facebook/react, LICENSE of that repository.",
     "texts": ["packages/react.txt"]
   },
+  "http_ece": {
+    "reason": "No license file in the tarball; LICENSE of github.com/web-push-libs/encrypted-content-encoding.",
+    "texts": ["packages/http-ece.txt"]
+  },
   "pg-types": {
     "reason": "No license file in the tarball or repository; same author and project as node-postgres, its LICENSE.",
     "texts": ["packages/node-postgres.txt"]
@@ -58,6 +62,10 @@
   "pgpass": {
     "reason": "No license file; the License section of the README of github.com/hoegaarden/pgpass.",
     "texts": ["packages/pgpass.txt"]
+  },
+  "proxy-agent-negotiate": {
+    "reason": "No license file in the tarball or for it in the repository; LICENSE of agent-base, same author and repository.",
+    "texts": ["node_modules/agent-base/LICENSE"]
   },
   "saxes": {
     "reason": "No license file in the tarball; LICENSE of github.com/lddubeau/saxes.",

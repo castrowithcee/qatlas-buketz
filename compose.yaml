@@ -150,6 +150,7 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:?MAIL_FROM missing in .env}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VIRUS_SCAN: ${VIRUS_SCAN:-1}
       SOURCE_URL: ${SOURCE_URL:-}
       <<: *storage-env
@@ -188,6 +189,10 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL missing in .env}
       # Decrypts the secrets that sign webhooks.
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET missing in secrets.env}
+      # Signs notifications on phones. Empty: notifications only show in the app.
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      # The contact for push services when PUBLIC_URL is not https.
+      MAIL_FROM: ${MAIL_FROM:-}
       VIRUS_SCAN: ${VIRUS_SCAN:-1}
       <<: *storage-env
     volumes:
