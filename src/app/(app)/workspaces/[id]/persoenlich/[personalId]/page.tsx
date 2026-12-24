@@ -3,8 +3,9 @@ import Link from "next/link";
 import { BoardsSection } from "@/app/_ui/boards/place-boards";
 import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
+import { AreaRules } from "@/app/_ui/inspection/area-rules";
+import { loadAreaRules } from "@/app/_ui/inspection/area-rules-data";
 import { PlacePages } from "@/app/_ui/place-pages";
-import { Disclosure } from "@/app/_ui/section";
 import { encodeCursor } from "@/lib/api/query";
 import { listFilesPage } from "@/lib/files";
 import { personalPath } from "@/lib/auth/routes";
@@ -26,7 +27,8 @@ export default async function PersonalOverviewPage({
 }) {
   const { id, personalId } = await params;
   const { actor, personal } = await requirePersonal(id, personalId);
-  const [files, found, projects] = await Promise.all([
+  const owner = personal.owner?.name ?? "Gelöschtes Konto";
+  const [files, found, projects, rules] = await Promise.all([
     listFilesPage(
       actor,
       { kind: "personal", id: personalId },
@@ -38,25 +40,19 @@ export default async function PersonalOverviewPage({
     ),
     personal.own ? listPersonal(actor, id) : null,
     personal.own ? ownProjects(id) : null,
+    loadAreaRules(actor, id, personal.own ? null : owner),
   ]);
-  const owner = personal.owner?.name ?? "Gelöschtes Konto";
   const items = (files?.items ?? []) as ListedFile[];
 
   return (
     <>
       <div className="text-muted flex flex-col gap-1 text-sm">
-        <p>
+        <div>
           {personal.own
             ? "Diesen Bereich siehst nur du und wen du einlädst."
-            : `${owner} hat dich eingeladen.`}
-        </p>
-        <Disclosure summary="Was gilt hier?" summaryClass="flex w-fit">
-          <p>
-            {personal.own
-              ? "Owner und Admins des Workspace sehen hier weder Inhalte noch Titel. Einladungen kannst du jederzeit zurücknehmen."
-              : `Diesen Bereich sehen nur ${owner} und eingeladene Personen. Owner und Admins des Workspace sehen ihn ohne Einladung nicht.`}
-          </p>
-        </Disclosure>
+            : `${owner} hat dich eingeladen.`}{" "}
+          {rules && <AreaRules rules={rules} />}
+        </div>
         {personal.ownerLost && (
           <p className="text-fg">
             {personal.own

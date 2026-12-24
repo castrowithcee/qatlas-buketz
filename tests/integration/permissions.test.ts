@@ -130,7 +130,7 @@ describe("permission assignment", () => {
     expect(rows).toEqual([
       "admin:bases.create,groups.manage,members.manage,personal.use,projects.create,roles.manage,teamspaces.create,usage.view,workspace_catalog.manage,workspace_settings.manage",
       "member:bases.create,personal.use,projects.create,teamspaces.create",
-      "owner:bases.create,groups.manage,members.manage,personal.use,places.manage,projects.create,roles.manage,teamspaces.create,usage.view,workspace_catalog.manage,workspace_settings.manage",
+      "owner:bases.create,groups.manage,members.manage,personal.inspect,personal.use,places.manage,projects.create,roles.manage,teamspaces.create,usage.view,workspace_catalog.manage,workspace_settings.manage",
     ]);
   });
 
@@ -138,7 +138,7 @@ describe("permission assignment", () => {
     for (const permission of WORKSPACE_PERMISSIONS) {
       expect(can(ids.owner, ids.w1, permission)).toContain("can=true");
       expect(can(ids.admin, ids.w1, permission)).toContain(
-        `can=${permission !== "places.manage"}`,
+        `can=${!["places.manage", "personal.inspect"].includes(permission)}`,
       );
     }
     expect(can(ids.member, ids.w1, "projects.create")).toContain("can=true");

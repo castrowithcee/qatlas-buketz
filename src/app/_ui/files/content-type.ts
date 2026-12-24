@@ -13,8 +13,11 @@ export const hasPreview = (contentType: string) =>
   MEDIA_CONTENT_TYPES.has(contentType);
 
 /** To show in place. The fragment makes a browser ask again after a new version. */
-export const imageUrl = (file: string, version: number) =>
-  `${fileContentPath(file)}?disposition=inline#v${version}`;
+export const imageUrl = (
+  file: string,
+  version: number,
+  contentPath = fileContentPath(file),
+) => `${contentPath}?disposition=inline#v${version}`;
 
 export function iconOf({
   kind,

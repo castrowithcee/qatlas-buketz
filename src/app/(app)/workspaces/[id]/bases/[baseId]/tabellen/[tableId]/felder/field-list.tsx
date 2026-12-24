@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/app/_ui/button";
 import { controlClass, Select } from "@/app/_ui/choice";
 import { DeleteBaseSheet } from "@/app/_ui/delete-base";
 import { DragArea, DragHandle } from "@/app/_ui/drag";
@@ -132,14 +133,14 @@ export function FieldList({
               <li
                 key={field.id}
                 data-drag-item={sortable ? field.id : undefined}
-                className="flex min-h-14 items-center gap-2 py-1"
+                className={`flex min-h-14 items-center gap-2 py-1 ${field.type === "formula" ? "flex-wrap" : ""}`}
               >
                 {sortable && <DragHandle />}
                 <Icon
                   name={BASE_FIELD_TYPE_ICONS[field.type]}
                   className="text-muted size-4 shrink-0"
                 />
-                <div className="flex min-w-0 flex-1 flex-col text-sm">
+                <div className="flex min-w-0 flex-[1_1_8rem] flex-col text-sm">
                   {renaming?.id === field.id ? (
                     <Rename
                       name={renaming.name}
@@ -162,12 +163,24 @@ export function FieldList({
                   <span className="text-muted wrap-anywhere">
                     {field.detail ?? typeText(field)}
                   </span>
+                  {field.written && (
+                    <span className="formula-example">{field.written}</span>
+                  )}
                   {field.description !== "" && (
                     <span className="wrap-anywhere whitespace-pre-wrap">
                       {field.description}
                     </span>
                   )}
                 </div>
+                {canManage && field.type === "formula" && (
+                  <Button
+                    aria-label={`Formel von ${field.name} bearbeiten`}
+                    onClick={() => setEditing(field.id)}
+                    className="shrink-0 noscript:hidden"
+                  >
+                    Bearbeiten
+                  </Button>
+                )}
                 {canManage && (
                   <span data-drag-menu className="flex shrink-0">
                     {script && (

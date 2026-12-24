@@ -1,5 +1,5 @@
 import type { NodeViewConstructor } from "@tiptap/pm/view";
-import type { FormulaPlace } from "@/lib/formulas";
+import type { FormulaPiece, FormulaPlace } from "@/lib/formulas";
 import { BASE_FIELD_TYPE_ICONS } from "../field-type-labels";
 import type { IconName } from "../icons";
 import type { FieldPath } from "./document";
@@ -56,6 +56,26 @@ export function chipLook(
         ? { label, icon: "lock", state: "hidden" }
         : { label, icon, state: "present" };
 }
+
+/** How a part of a formula is shown. */
+export const classOf = (piece: FormulaPiece): string | null => {
+  switch (piece.kind) {
+    case "bracket":
+      return `formula-bracket-${piece.depth % 3}`;
+    case "boolean":
+      return "formula-number";
+    case "text":
+      return "formula-string";
+    case "comma":
+    case "dot":
+      return "formula-operator";
+    case "space":
+    case "bad":
+      return null;
+    default:
+      return `formula-${piece.kind}`;
+  }
+};
 
 /** Shows a field as its decoration says. A screen reader reads the name alone. */
 export const chipView =

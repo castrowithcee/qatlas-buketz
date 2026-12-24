@@ -19,6 +19,9 @@ export const WORKSPACE_PERMISSIONS = [
   "bases.create",
   // A personal area of the own. Without it an existing one can only be read, also by those invited.
   "personal.use",
+  // Looking into the personal area of somebody else with a reason, see src/lib/inspection. Never counts
+  // for an instance admin or a token.
+  "personal.inspect",
   // What makes an owner: the rights of a manager in every place of the workspace.
   "places.manage",
 ] as const;
