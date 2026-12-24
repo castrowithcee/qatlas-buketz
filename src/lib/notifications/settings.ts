@@ -4,6 +4,7 @@ import {
   NOTIFICATION_EVENTS,
   type NotificationEvent,
   type NotificationSetting,
+  type ToldEvent,
 } from "./rules";
 
 /**
@@ -12,12 +13,14 @@ import {
  */
 
 /** For every event, or for some, in the order of NOTIFICATION_EVENTS. */
-export function getNotificationSettings(
+export function getNotificationSettings<
+  Event extends ToldEvent = NotificationEvent,
+>(
   actor: Actor,
-  events: readonly NotificationEvent[] = NOTIFICATION_EVENTS,
-): Promise<NotificationSetting[]> {
+  events: readonly Event[] = NOTIFICATION_EVENTS as readonly ToldEvent[] as readonly Event[],
+): Promise<NotificationSetting<Event>[]> {
   return withActingAccount(actor, async (client) => {
-    const { rows } = await client.query<NotificationSetting>(
+    const { rows } = await client.query<NotificationSetting<Event>>(
       `SELECT e.event, c.in_app AS "inApp", c.on_phone AS "onPhone"
          FROM unnest($2::text[]) WITH ORDINALITY AS e (event, place)
         CROSS JOIN LATERAL app.notification_channels($1::uuid, e.event) c

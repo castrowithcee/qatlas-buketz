@@ -1,12 +1,14 @@
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { prepareRestore, type Target } from "./collab";
+import { prepareRestore, type Source, type Target } from "./collab";
 import { EMPTY_STATE, selectRevision } from "./content-sql";
 import {
   checkEditable,
   type ContentRefusal,
+  type NewContent,
   type PreparedChange,
 } from "./content-write";
+import { FORMAT_VERSION } from "./format/types";
 import { UUID } from "./read";
 
 /**
@@ -37,27 +39,50 @@ export async function prepareBlocks(
       : { status: "revision_expired" as const };
   });
   if (base.status !== "ok") return base;
-  const result = await prepareRestore({
-    base: base.source,
-    version: { json },
-  });
+  const result = await convert(base.source, json);
+  return result.status === "refused"
+    ? result
+    : {
+        status: "prepared",
+        prepared: { base: revision, ...result.content, newTargets },
+      };
+}
+
+/** The same for a page that does not exist yet and copies the content of another one. */
+export async function prepareNewBlocks({
+  json,
+  newTargets,
+}: {
+  json: string;
+  newTargets: Target[];
+}): Promise<
+  | { status: "prepared"; content: NewContent }
+  | Extract<ContentRefusal, { status: "refused" }>
+> {
+  const empty = { format: FORMAT_VERSION, updates: [EMPTY_STATE] };
+  const result = await convert(empty, json);
+  if (result.status === "refused") return result;
+  const content = { ...result.content, newTargets, isCopy: true };
+  return { status: "prepared", content };
+}
+
+async function convert(base: Source, json: string) {
+  const result = await prepareRestore({ base, version: { json } });
   if (!result.ok) {
     if (result.error.code === "invalid_state") {
       throw new Error("The stored page cannot be read");
     }
-    return { status: "refused", error: result.error };
+    return { status: "refused" as const, error: result.error };
   }
   const { change, plan, changes, converted } = result;
   const isChanged = change.update.length > EMPTY_STATE.length;
   return {
-    status: "prepared",
-    prepared: {
-      base: revision,
+    status: "converted" as const,
+    content: {
       converted,
       change: isChanged ? change : null,
       plan,
       changes,
-      newTargets,
       notes: [],
       omittedNotes: 0,
     },
