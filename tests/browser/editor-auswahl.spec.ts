@@ -51,14 +51,6 @@ const modifier = async (page: Page) =>
     ? "Meta"
     : "Control";
 
-/** Chromium ignores Home right after a click, and the cursor of somebody else that arrives may undo it. */
-const toStart = (page: Page) =>
-  expect(async () => {
-    await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("Home");
-    expect(await page.evaluate(() => getSelection()?.anchorOffset)).toBe(0);
-  }).toPass();
-
 /** Drags the mouse from the beginning of one element to the end of another one. */
 async function drag(page: Page, from: Locator, to: Locator) {
   const start = (await from.boundingBox())!;
@@ -183,14 +175,13 @@ test("turns a paragraph that somebody else has changed meanwhile", async ({
   const { path } = await addPage(page, member, "Absatz");
   await page.goto(path);
   const text = field(page);
-  await text.getByText("Absatz").click();
-  await toStart(page);
+  // Without a click the cursor is at the beginning.
+  await text.focus();
   await page.keyboard.press("Shift+End");
   await expect(bar(page)).toBeVisible();
 
   const other = await openBeside(page, path);
-  await field(other).getByText("Absatz").click();
-  await toStart(other);
+  await field(other).focus();
   await other.keyboard.type("Neuer ");
   await expect(text).toContainText("Neuer Absatz");
 
