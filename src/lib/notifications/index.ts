@@ -76,7 +76,7 @@ export type Notification = {
    * alone. With a single one it is also in taskId.
    */
   deadlines: { taskId: string; title: string; kind: DeadlineKind }[] | null;
-  /** Only of an inspection of a personal area or of the rules for it. */
+  /** Only of an inspection of a personal area, of the rules for it or of the deletion of one. */
   inspection: NotifiedInspection | null;
   /** The day of the last event in UTC. */
   createdOn: string;
@@ -86,7 +86,7 @@ export type Notification = {
   readAt: string | null;
 };
 export type NotifiedInspection = {
-  /** Null for a rule. */
+  /** Null for a rule and for a deletion. */
   id: string | null;
   kind: InspectionEventKind;
   /** Null when it is about the area of the account itself. */
@@ -99,6 +99,7 @@ export type NotifiedInspection = {
   closedAt: string | null;
   rule: InspectionRule | null;
   value: string | null;
+  /** Of a deletion the day it was announced for. */
   appliesAt: string | null;
 };
 /** The place of a notification in the list, newest first. */
@@ -153,8 +154,9 @@ export function listNotifications(
               e.table_id AS "baseTableId", b.id AS "baseId", b.name AS "baseName",
               COALESCE(n.comment_id, n.base_comment_id) AS "commentId", n.block_id AS "blockId", ${utcDate("n.created_at")} AS "createdOn",
               CASE WHEN ie.id IS NOT NULL THEN json_build_object('id', i.id, 'kind', ie.kind,
-                'memberName', CASE WHEN i.member_id <> n.account_id THEN
-                  (SELECT u.name FROM auth_user u WHERE u.id = i.member_id) END,
+                'memberName', CASE WHEN COALESCE(ie.member_id, i.member_id) <> n.account_id THEN COALESCE(
+                  (SELECT u.name FROM auth_user u WHERE u.id = COALESCE(ie.member_id, i.member_id)),
+                  'Gelöschtes Konto') END,
                 'own', COALESCE(i.account_id = n.account_id, false), 'reason', i.reason,
                 'openedAt', ${instant("i.opened_at")}, 'endsAt', ${instant("i.ends_at")},
                 'closedAt', ${instant("i.closed_at")}, 'rule', ie.rule, 'value', ie.new_value,

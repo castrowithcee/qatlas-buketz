@@ -15,6 +15,8 @@ import {
   type InspectionRules,
 } from "@/lib/inspection";
 import { INSPECTION_REASON_MAX_LENGTH } from "@/lib/inspection/rules";
+import { changeDepartureDays, extendFormerArea } from "@/lib/personal";
+import type { DepartureDays } from "@/lib/personal/departure-rules";
 import { fromLocalTime } from "@/lib/tasks/local-time";
 
 export type InspectionAnswer = { tone: "info" | "error"; message: string };
@@ -166,4 +168,51 @@ export async function changeInspectionRuleAction(
   }
   refresh();
   return { tone: "info", message: "Gespeichert." };
+}
+
+const IMPOSSIBLE = "Dieser Wert ist nicht möglich.";
+
+export async function changeDepartureDaysAction(
+  workspaceId: string,
+  days: DepartureDays,
+): Promise<InspectionAnswer> {
+  const actor = await sessionActor();
+  if (!actor) return { tone: "error", message: SIGNED_OUT };
+  const { status } = await changeDepartureDays(actor, workspaceId, days);
+  if (status !== "changed") {
+    return {
+      tone: "error",
+      message: status === "invalid" ? IMPOSSIBLE : DENIED[status],
+    };
+  }
+  refresh();
+  return { tone: "info", message: "Gespeichert." };
+}
+
+export async function extendFormerAreaAction(
+  workspaceId: string,
+  areaId: string,
+  days: DepartureDays,
+): Promise<InspectionAnswer> {
+  const actor = await sessionActor();
+  if (!actor) return { tone: "error", message: SIGNED_OUT };
+  const { status } = await extendFormerArea(actor, workspaceId, areaId, days);
+  if (status === "extended") {
+    refresh();
+    return { tone: "info", message: "Frist verlängert." };
+  }
+  if (status === "deleting" || status === "not_found") {
+    refresh();
+    return {
+      tone: "error",
+      message:
+        status === "deleting"
+          ? "Der Bereich wird schon gelöscht."
+          : "Diesen Bereich gibt es hier nicht mehr.",
+    };
+  }
+  return {
+    tone: "error",
+    message: status === "invalid" ? IMPOSSIBLE : DENIED[status],
+  };
 }

@@ -4,6 +4,8 @@ import { withActingAccount } from "@/lib/db";
 import { clientHasWorkspacePermission } from "@/lib/permissions";
 import { strongestRoleSql } from "@/lib/places";
 
+export * from "./departure";
+export * from "./departure-rules";
 export * from "./members";
 
 /**

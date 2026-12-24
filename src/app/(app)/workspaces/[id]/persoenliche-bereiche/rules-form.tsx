@@ -6,6 +6,7 @@ import { Segmented, Select, SwitchMark } from "@/app/_ui/choice";
 import { ConfirmSheet } from "@/app/_ui/confirm-sheet";
 import { Notice, SubmitButton, TextArea } from "@/app/_ui/form";
 import {
+  changeDepartureDaysAction,
   changeInspectionRuleAction,
   type InspectionAnswer,
 } from "@/app/_ui/inspection/actions";
@@ -18,6 +19,12 @@ import {
   type InspectionRule,
 } from "@/lib/inspection/rules";
 import { RULE_LABELS, RULE_VALUES } from "@/lib/inspection/text";
+import {
+  DEPARTURE_DAYS,
+  type DepartureDays,
+} from "@/lib/personal/departure-rules";
+
+const DEPARTURE_LABEL = "Nach dem Ausscheiden";
 
 /** From strict to loose, but the shortest time first. */
 const optionsOf = (rule: InspectionRule) =>
@@ -49,12 +56,17 @@ export function RuleRows({
   settings: { rules, waiting },
   timeZone,
   hasOpen,
+  departureDays,
+  children,
 }: {
   workspaceId: string;
   settings: InspectionSettings;
   timeZone: string;
   /** Whether somebody looks into an area just now. */
   hasOpen: boolean;
+  departureDays: DepartureDays | null;
+  /** Stands between the rules of the access and the times. */
+  children?: ReactNode;
 }) {
   const [asked, setAsked] = useState<{
     rule: InspectionRule;
@@ -63,20 +75,20 @@ export function RuleRows({
   const [answer, setAnswer] = useState<InspectionAnswer | null>(null);
   const [isBusy, setBusy] = useState(false);
 
-  async function save(rule: InspectionRule, value: string) {
+  async function send(change: () => Promise<InspectionAnswer>) {
     if (isBusy) return;
     setBusy(true);
     setAnswer(null);
     setAnswer(
-      await changeInspectionRuleAction(workspaceId, { [rule]: value }).catch(
-        () => ({
-          tone: "error" as const,
-          message: "Das hat nicht geklappt. Versuche es noch einmal.",
-        }),
-      ),
+      await change().catch(() => ({
+        tone: "error" as const,
+        message: "Das hat nicht geklappt. Versuche es noch einmal.",
+      })),
     );
     setBusy(false);
   }
+  const save = (rule: InspectionRule, value: string) =>
+    send(() => changeInspectionRuleAction(workspaceId, { [rule]: value }));
   const isLooser = asked && loosens(asked.rule, rules[asked.rule], asked.value);
   function choose(rule: InspectionRule, value: string) {
     const isWaiting = waiting.some(
@@ -162,6 +174,40 @@ export function RuleRows({
             )}
             {row("notify", segments("notify"))}
           </>
+        )}
+      </div>
+      {children}
+      <h2 className="text-base font-semibold">Fristen</h2>
+      <div className="divide-rule border-rule divide-y border-y">
+        {departureDays !== null && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+            <span className="flex min-w-0 flex-[1_1_14rem] flex-col">
+              <b className="font-semibold">{DEPARTURE_LABEL}</b>
+              <span className="text-muted text-[0.8125rem]">
+                So lange bleibt der Bereich erhalten, danach wird er gelöscht.
+                Eine kürzere Frist gilt nicht für schon Ausgeschiedene.
+              </span>
+            </span>
+            <span className="min-w-0">
+              <Select
+                label={DEPARTURE_LABEL}
+                hideLabel
+                options={DEPARTURE_DAYS.map((days) => ({
+                  id: String(days),
+                  name: `${days} Tage`,
+                }))}
+                value={String(departureDays)}
+                onChange={({ target }) =>
+                  void send(() =>
+                    changeDepartureDaysAction(
+                      workspaceId,
+                      Number(target.value) as DepartureDays,
+                    ),
+                  )
+                }
+              />
+            </span>
+          </div>
         )}
         {row(
           "keep_months",
