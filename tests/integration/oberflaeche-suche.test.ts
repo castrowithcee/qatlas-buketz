@@ -4,6 +4,7 @@ import {
   previewRestoreAction,
   restoreAction,
   restoreTargetsAction,
+  takeBackRestoreAction,
 } from "@/app/(app)/papierkorb/actions";
 import { currentActor } from "@/app/(app)/own-workspaces";
 import { listRestoreTargets } from "@/lib/search";
@@ -324,5 +325,10 @@ describe("restoring from the trash", () => {
       status: "refused",
       gone: true,
     });
+    const shown = { kind: "task" as const, id: ids.a, version: 1 };
+    expect(await takeBackRestoreAction(shown)).toMatchObject({ ok: false });
+    expect(
+      sql(`SELECT deleted_at IS NULL FROM app.task WHERE id = '${ids.a}';`),
+    ).toBe("t");
   });
 });

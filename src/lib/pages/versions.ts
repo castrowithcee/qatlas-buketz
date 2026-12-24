@@ -100,6 +100,62 @@ export function listPageVersions(
   });
 }
 
+/** A version, or an entry without content, which only tells of a new page, title or type. */
+export type PageHistoryEntry = PageVersion & {
+  hasContent: boolean;
+  /** Title and type of the entry before, null for the first one. */
+  before: { title: string; type: string } | null;
+};
+
+export type ListPageHistoryResult =
+  { status: "ok"; items: PageHistoryEntry[]; next: number | null } | Refused;
+
+/**
+ * Everything stored about the changes of a page, the newest first. after is the number of an entry.
+ * An entry with content that also has another title or type is about both.
+ */
+export function listPageHistory(
+  actor: Actor,
+  pageId: string,
+  input: {
+    limit: number;
+    after: number | null;
+    /** All entries without it. */
+    about?: "content" | "details";
+  },
+): Promise<ListPageHistoryResult> {
+  if (!UUID.test(pageId)) return Promise.resolve({ status: "not_found" });
+  const about = {
+    content: `(${VERSION_HAS_CONTENT} OR b.number IS NULL)`,
+    details: "(b.title <> v.title OR b.type_id <> v.type_id)",
+  };
+  return withActingAccount(actor, async (client) => {
+    const access = await checkHistory(client, pageId);
+    if (access.status !== "ok") return access;
+    const { rows } = await client.query<PageHistoryEntry>(
+      `SELECT ${VERSION_COLUMNS}, ${VERSION_HAS_CONTENT} AS "hasContent",
+              CASE WHEN b.number IS NOT NULL
+                   THEN json_build_object('title', b.title, 'type', b.type_id) END AS before
+         FROM page_version v
+         LEFT JOIN LATERAL (
+           SELECT o.number, o.title, o.type_id FROM page_version o
+            WHERE o.page_id = v.page_id AND o.number < v.number
+            ORDER BY o.number DESC LIMIT 1) b ON true
+        WHERE v.page_id = $1 AND ($2::integer IS NULL OR v.number < $2)
+          AND ${input.about ? about[input.about] : "true"}
+        ORDER BY v.number DESC
+        LIMIT $3`,
+      [pageId, input.after, input.limit + 1],
+    );
+    const items = rows.slice(0, input.limit);
+    return {
+      status: "ok" as const,
+      items,
+      next: rows.length > input.limit ? items.at(-1)!.number : null,
+    };
+  });
+}
+
 export type StoredVersion = {
   title: string;
   type: string;

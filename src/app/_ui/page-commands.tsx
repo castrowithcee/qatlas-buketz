@@ -34,6 +34,7 @@ import {
   shownPage,
   usePageTrees,
 } from "./page-tree-store";
+import { RowPulled } from "./swipe-row";
 import { offerUndo } from "./undo";
 
 /** The page as it was shown when its menu was used. */
@@ -489,6 +490,7 @@ export function PageMenu({
   const commands = useContext(Context);
   // A level may hold hundreds of rows, so the items come with the first click.
   const [used, setUsed] = useState(false);
+  const isPulled = useContext(RowPulled);
   const parent = parents.at(-1) ?? null;
   const way = parents.map(({ id }) => id);
   const editItems = (
@@ -582,7 +584,7 @@ export function PageMenu({
         icon="actions"
         // In pixels: with large text it would take the room of the title.
         className="min-w-[32px]! shrink-0 px-0! pointer-coarse:min-w-[44px]!"
-        items={used ? items : []}
+        items={used || isPulled ? items : []}
         onSelect={(chosen) => items.find(({ id }) => id === chosen)!.run()}
       />
     </span>

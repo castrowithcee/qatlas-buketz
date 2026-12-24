@@ -234,6 +234,8 @@ export function MonthDays({
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
         onTouchCancel={() => (touch.current = null)}
+        // There it leads to the month before.
+        data-no-edge-back
         className={`[touch-action:pan-y_pinch-zoom] ${className}`}
       >
         {children}

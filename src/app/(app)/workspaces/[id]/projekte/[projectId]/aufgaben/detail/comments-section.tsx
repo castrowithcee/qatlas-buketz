@@ -12,7 +12,12 @@ export async function CommentsSection({
   task,
   focus,
 }: TaskContext) {
-  const page = await commentPage(actor, task.id, null, focus?.commentId);
+  const page = await commentPage(
+    actor,
+    task.id,
+    { after: null },
+    focus?.commentId,
+  );
   if (!page) return <TornStand />;
   return (
     <CommentList

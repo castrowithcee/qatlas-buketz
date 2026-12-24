@@ -36,9 +36,10 @@ import {
 import { TaskDragArea } from "../aufgaben/project-move";
 import { ProjectMoves } from "../aufgaben/project-moves";
 import { StatusChangeProvider } from "../aufgaben/status-change";
-import { statusOf } from "../aufgaben/task-facts";
+import { checkedStatus, statusOf } from "../aufgaben/task-facts";
 import { TaskItemMenu } from "../aufgaben/task-item-menu";
 import { menuTaskOf, TaskMenus } from "../aufgaben/task-menus";
+import { TaskSwipe } from "../aufgaben/task-swipe";
 import type { QuickAddOptions } from "../aufgaben/values";
 import {
   displayChoices,
@@ -302,7 +303,13 @@ function TaskRow({
       })}
       <MenuCell>
         {project.canEdit && (
-          <TaskItemMenu entry={row} task={menuTaskOf(place, task)} />
+          <TaskSwipe
+            task={menuTaskOf(place, task)}
+            next={checkedStatus(task, source)?.id}
+            done={task.statusCategory === "done"}
+          >
+            <TaskItemMenu entry={row} task={menuTaskOf(place, task)} />
+          </TaskSwipe>
         )}
       </MenuCell>
     </>

@@ -21,7 +21,7 @@ const LIMITED_ROUTES: LimitedRoute[] = [
   {
     // Answered by the redirects of next.config.ts, before the proxy. Their target is limited.
     pattern:
-      /^\/workspaces\/[^/]+\/(projekte\/[^/]+\/(board|tabelle)|wissen\/[^/]+\/mitglieder)$/,
+      /^\/workspaces\/[^/]+\/(projekte\/[^/]+\/(board|tabelle)|wissen\/[^/]+\/mitglieder|(projekte\/[^/]+\/dokumentation|wissen\/[^/]+\/seiten)\/[^/]+\/versionen(\/[^/]+)?)$/,
     limit: "redirects of former addresses",
     by: "static",
   },
