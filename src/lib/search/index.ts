@@ -30,7 +30,8 @@ export type { Excerpt, TextMatch } from "./excerpt";
 /**
  * The search over all workspaces of the account. app.search finds the objects and checks the rights,
  * what is shown of them is read under row level security. What is in the trash has an index and a
- * way of its own, app.search_trash, and is only for those who may edit where it was.
+ * way of its own, app.search_trash, and is only for those who may edit where it was. A deleted place
+ * is only for those who may restore it, and what is in it for nobody.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -93,7 +94,7 @@ export type Deletion = {
   below: number;
   /** The one whose deletion took this one along. Null when the actor may not restore that one. */
   deletedWith: string | null;
-  /** Where it was and the actor sees it. */
+  /** Where it was and the actor sees it. Of a place itself nothing. */
   places: { id: string; kind: PlaceKind; name: string }[];
   hiddenPlaces: number;
   version: number;
@@ -339,19 +340,23 @@ const CONTENT_SQL = `
    CROSS JOIN LATERAL (SELECT greatest(s.start, f.at - ${EXCERPT_LEAD}) AS start) x
    ORDER BY h.n`;
 
-// Under the policy of app.search_trash_entry, which asks for project.edit and for the end anew.
+// Under the policy of app.search_trash_entry, which asks for the right and for the end anew. Of a deleted
+// place, which is its own place, that is all there is to read.
 const TRASH_SQL = `
   WITH hit AS (
     SELECT a.n, h.*
       FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS a (hit, n)
-     CROSS JOIN LATERAL jsonb_to_record(a.hit) AS h (kind text, id uuid, place uuid, places uuid[],
+     CROSS JOIN LATERAL jsonb_to_record(a.hit) AS h (kind text, id uuid, place uuid, archived boolean, places uuid[],
        "hiddenPlaces" integer, below integer, "deletedWith" uuid, sees boolean)
   )
   SELECT e.kind, e.object_id AS id, e.title, true AS "ownTitle", NULL AS parent, NULL AS path,
          (SELECT json_build_object('id', t.id, 'name', t.name) FROM page_type t WHERE t.id = e.type_id)
            AS "pageType",
          json_build_object('id', w.id, 'name', w.name) AS workspace,
-         json_build_object('id', p.id, 'kind', p.kind, 'name', ${placeNameSql("p", "pe")}, 'archived', pe.archived) AS place,
+         CASE WHEN h.place = h.id
+              THEN json_build_object('id', h.id, 'kind', h.kind, 'name', e.title, 'archived', h.archived)
+              ELSE json_build_object('id', p.id, 'kind', p.kind, 'name', ${placeNameSql("p", "pe")}, 'archived', pe.archived) END
+           AS place,
          ${utcDate("e.deleted_at")} AS "updatedOn",
          d.at AS "updatedAt",
          d.person,
@@ -378,8 +383,8 @@ const TRASH_SQL = `
     FROM hit h
     JOIN search_trash_entry e ON e.kind = h.kind AND e.object_id = h.id
     JOIN workspace w ON w.id = e.workspace_id
-    JOIN place p ON p.id = h.place
-    JOIN search_entry pe ON pe.kind = p.kind AND pe.object_id = p.id
+    LEFT JOIN place p ON p.id = h.place
+    LEFT JOIN search_entry pe ON pe.kind = p.kind AND pe.object_id = p.id
    CROSS JOIN LATERAL (
      SELECT CASE WHEN h.sees THEN ${instant("e.deleted_at")} END AS at,
             CASE WHEN h.sees THEN ${entryActor("e", "deleted_by", "deleted_token_name")} END AS person,
@@ -387,4 +392,5 @@ const TRASH_SQL = `
                  ELSE ${restorableDay("e.workspace_id", "e.deleted_at")} END AS until) d
    CROSS JOIN LATERAL (
      SELECT greatest(1, coalesce(regexp_instr(e.body, $2::text, 1, 1, 0, 'i'), 0) - ${EXCERPT_LEAD}) AS start) x
+   WHERE pe.object_id IS NOT NULL OR h.place = h.id
    ORDER BY h.n`;

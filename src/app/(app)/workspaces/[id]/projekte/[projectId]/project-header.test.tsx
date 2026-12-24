@@ -65,6 +65,7 @@ describe("the header of a project", () => {
       "Beobachten",
       "Stummschalten",
       "Archivieren",
+      "Löschen",
     ]);
     expect(screen.getByRole("link", { name: "Aufgabe" })).toBeTruthy();
     expect(screen.queryByText("Archiviert")).toBeNull();

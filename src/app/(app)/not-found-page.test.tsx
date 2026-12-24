@@ -9,6 +9,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QUIET_MS } from "@/app/_ui/follow-changes";
 import { readChanges, writeChange } from "@/app/_ui/local-changes";
 import { handOver } from "@/app/_ui/own-text";
 import { dropUnsent, projectKey, taskKey, useSave } from "@/app/_ui/use-save";
@@ -110,6 +111,48 @@ describe("NotFoundPage", () => {
     await open("/workspaces/w/projekte/p", 404);
     expect(offered()).toEqual([]);
     expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["loads a place that was restored", [], 1],
+    ["keeps the texts all the same", [{ label: "Titel", text: "Eins" }], 0],
+  ])("%s", async (_, texts, times) => {
+    const sources: EventTarget[] = [];
+    vi.stubGlobal(
+      "EventSource",
+      class extends EventTarget {
+        constructor() {
+          super();
+          sources.push(this);
+        }
+        close() {}
+      },
+    );
+    const reload = vi
+      .spyOn(window.location, "reload")
+      .mockImplementation(() => {});
+    sessionStorage.setItem("buketz.unsent:lost:a", JSON.stringify(texts));
+    await open("/workspaces/w/bases/b/tabellen/t", 404);
+    const send = (type: string, data: object) =>
+      sources.at(-1)?.dispatchEvent(
+        new MessageEvent(type, {
+          data: JSON.stringify(data),
+          lastEventId: "c",
+        }),
+      );
+    send("cursor", {});
+    await act(() => new Promise((done) => setTimeout(done, QUIET_MS + 50)));
+    expect(reload).not.toHaveBeenCalled();
+    send("change", {
+      type: "base",
+      id: "b",
+      baseId: "b",
+      kind: "access_gained",
+    });
+    await act(() => new Promise((done) => setTimeout(done, QUIET_MS + 50)));
+    expect(reload).toHaveBeenCalledTimes(times);
+    expect(offered()).toHaveLength(texts.length);
+    reload.mockRestore();
   });
 
   it("goes on to the address where the texts are awaited", async () => {

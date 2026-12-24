@@ -14,7 +14,7 @@ import {
   markReadAction,
   markUnreadAction,
   removeAction,
-  restoreAction,
+  restoreNotificationAction,
 } from "./actions";
 import type { NotificationItem } from "./data";
 
@@ -37,7 +37,7 @@ async function markUnread(id: string, unread: boolean) {
 }
 
 async function restore(id: string, unread: boolean) {
-  const done = await restoreAction(id, unread);
+  const done = await restoreNotificationAction(id, unread);
   if (done === null) return { ok: false, message: FAILED };
   notificationsChanged([id], unread && done ? "unread" : "read");
   return { ok: true, message: "Der Hinweis ist wieder da." };

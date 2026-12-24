@@ -30,7 +30,10 @@ export async function removeAction(notificationId: string) {
 }
 
 /** See restoreNotification. */
-export async function restoreAction(notificationId: string, unread: boolean) {
+export async function restoreNotificationAction(
+  notificationId: string,
+  unread: boolean,
+) {
   const who = await sessionActor();
   if (!who) return null;
   return restoreNotification(who, String(notificationId), unread === true);

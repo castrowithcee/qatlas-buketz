@@ -90,6 +90,7 @@ describe("the list of teamspaces", () => {
     expect(itemsOf("Aktionen für Vertrieb")).toEqual([
       ...MANAGED,
       "Archivieren",
+      "Löschen",
     ]);
     expect(itemsOf("Aktionen für Leer")).toEqual([
       "Personen",
@@ -97,7 +98,7 @@ describe("the list of teamspaces", () => {
       "Seiten importieren",
       "Link kopieren",
     ]);
-    expect(itemsOf("Aktionen für Alt")).toEqual(MANAGED);
+    expect(itemsOf("Aktionen für Alt")).toEqual([...MANAGED, "Löschen"]);
   });
 });
 
@@ -121,7 +122,7 @@ describe("the header of a teamspace", () => {
     header(true);
     expect(screen.getByRole("heading", { name: "Vertrieb" })).toBeTruthy();
     expect(links()).toEqual(["Zurück zum Wissen", "Wissen", "Seite"]);
-    expect(itemsOf(menu)).toEqual([...MANAGED, "Archivieren"]);
+    expect(itemsOf(menu)).toEqual([...MANAGED, "Archivieren", "Löschen"]);
   });
 
   it("offers a reader no change", () => {
