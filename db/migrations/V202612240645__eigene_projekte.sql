@@ -1787,3 +1787,22 @@ AS $$
      AND (p.kind = 'base'
        OR p.id <> ALL (ARRAY(SELECT app.places_with_permission('project.view'))))
 $$;
+
+-- As before, but a token that leaves personal areas out includes no project in one.
+CREATE OR REPLACE FUNCTION app.may_mention(writer uuid, token uuid, account uuid, of_task uuid, of_page uuid) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+      FROM (SELECT tp.project_id AS id, tp.workspace_id FROM app.task_project tp WHERE tp.task_id = of_task
+            UNION ALL
+            SELECT p.place_id, p.workspace_id FROM app.page p WHERE p.id = of_page) o
+     WHERE (token IS NULL OR EXISTS (
+             SELECT 1 FROM app.api_token t
+              WHERE t.id = token AND (t.workspace_ids IS NULL OR o.workspace_id = ANY (t.workspace_ids)
+                OR o.id = ANY (t.project_ids))
+                AND NOT (t.excludes_personal AND app.is_private_place(o.id))))
+       AND app.account_has_place_permission(writer, o.id, 'project.view')
+       AND app.account_has_place_permission(account, o.id, 'project.view'))
+$$;
