@@ -85,6 +85,10 @@ DECLARE
   tasks CONSTANT uuid[] := ARRAY(SELECT DISTINCT c.task_id FROM changed c);
   lost jsonb;
 BEGIN
+  -- The trigger also fires for a statement without rows, such as the one below.
+  IF cardinality(tasks) = 0 THEN
+    RETURN NULL;
+  END IF;
   -- Two projects at the same time do not see each other otherwise. A new task has no row yet.
   PERFORM 1 FROM app.task t WHERE t.id = ANY (tasks) ORDER BY t.id FOR NO KEY UPDATE;
   IF TG_OP = 'DELETE' THEN
