@@ -72,6 +72,7 @@ export function DeleteSheet({
   onClose,
 }: SheetProps) {
   const [asked, setAsked] = useState(deletion!);
+  const [version, setVersion] = useState(page.version);
   const [error, setError] = useState<string>();
   const { subpages, until } = asked;
   return (
@@ -82,11 +83,14 @@ export function DeleteSheet({
       error={error}
       onClose={onClose}
       onSend={async () => {
-        const answer = await send("remove", page, {
-          subpages: String(subpages),
-        });
+        const answer = await send(
+          "remove",
+          { id: page.id, version },
+          { subpages: String(subpages) },
+        );
         if (answer.status === "done") return onDone(answer);
         setError(answer.message);
+        if ("now" in answer && answer.now) setVersion(answer.now.version);
         if (answer.status === "deletion") setAsked(answer);
       }}
     >

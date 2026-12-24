@@ -453,6 +453,14 @@ describe("deleting a page", () => {
     });
     await submit("Löschen");
     expect(dialog()).toContain("Hat sich geändert.");
+    // Somebody changed it: the next try is on top of that.
+    answer = () => ({
+      status: "refused",
+      message: "Inzwischen geändert.",
+      now: { title: "Seite a", type: "n", typeName: "Notiz", version: 6 },
+    });
+    await submit("Löschen");
+    expect(dialog()).toContain("Inzwischen geändert.");
     answer = () => ({
       status: "done",
       message: "Weg.",
@@ -464,8 +472,12 @@ describe("deleting a page", () => {
       undefined,
       "1",
       "2",
+      "2",
     ]);
-    expect(asked.at(-1)).toMatchObject({ openPageId: `${run}a1` });
+    expect(asked.at(-1)).toMatchObject({
+      openPageId: `${run}a1`,
+      version: "6",
+    });
     expect(router.replace).toHaveBeenCalledWith("/oben");
     expect(screen.queryByRole("dialog")).toBeNull();
   });

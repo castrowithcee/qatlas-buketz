@@ -173,20 +173,30 @@ describe("deleting a page", () => {
   });
 
   it("leads away from an open page that goes along, and only then", async () => {
-    const remove = (openPageId: string, key: Key = "b1", subpages = "1") =>
-      ask("remove", key, { openPageId, subpages });
-    expect(await remove(pages.c)).not.toContain('"href"');
+    /** Where the answer leads. The page that comes with a refresh holds links, too. */
+    const leadsTo = async (
+      openPageId: string,
+      key: Key = "b1",
+      subpages = "1",
+    ) => {
+      const answer = await ask("remove", key, { openPageId, subpages });
+      expect(answer).toContain(DONE);
+      return answer.match(
+        /"status":"done","message":"[^"]*","href":"([^"]*)"/,
+      )?.[1];
+    };
+    expect(await leadsTo(pages.c)).toBeUndefined();
     await ask("restore", "b1");
-    expect(await remove(pages.b2)).toContain(`"href":"${docs}/${pages.b}"`);
+    expect(await leadsTo(pages.b2)).toBe(`${docs}/${pages.b}`);
     await ask("restore", "b1");
-    expect(await remove(pages.b2, "b", "2")).toContain(`"href":"${docs}"`);
+    expect(await leadsTo(pages.b2, "b", "2")).toBe(docs);
     await ask("restore", "b");
     expect(tree()).toBe(ALL);
   });
 
   it("refuses an old version, a page of another place and who only reads", async () => {
     for (const [answer, reason] of [
-      [await ask("remove", "a", { version: "1" }), "inzwischen geändert"],
+      [await ask("remove", "a", { version: "7" }), "inzwischen geändert"],
       [await ask("remove", "t"), "gibt es hier nicht mehr"],
       [await ask("remove", "a", {}, "reader"), "fehlt dir die Berechtigung"],
     ] as const) {

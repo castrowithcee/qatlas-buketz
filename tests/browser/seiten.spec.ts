@@ -95,6 +95,8 @@ test("deletes an open page with its subpage and takes it back", async ({
   await expect(sheet.getByText("1 Unterseite geht mit.")).toBeVisible();
   await sheet.getByRole("button", { name: "Löschen" }).tap();
   await expect(page).toHaveURL(new RegExp(`${docs}$`));
+  // Not lost with the page.
+  await expect(page.locator("body")).not.toBeFocused();
   await expect(work.getByText("Diese Seite wurde gelöscht.")).toBeVisible();
 
   await page.getByRole("button", { name: "Rückgängig" }).tap();

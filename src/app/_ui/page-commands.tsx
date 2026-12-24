@@ -14,6 +14,7 @@ import {
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
 import { newPagePath, pagePath } from "@/lib/auth/routes";
 import type { PagePlace, PageSteps } from "@/lib/pages";
+import { CONTENT_ID } from "./content-id";
 import { dropZone, type Drop, type DropZone } from "./drag";
 import { Notice } from "./form";
 import { Menu } from "./menu";
@@ -256,7 +257,13 @@ export function PageCommands({
     // Its row is gone, so the focus goes to the box around the pages.
     awaited.current = { id: page.id, until: Date.now() + FOCUS_WAIT_MS };
     reloadPlace(place.id);
-    if (href) router.replace(href);
+    if (href) {
+      router.replace(href);
+      // This box goes with the page. Once the sheet has given the focus back.
+      setTimeout(() =>
+        document.getElementById(CONTENT_ID)?.focus({ preventScroll: true }),
+      );
+    }
     offerUndo({
       text: message,
       undo: async () => {
