@@ -43,7 +43,11 @@ class Session {
         const out = this.buffer.slice(0, at);
         this.buffer = this.buffer.slice(at + sentinel.length);
         if (/^ERROR:/m.test(out)) {
-          throw new Error(out.trim());
+          // The SQLSTATE that operations ask for, as the driver reports it.
+          const code = out.includes("violates unique constraint")
+            ? "23505"
+            : undefined;
+          throw Object.assign(new Error(out.trim()), { code });
         }
         return out;
       }
