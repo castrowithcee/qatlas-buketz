@@ -41,6 +41,7 @@ const REFUSALS = {
   archived: "Die Base ist archiviert.",
   invalid_name: `Der Name ist leer oder länger als ${ENTRY_NAME_MAX_LENGTH} Zeichen.`,
   invalid_description: `Die Beschreibung ist länger als ${BASE_DESCRIPTION_MAX_LENGTH} Zeichen.`,
+  invalid_label: "Die Beschriftung ist leer oder länger als 50 Zeichen.",
   invalid_format: "Die Währung braucht drei Großbuchstaben, etwa EUR.",
   invalid_default: "Der Standardwert passt nicht zum Typ.",
   computed_type: "Dieser Typ kennt weder Pflicht noch Standardwert.",
@@ -61,11 +62,7 @@ const refusal = (status: string): string =>
 
 /** Links, what is read through them and formulas are not created here. */
 const CREATABLE = BASE_FIELD_TYPES.filter(
-  (type) =>
-    type !== "link" &&
-    type !== "lookup" &&
-    type !== "formula" &&
-    type !== "button",
+  (type) => type !== "link" && type !== "lookup" && type !== "formula",
 );
 
 /** The ids of a place; whether the table belongs to the base and so on, the operations check. */
@@ -119,6 +116,9 @@ export async function createBaseFieldAction(
     description: field(form, "description").replace(/\r\n/g, "\n"),
     type,
     format: type === "number" ? formatOf(form) : null,
+    // Without one the operation takes the name.
+    label:
+      type === "button" ? field(form, "label").trim() || undefined : undefined,
     required: field(form, "required") === "true",
     defaultValue: defaultOf(type, form),
   });
@@ -178,6 +178,7 @@ export async function changeBaseFieldAction(
       change.description = field(form, "description").replace(/\r\n/g, "\n");
     }
     if (form.has("format")) change.format = formatOf(form);
+    if (form.has("label")) change.label = field(form, "label");
     if (form.has("required")) {
       change.required = field(form, "required") === "true";
     }

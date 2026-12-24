@@ -1,20 +1,24 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Icon } from "@/app/_ui/icons";
-import { OlderButton } from "@/app/_ui/older-button";
-import { Sheet } from "@/app/_ui/sheet";
-import { useOlder } from "@/app/_ui/use-older";
-import { loadRunsAction } from "./actions";
-import type { RunItem } from "./rule-data";
+import { Icon } from "../icons";
+import { OlderButton } from "../older-button";
+import { Sheet } from "../sheet";
+import { useOlder } from "../use-older";
+import type { RunPage } from "./types";
 
-type Page = { items: RunItem[]; next: string | null };
-type Of = { workspaceId: string; projectId: string; ruleId: string };
+type Load = (after: string | null) => Promise<RunPage | null>;
 
-function Runs({ first, ...of }: Of & { first: Page }) {
-  const list = useOlder(first, (after) =>
-    loadRunsAction(of.workspaceId, of.projectId, of.ruleId, after),
-  );
+function Runs({
+  first,
+  load,
+  hidden,
+}: {
+  first: RunPage;
+  load: Load;
+  hidden: string;
+}) {
+  const list = useOlder(first, load);
   return (
     <>
       {list.items.length === 0 ? (
@@ -35,17 +39,18 @@ function Runs({ first, ...of }: Of & { first: Page }) {
                 </span>
                 <span className="text-muted">{run.time}</span>
               </p>
-              {run.task ? (
-                // A full load: the window would stay over a task that opens beside the page.
+              {run.target ? (
+                // A full load: the window would stay over what opens beside the page.
                 <a
-                  href={run.task.href}
+                  href={run.target.href}
                   className="min-h-target flex items-center wrap-anywhere underline"
                 >
-                  {run.task.title}
+                  {run.target.title}
                 </a>
               ) : (
-                <p className="text-muted">Aufgabe nicht sichtbar</p>
+                <p className="text-muted">{hidden}</p>
               )}
+              {run.by && <p className="text-muted wrap-anywhere">{run.by}</p>}
               {run.reason && (
                 <p className="text-muted wrap-anywhere">{run.reason}</p>
               )}
@@ -60,14 +65,22 @@ function Runs({ first, ...of }: Of & { first: Page }) {
 
 export function RunLog({
   title,
+  load,
+  hidden,
   onClose,
-  ...of
-}: Of & { title: string; onClose: () => void }) {
-  const [first, setFirst] = useState<Page | "failed" | null>(null);
-  const { workspaceId, projectId, ruleId } = of;
+}: {
+  title: string;
+  load: Load;
+  /** In place of what set off a run and is not seen. */
+  hidden: string;
+  onClose: () => void;
+}) {
+  const [first, setFirst] = useState<RunPage | "failed" | null>(null);
+  // Of one window, so the first page is asked for once.
+  const [ask] = useState(() => load);
   useEffect(() => {
     let isOpen = true;
-    loadRunsAction(workspaceId, projectId, ruleId, null)
+    ask(null)
       .catch(() => null)
       .then((page) => {
         if (isOpen) setFirst(page ?? "failed");
@@ -75,7 +88,7 @@ export function RunLog({
     return () => {
       isOpen = false;
     };
-  }, [workspaceId, projectId, ruleId]);
+  }, [ask]);
   return (
     <Sheet title="Protokoll" onClose={onClose}>
       <p className="text-sm wrap-anywhere">{title}</p>
@@ -89,7 +102,7 @@ export function RunLog({
           Das Protokoll lässt sich nicht laden.
         </p>
       ) : (
-        <Runs {...of} first={first} />
+        <Runs first={first} load={load} hidden={hidden} />
       )}
     </Sheet>
   );
