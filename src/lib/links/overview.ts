@@ -60,6 +60,8 @@ const EDITABLE_SQL: Record<LinkKind, string> = {
   teamspace: "SELECT app.has_place_permission($1, 'project.edit') AS editable",
   board: `SELECT app.has_place_permission(place_id, 'project.edit') AS editable
             FROM board WHERE id = $1`,
+  base_entry: `SELECT app.has_place_permission(base_id, 'project.edit') AS editable
+                 FROM base_entry WHERE id = $1`,
 };
 
 /** Null when the actor does not see the object. `only` leaves out links to other kinds. */

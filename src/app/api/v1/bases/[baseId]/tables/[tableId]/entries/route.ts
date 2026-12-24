@@ -38,6 +38,9 @@ export const GET = apiRoute(
       filter: query.filter,
       sort,
       fieldIds,
+      descriptions: ["description", "descriptionRevision"].some((name) =>
+        fields.includes(name),
+      ),
       limit: query.limit,
       after: query.cursor
         ? decodeCursor(query.cursor, baseEntryCursorSchema(tableId, sort))

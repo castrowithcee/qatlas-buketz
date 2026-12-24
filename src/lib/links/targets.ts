@@ -2,7 +2,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { search } from "@/lib/search";
 import type { PageSymbol } from "@/lib/symbols/rules";
-import type { LinkKind, LinkTarget } from "./address";
+import type { LinkKind, LinkTarget, TargetKind } from "./address";
 import { seesObject, UUID } from "./read";
 
 /**
@@ -28,6 +28,7 @@ const WORKSPACE_SQL: Record<LinkKind, string> = {
   project: `SELECT workspace_id AS id FROM project WHERE id = $1`,
   board: `SELECT workspace_id AS id FROM board WHERE id = $1`,
   teamspace: `SELECT workspace_id AS id FROM teamspace WHERE id = $1`,
+  base_entry: `SELECT workspace_id AS id FROM base_entry WHERE id = $1`,
 };
 
 /** The places an object lies in, of objects given as two arrays of kinds and ids. */
@@ -38,13 +39,14 @@ const PLACES_SQL = (kinds: string, ids: string) =>
       SELECT place_id FROM page WHERE o.kind = 'page' AND page.id = o.id
       UNION ALL SELECT project_id FROM task_project WHERE o.kind = 'task' AND task_id = o.id AND grants
       UNION ALL SELECT place_id FROM board WHERE o.kind = 'board' AND board.id = o.id
+      UNION ALL SELECT base_id FROM base_entry WHERE o.kind = 'base_entry' AND base_entry.id = o.id
       UNION ALL SELECT o.id WHERE o.kind IN ('project', 'teamspace')) l`;
 
 /** Null when the actor does not see the source. */
 export async function findLinkTargets(
   actor: Actor,
-  source: LinkTarget,
-  input: { text: string; kinds: LinkKind[] },
+  source: { kind: LinkKind; id: string },
+  input: { text: string; kinds: TargetKind[] },
 ): Promise<TargetHit[] | null> {
   if (!UUID.test(source.id)) return null;
   const workspaceId = await withActingAccount(actor, async (client) => {
@@ -99,7 +101,7 @@ export async function findLinkTargets(
     return new Set(rows.map(({ id }) => id));
   });
   return hits.map((hit) => ({
-    kind: hit.kind as LinkKind,
+    kind: hit.kind as TargetKind,
     id: hit.id,
     title: hit.title,
     symbol: hit.symbol,

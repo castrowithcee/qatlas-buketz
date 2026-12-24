@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import { readAuthEnv } from "@/lib/auth/config";
 import { runAtEnd } from "@/lib/db";
-import type { LinkKind } from "./address";
+import type { LinkKind, LinkTarget } from "./address";
 import {
   findDescriptionLinks,
   listBlockFiles,
@@ -34,6 +34,12 @@ export async function recordLinkChanges(
   });
 }
 
+/** What a description links to. Every address of an object holds this, so a text without it needs no parsing. */
+export const linksOfDescription = (description: string): LinkTarget[] =>
+  description.includes("/workspaces/")
+    ? findDescriptionLinks(description, readAuthEnv().publicUrl)
+    : [];
+
 /**
  * Derives the references of a task from its description, in the transaction that writes it. Returns
  * the other ends that changed, for recordLinkChanges.
@@ -43,13 +49,26 @@ export async function setTaskReferences(
   taskId: string,
   description: string,
 ): Promise<ChangedEnd[]> {
-  // Every address of an object holds this, so a text without it needs no parsing.
-  const targets = description.includes("/workspaces/")
-    ? findDescriptionLinks(description, readAuthEnv().publicUrl)
-    : [];
+  const targets = linksOfDescription(description);
   const { rows } = await client.query<ChangedEnd>(
     `SELECT end_kind AS kind, end_id AS id FROM app.set_task_references($1, $2, $3)`,
     [taskId, targets.map(({ kind }) => kind), targets.map(({ id }) => id)],
+  );
+  return rows;
+}
+
+/** The same for entries of a table of a base, with what linksOfDescription found in their new texts. */
+export async function setEntryReferences(
+  client: Client,
+  tableId: string,
+  entries: { id: string; references: LinkTarget[] }[],
+): Promise<ChangedEnd[]> {
+  const { rows } = await client.query<ChangedEnd>(
+    `SELECT end_kind AS kind, end_id AS id FROM app.set_entry_references($1, $2::jsonb)`,
+    [
+      tableId,
+      JSON.stringify(entries.map(({ id, references }) => ({ id, references }))),
+    ],
   );
   return rows;
 }

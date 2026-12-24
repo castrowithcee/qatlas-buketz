@@ -120,6 +120,9 @@ export async function withActingAccount<T>(
   }
 }
 
+/** For operations that hand the client on. What opens a transaction of its own does not join this one. */
+export const withSharedTransaction = withActingAccount;
+
 /** Without an account and in a transaction of its own. */
 export async function query(text: string, values?: unknown[]) {
   const session = new Session();

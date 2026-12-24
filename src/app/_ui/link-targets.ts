@@ -11,4 +11,5 @@ export const KIND_NAMES: Record<LinkKind, string> = {
   project: "Projekt",
   board: "Board",
   teamspace: "Teamspace",
+  base_entry: "Eintrag",
 };
