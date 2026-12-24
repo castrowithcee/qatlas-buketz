@@ -13,6 +13,7 @@ export const SEARCH_KINDS = [
   "personal",
   "file",
   "page",
+  "board",
   "base_table",
   "base_field",
   "base_entry",

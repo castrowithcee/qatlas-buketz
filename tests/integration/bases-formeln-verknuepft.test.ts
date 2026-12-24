@@ -33,6 +33,26 @@ import { baseUrl, psql, psqlSession, waitFor } from "./stack";
 // runtime role through psql-db.ts, the worker is the one of the stack.
 vi.mock("@/lib/db", async () => import("./psql-db"));
 
+// What the formulas of one entry take on the clock of takingTime, whatever the machine needs.
+const clock = vi.hoisted(() => ({ now: 0, perEntry: 0 }));
+vi.mock("@/lib/bases/formula-values", async (original) => {
+  const all = await original<typeof import("@/lib/bases/formula-values")>();
+  const calculateEntry: typeof all.calculateEntry = (...input) => {
+    clock.now += clock.perEntry;
+    return all.calculateEntry(...input);
+  };
+  return { ...all, calculateEntry };
+});
+async function takingTime<T>(perEntry: number, act: () => Promise<T>) {
+  clock.perEntry = perEntry;
+  const now = vi.spyOn(performance, "now").mockImplementation(() => clock.now);
+  try {
+    return await act();
+  } finally {
+    now.mockRestore();
+  }
+}
+
 const run = randomBytes(4).toString("hex");
 const names = [
   "manager", // of every base
@@ -576,11 +596,7 @@ describe("filters, orders, groups and summaries", () => {
 
   it("are refused when they take too long, and never answered in part", async () => {
     const { orders, amount } = await setup();
-    const slow = await calculate(
-      orders,
-      "Langsam",
-      'SUM(MAP(SPLIT(REPT("7,", 9000), ","), VALUE(current) + 0.1)) + COUNTA({Ware})',
-    );
+    const slow = await calculate(orders, "Langsam", "Menge + COUNTA({Ware})");
     await write(
       orders,
       Array.from({ length: 1000 }, (_, n) => ({ [amount]: n })),
@@ -588,28 +604,43 @@ describe("filters, orders, groups and summaries", () => {
     const { base, table } = orders;
     const sort = [{ fieldId: slow, descending: true }];
     const list = (query: Query) =>
-      listBaseEntries(manager, base, table, {
-        limit: 5,
-        after: null,
-        ...query,
-      });
+      takingTime(100, () =>
+        listBaseEntries(manager, base, table, {
+          limit: 5,
+          after: null,
+          ...query,
+        }),
+      );
     expect(await list({ sort })).toEqual({ status: "too_slow" });
     // The other conditions make it less.
     expect(await list({ sort, filter: [when(amount, "lt", 2)] })).toMatchObject(
       { status: "ok", items: [{}, {}] },
     );
-    const window = await readBaseEntries(manager, base, table, {
-      offset: 0,
-      limit: 200,
-      fieldIds: [slow],
-    });
-    if (window.status !== "ok") throw new Error(window.status);
-    expect(window.items[0]!.values[slow]).toBe(63_900);
-    expect(told(window.items.at(-1)!, slow)).toMatchObject({
-      status: "error",
-      code: "limit",
-      message: expect.stringContaining("dauert zu lange"),
-    });
+    // Not in the order in which the database has them.
+    for (const descending of [true, false]) {
+      const window = await takingTime(100, () =>
+        readBaseEntries(manager, base, table, {
+          offset: 0,
+          limit: 200,
+          fieldIds: [slow],
+          sort: [{ fieldId: amount, descending }],
+        }),
+      );
+      if (window.status !== "ok") throw new Error(window.status);
+      expect(window.items).toHaveLength(200);
+      // One second is enough for ten of them, the first that somebody sees.
+      window.items.forEach((entry, at) => {
+        if (at < 10) {
+          expect(told(entry, slow), `${at}`).toBe(descending ? 999 - at : at);
+        } else {
+          expect(told(entry, slow), `${at}`).toMatchObject({
+            status: "error",
+            code: "limit",
+            message: expect.stringContaining("dauert zu lange"),
+          });
+        }
+      });
+    }
   }, 120_000);
 });
 

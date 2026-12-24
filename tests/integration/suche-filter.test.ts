@@ -132,6 +132,7 @@ describe("the numbers", () => {
       base: exactly(0),
       personal: exactly(0),
       page: exactly(0),
+      board: exactly(0),
       base_table: exactly(0),
       base_field: exactly(0),
       base_entry: exactly(0),

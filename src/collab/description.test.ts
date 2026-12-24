@@ -108,6 +108,11 @@ vi.mock("@/lib/auth/access", () => ({
     };
   },
 }));
+// No board is opened here.
+vi.mock("@/lib/boards", () => ({
+  checkLiveBoardAccess: undefined,
+  readLiveBoardAgentChanges: undefined,
+}));
 vi.mock("@/lib/pages", () => {
   const pages = operations("pages");
   return {

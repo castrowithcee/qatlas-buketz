@@ -2,6 +2,7 @@ import type { SearchChoices, SearchCount, SearchFilter } from "@/lib/search";
 import { SEARCH_MAX_COUNT, type SearchKind } from "@/lib/search/kinds";
 import type { FilterValue } from "../filter";
 import type { IconName } from "../icons";
+import { SHOWS_BOARDS } from "../shows-boards";
 import type { SignKind } from "../symbol";
 
 /**
@@ -47,7 +48,7 @@ export const TRASH_KINDS: Partial<
   base_entry: { places: [] },
 };
 
-/** Every kind belongs to one tab. */
+/** Every kind that is shown belongs to one tab. */
 export const SEARCH_TABS: {
   id: string;
   name: string;
@@ -55,6 +56,9 @@ export const SEARCH_TABS: {
 }[] = [
   { id: "aufgaben", name: "Aufgaben", kinds: ["task"] },
   { id: "seiten", name: "Seiten", kinds: ["page"] },
+  ...(SHOWS_BOARDS
+    ? [{ id: "boards", name: "Boards", kinds: ["board" as const] }]
+    : []),
   { id: "dateien", name: "Dateien", kinds: ["file"] },
   { id: "kommentare", name: "Kommentare", kinds: ["comment"] },
   {
@@ -68,6 +72,8 @@ export const SEARCH_TABS: {
     kinds: ["base_table", "base_field", "base_entry"],
   },
 ];
+
+export const SHOWN_KINDS = SEARCH_TABS.flatMap(({ kinds }) => kinds);
 
 export function sumCounts(
   counts: Record<SearchKind, SearchCount>,
@@ -257,7 +263,7 @@ export function searchFilter(
     place: filters.ort?.filter((id) => id !== SHARED),
     shared: filters.ort?.includes(SHARED),
     person: filters.person,
-    kind: SEARCH_TABS.find(({ id }) => id === tab)?.kinds.slice(),
+    kind: [...(SEARCH_TABS.find(({ id }) => id === tab)?.kinds ?? SHOWN_KINDS)],
     from: ago(period?.from),
     until: ago(period?.until),
     titleOnly,

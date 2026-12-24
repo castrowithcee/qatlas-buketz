@@ -5,6 +5,8 @@ import {
   clientHasPlacePermission,
   type ContentPlaceKind,
 } from "@/lib/permissions";
+import { pageSymbol, pageSymbolSql } from "@/lib/symbols/read";
+import type { PageSymbol } from "@/lib/symbols/rules";
 import { instant, utcDate } from "@/lib/tasks/sql";
 
 /**
@@ -44,7 +46,9 @@ export type Board = {
   updatedByToken: string | null;
   updatedAt: string | null;
 };
-export type BoardField = keyof Board;
+/** With what is only read when it is asked for. */
+export type ListedBoard = Board & { symbol: PageSymbol | null };
+export type BoardField = keyof ListedBoard;
 
 const forHistory = (value: string) =>
   `CASE WHEN b.place_id IN (SELECT app.places_with_permission('project.history')) THEN ${value} END`;
@@ -68,8 +72,11 @@ const FIELD_SQL: Record<BoardField, string> = {
   updatedBy: forHistory("b.updated_by"),
   updatedByToken: forHistory("b.updated_by_token"),
   updatedAt: forHistory(instant("b.updated_at")),
+  symbol: pageSymbolSql("b.id"),
 };
-const FIELDS = Object.keys(FIELD_SQL) as BoardField[];
+const FIELDS = (Object.keys(FIELD_SQL) as BoardField[]).filter(
+  (field) => field !== "symbol",
+);
 
 const columns = (fields: readonly BoardField[]) =>
   fields.map((field) => `${FIELD_SQL[field]} AS "${field}"`).join(", ");
@@ -111,7 +118,7 @@ type BoardListInput = {
   fields: readonly BoardField[];
 };
 export type BoardPage = {
-  items: Partial<Board>[];
+  items: Partial<ListedBoard>[];
   /** Where the next page starts; null on the last page. */
   next: BoardCursor | null;
 };
@@ -126,7 +133,7 @@ async function selectPage(
   const { rows } = await client.query<{
     id: string;
     key: string;
-    json: Partial<Board>;
+    json: Partial<ListedBoard>;
   }>(
     `SELECT b.id, b.name_key AS key,
             (SELECT row_to_json(f) FROM (SELECT ${columns(fields)}) f) AS json
@@ -140,7 +147,9 @@ async function selectPage(
   const items = rows.slice(0, limit);
   const last = items.at(-1);
   return {
-    items: items.map(({ json }) => json),
+    items: items.map(({ json }) =>
+      json.symbol ? { ...json, symbol: pageSymbol(json.symbol) } : json,
+    ),
     next: last && rows.length > limit ? { name: last.key, id: last.id } : null,
   };
 }

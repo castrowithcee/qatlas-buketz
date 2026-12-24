@@ -35,7 +35,7 @@ const hitShape = {
   titleMatches: matchesSchema,
   symbol: shownSymbolSchema.meta({
     description:
-      "What stands beside the name of a page, project, teamspace or base. null without a symbol, for other kinds, in the trash and for a page that is only shared.",
+      "What stands beside the name of a page, board, project, teamspace or base. null without a symbol, for other kinds, in the trash and for a page that is only shared.",
   }),
   parent: z.object({ kind: kindSchema, id: z.uuid() }).nullable().meta({
     description:
@@ -82,7 +82,7 @@ const hitShape = {
   }),
   updatedOn: z.string().meta({
     description:
-      "Date of the last change in UTC, YYYY-MM-DD. Of a page also that of its content. In the trash that of the deletion.",
+      "Date of the last change in UTC, YYYY-MM-DD. Of a page or board also that of its content. In the trash that of the deletion.",
   }),
   updatedAt: z.string().nullable().meta({
     description:
@@ -90,7 +90,7 @@ const hitShape = {
   }),
   person: authorSchema.nullable().meta({
     description:
-      "Who made it, of a file who made its current version, of a page who last changed its title, type or content, in the trash who deleted it. null without the right to see the history of the place, except for a comment, and where nobody is recorded.",
+      "Who made it, of a file who made its current version, of a page or board who last changed it or its content, in the trash who deleted it. null without the right to see the history of the place, except for a comment, and where nobody is recorded.",
   }),
   deletion: z
     .object({
@@ -218,7 +218,7 @@ const countSchema = z.object({
 });
 
 const SEARCH_DESCRIPTION = [
-  "Searches tasks, comments, projects, teamspaces, bases, personal areas, files and pages in all workspaces of the account at once, by relevance: titles before texts, among equals what changed last first. Without q: everything, what changed last first. Only what the account sees is found and counted. Filters all have to match, several values of one filter mean any of them. A value that does not exist and one that the account does not see both match nothing.",
+  "Searches tasks, comments, projects, teamspaces, bases, personal areas, files, pages and boards in all workspaces of the account at once, by relevance: titles before texts, among equals what changed last first. Without q: everything, what changed last first. Only what the account sees is found and counted. Filters all have to match, several values of one filter mean any of them. A value that does not exist and one that the account does not see both match nothing.",
   'Search language of q: a space means all terms (a b). | means one of them and binds tighter than the space (a b | c is a and one of b, c). ! before a term excludes it (!a). Quotation marks, also typographic ones, search exactly this sequence of words ("a b"). = before a term searches exactly this word, without other forms and synonyms (=a). contains: before a term searches a part of a word (contains:a). The operators combine, such as !=a or !"a b".',
   "Without = or quotation marks, other forms of a word and the synonyms of the workspace of a hit count too, and a word that is nowhere is taken for a similar one (typos). Input is never an error: what makes no sense is read as words, and notes tells so: unclosed_quote, stray_operator (an operator without a term is left out), no_terms (nothing to search for, so nothing is found), too_long" +
     ` (only the first ${SEARCH_MAX_LENGTH} characters and ${SEARCH_MAX_TERMS} terms count).`,
@@ -226,9 +226,10 @@ const SEARCH_DESCRIPTION = [
   `counts, only on the first page (without cursor), holds the number of matches per kind without regard to the filter kind. Numbers above ${SEARCH_MAX_COUNT} are given as ${SEARCH_MAX_COUNT} with more true.`,
   "A page is found by its title and by the text of its blocks, without the titles of the objects it points to. A change of the title, the place or the trash counts at once, one of the content some seconds later, at most about a minute. path names the pages above it, section the heading under which the excerpt stands.",
   "A page that is shared with the account by itself is found as well, with place, path and pageType null: where it lies stays unknown, and no filter for one of them matches it. The files that it shows are not found. A token that is restricted to places finds no such page.",
+  "A board is found by its name, by its texts and by the names of its frames. Those follow a change like the content of a page.",
   "A base is found by its name and description and by the names and descriptions of its tables, which are no hits of their own.",
   "A file is found by its name, its content type and the text of its current version, some seconds after the version is released. Of a long text the first 100000 characters are searched. Name and content type rank before the text, and every word of the text counts once, so a long file does not rank higher. A file that the virus scan blocks is not found by its content. contentState tells whether the text is searched.",
-  "state=deleted searches the trash of all places instead, tasks, pages and files, and the deleted projects, teamspaces and bases, with the same search language and also without q. Only places where the account may edit count, and of the deleted ones those that it may restore. Nothing in a deleted place is found, not even what was deleted before it. The last deleted object comes first, with q too. deletion tells who deleted it and when, without the right to see the history only the day, how many objects below come back with it, how many days are left and the version that restoring needs. Without this state nothing from the trash is found or counted.",
+  "state=deleted searches the trash of all places instead, tasks, pages, boards and files, and the deleted projects, teamspaces and bases, with the same search language and also without q. Only places where the account may edit count, and of the deleted ones those that it may restore. Nothing in a deleted place is found, not even what was deleted before it. The last deleted object comes first, with q too. deletion tells who deleted it and when, without the right to see the history only the day, how many objects below come back with it, how many days are left and the version that restoring needs. Without this state nothing from the trash is found or counted.",
   "updatedAt and person are null without the right to see the history of the place, except for comments.",
 ].join("\n\n");
 

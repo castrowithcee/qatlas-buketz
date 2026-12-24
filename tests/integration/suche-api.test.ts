@@ -209,7 +209,11 @@ describe("GET /api/v1/search", () => {
       teamspace: none,
       base: none,
       personal: none,
+      base_table: none,
+      base_field: none,
+      base_entry: none,
       page: none,
+      board: none,
     });
     expect((await find({ q: '"Sache' })).notes).toEqual(["unclosed_quote"]);
     expect((await find({ q: "!" })).notes).toContain("no_terms");
@@ -332,7 +336,7 @@ describe("GET /api/v1/search", () => {
       expect(
         Object.values(result.counts!).map(({ count }) => count),
         who,
-      ).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+      ).toEqual(Object.keys(result.counts!).map(() => 0));
     }
   });
 });

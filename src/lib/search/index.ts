@@ -330,6 +330,7 @@ export function search(
 
 const WITH_SYMBOL = new Set<SearchKind>([
   "page",
+  "board",
   "project",
   "teamspace",
   "base",

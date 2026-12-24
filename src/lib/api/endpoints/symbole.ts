@@ -3,6 +3,7 @@ import { SYMBOL_IMAGE_MAX_BYTES } from "@/lib/symbols/rules";
 import type { Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { baseParamsSchema } from "./bases";
+import { boardParamsSchema } from "./boards";
 import { pageParamsSchema, teamspaceParamsSchema } from "./projektwissen";
 import { symbolSchema } from "./symbol-schema";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
@@ -50,6 +51,7 @@ export const symbolParamsSchemas = {
   teamspace: teamspaceParamsSchema,
   base: baseParamsSchema,
   page: pageParamsSchema,
+  board: boardParamsSchema,
 };
 
 const TARGETS = [
@@ -83,6 +85,13 @@ const TARGETS = [
     path: "/api/v1/pages/{pageId}",
     reads: "For everybody who may see the page.",
     writes: "Needs the permission to edit in the place of the page.",
+  },
+  {
+    kind: "board",
+    path: "/api/v1/boards/{boardId}",
+    reads: "For everybody who may see the board.",
+    writes:
+      "Needs the permission to edit in the place of the board, 409 in an archived one.",
   },
 ] as const;
 
@@ -151,7 +160,7 @@ export const symboleEndpoints: Endpoint[] = [
     path: "/api/v1/workspaces/{workspaceId}/symbols",
     summary: "The symbols in a workspace",
     description:
-      "All that were chosen for the workspace itself, its projects, teamspaces, bases and pages, as far as the account may see them, by the id of the object, paged with limit and cursor. What is missing has none. Without fields only kind, id, icon and color are returned.",
+      "All that were chosen for the workspace itself, its projects, teamspaces, bases, pages and boards, as far as the account may see them, by the id of the object, paged with limit and cursor. What is missing has none. Without fields only kind, id, icon and color are returned.",
     params: workspaceParamsSchema,
     query: symbolListQuerySchema,
     responses: {
