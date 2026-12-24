@@ -331,7 +331,7 @@ export function ViewMenus<Options extends DisplayOptions>({
   }
 
   return (
-    <div className="flex shrink-0 items-center md:gap-0.5">
+    <div className="flex max-w-full shrink-0 flex-wrap items-center md:gap-0.5">
       <FilterMenu {...props} className={TRIGGER}>
         <Icon name="filter" />
         <span className="max-md:sr-only">Filter</span>
