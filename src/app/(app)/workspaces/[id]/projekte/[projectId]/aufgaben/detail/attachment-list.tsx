@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -28,7 +29,7 @@ import {
   useUploads,
   type Upload,
 } from "@/app/_ui/uploads/uploads";
-import { fileContentPath } from "@/lib/auth/routes";
+import { fileContentPath, filePath } from "@/lib/auth/routes";
 import { isMarkdownName, MARKDOWN_FILE_MAX_BYTES } from "@/lib/files/rules";
 import type { Finding, ScanStatus } from "@/lib/files/shown";
 import {
@@ -277,7 +278,16 @@ function Attachment({
           </span>
         )}
         <div className="flex min-w-0 flex-1 basis-40 flex-col">
-          <span className="font-medium break-all">{item.name}</span>
+          <Link
+            href={filePath(
+              target.workspaceId,
+              { kind: "project", id: target.projectId },
+              item.file,
+            )}
+            className="min-h-target inline-flex items-center self-start font-medium break-all underline"
+          >
+            {item.name}
+          </Link>
           <span className="text-muted text-xs">
             {`${fileSize(item.size)}, angehängt am ${day.format(new Date(item.attachedOn))}`}
           </span>

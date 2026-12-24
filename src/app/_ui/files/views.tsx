@@ -1,12 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { fileUsagesAction } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/attachment-actions";
-import { entryTime } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/entry-time";
 import type { Actor as ActingAccount } from "@/lib/auth/actor";
-import { fileContentPath, fileFolderPath, filesPath } from "@/lib/auth/routes";
+import { fileFolderPath } from "@/lib/auth/routes";
 import {
-  getFileDetails,
   getFileFolder,
   listFileEntries,
   listFilePlaces,
@@ -14,16 +11,9 @@ import {
   type FilePlaceInfo,
 } from "@/lib/files";
 import { maxFileBytes } from "@/lib/files/upload";
-import { Actor } from "../actor";
 import { AppPage } from "../app-page";
-import { buttonClass } from "../button";
 import { EmptyState } from "../empty-state";
-import { Icon } from "../icons";
-import { lastChangeDay } from "../last-change";
 import { PlaceAction } from "../place-action";
-import { sectionClass, sectionHeading } from "../section";
-import { ScanNote } from "../uploads/scan-note";
-import { addedDay, adderOf } from "./adder";
 import {
   ENTRIES_PER_PART,
   listQuery,
@@ -32,22 +22,18 @@ import {
   type ListAddress,
 } from "./address";
 import { FileCommands, FileMessages } from "./commands";
-import { FileContent } from "./content";
-import { hasPreview, iconOf } from "./content-type";
 import { FileArea } from "./file-area";
 import { FileHead } from "./head";
 import { LiveFiles } from "./live-files";
-import { AddMenu, NewVersion } from "./menus";
+import { AddMenu } from "./menus";
 import { PlaceFilter } from "./place-filter";
-import { fileSize } from "./size";
 import { placeOf, type FilePlace, type Spot, type Subject } from "./subject";
 import { FileTable } from "./table";
-import { FileUsages } from "./usages";
 
 // The files of a place, and with the same parts those of the whole workspace. The calling page has
 // checked the place and that it belongs to the workspace of the address.
 
-type Where = {
+export type Where = {
   actor: ActingAccount;
   workspaceId: string;
   /** Null for the files of all places. */
@@ -60,7 +46,7 @@ const open = (places: FilePlaceInfo[]): FilePlace[] =>
     .map(({ id, kind, name }) => ({ id, kind, name }));
 
 /** Around every view. In a place its layout keeps the page up to date. */
-function Frame({
+export function Frame({
   actor,
   workspaceId,
   place,
@@ -100,7 +86,7 @@ function Frame({
 }
 
 /** A page with a head of its own: in a place its layout has the rest around it. */
-function Page({
+export function Page({
   place,
   children,
 }: Pick<Where, "place"> & { children: ReactNode }) {
@@ -249,7 +235,7 @@ export async function FilesPage({
 }
 
 /** The place in which something lies, null where the address does not show it. */
-async function placeAround(
+export async function placeAround(
   { actor, workspaceId, place }: Where,
   lies: { projectId: string | null; teamspaceId: string | null } | null,
 ) {
@@ -310,129 +296,6 @@ export async function FolderPage({
             canAdd={home.isOpen}
           />
         </section>
-      </Page>
-    </Frame>
-  );
-}
-
-const PREVIEW =
-  "bg-raise rounded-content flex min-h-64 min-w-0 flex-col items-center justify-center gap-3 p-4 text-center md:min-h-96 md:p-7";
-
-export async function FilePage({
-  fileId,
-  ...where
-}: Where & { fileId: string }) {
-  const { actor, workspaceId, place } = where;
-  const file = await getFileDetails(actor, workspaceId, fileId);
-  const around = await placeAround(where, file);
-  if (!file || !around) notFound();
-  const { places, home } = around;
-  const [folder, usages] = await Promise.all([
-    file.folderId === null ? null : getFileFolder(actor, file.folderId),
-    fileUsagesAction(workspaceId, file.id, null),
-  ]);
-  const { id, name, version, size, scanStatus, addedAt } = file;
-  const contentType = file.contentType!;
-  const adder = adderOf(file);
-  const isBlocked = scanStatus === "blocked";
-  return (
-    <Frame
-      {...where}
-      places={places}
-      home={{ place: placeOf(file), folderId: file.folderId }}
-      current={file}
-    >
-      <Page place={place}>
-        <FileHead
-          subject={file}
-          folders={folder ? [...folder.path, folder] : []}
-          action={
-            !isBlocked && (
-              <a
-                href={fileContentPath(id)}
-                download
-                title="Herunterladen"
-                className={buttonClass("secondary", "compact")}
-              >
-                <Icon name="download" />
-                <span className="max-md:sr-only">Herunterladen</span>
-              </a>
-            )
-          }
-        />
-        <div className="@container flex min-w-0 flex-col gap-4 p-4 md:px-6">
-          <FileMessages />
-          <div className="grid min-w-0 items-start gap-7 @min-[52rem]:grid-cols-[minmax(0,1fr)_21rem]">
-            <section aria-label="Vorschau" className={PREVIEW}>
-              {isBlocked ? (
-                <>
-                  <h2 className="font-semibold">Diese Datei ist gesperrt</h2>
-                  <p className="text-muted max-w-md">
-                    Die Prüfung hat Schadsoftware gefunden. Niemand kann sie
-                    öffnen oder herunterladen.
-                  </p>
-                </>
-              ) : hasPreview(contentType) ? (
-                <div className="w-full min-w-0">
-                  <FileContent file={{ id, name, contentType, version }} />
-                </div>
-              ) : (
-                <>
-                  <Icon name={iconOf(file)} className="text-muted size-8" />
-                  <p className="text-muted">
-                    Für diese Art von Datei gibt es keine Vorschau.
-                  </p>
-                </>
-              )}
-            </section>
-            <div className="flex min-w-0 flex-col gap-5">
-              <section
-                aria-label="Angaben"
-                className={`${sectionClass} text-muted mt-0`}
-              >
-                {!place && (
-                  <p className="wrap-anywhere">
-                    Liegt in{" "}
-                    <Link
-                      href={filesPath(workspaceId, placeOf(file))}
-                      className="text-fg underline"
-                    >
-                      {home.name}
-                    </Link>
-                    .
-                  </p>
-                )}
-                <p>
-                  {`${fileSize(size!)}, hinzugefügt am ${addedAt ? entryTime(addedAt) : addedDay(file)}`}
-                </p>
-                {adder && <Actor actor={adder} prefix="von " />}
-                <ScanNote
-                  status={scanStatus!}
-                  version={version}
-                  finding={file.finding}
-                />
-              </section>
-              <section className={`${sectionClass} mt-0`}>
-                <h2 className={sectionHeading}>Verwendet in</h2>
-                <FileUsages
-                  workspaceId={workspaceId}
-                  file={id}
-                  name={name}
-                  first={usages}
-                />
-              </section>
-              <section className={`${sectionClass} mt-0`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className={sectionHeading}>Version</h2>
-                  {home.isOpen && <NewVersion subject={file} />}
-                </div>
-                <p className="text-muted">
-                  {`Aktuell ist Version ${version} vom ${lastChangeDay({ on: file.versionOn, at: null, by: null })}.`}
-                </p>
-              </section>
-            </div>
-          </div>
-        </div>
       </Page>
     </Frame>
   );

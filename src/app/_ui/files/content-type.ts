@@ -1,6 +1,6 @@
 import { fileContentPath } from "@/lib/auth/routes";
 import type { FileEntry } from "@/lib/files/entries";
-import { INLINE_CONTENT_TYPES } from "@/lib/files/rules";
+import { INLINE_CONTENT_TYPES, MEDIA_CONTENT_TYPES } from "@/lib/files/rules";
 import type { IconName } from "../icons";
 
 export const PDF = "application/pdf";
@@ -8,9 +8,11 @@ export const PDF = "application/pdf";
 export const isImage = (contentType: string) =>
   INLINE_CONTENT_TYPES.has(contentType);
 export const hasPreview = (contentType: string) =>
-  isImage(contentType) || contentType === PDF;
+  isImage(contentType) ||
+  contentType === PDF ||
+  MEDIA_CONTENT_TYPES.has(contentType);
 
-/** The fragment makes a browser ask again after a new version. */
+/** To show in place. The fragment makes a browser ask again after a new version. */
 export const imageUrl = (file: string, version: number) =>
   `${fileContentPath(file)}?disposition=inline#v${version}`;
 

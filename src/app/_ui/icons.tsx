@@ -375,6 +375,7 @@ const SHAPES = {
       <path d="M10 18h4" />
     </>
   ),
+  minus: <path d="M5 12h14" />,
   plus: (
     <>
       <path d="M5 12h14" />

@@ -6,7 +6,7 @@ import {
   clientHasPlacePermission,
   type ContentPlaceKind,
 } from "@/lib/permissions";
-import { getStorage } from "@/lib/storage";
+import { getStorage, type ByteRange } from "@/lib/storage";
 import {
   FILE_WITH_VERSION,
   FINDING_SQL,
@@ -21,6 +21,7 @@ export * from "./export";
 export * from "./folders";
 export * from "./move";
 export * from "./moved";
+export * from "./preview";
 export * from "./rename";
 export * from "./rules";
 export * from "./scan";
@@ -28,6 +29,7 @@ export * from "./states";
 export * from "./trash";
 export * from "./upload";
 export * from "./usages";
+export * from "./versions";
 export { cleanUpFiles } from "./cleanup";
 export * from "./text";
 
@@ -208,8 +210,10 @@ export type DownloadableFile = {
   name: string;
   contentType: string;
   version: number;
+  /** In bytes. */
+  size: number;
   /** Opens the content, which whoever calls it must read to the end or destroy. */
-  open(): Promise<Readable>;
+  open(range?: ByteRange): Promise<Readable>;
 };
 
 export type DownloadResult =
@@ -231,7 +235,7 @@ export async function getDownload(
         threat: string | null;
       }
     >(
-      `SELECT ${columns(["name", "contentType", "version"])}, v.storage_key AS "storageKey", v.threat
+      `SELECT ${columns(["name", "contentType", "version", "size"])}, v.storage_key AS "storageKey", v.threat
          FROM ${FILE_WITH_VERSION} WHERE f.id = $1`,
       [fileId],
     );
@@ -242,6 +246,6 @@ export async function getDownload(
   if (threat !== null) return { status: "blocked", threat };
   return {
     status: "ok",
-    file: { ...info, open: () => getStorage().read(storageKey) },
+    file: { ...info, open: (range) => getStorage().read(storageKey, range) },
   };
 }
