@@ -92,7 +92,9 @@ for (const width of [375, 1280]) {
       await expect(old).toBeHidden();
       await panel.getByRole("link", { name: "Zur Liste" }).click();
     }
-    await expect(main.locator('ol a[href$="von=3"]').first()).toBeVisible();
+    await expect(
+      main.locator('ol a[href$="von=3"]').filter({ visible: true }),
+    ).toBeVisible();
 
     await page
       .getByRole("link", { name: `Zurück zu ${first}`, exact: true })

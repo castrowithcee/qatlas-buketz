@@ -146,7 +146,7 @@ function Bundle({
   return (
     <li
       data-kind={newest.kind}
-      className={`border-rule -mx-2 grid grid-cols-[1.375rem_minmax(0,1fr)] gap-x-3 gap-y-1 border-t px-2 py-3 md:grid-cols-[1.375rem_minmax(0,1fr)_auto] ${isCompared ? "bg-raise" : ""}`}
+      className={`border-rule -mx-2 grid grid-cols-[1.375rem_minmax(0,1fr)] gap-x-3 gap-y-1 border-t px-2 py-3 @min-[24rem]:grid-cols-[1.375rem_minmax(0,1fr)_auto] ${isCompared ? "bg-raise" : ""}`}
     >
       <Avatar
         name={actors[0]?.account?.name ?? "?"}
@@ -197,7 +197,7 @@ function Bundle({
           </Disclosure>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 max-md:col-start-2 md:flex-col md:items-end">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 @max-[24rem]:col-start-2 @min-[24rem]:flex-col @min-[24rem]:items-end">
         <time
           dateTime={newest.at ?? undefined}
           className="text-muted text-[0.8125rem] whitespace-nowrap"
@@ -240,7 +240,7 @@ function CompareLink({
       aria-current={compared.includes(version) ? "true" : undefined}
       className={
         isWhole
-          ? `${buttonClass("quiet")} -mr-3 text-[0.8125rem] max-md:-ml-3`
+          ? `${buttonClass("quiet")} -mr-3 text-[0.8125rem] @max-[24rem]:-ml-3`
           : "min-h-target inline-flex items-center self-start underline"
       }
     >
