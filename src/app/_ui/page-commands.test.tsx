@@ -18,7 +18,10 @@ import {
 } from "vitest";
 import type { PageAnswer } from "./page-actions";
 import { PageCommands } from "./page-commands";
+import { dropZone } from "./drag";
 import { PageTree } from "./page-tree";
+import { reloadPlace } from "./page-tree-store";
+import { offerUndo, UndoHost } from "./undo";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 const location = vi.hoisted(() => ({ pathname: "/" }));
@@ -84,6 +87,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  offerUndo(null);
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -362,5 +367,197 @@ describe("the sheets", () => {
     expect(screen.queryByRole("link", { name: "Seite a" })).toBeNull();
     // The row is gone, the focus stays at the pages.
     expect(document.activeElement).not.toBe(document.body);
+  });
+});
+
+describe("dragging a page", () => {
+  const goal = () => ({ kind: "project" as const, id: `ziel-${run}` });
+  /** With a project as in the sidebar. Every row is as high as the box of its page. */
+  async function open(...stored: Stored[]) {
+    await show(...stored);
+    render(
+      <>
+        <div data-testid="goal" {...dropZone({ ...goal(), name: "Shop" })} />
+        <div
+          data-testid="table"
+          {...dropZone({ kind: "base", id: "t", name: "Tabelle" })}
+        />
+        <div data-testid="own" {...dropZone({ ...place, name: "Lager" })} />
+        <UndoHost />
+      </>,
+    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        const rows = [...document.querySelectorAll("[data-drag-row]")];
+        const own = this.hasAttribute("data-drag-row")
+          ? [this]
+          : [...this.querySelectorAll("[data-drag-row]")];
+        const top = rows.indexOf(own[0]!) * 40;
+        return new DOMRect(0, top, 200, own.length * 40);
+      },
+    );
+  }
+  const row = (id: string) =>
+    document.querySelector(`[data-drag-item="${run}${id}"]`)!;
+  /** Returns what stands at the target. Null: nothing is marked. */
+  function drag(id: string, to: Element, clientY = 0) {
+    const at = { pointerId: 1, clientX: 10, clientY };
+    fireEvent.pointerDown(row(id).querySelector("[data-drag-handle]")!, {
+      ...at,
+      button: 0,
+      clientY: -20,
+    });
+    vi.spyOn(document, "elementFromPoint").mockReturnValue(to);
+    fireEvent.pointerMove(window, at);
+    return document.querySelector("[data-drag-line]")?.textContent ?? null;
+  }
+  async function release() {
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await settle();
+  }
+  const said = () =>
+    screen
+      .getAllByRole("status")
+      .map(({ textContent }) => textContent)
+      .join(" ");
+  const from = (parentId: string | null, after: string | null) => ({
+    parentId,
+    after,
+    place,
+  });
+
+  it("names what a drop does, and marks only what takes the page", async () => {
+    await open(page("a"), page("a1", "a"), page("b"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Unterseiten von Seite a" }),
+    );
+    await settle();
+    const target = (id: string) => screen.getByTestId(id);
+    const cancel = () => fireEvent.keyDown(window, { key: "Escape" });
+    // Rows: a 0 to 40, a1 to 80, b to 120.
+    for (const [id, to, y, text] of [
+      ["a1", target("goal"), 0, "Nach „Shop“ verschieben"],
+      ["a1", target("own"), 0, "Auf die oberste Ebene verschieben"],
+      ["a1", target("table"), 0, null],
+      ["a", target("own"), 0, null],
+      ["b", row("a"), 20, "Unter „Seite a“ verschieben"],
+      ["b", row("a"), 2, ""],
+      // Into the page it is in, and below itself.
+      ["a1", row("a"), 20, null],
+      ["a", row("a1"), 60, null],
+    ] as const) {
+      expect(drag(id, to, y), `${id} ${text}`).toBe(text);
+      cancel();
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("moves at once when nobody sees more or less, and takes it back", async () => {
+    await open(page("a"), page("b"));
+    answer = () => ({
+      status: "done",
+      message: "Liegt in „Shop“.",
+      from: from(null, `${run}a`),
+    });
+    drag("b", screen.getByTestId("goal"));
+    await release();
+    expect(asked).toEqual([
+      {
+        intent: "drop",
+        workspaceId: "w",
+        teamspaceId: place.id,
+        pageId: `${run}b`,
+        version: "1",
+        targetId: goal().id,
+        parentId: "",
+      },
+    ]);
+    expect(said()).toContain("Liegt in „Shop“.");
+
+    answer = () => ({ status: "done", message: "Wieder da." });
+    fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+    await settle();
+    expect(asked[1]).toEqual({
+      intent: "back",
+      workspaceId: "w",
+      projectId: goal().id,
+      pageId: `${run}b`,
+      movedTo: "",
+      targetId: place.id,
+      parentId: "",
+      after: `${run}a`,
+    });
+    expect(said()).toContain("Wieder da.");
+  });
+
+  it("asks first when somebody else would see it", async () => {
+    await open(page("a"));
+    answer = () => ({
+      status: "preview",
+      message: "",
+      version: 2,
+      seen: "s1",
+      pages: 1,
+      newReaders: [],
+    });
+    drag("a", screen.getByTestId("goal"));
+    await release();
+    expect(screen.getByRole("region", { name: "Vorschau" })).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
+    answer = () => ({
+      status: "done",
+      message: "Liegt in „Shop“.",
+      from: from(null, null),
+    });
+    await submit("Jetzt verschieben");
+    expect(asked.at(-1)).toMatchObject({
+      intent: "relocate",
+      targetId: goal().id,
+      parentId: "",
+      seen: "s1",
+      version: "2",
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Rückgängig" })).not.toBeNull();
+  });
+
+  it("offers the way back also after a drop within the place", async () => {
+    await open(page("a"), page("b"));
+    answer = () => ({
+      status: "done",
+      message: "Verschoben.",
+      from: from(null, `${run}a`),
+    });
+    expect(drag("b", row("a"), 20)).toBe("Unter „Seite a“ verschieben");
+    await release();
+    expect(asked[0]).toMatchObject({ intent: "move", parentId: `${run}a` });
+    fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+    await settle();
+    expect(asked[1]).toMatchObject({
+      intent: "back",
+      teamspaceId: place.id,
+      movedTo: `${run}a`,
+      targetId: place.id,
+    });
+  });
+
+  it("says why nothing happened, also when the page is gone meanwhile", async () => {
+    await open(page("a"), page("b"));
+    answer = () => ({ status: "refused", message: "Kein Recht mehr." });
+    drag("b", screen.getByTestId("goal"));
+    await release();
+    expect(screen.getByRole("alert").textContent).toContain("Kein Recht mehr.");
+    expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
+
+    // Away from the edge, where it would scroll without end.
+    drag("b", screen.getByTestId("goal"), 300);
+    pages = pages.slice(0, 1);
+    await act(async () => reloadPlace(place.id));
+    await settle();
+    await release();
+    expect(asked).toHaveLength(1);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "gibt es hier nicht mehr",
+    );
   });
 });

@@ -23,6 +23,9 @@ import { TaskTable } from "./table";
 
 const server = vi.hoisted(() => ({ save: vi.fn() }));
 vi.mock("../aufgaben/actions", () => ({ saveValueAction: server.save }));
+vi.mock("../aufgaben/project-move-actions", () => ({
+  moveToProjectAction: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 // happy-dom has no popover API.
@@ -108,6 +111,7 @@ const table = (
           members: [{ id: "me", name: "Anna", assignable: true }],
         },
       },
+      moveProjects: [],
     }}
     source={source}
     options={{ ...DEFAULT_VIEW, group: "status", fields }}
@@ -448,6 +452,7 @@ describe("over several projects", () => {
             a: { canEdit: true, members: [], fieldIds: ["text"] },
             b: { canEdit: false, members: [] },
           },
+          moveProjects: [],
         }}
         source={across}
         options={{
@@ -489,6 +494,7 @@ describe("over several projects", () => {
           path: "/workspaces/w/aufgaben",
           projectId: null,
           projects: { a: { canEdit: true, members: [] } },
+          moveProjects: projects.map((one) => ({ ...one, archived: false })),
         }}
         source={across}
         options={{
@@ -512,6 +518,12 @@ describe("over several projects", () => {
       ({ dataset }) => dataset.cell,
     );
     expect(new Set(ids).size).toBe(4);
+    // Each is dragged on its own, and only leaves the project it stands under.
+    const dragged = document.querySelectorAll<HTMLElement>("[data-drag-item]");
+    expect([...dragged].map(({ dataset }) => dataset.dragItem)).toEqual([
+      "a:t",
+      "b:t",
+    ]);
     cell("b:t:titel").focus();
     fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
     expect(document.activeElement).toBe(cell("b:t:feld.number"));

@@ -49,6 +49,7 @@ function PlaceGroup({
     <div>
       {/* Folded, the group stands for what is open below it. */}
       <div
+        data-drag-row
         className={`group hover:bg-hover rounded-control flex items-center ${open ? "has-[[aria-current=page]]:bg-active" : "has-[[aria-current]]:bg-active"}`}
       >
         {workspace && (
@@ -56,6 +57,7 @@ function PlaceGroup({
             type="button"
             aria-expanded={open}
             aria-label={`${entry.title} auf- oder zuklappen`}
+            data-drag-unfold
             onClick={() => onToggle(!open)}
             className="rounded-control text-muted hover:text-fg min-h-target flex min-w-[24px] shrink-0 items-center justify-center pointer-coarse:min-w-[44px]"
           >

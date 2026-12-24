@@ -97,7 +97,7 @@ const rights = {
   canCreate: false,
   canCreateTeamspace: false,
 };
-const managed = { version: 3, canManage: true };
+const managed = { version: 3, canManage: true, canEdit: true };
 
 const workspaces: NavWorkspace[] = [
   {
@@ -379,6 +379,35 @@ describe("AppFrame", () => {
     );
   });
 
+  it("offers only places that the account may edit as targets of a drag", () => {
+    const [werk] = workspaces;
+    const [open, old] = werk!.projects;
+    const [handbook] = werk!.teamspaces;
+    const list = [
+      {
+        ...werk!,
+        projects: [
+          open!,
+          { ...open!, id: "r", name: "Nur lesen", canEdit: false },
+          { ...old!, canEdit: false },
+        ],
+        teamspaces: [
+          handbook!,
+          { ...handbook!, id: "s", name: "Fremdes", canEdit: false },
+        ],
+      },
+    ];
+    show("/workspaces/w/projekte/a", { list });
+    expect(
+      [...document.querySelectorAll<HTMLElement>("[data-drop-zone]")].map(
+        ({ dataset }) => [dataset.dropKind, dataset.dropZone, dataset.dropName],
+      ),
+    ).toEqual([
+      ["project", "p", "Offen"],
+      ["teamspace", "t", "Handbuch"],
+    ]);
+  });
+
   it("lists an archived project only while it is open", () => {
     expect(show("/").queryByRole("link", { name: /Alt/ })).toBeNull();
     cleanup();
@@ -501,7 +530,14 @@ describe("AppFrame", () => {
       "Mitglieder",
       "Link kopieren",
     ]);
-    expect(names("Werk")).toEqual(["Einstellungen", "Link kopieren"]);
+    // The export is in the settings, the rest such a member may only read.
+    expect(names("Werk")).toEqual([
+      "Einstellungen",
+      "Gruppen",
+      "Felder",
+      "Kataloge",
+      "Link kopieren",
+    ]);
     expect(
       nav.queryByRole("button", { name: "Neues Projekt anlegen" }),
     ).toBeNull();

@@ -1,8 +1,11 @@
+import { LANES } from "@/app/_ui/lane";
 import type { Section } from "@/lib/tasks";
 import { ArrangeProvider } from "../aufgaben/arrange";
 import type { ListGroup } from "../aufgaben/list-data";
 import { movable } from "../aufgaben/move-target";
 import { canEditAny, statusProjects, type TaskPlace } from "../aufgaben/place";
+import { TaskDragArea } from "../aufgaben/project-move";
+import { ProjectMoves } from "../aufgaben/project-moves";
 import { StatusChangeProvider } from "../aufgaben/status-change";
 import type { QuickAddOptions } from "../aufgaben/values";
 import { NoTasks } from "../aufgaben/no-tasks";
@@ -15,10 +18,6 @@ import { AddTaskProvider } from "./add-task";
 import { BoardLane } from "./lane";
 import { boardLanes } from "./lanes";
 import { StatusLanes } from "./status-lanes";
-
-/** Reaches to the edges of the page, so that a finger sees that there is more beside it. */
-const LANES =
-  "relative -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-1 md:-mx-6 md:scroll-px-6 md:px-6 lg:snap-none";
 
 /** The tasks of a page in columns by status, section or project. */
 export function Board({
@@ -63,9 +62,9 @@ export function Board({
     />
   ));
   const movableLanes =
-    // A task does not change its project by being moved.
+    // The columns are no targets: only the sidebar offers all projects.
     columns === "projekt" ? (
-      <div className={LANES}>{content}</div>
+      <TaskDragArea className={LANES}>{content}</TaskDragArea>
     ) : columns === "status" ? (
       <StatusLanes versions={versions("version")} className={LANES}>
         {content}
@@ -90,20 +89,26 @@ export function Board({
       {!canEditAny(place) ? (
         <div className={LANES}>{content}</div>
       ) : (
-        <StatusChangeProvider projectId={statusProjects(place, groups)}>
-          {quickAdd ? (
-            <AddTaskProvider
-              workspaceId={place.workspaceId}
-              projectId={place.projectId!}
-              options={quickAdd}
-              sections={source.sections}
-            >
-              {movableLanes}
-            </AddTaskProvider>
-          ) : (
-            movableLanes
-          )}
-        </StatusChangeProvider>
+        <ProjectMoves
+          place={place}
+          groups={groups}
+          byProject={columns === "projekt"}
+        >
+          <StatusChangeProvider projectId={statusProjects(place, groups)}>
+            {quickAdd ? (
+              <AddTaskProvider
+                workspaceId={place.workspaceId}
+                projectId={place.projectId!}
+                options={quickAdd}
+                sections={source.sections}
+              >
+                {movableLanes}
+              </AddTaskProvider>
+            ) : (
+              movableLanes
+            )}
+          </StatusChangeProvider>
+        </ProjectMoves>
       )}
     </section>
   );

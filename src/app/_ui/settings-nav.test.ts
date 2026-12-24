@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { appPath } from "./app-return";
 import type { NavWorkspace } from "./nav-entries";
-import { currentSetting, settingsFrame } from "./settings-nav";
+import { currentSetting, readableAreas, settingsFrame } from "./settings-nav";
 
 const workspace = (rights: Partial<NavWorkspace> = {}): NavWorkspace => ({
   id: "w",
@@ -133,5 +133,17 @@ describe("appPath", () => {
     ]) {
       expect(appPath(value), String(value)).toBeNull();
     }
+  });
+});
+
+describe("readableAreas", () => {
+  it("names what the settings frame leaves out", () => {
+    const names = (rights: Partial<NavWorkspace>) =>
+      readableAreas(workspace(rights)).map(({ title }) => title);
+    expect(names({})).toEqual(["Gruppen", "Felder", "Kataloge"]);
+    expect(names({ canManageMembers: true })).toEqual(["Felder", "Kataloge"]);
+    expect(names({ canManageMembers: true, canManageCatalogs: true })).toEqual(
+      [],
+    );
   });
 });

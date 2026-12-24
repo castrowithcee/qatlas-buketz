@@ -65,6 +65,37 @@ export function workspaceSettings({
   ];
 }
 
+/** Areas that every member may read, for an account that finds them in no settings frame. */
+export const readableAreas = ({
+  id,
+  canManageMembers,
+  canManageCatalogs,
+}: NavWorkspace): SettingsEntry[] => [
+  ...(canManageMembers
+    ? []
+    : [
+        {
+          title: "Gruppen",
+          href: workspaceGroupsPath(id),
+          icon: "users" as const,
+        },
+      ]),
+  ...(canManageCatalogs
+    ? []
+    : [
+        {
+          title: "Felder",
+          href: workspaceFieldsPath(id),
+          icon: "columns" as const,
+        },
+        {
+          title: "Kataloge",
+          href: workspaceCatalogsPath(id),
+          icon: "tag" as const,
+        },
+      ]),
+];
+
 const INSTANCE: SettingsEntry[] = [
   { title: "Workspaces", href: ADMIN_PATH, icon: "building" },
   { title: "Konten", href: ADMIN_ACCOUNTS_PATH, icon: "users" },

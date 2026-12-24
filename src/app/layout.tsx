@@ -1,16 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
 import { cookies } from "next/headers";
+import { sans } from "./_ui/font";
 import { THEME_COOKIE, themeColor, themeOf } from "./_ui/theme";
 import { ThemeSync } from "./_ui/theme-switch";
 import "./globals.css";
-
-const sans = localFont({
-  src: "./_fonts/hanken-grotesk-variable.woff2",
-  weight: "100 900",
-  variable: "--font-hanken",
-  fallback: ["system-ui", "sans-serif"],
-});
 
 export const metadata: Metadata = {
   title: "Buketz",

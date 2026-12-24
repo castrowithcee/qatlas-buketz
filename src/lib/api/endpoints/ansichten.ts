@@ -1,6 +1,9 @@
 import { z } from "zod";
 import {
+  myViewOptionsSchema,
   PRESENTATIONS,
+  PROJECT_VIEW_PRESENTATIONS,
+  projectViewOptionsSchema,
   VIEW_NAME_MAX_LENGTH,
   viewOptionsSchema,
 } from "@/lib/views/rules";
@@ -128,6 +131,124 @@ export const taskViewChangeSchema = z
     "Send at least one change besides 'version'.",
   );
 
+const projectViewPresentation = z.enum(PROJECT_VIEW_PRESENTATIONS);
+const projectViewOptions = projectViewOptionsSchema.meta({
+  description:
+    'Display options of the project overview as in the address of the app: group, sort, descending, columns of the board, filters (parameter to values, "ich" means whoever opens the view) and the columns of the table (fields). Custom fields are named feld.<fieldId>. Left out parts are the default.',
+});
+const projectViewSchema = viewSchema.omit({ projectId: true }).extend({
+  workspaceId: z.uuid(),
+  presentation: projectViewPresentation,
+  options: projectViewOptions,
+});
+const resolvedProjectViewSchema = projectViewSchema.extend({
+  resolved: z.object({
+    options: projectViewOptions,
+    query: resolvedViewSchema.shape.resolved.shape.query,
+    ignored: z.array(z.object({ key: z.string(), value: z.string() })).meta({
+      description:
+        "Parts of the view the workspace no longer offers to this account. They are left out of resolved.",
+    }),
+  }),
+});
+export const projectViewListQuerySchema = listQuery(
+  [
+    ...VIEW_CORE_FIELDS,
+    "workspaceId",
+    "own",
+    "canChange",
+    "presentation",
+    "options",
+  ],
+  VIEW_CORE_FIELDS,
+);
+export const projectViewCreationSchema = z.strictObject({
+  name,
+  presentation: projectViewPresentation,
+  options: projectViewOptions,
+});
+export const projectViewChangeSchema = z
+  .strictObject({
+    ...viewChangeSchema.shape,
+    presentation: projectViewPresentation.optional(),
+    options: projectViewOptions.optional(),
+    shared: z.boolean().optional().meta({
+      description:
+        "Shares the view with every member of the workspace, or takes that back.",
+    }),
+  })
+  .refine(
+    (change) =>
+      Object.entries(change).some(
+        ([key, value]) => key !== "version" && value !== undefined,
+      ),
+    "Send at least one change besides 'version'.",
+  );
+
+const myTaskViewOptions = myViewOptionsSchema.meta({
+  description:
+    'Display options of "Meine Aufgaben" as in the address of the app, like those of the views of a project, but without sections and assignees. Tasks can also be grouped by "deadline" or "projekt", and the board can have a column per project (columns "projekt"). Left out parts are the default.',
+});
+const myTaskViewSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  given: z.boolean().meta({
+    description:
+      "One of the views every account starts with, not changed yet. It can be changed and removed like any other.",
+  }),
+  presentation,
+  options: myTaskViewOptions,
+  version: z
+    .int()
+    .meta({ description: "Needed to change or remove the view." }),
+});
+const resolvedMyTaskViewSchema = myTaskViewSchema.extend({
+  resolved: z.object({
+    options: myTaskViewOptions,
+    query: resolvedViewSchema.shape.resolved.shape.query,
+    ignored: z.array(z.object({ key: z.string(), value: z.string() })).meta({
+      description:
+        "Parts of the view the workspace no longer offers to this account. They are left out of resolved.",
+    }),
+  }),
+});
+export const MY_TASK_VIEW_CORE_FIELDS = [
+  "id",
+  "name",
+  "given",
+  "version",
+] as const;
+export const myTaskViewListQuerySchema = listQuery(
+  [...MY_TASK_VIEW_CORE_FIELDS, "presentation", "options"],
+  MY_TASK_VIEW_CORE_FIELDS,
+);
+export const myTaskViewCreationSchema = z.strictObject({
+  name,
+  presentation,
+  options: myTaskViewOptions,
+});
+export const myTaskViewChangeSchema = z
+  .strictObject({
+    ...taskViewChangeSchema.shape,
+    presentation: presentation.optional(),
+    options: myTaskViewOptions.optional(),
+  })
+  .refine(
+    (change) =>
+      Object.entries(change).some(
+        ([key, value]) => key !== "version" && value !== undefined,
+      ),
+    "Send at least one change besides 'version'.",
+  );
+
+const MY_TASK_VIEWS = "/api/v1/workspaces/{workspaceId}/my-task-views";
+const MY_TASK_VIEW = `${MY_TASK_VIEWS}/{viewId}`;
+
+const PROJECT_VIEWS = "/api/v1/workspaces/{workspaceId}/project-views";
+const PROJECT_VIEW = `${PROJECT_VIEWS}/{viewId}`;
+const PROJECT_VIEW_RIGHTS =
+  "A personal view is only its author's, a shared one is changed by its author and by whoever may manage the workspace settings. A token for single projects does not reach it.";
+
 const TASK_VIEWS = "/api/v1/workspaces/{workspaceId}/task-views";
 const TASK_VIEW = `${TASK_VIEWS}/{viewId}`;
 const TASK_VIEW_RIGHTS =
@@ -194,6 +315,60 @@ export const ansichtenEndpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: PROJECT_VIEWS,
+    summary: "The saved views of the project overview",
+    description:
+      "The personal views of this account and the shared ones, in their order. A token for single projects does not reach them.",
+    params: workspaceParamsSchema,
+    query: projectViewListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(projectViewSchema.partial()),
+        nextCursor: z.string().nullable(),
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: PROJECT_VIEWS,
+    summary: "Save a view of the project overview",
+    description:
+      "For every member of the workspace. The view is personal and comes last.",
+    params: workspaceParamsSchema,
+    body: projectViewCreationSchema,
+    responses: { 201: projectViewSchema },
+  },
+  {
+    method: "GET",
+    path: PROJECT_VIEW,
+    summary:
+      "A saved view of the project overview as it opens for this account",
+    description:
+      "The stored view and, in resolved, the parts of it that still apply.",
+    params: taskViewParamsSchema,
+    responses: { 200: resolvedProjectViewSchema },
+  },
+  {
+    method: "PATCH",
+    path: PROJECT_VIEW,
+    summary: "Rename, change, move, share or unshare a view of the overview",
+    description: `${PROJECT_VIEW_RIGHTS} Sharing also needs the permission to create projects. A view that somebody else stops sharing is personal to its author again.`,
+    params: taskViewParamsSchema,
+    body: projectViewChangeSchema,
+    responses: { 200: projectViewSchema },
+    versioned: true,
+  },
+  {
+    method: "DELETE",
+    path: PROJECT_VIEW,
+    summary: "Delete a view of the project overview",
+    description: `${PROJECT_VIEW_RIGHTS} Needs the version in If-Match.`,
+    params: taskViewParamsSchema,
+    responses: { 204: null },
+    versioned: true,
+  },
+  {
+    method: "GET",
     path: TASK_VIEWS,
     summary: "The saved task views over all projects of a workspace",
     description: `The views of this account, in their order. ${TASK_VIEW_RIGHTS}`,
@@ -238,6 +413,56 @@ export const ansichtenEndpoints: Endpoint[] = [
     path: TASK_VIEW,
     summary: "Delete a task view over all projects",
     description: `${TASK_VIEW_RIGHTS} Needs the version in If-Match.`,
+    params: taskViewParamsSchema,
+    responses: { 204: null },
+    versioned: true,
+  },
+  {
+    method: "GET",
+    path: MY_TASK_VIEWS,
+    summary: 'The views of "Meine Aufgaben"',
+    description: `The views of the page with the tasks assigned to this account, in their order. An account that never changed them has the given ones. ${TASK_VIEW_RIGHTS}`,
+    params: workspaceParamsSchema,
+    query: myTaskViewListQuerySchema,
+    responses: {
+      200: z.object({
+        data: z.array(myTaskViewSchema.partial()),
+        nextCursor: z.string().nullable(),
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: MY_TASK_VIEWS,
+    summary: 'Save a view of "Meine Aufgaben"',
+    description: `For every member of the workspace. The view comes last. ${TASK_VIEW_RIGHTS}`,
+    params: workspaceParamsSchema,
+    body: myTaskViewCreationSchema,
+    responses: { 201: myTaskViewSchema },
+  },
+  {
+    method: "GET",
+    path: MY_TASK_VIEW,
+    summary: 'A view of "Meine Aufgaben" as it opens for this account',
+    description: `The stored view and, in resolved, the parts of it that still apply. ${TASK_VIEW_RIGHTS}`,
+    params: taskViewParamsSchema,
+    responses: { 200: resolvedMyTaskViewSchema },
+  },
+  {
+    method: "PATCH",
+    path: MY_TASK_VIEW,
+    summary: 'Rename, change or move a view of "Meine Aufgaben"',
+    description: TASK_VIEW_RIGHTS,
+    params: taskViewParamsSchema,
+    body: myTaskViewChangeSchema,
+    responses: { 200: myTaskViewSchema },
+    versioned: true,
+  },
+  {
+    method: "DELETE",
+    path: MY_TASK_VIEW,
+    summary: 'Delete a view of "Meine Aufgaben"',
+    description: `${TASK_VIEW_RIGHTS} Needs the version in If-Match. Deleting the last one brings the given views back.`,
     params: taskViewParamsSchema,
     responses: { 204: null },
     versioned: true,

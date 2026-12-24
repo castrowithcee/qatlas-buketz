@@ -27,6 +27,9 @@ export const PUT = apiRoute(
         return Response.json(result.page);
       case "version_conflict":
         throw errors.versionConflict(result.currentVersion);
+      case "unknown_parent":
+      case "invalid_after":
+        throw new Error("Refused a position that was not asked for");
       default:
         return throwPlaceMoveRefusal(result);
     }

@@ -26,7 +26,7 @@ import { Menu, type MenuItem } from "./menu";
 import type { NavPlace, NavWorkspace } from "./nav-entries";
 import { Rename } from "./rename";
 import { Sheet } from "./sheet";
-import { workspaceSettings } from "./settings-nav";
+import { readableAreas, workspaceSettings } from "./settings-nav";
 
 type Kind = "project" | "teamspace";
 
@@ -218,7 +218,8 @@ export function useRowActions(
   const creating = useRef(false);
   /** As it was when renaming began, so that a change of others is noticed. */
   const [renaming, setRenaming] = useState<
-    (Omit<NavPlace, "canManage"> & { kind: Kind; at?: string }) | null
+    | (Omit<NavPlace, "canManage" | "canEdit"> & { kind: Kind; at?: string })
+    | null
   >(null);
   const [notice, setNotice] = useState<{
     tone: "info" | "error";
@@ -361,6 +362,11 @@ export function useRowActions(
                   },
                 ]
               : []),
+            ...readableAreas(workspace).map(({ title, href, icon }) => ({
+              id: href,
+              label: title,
+              icon,
+            })),
             COPY,
           ]}
           onSelect={(id) => {

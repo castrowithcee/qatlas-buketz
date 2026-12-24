@@ -45,8 +45,7 @@ export async function PlacePages({
   place,
   title,
   empty,
-}: Omit<Where, "place"> & {
-  place: PagePlace;
+}: Where & {
   title: string;
   empty: { title: string; hint: string };
 }) {
@@ -81,7 +80,12 @@ export async function PlacePages({
 
   // Around both, so that a message outlives the last page that left.
   return (
-    <PageCommands workspaceId={workspaceId} place={place} canEdit={canCreate}>
+    <PageCommands
+      workspaceId={workspaceId}
+      place={place}
+      name={place.name}
+      canEdit={canCreate}
+    >
       {top.items.length === 0 ? (
         <EmptyState title={empty.title} action={add("Erste Seite anlegen")}>
           {empty.hint}

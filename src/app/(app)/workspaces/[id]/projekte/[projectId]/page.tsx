@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { MORE_PARAM, toSearchParams } from "@/app/_ui/display-options";
 import { projectPath } from "@/lib/auth/routes";
+import { listMoveProjects } from "@/lib/tasks";
 import { ProjectExport } from "./export";
 import { withParentLinks, withSubtasksBelow } from "./aufgaben/hierarchy-data";
 import { loadTaskGroups, loadViewSource } from "./aufgaben/list-data";
@@ -9,7 +11,7 @@ import type { TaskPlace } from "./aufgaben/place";
 import { savedViewAction } from "./aufgaben/saved-view-actions";
 import { loadSavedViews } from "./aufgaben/saved-view-data";
 import { SavedViews } from "./aufgaben/saved-views";
-import { MORE_PARAM, readView, toSearchParams } from "./aufgaben/view-options";
+import { readView } from "./aufgaben/view-options";
 import { Board } from "./board/board";
 import { boardLanes } from "./board/lanes";
 import { requireProject } from "./project";
@@ -46,6 +48,7 @@ export default async function ProjectPage({
     path,
     projectId,
     projects: { [projectId]: { canEdit: quickAdd !== null, members } },
+    moveProjects: await listMoveProjects(actor, id),
   };
   const shared = { place, source, options, more };
   const views = {

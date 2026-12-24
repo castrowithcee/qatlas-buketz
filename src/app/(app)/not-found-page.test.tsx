@@ -84,6 +84,28 @@ describe("NotFoundPage", () => {
     expect(fetched).not.toHaveBeenCalled();
   });
 
+  it("goes on to the address where the texts are awaited", async () => {
+    const replace = vi
+      .spyOn(window.location, "replace")
+      .mockImplementation(() => {});
+    sessionStorage.setItem(
+      "buketz.unsent:lost:a",
+      JSON.stringify([{ label: "Kommentar", text: "Eins" }]),
+    );
+    const awaited = "http://buketz.test/workspaces/w/aufgaben?gruppe=status";
+    sessionStorage.setItem("buketz.unsent:lost-at:a", awaited);
+    await open("/workspaces/w/projekte/p/aufgaben/one", 404);
+    expect(replace).toHaveBeenCalledExactlyOnceWith(awaited);
+    expect(offered()).toEqual([]);
+    cleanup();
+    replace.mockRestore();
+    // This address, which has no page any more, either.
+    sessionStorage.setItem("buketz.unsent:lost-at:a", window.location.href);
+    await open("/workspaces/w/aufgaben", 404);
+    expect(offered()).toEqual(["Eins"]);
+    expect(sessionStorage.length).toBe(0);
+  });
+
   it("asks nothing and offers nothing otherwise", async () => {
     await open("/workspaces/w/projekte/p/aufgaben/one", 404);
     expect(fetched).not.toHaveBeenCalled();

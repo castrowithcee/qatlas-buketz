@@ -5,6 +5,7 @@ import { resolveOptions } from "./content";
 import {
   normalizeViewName,
   OPTIONS_MAX_LENGTH,
+  projectViewOptionsSchema,
   viewOptionsSchema,
 } from "./rules";
 
@@ -125,6 +126,36 @@ describe("workspace task view options", () => {
       { limit: "5" },
     ]) {
       expect(workspaceViewOptionsSchema.safeParse(options).success).toBe(false);
+    }
+  });
+});
+
+describe("options of the project overview", () => {
+  it("has its own defaults and only status columns", () => {
+    expect(projectViewOptionsSchema.parse({})).toEqual({
+      group: "keine",
+      sort: "name",
+      descending: false,
+      columns: "status",
+      filters: {},
+      fields: null,
+    });
+    expect(
+      projectViewOptionsSchema.safeParse({ columns: "abschnitt" }).success,
+    ).toBe(false);
+  });
+
+  it("refuses unknown parts and unusable text", () => {
+    for (const input of [
+      { project: "x" },
+      { group: "a\0" },
+      { sort: "x".repeat(61) },
+      { filters: { status: [] } },
+    ]) {
+      expect(
+        projectViewOptionsSchema.safeParse(input).success,
+        JSON.stringify(input),
+      ).toBe(false);
     }
   });
 });
