@@ -4,6 +4,8 @@ export const HOME_PATH = "/";
 export const ACCOUNT_PATH = "/konto";
 export const KNOWLEDGE_PATH = "/wissen";
 export const NOTIFICATIONS_PATH = "/hinweise";
+export const SEARCH_PATH = "/suche";
+export const TRASH_PATH = "/papierkorb";
 export const SIGN_IN_PATH = "/anmelden";
 export const FORGOT_PASSWORD_PATH = "/passwort-vergessen";
 export const NEW_PASSWORD_PATH = "/passwort-neu";
@@ -89,6 +91,14 @@ export function taskPath(
 ): string {
   return `${projectPath(workspaceId, projectId)}/aufgaben/${taskId}`;
 }
+export function commentPath(
+  workspaceId: string,
+  projectId: string,
+  taskId: string,
+  commentId: string,
+): string {
+  return `${taskPath(workspaceId, projectId, taskId)}?kommentar=${commentId}`;
+}
 /** Invitation links (/einladung/<token>); the path carries a one-time token. */
 export const INVITATION_PREFIX = "/einladung/";
 /** POST target of the invitation form; the token travels in the body. */
@@ -122,6 +132,11 @@ const PUBLIC_PAGES = new Set([
  * src/lib/api/route.ts), so the proxy does not look for a session there.
  */
 export const API_V1_PREFIX = "/api/v1/";
+
+/** The current version of a file, as a download. */
+export function fileContentPath(fileId: string): string {
+  return `${API_V1_PREFIX}files/${fileId}/content`;
+}
 
 export type PathKind = "public" | "page" | "api" | "api-v1";
 
