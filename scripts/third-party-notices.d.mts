@@ -13,7 +13,10 @@ export interface Entry {
 }
 
 export function isAllowed(expression: string): boolean;
-export function packageEntry(dir: string): Entry;
+export function packageEntry(
+  dir: string,
+  overrides?: Record<string, object>,
+): Entry;
 export function problems(entries: Entry[]): string[];
 export function bundledDirs(metafile: {
   inputs: Record<string, unknown>;

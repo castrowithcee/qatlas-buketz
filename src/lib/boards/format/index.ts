@@ -1,12 +1,7 @@
 /** The format of a board, without database, API or service. */
 
-export {
-  BoardCopy,
-  BoardDocument,
-  BoardStateError,
-  loadBoard,
-  type JoinResult,
-} from "./document";
+export { BoardCopy, type JoinResult } from "./copy";
+export { BoardDocument, BoardStateError, loadBoard } from "./document";
 export {
   byId,
   compareElements,

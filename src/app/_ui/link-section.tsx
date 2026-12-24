@@ -9,7 +9,6 @@ import {
 import { getLinkOverview, type LinkEntry } from "@/lib/links";
 import type { LinkKind } from "@/lib/links/address";
 import { LinkList, type LinkItem } from "./link-list";
-import { SHOWS_BOARDS } from "./shows-boards";
 import { statusMark } from "./status";
 
 function hrefOf(workspaceId: string, entry: LinkEntry): string | null {
@@ -63,7 +62,7 @@ export async function LinkSection({
   const { hidden, more, editable, statuses } = overview;
   const entries = overview.entries.filter(
     // Nothing opens an entry of a base yet.
-    ({ kind }) => kind !== "base_entry" && (SHOWS_BOARDS || kind !== "board"),
+    ({ kind }) => kind !== "base_entry",
   );
   const add = editable ? addKinds : [];
   if (entries.length === 0 && hidden === 0 && add.length === 0) return null;

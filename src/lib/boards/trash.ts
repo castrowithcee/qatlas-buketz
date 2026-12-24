@@ -144,6 +144,53 @@ export function listTrashedBoards(
   });
 }
 
+/** A board in the trash of the place; null when there is none or without project.edit there. */
+export function getTrashedBoard(
+  actor: Actor,
+  place: BoardPlace,
+  boardId: string,
+): Promise<TrashedBoard | null> {
+  if (!UUID.test(place.id) || !UUID.test(boardId)) return Promise.resolve(null);
+  return withActingAccount(actor, async (client) => {
+    const { kind, id } = place;
+    if (!(await clientHasPlacePermission(client, kind, id, "project.edit"))) {
+      return null;
+    }
+    const { rows } = await withTrash(client, () =>
+      client.query<TrashedBoard>(
+        `SELECT ${COLUMNS} FROM board b
+          WHERE b.place_id = $1 AND b.id = $2 AND b.deleted_at IS NOT NULL`,
+        [id, boardId],
+      ),
+    );
+    return rows[0] ?? null;
+  });
+}
+
+/**
+ * The same without knowing its place. The policy of the database asks for project.edit where it
+ * lies.
+ */
+export function findTrashedBoard(
+  actor: Actor,
+  workspaceId: string,
+  boardId: string,
+): Promise<(TrashedBoard & { placeId: string }) | null> {
+  if (!UUID.test(workspaceId) || !UUID.test(boardId)) {
+    return Promise.resolve(null);
+  }
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await withTrash(client, () =>
+      client.query<TrashedBoard & { placeId: string }>(
+        `SELECT ${COLUMNS}, b.place_id AS "placeId" FROM board b
+          WHERE b.workspace_id = $1 AND b.id = $2 AND b.deleted_at IS NOT NULL`,
+        [workspaceId, boardId],
+      ),
+    );
+    return rows[0] ?? null;
+  });
+}
+
 /** Puts a board into the trash of its place. Needs project.edit there. */
 export function deleteBoard(
   actor: Actor,

@@ -99,6 +99,19 @@
   color-scheme: dark;
 }
 
+/* A board is drawn for a light background. In the dark its picture looks like the board itself, see excalidraw-theme.css. */
+.board-picture {
+  background: #fff;
+}
+:root[data-theme="dark"] .board-picture {
+  filter: invert(91%) hue-rotate(180deg);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .board-picture {
+    filter: invert(91%) hue-rotate(180deg);
+  }
+}
+
 /* An item as a whole page with room for its values beside its text. */
 @custom-variant item-wide {
   @media (width >= 80rem) {
@@ -926,6 +939,15 @@ html:has(dialog[data-open-as="whole"]) {
     top: calc(0.5rem + 1px);
     z-index: 1;
     background: var(--bg);
+  }
+}
+
+/* A board over the whole window: what it covers is out of reach of the keyboard, too. */
+html:has([data-board-full]) {
+  overflow: hidden;
+
+  & :is([data-app-nav], [data-place-head]) {
+    visibility: hidden;
   }
 }
 
