@@ -59,11 +59,12 @@ const amount = (count: number, one: string, many: string) =>
     : [`${count.toLocaleString("de-DE")} ${count === 1 ? one : many}`];
 
 function contentsText(kind: TeamPlaceKind, contents: PlaceContents): string {
-  const { tasks, pages, files, tables, entries } = contents;
+  const { tasks, pages, files, boards, tables, entries } = contents;
   const held = [
     ...amount(tasks, "Aufgabe", "Aufgaben"),
     ...amount(pages, "Seite", "Seiten"),
     ...amount(files, "Datei", "Dateien"),
+    ...amount(boards, "Board", "Boards"),
     ...amount(tables, "Tabelle", "Tabellen"),
     ...amount(entries, "Eintrag", "Einträge"),
   ];

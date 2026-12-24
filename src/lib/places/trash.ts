@@ -107,6 +107,7 @@ export type PlaceContents = {
   tasksElsewhere: number;
   pages: number;
   files: number;
+  boards: number;
   tables: number;
   entries: number;
 };
@@ -133,6 +134,7 @@ export function previewPlaceDeletion(
       `SELECT c.tasks, c.elsewhere AS "tasksElsewhere",
               (SELECT count(*)::integer FROM page WHERE place_id = pl.id AND deleted_at IS NULL) AS pages,
               (SELECT count(*)::integer FROM file WHERE place_id = pl.id AND deleted_at IS NULL) AS files,
+              (SELECT count(*)::integer FROM board WHERE place_id = pl.id AND deleted_at IS NULL) AS boards,
               (SELECT count(*)::integer FROM base_table WHERE base_id = pl.id) AS tables,
               (SELECT count(*)::integer FROM base_entry WHERE base_id = pl.id) AS entries,
               ${restorableUntil("pl.workspace_id", "now()")} AS "restorableUntil"

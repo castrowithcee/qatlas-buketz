@@ -40,6 +40,13 @@ export const errorSchema = z.object({
       .array(z.string())
       .optional()
       .meta({ description: "IDs of the blocks of a page it is about." }),
+    elements: z
+      .array(z.object({ id: z.string(), field: z.string().nullable() }))
+      .optional()
+      .meta({
+        description:
+          "The first elements of a board and their fields that others changed too, field null for an element that is gone. Only with code element_conflict.",
+      }),
     losses: z
       .array(z.object({ id: z.string().nullable(), kind: z.string() }))
       .optional()
@@ -124,10 +131,10 @@ export type Endpoint = {
   markdownBody?: true;
   /**
    * Success responses by status, null for one without a body. "events": text/event-stream,
-   * "page": the content of a page in one of its formats.
+   * "page": the content of a page in one of its formats, "svg": an image that is text.
    */
   responses: Partial<
-    Record<200 | 201, z.ZodType | "binary" | "events" | "page">
+    Record<200 | 201, z.ZodType | "binary" | "events" | "page" | "svg">
   > & {
     204?: null;
   };

@@ -104,7 +104,9 @@ describe("lists", () => {
               ? ["text/event-stream"]
               : success === "page"
                 ? ["text/markdown", "text/html", "application/json"]
-                : ["application/json"],
+                : success === "svg"
+                  ? ["image/svg+xml"]
+                  : ["application/json"],
       );
     }
   });
