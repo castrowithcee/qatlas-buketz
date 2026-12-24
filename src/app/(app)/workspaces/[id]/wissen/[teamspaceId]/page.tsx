@@ -22,7 +22,7 @@ export default async function TeamspaceOverviewPage({
       <PlacePages
         actor={actor}
         workspaceId={id}
-        place={{ kind: "teamspace", id: teamspaceId }}
+        place={{ kind: "teamspace", id: teamspaceId, name: teamspace.name }}
         title="Seiten"
         empty={{
           title: "Noch keine Seiten",

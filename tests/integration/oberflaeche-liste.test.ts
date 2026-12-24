@@ -386,7 +386,7 @@ describe("readers and commenters", () => {
     for (const who of ["reader", "commenter"] as const) {
       const html = await page(who);
       expect(html).not.toContain("data-arrange");
-      expect(html).not.toContain("data-drag");
+      expect(html).not.toContain("data-drag-item");
       expect(html).not.toContain("Verschieben:");
       expect(html).not.toContain("Abschnitt hinzufügen");
       expect(html).not.toContain("Abschnitt Planung bearbeiten");

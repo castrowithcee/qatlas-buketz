@@ -44,7 +44,7 @@ export async function myViewAction(
         return result.status === "changed"
           ? {
               status: "changed",
-              view: { name: result.name, own: true, shared: false },
+              view: { name: result.view.name, own: true, shared: false },
             }
           : result;
       },

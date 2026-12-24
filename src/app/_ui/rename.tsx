@@ -76,8 +76,8 @@ export function Rename({
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    // Enter and Escape belong to the input method while it composes.
-    if (event.nativeEvent.isComposing) return;
+    // The keys belong to the input method while it composes, and to nothing around the field.
+    if (event.nativeEvent.isComposing) return event.stopPropagation();
     if (event.key !== "Enter" && event.key !== "Escape") return;
     event.preventDefault();
     // A surrounding sheet must stay open.

@@ -454,6 +454,7 @@ export type WorkspaceProjects = {
   /** `canManage`: whether the account may rename and archive it. */
   projects: (Pick<Project, "id" | "name" | "archived" | "version"> & {
     canManage: boolean;
+    canEdit: boolean;
   })[];
   canCreate: boolean;
 };
@@ -478,7 +479,9 @@ export function getWorkspaceProjects(
     const projects = await client.query<WorkspaceProjects["projects"][number]>(
       // Read on every page for all projects, so without what is asked for each of them.
       `SELECT p.id, p.name, p.version, p.archived_at IS NOT NULL AS archived,
-              p.id IN (SELECT app.places_with_permission('project.manage')) AS "canManage"
+              p.id IN (SELECT app.places_with_permission('project.manage')) AS "canManage",
+              p.archived_at IS NULL
+                AND p.id IN (SELECT app.places_with_permission('project.edit')) AS "canEdit"
          FROM project p
         WHERE p.workspace_id = $1
         ORDER BY (p.archived_at IS NOT NULL), lower(p.name), p.id`,

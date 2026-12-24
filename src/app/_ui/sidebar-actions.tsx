@@ -218,7 +218,8 @@ export function useRowActions(
   const creating = useRef(false);
   /** As it was when renaming began, so that a change of others is noticed. */
   const [renaming, setRenaming] = useState<
-    (Omit<NavPlace, "canManage"> & { kind: Kind; at?: string }) | null
+    | (Omit<NavPlace, "canManage" | "canEdit"> & { kind: Kind; at?: string })
+    | null
   >(null);
   const [notice, setNotice] = useState<{
     tone: "info" | "error";
