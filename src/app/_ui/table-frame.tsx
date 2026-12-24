@@ -21,6 +21,8 @@ export type FrameColumn = {
   title: string;
   /** What the column is about, behind a sign at its heading, or also in the menu of the heading. */
   hint?: string;
+  /** What is being done to its values, as a sign at its heading. */
+  busy?: string;
   /**
    * In CSS pixels at the default text size, as long as none is chosen. Only a table whose columns
    * all have one lets them be changed.
@@ -140,6 +142,7 @@ export function TableFrame({
         ) : (
           <>
             {title}
+            {column.busy && <Busy>{column.busy}</Busy>}
             {hint && <Hint title={title}>{hint}</Hint>}
           </>
         )}
@@ -212,10 +215,17 @@ export function TableFrame({
   );
 }
 
+const Busy = ({ children }: { children: string }) => (
+  <span title={children} className="flex shrink-0">
+    <Icon name="clock" className="size-3.5" />
+    <span className="sr-only">, {children}</span>
+  </span>
+);
+
 /** The title as the button of a menu with what the column offers, if there is anything. */
 function Heading({
   display,
-  column: { id, title, hint },
+  column: { id, title, hint, busy },
   onUse,
 }: {
   display: Display;
@@ -227,6 +237,7 @@ function Heading({
   const isSorted = options.sort === id;
   const signs = (
     <>
+      {busy && <Busy>{busy}</Busy>}
       {isSorted && (
         <Icon
           name={options.descending ? "down" : "up"}

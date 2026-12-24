@@ -116,6 +116,7 @@ export async function loadFields(
           lookup: entryField(field).lookup,
           result: entryField(field).result,
           lacks: lacking.has(field.id),
+          isKept: field.formula?.kept,
         })),
       )
     : null;
