@@ -31,6 +31,7 @@ import {
   isLastManagerError,
   strongestRoleSql,
 } from "@/lib/places";
+import { clearSymbolColor } from "@/lib/symbols/project-color";
 import { recordChange } from "@/lib/sync";
 import {
   checkDetails,
@@ -436,6 +437,10 @@ export async function changeProject(
       );
       if (responsibleGroupId !== undefined && responsible === "change") {
         await setResponsibleGroup(client, projectId, responsibleGroupId);
+      }
+      const { color } = checked.change;
+      if (color !== undefined && color !== before.color) {
+        await clearSymbolColor(client, before);
       }
     } else if (fields.changes.length > 0) {
       // The policies let nobody without project.manage update the row itself.

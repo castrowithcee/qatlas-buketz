@@ -19,6 +19,7 @@ import {
 } from "@/lib/jobs";
 import { errorFields, log } from "@/lib/log";
 import { rebuildSearchStep, removeUnusedWords } from "@/lib/search/rebuild";
+import { queueSymbolScans } from "@/lib/symbols/scan";
 import { handlers } from "./handlers";
 import { writeFileSync } from "node:fs";
 
@@ -202,6 +203,7 @@ async function main(): Promise<void> {
     if (Date.now() < nextScanRound) return false;
     nextScanRound = Date.now() + SCAN_ROUND_INTERVAL_MS;
     await runScanRound();
+    await queueSymbolScans();
     return true;
   };
   let nextUnreadRound = 0;
