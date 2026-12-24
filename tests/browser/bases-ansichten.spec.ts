@@ -94,13 +94,14 @@ const view = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Ansichten" })
     .getByRole("link", { name: new RegExp(`^${name}`) });
-/** As a browser does it, to what has the focus. */
+/** As a browser does it, to what has the focus. Answers whether the page took it. */
 const paste = (page: Page, text: string) =>
   page.evaluate((value) => {
     const clipboardData = new DataTransfer();
     clipboardData.setData("text/plain", value);
     const init = { clipboardData, bubbles: true, cancelable: true };
-    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", init));
+    const event = new ClipboardEvent("paste", init);
+    return !document.activeElement!.dispatchEvent(event);
   }, text);
 
 test("shares a view with „oder“, sorting and groups, and keeps a personal one", async ({
@@ -252,8 +253,9 @@ test("fills an empty table from a spreadsheet", async ({ page, member }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await member.signIn();
   await page.goto(base.path);
-  await hydrated(button(page, "Eintrag anlegen"));
-  await paste(page, "Barbera\t3\tRot\r\nRiesling\t4\tWeiß\r\n");
+  // The table listens a moment after React has taken over its elements.
+  const rows = "Barbera\t3\tRot\r\nRiesling\t4\tWeiß\r\n";
+  await expect.poll(() => paste(page, rows)).toBe(true);
   await expect(wine(page, "Barbera")).toBeVisible();
   await expect(wine(page, "Riesling")).toBeVisible();
   expect(base.count(`doc ? '${base.field.kind}'`)).toBe(2);
