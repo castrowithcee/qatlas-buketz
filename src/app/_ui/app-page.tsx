@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { PageHeader } from "./page-header";
+import { PlaceHead } from "./place-head";
 
 /**
  * A page inside the app frame. The pages before the sign-in use `Shell`. Content marked `data-wide`
@@ -34,8 +35,10 @@ export function PlacePage({
 }) {
   return (
     <main className="flex w-full min-w-0 flex-col">
-      <div className="px-4 py-1 md:px-6 md:py-2.5">{header}</div>
-      {tabs ?? <div className="border-line border-b" />}
+      <PlaceHead>
+        <div className="px-4 py-1 md:px-6 md:py-2.5">{header}</div>
+        {tabs ?? <div className="border-line border-b" />}
+      </PlaceHead>
       <div className="flex w-full max-w-2xl min-w-0 flex-col gap-6 p-4 has-[[data-flush]]:max-w-none has-[[data-flush]]:gap-0 has-[[data-flush]]:p-0 has-[[data-wide]]:max-w-none has-[[data-wide]]:gap-2 has-[[data-wide]]:pt-2 md:px-6">
         {children}
       </div>

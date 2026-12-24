@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Sheet } from "@/app/_ui/sheet";
+import { ItemSheet } from "@/app/_ui/item-view";
 import type { TaskAction } from "./task-actions";
 import { TaskMenu } from "./task-menu";
 import { TaskStand } from "./task-stand";
@@ -40,9 +40,9 @@ describe("TaskMenu", () => {
     expect(entries()).toEqual(["Beobachten", "Stummschalten", "Löschen"]);
   });
 
-  it("stands in the head of a sheet, and not for a deleted task", () => {
+  it("stands in the head of the task, and not for a deleted task", () => {
     const sheet = (found: boolean) => (
-      <Sheet title="Aufgabe" onClose={() => {}}>
+      <ItemSheet title="Aufgabe" head={null} onClose={() => {}}>
         <TaskStand
           accountId="a"
           projectId="p"
@@ -53,7 +53,7 @@ describe("TaskMenu", () => {
         >
           {found && <TaskMenu {...task} canEdit actions={[action]} />}
         </TaskStand>
-      </Sheet>
+      </ItemSheet>
     );
     const { rerender } = render(sheet(true));
     const button = screen.getByRole("button", { name: "Aktionen" });

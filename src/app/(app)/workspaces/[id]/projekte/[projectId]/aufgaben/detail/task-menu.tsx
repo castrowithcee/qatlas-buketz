@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import { Notice } from "@/app/_ui/form";
+import { ItemActions } from "@/app/_ui/item-view";
 import { Menu } from "@/app/_ui/menu";
-import { SheetActions } from "@/app/_ui/sheet";
 import { useWatch, withWatch } from "@/app/_ui/watch";
 import { TASK_ACTIONS, type ActionTask, type TaskAction } from "./task-actions";
 import { useIsDeleted } from "./task-stand";
 
 /**
- * The menu "Aktionen", in the head of the sheet. Watching is there for everybody who sees the task.
+ * The menu "Aktionen", in the head of the task. Watching is there for everybody who sees the task.
  */
 export function TaskMenu({
   actions = TASK_ACTIONS,
@@ -29,7 +29,7 @@ export function TaskMenu({
   return (
     <>
       {!deleted && (
-        <SheetActions>
+        <ItemActions>
           <Menu
             label="Aktionen"
             look="quiet"
@@ -37,7 +37,7 @@ export function TaskMenu({
             onSelect={(id) => void (watch.select(id) || setChosen(id))}
             onToggle={watch.load}
           />
-        </SheetActions>
+        </ItemActions>
       )}
       {said && (
         <div className="w-full">

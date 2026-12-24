@@ -499,6 +499,22 @@ const SHAPES = {
       <path d="M12 7v5l4 2" />
     </>
   ),
+  appWindow: (
+    <>
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <path d="M10 4v4" />
+      <path d="M2 8h20" />
+      <path d="M6 4v4" />
+    </>
+  ),
+  maximize: (
+    <>
+      <path d="M15 3h6v6" />
+      <path d="m21 3-7 7" />
+      <path d="m3 21 7-7" />
+      <path d="M9 21H3v-6" />
+    </>
+  ),
   panelRight: (
     <>
       <rect width="18" height="18" x="3" y="3" rx="2" />
