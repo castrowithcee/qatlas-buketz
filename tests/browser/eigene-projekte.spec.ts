@@ -1,4 +1,4 @@
-import { expect, hydrated, openBeside, test } from "./fixtures";
+import { choosePlace, expect, hydrated, openBeside, test } from "./fixtures";
 
 test("creates an own project, adds a task, invites and previews sharing it", async ({
   page,
@@ -63,9 +63,7 @@ test("creates an own project, adds a task, invites and previews sharing it", asy
   const more = list.getByRole("heading", { name: "Weitere Projekte" });
   await hydrated(more);
   await more.click();
-  await list
-    .getByLabel("Weiteres Projekt")
-    .selectOption({ label: member.project.name });
+  await choosePlace(list, "Weiteres Projekt", member.project.name);
   await list.getByRole("button", { name: "Vorschau" }).click();
   await expect(list.getByRole("region", { name: "Vorschau" })).toBeVisible();
 

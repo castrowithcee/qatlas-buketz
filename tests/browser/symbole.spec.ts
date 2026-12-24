@@ -30,6 +30,9 @@ async function open(page: Page, name: string): Promise<Locator> {
   await expect(sheet.getByRole("tablist")).toBeVisible();
   return sheet;
 }
+/** The preview of what "Übernehmen" would store. */
+const chosenIn = (sheet: Locator) =>
+  sheet.locator("figcaption").filter({ hasText: /^Neu/ });
 const take = (sheet: Locator) =>
   sheet.getByRole("button", { name: "Übernehmen" }).click();
 
@@ -138,7 +141,7 @@ test("keeps an image when the choice of an icon is cancelled", async ({
     const sheet = await open(page, project.name);
     await sheet.getByRole("tab", { name: "Symbol" }).click();
     await sheet.getByRole("radio").first().check();
-    await expect(sheet.getByText("Neu", { exact: true })).toBeVisible();
+    await expect(chosenIn(sheet)).toBeVisible();
     if (leave === "Escape") await page.keyboard.press(leave);
     else await sheet.getByRole("button", { name: leave }).click();
     await expect(sheet).toBeHidden();
@@ -196,7 +199,7 @@ test("makes a wide image and an SVG small and square", async ({
     const sheet = await open(page, project.name);
     await sheet.getByRole("tab", { name: "Bild" }).click();
     await sheet.locator('input[type="file"]').setInputFiles(file);
-    await expect(sheet.getByText("Neu", { exact: true })).toBeVisible();
+    await expect(chosenIn(sheet)).toBeVisible();
     await take(sheet);
     // Once it is scanned it appears by itself.
     const place = inSidebar(page, project.name);
