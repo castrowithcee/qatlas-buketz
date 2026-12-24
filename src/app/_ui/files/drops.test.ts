@@ -5,6 +5,7 @@ import type { FilePlace, Listed, Spot, Subject } from "./subject";
 
 const site: FilePlace = { kind: "project", id: "p", name: "Relaunch" };
 const team: FilePlace = { kind: "teamspace", id: "t", name: "Handbuch" };
+const store: FilePlace = { kind: "base", id: "s", name: "Geräte" };
 const listed = (id: string, more: Partial<Listed> = {}): Listed => ({
   kind: "folder",
   id,
@@ -12,6 +13,7 @@ const listed = (id: string, more: Partial<Listed> = {}): Listed => ({
   projectId: "p",
   teamspaceId: null,
   personalId: null,
+  baseId: null,
   placeName: "Relaunch",
   ...more,
 });
@@ -20,11 +22,12 @@ const entries = [
   listed("f", { kind: "file" }),
   listed("r", { projectId: "nur-lesen" }),
   listed("b", { projectId: null, teamspaceId: "t", placeName: "Handbuch" }),
+  listed("g", { projectId: null, baseId: "s", placeName: "Geräte" }),
 ];
 const around = {
   entries,
   home: { place: site, folderId: "a" } as Spot | null,
-  places: [site, team],
+  places: [site, team, store],
 };
 const zone = (kind: string, id: string): DropZone => ({ kind, id, name: "X" });
 const onto = (one: DropZone, list = one.id) =>
@@ -38,6 +41,7 @@ describe("what takes files", () => {
       folderName: "Ordner a",
     });
     expect(spotOf({ list: "b" }, around)?.place).toBe(team);
+    expect(spotOf({ list: "g" }, around)?.place).toBe(store);
     for (const list of ["f", "r", "weg"]) {
       expect(spotOf({ list }, around), list).toBeNull();
     }
@@ -55,7 +59,7 @@ describe("what takes files", () => {
     expect(spotOf(target, { ...around, places: [team] })).toBeNull();
   });
 
-  it("is a project or teamspace of the sidebar, but no page in it and no base", () => {
+  it("is a place of the sidebar that takes files, but no page in it", () => {
     expect(onto(zone("teamspace", "t"))).toEqual({
       place: team,
       folderId: null,

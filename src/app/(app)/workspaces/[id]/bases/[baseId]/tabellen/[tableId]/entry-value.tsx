@@ -2,13 +2,14 @@ import { Chip } from "@/app/_ui/chip";
 import { ColorDot } from "@/app/_ui/color";
 import type { BaseEntry, BasePerson } from "@/lib/bases";
 import { valueTexts } from "./entry-text";
+import { FileValue } from "./file-value";
 import type { EntryField, ShownAs } from "./types";
 
 /** In a cell of the table, whose rows stay low. */
 const LIMIT = { chips: 4, text: 200 };
 
 /** Set apart from the number 0 and from "Nein". */
-function Empty() {
+export function Empty() {
   return (
     <>
       <span aria-hidden="true">–</span>
@@ -20,11 +21,12 @@ function Empty() {
 const shorten = (text: string, short: boolean) =>
   short && text.length > LIMIT.text ? `${text.slice(0, LIMIT.text)}…` : text;
 
-function Chips({
+export function Chips({
   names,
   colors,
   more = 0,
   hidden = 0,
+  unavailable = 0,
   short,
 }: {
   names: string[];
@@ -33,11 +35,13 @@ function Chips({
   more?: number;
   /** How many more the account may not see. */
   hidden?: number;
+  /** How many more are in the trash. */
+  unavailable?: number;
   short: boolean;
 }) {
   const shown = short ? names.slice(0, LIMIT.chips) : names;
   const rest = names.length - shown.length + more;
-  if (shown.length === 0 && hidden === 0) return <Empty />;
+  if (shown.length === 0 && hidden === 0 && unavailable === 0) return <Empty />;
   return (
     <span className="flex flex-wrap items-center gap-1">
       {shown.map((name, index) => {
@@ -59,6 +63,7 @@ function Chips({
       })}
       {rest > 0 && <span className="text-xs">{`und ${rest} weitere`}</span>}
       {hidden > 0 && <Chip>Keine Berechtigung</Chip>}
+      {unavailable > 0 && <Chip>Nicht verfügbar</Chip>}
     </span>
   );
 }
@@ -115,13 +120,13 @@ function One({
 /** The value of a field as it reads. What it links to that the account may not see has no name. */
 export function EntryValue({
   field,
-  entry: { links, lookups, formulas, values },
+  entry: { links, files, lookups, formulas, values },
   value = values[field.id],
   people,
   short = false,
 }: {
   field: EntryField;
-  entry: Pick<BaseEntry, "links" | "lookups" | "formulas" | "values">;
+  entry: Pick<BaseEntry, "links" | "files" | "lookups" | "formulas" | "values">;
   /** In place of what the entry holds. */
   value?: unknown;
   people: BasePerson[];
@@ -139,6 +144,9 @@ export function EntryValue({
         short={short}
       />
     );
+  }
+  if (field.type === "file") {
+    return <FileValue held={files?.[field.id]} short={short} />;
   }
   if (field.type !== "lookup" && field.type !== "formula") {
     return <One as={field} value={value} people={people} short={short} />;

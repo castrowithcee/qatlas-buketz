@@ -149,6 +149,7 @@ export const table = (
           entry,
         }}
         options={all}
+        maxBytes={1_000_000}
       />
     </DisplayContext>
   );

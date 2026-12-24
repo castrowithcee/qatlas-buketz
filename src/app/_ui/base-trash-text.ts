@@ -43,7 +43,7 @@ export function deletionLines(
   until: string | null,
 ): string[] {
   const lines: string[] = [];
-  const { entryCount, linkCount, otherSide } = preview;
+  const { entryCount, linkCount, commentCount, otherSide } = preview;
   if (entryCount > 0) {
     lines.push(
       kind === "table"
@@ -56,6 +56,11 @@ export function deletionLines(
   if (linkCount > 0) {
     lines.push(
       `${count(linkCount, "Verknüpfung zwischen Einträgen entfällt", "Verknüpfungen zwischen Einträgen entfallen")}.`,
+    );
+  }
+  if (commentCount > 0) {
+    lines.push(
+      `${count(commentCount, "Kommentar geht", "Kommentare gehen")} mit.`,
     );
   }
   if (otherSide) {

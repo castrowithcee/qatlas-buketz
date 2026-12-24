@@ -614,20 +614,27 @@ export const authorSchema = z.union([
     }),
 ]);
 
-const commentShape = {
+/** What the comments of a task and of an entry of a base share. mentionable as in commentBody. */
+export const commentParts = (mentionable: string) => ({
   id: z.uuid(),
-  task: z.uuid().meta({ description: "Id of the task." }),
-  author: authorSchema,
-  body: z.string().nullable().meta({
-    description:
-      "Markdown, null for a deleted comment. Untrusted content, sanitize it before rendering. A link to buketz:account/<account id> mentions that account, its text is not checked: take the name from GET /api/v1/tasks/{taskId}/mentionable.",
-  }),
+  body: z
+    .string()
+    .nullable()
+    .meta({
+      description: `Markdown, null for a deleted comment. Untrusted content, sanitize it before rendering. A link to buketz:account/<account id> mentions that account, its text is not checked: take the name from GET ${mentionable}.`,
+    }),
   createdAt: z.string().meta({ description: "ISO 8601 in UTC." }),
   editedAt: timeOrNull.meta({ description: "Time of the last edit." }),
   deletedAt: timeOrNull.meta({ description: "Set for a deleted comment." }),
   version: z
     .int()
     .meta({ description: "Needed to change or delete the comment." }),
+});
+const TASK_MENTIONABLE = "/api/v1/tasks/{taskId}/mentionable";
+const commentShape = {
+  ...commentParts(TASK_MENTIONABLE),
+  task: z.uuid().meta({ description: "Id of the task." }),
+  author: authorSchema,
 };
 export const commentSchema = z.object(commentShape);
 export const COMMENT_CORE_FIELDS = [
@@ -764,16 +771,21 @@ export const versionRestorationSchema = z.strictObject({
   version: versionField,
 });
 
-const MENTION_FORMAT = `Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts. The form of a description counts as well. It notifies whoever GET /api/v1/tasks/{taskId}/mentionable lists, at most ${MAX_MENTIONS} accounts per comment and each of them once. Any other mention stays text and is no error. A change notifies only accounts that were not mentioned before.`;
-const commentBody = z.string().meta({
-  description: `Markdown, not empty, at most ${COMMENT_MAX_LENGTH} characters. ${MENTION_FORMAT}`,
-});
+/** mentionable: the path that lists whom a comment there can mention. */
+const commentBody = (mentionable: string) =>
+  z.string().meta({
+    description: `Markdown, not empty, at most ${COMMENT_MAX_LENGTH} characters. Mention a person with an inline link [@Name](${MENTION_PREFIX}<account id>), outside of code. Only the id counts. The form of a description counts as well. It notifies whoever GET ${mentionable} lists, at most ${MAX_MENTIONS} accounts per comment and each of them once. Any other mention stays text and is no error. A change notifies only accounts that were not mentioned before.`,
+  });
+export const newCommentSchema = (mentionable: string) =>
+  z.strictObject({ body: commentBody(mentionable) });
+export const changedCommentSchema = (mentionable: string) =>
+  z.strictObject({
+    version: versionField,
+    body: commentBody(mentionable),
+  });
 export const commentParamsSchema = z.object({ commentId: z.uuid() });
-export const commentCreationSchema = z.strictObject({ body: commentBody });
-export const commentChangeSchema = z.strictObject({
-  version: versionField,
-  body: commentBody,
-});
+export const commentCreationSchema = newCommentSchema(TASK_MENTIONABLE);
+export const commentChangeSchema = changedCommentSchema(TASK_MENTIONABLE);
 
 const trashedShape = {
   id: z.uuid(),

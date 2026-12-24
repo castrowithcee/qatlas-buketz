@@ -93,7 +93,7 @@ export async function clientWorkspaceAdministrationDenied(
 
 /** What holds content and has members. The names are those of app.place. */
 export type PlaceKind = "project" | "teamspace" | "base" | "personal";
-/** The kinds that take pages and files. A base holds tables instead. */
+/** The kinds that take pages. Files lie in every kind of place. */
 export type ContentPlaceKind = Exclude<PlaceKind, "base">;
 /** The kinds that belong to a team. A personal area takes neither groups nor managers. */
 export type TeamPlaceKind = Exclude<PlaceKind, "personal">;

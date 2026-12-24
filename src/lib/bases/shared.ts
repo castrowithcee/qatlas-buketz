@@ -1,7 +1,25 @@
 import type { PoolClient } from "pg";
 import { clientHasPlacePermission } from "@/lib/permissions";
+import { UUID } from "./entry";
 
-export { UUID } from "./entry";
+export { UUID };
+
+/** An entry with the table and base it is asked for in. In any other it does not exist. */
+export type BaseEntryRef = { baseId: string; tableId: string; entryId: string };
+
+/** The workspace of the entry; null when it does not exist there for the actor. */
+export async function findEntry(
+  client: PoolClient,
+  { baseId, tableId, entryId }: BaseEntryRef,
+): Promise<string | null> {
+  if (![baseId, tableId, entryId].every((id) => UUID.test(id))) return null;
+  const { rows } = await client.query<{ workspaceId: string }>(
+    `SELECT workspace_id AS "workspaceId" FROM base_entry
+      WHERE id = $1 AND table_id = $2 AND base_id = $3 AND app.sees_base_entry(id)`,
+    [entryId, tableId, baseId],
+  );
+  return rows[0]?.workspaceId ?? null;
+}
 
 /** SQL of the number of entries of the base_table "bt". */
 export const ENTRY_COUNT_SQL = "app.base_entry_count(bt.id)";

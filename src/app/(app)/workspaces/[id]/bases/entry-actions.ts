@@ -21,6 +21,7 @@ import {
 import {
   EMAIL_VALUE_MAX_LENGTH,
   LONG_TEXT_VALUE_MAX_LENGTH,
+  MAX_ENTRY_FILES,
   TEXT_VALUE_MAX_LENGTH,
   URL_VALUE_MAX_LENGTH,
   type BaseFieldType,
@@ -51,6 +52,7 @@ const EXPECTED: Partial<Record<BaseFieldType, string>> = {
   email: `Das ist keine E-Mail-Adresse mit höchstens ${EMAIL_VALUE_MAX_LENGTH} Zeichen.`,
   number: "Das ist keine Zahl.",
   date: "Dieses Datum gibt es nicht.",
+  file: `Hier sind höchstens ${MAX_ENTRY_FILES} Dateien möglich, auch verborgene und solche im Papierkorb zählen. Wählen kannst du nur Dateien, die du sehen darfst.`,
   single_select: "Diese Option gibt es nicht mehr. Wähle eine andere.",
   multi_select: "Eine dieser Optionen gibt es nicht mehr. Prüfe die Auswahl.",
   person: "Diese Person gehört nicht mehr zum Workspace. Wähle eine andere.",

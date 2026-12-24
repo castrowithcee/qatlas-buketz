@@ -66,8 +66,7 @@ export function hitPath(hit: ShownHit): string | null {
       if (place.kind === "base") return null;
       return boardPath(workspaceId, { kind: place.kind, id: place.id }, id);
     case "file":
-      if (place.kind === "base") return null;
-      return filePath(workspaceId, { kind: place.kind, id: place.id }, id);
+      return filePath(workspaceId, place, id);
     case "project":
       return projectPath(workspaceId, id);
     case "teamspace":

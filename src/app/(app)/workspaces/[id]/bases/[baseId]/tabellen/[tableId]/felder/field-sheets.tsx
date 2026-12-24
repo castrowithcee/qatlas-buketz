@@ -30,7 +30,7 @@ const CREATABLE = BASE_FIELD_TYPES.filter(
   (type) => type !== "link" && type !== "lookup" && type !== "formula",
 );
 const takesValue = (type: BaseFieldType) =>
-  !isComputed(type) && type !== "link";
+  !isComputed(type) && type !== "link" && type !== "file";
 
 const failed = () => ({
   tone: "error" as const,

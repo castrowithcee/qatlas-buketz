@@ -101,6 +101,7 @@ export function EntryTable({
   fields,
   first,
   options,
+  maxBytes,
 }: {
   place: TablePlace;
   canEdit: boolean;
@@ -109,6 +110,7 @@ export function EntryTable({
   first: FirstEntries;
   /** What `first` was loaded with. The bar can be ahead of it. */
   options: BaseViewOptions;
+  maxBytes: number;
 }) {
   const display = useDisplay()!;
   const loaded = toDisplay({ options });
@@ -178,6 +180,16 @@ export function EntryTable({
     ],
     [first.people, shown.people],
   );
+  const [opened, setOpened] = useState(first.entry ?? null);
+  const close = () => {
+    setOpened(null);
+    leaveEntry();
+  };
+  /** Of the window of its files, which can lie over its sheet. */
+  const [followed, setFollowed] = useState<BaseEntry | null>(null);
+  useEffect(() => {
+    windows.open(followed ?? opened);
+  }, [windows, followed, opened]);
   const [deleting, setDeleting] = useState<BaseEntry[] | null>(null);
   const source = useMemo<EntrySource>(
     () => ({
@@ -191,8 +203,15 @@ export function EntryTable({
         windows.put(entry);
         void windows.refresh();
       },
+      follow(entry) {
+        // The sheet goes on from how the entry is by now.
+        if (!entry) setOpened((now) => now && (windows.find(now.id) ?? now));
+        setFollowed(entry);
+      },
+      reload: () => void windows.refresh(),
+      maxBytes,
     }),
-    [place, canEdit, fields, people, windows],
+    [place, canEdit, fields, people, windows, maxBytes],
   );
 
   const toggle = (key: string) =>
@@ -203,14 +222,6 @@ export function EntryTable({
     });
 
   const lines = useRef<LinesHandle>(null);
-  const [opened, setOpened] = useState(first.entry ?? null);
-  const close = () => {
-    setOpened(null);
-    leaveEntry();
-  };
-  useEffect(() => {
-    windows.open(opened);
-  }, [windows, opened]);
   const open = opened && (windows.find(opened.id) ?? opened);
 
   const [adding, setAdding] = useState<Adding | null>(null);

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, hydrated, test } from "./fixtures";
+import { expect, hydrated, reload, test } from "./fixtures";
 
 // Every test has its own account, which sees nothing of the others, so plain words are unique.
 
@@ -84,7 +84,7 @@ test("keeps term and filter through opening, going back and reloading", async ({
   await expect(sheet).toHaveCount(0);
   await expect(input).toHaveValue("Fundus");
 
-  await page.reload();
+  await reload(page);
   await expect(input).toHaveValue("Fundus");
   await expect(only).toHaveAttribute("aria-pressed", "true");
   await expect(hits(page)).toHaveCount(1);

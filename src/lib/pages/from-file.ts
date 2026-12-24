@@ -66,9 +66,17 @@ export async function prepareFilePage(
     "projectId",
     "teamspaceId",
     "personalId",
+    "baseId",
     "size",
   ]);
   if (!file) return { status: "not_found" };
+  if (file.baseId) {
+    return {
+      status: "invalid",
+      field: "fileId",
+      message: "The file lies in a base, which holds no pages.",
+    };
+  }
   const place: PagePlace = file.projectId
     ? { kind: "project", id: file.projectId }
     : file.teamspaceId

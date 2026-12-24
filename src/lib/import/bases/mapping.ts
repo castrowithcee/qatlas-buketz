@@ -155,6 +155,7 @@ const isText = (type: BaseFieldType) => type === "text" || type === "long_text";
 /** The type that a new field gets for the values of the source. */
 export function suggestedType(field: SourceField): BaseFieldType {
   if (field.formula != null) return "text";
+  // The import does not take the contents of files.
   if (!isKnownType(field.type) || field.type === "file") return "text";
   if (field.type === "created_at" || field.type === "updated_at") return "date";
   if (field.type === "created_by" || field.type === "updated_by") return "text";
@@ -166,8 +167,8 @@ export function suggestedType(field: SourceField): BaseFieldType {
 export function canHold(field: SourceField, type: BaseFieldType): boolean {
   if (type === "link") return linksInside(field);
   if (type === "lookup") return field.type === "lookup" && !field.formula;
-  // It arrives as text.
-  if (type === "formula") return false;
+  // Both arrive as text, of files the names.
+  if (type === "formula" || type === "file") return false;
   // Nothing is written there, both fill themselves.
   if (isComputed(type)) return type === field.type;
   if (linksInside(field)) return false;

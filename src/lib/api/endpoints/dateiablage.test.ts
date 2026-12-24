@@ -29,7 +29,11 @@ describe("the request to move files", () => {
     const body = { files: [ID], projectId: ID };
     expect(isValid({ ...body, from: { teamspaceId: ID } })).toBe(true);
     expect(isValid({ files: [ID], personalId: ID })).toBe(true);
+    expect(isValid({ files: [ID], baseId: ID, from: { baseId: ID } })).toBe(
+      true,
+    );
     expect(isValid({ ...body, personalId: ID })).toBe(false);
+    expect(isValid({ ...body, baseId: ID })).toBe(false);
     expect(isValid({ files: [ID] })).toBe(false);
     expect(isValid({ ...body, teamspaceId: ID })).toBe(false);
     expect(isValid({ ...body, from: {} })).toBe(false);
@@ -70,7 +74,9 @@ it("restores files where they were or in one other place", () => {
   expect(isValid({ files: [ID] })).toBe(true);
   expect(isValid({ files: [ID], teamspaceId: ID })).toBe(true);
   expect(isValid({ files: [ID], personalId: ID })).toBe(true);
+  expect(isValid({ files: [ID], baseId: ID })).toBe(true);
   expect(isValid({ files: [ID], personalId: ID, projectId: ID })).toBe(false);
+  expect(isValid({ files: [ID], baseId: ID, projectId: ID })).toBe(false);
   expect(isValid({ files: [ID], projectId: ID, teamspaceId: ID })).toBe(false);
   expect(isValid({ files: [] })).toBe(false);
   expect(isValid({ files: ids(FILE_MOVE_MAX_ITEMS + 1) })).toBe(false);
