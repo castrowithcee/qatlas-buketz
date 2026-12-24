@@ -130,6 +130,27 @@ describe("address", () => {
     );
   });
 
+  it("names the Gantt chart with what moving a task there does", () => {
+    const query =
+      "?darstellung=gantt&gruppe=status&abhaengige=ueberschneidung&wochenenden=ohne";
+    const view = read(query);
+    expect(view).toEqual({
+      ...DEFAULT_VIEW,
+      presentation: "gantt",
+      group: "status",
+      rule: "overlap",
+      skipWeekends: true,
+    });
+    expect(viewQuery(view)).toBe(query);
+    expect(viewQuery(view, new URLSearchParams(query))).toBe(query);
+    expect(read("abhaengige=abstand").rule).toBe("gap");
+    // What is the default, or no value at all, says nothing.
+    expect(read("abhaengige=none&wochenenden=mit")).toEqual(DEFAULT_VIEW);
+    expect(
+      viewQuery({ ...DEFAULT_VIEW, rule: "none", skipWeekends: false }),
+    ).toBe("");
+  });
+
   it("takes the searchParams of a page", () => {
     expect(
       toSearchParams({ a: ["1", "2"], b: "3", c: undefined }).toString(),

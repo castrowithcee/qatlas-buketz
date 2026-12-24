@@ -241,6 +241,14 @@ function swallowClick() {
   window.addEventListener("pointercancel", released);
 }
 
+/** For an area that scrolls both ways itself. */
+type Inside = {
+  /** How much of its left edge something covers, in pixels. */
+  covered: () => number;
+  /** Whether the drag that is on its way leads up and down as well. */
+  isUpright: () => boolean;
+};
+
 /**
  * A drag with mouse, pen or finger. `start` begins it when something is pressed: `locate` says for a point of the
  * window where a drop would land, `element` is shown as the one that is on its way. With `onHeld` it begins once the
@@ -251,6 +259,7 @@ export function useDrag<T>(
   area: RefObject<HTMLElement | null>,
   onDrop: (drop: T) => void,
   reaches = false,
+  inside?: Inside,
 ) {
   const stop = useRef<() => void>(undefined);
   /** The touch has picked something up, until the next press. */
@@ -280,7 +289,7 @@ export function useDrag<T>(
     let frame = 0;
     let found: Found<T> | null = null;
     let resting: { on: Element; since: number } | null = null;
-    const own = scrollerOf(area.current!.parentElement);
+    const own = inside ? area.current : scrollerOf(area.current!.parentElement);
     const hold =
       onHeld &&
       setTimeout(() => {
@@ -318,8 +327,15 @@ export function useDrag<T>(
         bottom: window.innerHeight,
       };
       const by =
-        at.y < edges.top + EDGE ? -12 : at.y > edges.bottom - EDGE ? 12 : 0;
-      const { left, right } = area.current!.getBoundingClientRect();
+        inside && !inside.isUpright()
+          ? 0
+          : at.y < edges.top + EDGE
+            ? -12
+            : at.y > edges.bottom - EDGE
+              ? 12
+              : 0;
+      const { left: outer, right } = area.current!.getBoundingClientRect();
+      const left = outer + (inside?.covered() ?? 0);
       const aside = isBeside
         ? 0
         : at.x < left + EDGE && at.x < from.x - SIDEWAYS
