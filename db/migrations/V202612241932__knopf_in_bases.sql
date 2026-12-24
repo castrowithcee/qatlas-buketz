@@ -188,13 +188,9 @@ BEGIN
   END IF;
   SELECT r.* INTO rule FROM app.automation r
    WHERE r.table_id = t AND r.trigger_type = 'entry.button_pressed' AND r.trigger_field = field::text;
-  IF rule.id IS NOT NULL AND rule.paused_at IS NULL AND NOT app.is_automation_at_rest(rule)
-     AND app.automation_fault(rule) IS NOT NULL THEN
-    -- Halts it now instead of with the next hour, before this transaction holds the rule.
-    PERFORM app.check_automation(rule.id);
-  END IF;
   -- Waits for a change of the rule, which drops what waits.
   SELECT r.* INTO rule FROM app.automation r WHERE r.id = rule.id FOR SHARE;
+  -- One that cannot act is only refused here, app.tend_automations halts it: the answer undoes what this does.
   IF rule.id IS NULL OR rule.paused_at IS NOT NULL OR rule.trigger_type <> 'entry.button_pressed'
      OR rule.trigger_field <> field::text OR app.is_automation_at_rest(rule)
      OR app.automation_fault(rule) IS NOT NULL THEN

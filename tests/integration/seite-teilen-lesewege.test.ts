@@ -142,6 +142,9 @@ const other = {
   baseWebhook: randomUUID(),
   automation: randomUUID(),
   baseAutomation: randomUUID(),
+  button: randomUUID(),
+  buttonRule: randomUUID(),
+  buttonRun: randomUUID(),
   // The link of a public share, for those who manage the place.
   publicLink: randomBytes(16).toString("hex"),
   taskImport: randomUUID(),
@@ -243,7 +246,12 @@ const PARAMETERS: Record<string, (path: string) => string[]> = {
   tableId: () => [other.table],
   entryId: () => [other.entry],
   fieldId: (path) =>
-    path.includes("/bases/") ? [other.column, other.linkField] : [common.field],
+    path.includes("/buttons/")
+      ? [other.button]
+      : path.includes("/bases/")
+        ? [other.column, other.linkField]
+        : [common.field],
+  runId: () => [other.buttonRun],
   taskId: () => [team.task],
   commentId: (path) => [
     path.includes("/bases/") ? other.entryComment : other.comment,
@@ -391,7 +399,9 @@ UPDATE app.page SET title = '${hidden.sibling}' WHERE id = '${T.page}';
 INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES ('${other.table}', '${ws.own}', '${T.base}', '${hidden.table}', 1);
 INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, multiple, position) VALUES
   ('${other.column}', '${ws.own}', '${T.base}', '${other.table}', 'Name', 'text', NULL, 1),
-  ('${other.linkField}', '${ws.own}', '${T.base}', '${other.table}', 'Seite', 'link', true, 2);
+  ('${other.linkField}', '${ws.own}', '${T.base}', '${other.table}', 'Seite', 'link', true, 2),
+  ('${other.button}', '${ws.own}', '${T.base}', '${other.table}', 'Knopf', 'button', NULL, 3);
+INSERT INTO app.base_button (field_id, workspace_id, base_id, table_id, label) VALUES ('${other.button}', '${ws.own}', '${T.base}', '${other.table}', 'Los');
 INSERT INTO app.base_link (field_id, workspace_id, base_id, table_id, target_kind) VALUES ('${other.linkField}', '${ws.own}', '${T.base}', '${other.table}', 'page');
 INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position)
   VALUES ('${other.entry}', '${ws.own}', '${T.base}', '${other.table}', jsonb_build_object('${other.column}', '${hidden.entry}'), 1);
@@ -420,6 +430,10 @@ INSERT INTO app.automation (id, workspace_id, place_id, account_id, trigger_type
   VALUES ('${other.automation}', '${ws.own}', '${T.project}', '${ids.owner}', 'task.created', '{"type": "notify", "accountId": null}', now(), 'manual');
 INSERT INTO app.automation (id, workspace_id, place_id, account_id, table_id, trigger_type, action, paused_at, pause_reason)
   VALUES ('${other.baseAutomation}', '${ws.own}', '${T.base}', '${ids.owner}', '${other.table}', 'entry.created', '{"type": "notify", "accountId": "${ids.owner}"}', now(), 'manual');
+INSERT INTO app.automation (id, workspace_id, place_id, account_id, table_id, trigger_type, trigger_field, action, paused_at, pause_reason)
+  VALUES ('${other.buttonRule}', '${ws.own}', '${T.base}', '${ids.owner}', '${other.table}', 'entry.button_pressed', '${other.button}', '{"type": "notify", "accountId": "${ids.owner}"}', now(), 'manual');
+INSERT INTO app.automation_run (id, automation_id, workspace_id, object_type, object_id, occasion, happened_at, status, finished_at, pressers)
+  VALUES ('${other.buttonRun}', '${other.buttonRule}', '${ws.own}', 'base_entry', '${other.entry}', 'event:${randomUUID()}', now(), 'done', now(), '{${ids.owner}}');
 INSERT INTO app.task_import (id, workspace_id, project_id, created_by, source, format_version, task_count, comment_count, status)
   VALUES ('${other.taskImport}', '${ws.own}', '${T.project}', '${ids.member}', 'I', 1, 0, 0, 'previewed');
 INSERT INTO app.page_import (id, workspace_id, place_id, created_by, source, status, page_count, file_count)

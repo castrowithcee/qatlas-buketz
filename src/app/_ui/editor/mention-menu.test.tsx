@@ -64,6 +64,34 @@ describe("MentionMenu", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
+  // An input event may come in front of the effects that React puts off.
+  it.each(["Tab", "Enter"])(
+    "takes %s as soon as somebody is on the screen",
+    async (key) => {
+      const editor = open(async () => [anna]);
+      act(() => editor.type("@a"));
+      let pressed: KeyboardEvent | undefined;
+      const observer = new MutationObserver(() => {
+        if (!screen.queryByRole("option") || pressed) return;
+        pressed = new KeyboardEvent("keydown", {
+          key,
+          bubbles: true,
+          cancelable: true,
+        });
+        editor.view.dom.dispatchEvent(pressed);
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+      await vi.advanceTimersByTimeAsync(500);
+      vi.useRealTimers();
+      await vi.waitFor(() => expect(pressed).toBeTruthy());
+      vi.unstubAllGlobals();
+      observer.disconnect();
+      expect(pressed!.defaultPrevented).toBe(true);
+      expect(editor.outline()).toBe(`p(mention[account=${anna.id}]() " ")`);
+    },
+  );
+
   it("takes a tap, and says when there is nobody", async () => {
     const editor = open(async (name) => (name === "x" ? [] : [anna]));
     act(() => editor.type("@x"));
