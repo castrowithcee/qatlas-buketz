@@ -124,7 +124,24 @@ vi.mock("@/lib/tasks", () => ({
   },
 }));
 vi.mock("@/lib/pages", () => ({ listPagesForExport: scoped() }));
-vi.mock("@/lib/boards", () => ({ listBoardsForExport: scoped() }));
+vi.mock("@/lib/boards", () => ({
+  listBoardsForExport: scoped({
+    seesHistory: false,
+    board: {
+      ...{ id: id(41), name: "Beet/Plan" },
+      ...{ projectId: null, teamspaceId: null, personalId: AREA },
+    },
+  }),
+  listBoardVersionsForExport: async () => ({ items: [], next: null }),
+  readBoardForExport: async (
+    _actor: unknown,
+    _boardId: string,
+    scope: string,
+  ) => {
+    steps.push("board");
+    return { content: JSON.stringify({ scope }), contentUnreadable: false };
+  },
+}));
 vi.mock("@/lib/files", () => ({
   listFileFoldersForExport: scoped(),
   listFilesForExport: scoped({
@@ -205,12 +222,16 @@ it("holds the tasks, the document, its files and the pages of every place that h
     // Another name also where the system ignores case.
     ["tasks/haus-bau (2).csv", "\ufeffä"],
     ["export.json", expect.any(String)],
+    [`boards/${id(41)}/Beet-Plan.excalidraw`, '{"scope":"own"}'],
     ["missing.json", expect.stringContaining(id(40))],
     ["pages/Persönlicher Bereich.zip", "personal"],
     ["pages/Haus-Bau.zip", "project"],
   ]);
   // Nothing keeps the state of the database open while contents are read.
   expect(steps).toEqual([
+    // For the document, then as an entry of its own.
+    "board",
+    "board",
     "snapshot given up",
     "file",
     "pages of personal",

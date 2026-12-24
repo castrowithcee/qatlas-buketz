@@ -43,6 +43,33 @@ describe("excalidraw file", () => {
     expect(writeExcalidraw(viewOf(read.elements)).json).toBe(json);
   });
 
+  it("says of a file that must not be named only that it is hidden", () => {
+    const other = FILE.replace("0f", "1f");
+    const image = { type: "image", customData: { file: FILE, note: 1 } };
+    const { json, fileIds } = writeExcalidraw(
+      viewOf([
+        shape("pic", "a0", image),
+        shape("seen", "a1", { ...image, customData: { file: other } }),
+        shape("box", "a2", { customData: { file: FILE } }),
+      ]),
+      undefined,
+      (fileId) => fileId === other,
+    );
+    expect(json).not.toContain(FILE);
+    expect(fileIds).toEqual([other]);
+    expect(JSON.parse(json).elements).toMatchObject([
+      { customData: { note: 1 }, fileId: "hidden" },
+      { customData: { file: other }, fileId: other },
+      { customData: {} },
+    ]);
+    // Such a file still is one that can be read in.
+    expect(readExcalidraw(json)).toMatchObject({
+      ok: true,
+      fileIds: [other],
+      withoutFile: ["pic"],
+    });
+  });
+
   it("gives embedded images back as bytes, to be named by their file", () => {
     const read = readExcalidraw(
       file([{ ...shape("pic", "a0"), type: "image", fileId: "abc" }], {

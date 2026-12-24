@@ -48,11 +48,11 @@ const page = {} as Record<
   string
 >;
 const file = {} as Record<
-  "plan" | "space" | "archived" | "hidden" | "blocked",
+  "plan" | "space" | "archived" | "hidden" | "moved" | "blocked",
   string
 >;
 const board = {} as Record<
-  "open" | "space" | "archived" | "hidden" | "broken" | "trashed",
+  "open" | "space" | "images" | "archived" | "hidden" | "broken" | "trashed",
   string
 >;
 const folder = {} as Record<"outer" | "inner" | "hidden", string>;
@@ -282,6 +282,7 @@ UPDATE app.file SET folder_id = '${folder.hidden}' WHERE id = '${file.hidden}';`
   board.broken = await addBoard(open, "editor", "Defektes Brett");
   board.trashed = await addBoard(open, "editor", "Gelöschtes Brett");
   board.space = await addBoard(inSpace, "editor", "Leeres Brett");
+  board.images = await addBoard(inSpace, "editor", "Bildtafel");
   board.archived = await addBoard(
     inProject(project.archived),
     "owner",
@@ -306,6 +307,38 @@ UPDATE app.file SET folder_id = '${folder.hidden}' WHERE id = '${file.hidden}';`
       { "Content-Type": "application/json" },
     );
   }
+  const saveVersion = (name: string) =>
+    send(
+      "POST",
+      `/api/v1/boards/${board.images}/versions`,
+      "editor",
+      JSON.stringify({ name }),
+      { "Content-Type": "application/json" },
+    );
+  await saveVersion("Leer");
+  // Moved away after the version is made, so that only the owner still sees it.
+  file.moved = await addFile(inSpace, "owner", "Verborgenes Bild.txt", "fort");
+  await filesScanned(ws.own);
+  await send(
+    "POST",
+    `/api/v1/boards/${board.images}/elements`,
+    "owner",
+    JSON.stringify({
+      add: [
+        { type: "image", file: file.space },
+        { type: "image", file: file.moved },
+      ],
+    }),
+    { "Content-Type": "application/json" },
+  );
+  await saveVersion("Mit Bildern");
+  await send(
+    "POST",
+    "/api/v1/files/move",
+    "owner",
+    JSON.stringify({ files: [file.moved], projectId: project.hidden }),
+    { "Content-Type": "application/json" },
+  );
 
   page.hidden = await addPage(
     inProject(project.hidden),
@@ -432,24 +465,25 @@ async function unpacked(archive: Buffer): Promise<Map<string, Buffer>> {
 /** The document of an archive, and which file each of the other entries is. */
 function readArchive(entries: Map<string, Buffer>) {
   const document = parse(entries.get("export.json")!.toString());
-  const { files: missing } = JSON.parse(
-    entries.get("missing.json")!.toString(),
-  );
+  const missing = JSON.parse(entries.get("missing.json")!.toString());
   const contents = new Map<string, Buffer>();
+  const boards = new Map<string, unknown>();
   for (const [name, content] of entries) {
     const [folder, id, ...rest] = name.split("/");
-    if (folder !== "files") continue;
+    if (!rest.length) continue;
     expect(rest).toHaveLength(1);
-    contents.set(id!, content);
+    if (folder === "files") contents.set(id!, content);
+    if (folder === "boards") boards.set(id!, JSON.parse(content.toString()));
   }
-  expect(contents.size).toBe(entries.size - 2);
-  return { document, missing, contents };
+  expect(contents.size + boards.size).toBe(entries.size - 2);
+  return { document, missing, contents, boards };
 }
 /** What an account with a role in the open places does not see, whoever sees it. */
 const hiddenIds = () => [
   project.hidden,
   page.hidden,
   file.hidden,
+  file.moved,
   board.hidden,
   folder.hidden,
   base,
@@ -507,7 +541,7 @@ describe("the pages and files", () => {
     expect(document.files.map(({ id }) => id).join(",")).toBe(
       all("file", "only_for IS NULL AND deleted_at IS NULL"),
     );
-    expect(document.files).toHaveLength(4);
+    expect(document.files).toHaveLength(5);
     const versions = (list: { versions: unknown[] | null }[]) =>
       list.reduce((sum, { versions }) => sum + versions!.length, 0);
     expect(versions(document.pages)).toBe(
@@ -765,17 +799,31 @@ describe("the pages and files", () => {
 });
 
 describe("the boards", () => {
+  /** The content of the API as an export shows it, without the file that only the owner sees. */
+  const shownTo = (
+    who: Name,
+    content: { elements: { fileId?: string; customData?: object }[] },
+  ) => ({
+    ...content,
+    elements: content.elements.map((element) =>
+      who !== "owner" && element.fileId === file.moved
+        ? { ...element, fileId: "hidden", customData: {} }
+        : element,
+    ),
+  });
+
   it("are what the API shows the same account, without the trash", async () => {
     const seen = {
       owner: [
         board.open,
         board.space,
+        board.images,
         board.broken,
         board.archived,
         board.hidden,
       ],
-      editor: [board.open, board.space, board.broken],
-      reader: [board.open, board.space, board.broken],
+      editor: [board.open, board.space, board.images, board.broken],
+      reader: [board.open, board.space, board.images, board.broken],
     };
     for (const who of ["owner", "editor", "reader"] as const) {
       const { document, text } = await exported(who);
@@ -804,7 +852,33 @@ describe("the boards", () => {
           });
         } else {
           expect(found.contentUnreadable).toBe(false);
-          expect(found.content).toEqual(await content.json());
+          expect(found.content).toEqual(shownTo(who, await content.json()));
+        }
+        const versions = await get(
+          `/api/v1/boards/${id}/versions?limit=100&fields=number,boardName,reason,name,revision,actors,createdAt`,
+          who,
+        );
+        if (who === "reader") {
+          expect(versions.status).toBe(403);
+          expect(found.versions).toBeNull();
+          continue;
+        }
+        const { data } = await versions.json();
+        const saved = found.versions!;
+        expect(
+          saved.map((version) => ({
+            ...version,
+            content: undefined,
+            contentUnreadable: undefined,
+          })),
+        ).toEqual(data);
+        for (const { number, content, contentUnreadable } of saved) {
+          expect(contentUnreadable).toBe(false);
+          const then = await get(
+            `/api/v1/boards/${id}/versions/${number}/content`,
+            who,
+          );
+          expect(content).toEqual(shownTo(who, await then.json()));
         }
       }
     }
@@ -835,6 +909,24 @@ describe("the boards", () => {
     expect(document.files.map(({ id }) => id)).toContain(file.plan);
     const empty = document.boards.find(({ id }) => id === board.space)!;
     expect(empty.content!.elements).toEqual([]);
+    const images = document.boards.find(({ id }) => id === board.images)!;
+    expect(images.content!.elements).toMatchObject([
+      { fileId: file.space },
+      { fileId: "hidden" },
+    ]);
+  });
+
+  it("have the versions that somebody saved, with their contents", async () => {
+    const { document } = await exported("editor");
+    const { versions } = document.boards.find(({ id }) => id === board.images)!;
+    const named = versions!.filter(({ reason }) => reason === "requested");
+    expect(named).toMatchObject([
+      { name: "Leer", content: { elements: [] } },
+      {
+        name: "Mit Bildern",
+        content: { elements: [{ fileId: file.space }, { fileId: "hidden" }] },
+      },
+    ]);
   });
 });
 
@@ -850,13 +942,22 @@ describe("the archive", () => {
     const archive = Buffer.from(await response.arrayBuffer());
     expect(archive.includes(EICAR)).toBe(false);
     const entries = await unpacked(archive);
-    const { document, missing, contents } = readArchive(entries);
+    const { document, missing, contents, boards } = readArchive(entries);
     const json = (await exported("editor")).document;
     expect({ ...document, asOf: json.asOf }).toEqual(json);
 
-    expect(missing).toEqual([
-      { id: file.blocked, version: 1, reason: "blocked" },
-    ]);
+    expect(missing).toEqual({
+      files: [{ id: file.blocked, version: 1, reason: "blocked" }],
+      boards: [{ id: board.broken, reason: "unreadable" }],
+    });
+    expect([...boards]).toEqual(
+      document.boards
+        .filter(({ id }) => id !== board.broken)
+        .map(({ id, content }) => [id, content]),
+    );
+    expect([...entries.keys()]).toContain(
+      `boards/${board.open}/Skizze.excalidraw`,
+    );
     expect([...contents.keys()]).toEqual(
       document.files.map(({ id }) => id).filter((id) => id !== file.blocked),
     );
@@ -974,7 +1075,7 @@ describe("the archive", () => {
     expect(document.files.map(({ id, sha256 }) => ({ id, sha256 }))).toEqual(
       large,
     );
-    expect(missing).toEqual([
+    expect(missing.files).toEqual([
       { id: replaced.id, version: 1, reason: "replaced" },
     ]);
     expect(
