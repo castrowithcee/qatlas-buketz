@@ -57,14 +57,14 @@ export function ProjectHeader({
       }
       // A phone has no crumb.
       badge={
-        personal && (
-          <>
-            <span className="shrink-0 md:hidden">
-              <Chip>Persönlich</Chip>
-            </span>
-            {personal.rules && <AreaRules rules={personal.rules} compact />}
-          </>
-        )
+        personal &&
+        (personal.rules ? (
+          <AreaRules rules={personal.rules} compact />
+        ) : (
+          <span className="shrink-0 md:hidden">
+            <Chip>Persönlich</Chip>
+          </span>
+        ))
       }
       canAddPages={canAddPages}
       action={

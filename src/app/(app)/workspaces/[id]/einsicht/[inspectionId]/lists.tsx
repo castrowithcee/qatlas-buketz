@@ -111,7 +111,7 @@ export function NamedList({
             prefetch={false}
             className={NAME}
           >
-            <Icon name={icon} className="text-muted" />
+            <Icon name={icon} className="text-muted size-4 shrink-0" />
             <span className="min-w-0 wrap-anywhere">{name}</span>
           </Link>
           {kind === "board" && <CopyButton object={{ kind, id, name }} />}
@@ -213,7 +213,7 @@ function FolderList({
           {list.items.map((item) => {
             const content = (
               <>
-                <Icon name={item.icon} className="text-muted" />
+                <Icon name={item.icon} className="text-muted size-4 shrink-0" />
                 <span className="min-w-0 wrap-anywhere">{item.name}</span>
               </>
             );

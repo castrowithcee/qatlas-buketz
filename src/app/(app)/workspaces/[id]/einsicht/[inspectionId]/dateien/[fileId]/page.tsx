@@ -34,7 +34,7 @@ export default async function InspectedFilePage({
     <ObjectPage
       {...at}
       title={name}
-      icon={<Icon name={iconOf(file)} className="text-muted" />}
+      icon={<Icon name={iconOf(file)} className="text-muted size-4 shrink-0" />}
       action={
         isReleased && (
           <span className="flex gap-1.5">

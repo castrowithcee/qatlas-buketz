@@ -136,4 +136,8 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${colleague.userI
   await expect(over).toBeVisible();
   await expect(owner.getByText(TITLE)).toHaveCount(0);
   await context.close();
+
+  // The workspace keeps an owner when the account of the colleague is removed.
+  sql(`UPDATE app.workspace_member SET role_id = (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'owner')
+ WHERE workspace_id = '${workspace.id}' AND user_id = '${member.userId}';`);
 });

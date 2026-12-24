@@ -129,7 +129,10 @@ export function RuleRows({
       compact
       label={RULE_LABELS[rule]}
       name={rule}
-      options={optionsOf(rule).map(({ id, name }) => ({ id, label: name }))}
+      options={optionsOf(rule).map(({ id, name }) => ({
+        id,
+        label: <span className="whitespace-nowrap">{name}</span>,
+      }))}
       value={rules[rule]}
       onChange={(value) => choose(rule, value)}
     />

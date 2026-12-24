@@ -26,7 +26,7 @@ export default async function InspectedBoardPage({
     <ObjectPage
       {...at}
       title={name}
-      icon={<Icon name="layers" className="text-muted" />}
+      icon={<Icon name="layers" className="text-muted size-4 shrink-0" />}
       action={<CopyButton object={{ kind: "board", id: boardId, name }} />}
     >
       <p className="text-muted text-sm">

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Button, buttonClass } from "../button";
+import { Chip } from "../chip";
 import { Sheet } from "../sheet";
 import type { AreaRulesText } from "./area-rules-data";
 
@@ -28,19 +29,31 @@ export function AreaRules({
   compact = false,
 }: {
   rules: AreaRulesText;
-  /** In a head, where there is only room for a sign. */
+  /** In a head, where there is only room for a sign. A phone has the mark of the place for it. */
   compact?: boolean;
 }) {
   const [isOpen, setOpen] = useState(false);
   return (
     <>
       {compact ? (
-        <Button
-          look="quiet"
-          icon="info"
-          label={TITLE}
-          onClick={() => setOpen(true)}
-        />
+        <>
+          <span className="shrink-0 max-md:hidden">
+            <Button
+              look="quiet"
+              icon="info"
+              label={TITLE}
+              onClick={() => setOpen(true)}
+            />
+          </span>
+          <button
+            type="button"
+            aria-label={`Persönlich, ${TITLE}`}
+            onClick={() => setOpen(true)}
+            className="min-h-target inline-flex shrink-0 items-center md:hidden"
+          >
+            <Chip>Persönlich</Chip>
+          </button>
+        </>
       ) : (
         <button
           type="button"
