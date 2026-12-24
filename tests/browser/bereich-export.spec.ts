@@ -40,6 +40,7 @@ test("exports the own area, and nobody invited finds it", async ({
     await page.goto(area);
   }).toPass();
   await page.getByRole("link", { name: "Exportieren" }).click();
+  await expect(page).toHaveURL(`${baseUrl}${area}/export`);
   await reload(page);
   await expect(download).toBeVisible();
 
