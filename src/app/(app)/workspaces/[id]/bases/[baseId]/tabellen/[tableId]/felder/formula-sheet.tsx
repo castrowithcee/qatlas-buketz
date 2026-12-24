@@ -84,6 +84,12 @@ export function FormulaSheet({
               </p>
             )}
           </div>
+          {opened && (
+            <p className="text-muted">
+              Eine Formel lässt sich nicht umwandeln, weil sie ihre Werte
+              berechnet. Was sie ergibt, änderst du in der Formel.
+            </p>
+          )}
           <TextArea
             label="Beschreibung"
             rows={2}

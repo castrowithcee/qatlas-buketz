@@ -405,7 +405,7 @@ const PARTS: Record<Exclude<IgnoredBasePart["key"], "filter">, string> = {
 /** What a view names that the table no longer has, in words. */
 export const missingNotes = (
   ignored: IgnoredBasePart[],
-  fields: EntryField[],
+  fields: Pick<EntryField, "id" | "name">[],
 ) =>
   ignoredNotes(
     ignored.map(({ key, fieldId }) => ({

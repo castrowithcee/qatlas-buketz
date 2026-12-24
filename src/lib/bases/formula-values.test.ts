@@ -190,6 +190,28 @@ describe("calculateEntries", () => {
     }
   });
 
+  it("waits with what reads a value that is still to be converted", async () => {
+    const all = sources(
+      [
+        field("a", "number"),
+        formula("b", "{a} + 1", PLAIN),
+        formula("c", "{b} + 1", PLAIN),
+        formula("d", "2", PLAIN),
+      ],
+      [entry({ a: "1" }, "1"), entry({ a: 1 }, "2")],
+    );
+    const [waits, done] = await calculateEntries(
+      { ...all, pending: { "1": [id("a")] } },
+      Infinity,
+    );
+    expect(waits).toMatchObject({ unavailable: [id("b"), id("c")] });
+    expect(waits!.values).toEqual({ [id("d")]: 2 });
+    expect(done).toMatchObject({
+      values: { [id("b")]: 2, [id("c")]: 3, [id("d")]: 2 },
+    });
+    expect(done!.unavailable).toBeFalsy();
+  });
+
   it("ends in time, but never without an entry", async () => {
     const all = sources(
       [formula("a", "1", PLAIN)],

@@ -23,6 +23,7 @@ import {
   createBaseFieldAction,
   createBaseOptionAction,
 } from "../../../../field-actions";
+import { ConvertSection } from "./convert-section";
 import { typeText } from "./field-text";
 import { FormulaSheet, type FieldText } from "./formula-sheet";
 import type { People, Place, ShownField } from "./types";
@@ -181,7 +182,9 @@ export function CreateFieldSheet({
         data-autofocus
       />
       {typeSelect}
-      <p className="text-muted">Den Typ kannst du später nicht ändern.</p>
+      <p className="text-muted">
+        Den Typ kannst du später oft noch umwandeln, mit Vorschau.
+      </p>
       <TextArea
         label="Beschreibung"
         name="description"
@@ -258,10 +261,15 @@ function EditFormulaSheet({ place, field, part, onClose }: EditProps) {
 
 function EditValueSheet({ place, field, part, people, onClose }: EditProps) {
   // What the person saw when they opened it.
-  const [opened] = useState(field);
+  const [opened, setOpened] = useState(field);
   const [version, setVersion] = useState(field.version);
   const [error, setError] = useState<string>();
-  const start = useRef<FormData>(null);
+  // Converted meanwhile: what is entered now belongs to the new type.
+  if (opened.type !== field.type) {
+    setOpened(field);
+    setVersion(field.version);
+  }
+  const start = useRef<{ type: BaseFieldType; data: FormData }>(null);
   const hidden = { ...place, fieldId: field.id };
   return (
     <Sheet title={`Feld ${opened.name}`} onClose={onClose} footer={null}>
@@ -275,12 +283,17 @@ function EditValueSheet({ place, field, part, people, onClose }: EditProps) {
       <form
         // As it is filled before anything is entered.
         ref={(form) => {
-          if (form) start.current ??= new FormData(form);
+          if (!form || start.current?.type === opened.type) return;
+          const data = new FormData(form);
+          // What was typed before a conversion still counts as a change.
+          data.set("name", opened.name);
+          data.set("description", opened.description);
+          start.current = { type: opened.type, data };
         }}
         onSubmit={async (event) => {
           event.preventDefault();
           const form = changedEntries(
-            start.current!,
+            start.current!.data,
             new FormData(event.currentTarget),
           );
           if ([...form.keys()].length === 0) return onClose();
@@ -308,6 +321,7 @@ function EditValueSheet({ place, field, part, people, onClose }: EditProps) {
           maxLength={ENTRY_NAME_MAX_LENGTH}
         />
         <p className="text-muted">Typ: {opened.detail ?? typeText(opened)}</p>
+        <ConvertSection place={place} field={field} />
         <TextArea
           label="Beschreibung"
           name="description"

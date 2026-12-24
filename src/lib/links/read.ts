@@ -102,7 +102,7 @@ export async function selectLinks(
      )
      SELECT e.direction, e.origin, e.kind, e.id,
             COALESCE(p.title, t.title, pr.name, b.name, ts.name, (
-              SELECT app.base_entry_name(f.id, f.type, be.doc) #>> '{}' FROM base_field f
+              SELECT app.base_entry_name(f.id, f.type, be.doc, f.conversion_id, be.converted) #>> '{}' FROM base_field f
                WHERE f.table_id = be.table_id ORDER BY f.position, f.id LIMIT 1), '') AS title
        FROM entries e
        LEFT JOIN page p ON e.kind = 'page' AND p.id = e.id AND p.deleted_at IS NULL
