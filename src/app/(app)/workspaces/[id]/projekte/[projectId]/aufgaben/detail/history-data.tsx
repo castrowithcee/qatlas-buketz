@@ -19,8 +19,9 @@ import {
   type HistoryNames,
   type TaskVersion,
 } from "@/lib/tasks";
+import { commentPage, type CommentItem } from "@/app/_ui/comments/comment-data";
 import { SafeMarkdown } from "../markdown";
-import { commentPage, type CommentItem } from "./comment-data";
+import { taskComments } from "./comment-data";
 import { historyText } from "./history-text";
 import { versionOfEntry } from "./history-version";
 import { isTaskId } from "./task-id";
@@ -154,7 +155,9 @@ export async function taskHistory(
           after: before === null ? null : before + VERSIONS_AGAIN,
         })
       : null,
-    "comments" in from ? commentPage(actor, taskId, start.comments) : undefined,
+    "comments" in from
+      ? commentPage(taskComments(actor, taskId), start.comments)
+      : undefined,
     "entries" in from
       ? listNamedHistory(actor, taskId, {
           descending: true,

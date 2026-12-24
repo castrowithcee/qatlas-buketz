@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -18,21 +19,26 @@ import { followChanges, type Change } from "@/app/_ui/follow-changes";
 import { readFieldValue } from "@/app/_ui/field-value";
 import { Notice } from "@/app/_ui/form";
 import { offerUndo } from "@/app/_ui/undo";
-import { baseTablePath, ENTRY_PARAM } from "@/lib/auth/routes";
+import { isItemOver } from "@/app/_ui/item-view";
+import { baseTablePath } from "@/lib/auth/routes";
 import type { BaseEntry } from "@/lib/bases";
 import { MAX_WRITTEN_ENTRIES } from "@/lib/bases/rules";
 import type { BaseViewOptions } from "@/lib/bases/view-options";
+import { duplicateEntryAction } from "../../../entry-actions";
 import { useOfferMainAction } from "../../main-action";
 import type { FirstEntries } from "./data";
 import { EntryLines, type EditedArea, type LinesHandle } from "./entry-lines";
 import { ConversionNotes } from "./felder/conversion-notes";
-import { EntrySheet } from "./entry-sheet";
+import type { ReadText } from "./entry-description";
+import { EntryItem } from "./entry-item";
+import { useEntrySteps } from "./entry-steps";
 import { countText, entryName, valueTexts, type Texts } from "./entry-text";
 import {
   CalculationTooLong,
   EntryWindows,
   type LoadEntries,
 } from "./entry-windows";
+import { NO_ANSWER } from "./field-files";
 import { linesOf, pageOf, placesOn, type Section } from "./lines";
 import { NewEntry } from "./new-entry";
 import { planCells } from "./paste";
@@ -43,6 +49,7 @@ import { SourceContext, type EntrySource } from "./source";
 import { readTsv } from "./tsv";
 import type { EntryField, TablePlace } from "./types";
 import { useChosen } from "./use-chosen";
+import { useEntryAddress } from "./use-entry-address";
 import { ValueHost } from "./value-host";
 import { dataQuery, summaryQuery, toDisplay } from "./view-options";
 import {
@@ -81,14 +88,6 @@ const NO_ENTRY: Report = {
   isError: true,
 };
 
-/** Without the entry in the address, loading the page again does not open it once more. */
-function leaveEntry() {
-  const address = new URL(window.location.href);
-  if (!address.searchParams.has(ENTRY_PARAM)) return;
-  address.searchParams.delete(ENTRY_PARAM);
-  window.history.replaceState(null, "", address);
-}
-
 /** A new entry that is being entered, with what it gets from the place where it is added. */
 type Adding = { presets: Texts; group?: string; elsewhere: boolean };
 
@@ -99,19 +98,26 @@ type Adding = { presets: Texts; group?: string; elsewhere: boolean };
 export function EntryTable({
   place,
   canEdit,
+  canComment,
   fields,
   first,
   options,
   maxBytes,
+  tableName,
+  read = null,
 }: {
   place: TablePlace;
   canEdit: boolean;
+  canComment: boolean;
   fields: EntryField[];
   /** What the server rendered. */
   first: FirstEntries;
   /** What `first` was loaded with. The bar can be ahead of it. */
   options: BaseViewOptions;
   maxBytes: number;
+  tableName: string;
+  /** The description of the entry in the address. */
+  read?: ReadText | null;
 }) {
   const display = useDisplay()!;
   const loaded = toDisplay({ options });
@@ -181,38 +187,100 @@ export function EntryTable({
     ],
     [first.people, shown.people],
   );
-  const [opened, setOpened] = useState(first.entry ?? null);
-  const close = () => {
-    setOpened(null);
-    leaveEntry();
-  };
-  /** Of the window of its files, which can lie over its sheet. */
-  const [followed, setFollowed] = useState<BaseEntry | null>(null);
+  const address = useEntryAddress();
+  const { id } = address;
+  const steps = useEntrySteps({
+    id,
+    windows,
+    shown,
+    closed,
+    onStep: address.open,
+  });
+  /** What the server rendered, or what the entry was when it was opened. */
+  const given = first.entry?.id === id ? first.entry : steps.known;
+  const opened = shown.opened?.id === id ? shown.opened : null;
+  /** Outlives the list, which another filter replaces. */
+  const [seen, setSeen] = useState<BaseEntry | null>(null);
+  const openedEntry =
+    id === null || opened?.state === "lost" || opened?.state === "unknown"
+      ? null
+      : (opened?.entry ??
+        windows.find(id) ??
+        given ??
+        (seen?.id === id ? seen : null));
+  if (seen !== openedEntry) setSeen(openedEntry);
+  const lastEntry = useEffectEvent(() => openedEntry);
   useEffect(() => {
-    windows.open(followed ?? opened);
-  }, [windows, followed, opened]);
+    windows.open(id, lastEntry());
+  }, [windows, id]);
+  function open(entry: BaseEntry, key?: string) {
+    steps.begin(entry, key);
+    address.open(entry.id);
+  }
+  const [isWriting, setWriting] = useState(false);
+  const writing = useRef(false);
+  /** Says why there is no copy, else it is open. */
+  async function duplicate(entry: BaseEntry): Promise<string | null> {
+    if (writing.current) {
+      return "Hier wird noch gespeichert. Versuche es gleich erneut.";
+    }
+    writing.current = true;
+    setWriting(true);
+    try {
+      const { tableId } = place;
+      const answer = await duplicateEntryAction({
+        workspaceId,
+        baseId,
+        tableId,
+        entryId: entry.id,
+      }).catch(() => null);
+      if (!answer) return NO_ANSWER;
+      if (answer.status === "refused") return answer.message;
+      // So that its place is known.
+      await windows.refresh();
+      latest.current.open(answer.entry);
+      return null;
+    } finally {
+      writing.current = false;
+      setWriting(false);
+    }
+  }
+  const latest = useRef({ open, address, duplicate });
+  useEffect(() => {
+    latest.current = { open, address, duplicate };
+  });
+  // Always the same, so that not every row renders anew.
+  const onOpen = useCallback(
+    (entry: BaseEntry, key: string) => latest.current.open(entry, key),
+    [],
+  );
   const [deleting, setDeleting] = useState<BaseEntry[] | null>(null);
   const source = useMemo<EntrySource>(
     () => ({
       place,
       canEdit,
+      canComment,
       fields,
       people,
       find: windows.find,
-      ...(canEdit && { remove: setDeleting }),
-      put(entry) {
+      ...(canEdit && {
+        duplicate: (entry) => latest.current.duplicate(entry),
+        remove: setDeleting,
+      }),
+      put(entry, isQuiet) {
         windows.put(entry);
-        void windows.refresh();
+        if (!isQuiet) void windows.refresh();
       },
-      follow(entry) {
-        // The sheet goes on from how the entry is by now.
-        if (!entry) setOpened((now) => now && (windows.find(now.id) ?? now));
-        setFollowed(entry);
+      follow: (entry) => windows.follow(entry),
+      open(entryId) {
+        const entry = windows.find(entryId);
+        if (entry) latest.current.open(entry);
+        else latest.current.address.open(entryId);
       },
       reload: () => void windows.refresh(),
       maxBytes,
     }),
-    [place, canEdit, fields, people, windows, maxBytes],
+    [place, canEdit, canComment, fields, people, windows, maxBytes],
   );
 
   const toggle = (key: string) =>
@@ -223,17 +291,22 @@ export function EntryTable({
     });
 
   const lines = useRef<LinesHandle>(null);
-  const open = opened && (windows.find(opened.id) ?? opened);
 
   const [adding, setAdding] = useState<Adding | null>(null);
   const isOwnOrder = options.sort.length === 0 && !options.group;
   const presetsFor = (section?: Section) =>
     presetsOf(options, fields, people, place.accountId, section?.group?.value);
+  /** By an entry that is a whole page. */
+  const isCovered = () => address.isPage || isItemOver("whole");
   // At once, because phones open the keyboard only while the tap is handled.
-  const add = () =>
+  const add = () => {
     flushSync(() =>
-      setAdding({ presets: presetsFor() ?? {}, elsewhere: !isOwnOrder }),
+      setAdding({
+        presets: presetsFor() ?? {},
+        elsewhere: !isOwnOrder || isCovered(),
+      }),
     );
+  };
   useOfferMainAction(canEdit ? "Eintrag" : null, add);
   const addTo = (section: Section) => {
     const presets = canEdit && section.group ? presetsFor(section) : null;
@@ -253,21 +326,18 @@ export function EntryTable({
     flushSync(() => setAdding(null));
     const at = windows.locate(entry.id, key);
     // A phone has only the sheet for its values, and so has one that is out of sight.
-    if (!at || window.matchMedia(PHONE).matches) setOpened(entry);
+    if (!at || isCovered() || window.matchMedia(PHONE).matches) open(entry);
     else lines.current?.goTo(entry.id, at.page.section.key, at.offset);
   }
 
   const chosen = useChosen(windows);
-  const [report, setReport] = useState(first.entry === null ? NO_ENTRY : null);
-  // Another entry of the same table was asked for, such as from the quick search.
-  const [entered, setEntered] = useState(first);
-  if (entered !== first) {
-    setEntered(first);
-    if (first.entry) setOpened(first.entry);
-    if (first.entry === null) setReport(NO_ENTRY);
-  }
-  const [isWriting, setWriting] = useState(false);
-  const writing = useRef(false);
+  const [report, setReport] = useState<Report | null>(null);
+  /** The same when there is no such entry and when the account does not see it. */
+  const isUnknown =
+    id !== null &&
+    !openedEntry &&
+    opened?.state !== "lost" &&
+    (opened?.state === "unknown" || first.entry === null);
   /** Changes many values, one after the other: each builds on how the entries are by then. */
   async function change(
     plan: () => Promise<{ jobs: Job[]; problems: Problem[]; notes: string[] }>,
@@ -439,126 +509,138 @@ export function EntryTable({
     </EmptyState>
   );
   const inline = Boolean(newEntry) && !adding?.elsewhere;
+  const item = id !== null && (openedEntry || opened?.state === "lost") && (
+    <EntryItem
+      id={id}
+      opened={
+        opened
+          ? { ...opened, entry: openedEntry }
+          : { entry: openedEntry, state: "there" }
+      }
+      address={address}
+      steps={steps}
+      tableName={tableName}
+      read={read && first.entry?.id === id ? read : null}
+      hasFailed={shown.failed}
+    />
+  );
   const isEmpty = shown.stand.count === 0 && !inline;
+  const entries = (
+    <section
+      data-wide
+      aria-label="Einträge"
+      aria-busy={isWriting}
+      className="flex min-w-0 flex-col gap-2 aria-busy:cursor-progress"
+    >
+      <p role="status" className="sr-only">
+        {isWriting && "Wird gespeichert …"}
+      </p>
+      {isUnknown && <ReportBox report={NO_ENTRY} onClose={address.close} />}
+      {report && <ReportBox report={report} onClose={() => setReport(null)} />}
+      {shown.failed && (
+        <div role="status" className="flex flex-wrap items-center gap-2">
+          <Notice tone="error">
+            {shown.isTooSlow
+              ? "Die Berechnung der Formeln dauert zu lange. Verkleinere den Filter oder vereinfache die Formel."
+              : "Nicht alle Einträge wurden geladen. Was du siehst, ist möglicherweise nicht aktuell."}
+          </Notice>
+          <Button onClick={() => void windows.refresh()}>
+            Erneut versuchen
+          </Button>
+        </div>
+      )}
+      {shown.stand.pendingEntries !== undefined && (
+        <p className="text-muted text-sm">
+          Formeln werden neu berechnet, noch{" "}
+          {countText(shown.stand.pendingEntries)}. Filter, Sortierung, Gruppen
+          und Zusammenfassungen können bis dahin abweichen.
+        </p>
+      )}
+      <ConversionNotes fields={fields} />
+      <ValueHost
+        isQuiet={openedEntry !== null}
+        focus={(id) => lines.current?.focus(id)}
+      >
+        {isEmpty && isFiltered && isList && nothingFits}
+        {isEmpty && !isFiltered && (
+          <EmptyState
+            title="Noch keine Einträge"
+            action={
+              canEdit && (
+                <Button icon="plus" onClick={add}>
+                  Eintrag anlegen
+                </Button>
+              )
+            }
+          >
+            Ein Eintrag ist eine Zeile dieser Tabelle, etwa ein Gerät oder ein
+            Kunde.
+            {takesRows &&
+              " Zeilen aus einer Tabellenkalkulation kannst du hier direkt einfügen."}
+          </EmptyState>
+        )}
+        {(!isEmpty || (isFiltered && !isList)) && (
+          <EntryLines
+            key={isList ? "list" : "table"}
+            ref={lines}
+            windows={windows}
+            shown={shown}
+            columns={columns}
+            isList={isList}
+            group={options.group}
+            summaryOptions={summaries}
+            closed={closed}
+            onToggle={toggle}
+            onOpen={onOpen}
+            onAdd={addTo}
+            chosen={chosen}
+            onChange={changeChosen}
+            onEdit={changeCells}
+            onNote={(text) => setReport({ text })}
+            footer={
+              isEmpty
+                ? nothingFits
+                : inline
+                  ? newEntry
+                  : canEdit && (
+                      <Button look="quiet" icon="plus" onClick={add}>
+                        Eintrag
+                      </Button>
+                    )
+            }
+          />
+        )}
+      </ValueHost>
+    </section>
+  );
   return (
     <SourceContext value={source}>
-      <section
-        data-wide
-        aria-label="Einträge"
-        aria-busy={isWriting}
-        className="flex min-w-0 flex-col gap-2 aria-busy:cursor-progress"
-      >
-        <p role="status" className="sr-only">
-          {isWriting && "Wird gespeichert …"}
-        </p>
-        {report && (
-          <ReportBox
-            report={report}
-            onClose={() => {
-              setReport(null);
-              leaveEntry();
-            }}
-          />
-        )}
-        {shown.failed && (
-          <div role="status" className="flex flex-wrap items-center gap-2">
-            <Notice tone="error">
-              {shown.isTooSlow
-                ? "Die Berechnung der Formeln dauert zu lange. Verkleinere den Filter oder vereinfache die Formel."
-                : "Nicht alle Einträge wurden geladen. Was du siehst, ist möglicherweise nicht aktuell."}
-            </Notice>
-            <Button onClick={() => void windows.refresh()}>
-              Erneut versuchen
-            </Button>
-          </div>
-        )}
-        {shown.stand.pendingEntries !== undefined && (
-          <p className="text-muted text-sm">
-            Formeln werden neu berechnet, noch{" "}
-            {countText(shown.stand.pendingEntries)}. Filter, Sortierung, Gruppen
-            und Zusammenfassungen können bis dahin abweichen.
-          </p>
-        )}
-        <ConversionNotes fields={fields} />
-        <ValueHost
-          isQuiet={open !== null}
-          focus={(id) => lines.current?.focus(id)}
-        >
-          {isEmpty && isFiltered && isList && nothingFits}
-          {isEmpty && !isFiltered && (
-            <EmptyState
-              title="Noch keine Einträge"
-              action={
-                canEdit && (
-                  <Button icon="plus" onClick={add}>
-                    Eintrag anlegen
-                  </Button>
-                )
-              }
-            >
-              Ein Eintrag ist eine Zeile dieser Tabelle, etwa ein Gerät oder ein
-              Kunde.
-              {takesRows &&
-                " Zeilen aus einer Tabellenkalkulation kannst du hier direkt einfügen."}
-            </EmptyState>
-          )}
-          {(!isEmpty || (isFiltered && !isList)) && (
-            <EntryLines
-              key={isList ? "list" : "table"}
-              ref={lines}
-              windows={windows}
-              shown={shown}
-              columns={columns}
-              isList={isList}
-              group={options.group}
-              summaryOptions={summaries}
-              closed={closed}
-              onToggle={toggle}
-              onOpen={setOpened}
-              onAdd={addTo}
-              chosen={chosen}
-              onChange={changeChosen}
-              onEdit={changeCells}
-              onNote={(text) => setReport({ text })}
-              footer={
-                isEmpty
-                  ? nothingFits
-                  : inline
-                    ? newEntry
-                    : canEdit && (
-                        <Button look="quiet" icon="plus" onClick={add}>
-                          Eintrag
-                        </Button>
-                      )
-              }
-            />
-          )}
-          {!inline && newEntry}
-        </ValueHost>
-        {deleting && (
-          <DeleteBaseSheet
-            target={{
-              kind: "entries",
-              baseId,
-              tableId: place.tableId,
-              entries: deleting.map((held) => {
-                const loaded = windows.find(held.id);
-                const { id, version } =
-                  loaded && loaded.version > held.version ? loaded : held;
-                return { id, version };
-              }),
-            }}
-            name={entryName(deleting[0]!, fields, people)}
-            onClose={() => setDeleting(null)}
-            onDeleted={() => {
-              chosen.clear();
-              close();
-              void windows.refresh();
-            }}
-          />
-        )}
-        {open && <EntrySheet key={open.id} entry={open} onClose={close} />}
-      </section>
+      {/* Opened by its address it stands in the place of the others. */}
+      {item && address.isPage ? null : entries}
+      {!inline && newEntry}
+      {item}
+      {deleting && (
+        <DeleteBaseSheet
+          target={{
+            kind: "entries",
+            baseId,
+            tableId: place.tableId,
+            entries: deleting.map((held) => {
+              const loaded = windows.find(held.id);
+              const { id, version } =
+                loaded && loaded.version > held.version ? loaded : held;
+              return { id, version };
+            }),
+          }}
+          name={entryName(deleting[0]!, fields, people)}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            chosen.clear();
+            if (deleting.some((one) => one.id === id)) address.close();
+            void windows.refresh();
+          }}
+        />
+      )}
     </SourceContext>
   );
 }

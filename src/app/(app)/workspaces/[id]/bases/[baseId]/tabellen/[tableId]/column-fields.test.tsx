@@ -16,7 +16,10 @@ import { fieldOf } from "./test-table";
 import { readAddress, shownDisplay } from "./view-options";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(),
+}));
 const actions = vi.hoisted(() => ({
   createBaseFieldAction: vi.fn(),
   changeBaseFieldAction: vi.fn(),

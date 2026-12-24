@@ -21,6 +21,7 @@ import {
 import { offerUndo, UndoHost } from "@/app/_ui/undo";
 import { dropUnsent } from "@/app/_ui/use-save";
 import type { EntryWrite, EntryWriteResult } from "../../../entry-actions";
+import { resetAddress } from "./test-address";
 import {
   answerFetch,
   entryOf,
@@ -36,7 +37,7 @@ vi.mock("../../../entry-actions", () => ({
   saveEntryValueAction: vi.fn(),
   createEntryAction: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => import("./test-address"));
 vi.mock("@/app/_ui/follow-changes", () => ({
   followChanges: () => ({ refreshed() {}, stop() {} }),
 }));
@@ -50,6 +51,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   resetHeld();
+  resetAddress();
   vi.stubGlobal("fetch", answerFetch);
   // All of them are written, unless a test says something else.
   server.write.mockImplementation(async (_place, writes: EntryWrite[]) => ({

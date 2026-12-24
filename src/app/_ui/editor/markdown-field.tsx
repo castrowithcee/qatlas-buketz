@@ -1,7 +1,7 @@
 "use client";
 
 import type { Editor as TextEditor } from "@tiptap/core";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "../button";
 import { controlClass } from "../choice";
@@ -34,6 +34,9 @@ export function MarkdownField({
   active = true,
   compact,
   pinned = false,
+  plain = false,
+  head,
+  until,
   placeholder,
   mentions,
   mentionStyle = "object",
@@ -58,6 +61,12 @@ export function MarkdownField({
   compact?: boolean;
   /** At the bottom edge: the name only for screen readers, one line that grows, and lists above it. */
   pinned?: boolean;
+  /** The editor without a frame, for a text that is part of a page. */
+  plain?: boolean;
+  /** Above the text in place of the label, which is then for screen readers alone. */
+  head?: ReactNode;
+  /** Shown in place of the text field as long as the editor is loaded. */
+  until?: ReactNode;
   placeholder?: string;
   /** With it "@" offers people to mention. */
   mentions?: SearchPeople;
@@ -102,11 +111,18 @@ export function MarkdownField({
     }
     return editor;
   })[0];
-  const { Component: Editor } = useLazyComponent(active, load);
+  const { Component: Editor, hasFailed } = useLazyComponent(active, load);
   const isMounted =
     active && Boolean(Editor) && !isRaw && cannotShow !== held.round;
   if (!isMounted && isReady) setReady(false);
   const isShown = isMounted && isReady;
+  const isWaiting =
+    until !== undefined &&
+    active &&
+    !isShown &&
+    !isRaw &&
+    !hasFailed &&
+    cannotShow !== held.round;
 
   // A cursor in the text field goes on in the editor, before the field is hidden and a phone closes its keyboard.
   function takeOver({ state, view, commands }: TextEditor) {
@@ -148,10 +164,11 @@ export function MarkdownField({
         className={
           pinned
             ? "sr-only"
-            : "flex flex-wrap items-center justify-between gap-2"
+            : `flex flex-wrap items-center justify-between gap-2 ${head ? "min-h-11" : ""}`
         }
       >
-        <label htmlFor={id} className="break-words">
+        {head}
+        <label htmlFor={id} className={head ? "sr-only" : "break-words"}>
           {label}
         </label>
         {!pinned && toggle}
@@ -169,10 +186,10 @@ export function MarkdownField({
             rows={rows}
             maxLength={maxLength}
             // A hidden one could not say what it misses.
-            required={required && !isShown}
+            required={required && !isShown && !isWaiting}
             disabled={disabled}
             readOnly={readOnly}
-            hidden={isShown}
+            hidden={isShown || isWaiting}
             value={value}
             search={mentions}
             mentionStyle={mentionStyle}
@@ -184,6 +201,7 @@ export function MarkdownField({
             placeholder={placeholder}
             className={`${controlClass} ${pinned ? "field-sizing-content max-h-40 resize-none overflow-y-auto py-[0.4375rem]! placeholder:whitespace-nowrap pointer-coarse:py-[0.6875rem]! noscript:resize-y" : ""}`}
           />
+          {isWaiting && until}
           {Editor && isMounted && (
             // Over the text field until it is ready. There, unlike hidden, it can take the focus.
             <div
@@ -207,6 +225,7 @@ export function MarkdownField({
                 mentionStyle={mentionStyle}
                 compact={compact}
                 pinned={pinned}
+                plain={plain}
                 hint={placeholder}
                 onReady={takeOver}
                 onChange={(next: string) => {

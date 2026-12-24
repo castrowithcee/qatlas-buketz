@@ -10,13 +10,12 @@ import {
   type Target,
 } from "@/lib/pages/collab";
 import type { PageCopy } from "@/lib/pages/collab/copy";
-import { listTargets } from "@/lib/pages/collab/targets";
 import {
   holdFiles,
   selectTitles,
+  targetsInTexts,
   type TargetTitle,
 } from "@/lib/pages/content-titles";
-import { markdownToPage } from "@/lib/pages/format/read";
 import { UUID } from "@/lib/pages/read";
 import {
   followSoon,
@@ -192,14 +191,7 @@ export async function readTextTargetTitles(
   taskId: string,
   texts: string[],
 ): Promise<TargetTitle[]> {
-  const content = texts
-    // Parsing is only worth it where a reference or mention can be.
-    .filter((text) => /:(ref|mention)/.test(text))
-    .flatMap((text) => {
-      const read = markdownToPage(text, "text");
-      return read.ok ? (read.page.content ?? []) : [];
-    });
-  const targets = listTargets(content);
+  const targets = targetsInTexts(texts);
   return targets.length === 0
     ? []
     : readTaskTargetTitles(actor, taskId, targets);

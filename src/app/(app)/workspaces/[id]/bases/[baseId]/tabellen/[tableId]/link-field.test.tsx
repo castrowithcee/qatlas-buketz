@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { BaseEntry } from "@/lib/bases";
+import { goTo, resetAddress } from "./test-address";
 import { answerFetch, entryOf, fieldOf, resetHeld, table } from "./test-table";
 
 const server = vi.hoisted(() => ({
@@ -27,7 +28,7 @@ vi.mock("../../../entry-actions", () => ({
   saveEntryValueAction: vi.fn(),
   createEntryAction: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => import("./test-address"));
 vi.mock("@/app/_ui/follow-changes", () => ({
   followChanges: () => ({ refreshed() {}, stop() {} }),
 }));
@@ -53,6 +54,7 @@ const entry = (): BaseEntry =>
 
 beforeEach(() => {
   resetHeld();
+  resetAddress();
   vi.stubGlobal("fetch", answerFetch);
   all.clear();
   for (const [id, name] of [
@@ -208,6 +210,7 @@ it("opens with what is typed in the cell", async () => {
 });
 
 it("leads from the entry to each target, for readers without a way to change", async () => {
+  goTo("/tabelle?eintrag=e");
   render(
     table([fieldOf("link")], [entry()], { canEdit: false, entry: entry() }),
   );

@@ -6,7 +6,7 @@ import { entryName } from "./entry-text";
 import { FilesSheet } from "./files-sheet";
 import { useSource } from "./source";
 
-const NO_ANSWER =
+export const NO_ANSWER =
   "Der Server hat nicht geantwortet. Prüfe die Verbindung und versuche es erneut.";
 
 /** The window of the files that a field of type file holds. */

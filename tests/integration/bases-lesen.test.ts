@@ -10,6 +10,7 @@ import {
   createBaseField,
   createBaseFieldOption,
   createBaseTable,
+  findBaseEntryOffset,
   getBase,
   listBaseEntries,
   listBaseFields,
@@ -616,6 +617,52 @@ describe("a window", () => {
       }
     }
     expect(groups).toBeGreaterThan(60);
+  });
+
+  it("tells the place of every entry, in all and in its group", async () => {
+    const { number, single_select, date } = field;
+    const sort = [{ fieldId: number, descending: true }];
+    const queries: Parameters<typeof findBaseEntryOffset>[4][] = [
+      {},
+      { sort },
+      { filter: [when(number, "gt", 0)], sort },
+      { sort, group: { fieldId: single_select, value: low } },
+      { group: { fieldId: single_select, value: null } },
+      { group: { fieldId: date, interval: "month", value: "2027-01" } },
+    ];
+    for (const query of queries) {
+      const shown = await windowOf(query);
+      for (const [n, id] of entries.entries()) {
+        const at = shown.indexOf(n);
+        expect(
+          await findBaseEntryOffset(reader, place.base, place.table, id, query),
+          JSON.stringify([query, n]),
+        ).toEqual({ status: "ok", offset: at < 0 ? null : at });
+      }
+    }
+    for (const id of ["x", randomUUID()]) {
+      expect(
+        await findBaseEntryOffset(reader, place.base, place.table, id, {}),
+      ).toEqual({ status: "ok", offset: null });
+    }
+  });
+
+  it("tells no place to whoever does not see the base, nor in another table", async () => {
+    const find = (who: Actor, { base, table } = place) =>
+      findBaseEntryOffset(who, base, table, entries[1]!, {});
+    for (const n of ["manager", "editor", "reader"] as const) {
+      expect(await find(actor(n)), n).toEqual({ status: "ok", offset: 1 });
+    }
+    for (const n of ["plain", "stranger", "outsider"] as const) {
+      expect(await find(actor(n)), n).toEqual({ status: "not_found" });
+    }
+    expect(await find(manager, elsewhere)).toEqual({
+      status: "ok",
+      offset: null,
+    });
+    expect(await find(manager, { ...elsewhere, table: place.table })).toEqual({
+      status: "not_found",
+    });
   });
 
   it("refuses a group that there is none of", async () => {

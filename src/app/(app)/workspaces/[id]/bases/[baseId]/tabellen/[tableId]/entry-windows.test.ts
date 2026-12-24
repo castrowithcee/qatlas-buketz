@@ -89,6 +89,7 @@ describe("a request", () => {
       stand: true,
       summary: false,
       entryId: "e",
+      offset: true,
     };
     expect(readRequest(new URLSearchParams(requestParams(request)))).toEqual(
       request,
@@ -274,7 +275,7 @@ describe("the entries that are held", () => {
 
   it("keep what this account changed in its place until then", async () => {
     const windows = begin();
-    windows.open(entryOf(3));
+    windows.open("e3", entryOf(3));
     windows.put(entryOf(3, 5));
     expect(at(windows, 3)?.version).toBe(5);
     expect(windows.find("e3")?.version).toBe(5);
@@ -283,6 +284,51 @@ describe("the entries that are held", () => {
     expect(asked[0]!.request.entryId).toBe("e3");
     await asked[0]!.answer({ stand: standOf(0), entry: null });
     expect(windows.find("e3")?.version).toBe(5);
+  });
+
+  it("tell what became of the open one, and nothing older than they know", async () => {
+    const windows = begin();
+    windows.open("x", { ...entryOf(3), id: "x", version: 5 });
+    expect(asked[0]!.request).toEqual({ entryId: "x" });
+    const x = (version: number) => ({
+      ...entryOf(3),
+      id: "x",
+      version,
+      description: "Text",
+      descriptionRevision: 1,
+    });
+    await asked[0]!.answer({ entry: x(6) });
+    expect(windows.read().opened).toMatchObject({ entry: x(6) });
+    const refreshed = async (answer: Partial<EntriesAnswer>) => {
+      void windows.refresh();
+      await asked.at(-1)!.answer({ stand: standOf(1), ...answer });
+      return windows.read().opened;
+    };
+    expect(await refreshed({ entry: x(4) })).toMatchObject({ entry: x(6) });
+    // A list has no description and takes none away.
+    windows.put({ ...entryOf(3), id: "x", version: 7 });
+    expect(windows.find("x")).toMatchObject({
+      version: 7,
+      description: "Text",
+    });
+    expect(await refreshed({ entry: null, trash: { version: 8 } })).toEqual({
+      id: "x",
+      entry: expect.objectContaining({ version: 7 }),
+      state: "deleted",
+      version: 8,
+    });
+    expect(await refreshed({ entry: x(9) })).toMatchObject({ state: "there" });
+    const lost = { id: "x", entry: null, state: "lost" };
+    expect(await refreshed({ entry: null, trash: null })).toEqual(lost);
+    expect(await refreshed({ entry: null, trash: null })).toEqual(lost);
+    // One that was never there is something else.
+    windows.open("y");
+    await asked.at(-1)!.answer({ entry: null, trash: { version: 1 } });
+    expect(windows.read().opened).toEqual({
+      id: "y",
+      entry: null,
+      state: "unknown",
+    });
   });
 
   it("say that they are not all there, until they are", async () => {

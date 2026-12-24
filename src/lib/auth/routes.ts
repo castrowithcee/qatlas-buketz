@@ -357,6 +357,23 @@ export function baseEntryPath(
   return `${baseTablePath(workspaceId, baseId, tableId)}?${ENTRY_PARAM}=${entryId}`;
 }
 
+/** Beside ENTRY_PARAM: the comment that is to be shown, and the notification that is read with that. */
+export const COMMENT_PARAM = "kommentar";
+export const NOTIFICATION_PARAM = "hinweis";
+/** As COMMENT_PARAM: whichever is the last one by then. */
+export const LAST_COMMENT = "letzter";
+
+/** The entry at one of its comments. */
+export function baseCommentPath(
+  workspaceId: string,
+  baseId: string,
+  tableId: string,
+  entryId: string,
+  commentId: string,
+): string {
+  return `${baseEntryPath(workspaceId, baseId, tableId, entryId)}&${COMMENT_PARAM}=${commentId}`;
+}
+
 export function baseFieldsPath(
   workspaceId: string,
   baseId: string,

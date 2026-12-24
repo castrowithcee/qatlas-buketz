@@ -60,6 +60,7 @@ export {
   type WrittenBaseEntry,
 } from "./entries";
 export { duplicateBaseEntry } from "./entry-copy";
+export { readEntryTargetTitles } from "./entry-descriptions";
 export * from "./entry-files";
 export type {
   BaseEntry,
