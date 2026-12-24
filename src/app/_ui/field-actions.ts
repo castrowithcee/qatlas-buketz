@@ -6,6 +6,7 @@ import type { ConversionState } from "@/app/_ui/field-conversion";
 import { getSessionActor } from "@/lib/auth/access";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { COLORS } from "@/lib/catalogs";
+import { TEAMSPACE_DESCRIPTION_MAX_LENGTH } from "@/lib/teamspaces/rules";
 import {
   changeField,
   changeOption,
@@ -26,6 +27,10 @@ import {
 
 export const field = (form: FormData, name: string) =>
   String(form.get(name) ?? "");
+
+/** A form sends line breaks as CRLF, which would count twice against the limit. */
+export const textField = (form: FormData, name: string) =>
+  field(form, name).replace(/\r\n/g, "\n");
 
 /** The member of a fixed list a field names; anything else was not sent by the page. */
 export function choice<T extends string>(
@@ -59,6 +64,7 @@ export const MESSAGES: Record<Refusal, string> = {
   forbidden: "Dafür fehlt dir die Berechtigung.",
   totp_required: "Richte zuerst die Zwei-Faktor-Anmeldung ein.",
   invalid_name: "Der Name ist leer oder länger als 100 Zeichen. Kürze ihn.",
+  invalid_description: `Die Beschreibung ist länger als ${TEAMSPACE_DESCRIPTION_MAX_LENGTH} Zeichen. Kürze sie.`,
   invalid_project: "Dieses Projekt gibt es nicht. Lade die Seite neu.",
   type_change: "Den Typ ändert nur die Umwandlung des Feldes.",
   no_options: "Dieses Feld hat keine Optionen. Lade die Seite neu.",
@@ -79,13 +85,14 @@ export function answer(
   return { tone, message, form, attempt: (previous?.attempt ?? 0) + 1 };
 }
 
-/** Saves the name, or archives or brings back, as the pressed button says. */
+/** Saves name and description, or archives or brings back, as the pressed button says. */
 export async function changeFieldFromForm(
   previous: FieldFormState,
   form: FormData,
   forbidden: string,
 ): Promise<FieldFormState> {
   const name = field(form, "name");
+  const description = textField(form, "description");
   const intent = form.get("intent");
   const result = await changeField(
     await actor(),
@@ -97,7 +104,7 @@ export async function changeFieldFromForm(
         ? { archived: true }
         : intent === "restore"
           ? { archived: false }
-          : { name }),
+          : { name, description }),
     },
   );
   if (result.status === "changed") {
@@ -109,7 +116,17 @@ export async function changeFieldFromForm(
     previous,
     "error",
     message(result.status, forbidden),
-    name === field(form, "baseName") ? undefined : { name },
+    // Only what was changed, so that the rest follows the current state.
+    name === field(form, "baseName") &&
+      description === textField(form, "baseDescription")
+      ? undefined
+      : {
+          name: name === field(form, "baseName") ? undefined : name,
+          description:
+            description === textField(form, "baseDescription")
+              ? undefined
+              : description,
+        },
   );
 }
 

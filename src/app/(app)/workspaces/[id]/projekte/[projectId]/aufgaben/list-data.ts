@@ -99,13 +99,16 @@ async function readViewSource(
     labels: data.catalogs.labels,
     sections: sections.map(({ id, name }) => ({ id, name })),
     people: [...view.people.map(({ id, name }) => ({ id, name })), ...outside],
-    fields: fields.map(({ fieldId, name, type, archived, options }) => ({
-      fieldId,
-      name,
-      type,
-      archived,
-      options,
-    })),
+    fields: fields.map(
+      ({ fieldId, name, description, type, archived, options }) => ({
+        fieldId,
+        name,
+        description,
+        type,
+        archived,
+        options,
+      }),
+    ),
   };
   const quickAdd = view.canEdit
     ? quickAddOf({

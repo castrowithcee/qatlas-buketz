@@ -10,6 +10,7 @@ import {
   clientWorkspaceAdministrationDenied,
   type AdministrationDenied,
 } from "@/lib/permissions";
+import { normalizeTeamspaceDescription as normalizeFieldDescription } from "@/lib/teamspaces/rules";
 import {
   FIELD_COLUMNS,
   managementDenied,
@@ -52,11 +53,12 @@ export type FieldOption = {
 export const FIELD_TARGETS = ["task", "project"] as const;
 export type FieldTarget = (typeof FIELD_TARGETS)[number];
 
-/** A field in a project; name, type and archived are those of the definition. */
+/** A field in a project; name, description, type and archived are those of the definition. */
 export type ProjectField = {
   id: string;
   fieldId: string;
   name: string;
+  description: string;
   type: FieldType;
   archived: boolean;
   target: FieldTarget;
@@ -70,7 +72,7 @@ export type ProjectField = {
 };
 
 const OPTION_COLUMNS = `o.id, o.name, o.color, o.active, o.version`;
-const PROJECT_FIELD_COLUMNS = `b.id, b.definition_id AS "fieldId", f.name, f.type, f.archived, b.target,
+const PROJECT_FIELD_COLUMNS = `b.id, b.definition_id AS "fieldId", f.name, f.description, f.type, f.archived, b.target,
        b.required, b.default_value AS "defaultValue", b.version`;
 const PROJECT_FIELD_TABLES =
   "project_field b JOIN field_definition f ON f.id = b.definition_id";
@@ -200,16 +202,29 @@ export function getWorkspaceFields(
 
 export type CreateFieldResult =
   | { status: "created"; field: Field }
-  | { status: AdministrationDenied | "invalid_name" | "invalid_project" };
+  | {
+      status:
+        | AdministrationDenied
+        | "invalid_name"
+        | "invalid_description"
+        | "invalid_project";
+    };
 
 /** Creates a definition for the workspace or, with projectId, for one of its projects. */
 export async function createField(
   actor: Actor,
   workspaceId: string,
-  input: { name: string; type: FieldType; projectId: string | null },
+  input: {
+    name: string;
+    description?: string;
+    type: FieldType;
+    projectId: string | null;
+  },
 ): Promise<CreateFieldResult> {
   const name = normalizeEntryName(input.name);
   if (!name) return { status: "invalid_name" };
+  const description = normalizeFieldDescription(input.description ?? "");
+  if (description === null) return { status: "invalid_description" };
   return withActingAccount(actor, async (client) => {
     if (!(await isWorkspaceMember(client, workspaceId))) {
       return { status: "not_found" as const };
@@ -233,8 +248,8 @@ export async function createField(
     if (denied) return { status: denied };
     const id = randomUUID();
     await client.query(
-      "INSERT INTO field_definition (id, workspace_id, project_id, name, type) VALUES ($1, $2, $3, $4, $5)",
-      [id, workspaceId, projectId, name, input.type],
+      "INSERT INTO field_definition (id, workspace_id, project_id, name, description, type) VALUES ($1, $2, $3, $4, $5, $6)",
+      [id, workspaceId, projectId, name, description, input.type],
     );
     const field = (await selectField(client, workspaceId, id))!;
     await record(client, "field_definition", workspaceId, projectId, field);
@@ -244,11 +259,17 @@ export async function createField(
 
 export type ChangeFieldResult =
   | { status: "changed"; field: Field }
-  | { status: AdministrationDenied | "invalid_name" | "type_change" }
+  | {
+      status:
+        | AdministrationDenied
+        | "invalid_name"
+        | "invalid_description"
+        | "type_change";
+    }
   | VersionConflict;
 
 /**
- * Renames, archives or brings back. A type is only accepted when it is the current one, another one
+ * Renames, describes, archives or brings back. A type is only accepted when it is the current one, another one
  * needs convertField.
  */
 export async function changeField(
@@ -258,6 +279,7 @@ export async function changeField(
   change: {
     version: number;
     name?: string;
+    description?: string;
     archived?: boolean;
     type?: FieldType;
   },
@@ -265,6 +287,11 @@ export async function changeField(
   const name =
     change.name === undefined ? undefined : normalizeEntryName(change.name);
   if (name === null) return { status: "invalid_name" };
+  const description =
+    change.description === undefined
+      ? undefined
+      : normalizeFieldDescription(change.description);
+  if (description === null) return { status: "invalid_description" };
   return withActingAccount(actor, async (client) => {
     const before = await selectField(client, workspaceId, fieldId);
     if (!before) return { status: "not_found" as const };
@@ -287,9 +314,10 @@ export async function changeField(
     if (conflict) return conflict;
     await client.query(
       `UPDATE field_definition
-          SET name = COALESCE($2::text, name), archived = COALESCE($3::boolean, archived)
+          SET name = COALESCE($2::text, name), archived = COALESCE($3::boolean, archived),
+              description = COALESCE($4::text, description)
         WHERE id = $1`,
-      [fieldId, name ?? null, change.archived ?? null],
+      [fieldId, name ?? null, change.archived ?? null, description ?? null],
     );
     const field = (await selectField(client, workspaceId, fieldId))!;
     await record(

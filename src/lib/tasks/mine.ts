@@ -9,6 +9,7 @@ import type { Person } from "./view";
 export type MyTaskField = {
   fieldId: string;
   name: string;
+  description: string;
   type: FieldType;
   archived: boolean;
   options: FieldOption[];
@@ -58,7 +59,7 @@ export function getMyTaskSetup(
     );
     const ids = found.rows.map(({ id }) => id);
     const bound = await client.query<MyTaskField & { projectId: string }>(
-      `SELECT b.project_id AS "projectId", f.id AS "fieldId", f.name, f.type, f.archived,
+      `SELECT b.project_id AS "projectId", f.id AS "fieldId", f.name, f.description, f.type, f.archived,
               (SELECT COALESCE(json_agg(json_build_object(
                         'id', o.id, 'name', o.name, 'color', o.color,
                         'active', o.active, 'version', o.version)
@@ -91,10 +92,12 @@ export function getMyTaskSetup(
       })),
       fields: [
         ...new Map(
-          bound.rows.map(({ fieldId, name, type, archived, options }) => [
-            fieldId,
-            { fieldId, name, type, archived, options },
-          ]),
+          bound.rows.map(
+            ({ fieldId, name, description, type, archived, options }) => [
+              fieldId,
+              { fieldId, name, description, type, archived, options },
+            ],
+          ),
         ).values(),
       ],
       people: people.rows.sort((a, b) => a.name.localeCompare(b.name, "de")),

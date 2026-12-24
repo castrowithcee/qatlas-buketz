@@ -10,12 +10,13 @@ import {
 } from "react";
 import { ENTRY_NAME_MAX_LENGTH, type Color } from "@/lib/catalogs/rules";
 import { FIELD_TYPES, type FieldType } from "@/lib/fields/value";
+import { TEAMSPACE_DESCRIPTION_MAX_LENGTH } from "@/lib/teamspaces/rules";
 import { Button } from "./button";
 import { Select } from "./choice";
 import { ColorDot, ColorSelect } from "./color";
 import { useDraft } from "./draft";
 import { FIELD_TYPE_LABELS } from "./field-type-labels";
-import { Field, Notice } from "./form";
+import { Field, Notice, TextArea } from "./form";
 
 /** Creating, changing and keeping the options of fields, for whatever server actions the page passes. */
 
@@ -25,7 +26,12 @@ export type FieldFormState = {
   /** Counts the answers, so that the inputs are filled anew after each. */
   attempt: number;
   /** What was entered and not accepted. */
-  form?: { name?: string; color?: Color; type?: FieldType };
+  form?: {
+    name?: string;
+    description?: string;
+    color?: Color;
+    type?: FieldType;
+  };
 } | null;
 
 export type FieldFormAction = (
@@ -64,6 +70,25 @@ export function ActionButton({
   );
 }
 
+function DescriptionInput({ value }: { value?: string }) {
+  const hint = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <TextArea
+        label="Beschreibung"
+        name="description"
+        rows={3}
+        defaultValue={value}
+        maxLength={TEAMSPACE_DESCRIPTION_MAX_LENGTH}
+        aria-describedby={hint}
+      />
+      <p id={hint} className="text-muted text-sm">
+        Sie erscheint in Tabellen am Spaltentitel.
+      </p>
+    </div>
+  );
+}
+
 export function CreateFieldForm({
   action: createAction,
   hidden,
@@ -83,6 +108,7 @@ export function CreateFieldForm({
         required
         maxLength={ENTRY_NAME_MAX_LENGTH}
       />
+      <DescriptionInput value={state?.form?.description} />
       {/* React does not move the default of a mounted select, so a new one takes its place. */}
       <Select
         key={state?.attempt ?? 0}
@@ -106,7 +132,7 @@ export function CreateFieldForm({
   );
 }
 
-/** Rename, archive and bring back one field. */
+/** Rename, describe, archive and bring back one field. */
 export function ChangeFieldForm({
   action: changeAction,
   hidden,
@@ -114,17 +140,36 @@ export function ChangeFieldForm({
 }: {
   action: FieldFormAction;
   hidden: Hidden;
-  field: { id: string; name: string; archived: boolean; version: number };
+  field: {
+    id: string;
+    name: string;
+    description: string;
+    archived: boolean;
+    version: number;
+  };
 }) {
   const [state, action, pending] = useActionState(changeAction, null);
   const hint = useId();
-  // `base` is what the server holds, `name` what the input shows.
-  const latest = { version: field.version, base: field.name, name: field.name };
-  const entered = state?.form?.name;
+  // `base…` is what the server holds, the others what the inputs show.
+  const latest = {
+    version: field.version,
+    baseName: field.name,
+    baseDescription: field.description,
+    name: field.name,
+    description: field.description,
+  };
+  const entered = state?.form;
   const { shown, form } = useDraft(latest, {
     answer: state,
-    unsaved: entered === undefined ? null : { ...latest, name: entered },
-    fields: (next) => ({ name: [next.name] }),
+    unsaved: entered && {
+      ...latest,
+      name: entered.name ?? field.name,
+      description: entered.description ?? field.description,
+    },
+    fields: (next) => ({
+      name: [next.name],
+      description: [next.description],
+    }),
   });
   return (
     <form {...form} action={action} className="flex flex-col gap-2">
@@ -133,7 +178,8 @@ export function ChangeFieldForm({
           ...hidden,
           fieldId: field.id,
           version: String(shown.version),
-          baseName: shown.base,
+          baseName: shown.baseName,
+          baseDescription: shown.baseDescription,
         }}
       />
       <Field
@@ -144,6 +190,7 @@ export function ChangeFieldForm({
         required
         maxLength={ENTRY_NAME_MAX_LENGTH}
       />
+      <DescriptionInput value={shown.description} />
       {!field.archived && (
         <p id={hint} className="text-muted text-sm">
           Beim Archivieren bleiben vorhandene Werte erhalten.

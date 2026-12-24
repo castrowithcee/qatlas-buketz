@@ -11,6 +11,7 @@ import {
   createOptionFromForm,
   field,
   MESSAGES,
+  textField,
 } from "@/app/_ui/field-actions";
 import type { FieldFormState } from "@/app/_ui/field-admin";
 import type { ConversionState } from "@/app/_ui/field-conversion";
@@ -94,6 +95,7 @@ export async function createFieldAction(
   const target = choice(form, "target", FIELD_TARGETS);
   const entered = {
     name: field(form, "name"),
+    description: textField(form, "description"),
     type: choice(form, "type", FIELD_TYPES),
   };
   const created = await createField(who, field(form, "workspaceId"), {
