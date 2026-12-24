@@ -463,7 +463,7 @@ describe("a new title from an agent", () => {
       await get(`${pageUrl(page.id)}/content?format=json`),
     );
     for (const { number, format } of await versions(page.id)) {
-      expect(format).toBe(1);
+      expect(format).toBe(FORMAT_VERSION);
       expect(await ok(await contentOf(page.id, number, "json"))).toEqual(
         current,
       );

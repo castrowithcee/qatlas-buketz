@@ -70,6 +70,9 @@ const put = (id: string, who: Name, revision: string, content: string) =>
 /** What must not reach anybody who does not see the board. */
 const leaksIn = (text: string, of = board) =>
   [NAME, DRAWN, PLACE, of.id].filter((it) => text.includes(it));
+/** Markdown and JSON are sent back to change the page, so they keep the id of every target. */
+const leaksBesideId = (text: string) =>
+  leaksIn(text).filter((it) => it !== board.id);
 const links = (path: string, who: Name) =>
   ok<{ data: { kind: string; id: string }[]; hidden: number }>(
     call(who, "GET", `${path}/links?limit=100`),
@@ -150,7 +153,10 @@ describe("a board on a page", () => {
     for (const who of ["colleague", "admin"] as const) {
       for (const format of ["markdown", "html", "json"]) {
         const { text } = await contentOf(page.id, who, format);
-        expect(leaksIn(text), `${who} ${format}`).toEqual([]);
+        expect(
+          format === "html" ? leaksIn(text) : leaksBesideId(text),
+          `${who} ${format}`,
+        ).toEqual([]);
         expect(text).toContain(format === "json" ? '"board"' : NO_ACCESS);
       }
       for (const path of ["", "/content", "/svg", "/links"]) {
@@ -286,6 +292,7 @@ describe("a board on a page that leaves the workspace", () => {
   it("stays hidden on a public page, for who is signed in as well", async () => {
     const result = await publish(actor("owner"), { kind: "page", id: page.id });
     if (result.status !== "published") throw new Error(result.status);
+    await followed(page.id);
     for (const who of [undefined, "member"] as const) {
       const response = await fetch(new URL(result.share.path, baseUrl), {
         headers: {
