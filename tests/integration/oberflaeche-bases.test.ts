@@ -292,10 +292,10 @@ INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VA
     expect(made.status, JSON.stringify(field)).toBe(201);
     const shown = async () => {
       const response = await get(`${api}/entries`, "manager");
-      const { items } = (await response.json()) as {
-        items: { values: Record<string, unknown> }[];
+      const { data } = (await response.json()) as {
+        data: { values: Record<string, unknown> }[];
       };
-      return items[0]?.values[field.id];
+      return data[0]?.values[field.id];
     };
     // The worker calculates again.
     const waiting = { timeout: 60_000, interval: 500 };
