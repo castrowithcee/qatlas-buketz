@@ -40,7 +40,7 @@ export const baseEntrySchema = z.object({
       ]),
     )
     .meta({
-      description: `Values ${VALUES}. Fields of type created_at and updated_at are ISO 8601 in UTC, created_by and updated_by an account id. A lookup has a number, the smallest or largest value as its type demands, or a list of values in the order of the links, without empty ones. An average has at most 10 decimals, and only a count is 0 without links. A field that is missing here is empty, which differs from 0 and false, but links and lookups tell whether there are links to what the account may not see.`,
+      description: `Values ${VALUES}. Fields of type created_at and updated_at are ISO 8601 in UTC, created_by and updated_by an account id. A lookup has a number, the smallest or largest value as its type demands, or a list of values in the order of the links, without empty ones. An average has at most 10 decimals, and only a count is 0 without links. A formula has a value as its result demands: text, number, boolean, a date as YYYY-MM-DD, a time as ISO 8601 in UTC or a list of these, with a number of format percent as it is shown, 5 for 5 %. A field that is missing here is empty, which differs from 0 and false, but links and lookups tell whether there are links to what the account may not see, and formulas why one has no value.`,
     }),
   links: z
     .record(
@@ -79,6 +79,28 @@ export const baseEntrySchema = z.object({
     .meta({
       description:
         "By fieldId for the fields of type lookup whose value lacks something. Missing when the table has no such field.",
+    }),
+  formulas: z
+    .record(
+      z.uuid(),
+      z.object({
+        status: z.enum(["error", "unavailable", "not_calculated"]).meta({
+          description:
+            "error: it cannot be calculated from the values it reads, or not within the limits of a formula. unavailable: it depends on something that the account may not see or that is gone, neither empty nor an error. not_calculated: it is calculated again after a change and takes too long for now.",
+        }),
+        code: z.string().optional().meta({
+          description: "Only of an error, such as division_by_zero.",
+        }),
+        message: z
+          .string()
+          .optional()
+          .meta({ description: "Only of an error, a German sentence." }),
+      }),
+    )
+    .optional()
+    .meta({
+      description:
+        "By fieldId for the fields of type formula that have no value for a reason. One that is empty is not listed. Missing when the table has no such field.",
     }),
   description: z
     .string()
@@ -172,7 +194,7 @@ const MERGE =
 const LINKS =
   "When a link field has another side, the entries there change as well and get a new version. An entry there that takes one link and has it already is refused: remove that link first. A linked task, project or page keeps its version.";
 const COMPUTED =
-  "Fields of type created_at, updated_at, created_by, updated_by and lookup cannot be written.";
+  "Fields of type created_at, updated_at, created_by, updated_by, lookup and formula cannot be written.";
 
 export const baseEntryEndpoints: Endpoint[] = [
   {

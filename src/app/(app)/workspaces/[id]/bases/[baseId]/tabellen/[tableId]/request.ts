@@ -31,8 +31,10 @@ export type Stand = {
   /** Null without a field to group by. */
   groups: Pick<BaseEntryGroup, "value" | "name" | "count">[] | null;
   moreGroups: boolean;
-  /** Entries are linked with something that has no group, because the account may not see it. */
+  /** The groups lack something, because the account may not see it. */
   hidden?: boolean;
+  /** So many entries wait for their formulas to be calculated again, missing without any. */
+  pendingEntries?: number;
 };
 export type Summaries = {
   /** By field id. */
@@ -49,6 +51,9 @@ export type EntriesAnswer = {
   /** Whom these entries and groups name. */
   people: BasePerson[];
 };
+
+/** The error of the route when the formulas take too long for all entries of the table. */
+export const TOO_SLOW = "calculation_too_long";
 
 /** Of one request, so that neither its address nor its answer grows without bounds. */
 export const MAX_WINDOWS = 40;
