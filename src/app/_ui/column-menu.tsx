@@ -178,11 +178,12 @@ export function useColumnLevel<Options extends DisplayOptions>({
     ? filterLevel({ choices, options, onChange, field: column, back: "Zurück" })
     : null;
   const own = columnItems(choices, options, column, href !== undefined);
-  const name = [choices.nameColumn, ...choices.columns].find(
+  const chosen = [choices.nameColumn, ...choices.columns].find(
     ({ id }) => id === column,
-  )?.name;
+  );
   return {
-    label: filter?.label ?? `Spalte ${name}`,
+    label: filter?.label ?? `Spalte ${chosen?.name}`,
+    description: filter ? undefined : chosen?.description,
     items: filter?.items ?? [
       ...own.map((item) => ({
         ...item,

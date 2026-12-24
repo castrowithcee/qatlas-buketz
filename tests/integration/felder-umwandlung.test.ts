@@ -430,6 +430,7 @@ describe("every pair of types", () => {
         id: field.id,
         projectId: null,
         name: "Feld",
+        description: "",
         type: to,
         archived: false,
         version: 2,

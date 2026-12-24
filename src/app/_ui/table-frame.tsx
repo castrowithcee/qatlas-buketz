@@ -9,6 +9,7 @@ import {
 } from "react";
 import { COLUMN_WIDTH } from "@/lib/views/rules";
 import { useColumnLevel } from "./column-menu";
+import { DescriptionTip } from "./description-tip";
 import { useDisplay, type Display } from "./display-context";
 import { clampColumn } from "./display-options";
 import { Icon } from "./icons";
@@ -22,6 +23,8 @@ export type FrameColumn = {
    * all have one lets them be changed.
    */
   width?: number;
+  /** What the column holds, shown at its title. */
+  description?: string;
 };
 
 type Widths = Record<string, number>;
@@ -196,7 +199,7 @@ export function TableFrame({
 /** The title as the button of a menu with what the column offers, if there is anything. */
 function Heading({
   display,
-  column: { id, title },
+  column: { id, title, description },
   onUse,
 }: {
   display: Display;
@@ -231,7 +234,10 @@ function Heading({
     );
   }
   return (
-    <span className="group/heading flex max-md:hidden">
+    <DescriptionTip
+      text={description}
+      className="group/heading flex max-md:hidden"
+    >
       <Menu
         label={level.label}
         look="quiet"
@@ -246,15 +252,17 @@ function Heading({
         }}
         searchable
         footer={level.footer}
+        description={level.description}
       >
         <span className="min-w-0 truncate">{title}</span>
+        {description && <Icon name="callout" className="size-3.5 shrink-0" />}
         {signs}
         <Icon
           name="more"
           className="size-3.5 shrink-0 opacity-0 group-focus-within/heading:opacity-100 group-hover/heading:opacity-100 pointer-coarse:opacity-100"
         />
       </Menu>
-    </span>
+    </DescriptionTip>
   );
 }
 

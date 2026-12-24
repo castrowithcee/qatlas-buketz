@@ -384,6 +384,7 @@ export function ViewMenus<Options extends DisplayOptions>({
           column !== undefined ||
           (presentation === "table" && choices.columns.length > MANY_COLUMNS)
         }
+        description={column !== undefined ? level.description : undefined}
         footer={column !== undefined && level.footer}
         onToggle={(isOpen) => {
           if (isOpen) return;

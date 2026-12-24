@@ -22,6 +22,7 @@ const source: ViewSource = {
     {
       fieldId: FIELD,
       name: "F",
+      description: "",
       type: "single_select",
       archived: true,
       options: [{ id: OPTION, name: "O", color: "red", active: true }] as never,

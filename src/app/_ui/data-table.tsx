@@ -11,6 +11,7 @@ export type Column<Row> = {
   keep?: boolean;
   /** See FrameColumn. */
   width?: number;
+  description?: string;
 };
 
 export type RowGroup<Row> = {
@@ -201,10 +202,11 @@ export function DataTable<Row extends { id: string }>({
       <TableFrame
         label={label}
         name={head}
-        columns={columns.map(({ key, title, width }) => ({
+        columns={columns.map(({ key, title, width, description }) => ({
           id: key,
           title,
           width,
+          description,
         }))}
         menu={menu !== undefined}
       >
