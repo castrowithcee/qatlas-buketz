@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/app/_ui/button";
 import { controlClass, Select } from "@/app/_ui/choice";
+import { conversionStateText } from "@/app/_ui/base-conversion-text";
 import { DeleteBaseSheet } from "@/app/_ui/delete-base";
 import { DragArea, DragHandle } from "@/app/_ui/drag";
 import {
@@ -163,6 +164,11 @@ export function FieldList({
                   <span className="text-muted wrap-anywhere">
                     {field.detail ?? typeText(field)}
                   </span>
+                  {field.conversion && (
+                    <span className="font-medium">
+                      {conversionStateText(field.conversion)}
+                    </span>
+                  )}
                   {field.written && (
                     <span className="formula-example">{field.written}</span>
                   )}

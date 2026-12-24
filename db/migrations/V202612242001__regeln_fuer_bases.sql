@@ -1,6 +1,6 @@
 -- Rules of a base: when something happens to an entry of a table, or the day in one of its fields comes, do one
 -- thing. They are rows of app.automation and app.automation_run like those of a project and are carried out by
--- the same functions. What sets them off is in V202612241931.
+-- the same functions. What sets them off is in V202612242002.
 --
 -- The rules of a table in the trash rest, like all of a base that is archived or in the trash. One that names a
 -- field that is away, or that cannot be used like this any more, is halted.
@@ -241,13 +241,15 @@ BEGIN
   PERFORM set_config('buketz.automation', rule.id::text, true);
   IF pending.object_type = 'base_entry' THEN
     RETURN QUERY
-    SELECT rule.action, e.id, COALESCE(app.base_entry_name(f.id, f.type, e.doc) #>> '{}', ''), b.id, b.name, t.id, t.name,
+    SELECT rule.action, e.id,
+           COALESCE(app.base_entry_name(f.id, f.type, e.doc, f.conversion_id, e.converted) #>> '{}', ''),
+           b.id, b.name, t.id, t.name,
            to_char(pending.happened_at AT TIME ZONE app.zone_or_default(b.time_zone), 'DD.MM.YYYY')
       FROM app.base_entry e
       JOIN app.base_table t ON t.id = e.table_id
       JOIN app.base b ON b.id = e.base_id
       LEFT JOIN LATERAL (
-        SELECT n.id, n.type FROM app.base_field n WHERE n.table_id = t.id ORDER BY n.position, n.id LIMIT 1) f ON true
+        SELECT n.id, n.type, n.conversion_id FROM app.base_field n WHERE n.table_id = t.id ORDER BY n.position, n.id LIMIT 1) f ON true
      WHERE e.id = pending.object_id AND e.table_id = rule.table_id;
   ELSE
     RETURN QUERY

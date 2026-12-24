@@ -40,7 +40,7 @@ export function listLinkingEntries(
       Omit<LinkingEntry, "name"> & { name: string | number | null }
     >(
       `SELECT e.id,
-              (SELECT app.base_entry_name(n.id, n.type, e.doc) FROM base_field n
+              (SELECT app.base_entry_name(n.id, n.type, e.doc, n.conversion_id, e.converted) FROM base_field n
                 WHERE n.table_id = e.table_id ORDER BY n.position, n.id LIMIT 1) AS name,
               json_build_object('id', t.id, 'name', t.name) AS "table",
               json_build_object('id', b.id, 'name', b.name) AS base,

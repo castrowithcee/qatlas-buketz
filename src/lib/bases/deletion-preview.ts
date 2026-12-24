@@ -66,8 +66,8 @@ type Effect = {
   rules: number;
 };
 
-/** What the deletion is refused with, apart from the version. The same order as in trash.ts. */
-async function refuse(
+/** What a change of the table is refused with, apart from the version. The same order as in lockBase. */
+export async function refuse(
   client: PoolClient,
   baseId: string,
   tableId: string,

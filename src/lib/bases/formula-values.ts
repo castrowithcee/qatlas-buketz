@@ -34,6 +34,8 @@ export type FormulaSources = {
   options: Record<string, string>;
   accounts: Record<string, string>;
   entries: SourceEntry[];
+  /** By entry, the fields whose value is still to be converted to their type. Null while none is converted. */
+  pending?: Record<string, string[]> | null;
 };
 type SourceEntry = {
   id: string;
@@ -52,7 +54,10 @@ export type EntryResults = {
   values: Record<string, NonNullable<FormulaOutput>>;
   /** By field id, null without any. */
   errors: Record<string, FormulaProblem> | null;
-  /** The formulas that depend on something the account may not see, missing without any. */
+  /**
+   * The formulas that depend on something the account may not see, missing without any. Of kept ones those
+   * that read a value which is still to be converted.
+   */
   unavailable?: string[];
 };
 
@@ -92,12 +97,14 @@ export async function calculateEntries(
       await setImmediate();
       slice = performance.now();
     }
+    const pending = sources.pending?.[entry.id];
     const read = (_id: string, fieldId: string) => {
+      if (pending?.includes(fieldId)) return UNAVAILABLE;
       const field = fields.get(fieldId)!;
       return ownValue(field, storedValue(field, entry), sources);
     };
     const results = calculateEntry(entry.id, formulas, read, at);
-    if (results.unavailable) {
+    if (results.unavailable && !pending) {
       throw new Error("A kept formula reads nothing that could be hidden");
     }
     done.push(results);

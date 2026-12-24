@@ -119,6 +119,7 @@ export async function loadFields(
           isKept: field.formula?.kept,
           label: field.label,
           usable: field.usable,
+          conversion: field.conversion,
         })),
       )
     : null;

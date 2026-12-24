@@ -25,6 +25,7 @@ import type { BaseViewOptions } from "@/lib/bases/view-options";
 import { useOfferMainAction } from "../../main-action";
 import type { FirstEntries } from "./data";
 import { EntryLines, type EditedArea, type LinesHandle } from "./entry-lines";
+import { ConversionNotes } from "./felder/conversion-notes";
 import { EntrySheet } from "./entry-sheet";
 import { countText, entryName, valueTexts, type Texts } from "./entry-text";
 import {
@@ -478,6 +479,7 @@ export function EntryTable({
             und Zusammenfassungen können bis dahin abweichen.
           </p>
         )}
+        <ConversionNotes fields={fields} />
         <ValueHost
           isQuiet={open !== null}
           focus={(id) => lines.current?.focus(id)}

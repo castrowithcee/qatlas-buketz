@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { NumberFormat } from "@/lib/bases";
+import type { BaseFieldConversion, NumberFormat } from "@/lib/bases";
 import type { Color } from "@/lib/catalogs/rules";
 import type { BaseFieldType, FieldValue } from "@/lib/fields/value";
 
@@ -12,6 +12,9 @@ export type ShownField = {
   required: boolean;
   defaultValue: FieldValue;
   version: number;
+  conversion?: BaseFieldConversion | null;
+  /** What it can be converted to, by default all of its type. */
+  targets?: readonly BaseFieldType[];
   /** For a link, a lookup and a hidden formula: what it leads to, in words. */
   detail: string | null;
   /** Of a button. */

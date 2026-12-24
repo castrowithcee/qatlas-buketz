@@ -82,7 +82,7 @@ const DELETION_COLUMNS = `${forHistory(instant("x.deleted_at"))} AS "deletedAt",
   x.version`;
 /** The value of the first field of the base_entry "e" of the base_table "t", null when it is empty. */
 export const entryNameSql = (e: string, table: string) =>
-  `(SELECT app.base_entry_name(n.id, n.type, ${e}.doc) #>> '{}' FROM base_field n
+  `(SELECT app.base_entry_name(n.id, n.type, ${e}.doc, n.conversion_id, ${e}.converted) #>> '{}' FROM base_field n
      WHERE n.table_id = ${table} ORDER BY n.position, n.id LIMIT 1)`;
 
 const SOURCES: Record<BaseTrashKind, { from: string; columns: string }> = {
@@ -193,7 +193,7 @@ export function listBaseTrash(
 type Settled = { id: string; baseId: string; version: number };
 const SETTLED = `settled_id AS id, place_id AS "baseId", now_version AS version`;
 
-async function recordSettled(
+export async function recordSettled(
   client: PoolClient,
   workspaceId: string,
   settled: Settled[],
