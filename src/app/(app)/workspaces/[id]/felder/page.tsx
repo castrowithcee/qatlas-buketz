@@ -72,6 +72,7 @@ export default async function FieldsPage({
                       field={{
                         id: field.id,
                         name: field.name,
+                        description: field.description,
                         archived: field.archived,
                         version: field.version,
                       }}

@@ -58,6 +58,7 @@ vi.mock("@/lib/fields", () => ({
       id: id(6),
       projectId: null,
       name: "Wer",
+      description: "Zu fragen",
       type: "person",
       archived: true,
       version: 2,

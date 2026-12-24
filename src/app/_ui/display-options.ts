@@ -12,7 +12,12 @@ import { COLUMN_WIDTH, type Presentation } from "@/lib/views/rules";
  * from and what it means belongs to the view-options.ts beside each page.
  */
 
-export type Choice = { id: string; name: string };
+export type Choice = {
+  id: string;
+  name: string;
+  /** What a column of a table explains itself with. */
+  description?: string;
+};
 
 /** Everything as it is written in the address. */
 export type DisplayOptions = {
@@ -53,7 +58,7 @@ export type DisplayChoices = {
 
 export type DisplayField = Pick<
   ProjectFieldWithOptions,
-  "fieldId" | "name" | "type" | "archived" | "options"
+  "fieldId" | "name" | "description" | "type" | "archived" | "options"
 >;
 
 type CatalogLike = { id: string; name: string; active: boolean };
@@ -111,7 +116,11 @@ export const namedEntries = (entries: CatalogLike[]): Choice[] =>
   }));
 
 export const fieldChoices = (fields: DisplayField[]): Choice[] =>
-  fields.map((field) => ({ id: fieldKey(field), name: fieldName(field) }));
+  fields.map((field) => ({
+    id: fieldKey(field),
+    name: fieldName(field),
+    ...(field.description && { description: field.description }),
+  }));
 
 export const groupableFields = (fields: DisplayField[]) =>
   fields.filter(({ type }) => GROUPABLE.includes(type));

@@ -197,6 +197,7 @@ describe("rights by scope", () => {
       id: own.id,
       projectId: projects[0],
       name: "Nur hier",
+      description: "",
       type: "text",
       archived: false,
       version: 1,
@@ -350,6 +351,39 @@ describe("definitions and options", () => {
     ).toMatchObject({ archived: false, version: 4 });
   });
 
+  it("describe a field, and an empty text removes it", async () => {
+    const field = await create(
+      FIELDS,
+      { name: "Frist", type: "date", description: "  Bis wann.\nSpätestens. " },
+      "admin",
+    );
+    expect(field.description).toBe("Bis wann.\nSpätestens.");
+    const renamed = await change(FIELDS, field, { name: "Termin" }, "admin");
+    expect(renamed.description).toBe(field.description);
+    const cleared = await change(FIELDS, renamed, { description: "" }, "admin");
+    expect(cleared).toEqual({ ...renamed, description: "", version: 3 });
+    const before = state();
+    const long = "x".repeat(2001);
+    for (const response of [
+      await send(
+        "POST",
+        FIELDS,
+        { name: "Lang", type: "text", description: long },
+        "admin",
+      ),
+      await send(
+        "PATCH",
+        `${FIELDS}/${field.id}`,
+        { version: 3, description: long },
+        "admin",
+      ),
+    ]) {
+      const error = await refusal(response, 400, "invalid_request");
+      expect(error.field).toBe("description");
+    }
+    expect(state()).toBe(before);
+  });
+
   it("options are ordered, recolored and deactivated, never deleted", async () => {
     const url = optionsOf(shared);
     const [a, b, c] = [
@@ -446,6 +480,7 @@ describe("fields of a project", () => {
       id: first.id,
       fieldId: shared.id,
       name: "Phase",
+      description: "",
       type: "single_select",
       archived: false,
       target: "task",
