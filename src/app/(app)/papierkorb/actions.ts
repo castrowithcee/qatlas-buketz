@@ -14,6 +14,7 @@ import {
 } from "@/app/_ui/base-trash-actions";
 import type { BaseTarget } from "@/app/_ui/base-trash-text";
 import { seenShares } from "@/app/_ui/ending-shares";
+import { seenPublic } from "@/app/_ui/public-change-note";
 import { seenFiles, shownFiles } from "@/app/_ui/moving-files";
 import type { HitPage } from "@/app/_ui/search/search-results";
 import type { Actor } from "@/lib/auth/actor";
@@ -26,6 +27,7 @@ import { deleteFiles, previewFileRestoration, restoreFiles } from "@/lib/files";
 import {
   deletePage,
   previewPageRestoration,
+  publicReturnOf,
   restorePage,
   type PagePlace,
 } from "@/lib/pages";
@@ -207,7 +209,7 @@ async function previewOf(
   const target = await targetOf(actor, input);
   if (!target) return refused(NO_TARGET);
   let below, newReaders, losingReaders, releasesAssignee, files, losesAccess;
-  let endingShares, newHistoryReaders;
+  let endingShares, newHistoryReaders, publicChange;
   if (input.kind === "task") {
     const result = await previewTaskRestoration(actor, input.id, target.id);
     if (result.status !== "ok") return refusalOf(result);
@@ -241,7 +243,7 @@ async function previewOf(
     losingReaders = result.losingReaders;
     releasesAssignee = false;
     files = shownFiles(result.files);
-    ({ endingShares, newHistoryReaders } = result);
+    ({ endingShares, newHistoryReaders, publicChange } = result);
   }
   const readers = newReaders.map(({ id }) => id).sort();
   const shown = JSON.stringify([
@@ -253,6 +255,7 @@ async function previewOf(
     newHistoryReaders?.map(({ id }) => id).sort(),
     files && seenFiles(files),
     endingShares && seenShares(endingShares),
+    publicChange && seenPublic(publicChange),
     losesAccess,
   ]);
   return {
@@ -265,6 +268,7 @@ async function previewOf(
     releasesAssignee,
     files,
     endingShares,
+    publicChange,
     newHistoryReaders,
     losesAccess,
   };
@@ -313,6 +317,12 @@ export async function restoreAction(
         message:
           "Seit der Vorschau hat sich etwas geändert. Prüfe sie und bestätige erneut.",
       };
+    }
+  } else if (kind === "page") {
+    // Back where it was needs no preview, unless everybody could read it there.
+    const place = await publicReturnOf(actor, id);
+    if (place) {
+      return reading(previewOf(actor, { ...parsed.data, targetId: place }));
     }
   }
   let result;

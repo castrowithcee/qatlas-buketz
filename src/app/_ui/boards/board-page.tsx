@@ -41,6 +41,8 @@ export async function BoardPage({
       "projectId",
       "teamspaceId",
       "personalId",
+      // Null without the right to see the history.
+      "createdAt",
     ]),
     place && pageCreation(actor, place.kind, place.id),
   ]);
@@ -102,6 +104,7 @@ export async function BoardPage({
       }}
       canEdit={creation.canCreate}
       maxFileBytes={maxFileBytes()}
+      hasHistory={board.createdAt !== null}
     />
   );
 }

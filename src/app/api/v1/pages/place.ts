@@ -130,4 +130,5 @@ export const placePreviewAnswer = (
   newHistoryReaders: preview.newHistoryReaders.map(readerAnswer),
   files: filesPreviewAnswer(preview.files),
   endingShares: endingSharesAnswer(preview.endingShares),
+  publicChange: preview.publicChange,
 });

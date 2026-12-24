@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { getSessionActor } from "@/lib/auth/access";
 import { getTrashedBoard, restoreBoard } from "@/lib/boards";
 import { restoreFiles } from "@/lib/files";
-import { getTrashedPage, restorePage } from "@/lib/pages";
+import { getTrashedPage, publicReturnOf, restorePage } from "@/lib/pages";
 import {
   deleteTask,
   getTrashedTask,
@@ -167,7 +167,17 @@ export async function restorePageAction(
   });
   const who = await sessionActor();
   if (!who) return refused(SIGNED_OUT);
-  const result = (await getTrashedPage(who, place, id))
+  const trashed = await getTrashedPage(who, place, id);
+  if (trashed && !form.has("seenPublic") && (await publicReturnOf(who, id))) {
+    return {
+      status: "refused",
+      message: `„${trashed.title}“ wird dadurch öffentlich lesbar, auch ohne Konto. Bestätige das mit „Wiederherstellen“.`,
+      id,
+      gone: before,
+      publicly: true,
+    };
+  }
+  const result = trashed
     ? await restorePage(who, id, Number(form.get("version")))
     : null;
   switch (result?.status) {

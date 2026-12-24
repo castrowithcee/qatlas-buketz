@@ -13,6 +13,7 @@ import { MovingFiles } from "./moving-files-note";
 import { HistoryReaders, LosingReaders } from "./new-readers";
 import { useOwnPlaces } from "./own-places";
 import type { PageAnswer } from "./page-actions";
+import { PublicChangeNote } from "./public-change-note";
 import type { SheetProps } from "./page-commands";
 import { LevelRest, useLevel } from "./page-level";
 import { INDENTED, INDENTED_LEVELS, type TreePage } from "./page-tree-part";
@@ -460,6 +461,7 @@ type Preview = Pick<
   | "newHistoryReaders"
   | "files"
   | "endingShares"
+  | "publicChange"
 >;
 
 /** Whether the choice is still offered after the preview has changed. */
@@ -474,6 +476,7 @@ export function MovePreview({
     newHistoryReaders,
     files,
     endingShares,
+    publicChange,
   },
   name,
   team = false,
@@ -526,6 +529,7 @@ export function MovePreview({
         <HistoryReaders readers={newHistoryReaders} />
       )}
       <EndingSharesNote {...endingShares} />
+      <PublicChangeNote {...publicChange} />
       <MovingFiles files={files} {...choice} />
     </section>
   );

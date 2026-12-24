@@ -76,7 +76,7 @@ describe("the preview of an archive of pages", () => {
       await PreviewSection({
         actor: {} as never,
         job,
-        at: { path: "/x" } as never,
+        at: { path: "/x", place: { kind: "teamspace", id: "t" } } as never,
         pageTypes: [],
         canOverwrite: true,
         isArchived: false,
