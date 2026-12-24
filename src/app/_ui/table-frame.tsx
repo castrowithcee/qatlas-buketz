@@ -11,12 +11,15 @@ import { COLUMN_WIDTH } from "@/lib/views/rules";
 import { useColumnLevel } from "./column-menu";
 import { useDisplay, type Display } from "./display-context";
 import { clampColumn } from "./display-options";
+import { Hint } from "./hint";
 import { Icon } from "./icons";
 import { Menu } from "./menu";
 
 export type FrameColumn = {
   id: string;
   title: string;
+  /** What the column is about, behind a sign at its heading. */
+  hint?: string;
   /**
    * In CSS pixels at the default text size, as long as none is chosen. Only a table whose columns
    * all have one lets them be changed.
@@ -90,7 +93,7 @@ export function TableFrame({
   }
 
   const heading = (column: FrameColumn, isName: boolean) => {
-    const { id, title } = column;
+    const { id, title, hint } = column;
     const { options } = display ?? {};
     // Without a width of its own the name takes what is left.
     const width =
@@ -127,7 +130,10 @@ export function TableFrame({
             <span className="md:hidden">{title}</span>
           </>
         ) : (
-          title
+          <>
+            {title}
+            {hint && <Hint title={title}>{hint}</Hint>}
+          </>
         )}
         {display && isFixed && (
           <Grip

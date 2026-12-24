@@ -1,0 +1,71 @@
+import type { Metadata } from "next";
+import { ArchiveSetting } from "@/app/_ui/archive-setting";
+import { SettingRow, TextSetting } from "@/app/_ui/setting";
+import {
+  BASE_DESCRIPTION_MAX_LENGTH,
+  BASE_NAME_MAX_LENGTH,
+} from "@/lib/bases/rules";
+import { requireBase } from "../base";
+
+export const metadata: Metadata = { title: "Einstellungen – Buketz" };
+
+export default async function BaseSettingsPage({
+  params,
+}: {
+  params: Promise<{ id: string; baseId: string }>;
+}) {
+  const { id, baseId } = await params;
+  const { actor, base, canManage } = await requireBase(id, baseId);
+  const { name, description, version, archived } = base;
+  if (!canManage) {
+    return (
+      <section className="flex flex-col gap-3">
+        <h2 className="sr-only">Allgemein</h2>
+        <p className="text-muted text-sm">
+          Ändern kann nur, wer die Base verwaltet.
+        </p>
+        <SettingRow label="Name">{name}</SettingRow>
+        <SettingRow label="Beschreibung">
+          <span className="whitespace-pre-wrap">{description || "Keine"}</span>
+        </SettingRow>
+      </section>
+    );
+  }
+  const place = {
+    accountId: actor.accountId,
+    place: { kind: "base" as const, id: baseId },
+    version,
+  };
+  return (
+    <>
+      <section className="flex flex-col gap-3">
+        <h2 className="sr-only">Allgemein</h2>
+        <TextSetting
+          {...place}
+          setting="name"
+          label="Name"
+          value={name}
+          required
+          maxLength={BASE_NAME_MAX_LENGTH}
+        />
+        <TextSetting
+          {...place}
+          setting="description"
+          label="Beschreibung"
+          lines={4}
+          value={description}
+          maxLength={BASE_DESCRIPTION_MAX_LENGTH}
+        />
+      </section>
+      <section className="flex flex-col gap-2.5">
+        <h2 className="text-[0.9375rem] font-semibold">Base auflösen</h2>
+        <ArchiveSetting
+          place={place.place}
+          name={name}
+          version={version}
+          archived={archived}
+        />
+      </section>
+    </>
+  );
+}

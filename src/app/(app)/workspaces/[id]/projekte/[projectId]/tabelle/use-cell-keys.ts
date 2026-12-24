@@ -35,9 +35,13 @@ function neighbour(cell: HTMLElement, key: string): HTMLElement | undefined {
 /**
  * Arrow keys between the elements marked with `data-cell`, one in each cell of the table inside the
  * region; Tab goes through those that can be opened by itself. When a refresh takes the focused one
- * away, the focus goes to where it is now, or to what took its place.
+ * away, the focus goes to where it is now, or to what took its place. With `singleStop` all of them
+ * are one stop for Tab, for tables with many rows.
  */
-export function useCellKeys(region: RefObject<HTMLElement | null>) {
+export function useCellKeys(
+  region: RefObject<HTMLElement | null>,
+  { singleStop = false } = {},
+) {
   const active = useRef({ id: "", index: 0 });
   const inside = useRef(false);
 
@@ -56,6 +60,9 @@ export function useCellKeys(region: RefObject<HTMLElement | null>) {
       id: current?.dataset.cell ?? "",
       index: current ? cells.indexOf(current) : 0,
     };
+    if (singleStop) {
+      for (const cell of cells) cell.tabIndex = cell === current ? 0 : -1;
+    }
     return current;
   }
 

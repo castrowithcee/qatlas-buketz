@@ -6,6 +6,8 @@ import { TableFrame, type FrameColumn } from "./table-frame";
 export type Column<Row> = {
   key: string;
   title: string;
+  /** What the column is about, behind a sign at its heading. */
+  hint?: string;
   render: (row: Row) => ReactNode;
   /** Stays visible on a phone. */
   keep?: boolean;
@@ -166,7 +168,7 @@ export function DataTable<Row extends { id: string }>({
   rows = [],
   groups = [{ key: "all", rows }],
   first,
-  head = { id: "name", title: "Name" },
+  head = { title: "Name" },
   columns,
   name,
   renderName = (_row, usual) => usual,
@@ -182,7 +184,7 @@ export function DataTable<Row extends { id: string }>({
   /** Before the first group, such as a `RowSection` with the field for a new entry. */
   first?: ReactNode;
   /** The heading over the names. */
-  head?: FrameColumn;
+  head?: Omit<FrameColumn, "id"> & { id?: string };
   /** Beside the name. */
   columns: Column<Row>[];
   name: (row: Row) => string;
@@ -197,13 +199,14 @@ export function DataTable<Row extends { id: string }>({
 }) {
   const width = 1 + columns.length + (menu ? 1 : 0);
   return (
-    <div className="@container relative overflow-x-auto">
+    <div className="@container relative overflow-x-auto md:scroll-pl-56">
       <TableFrame
         label={label}
-        name={head}
-        columns={columns.map(({ key, title, width }) => ({
+        name={{ id: "name", ...head }}
+        columns={columns.map(({ key, title, hint, width }) => ({
           id: key,
           title,
+          hint,
           width,
         }))}
         menu={menu !== undefined}
@@ -242,7 +245,9 @@ export function DataTable<Row extends { id: string }>({
                       className={
                         column.keep
                           ? `${CELL} h-11 max-md:h-auto max-md:max-w-2/5 md:overflow-hidden`
-                          : valueCell
+                          : column.width === undefined
+                            ? `${CELL} h-11 max-md:hidden`
+                            : valueCell
                       }
                     >
                       {column.render(row)}
