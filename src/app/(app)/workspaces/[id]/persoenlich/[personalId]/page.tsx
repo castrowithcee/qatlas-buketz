@@ -60,13 +60,6 @@ export default async function PersonalOverviewPage({
           </p>
         )}
       </div>
-      {projects && (projects.canCreate || projects.own.length > 0) && (
-        <PersonalProjects
-          workspaceId={id}
-          projects={projects.own}
-          canCreate={projects.canCreate}
-        />
-      )}
       <PlacePages
         actor={actor}
         workspaceId={id}
@@ -80,6 +73,13 @@ export default async function PersonalOverviewPage({
             : `Hier liegen die Seiten von ${owner}.`,
         }}
       />
+      {projects && (projects.canCreate || projects.own.length > 0) && (
+        <PersonalProjects
+          workspaceId={id}
+          projects={projects.own}
+          canCreate={projects.canCreate}
+        />
+      )}
       <section data-wide className="flex flex-col gap-1">
         <h2 className="text-sm font-[650]">Dateien</h2>
         <PersonalFiles
