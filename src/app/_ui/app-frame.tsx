@@ -2,11 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  HOME_PATH,
-  SEARCH_PATH,
-  workspaceProjectsPath,
-} from "@/lib/auth/routes";
+import { HOME_PATH, workspaceProjectsPath } from "@/lib/auth/routes";
 import type { NavAccount } from "./account-menu";
 import { useAppReturn } from "./app-return";
 import { Button } from "./button";
@@ -23,13 +19,13 @@ import {
 import type { NavWorkspace } from "./nav-entries";
 import { useOpenTaskCount } from "./open-tasks";
 import { PhoneBar } from "./phone-bar";
+import { useQuickSearch } from "./search/use-quick-search";
 import { settingsFrame } from "./settings-nav";
 import { SettingsSidebar, SettingsTabs } from "./settings-sidebar";
 import { Sidebar } from "./sidebar";
 import { SidebarGrip } from "./sidebar-grip";
 import { UndoHost } from "./undo";
 import { useUnreadCount } from "./unread";
-import { useLazyComponent } from "./use-lazy-component";
 
 const IN_A_WORKSPACE = /^\/workspaces\/([^/]+)(\/|$)/;
 const TYPING =
@@ -51,39 +47,6 @@ function useWorkspace(
   return {
     selected: opened ?? lastWorkspace(workspaces, chosen),
     choose: setChosen,
-  };
-}
-
-const loadQuickSearch = () =>
-  import("./search/quick-search").then((loaded) => loaded.QuickSearch);
-
-/** The dialog of the quick search, opened from the sidebar or with Strg+K or Cmd+K. */
-function useQuickSearch(pathname: string) {
-  const [openedAt, setOpenedAt] = useState<string | null>(null);
-  // Another page, such as after going back, closes it.
-  if (openedAt !== null && openedAt !== pathname) setOpenedAt(null);
-  const isOpen = openedAt === pathname;
-  const { Component, hasFailed } = useLazyComponent(isOpen, loadQuickSearch);
-  useEffect(() => {
-    // Without the code of the dialog the page does the same.
-    if (isOpen && hasFailed) window.location.assign(SEARCH_PATH);
-  }, [isOpen, hasFailed]);
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key.toLowerCase() !== "k" || !(event.ctrlKey || event.metaKey))
-        return;
-      // The editor keeps its own use of the key, for links.
-      if (event.altKey || event.shiftKey || event.defaultPrevented) return;
-      event.preventDefault();
-      setOpenedAt(pathname);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [pathname]);
-  return {
-    open: () => setOpenedAt(pathname),
-    close: () => setOpenedAt(null),
-    Dialog: isOpen ? Component : undefined,
   };
 }
 
