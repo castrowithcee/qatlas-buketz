@@ -106,7 +106,7 @@ export function NewProjectLane() {
   return (
     <BoardColumn
       id={laneId(NO_VALUE)}
-      heading="Ohne Status"
+      name="Ohne Status"
       above={<NewProjectCard />}
     />
   );

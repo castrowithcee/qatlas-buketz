@@ -13,7 +13,8 @@ import { Icon } from "./icons";
 /**
  * Moving entries between lists with mouse, pen or finger. The markup says what takes part, so
  * server rendered rows work: a list is `data-drag-list="id"`, an entry in it `data-drag-item="id"`
- * and it is picked up at its `DragHandle`, or anywhere by a finger that is held on it.
+ * and it is picked up at its `DragHandle`, or anywhere by a finger that is held on it. With
+ * `data-drag-card` the mouse picks it up anywhere, too, and a click on it stays a click.
  * `data-drag-more` marks a list that continues beyond what is shown, `data-drag-whole` one whose
  * order is fixed, so that only the list is chosen. It is never the only way: the page offers the
  * same moves without dragging, and `data-drag-menu` around the button of that menu lets a finger
@@ -178,6 +179,8 @@ function locate(
     const top =
       rects[drop.index]?.top ??
       others[drop.index - 1]?.getBoundingClientRect().bottom ??
+      // A list may reach around the heading above its entries.
+      element.querySelector("ul")?.getBoundingClientRect().top ??
       box.top;
     return { drop, mark: { left: box.left, top, width: box.width } };
   }
@@ -221,6 +224,23 @@ export function scrollerOf(inside: Element | null): Element | null {
   return null;
 }
 
+/** The release of a dragged card must not click the link in it, also after Escape. */
+function swallowClick() {
+  const swallow = (event: Event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const released = () => {
+    window.removeEventListener("pointerup", released);
+    window.removeEventListener("pointercancel", released);
+    // The click follows the release at once.
+    setTimeout(() => window.removeEventListener("click", swallow, true));
+  };
+  window.addEventListener("click", swallow, true);
+  window.addEventListener("pointerup", released);
+  window.addEventListener("pointercancel", released);
+}
+
 /**
  * A drag with mouse, pen or finger. `start` begins it when something is pressed: `locate` says for a point of the
  * window where a drop would land, `element` is shown as the one that is on its way. With `onHeld` it begins once the
@@ -247,10 +267,12 @@ export function useDrag<T>(
     locate: (x: number, y: number) => Found<T> | null,
     element?: HTMLElement,
     onHeld?: () => void,
+    /** Pressed on a card itself, where the press may still be a click. */
+    onCard = false,
   ) {
     if (event.button !== 0) return;
     // Keeps the mouse from selecting text on the way. A tap must still click.
-    if (!onHeld) event.preventDefault();
+    if (!onHeld && !onCard) event.preventDefault();
     stop.current?.();
     let from = { x: event.clientX, y: event.clientY };
     let at = from;
@@ -322,6 +344,7 @@ export function useDrag<T>(
         }
         if (travel < (onHeld ? WOBBLE : THRESHOLD)) return;
         dragging = true;
+        if (onCard) swallowClick();
         if (element) element.style.opacity = "0.5";
         // Snapping would undo every small step.
         area.current!.style.scrollSnapType = "none";
@@ -430,10 +453,26 @@ export function DragArea({
   // listeners are passive, and not added during the touch, which Safari ignores.
   useEffect(() => {
     const element = area.current!;
-    const keep = (event: Event) => {
-      if (heldRef.current && event.cancelable) event.preventDefault();
+    // A card dragged with the mouse must neither drag its link nor select text.
+    const isOfCard = ({ type, target }: Event) => {
+      if (type !== "dragstart" && type !== "selectstart") return false;
+      const node = target as Node;
+      const at = node instanceof Element ? node : node.parentElement;
+      return !!at?.closest("[data-drag-card]") && !at.closest(NO_HOLD);
     };
-    const kinds = ["touchmove", "touchend", "contextmenu", "dragstart"];
+    const keep = (event: Event) => {
+      const isHeld = heldRef.current && event.type !== "selectstart";
+      if ((isHeld || isOfCard(event)) && event.cancelable) {
+        event.preventDefault();
+      }
+    };
+    const kinds = [
+      "touchmove",
+      "touchend",
+      "contextmenu",
+      "dragstart",
+      "selectstart",
+    ];
     for (const kind of kinds) {
       element.addEventListener(kind, keep, { passive: false });
     }
@@ -469,7 +508,14 @@ export function DragArea({
     }
     // The area may lie in a dialog itself.
     const isBusy = area.current!.contains(target.closest(NO_HOLD));
-    if (event.pointerType !== "touch" || isBusy) return;
+    if (isBusy) return;
+    if (event.pointerType !== "touch") {
+      const isCard = element.dataset.dragCard !== undefined;
+      if (isCard && !target.closest("button, [data-drag-menu]")) {
+        start(event, locate, element, undefined, true);
+      }
+      return;
+    }
     start(event, locate, element, () => {
       const row = element.querySelector(":scope > [data-drag-row]") ?? element;
       const menu = row.querySelector<HTMLElement>("[data-drag-menu] button");

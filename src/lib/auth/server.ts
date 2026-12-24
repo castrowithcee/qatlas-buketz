@@ -17,6 +17,7 @@ import {
   PASSWORD_MIN_LENGTH,
   readAuthEnv,
 } from "./config";
+import { TIME_ZONE_COOKIE } from "@/lib/accounts/time-zone-rules";
 import { isAccountOpen, recordSignIn } from "./account-state";
 import {
   keepDevice,
@@ -182,7 +183,11 @@ export function createAuth(deps: Partial<AuthDeps> = {}) {
           },
           // With a second factor the password opens a session as well, which Better Auth takes back.
           after: async (session, ctx) =>
-            recordSignIn(session.userId, ctx?.path === "/sign-in/email"),
+            recordSignIn(
+              session.userId,
+              ctx?.path === "/sign-in/email",
+              ctx?.getCookie(TIME_ZONE_COOKIE),
+            ),
         },
       },
     },

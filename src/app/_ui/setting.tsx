@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import type { PagePlace } from "@/lib/pages";
+import type { PlaceKind } from "@/lib/permissions";
 import { normalizeLinks, PROJECT_LINKS_MAX } from "@/lib/projects/details";
 import { Button } from "./button";
 import { controlClass } from "./choice";
@@ -25,9 +25,10 @@ import { SaveBar, SaveMark } from "./save-state";
 import { outcomeOf, projectKey, useSave } from "./use-save";
 
 /** The place whose settings are shown, for every component here. */
+type Place = { kind: PlaceKind; id: string };
 export type SettingPlace = {
   accountId: string;
-  place: PagePlace;
+  place: Place;
   version: number;
 };
 type One = SettingPlace & {
@@ -37,10 +38,9 @@ type One = SettingPlace & {
 };
 
 /** The hidden inputs that name the place to its actions. */
-export const placeInputs = ({
-  kind,
-  id,
-}: PagePlace): Record<string, string> => ({ [`${kind}Id`]: id });
+export const placeInputs = ({ kind, id }: Place): Record<string, string> => ({
+  [`${kind}Id`]: id,
+});
 
 /** One setting that is saved on its own. `hidden` and `bar` belong into the form of its input. */
 function useSetting(

@@ -184,7 +184,7 @@ describe("moving a task from a view to another project", () => {
     for (const [query, menu] of [
       ["", "Aktionen für"],
       ["?gruppe=status", "Aktionen für"],
-      ["?darstellung=kanban", "Verschieben:"],
+      ["?darstellung=kanban", "Aktionen für"],
       ["?darstellung=tabelle", "Verschieben:"],
     ] as const) {
       const html = await page(pathOf("a") + query);

@@ -1,0 +1,367 @@
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { callByName, type Fields } from "./forms";
+import { baseUrl, compose, psql, psqlSession } from "./stack";
+
+// The page of a table with its entries and the actions behind it, called as its scripts do.
+// Everything belongs to this run and is removed with SQL.
+const run = randomBytes(4).toString("hex");
+const names = [
+  "editor", // member, editor of the main base
+  "reader", // member, viewer of the main base
+  "plain", // member without a role in the main base
+  "stranger", // account without any workspace
+  "outsider", // admin of another workspace
+] as const;
+type Name = (typeof names)[number];
+const ids = Object.fromEntries(names.map((n) => [n, randomUUID()])) as Record<
+  Name,
+  string
+>;
+const cookies = {} as Record<Name, string>;
+const ws = { own: randomUUID(), other: randomUUID() };
+const uuids = <Key extends string>(...keys: Key[]) =>
+  Object.fromEntries(keys.map((key) => [key, randomUUID()])) as Record<
+    Key,
+    string
+  >;
+/** "other" is a second base of the editor, whose name the reader does not know. */
+const base = uuids("main", "other");
+const table = uuids("main", "second", "other");
+const field = uuids(
+  "name",
+  "price",
+  "kind",
+  "site",
+  "secondName",
+  "needed",
+  "otherName",
+);
+const entry = uuids("main", "second", "other");
+const option = uuids("tool", "old");
+const secret = `Geheim ${run}`;
+
+const sql = (query: string) => psql("postgres", query);
+const admin = (text: string) =>
+  expect(psqlSession("postgres", text), text).not.toContain("ERROR");
+const role = (key: string) =>
+  `(SELECT id FROM app.role WHERE workspace_id IS NULL AND key = '${key}')`;
+const page = (t: string = table.main, b: string = base.main, query = "") =>
+  `/workspaces/${ws.own}/bases/${b}/tabellen/${t}${query}`;
+const get = (path: string, who: Name) =>
+  fetch(new URL(path, baseUrl), {
+    headers: { Cookie: cookies[who] },
+    redirect: "manual",
+  });
+async function html(path: string, who: Name = "editor") {
+  const response = await get(path, who);
+  expect(response.status, `${who} ${path}`).toBe(200);
+  return response.text();
+}
+const act = (name: string, sent: Record<string, string>, who: Name) =>
+  callByName(name, page(), cookies[who], Object.entries(sent) as Fields);
+
+const place = {
+  accountId: ids.editor,
+  workspaceId: ws.own,
+  baseId: base.main,
+  tableId: table.main,
+};
+/** Changes a value of the main entry unless something else is named. */
+const save = (
+  fieldId: string,
+  value: string[],
+  before: string[],
+  more: Record<string, string> = {},
+  who: Name = "editor",
+) =>
+  act(
+    "saveEntryValueAction",
+    {
+      ...place,
+      entryId: entry.main,
+      fieldId,
+      value: JSON.stringify({ [fieldId]: value }),
+      base: JSON.stringify({ [fieldId]: before }),
+      ...more,
+    },
+    who,
+  );
+const create = (
+  values: Record<string, string[]>,
+  more: Record<string, string> = {},
+  who: Name = "editor",
+) =>
+  act(
+    "createEntryAction",
+    { ...place, values: JSON.stringify(values), ...more },
+    who,
+  );
+const doc = (id: string = entry.main) =>
+  JSON.parse(
+    sql(`SELECT doc FROM app.base_entry WHERE id = '${id}'`),
+  ) as Record<string, unknown>;
+/** Every entry of both bases, to show that a refusal changed nothing. */
+const everything = () =>
+  sql(
+    `SELECT string_agg(e::text, ';' ORDER BY id) FROM app.base_entry e WHERE base_id IN ('${base.main}', '${base.other}')`,
+  );
+
+beforeAll(() => {
+  const key = compose([
+    "exec",
+    "-T",
+    "app",
+    "printenv",
+    "BETTER_AUTH_SECRET",
+  ]).trim();
+  const sessions = names.map((n) => {
+    const token = randomBytes(24).toString("hex");
+    const signature = createHmac("sha256", key).update(token).digest("base64");
+    cookies[n] =
+      `buketz.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+    return `('${randomUUID()}', now() + interval '1 hour', '${token}', now(), '${ids[n]}')`;
+  });
+  const member = (workspace: string, n: Name, key: string) =>
+    `('${workspace}', '${ids[n]}', ${role(key)})`;
+  const tableOf = (id: string, inBase: string, name: string, at: number) =>
+    `('${id}', '${ws.own}', '${inBase}', '${name}', ${at})`;
+  const fieldOf = (
+    id: string,
+    [inBase, inTable]: [string, string],
+    name: string,
+    type: string,
+    at: number,
+    more = "NULL, NULL, false",
+  ) =>
+    `('${id}', '${ws.own}', '${inBase}', '${inTable}', '${name}', '${type}', ${at}, ${more})`;
+  const main: [string, string] = [base.main, table.main];
+  const second: [string, string] = [base.main, table.second];
+  const other: [string, string] = [base.other, table.other];
+  const entryOf = (id: string, [inBase, inTable]: string[], doc: object) =>
+    `('${id}', '${ws.own}', '${inBase}', '${inTable}', '${JSON.stringify(doc)}', 1)`;
+  admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
+  ${names.map((n) => `('${ids[n]}', '${n}', '${n}-entries-${run}@buketz.test', true)`).join(",")};
+INSERT INTO app.auth_session (id, expires_at, token, updated_at, user_id) VALUES ${sessions.join(",")};
+INSERT INTO app.workspace (id, name) VALUES ('${ws.own}', 'Einträge 1 ${run}'), ('${ws.other}', 'Einträge 2 ${run}');
+INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES
+  ${[
+    member(ws.own, "editor", "member"),
+    member(ws.own, "reader", "member"),
+    member(ws.own, "plain", "member"),
+    member(ws.other, "outsider", "admin"),
+  ].join(",")};
+INSERT INTO app.base (id, workspace_id, name) VALUES
+  ('${base.main}', '${ws.own}', 'Lager'), ('${base.other}', '${ws.own}', '${secret}');
+INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id) VALUES
+  ('${base.main}', '${ws.own}', 'base', '${ids.editor}', ${role("project_editor")}),
+  ('${base.main}', '${ws.own}', 'base', '${ids.reader}', ${role("project_viewer")}),
+  ('${base.other}', '${ws.own}', 'base', '${ids.editor}', ${role("project_editor")});
+INSERT INTO app.base_table (id, workspace_id, base_id, name, position) VALUES
+  ${[
+    tableOf(table.main, base.main, "Geräte", 1),
+    tableOf(table.second, base.main, "Räume", 2),
+    tableOf(table.other, base.other, "Fremde", 1),
+  ].join(",")};
+INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, position, number_format, currency, required) VALUES
+  ${[
+    fieldOf(field.name, main, "Name", "text", 1),
+    fieldOf(
+      field.price,
+      main,
+      "Preis",
+      "number",
+      2,
+      "'currency', 'EUR', false",
+    ),
+    fieldOf(field.kind, main, "Art", "single_select", 3),
+    fieldOf(field.site, main, "Seite", "url", 4),
+    fieldOf(field.secondName, second, "Name", "text", 1),
+    fieldOf(field.needed, second, "Etage", "number", 2, "'plain', NULL, true"),
+    fieldOf(field.otherName, other, "Name", "text", 1),
+  ].join(",")};
+INSERT INTO app.base_field_option (id, workspace_id, base_id, table_id, field_id, name, color, position, active) VALUES
+  ('${option.tool}', '${ws.own}', '${base.main}', '${table.main}', '${field.kind}', 'Werkzeug', 'blue', 1, true),
+  ('${option.old}', '${ws.own}', '${base.main}', '${table.main}', '${field.kind}', 'Altes', 'gray', 2, false);
+INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position) VALUES
+  ${[
+    entryOf(entry.main, main, {
+      [field.name]: `Bohrer ${run}`,
+      [field.price]: 12.5,
+      [field.kind]: option.old,
+    }),
+    entryOf(entry.second, second, { [field.secondName]: "Halle" }),
+    entryOf(entry.other, other, { [field.otherName]: secret }),
+  ].join(",")};`);
+});
+
+afterAll(() => {
+  admin(`DELETE FROM app.workspace WHERE id IN ('${ws.own}', '${ws.other}');
+DELETE FROM app.auth_user WHERE id IN (${names.map((n) => `'${ids[n]}'`).join(",")});`);
+});
+
+describe("the entries of a table", () => {
+  it("are shown with their formats, to a reader without anything to change them", async () => {
+    for (const who of ["editor", "reader"] as const) {
+      const seen = await html(page(), who);
+      for (const text of [`Bohrer ${run}`, "12,50\u00a0€", "Altes"]) {
+        expect(seen, who).toContain(text);
+      }
+      expect(seen.includes('title="Preis ändern"'), who).toBe(who === "editor");
+    }
+  });
+
+  it("change value by value, based on the value that was seen", async () => {
+    const saved = await save(field.price, ["7"], ["12.5"]);
+    expect(saved).toContain('"status":"saved"');
+    // Another value of the same entry, seen before that.
+    expect(await save(field.kind, [option.tool], [option.old])).toContain(
+      '"status":"saved"',
+    );
+    expect(await save(field.site, ["https://a.example"], [])).toContain(
+      '"status":"saved"',
+    );
+    expect(doc()).toEqual({
+      [field.name]: `Bohrer ${run}`,
+      [field.price]: 7,
+      [field.kind]: option.tool,
+      [field.site]: "https://a.example",
+    });
+    // The same value, seen before.
+    const conflict = await save(field.price, ["9"], ["12.5"]);
+    expect(conflict).toContain("wurde inzwischen geändert");
+    expect(conflict).toContain(`"current":{"${field.price}":["7"]}`);
+    expect(await save(field.site, [], ["https://a.example"])).toContain(
+      '"status":"saved"',
+    );
+    for (const [id, value, message] of [
+      [field.kind, [option.old], "Diese Option gibt es nicht mehr"],
+      [field.site, ["javascript:alert(1)"], "Eine Adresse beginnt mit"],
+      [field.price, ["viel"], "Das ist keine Zahl"],
+    ] as const) {
+      const before = { [field.kind]: [option.tool], [field.price]: ["7"] };
+      expect(await save(id, [...value], before[id] ?? [])).toContain(message);
+    }
+    expect(doc()).toMatchObject({
+      [field.price]: 7,
+      [field.kind]: option.tool,
+    });
+    expect(doc()).not.toHaveProperty(field.site);
+  });
+
+  it("are created behind the others, with what the fields demand", async () => {
+    const created = await create({ [field.name]: ["Neu"] });
+    expect(created).toContain('"status":"created"');
+    expect(
+      sql(
+        `SELECT string_agg(doc ->> '${field.name}', ',' ORDER BY position, id) FROM app.base_entry WHERE table_id = '${table.main}'`,
+      ),
+    ).toBe(`Bohrer ${run},Neu`);
+    const second = { tableId: table.second };
+    const refused = await create({ [field.secondName]: ["Keller"] }, second);
+    expect(refused).toContain("„Etage“: Dieses Feld ist Pflicht");
+    expect(refused).toContain(`"fieldId":"${field.needed}"`);
+    expect(
+      await create(
+        { [field.secondName]: ["Keller"], [field.needed]: ["0"] },
+        second,
+      ),
+    ).toContain('"status":"created"');
+    expect(
+      sql(
+        `SELECT doc ->> '${field.needed}' FROM app.base_entry WHERE table_id = '${table.second}' AND doc ->> '${field.secondName}' = 'Keller'`,
+      ),
+    ).toBe("0");
+  });
+
+  it("come page by page", async () => {
+    admin(`INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
+  SELECT '${ws.own}', '${base.main}', '${table.second}', jsonb_build_object('${field.secondName}', 'Raum ' || n || '.'), 10 + n
+    FROM generate_series(1, 60) n;`);
+    const first = await html(page(table.second));
+    expect(first).toContain("Raum 10.");
+    expect(first).not.toContain("Raum 60.");
+    expect(first).toContain("seiten=2");
+    const both = await html(page(table.second, base.main, "?seiten=2"));
+    expect(both).toContain("Raum 10.");
+    expect(both).toContain("Raum 60.");
+    expect(both).not.toContain("seiten=3");
+    for (const odd of ["0", "-1", "x", "1e9"]) {
+      await html(page(table.second, base.main, `?seiten=${odd}`));
+    }
+  });
+});
+
+describe("access to entries", () => {
+  const REFUSED =
+    /Dafür fehlt dir die Berechtigung|gibt es hier nicht mehr|lässt sich hier nicht ändern/;
+
+  it("writes nothing for anybody without the right to edit", async () => {
+    const before = everything();
+    for (const who of ["reader", "plain", "stranger", "outsider"] as const) {
+      const name = [`Bohrer ${run}`];
+      for (const answer of [
+        await save(field.name, ["Fremd"], name, {}, who),
+        // Nor does the answer tell whether the value was guessed.
+        await save(field.name, name, ["Geraten"], {}, who),
+        await create({ [field.name]: ["Fremd"] }, {}, who),
+      ]) {
+        expect(answer, who).toMatch(REFUSED);
+        if (who !== "reader") expect(answer, who).not.toContain("Preis");
+      }
+    }
+    expect(everything()).toBe(before);
+  });
+
+  it("takes no id from another table, base or workspace", async () => {
+    const before = everything();
+    const { price, name } = field;
+    const other = { baseId: base.other, tableId: table.other };
+    for (const answer of [
+      // An entry of another table and base.
+      await save(name, ["Fremd"], [], { entryId: entry.second }),
+      await save(name, ["Fremd"], [], { entryId: entry.other }),
+      await save(name, ["Fremd"], [], { entryId: randomUUID() }),
+      // A field of another table and base.
+      await save(field.needed, ["1"], []),
+      await save(field.otherName, ["Fremd"], [secret]),
+      await save("x", ["Fremd"], []),
+      // A table of another base, a base under another workspace.
+      await save(price, ["1"], ["7"], { tableId: table.other }),
+      await save(price, ["1"], ["7"], { ...other }),
+      await save(price, ["1"], ["7"], { workspaceId: ws.other }),
+      await create({ [name]: ["Fremd"] }, { tableId: table.other }),
+      await create({ [name]: ["Fremd"] }, { workspaceId: ws.other }),
+      await create({ [name]: ["Neu"], [field.otherName]: ["Fremd"] }),
+    ]) {
+      expect(answer).toMatch(REFUSED);
+      expect(answer).not.toContain(secret);
+    }
+    expect(everything()).toBe(before);
+  });
+
+  it("shows the page to nobody without a role, and none of an archived base to change", async () => {
+    for (const who of ["plain", "stranger", "outsider"] as const) {
+      const response = await get(page(), who);
+      expect(response.status, who).toBe(404);
+      expect(await response.text()).not.toContain(`Bohrer ${run}`);
+    }
+    const foreign = await get(page(table.other, base.other), "reader");
+    expect(foreign.status).toBe(404);
+    expect(await foreign.text()).not.toContain(secret);
+    expect((await get(page(table.other), "editor")).status).toBe(404);
+
+    admin(`UPDATE app.base SET archived_at = now() WHERE id = '${base.main}';`);
+    const seen = await html(page());
+    expect(seen).toContain(`Bohrer ${run}`);
+    expect(seen).not.toContain('title="Preis ändern"');
+    const before = everything();
+    expect(await save(field.price, ["1"], ["7"])).toContain(
+      "Die Base ist archiviert",
+    );
+    expect(await create({ [field.name]: ["Neu"] })).toContain(
+      "Die Base ist archiviert",
+    );
+    expect(everything()).toBe(before);
+  });
+});

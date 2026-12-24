@@ -9,7 +9,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import type { PagePlace } from "@/lib/pages";
+import type { PlaceKind } from "@/lib/permissions";
 import { Avatar } from "./actor";
 import { Button } from "./button";
 import { controlClass, Select } from "./choice";
@@ -30,12 +30,14 @@ import { SaveBar, SaveMark } from "./save-state";
 import { placeInputs } from "./setting";
 import { outcomeOf, projectKey, useSave } from "./use-save";
 
+type Place = { kind: PlaceKind; id: string };
+
 /** Adds a person or group through one input: first it says who gets access, then with a role. */
 export function AddAccess({
   place,
   groups,
 }: {
-  place: PagePlace;
+  place: Place;
   /** Names of the groups that can still be added. */
   groups: string[];
 }) {
@@ -111,7 +113,7 @@ function ConfirmAccess({
   action,
   pending,
 }: {
-  place: PagePlace;
+  place: Place;
   candidate: NonNullable<NonNullable<AddAccessState>["candidate"]>;
   answer: AddAccessState;
   action: (form: FormData) => void;
@@ -154,7 +156,7 @@ function ConfirmAccess({
 
 type Shared = {
   accountId: string;
-  place: PagePlace;
+  place: Place;
   /** When the entries were read, in milliseconds. */
   readAt: number;
   /** Every role of the place, the one with the fewest permissions first. */
@@ -260,7 +262,7 @@ export function AccessList({
   );
 }
 
-const holder = (place: PagePlace, { kind, id }: AccessEntry) => ({
+const holder = (place: Place, { kind, id }: AccessEntry) => ({
   ...placeInputs(place),
   [`${kind}Id`]: id,
 });

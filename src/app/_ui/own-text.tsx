@@ -29,8 +29,11 @@ export function OwnTexts({ texts }: { texts: OwnText[] }) {
  */
 export function takeOwnTexts(prefix: string): OwnText[] {
   return takeUnsent(prefix).flatMap((input) => {
-    // Below a place the name still holds the task, or that it is a setting.
-    const name = input.name.replace(/^(task:[^:]+|setting):/, "");
+    // Below a place the name still holds the task or entry, or that it is a setting.
+    const name = input.name.replace(
+      /^(task:[^:]+|table:[^:]+:entry:[^:]+|setting):/,
+      "",
+    );
     const label = labelOf(name);
     const text = label && ownText({ ...input, name });
     return label && text ? [{ label, text }] : [];
