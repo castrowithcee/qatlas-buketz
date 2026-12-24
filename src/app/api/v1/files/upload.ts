@@ -13,7 +13,7 @@ import {
   type UploadTarget,
 } from "@/lib/files";
 
-function throwRefusal(refusal: UploadRefusal): never {
+export function throwRefusal(refusal: UploadRefusal): never {
   switch (refusal.status) {
     case "not_found":
       throw errors.notFound();

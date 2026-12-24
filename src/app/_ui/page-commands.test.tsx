@@ -146,8 +146,28 @@ describe("the menu of a page", () => {
       "Ausrücken",
       "Umhängen",
       "An anderen Ort verschieben",
+      "Als Archiv exportieren",
       "Löschen",
     ]);
+  });
+
+  it("downloads the archive of a page, with its subpages if it has any", async () => {
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.getAttribute("href")!);
+    });
+    await show(page("a"), page("a1", "a"), page("b"));
+    expect(
+      openMenu("b").queryByRole("menuitem", {
+        name: "Mit Unterseiten als Archiv exportieren",
+      }),
+    ).toBeNull();
+    await choose("a", "Als Archiv exportieren");
+    await choose("a", "Mit Unterseiten als Archiv exportieren");
+    const archive = `/api/v1/pages/${run}a/export/archive`;
+    expect(saved).toEqual([archive, `${archive}?subpages=true`]);
   });
 
   it("leads to the form for a subpage", async () => {

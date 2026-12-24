@@ -79,7 +79,7 @@ export function workspaceArchive(
 }
 
 /** Also while nobody reads the content, or while a read of it hangs. */
-function closedWith(signal: AbortSignal, content: Readable): Readable {
+export function closedWith(signal: AbortSignal, content: Readable): Readable {
   // Without a listener the end by the signal would be an error of the process.
   return addAbortSignal(
     signal,

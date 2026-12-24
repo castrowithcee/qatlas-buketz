@@ -2,11 +2,12 @@
 
 import { useRef, useState } from "react";
 import type { WatchedKind, WatchState } from "@/lib/notifications/rules";
-import { Menu, type MenuItem } from "./menu";
+import type { MenuItem } from "./menu";
 import { getWatchAction, setWatchAction } from "./watch-actions";
 
 export type WatchTarget = { kind: WatchedKind; id: string };
-export type Tell = (tone: "info" | "error", text: string) => void;
+export type Said = { tone: "info" | "error"; text: string };
+export type Tell = (tone: Said["tone"], text: string) => void;
 
 const SAID = {
   watching: "Du bekommst Hinweise zu Änderungen",
@@ -89,35 +90,12 @@ export function withWatch(items: MenuItem[], watch: MenuItem[]): MenuItem[] {
   ];
 }
 
-/** The menu of an object for whoever can do nothing with it but watch it. */
-export function WatchMenu({
-  target,
-  name,
-}: {
-  target: WatchTarget;
-  name: string;
-}) {
-  const [said, setSaid] = useState<{
-    tone: "info" | "error";
-    text: string;
-  } | null>(null);
-  const watch = useWatch(target, (tone, text) => setSaid({ tone, text }));
-  return (
-    <>
-      <Menu
-        label={`Aktionen für ${name}`}
-        look="quiet"
-        icon="actions"
-        items={watch.items}
-        onSelect={(id) => void watch.select(id)}
-        onToggle={watch.load}
-      />
-      <p
-        role="status"
-        className={`text-sm ${said?.tone === "error" ? "text-negative" : "text-muted"}`}
-      >
-        {said?.text}
-      </p>
-    </>
-  );
-}
+/** What came of it, where there is no other place to say it. */
+export const SaidLine = ({ tone, text }: Said) => (
+  <p
+    role="status"
+    className={`text-sm ${tone === "error" ? "text-negative" : "text-muted"}`}
+  >
+    {text}
+  </p>
+);

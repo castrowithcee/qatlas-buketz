@@ -32,7 +32,6 @@ import { LastChange } from "./last-change";
 import { LinkSection } from "./link-section";
 import { PageBodyView } from "./page-content";
 import { PageCommands, PageMenu } from "./page-commands";
-import { WatchMenu } from "./watch";
 import { NewPageForm } from "./page-form";
 import { PagePath } from "./page-path";
 import { PageTree, RevealPage } from "./page-tree";
@@ -278,18 +277,16 @@ export async function PlacePage({
         title={page.title}
         canEdit={canEdit}
         menu={
-          steps ? (
-            <PageMenu
-              page={{ id: page.id, title: page.title, version: page.version }}
-              steps={steps}
-              parents={ancestors}
-            />
-          ) : (
-            <WatchMenu
-              target={{ kind: "page", id: page.id }}
-              name={page.title}
-            />
-          )
+          <PageMenu
+            page={{
+              id: page.id,
+              title: page.title,
+              version: page.version,
+              hasChildren: page.hasChildren,
+            }}
+            steps={steps}
+            parents={ancestors}
+          />
         }
         // The time is only there for who may see the history.
         action={

@@ -330,7 +330,7 @@ test("moves without transitions when less motion is wanted", async ({
   await hydrated(link);
   await uncover(page, link, -152);
   await lift(link);
-  const row = page.locator("[data-task-row]", { has: link });
+  const row = link.locator("xpath=ancestor::*[@data-task-row][1]");
   await expect(row).toHaveCSS("transform", /-152/);
   await expect(row).toHaveCSS("transition-duration", "0s");
   await expect(button(page, "Löschen")).toBeVisible();

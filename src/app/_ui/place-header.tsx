@@ -170,7 +170,13 @@ export function PlaceHeader({
                   label={`Aktionen für ${KIND_NAMES[kind]} ${place.name}`}
                   look="quiet"
                   items={withWatch(
-                    placeItems(kind, workspaceId, place, canManage),
+                    placeItems(
+                      kind,
+                      workspaceId,
+                      place,
+                      canManage,
+                      canAddPages,
+                    ),
                     watch.items,
                   )}
                   onSelect={(id) => void select(id)}

@@ -60,6 +60,7 @@ describe("the header of a project", () => {
       "Personen einladen",
       "Einstellungen",
       "Exportieren",
+      "Seiten importieren",
       "Link kopieren",
       "Beobachten",
       "Stummschalten",
