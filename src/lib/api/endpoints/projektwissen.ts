@@ -1042,7 +1042,7 @@ export const projektwissenEndpoints: Endpoint[] = [
     path: PAGE_CONTENT,
     summary: "The content of a page",
     description:
-      "The whole content without the title, as Markdown unless format says otherwise. The ETag header holds the revision and passes as If-Match of a PUT. Objects it points to show their title only if the account may see them, otherwise 'nicht verfügbar'. With section only that section, in the same formats, 404 if the page has none with this ID. For everybody who may see the place.",
+      "The whole content without the title, as Markdown unless format says otherwise. The ETag header holds the revision and passes as If-Match of a PUT. Objects it points to show their title only if the account may see them, otherwise 'Keine Berechtigung', or 'Gelöscht' once they are gone for good. With section only that section, in the same formats, 404 if the page has none with this ID. For everybody who may see the place.",
     params: pageParamsSchema,
     query: pageContentQuerySchema,
     responses: { 200: "page" },

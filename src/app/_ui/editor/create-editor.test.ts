@@ -188,7 +188,7 @@ describe("the page in the editor", () => {
     });
     await vi.waitFor(() => expect(element.textContent).toContain("Fahrplan"));
     expect(element.textContent).toContain("Fahrplan <b>");
-    expect(element.textContent).toContain("nicht verfügbar");
+    expect(element.textContent).toContain("Keine Berechtigung");
     expect(element.textContent).not.toContain("task-1");
     expect(element.querySelector("figure img")?.getAttribute("src")).toBe(
       "/api/v1/files/file-2/content",

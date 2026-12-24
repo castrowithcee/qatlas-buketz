@@ -4,6 +4,8 @@ import { MAX_BLOCKS } from "@/lib/pages/format/limits";
 import { LimitError } from "@/lib/pages/format/parser-limits";
 import { MARKS, NODES } from "@/lib/pages/format/schema";
 import { isAllowedUrl } from "@/lib/pages/format/url";
+import { DELETED_TITLE, NO_TITLE } from "@/lib/pages/format/write-inline";
+import type { TargetTitle } from "@/lib/pages/content-titles";
 
 type Checks = Record<string, (value: unknown) => boolean>;
 type Attributes = TextDirective["attributes"];
@@ -27,6 +29,33 @@ const element = (
   hProperties: Record<string, string | string[]> = {},
 ) => ({ ...node, data: { hName, hProperties } });
 
+/** A reference as the reader may see it, whatever its source calls it. */
+function reference(node: TextDirective, titles: TargetTitle[]): Nodes {
+  const [kind, id] = Object.entries(node.attributes ?? {})[0] ?? [];
+  const found = titles.find((it) => it.kind === kind && it.id === id);
+  const title = found?.title;
+  const shown: PhrasingContent[] = [
+    {
+      type: "text",
+      value: title?.trim() ? title : title === null ? DELETED_TITLE : NO_TITLE,
+    },
+  ];
+  if (found?.status) {
+    shown.push(
+      { type: "text", value: " " },
+      {
+        type: "emphasis",
+        data: { hName: "span", hProperties: { "data-status": "" } },
+        children: [{ type: "text", value: found.status }],
+      },
+    );
+  }
+  return {
+    ...element(node, "span", { "data-kind": String(kind) }),
+    children: shown,
+  };
+}
+
 /**
  * Shows what the editor writes beyond usual Markdown. Only the names and values of this file get a look, everything
  * else stays readable as its source, and no HTML or style of the author is passed on.
@@ -35,6 +64,7 @@ export function showFormats(
   tree: Root,
   source: string,
   mentions: Record<string, string>,
+  titles?: TargetTitle[],
 ) {
   let cells = 0;
   const sourceOf = ({ position }: Nodes) =>
@@ -73,7 +103,7 @@ export function showFormats(
         });
       }
       case "ref":
-        return children;
+        return titles ? reference(node, titles) : children;
       case "web": {
         const href = attributes?.href ?? "";
         const label: PhrasingContent[] =

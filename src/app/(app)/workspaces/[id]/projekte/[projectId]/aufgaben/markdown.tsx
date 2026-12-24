@@ -2,6 +2,7 @@ import type { Root } from "mdast";
 import Markdown, { defaultUrlTransform, type Options } from "react-markdown";
 import type { Processor } from "unified";
 import { mentionedAccount } from "@/lib/notifications/rules";
+import type { TargetTitle } from "@/lib/pages/content-titles";
 // Not from the index, which brings code of the server along.
 import { parseMarkdown } from "@/lib/pages/format/parser";
 import { LimitError } from "@/lib/pages/format/parser-limits";
@@ -17,21 +18,28 @@ import { showFormats } from "./markdown-formats";
 export function SafeMarkdown({
   children,
   mentions = {},
+  titles,
 }: {
   children: string;
   mentions?: Record<string, string>;
+  /** What the reader may see of what is referred to. Without it a reference keeps the text of its source. */
+  titles?: TargetTitle[];
 }) {
   return (
     <div
       data-markdown
       className="flex min-w-0 flex-col gap-2 text-sm break-words [&_.task-list-item]:list-none [&_code]:break-all [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_ul]:list-disc [&_ul]:pl-5"
     >
-      {render(children, mentions)}
+      {render(children, mentions, titles)}
     </div>
   );
 }
 
-function render(text: string, mentions: Record<string, string>) {
+function render(
+  text: string,
+  mentions: Record<string, string>,
+  titles?: TargetTitle[],
+) {
   // As the parser takes it.
   const source = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const options: Options = {
@@ -40,7 +48,7 @@ function render(text: string, mentions: Record<string, string>) {
       function (this: Processor) {
         // The parser of pages, with its limits for hostile text.
         this.parser = (document) => parseMarkdown(String(document));
-        return (tree) => showFormats(tree as Root, source, mentions);
+        return (tree) => showFormats(tree as Root, source, mentions, titles);
       },
     ],
     urlTransform: (url, key) =>

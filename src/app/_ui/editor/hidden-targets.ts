@@ -3,12 +3,12 @@
 import { Fragment, type Node } from "@tiptap/pm/model";
 import { createBlockId } from "@/lib/pages/format/ids";
 import { keyOf, listTargets } from "@/lib/pages/collab/targets";
-import type { TitleKind } from "@/lib/pages/format/write-inline";
+import { NO_TITLE, type TitleKind } from "@/lib/pages/format/write-inline";
 import { nodeJson } from "./node-json";
 import type { PageTitles } from "./titles";
 
 export const HIDDEN_NOTE =
-  "Einen Teil davon kannst du auf dieser Seite nicht sehen. An seiner Stelle steht „nicht verfügbar“.";
+  "Einen Teil davon kannst du auf dieser Seite nicht sehen. An seiner Stelle steht „Keine Berechtigung“.";
 
 const targetsIn = (content: Fragment) =>
   listTargets(content.content.map(nodeJson));
@@ -29,7 +29,8 @@ export const hiddenOf = (
   new Set(
     targets
       .filter(
-        ({ kind, id }) => titles.title(kind as TitleKind, id) === undefined,
+        ({ kind, id }) =>
+          typeof titles.title(kind as TitleKind, id) !== "string",
       )
       .map(keyOf),
   );
@@ -40,7 +41,7 @@ export function placeholderFor(node: Node, hidden: Set<string>): Node | null {
   const own = targetsIn(Fragment.from(node.copy(Fragment.empty)));
   if (!own.some((it) => hidden.has(keyOf(it)))) return null;
   const { schema } = node.type;
-  const text = schema.text("nicht verfügbar");
+  const text = schema.text(NO_TITLE);
   const id = node.attrs.id ?? createBlockId();
   return node.isInline ? text : schema.nodes.paragraph!.create({ id }, text);
 }

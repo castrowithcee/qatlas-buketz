@@ -6,6 +6,7 @@ import {
   saveValueAction,
   setStatusAction,
 } from "../../../aufgaben/actions";
+import { changeLinkAction, searchTargetsAction } from "@/app/_ui/link-actions";
 import { arrangeAction } from "../../../aufgaben/arrange-actions";
 import { moveToProjectAction } from "../../../aufgaben/project-move-actions";
 import { savedViewAction } from "../../../aufgaben/saved-view-actions";
@@ -25,6 +26,8 @@ void [
   savedViewAction,
   saveValueAction,
   setStatusAction,
+  changeLinkAction,
+  searchTargetsAction,
   // Of the sidebar.
   pageAction,
 ];
