@@ -12,6 +12,7 @@ const entry = (field: string, oldValue: unknown, newValue: unknown) => ({
   hidden: false,
   actor: { type: "account" as const, tokenName: null, account: PERSON },
   createdAt: "2026-01-01T00:00:00.000Z",
+  automation: null,
 });
 
 describe("an entry of the history in the export", () => {

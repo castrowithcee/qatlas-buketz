@@ -177,6 +177,10 @@ const exportedTaskSchema = taskSchema
     history: z
       .array(
         historyEntrySchema.extend({
+          automation: historyEntrySchema.shape.automation.meta({
+            description:
+              "Not null when a rule of a project made the change. Its ids are always null, because the rules are not part of the export.",
+          }),
           field: historyEntrySchema.shape.field.meta({
             description:
               "As in the history of a task in this API. customFields without an id stands for a field of a project the account does not see.",

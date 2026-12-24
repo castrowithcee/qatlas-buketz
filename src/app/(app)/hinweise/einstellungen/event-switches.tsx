@@ -18,6 +18,7 @@ const LABELS: Record<NotificationEvent, string> = {
   page_change: "Änderung an beobachteten Seiten",
   deadline_near: "Deadline rückt näher",
   deadline_overdue: "Deadline überschritten",
+  automation: "Hinweis einer Regel",
 };
 
 const CHANNELS = {

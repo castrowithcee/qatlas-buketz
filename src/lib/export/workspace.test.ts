@@ -180,6 +180,7 @@ vi.mock("@/lib/tasks", () => ({
     hidden: false,
     actor: by,
     createdAt: at,
+    automation: null,
   })),
   listVersionsForExport: entriesOf((number) => ({
     number,
