@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { FORMAT_VERSION } from "@/lib/pages/format/types";
 import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 
 // The versions of pages: saved on their own, before and after an agent writes and on request, and
@@ -516,7 +517,7 @@ describe("what people write", () => {
       type,
       reason: "automatic",
       name: null,
-      format: 1,
+      format: FORMAT_VERSION,
       revision: 3,
       actors: [person("anna"), person("ben")],
       createdAt: expect.stringMatching(/^\d{4}-.*Z$/),
@@ -584,7 +585,7 @@ describe("what people write", () => {
       type,
       reason: "requested",
       name: "Vor dem Umbau",
-      format: 1,
+      format: FORMAT_VERSION,
       revision: 1,
       actors: [person("anna")],
       createdAt: expect.stringMatching(/^\d{4}-.*Z$/),

@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
+import { boardPicturePath } from "@/lib/auth/routes";
 import type { StatusCategory } from "@/lib/catalogs";
 import { withActingAccount } from "@/lib/db";
 import type { PagePlace } from "@/lib/pages";
@@ -31,7 +32,9 @@ export type LinkEntry = {
   /** Null when no text names it. */
   named: TextPlace | null;
   /** Of a page or board. */
-  place: { kind: PagePlace["kind"]; id: string } | null;
+  place: { kind: PagePlace["kind"]; id: string; name: string } | null;
+  /** Of a board: the address of its picture as it is now. */
+  picture: string | null;
   /** Of a task: a project the actor sees it in. */
   projectId: string | null;
   status: TaskStatus | null;
@@ -64,12 +67,12 @@ const EDITABLE_SQL: Record<LinkKind, string> = {
                  FROM base_entry WHERE id = $1`,
 };
 
-/** Null when the actor does not see the object. `only` leaves out links to other kinds. */
+/** Null when the actor does not see the object. `only`: the kinds whose links count, by default all. */
 export function getLinkOverview(
   actor: Actor,
   kind: LinkKind,
   id: string,
-  only?: LinkKind,
+  only?: readonly LinkKind[],
 ): Promise<LinkOverview | null> {
   return withActingAccount(actor, async (client) => {
     if (!(await seesObject(client, kind, id))) return null;
@@ -78,7 +81,9 @@ export function getLinkOverview(
       limit: OVERVIEW_LIMIT,
       after: null,
     });
-    const links = list.items.filter((link) => !only || link.kind === only);
+    const links = list.items.filter(
+      (link) => !only || only.includes(link.kind),
+    );
     const idsOf = (of: LinkKind) => [
       ...new Set(links.filter((l) => l.kind === of).map((l) => l.id)),
     ];
@@ -88,10 +93,19 @@ export function getLinkOverview(
       id: string;
       placeId: string;
       placeKind: PagePlace["kind"];
+      placeName: string;
+      state: string | null;
     }>(
-      `SELECT p.id, p.place_id AS "placeId", pl.kind AS "placeKind"
-         FROM (SELECT id, place_id FROM page UNION ALL SELECT id, place_id FROM board) p
-         JOIN place pl ON pl.id = p.place_id WHERE p.id = ANY ($1::uuid[])`,
+      `SELECT p.id, p.place_id AS "placeId", pl.kind AS "placeKind", p.state,
+              COALESCE(pr.name, ts.name, app.personal_name(p.place_id), '') AS "placeName"
+         FROM (SELECT id, place_id, NULL AS state FROM page
+               UNION ALL
+               SELECT b.id, b.place_id, h.revision || '-' || b.version
+                 FROM board b JOIN board_head h ON h.board_id = b.id) p
+         JOIN place pl ON pl.id = p.place_id
+         LEFT JOIN project pr ON pr.id = p.place_id
+         LEFT JOIN teamspace ts ON ts.id = p.place_id
+        WHERE p.id = ANY ($1::uuid[])`,
       [contents],
     );
     const symbolOf = await selectSymbolsOf(client, contents);
@@ -135,7 +149,10 @@ export function getLinkOverview(
           symbol: symbolOf(link.id),
           manual: false,
           named: null,
-          place: page ? { kind: page.placeKind, id: page.placeId } : null,
+          place: page
+            ? { kind: page.placeKind, id: page.placeId, name: page.placeName }
+            : null,
+          picture: page?.state ? boardPicturePath(link.id, page.state) : null,
           projectId: task?.projectId ?? null,
           status: task
             ? { id: task.id, name: task.name, category: task.category }

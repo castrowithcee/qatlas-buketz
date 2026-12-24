@@ -36,8 +36,8 @@ export function listTargets(content: unknown[]): Target[] {
     const [kind, id] =
       node.type === "mention"
         ? ["account", attrs.account]
-        : node.type === "base"
-          ? ["base", attrs.base]
+        : node.type === "base" || node.type === "board"
+          ? [node.type, attrs[node.type]]
           : node.type === "file" || node.type === "image"
             ? ["file", attrs.file]
             : isKind(attrs.kind)

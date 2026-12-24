@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { workspaceExportSchema } from "@/lib/api/endpoints/workspace-export";
 import { createApiTokenValue } from "@/lib/tokens/token";
+import { FORMAT_VERSION } from "@/lib/pages/format/types";
 import { baseUrl, filesScanned, psql, psqlSession, waitFor } from "./stack";
 
 // The pages, boards and files in the export of a workspace, and the archive with their contents. They
@@ -67,7 +68,7 @@ const EICAR = [
   "$H+H*",
 ].join("");
 const FUTURE = {
-  formatVersion: 2,
+  formatVersion: FORMAT_VERSION + 1,
   type: "doc",
   content: [
     {
@@ -389,7 +390,7 @@ UPDATE app.file SET folder_id = '${folder.hidden}' WHERE id = '${file.hidden}';`
   admin(`INSERT INTO app.object_link (workspace_id, source_page_id, target_page_id) VALUES
   ('${ws.own}', '${page.root}', '${page.space}'), ('${ws.own}', '${page.hidden}', '${page.root}');
 INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, reason, name, revision, format, blocks)
-  VALUES ('${page.root}', '${ws.own}', 99, 'Später', '${type}', 'requested', 'Zukunft', 2, 2, '${JSON.stringify(FUTURE)}');
+  VALUES ('${page.root}', '${ws.own}', 99, 'Später', '${type}', 'requested', 'Zukunft', 2, ${FUTURE.formatVersion}, '${JSON.stringify(FUTURE)}');
 INSERT INTO app.object_link (workspace_id, source_board_id, target_page_id) VALUES
   ('${ws.own}', '${board.open}', '${page.space}'), ('${ws.own}', '${board.open}', '${page.hidden}');
 UPDATE app.board_state SET state = '\\xffff' WHERE board_id = '${board.broken}';
@@ -688,7 +689,7 @@ describe("the pages and files", () => {
     expect(root.versions!.at(-1)).toMatchObject({
       number: 99,
       name: "Zukunft",
-      format: 2,
+      format: FUTURE.formatVersion,
       content: masked(FUTURE, "owner"),
     });
     expect(JSON.stringify(root.versions!.at(-1))).toContain(base);

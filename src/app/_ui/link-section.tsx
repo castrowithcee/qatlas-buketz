@@ -8,7 +8,10 @@ import {
 } from "@/lib/auth/routes";
 import { getLinkOverview, type LinkEntry } from "@/lib/links";
 import type { LinkKind } from "@/lib/links/address";
+import { FollowBoards } from "./boards/follow-boards";
 import { LinkList, type LinkItem } from "./link-list";
+import { showsBoards } from "./link-targets";
+import { placeLabel } from "./place-names";
 import { statusMark } from "./status";
 
 function hrefOf(workspaceId: string, entry: LinkEntry): string | null {
@@ -53,9 +56,9 @@ export async function LinkSection({
   kind: LinkKind;
   id: string;
   title: string;
-  only?: LinkKind;
+  only?: readonly LinkKind[];
   /** What can be linked by hand, offered to who may edit the object. */
-  addKinds?: ("page" | "task")[];
+  addKinds?: ("page" | "task" | "board")[];
 }) {
   const overview = await getLinkOverview(actor, kind, id, only);
   if (!overview) return null;
@@ -77,6 +80,13 @@ export async function LinkSection({
       href,
       manual: entry.manual,
       named: entry.named && { href: namedHref(kind, entry, href) },
+      board:
+        entry.picture && entry.place
+          ? {
+              picture: entry.picture,
+              place: placeLabel(entry.place.kind, entry.place.name),
+            }
+          : null,
       status: status && {
         name: status.name,
         category: status.category,
@@ -85,13 +95,24 @@ export async function LinkSection({
     };
   });
   return (
-    <LinkList
-      from={{ kind, id }}
-      title={title}
-      items={items}
-      hidden={hidden}
-      more={more}
-      addKinds={add}
-    />
+    <>
+      <LinkList
+        from={{ kind, id }}
+        title={title}
+        items={items}
+        hidden={hidden}
+        more={more}
+        addKinds={add}
+      />
+      {showsBoards(kind) && (
+        <FollowBoards
+          workspaceId={workspaceId}
+          boards={items
+            .filter(({ board }) => board)
+            .map((item) => item.id)
+            .join(" ")}
+        />
+      )}
+    </>
   );
 }

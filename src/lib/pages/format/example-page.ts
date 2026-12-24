@@ -1,6 +1,6 @@
 /** Test helper: every block, mark and inline object, and two unknown types (`poll`, `sparkline`). */
 
-import type { Page } from "./types";
+import { FORMAT_VERSION, type Page } from "./types";
 
 export function examplePage(): Page {
   let count = 0;
@@ -18,7 +18,7 @@ export function examplePage(): Page {
   });
 
   return {
-    formatVersion: 1,
+    formatVersion: FORMAT_VERSION,
     type: "doc",
     content: [
       {
@@ -221,6 +221,7 @@ export function examplePage(): Page {
         attrs: { id: id(), question: "Wann?" },
         content: [paragraph("Morgen")],
       },
+      { type: "board", attrs: { id: id(), board: "board-1" } },
     ],
   };
 }

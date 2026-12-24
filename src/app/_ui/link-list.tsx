@@ -9,6 +9,7 @@ import {
   NO_ANSWER,
   useSend,
 } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
+import { BoardCard } from "./boards/board-card";
 import { Button, buttonClass } from "./button";
 import { controlClass } from "./choice";
 import { Notice } from "./form";
@@ -19,7 +20,7 @@ import {
   type LinkAnswer,
   type TargetsAnswer,
 } from "./link-actions";
-import { KIND_NAMES, RESTRICTED_NOTE } from "./link-targets";
+import { KIND_NAMES, RESTRICTED_NOTE, showsBoards } from "./link-targets";
 import { Disclosure, sectionClass, sectionHeading } from "./section";
 import { Status, type StatusMark } from "./status";
 import { Sign, type ObjectSymbol } from "./symbol";
@@ -34,6 +35,8 @@ export type LinkItem = {
   /** Whether a text names it, and where, if that is known. */
   named: { href: string | null } | null;
   status: { name: string; category: StatusCategory; mark: StatusMark } | null;
+  /** Of a board: what it looks like and the name of its place. */
+  board?: { picture: string; place: string } | null;
 };
 
 const lost = () => ({ status: "refused" as const, message: NO_ANSWER });
@@ -115,6 +118,28 @@ export function LinkList({
     </form>
   );
 
+  const originOf = (item: LinkItem) => (
+    <span className="text-muted flex flex-wrap items-center gap-x-2 text-[0.8125rem]">
+      {item.manual && <span>von Hand verknüpft</span>}
+      {item.named &&
+        (item.named.href ? (
+          <Link
+            href={item.named.href}
+            className="min-h-target inline-flex items-center underline"
+            aria-label={`${item.title} im Text genannt, zur Stelle`}
+          >
+            im Text genannt
+          </Link>
+        ) : (
+          <span>im Text genannt</span>
+        ))}
+    </span>
+  );
+  const removeForm = (item: LinkItem) =>
+    item.manual &&
+    addKinds.length > 0 &&
+    changeForm("remove", item, `Verknüpfung mit „${item.title}“ lösen`);
+
   return (
     <section className={sectionClass} data-links={from.kind}>
       <h3 className={sectionHeading}>{title}</h3>
@@ -123,51 +148,50 @@ export function LinkList({
         if (group.length === 0) return null;
         return (
           <section key={kind} className="flex flex-col gap-1">
-            {/* Elsewhere there are only pages, as the title says. */}
+            {/* Elsewhere there are pages, and boards that show themselves. */}
             {from.kind === "page" && (
               <h4 className="text-muted text-[0.8125rem]">{name}</h4>
             )}
             <ul className="flex flex-col">
-              {group.map((item) => (
-                <li key={item.id} className="flex flex-wrap items-center gap-2">
-                  <LinkSign {...item} />
-                  <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
-                    {item.href ? (
-                      <Link
-                        href={item.href}
-                        className="min-h-target inline-flex items-center hover:underline"
-                      >
-                        {item.title}
-                      </Link>
-                    ) : (
-                      item.title
-                    )}
-                  </span>
-                  {item.status && <Status {...item.status} />}
-                  <span className="text-muted flex flex-wrap items-center gap-x-2 text-[0.8125rem]">
-                    {item.manual && <span>von Hand verknüpft</span>}
-                    {item.named &&
-                      (item.named.href ? (
+              {group.map((item) =>
+                item.board && item.href && showsBoards(from.kind) ? (
+                  <li key={item.id} className="py-1">
+                    <BoardCard
+                      id={item.id}
+                      name={item.title}
+                      symbol={item.symbol}
+                      href={item.href}
+                      {...item.board}
+                    >
+                      {/* By hand is the usual way here. */}
+                      {item.named && originOf({ ...item, manual: false })}
+                      {removeForm(item)}
+                    </BoardCard>
+                  </li>
+                ) : (
+                  <li
+                    key={item.id}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <LinkSign {...item} />
+                    <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
+                      {item.href ? (
                         <Link
-                          href={item.named.href}
-                          className="min-h-target inline-flex items-center underline"
-                          aria-label={`${item.title} im Text genannt, zur Stelle`}
+                          href={item.href}
+                          className="min-h-target inline-flex items-center hover:underline"
                         >
-                          im Text genannt
+                          {item.title}
                         </Link>
                       ) : (
-                        <span>im Text genannt</span>
-                      ))}
-                  </span>
-                  {item.manual &&
-                    addKinds.length > 0 &&
-                    changeForm(
-                      "remove",
-                      item,
-                      `Verknüpfung mit „${item.title}“ lösen`,
-                    )}
-                </li>
-              ))}
+                        item.title
+                      )}
+                    </span>
+                    {item.status && <Status {...item.status} />}
+                    {originOf(item)}
+                    {removeForm(item)}
+                  </li>
+                ),
+              )}
             </ul>
           </section>
         );

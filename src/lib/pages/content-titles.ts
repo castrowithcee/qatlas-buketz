@@ -1,6 +1,8 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  boardPath,
+  boardPicturePath,
   filePath,
   pagePath,
   projectPath,
@@ -38,6 +40,14 @@ const TITLE_SQL: Partial<Record<Target["kind"], string>> = {
   teamspace: `SELECT id, name AS title, ${pageSymbolSql("teamspace.id")} AS symbol,
       workspace_id AS workspace FROM teamspace
     WHERE id = ANY ($1::uuid[])`,
+  board: `SELECT b.id, b.name AS title, ${pageSymbolSql("b.id")} AS symbol, b.workspace_id AS workspace,
+      b.place_id AS "placeId", pl.kind AS "placeKind",
+      COALESCE(pr.name, ts.name, app.personal_name(b.place_id)) AS place,
+      h.revision || '-' || b.version AS state
+    FROM board b JOIN board_head h ON h.board_id = b.id JOIN place pl ON pl.id = b.place_id
+    LEFT JOIN project pr ON pr.id = b.place_id
+    LEFT JOIN teamspace ts ON ts.id = b.place_id
+    WHERE b.id = ANY ($1::uuid[]) AND b.deleted_at IS NULL`,
   file: `SELECT f.id, f.name AS title, f.workspace_id AS workspace, f.place_id AS "placeId",
       p.kind AS "placeKind"
     FROM file f JOIN place p ON p.id = f.place_id
@@ -54,19 +64,22 @@ const PURGEABLE: Target["kind"][] = [
   "project",
   "teamspace",
   "file",
+  "board",
 ];
 
 /**
- * Title null: deleted for good. Only tasks have a status, only pages and tasks a place. `href` is the
- * address in the interface.
+ * Title null: deleted for good. Only tasks have a status, only pages, tasks and boards a place. `href`
+ * is the address in the interface.
  */
 export type TargetTitle = Target & {
   title: string | null;
   status?: string;
   place?: string;
   href?: string;
-  /** Of a page, project or teamspace that has one. */
+  /** Of a page, project, teamspace or board that has one. */
   symbol?: PageSymbol;
+  /** Of a board: the address of its picture as it is now, which asks for the right to see it again. */
+  picture?: string;
 };
 
 type TitleRow = {
@@ -78,6 +91,8 @@ type TitleRow = {
   placeId?: string | null;
   placeKind?: PagePlace["kind"] | null;
   place?: string | null;
+  /** Of a board and its content. */
+  state?: string;
 };
 
 function hrefOf(
@@ -97,9 +112,10 @@ function hrefOf(
     return filePath(workspace, place, id);
   }
   if (kind === "task") return taskPath(workspace, placeId, id);
-  return kind === "page" && placeKind
-    ? pagePath(workspace, { kind: placeKind, id: placeId }, id)
-    : undefined;
+  if (!placeKind) return undefined;
+  const place = { kind: placeKind, id: placeId };
+  if (kind === "board") return boardPath(workspace, place, id);
+  return kind === "page" ? pagePath(workspace, place, id) : undefined;
 }
 
 /**
@@ -134,6 +150,7 @@ export async function selectTitles(
         ...(place && { place }),
         ...(href && { href }),
         ...(symbol && { symbol }),
+        ...(row.state && { picture: boardPicturePath(row.id, row.state) }),
       });
     }
     if (!PURGEABLE.includes(kind)) continue;

@@ -250,6 +250,8 @@ async function withoutPrivate(
       WHERE p.id = ANY ($1::uuid[]) AND p.place_id <> $2 AND p.place_id IN (${PRIVATE_PLACES})
      UNION SELECT f.id FROM file f
       WHERE f.id = ANY ($1::uuid[]) AND f.place_id <> $2 AND f.place_id IN (${PRIVATE_PLACES})
+     UNION SELECT b.id FROM board b
+      WHERE b.id = ANY ($1::uuid[]) AND b.place_id <> $2 AND b.place_id IN (${PRIVATE_PLACES})
      UNION SELECT t.id FROM task t
       WHERE t.id = ANY ($1::uuid[]) AND ${isPrivateTaskSql("t.id")}
         AND NOT EXISTS (SELECT 1 FROM task_project tp WHERE tp.task_id = t.id AND tp.project_id = $2)

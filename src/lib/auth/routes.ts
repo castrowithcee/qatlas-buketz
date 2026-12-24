@@ -460,6 +460,11 @@ export function boardPath(
   return `${placeBoardsPath(workspaceId, place)}/${boardId}`;
 }
 
+/** A board as an SVG image. The address changes with the board, so that no old picture stays. */
+export function boardPicturePath(boardId: string, state: string): string {
+  return `${API_V1_PREFIX}boards/${boardId}/svg?v=${state}`;
+}
+
 /** What was changed on a task or page, with its earlier versions. Takes the address of the object. */
 export const historyPath = (path: string) => `${path}/verlauf`;
 
