@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { z } from "zod";
 import type { FieldFormState } from "@/app/_ui/field-admin";
 import { actor, answer, choice, field } from "@/app/_ui/field-actions";
 import {
@@ -21,6 +22,7 @@ import {
   type BaseFieldType,
   type FieldValue,
 } from "@/lib/fields/value";
+import { MAX_STORED_LENGTH, type FormulaError } from "@/lib/formulas";
 
 export type BaseFieldState = {
   tone: "info" | "error";
@@ -51,6 +53,8 @@ const REFUSALS = {
   no_options: "Dieses Feld hat keine Optionen.",
   formula_in_use:
     "Eine Formel oder ein Wert aus Verknüpfung nutzt dieses Feld und passt nicht zu dieser Änderung.",
+  unfit_format:
+    "Die Formel ergibt keine Zahl. Nimm das Zahlenformat zurück oder ändere die Formel.",
 } as const;
 const refusal = (status: string): string =>
   REFUSALS[status as keyof typeof REFUSALS] ?? FORBIDDEN;
@@ -60,14 +64,24 @@ const CREATABLE = BASE_FIELD_TYPES.filter(
   (type) => type !== "link" && type !== "lookup" && type !== "formula",
 );
 
-/** The ids of the form; whether the table belongs to the base and so on, the operations check. */
-async function target(form: FormData) {
+/** The ids of a place; whether the table belongs to the base and so on, the operations check. */
+async function targetOf(place: {
+  workspaceId: string;
+  baseId: string;
+  tableId: string;
+}) {
   const who = await actor();
-  const baseId = field(form, "baseId");
-  const base = await getBase(who, baseId);
-  if (base?.workspaceId !== field(form, "workspaceId")) return null;
-  return { who, baseId, tableId: field(form, "tableId") };
+  const base = await getBase(who, place.baseId);
+  if (base?.workspaceId !== place.workspaceId) return null;
+  return { who, baseId: place.baseId, tableId: place.tableId };
 }
+
+const target = (form: FormData) =>
+  targetOf({
+    workspaceId: field(form, "workspaceId"),
+    baseId: field(form, "baseId"),
+    tableId: field(form, "tableId"),
+  });
 
 /** The default as its type takes it; null for an empty input. */
 function defaultOf(type: BaseFieldType, form: FormData): FieldValue {
@@ -186,6 +200,84 @@ export async function changeBaseFieldAction(
       (now ? ` Gespeichert ist jetzt der Name „${now.name}“.` : ""),
     version: now?.version,
   };
+}
+
+const formulaFieldSchema = z.object({
+  /** Missing for a new field, which `after` places. */
+  field: z.object({ id: z.string(), version: z.number() }).optional(),
+  after: z.string().optional(),
+  name: z.string().optional(),
+  description: z.string().optional(),
+  stored: z.string().max(MAX_STORED_LENGTH).optional(),
+  format: z
+    .discriminatedUnion("kind", [
+      z.object({ kind: z.enum(["plain", "percent"]) }),
+      z.object({ kind: z.literal("currency"), currency: z.string() }),
+    ])
+    .nullable()
+    .optional(),
+});
+export type FormulaFieldInput = z.input<typeof formulaFieldSchema>;
+
+export type FormulaFieldState =
+  | { status: "saved"; fieldId: string }
+  | {
+      status: "refused";
+      /** With a place it is about the stored formula that was sent. */
+      refusal: FormulaError | { message: string };
+      /** What the next change is based on after somebody else changed the field. */
+      version?: number;
+    };
+
+/** Creates a field of type formula, or changes what is sent of one. */
+export async function saveFormulaFieldAction(
+  place: { workspaceId: string; baseId: string; tableId: string },
+  input: FormulaFieldInput,
+): Promise<FormulaFieldState> {
+  const refused = (message: string, version?: number) =>
+    ({ status: "refused", refusal: { message }, version }) as const;
+  const parsed = formulaFieldSchema.safeParse(input);
+  const found = parsed.success && (await targetOf(place));
+  if (!found) return refused(REFUSALS.not_found);
+  const { who, baseId, tableId } = found;
+  const { field: edited, after, name, stored, format } = parsed.data!;
+  const description = parsed.data!.description?.replace(/\r\n/g, "\n");
+  const formula = stored === undefined ? undefined : { stored };
+  const result = edited
+    ? await changeBaseField(who, baseId, tableId, edited.id, {
+        version: edited.version,
+        name,
+        description,
+        formula,
+        format,
+      })
+    : await createBaseField(who, baseId, tableId, {
+        name: name ?? "",
+        description,
+        type: "formula",
+        format,
+        formula,
+      });
+  if (result.status === "invalid_formula") {
+    return { status: "refused", refusal: result.errors[0]! };
+  }
+  if (result.status === "version_conflict") {
+    refresh();
+    const now = await getBaseField(who, baseId, tableId, edited!.id);
+    return refused(REFUSALS.version_conflict, now?.version);
+  }
+  if (result.status !== "created" && result.status !== "changed") {
+    return refused(refusal(result.status));
+  }
+  if (!edited && after) {
+    // Where that place is gone it stays behind all others.
+    await changeBaseField(who, baseId, tableId, result.field.id, {
+      version: result.field.version,
+      after,
+    });
+  }
+  refresh();
+  return { status: "saved", fieldId: result.field.id };
 }
 
 export async function createBaseOptionAction(
