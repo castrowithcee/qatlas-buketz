@@ -77,7 +77,7 @@ function Host({ start }: { start: Partial<ViewOptions> }) {
           const { name, description } = choices.columns.find(
             (one) => one.id === id,
           )!;
-          return { id, title: name, description, width: 144 };
+          return { id, title: name, hint: description, width: 144 };
         })}
         menu
       >

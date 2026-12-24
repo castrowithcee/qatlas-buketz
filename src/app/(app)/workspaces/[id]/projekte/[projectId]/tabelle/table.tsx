@@ -111,7 +111,7 @@ export function TaskTable({
           columns={columns.map(({ id, name, description }) => ({
             id,
             title: name,
-            description,
+            hint: description,
             width: WIDTHS[id] ?? FIELD_WIDTHS[fieldOf(source.fields, id)!.type],
           }))}
           menu

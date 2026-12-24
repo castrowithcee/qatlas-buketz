@@ -1,4 +1,4 @@
-import { baseUrl } from "./stack";
+import { baseUrl, compose } from "./stack";
 
 // The forms of the pages, as a browser without JavaScript sends them.
 
@@ -163,3 +163,28 @@ export const invokeForm = (
   id: string,
   fields: Fields,
 ) => postAction(pathname, cookie, id, fields, '["$K1"]');
+
+/** Calls an action that no server rendered form refers to, by its name in the build. */
+export function callByName(
+  name: string,
+  pathname: string,
+  cookie: string,
+  fields: Fields,
+): Promise<string> {
+  const manifest = JSON.parse(
+    compose([
+      "exec",
+      "-T",
+      "app",
+      "cat",
+      ".next/server/server-reference-manifest.json",
+    ]),
+  ) as { node: Record<string, { exportedName?: string }> };
+  const id = Object.keys(manifest.node).find(
+    (key) => manifest.node[key]!.exportedName === name,
+  )!;
+  return callAction(pathname, cookie, [
+    ["$ACTION_1:0", JSON.stringify({ id })],
+    ...fields,
+  ]);
+}
