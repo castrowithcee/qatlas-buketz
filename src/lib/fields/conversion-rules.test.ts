@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  BASE_CONVERSIONS,
   canConvert,
+  conversionPlanner,
   CONVERSIONS,
   convertFieldValue,
   fieldValueText,
   planConversion,
 } from "./conversion-rules";
-import { FIELD_TYPES, TEXT_VALUE_MAX_LENGTH, type FieldType } from "./value";
+import {
+  BASE_FIELD_TYPES,
+  FIELD_TYPES,
+  TEXT_VALUE_MAX_LENGTH,
+  type BaseFieldType,
+  type FieldType,
+} from "./value";
 
 const id = (n: number) => `${n}b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10`;
 const names = new Map([
@@ -147,6 +155,74 @@ describe("convertFieldValue", () => {
       expect(convertFieldValue(from, to, raw, names)).toEqual(expected);
     });
   }
+});
+
+describe("the types that only bases have", () => {
+  it("are none of tasks, and nothing leads to or from values that are kept elsewhere", () => {
+    for (const from of BASE_FIELD_TYPES) {
+      for (const to of BASE_CONVERSIONS[from]) {
+        expect(BASE_CONVERSIONS[to], `${from} to ${to}`).not.toHaveLength(0);
+        expect(to).not.toBe(from);
+      }
+    }
+    expect(
+      BASE_FIELD_TYPES.filter((type) => BASE_CONVERSIONS[type].length === 0),
+    ).toEqual(
+      expect.arrayContaining([
+        ...["person", "link", "lookup", "formula", "file"],
+        ...["created_at", "updated_at", "created_by", "updated_by"],
+      ]),
+    );
+  });
+
+  const convert = (from: BaseFieldType, to: BaseFieldType, raw: Filled) =>
+    planConversion(
+      from,
+      to,
+      [raw],
+      [...names].map(([id, name]) => ({ id, name, active: true })),
+      () => "new",
+    ).results[0]?.value ?? null;
+  it.each([
+    ["text", "email", "ada@example.org", "ada@example.org"],
+    ["text", "email", "Ada", null],
+    ["text", "url", "https://example.org/a", "https://example.org/a"],
+    ["text", "url", "example", null],
+    ["text", "long_text", "Ada", "Ada"],
+    ["long_text", "number", "1,5", 1.5],
+    ["long_text", "single_select", "8", id(1)],
+    ["url", "text", "https://example.org/a", "https://example.org/a"],
+    ["email", "multi_select", "ada@example.org", ["new"]],
+    ["number", "long_text", 1.5, "1.5"],
+    ["checkbox", "long_text", true, "Ja"],
+    ["multi_select", "long_text", [id(4), id(5)], "ja, Ada"],
+    ["single_select", "email", id(5), null],
+  ] as const)("%s to %s: %j", (from, to, raw, expected) => {
+    expect(convert(from, to, raw as Filled)).toEqual(expected);
+  });
+});
+
+describe("conversionPlanner", () => {
+  it("takes the options of earlier parts again", () => {
+    let next = 0;
+    const planner = conversionPlanner(
+      "text",
+      "single_select",
+      [],
+      () => `new-${++next}`,
+    );
+    expect(planner.convert("Rot")).toEqual({ value: "new-1", option: "Rot" });
+    expect(planner.options().newOptions).toHaveLength(1);
+    expect(planner.convert("Blau")).toEqual({ value: "new-2", option: "Blau" });
+    expect(planner.convert("Rot")).toEqual({ value: "new-1", option: "Rot" });
+    expect(planner.options()).toEqual({
+      newOptions: [
+        { id: "new-2", name: "Blau" },
+        { id: "new-1", name: "Rot" },
+      ],
+      reactivatedOptions: [],
+    });
+  });
 });
 
 describe("planConversion", () => {

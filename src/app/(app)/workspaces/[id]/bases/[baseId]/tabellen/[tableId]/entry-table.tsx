@@ -31,6 +31,7 @@ import { useOfferMainAction } from "../../main-action";
 import type { FirstEntries } from "./data";
 import { EntryBoard } from "./entry-board";
 import { EntryLines, type EditedArea, type LinesHandle } from "./entry-lines";
+import { ConversionNotes } from "./felder/conversion-notes";
 import type { ReadText } from "./entry-description";
 import { EntryItem } from "./entry-item";
 import { useEntrySteps } from "./entry-steps";
@@ -672,6 +673,7 @@ export function EntryTable({
           und Zusammenfassungen können bis dahin abweichen.
         </p>
       )}
+      <ConversionNotes fields={fields} />
       <ValueHost
         isQuiet={openedEntry !== null}
         focus={(id) => lines.current?.focus(id)}

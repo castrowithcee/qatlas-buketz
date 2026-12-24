@@ -522,7 +522,7 @@ const partOf = (
 /** What a view names that the table no longer has, in words. */
 export const missingNotes = (
   ignored: IgnoredBasePart[],
-  fields: EntryField[],
+  fields: Pick<EntryField, "id" | "name">[],
   presentation?: PagePresentation,
 ) =>
   ignoredNotes(

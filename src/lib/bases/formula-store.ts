@@ -236,7 +236,7 @@ export async function planDependents(
 }
 
 /** Names those that the actor may know to depend on something, and counts the others. */
-async function describeInUse(
+export async function describeInUse(
   client: PoolClient,
   fieldIds: string[],
 ): Promise<FormulaInUse> {

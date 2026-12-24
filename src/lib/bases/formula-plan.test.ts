@@ -4,6 +4,7 @@ import {
   errorAt,
   fitsResult,
   resettleFormulas,
+  retypeField,
   schemaOf,
   settleFormulas,
   type PlannedField,
@@ -373,5 +374,28 @@ describe("resettleFormulas", () => {
     const { unfit } = resettle(circle, [AGAIN]);
     expect(unfit).toEqual([id(AGAIN)]);
     expect(() => resettle(circle, [MOST])).toThrow("The formulas of a table");
+  });
+});
+
+describe("retypeField", () => {
+  it("tells what no longer works, with all that depends on it", () => {
+    const all = retypeField(fields(), id(PRICE), {
+      type: "checkbox",
+      format: null,
+    });
+    expect(all.unfit).toEqual([id(TAXED)]);
+    expect(all.unavailable.toSorted()).toEqual([TAXED, TOTAL, MOST].map(id));
+    expect(all.writes).toEqual([]);
+  });
+
+  it("keeps the formulas that read the new type, and nothing of others", () => {
+    const text = formula(9, "LEN(F6)", [AMOUNT]);
+    const alone = [field(AMOUNT, "number"), text, field(PRICE, "date", goods)];
+    expect(
+      retypeField(alone, id(AMOUNT), { type: "text", format: null }),
+    ).toMatchObject({ unfit: [], unavailable: [] });
+    expect(
+      retypeField(fields(), id(LINK + 100), { type: "text", format: null }),
+    ).toEqual({ writes: [], unfit: [], unavailable: [] });
   });
 });

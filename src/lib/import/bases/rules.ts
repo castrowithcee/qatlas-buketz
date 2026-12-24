@@ -1,4 +1,5 @@
 /** Without database access. */
+export { MAX_FIELD_OPTIONS } from "@/lib/bases/rules";
 
 export const BASE_IMPORT_FORMATS = ["buketz-base", "csv"] as const;
 export type BaseImportFormat = (typeof BASE_IMPORT_FORMATS)[number];
@@ -45,7 +46,6 @@ export const MAX_BASE_ENTRIES = 50_000;
 export const MAX_BASE_LINKS = 200_000;
 export const MAX_BASE_TABLES = 100;
 export const MAX_TABLE_FIELDS = 200;
-export const MAX_FIELD_OPTIONS = 1_000;
 export const MAX_BASE_PERSONS = 5_000;
 export const MAX_BASE_FILES = 50_000;
 
