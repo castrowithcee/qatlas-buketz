@@ -264,7 +264,8 @@ export type ChangeAutomationResult =
 /**
  * Changes what is given: trigger, action, or active to switch the rule off and on. From then on it acts
  * for the acting account. What still waits is dropped with every change, because it belongs to the rule as it
- * was, and dates that came before the rule was switched on or got its trigger or account are over.
+ * was, and dates that came before the rule was switched on or got its trigger or account are over. A halted
+ * rule stays off until somebody switches it on, but why it was halted is over: that was about how it was.
  */
 export function changeAutomation(
   actor: Actor,
@@ -322,7 +323,7 @@ export function changeAutomation(
           SET account_id = $2, trigger_type = n.type, trigger_field = n.field, trigger_value = n.value,
               action = COALESCE($7::jsonb, a.action),
               paused_at = CASE WHEN NOT $8 THEN COALESCE(a.paused_at, now()) END,
-              pause_reason = CASE WHEN NOT $8 THEN COALESCE(a.pause_reason, 'manual') END,
+              pause_reason = CASE WHEN NOT $8 THEN 'manual' END,
               active_since = CASE WHEN a.paused_at IS NULL
                 AND (a.account_id, a.trigger_type, a.trigger_field, a.trigger_value)
                     IS NOT DISTINCT FROM ($2, n.type, n.field, n.value) THEN a.active_since ELSE now() END

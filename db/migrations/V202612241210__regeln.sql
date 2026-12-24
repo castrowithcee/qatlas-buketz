@@ -77,7 +77,7 @@ CREATE TABLE app.automation_run (
   UNIQUE (automation_id, object_id, occasion)
 );
 CREATE INDEX automation_run_list_idx ON app.automation_run (automation_id, seq);
-CREATE INDEX automation_run_waiting_idx ON app.automation_run (next_attempt_at, seq) WHERE status = 'waiting';
+CREATE INDEX automation_run_waiting_idx ON app.automation_run (automation_id, next_attempt_at, seq) WHERE status = 'waiting';
 CREATE INDEX automation_run_created_at_idx ON app.automation_run (created_at);
 
 -- As those of the deadline, for app.due_automations.
@@ -338,9 +338,25 @@ BEGIN
     RAISE EXCEPTION 'only the worker carries out rules' USING ERRCODE = 'insufficient_privilege';
   END IF;
   LOOP
-    SELECT w.id, w.automation_id INTO pick FROM app.automation_run w
-     WHERE w.status = 'waiting' AND w.next_attempt_at <= clock_timestamp() AND w.id <> ALL (taken)
-     ORDER BY w.next_attempt_at, w.seq LIMIT 1;
+    -- The oldest one of any place, so that thousands in one do not hold up the others.
+    WITH RECURSIVE queued AS (
+      (SELECT w.automation_id FROM app.automation_run w WHERE w.status = 'waiting' ORDER BY w.automation_id LIMIT 1)
+      UNION ALL
+      SELECT (SELECT w.automation_id FROM app.automation_run w
+               WHERE w.status = 'waiting' AND w.automation_id > q.automation_id ORDER BY w.automation_id LIMIT 1)
+        FROM queued q WHERE q.automation_id IS NOT NULL
+    ), oldest AS (
+      SELECT DISTINCT ON (r.place_id) w.id, r.id AS automation_id
+        FROM queued q
+        JOIN app.automation r ON r.id = q.automation_id
+       CROSS JOIN LATERAL (
+         SELECT x.id, x.next_attempt_at, x.seq FROM app.automation_run x
+          WHERE x.automation_id = r.id AND x.status = 'waiting' AND x.next_attempt_at <= clock_timestamp()
+            AND x.id <> ALL (taken)
+          ORDER BY x.next_attempt_at, x.seq LIMIT 1) w
+       ORDER BY r.place_id, w.next_attempt_at, w.seq
+    )
+    SELECT o.id, o.automation_id INTO pick FROM oldest o ORDER BY random() LIMIT 1;
     IF NOT FOUND THEN
       RETURN;
     END IF;
