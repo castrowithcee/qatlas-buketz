@@ -44,11 +44,7 @@ function send(
   return new Promise((resolve) => {
     const request = new XMLHttpRequest();
     const abort = () => request.abort();
-    const query =
-      item.path === null
-        ? "/archive"
-        : `/files?path=${encodeURIComponent(item.path)}`;
-    request.open("POST", `${url}${query}`);
+    request.open("POST", url);
     request.setRequestHeader("Idempotency-Key", item.key);
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) onSent(event.loaded / event.total);
@@ -84,6 +80,12 @@ export async function uploadAll(
     from = 0,
     onProgress,
     onWait,
+    urlOf = (item) =>
+      `/api/v1/page-imports/${importId}${
+        item.path === null
+          ? "/archive"
+          : `/files?path=${encodeURIComponent(item.path)}`
+      }`,
   }: {
     signal: AbortSignal;
     /** Index of the first one to send, for going on after a failure. */
@@ -92,14 +94,15 @@ export async function uploadAll(
     onProgress: (done: number) => void;
     /** Seconds the upload now waits, 0 when it goes on. */
     onWait: (seconds: number) => void;
+    /** Where a content goes, unless it is one of a page import. */
+    urlOf?: (item: UploadItem) => string;
   },
 ): Promise<UploadOutcome> {
-  const url = `/api/v1/page-imports/${importId}`;
   for (let at = from; at < items.length; at++) {
     for (let waits = 0; ; waits++) {
       if (signal.aborted) return { status: "aborted" };
       const { status, retryAfter } = await send(
-        url,
+        urlOf(items[at]!),
         items[at]!,
         signal,
         (share) => onProgress(at + share),

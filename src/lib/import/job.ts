@@ -1,4 +1,4 @@
-import type { PoolClient } from "pg";
+import type { PoolClient, QueryResultRow } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount, withSharedTransaction } from "@/lib/db";
 import type { KnownTask } from "./links";
@@ -10,30 +10,44 @@ export type ImportJob = { actor: Actor; importId: string; version: number };
 export type Origin = { workspaceId: string; projectId: string; source: string };
 
 /**
- * Runs fn in a transaction while the import waits for this very job, and keeps it that way until
- * the end. Null when it does not: somebody ended it, the import was discarded, or the actor lost
- * the token or the permission. Domain operations of the actor inside fn join the transaction.
+ * Runs fn in a transaction while select finds the import i, and keeps it that way until the end. Null
+ * when it does not. Domain operations of the actor inside fn join the transaction.
  */
-export function whileCurrent<T>(
-  { actor, importId, version }: ImportJob,
-  status: "previewing" | "executing",
-  fn: (client: PoolClient, from: Origin) => Promise<T>,
+export function whileFound<Found extends QueryResultRow, T>(
+  actor: Actor,
+  select: string,
+  values: unknown[],
+  fn: (client: PoolClient, found: Found) => Promise<T>,
 ): Promise<T | null> {
   return withSharedTransaction(actor, async (client) => {
-    const select = `SELECT workspace_id AS "workspaceId", project_id AS "projectId", source
-         FROM task_import WHERE id = $1 AND version = $2 AND status = $3`;
-    const values = [importId, version, status];
     // Without the lock first: a revoked token makes the transaction read only, which refuses to
     // lock even nothing.
     const seen = await client.query(select, values);
     if (!seen.rows[0]) return null;
-    const { rows } = await client.query<Origin>(
-      `${select} FOR NO KEY UPDATE`,
+    const { rows } = await client.query<Found>(
+      `${select} FOR NO KEY UPDATE OF i`,
       values,
     );
     return rows[0] ? fn(client, rows[0]) : null;
   });
 }
+
+/**
+ * Runs fn like whileFound while the import waits for this very job. It does not any more when
+ * somebody ended it, the import was discarded, or the actor lost the token or the permission.
+ */
+export const whileCurrent = <T>(
+  { actor, importId, version }: ImportJob,
+  status: "previewing" | "executing",
+  fn: (client: PoolClient, from: Origin) => Promise<T>,
+): Promise<T | null> =>
+  whileFound(
+    actor,
+    `SELECT i.workspace_id AS "workspaceId", i.project_id AS "projectId", i.source
+       FROM task_import i WHERE i.id = $1 AND i.version = $2 AND i.status = $3`,
+    [importId, version, status],
+    fn,
+  );
 
 /** The tasks that imports made of these ids of the source. */
 export async function selectKnownTasks(
@@ -93,24 +107,31 @@ export type ItemPage<T> =
   | { status: "not_found" | "not_shown" };
 
 /**
- * A page of the tasks t of an import i. fields are SQL expressions by name, shown is the SQL
- * condition for the import to have them, filter compares one expression with a value.
+ * A page of the tasks t of an import i, or of the entries of one into a base. fields are SQL
+ * expressions by name, shown is the SQL condition for the import to have them, and a filter with a
+ * value compares its expression with it.
  */
 export async function listItems<T>(
   actor: Actor,
   importId: string,
   { limit, after }: ItemQuery,
   from: {
+    table?: "task_import" | "base_import";
     fields: Record<string, string>;
     shown: string;
-    filter: { by: string; value: string | null };
+    filters: { by: string; value: string | undefined }[];
   },
 ): Promise<ItemPage<T>> {
   if (!UUID.test(importId)) return { status: "not_found" };
+  const { table = "task_import" } = from;
   return withActingAccount(actor, async (client) => {
     const fields = Object.entries(from.fields)
       .map(([name, value]) => `${value} AS "${name}"`)
       .join(", ");
+    const values: unknown[] = [importId, after ?? 0, limit + 1];
+    const filters = from.filters.flatMap(({ by, value }) =>
+      value === undefined ? [] : `AND ${by} = $${values.push(value)}`,
+    );
     // One statement, so that the tasks belong to the state whose version is told. One extra row
     // tells whether another page follows.
     const { rows } = await client.query<{
@@ -120,16 +141,16 @@ export async function listItems<T>(
       items: T[] | null;
     }>(
       `SELECT ${from.shown} AS shown, i.version, p.numbers, p.items
-         FROM task_import i CROSS JOIN LATERAL (
+         FROM ${table} i CROSS JOIN LATERAL (
            SELECT array_agg(x.number ORDER BY x.number) AS numbers,
                   json_agg(x.json ORDER BY x.number) AS items
              FROM (SELECT t.number, (SELECT row_to_json(f) FROM (SELECT ${fields}) f) AS json
-                     FROM task_import_item t
+                     FROM ${table}_item t
                     WHERE t.import_id = i.id AND ${from.shown}
-                      AND t.number > $2 AND ($3::text IS NULL OR ${from.filter.by} = $3)
-                    ORDER BY t.number LIMIT $4) x) p
+                      AND t.number > $2 ${filters.join(" ")}
+                    ORDER BY t.number LIMIT $3) x) p
         WHERE i.id = $1`,
-      [importId, after ?? 0, from.filter.value, limit + 1],
+      values,
     );
     const found = rows[0];
     if (!found) return { status: "not_found" as const };

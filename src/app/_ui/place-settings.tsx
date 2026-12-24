@@ -27,6 +27,7 @@ const PLACE_SETTINGS: readonly PlaceSetting[] = [
     only: ["project"],
     needs: "edit",
   },
+  { title: "Importieren", page: "/import", only: ["base"], needs: "edit" },
   {
     title: "Seiten importieren",
     page: "/seiten-import",
