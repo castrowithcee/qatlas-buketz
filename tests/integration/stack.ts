@@ -62,6 +62,73 @@ export async function waitFor<T>(
   }
 }
 
+const workerState = () =>
+  compose(["ps", "-a", "--format", "{{.State}}", "worker"]).trim();
+
+/** Kills the worker in the middle of whatever it does, like a crash. startWorker brings it back. */
+export async function killWorker(): Promise<void> {
+  compose(["kill", "worker"]);
+  // "compose start" does nothing for a container that still counts as running.
+  const state = await waitFor(
+    async () => workerState(),
+    (value) => value !== "running",
+    30_000,
+    100,
+  );
+  if (state === "running") throw new Error("The killed worker still runs");
+}
+
+/**
+ * Starts the stopped worker and waits until it does jobs again. Otherwise fails here and tells why:
+ * without it every later test that needs the worker would run into its own time limit.
+ */
+export async function startWorker(): Promise<void> {
+  const since = psql("postgres", "SELECT now()");
+  const beats = async () =>
+    psql(
+      "postgres",
+      `SELECT count(*) FROM app.worker_heartbeat WHERE beat_at > '${since}'`,
+    ) !== "0";
+  let isAlive = false;
+  for (let attempt = 0; attempt < 3 && !isAlive; attempt++) {
+    compose(["start", "worker"]);
+    isAlive = await waitFor(beats, Boolean, 20_000, 200);
+  }
+  // The first in the queue, so it only waits for the job that is running.
+  const probe = psql(
+    "postgres",
+    "INSERT INTO app.job (type, run_at) VALUES ('idempotency.cleanup', 'epoch') RETURNING id",
+  );
+  const works =
+    isAlive &&
+    (await waitFor(
+      async () =>
+        psql("postgres", `SELECT status FROM app.job WHERE id = ${probe}`) ===
+        "done",
+      Boolean,
+      60_000,
+      200,
+    ));
+  if (works) return;
+  throw new Error(
+    [
+      `The worker is ${isAlive ? "alive, but does no jobs" : "not back"}, its container is ${workerState()}`,
+      compose(["logs", "--no-color", "--timestamps", "--tail", "40", "worker"]),
+      psql(
+        "postgres",
+        `SELECT pid, client_addr, state, wait_event_type, wait_event, xact_start, pg_blocking_pids(pid),
+                left(regexp_replace(query, '\s+', ' ', 'g'), 200)
+           FROM pg_stat_activity
+          WHERE xact_start IS NOT NULL AND pid <> pg_backend_pid()`,
+      ),
+      psql(
+        "postgres",
+        "SELECT id, type, attempts, locked_at FROM app.job WHERE status = 'running'",
+      ),
+    ].join("\n"),
+  );
+}
+
 /** Waits until the worker has scanned every file of the workspace, only then others see them. */
 export async function filesScanned(workspaceId: string): Promise<void> {
   const pending = await waitFor(

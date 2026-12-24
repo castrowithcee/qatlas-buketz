@@ -7,6 +7,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ItemSheet } from "./item-view";
 import { closesBy } from "./pull-down";
 import { RescuedTextSheet } from "./rescued-text";
 import { Sheet } from "./sheet";
@@ -45,9 +46,9 @@ it("closes after a long way or a quick one", () => {
   expect(closesBy({ dy: 23, vy: 2 })).toBe(false);
 });
 
-const show = (side = false) =>
+const show = () =>
   render(
-    <Sheet title="Blatt" onClose={onClose} side={side}>
+    <Sheet title="Blatt" onClose={onClose}>
       <p>Text</p>
       <input aria-label="Name" />
     </Sheet>,
@@ -99,7 +100,11 @@ describe("a sheet pulled down", () => {
     pull(100, screen.getByLabelText("Name"));
     expect(dialog().style.transform).toBe("");
     cleanup();
-    show(true);
+    render(
+      <ItemSheet title="Aufgabe" head={null} onClose={onClose}>
+        <p>Text</p>
+      </ItemSheet>,
+    );
     pull(100);
     expect(dialog().style.transform).toBe("");
   });

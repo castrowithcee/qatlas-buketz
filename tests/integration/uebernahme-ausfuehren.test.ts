@@ -1,7 +1,14 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApiTokenValue } from "@/lib/tokens/token";
-import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
+import {
+  baseUrl,
+  killWorker,
+  psql,
+  psqlSession,
+  startWorker,
+  waitFor,
+} from "./stack";
 
 // Executing imports of tasks with the worker of the stack. Accounts, workspaces and projects are
 // created and removed with SQL, so the stack stays free of test data.
@@ -755,14 +762,14 @@ UPDATE app.task_import_item SET step = 'links' WHERE import_id = '${own.id}' AND
       60_000,
       50,
     );
-    compose(["kill", "worker"]);
+    await killWorker();
     try {
       // The job it was at is taken over after minutes, so let them have passed.
       sql(
         `UPDATE app.job SET locked_at = now() - interval '1 hour' WHERE type = 'imports.execute' AND status = 'running'`,
       );
     } finally {
-      compose(["start", "worker"]);
+      await startWorker();
     }
     await settled(own.id, "executing");
     expect(await read(own.id)).toMatchObject({

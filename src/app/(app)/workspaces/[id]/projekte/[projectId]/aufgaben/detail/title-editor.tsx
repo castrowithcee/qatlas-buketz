@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { flushSync } from "react-dom";
 import { NoScriptSubmit } from "@/app/_ui/form";
+import { itemTitle, itemTitleLine } from "@/app/_ui/property";
 import { ControlInput } from "../control-input";
 import type { Control } from "../values";
 import type { EditedTask } from "./edited-task";
@@ -35,14 +36,14 @@ export function TitleEditor({
       {place.hidden}
       <div className="flex min-w-0 items-start gap-1 noscript:flex-wrap">
         <h2
-          className={`min-w-0 flex-1 text-lg leading-6 font-[650] ${editing ? "hidden" : ""}`}
+          className={`min-w-0 flex-1 ${itemTitle} ${editing ? "hidden" : ""}`}
         >
           <button
             type="button"
             ref={trigger}
             title="Titel ändern"
             onClick={open}
-            className="hover:bg-raise rounded-control min-h-target -ml-2 w-[calc(100%+0.5rem)] cursor-text px-2 py-1 text-left wrap-anywhere"
+            className={`hover:bg-raise rounded-control min-h-target -ml-2 w-[calc(100%+0.5rem)] cursor-text px-2 text-left wrap-anywhere ${itemTitleLine}`}
           >
             {place.value.title?.[0] ?? place.confirmed.title}
           </button>
