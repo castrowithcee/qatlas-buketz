@@ -70,7 +70,7 @@ function list(
     method: "GET",
     path,
     summary: `What a ${what} is linked with`,
-    description: `For everybody who sees the ${what}, both directions, paged with limit and cursor. A link gives no access: of an end the account does not see only the number is told, in hidden. Deleted ends are left out until they are restored.`,
+    description: `For everybody who sees the ${what}, both directions, paged with limit and cursor. A link gives no access: of an end the account does not see only the number is told, in hidden. Deleted ends are left out until they are restored, only pages in personal areas the account does not see count on.`,
     params,
     query: linkListQuerySchema,
     responses: {

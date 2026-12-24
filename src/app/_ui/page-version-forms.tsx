@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { PAGE_TITLE_MAX_LENGTH } from "@/lib/pages/rules";
+import type { ContentPlaceKind } from "@/lib/permissions";
 import { Button } from "./button";
 import { Field, Notice } from "./form";
 import {
@@ -12,7 +13,7 @@ import { RestoreDisclosure } from "./restore-disclosure";
 
 export type PageAddress = {
   workspaceId: string;
-  place: { kind: "project" | "teamspace"; id: string };
+  place: { kind: ContentPlaceKind; id: string };
   pageId: string;
 };
 

@@ -16,6 +16,7 @@ import { Menu } from "../menu";
 import { placeBox } from "../place-box";
 import { colorEntries } from "./block-menu";
 import { applyChange, type Change } from "./change";
+import { ConvertMenu } from "./convert-menu";
 import { EntryLabel } from "./entry-label";
 import {
   alignIn,
@@ -32,6 +33,7 @@ import {
 } from "./marks";
 import { openTool, setTool } from "./tool-state";
 import { useToolbar } from "./toolbar";
+import { isWithinTable } from "./turn-into";
 import { leaveTool, useEditorValue } from "./use-editor";
 
 const MARKS: [name: MarkName, label: string, icon: IconName, key: string][] = [
@@ -71,28 +73,14 @@ export function FormatControls({
   const { view } = editor;
   const mod = isMacOS() ? "Meta" : "Control";
 
-  const colorMenu = (
-    part: "text" | "background",
-    label: string,
-    icon: IconName,
-  ) => {
-    const entries = colorEntries(part, format[part], (value) =>
-      setTextColor(part, value),
-    );
-    return (
-      <Menu
-        label={label}
-        icon={icon}
-        look="quiet"
-        items={entries.map((entry) => ({
-          id: entry.id,
-          label: <EntryLabel entry={entry} />,
-        }))}
-        value={entries.find(({ checked }) => checked)?.id ?? ""}
-        onSelect={(id) => choose(entries.find((it) => it.id === id)!.change!)}
-      />
-    );
-  };
+  const colors = (["text", "background"] as const).flatMap((part) =>
+    colorEntries(part, format[part], (value) => setTextColor(part, value)).map(
+      (entry) => ({
+        ...entry,
+        group: part === "text" ? "Textfarbe" : "Hintergrund",
+      }),
+    ),
+  );
   function choose(change: Change) {
     applyChange(view, change);
     onChosen?.();
@@ -121,8 +109,18 @@ export function FormatControls({
         className="aria-pressed:bg-active aria-pressed:outline-control -outline-offset-1 aria-pressed:outline"
         onClick={() => setTool(view, "link")}
       />
-      {colorMenu("text", "Textfarbe", "color")}
-      {colorMenu("background", "Hintergrund", "highlight")}
+      <Menu
+        label="Farbe"
+        icon="color"
+        look="quiet"
+        items={colors.map((entry) => ({
+          id: entry.id,
+          group: entry.group,
+          checked: entry.checked,
+          label: <EntryLabel entry={entry} />,
+        }))}
+        onSelect={(id) => choose(colors.find((it) => it.id === id)!.change!)}
+      />
       <Menu
         label="Ausrichtung"
         look="quiet"
@@ -221,16 +219,54 @@ export function LinkForm({ editor }: { editor: Editor }) {
   );
 }
 
-const hasSelection = (state: EditorState) =>
+/** Selected text that has something to offer. Code has no marks, but can become something else. */
+export const hasSelection = (state: EditorState) =>
   state.selection instanceof TextSelection &&
   !state.selection.empty &&
-  canHaveMarks(state);
+  (canHaveMarks(state) || !isWithinTable(state));
+
+/** What the selected text can become and look like. */
+export function SelectionControls({
+  editor,
+  onNotice,
+}: {
+  editor: Editor;
+  onNotice: (message: string) => void;
+}) {
+  const offers = useEditorValue(
+    editor,
+    (state) => `${!isWithinTable(state)} ${canHaveMarks(state)}`,
+  );
+  const [canTurn, canMark] = offers.split(" ").map((it) => it === "true");
+  const goOn = () => editor.view.focus();
+  return (
+    <>
+      {canTurn && (
+        <ConvertMenu editor={editor} onChosen={goOn} onNotice={onNotice} />
+      )}
+      {canTurn && canMark && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          className="border-line mx-1 self-stretch border-l"
+        />
+      )}
+      {canMark && <FormatControls editor={editor} onChosen={goOn} />}
+    </>
+  );
+}
 
 /**
  * Beside selected text. It comes right after the text, so that Tab leads into it, and Alt+F10 does from lists and
  * tables, where Tab means something else.
  */
-export function FormatBar({ editor }: { editor: Editor }) {
+export function FormatBar({
+  editor,
+  onNotice,
+}: {
+  editor: Editor;
+  onNotice: (message: string) => void;
+}) {
   const { box, hasFocus, handlers } = useToolbar(editor);
   const [isPressed, setPressed] = useState(false);
   const isLinking = useEditorValue(
@@ -297,12 +333,12 @@ export function FormatBar({ editor }: { editor: Editor }) {
       role={isLinking ? "group" : "toolbar"}
       aria-label={isLinking ? "Link" : "Text formatieren"}
       {...handlers}
-      className="border-control bg-surface text-fg rounded-box fixed z-30 flex max-w-[min(30rem,calc(100vw-1rem))] flex-wrap overflow-y-auto border p-1 shadow-lg"
+      className="border-control bg-surface text-fg rounded-box fixed z-30 flex max-w-[min(36rem,calc(100vw-1rem))] flex-wrap overflow-y-auto border p-1 shadow-lg"
     >
       {isLinking ? (
         <LinkForm editor={editor} />
       ) : (
-        <FormatControls editor={editor} onChosen={() => editor.view.focus()} />
+        <SelectionControls editor={editor} onNotice={onNotice} />
       )}
     </div>
   );

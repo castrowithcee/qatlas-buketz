@@ -17,12 +17,14 @@ export const historyOnly =
 export const fileSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid().nullable().meta({
-    description:
-      "The project the file lies in, null when it lies in a teamspace.",
+    description: "The project the file lies in, null when it lies elsewhere.",
   }),
   teamspaceId: z.uuid().nullable().meta({
+    description: "The teamspace the file lies in, null when it lies elsewhere.",
+  }),
+  personalId: z.uuid().nullable().meta({
     description:
-      "The teamspace the file lies in, null when it lies in a project.",
+      "The personal area the file lies in, null when it lies elsewhere.",
   }),
   folderId: z.uuid().nullable().meta({
     description: "The folder the file lies in, null at the top of its place.",
@@ -132,7 +134,7 @@ export const fileUsageSchema = z.object({
   kind: z.enum(["page", "task"]),
   id: z.uuid(),
   title: z.string(),
-  placeKind: z.enum(["project", "teamspace"]),
+  placeKind: z.enum(["project", "teamspace", "personal"]),
   placeId: z.uuid().meta({
     description:
       "Where the page lies; for a task the project of the attachment.",
@@ -177,16 +179,16 @@ export const attachmentCreationSchema = z.strictObject({
 const FILES = "/api/v1/projects/{projectId}/files";
 const TEAMSPACE_FILES = "/api/v1/teamspaces/{teamspaceId}/files";
 const FILE = "/api/v1/files/{fileId}";
-const filePageSchema = z.object({
+export const filePageSchema = z.object({
   data: z.array(fileSchema.partial()),
   nextCursor: z.string().nullable().meta({
     description: "Cursor of the next page, null on the last page.",
   }),
 });
-const SEARCH =
+export const FILE_SEARCH =
   "Only the files whose name contains name, otherwise like the list: sorted by the start of the name, paged with limit and cursor.";
 
-const upload =
+export const FILE_UPLOAD =
   "The body is the content itself, neither a form nor encoded; its Content-Type is ignored. Beyond the size limit of the instance (100 MiB unless configured otherwise) the answer is 413 and nothing is kept. A repetition with the same Idempotency-Key has to send the content again and gets the first answer. The file is scanned for malware first: until then only the account that uploaded it sees it, with the scanStatus pending, and everybody else the version before or nothing. The changes of the workspace name the file once it is released, and to that account alone when it is blocked.";
 
 const ATTACHMENTS = "/api/v1/tasks/{taskId}/attachments";
@@ -209,7 +211,7 @@ export const dateienEndpoints: Endpoint[] = [
     method: "GET",
     path: `${FILES}/search`,
     summary: "Search the files of a project by name",
-    description: `For every member of the project. ${SEARCH}`,
+    description: `For every member of the project. ${FILE_SEARCH}`,
     params: projectParamsSchema,
     query: fileSearchQuerySchema,
     limit: "search",
@@ -219,7 +221,7 @@ export const dateienEndpoints: Endpoint[] = [
     method: "POST",
     path: FILES,
     summary: "Upload a file into a project",
-    description: `Needs the permission to edit in the project. ${upload}`,
+    description: `Needs the permission to edit in the project. ${FILE_UPLOAD}`,
     params: projectParamsSchema,
     query: placeFileCreationQuerySchema,
     body: "binary",
@@ -240,7 +242,7 @@ export const dateienEndpoints: Endpoint[] = [
     method: "GET",
     path: `${TEAMSPACE_FILES}/search`,
     summary: "Search the files of a teamspace by name",
-    description: `For everybody who may see the teamspace. ${SEARCH}`,
+    description: `For everybody who may see the teamspace. ${FILE_SEARCH}`,
     params: teamspaceParamsSchema,
     query: fileSearchQuerySchema,
     limit: "search",
@@ -250,7 +252,7 @@ export const dateienEndpoints: Endpoint[] = [
     method: "POST",
     path: TEAMSPACE_FILES,
     summary: "Upload a file into a teamspace",
-    description: `Needs the permission to edit in the teamspace. An archived one takes no file and answers 409. ${upload}`,
+    description: `Needs the permission to edit in the teamspace. An archived one takes no file and answers 409. ${FILE_UPLOAD}`,
     params: teamspaceParamsSchema,
     query: placeFileCreationQuerySchema,
     body: "binary",
@@ -282,7 +284,7 @@ export const dateienEndpoints: Endpoint[] = [
     path: `${FILE}/usages`,
     summary: "Where a file is used",
     description:
-      "For everybody who may see the file: the tasks it is attached to and the pages that show it, as far as the account sees them. Sorted by kind and id, paged with limit and cursor. A usage gives no access: of the others only the number is told, in hidden, on the first page. Deleted tasks and pages are left out until they are restored. The pages follow a change of their content after a few seconds.",
+      "For everybody who may see the file: the tasks it is attached to and the pages that show it, as far as the account sees them. Sorted by kind and id, paged with limit and cursor. A usage gives no access: of the others only the number is told, in hidden, on the first page, without pages in personal areas. Deleted tasks and pages are left out until they are restored. The pages follow a change of their content after a few seconds.",
     params: fileParamsSchema,
     query: fileUsageListQuerySchema,
     responses: {
@@ -302,7 +304,7 @@ export const dateienEndpoints: Endpoint[] = [
     method: "POST",
     path: `${FILE}/versions`,
     summary: "Upload a new version of a file",
-    description: `Needs the permission to edit in its place, an archived teamspace answers 409. The id stays, and so does the name unless another one is given. ${upload}`,
+    description: `Needs the permission to edit in its place, an archived teamspace answers 409. The id stays, and so does the name unless another one is given. ${FILE_UPLOAD}`,
     params: fileParamsSchema,
     query: fileVersionQuerySchema,
     body: "binary",
@@ -353,7 +355,7 @@ export const dateienEndpoints: Endpoint[] = [
     method: "POST",
     path: "/api/v1/tasks/{taskId}/projects/{projectId}/attachments",
     summary: "Upload a file and attach it to a task",
-    description: `The file comes into the project {projectId}, which the task has to be in. Only who sees that project sees the file and its attachment. When one of the two is not possible, neither exists. ${ATTACHMENT_RIGHTS} ${upload}`,
+    description: `The file comes into the project {projectId}, which the task has to be in. Only who sees that project sees the file and its attachment. When one of the two is not possible, neither exists. ${ATTACHMENT_RIGHTS} ${FILE_UPLOAD}`,
     params: placementParamsSchema,
     query: fileCreationQuerySchema,
     body: "binary",

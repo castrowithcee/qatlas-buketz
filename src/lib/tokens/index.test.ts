@@ -33,6 +33,7 @@ const WORKSPACE = "1d0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e12";
 const PROJECT = "2d0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e13";
 const TEAMSPACE = "3d0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e14";
 const BASE = "7b1e4c80-2a9d-4c3e-9f16-5d8a0b3c6e27";
+const PERSONAL = "7b1e4c80-2a9d-4c3e-9f16-5d8a0b3c6e28";
 const input = (name: string) => ({
   name,
   readOnly: false,
@@ -52,6 +53,7 @@ const creating = (text: string) => {
           projects: [{ id: PROJECT, name: "P", archived: false }],
           teamspaces: [{ id: TEAMSPACE, name: "T", archived: false }],
           bases: [{ id: BASE, name: "B", archived: false }],
+          personal: [{ id: PERSONAL, name: "Persönlicher Bereich" }],
         },
       ],
     };
@@ -137,6 +139,7 @@ describe("createApiToken", () => {
       false,
       null,
       null,
+      false,
       null,
       null,
       null,
@@ -154,13 +157,15 @@ describe("createApiToken", () => {
       projectIds: [PROJECT],
       teamspaceIds: [TEAMSPACE],
       baseIds: [BASE],
+      personalIds: [PERSONAL],
     });
     expect(restricted.status).toBe("created");
     const insert = calls.find((c) => c.text.includes("INSERT INTO api_token"))!;
     expect(insert.values.slice(4)).toEqual([
       true,
       [],
-      [PROJECT, TEAMSPACE, BASE],
+      [PROJECT, TEAMSPACE, BASE, PERSONAL],
+      false,
       null,
       null,
       null,
@@ -176,12 +181,29 @@ describe("createApiToken", () => {
     expect(calls.some((c) => c.text.includes("INSERT"))).toBe(false);
   });
 
+  it("leaves out every personal area, but not together with a single one", async () => {
+    respond = creating;
+    const asked = { ...input("Agent"), excludesPersonal: true };
+    await tokens.createApiToken(signedIn, asked);
+    const insert = calls.find((c) => c.text.includes("INSERT INTO api_token"))!;
+    expect(insert.values[7]).toBe(true);
+
+    calls.length = 0;
+    expect(
+      await tokens.createApiToken(signedIn, {
+        ...asked,
+        personalIds: [PERSONAL],
+      }),
+    ).toEqual({ status: "invalid_scope" });
+    expect(calls.some((c) => c.text.includes("INSERT"))).toBe(false);
+  });
+
   it("stores its own limits and refuses what is none", async () => {
     respond = creating;
     const limits = { requests: 30, changes: null, concurrent: 2 };
     await tokens.createApiToken(signedIn, { ...input("Agent"), limits });
     const insert = calls.find((c) => c.text.includes("INSERT INTO api_token"))!;
-    expect(insert.values.slice(7)).toEqual([30, null, 2]);
+    expect(insert.values.slice(8)).toEqual([30, null, 2]);
 
     calls.length = 0;
     for (const wrong of [0, -1, 1.5, 10_000_000]) {

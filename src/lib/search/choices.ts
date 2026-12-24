@@ -1,7 +1,8 @@
 import type { Actor } from "@/lib/auth/actor";
 import type { Color } from "@/lib/catalogs/rules";
 import { withActingAccount } from "@/lib/db";
-import type { PlaceKind } from "@/lib/permissions";
+import type { ContentPlaceKind, PlaceKind } from "@/lib/permissions";
+import { placeNameSql } from "./place-name";
 
 /** What a search can be narrowed to. Holds nothing that the actor does not see elsewhere. */
 export type SearchChoices = {
@@ -31,13 +32,14 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
       [actor.accountId],
     );
     const places = await client.query<SearchChoices["places"][number]>(
-      `SELECT p.id, p.kind, e.title AS name, p.workspace_id AS "workspaceId", e.archived,
+      `SELECT p.id, p.kind, ${placeNameSql("p", "e")} AS name, p.workspace_id AS "workspaceId", e.archived,
               (SELECT pr.color FROM project pr WHERE pr.id = p.id) AS color
          FROM place p JOIN search_entry e ON e.kind = p.kind AND e.object_id = p.id
-        ORDER BY lower(e.title), p.id`,
+        ORDER BY lower(${placeNameSql("p", "e")}), p.id`,
     );
     // The policies leave the members and groups of the visible places. Who manages every place of a
-    // workspace is a member of none of them. Not all members: a guest does not learn of the others.
+    // workspace is a member of none of them, and sees no personal area. Not all members: a guest does
+    // not learn of the others.
     const people = await client.query<SearchChoices["people"][number]>(
       `SELECT u.id, u.name FROM auth_user u
         WHERE u.id IN (
@@ -45,10 +47,12 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
           UNION
           SELECT gm.user_id FROM place_group pg JOIN account_group_member gm ON gm.group_id = pg.group_id
           UNION
+          SELECT pe.owner_id FROM personal pe
+          UNION
           SELECT wm.user_id
             FROM workspace_member wm
             JOIN role_permission rp ON rp.role_id = wm.role_id AND rp.permission = 'places.manage'
-           WHERE wm.workspace_id IN (SELECT p.workspace_id FROM place p))
+           WHERE wm.workspace_id IN (SELECT p.workspace_id FROM place p WHERE p.kind <> 'personal'))
         ORDER BY lower(u.name), u.id`,
     );
     return {
@@ -62,7 +66,7 @@ export function getSearchChoices(actor: Actor): Promise<SearchChoices> {
 /** A place into which something from the trash can be put. */
 export type RestoreTarget = {
   id: string;
-  kind: "project" | "teamspace";
+  kind: ContentPlaceKind;
   name: string;
   /** Whether tasks that are not in this project may be put into it. */
   shareable: boolean;
@@ -75,14 +79,15 @@ export function listRestoreTargets(
 ): Promise<RestoreTarget[]> {
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<RestoreTarget>(
-      `SELECT p.id, p.kind, COALESCE(pr.name, ts.name) AS name,
+      `SELECT p.id, p.kind, COALESCE(pr.name, ts.name, app.personal_name(p.id)) AS name,
               CASE WHEN pr.id IS NULL THEN false ELSE app.may_share_tasks_of(pr.id) END AS shareable
          FROM place p
          LEFT JOIN project pr ON pr.id = p.id AND pr.archived_at IS NULL
          LEFT JOIN teamspace ts ON ts.id = p.id AND ts.archived_at IS NULL
-        WHERE p.workspace_id = $1 AND COALESCE(pr.id, ts.id) IS NOT NULL
+         LEFT JOIN personal pe ON pe.id = p.id
+        WHERE p.workspace_id = $1 AND COALESCE(pr.id, ts.id, pe.id) IS NOT NULL
           AND p.id IN (SELECT app.places_with_permission('project.edit'))
-        ORDER BY lower(COALESCE(pr.name, ts.name)), p.id`,
+        ORDER BY lower(COALESCE(pr.name, ts.name, app.personal_name(p.id))), p.id`,
       [workspaceId],
     );
     return rows;

@@ -8,6 +8,7 @@ import {
   type PagePlace,
 } from "@/lib/pages";
 import { hasPlacePermission, hasProjectPermission } from "@/lib/permissions";
+import { getPersonal } from "@/lib/personal";
 import { getProject } from "@/lib/projects";
 import { getTeamspace } from "@/lib/teamspaces";
 import { pageFile, projectFile } from "./frontmatter";
@@ -53,11 +54,14 @@ export async function exportPage(
     "type",
     "projectId",
     "teamspaceId",
+    "personalId",
   ]);
   if (!page) return null;
   const place = page.projectId
     ? await getProject(actor, page.projectId)
-    : await getTeamspace(actor, page.teamspaceId!);
+    : page.teamspaceId
+      ? await getTeamspace(actor, page.teamspaceId)
+      : await getPersonal(actor, page.personalId!);
   if (!place) return null;
   const body = await markdownOf(
     actor,

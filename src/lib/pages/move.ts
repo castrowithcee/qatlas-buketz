@@ -7,10 +7,9 @@ import { lockFolderTree, recordCopies, recordMovedFiles } from "@/lib/files";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import {
   checkTarget,
+  compareReaders,
   lockPlaces,
-  nameNewReaders,
-  selectNewReaders,
-  type NewPlaceReader,
+  type PlaceReader,
 } from "@/lib/places/target";
 import { recordChange } from "@/lib/sync";
 import {
@@ -218,7 +217,10 @@ export async function endOfLevel(
 
 export type PageMoveTarget = PagePlace & { name: string };
 
-/** The other places of the workspace the page can move to: in use, and the actor may edit there. */
+/**
+ * The other places of the workspace the page can move to: in use, and the actor may edit there.
+ * Personal areas come first.
+ */
 export function listPageMoveTargets(
   actor: Actor,
   pageId: string,
@@ -226,13 +228,14 @@ export function listPageMoveTargets(
   if (!UUID.test(pageId)) return Promise.resolve([]);
   return withActingAccount(actor, async (client) => {
     const { rows } = await client.query<PageMoveTarget>(
-      `SELECT pl.id, pl.kind, COALESCE(pr.name, ts.name) AS name
+      `SELECT pl.id, pl.kind, COALESCE(pr.name, ts.name, app.personal_name(pl.id)) AS name
          FROM page p JOIN place pl ON pl.workspace_id = p.workspace_id AND pl.id <> p.place_id
          LEFT JOIN project pr ON pr.id = pl.id AND pr.archived_at IS NULL
          LEFT JOIN teamspace ts ON ts.id = pl.id AND ts.archived_at IS NULL
-        WHERE p.id = $1 AND COALESCE(pr.id, ts.id) IS NOT NULL
+         LEFT JOIN personal pe ON pe.id = pl.id
+        WHERE p.id = $1 AND COALESCE(pr.id, ts.id, pe.id) IS NOT NULL
           AND pl.id IN (SELECT app.places_with_permission('project.edit'))
-        ORDER BY lower(COALESCE(pr.name, ts.name)), pl.id`,
+        ORDER BY pl.kind = 'personal' DESC, lower(COALESCE(pr.name, ts.name, app.personal_name(pl.id))), pl.id`,
       [pageId],
     );
     return rows;
@@ -338,21 +341,18 @@ export async function preparePageMove(
   );
 }
 
-type NewReadersPreview =
+export type PageMovePreview =
   | {
       status: "ok";
       /** The page and everything below it. */
       pages: number;
       /** Who sees the target but not the place the page is in now. */
-      newReaders: NewPlaceReader[];
-    }
-  | PlaceMoveRefusal;
-
-export type PageMovePreview =
-  | (Extract<NewReadersPreview, { status: "ok" }> & {
+      newReaders: PlaceReader[];
+      /** Who sees the place the page is in now but not the target. */
+      losingReaders: PlaceReader[];
       /** Of the files that lie where the pages are now. */
       files: PageFilesPreview;
-    })
+    }
   | PlaceMoveRefusal;
 
 export type PlaceMovePreview =
@@ -379,44 +379,29 @@ export async function previewPageMove(
         return {
           status: "ok" as const,
           pages,
-          readers: [],
+          newReaders: [],
+          losingReaders: [],
           losesAccess: false,
           files: NO_FILES_PREVIEW,
         };
       }
       const files = await previewPageFiles(client, ids, source.placeId, read);
       if (!files) return UNREAD;
-      const losing = await selectNewReaders(client, source.placeId, target.id);
+      const readers = await compareReaders(client, source.placeId, target.id);
       return {
         status: "ok" as const,
         pages,
-        readers: await selectNewReaders(client, target.id, source.placeId),
-        losesAccess: losing.length > 0,
+        ...readers,
+        losesAccess: readers.losingReaders.length > 0,
         files,
       };
     });
-  const result = await withPages(
+  return (await withPages(
     actor,
     undefined,
     () => preparePageMove(actor, pageId, target, null),
     select,
-  );
-  if (result.status !== "ok") return result as PlaceMoveRefusal;
-  const { pages, readers, losesAccess, files } = result;
-  const preview = await describeNewReaders(actor, target, pages, readers);
-  return preview.status === "ok" ? { ...preview, losesAccess, files } : preview;
-}
-
-export async function describeNewReaders(
-  actor: Actor,
-  target: PagePlace,
-  pages: number,
-  readers: string[],
-): Promise<NewReadersPreview> {
-  const newReaders = await nameNewReaders(actor, target, readers);
-  return newReaders
-    ? { status: "ok", pages, newReaders }
-    : { status: "place_not_found" };
+  )) as PlaceMovePreview;
 }
 
 export type MovePageToPlaceResult =

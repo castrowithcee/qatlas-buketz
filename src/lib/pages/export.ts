@@ -7,7 +7,11 @@ import {
   type EntryInput,
   type EntryPage,
 } from "@/lib/db/entries";
-import { linkEntriesSql, type Link } from "@/lib/links/read";
+import {
+  exportedHiddenLinksSql,
+  exportedLinksSql,
+  type Link,
+} from "@/lib/links/read";
 import { log } from "@/lib/log";
 import { instant, personSql, utcDate } from "@/lib/tasks/sql";
 import {
@@ -100,8 +104,8 @@ export function listPagesForExport(
               (SELECT COALESCE(json_agg(json_build_object(
                         'direction', e.direction, 'origin', e.origin, 'kind', e.kind, 'id', e.id)
                         ORDER BY e.direction, e.origin, e.kind, e.id), '[]'::json)
-                 FROM (${linkEntriesSql("'page'", "p.id")}) e) AS links,
-              app.count_hidden_links('page', p.id) AS "hiddenLinks",
+                 FROM (${exportedLinksSql("'page'", "p.id")}) e) AS links,
+              ${exportedHiddenLinksSql("'page'", "p.id")} AS "hiddenLinks",
               ${utcDate("p.created_at")} AS "createdOn",
               CASE WHEN x.history THEN ${instant("p.created_at")} END AS "createdAt",
               CASE WHEN x.history THEN ${personSql("p.created_by")} END AS "createdBy",
@@ -195,9 +199,17 @@ async function selectVisible(
   targets: Target[],
 ): Promise<Target[]> {
   // Without a title it was deleted for good.
-  const visible: Target[] = (
+  const titled: Target[] = (
     await selectTitles(client, placeId, targets)
   ).filter(({ title }) => title !== null);
+  // Personal areas are no part of an export, not even the own one.
+  const found = await client.query<{ id: string }>(
+    `SELECT p.id FROM page p JOIN personal pe ON pe.id = p.place_id WHERE p.id = ANY ($1::uuid[])
+     UNION SELECT id FROM file WHERE id = ANY ($1::uuid[]) AND personal_id IS NOT NULL`,
+    [titled.map(({ id }) => id)],
+  );
+  const isPrivate = new Set(found.rows.map(({ id }) => id));
+  const visible = titled.filter(({ id }) => !isPrivate.has(id.toLowerCase()));
   // The titles leave out bases, which no output of a page shows.
   const bases = targets.filter(
     ({ kind, id }) => kind === "base" && UUID.test(id),

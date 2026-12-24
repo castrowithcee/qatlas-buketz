@@ -965,12 +965,14 @@ describe("tokens", () => {
       projects: [],
       teamspaces: [{ id: main, name: `Handbuch ${run}`, ...workspace }],
       bases: [],
+      personal: [],
     });
     expect(await scope(limited.project)).toEqual({
       workspaces: [],
       projects: [{ id: project, name: `Projekt ${run}`, ...workspace }],
       teamspaces: [],
       bases: [],
+      personal: [],
     });
   });
 

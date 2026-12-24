@@ -100,7 +100,7 @@ async function readPart(
   if (cursor) query.set("cursor", cursor);
   // Not a server action: those run one after another and would hold up what a person does.
   const response = await fetch(
-    `${API_V1_PREFIX}${place.kind}s/${place.id}/pages?${query}`,
+    `${API_V1_PREFIX}${place.kind === "personal" ? "personal-area" : place.kind}s/${place.id}/pages?${query}`,
   );
   // The place, or the page above the level, is not there any more for this account.
   if (response.status === 404 || response.status === 400) {

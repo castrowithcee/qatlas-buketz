@@ -113,7 +113,9 @@ const placeOf = ({
   id,
   name,
 }: DropZone): (PagePlace & { name: string }) | null =>
-  kind === "project" || kind === "teamspace" ? { kind, id, name } : null;
+  kind === "project" || kind === "teamspace" || kind === "personal"
+    ? { kind, id, name }
+    : null;
 
 /** Without after to the end of the level. */
 const positionFields = (parents: string[], after?: string | null) => ({
@@ -433,14 +435,18 @@ export function PageCommands({
   );
 }
 
-/** Reading is enough for it. */
-function exportItems({
-  id,
-  hasChildren,
-}: {
-  id: string;
-  hasChildren: boolean;
-}) {
+/** Reading is enough for it. Pages of a personal area have no archive. */
+function exportItems(
+  {
+    id,
+    hasChildren,
+  }: {
+    id: string;
+    hasChildren: boolean;
+  },
+  place: PagePlace,
+) {
+  if (place.kind === "personal") return [];
   const archive = `/api/v1/pages/${id}/export/archive`;
   return [
     {
@@ -468,10 +474,12 @@ function exportItems({
  * it only holds the export.
  */
 export function PageMenu({
+  place,
   page,
   steps,
   parents,
 }: {
+  place: PagePlace;
   page: CommandPage & { hasChildren: boolean };
   /** Null without the right to edit. */
   steps: PageSteps | null;
@@ -554,7 +562,7 @@ export function PageMenu({
     commands && steps
       ? [
           ...editItems(commands, steps),
-          ...exportItems(page),
+          ...exportItems(page, place),
           {
             id: "remove",
             label: "Löschen",
@@ -564,7 +572,8 @@ export function PageMenu({
             run: () => commands.remove(page, parent),
           },
         ]
-      : exportItems(page);
+      : exportItems(page, place);
+  if (items.length === 0) return null;
   return (
     <span className="contents" onClickCapture={() => setUsed(true)}>
       <Menu

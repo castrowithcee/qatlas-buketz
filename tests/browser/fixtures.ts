@@ -56,6 +56,7 @@ type Member = {
 
 type Colleague = {
   name: string;
+  email: string;
   signIn: () => Promise<void>;
   /** Makes the account a guest of the workspace; it stays a member of the project. */
   becomeGuest: () => void;
@@ -222,6 +223,7 @@ INSERT INTO app.workspace_member (workspace_id, user_id, role_id) VALUES ('${mem
 INSERT INTO app.project_member (project_id, workspace_id, user_id, role_id) VALUES ('${member.project.id}', '${member.workspace.id}', '${userId}', (SELECT id FROM app.role WHERE workspace_id IS NULL AND key = 'project_editor'));`);
     await provide({
       name,
+      email: `${userId}@buketz.test`,
       signIn: () => signInAs(context, userId),
       becomeGuest() {
         sql(

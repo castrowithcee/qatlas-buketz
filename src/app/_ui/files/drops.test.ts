@@ -11,6 +11,7 @@ const listed = (id: string, more: Partial<Listed> = {}): Listed => ({
   name: `Ordner ${id}`,
   projectId: "p",
   teamspaceId: null,
+  personalId: null,
   placeName: "Relaunch",
   ...more,
 });
