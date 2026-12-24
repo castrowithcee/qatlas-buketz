@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  startTransition,
-  useActionState,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/app/_ui/button";
 import { Check, Select } from "@/app/_ui/choice";
 import { Notice, SubmitButton } from "@/app/_ui/form";
@@ -19,6 +13,7 @@ import {
   retryAction,
   type ImportAnswer,
 } from "./actions";
+import { useOverwriteChoice, useSent } from "./sent";
 
 /** What every form of an import sends along. */
 export type JobRef = {
@@ -39,24 +34,6 @@ const Hidden = ({ workspaceId, place, importId, version }: JobRef) => (
     <input type="hidden" name="version" value={version} />
   </>
 );
-
-type Action = (previous: ImportAnswer, form: FormData) => Promise<ImportAnswer>;
-
-/** Sent by hand: React resets a form after its action, what was chosen included. */
-function useSent(action: Action) {
-  const [state, send, pending] = useActionState(action, null);
-  return {
-    pending,
-    action: send,
-    onSubmit: (event: FormEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      const { submitter } = event.nativeEvent as SubmitEvent;
-      const data = new FormData(event.currentTarget, submitter);
-      startTransition(() => send(data));
-    },
-    state,
-  };
-}
 
 function Answer({ state, path }: { state: ImportAnswer; path: string }) {
   if (!state) return null;
@@ -308,31 +285,15 @@ export function ExecuteForm({
   children?: ReactNode;
 }) {
   const { action, pending, onSubmit, state } = useSent(executeAction);
-  const [choice, setChoice] = useState({
-    version: job.version,
-    numbers: new Set<number>(),
-    all: false,
-    dropped: false,
-  });
-  // Another version is another preview: what was chosen before means nothing there.
-  if (choice.version !== job.version) {
-    setChoice({
-      version: job.version,
-      numbers: new Set(),
-      all: false,
-      dropped: choice.all || choice.numbers.size > 0,
-    });
-  }
-  const { numbers, all } = choice;
+  const {
+    keys: numbers,
+    all,
+    dropped,
+    toggle,
+    setAll,
+  } = useOverwriteChoice<number>(job.version);
   const onPage = new Set(rows.map((row) => row.number));
   const chosen = all ? different : numbers.size;
-  const toggle = (number: number, checked: boolean) =>
-    setChoice((current) => {
-      const next = new Set(current.numbers);
-      if (checked) next.add(number);
-      else next.delete(number);
-      return { ...current, numbers: next, dropped: false };
-    });
 
   return (
     <form action={action} onSubmit={onSubmit} className="flex flex-col gap-3">
@@ -366,7 +327,7 @@ export function ExecuteForm({
         ))}
       </ul>
       {children}
-      {choice.dropped && (
+      {dropped && (
         <Notice>
           Die Vorschau wurde neu berechnet. Deine Auswahl ist aufgehoben.
         </Notice>
@@ -382,13 +343,7 @@ export function ExecuteForm({
             <Check
               name="all"
               checked={all}
-              onChange={(event) =>
-                setChoice((current) => ({
-                  ...current,
-                  all: event.target.checked,
-                  dropped: false,
-                }))
-              }
+              onChange={(event) => setAll(event.target.checked)}
             >
               Alle abweichenden Seiten und Dateien überschreiben ({different})
             </Check>

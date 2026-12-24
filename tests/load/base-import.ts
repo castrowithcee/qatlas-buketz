@@ -1,0 +1,362 @@
+// Imports a base through the real domain operations into a throwaway, migrated database and measures
+// every step, then imports the same file once more: two tables with twenty fields each, of which one
+// links them from both sides.
+//
+//   npx esbuild tests/load/base-import.ts --bundle --platform=node --external:pg-native --outfile=<file>.js
+//   MEASURE_ADMIN_URL=postgres://postgres:…@host/db MEASURE_APP_URL=postgres://buketz_app:…@host/db
+//     node <file>.js
+//
+// Refuses a database that holds accounts. No worker may run on it, because the script does the jobs
+// itself. MEASURE_ENTRIES sets the entries of both tables together (default 10000), MEASURE_LINKS the
+// links between them (default 20000), MEASURE_RUNS how often, each time into another base (default 3).
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import { Client } from "pg";
+import type { Actor } from "@/lib/auth/actor";
+import { closePool } from "@/lib/db";
+import {
+  BASE_IMPORT_JOB,
+  beginBaseUpload,
+  createBaseImport,
+  getBaseImport,
+  releaseBaseUpload,
+  requestBaseExecution,
+  requestBasePreview,
+  requestBaseReading,
+  runBaseImport,
+  type BaseImport,
+  type BaseImportState,
+} from "@/lib/import/bases";
+import { getStorage } from "@/lib/storage";
+
+const env = (name: string, fallback: number) =>
+  Number(process.env[name] ?? fallback);
+const ENTRIES = env("MEASURE_ENTRIES", 10_000);
+const LINKS = env("MEASURE_LINKS", 20_000);
+const RUNS = env("MEASURE_RUNS", 3);
+const PER_TABLE = ENTRIES / 2;
+const PER_ENTRY = LINKS / PER_TABLE;
+
+const TYPES = [
+  ...Array<string>(8).fill("text"),
+  "long_text",
+  ...Array<string>(4).fill("number"),
+  "date",
+  "date",
+  "checkbox",
+  "single_select",
+  "single_select",
+  "multi_select",
+];
+const WORDS = "Regal Kabel Lampe Tisch Rohr Ventil Platte Schraube".split(" ");
+const OPTIONS = Array.from({ length: 10 }, (_, k) => ({
+  id: `o${k}`,
+  name: `Option ${k}`,
+}));
+
+/** A value that differs from entry to entry, the same in every run. */
+function valueOf(type: string, n: number, field: number): unknown {
+  const pick = (n * 7919 + field * 104_729) % 9973;
+  const words = (count: number) =>
+    Array.from({ length: count }, (_, i) => WORDS[(pick + i * 3) % 8]).join(
+      " ",
+    );
+  switch (type) {
+    case "text":
+      return `${words(2)} ${n}`;
+    case "long_text":
+      return words(40);
+    case "number":
+      return pick / 4;
+    case "date":
+      return new Date(Date.UTC(2024, 0, 1 + (pick % 1000)))
+        .toISOString()
+        .slice(0, 10);
+    case "checkbox":
+      return pick % 3 === 0;
+    case "single_select":
+      return `o${pick % 10}`;
+    default:
+      return [`o${pick % 10}`, `o${(pick + 3) % 10}`];
+  }
+}
+
+function makeFile(): Buffer {
+  const table = (id: string, other: string) => ({
+    id,
+    name: `Tabelle ${id}`,
+    fields: [
+      ...TYPES.map((type, i) => ({
+        id: `f${i}`,
+        name: `Feld ${i}`,
+        type,
+        ...(type.endsWith("select") && { options: OPTIONS }),
+      })),
+      {
+        id: "l",
+        name: "Verknüpft",
+        type: "link",
+        link: { kind: "entry", multiple: true, table: other, otherSide: "l" },
+      },
+    ],
+    entries: Array.from({ length: PER_TABLE }, (_, n) => ({
+      id: `${id}${n}`,
+      values: {
+        ...Object.fromEntries(
+          TYPES.map((type, i) => [`f${i}`, valueOf(type, n, i)]),
+        ),
+        // Of the one table alone, the other one shows them as well.
+        ...(id === "a" && {
+          l: Array.from(
+            { length: PER_ENTRY },
+            (_, k) => `b${(n * 31 + k * 977) % PER_TABLE}`,
+          ),
+        }),
+      },
+    })),
+  });
+  return Buffer.from(
+    JSON.stringify({
+      format: "buketz-base",
+      formatVersion: 1,
+      source: "messung",
+      base: { name: "Messung" },
+      tables: [table("a", "b"), table("b", "a")],
+    }),
+  );
+}
+
+function ok<T extends { status: string }, S extends T["status"]>(
+  result: T,
+  status: S,
+) {
+  if (result.status !== status) throw new Error(JSON.stringify(result));
+  return result as Extract<T, { status: S }>;
+}
+
+async function setup(admin: Client): Promise<{ actor: Actor; ws: string }> {
+  const { rows } = await admin.query<{ empty: boolean }>(
+    "SELECT NOT EXISTS (SELECT 1 FROM app.auth_user) AS empty",
+  );
+  if (!rows[0]!.empty) throw new Error("The database holds accounts");
+  const [accountId, ws] = [randomUUID(), randomUUID()];
+  await admin.query(
+    `INSERT INTO app.auth_user (id, name, email, email_verified) VALUES ('${accountId}', 'M', 'import@example.test', true);
+     INSERT INTO app.workspace (id, name) VALUES ('${ws}', 'Messung');
+     INSERT INTO app.workspace_member (workspace_id, user_id, role_id)
+       SELECT '${ws}', '${accountId}', id FROM app.role WHERE workspace_id IS NULL AND key = 'member'`,
+  );
+  return { actor: { accountId }, ws };
+}
+
+async function newBase(admin: Client, ws: string, actor: Actor) {
+  const base = randomUUID();
+  await admin.query(
+    `INSERT INTO app.base (id, workspace_id, name) VALUES ('${base}', '${ws}', 'B');
+     INSERT INTO app.place_member (place_id, workspace_id, kind, user_id, role_id)
+       SELECT '${base}', '${ws}', 'base', '${actor.accountId}', id
+         FROM app.role WHERE workspace_id IS NULL AND key = 'project_manager'`,
+  );
+  return base;
+}
+
+/** Does all jobs, also those that a job leaves for the next one. */
+async function work(admin: Client): Promise<void> {
+  for (;;) {
+    const { rows } = await admin.query<{ payload: unknown }>(
+      "DELETE FROM app.job WHERE type = $1 RETURNING payload",
+      [BASE_IMPORT_JOB],
+    );
+    if (rows.length === 0) return;
+    for (const { payload } of rows) await runBaseImport(payload, true);
+  }
+}
+
+type Times = [step: string, ms: number][];
+
+/** Imports the file, with the time of every step. */
+async function importInto(
+  admin: Client,
+  actor: Actor,
+  base: string,
+  file: Buffer,
+): Promise<{ done: BaseImport; times: Times }> {
+  const times: Times = [];
+  const timed = async (step: string, fn: () => Promise<BaseImportState>) => {
+    const start = performance.now();
+    const { id } = await fn();
+    await work(admin);
+    times.push([step, performance.now() - start]);
+    const state = (await getBaseImport(actor, id))!;
+    if (state.status === "failed") throw new Error(String(state.errorCode));
+    return state;
+  };
+  const made = ok(
+    await createBaseImport(actor, base, { format: "buketz-base" }),
+    "created",
+  ).import;
+  const { upload } = ok(await beginBaseUpload(actor, made.id), "begun");
+  const stored = await getStorage().write(
+    upload.storageKey,
+    Readable.from([file]),
+    file.length,
+  );
+  ok(
+    await releaseBaseUpload(actor, upload, {
+      ...stored,
+      contentType: "application/json",
+    }),
+    "released",
+  );
+  const read = await timed(
+    "read",
+    async () =>
+      ok(await requestBaseReading(actor, made.id, made.version), "requested")
+        .import,
+  );
+  const previewed = await timed(
+    "preview",
+    async () =>
+      ok(await requestBasePreview(actor, read.id, read.version), "requested")
+        .import,
+  );
+
+  // Where the execution is tells the table of its entries.
+  const ends = new Map<string, number>();
+  const start = performance.now();
+  const watch = async () => {
+    const { rows } = await admin.query<{ entry: boolean; links: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM app.base_import_item WHERE import_id = $1 AND step = 'entry') AS entry,
+              EXISTS (SELECT 1 FROM app.base_import_item WHERE import_id = $1 AND step <> 'done') AS links`,
+      [made.id],
+    );
+    if (!rows[0]!.entry && !ends.has("entries")) {
+      ends.set("entries", performance.now() - start);
+    }
+    if (!rows[0]!.links && !ends.has("links")) {
+      ends.set("links", performance.now() - start);
+    }
+  };
+  let isWatching = true;
+  const watcher = (async () => {
+    while (isWatching && !ends.has("links")) {
+      await watch();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  })();
+  const done = await timed(
+    "execution with reconciliation",
+    async () =>
+      ok(
+        await requestBaseExecution(actor, made.id, previewed.version),
+        "requested",
+      ).import,
+  );
+  isWatching = false;
+  await watcher;
+  const whole = times.pop()!;
+  const entries = ends.get("entries") ?? whole[1];
+  const links = ends.get("links") ?? whole[1];
+  times.push(
+    ["structure and entries", entries],
+    ["links", links - entries],
+    ["settings and reconciliation", whole[1] - links],
+    whole,
+  );
+  return { done, times };
+}
+
+async function measure(admin: Client): Promise<void> {
+  const { actor, ws } = await setup(admin);
+  const file = makeFile();
+  const head = async () => {
+    const { rows } = await admin.query<{ seq: string }>(
+      "SELECT COALESCE(max(seq), 0)::text AS seq FROM app.change WHERE workspace_id = $1",
+      [ws],
+    );
+    return rows[0]!.seq;
+  };
+  console.log(
+    `${ENTRIES} entries with 20 fields and ${LINKS} links in two tables, ${(file.length / 1048576).toFixed(1)} MiB.`,
+  );
+  const columns = new Map<string, number[]>();
+  const keep = (name: string, times: Times) => {
+    for (const [step, ms] of times) {
+      const key = `${name}: ${step}`;
+      columns.set(key, [...(columns.get(key) ?? []), ms]);
+    }
+  };
+  for (let run = 0; run < RUNS; run++) {
+    const base = await newBase(admin, ws, actor);
+    const first = await importInto(admin, actor, base, file);
+    keep("first", first.times);
+    const { entries, links, exceptions } = first.done.reconciliation!;
+    if (
+      entries.base !== ENTRIES ||
+      entries.different > 0 ||
+      links.base !== links.source ||
+      exceptions > 0
+    ) {
+      throw new Error(JSON.stringify(first.done.reconciliation));
+    }
+    const before = await head();
+    const second = await importInto(admin, actor, base, file);
+    keep("second", second.times);
+    if (
+      second.done.execution!.unchanged !== ENTRIES ||
+      before !== (await head())
+    ) {
+      throw new Error("The second import has changed something");
+    }
+  }
+  console.log("\n| Step | Median ms | Maximum ms |\n| --- | ---: | ---: |");
+  for (const [step, all] of columns) {
+    const sorted = all.toSorted((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)]!;
+    console.log(
+      `| ${step} | ${median.toFixed(0)} | ${sorted.at(-1)!.toFixed(0)} |`,
+    );
+  }
+}
+
+async function main(): Promise<void> {
+  const { MEASURE_ADMIN_URL, MEASURE_APP_URL } = process.env;
+  if (!MEASURE_ADMIN_URL || !MEASURE_APP_URL) {
+    throw new Error(
+      "Expected MEASURE_ADMIN_URL and MEASURE_APP_URL of a throwaway database",
+    );
+  }
+  if (!Number.isInteger(PER_TABLE) || !Number.isInteger(PER_ENTRY)) {
+    throw new Error(
+      "MEASURE_ENTRIES has to be even, and MEASURE_LINKS a multiple of half of it",
+    );
+  }
+  const app = new URL(MEASURE_APP_URL);
+  const storage = await mkdtemp(join(tmpdir(), "buketz-measure-"));
+  Object.assign(process.env, {
+    DB_HOST: app.hostname,
+    DB_PORT: app.port || "5432",
+    DB_NAME: app.pathname.slice(1),
+    DB_USER: app.username,
+    DB_PASSWORD: decodeURIComponent(app.password),
+    STORAGE_DRIVER: "filesystem",
+    STORAGE_PATH: storage,
+  });
+  const admin = new Client({ connectionString: MEASURE_ADMIN_URL });
+  await admin.connect();
+  try {
+    await measure(admin);
+  } finally {
+    await closePool();
+    await admin.end();
+    await rm(storage, { recursive: true });
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exitCode = 1;
+});

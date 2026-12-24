@@ -89,7 +89,7 @@ export function throwBaseRefusal(
   }
 }
 
-const archived = () =>
+export const archived = () =>
   new ApiError({
     status: 409,
     code: "base_archived",

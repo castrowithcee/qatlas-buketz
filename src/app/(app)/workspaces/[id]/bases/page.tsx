@@ -6,7 +6,11 @@ import { buttonClass } from "@/app/_ui/button";
 import { EmptyState } from "@/app/_ui/empty-state";
 import { Icon } from "@/app/_ui/icons";
 import { requireSession } from "@/lib/auth/page";
-import { newBasePath, workspaceBasesPath } from "@/lib/auth/routes";
+import {
+  newBasePath,
+  newImportedBasePath,
+  workspaceBasesPath,
+} from "@/lib/auth/routes";
 import { getWorkspaceBases } from "@/lib/bases";
 import { currentActor, ownWorkspaces } from "../../../own-workspaces";
 import { BaseList } from "./base-list";
@@ -68,6 +72,15 @@ export default async function BasesPage({
       <span className={shape && "max-md:sr-only"}>{label}</span>
     </Link>
   );
+  const importLink = data.canCreate && !archived && (
+    <Link
+      href={newImportedBasePath(id)}
+      className={`${buttonClass("quiet")} self-start`}
+    >
+      <Icon name="upload" />
+      Base importieren
+    </Link>
+  );
   return (
     <LiveBases accountId={actor.accountId} workspaceId={id}>
       <AppPage
@@ -97,6 +110,7 @@ export default async function BasesPage({
               </ul>
             </nav>
           )}
+          {importLink}
           {shown.length > 0 ? (
             <BaseList workspace={workspace} bases={shown} />
           ) : archived ? (

@@ -1,0 +1,307 @@
+{
+  "format": "buketz-base",
+  "formatVersion": 1,
+  "exportedAt": "2026-12-01T08:00:00.000Z",
+  "source": "beispiel:werkstatt",
+  "base": { "name": "Werkstatt", "description": "Geräte und Ausleihen" },
+  "persons": [
+    { "id": "p1", "name": "Erika Beispiel" },
+    { "id": "p2", "name": "Max Muster" }
+  ],
+  "files": [
+    {
+      "id": "d1",
+      "name": "Bohrer.jpg",
+      "size": 1200,
+      "contentType": "image/jpeg",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "path": "files/d1/Bohrer.jpg",
+      "address": null
+    },
+    {
+      "id": "d2",
+      "name": "Anleitung.pdf",
+      "size": null,
+      "contentType": null,
+      "sha256": null,
+      "path": null,
+      "address": "https://quelle.test/anleitung.pdf"
+    }
+  ],
+  "tables": [
+    {
+      "id": "geraete",
+      "name": "Geräte",
+      "description": "Alles, was verliehen wird",
+      "fields": [
+        {
+          "id": "name",
+          "name": "Name",
+          "description": "",
+          "type": "text",
+          "required": true,
+          "defaultValue": null
+        },
+        { "id": "notiz", "name": "Notiz", "type": "long_text" },
+        {
+          "id": "preis",
+          "name": "Preis",
+          "description": "Netto",
+          "type": "number",
+          "format": { "kind": "currency", "currency": "EUR" },
+          "required": false,
+          "defaultValue": 0
+        },
+        {
+          "id": "rabatt",
+          "name": "Rabatt",
+          "type": "number",
+          "format": { "kind": "percent" }
+        },
+        {
+          "id": "stueck",
+          "name": "Stück",
+          "type": "number",
+          "format": { "kind": "plain" }
+        },
+        { "id": "gekauft", "name": "Gekauft", "type": "date" },
+        {
+          "id": "aktiv",
+          "name": "Aktiv",
+          "type": "checkbox",
+          "defaultValue": true
+        },
+        {
+          "id": "zustand",
+          "name": "Zustand",
+          "type": "single_select",
+          "sourceType": "single-select",
+          "options": [
+            { "id": "z1", "name": "Gut", "color": "green", "active": true },
+            { "id": "z2", "name": "Defekt", "color": "red", "active": true },
+            { "id": "z3", "name": "Alt", "color": "gray", "active": false }
+          ],
+          "defaultValue": "z1"
+        },
+        {
+          "id": "arten",
+          "name": "Arten",
+          "type": "multi_select",
+          "options": [
+            { "id": "a1", "name": "Holz" },
+            { "id": "a2", "name": "Metall" }
+          ],
+          "defaultValue": ["a1"]
+        },
+        { "id": "wart", "name": "Zuständig", "type": "person" },
+        { "id": "seite", "name": "Hersteller", "type": "url" },
+        { "id": "mail", "name": "Kontakt", "type": "email" },
+        { "id": "bilder", "name": "Bilder", "type": "file" },
+        {
+          "id": "brutto",
+          "name": "Brutto",
+          "type": "number",
+          "formula": "{Preis} * 1.19",
+          "sourceType": "formula"
+        },
+        {
+          "id": "sterne",
+          "name": "Bewertung",
+          "type": "rating",
+          "sourceType": "rate"
+        },
+        {
+          "id": "ausleihen",
+          "name": "Ausleihen",
+          "type": "link",
+          "link": {
+            "kind": "entry",
+            "multiple": true,
+            "table": "leihe",
+            "otherSide": "geraet"
+          }
+        },
+        {
+          "id": "zubehoer",
+          "name": "Zubehör",
+          "type": "link",
+          "link": {
+            "kind": "entry",
+            "multiple": true,
+            "table": "geraete",
+            "otherSide": null
+          }
+        },
+        {
+          "id": "aufgaben",
+          "name": "Aufgaben",
+          "type": "link",
+          "link": {
+            "kind": "task",
+            "multiple": true,
+            "table": null,
+            "otherSide": null
+          }
+        },
+        {
+          "id": "projekt",
+          "name": "Projekt",
+          "type": "link",
+          "link": { "kind": "project", "multiple": false }
+        },
+        {
+          "id": "seiten",
+          "name": "Seiten",
+          "type": "link",
+          "link": { "kind": "page", "multiple": true }
+        },
+        {
+          "id": "lager",
+          "name": "Lagerplatz",
+          "type": "link",
+          "link": {
+            "kind": "entry",
+            "multiple": false,
+            "table": null,
+            "outside": {
+              "base": {
+                "id": "00000000-0000-4000-8000-000000000002",
+                "name": "Lager"
+              },
+              "table": { "name": "Plätze" },
+              "field": { "name": "Geräte" }
+            }
+          }
+        },
+        {
+          "id": "tage",
+          "name": "Verliehene Tage",
+          "type": "lookup",
+          "lookup": {
+            "link": "ausleihen",
+            "aggregation": "sum",
+            "field": "dauer"
+          }
+        },
+        {
+          "id": "anzahl",
+          "name": "Anzahl Ausleihen",
+          "type": "lookup",
+          "lookup": {
+            "link": "ausleihen",
+            "aggregation": "count",
+            "field": null
+          }
+        },
+        {
+          "id": "regal",
+          "name": "Regal",
+          "type": "lookup",
+          "lookup": {
+            "link": "lager",
+            "aggregation": "list",
+            "field": null,
+            "outside": {
+              "base": {
+                "id": "00000000-0000-4000-8000-000000000002",
+                "name": "Lager"
+              },
+              "table": { "name": "Plätze" },
+              "field": { "name": "Regal" }
+            },
+            "type": "text"
+          }
+        },
+        {
+          "id": "verborgen",
+          "name": "Verborgen",
+          "type": "lookup",
+          "lookup": { "link": "lager", "aggregation": null }
+        },
+        { "id": "angelegt", "name": "Angelegt am", "type": "created_at" },
+        { "id": "angelegt_von", "name": "Angelegt von", "type": "created_by" },
+        { "id": "geaendert", "name": "Geändert am", "type": "updated_at" },
+        { "id": "geaendert_von", "name": "Geändert von", "type": "updated_by" }
+      ],
+      "entries": [
+        {
+          "id": "g1",
+          "description": "Liegt oben",
+          "values": {
+            "name": "Bohrmaschine",
+            "notiz": "Erste Zeile\nzweite Zeile",
+            "preis": 129.5,
+            "rabatt": 12,
+            "stueck": 3,
+            "gekauft": "2025-03-01",
+            "aktiv": true,
+            "zustand": "z1",
+            "arten": ["a1", "a2"],
+            "wart": "p1",
+            "seite": "https://hersteller.test/bohrer",
+            "mail": "hilfe@example.test",
+            "bilder": ["d1", "d2"],
+            "brutto": 154.105,
+            "sterne": 4,
+            "ausleihen": ["l2", "l1"],
+            "zubehoer": ["g2"],
+            "aufgaben": [
+              {
+                "id": "00000000-0000-4000-8000-000000000001",
+                "name": "Bohrer schärfen"
+              }
+            ],
+            "projekt": [{ "name": null }],
+            "seiten": [],
+            "lager": [{ "id": "platz-1", "name": "Regal 1" }],
+            "tage": 9,
+            "anzahl": 2,
+            "regal": ["Nord", 1, true]
+          },
+          "hidden": { "aufgaben": 2, "regal": 1 },
+          "more": { "regal": 3 },
+          "createdAt": "2026-01-02T03:04:05.000Z",
+          "createdBy": "p1",
+          "updatedAt": "2026-02-03T04:05:06.000Z",
+          "updatedBy": "p2"
+        },
+        {
+          "id": "g2",
+          "values": {
+            "name": "Akku",
+            "preis": null,
+            "arten": [],
+            "aktiv": false
+          },
+          "createdBy": null
+        }
+      ]
+    },
+    {
+      "id": "leihe",
+      "name": "Ausleihen",
+      "fields": [
+        { "id": "name", "name": "Wer", "type": "text" },
+        { "id": "dauer", "name": "Dauer", "type": "number" },
+        {
+          "id": "geraet",
+          "name": "Gerät",
+          "type": "link",
+          "link": {
+            "kind": "entry",
+            "multiple": false,
+            "table": "geraete",
+            "otherSide": "ausleihen"
+          }
+        }
+      ],
+      "entries": [
+        {
+          "id": "l1",
+          "values": { "name": "Verein", "dauer": 2, "geraet": ["g1"] }
+        },
+        { "id": "l2", "values": { "name": "Nachbar", "dauer": 7 } }
+      ]
+    }
+  ]
+}

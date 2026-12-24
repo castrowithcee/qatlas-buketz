@@ -1,5 +1,5 @@
-import type { BaseEntry, BasePerson, NumberFormat } from "@/lib/bases";
-import { isCalendarDate } from "@/lib/fields/value";
+import type { BaseEntry, BasePerson } from "@/lib/bases";
+import { readDate, readNumber, readYesNo } from "@/lib/bases/cell-text";
 import { fieldText, textsOf } from "./entry-text";
 import type { EntryField } from "./types";
 
@@ -17,49 +17,6 @@ const AMBIGUOUS = "Das passt auf mehrere Namen.";
 const NO_NUMBER = "Das ist keine Zahl.";
 const NO_DATE =
   "Das ist kein Datum. Möglich sind etwa 31.12.2026 und 2026-12-31.";
-
-/** A sign of a currency or "%" at one of the ends. */
-const UNIT = /^(\p{Sc}|[A-Z]{3})\s*|\s*(\p{Sc}|[A-Z]{3}|%)$/u;
-/** With points between the thousands. */
-const GROUPED = /^[+-]?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/;
-const PLAIN = /^[+-]?\d+([.,]\d+)?(e[+-]?\d+)?$/i;
-
-const signOf = (currency: string) =>
-  new Intl.NumberFormat("de-DE", { style: "currency", currency })
-    .formatToParts(0)
-    .find(({ type }) => type === "currency")?.value;
-
-function takesUnit(unit: string, format: NumberFormat | null): boolean {
-  if (format?.kind === "percent") return unit === "%";
-  if (format?.kind !== "currency") return unit !== "%";
-  return unit === format.currency || unit === signOf(format.currency);
-}
-
-function readNumber(raw: string, format: NumberFormat | null): number | null {
-  const text = raw.trim().replace("\u2212", "-");
-  const [whole = "", before, behind] = UNIT.exec(text) ?? [];
-  const unit = before ?? behind;
-  if (unit !== undefined && !takesUnit(unit, format)) return null;
-  const digits = text.replace(whole, "");
-  const number = GROUPED.test(digits)
-    ? Number(digits.replaceAll(".", "").replace(",", "."))
-    : PLAIN.test(digits)
-      ? Number(digits.replace(",", "."))
-      : NaN;
-  return Number.isFinite(number) ? number : null;
-}
-
-function readDate(text: string): string | null {
-  const [, day, month, year] =
-    /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(text) ?? [];
-  const date = year
-    ? `${year}-${month!.padStart(2, "0")}-${day!.padStart(2, "0")}`
-    : text;
-  return isCalendarDate(date) ? date : null;
-}
-
-const YES = ["ja", "wahr", "true", "x"];
-const NO = ["nein", "falsch", "false"];
 
 type Named = { id: string; name: string };
 /** The ids that a name can stand for. */
@@ -129,11 +86,10 @@ export function readCell(
       return date ? { texts: [date] } : { reason: NO_DATE };
     }
     case "checkbox": {
-      const word = text.toLowerCase();
-      if (YES.includes(word)) return { texts: ["true"] };
-      return NO.includes(word)
-        ? { texts: ["false"] }
-        : { reason: "Möglich sind Ja und Nein." };
+      const answer = readYesNo(text);
+      return answer === null
+        ? { reason: "Möglich sind Ja und Nein." }
+        : { texts: [String(answer)] };
     }
     case "single_select":
     case "person": {

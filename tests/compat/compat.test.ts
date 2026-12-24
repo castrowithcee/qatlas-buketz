@@ -11,6 +11,10 @@ import { z } from "zod";
 import { workspaceExportSchema } from "@/lib/api/endpoints/workspace-export";
 import { PAGE_ARCHIVE_FORMAT_VERSION } from "@/lib/export/page-format";
 import { WORKSPACE_EXPORT_FORMAT_VERSION } from "@/lib/export/workspace-format";
+import {
+  BASE_FORMAT_VERSION,
+  baseFormatSchema,
+} from "@/lib/import/bases/format";
 import { BUKETZ_CSV_MARKER } from "@/lib/import/buketz-csv";
 import { analyzeCsv, convertCsv, type CsvOptions } from "@/lib/import/columns";
 import { decodeCsv } from "@/lib/import/csv";
@@ -52,6 +56,16 @@ const FORMATS: Record<string, Format> = {
       const file = JSON.parse(sample.toString());
       expect(file.formatVersion).toBe(version);
       expect(importFormatSchema.parse(file)).toEqual(file);
+    },
+  },
+  "import-base": {
+    constant: "BASE_FORMAT_VERSION",
+    version: BASE_FORMAT_VERSION,
+    extension: "json",
+    read(sample, version) {
+      const file = JSON.parse(sample.toString());
+      expect(file.formatVersion).toBe(version);
+      expect(baseFormatSchema.parse(file)).toEqual(file);
     },
   },
   "import-csv": {

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { closePool } from "@/lib/db";
 import { queueUnreadFiles, READ_JOB, runScanRound } from "@/lib/files";
+import { BASE_IMPORT_JOB } from "@/lib/import/bases/job";
 import { PAGE_IMPORT_JOB } from "@/lib/import/pages/job";
 import { FETCH_JOB } from "@/lib/link-previews/job";
 import { tellDeadlines } from "@/lib/notifications/deadlines";
@@ -218,7 +219,14 @@ async function main(): Promise<void> {
   await Promise.all([
     runJobs(
       {
-        except: [DELIVERY_JOB, PUSH_JOB, READ_JOB, FETCH_JOB, PAGE_IMPORT_JOB],
+        except: [
+          DELIVERY_JOB,
+          PUSH_JOB,
+          READ_JOB,
+          FETCH_JOB,
+          PAGE_IMPORT_JOB,
+          BASE_IMPORT_JOB,
+        ],
       },
       1,
       scan,
@@ -230,6 +238,7 @@ async function main(): Promise<void> {
     maintainSearchIndex(),
     remindOfDeadlines(),
     runJobs({ only: PAGE_IMPORT_JOB }, 1),
+    runJobs({ only: BASE_IMPORT_JOB }, 1),
   ]);
 
   clearInterval(heartbeat);

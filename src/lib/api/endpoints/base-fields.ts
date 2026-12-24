@@ -26,7 +26,7 @@ const currency = z
   .string()
   .regex(/^[A-Z]{3}$/)
   .meta({ description: "ISO 4217 code." });
-const format = z
+export const numberFormatSchema = z
   .discriminatedUnion("kind", [
     z.strictObject({ kind: z.enum(["plain", "percent"]) }),
     z.strictObject({
@@ -161,7 +161,7 @@ const dependentFields = z.array(
 );
 const scalarResults = [
   z.object({ kind: z.enum(["text", "boolean"]) }),
-  z.object({ kind: z.literal("number"), format }),
+  z.object({ kind: z.literal("number"), format: numberFormatSchema }),
   z.object({
     kind: z.literal("date"),
     time: z.boolean().meta({
@@ -214,7 +214,7 @@ export const baseFieldSchema = z.object({
     .string()
     .meta({ description: "Plain text, empty without one." }),
   type,
-  format: format.nullable().meta({
+  format: numberFormatSchema.nullable().meta({
     description:
       "How a number is shown. null for every type but number and formula. Of a formula null is the format in its result, and another one takes the place of that, also for formulas and lookups that read the field.",
   }),
@@ -241,7 +241,7 @@ export const baseFieldCreationSchema = z.strictObject({
   name,
   description: description.default(""),
   type,
-  format: format.nullable().optional(),
+  format: numberFormatSchema.nullable().optional(),
   link: newLink.optional(),
   lookup: newLookup.optional(),
   formula: formulaInput.optional().meta({
@@ -268,7 +268,7 @@ export const baseFieldChangeSchema = z
     version: versionField,
     name: name.optional(),
     description: description.optional(),
-    format: format.nullable().optional().meta({
+    format: numberFormatSchema.nullable().optional().meta({
       description:
         "null only for type formula, for the format it is calculated with. A formula that no longer results in numbers needs null in the same request, otherwise 400 unfit_format.",
     }),
@@ -291,7 +291,7 @@ export const baseFieldChangeSchema = z
 
 export const baseFormulaCheckSchema = z.strictObject({
   formula: formulaInput,
-  format: format.nullable().optional().meta({
+  format: numberFormatSchema.nullable().optional().meta({
     description:
       "The format the field would get. Without it that of the field named.",
   }),
