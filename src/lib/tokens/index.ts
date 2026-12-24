@@ -227,7 +227,7 @@ export async function createApiToken(
       `INSERT INTO api_token AS t
          (user_id, name, token_hash, prefix, read_only, workspace_ids, project_ids,
           excludes_personal, request_limit, change_limit, concurrency_limit)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11)
        RETURNING ${SUMMARY_COLUMNS}`,
       [
         who.actor.accountId,

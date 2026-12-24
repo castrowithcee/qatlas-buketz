@@ -86,8 +86,13 @@ const readable = (values: Record<string, string>, only?: string) =>
 async function answer(who: Name, path: string): Promise<string> {
   const response = await call(who, "GET", path);
   const text = await response.text();
-  // A cursor of the changes is another one each time.
-  return `${path} ${response.status} ${/\/changes(\?|$)/.test(path) ? text.replace(/"nextCursor":"[^"]*"/, "") : text}`;
+  // A cursor of the changes is another one each time, and the end in the trash counts from now.
+  const varying = /\/changes(\?|$)/.test(path)
+    ? /"nextCursor":"[^"]*"/
+    : path.endsWith("/deletion-preview")
+      ? /"restorableUntil":"[^"]*"/
+      : null;
+  return `${path} ${response.status} ${varying ? text.replace(varying, "") : text}`;
 }
 const forgetRequests = () =>
   admin(`DELETE FROM app.auth_rate_limit WHERE split_part(key, '|', 1) IN
@@ -373,7 +378,7 @@ describe("for everybody who is not invited", () => {
   it("a shorter trash is not counted", () => {
     const counted = () =>
       sql(
-        `SELECT app.unconfirmed_trash_loss('${ws.own}', 1, NULL, true, NULL)`,
+        `SELECT app.unconfirmed_trash_loss('${ws.own}', 1, '"unlimited"', true, NULL)`,
       );
     sql(
       `UPDATE app.page SET deleted_at = now() - interval '5 days' WHERE id = '${trashed}'`,
@@ -420,7 +425,7 @@ describe("a guest who is invited", () => {
 describe("a page of the team that names a hidden one", () => {
   it("shows that there is something without access, and nothing of it", async () => {
     admin(`INSERT INTO app.object_link (workspace_id, source_page_id, target_page_id) VALUES ('${ws.own}', '${team.page}', '${page.id}');
-INSERT INTO app.account_group (workspace_id, name) VALUES ('${ws.own}', 'Runde');`);
+INSERT INTO app.account_group (id, workspace_id, name) VALUES ('${randomUUID()}', '${ws.own}', 'Runde');`);
     const links = await call("colleague", "GET", `/pages/${team.page}/links`);
     const text = await links.text();
     expect(links.status).toBe(200);
@@ -432,6 +437,45 @@ INSERT INTO app.account_group (workspace_id, name) VALUES ('${ws.own}', 'Runde')
       "0",
     );
   });
+});
+
+describe("the export of the workspace", () => {
+  it("holds nothing of it, not even for whoever has it", async () => {
+    forgetRequests();
+    const naming = await ok(
+      call(
+        "member",
+        "POST",
+        `/teamspaces/${team.teamspace}/pages`,
+        newPage("Nennt eine private", `:ref[x]{page="${page.id}"}`),
+      ),
+      201,
+    );
+    await ok(
+      call("member", "PUT", `/pages/${naming.id}/links/page/${page.id}`),
+    );
+    for (const n of ["member", "friend", "owner"] as const) {
+      const exported = await ok<{
+        pages: { id: string; links: object[]; hiddenLinks: number }[];
+        notIncluded: object;
+      }>(call(n, "GET", `/workspaces/${ws.own}/export`));
+      const text = JSON.stringify(exported);
+      for (const id of [area, page.id, linking, trashed, file.id, MARK]) {
+        expect(text, n).not.toContain(id);
+      }
+      const shown = exported.pages.find(({ id }) => id === naming.id);
+      if (n === "friend") expect(shown).toBeUndefined();
+      else {
+        expect(shown, n).toMatchObject({ links: [] });
+        // The one in the text counts as well, once it is followed.
+        expect(shown!.hiddenLinks, n).toBeGreaterThan(0);
+        expect(exported.notIncluded, n).toMatchObject({
+          projects: 0,
+          teamspaces: 0,
+        });
+      }
+    }
+  }, 60_000);
 });
 
 describe("after the invitation and with a token that leaves personal areas out", () => {

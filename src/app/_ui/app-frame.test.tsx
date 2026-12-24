@@ -239,9 +239,11 @@ describe("AppFrame", () => {
     expect(router.push).toHaveBeenLastCalledWith("/admin");
   });
 
-  it("links the settings in the foot only with a right for one of them", () => {
+  it("links the settings in the foot to the first area of the account", () => {
     const link = { name: "Einstellungen" };
-    expect(show("/").queryByRole("link", link)).toBeNull();
+    expect(show("/").getByRole("link", link).getAttribute("href")).toBe(
+      "/workspaces/w/einstellungen/export",
+    );
     cleanup();
     const list = [{ ...workspaces[0]!, canManageMembers: true }];
     expect(
@@ -626,8 +628,9 @@ describe("AppFrame", () => {
       "Exportieren",
       "Link kopieren",
     ]);
-    // What such a member may only read.
+    // The export is in the settings, the rest such a member may only read.
     expect(names("Werk")).toEqual([
+      "Einstellungen",
       "Gruppen",
       "Felder",
       "Kataloge",

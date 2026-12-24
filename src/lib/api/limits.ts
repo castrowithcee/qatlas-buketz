@@ -19,7 +19,10 @@ import { errors, type ApiError, type LimitName } from "./errors";
  */
 
 const WINDOW_SECONDS = 60;
-type CounterName = Exclude<LimitName, "concurrent" | "link_previews">;
+type CounterName = Exclude<
+  LimitName,
+  "concurrent" | "concurrent_exports" | "link_previews"
+>;
 
 const REFUSALS: Record<CounterName | "concurrent", string> = {
   requests: "Too many requests.",
@@ -216,7 +219,7 @@ export function callLimits(
     end: async (response, signal) => {
       if (!release) return response;
       if (
-        endpoint?.responses[200] === "binary" &&
+        (endpoint?.responses[200] === "binary" || endpoint?.streamed) &&
         response.body &&
         !signal.aborted
       ) {

@@ -1,7 +1,8 @@
 /**
- * Downloads of what the actor may read: tasks as CSV, pages as Markdown. Only the operations of
- * the other areas are used, so their access checks apply.
+ * Downloads of what the actor may read: tasks as CSV, pages as Markdown, a workspace as JSON. Only
+ * the operations of the other areas are used, so their access checks apply.
  */
 
 export * from "./pages";
 export { exportTasks, type Download } from "./tasks";
+export { exportWorkspace, type WorkspaceExport } from "./workspace";

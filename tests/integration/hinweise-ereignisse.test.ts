@@ -72,6 +72,7 @@ type Notification = {
   projectId: string | null;
   projectName: string | null;
   teamspaceId: string | null;
+  personalId: string | null;
   taskId: string | null;
   taskTitle: string | null;
   pageId: string | null;
@@ -87,7 +88,7 @@ type Notifications = {
   unread: number;
 };
 const FIELDS =
-  "id,event,events,count,actor,workspaceId,projectId,projectName,teamspaceId,taskId,taskTitle,pageId,pageTitle,commentId,createdOn,createdAt,readAt";
+  "id,event,events,count,actor,workspaceId,projectId,projectName,teamspaceId,personalId,taskId,taskTitle,pageId,pageTitle,commentId,createdOn,createdAt,readAt";
 
 const send = (method: string, path: string, who: Who, body?: object) =>
   fetch(new URL(`/api/v1${path}`, baseUrl), {

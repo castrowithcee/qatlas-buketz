@@ -423,11 +423,7 @@ UPDATE app.auth_user SET two_factor_enabled = true WHERE id = '${ids.admin}';`);
     );
     const path = `/workspaces/${ws.own}/catalogs/page-types`;
     const { data } = await ok<{ data: Doc[] }>(
-      call(
-        "admin",
-        "GET",
-        `${path}?limit=100&fields=id,name,position,active,version`,
-      ),
+      call("admin", "GET", `${path}?limit=100&fields=id,name,active,version`),
     );
     const plain = ({ active, version }: Doc) => ({ active, version });
     const listed = types.map((id) => data.find((it) => it.id === id)!);

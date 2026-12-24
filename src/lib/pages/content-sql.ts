@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { enqueueAfterChange } from "@/lib/jobs";
+import { entryActor, instant } from "@/lib/tasks/sql";
 import type { Source, StoredChange } from "./collab";
 import { FORMAT_VERSION } from "./format/types";
 
@@ -131,6 +132,15 @@ export async function selectSince(
   }
   return { current: stored.current, updates: stored.source.updates };
 }
+
+/** Of a PageVersion, from a row v of page_version. */
+export const VERSION_COLUMNS = `v.number, v.title, v.type_id AS type, v.reason, v.name, v.format, v.revision,
+  (SELECT COALESCE(json_agg(${entryActor("a", "account_id")} ORDER BY a.position), '[]'::json)
+     FROM page_version_actor a WHERE a.page_id = v.page_id AND a.number = v.number) AS actors,
+  ${instant("v.created_at")} AS "createdAt"`;
+/** An entry that only tells of a new title or type is no version. */
+export const VERSION_HAS_CONTENT =
+  "(v.content IS NOT NULL OR v.blocks IS NOT NULL)";
 
 export type PageRow = { id: string; workspaceId: string };
 
