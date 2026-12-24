@@ -12,6 +12,9 @@ export {
 /** How many entries of a table one call may write. */
 export const MAX_WRITTEN_ENTRIES = 1000;
 
+/** Of one field, as far as an import or a conversion adds them. */
+export const MAX_FIELD_OPTIONS = 1_000;
+
 /** How many of the links of a field come with the name of what they lead to. */
 export const MAX_NAMED_LINKS = 100;
 

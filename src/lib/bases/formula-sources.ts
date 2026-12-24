@@ -86,6 +86,8 @@ export class EntrySources {
   private readonly values = new Map<string, Map<string, unknown>>();
   /** Why a kept formula has no value, the same way. */
   private readonly problems = new Map<string, Map<string, string>>();
+  /** By field, the entries whose value is still to be converted or calculated from one that is. */
+  private readonly pending = new Map<string, Set<string>>();
   private readonly links = new Map<string, Map<string, Linked>>();
   /** Of links and lookups, which can be long lists that many entries read. */
   private readonly known = new Map<string, Map<string, FormulaInput>>();
@@ -210,8 +212,9 @@ export class EntrySources {
       waits: boolean;
       errors: Record<string, { message: string }> | null;
       values: unknown[];
+      pending: string[] | null;
     }>(
-      `SELECT id, waits, errors, "values" FROM app.base_formula_values($1, $2::uuid[], $3::uuid[], $4::jsonb, $5)`,
+      `SELECT id, waits, errors, "values", pending FROM app.base_formula_values($1, $2::uuid[], $3::uuid[], $4::jsonb, $5)`,
       [
         tableId,
         uuids(fields.map(({ id }) => id)),
@@ -227,10 +230,11 @@ export class EntrySources {
     const kept = fields.filter(({ type }) => type === "formula");
     const waiting: string[] = [];
     const ids: string[] = [];
-    for (const { id, waits, errors, values } of rows) {
+    for (const { id, waits, errors, values, pending } of rows) {
       if (this.pace.isDue()) await this.pace.rest();
       if (id === null) throw new TooSlow();
       ids.push(id);
+      for (const fieldId of pending ?? []) this.setPending(fieldId, id);
       values.forEach((value, at) => {
         if (value === null) return;
         maps[at]!.set(
@@ -246,6 +250,11 @@ export class EntrySources {
       await this.calculateWaiting(waiting.slice(at, at + FRESH_PART), kept);
     }
     return ids;
+  }
+
+  private setPending(fieldId: string, entryId: string) {
+    const entries = this.pending.get(fieldId) ?? new Set<string>();
+    this.pending.set(fieldId, entries.add(entryId));
   }
 
   private setProblems(
@@ -267,8 +276,9 @@ export class EntrySources {
     for (const sources of await selectSources(this.client, ids, false)) {
       const results = await calculateEntries(sources, this.pace.until);
       if (results.length < sources.entries.length) throw new TooSlow();
-      for (const { id, values, errors } of results) {
+      for (const { id, values, errors, unavailable = [] } of results) {
         this.setProblems(id, kept, errors);
+        for (const fieldId of unavailable) this.setPending(fieldId, id);
         for (const { id: fieldId } of kept) {
           const value = values[fieldId];
           if (value !== undefined) mapOf(this.values, fieldId).set(id, value);
@@ -346,6 +356,7 @@ export class EntrySources {
 
   private ownOf(field: PlannedField, entryId: string): FormulaInput {
     if (field.type === "formula" && !field.formula?.stored) return UNAVAILABLE;
+    if (this.pending.get(field.id)?.has(entryId)) return UNAVAILABLE;
     const problem = this.problems.get(field.id)?.get(entryId);
     return problem === undefined
       ? ownValue(field, this.values.get(field.id)?.get(entryId), this.named)
@@ -387,7 +398,10 @@ export class EntrySources {
     if (!ids || !lookup?.aggregation) return UNAVAILABLE;
     if (lookup.aggregation === "count") return ids.length;
     const target = lookup.target && this.byId.get(lookup.target.fieldId);
-    if (!target) return UNAVAILABLE;
+    const pending = target && this.pending.get(target.id);
+    if (!target || (pending && ids.some((id) => pending.has(id)))) {
+      return UNAVAILABLE;
+    }
     if (lookup.aggregation === "list") {
       return ids
         .filter((id) => !this.problems.get(target.id)?.has(id))

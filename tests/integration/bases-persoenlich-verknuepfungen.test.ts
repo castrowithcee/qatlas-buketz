@@ -22,6 +22,7 @@ import {
   listFormulasUsing,
   listLackingBaseFields,
   listLinkingEntries,
+  previewBaseConversion,
   previewBaseEntriesDeletion,
   previewBaseFieldDeletion,
   previewBaseTableDeletion,
@@ -551,6 +552,25 @@ INSERT INTO app.base_entry_link_with_trash (field_id, base_id, entry_id, target_
 });
 
 describe("a change of the team", () => {
+  it("counts no formula of a personal area when it converts a field", async () => {
+    for (const n of others) {
+      const { preview } = got(
+        await previewBaseConversion(
+          actor(n),
+          orders.base,
+          orders.id,
+          amount,
+          "text",
+        ),
+        "ok",
+      );
+      expect(preview.formulas, n).toMatchObject({
+        fields: [{ id: twice }],
+        hidden: 0,
+      });
+    }
+  });
+
   it("is not held up by a formula in a personal area, which then no longer fits", async () => {
     const at = [colleague, orders.base, orders.id] as const;
     const lacks = async () =>

@@ -567,7 +567,7 @@ AS $$
          CASE WHEN e.visible THEN 0 ELSE o.total END
     FROM ends e
     LEFT JOIN LATERAL (
-     SELECT f.id, f.type FROM app.base_field f
+     SELECT f.id, f.type, f.conversion_id FROM app.base_field f
       WHERE f.table_id = e.other_table_id ORDER BY f.position, f.id LIMIT 1) first ON true
     JOIN app.base_entry b ON e.other_kind = 'entry' AND b.id = ANY (entries) AND b.table_id = t
    CROSS JOIN LATERAL (
@@ -576,8 +576,8 @@ AS $$
             jsonb_agg(l.id ORDER BY l.place, l.id) FILTER (WHERE e.visible) AS targets
        FROM app.base_linked_ids(b.id, e.link_id, e.outgoing) l) o
    CROSS JOIN LATERAL (
-     SELECT jsonb_agg(jsonb_build_object('id', x.id, 'name', app.base_entry_name(first.id, first.type, x.doc))
-                      ORDER BY l.place, l.id) AS named
+     SELECT jsonb_agg(jsonb_build_object('id', x.id, 'name', app.base_entry_name(
+                        first.id, first.type, x.doc, first.conversion_id, x.converted)) ORDER BY l.place, l.id) AS named
        FROM (SELECT * FROM app.base_linked_ids(b.id, e.link_id, e.outgoing) i
               WHERE e.visible ORDER BY i.place, i.id LIMIT names) l
        JOIN app.base_entry x ON x.id = l.id) n
