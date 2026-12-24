@@ -20,6 +20,12 @@ export {
   type SharedSubpage,
   type SharedSubpages,
 } from "./page";
+export {
+  publicThrough,
+  type PublicMarks,
+  type PublicThrough,
+} from "./public-tree";
+export * from "./publish";
 export type { PageShare, ShareHolder, ShareRole } from "./shared";
 export * from "./with-me";
 export * from "./write";

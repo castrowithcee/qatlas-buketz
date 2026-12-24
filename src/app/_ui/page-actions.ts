@@ -147,6 +147,10 @@ export type PageAnswer = { message: string } & (
         PageMovePreview,
         { status: "ok" }
       >["losingReaders"];
+      newHistoryReaders: Extract<
+        PageMovePreview,
+        { status: "ok" }
+      >["newHistoryReaders"];
       files: ShownFiles;
       endingShares: EndingShares;
     }
@@ -326,9 +330,11 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
   if (preview.status !== "ok") return placeRefusal(preview.status);
   const { pages, newReaders, losingReaders, losesAccess, endingShares } =
     preview;
+  const { newHistoryReaders } = preview;
   const files = shownFiles(preview.files);
   const readers = newReaders.map(({ id }) => id).sort();
   const losers = losingReaders.map(({ id }) => id).sort();
+  const history = newHistoryReaders.map(({ id }) => id).sort();
   const shown = {
     status: "preview" as const,
     message: "",
@@ -338,18 +344,21 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
       pages,
       readers,
       losers,
+      history,
       seenFiles(files),
       seenShares(endingShares),
     ]),
     pages,
     newReaders,
     losingReaders,
+    newHistoryReaders,
     files,
     endingShares,
   };
   const intent = field(form, "intent");
   const isPlain =
     readers.length === 0 &&
+    history.length === 0 &&
     !losesAccess &&
     files.left.length + files.leftHidden === 0;
   if (intent === "preview" || (intent === "drop" && !isPlain)) {

@@ -152,7 +152,8 @@ async function selectResults(
   const found = new Map<string, Omit<EntryResults, "id">>(
     rows.flatMap(({ id, waits, ...results }) => (waits ? [] : [[id, results]])),
   );
-  const waiting = rows.filter(({ waits }) => waits).map(({ id }) => id);
+  const waits = new Set(rows.flatMap(({ id, waits }) => (waits ? [id] : [])));
+  const waiting = entries.map(({ id }) => id).filter((id) => waits.has(id));
   if (waiting.length === 0) return found;
   const all = await selectSources(client, waiting, false);
   const until = performance.now() + BUDGET_MS;

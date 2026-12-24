@@ -1,5 +1,6 @@
 import { Chip } from "@/app/_ui/chip";
 import { DataTable } from "@/app/_ui/data-table";
+import { ProjectHandoverHost, ProjectHandoverMenu } from "@/app/_ui/handover";
 import { Disclosure } from "@/app/_ui/section";
 import { projectPath } from "@/lib/auth/routes";
 import type { OwnProject } from "@/lib/projects";
@@ -56,29 +57,34 @@ export function PersonalProjects({
       href={({ id }) => projectPath(workspaceId, id)}
       icon={(project) => <ProjectSign project={project} />}
       subline={projectSubline}
+      menu={({ id, name, version }) => (
+        <ProjectHandoverMenu project={{ id, name, version }} />
+      )}
     />
   );
   return (
-    <section data-wide className="flex flex-col gap-1">
-      <div className="flex min-h-9 items-center justify-between gap-2">
-        <h2 className="text-sm font-[650]">
-          Projekte <span className="text-muted">{active.length}</span>
-        </h2>
-        {canCreate && <NewProjectButton workspaceId={workspaceId} />}
-      </div>
-      {active.length > 0 ? (
-        table("Eigene Projekte", active)
-      ) : (
-        <p className="text-muted text-sm">Noch keine Projekte.</p>
-      )}
-      {archived.length > 0 && (
-        <Disclosure
-          summary={`Archiviert (${archived.length})`}
-          summaryClass="flex text-sm"
-        >
-          {table("Archivierte eigene Projekte", archived)}
-        </Disclosure>
-      )}
-    </section>
+    <ProjectHandoverHost workspaceId={workspaceId}>
+      <section data-wide className="flex flex-col gap-1">
+        <div className="flex min-h-9 items-center justify-between gap-2">
+          <h2 className="text-sm font-[650]">
+            Projekte <span className="text-muted">{active.length}</span>
+          </h2>
+          {canCreate && <NewProjectButton workspaceId={workspaceId} />}
+        </div>
+        {active.length > 0 ? (
+          table("Eigene Projekte", active)
+        ) : (
+          <p className="text-muted text-sm">Noch keine Projekte.</p>
+        )}
+        {archived.length > 0 && (
+          <Disclosure
+            summary={`Archiviert (${archived.length})`}
+            summaryClass="flex text-sm"
+          >
+            {table("Archivierte eigene Projekte", archived)}
+          </Disclosure>
+        )}
+      </section>
+    </ProjectHandoverHost>
   );
 }

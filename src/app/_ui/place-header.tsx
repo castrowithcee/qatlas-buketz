@@ -14,7 +14,9 @@ import { Chip } from "./chip";
 import { COPY, copyLink } from "./copy-link";
 import { DeletePlaceSheet } from "./delete-place";
 import { Notice } from "./form";
+import { HandoverProjectSheet } from "./handover";
 import { Icon } from "./icons";
+import { useOwnPlaces } from "./own-places";
 import { Menu } from "./menu";
 import { PageHeader } from "./page-header";
 import { PlaceActionSlot } from "./place-action";
@@ -89,6 +91,8 @@ export function PlaceHeader({
   const pathname = usePathname();
   const script = useScript();
   const openSymbol = useSymbolWindow();
+  const isOwn = useOwnPlaces().own.has(place.id);
+  const [handsOver, setHandsOver] = useState(false);
   const view = usePlaceView(kind);
   /** As it was when renaming began, so that a change of others is noticed. */
   const [renaming, setRenaming] = useState<{
@@ -133,12 +137,23 @@ export function PlaceHeader({
       // There is no way back for a project.
       if (kind === "project") setConfirming(true);
       else await archive();
+    } else if (id === "handover") {
+      setHandsOver(true);
     } else if (id === DELETE.id) {
       setDeleting(true);
     } else if (id === COPY.id) {
       const { tone, text } = await copyLink(home);
       tell(tone, text);
     } else router.push(id);
+  }
+
+  const items = placeItems(kind, workspaceId, place, canManage, canAddPages);
+  if (kind === "project" && isOwn) {
+    items.splice(
+      items.findIndex(({ id }) => id === COPY.id),
+      0,
+      { id: "handover", label: "Ans Team übergeben", icon: "users" },
+    );
   }
 
   // A page has its own way back.
@@ -192,16 +207,7 @@ export function PlaceHeader({
                 <Menu
                   label={`Aktionen für ${KIND_NAMES[kind]} ${place.name}`}
                   look="quiet"
-                  items={withWatch(
-                    placeItems(
-                      kind,
-                      workspaceId,
-                      place,
-                      canManage,
-                      canAddPages,
-                    ),
-                    watch.items,
-                  )}
+                  items={withWatch(items, watch.items)}
                   onSelect={(id) => void select(id)}
                   onToggle={watch.load}
                 />
@@ -249,6 +255,13 @@ export function PlaceHeader({
           name={place.name}
           onClose={() => setConfirming(false)}
           onConfirm={() => void archive()}
+        />
+      )}
+      {handsOver && (
+        <HandoverProjectSheet
+          workspaceId={workspaceId}
+          project={place}
+          onClose={() => setHandsOver(false)}
         />
       )}
       {deleting && (

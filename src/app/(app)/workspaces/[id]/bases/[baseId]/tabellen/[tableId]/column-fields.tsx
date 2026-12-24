@@ -1,5 +1,6 @@
 "use client";
 
+import { DeleteBaseSheet } from "@/app/_ui/delete-base";
 import { useDisplay } from "@/app/_ui/display-context";
 import { shownColumns } from "@/app/_ui/display-options";
 import { CreateFieldSheet, EditFieldSheet } from "./felder/field-sheets";
@@ -13,7 +14,8 @@ export type ManagedFields = {
 /** What was chosen in the menu of a column. */
 export type ColumnTask =
   | { kind: "insert"; column: string; side: "left" | "right" }
-  | { kind: "edit"; column: string; part?: "description" };
+  | { kind: "edit"; column: string; part?: "description" }
+  | { kind: "delete"; column: string };
 
 /** The forms behind the menus of the columns, as they are on the page of the fields. */
 export function ColumnFields({
@@ -29,6 +31,25 @@ export function ColumnFields({
   const close = () => onTask(null);
   const { column } = task;
   const at = fields.findIndex(({ id }) => id === column);
+  if (task.kind === "delete") {
+    const field = fields[at];
+    return (
+      field && (
+        <DeleteBaseSheet
+          key={column}
+          target={{
+            kind: "field",
+            baseId: place.baseId,
+            tableId: place.tableId,
+            fieldId: field.id,
+            version: field.version,
+          }}
+          name={field.name}
+          onClose={close}
+        />
+      )
+    );
+  }
   if (task.kind === "edit") {
     // A new one comes with the next state of the page.
     const field = fields[at];

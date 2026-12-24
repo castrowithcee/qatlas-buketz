@@ -77,7 +77,7 @@ export function BoardTile({
                 // Not before it is opened: the page of a board brings much with it.
                 prefetch={false}
                 onClick={() => rememberOpened(href)}
-                className="min-w-0 wrap-anywhere after:absolute after:inset-0"
+                className="flex min-w-0 items-center wrap-anywhere after:absolute after:inset-0"
               >
                 {name}
               </Link>

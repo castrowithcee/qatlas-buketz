@@ -19,6 +19,7 @@ import { download } from "./download";
 import { dropZone, type Drop, type DropZone } from "./drag";
 import { Notice } from "./form";
 import { Menu } from "./menu";
+import { useOwnPlaces } from "./own-places";
 import { pageAction, type PageAnswer } from "./page-actions";
 import {
   DeleteSheet,
@@ -26,6 +27,7 @@ import {
   ParentSheet,
   PlaceSheet,
   RenameSheet,
+  TeamSheet,
   TypeSheet,
 } from "./page-sheets";
 import {
@@ -49,6 +51,7 @@ const SHEETS = {
   type: TypeSheet,
   parent: ParentSheet,
   place: PlaceSheet,
+  team: TeamSheet,
   drop: DropSheet,
   remove: DeleteSheet,
 };
@@ -523,6 +526,7 @@ export function PageMenu({
   const [used, setUsed] = useState(false);
   const isPulled = useContext(RowPulled);
   const openSymbol = useSymbolWindow();
+  const isOwn = useOwnPlaces().own.has(place.id);
   const parent = parents.at(-1) ?? null;
   const way = parents.map(({ id }) => id);
   const editItems = (
@@ -600,6 +604,16 @@ export function PageMenu({
         icon: "projects" as const,
         run: () => open("place", page, parent),
       },
+      ...(isOwn
+        ? [
+            {
+              id: "team",
+              label: "Ans Team übergeben",
+              icon: "users" as const,
+              run: () => open("team", page, parent),
+            },
+          ]
+        : []),
     ];
   };
   const shareItems = share

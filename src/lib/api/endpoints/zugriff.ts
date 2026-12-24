@@ -213,7 +213,7 @@ export const projectSchema = z.object({
   name: z.string(),
   personalAreaId: z.uuid().nullable().meta({
     description:
-      "The personal area the project lies in, for good: only its owner and accounts invited into the project see it, no owner of the workspace. null for a project of the team.",
+      "The personal area the project lies in, until its owner hands it over to the team: only its owner and accounts invited into the project see it, no owner of the workspace. null for a project of the team.",
   }),
   archived: z.boolean(),
   version: z.int().meta({ description: "Needed to change the project." }),
@@ -356,8 +356,7 @@ export const projectCreationSchema = z.strictObject({
     description: "1 to 100 characters after trimming.",
   }),
   personal: z.literal(true).meta({
-    description:
-      "Creates it in the personal area of the calling account, where it stays.",
+    description: "Creates it in the personal area of the calling account.",
   }),
 });
 

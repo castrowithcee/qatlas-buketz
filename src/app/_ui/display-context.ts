@@ -11,6 +11,7 @@ export type ColumnActions = {
   /** Adds one beside a column. */
   insert: (column: string, side: "left" | "right") => void;
   edit: (column: string, part?: "description") => void;
+  remove: (column: string) => void;
 };
 
 export type Display = {
