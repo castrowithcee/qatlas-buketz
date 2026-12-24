@@ -23,18 +23,26 @@ export const DEFAULT_APP_STATE: BoardAppState = {
   gridModeEnabled: false,
 };
 
+/** In place of the ID of a file that whoever gets the file must not learn of. It names no file. */
+const HIDDEN_FILE = "hidden";
+
 /**
  * Takes the elements as they are shown. The images stay in the storage: the file names them by their ID, and
- * `fileIds` lists the ones the caller needs.
+ * `fileIds` lists the ones the caller needs. Those that `mayName` denies are left out of both.
  */
 export function writeExcalidraw(
   elements: readonly BoardElement[],
   appState: BoardAppState = DEFAULT_APP_STATE,
+  mayName: (fileId: string) => boolean = () => true,
 ): { json: string; fileIds: string[] } {
   const fileIds = new Set<string>();
-  const written = elements.map((element) => {
-    const fileId = element.type === "image" ? fileOf(element) : undefined;
-    if (fileId) fileIds.add(fileId);
+  const written = elements.map((shown) => {
+    const file = fileOf(shown);
+    const isHidden = file !== undefined && !mayName(file);
+    const element = isHidden ? withFile(shown, undefined) : shown;
+    const isImage = element.type === "image";
+    if (isImage && file && !isHidden) fileIds.add(file);
+    const fileId = isImage ? (isHidden ? HIDDEN_FILE : file) : undefined;
     return {
       boundElements: null,
       ...complete(element),

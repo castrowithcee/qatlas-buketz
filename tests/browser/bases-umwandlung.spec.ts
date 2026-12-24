@@ -87,11 +87,14 @@ test("turns a text field into a choice with the keyboard alone", async ({
   ).toBeVisible();
 
   await page.goto(base.path);
-  const table = page.getByRole("table", { name: "Einträge" });
+  const value = (name: string) =>
+    page
+      .getByRole("table", { name: "Einträge" })
+      .getByRole("button", { name, exact: true });
   await expect(async () => {
     await reload(page);
-    await expect(table.getByText("Möbel")).toBeVisible({ timeout: 2000 });
-    await expect(table.getByText("Werkzeug")).toHaveCount(2, { timeout: 2000 });
+    await expect(value("Möbel")).toHaveCount(1, { timeout: 2000 });
+    await expect(value("Werkzeug")).toHaveCount(2, { timeout: 2000 });
   }).toPass();
 });
 

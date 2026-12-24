@@ -1,5 +1,10 @@
 import type { Actor } from "@/lib/auth/actor";
-import { listBoardsForExport, readBoardForExport } from "@/lib/boards";
+import {
+  listBoardsForExport,
+  listBoardVersionsForExport,
+  readBoardForExport,
+  readBoardVersionForExport,
+} from "@/lib/boards";
 import { CATALOGS, listCatalogPage, type Catalog } from "@/lib/catalogs";
 import type { EntryCursor } from "@/lib/db/entries";
 import {
@@ -54,7 +59,11 @@ export type ExportContext = {
   enterPlaces: (placeIds: string[]) => Promise<void>;
   /** Learns of every version of a file that the list of files names as the current one. */
   onFile?: (fileId: string, version: number) => void;
+  /** Learns of every board of the list of boards. */
+  onBoard?: (board: ListedBoard) => void;
 };
+
+export type ListedBoard = { id: string; name: string; placeId: string };
 
 const PAGE = 100;
 /** Their descriptions can be long. */
@@ -344,10 +353,9 @@ async function* pages(
         versions: seesHistory
           ? new StreamedList(
               withContent(
-                actor,
-                found.id,
                 notingTypes(named, versions(found.id)),
-                scope,
+                ({ number }) =>
+                  readPageVersionForExport(actor, found.id, number, scope),
               ),
             )
           : null,
@@ -361,6 +369,7 @@ async function* boards({
   workspaceId,
   scope,
   enterPlaces,
+  onBoard,
 }: ExportContext) {
   for await (const page of allPages(async (after: string | null) => {
     const { items, next } = await listBoardsForExport(
@@ -371,14 +380,41 @@ async function* boards({
     );
     return { items: [items], next };
   })) {
-    await enterPlaces(placesOf(page));
-    for (const board of page) {
-      const content = await readBoardForExport(actor, board.id);
+    await enterPlaces(placesOf(page.map(({ board }) => board)));
+    const versions = entriesByOwner(
+      allPages((after: EntryCursor | null) =>
+        listBoardVersionsForExport(
+          actor,
+          page
+            .filter(({ seesHistory }) => seesHistory)
+            .map(({ board }) => board.id),
+          { limit: PAGE, after },
+        ),
+      ),
+    );
+    for (const { board, seesHistory } of page) {
+      const { id, name } = board;
+      onBoard?.({ id, name, placeId: placesOf([board])[0]! });
+      const content = await readBoardForExport(actor, id, scope);
       if (!content) throw new Error("A listed board cannot be read");
       yield {
         ...board,
-        symbol: await exportedSymbol(actor, board.id),
+        symbol: await exportedSymbol(actor, id),
         ...rawContent(content),
+        versions: seesHistory
+          ? new StreamedList(
+              withContent(versions(id), async ({ number }) => {
+                const found = await readBoardVersionForExport(
+                  actor,
+                  id,
+                  number,
+                  scope,
+                );
+                if (!found) throw new Error("A listed version cannot be read");
+                return found;
+              }),
+            )
+          : null,
       };
     }
   }
@@ -391,19 +427,11 @@ const rawContent = <T extends { content: string | null }>(found: T) => ({
 
 /** One content at a time, because each can have some megabytes. */
 async function* withContent<T extends { number: number }>(
-  actor: Actor,
-  pageId: string,
   versions: AsyncIterable<T>,
-  scope: ExportScope | undefined,
+  read: (version: T) => Promise<{ content: string | null }>,
 ) {
   for await (const version of versions) {
-    const content = await readPageVersionForExport(
-      actor,
-      pageId,
-      version.number,
-      scope,
-    );
-    yield { ...version, ...rawContent(content) };
+    yield { ...version, ...rawContent(await read(version)) };
   }
 }
 

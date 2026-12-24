@@ -273,6 +273,9 @@ function Preview({ preview }: { preview: ShownConversion }) {
     formulas,
     views,
   } = preview;
+  /** The preview has numbers with a point, as the API does. */
+  const written = (text: string) =>
+    preview.type === "number" ? text.replace(".", ",") : text;
   return (
     <>
       {values.total === 0 ? (
@@ -311,7 +314,7 @@ function Preview({ preview }: { preview: ShownConversion }) {
             <li key={text} className="whitespace-pre-wrap">
               Vorher: {text}
               <br />
-              Nachher: {newText}
+              Nachher: {written(newText)}
             </li>
           ))}
         </Listed>
@@ -356,7 +359,7 @@ function Preview({ preview }: { preview: ShownConversion }) {
           Standardwert: {defaultValue.text}{" "}
           {defaultValue.newText === null
             ? "wird entfernt."
-            : `wird zu ${defaultValue.newText}.`}
+            : `wird zu ${written(defaultValue.newText)}.`}
         </p>
       )}
       {formulas.fields.length > 0 && (
