@@ -36,6 +36,21 @@ export const errorSchema = z.object({
         description:
           "The first of the tasks that keep files where they are, only with code file_attached.",
       }),
+    refused: z
+      .array(
+        z.object({
+          id: z.string(),
+          code: z.enum(["not_found", "forbidden", "version_conflict"]),
+          currentVersion: z.int().optional().meta({
+            description: "Only with code version_conflict.",
+          }),
+        }),
+      )
+      .optional()
+      .meta({
+        description:
+          "Which of several named objects keep the others from being changed, only with code items_refused.",
+      }),
     current: z
       .object({ description: z.string(), descriptionRevision: z.int() })
       .optional()
