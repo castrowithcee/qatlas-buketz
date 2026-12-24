@@ -17,6 +17,7 @@ import { Icon } from "@/app/_ui/icons";
 import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { Status } from "@/app/_ui/status";
 import { offerUndo } from "@/app/_ui/undo";
+import { useWatch, withWatch, type Tell } from "@/app/_ui/watch";
 import { taskPath } from "@/lib/auth/routes";
 import { restoreTaskAction } from "../einstellungen/papierkorb/actions";
 import type { TaskDate } from "@/lib/tasks/rules";
@@ -68,6 +69,7 @@ type TaskMenus = {
   people: Record<string, Choice[]>;
   /** A choice was made in the menu of this entry. */
   begin: (entry: string) => void;
+  tell: Tell;
   assign: (task: MenuTask, person: string) => void;
   copy: (task: MenuTask) => void;
   ask: (what: Asked, task: MenuTask) => void;
@@ -190,6 +192,7 @@ export function TaskMenusProvider({
       used.current = entry;
       setSaid(null);
     },
+    tell: (tone, text) => setSaid({ tone, text }),
     assign: (task, person) => void assign(task, person),
     copy: async ({ projectId, id }) =>
       setSaid(await copyLink(taskPath(workspaceId, projectId, id))),
@@ -411,7 +414,8 @@ export function TaskItemMenu({
 }) {
   const menus = useContext(Context);
   if (!menus) throw new Error("outside of TaskMenusProvider");
-  const { statuses, people, begin, assign, copy, ask } = menus;
+  const { statuses, people, begin, tell, assign, copy, ask } = menus;
+  const watch = useWatch({ kind: "task", id: task.id }, tell);
   const setStatus = useSetStatus();
   const move = useMove();
   const projectMove = useProjectMove();
@@ -516,6 +520,7 @@ export function TaskItemMenu({
   function select(id: string) {
     if (level === null && id in LEVELS) return setLevel(id as Level);
     begin(entry);
+    if (level === null && watch.select(id)) return;
     if (id === TO_PROJECT) return projectMove!.open(entry);
     if (level === "status") {
       if (id !== task.status) setStatus(task.id, task.version, id);
@@ -536,10 +541,11 @@ export function TaskItemMenu({
       <Menu
         label={`${level ? LEVELS[level] : "Aktionen für"} ${task.title}`}
         look="quiet"
-        items={items}
+        items={level === null ? withWatch(items, watch.items) : items}
         onSelect={select}
         searchable
         onToggle={(isOpen) => {
+          watch.load(isOpen);
           if (!isOpen) setLevel(null);
         }}
       />

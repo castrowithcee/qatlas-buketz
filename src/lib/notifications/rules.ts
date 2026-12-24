@@ -38,7 +38,8 @@ export type DeadlineKind = (typeof DEADLINE_KINDS)[number];
 export const WATCH_STATES = ["watching", "muted", "none"] as const;
 export type WatchState = (typeof WATCH_STATES)[number];
 /** What can be watched. */
-export type WatchedKind = "task" | "page" | "project";
+export const WATCHED_KINDS = ["task", "page", "project"] as const;
+export type WatchedKind = (typeof WATCHED_KINDS)[number];
 
 /** As in app.notify_mentions and app.tell_mentions. */
 export const MAX_MENTIONS = 50;
