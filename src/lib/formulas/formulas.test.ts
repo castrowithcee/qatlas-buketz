@@ -492,6 +492,16 @@ describe("the stored form", () => {
     ),
   });
 
+  it("lists the fields of a table that can be seen, also those that share a name", () => {
+    const listed = place.schema.fields("wares");
+    const seen = FIELDS.filter(
+      ({ tableId, state }) => tableId === "wares" && !state,
+    );
+    expect(listed).toEqual(seen);
+    expect(listed.filter(({ name }) => name === "Zwilling")).toHaveLength(2);
+    expect(place.schema.fields("elsewhere")).toEqual([]);
+  });
+
   it("follows a field to its new name", () => {
     const { stored } = check("Preis * Hersteller.Umsatz");
     const at = renamed({

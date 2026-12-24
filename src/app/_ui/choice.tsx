@@ -89,6 +89,7 @@ export function Segmented<T extends string>({
   defaultValue,
   onChange,
   compact = false,
+  disabled,
 }: {
   label: string;
   name: string;
@@ -99,9 +100,10 @@ export function Segmented<T extends string>({
   onChange?: (id: T) => void;
   /** In a bar above some content: its label is only read aloud. */
   compact?: boolean;
+  disabled?: boolean;
 }) {
   return (
-    <fieldset className="min-w-0">
+    <fieldset className="min-w-0 disabled:opacity-60" disabled={disabled}>
       <legend className={compact ? "sr-only" : "mb-1 text-sm"}>{label}</legend>
       <div
         className={
