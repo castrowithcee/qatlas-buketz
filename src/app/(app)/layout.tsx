@@ -30,8 +30,10 @@ export default async function AppLayout({
           canManageCatalogs,
           canCreate,
           canCreateTeamspace,
+          canCreateBase,
           projects,
           teamspaces,
+          bases,
         }) => ({
           id,
           name,
@@ -40,8 +42,10 @@ export default async function AppLayout({
           canManageCatalogs,
           canCreate,
           canCreateTeamspace,
+          canCreateBase,
           projects,
           teamspaces,
+          bases,
         }),
       )}
     >

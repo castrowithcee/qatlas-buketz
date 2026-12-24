@@ -11,7 +11,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readChanges, writeChange } from "@/app/_ui/local-changes";
 import { handOver } from "@/app/_ui/own-text";
-import { dropUnsent, taskKey, useSave } from "@/app/_ui/use-save";
+import { dropUnsent, projectKey, taskKey, useSave } from "@/app/_ui/use-save";
 import { noteShownPage } from "@/app/_ui/page-tree-store";
 import { NotFoundPage } from "./not-found-page";
 
@@ -78,6 +78,23 @@ describe("NotFoundPage", () => {
     enter("two", "Zwei");
     await open("/workspaces/w/projekte/p/board", 404);
     expect(offered()).toEqual(["Eins", "Zwei"]);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("offers what was entered in the tables of a lost base", async () => {
+    const { result, unmount } = renderHook(() =>
+      useSave<Record<string, string[]>>({
+        key: `${projectKey("a", "b")}table:t:entry:e:field.f`,
+        value: { f: [] },
+        version: 0,
+        send: () => new Promise<never>(() => {}),
+      }),
+    );
+    act(() => result.current.edit({ f: ["Eins"] }));
+    unmount();
+    await open("/workspaces/w/bases/b/tabellen/t", 404);
+    expect(fetched).toHaveBeenCalledWith("/api/v1/bases/b?fields=id");
+    expect(offered()).toEqual(["Eins"]);
     expect(sessionStorage.length).toBe(0);
   });
 

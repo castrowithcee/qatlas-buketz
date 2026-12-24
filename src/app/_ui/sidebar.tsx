@@ -16,7 +16,7 @@ import {
   type NavEntry,
   type NavWorkspace,
 } from "./nav-entries";
-import { ProjectLinks, TeamspaceLinks } from "./nav-places";
+import { BaseLinks, ProjectLinks, TeamspaceLinks } from "./nav-places";
 import { AddPlace, useRowActions, type RowActions } from "./sidebar-actions";
 import { CountBadge, CountText } from "./nav-count";
 import { Mark } from "./workspace-mark";
@@ -41,10 +41,15 @@ function PlaceGroup({
   onToggle: (open: boolean) => void;
   rows: RowActions;
 }) {
-  const kind = entry.places === "projects" ? "project" : "teamspace";
+  const kind = (
+    { projects: "project", teamspaces: "teamspace", bases: "base" } as const
+  )[entry.places!];
   const workspaceId = workspace?.id ?? null;
-  const allowed =
-    kind === "project" ? workspace?.canCreate : workspace?.canCreateTeamspace;
+  const allowed = {
+    project: workspace?.canCreate,
+    teamspace: workspace?.canCreateTeamspace,
+    base: workspace?.canCreateBase,
+  }[kind];
   return (
     <div>
       {/* Folded, the group stands for what is open below it. */}
@@ -77,9 +82,11 @@ function PlaceGroup({
         {allowed && (
           <AddPlace
             label={
-              kind === "project"
-                ? "Neues Projekt anlegen"
-                : "Neuen Teamspace anlegen"
+              {
+                project: "Neues Projekt anlegen",
+                teamspace: "Neuen Teamspace anlegen",
+                base: "Neue Base anlegen",
+              }[kind]
             }
             onClick={() => {
               onToggle(true);
@@ -93,6 +100,9 @@ function PlaceGroup({
       )}
       {workspace && open && kind === "teamspace" && (
         <TeamspaceLinks workspace={workspace} pathname={pathname} rows={rows} />
+      )}
+      {workspace && open && kind === "base" && (
+        <BaseLinks workspace={workspace} pathname={pathname} rows={rows} />
       )}
     </div>
   );

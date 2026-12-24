@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { cache } from "react";
 import { getSessionActor } from "@/lib/auth/access";
+import { getWorkspaceBases } from "@/lib/bases";
 import {
   hasWorkspacePermission,
   type WorkspacePermission,
@@ -25,6 +26,14 @@ export const workspaceTeamspaces = cache(async (workspaceId: string) => {
   );
 });
 
+export const workspaceBases = cache(async (workspaceId: string) => {
+  const actor = await currentActor();
+  return (
+    actor &&
+    getWorkspaceBases(actor, workspaceId, { archived: false, counts: false })
+  );
+});
+
 export const ownWorkspaces = cache(async () => {
   const workspaces = await listOwnWorkspaces(await headers());
   const actor = await currentActor();
@@ -32,10 +41,11 @@ export const ownWorkspaces = cache(async () => {
     workspaces.map(async (workspace) => {
       const may = (permission: WorkspacePermission) =>
         actor ? hasWorkspacePermission(actor, workspace.id, permission) : false;
-      const [data, knowledge, canManageSettings, canManageCatalogs] =
+      const [data, knowledge, bases, canManageSettings, canManageCatalogs] =
         await Promise.all([
           workspaceProjects(workspace.id),
           workspaceTeamspaces(workspace.id),
+          workspaceBases(workspace.id),
           may("workspace_settings.manage"),
           may("workspace_catalog.manage"),
         ]);
@@ -46,6 +56,7 @@ export const ownWorkspaces = cache(async () => {
           ...workspace,
           canCreate: data.canCreate,
           canCreateTeamspace: knowledge?.canCreate ?? false,
+          canCreateBase: bases?.canCreate ?? false,
           canManageSettings,
           canManageCatalogs,
           // Only what the browser needs; the frame hands this to a client component.
@@ -66,6 +77,16 @@ export const ownWorkspaces = cache(async () => {
               canEdit,
               version,
               canManage,
+            }),
+          ),
+          bases: (bases?.bases ?? []).map(
+            ({ id, name, canEdit, version, canManage, tables }) => ({
+              id,
+              name,
+              canEdit,
+              version,
+              canManage,
+              tables,
             }),
           ),
         },
