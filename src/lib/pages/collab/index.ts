@@ -8,6 +8,10 @@ import type {
   AnalyzedDocument,
   AnalyzeInput,
 } from "@/lib/import/pages/analyze";
+import type {
+  ArchivePage,
+  ArchivePagesInput,
+} from "@/lib/import/pages/archive-page";
 import type { LinkedDocument, LinkInput } from "@/lib/import/pages/linked";
 import { FORMAT_VERSION } from "../format/types";
 import type { SplitResult } from "../format/split-title";
@@ -145,6 +149,11 @@ export const analyzeDocuments = (
 /** The contents of those pages with the ids of what their links point at. */
 export const linkDocuments = (input: LinkInput): Promise<LinkedDocument[]> =>
   conversions.run("linkDocuments", input);
+
+/** The contents of an archive of pages for an import. */
+export const readArchivePages = (
+  input: ArchivePagesInput,
+): Promise<ArchivePage[]> => conversions.run("readArchivePages", input);
 
 /** Under the lock, and only if the page has a newer revision than the one the change was prepared for. */
 export const mergeWrite = (input: MergeInput): Promise<MergeResult> =>

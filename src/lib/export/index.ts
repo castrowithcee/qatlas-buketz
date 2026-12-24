@@ -3,6 +3,7 @@
  * the operations of the other areas are used, so their access checks apply.
  */
 
+export * from "./page-archive";
 export * from "./pages";
 export { exportTasks, type Download } from "./tasks";
 export { exportWorkspace, type WorkspaceExport } from "./workspace";

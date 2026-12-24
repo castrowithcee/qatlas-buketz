@@ -14,7 +14,7 @@ import { createInvitationToken } from "@/lib/invitations/token";
 import { createStorageKey } from "@/lib/storage";
 import { createApiTokenValue } from "@/lib/tokens/token";
 import { changeMemberRole, removeMember } from "@/lib/workspaces/members";
-import { baseUrl, compose, psql, psqlSession } from "./stack";
+import { baseUrl, compose, psql, psqlSession, waitFor } from "./stack";
 
 // The operations run against the runtime role through psql-db.ts. The check of the session in front
 // of them is that of the whole administration and covered by auth.test.ts; the database checks the
@@ -568,6 +568,7 @@ INSERT INTO app.page_version (page_id, workspace_id, number, title, type_id, con
 INSERT INTO app.idempotency_key (account_id, key, request_hash, response_status, response_body) VALUES
   ('${paul.id}', 'eigen', 'h', 200, '{"name":"${paul.name}"}'),
   ('${chief.id}', 'fremd', 'h', 200, '{"author":{"type":"agent","tokenName":"${paul.tokenName}","account":{"id":"${paul.id}","name":"${paul.name}"}}}');
+INSERT INTO app.watch (account_id, task_id, state) VALUES ('${chief.id}', '${tasks.active}', 'watching');
 BEGIN;
 SELECT set_config('buketz.acting_account', '${paul.id}', true) \\g /dev/null
 INSERT INTO app.task_comment (task_id, workspace_id, body) VALUES ('${tasks.active}', '${ws.id}', 'in Person');
@@ -583,6 +584,14 @@ UPDATE app.task SET description = 'neu' WHERE id = '${tasks.active}';
 UPDATE app.task SET deleted_at = now() WHERE id = '${tasks.trashed}';
 UPDATE app.page SET deleted_at = now() WHERE id = '${pages.byAgent}';
 COMMIT;`);
+    // The worker tells of what the agent did, and copies the name of the token.
+    const told = async () =>
+      scalar(
+        `SELECT token_name FROM app.notification WHERE account_id = '${chief.id}' AND task_id = '${tasks.active}'`,
+      );
+    expect(
+      await waitFor(told, (name) => name === paul.tokenName, 30_000, 200),
+    ).toBe(paul.tokenName);
     // Every table that still names the person.
     const naming = () =>
       scalar(
@@ -598,6 +607,7 @@ COMMIT;`);
       "auth_user",
       "idempotency_key",
       "invitation",
+      "notification",
       "page",
       "search_entry",
       "search_trash_entry",
@@ -622,6 +632,7 @@ COMMIT;`);
     });
 
     expect(naming()).toBe("");
+    expect(await told()).toBe("Gelöschtes Token");
     expect(
       scalar(
         `SELECT name || '|' || email || '|' || (locked_at IS NOT NULL) || '|' || (deleted_at IS NOT NULL)

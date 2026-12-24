@@ -163,7 +163,13 @@ export function PlaceHeader({
                 <Menu
                   label={`Aktionen für ${KIND_NAMES[kind]} ${place.name}`}
                   look="quiet"
-                  items={placeItems(kind, workspaceId, place, canManage)}
+                  items={placeItems(
+                    kind,
+                    workspaceId,
+                    place,
+                    canManage,
+                    canAddPages,
+                  )}
                   onSelect={(id) => void select(id)}
                 />
               )}

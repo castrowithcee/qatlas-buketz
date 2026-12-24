@@ -9,11 +9,13 @@ import Ajv2020 from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { workspaceExportSchema } from "@/lib/api/endpoints/workspace-export";
+import { PAGE_ARCHIVE_FORMAT_VERSION } from "@/lib/export/page-format";
 import { WORKSPACE_EXPORT_FORMAT_VERSION } from "@/lib/export/workspace-format";
 import { BUKETZ_CSV_MARKER } from "@/lib/import/buketz-csv";
 import { analyzeCsv, convertCsv, type CsvOptions } from "@/lib/import/columns";
 import { decodeCsv } from "@/lib/import/csv";
 import { IMPORT_FORMAT_VERSION, importFormatSchema } from "@/lib/import/format";
+import { readManifest } from "@/lib/import/pages/archive-manifest";
 import { markdownToPage } from "@/lib/pages/format/read";
 import { MARKS, NODES } from "@/lib/pages/format/schema";
 import { FORMAT_VERSION, type Page } from "@/lib/pages/format/types";
@@ -97,6 +99,17 @@ const FORMATS: Record<string, Format> = {
       });
       const ajv = new Ajv2020({ strict: false, validateFormats: false });
       expect(ajv.validate(schema, file), ajv.errorsText()).toBe(true);
+    },
+  },
+  // The manifest. The contents beside it are blocks.
+  "page-archive": {
+    constant: "PAGE_ARCHIVE_FORMAT_VERSION",
+    version: PAGE_ARCHIVE_FORMAT_VERSION,
+    extension: "json",
+    read(sample, version) {
+      const manifest = JSON.parse(sample.toString());
+      expect(manifest.formatVersion).toBe(version);
+      expect(readManifest(sample)).toEqual({ status: "ok", manifest });
     },
   },
   // The database writes the payload, the integration tests compare a delivered one with these.

@@ -4,6 +4,10 @@ import {
   CSV_DATE_FORMATS,
   CSV_VALUE_TYPES,
 } from "@/lib/import/columns";
+import {
+  PAGE_ARCHIVE_FORMAT,
+  PAGE_ARCHIVE_FORMAT_VERSION,
+} from "@/lib/export/page-format";
 import { CSV_DELIMITERS, CSV_MAX_COLUMNS } from "@/lib/import/csv";
 import {
   IMPORT_FORMAT_VERSION,
@@ -23,9 +27,18 @@ import {
 import { normalizeTaskDate, PRIORITIES } from "@/lib/tasks/rules";
 import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
-import { teamspaceParamsSchema } from "./projektwissen";
+import { pageParamsSchema, teamspaceParamsSchema } from "./projektwissen";
 import { workspaceExportEndpoints } from "./workspace-export";
 import { projectParamsSchema } from "./zugriff";
+
+export const pageArchiveQuerySchema = z.object({
+  subpages: z
+    .enum(["true", "false"])
+    .default("false")
+    .meta({ description: "true takes all subpages along." }),
+});
+
+const PAGE_ARCHIVE = `A ZIP in the format ${PAGE_ARCHIVE_FORMAT} in version ${PAGE_ARCHIVE_FORMAT_VERSION}: pages/page-N/ holds content.json with the blocks, page.md and page.html of each page, files/file-N/ the newest released version of every file their content shows, and manifest.json, the last entry, names them: exportedAt, source { kind, title }, pages { id, origin, parent, title, type, content, markdown, html } with parents before their children and siblings in their order, files { id, origin, name, contentType, size, sha256, path, missing }, outside { id, kind, title } and hiddenReferences. In the blocks every id of an object is one of the archive: page-N and file-N are in it, outside-N is listed in outside, "hidden" is one the account does not see and is only counted. A file without its content has path null and says why in missing: pending or blocked by the virus scan, replaced or unavailable meanwhile. origin stays the same from export to export. Only the current content, without history, links, watchers and pages in the trash. The download breaks off when the account loses access and is only complete when the archive ends with its directory. One export runs per account at a time, another one answers 429, and 503 when too many run for others, both with Retry-After.`;
 
 const counted = (
   source: string,
@@ -618,6 +631,27 @@ export const uebernahmeEndpoints: Endpoint[] = [
     responses: { 200: "binary" },
   },
   ...workspaceExportEndpoints,
+  {
+    method: "GET",
+    path: "/api/v1/pages/{pageId}/export/archive",
+    summary: "Download a page, or it with its subpages, as an archive",
+    description: `Needs project.view in the place of the page. ${PAGE_ARCHIVE}`,
+    params: pageParamsSchema,
+    query: pageArchiveQuerySchema,
+    limit: "exports",
+    responses: { 200: "binary" },
+    errors: [503],
+  },
+  {
+    method: "GET",
+    path: "/api/v1/teamspaces/{teamspaceId}/export/archive",
+    summary: "Download the pages of a teamspace as an archive",
+    description: `Needs project.view in the teamspace. ${PAGE_ARCHIVE}`,
+    params: teamspaceParamsSchema,
+    limit: "exports",
+    responses: { 200: "binary" },
+    errors: [503],
+  },
   {
     method: "GET",
     path: "/api/v1/teamspaces/{teamspaceId}/export/pages",

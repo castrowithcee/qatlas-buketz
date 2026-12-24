@@ -688,7 +688,8 @@ COMMIT;`,
 });
 
 describe("access", () => {
-  it("offers a reader the pages without actions", async () => {
+  // Beside the title of a page a reader keeps the menu, for the export.
+  it("offers a reader the pages without changes", async () => {
     for (const path of [
       teamspacePath,
       inTeamspace(pages.top),
@@ -704,18 +705,21 @@ describe("access", () => {
       );
       expect(links(seen).filter((href) => href!.includes("/neu"))).toEqual([]);
       expect(main(seen)).not.toContain("anlegen");
-      expect(seen).not.toContain("Aktionen für");
+      expect(seen).not.toContain("data-page-commands");
+      if (!path.includes("/seiten/") && !path.includes("/dokumentation/")) {
+        expect(seen).not.toContain("Aktionen für");
+      }
     }
     for (const path of [inTeamspace("neu"), inProject("neu")]) {
       expect((await get(path, "reader")).status, path).toBe(404);
     }
   });
 
-  it("offers nobody actions in an archived place", async () => {
+  it("offers nobody changes in an archived place", async () => {
     const seen = await html(inProject(pages.inArchived, archived));
     expect(seen).toContain(`Im Archiv ${run}`);
     expect(main(seen)).not.toContain("anlegen");
-    expect(main(seen)).not.toContain("Aktionen für");
+    expect(main(seen)).not.toContain("data-page-commands");
     expect((await get(inProject("neu", archived), "editor")).status).toBe(404);
   });
 

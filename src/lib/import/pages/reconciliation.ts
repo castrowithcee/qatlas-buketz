@@ -18,9 +18,13 @@ export type { PageReconciliation, ReconciledPageOutcome } from "./count";
  * compares it with the source. It trusts nothing that the execution has counted.
  */
 
-/** Pages and files o of earlier imports that the source does not hold; p is null in the trash. */
+/**
+ * Pages and files o of earlier imports that the source does not hold; p is null in the trash. An archive
+ * of pages is only a part of its source, so nothing is missing from it.
+ */
 const ABSENT_SQL = `page_import_origin o LEFT JOIN page p ON p.id = o.page_id
   WHERE o.place_id = $1 AND o.source = $2
+    AND EXISTS (SELECT 1 FROM page_import i WHERE i.id = $3 AND i.format = 'markdown')
     AND NOT EXISTS (SELECT 1 FROM page_import_item x
                      WHERE x.import_id = $3 AND x.kind = o.kind AND x.path = o.path)`;
 
