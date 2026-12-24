@@ -74,6 +74,8 @@ for (const width of [375, 1280]) {
       .getByRole("button", { name: "Rolle ändern" })
       .click();
     await expect(choice.locator("option:checked")).toHaveText(name);
+    // The list shows the choice before the server has it.
+    await expect(page.getByText("Vom Server bestätigt")).toHaveCount(1);
     await noOverflow();
 
     await other.goto(`${base}/gruppen`);
