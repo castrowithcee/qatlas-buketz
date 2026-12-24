@@ -3,10 +3,22 @@ import type { Section } from "@/lib/tasks";
 import { ArrangeProvider } from "../aufgaben/arrange";
 import type { ListGroup } from "../aufgaben/list-data";
 import { movable } from "../aufgaben/move-target";
-import { canEditAny, statusProjects, type TaskPlace } from "../aufgaben/place";
+import {
+  NewTaskLink,
+  NewTaskProvider,
+  type NewTaskTarget,
+} from "../aufgaben/new-task";
+import {
+  canEditAny,
+  projectOf,
+  statusProjects,
+  type TaskPlace,
+} from "../aufgaben/place";
+import { presetsOf } from "../aufgaben/presets";
 import { TaskDragArea } from "../aufgaben/project-move";
 import { ProjectMoves } from "../aufgaben/project-moves";
 import { StatusChangeProvider } from "../aufgaben/status-change";
+import { TaskMenus } from "../aufgaben/task-menus";
 import type { QuickAddOptions } from "../aufgaben/values";
 import { NoTasks } from "../aufgaben/no-tasks";
 import {
@@ -14,9 +26,9 @@ import {
   type ViewOptions,
   type ViewSource,
 } from "../aufgaben/view-options";
-import { AddTaskProvider } from "./add-task";
 import { BoardLane } from "./lane";
 import { boardLanes } from "./lanes";
+import { NewTaskCards } from "./new-task-cards";
 import { StatusLanes } from "./status-lanes";
 
 /** The tasks of a page in columns by status, section or project. */
@@ -46,6 +58,26 @@ export function Board({
   const tasks = groups.flatMap((group) => group.tasks);
   const versions = (key: "version" | "placementVersion") =>
     Object.fromEntries(tasks.map((task) => [task.id, task[key]]));
+  const people = place.projectId === null ? [] : projectOf(place, {}).members;
+  const targets = lanes.flatMap((lane): NewTaskTarget[] => {
+    const presets =
+      quickAdd &&
+      lane.open &&
+      lane.group &&
+      presetsOf(
+        { filters: options.filters, group: columns },
+        source,
+        people,
+        lane.group.value,
+      );
+    return presets ? [{ key: lane.key, name: lane.name, presets }] : [];
+  });
+  /** Of a new task outside of every column: the values of the filter. */
+  const fallback = presetsOf(
+    { filters: options.filters, group: "keine" },
+    source,
+    people,
+  )!;
   const content = lanes.map((lane) => (
     <BoardLane
       key={lane.key}
@@ -56,7 +88,7 @@ export function Board({
       groups={groups}
       sections={sections}
       source={source}
-      canAdd={quickAdd !== null}
+      target={targets.find(({ key }) => key === lane.key)}
       moreHref={place.path + moreQuery(options, more, lane.key)}
       showHref={place.path + (lane.show ?? "")}
     />
@@ -95,18 +127,30 @@ export function Board({
           byProject={columns === "projekt"}
         >
           <StatusChangeProvider projectId={statusProjects(place, groups)}>
-            {quickAdd ? (
-              <AddTaskProvider
-                workspaceId={place.workspaceId}
-                projectId={place.projectId!}
-                options={quickAdd}
-                sections={source.sections}
-              >
-                {movableLanes}
-              </AddTaskProvider>
-            ) : (
-              movableLanes
-            )}
+            <TaskMenus place={place} source={source}>
+              {quickAdd ? (
+                <NewTaskProvider
+                  workspaceId={place.workspaceId}
+                  projectId={place.projectId!}
+                  options={quickAdd}
+                  targets={targets}
+                  fallback={fallback}
+                  shown={tasks.map(({ id }) => id)}
+                >
+                  <ul className="flex max-w-80 flex-col gap-1.5 empty:hidden">
+                    <NewTaskCards group={null} />
+                  </ul>
+                  {targets.length === 0 && (
+                    <NewTaskLink
+                      target={{ key: "", name: "", presets: fallback }}
+                    />
+                  )}
+                  {movableLanes}
+                </NewTaskProvider>
+              ) : (
+                movableLanes
+              )}
+            </TaskMenus>
           </StatusChangeProvider>
         </ProjectMoves>
       )}

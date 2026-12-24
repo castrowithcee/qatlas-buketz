@@ -1,13 +1,20 @@
 import Link from "next/link";
 import { BoardColumn, laneId } from "@/app/_ui/lane";
-import { Status, statusMark } from "@/app/_ui/status";
+import { signOf } from "../aufgaben/group-sign";
 import type { ListGroup } from "../aufgaben/list-data";
 import { moveChoices } from "../aufgaben/move-target";
+import { NewTaskLink, type NewTaskTarget } from "../aufgaben/new-task";
 import { canEditAny, projectOf, type TaskPlace } from "../aufgaben/place";
 import type { ViewOptions, ViewSource } from "../aufgaben/view-options";
-import { AddTask } from "./add-task";
 import { TaskCard } from "./card";
 import type { Lane } from "./lanes";
+import { NewTaskCards } from "./new-task-cards";
+
+const HIDDEN = {
+  open: "Offene ausgeblendet",
+  done: "Erledigte ausgeblendet",
+  discarded: "Verworfene ausgeblendet",
+};
 
 /** One column: its name and number, its tasks and what can be done with it. */
 export function BoardLane({
@@ -18,7 +25,7 @@ export function BoardLane({
   groups,
   sections,
   source,
-  canAdd,
+  target,
   moreHref,
   showHref,
 }: {
@@ -30,30 +37,25 @@ export function BoardLane({
   groups: ListGroup[];
   sections: { id: string; name: string }[];
   source: ViewSource;
-  /** Whether the column offers to add a task. */
-  canAdd: boolean;
+  /** Present while a task can be added to the column. */
+  target?: NewTaskTarget;
   moreHref: string;
   /** Shows the tasks of a column that hides them. */
   showHref: string;
 }) {
   const { key, name, category, open, group } = lane;
-  const title = group ? `${name} (${group.count})` : name;
-  const target = canEditAny(place) && open && columns !== "projekt";
+  const canDrop = canEditAny(place) && open && columns !== "projekt";
   return (
     <BoardColumn
       id={laneId(key)}
-      heading={
-        category ? (
-          <Status
-            name={title}
-            category={category}
-            mark={statusMark(source.statuses, key, category)}
-          />
-        ) : (
-          <span className="min-w-0">{title}</span>
-        )
-      }
-      drop={target ? { list: key, whole: !ordered } : undefined}
+      // Only a column by status can be without its group.
+      sign={signOf(source, columns, {
+        value: group ? group.value : key,
+        name,
+      })}
+      name={name}
+      count={group?.count}
+      drop={canDrop ? { list: key, whole: !ordered } : undefined}
       more={
         group?.more
           ? {
@@ -64,41 +66,24 @@ export function BoardLane({
           : null
       }
       above={
-        <>
-          {canAdd && target && group && (
-            <AddTask
-              workspaceId={place.workspaceId}
-              projectId={place.projectId!}
-              place={
-                columns === "status"
-                  ? { name, status: key }
-                  : { name, section: group.value as string | null }
-              }
-            />
-          )}
-          {!group && (
-            <div className="px-1 text-sm">
-              <p className="text-muted">
-                {category === "done"
-                  ? "Erledigte Aufgaben sind ausgeblendet."
-                  : category === "discarded"
-                    ? "Verworfene Aufgaben sind ausgeblendet."
-                    : "Offene Aufgaben sind ausgeblendet."}
-              </p>
-              <Link
-                href={showHref}
-                replace
-                scroll={false}
-                aria-label={`Einblenden: ${name}`}
-                className="min-h-target inline-flex items-center underline"
-              >
-                Einblenden
-              </Link>
-            </div>
-          )}
-        </>
+        !group && (
+          <p className="text-muted flex flex-wrap items-center gap-x-2 px-2 text-sm">
+            {HIDDEN[category ?? "open"]}
+            <Link
+              href={showHref}
+              replace
+              scroll={false}
+              aria-label={`Einblenden: ${name}`}
+              className="min-h-target inline-flex items-center underline"
+            >
+              Einblenden
+            </Link>
+          </p>
+        )
       }
+      footer={target && <NewTaskLink target={target} />}
     >
+      {target && <NewTaskCards group={key} atStart />}
       {group?.tasks.map((task) => {
         const { canEdit } = projectOf(place, task);
         return (
@@ -117,6 +102,7 @@ export function BoardLane({
           />
         );
       })}
+      {target && <NewTaskCards group={key} atStart={false} />}
     </BoardColumn>
   );
 }

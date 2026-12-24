@@ -122,3 +122,49 @@ test("keeps a menu inside the window at its edge", async ({ page, member }) => {
   expect(box.x + box.width).toBeLessThanOrEqual(size.width);
   expect(box.y + box.height).toBeLessThanOrEqual(size.height);
 });
+
+test("moves a card of the board and adds one by keyboard", async ({
+  page,
+  member,
+}) => {
+  const title = `Karte ${member.workspace.name}`;
+  const added = `Neu ${member.workspace.name}`;
+  member.addTask(title);
+  await member.signIn();
+  await page.goto(`${member.project.path}?darstellung=kanban`);
+  const column = (name: string) =>
+    page.getByRole("region", { name: new RegExp(`^${name} \\d`) });
+  const { trigger, toStatus, entry } = menuOf(page, title);
+  await hydrated(trigger);
+
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(toStatus).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(entry("Offen")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(
+    column("In Arbeit").getByRole("link", { name: title }),
+  ).toBeVisible();
+  await expect(trigger).toBeFocused();
+
+  const add = page.getByRole("link", {
+    name: "Aufgabe hinzufügen: In Arbeit",
+  });
+  await add.focus();
+  await page.keyboard.press("Enter");
+  const name = page.getByRole("textbox", {
+    name: "Name der neuen Aufgabe in „In Arbeit“",
+  });
+  await expect(name).toBeFocused();
+  await name.fill(added);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(async () => {
+    await page.reload();
+    await expect(
+      column("In Arbeit").getByRole("link", { name: added }),
+    ).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+});
