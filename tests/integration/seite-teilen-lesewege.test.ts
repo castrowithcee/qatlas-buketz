@@ -40,11 +40,15 @@ import { getProject, getWorkspaceProjects } from "@/lib/projects";
 import { getSearchChoices, listRestoreTargets, search } from "@/lib/search";
 import {
   endShare,
+  getPublication,
+  getPublicSettings,
   getSharedDownload,
   getSharedPage,
   listSharedFiles,
   listSharedSubpages,
   listSharedWithMe,
+  previewPublication,
+  readPublicMarks,
   readSharedFileStates,
   readSharedTitles,
   sharePageWithAccount,
@@ -132,6 +136,8 @@ const other = {
   view: randomUUID(),
   webhook: randomUUID(),
   automation: randomUUID(),
+  // The link of a public share, for those who manage the place.
+  publicLink: randomBytes(16).toString("hex"),
   taskImport: randomUUID(),
   pageImport: randomUUID(),
 };
@@ -390,7 +396,8 @@ INSERT INTO app.account_group_member (group_id, workspace_id, user_id) VALUES ('
 INSERT INTO app.link_preview (id, workspace_id, url, url_hash, status, pending, title) VALUES ('${common.preview}', '${ws.own}', 'https://example.org/', repeat('a', 64), 'ready', false, 'Beispiel');
 INSERT INTO app.notification (account_id, event, events, count, page_id, actor_id) VALUES
   ('${ids.guest}', 'page_change', '{page_change}', 2, '${page.shared}', '${ids.colleague}');
-INSERT INTO app.watch (account_id, page_id, state) VALUES ('${ids.colleague}', '${page.shared}', 'watching');`);
+INSERT INTO app.watch (account_id, page_id, state) VALUES ('${ids.colleague}', '${page.shared}', 'watching');
+INSERT INTO app.public_share (id, workspace_id, place_id, page_id, token) VALUES (gen_random_uuid(), '${ws.own}', '${T.teamspace}', '${T.page}', '${other.publicLink}');`);
 }
 
 beforeAll(async () => {
@@ -835,6 +842,14 @@ describe("the operations behind the interface", () => {
       }),
     "filters of the search": () => getSearchChoices(who),
     "places to restore to": () => listRestoreTargets(who, ws.own),
+    "what is public": () => readPublicMarks(who, ws.own),
+    "public share of the page": () =>
+      getPublication(who, { kind: "page", id: page.shared }),
+    "public share of the sibling": () =>
+      getPublication(who, { kind: "page", id: team.page }),
+    "preview of publishing the place": () =>
+      previewPublication(who, { kind: "teamspace", id: team.teamspace }),
+    "public shares of the workspace": () => getPublicSettings(who, ws.own),
     "shared pages": () => listSharedWithMe(who, ws.own, part),
     "shared page": () => getSharedPage(who, page.shared),
     "subpages of the shared page": () =>

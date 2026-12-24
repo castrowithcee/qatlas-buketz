@@ -2,6 +2,11 @@ import { unstable_doesMiddlewareMatch as doesProxyMatch } from "next/experimenta
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { endpoints } from "@/lib/api/endpoints";
+import {
+  publicFilePath,
+  publicSharePath,
+  publicSymbolPath,
+} from "@/lib/auth/routes";
 
 const getSession = vi.fn();
 vi.mock("@/lib/auth/server", () => ({
@@ -11,7 +16,16 @@ const isAccountOpen = vi.fn();
 vi.mock("@/lib/auth/account-state", () => ({ isAccountOpen }));
 const countAddress = vi.fn();
 const countAppRequest = vi.fn();
-vi.mock("@/lib/rate-limit/clients", () => ({ countAddress, countAppRequest }));
+const countPublicRequest = vi.fn();
+vi.mock("@/lib/rate-limit/clients", () => ({
+  countAddress,
+  countAppRequest,
+  countPublicRequest,
+}));
+const log = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/log", () => ({ log, errorFields: () => ({}) }));
+const isPublicSearchable = vi.fn();
+vi.mock("@/lib/shares/public-access", () => ({ isPublicSearchable }));
 const { config, proxy } = await import("./proxy");
 const matches = (url: string) =>
   doesProxyMatch({ config, nextConfig: {}, url });
@@ -21,6 +35,8 @@ const example = (path: string) =>
 beforeEach(() => {
   countAddress.mockReset().mockResolvedValue(null);
   countAppRequest.mockReset().mockResolvedValue(null);
+  countPublicRequest.mockReset().mockResolvedValue(null);
+  isPublicSearchable.mockReset().mockResolvedValue(false);
   isAccountOpen.mockReset().mockResolvedValue(true);
   getSession.mockReset().mockResolvedValue({
     headers: new Headers({ "set-cookie": "refreshed=1" }),
@@ -172,5 +188,83 @@ describe("limits", () => {
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("3");
     expect(await response.json()).toMatchObject({ error: "rate_limited" });
+  });
+});
+
+describe("what is public to everybody with the link", () => {
+  const TOKEN = "t".repeat(32);
+  const ID = "0b0c9a52-6f0e-4f0a-8f5b-3f1c2a7d9e10";
+  const PAGES = [publicSharePath(TOKEN), publicSharePath(TOKEN, ID)];
+  const CONTENT = [publicFilePath(TOKEN, ID, ID), publicSymbolPath(TOKEN, ID)];
+  const ask = (path: string, method = "GET") =>
+    proxy(
+      new NextRequest(new URL(path, "http://app.test"), {
+        method,
+        headers: {
+          cookie: "buketz.session_token=secret; buketz-theme=dark",
+          authorization: "Bearer secret",
+          "x-other": "stays",
+        },
+      }),
+    );
+
+  it("is asked for without a session, and nothing tells who asks", async () => {
+    for (const path of [...PAGES, ...CONTENT]) {
+      const { headers } = await ask(path);
+      expect(headers.get("x-middleware-next"), path).toBe("1");
+      const passed = headers.get("x-middleware-override-headers")!.split(",");
+      expect(passed).toContain("x-other");
+      expect(passed).not.toContain("cookie");
+      expect(passed).not.toContain("authorization");
+      expect(headers.getSetCookie()).toEqual([]);
+      expect(headers.get("cache-control")).toBe("no-store");
+      expect(headers.get("referrer-policy")).toBe("no-referrer");
+    }
+    expect(getSession).not.toHaveBeenCalled();
+    expect(countPublicRequest).toHaveBeenCalledTimes(4);
+    expect(countAddress).not.toHaveBeenCalled();
+    expect(countAppRequest).not.toHaveBeenCalled();
+  });
+
+  it("loads nothing from elsewhere and stands in no other page", async () => {
+    const policy = (await ask(PAGES[1]!)).headers.get(
+      "content-security-policy",
+    )!;
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(policy).toContain("form-action 'none'");
+    expect(policy).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic';/);
+    expect(policy).not.toMatch(/https?:|\*|unsafe-eval/);
+    // Their handlers have one of their own, which must not be hidden.
+    const content = await ask(CONTENT[0]!);
+    expect(content.headers.get("content-security-policy")).toBeNull();
+    expect(content.headers.get("x-robots-tag")).toBeNull();
+  });
+
+  it("is listed by search engines only where the share says so", async () => {
+    const robots = async (path: string) =>
+      (await ask(path)).headers.get("x-robots-tag");
+    expect(await robots(PAGES[1]!)).toBe("noindex, nofollow");
+    expect(isPublicSearchable).toHaveBeenCalledWith(TOKEN, ID);
+    isPublicSearchable.mockResolvedValue(true);
+    expect(await robots(PAGES[0]!)).toBeNull();
+    expect(isPublicSearchable).toHaveBeenLastCalledWith(TOKEN, null);
+    expect(await robots(`${PAGES[1]}/x/y`)).toBe("noindex, nofollow");
+    isPublicSearchable.mockRejectedValue(new Error("database away"));
+    expect(await robots(PAGES[0]!)).toBe("noindex, nofollow");
+    expect(JSON.stringify(log.mock.calls)).not.toContain(TOKEN);
+  });
+
+  it("is only read, and not without limit", async () => {
+    expect((await ask(PAGES[0]!, "HEAD")).status).toBe(200);
+    for (const method of ["POST", "PUT", "DELETE", "OPTIONS"]) {
+      const refused = await ask(PAGES[0]!, method);
+      expect(refused.status, method).toBe(405);
+      expect(refused.headers.get("allow")).toBe("GET, HEAD");
+    }
+    countPublicRequest.mockResolvedValue({ seconds: 3, capacity: 600 });
+    for (const path of [PAGES[0]!, CONTENT[1]!]) {
+      expect((await ask(path)).status).toBe(429);
+    }
   });
 });
