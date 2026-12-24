@@ -1,0 +1,190 @@
+"use client";
+
+import Link from "next/link";
+import {
+  usePathname,
+  useRouter,
+  useSelectedLayoutSegments,
+} from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { newPagePath } from "@/lib/auth/routes";
+import { buttonClass } from "./button";
+import { Chip } from "./chip";
+import { COPY, copyLink } from "./copy-link";
+import { Notice } from "./form";
+import { Icon } from "./icons";
+import { Menu } from "./menu";
+import { PageHeader } from "./page-header";
+import { Rename } from "./rename";
+import {
+  ARCHIVE,
+  ArchiveProjectConfirm,
+  KINDS,
+  placeForm,
+  placeItems,
+  RENAME,
+  useScript,
+  type Kind,
+} from "./sidebar-actions";
+
+/** What of a place its layout shows: the list of its pages, one of them, its settings, or its tasks. */
+function usePlaceView(kind: Kind): "pages" | "page" | "settings" | "tasks" {
+  // Not from the address, which names a task that lies beside the page.
+  const [area, below] = useSelectedLayoutSegments();
+  if (area === (kind === "project" ? "dokumentation" : "seiten")) {
+    return below === undefined ? "pages" : "page";
+  }
+  if (area === "einstellungen") return "settings";
+  return kind === "project" ? "tasks" : "pages";
+}
+
+/**
+ * Name of a project or teamspace with its menu and the main action, for its layout. The server
+ * decides what is allowed.
+ */
+export function PlaceHeader({
+  kind,
+  workspaceId,
+  place,
+  canManage,
+  back,
+  crumb,
+  canAddPages,
+  action,
+}: {
+  kind: Kind;
+  workspaceId: string;
+  place: { id: string; name: string; version: number; archived: boolean };
+  canManage: boolean;
+  back: { href: string; label: string };
+  crumb?: { href: string; label: string };
+  canAddPages: boolean;
+  /** The main action where the tasks are. */
+  action?: ReactNode;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const script = useScript();
+  const view = usePlaceView(kind);
+  /** As it was when renaming began, so that a change of others is noticed. */
+  const [renaming, setRenaming] = useState<{
+    name: string;
+    version: number;
+  } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [notice, setNotice] = useState<{
+    tone: "info" | "error";
+    text: string;
+    path: string;
+  } | null>(null);
+  const tell = (tone: "info" | "error", text: string) =>
+    setNotice({ tone, text, path: pathname });
+  const { path, label, rename, archive: archiveAction } = KINDS[kind];
+  const home = path(workspaceId, place.id);
+
+  async function archive() {
+    setConfirming(false);
+    setNotice(null);
+    try {
+      const state = await archiveAction(null, placeForm(kind, place));
+      if (state) tell(state.tone, state.message);
+    } catch {
+      tell("error", "Archivieren fehlgeschlagen.");
+    }
+  }
+
+  async function select(id: string) {
+    setNotice(null);
+    if (id === RENAME.id) {
+      setRenaming({ name: place.name, version: place.version });
+    } else if (id === ARCHIVE.id) {
+      // There is no way back for a project.
+      if (kind === "project") setConfirming(true);
+      else await archive();
+    } else if (id === COPY.id) {
+      const { tone, text } = await copyLink(home);
+      tell(tone, text);
+    } else router.push(id);
+  }
+
+  // A page has its own way back.
+  const isBelow = view === "settings" && kind === "teamspace";
+  const wayBack = isBelow
+    ? { href: home, label: `Zurück zu ${place.name}` }
+    : back;
+  return (
+    <div className="flex flex-col gap-1">
+      <PageHeader
+        title={place.name}
+        titleHref={isBelow || view === "page" ? home : undefined}
+        hasOwnTitle={view === "page"}
+        titleField={
+          renaming && (
+            <span className="min-w-0 flex-1">
+              <Rename
+                name={renaming.name}
+                label={label}
+                maxLength={100}
+                save={async (name) => {
+                  const state = await rename(
+                    null,
+                    placeForm(
+                      kind,
+                      { id: place.id, version: renaming.version },
+                      name,
+                    ),
+                  );
+                  if (state?.tone === "error") return state.message;
+                }}
+                onClose={() => setRenaming(null)}
+              />
+            </span>
+          )
+        }
+        back={view === "page" ? undefined : wayBack}
+        crumb={crumb}
+        menu={
+          <>
+            <span className="flex size-[32px] shrink-0 pointer-coarse:size-[44px]">
+              {script && (
+                <Menu
+                  label={`Aktionen für ${kind === "project" ? "Projekt" : "Teamspace"} ${place.name}`}
+                  look="quiet"
+                  items={placeItems(kind, workspaceId, place, canManage)}
+                  onSelect={(id) => void select(id)}
+                />
+              )}
+            </span>
+            {place.archived && <Chip>Archiviert</Chip>}
+          </>
+        }
+        action={
+          view === "pages"
+            ? canAddPages && (
+                <Link
+                  href={newPagePath(workspaceId, { kind, id: place.id })}
+                  title="Seite anlegen"
+                  className={buttonClass("primary", "compact")}
+                >
+                  <Icon name="plus" />
+                  <span className="max-md:sr-only">Seite</span>
+                </Link>
+              )
+            : view === "tasks" && action
+        }
+      />
+      {notice?.path === pathname && (
+        <div className="wrap-anywhere">
+          <Notice tone={notice.tone}>{notice.text}</Notice>
+        </div>
+      )}
+      {confirming && (
+        <ArchiveProjectConfirm
+          name={place.name}
+          onClose={() => setConfirming(false)}
+          onConfirm={() => void archive()}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { projectImportPath, projectSettingsPath } from "@/lib/auth/routes";
+import { projectImportPath } from "@/lib/auth/routes";
 import { listImportsPage } from "@/lib/import";
 import { requireProject } from "../../project";
 import { timeZones } from "../../aufgaben/time-zones";
@@ -33,12 +33,6 @@ export default async function ImportPage({
 
   return (
     <>
-      <Link
-        href={projectSettingsPath(id, projectId)}
-        className="min-h-target flex items-center self-start text-sm underline"
-      >
-        Zurück zu den Einstellungen
-      </Link>
       <h2 className="text-base font-semibold">Import</h2>
       <Steps current="Datei" />
       <UploadForm

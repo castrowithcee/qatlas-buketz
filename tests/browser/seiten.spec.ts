@@ -1,5 +1,5 @@
-import { devices } from "@playwright/test";
-import { expect, hydrated, test } from "./fixtures";
+import { devices, type Page } from "@playwright/test";
+import { expect, hydrated, openBeside, test } from "./fixtures";
 
 test.use({
   viewport: devices["iPhone 13"].viewport,
@@ -21,8 +21,9 @@ test("adds a page on a phone, moves it to another project and opens it there", a
   await add.tap();
   await page.getByLabel("Titel", { exact: true }).fill(title);
   await page.getByRole("button", { name: "Seite anlegen" }).tap();
-  const heading = page.getByRole("heading", { name: title, exact: true });
-  await expect(heading).toBeVisible();
+  const heading = (shown: Page) =>
+    shown.getByRole("heading", { name: title, exact: true });
+  await expect(heading(page)).toBeVisible();
 
   const menu = page.getByRole("button", { name: `Aktionen für ${title}` });
   await hydrated(menu);
@@ -36,11 +37,20 @@ test("adds a page on a phone, moves it to another project and opens it there", a
   await expect(sheet.getByText("1 Seite kommt nach „Ziel“.")).toBeVisible();
   await sheet.getByRole("button", { name: "Jetzt verschieben" }).tap();
   await expect(page).toHaveURL(new RegExp(`${goal.path}/dokumentation/.+`));
-  await expect(heading).toBeVisible();
+  await expect(heading(page)).toBeVisible();
 
-  await page.goto(`${goal.path}/dokumentation`);
-  const link = page.getByRole("link", { name: title, exact: true });
+  const other = await openBeside(page, `${goal.path}/dokumentation`);
+  const link = other.getByRole("link", { name: title, exact: true });
   await hydrated(link);
   await link.tap();
-  await expect(heading).toBeVisible();
+  await expect(heading(other)).toBeVisible();
+
+  // The page stays in its project, whose pages are one tap away.
+  const tree = other.getByRole("button", { name: "Seiten zeigen" });
+  await tree.tap();
+  const pages = other.getByRole("dialog", { name: "Ziel" });
+  await expect(
+    pages.getByRole("link", { name: title, exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(other.getByRole("complementary")).toHaveCount(0);
 });

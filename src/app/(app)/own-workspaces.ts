@@ -18,7 +18,7 @@ export const workspaceProjects = cache(async (workspaceId: string) => {
   return actor && getWorkspaceProjects(actor, workspaceId);
 });
 
-const workspaceTeamspaces = cache(async (workspaceId: string) => {
+export const workspaceTeamspaces = cache(async (workspaceId: string) => {
   const actor = await currentActor();
   return (
     actor && getWorkspaceTeamspaces(actor, workspaceId, { archived: false })

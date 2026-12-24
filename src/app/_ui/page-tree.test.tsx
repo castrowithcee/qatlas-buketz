@@ -138,6 +138,35 @@ describe("PageTree", () => {
     expect(document.querySelector("[data-drag-handle]")).toBeNull();
   });
 
+  it("names the last change in an overview, and asks for it again", async () => {
+    pages = [page("a")];
+    const lastChange = { on: "2026-12-18", at: null, by: null };
+    const items = [
+      {
+        id: `${run}-a`,
+        title: "Seite a",
+        version: 1,
+        hasChildren: false,
+        lastChange,
+      },
+    ];
+    await show(tree({ overview: true, first: { items, next: null } }));
+    // Somebody may have written since the sidebar loaded the same level.
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toContain("lastChange");
+    cleanup();
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ data: items, nextCursor: null }),
+    );
+    await show(tree({ overview: true }));
+    expect(screen.getByText(/18\.12\.2026/).textContent).toBe(
+      "Zuletzt bearbeitet: 18.12.2026",
+    );
+    cleanup();
+    await show();
+    expect(screen.queryByText(/18\.12\.2026/)).toBeNull();
+  });
+
   it("loads a long level part by part and keeps its length on a change", async () => {
     pages = many(PAGES_PER_PART * 2 + 50);
     await show();

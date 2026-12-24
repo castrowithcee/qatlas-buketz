@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { baseUrl } from "../integration/stack";
-import { expect, hydrated, test } from "./fixtures";
+import { expect, hydrated, openBeside, test } from "./fixtures";
 
 const sidebarOf = (page: Page) =>
   page.getByRole("group", { name: "Seitenleiste" });
@@ -30,13 +30,6 @@ async function dragOver(page: Page, content: Locator, target: Locator) {
   await page.mouse.down();
   await page.mouse.move(to.x, to.y + 4, { steps: 8 });
   await page.mouse.move(to.x, to.y, { steps: 2 });
-}
-
-/** In a window of its own: WebKit takes back a navigation that cuts off the refresh of the view. */
-async function openBeside(page: Page, path: string) {
-  const other = await page.context().newPage();
-  await other.goto(path);
-  return other;
 }
 
 /** Adds a page through the form, as in the page for a new one. */
@@ -182,7 +175,9 @@ test("moves a page to a project of the sidebar and back", async ({
   await member.signIn();
   await addPage(page, member.project.path, title);
   await page.goto(`${member.project.path}/dokumentation`);
-  const link = page.getByRole("main").getByRole("link", { name: title });
+  const link = page
+    .getByRole("main")
+    .getByRole("link", { name: title, exact: true });
   await hydrated(link);
 
   await dragOver(page, link, rowOf(page, goal));
@@ -262,8 +257,10 @@ test.describe("with a finger", () => {
     }
     await page.goto(`${member.project.path}/dokumentation`);
     const pages = page.getByRole("main");
-    const upper = pages.getByRole("link", { name: `Oben ${run}` });
-    const lower = pages.getByRole("link", { name: `Unten ${run}` });
+    const row = (name: string) =>
+      pages.getByRole("link", { name: `${name} ${run}`, exact: true });
+    const upper = row("Oben");
+    const lower = row("Unten");
     await hydrated(lower);
     const finger = await hold(page, lower);
     await finger.moveTo(await middleOf(upper));

@@ -390,6 +390,22 @@ describe("DragArea beyond itself", () => {
       expect(onDrop).toHaveBeenCalledExactlyOnceWith("menu");
     });
 
+    it("is picked up as well where the whole area lies in a dialog", () => {
+      vi.useFakeTimers();
+      const { onDrop } = setup();
+      const dialog = document.createElement("dialog");
+      dialog.open = true;
+      dialog.append(...document.body.childNodes);
+      document.body.append(dialog);
+      fireEvent.pointerDown(link(), touch);
+      vi.advanceTimersByTime(500);
+      fireEvent.pointerUp(window, touch);
+      vi.runAllTimers();
+      expect(onDrop).toHaveBeenCalledExactlyOnceWith("menu");
+      cleanup();
+      dialog.remove();
+    });
+
     it("leaves tapping and scrolling to the browser", () => {
       vi.useFakeTimers();
       const { onDrop, over, line } = setup();

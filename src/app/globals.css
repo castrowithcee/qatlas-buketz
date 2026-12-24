@@ -112,6 +112,7 @@
   --color-negative-soft: var(--negative-soft);
   --color-notice: var(--notice);
   --color-notice-soft: var(--notice-soft);
+  --color-mark-yellow: var(--mark-yellow);
 
   --radius-control: 0.4375rem;
   --radius-box: 0.625rem;
