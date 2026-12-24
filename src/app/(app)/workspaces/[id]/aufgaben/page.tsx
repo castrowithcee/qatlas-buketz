@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { buttonClass } from "@/app/_ui/button";
 import { MORE_PARAM, toSearchParams } from "@/app/_ui/display-options";
 import { EmptyState } from "@/app/_ui/empty-state";
+import { getTimeZone } from "@/lib/accounts/time-zone";
 import { requireSession } from "@/lib/auth/page";
 import { workspaceProjectsPath } from "@/lib/auth/routes";
 import { listMyViews } from "@/lib/views/my-tasks";
@@ -17,6 +18,9 @@ import { SavedViews } from "../projekte/[projectId]/aufgaben/saved-views";
 import { TaskList } from "../projekte/[projectId]/aufgaben/task-list";
 import { Board } from "../projekte/[projectId]/board/board";
 import { boardLanes } from "../projekte/[projectId]/board/lanes";
+import { readShown } from "../projekte/[projectId]/kalender/address";
+import { Calendar } from "../projekte/[projectId]/kalender/calendar";
+import { loadCalendar, tasksOf } from "../projekte/[projectId]/kalender/data";
 import {
   TaskTable,
   type TableGroup,
@@ -28,6 +32,7 @@ import {
   loadMyTasks,
   myViewItems,
   openDisplay,
+  placeOwnTasks,
   withPeople,
 } from "./data";
 
@@ -107,6 +112,37 @@ export default async function MyTasksPage({
           {...shared}
           place={await withPeople(actor, place, groups)}
           groups={await withParentLinks(actor, anyProject, groups)}
+        />
+      </>
+    );
+  } else if (options.presentation === "calendar") {
+    const timeZone = await getTimeZone(actor);
+    const shown = readShown(query, timeZone);
+    const month = await loadCalendar(
+      actor,
+      { workspaceId: id },
+      source,
+      options,
+      shown,
+      timeZone,
+      more,
+      (tasks) => placeOwnTasks(tasks, loaded.projects),
+    );
+    if (!month) notFound();
+    const [chosen, undated] = await withSubtasksBelow(actor, anyProject, [
+      month.chosen,
+      month.undated,
+    ]);
+    const addTo = loaded.projects.filter(({ canEdit }) => canEdit);
+    content = (
+      <>
+        <SavedViews {...bar} carried={shown.params.toString()} />
+        <Calendar
+          {...shared}
+          place={await withPeople(actor, place, [{ tasks: tasksOf(month) }])}
+          month={{ ...month, chosen: chosen!, undated: undated! }}
+          canEdit={addTo.length > 0}
+          addTo={addTo.map(({ id, name }) => ({ id, name }))}
         />
       </>
     );

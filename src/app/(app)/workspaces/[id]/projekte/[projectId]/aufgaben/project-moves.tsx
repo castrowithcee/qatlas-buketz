@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { canMoveAny, movableTasks, type TaskPlace } from "./place";
 import { ProjectMoveProvider } from "./project-move";
 
-/** Around list, board or table: its tasks can be moved to other projects, as far as the rights go. */
+/** Around a view of tasks: its tasks can be moved to other projects, as far as the rights go. */
 export function ProjectMoves({
   place,
   groups,

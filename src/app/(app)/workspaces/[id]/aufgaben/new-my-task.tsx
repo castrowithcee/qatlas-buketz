@@ -5,6 +5,7 @@ import { Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
 import { Menu } from "@/app/_ui/menu";
 import { Sheet } from "@/app/_ui/sheet";
+import type { Presets } from "../projekte/[projectId]/aufgaben/presets";
 import { QuickAdd } from "../projekte/[projectId]/aufgaben/quick-add";
 import { addMyTaskAction, myTaskFormAction, type MyTaskForm } from "./actions";
 
@@ -34,11 +35,16 @@ export function NewMyTask(props: Props) {
   );
 }
 
-function NewTaskSheet({
+export function NewTaskSheet({
   workspaceId,
   projects,
+  presets,
   onClose,
-}: Props & { onClose: () => void }) {
+}: Props & {
+  /** What the task gets besides its project. */
+  presets?: Presets;
+  onClose: () => void;
+}) {
   const [chosen, setChosen] = useState(
     projects.length === 1 ? projects[0]!.id : "",
   );
@@ -78,6 +84,7 @@ function NewTaskSheet({
             workspaceId={workspaceId}
             projectId={project.id}
             title={title}
+            presets={presets}
             onOpenTask={onClose}
           />
         </div>
@@ -90,11 +97,13 @@ function TaskForm({
   workspaceId,
   projectId,
   title,
+  presets,
   onOpenTask,
 }: {
   workspaceId: string;
   projectId: string;
   title: string;
+  presets?: Presets;
   onOpenTask: () => void;
 }) {
   const [form, setForm] = useState<MyTaskForm>();
@@ -130,6 +139,7 @@ function TaskForm({
         sections={form.sections}
         add={addMyTaskAction}
         title={title}
+        presets={presets}
         autoFocus
         onOpenTask={onOpenTask}
       />
