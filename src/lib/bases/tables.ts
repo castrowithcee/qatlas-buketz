@@ -6,6 +6,7 @@ import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { addNameField, copyFields } from "./fields";
+import { lockFormulas } from "./formula-store";
 import { recordChange } from "@/lib/sync";
 import { normalizeBaseDescription, normalizeBaseName } from "./rules";
 import { ENTRY_COUNT_SQL, lockBase, UUID, type Refused } from "./shared";
@@ -217,6 +218,7 @@ export async function duplicateBaseTable(
   const name = normalizeBaseName(input.name);
   if (name === null) return { status: "invalid_name" };
   return withActingAccount<CreateBaseTableResult>(actor, async (client) => {
+    await lockFormulas(client, baseId);
     const base = await lockBase(client, baseId);
     if (base.status !== "ok") return base;
     const original = await selectTable(client, baseId, tableId);

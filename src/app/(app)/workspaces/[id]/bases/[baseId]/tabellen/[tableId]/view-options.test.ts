@@ -164,6 +164,7 @@ describe("what a table offers", () => {
       fieldOf("person"),
       fieldOf("link"),
       fieldOf("url"),
+      fieldOf("formula"),
       list,
       hidden,
     ],
@@ -184,7 +185,7 @@ describe("what a table offers", () => {
     expect(comparisons("date")).toContain("gte");
     expect(comparisons("person")).toEqual(["eq", "ne", "empty", "filled"]);
     expect(comparisons("url")).toEqual(["contains", "empty", "filled"]);
-    for (const field of ["link", "hidden"]) {
+    for (const field of ["link", "formula", "hidden"]) {
       expect(comparisons(field), field).toEqual(["empty", "filled"]);
     }
     const options = (field: string) =>

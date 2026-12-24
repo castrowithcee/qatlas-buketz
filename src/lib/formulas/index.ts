@@ -5,7 +5,7 @@ import type { Expression, FieldUse } from "./expression";
 import { MAX_STORED_LENGTH } from "./limits";
 import { toPieces, type FormulaPiece } from "./pieces";
 import type { FormulaSchema } from "./schema";
-import { toDisplay, toStored } from "./stored";
+import { replaceFields, toDisplay, toStored } from "./stored";
 import { scalarToText } from "./text";
 import { itemType, publicType, UNKNOWN, type FormulaType } from "./types";
 import { fromInput, type FormulaOutput } from "./values";
@@ -32,6 +32,8 @@ export type Formula = {
   /** Whether the result changes with the time. */
   usesNow: boolean;
   usesTimeZone: boolean;
+  /** Whether numbers become text on the way, so that the result changes with their format. */
+  writesNumbers: boolean;
   /** For calculateFormula alone. */
   readonly expression: Expression;
 };
@@ -59,7 +61,8 @@ function check(
   const checked = checkSource(source, schema, tableId, isStored);
   const { root, errors, references } = checked;
   if (!root || errors.length > 0) return { ok: false, errors };
-  const { uses, crossesEntries, usesNow, usesTimeZone } = checked;
+  const { uses, crossesEntries, usesNow, usesTimeZone, writesNumbers } =
+    checked;
   const stored = isStored ? source : toStored(source, references);
   if (stored.length > MAX_STORED_LENGTH) {
     const message = "Die Formel verwendet zu viele Felder";
@@ -75,6 +78,7 @@ function check(
       crossesEntries,
       usesNow,
       usesTimeZone,
+      writesNumbers,
       expression: root,
     },
   };
@@ -90,6 +94,21 @@ export const showFormula = (
     checkSource(stored, schema, tableId, true),
     schema,
     tableId,
+  );
+
+/**
+ * A stored formula without errors that reads other fields instead. idOf gets every field with the ways
+ * over links that lead to its entry, and null from it gives up.
+ */
+export const copyFormula = (
+  stored: string,
+  { schema, tableId }: FormulaPlace,
+  idOf: (fieldId: string, paths: string[][]) => string | null,
+): string | null =>
+  replaceFields(
+    stored,
+    checkSource(stored, schema, tableId, true).references,
+    idOf,
   );
 
 /** What the parts of a text are. Together they cover all of it, whatever is wrong with it. */
@@ -149,4 +168,9 @@ export type {
 } from "./errors";
 export type { FormulaContext, FormulaResult } from "./evaluate";
 export type { FieldPiece, FormulaPiece } from "./pieces";
-export type { FormulaScalarType, FormulaType } from "./types";
+export {
+  isNumeric,
+  withFormat,
+  type FormulaScalarType,
+  type FormulaType,
+} from "./types";

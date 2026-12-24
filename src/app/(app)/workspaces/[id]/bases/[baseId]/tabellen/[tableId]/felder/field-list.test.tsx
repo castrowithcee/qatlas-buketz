@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { FieldList } from "./field-list";
-import { changedEntries } from "./field-sheets";
+import { changedEntries, CreateFieldSheet } from "./field-sheets";
 import { linkText, lookupText, typeText } from "./field-text";
 import type { ShownField } from "./types";
 
@@ -108,6 +108,36 @@ describe("the fields of a table", () => {
     });
   });
 
+  it("shows a formula, which the form for a new field does not offer", () => {
+    render(
+      <FieldList
+        workspaceId="w"
+        baseId="b"
+        tableId="t"
+        fields={[...fields, field("c", "Wert", { type: "formula" })]}
+        people={[]}
+        canManage={false}
+      />,
+    );
+    expect(shown().at(-1)).toBe("WertFormel");
+    cleanup();
+    render(
+      <CreateFieldSheet
+        place={{ workspaceId: "w", baseId: "b", tableId: "t" }}
+        people={[]}
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    );
+    const types = within(screen.getByRole("combobox", { name: "Typ" }))
+      .getAllByRole("option")
+      .map(({ textContent }) => textContent);
+    expect(types).toContain("Zahl");
+    for (const type of ["Formel", "Verknüpfung", "Wert aus Verknüpfung"]) {
+      expect(types).not.toContain(type);
+    }
+  });
+
   it("saves from the sheet what was entered there", async () => {
     actions.changeBaseFieldAction.mockClear();
     actions.changeBaseFieldAction.mockResolvedValue(null);
@@ -172,6 +202,9 @@ describe("the fields of a table", () => {
       ].map((format) => typeText({ ...number, format })),
     ).toEqual(["Zahl", "Prozent", "Betrag"]);
     expect(typeText({ type: "url", format: null })).toBe("Link");
+    expect(typeText({ type: "formula", format: { kind: "percent" } })).toBe(
+      "Formel",
+    );
   });
 
   it("says in words where a field leads, without naming what is hidden", () => {

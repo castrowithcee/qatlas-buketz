@@ -155,6 +155,11 @@ export function checkConditionValue(
       ? { ok: true, value: raw && raw.toLowerCase() }
       : { ok: false, message: "Expected the id of what the field links to." };
   }
+  if (type === "formula") {
+    return raw === null
+      ? { ok: true, value: null }
+      : { ok: false, message: "A formula is only compared with null." };
+  }
   const asType: BaseFieldType =
     comparison === "contains"
       ? "text"

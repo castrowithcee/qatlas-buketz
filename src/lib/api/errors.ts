@@ -1,9 +1,11 @@
+import type { FormulaError } from "@/lib/formulas";
+
 /**
  * The one error shape of /api/v1: { error: { code, message, field?, next } }. The code is stable
  * and machine readable, message is for people, field names the offending input where there is one,
  * next says the next permitted step. Statuses: 400, 401, 403, 404, 409, 410, 413, 422, 429, 503 (and 500
  * for faults). A version conflict also carries currentVersion, a refused content of a page the blocks
- * or losses it is about, a refused move of files the tasks that keep them, and a refused description of a task the one that is there now.
+ * or losses it is about, a refused move of files the tasks that keep them, a refused description of a task the one that is there now, and a refused formula its errors.
  */
 
 export type ApiErrorStatus =
@@ -29,6 +31,7 @@ type ApiErrorDetails = {
   tasks?: { id: string; isInTrash: boolean }[];
   current?: { description: string; descriptionRevision: number };
   limit?: { name: LimitName; value: number; retryAfter: number };
+  formulaErrors?: FormulaError[];
 };
 
 /** The limits a 429 may be about. */
@@ -77,6 +80,9 @@ export function errorBody(init: ApiErrorInit): ApiErrorBody {
       ...(init.tasks === undefined ? {} : { tasks: init.tasks }),
       ...(init.current === undefined ? {} : { current: init.current }),
       ...(init.limit === undefined ? {} : { limit: init.limit }),
+      ...(init.formulaErrors === undefined
+        ? {}
+        : { formulaErrors: init.formulaErrors }),
     },
   };
 }

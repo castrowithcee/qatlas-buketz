@@ -172,7 +172,7 @@ const MERGE =
 const LINKS =
   "When a link field has another side, the entries there change as well and get a new version. An entry there that takes one link and has it already is refused: remove that link first. A linked task, project or page keeps its version.";
 const COMPUTED =
-  "Fields of type created_at, updated_at, created_by, updated_by and lookup cannot be written.";
+  "Fields of type created_at, updated_at, created_by, updated_by, lookup and formula cannot be written.";
 
 export const baseEntryEndpoints: Endpoint[] = [
   {

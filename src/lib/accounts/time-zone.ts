@@ -1,8 +1,9 @@
 import type { Actor } from "@/lib/auth/actor";
+import type { PoolClient } from "pg";
 import { withActingAccount } from "@/lib/db";
 import { DEFAULT_TIME_ZONE } from "./time-zone-rules";
 
-/** Whether this is a zone the app can show. The database checks on its own whether it knows it. */
+/** Whether this is a zone the app can show. */
 function isZoneName(name: string): boolean {
   if (!/^[A-Za-z0-9_+/-]{1,64}$/.test(name)) return false;
   try {
@@ -12,6 +13,18 @@ function isZoneName(name: string): boolean {
     return false;
   }
 }
+
+/** Whether app and database both know the zone. */
+export const isTimeZone = async (
+  client: PoolClient,
+  name: string,
+): Promise<boolean> =>
+  isZoneName(name) &&
+  (
+    await client.query("SELECT 1 FROM pg_timezone_names WHERE name = $1", [
+      name,
+    ])
+  ).rowCount === 1;
 
 export function getTimeZone(actor: Actor): Promise<string> {
   return withActingAccount(actor, async (client) => {
@@ -32,13 +45,8 @@ export async function setTimeZone(
   timeZone: string,
   chosen: boolean,
 ): Promise<boolean> {
-  if (!isZoneName(timeZone)) return false;
   return withActingAccount(actor, async (client) => {
-    const known = await client.query(
-      "SELECT 1 FROM pg_timezone_names WHERE name = $1",
-      [timeZone],
-    );
-    if (!known.rowCount) return false;
+    if (!(await isTimeZone(client, timeZone))) return false;
     await client.query(
       `INSERT INTO account_time_zone AS z (account_id, time_zone, chosen) VALUES ($1, $2, $3)
        ON CONFLICT (account_id) DO UPDATE SET time_zone = excluded.time_zone, chosen = excluded.chosen

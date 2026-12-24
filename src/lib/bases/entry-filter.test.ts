@@ -85,6 +85,8 @@ describe("checkConditions", () => {
       updated_by: account,
       link: account,
       lookup: "anything",
+      // Only as empty or not.
+      formula: null,
     };
     const allowed = (type: BaseFieldType) =>
       BASE_COMPARISONS.filter(

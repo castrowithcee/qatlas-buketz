@@ -173,6 +173,7 @@ describe("a value", () => {
         },
       }),
       fieldOf("lookup", { id: "secret", name: "Geheim" }),
+      fieldOf("formula"),
     ];
     render(
       table(fields, [
@@ -193,6 +194,7 @@ describe("a value", () => {
       ["link", "Sanderund 1 weitereKeine Berechtigung"],
       ["lookup", "5,00\u00a0€Keine Berechtigung"],
       ["secret", "Keine Berechtigung"],
+      ["formula", "–Ohne Wert"],
     ]) {
       expect(cell(`e:${id}`).tagName).toBe("DIV");
       expect(cell(`e:${id}`).textContent).toBe(text);

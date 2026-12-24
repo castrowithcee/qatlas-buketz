@@ -9,6 +9,7 @@ import {
   NUMBER,
   TEXT,
   UNKNOWN,
+  withFormat,
   type FormulaType,
   type Type,
 } from "./types";
@@ -20,7 +21,10 @@ export type FormulaField = Pick<
   "id" | "tableId" | "name" | "format" | "link" | "lookup"
 > & {
   type: BaseFieldType | "formula";
-  /** Of a formula, null when it is wrong itself or depends on something hidden. */
+  /**
+   * Of a formula, null when it is wrong itself or depends on something hidden. Whoever reads it sees the
+   * format of the field in place of the calculated one.
+   */
   result?: FormulaType | null;
   /** A hidden field gives away neither its name nor its type and is never found by its name. */
   state?: "present" | "hidden" | "deleted";
@@ -243,6 +247,6 @@ export function typeOfField(
         : type;
     }
     case "formula":
-      return field.result ?? UNKNOWN;
+      return withFormat(field.result ?? null, field.format) ?? UNKNOWN;
   }
 }

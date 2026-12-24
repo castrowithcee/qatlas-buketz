@@ -321,8 +321,9 @@ function conditionField(
             value: id,
             name: active ? name : `${name} (deaktiviert)`,
           }));
-  // There is no list of what can be linked, and an address is compared as text alone.
-  const isBare = type === "link" || type === "url" || type === "email";
+  // There is no list of what can be linked, an address is compared as text alone, and a formula only
+  // as empty or not.
+  const isBare = ["link", "url", "email", "formula"].includes(type);
   const offered = comparisonsFor(field).filter(
     (one) => !isBare || (one === "contains" && as),
   );

@@ -5,7 +5,8 @@ import {
 } from "@/lib/bases/rules";
 import { COLORS } from "@/lib/catalogs/rules";
 import { BASE_FIELD_TYPES } from "@/lib/fields/value";
-import { versionField, type Endpoint } from "../contract";
+import { MAX_FORMULA_LENGTH } from "@/lib/formulas/limits";
+import { formulaErrorSchema, versionField, type Endpoint } from "../contract";
 import { valueField } from "../custom-fields";
 import { listQuery } from "../query";
 
@@ -33,7 +34,10 @@ const format = z
       currency,
     }),
   ])
-  .meta({ description: "How a number is shown. Only for type number." });
+  .meta({
+    description:
+      "How a number is shown. Only for type number, and for a formula that results in a number or a list of numbers.",
+  });
 const multiple = z.boolean().meta({
   description: "Whether an entry takes several links in this field, or one.",
 });
@@ -101,7 +105,7 @@ const newLookup = z
   ])
   .meta({
     description:
-      "Needed for type lookup, and only there. count is the number of what is linked, of any kind. The others read a field of linked entries: sum and average a number, min and max a number, a date or a time, list every value of any field but a link or another lookup. Fixed once created.",
+      "Needed for type lookup, and only there. count is the number of what is linked, of any kind. The others read a field of linked entries: sum and average a number, min and max a number, a date or a time, list every value of any field but a link or another lookup. Of a formula the type of its values counts, and only one can be read that depends on nothing but its own entry, otherwise 400 unstored_formula. Fixed once created.",
   });
 const lookup = z
   .object({
@@ -128,6 +132,69 @@ const lookup = z
   })
   .nullable()
   .meta({ description: "Only for type lookup, null for every other." });
+const formulaText = z.string().meta({
+  description: `At most ${MAX_FORMULA_LENGTH} characters. Fields stand in braces by their name as in {Price} * {Amount}, behind a link with a dot as in {Supplier.Region}, or by their id as in {#id}.`,
+});
+const formulaInput = z
+  .union([
+    formulaText,
+    z.strictObject({
+      stored: z.string().meta({
+        description:
+          "As stored of the field tells it, with {#id} for every field.",
+      }),
+    }),
+  ])
+  .meta({
+    description:
+      "The text of a formula with the names of the fields, or as it is stored.",
+  });
+const dependentFields = z.array(
+  z.object({
+    id: z.uuid(),
+    name: z.string(),
+    tableId: z.uuid(),
+    tableName: z.string(),
+    baseId: z.uuid(),
+    baseName: z.string(),
+  }),
+);
+const scalarResults = [
+  z.object({ kind: z.enum(["text", "boolean"]) }),
+  z.object({ kind: z.literal("number"), format }),
+  z.object({
+    kind: z.literal("date"),
+    time: z.boolean().meta({
+      description: "Whether it is a time instead of a calendar day.",
+    }),
+  }),
+] as const;
+const formulaResult = z.discriminatedUnion("kind", [
+  ...scalarResults,
+  z.object({
+    kind: z.literal("list"),
+    of: z.discriminatedUnion("kind", [...scalarResults]),
+  }),
+]);
+const formula = z
+  .object({
+    text: z.string().nullable().meta({
+      description:
+        "With the names of the fields as they are now, by id where a name is not clear. Saving it again changes nothing.",
+    }),
+    stored: z.string().nullable().meta({
+      description: "The same with {#id} for every field.",
+    }),
+    result: formulaResult.nullable().meta({
+      description:
+        "The type of its values as calculated. The format of the field goes before the one in it.",
+    }),
+  })
+  .nullable()
+  .meta({
+    description:
+      "Only for type formula, null for every other. text, stored and result are null when it depends on something that the account may not see.",
+  });
 const defaultValue = valueField.meta({
   description:
     "As the type of the field demands: text, date as YYYY-MM-DD, option id or account id as string, number, boolean, or a list of option ids. null is no default, which differs from 0 and false. Skipped when it is no longer valid.",
@@ -147,9 +214,13 @@ export const baseFieldSchema = z.object({
     .string()
     .meta({ description: "Plain text, empty without one." }),
   type,
-  format: format.nullable(),
+  format: format.nullable().meta({
+    description:
+      "How a number is shown. null for every type but number and formula. Of a formula null is the format in its result, and another one takes the place of that, also for formulas and lookups that read the field.",
+  }),
   link,
   lookup,
+  formula,
   required: z.boolean().meta({
     description:
       "An entry cannot be created without a value and the value cannot be emptied.",
@@ -170,9 +241,13 @@ export const baseFieldCreationSchema = z.strictObject({
   name,
   description: description.default(""),
   type,
-  format: format.optional(),
+  format: format.nullable().optional(),
   link: newLink.optional(),
   lookup: newLookup.optional(),
+  formula: formulaInput.optional().meta({
+    description:
+      "Needed for type formula, and only there. The text with the names of the fields, or as it is stored.",
+  }),
   required: z.boolean().default(false),
   defaultValue: defaultValue.default(null),
 });
@@ -193,10 +268,17 @@ export const baseFieldChangeSchema = z
     version: versionField,
     name: name.optional(),
     description: description.optional(),
-    format: format.optional(),
+    format: format.nullable().optional().meta({
+      description:
+        "null only for type formula, for the format it is calculated with. A formula that no longer results in numbers needs null in the same request, otherwise 400 unfit_format.",
+    }),
     link: z.strictObject({ multiple }).optional().meta({
       description:
         "Only for type link. With multiple false the answer is 409 several_links as long as entries have more than one link in the field, with their number in the message. Links that the account may not see and those to something in the trash count as well.",
+    }),
+    formula: formulaInput.optional().meta({
+      description:
+        "Only for type formula. Takes the place of the whole formula, also of one whose text the account may not see. 409 formula_in_use when another formula or a lookup reads the field and would no longer work, with those fields in the message.",
     }),
     required: z.boolean().optional(),
     defaultValue: defaultValue.optional(),
@@ -206,6 +288,46 @@ export const baseFieldChangeSchema = z
     }),
   })
   .refine(isChange, NO_CHANGE);
+
+export const baseFormulaCheckSchema = z.strictObject({
+  formula: formulaInput,
+  format: format.nullable().optional().meta({
+    description:
+      "The format the field would get. Without it that of the field named.",
+  }),
+  fieldId: z.uuid().nullable().default(null).meta({
+    description:
+      "The field of type formula whose formula it would take the place of, null for a new field.",
+  }),
+});
+export const baseFormulaCheckedSchema = z.object({
+  valid: z.boolean().meta({ description: "Whether it could be saved." }),
+  errors: z.array(formulaErrorSchema),
+  inUse: z
+    .object({
+      fields: dependentFields,
+      hidden: z.int().meta({
+        description: "How many more there are that the account may not see.",
+      }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "Formulas and lookups that read the field and would no longer work, null without any.",
+    }),
+  result: formulaResult.nullable().meta({
+    description:
+      "The type of its values. null when it is not valid or depends on something that the account may not see.",
+  }),
+});
+
+export const baseFormulaUseSchema = dependentFields.element;
+export const BASE_FORMULA_USE_CORE_FIELDS = ["id", "name", "tableId"] as const;
+export const baseFormulaUseListQuerySchema = listQuery(
+  Object.keys(baseFormulaUseSchema.shape),
+  BASE_FORMULA_USE_CORE_FIELDS,
+);
+export const baseFormulaUseCursorSchema = z.object({ id: z.uuid() });
 
 export const baseFieldOptionSchema = z.object({
   id: z.uuid(),
@@ -277,7 +399,7 @@ export const baseFieldEndpoints: Endpoint[] = [
     method: "POST",
     path: FIELDS,
     summary: "Create a field",
-    description: `${RULE} The field stands behind all others and keeps its type. Types created_at, updated_at, created_by and updated_by are filled by the entry, type lookup by what the entry is linked with whenever it is read: they take neither required nor defaultValue, 400 computed_type, and neither does type link, 400 link_type. Of a table in link that the account may not see it learns the same as of one that does not exist: 400 unknown_target, and in lookup 400 unknown_target_field.`,
+    description: `${RULE} The field stands behind all others and keeps its type. Types created_at, updated_at, created_by and updated_by are filled by the entry, type lookup by what the entry is linked with whenever it is read, type formula by calculating it: they take neither required nor defaultValue, 400 computed_type, and neither does type link, 400 link_type. Of a table in link that the account may not see it learns the same as of one that does not exist: 400 unknown_target, and in lookup 400 unknown_target_field. A formula that is not right answers 400 invalid_formula with formulaErrors.`,
     params: baseFieldTableParamsSchema,
     body: baseFieldCreationSchema,
     responses: { 201: baseFieldSchema },
@@ -296,12 +418,40 @@ export const baseFieldEndpoints: Endpoint[] = [
     method: "PATCH",
     path: FIELD,
     summary: "Change a field",
-    description: `${RULE} Changes name, description, format, required, default, order or how many entries a link takes, never the type, what a link leads to or what a lookup reads. The first field has type text, url, email, number, date or single_select, otherwise 400 invalid_first_field. Returns it with its version.`,
+    description: `${RULE} Changes name, description, format, formula, required, default, order or how many entries a link takes, never the type, what a link leads to or what a lookup reads. The first field has type text, url, email, number, date or single_select, otherwise 400 invalid_first_field. Returns it with its version.`,
     params: baseFieldParamsSchema,
     body: baseFieldChangeSchema,
     responses: { 200: baseFieldSchema },
     versioned: true,
     batch: async () => (await field()).PATCH,
+  },
+  {
+    method: "GET",
+    path: `${FIELD}/formulas`,
+    summary: "The formulas that use a field",
+    description:
+      "For everybody who may see the base, paged with limit and cursor. Formulas of every base of the workspace that name the field, also behind a link. Without fields only id, name and tableId are returned.",
+    params: baseFieldParamsSchema,
+    query: baseFormulaUseListQuerySchema,
+    responses: {
+      200: listSchema(baseFormulaUseSchema).extend({
+        hidden: z.int().meta({
+          description:
+            "How many more there are in all that the account may not see.",
+        }),
+      }),
+    },
+  },
+  {
+    method: "POST",
+    path: "/api/v1/bases/{baseId}/tables/{tableId}/formula-check",
+    summary: "Check a formula",
+    description:
+      "Tells whether a formula could be saved in this table and what its values would be. Changes nothing. Needs the permission to manage the base. Errors in the formula are no refusal, the answer is 200 with them.",
+    params: baseFieldTableParamsSchema,
+    body: baseFormulaCheckSchema,
+    storesNothing: true,
+    responses: { 200: baseFormulaCheckedSchema },
   },
   {
     method: "GET",

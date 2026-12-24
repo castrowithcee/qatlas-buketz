@@ -13,10 +13,24 @@ import {
   type CheckedValue,
   type FieldValue,
 } from "@/lib/fields/value";
+import type { FormulaType } from "@/lib/formulas";
 import type { LinkKind } from "@/lib/links";
 import { clientHasPlacePermission } from "@/lib/permissions";
 import { recordChange } from "@/lib/sync";
 import { isOrdered } from "./entry-filter";
+import { copyFormulas } from "./formula-copy";
+import { fitsResult, type StoredFormula } from "./formula-plan";
+import {
+  lockFormulas,
+  planDependents,
+  planFormula,
+  showFormulas,
+  writeFormulas,
+  type FormulaInUse,
+  type FormulaText,
+  type InvalidFormula,
+  type UnfitFormat,
+} from "./formula-store";
 import { normalizeBaseDescription, type LookupAggregation } from "./rules";
 import { lockBase, UUID, type Refused } from "./shared";
 
@@ -25,7 +39,8 @@ import { lockBase, UUID, type Refused } from "./shared";
  * entry. Reading needs project.view in the base, writing project.manage. A field keeps its type
  * and is never removed. A field of type link leads to the entries of a table of the workspace, which
  * may have a field for the other side, or to its tasks, projects or pages. One of type lookup reads
- * a field of the entries that such a field leads to, or counts them, whenever an entry is read.
+ * a field of the entries that such a field leads to, or counts them, whenever an entry is read. One of
+ * type formula is calculated from other fields, see formula-store.ts.
  */
 
 export type NumberFormat =
@@ -69,6 +84,15 @@ export type BaseFieldLookup = {
   } | null;
 };
 
+export type BaseFieldFormula = {
+  /** With the names of the fields. Null when the actor may not see all that it depends on. */
+  text: string | null;
+  /** The same with the ids of the fields. */
+  stored: string | null;
+  /** The type of its values as calculated. The format of the field goes before the one in it. */
+  result: FormulaType | null;
+};
+
 export type BaseField = {
   id: string;
   tableId: string;
@@ -76,18 +100,27 @@ export type BaseField = {
   /** Plain text, empty when there is none. */
   description: string;
   type: BaseFieldType;
-  /** How a number is shown; null for every other type. */
+  /**
+   * How a number is shown; null for every type but number and formula. Of a formula null is the format
+   * that it is calculated with.
+   */
   format: NumberFormat | null;
   /** Null for every type but link. */
   link: BaseFieldLink | null;
   /** Null for every type but lookup. */
   lookup: BaseFieldLookup | null;
+  /** Null for every type but formula. */
+  formula: BaseFieldFormula | null;
   required: boolean;
   /** Null when there is none. */
   defaultValue: FieldValue;
   version: number;
 };
-type FieldRow = BaseField & { position: string };
+type FieldRow = Omit<BaseField, "formula"> & {
+  position: string;
+  /** Null as well when the actor may not see it. */
+  formula: Pick<StoredFormula, "result" | "stored"> | null;
+};
 
 const COLUMNS = `bf.id, bf.table_id AS "tableId", bf.name, bf.description, bf.type,
        CASE WHEN bf.number_format = 'currency'
@@ -111,7 +144,11 @@ const COLUMNS = `bf.id, bf.table_id AS "tableId", bf.name, bf.description, bf.ty
          SELECT json_build_object('baseId', t.base_id, 'tableId', t.table_id, 'fieldId', t.id, 'type', t.type)
            FROM base_lookup k JOIN base_field t ON t.id = k.target_field_id
           WHERE k.field_id = bf.id)) END AS lookup,
+       CASE WHEN bf.type = 'formula' THEN (
+         SELECT json_build_object('result', m.result, 'stored', m.stored)
+           FROM base_formula m WHERE m.field_id = bf.id) END AS formula,
        bf.required, bf.default_value AS "defaultValue", bf.version, bf.position::text AS position`;
+/** The text of a formula takes showFormulas. */
 const toField = (row: FieldRow): BaseField => ({
   id: row.id,
   tableId: row.tableId,
@@ -121,10 +158,18 @@ const toField = (row: FieldRow): BaseField => ({
   format: row.format,
   link: row.link,
   lookup: row.lookup,
+  formula:
+    row.type === "formula" ? { text: null, stored: null, result: null } : null,
   required: row.required,
   defaultValue: row.defaultValue,
   version: row.version,
 });
+
+const toFieldWithFormula = async (
+  client: PoolClient,
+  row: FieldRow,
+): Promise<BaseField> =>
+  (await showFormulas(client, row.tableId, [toField(row)]))[0]!;
 
 /** Whether the actor sees this table of this base. */
 export async function seesTable(
@@ -169,7 +214,7 @@ export function getBaseField(
   return withActingAccount(actor, async (client) => {
     if (!(await seesTable(client, baseId, tableId))) return null;
     const field = await selectBaseField(client, tableId, fieldId);
-    return field && toField(field);
+    return field && toFieldWithFormula(client, field);
   });
 }
 
@@ -205,7 +250,7 @@ export function listBaseFields(
     const page = rows.slice(0, input.limit);
     const last = page.at(-1);
     return {
-      items: page.map(toField),
+      items: await showFormulas(client, tableId, page.map(toField)),
       next:
         last && rows.length > input.limit
           ? { position: last.position, id: last.id }
@@ -264,12 +309,14 @@ async function checkDefault(
   });
 }
 
-/** The columns of a format, or null when the type does not take it. */
+/** The columns of a format, or null when the type does not take it. A formula may have none. */
 function formatColumns(
   type: BaseFieldType,
   format: NumberFormat | null | undefined,
 ): [string | null, string | null] | null {
-  if (type !== "number") return format ? null : [null, null];
+  if (type !== "number" && (type !== "formula" || !format)) {
+    return format ? null : [null, null];
+  }
   if (!format) return ["plain", null];
   if (format.kind !== "currency") return [format.kind, null];
   return /^[A-Z]{3}$/.test(format.currency)
@@ -283,18 +330,23 @@ type Invalid =
   | { status: "computed_type" }
   /** The same goes for a link. */
   | { status: "link_type" }
-  /** Missing for a link or a lookup, or given for another type. */
-  | { status: "invalid_link" | "invalid_lookup" }
+  /** Missing for a link, a lookup or a formula, or given for another type. */
+  | { status: "invalid_link" | "invalid_lookup" | "no_formula" }
+  | InvalidFormula
+  | UnfitFormat
   | { status: "invalid_default"; message: string };
 
 export type CreateBaseFieldResult =
   | { status: "created"; field: BaseField }
   | Invalid
+  /** Never for a new field, nothing depends on it. */
+  | FormulaInUse
   /**
    * unknown_target: no table of this workspace that the actor sees. For a lookup unknown_link_field:
    * no field of type link of this table, unknown_target_field: no field of the linked table that the
-   * actor sees, and unfit_aggregation: it cannot be made of what the field has. The others are about
-   * the base of the other side.
+   * actor sees, unfit_aggregation: it cannot be made of what the field has, and unstored_formula: the
+   * field is a formula that is calculated whenever it is read. The others are about the base of the
+   * other side.
    */
   | {
       status:
@@ -302,6 +354,7 @@ export type CreateBaseFieldResult =
         | "unknown_link_field"
         | "unknown_target_field"
         | "unfit_aggregation"
+        | "unstored_formula"
         | "invalid_other_name"
         | "other_forbidden"
         | "other_archived";
@@ -385,7 +438,7 @@ export async function addNameField(
  * Copies fields and options to a new table under new ids, which the defaults follow. A link leads to
  * the same as before, without another side there, and one within the table to the copy, with
  * both sides. A lookup reads through the copy of its link. Links to a table that the actor does not
- * see are left out, and so is what reads through them.
+ * see are left out, and so is what reads through them or depends on that. A formula reads the copies.
  */
 export async function copyFields(
   client: PoolClient,
@@ -394,7 +447,7 @@ export async function copyFields(
   fromTableId: string,
   toTableId: string,
 ): Promise<void> {
-  const fields = await client.query<{ id: string }>(
+  const found = await client.query<{ id: string }>(
     `SELECT id FROM base_field bf
       WHERE table_id = $1
         AND (type <> 'link' OR EXISTS (SELECT 1 FROM base_link l WHERE bf.id IN (l.field_id, l.target_field_id)))
@@ -405,6 +458,11 @@ export async function copyFields(
       ORDER BY position, id`,
     [fromTableId],
   );
+  const formulas = await copyFormulas(
+    client,
+    fromTableId,
+    found.rows.map(({ id }) => id),
+  );
   const options = await client.query<{ id: string }>(
     "SELECT id FROM base_field_option WHERE table_id = $1 ORDER BY field_id, position, id",
     [fromTableId],
@@ -413,7 +471,8 @@ export async function copyFields(
     JSON.stringify(
       Object.fromEntries(rows.map(({ id }) => [id, randomUUID()])),
     );
-  const fieldIds = copies(fields.rows);
+  const fields = found.rows.filter(({ id }) => !formulas.leftOut.has(id));
+  const fieldIds = copies(fields);
   const optionIds = copies(options.rows);
   await client.query(
     `INSERT INTO base_field (id, workspace_id, base_id, table_id, name, description, type,
@@ -462,8 +521,13 @@ export async function copyFields(
        FROM base_field_option o WHERE o.table_id = $1`,
     [fromTableId, toTableId, fieldIds, optionIds],
   );
-  for (const { id } of fields.rows) {
-    const copy = (JSON.parse(fieldIds) as Record<string, string>)[id]!;
+  const copyOf = JSON.parse(fieldIds) as Record<string, string>;
+  await writeFormulas(client, toTableId, {
+    writes: formulas.copies((id) => copyOf[id]!),
+    outdates: false,
+  });
+  for (const { id } of fields) {
+    const copy = copyOf[id]!;
     await recordField(client, workspaceId, baseId, { id: copy, version: 1 });
   }
   for (const copy of Object.values<string>(JSON.parse(optionIds))) {
@@ -523,7 +587,10 @@ async function checkLookup(
 ): Promise<
   | {
       status:
-        "unknown_link_field" | "unknown_target_field" | "unfit_aggregation";
+        | "unknown_link_field"
+        | "unknown_target_field"
+        | "unfit_aggregation"
+        | "unstored_formula";
     }
   | { status: "ok"; linkFieldId: string; target: BaseField | null }
 > {
@@ -538,6 +605,13 @@ async function checkLookup(
   const target =
     table && (await selectBaseField(client, table.tableId, lookup.fieldId));
   if (!target) return { status: "unknown_target_field" };
+  if (target.type === "formula") {
+    // One that the actor may not see depends on other bases and is never kept.
+    if (!target.formula?.stored) return { status: "unstored_formula" };
+    return fitsResult(lookup.aggregation, target.formula.result)
+      ? { status: "ok", linkFieldId, target: toField(target) }
+      : { status: "unfit_aggregation" };
+  }
   return FITS[lookup.aggregation](target.type)
     ? { status: "ok", linkFieldId, target: toField(target) }
     : { status: "unfit_aggregation" };
@@ -596,6 +670,8 @@ export async function createBaseField(
     link?: NewBaseFieldLink;
     /** For type lookup, and only there. */
     lookup?: NewBaseFieldLookup;
+    /** For type formula, and only there. */
+    formula?: FormulaText;
     required?: boolean;
     defaultValue?: FieldValue;
   },
@@ -617,6 +693,9 @@ export async function createBaseField(
   if ((type === "lookup") !== (input.lookup !== undefined)) {
     return { status: "invalid_lookup" };
   }
+  if ((type === "formula") !== (input.formula !== undefined)) {
+    return { status: "no_formula" };
+  }
   if (type === "link" && (required || defaultValue !== null)) {
     return { status: "link_type" };
   }
@@ -625,6 +704,9 @@ export async function createBaseField(
   const otherName = otherSide ? normalizeEntryName(otherSide.name) : null;
   if (otherSide && otherName === null) return { status: "invalid_other_name" };
   return withActingAccount<CreateBaseFieldResult>(actor, async (client) => {
+    if (input.formula !== undefined || input.lookup) {
+      await lockFormulas(client, baseId);
+    }
     const target =
       toEntries && (await findTarget(client, baseId, toEntries.tableId));
     const base = await lockBothBases(
@@ -640,6 +722,15 @@ export async function createBaseField(
     const lookup =
       input.lookup && (await checkLookup(client, tableId, input.lookup));
     if (lookup && lookup.status !== "ok") return lookup;
+    const formula =
+      input.formula === undefined
+        ? null
+        : await planFormula(
+            client,
+            { baseId, tableId, formula: input.formula },
+            { id: null, format: input.format ?? null },
+          );
+    if (formula && formula.status !== "ok") return formula;
     const id = randomUUID();
     let checked: FieldValue = null;
     if (defaultValue !== null) {
@@ -725,7 +816,11 @@ export async function createBaseField(
         ],
       );
     }
-    const field = toField((await selectBaseField(client, tableId, id))!);
+    if (formula) await writeFormulas(client, tableId, formula, id);
+    const field = await toFieldWithFormula(
+      client,
+      (await selectBaseField(client, tableId, id))!,
+    );
     await recordNewFields(client, base.workspaceId, added);
     return { status: "created", field };
   });
@@ -736,9 +831,12 @@ export type BaseFieldChange = {
   version: number;
   name?: string;
   description?: string;
-  format?: NumberFormat;
+  /** Null only for a formula. */
+  format?: NumberFormat | null;
   /** Of a link alone. What it leads to never changes. */
   link?: { multiple: boolean };
+  /** Of a formula alone, takes the place of the whole text. */
+  formula?: FormulaText;
   required?: boolean;
   /** Null removes it. */
   defaultValue?: FieldValue;
@@ -753,6 +851,8 @@ export type ChangeBaseFieldResult =
   | { status: "invalid_after" | "invalid_first_field" }
   /** Of so many entries, which a field for one link cannot keep. */
   | { status: "several_links"; entryCount: number }
+  /** What reads the field would no longer work. */
+  | FormulaInUse
   | Refused
   | VersionConflict;
 
@@ -771,7 +871,7 @@ async function keepsFirstField(
   return rows[0]!.id !== moved.id || FIRST_FIELD_TYPES.includes(rows[1]!.type);
 }
 
-/** Renames, describes, formats, limits, requires, sets the default and moves a field. */
+/** Renames, describes, formats, limits, requires, calculates, sets the default and moves a field. */
 export async function changeBaseField(
   actor: Actor,
   baseId: string,
@@ -787,7 +887,11 @@ export async function changeBaseField(
       ? undefined
       : normalizeBaseDescription(change.description);
   if (description === null) return { status: "invalid_description" };
+  const { formula } = change;
+  const affects =
+    formula !== undefined || change.format !== undefined || !!change.link;
   return withActingAccount<ChangeBaseFieldResult>(actor, async (client) => {
+    if (affects) await lockFormulas(client, baseId);
     const base = await lockBase(client, baseId);
     if (base.status !== "ok") return base;
     const before = (await seesTable(client, baseId, tableId))
@@ -801,8 +905,12 @@ export async function changeBaseField(
       change.version,
     );
     if (conflict) return conflict;
-    const format = formatColumns(before.type, change.format ?? before.format);
-    if (!format) return { status: "invalid_format" };
+    const newFormat =
+      change.format === undefined ? before.format : change.format;
+    const format = formatColumns(before.type, newFormat);
+    if (!format || (change.format === null && before.type !== "formula")) {
+      return { status: "invalid_format" };
+    }
     if (
       isComputed(before.type) &&
       (change.required || (change.defaultValue ?? null) !== null)
@@ -810,6 +918,9 @@ export async function changeBaseField(
       return { status: "computed_type" };
     }
     if (change.link && !before.link) return { status: "invalid_link" };
+    if (formula !== undefined && before.type !== "formula") {
+      return { status: "no_formula" };
+    }
     if (
       before.link &&
       (change.required || (change.defaultValue ?? null) !== null)
@@ -857,6 +968,28 @@ export async function changeBaseField(
         return { status: "invalid_first_field" };
       }
     }
+    if (
+      before.type === "formula" &&
+      !before.formula &&
+      change.format &&
+      formula === undefined
+    ) {
+      return { status: "unfit_format" };
+    }
+    const plan =
+      formula !== undefined
+        ? await planFormula(
+            client,
+            { baseId, tableId, formula },
+            { id: before.id, format: newFormat },
+          )
+        : affects
+          ? await planDependents(client, before, {
+              format: newFormat,
+              multiple,
+            })
+          : null;
+    if (plan && plan.status !== "ok") return plan;
     await client.query(
       `UPDATE base_field
           SET name = $2, description = $3, number_format = $4, currency = $5,
@@ -873,9 +1006,17 @@ export async function changeBaseField(
         multiple,
       ],
     );
-    const field = toField((await selectBaseField(client, tableId, before.id))!);
+    const written = plan ? await writeFormulas(client, tableId, plan) : [];
+    const field = await toFieldWithFormula(
+      client,
+      (await selectBaseField(client, tableId, before.id))!,
+    );
     if (field.version !== before.version) {
       await recordField(client, base.workspaceId, baseId, field);
+    }
+    for (const other of written) {
+      if (other.id === before.id) continue;
+      await recordField(client, base.workspaceId, other.baseId, other);
     }
     return { status: "changed", field };
   });

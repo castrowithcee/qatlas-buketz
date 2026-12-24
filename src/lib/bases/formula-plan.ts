@@ -1,0 +1,277 @@
+import { isDeepStrictEqual } from "node:util";
+import {
+  formulaPieces,
+  FormulaSchema,
+  isNumeric,
+  loadFormula,
+  orderCalculations,
+  withFormat,
+  type FieldUse,
+  type Formula,
+  type FormulaError,
+  type FormulaErrorCode,
+  type FormulaField,
+  type FormulaPlace,
+  type FormulaType,
+} from "@/lib/formulas";
+import type { BaseFieldLookup } from "./fields";
+
+/**
+ * What a change of a field makes of the formulas and lookups that depend on it. Without database
+ * access: the fields come from app.base_formula_fields.
+ *
+ * Over a link only a formula that is kept in its entries can be read, by another formula as by a
+ * lookup. Such a one depends on nothing but its own entry, so nothing ever leads over several bases.
+ */
+
+export type StoredFormula = {
+  /** With the ids of the fields. */
+  source: string;
+  /** As calculated, whatever format the field has. */
+  result: FormulaType | null;
+  /** Whether its values are kept in the entries. */
+  stored: boolean;
+  /** The bases of all that it depends on. */
+  bases: string[];
+  /** The ids of the fields it names, links on the way included. */
+  uses: string[];
+};
+
+export type PlannedField = FormulaField & {
+  baseId: string;
+  version: number;
+  /** Null for every other type and for a formula whose text the reader may not see. */
+  formula: StoredFormula | null;
+};
+
+export function schemaOf(fields: PlannedField[]): FormulaSchema {
+  for (const field of fields) {
+    if (field.type === "formula") field.result = field.formula?.result ?? null;
+  }
+  return new FormulaSchema(fields);
+}
+
+/** Whether a lookup can make this of the results of a formula. */
+export function fitsResult(
+  aggregation: BaseFieldLookup["aggregation"],
+  result: FormulaType | null,
+): boolean {
+  switch (aggregation) {
+    case "sum":
+    case "average":
+      return result?.kind === "number";
+    case "min":
+    case "max":
+      return result?.kind === "number" || result?.kind === "date";
+    default:
+      return result !== null;
+  }
+}
+
+/** The first formula that is read over a link although it is not kept. */
+export const unstoredUse = (
+  uses: FieldUse[],
+  fields: ReadonlyMap<string, PlannedField>,
+): PlannedField | undefined =>
+  uses
+    .filter(({ via }) => via.length > 0)
+    .map(({ fieldId }) => fields.get(fieldId))
+    .find((field) => field?.type === "formula" && !field.formula?.stored);
+
+/** An error where the text names the field, of the whole text when that is hard to tell. */
+export function errorAt(
+  source: string,
+  place: FormulaPlace,
+  fieldId: string | null,
+  code: FormulaErrorCode,
+  message: string,
+): FormulaError {
+  const piece = formulaPieces(source, place).find(
+    (one) =>
+      one.kind === "field" && one.path.some((step) => step.fieldId === fieldId),
+  );
+  const { start, end } = piece ?? { start: 0, end: source.length };
+  return { code, start, end, message };
+}
+
+export type FormulaPlan = {
+  /** What differs from before, with the version of the field it was made for. */
+  writes: (StoredFormula & { id: string; version: number })[];
+  /** Whether values that are kept in the entries of the table no longer count. */
+  outdates: boolean;
+};
+
+export type SettledFormulas =
+  | ({ status: "ok" } & FormulaPlan)
+  /** The formula of the changed field does not fit what it reads. */
+  | { status: "unfit" }
+  /** It results in no number, but the field has a format. */
+  | { status: "unfit_format" }
+  /** Each reads the next, the first is the changed field if it is among them. */
+  | { status: "cycle" | "too_deep"; fieldIds: string[] }
+  /** Formulas and lookups that would no longer work. */
+  | { status: "in_use"; fieldIds: string[] };
+
+/**
+ * Puts the changed field in the place of the one with its id, or adds it, and finds out what becomes
+ * of everything that depends on it. fields are all that these can reach, whoever sees them, and are
+ * changed. Of the formula of the changed field only the source matters.
+ */
+export function settleFormulas(
+  fields: PlannedField[],
+  changed: PlannedField,
+): SettledFormulas {
+  const before = fields.find(({ id }) => id === changed.id);
+  if (
+    before &&
+    before.formula?.source === changed.formula?.source &&
+    isDeepStrictEqual(
+      [before.format, before.link],
+      [changed.format, changed.link],
+    )
+  ) {
+    return { status: "ok", writes: [], outdates: false };
+  }
+  const all = fields.filter((field) => field !== before).concat(changed);
+  const byId = new Map(all.map((field) => [field.id, field]));
+  const schema = schemaOf(all);
+  // Kept values change with the formulas they come from. With a mere format they change only where it
+  // becomes part of a text.
+  const outdated = new Set<string>();
+  const retyped = new Set<string>();
+  if (!changed.formula) retyped.add(changed.id);
+  else if (before?.formula?.source !== changed.formula.source) {
+    outdated.add(changed.id);
+  }
+  const load = ({ tableId, formula }: PlannedField) =>
+    loadFormula(formula!.source, { schema, tableId });
+
+  if (changed.formula) {
+    const loaded = load(changed);
+    if (!loaded.ok) return { status: "unfit" };
+    changed.formula = { ...changed.formula, uses: usesOf(loaded.formula) };
+  }
+
+  const reads = new Map<string, string[]>();
+  for (const { id, formula, lookup } of all) {
+    if (formula) reads.set(id, formula.uses);
+    else if (lookup) {
+      const { linkFieldId, target } = lookup;
+      reads.set(id, [linkFieldId, ...(target ? [target.fieldId] : [])]);
+    }
+  }
+  const order = orderCalculations(
+    Array.from(reads, ([fieldId, ids]) => ({ fieldId, reads: ids })),
+  );
+  if (!order.ok) {
+    const { problem, fieldIds: ids } = order;
+    const at = Math.max(0, ids.indexOf(changed.id));
+    return {
+      status: problem,
+      fieldIds:
+        problem === "cycle" ? [...ids.slice(at), ...ids.slice(0, at)] : ids,
+    };
+  }
+
+  const affected = new Set([changed.id]);
+  const writes: FormulaPlan["writes"] = [];
+  const broken: string[] = [];
+  let outdates = false;
+  for (const id of order.order) {
+    if (id !== changed.id && !reads.get(id)!.some((one) => affected.has(one))) {
+      continue;
+    }
+    affected.add(id);
+    const field = byId.get(id)!;
+    const { formula, lookup } = field;
+    if (formula) {
+      const loaded = load(field);
+      if (!loaded.ok || unstoredUse(loaded.formula.uses, byId)) {
+        if (id === changed.id) return { status: "unfit" };
+        broken.push(id);
+        continue;
+      }
+      const next = describe(loaded.formula, byId);
+      if (field.format && !isNumeric(next.result)) {
+        if (id === changed.id) return { status: "unfit_format" };
+        broken.push(id);
+        continue;
+      }
+      const reader = id === changed.id ? before : field;
+      const old = reader?.formula;
+      if (
+        next.uses.some(
+          (one) =>
+            outdated.has(one) ||
+            (loaded.formula.writesNumbers && retyped.has(one)),
+        )
+      ) {
+        outdated.add(id);
+      }
+      if (
+        !isDeepStrictEqual(
+          withFormat(old?.result ?? null, reader?.format ?? null),
+          withFormat(next.result, field.format),
+        )
+      ) {
+        retyped.add(id);
+      }
+      if (next.stored && outdated.has(id)) outdates = true;
+      field.formula = next;
+      field.result = next.result;
+      if (!isDeepStrictEqual(sorted(next), old && sorted(old))) {
+        writes.push({ id, version: field.version, ...next });
+      }
+    } else if (lookup?.target) {
+      const target = byId.get(lookup.target.fieldId);
+      if (
+        target?.type === "formula" &&
+        !(
+          target.formula?.stored &&
+          fitsResult(lookup.aggregation, target.formula.result)
+        )
+      ) {
+        broken.push(id);
+      }
+    }
+  }
+  return broken.length > 0
+    ? { status: "in_use", fieldIds: broken }
+    : { status: "ok", writes, outdates };
+}
+
+const usesOf = ({ uses }: Formula) => [
+  ...new Set(uses.map(({ fieldId }) => fieldId)),
+];
+
+const sorted = ({ bases, uses, ...rest }: StoredFormula) => ({
+  ...rest,
+  bases: [...bases].sort(),
+  uses: [...uses].sort(),
+});
+
+function describe(
+  formula: Formula,
+  fields: ReadonlyMap<string, PlannedField>,
+): StoredFormula {
+  const uses = usesOf(formula);
+  const read = uses.flatMap((id) => fields.get(id) ?? []);
+  return {
+    source: formula.stored,
+    result: formula.type,
+    stored:
+      !formula.crossesEntries &&
+      !formula.usesNow &&
+      read.every((field) => field.type !== "formula" || field.formula?.stored),
+    bases: [
+      ...new Set(
+        read.flatMap(({ baseId, lookup, formula: other }) => [
+          baseId,
+          ...(lookup?.target ? [lookup.target.baseId] : []),
+          ...(other?.bases ?? []),
+        ]),
+      ),
+    ],
+    uses,
+  };
+}

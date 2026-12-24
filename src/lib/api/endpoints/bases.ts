@@ -38,6 +38,10 @@ export const baseSchema = z.object({
   description,
   archived: z.boolean(),
   responsibleGroup: responsibleGroupSchema,
+  timeZone: z.string().meta({
+    description:
+      "What times in the formulas of the base read as, for everybody. Name of the IANA time zone database.",
+  }),
   version: z.int().meta({
     description: "Needed to change the base. Its tables do not count for it.",
   }),
@@ -98,14 +102,19 @@ export const baseChangeSchema = z
       .optional()
       .meta({ description: "true archives the base, false brings it back." }),
     responsibleGroupId: responsibleGroupIdField.optional(),
+    timeZone: z.string().optional().meta({
+      description:
+        "Name of the IANA time zone database, such as Europe/Berlin. The formulas of the base are calculated again.",
+    }),
   })
   .refine(
-    ({ name, description, archived, responsibleGroupId }) =>
+    ({ name, description, archived, responsibleGroupId, timeZone }) =>
+      timeZone !== undefined ||
       name !== undefined ||
       description !== undefined ||
       archived !== undefined ||
       responsibleGroupId !== undefined,
-    "Send 'name', 'description', 'archived' or 'responsibleGroupId'.",
+    "Send 'name', 'description', 'archived', 'responsibleGroupId' or 'timeZone'.",
   );
 
 const memberShape = teamspaceMemberSchema.shape;
@@ -228,7 +237,7 @@ export const basesEndpoints: Endpoint[] = [
     path: BASE,
     summary: "Change a base",
     description:
-      "Renames, describes, archives, brings back or sets the responsible group. Needs the permission to manage the base. Without the former responsible group somebody who may manage it has to remain, otherwise 409. Returns it with its new version.",
+      "Renames, describes, archives, brings back or sets the time zone or the responsible group. Needs the permission to manage the base. Without the former responsible group somebody who may manage it has to remain, otherwise 409. Returns it with its new version.",
     params: baseParamsSchema,
     body: baseChangeSchema,
     responses: { 200: baseSchema },
@@ -326,7 +335,7 @@ export const basesEndpoints: Endpoint[] = [
     method: "POST",
     path: `${TABLE}/duplicate`,
     summary: "Duplicate a table",
-    description: `${TABLE_RULE} The copy stands directly behind the table, under the name sent, with its fields and options and without its entries and views. A link leads to the same table as before, without another side there, and one within the table to the copy. Links to a table that the account may not see are left out.`,
+    description: `${TABLE_RULE} The copy stands directly behind the table, under the name sent, with its fields and options and without its entries and views. A link leads to the same table as before, without another side there, and one within the table to the copy. A formula of the copy reads the fields of the copy. Links to a table that the account may not see are left out, and so are lookups and formulas that need them.`,
     params: baseTableParamsSchema,
     body: baseTableDuplicationSchema,
     responses: { 201: baseTableSchema },
