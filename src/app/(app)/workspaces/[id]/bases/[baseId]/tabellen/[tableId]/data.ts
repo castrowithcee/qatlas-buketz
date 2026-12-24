@@ -120,6 +120,7 @@ export async function loadFields(
           result: entryField(field).result,
           lacks: lacking.has(field.id),
           isKept: field.formula?.kept,
+          conversion: field.conversion,
         })),
       )
     : null;
