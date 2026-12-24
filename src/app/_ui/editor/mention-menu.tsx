@@ -154,7 +154,8 @@ export function MentionMenu({
   }, [editor, list, active]);
 
   const onKey = useRef(people.onKeyDown);
-  useEffect(() => {
+  // Not later than the list itself: the next key may come before other effects run.
+  useLayoutEffect(() => {
     onKey.current = people.onKeyDown;
   });
   useEffect(() => {
