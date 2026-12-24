@@ -5,7 +5,7 @@
 # compose.override.yaml, which is local.
 services:
   proxy:
-    image: node:22.23.4-alpine
+    image: node:22.24.0-alpine
     command: ["node", "/proxy.mjs"]
     init: true
     ports:
@@ -42,7 +42,7 @@ services:
       - "blocked.test:127.0.0.1"
 
   webhook-receiver:
-    image: node:22.23.4-alpine
+    image: node:22.24.0-alpine
     command: ["node", "/receiver.mjs"]
     init: true
     volumes:
@@ -66,7 +66,7 @@ services:
 
   # Without signatures and the memory they take.
   clamav:
-    image: node:22.23.4-alpine
+    image: node:22.24.0-alpine
     command: ["node", "/clamd.mjs"]
     init: true
     volumes:
@@ -81,7 +81,7 @@ services:
       start_interval: 1s
 
   mailpit:
-    image: axllent/mailpit:v1.31.5
+    image: axllent/mailpit:v1.35.1
     ports:
       - "127.0.0.1:${CI_MAILPIT_PORT:-8025}:8025"
     healthcheck:
@@ -119,7 +119,7 @@ services:
 
   # The foreign web server of the link preview tests. It records what it is asked (GET /_log).
   linkvorschau-site:
-    image: node:22.23.4-alpine
+    image: node:22.24.0-alpine
     command: ["node", "/srv/server.mjs"]
     user: node
     volumes:
