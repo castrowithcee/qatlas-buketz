@@ -31,14 +31,14 @@ import {
   type RemovePlaceGroupResult,
 } from "@/lib/groups";
 import { getBase } from "@/lib/bases";
-import type { PlaceKind } from "@/lib/permissions";
+import type { TeamPlaceKind } from "@/lib/permissions";
 import { getProject } from "@/lib/projects";
 import { getTeamspace } from "@/lib/teamspaces";
 import { z } from "zod";
 
 /** The handlers for the roles of groups, shared by the routes of all kinds of places. */
 
-function placeIdOf(kind: PlaceKind, params: ApiContext["params"]): string {
+function placeIdOf(kind: TeamPlaceKind, params: ApiContext["params"]): string {
   switch (kind) {
     case "project":
       return parseInput(projectParamsSchema, params, "parameter").projectId;
@@ -69,7 +69,7 @@ type Refusal = Exclude<
 
 /** Thrown, so that the transaction with its Idempotency-Key entry rolls back. */
 async function throwRefusal(
-  kind: PlaceKind,
+  kind: TeamPlaceKind,
   actor: Actor,
   placeId: string,
   result: Refusal,
@@ -111,7 +111,7 @@ async function throwRefusal(
 }
 
 export const listHandler =
-  (kind: PlaceKind) =>
+  (kind: TeamPlaceKind) =>
   async ({ request, auth, params }: ApiContext) => {
     const placeId = placeIdOf(kind, params);
     const query = parseQuery(placeGroupListQuerySchema, new URL(request.url));
@@ -132,7 +132,7 @@ export const listHandler =
   };
 
 export const addHandler =
-  (kind: PlaceKind) =>
+  (kind: TeamPlaceKind) =>
   async ({ request, auth, params }: ApiContext) => {
     const placeId = placeIdOf(kind, params);
     const body = await parseBody(placeGroupCreationSchema, request);
@@ -151,7 +151,7 @@ export const addHandler =
   };
 
 export const changeHandler =
-  (kind: PlaceKind) =>
+  (kind: TeamPlaceKind) =>
   async ({ request, auth, params }: ApiContext) => {
     const placeId = placeIdOf(kind, params);
     const groupId = groupIdOf(params);
@@ -173,7 +173,7 @@ export const changeHandler =
   };
 
 export const removeHandler =
-  (kind: PlaceKind) =>
+  (kind: TeamPlaceKind) =>
   async ({ request, auth, params }: ApiContext) => {
     const placeId = placeIdOf(kind, params);
     const groupId = groupIdOf(params);

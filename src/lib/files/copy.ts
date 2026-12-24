@@ -70,7 +70,8 @@ export async function copyContents(
     );
     const place = await client.query<Parameters<typeof registerContents>[2]>(
       `SELECT workspace_id AS "workspaceId", CASE WHEN kind = 'project' THEN id END AS "projectId",
-              CASE WHEN kind = 'teamspace' THEN id END AS "teamspaceId"
+              CASE WHEN kind = 'teamspace' THEN id END AS "teamspaceId",
+              CASE WHEN kind = 'personal' THEN id END AS "personalId"
          FROM place WHERE id = $1`,
       [placeId],
     );

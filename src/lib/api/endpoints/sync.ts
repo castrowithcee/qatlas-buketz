@@ -9,6 +9,7 @@ export const CHANGE_FIELDS = [
   "projectId",
   "teamspaceId",
   "baseId",
+  "personalId",
   "kind",
   "version",
 ] as const;
@@ -16,7 +17,7 @@ export const CHANGE_FIELDS = [
 export const changeSchema = z.object({
   type: z.string().meta({
     description:
-      "Type of the object: workspace, workspace_member, project, project_member, project_group, teamspace, teamspace_member, teamspace_group, base, base_member, base_group, base_table, base_field, base_field_option, base_entry, group and others. group belongs to the workspace, project_group, teamspace_group and base_group (the role of a group in a place) to that place.",
+      "Type of the object: workspace, workspace_member, project, project_member, project_group, teamspace, teamspace_member, teamspace_group, base, base_member, base_group, base_table, base_field, base_field_option, base_entry, personal, personal_member, group and others. group belongs to the workspace, project_group, teamspace_group and base_group (the role of a group in a place) to that place.",
   }),
   id: z.uuid().meta({
     description:
@@ -32,9 +33,13 @@ export const changeSchema = z.object({
   baseId: z.uuid().optional().meta({
     description: "The base the object belongs to. Only on entries of a base.",
   }),
+  personalId: z.uuid().optional().meta({
+    description:
+      "The personal area the object belongs to. Only on entries of one.",
+  }),
   kind: z.enum(["upsert", "delete", "access_lost", "access_gained"]).meta({
     description:
-      "upsert: created or changed, read it again. delete: gone. access_lost: the calling account lost the project, teamspace, base or workspace, drop everything of it. access_gained: it got access, load it. Both only for the first way into a place and the last one, an account with another way, own or through a group, gets neither.",
+      "upsert: created or changed, read it again. delete: gone. access_lost: the calling account lost the project, teamspace, base, personal area or workspace, drop everything of it. access_gained: it got access, load it. Both only for the first way into a place and the last one, an account with another way, own or through a group, gets neither.",
   }),
   version: z.int().nullable().meta({
     description:

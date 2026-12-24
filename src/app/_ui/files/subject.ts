@@ -1,7 +1,8 @@
 import type { FileEntry } from "@/lib/files/entries";
+import type { ContentPlaceKind } from "@/lib/permissions";
 
 export type FilePlace = {
-  kind: "project" | "teamspace";
+  kind: ContentPlaceKind;
   id: string;
   name: string;
 };
@@ -23,28 +24,35 @@ export type Subject = Pick<
   | "version"
   | "projectId"
   | "teamspaceId"
+  | "personalId"
   | "placeName"
   | "folderId"
   | "scanStatus"
 >;
 
-/** What the rules for a drop have to know of an entry. */
-export type Listed = Pick<
-  Subject,
-  "kind" | "id" | "name" | "projectId" | "teamspaceId" | "placeName"
->;
+type PlaceKeys = "projectId" | "teamspaceId" | "personalId" | "placeName";
 
-export const placeOf = ({
+/** What the rules for a drop have to know of an entry. */
+export type Listed = Pick<Subject, "kind" | "id" | "name" | PlaceKeys>;
+
+export function placeOf({
   projectId,
   teamspaceId,
+  personalId,
   placeName: name,
-}: Pick<Subject, "projectId" | "teamspaceId" | "placeName">): FilePlace =>
-  projectId === null
-    ? { kind: "teamspace", id: teamspaceId!, name }
-    : { kind: "project", id: projectId, name };
+}: Pick<Subject, PlaceKeys>): FilePlace {
+  if (projectId !== null) return { kind: "project", id: projectId, name };
+  return teamspaceId !== null
+    ? { kind: "teamspace", id: teamspaceId, name }
+    : { kind: "personal", id: personalId!, name };
+}
 
-export const PLACE_KINDS = { project: "Projekt", teamspace: "Teamspace" };
-export const PLACE_GROUPS = { project: "Projekte", teamspace: "Teamspaces" };
+/** In the order in which places are offered. */
+export const PLACE_GROUPS = [
+  ["project", "Projekte"],
+  ["teamspace", "Teamspaces"],
+  ["personal", "Persönliche Bereiche"],
+] as const;
 
 /** Names a place whose files are shown, once for each in the address. */
 export const PLACE_PARAM = "ort";

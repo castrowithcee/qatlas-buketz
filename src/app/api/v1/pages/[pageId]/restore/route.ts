@@ -7,7 +7,7 @@ import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
 import { apiRoute } from "@/lib/api/route";
 import { converting } from "@/app/api/v1/pages/content-answer";
 import { filesAnswer } from "@/app/api/v1/pages/files-answer";
-import { targetPlace } from "@/app/api/v1/pages/place";
+import { namedPlace } from "@/app/api/v1/pages/place";
 import { throwPlaceMoveRefusal } from "@/app/api/v1/pages/refusal";
 import { preparePageRestoration, restorePage } from "@/lib/pages";
 
@@ -21,8 +21,8 @@ export const POST = apiRoute(
       const body = await parseBody(pageRestorationSchema, request);
       const version = requestedVersion(request, body.version);
       // Where it was, no file changes its place.
-      if (!body.projectId && !body.teamspaceId) return { pageId, version };
-      const target = targetPlace(body);
+      const target = namedPlace(body);
+      if (!target) return { pageId, version };
       const { copyLeft } = body;
       const prepared = await converting(
         preparePageRestoration(auth.actor, pageId, target, version, copyLeft),

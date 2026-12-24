@@ -14,6 +14,8 @@ export const WORKSPACE_PERMISSIONS = [
   "projects.create",
   "teamspaces.create",
   "bases.create",
+  // A personal area of the own. Without it an existing one can only be read, also by those invited.
+  "personal.use",
   // What makes an owner: the rights of a manager in every place of the workspace.
   "places.manage",
 ] as const;
