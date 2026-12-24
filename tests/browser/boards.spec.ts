@@ -252,7 +252,10 @@ test("loads nothing from elsewhere, and the editor only on a board", async ({
     );
 
   await page.goto(member.project.path);
-  await page.getByRole("link", { name: "Boards", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Projektbereiche" })
+    .getByRole("link", { name: "Boards" })
+    .click();
   await expect(page.getByRole("link", { name: "Schrift" })).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(await isOfEditor()).toBe(false);
