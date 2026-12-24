@@ -23,6 +23,7 @@ import {
   type PagePlace,
 } from "@/lib/pages";
 import type { PlaceReader } from "@/lib/places/target";
+import type { EndingShares } from "@/lib/shares";
 import { converting, reportNotes, throwContentRefusal } from "./content-answer";
 import { throwPageRefusal } from "./refusal";
 
@@ -100,4 +101,16 @@ export function namedPlace({
 export const readerAnswer = ({ roleName, ...reader }: PlaceReader) => ({
   ...reader,
   role: roleName,
+});
+
+export const endingSharesAnswer = ({ total, shares }: EndingShares) => ({
+  total,
+  shares: shares.map(({ page, holder, role, subpages }) => ({
+    page,
+    kind: holder.kind,
+    id: holder.kind === "invitation" ? null : holder.id,
+    name: holder.kind === "invitation" ? holder.email : holder.name,
+    role: role.name,
+    subpages,
+  })),
 });
