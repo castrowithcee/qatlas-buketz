@@ -252,7 +252,7 @@ export const fileMovePreviewSchema = z.object({
     .object({
       items: z.array(
         z.object({
-          kind: z.enum(["page", "task"]),
+          kind: z.enum(["board", "entry", "page", "task"]),
           id: z.uuid(),
           title: z.string(),
         }),
@@ -265,7 +265,7 @@ export const fileMovePreviewSchema = z.object({
     })
     .meta({
       description:
-        "The first of the pages and tasks that use the files. They go on doing so, for whoever sees the target.",
+        "The first of the boards, entries of bases, pages and tasks that use the files. They go on doing so, for whoever sees the target.",
     }),
 });
 

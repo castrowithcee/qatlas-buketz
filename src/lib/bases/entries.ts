@@ -7,6 +7,7 @@ import type { VersionConflict } from "@/lib/db/version";
 import {
   checkFieldValue,
   hasOptions,
+  MAX_ENTRY_FILES,
   type BaseFieldType,
   type FieldValue,
 } from "@/lib/fields/value";
@@ -29,9 +30,10 @@ import { UUID, type Refused } from "./shared";
 
 /**
  * Single entries of a table and writing them. Reading needs project.view in the base, writing
- * project.edit. This is the only caller of the functions that write them, app.create_base_entries
- * and app.change_base_entries: they check the right and the form of a value, everything else about
- * it is checked here. Only what a link leads to is up to them, because it takes the locks of both ends.
+ * project.edit. This is the only caller of the functions that write them, app.create_base_entries,
+ * app.change_base_entries and app.set_entry_files: they check the right and the form of a value, everything
+ * else about it is checked here. Only what a link leads to and which files there are is up to them, because
+ * it takes their locks.
  */
 
 async function selectEntry(
@@ -72,8 +74,8 @@ export function getBaseEntry(
 }
 
 /**
- * New values by field id, null for an empty one. A list of links is set as a whole, those that the
- * actor cannot see stay.
+ * New values by field id, null for an empty one. A list of links or files is set as a whole, those that
+ * the actor cannot see stay.
  */
 type NewValues = Record<string, unknown>;
 
@@ -135,7 +137,7 @@ type Rules = {
  * Keeps the base open and its fields as they are until the end of the transaction, or tells why
  * nothing can be written.
  */
-async function holdTable(
+export async function holdTable(
   client: PoolClient,
   baseId: string,
   tableId: string,
@@ -221,8 +223,10 @@ const checkValue = (
     accountIds: type === "person" ? withKept(rules.accountIds, current) : NONE,
   });
 
-/** Whole lists of linked ids by field id. */
-type Links = Record<string, string[]>;
+/** Whole lists of ids by field id, of what is linked or of files. */
+type Lists = Record<string, string[]>;
+/** What an entry gets, each kind of value apart as the database takes it. */
+type Checked = { values: FieldValues; links: Lists; files: Lists };
 
 /**
  * Checks the new values of an entry. Without current it is a new one, whose other fields get their
@@ -232,18 +236,19 @@ function checkValues(
   rules: Rules,
   raw: NewValues,
   current?: FieldValues,
-): { status: "ok"; values: FieldValues; links: Links } | EntryRefusal {
+): ({ status: "ok" } & Checked) | EntryRefusal {
   const invalid = (fieldId: string, message: string): EntryRefusal => ({
     status: "invalid_value",
     fieldId,
     message,
   });
   const values: FieldValues = {};
-  const links: Links = {};
+  const links: Lists = {};
+  const files: Lists = {};
   for (const [key, value] of Object.entries(raw)) {
     const field = rules.fields.get(key.toLowerCase());
     if (!field) return invalid(key, "Not a field of this table.");
-    if (field.id in values || field.id in links) {
+    if (field.id in values || field.id in links || field.id in files) {
       return invalid(key, "The field is named twice.");
     }
     const before = current?.[field.id] ?? null;
@@ -255,6 +260,10 @@ function checkValues(
         return invalid(key, "The field takes one link.");
       }
       links[field.id] = targets;
+      continue;
+    }
+    if (field.type === "file") {
+      files[field.id] = (checked.value ?? []) as string[];
       continue;
     }
     // One that was empty before the field became required does not hold up the change.
@@ -269,7 +278,7 @@ function checkValues(
       ? before
       : checked.value;
   }
-  if (current) return { status: "ok", values, links };
+  if (current) return { status: "ok", values, links, files };
   for (const field of rules.fields.values()) {
     if (field.id in values) continue;
     const preset =
@@ -281,7 +290,7 @@ function checkValues(
       return invalid(field.id, "The field is required.");
     }
   }
-  return { status: "ok", values, links };
+  return { status: "ok", values, links, files };
 }
 
 /** Whether the entry stands directly behind the other one, null for the front. */
@@ -300,20 +309,16 @@ async function standsBehind(
   return (rows[0]?.id ?? null) === after;
 }
 
-type Change = {
+type Change = Checked & {
   index: number;
   id: string;
   version: number;
-  values: FieldValues;
-  links: Links;
   description?: string;
   position?: string;
 };
-type Creation = {
+type Creation = Checked & {
   index: number;
   id: string;
-  values: FieldValues;
-  links: Links;
   description: string;
 };
 
@@ -323,12 +328,7 @@ type Outcome = {
   baseId: string;
   /** Null at the other end. */
   outcome:
-    | "created"
-    | "changed"
-    | "same"
-    | "conflict"
-    | keyof typeof LINK_REFUSALS
-    | null;
+    "created" | "changed" | "same" | "conflict" | keyof typeof REFUSALS | null;
   fieldId: string | null;
   version: number;
   /** Whether it has this version since now. */
@@ -338,13 +338,15 @@ const OUTCOME = `entry_id AS id, place_id AS "baseId", outcome, refused_field AS
             current_version AS version, written`;
 
 /** The same for what is hidden and what does not exist. */
-const LINK_REFUSALS = {
+const REFUSALS = {
   link_unknown:
     "Expected only ids of what this field links to that the account can see.",
   link_taken:
     "One of the entries is linked with another one already and takes only one. Remove that link first.",
   link_archived:
     "The linked entries are in an archived base and cannot change.",
+  file_unknown: "Expected only ids of files that the account can see.",
+  file_limit: `At most ${MAX_ENTRY_FILES} files, with those that the account cannot see or that are in the trash.`,
 };
 
 function toResult({
@@ -352,7 +354,7 @@ function toResult({
   outcome,
   fieldId,
   version,
-}: Outcome): WrittenBaseEntry {
+}: Omit<Outcome, "baseId" | "written">): WrittenBaseEntry {
   switch (outcome) {
     case "created":
       return { status: "created", id, version };
@@ -366,23 +368,19 @@ function toResult({
       return {
         status: "invalid_value",
         fieldId: fieldId!,
-        message: LINK_REFUSALS[outcome],
+        message: REFUSALS[outcome],
       };
   }
 }
 
-/**
- * Checks the changes against the entries as they are and writes the valid ones. created are the
- * entries that are added right after.
- */
-async function changeEntries(
+/** Checks the changes against the entries as they are and returns the valid ones. */
+async function checkChanges(
   client: PoolClient,
   tableId: string,
   rules: Rules,
   inputs: { index: number; input: BaseEntryChange & Move }[],
   results: WrittenBaseEntry[],
-  created: Creation[],
-): Promise<Outcome[]> {
+): Promise<Change[]> {
   const found = await client.query<{
     id: string;
     version: number;
@@ -460,20 +458,64 @@ async function changeEntries(
       version: input.version,
       values: checked.values,
       links: checked.links,
+      files: checked.files,
       description: input.description,
       position,
     });
   }
-  if (changes.length === 0) return [];
-  // All locks at once, those of the created ones would come out of order after the changes.
-  if (created.some(({ links }) => Object.keys(links).length > 0)) {
-    await client.query("SELECT app.hold_base_entries($1, $2::jsonb)", [
+  return changes;
+}
+
+const isEmpty = (lists: Lists) => Object.keys(lists).length === 0;
+
+/**
+ * Takes all locks at once, those of the created ones would come out of order after the changes, and those
+ * of files after all entries. Returns the ones that are still to be written: files can be refused.
+ */
+async function holdAll<T extends Change | Creation>(
+  client: PoolClient,
+  tableId: string,
+  entries: T[],
+  results: WrittenBaseEntry[],
+): Promise<T[]> {
+  const needsOrder =
+    entries.some((entry) => "version" in entry) &&
+    entries.some((entry) => !("version" in entry) && !isEmpty(entry.links));
+  if (!needsOrder && entries.every(({ files }) => isEmpty(files))) {
+    return entries;
+  }
+  const { rows } = await client.query<
+    Pick<Outcome, "id" | "outcome" | "fieldId" | "version">
+  >(
+    `SELECT entry_id AS id, outcome, refused_field AS "fieldId", current_version AS version
+       FROM app.hold_entry_files($1, $2::jsonb)`,
+    [
       tableId,
       JSON.stringify(
-        [...changes, ...created].map(({ id, links }) => ({ id, links })),
+        entries.map((entry) => ({
+          id: entry.id,
+          version: "version" in entry ? entry.version : undefined,
+          links: entry.links,
+          files: entry.files,
+        })),
       ),
-    ]);
-  }
+    ],
+  );
+  const refused = new Map(rows.map((entry) => [entry.id, entry]));
+  return entries.filter(({ id, index }) => {
+    const refusal = refused.get(id);
+    if (refusal) results[index] = toResult(refusal);
+    return !refusal;
+  });
+}
+
+async function changeEntries(
+  client: PoolClient,
+  tableId: string,
+  changes: Change[],
+  results: WrittenBaseEntry[],
+): Promise<Outcome[]> {
+  if (changes.length === 0) return [];
   const { rows } = await client.query<Outcome>(
     `SELECT ${OUTCOME} FROM app.change_base_entries($1, $2::jsonb)`,
     [tableId, JSON.stringify(changes)],
@@ -491,6 +533,7 @@ async function createEntries(
   created: Creation[],
   results: WrittenBaseEntry[],
 ): Promise<Outcome[]> {
+  if (created.length === 0) return [];
   const { rows } = await client.query<Outcome>(
     `SELECT ${OUTCOME} FROM app.create_base_entries($1, $2::jsonb)`,
     [tableId, JSON.stringify(created)],
@@ -499,6 +542,33 @@ async function createEntries(
   for (const { index, id } of created) {
     results[index] = toResult(outcomes.get(id)!);
   }
+  return rows;
+}
+
+/** Writes the files of those entries that were not refused. */
+async function setFiles(
+  client: PoolClient,
+  tableId: string,
+  entries: (Change | Creation)[],
+  results: WrittenBaseEntry[],
+  outcomes: Outcome[],
+): Promise<Outcome[]> {
+  const counted = new Set(
+    outcomes.filter(({ written }) => written).map(({ id }) => id),
+  );
+  const filed = entries.filter(
+    ({ index, files }) => !isEmpty(files) && "id" in results[index]!,
+  );
+  if (filed.length === 0) return [];
+  const { rows } = await client.query<Outcome>(
+    `SELECT ${OUTCOME} FROM app.set_entry_files($1, $2::jsonb)`,
+    [
+      tableId,
+      JSON.stringify(
+        filed.map(({ id, files }) => ({ id, files, counted: counted.has(id) })),
+      ),
+    ],
+  );
   return rows;
 }
 
@@ -520,11 +590,11 @@ async function writeEntries(
   tableId: string,
   inputs: (BaseEntryCreation | (BaseEntryChange & Move))[],
 ): Promise<WriteResult> {
-  const held = await holdTable(client, baseId, tableId);
-  if (held.status !== "ok") return held;
+  const table = await holdTable(client, baseId, tableId);
+  if (table.status !== "ok") return table;
   if (inputs.length === 0)
     return { status: "written", results: [], touched: [] };
-  const { workspaceId } = held;
+  const { workspaceId } = table;
   const rules = await loadRules(client, workspaceId, tableId, inputs);
   const results: WrittenBaseEntry[] = [];
   const created: Creation[] = [];
@@ -559,18 +629,37 @@ async function writeEntries(
       id: randomUUID(),
       values: checked.values,
       links: checked.links,
+      files: checked.files,
       description: description ?? "",
     });
   }
+  const checked =
+    changes.length > 0
+      ? await checkChanges(client, tableId, rules, changes, results)
+      : [];
+  const held = await holdAll<Change | Creation>(
+    client,
+    tableId,
+    [...checked, ...created],
+    results,
+  );
   // The changes first: they lock entries, what is new needs no lock.
-  const outcomes = [
-    ...(changes.length > 0
-      ? await changeEntries(client, tableId, rules, changes, results, created)
-      : []),
-    ...(created.length > 0
-      ? await createEntries(client, tableId, created, results)
-      : []),
-  ];
+  const outcomes = await changeEntries(
+    client,
+    tableId,
+    held.filter((entry) => "version" in entry),
+    results,
+  );
+  outcomes.push(
+    ...(await createEntries(
+      client,
+      tableId,
+      held.filter((entry): entry is Creation => !("version" in entry)),
+      results,
+    )),
+  );
+  // Only what was not refused by one of them gets its files.
+  outcomes.push(...(await setFiles(client, tableId, held, results, outcomes)));
   // The last version of each, a created entry may be linked with one that was just changed.
   const written = new Map<string, Map<string, number>>();
   for (const entry of outcomes.filter((outcome) => outcome.written)) {

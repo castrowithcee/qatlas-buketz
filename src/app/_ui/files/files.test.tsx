@@ -307,8 +307,11 @@ describe("deleting", () => {
             status: "usages",
             seen: "s",
             usages: {
-              items: [{ kind: "task", id: "x", title: "Umzug" }],
-              total: 1,
+              items: [
+                { kind: "entry", id: "y", title: "" },
+                { kind: "task", id: "x", title: "Umzug" },
+              ],
+              total: 2,
               hidden: 2,
             },
             until: "20.01.2027",
@@ -317,6 +320,7 @@ describe("deleting", () => {
     await choose(FILE, "Löschen");
     const sheet = screen.getByRole("dialog", { name: "„Plan.pdf“ löschen?" });
     expect(within(sheet).getByText("Aufgabe: Umzug")).toBeTruthy();
+    expect(within(sheet).getByText("Eintrag: Ohne Namen")).toBeTruthy();
     expect(within(sheet).getByText("2 Stellen siehst du nicht.")).toBeTruthy();
     await submit("Löschen");
     expect(asked.at(-1)).toMatchObject({ intent: "remove", seen: "s" });

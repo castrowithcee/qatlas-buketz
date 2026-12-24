@@ -25,6 +25,7 @@ function Chips({
   colors,
   more = 0,
   hidden = 0,
+  unavailable = 0,
   short,
 }: {
   names: string[];
@@ -33,11 +34,13 @@ function Chips({
   more?: number;
   /** How many more the account may not see. */
   hidden?: number;
+  /** How many more are in the trash. */
+  unavailable?: number;
   short: boolean;
 }) {
   const shown = short ? names.slice(0, LIMIT.chips) : names;
   const rest = names.length - shown.length + more;
-  if (shown.length === 0 && hidden === 0) return <Empty />;
+  if (shown.length === 0 && hidden === 0 && unavailable === 0) return <Empty />;
   return (
     <span className="flex flex-wrap items-center gap-1">
       {shown.map((name, index) => {
@@ -59,6 +62,7 @@ function Chips({
       })}
       {rest > 0 && <span className="text-xs">{`und ${rest} weitere`}</span>}
       {hidden > 0 && <Chip>Keine Berechtigung</Chip>}
+      {unavailable > 0 && <Chip>Nicht verfügbar</Chip>}
     </span>
   );
 }
@@ -115,13 +119,13 @@ function One({
 /** The value of a field as it reads. What it links to that the account may not see has no name. */
 export function EntryValue({
   field,
-  entry: { links, lookups, formulas, values },
+  entry: { links, files, lookups, formulas, values },
   value = values[field.id],
   people,
   short = false,
 }: {
   field: EntryField;
-  entry: Pick<BaseEntry, "links" | "lookups" | "formulas" | "values">;
+  entry: Pick<BaseEntry, "links" | "files" | "lookups" | "formulas" | "values">;
   /** In place of what the entry holds. */
   value?: unknown;
   people: BasePerson[];
@@ -137,6 +141,12 @@ export function EntryValue({
         hidden={hidden}
         short={short}
       />
+    );
+  }
+  if (field.type === "file") {
+    const { files: named = [], ...more } = files?.[field.id] ?? {};
+    return (
+      <Chips names={named.map(({ name }) => name)} {...more} short={short} />
     );
   }
   if (field.type !== "lookup" && field.type !== "formula") {

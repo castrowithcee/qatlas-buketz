@@ -157,6 +157,15 @@ export function checkConditionValue(
       ? { ok: true, value: raw && raw.toLowerCase() }
       : { ok: false, message: "Expected the id of what the field links to." };
   }
+  if (type === "file") {
+    return raw === null
+      ? { ok: true, value: null }
+      : {
+          ok: false,
+          message:
+            "A field with files takes only null, which stands for no file.",
+        };
+  }
   const asType: BaseFieldType =
     comparison === "contains"
       ? "text"

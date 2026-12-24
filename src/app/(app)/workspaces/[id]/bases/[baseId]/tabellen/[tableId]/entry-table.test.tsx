@@ -165,6 +165,8 @@ describe("a value", () => {
     const fields = [
       fieldOf("created_by"),
       fieldOf("link"),
+      fieldOf("file"),
+      fieldOf("file", { id: "nothing" }),
       fieldOf("lookup", {
         reads: {
           type: "number",
@@ -196,6 +198,22 @@ describe("a value", () => {
             links: {
               link: { targets: [{ id: "x", name: "Sander" }], hidden: 1 },
             },
+            files: {
+              file: {
+                files: [
+                  {
+                    id: "z",
+                    name: "Plan.pdf",
+                    contentType: "application/pdf",
+                    size: 1,
+                    version: 1,
+                    scanStatus: "clean",
+                  },
+                ],
+                hidden: 1,
+                unavailable: 2,
+              },
+            },
             lookups: { lookup: { hidden: 2, more: 0 } },
             formulas: {
               formula: { status: "unavailable" },
@@ -214,6 +232,8 @@ describe("a value", () => {
     for (const [id, text] of [
       ["created_by", "Anna"],
       ["link", "Sanderund 1 weitereKeine Berechtigung"],
+      ["file", "Plan.pdfKeine BerechtigungNicht verfügbar"],
+      ["nothing", "–Ohne Wert"],
       ["lookup", "5,00\u00a0€Keine Berechtigung"],
       ["secret", "Keine Berechtigung"],
       ["formula", "Nicht verfügbar"],

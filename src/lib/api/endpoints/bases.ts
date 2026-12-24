@@ -8,6 +8,7 @@ import { listQuery } from "../query";
 import { baseCommentEndpoints } from "./base-comments";
 import { baseEntryQueryEndpoints } from "./base-entry-query";
 import { baseEntryEndpoints } from "./base-entries";
+import { baseEntryFileEndpoints } from "./base-entry-files";
 import { baseFieldEndpoints } from "./base-fields";
 import { baseImportEndpoints } from "./base-imports";
 import { baseViewEndpoints } from "./base-views";
@@ -352,6 +353,7 @@ export const basesEndpoints: Endpoint[] = [
   ...baseFieldEndpoints,
   ...baseEntryEndpoints,
   ...baseEntryQueryEndpoints,
+  ...baseEntryFileEndpoints,
   ...baseCommentEndpoints,
   ...baseViewEndpoints,
   ...baseImportEndpoints,

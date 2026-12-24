@@ -31,9 +31,21 @@ import { normalizeBaseDescription, normalizeBaseName } from "./rules";
 import { ENTRY_COUNT_SQL, UUID } from "./shared";
 
 export * from "./comments";
-export * from "./entries";
+export {
+  changeBaseEntry,
+  createBaseEntry,
+  getBaseEntry,
+  writeBaseEntries,
+  type BaseEntryChange,
+  type BaseEntryCreation,
+  type WriteBaseEntryResult,
+  type WrittenBaseEntry,
+} from "./entries";
+export * from "./entry-files";
 export type {
   BaseEntry,
+  BaseEntryFile,
+  BaseEntryFiles,
   BaseEntryLinks,
   BaseEntryLookup,
   BaseEntryValues,
@@ -75,6 +87,7 @@ export * from "./linking";
 export * from "./members";
 export * from "./options";
 export * from "./rules";
+export type { BaseEntryRef } from "./shared";
 export * from "./views";
 export * from "./tables";
 

@@ -5,6 +5,7 @@ import {
   type FieldValue,
 } from "@/lib/fields/value";
 import type { FieldValues } from "@/lib/fields/values";
+import type { ScanStatus } from "@/lib/files/shown";
 import type { FormulaType } from "@/lib/formulas/types";
 import type { BaseEntryFormula } from "./formula-results";
 import {
@@ -24,6 +25,27 @@ export type BaseEntryLinks = {
   targets: { id: string; name: string | null }[];
   /** How many more there are that the actor may not see. */
   hidden: number;
+};
+
+/** A file as the reader of an entry sees it. Its content comes from the file itself. */
+export type BaseEntryFile = {
+  id: string;
+  name: string;
+  contentType: string;
+  /** In bytes. */
+  size: number;
+  version: number;
+  scanStatus: ScanStatus;
+};
+
+/** The files of an entry, in one field or attached to the entry itself. */
+export type BaseEntryFiles = {
+  /** In their order, for a field the same as in values. */
+  files: BaseEntryFile[];
+  /** How many more there are that the actor may not see. */
+  hidden: number;
+  /** How many more are in the trash, in a place that the actor sees. */
+  unavailable: number;
 };
 
 /** What the value of a lookup lacks. */
@@ -46,12 +68,14 @@ export type BaseEntry = {
   /** The value of the first field as text, null when it is empty. */
   name: string | null;
   /**
-   * By field id, computed ones included. A field that is not listed is empty, one of type link or
-   * lookup may still have hidden links.
+   * By field id, computed ones included. A field that is not listed is empty, one of type link, lookup
+   * or file may still have something hidden.
    */
   values: BaseEntryValues;
   /** By field id, without the empty ones. Only when fields of type link were read. */
   links?: Record<string, BaseEntryLinks>;
+  /** By field id, without the empty ones. Only when fields of type file were read. */
+  files?: Record<string, BaseEntryFiles>;
   /** By field id, without those that lack nothing. Only when fields of type lookup were read. */
   lookups?: Record<string, BaseEntryLookup>;
   /** By field id, why a formula has no value. Only when fields of type formula were read. */
@@ -128,7 +152,7 @@ export function comparedAs({
   if (type === "formula") {
     return result ? { ...resultAs(result), fieldId: id } : null;
   }
-  if (type !== "lookup") return { type, list: false, fieldId: id };
+  if (type !== "lookup") return { type, list: type === "file", fieldId: id };
   if (!lookup) return null;
   const { aggregation, fieldId, type: target } = lookup;
   if (target === "formula" && !lookup.result) return null;
@@ -252,7 +276,7 @@ export function toEntry(
   };
 }
 
-/** Adds the links of the entries of a table and what is read through them, of the wanted fields or of all. */
+/** Adds the links and files of the entries of a table and what is read through links, of the wanted fields or of all. */
 export async function addLinked(
   client: PoolClient,
   tableId: string,
@@ -264,7 +288,13 @@ export async function addLinked(
     client,
     tableId,
     shape,
-    await addLinks(client, tableId, shape, entries, wanted),
+    await addLinks(
+      client,
+      tableId,
+      shape,
+      await addFiles(client, tableId, shape, entries, wanted),
+      wanted,
+    ),
     wanted,
   );
 }
@@ -325,6 +355,74 @@ const toTimes = (value: BaseEntryValues[string]) =>
     : value === null
       ? null
       : new Date(value as string).toISOString();
+
+/** Without the position, which only orders them. */
+export const shownFile = ({
+  id,
+  name,
+  contentType,
+  size,
+  version,
+  scanStatus,
+}: BaseEntryFile): BaseEntryFile => ({
+  id,
+  name,
+  contentType,
+  size,
+  version,
+  scanStatus,
+});
+
+/** By entry and field; without fields those that are attached to the entries themselves. */
+export async function selectEntryFiles(
+  client: PoolClient,
+  tableId: string,
+  entryIds: string[],
+  fieldIds: string[] | null,
+) {
+  const { rows } = await client.query<{
+    entryId: string;
+    fieldId: string | null;
+    files: (BaseEntryFile & { position: number })[];
+    hidden: number;
+    unavailable: number;
+  }>(
+    `SELECT entry_id AS "entryId", field_id AS "fieldId", files, hidden, unavailable
+       FROM app.base_entry_files($1, $2::uuid[], $3::uuid[])`,
+    [tableId, entryIds, fieldIds],
+  );
+  return rows;
+}
+
+async function addFiles(
+  client: PoolClient,
+  tableId: string,
+  { fields }: EntryShape,
+  entries: BaseEntry[],
+  wanted?: ReadonlySet<string>,
+): Promise<BaseEntry[]> {
+  const ids = fields
+    .filter(({ id, type }) => type === "file" && (!wanted || wanted.has(id)))
+    .map(({ id }) => id);
+  if (ids.length === 0 || entries.length === 0) return entries;
+  const filed = new Map(
+    entries.map((entry) => [
+      entry.id,
+      { ...entry, files: {} as Record<string, BaseEntryFiles> },
+    ]),
+  );
+  const rows = await selectEntryFiles(client, tableId, [...filed.keys()], ids);
+  for (const { entryId, fieldId, files, hidden, unavailable } of rows) {
+    const entry = filed.get(entryId)!;
+    if (files.length > 0) entry.values[fieldId!] = files.map(({ id }) => id);
+    entry.files[fieldId!] = {
+      files: files.map(shownFile),
+      hidden,
+      unavailable,
+    };
+  }
+  return [...filed.values()];
+}
 
 async function addLinks(
   client: PoolClient,

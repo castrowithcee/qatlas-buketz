@@ -342,6 +342,8 @@ INSERT INTO app.base_formula (field_id, workspace_id, base_id, table_id, source,
   SELECT id, workspace_id, base_id, table_id, '{#${column}}', '{"kind": "text"}', true, ARRAY[base_id] FROM added;
 INSERT INTO app.base_formula_use (field_id, used_field_id)
   SELECT field_id, '${column}' FROM app.base_formula WHERE table_id = '${table}';
+INSERT INTO app.base_entry_file (workspace_id, base_id, entry_id, file_id, position)
+  SELECT workspace_id, base_id, id, '${usedFile}', 1 FROM app.base_entry WHERE id = '${entry}';
 INSERT INTO app.base_view (workspace_id, base_id, table_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${ids.u}', 'V', 'table', '{}', 1);
 WITH kinds (kind, target) AS (VALUES ('task', '${task}'::uuid), ('project', '${projects[0]}'), ('page', '${parentPage}')),
 fields AS (

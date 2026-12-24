@@ -18,16 +18,13 @@ import { withActingAccount } from "@/lib/db";
 import { recordChange } from "@/lib/sync";
 import { isComment } from "@/lib/tasks/rules";
 import { entryActor, instant, type EntryActor } from "@/lib/tasks/sql";
-import { UUID } from "./shared";
+import { findEntry, UUID, type BaseEntryRef } from "./shared";
 
 /**
  * Comments on an entry, by the same rules as those of a task. Whoever sees the base reads them, writing
  * needs project.comment there and a base that is not archived. A comment is an object of its own and
  * changes nothing of the entry.
  */
-
-/** An entry with the table and base it is asked for in. In any other it does not exist. */
-export type BaseEntryRef = { baseId: string; tableId: string; entryId: string };
 
 export type BaseComment = {
   id: string;
@@ -69,20 +66,6 @@ const KIND: CommentKind<BaseComment> = {
     });
   },
 };
-
-/** The workspace of the entry; null when it does not exist there for the actor. */
-async function findEntry(
-  client: PoolClient,
-  { baseId, tableId, entryId }: BaseEntryRef,
-): Promise<string | null> {
-  if (![baseId, tableId, entryId].every((id) => UUID.test(id))) return null;
-  const { rows } = await client.query<{ workspaceId: string }>(
-    `SELECT workspace_id AS "workspaceId" FROM base_entry
-      WHERE id = $1 AND table_id = $2 AND base_id = $3 AND app.sees_base_entry(id)`,
-    [entryId, tableId, baseId],
-  );
-  return rows[0]?.workspaceId ?? null;
-}
 
 /** Whether the entry exists there for the actor. */
 export const seesBaseEntry = (

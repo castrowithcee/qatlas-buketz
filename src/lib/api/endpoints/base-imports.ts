@@ -411,7 +411,7 @@ const targetField = z.uuid().nullable().meta({
 });
 const typeField = z.enum(BASE_FIELD_TYPES).nullable().meta({
   description:
-    "Of a new field, null otherwise. A text takes any value, everything else has to fit the type in the source.",
+    "Of a new field, null otherwise. A text takes any value, everything else has to fit the type in the source. Never file: of files only the names come, as text.",
 });
 const mappingItemShape = {
   ...objectShape,

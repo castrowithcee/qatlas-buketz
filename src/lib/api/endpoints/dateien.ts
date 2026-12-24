@@ -134,15 +134,21 @@ export const fileContentQuerySchema = z.strictObject({
 });
 
 export const fileUsageSchema = z.object({
-  kind: z.enum(["board", "page", "task"]),
+  kind: z.enum(["board", "entry", "page", "task"]),
   id: z.uuid(),
-  title: z.string().meta({ description: "For a board its name." }),
-  placeKind: z.enum(["project", "teamspace", "personal"]),
+  title: z.string().meta({
+    description:
+      "For a board its name, for an entry of a base the value of its first field, empty without one.",
+  }),
+  placeKind: z.enum(["project", "teamspace", "personal", "base"]),
   placeId: z.uuid().meta({
     description:
-      "Where the page or board lies; for a task the project of the attachment.",
+      "Where the page, board or entry lies; for a task the project of the attachment.",
   }),
   placeName: z.string(),
+  tableId: z.uuid().nullable().meta({
+    description: "The table of an entry, null for everything else.",
+  }),
 });
 export const FILE_USAGE_FIELDS = Object.keys(fileUsageSchema.shape);
 export const fileUsageListQuerySchema = listQuery(
@@ -319,7 +325,7 @@ export const dateienEndpoints: Endpoint[] = [
     path: `${FILE}/usages`,
     summary: "Where a file is used",
     description:
-      "For everybody who may see the file: the tasks it is attached to, the pages that show it and the boards that show it or link to it, as far as the account sees them. Sorted by kind and id, paged with limit and cursor. A usage gives no access: of the others only the number is told, in hidden, on the first page, without pages and boards in personal areas. Deleted ones are left out until they are restored. Pages and boards follow a change of their content after a few seconds.",
+      "For everybody who may see the file: the tasks it is attached to, the entries of bases that have it attached or in a field, the pages that show it and the boards that show it or link to it, each once and as far as the account sees them. Sorted by kind and id, paged with limit and cursor. A usage gives no access: of the others only the number is told, in hidden, on the first page, without pages and boards in personal areas. Deleted ones are left out until they are restored. Pages and boards follow a change of their content after a few seconds.",
     params: fileParamsSchema,
     query: fileUsageListQuerySchema,
     responses: {

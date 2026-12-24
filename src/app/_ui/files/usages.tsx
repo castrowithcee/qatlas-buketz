@@ -12,11 +12,15 @@ import { InlineSign } from "@/app/_ui/symbol";
 
 export const USAGE_NOUNS = {
   board: "Board",
+  entry: "Eintrag",
   page: "Seite",
   task: "Aufgabe",
 };
 
-/** Which tasks, pages and boards use a file. Without `first` they load when it is shown. */
+/** An entry can be without a name. */
+export const usageTitle = (title: string) => title || "Ohne Namen";
+
+/** Which tasks, entries, pages and boards use a file. Without `first` they load when it is shown. */
 export function FileUsages({
   workspaceId,
   file,
@@ -114,10 +118,10 @@ export function FileUsages({
                   href={usage.href}
                   className="min-h-target inline-flex items-center underline"
                 >
-                  {usage.title}
+                  {usageTitle(usage.title)}
                 </Link>
               ) : (
-                usage.title
+                usageTitle(usage.title)
               )}
               <span className="text-muted">{` (${usage.placeName})`}</span>
             </li>

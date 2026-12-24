@@ -415,7 +415,11 @@ export type FileMovePreview =
 /** Boards, pages and tasks that use one of several files. */
 export type UsageSummary = {
   /** The first of them. */
-  items: { kind: "board" | "page" | "task"; id: string; title: string }[];
+  items: {
+    kind: "board" | "entry" | "page" | "task";
+    id: string;
+    title: string;
+  }[];
   total: number;
   /** How many more there are that the actor does not see. */
   hidden: number;
@@ -465,7 +469,7 @@ export async function selectUsages(
   fileIds: string[],
 ): Promise<UsageSummary> {
   const { rows } = await client.query<{
-    kind: "board" | "page" | "task";
+    kind: "board" | "entry" | "page" | "task";
     id: string;
     title: string;
     total: number;
@@ -474,6 +478,11 @@ export async function selectUsages(
        SELECT 'board' AS kind, b.id, b.name AS title FROM board b
         WHERE b.deleted_at IS NULL
           AND b.id IN (SELECT board_id FROM board_file_usage WHERE file_id = ANY ($1::uuid[]))
+       UNION ALL
+       SELECT 'entry', e.id,
+              COALESCE((SELECT app.base_entry_name(n.id, n.type, e.doc) #>> '{}' FROM base_field n
+                         WHERE n.table_id = e.table_id ORDER BY n.position, n.id LIMIT 1), '') FROM base_entry e
+        WHERE e.id IN (SELECT entry_id FROM base_entry_file WHERE file_id = ANY ($1::uuid[]))
        UNION ALL
        SELECT 'page', p.id, p.title FROM page p
         WHERE p.deleted_at IS NULL

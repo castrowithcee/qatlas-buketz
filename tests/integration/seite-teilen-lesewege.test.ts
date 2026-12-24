@@ -4,7 +4,7 @@ import type { Endpoint } from "@/lib/api/contract";
 import { endpoints } from "@/lib/api/endpoints";
 import type { Actor } from "@/lib/auth/actor";
 import { sharedFileContentPath, sharedPagePath } from "@/lib/auth/routes";
-import { getWorkspaceBases } from "@/lib/bases";
+import { getWorkspaceBases, listEntryFiles } from "@/lib/bases";
 import { listLinkingEntries } from "@/lib/bases/linking";
 import {
   getDownload,
@@ -383,6 +383,8 @@ INSERT INTO app.base_entry (id, workspace_id, base_id, table_id, doc, position)
   VALUES ('${other.entry}', '${ws.own}', '${T.base}', '${other.table}', jsonb_build_object('${other.column}', '${hidden.entry}'), 1);
 INSERT INTO app.base_entry_link (field_id, base_id, entry_id, target_page_id, position, target_position)
   VALUES ('${other.linkField}', '${T.base}', '${other.entry}', '${page.shared}', 1, 1);
+INSERT INTO app.base_entry_file (workspace_id, base_id, entry_id, file_id, position)
+  VALUES ('${ws.own}', '${T.base}', '${other.entry}', '${file.elsewhere}', 1);
 INSERT INTO app.base_comment (id, entry_id, body) VALUES ('${other.entryComment}', '${other.entry}', '${hidden.comment}');
 INSERT INTO app.base_view (id, workspace_id, base_id, table_id, created_by, name, presentation, options, position)
   VALUES ('${other.view}', '${ws.own}', '${T.base}', '${other.table}', '${ids.member}', '${hidden.view}', 'table', '{}', 1);
@@ -880,6 +882,12 @@ describe("the operations behind the interface", () => {
     "watching an entry": () => getWatchState(who, "base_entry", other.entry),
     "people to mention at an entry": () =>
       listMentionable(who, { kind: "base_entry", id: other.entry }, part),
+    "files of an entry": () =>
+      listEntryFiles(
+        who,
+        { baseId: team.base, tableId: other.table, entryId: other.entry },
+        part,
+      ),
     // What is sent to a phone is read with the same operation.
     notifications: () => listNotifications(who, part),
     changes: () => listChanges(who, ws.own, { after: 0, limit: 100 }),

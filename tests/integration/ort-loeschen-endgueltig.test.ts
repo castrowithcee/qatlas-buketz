@@ -431,7 +431,13 @@ COMMIT;`);
     const folder = await post(`/bases/${base}/file-folders`, {
       name: "Belege",
     });
-    await post(`/bases/${base}/files?name=b.txt&folder=${folder.id}`, "Datei");
+    const file = await post(
+      `/bases/${base}/files?name=b.txt&folder=${folder.id}`,
+      "Datei",
+    );
+    await post(`${customers.path}/entries/${customer.id}/attachments`, {
+      file: file.id,
+    });
     const files = await leavesNothing("base", base, [
       "base_table",
       "base_field",
@@ -440,6 +446,7 @@ COMMIT;`);
       "base_entry",
       "base_entry_link",
       "base_comment",
+      "base_entry_file",
       "file",
       "file_folder",
       "file_version",
