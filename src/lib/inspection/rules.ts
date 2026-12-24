@@ -22,6 +22,16 @@ export type InspectionRules = {
   notice: string;
 };
 
+/** Whether the change waits, as app.loosens_inspection decides. */
+export const loosens = (
+  rule: InspectionRule,
+  before: string,
+  after: string,
+) => {
+  const values: readonly string[] = INSPECTION_RULES[rule];
+  return values.indexOf(after) > values.indexOf(before);
+};
+
 export const LOOSENED_AFTER_DAYS = 7;
 export const INSPECTION_REASON_MAX_LENGTH = 2000;
 export const INSPECTION_NOTICE_MAX_LENGTH = 2000;

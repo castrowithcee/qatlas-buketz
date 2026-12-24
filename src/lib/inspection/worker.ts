@@ -1,6 +1,6 @@
 import { DEFAULT_TIME_ZONE } from "@/lib/accounts/time-zone-rules";
 import { readAuthEnv } from "@/lib/auth/config";
-import { NOTIFICATIONS_PATH } from "@/lib/auth/routes";
+import { ownInspectionsPath } from "@/lib/auth/routes";
 import { query, withTransaction } from "@/lib/db";
 import { log } from "@/lib/log";
 import { sendMail, type Mail } from "@/lib/mail";
@@ -42,6 +42,7 @@ export function logInspectionEvents(write = log): Promise<boolean> {
 type Told = {
   email: string;
   account: string;
+  workspaceId: string;
   workspace: string;
   reason: string;
   openedAt: Date | string;
@@ -72,7 +73,7 @@ export function inspectionMail(told: Told, publicUrl: URL): Mail {
       `Beginn: ${at(told.openedAt)}\nEnde: ${end}`,
       "Inhalte lassen sich dabei lesen und ins Team kopieren, aber nicht ändern. Jeder Zugriff steht im Protokoll.",
       ...(told.notice ? [`Hinweis des Workspace: ${told.notice}`] : []),
-      new URL(NOTIFICATIONS_PATH, publicUrl).href,
+      new URL(ownInspectionsPath(told.workspaceId), publicUrl).href,
     ].join("\n\n"),
   };
 }
@@ -84,7 +85,7 @@ export async function mailInspectedMember(
 ): Promise<void> {
   const { inspectionId } = payload as { inspectionId: string };
   const { rows } = await query<Told>(
-    `SELECT email, account, workspace, reason, opened_at AS "openedAt", ends_at AS "endsAt",
+    `SELECT email, account, workspace_id AS "workspaceId", workspace, reason, opened_at AS "openedAt", ends_at AS "endsAt",
             closed_at AS "closedAt", notice, time_zone AS "timeZone" FROM app.inspection_mail($1)`,
     [inspectionId],
   );

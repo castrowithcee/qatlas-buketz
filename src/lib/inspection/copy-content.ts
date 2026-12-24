@@ -9,8 +9,9 @@ import { visitTargets } from "@/lib/pages/format/visit-targets";
 import { NO_TITLE } from "@/lib/pages/format/write-inline";
 
 /**
- * What becomes of a content of a personal area that goes to the team: it names no object that the team
- * has no business with, not even by an id in an address. Without database access.
+ * What becomes of a content of a personal area that goes to the team: its references and links name no
+ * object that the team has no business with. An address that somebody wrote as plain text stays text.
+ * Without database access.
  */
 
 /** What an object had and its copy does not. */

@@ -7,6 +7,11 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ComponentProps } from "react";
+import {
+  approversAction,
+  startInspectionAction,
+} from "@/app/_ui/inspection/actions";
 import { dropUnsent } from "@/app/_ui/use-save";
 import {
   addMemberAction,
@@ -17,6 +22,12 @@ import {
 } from "./actions";
 import { AddMemberForm, MemberTable } from "./member-forms";
 
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("@/app/_ui/inspection/actions", () => ({
+  approversAction: vi.fn(),
+  startInspectionAction: vi.fn(),
+}));
 vi.mock("./actions", () => ({
   addMemberAction: vi.fn(),
   changeRoleAction: vi.fn(),
@@ -65,9 +76,14 @@ const person = (userId: string, roleId: string, canChange = true) => ({
   canChange,
 });
 
-const table = (assignable = roles, canChangeOwner = true) =>
+const table = (
+  assignable = roles,
+  canChangeOwner = true,
+  opening: ComponentProps<typeof MemberTable>["opening"] = null,
+) =>
   render(
     <MemberTable
+      opening={opening}
       accountId="Anna"
       workspaceId="w"
       readAt={1}
@@ -231,4 +247,88 @@ it("keeps what was entered for an existing address after a refusal only", async 
   const sent = vi.mocked(addMemberAction).mock.calls[1]![1];
   expect(Object.fromEntries(sent)).toEqual({ workspaceId: "w", ...entered });
   expect(shown()).toEqual({ email: "", name: "", roleId: "member" });
+});
+
+describe("opening a personal area", () => {
+  const opening = {
+    workspaceId: "w",
+    today: "2026-12-24",
+    asksSecondPerson: false,
+    tellsAfterEnd: false,
+    open: {},
+  };
+  const item = "Persönlichen Bereich öffnen";
+  const offers = (name: string) =>
+    screen
+      .getByRole("menu", { name: `Aktionen für ${name}`, hidden: true })
+      .textContent.includes(item);
+  const openFor = (name: string) =>
+    act(async () =>
+      fireEvent.click(
+        screen
+          .getByRole("menu", { name: `Aktionen für ${name}`, hidden: true })
+          .querySelector("button")!,
+      ),
+    );
+  const send = () =>
+    act(async () => fireEvent.submit(document.querySelector("dialog form")!));
+
+  it("is offered for others, also for an owner nobody may change, and only with the right", () => {
+    table(roles, false, opening);
+    expect(["Anna", "Ben", "Cleo"].map(offers)).toEqual([false, true, true]);
+    cleanup();
+    table();
+    expect(offers("Ben")).toBe(false);
+  });
+
+  it("asks for a reason and the last day, a week from today, and then leads there", async () => {
+    vi.mocked(startInspectionAction).mockResolvedValue({ href: "/there" });
+    table(roles, true, opening);
+    await openFor("Ben");
+    const reason = screen.getByLabelText<HTMLTextAreaElement>("Begründung");
+    expect(reason.required).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>("Enddatum").value).toBe(
+      "2026-12-31",
+    );
+    expect(document.querySelector("dialog")!.textContent).toContain(
+      "Ben bekommt sofort einen Hinweis",
+    );
+    fireEvent.change(reason, { target: { value: "krank" } });
+    await send();
+    expect(startInspectionAction).toHaveBeenCalledWith("w", {
+      memberId: "Ben",
+      reason: "krank",
+      lastDay: "2026-12-31",
+      approverId: null,
+    });
+    expect(push).toHaveBeenCalledWith("/there");
+  });
+
+  it("names whom to ask, and shows what was refused in the form", async () => {
+    vi.mocked(approversAction).mockResolvedValue([{ id: "c", name: "Cleo" }]);
+    vi.mocked(startInspectionAction).mockResolvedValue({
+      tone: "error",
+      message: "Diese Person hat keinen persönlichen Bereich.",
+    });
+    table(roles, true, { ...opening, asksSecondPerson: true });
+    await openFor("Ben");
+    expect(
+      screen.getByLabelText<HTMLSelectElement>("Zustimmung von").value,
+    ).toBe("c");
+    fireEvent.click(screen.getByLabelText("Bis auf Widerruf"));
+    await send();
+    expect(startInspectionAction).toHaveBeenCalledWith(
+      "w",
+      expect.objectContaining({ lastDay: null, approverId: "c" }),
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "keinen persönlichen Bereich",
+    );
+  });
+
+  it("leads to the own one that is open already", async () => {
+    table(roles, true, { ...opening, open: { Ben: "i" } });
+    await openFor("Ben");
+    expect(push).toHaveBeenCalledWith("/workspaces/w/einsicht/i");
+  });
 });

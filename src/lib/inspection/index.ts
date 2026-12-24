@@ -61,6 +61,27 @@ export function listInspectionApprovers(
   });
 }
 
+/**
+ * Everybody whose area the actor may ask for, by name: every other member, also one without an area,
+ * which only the answer to startInspection tells. Empty without the right.
+ */
+export function listMembersToInspect(
+  actor: Actor,
+  workspaceId: string,
+): Promise<Person[]> {
+  if (!UUID.test(workspaceId)) return Promise.resolve([]);
+  return withActingAccount(actor, async (client) => {
+    const { rows } = await client.query<Person>(
+      `SELECT u.id, u.name FROM workspace_member m JOIN auth_user u ON u.id = m.user_id
+        WHERE m.workspace_id = $1 AND m.workspace_id IN (SELECT app.workspaces_to_inspect())
+          AND m.user_id <> app.acting_account()
+        ORDER BY lower(u.name), u.id`,
+      [workspaceId],
+    );
+    return rows;
+  });
+}
+
 export type StartInspectionResult =
   /** requested: somebody else has to agree first. */
   | { status: "open" | "requested" | "already_running"; id: string }

@@ -79,6 +79,8 @@ export type Notification = {
   readAt: string | null;
 };
 export type NotifiedInspection = {
+  /** Null for a rule. */
+  id: string | null;
   kind: InspectionEventKind;
   /** Null when it is about the area of the account itself. */
   memberName: string | null;
@@ -138,7 +140,7 @@ export function listNotifications(
               CASE WHEN pl.kind = 'personal' THEN pl.id END AS "personalId",
               t.id AS "taskId", t.title AS "taskTitle", d.deadlines, n.page_id AS "pageId", p.title AS "pageTitle",
               n.comment_id AS "commentId", n.block_id AS "blockId", ${utcDate("n.created_at")} AS "createdOn",
-              CASE WHEN ie.id IS NOT NULL THEN json_build_object('kind', ie.kind,
+              CASE WHEN ie.id IS NOT NULL THEN json_build_object('id', i.id, 'kind', ie.kind,
                 'memberName', CASE WHEN i.member_id <> n.account_id THEN
                   (SELECT u.name FROM auth_user u WHERE u.id = i.member_id) END,
                 'own', COALESCE(i.account_id = n.account_id, false), 'reason', i.reason,

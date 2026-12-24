@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   startTransition,
   useActionState,
@@ -15,10 +16,13 @@ import { DataTable } from "@/app/_ui/data-table";
 import { useDraft } from "@/app/_ui/draft";
 import { HiddenInputs } from "@/app/_ui/field-admin";
 import { Field, NoScriptSubmit, Notice, SubmitButton } from "@/app/_ui/form";
-import { Menu } from "@/app/_ui/menu";
+import type { Opening } from "@/app/_ui/inspection/data";
+import { OpenAreaSheet } from "@/app/_ui/inspection/open-area";
+import { Menu, type MenuItem } from "@/app/_ui/menu";
 import { SaveBar, SaveMark } from "@/app/_ui/save-state";
 import { Sheet } from "@/app/_ui/sheet";
 import { outcomeOf, useSave } from "@/app/_ui/use-save";
+import { inspectionPath } from "@/lib/auth/routes";
 import { takesPermissions } from "@/lib/permissions/catalog";
 import {
   addMemberAction,
@@ -257,6 +261,13 @@ export type InvitationRow = {
 type Row =
   ({ kind: "member" } & MemberRow) | ({ kind: "invitation" } & InvitationRow);
 
+/** Also for a member without an area, which only the answer to the form tells. */
+const INSPECT: MenuItem = {
+  id: "inspect",
+  label: "Persönlichen Bereich öffnen",
+  icon: "lockOpen",
+};
+
 type Action = (previous: MemberState, form: FormData) => Promise<MemberState>;
 
 export function MemberTable({
@@ -266,6 +277,7 @@ export function MemberTable({
   roles,
   members,
   invitations,
+  opening,
 }: {
   accountId: string;
   workspaceId: string;
@@ -273,7 +285,11 @@ export function MemberTable({
   roles: Role[];
   members: MemberRow[];
   invitations: InvitationRow[];
+  /** Null for whoever may not open the personal area of another member. */
+  opening: Opening | null;
 }) {
+  const router = useRouter();
+  const [inspected, setInspected] = useState<MemberRow | null>(null);
   // Above the table: a row goes away with what was removed.
   const [notice, setNotice] = useState<MemberState>(null);
   const [asked, setAsked] = useState<Row | null>(null);
@@ -309,6 +325,27 @@ export function MemberTable({
         ]
       : []),
   ];
+  const menuOf = (row: Row): MenuItem[] => {
+    if (row.kind === "invitation") {
+      return row.canChange
+        ? [
+            { id: "resend", label: "Einladung erneut senden" },
+            {
+              id: "revoke",
+              label: "Einladung zurückziehen…",
+              danger: true,
+              separated: true,
+            },
+          ]
+        : [];
+    }
+    return [
+      ...(opening && row.userId !== accountId ? [INSPECT] : []),
+      ...(row.canChange
+        ? [{ id: "remove", label: "Entfernen…", danger: true, separated: true }]
+        : []),
+    ];
+  };
   const nameOf = (row: Row) =>
     row.kind === "invitation"
       ? row.email
@@ -381,35 +418,38 @@ export function MemberTable({
             },
           },
         ]}
-        menu={(row) =>
-          row.canChange && (
-            <span className="noscript:hidden">
-              <Menu
-                look="quiet"
-                label={`Aktionen für ${row.kind === "member" ? row.name : row.email}`}
-                items={
-                  row.kind === "member"
-                    ? [{ id: "remove", label: "Entfernen…", danger: true }]
-                    : [
-                        { id: "resend", label: "Einladung erneut senden" },
-                        {
-                          id: "revoke",
-                          label: "Einladung zurückziehen…",
-                          danger: true,
-                          separated: true,
-                        },
-                      ]
-                }
-                onSelect={(id) => {
-                  if (id === "resend") {
-                    run(resendInvitationAction, { invitationId: row.id });
-                  } else setAsked(row);
-                }}
-              />
-            </span>
-          )
-        }
+        menu={(row) => {
+          const items = menuOf(row);
+          return (
+            items.length > 0 && (
+              <span className="noscript:hidden">
+                <Menu
+                  look="quiet"
+                  label={`Aktionen für ${row.kind === "member" ? row.name : row.email}`}
+                  items={items}
+                  onSelect={(id) => {
+                    if (id === "resend") {
+                      run(resendInvitationAction, { invitationId: row.id });
+                    } else if (id === INSPECT.id && row.kind === "member") {
+                      const open = opening?.open[row.userId];
+                      if (open) router.push(inspectionPath(workspaceId, open));
+                      else setInspected(row);
+                    } else setAsked(row);
+                  }}
+                />
+              </span>
+            )
+          );
+        }}
       />
+      {opening && inspected && (
+        <OpenAreaSheet
+          opening={opening}
+          member={{ id: inspected.userId, name: inspected.name }}
+          onClose={() => setInspected(null)}
+          onAnswer={setNotice}
+        />
+      )}
       {asked?.kind === "member" && (
         <ConfirmSheet
           title="Mitglied entfernen"

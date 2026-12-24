@@ -28,6 +28,7 @@ describe("the mail to the member", () => {
   const told = {
     email: "mia",
     account: "Olga",
+    workspaceId: "w",
     workspace: "Firma",
     reason: "Lange krank",
     openedAt: "2026-07-01T10:00:00Z",
@@ -52,6 +53,9 @@ describe("the mail to the member", () => {
     });
     expect(over).toContain("Olga hatte im Workspace");
     expect(over).toContain("Ende: 1. Juli 2026 um 23:00");
+    expect(over).toContain(
+      "https://b.example/workspaces/w/persoenlich/zugriffe",
+    );
   });
 
   it("carries the notice of the workspace when there is one", () => {

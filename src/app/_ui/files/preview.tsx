@@ -15,8 +15,11 @@ const PANEL =
 export function Preview({
   file,
   text,
+  contentPath,
 }: {
   file: FileEntry;
+  /** See FileContent. */
+  contentPath?: string;
   /** Null for what is no text. */
   text: TextPreview | null;
 }) {
@@ -43,10 +46,17 @@ export function Preview({
           </p>
         </>
       ) : isImage(contentType) ? (
-        <ImageZoom key={version} src={imageUrl(id, version)} name={name} />
+        <ImageZoom
+          key={version}
+          src={imageUrl(id, version, contentPath)}
+          name={name}
+        />
       ) : hasPreview(contentType) ? (
         <div className="w-full min-w-0">
-          <FileContent file={{ id, name, contentType, version }} />
+          <FileContent
+            file={{ id, name, contentType, version }}
+            contentPath={contentPath}
+          />
         </div>
       ) : text ? (
         <div className="flex w-full min-w-0 flex-col gap-2 text-left">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NotifiedInspection, Notification } from "./index";
 import { pushMessage } from "./push/message";
-import { notificationText } from "./text";
+import { notificationTarget, notificationText } from "./text";
 
 const item = (
   inspection: Partial<NotifiedInspection>,
@@ -27,6 +27,7 @@ const item = (
   blockId: null,
   deadlines: null,
   inspection: {
+    id: "i",
     kind: "opened",
     memberName: null,
     own: false,
@@ -87,6 +88,27 @@ describe("a notification about an inspection", () => {
       "Ab 08.07.2026: Das Protokoll der Zugriffe auf persönliche Bereiche bleibt nur noch 12 Monate erhalten";
     expect(text(rule, null)).toBe(change);
     expect(text(rule)).toBe(`lockert eine Regel des Workspace. ${change}`);
+  });
+
+  it("leads to where it goes on", () => {
+    const target = (...of: Parameters<typeof item>) =>
+      notificationTarget(item(...of));
+    const memberName = "Mia";
+    const own = "/workspaces/w/persoenlich/zugriffe";
+    expect(target({})).toBe(own);
+    expect(target({ id: null, kind: "rule_loosened" })).toBe(own);
+    expect(target({ kind: "approved", memberName, own: true })).toBe(
+      "/workspaces/w/einsicht/i",
+    );
+    for (const rest of [
+      { kind: "requested" },
+      { kind: "declined", own: true },
+      { own: true, closedAt: "2026-07-03T10:00:00Z" },
+    ] as const) {
+      expect(target({ memberName, ...rest })).toBe(
+        "/workspaces/w/persoenliche-bereiche",
+      );
+    }
   });
 
   it("keeps the reason off a locked screen", () => {

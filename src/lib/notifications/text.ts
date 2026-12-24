@@ -1,8 +1,10 @@
 import {
   commentPath,
-  HOME_PATH,
+  inspectionPath,
   myTasksPath,
+  ownInspectionsPath,
   pagePath,
+  personalAreasPath,
   projectPath,
   taskPath,
 } from "@/lib/auth/routes";
@@ -127,11 +129,23 @@ export function notificationText(
     : `${what}${often}: „${title}“`;
 }
 
+function inspectionTarget(
+  workspaceId: string,
+  { id, kind, memberName, own, closedAt }: NotifiedInspection,
+): string {
+  // The rules and who looked into the own area stand on one page.
+  if (!id || memberName === null) return ownInspectionsPath(workspaceId);
+  const isOpen = kind === "opened" || kind === "approved";
+  return own && isOpen && !closedAt
+    ? inspectionPath(workspaceId, id)
+    : personalAreasPath(workspaceId);
+}
+
 /** The object it is about. A mention in a comment is marked as read once that is shown. */
 export function notificationTarget(item: Notification): string {
   const { workspaceId, projectId, teamspaceId, personalId, taskId, pageId } =
     item;
-  if (item.inspection) return HOME_PATH;
+  if (item.inspection) return inspectionTarget(workspaceId, item.inspection);
   if (pageId) {
     const place = projectId
       ? ({ kind: "project", id: projectId } as const)

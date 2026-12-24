@@ -482,13 +482,13 @@ $$;
 
 -- What the mail to the member says. Nothing once the account is locked or deleted.
 CREATE FUNCTION app.inspection_mail(inspection uuid)
-  RETURNS TABLE (email text, account text, workspace text, reason text, opened_at timestamptz,
+  RETURNS TABLE (email text, account text, workspace_id uuid, workspace text, reason text, opened_at timestamptz,
                  ends_at timestamptz, closed_at timestamptz, notice text, time_zone text)
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT u.email, COALESCE((SELECT a.name FROM app.auth_user a WHERE a.id = i.account_id), 'Gelöschtes Konto'),
-         w.name, i.reason, i.opened_at, i.ends_at, i.closed_at, app.inspection_rule(i.workspace_id, 'notice'),
+         w.id, w.name, i.reason, i.opened_at, i.ends_at, i.closed_at, app.inspection_rule(i.workspace_id, 'notice'),
          (SELECT z.time_zone FROM app.account_time_zone z WHERE z.account_id = u.id)
     FROM app.inspection i
     JOIN app.workspace w ON w.id = i.workspace_id
