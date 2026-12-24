@@ -24,6 +24,7 @@ import {
   PAGE_TITLE_MAX_LENGTH,
   previewPageDeletion,
   previewPageMove,
+  publicReturnOf,
   restorePage,
   type CopyRefusal,
   type PageFiles,
@@ -35,8 +36,14 @@ import {
   type PlaceMoveRefusal,
 } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
-import type { EndingShares } from "@/lib/shares";
+import {
+  publicThrough,
+  readPublicMarks,
+  type EndingShares,
+} from "@/lib/shares";
+import type { PublicChange } from "@/lib/shares/public-moving";
 import { seenShares } from "./ending-shares";
+import { changesPublic, seenPublic } from "./public-change-note";
 import { seenFiles, shownFiles, type ShownFiles } from "./moving-files";
 
 // The page actions of every kind of place. The hidden inputs name the place, and the operations
@@ -126,11 +133,15 @@ export type PageAnswer = { message: string } & (
       from?: PageOrigin;
       /** After a deletion: the version to restore. */
       deleted?: number;
+      /** The move within the place made it public, which nobody was asked about. */
+      publicly?: true;
     }
   | {
       status: "refused";
       /** The page as it is, when the change was based on an earlier version. */
       now?: PageNow;
+      /** Restoring makes it public, which has to be confirmed. */
+      publicly?: true;
     }
   | { status: "types"; page: PageNow; types: { id: string; name: string }[] }
   | { status: "places"; places: PageMoveTarget[] }
@@ -153,6 +164,7 @@ export type PageAnswer = { message: string } & (
       >["newHistoryReaders"];
       files: ShownFiles;
       endingShares: EndingShares;
+      publicChange: PublicChange;
     }
 );
 
@@ -189,7 +201,10 @@ const refused = (message: string, now?: PageNow): PageAnswer => ({
   message,
   ...(now && { now }),
 });
-const done = (message: string, from?: PageOrigin): PageAnswer => {
+const done = (
+  message: string,
+  from?: PageOrigin,
+): Extract<PageAnswer, { status: "done" }> => {
   refresh();
   return { status: "done", message, ...(from && { from }) };
 };
@@ -240,26 +255,61 @@ const positionOf = (form: FormData) => ({
   after: form.has("after") ? field(form, "after") || null : undefined,
 });
 
+/** Whether everybody can read the page where it stands now. */
+async function isPublic(
+  { actor, workspaceId, page }: Asked,
+  place: PagePlace,
+): Promise<boolean> {
+  const at = await getPageView(actor, place, page.id);
+  return (
+    at !== null &&
+    publicThrough(await readPublicMarks(actor, workspaceId), {
+      id: at.id,
+      ancestorIds: at.ancestors.map(({ id }) => id),
+      placeId: place.id,
+    }) !== null
+  );
+}
+
+/** Says so in the answer of a change that made the page public. */
+const telling = (answer: PageAnswer, opened: boolean): PageAnswer =>
+  opened && answer.status === "done"
+    ? {
+        ...answer,
+        message: `${answer.message} Die Seite ist jetzt öffentlich lesbar, auch ohne Konto.`,
+        publicly: true,
+      }
+    : answer;
+
+/** Runs a change that takes the page to `to` and compares before and after. */
+async function noting(
+  asked: Asked,
+  to: PagePlace,
+  change: () => Promise<PageAnswer>,
+): Promise<PageAnswer> {
+  const was = await isPublic(asked, asked.place);
+  const answer = await change();
+  if (was || answer.status !== "done") return answer;
+  return telling(answer, await isPublic(asked, to));
+}
+
 /** Puts the page to a position in its place: behind another one, to the front or to the end. */
-async function move({
-  actor,
-  place,
-  page,
-  version,
-  form,
-}: Asked): Promise<PageAnswer> {
-  const result = await movePage(actor, page.id, {
-    version,
-    ...positionOf(form),
+async function move(asked: Asked): Promise<PageAnswer> {
+  const { actor, place, page, version, form } = asked;
+  return noting(asked, place, async () => {
+    const result = await movePage(actor, page.id, {
+      version,
+      ...positionOf(form),
+    });
+    if (result.status === "moved") {
+      const from = { ...result.before, place, files: [] };
+      return done(`„${page.title}“ verschoben.`, from);
+    }
+    // Shows the current state along with why nothing happened.
+    refresh();
+    // The page was read before the refusal, so a retry on it is still checked.
+    return refused(NOT_MOVED[result.status], nowOf(page));
   });
-  if (result.status === "moved") {
-    const from = { ...result.before, place, files: [] };
-    return done(`„${page.title}“ verschoben.`, from);
-  }
-  // Shows the current state along with why nothing happened.
-  refresh();
-  // The page was read before the refusal, so a retry on it is still checked.
-  return refused(NOT_MOVED[result.status], nowOf(page));
 }
 
 function placeRefusal(
@@ -326,11 +376,17 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
   const { actor, page, version, form } = asked;
   const target = await targetOf(asked);
   if (!target) return refused(PLACE_GONE);
-  const preview = await previewPageMove(actor, page.id, target);
+  const position = positionOf(form);
+  const preview = await previewPageMove(
+    actor,
+    page.id,
+    target,
+    position.parentId,
+  );
   if (preview.status !== "ok") return placeRefusal(preview.status);
   const { pages, newReaders, losingReaders, losesAccess, endingShares } =
     preview;
-  const { newHistoryReaders } = preview;
+  const { newHistoryReaders, publicChange } = preview;
   const files = shownFiles(preview.files);
   const readers = newReaders.map(({ id }) => id).sort();
   const losers = losingReaders.map(({ id }) => id).sort();
@@ -347,6 +403,7 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
       history,
       seenFiles(files),
       seenShares(endingShares),
+      seenPublic(publicChange),
     ]),
     pages,
     newReaders,
@@ -354,12 +411,14 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
     newHistoryReaders,
     files,
     endingShares,
+    publicChange,
   };
   const intent = field(form, "intent");
   const isPlain =
     readers.length === 0 &&
     history.length === 0 &&
     !losesAccess &&
+    !changesPublic(publicChange) &&
     files.left.length + files.leftHidden === 0;
   if (intent === "preview" || (intent === "drop" && !isPlain)) {
     return shown;
@@ -371,7 +430,6 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
         "Seit der Vorschau hat sich etwas geändert. Prüfe sie und bestätige erneut.",
     };
   }
-  const position = positionOf(form);
   const result = await movePageToPlace(
     actor,
     page.id,
@@ -408,7 +466,7 @@ async function relocate(asked: Asked): Promise<PageAnswer> {
  * that move put it: its version does not tell that, and moving it again was somebody's decision.
  */
 async function putBack(asked: Asked): Promise<PageAnswer> {
-  const { actor, place, page, form } = asked;
+  const { place, page, form } = asked;
   if ((page.ancestors.at(-1)?.id ?? "") !== field(form, "movedTo")) {
     return refused(
       "Die Seite wurde inzwischen weiter verschoben. Sie bleibt, wo sie ist.",
@@ -421,13 +479,22 @@ async function putBack(asked: Asked): Promise<PageAnswer> {
       "Am alten Ort lässt sich nichts mehr ablegen. Die Seite bleibt, wo sie ist.",
     );
   }
-  const { version } = page;
   const only = field(form, "files")
     .split(",")
     .map((file) => {
       const [id = "", folderId = null] = file.split(":");
       return { id, folderId };
     });
+  return noting(asked, target, () => moveBack(asked, target, only));
+}
+
+async function moveBack(
+  asked: Asked,
+  target: PagePlace & { name?: string },
+  only: { id: string; folderId: string | null }[],
+): Promise<PageAnswer> {
+  const { actor, place, page, form } = asked;
+  const { version } = page;
   const wanted = positionOf(form);
   let to = wanted;
   for (;;) {
@@ -533,11 +600,24 @@ async function restore(
   actor: Actor,
   pageId: string,
   version: number,
+  seenPublic: boolean,
 ): Promise<PageAnswer> {
+  const publicly = (await publicReturnOf(actor, pageId)) !== null;
+  if (publicly && !seenPublic) {
+    return {
+      status: "refused",
+      message:
+        "Die Seite wird dadurch öffentlich lesbar, auch ohne Konto. Bestätige das mit „Wiederherstellen“.",
+      publicly: true,
+    };
+  }
   const result = await restorePage(actor, pageId, version);
   switch (result.status) {
     case "restored":
-      return done(`„${result.page.title}“ ist wiederhergestellt.`);
+      return telling(
+        done(`„${result.page.title}“ ist wiederhergestellt.`),
+        publicly,
+      );
     case "version_conflict":
       refresh();
       return refused(
@@ -565,7 +645,12 @@ export async function pageAction(
   const version = Number(field(form, "version"));
   // The operation finds the place of a page that no place shows any more.
   if (field(form, "intent") === "restore") {
-    return restore(actor, field(form, "pageId"), version);
+    return restore(
+      actor,
+      field(form, "pageId"),
+      version,
+      form.has("seenPublic"),
+    );
   }
   const place = placeOf(form);
   const workspaceId = field(form, "workspaceId");

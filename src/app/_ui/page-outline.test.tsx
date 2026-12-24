@@ -253,6 +253,21 @@ describe("the outline beside a page", () => {
     expect(lines()).toBeTruthy();
   });
 
+  it("cannot be pinned where no choice of a device counts", () => {
+    document.cookie = `${OUTLINE_PINNED_COOKIE}=1; Path=/`;
+    render(
+      <OutlineProvider headings={THREE}>
+        <div>
+          <OutlineMargin />
+        </div>
+      </OutlineProvider>,
+    );
+    expect(isOpen()).toBe(false);
+    act(() => lines().focus());
+    expect(isOpen()).toBe(true);
+    expect(screen.queryByRole("button", { name: /anheften/i })).toBeNull();
+  });
+
   it("gives way to the lines where there is no room for the column", () => {
     room = 700;
     show({ isPinned: true });

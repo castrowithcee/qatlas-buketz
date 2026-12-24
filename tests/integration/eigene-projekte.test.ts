@@ -477,14 +477,10 @@ describe("without the right to have one", () => {
     expect(await status(call("member", "GET", `/projects/${project}`))).toBe(
       404,
     );
-    expect(await getProject(actor("friend"), project)).not.toBeNull();
+    expect(await getProject(actor("friend"), project)).toBeNull();
     expect(assigneeOf(task.id)).toBe("");
-    expect(
-      await status(
-        call("friend", "POST", `/projects/${project}/tasks`, { title: "X" }),
-      ),
-    ).toBe(403);
     join("member");
+    expect(await getProject(actor("friend"), project)).toBeNull();
     expect(await ok(call("member", "GET", `/tasks/${task.id}`))).toMatchObject({
       title: "Bleibt",
     });
@@ -493,6 +489,7 @@ describe("without the right to have one", () => {
   });
 
   it("an invitation ends with the membership of the invited", async () => {
+    await invite("friend", "project_editor");
     const task = await newTask("Von friend", { assignee: ids.friend });
     leave("friend");
     expect(assigneeOf(task.id)).toBe("");
@@ -964,7 +961,7 @@ describe("webhooks and export", () => {
 });
 
 describe("the account of the owner", () => {
-  it("can be deleted, and the invited keep reading", async () => {
+  it("can be deleted, and the invited lose the project", async () => {
     const created = await createOwnProject(actor("admin"), ws.own, "Nachlass");
     if (created.status !== "created") throw new Error(created.status);
     const { id } = created.project;
@@ -986,7 +983,7 @@ describe("the account of the owner", () => {
     });
     expect(assigneeOf(task.id)).toBe("");
     expect(await listOwnProjects(actor("colleague"), ws.own)).toMatchObject({
-      shared: [{ id, owner: { name: "Gelöschtes Konto" }, canEdit: false }],
+      shared: [],
     });
     expect(await getProject(actor("owner"), id)).toBeNull();
   });

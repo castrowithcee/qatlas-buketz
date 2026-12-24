@@ -35,7 +35,7 @@ import { Icon } from "./icons";
 import { LastChange } from "./last-change";
 import { LinkSection } from "./link-section";
 import { PageBodyView } from "./page-content";
-import { PageCommands, PageMenu } from "./page-commands";
+import { PageCommands, PageHeadMark, PageMenu } from "./page-commands";
 import { NewPageForm } from "./page-form";
 import { OutlineButton, OutlineButtonRoom } from "./page-outline-button";
 import { OutlineMargin } from "./page-outline-margin";
@@ -191,6 +191,7 @@ export function PageHead({
   action,
   canEdit = false,
   canShare = false,
+  pageId,
 }: Omit<Where, "actor"> & {
   /** The pages above, the top one first. */
   pages: { id: string; title: string; symbol?: ObjectSymbol | null }[];
@@ -201,6 +202,8 @@ export function PageHead({
   action?: ReactNode;
   canEdit?: boolean;
   canShare?: boolean;
+  /** Of the shown page, for its globe. */
+  pageId?: string;
 }) {
   const steps = [
     {
@@ -235,6 +238,13 @@ export function PageHead({
         <PagePath steps={steps} />
         {sign}
         <h1 className="min-w-16 font-[650] wrap-anywhere">{title}</h1>
+        {pageId && (
+          <PageHeadMark
+            page={{ id: pageId, title }}
+            ancestorIds={pages.map(({ id }) => id)}
+            placeId={place.id}
+          />
+        )}
         {menu}
         {action && <div className="ml-auto shrink-0">{action}</div>}
         <OutlineButtonRoom />
@@ -305,6 +315,7 @@ export async function PlacePage({
         place={place}
         pages={ancestors}
         title={page.title}
+        pageId={page.id}
         sign={
           <Sign
             kind="page"
@@ -412,6 +423,9 @@ export async function NewPlacePage({
           workspaceId={workspaceId}
           place={place}
           parentId={parent?.id ?? null}
+          ancestorIds={
+            parent ? [...parent.ancestors, parent].map(({ id }) => id) : []
+          }
           types={creation.types}
         />
       </section>

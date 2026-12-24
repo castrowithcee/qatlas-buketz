@@ -72,6 +72,42 @@ const END_REASONS: Record<
   account_locked: "Das Konto wurde gesperrt",
 };
 
+const DEPARTURE_LABEL = "Bereich nach dem Ausscheiden behalten";
+
+/** What happens to the area of a former member. Follows a name only when somebody of the workspace did it. */
+function departureText(
+  { kind, account, member, appliesAt }: InspectionLogEntry,
+  mine: boolean,
+  timeZone: string,
+): string {
+  const name = member!.name;
+  const whose = mine
+    ? "Dein persönlicher Bereich"
+    : `Der persönliche Bereich von ${name}`;
+  const day = appliesAt && dayText(appliesAt, timeZone);
+  switch (kind) {
+    case "departed": {
+      const deletion = `${whose} wird am ${day} gelöscht`;
+      if (account && account.id !== member!.id) {
+        return `hat ${mine ? "dich" : name} aus dem Workspace entfernt. ${deletion}`;
+      }
+      return account
+        ? `hat den Workspace verlassen. ${deletion}`
+        : `${mine ? "Du gehörst" : `${name} gehört`} nicht mehr zum Workspace. ${deletion}`;
+    }
+    case "departure_extended":
+      return `hat die Frist für ${areaOf(mine ? null : name)} verlängert. Er wird am ${day} gelöscht`;
+    case "deletion_announced":
+      return `${whose} wird am ${day} gelöscht. Die Owner haben einen Hinweis bekommen`;
+    case "returned":
+      return mine
+        ? "Du bist zurück im Workspace und hast deinen persönlichen Bereich wieder"
+        : `${name} ist zurück im Workspace und hat den persönlichen Bereich wieder`;
+    default:
+      return `${whose} wurde endgültig gelöscht`;
+  }
+}
+
 function ruleText(
   { kind, rule, oldValue, newValue, appliesAt }: InspectionLogEntry,
   isNamed: boolean,
@@ -79,6 +115,9 @@ function ruleText(
 ): string {
   if (rule === "notice" || !rule) {
     return "hat den eigenen Hinweis des Workspace geändert";
+  }
+  if (rule === "departure_days") {
+    return `hat „${DEPARTURE_LABEL}“ geändert: „${newValue} Tage“ statt „${oldValue} Tage“`;
   }
   const value = (key: string | null) => `„${RULE_VALUES[rule][key ?? ""]}“`;
   const label = `„${RULE_LABELS[rule]}“`;
@@ -99,6 +138,7 @@ export function logText(
   { mine, timeZone }: { mine: boolean; timeZone: string },
 ): string {
   const { kind, account, inspection, object, target, endReason } = entry;
+  if (entry.member) return departureText(entry, mine, timeZone);
   if (!inspection) return ruleText(entry, account !== null, timeZone);
   const area = areaOf(mine ? null : inspection.member.name);
   const from = mine

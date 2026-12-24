@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { NO_ANSWER } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufgaben/detail/use-send";
-import { placeBoardsPath } from "@/lib/auth/routes";
+import { boardPath, historyPath, placeBoardsPath } from "@/lib/auth/routes";
 import type { BoardPlace } from "@/lib/boards";
 import type { BoardLook } from "@/lib/boards/format/look";
 import { BOARD_NAME_MAX_LENGTH } from "@/lib/boards/rules";
@@ -13,7 +13,7 @@ import { useBoard } from "../board/use-board";
 import { renameBoardAction, setBoardLookAction } from "../board-actions";
 import { Button } from "../button";
 import { People } from "../editor/people";
-import { HistoryBack } from "../history/history-link";
+import { HistoryBack, HistoryLink } from "../history/history-link";
 import { Icon } from "../icons";
 import { Rename } from "../rename";
 import { SaveLook } from "../save-state";
@@ -37,6 +37,7 @@ export function BoardView({
   canEdit,
   maxFileBytes,
   inArea = false,
+  hasHistory,
 }: {
   accountId: string;
   workspaceId: string;
@@ -53,6 +54,8 @@ export function BoardView({
   maxFileBytes: number;
   /** Opened among the boards of the workspace, which the way back leads to. */
   inArea?: boolean;
+  /** Whether the account may see the history of the place. */
+  hasHistory: boolean;
 }) {
   const { id, name, version, symbol, look } = board;
   const open = useBoard({ accountId, boardId: id, placeId: place.id });
@@ -139,6 +142,7 @@ export function BoardView({
           canEdit={canEdit}
           isOpen
           inArea={inArea}
+          hasHistory={hasHistory}
           onRename={() => setRenaming(true)}
           tell={(tone, text) => setSaid({ tone, text })}
         />
@@ -146,6 +150,13 @@ export function BoardView({
           {open.document && <SaveLook state={open.save} compact />}
           {open.presence && (
             <People presence={open.presence} label="Auch auf diesem Board" />
+          )}
+          {hasHistory && (
+            <HistoryLink
+              href={historyPath(
+                boardPath(workspaceId, inArea ? null : place, id),
+              )}
+            />
           )}
           <Button
             look="quiet"

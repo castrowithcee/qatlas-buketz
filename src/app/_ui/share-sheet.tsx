@@ -22,6 +22,7 @@ import { holderName } from "./ending-shares";
 import { Notice } from "./form";
 import { Icon, type IconName } from "./icons";
 import { flatList } from "./property";
+import { PublicShareSection } from "./public-share-section";
 import {
   changeShareAction,
   endShareAction,
@@ -384,6 +385,9 @@ export function ShareSheet({
             </li>
           ))}
         </ul>
+        {!isPersonal && (
+          <PublicShareSection target={{ kind: "page", id: page.id }} />
+        )}
       </>
     );
   }

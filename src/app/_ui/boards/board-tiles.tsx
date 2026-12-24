@@ -105,6 +105,8 @@ export function BoardTile({
             board={board}
             canEdit={canEdit}
             inArea={inArea}
+            // The time is only there for who may see the history.
+            hasHistory={lastChange.at !== null}
             onRename={() => setRenaming(true)}
             tell={(tone, text) => setSaid({ tone, text })}
           />

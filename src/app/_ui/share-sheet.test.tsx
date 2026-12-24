@@ -19,6 +19,9 @@ import {
 } from "./share-actions";
 import { ShareSheet } from "./share-sheet";
 
+// Has its own test.
+vi.mock("./public-share-section", () => ({ PublicShareSection: () => null }));
+
 const address = (name: string) => `${name}@buketz.test`;
 
 vi.mock("./share-actions", () => ({

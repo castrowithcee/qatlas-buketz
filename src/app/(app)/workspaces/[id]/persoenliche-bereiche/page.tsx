@@ -14,9 +14,10 @@ import {
   TOTP_SETUP_PATH,
   workspaceMembersPath,
 } from "@/lib/auth/routes";
-import { listMembersToInspect } from "@/lib/inspection";
 import { hasWorkspacePermission } from "@/lib/permissions";
+import { getDepartureDays, listFormerAreas } from "@/lib/personal";
 import { currentActor, ownWorkspace } from "../../../own-workspaces";
+import { FormerAreas } from "./former-areas";
 import { NoticeForm, RuleRows } from "./rules-form";
 
 export const metadata: Metadata = { title: "Persönliche Bereiche – Buketz" };
@@ -31,7 +32,7 @@ export default async function PersonalAreasPage({
   const actor = await currentActor();
   const workspace = actor && (await ownWorkspace(id));
   if (!workspace) notFound();
-  const [isOwner, { denied, settings, timeZone, bars, opening }] =
+  const [isOwner, { denied, settings, timeZone, bars, opening, members }] =
     await Promise.all([
       hasWorkspacePermission(actor, id, "places.manage"),
       loadInspections(actor, id),
@@ -46,22 +47,34 @@ export default async function PersonalAreasPage({
   // An instance admin has nothing to see here unless it sets the rules as an owner.
   if (!isOwner && denied) notFound();
   const mayInspect = denied === null;
+  const [former, departureDays] = isOwner
+    ? await Promise.all([
+        listFormerAreas(actor, id),
+        getDepartureDays(actor, id),
+      ])
+    : [null, null];
+  const areas = former?.status === "ok" ? former.areas : [];
+  // The list of members, where areas are opened otherwise, lacks those who have left.
+  const opensHere =
+    !workspace.canManageMembers ||
+    (!isOwner && members.some(({ leftAt }) => leftAt));
 
   return (
     <AppPage
       title="Persönliche Bereiche"
       action={
-        opening &&
-        (workspace.canManageMembers ? (
-          <Link href={workspaceMembersPath(id)} className={buttonClass()}>
-            Zu den Mitgliedern
-          </Link>
-        ) : (
-          <OpenAreaButton
-            opening={opening}
-            members={await listMembersToInspect(actor, id)}
-          />
-        ))
+        opening && (
+          <>
+            {workspace.canManageMembers && (
+              <Link href={workspaceMembersPath(id)} className={buttonClass()}>
+                Zu den Mitgliedern
+              </Link>
+            )}
+            {opensHere && (
+              <OpenAreaButton opening={opening} members={members} />
+            )}
+          </>
+        )
       }
     >
       <InspectionBars workspaceId={id} bars={bars} />
@@ -84,16 +97,26 @@ export default async function PersonalAreasPage({
               settings={settings}
               timeZone={timeZone}
               hasOpen={bars.some(({ isWaiting }) => !isWaiting)}
+              departureDays={departureDays}
+            >
+              <section className="flex flex-col gap-3">
+                <h2 className="text-base font-semibold">Eigener Hinweis</h2>
+                <p className="text-muted text-sm">
+                  Steht im persönlichen Bereich unter „Was gilt hier?“, zum
+                  Beispiel ein Verweis auf eure Vereinbarung.
+                </p>
+                <NoticeForm workspaceId={id} notice={settings.rules.notice} />
+              </section>
+            </RuleRows>
+          </section>
+          {areas.length > 0 && (
+            <FormerAreas
+              workspaceId={id}
+              areas={areas}
+              opening={opening}
+              timeZone={timeZone}
             />
-          </section>
-          <section className="flex flex-col gap-3">
-            <h2 className="text-base font-semibold">Eigener Hinweis</h2>
-            <p className="text-muted text-sm">
-              Steht im persönlichen Bereich unter „Was gilt hier?“, zum Beispiel
-              ein Verweis auf eure Vereinbarung.
-            </p>
-            <NoticeForm workspaceId={id} notice={settings.rules.notice} />
-          </section>
+          )}
         </>
       ) : (
         <p className="text-muted text-sm">

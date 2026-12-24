@@ -63,6 +63,9 @@ export function DeletedPage({
           <input type="hidden" name={`${place.kind}Id`} value={place.id} />
           <input type="hidden" name="pageId" value={page.id} />
           <input type="hidden" name="version" value={page.version} />
+          {answer?.status === "refused" && answer.publicly && (
+            <input type="hidden" name="seenPublic" value="1" />
+          )}
           <SubmitButton busy={busy}>Wiederherstellen</SubmitButton>
         </form>
         <Link href={placeTrashPath(place.id)} className={buttonClass("quiet")}>

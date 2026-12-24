@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { AppPage } from "@/app/_ui/app-page";
+import { loadMembersToInspect } from "@/app/_ui/inspection/data";
 import {
   InspectionLog,
   LOG_ENTRIES_PER_PAGE,
@@ -48,6 +49,8 @@ export default async function PersonalAreasLogPage({
   ]);
   if (!page || !settings) notFound();
 
+  const { former } = await loadMembersToInspect(actor, id, timeZone);
+
   return (
     <AppPage
       title="Protokoll"
@@ -65,6 +68,7 @@ export default async function PersonalAreasLogPage({
         before={before}
         path={personalAreasLogPath(id)}
         mine={false}
+        former={former}
         timeZone={timeZone}
       />
     </AppPage>

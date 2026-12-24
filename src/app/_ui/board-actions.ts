@@ -72,11 +72,15 @@ async function asActor<T>(
   }
 }
 
-export async function createBoardAction(place: BoardPlace) {
+export async function createBoardAction(place: BoardPlace, name = NAME) {
   return asActor(async (actor) => {
-    const result = await createBoard(actor, place, { name: NAME });
+    const result = await createBoard(actor, place, { name });
     return result.status === "created"
-      ? done({ status: "created" as const, id: result.board.id })
+      ? done({
+          status: "created" as const,
+          id: result.board.id,
+          version: result.board.version,
+        })
       : refused(result.status);
   });
 }
