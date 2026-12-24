@@ -13,6 +13,7 @@ export const SEARCH_KINDS = [
   "personal",
   "file",
   "page",
+  "board",
 ] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 

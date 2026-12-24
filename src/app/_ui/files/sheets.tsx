@@ -12,12 +12,11 @@ import type { FileAnswer } from "./actions";
 import { useFileCommands } from "./commands";
 import { FolderLevel } from "./folder-level";
 import { placeOf, type Spot, type Subject } from "./subject";
+import { USAGE_NOUNS } from "./usages";
 
 // The sheets of the menus of files. What was entered stays through every refusal.
 
-const NOUN = { page: "Seite", task: "Aufgabe" };
-
-/** Which pages and tasks use the files, as far as the account sees them. */
+/** Which boards, pages and tasks use the files, as far as the account sees them. */
 function UsageNote({ usages }: { usages: UsageSummary }) {
   const { items, total, hidden } = usages;
   const further = total - items.length;
@@ -31,7 +30,7 @@ function UsageNote({ usages }: { usages: UsageSummary }) {
           className="max-h-40 list-disc overflow-y-auto pl-5 wrap-anywhere"
         >
           {items.map(({ kind, id, title }) => (
-            <li key={id}>{`${NOUN[kind]}: ${title}`}</li>
+            <li key={id}>{`${USAGE_NOUNS[kind]}: ${title}`}</li>
           ))}
         </ul>
       )}

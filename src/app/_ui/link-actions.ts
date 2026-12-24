@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { getSessionActor } from "@/lib/auth/access";
-import { addLink, removeLink, type LinkEnd } from "@/lib/links";
+import { addLink, removeLink } from "@/lib/links";
 import { findLinkTargets, type TargetHit } from "@/lib/links/targets";
 
 const KIND = z.enum(["page", "task", "project"]);
@@ -47,12 +47,12 @@ export async function searchTargetsAction(
   const query = text(form, "query");
   const hits = await findTargetsAction(
     {
-      kind: text(form, "fromKind") as LinkEnd["kind"],
+      kind: text(form, "fromKind") as z.infer<typeof KIND>,
       id: text(form, "fromId"),
     },
     {
       text: query,
-      kinds: text(form, "kinds").split(",") as LinkEnd["kind"][],
+      kinds: text(form, "kinds").split(",") as z.infer<typeof KIND>[],
     },
   );
   return hits

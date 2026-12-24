@@ -442,7 +442,7 @@ describe("the file", () => {
           elements: [image],
           files: { f1: { dataURL: "data:image/png;base64,AAAA" } },
         },
-        "422 embedded_images",
+        "422 unsupported_image",
       ],
       [{ elements: [image] }, "422 unknown_file"],
       [{ elements: [{ ...image, fileId: randomUUID() }] }, "422 unknown_file"],
@@ -484,12 +484,10 @@ describe("an image", () => {
     };
     expect(await messageOf(team.file)).toBe(await messageOf(none));
 
-    const copy = (board: Doc, target: object) =>
-      call("member", "POST", `/boards/${board.id}/duplicate`, target);
-    expect(await refused(copy(here, { projectId: team.project }))).toBe(
-      "422 has_images",
+    const same = await ok(
+      call("member", "POST", `/boards/${here.id}/duplicate`, {}),
+      201,
     );
-    const same = await ok(copy(here, {}), 201);
     expect(same).toMatchObject({ name: "Mit Bild", revision: 1 });
     expect(await overview(same)).toEqual(await overview(here));
   });

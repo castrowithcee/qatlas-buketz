@@ -53,7 +53,11 @@ export type UploadRefusal =
 
 /** Only the server knows it, it must not reach a client. */
 export type PendingContent = { storageKey: string };
-export type PendingUpload = PendingContent & { target: UploadTarget };
+export type PendingUpload = PendingContent & {
+  target: UploadTarget;
+  /** Of a new file that something names already. Never one that a client chose. */
+  newFileId?: string;
+};
 export type ReceivedContent = StoredFile & { contentType: string };
 
 /** The largest file this instance accepts. */
@@ -185,6 +189,21 @@ type UploadPlace = ContentPlace & {
   fileId?: string;
 };
 
+/** A place that the actor sees, in the form that pending uploads have. */
+export async function selectContentPlace(
+  client: PoolClient,
+  placeId: string,
+): Promise<ContentPlace> {
+  const { rows } = await client.query<ContentPlace>(
+    `SELECT workspace_id AS "workspaceId", CASE WHEN kind = 'project' THEN id END AS "projectId",
+            CASE WHEN kind = 'teamspace' THEN id END AS "teamspaceId",
+            CASE WHEN kind = 'personal' THEN id END AS "personalId"
+       FROM place WHERE id = $1`,
+    [placeId],
+  );
+  return rows[0]!;
+}
+
 /**
  * Registers contents that are about to be written, so that they leave a trace, and returns their
  * storage keys. What becomes of them takes the entry away in its transaction.
@@ -299,7 +318,7 @@ export type ReleaseResult =
  */
 export function releaseUpload(
   actor: Actor,
-  { storageKey, target }: PendingUpload,
+  { storageKey, target, newFileId = randomUUID() }: PendingUpload,
   content: ReceivedContent,
 ): Promise<ReleaseResult> {
   return withActingAccount(actor, async (client) => {
@@ -338,7 +357,7 @@ export function releaseUpload(
         target.folderId,
         { lock: true },
       );
-      fileId = randomUUID();
+      fileId = newFileId;
       await client.query(
         `INSERT INTO file
            (id, workspace_id, project_id, teamspace_id, personal_id, name, created_by,

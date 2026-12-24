@@ -13,6 +13,7 @@ import { createPage, readPageState, type PageState } from "@/lib/pages";
 import { ConversionError } from "@/lib/pages/collab";
 import { isPageOf, UUID } from "@/lib/pages/read";
 import { StorageNotFoundError } from "@/lib/storage";
+import { addSymbol } from "@/lib/symbols";
 import { muteWebhooks } from "@/lib/webhooks";
 import { EXECUTION_SHOWN_SQL } from "../job";
 import { nextPart, PART } from "../plan";
@@ -62,7 +63,7 @@ import type {
   PageProblem,
   PageProblemCode,
 } from "./rules";
-import { addSymbol, readSymbolImage, type ArchivedSymbol } from "./symbol";
+import { readSymbolImage, type ArchivedSymbol } from "./symbol";
 import { prepareContents } from "./write";
 
 /**
@@ -564,7 +565,9 @@ async function addPage(
       revision,
     ],
   );
-  if (item.symbol) await addSymbol(actor, id, item.symbol, image);
+  if (item.symbol) {
+    await addSymbol(actor, { kind: "page", id }, item.symbol, image);
+  }
   return {
     number,
     step: item.sha256 !== null && !hasError ? "content" : "done",

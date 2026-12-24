@@ -5,7 +5,11 @@ import { withActingAccount } from "@/lib/db";
 import { errorFields, log } from "@/lib/log";
 import { getStorage } from "@/lib/storage";
 import { recordFileChange } from "@/lib/sync";
-import { discardContents, registerContents } from "./upload";
+import {
+  discardContents,
+  registerContents,
+  selectContentPlace,
+} from "./upload";
 
 /**
  * Copies of files for another place: a new file with the current released version, whose content has
@@ -68,17 +72,10 @@ export async function copyContents(
               v.size::double precision AS size FROM ${RELEASED}`,
       [fileIds],
     );
-    const place = await client.query<Parameters<typeof registerContents>[2]>(
-      `SELECT workspace_id AS "workspaceId", CASE WHEN kind = 'project' THEN id END AS "projectId",
-              CASE WHEN kind = 'teamspace' THEN id END AS "teamspaceId",
-              CASE WHEN kind = 'personal' THEN id END AS "personalId"
-         FROM place WHERE id = $1`,
-      [placeId],
-    );
     const keys = await registerContents(
       client,
       actor,
-      place.rows[0]!,
+      await selectContentPlace(client, placeId),
       rows.length,
     );
     return rows.map(({ key, size, ...row }, i) => ({

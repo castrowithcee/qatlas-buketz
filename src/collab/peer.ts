@@ -38,7 +38,8 @@ const BUNDLE_CHANGES = 200;
 const BUNDLE_BYTES = 200_000;
 
 /**
- * A browser that has a page or description open, or asks for that. To Hocuspocus it is the socket.
+ * A browser that has a page, description or board open, or asks for that. To Hocuspocus it is the
+ * socket.
  */
 export class Peer implements WebSocketLike {
   /** Nothing goes in or out any more. */
@@ -50,6 +51,10 @@ export class Peer implements WebSocketLike {
   /** Of what it has open. Known after the first answer of AccessWatch. */
   workspaceId?: string;
   canEdit = false;
+  /** Only for a board: which document the browser has, or null for an empty one. */
+  generation: number | null = null;
+  /** Whether it was told which document it gets. */
+  hasGeneration = false;
   /** Like canEdit. Who may not see the history gets no names. */
   canSeeHistory = false;
   /** What others get to know of it, set when it is let in. */

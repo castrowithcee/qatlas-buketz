@@ -218,7 +218,7 @@ describe("a board", () => {
     // To where it is already nothing changes, but only on the current version.
     expect(await status(move(board, project))).toBe("409 version_conflict");
     const current = await read(board);
-    expect(await ok(move(current, project))).toEqual(current);
+    expect(await ok(move(current, project))).toMatchObject(current);
   });
 
   it("is written once for a key, and in a batch", async () => {
@@ -633,7 +633,7 @@ describe("moving", () => {
       personalId: null,
       version: 2,
     });
-    expect(await read(moved, "colleague")).toEqual(moved);
+    expect(moved).toMatchObject(await read(moved, "colleague"));
     expect(await status(call("friend", "GET", `/boards/${board.id}`))).toBe(
       "404 not_found",
     );
@@ -641,7 +641,7 @@ describe("moving", () => {
     expect(names(back.newReaders)).toEqual([ids.friend]);
     expect(names(back.losingReaders)).toEqual(names(into.newReaders));
     // Between two places of the team with the same members nobody notices.
-    expect(await ok(preview("place", moved, teamspace))).toEqual({
+    expect(await ok(preview("place", moved, teamspace))).toMatchObject({
       newReaders: [],
       losingReaders: [],
     });

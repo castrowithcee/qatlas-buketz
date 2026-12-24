@@ -2,8 +2,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { discardCopies, type FileCopy } from "@/lib/files";
 import { listBlockFiles } from "@/lib/links/derive";
-import { ConversionError, openPage } from "./collab";
-import { selectRevision } from "./content-sql";
+import { ConversionError } from "./collab";
 import type { PreparedChange } from "./content-write";
 import { UUID } from "./read";
 
@@ -12,6 +11,9 @@ import { UUID } from "./read";
  * (app.move_page_files). What the pages show is known from app.page_file_usage only some seconds
  * after a change. Newer content is converted here, which can take seconds and belongs in front of
  * the transaction. Under the locks it is only checked whether that still holds.
+ *
+ * Boards take their files along by the same rules, so a page here may as well be a board. What the
+ * two do each in their own way is in FileHolders.
  */
 
 /** What a page showed at a revision, where page_content does not hold it yet or the page will change. */
@@ -43,13 +45,38 @@ export const NO_FILES: PageFiles = {
   copied: [],
 };
 
-export type PageChange = { page: string; change: PreparedChange };
+export type PageChange<Change = PreparedChange> = {
+  page: string;
+  change: Change;
+};
 /** What is known and done in front of the transaction that moves pages, see copy-files.ts. */
-export type PreparedFiles = {
+export type PreparedFiles<Change = PreparedChange> = {
   read: ReadPage[];
   copies: FileCopy[];
   /** Lets the pages show the copies. */
-  changes: PageChange[];
+  changes: PageChange<Change>[];
+};
+
+/** Reading and changing the content of pages, or that of boards. */
+export type FileHolders<Change> = {
+  /** Null when the actor does not see it. */
+  read: (within: Within, page: string) => Promise<ReadPage | null>;
+  /**
+   * The change that lets the page show the second file of each pair instead of the first, null when
+   * it shows none. Null instead of both when the actor does not see the page.
+   */
+  relink: (
+    within: Within,
+    page: string,
+    files: [string, string][],
+  ) => Promise<{ read: ReadPage; change: Change | null } | "refused" | null>;
+  /** Within the transaction that moves it. False when the content is not what was prepared. */
+  store: (
+    client: PoolClient,
+    actor: Actor,
+    page: string,
+    change: Change,
+  ) => Promise<boolean>;
 };
 
 /** Why nothing is copied, and then nothing moves either. */
@@ -64,7 +91,7 @@ export type CopyRefusal = {
 };
 
 /** How a caller wants the files to be treated. */
-export type FileOptions = {
+export type FileOptions<Change = PreparedChange> = {
   /** Copies those that stay for the new place, as far as they have a released version. */
   copyLeft?: boolean;
   /**
@@ -73,7 +100,7 @@ export type FileOptions = {
    */
   only?: { id: string; folderId: string | null }[];
   /** For a caller that already has a transaction open when it moves, made with the same copyLeft. */
-  prepared?: PreparedFiles | CopyRefusal;
+  prepared?: PreparedFiles<Change> | CopyRefusal;
 };
 
 /** A page has got newer content that concerns its files. Nothing was written. */
@@ -104,6 +131,7 @@ async function selectUnread(
 
 /** Reads those of the pages whose files are not known yet. Pages the actor may not edit are left out. */
 export async function readPages(
+  holders: Pick<FileHolders<never>, "read">,
   within: Within,
   selectPages: (client: PoolClient) => Promise<string[]>,
 ): Promise<ReadPage[]> {
@@ -112,12 +140,8 @@ export async function readPages(
   );
   const read: ReadPage[] = [];
   for (const page of unread) {
-    const stored = await within((client) => selectRevision(client, page));
-    if (!stored) continue;
-    const opened = stored.source && (await openPage(stored.source));
-    // The files of a page that cannot be read stay where they are.
-    const json = opened?.ok ? Buffer.from(opened.page).toString() : "{}";
-    read.push(shownAt(page, stored.current, json));
+    const shown = await holders.read(within, page);
+    if (shown) read.push(shown);
   }
   return read;
 }
@@ -144,11 +168,16 @@ const ATTEMPTS = 5;
  * somebody changes them in between. Throws a ConversionError when that does not end. Copies that
  * became no file go again, only those of the caller are left to the cleanup.
  */
-export async function withPages<T extends { status: string }>(
+export async function withPages<
+  T extends { status: string },
+  Change = PreparedChange,
+>(
   actor: Actor,
-  given: PreparedFiles | CopyRefusal | undefined,
-  prepare: (known: PreparedFiles) => Promise<PreparedFiles | CopyRefusal>,
-  run: (prepared: PreparedFiles) => Promise<T | typeof UNREAD>,
+  given: PreparedFiles<Change> | CopyRefusal | undefined,
+  prepare: (
+    known: PreparedFiles<Change>,
+  ) => Promise<PreparedFiles<Change> | CopyRefusal>,
+  run: (prepared: PreparedFiles<Change>) => Promise<T | typeof UNREAD>,
 ): Promise<T | CopyRefusal> {
   const copies = new Map<string, FileCopy>();
   try {
