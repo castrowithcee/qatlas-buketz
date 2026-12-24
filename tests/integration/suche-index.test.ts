@@ -8,6 +8,7 @@ import {
   addFile,
   addTask,
   home,
+  openSession,
   places,
   setUp,
   sql,
@@ -198,32 +199,6 @@ describe("a rebuild in steps", () => {
     `INSERT INTO app.search_rebuild (kind, last_id)
   VALUES ('task', (SELECT id FROM app.task WHERE id < '${id}' ORDER BY id DESC LIMIT 1));`;
   const END = "DELETE FROM app.search_rebuild; COMMIT;";
-
-  function openSession() {
-    const { stdin, stdout } = psqlConnection("postgres");
-    let output = "";
-    let arrived = () => {};
-    stdout!.setEncoding("utf8");
-    stdout!.on("data", (chunk: string) => {
-      output += chunk;
-      arrived();
-    });
-    return {
-      /** Returns what the statements print. */
-      async run(text: string): Promise<string> {
-        stdin!.write(`${text}\n\\echo @@\n`);
-        while (!output.includes("@@\n")) {
-          await new Promise<void>((resolve) => (arrived = resolve));
-        }
-        const end = output.indexOf("@@\n");
-        const said = output.slice(0, end).trim();
-        output = output.slice(end + 3);
-        expect(said).not.toMatch(/ERROR|FATAL/);
-        return said;
-      },
-      close: () => stdin!.end(),
-    };
-  }
 
   it("is done by the worker, and everything is found meanwhile", async () => {
     addTask({ title: "Durchgehend", description: "auffindbar" });
