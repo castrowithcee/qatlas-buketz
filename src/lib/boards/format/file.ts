@@ -1,0 +1,238 @@
+/** The `.excalidraw` file, as the way in and out of a board. A file from outside is checked as a whole. */
+
+import { complete } from "./defaults";
+import {
+  fileOf,
+  isFileId,
+  isObject,
+  parseElement,
+  type BoardElement,
+  type Fields,
+} from "./element";
+import { MAX_ELEMENTS, MAX_FILE_BYTES, MAX_FILE_IMAGES } from "./limits";
+
+export interface BoardAppState {
+  viewBackgroundColor: string;
+  gridSize: number | null;
+  gridModeEnabled: boolean;
+}
+
+export const DEFAULT_APP_STATE: BoardAppState = {
+  viewBackgroundColor: "#ffffff",
+  gridSize: null,
+  gridModeEnabled: false,
+};
+
+/**
+ * Takes the elements as they are shown. The images stay in the storage: the file names them by their ID, and
+ * `fileIds` lists the ones the caller needs.
+ */
+export function writeExcalidraw(
+  elements: readonly BoardElement[],
+  appState: BoardAppState = DEFAULT_APP_STATE,
+): { json: string; fileIds: string[] } {
+  const fileIds = new Set<string>();
+  const written = elements.map((element) => {
+    const fileId = element.type === "image" ? fileOf(element) : undefined;
+    if (fileId) fileIds.add(fileId);
+    return {
+      boundElements: null,
+      ...complete(element),
+      ...(fileId && { fileId }),
+      version: 1,
+      versionNonce: 0,
+      updated: 1,
+      isDeleted: false,
+    };
+  });
+  const { viewBackgroundColor, gridSize, gridModeEnabled } = appState;
+  const json = JSON.stringify({
+    type: "excalidraw",
+    version: 2,
+    source: "buketz",
+    elements: written,
+    appState: { viewBackgroundColor, gridSize, gridModeEnabled },
+    files: {},
+  });
+  return { json, fileIds: [...fileIds] };
+}
+
+export interface EmbeddedImage {
+  /** As the file calls it. */
+  fileId: string;
+  mimeType: string;
+  bytes: Uint8Array;
+  elementIds: string[];
+}
+
+export type FileProblem =
+  | "too_large"
+  | "invalid_json"
+  | "not_excalidraw"
+  | "unknown_version"
+  | "invalid_structure"
+  | "invalid_element"
+  | "duplicate_id"
+  | "too_many_elements"
+  | "invalid_file";
+
+export type FileResult =
+  | {
+      ok: true;
+      elements: BoardElement[];
+      appState: BoardAppState;
+      /** To be put into the storage, see withFiles. */
+      images: EmbeddedImage[];
+      /** Files of the storage that elements name. The caller checks that the author may use them. */
+      fileIds: string[];
+    }
+  | {
+      ok: false;
+      problem: FileProblem;
+      /** The reason for an invalid element. */
+      at?: string;
+    };
+
+class Problem extends Error {
+  constructor(
+    readonly problem: FileProblem,
+    readonly at?: string,
+  ) {
+    super(problem);
+  }
+}
+
+const EMBEDDED = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})$/i;
+
+function readAppState(value: unknown): BoardAppState {
+  if (value === undefined) return DEFAULT_APP_STATE;
+  if (!isObject(value)) throw new Problem("invalid_structure");
+  const {
+    viewBackgroundColor = DEFAULT_APP_STATE.viewBackgroundColor,
+    gridSize = null,
+    gridModeEnabled = false,
+  } = value;
+  if (
+    typeof viewBackgroundColor !== "string" ||
+    viewBackgroundColor.length > 32 ||
+    !(gridSize === null || Number.isFinite(gridSize)) ||
+    typeof gridModeEnabled !== "boolean"
+  ) {
+    throw new Problem("invalid_structure");
+  }
+  return {
+    viewBackgroundColor,
+    gridSize: gridSize as number | null,
+    gridModeEnabled,
+  };
+}
+
+function read(text: string): Extract<FileResult, { ok: true }> {
+  if (text.length > MAX_FILE_BYTES) throw new Problem("too_large");
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Problem("invalid_json");
+  }
+  if (!isObject(data) || data.type !== "excalidraw") {
+    throw new Problem("not_excalidraw");
+  }
+  if (data.version !== 2) throw new Problem("unknown_version");
+  const { elements: list, files = {} } = data;
+  if (!Array.isArray(list) || !isObject(files)) {
+    throw new Problem("invalid_structure");
+  }
+
+  const elements = new Map<string, BoardElement>();
+  const images = new Map<string, EmbeddedImage>();
+  for (const value of list as unknown[]) {
+    if (!isObject(value)) throw new Problem("invalid_structure");
+    if (value.isDeleted === true) continue;
+    if (elements.size === MAX_ELEMENTS) {
+      throw new Problem("too_many_elements");
+    }
+    const { fileId, ...fields }: Fields = value;
+    const parsed = parseElement(fields);
+    if (!parsed.ok) throw new Problem("invalid_element", parsed.reason);
+    let { element } = parsed;
+    if (elements.has(element.id)) throw new Problem("duplicate_id", element.id);
+
+    if (element.type === "image" && typeof fileId === "string") {
+      if (Object.hasOwn(files, fileId)) {
+        // The new file replaces whatever the element named.
+        element = named(element, undefined);
+        const known = images.get(fileId);
+        if (known) known.elementIds.push(element.id);
+        else images.set(fileId, readImage(fileId, files[fileId], element.id));
+        if (images.size > MAX_FILE_IMAGES) throw new Problem("invalid_file");
+      } else if (!fileOf(element) && isFileId(fileId)) {
+        element = named(element, fileId);
+      }
+    }
+    elements.set(element.id, element);
+  }
+
+  return {
+    ok: true,
+    elements: [...elements.values()],
+    appState: readAppState(data.appState),
+    images: [...images.values()],
+    fileIds: [
+      ...new Set(
+        [...elements.values()].map(fileOf).filter((id) => id !== undefined),
+      ),
+    ],
+  };
+}
+
+function readImage(
+  fileId: string,
+  entry: unknown,
+  elementId: string,
+): EmbeddedImage {
+  const url = isObject(entry) ? entry.dataURL : undefined;
+  // Only embedded bytes: an address would be fetched from somewhere else.
+  const found = typeof url === "string" ? EMBEDDED.exec(url) : null;
+  if (!found) throw new Problem("invalid_file", fileId);
+  return {
+    fileId,
+    mimeType: found[1]!.toLowerCase(),
+    bytes: new Uint8Array(Buffer.from(found[2]!, "base64")),
+    elementIds: [elementId],
+  };
+}
+
+function named(element: BoardElement, file: string | undefined): BoardElement {
+  const data: Fields = { ...(element.customData as Fields | null | undefined) };
+  if (file) data.file = file;
+  else delete data.file;
+  return { ...element, customData: data };
+}
+
+export function readExcalidraw(text: string): FileResult {
+  try {
+    return read(text);
+  } catch (error) {
+    if (!(error instanceof Problem)) throw error;
+    return { ok: false, problem: error.problem, at: error.at };
+  }
+}
+
+/** Names the files of the storage that now hold the embedded images. */
+export function withFiles(
+  elements: readonly BoardElement[],
+  images: readonly EmbeddedImage[],
+  /** From the ID in the imported file to the one in the storage. */
+  stored: ReadonlyMap<string, string>,
+): BoardElement[] {
+  const fileByElement = new Map(
+    images.flatMap(({ fileId, elementIds }) =>
+      elementIds.map((id) => [id, stored.get(fileId)] as const),
+    ),
+  );
+  return elements.map((element) => {
+    const file = fileByElement.get(element.id);
+    return file ? named(element, file) : element;
+  });
+}
