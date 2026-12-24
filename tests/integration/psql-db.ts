@@ -120,6 +120,26 @@ export async function withActingAccount<T>(
   }
 }
 
+/** For what the worker does: without an account. */
+export async function withTransaction<T>(
+  fn: (client: Session) => Promise<T>,
+): Promise<T> {
+  const session = new Session();
+  try {
+    await session.run("BEGIN;");
+    try {
+      const result = await fn(session);
+      await session.run("COMMIT;");
+      return result;
+    } catch (error) {
+      await session.run("ROLLBACK;").catch(() => undefined);
+      throw error;
+    }
+  } finally {
+    session.end();
+  }
+}
+
 /** Without an account and in a transaction of its own. */
 export async function query(text: string, values?: unknown[]) {
   const session = new Session();

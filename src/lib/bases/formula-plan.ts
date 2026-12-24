@@ -14,7 +14,10 @@ import {
   type FormulaPlace,
   type FormulaType,
 } from "@/lib/formulas";
+import type { BaseFieldType } from "@/lib/fields/value";
+import { isOrdered } from "./entry-filter";
 import type { BaseFieldLookup } from "./fields";
+import type { LookupAggregation } from "./rules";
 
 /**
  * What a change of a field makes of the formulas and lookups that depend on it. Without database
@@ -50,6 +53,19 @@ export function schemaOf(fields: PlannedField[]): FormulaSchema {
   }
   return new FormulaSchema(fields);
 }
+
+/** What each aggregation can be made of. */
+export const FITS: Record<
+  Exclude<LookupAggregation, "count">,
+  (type: BaseFieldType) => boolean
+> = {
+  sum: (type) => type === "number",
+  average: (type) => type === "number",
+  min: isOrdered,
+  max: isOrdered,
+  // No chain: what a lookup reads never depends on other links.
+  list: (type) => type !== "link" && type !== "lookup" && type !== "file",
+};
 
 /** Whether a lookup can make this of the results of a formula. */
 export function fitsResult(
@@ -303,10 +319,40 @@ function fitsTarget(
   fields: ReadonlyMap<string, PlannedField>,
 ): boolean {
   const read = target && fields.get(target.fieldId);
-  return (
-    read?.type !== "formula" ||
-    (!!read.formula?.stored && fitsResult(aggregation, read.formula.result))
-  );
+  if (!read || !aggregation || aggregation === "count") return true;
+  return read.type === "formula"
+    ? !!read.formula?.stored && fitsResult(aggregation, read.formula.result)
+    : FITS[aggregation](read.type);
+}
+
+/**
+ * What becomes of the formulas and lookups that depend on a field when it gets another type. unfit are those
+ * that no longer work by themselves, unavailable these and what depends on them.
+ */
+export function retypeField(
+  fields: PlannedField[],
+  fieldId: string,
+  { type, format }: Pick<PlannedField, "type" | "format">,
+): ReturnType<typeof resettleFormulas> & { unavailable: string[] } {
+  const { reads } = orderReads(fields);
+  /** These and all that depends on them. */
+  const withReaders = (ids: string[]) => {
+    const found = new Set(ids);
+    // A set also yields what is added on the way.
+    for (const id of found) {
+      for (const [reader, read] of reads) {
+        if (read.includes(id)) found.add(reader);
+      }
+    }
+    return found;
+  };
+  for (const field of fields) {
+    if (field.id === fieldId) Object.assign(field, { type, format });
+    const target = field.lookup?.target;
+    if (target?.fieldId === fieldId) target.type = type;
+  }
+  const settled = resettleFormulas(fields, withReaders([fieldId]));
+  return { ...settled, unavailable: [...withReaders(settled.unfit)] };
 }
 
 const isPercent = (format: PlannedField["format"] | undefined) =>

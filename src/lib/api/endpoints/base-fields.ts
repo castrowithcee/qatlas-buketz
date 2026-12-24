@@ -2,8 +2,13 @@ import { z } from "zod";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
   LOOKUP_AGGREGATIONS,
+  MAX_FIELD_OPTIONS,
 } from "@/lib/bases/rules";
 import { COLORS } from "@/lib/catalogs/rules";
+import {
+  BASE_CONVERSIONS,
+  PREVIEW_OPTION_NAMES,
+} from "@/lib/fields/conversion-rules";
 import { BASE_FIELD_TYPES } from "@/lib/fields/value";
 import { MAX_FORMULA_LENGTH } from "@/lib/formulas/limits";
 import { formulaErrorSchema, versionField, type Endpoint } from "../contract";
@@ -233,6 +238,24 @@ export const baseFieldSchema = z.object({
       "An entry cannot be created without a value and the value cannot be emptied.",
   }),
   defaultValue,
+  conversion: z
+    .object({
+      from: type.meta({ description: "The former type." }),
+      status: z.enum(["running", "blocked"]).meta({
+        description:
+          "blocked: only values are left that would be lost although nobody confirmed that. Write these entries, then it goes on.",
+      }),
+      total: z.int().meta({
+        description:
+          "Entries that had a value when it began, those in the trash included.",
+      }),
+      done: z.int().meta({ description: "Those of them that are done." }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "While its values, or those that a lookup reads, are converted to its type. Until it is null again, entries whose value still has the former type have none, and filters, orders, groups and summaries leave it out.",
+    }),
   version: z.int().meta({ description: "Needed to change the field." }),
 });
 export const BASE_FIELD_CORE_FIELDS = ["id", "name", "type"] as const;
@@ -407,10 +430,127 @@ export const baseFieldOptionChangeSchema = z
   })
   .refine(isChange, NO_CHANGE);
 
+const convertedType = type.meta({ description: "The new type." });
+export const baseConversionQuerySchema = z.strictObject({
+  type: convertedType,
+});
+const countField = (description: string) =>
+  z.int().min(0).meta({ description });
+const conversionOptions = z.object({
+  total: countField("All of them."),
+  names: z.array(z.string()).meta({
+    description: `The first ${PREVIEW_OPTION_NAMES}. Untrusted content.`,
+  }),
+});
+const hiddenField = countField(
+  "How many more there are that the account may not see.",
+);
+export const baseConversionPreviewSchema = z.object({
+  type: convertedType,
+  state: z.string().meta({
+    description:
+      "Opaque. The conversion demands it. Changes with the field, its options and the formulas that read it, but not with values.",
+  }),
+  values: z.object({
+    total: countField("All values of the field."),
+    unchanged: countField("Those that read the same afterwards."),
+    changed: countField("Those that read differently, such as 1.5 for 1,50."),
+    notConvertible: countField(
+      "Those that would be lost. The conversion demands this number.",
+    ),
+    trashed: countField("Part of total at entries in the trash."),
+    trashedNotConvertible: countField("Part of both."),
+  }),
+  changes: z
+    .array(z.object({ text: z.string(), newText: z.string() }))
+    .meta({ description: "Examples of what changes. Untrusted content." }),
+  losses: z
+    .array(
+      z.object({
+        id: z.uuid().meta({ description: "Of the entry." }),
+        name: z.string().nullable(),
+        text: z.string(),
+      }),
+    )
+    .meta({
+      description:
+        "Examples of values that would be lost, none of them in the trash. Untrusted content.",
+    }),
+  newOptions: conversionOptions.extend({
+    trashedOnly: countField(
+      "Part of total that only values in the trash are named after. Whoever sees the field will see these names.",
+    ),
+  }),
+  reactivatedOptions: conversionOptions.meta({
+    description:
+      "Inactive options of an earlier type that would be chosen again.",
+  }),
+  deactivatedOptions: countField("Options that cannot be chosen anymore."),
+  defaultValue: z
+    .object({
+      text: z.string(),
+      newText: z.string().nullable().meta({
+        description: "null: not convertible, the default is removed.",
+      }),
+    })
+    .nullable(),
+  formulas: z.object({ fields: dependentFields, hidden: hiddenField }).meta({
+    description:
+      "Formulas and lookups that would no longer be available, in this base and in others.",
+  }),
+  views: z
+    .object({
+      items: z.array(
+        z.object({
+          id: z.uuid(),
+          name: z.string(),
+          tableId: z.uuid(),
+          shared: z.boolean(),
+          parts: z.array(
+            z.object({
+              key: z.enum(["filter", "sort", "group", "summaries"]),
+              fieldId: z.uuid(),
+              value: z
+                .union([z.string(), z.number(), z.boolean()])
+                .optional()
+                .meta({
+                  description:
+                    "Of a filter the single value it lacks, of a summary what it is.",
+                }),
+            }),
+          ),
+        }),
+      ),
+      hidden: countField("Personal views of others."),
+    })
+    .meta({
+      description:
+        "Saved views that would leave out parts of what they show. They stay as they are.",
+    }),
+});
+export const baseConversionSchema = z.strictObject({
+  type: convertedType,
+  state: z
+    .string()
+    .min(1)
+    .max(200)
+    .meta({ description: "state of the preview with this type." }),
+  emptied: z.int().min(0).optional().meta({
+    description:
+      "Confirms the loss: values.notConvertible of the preview. Can be left out when that is 0.",
+  }),
+});
+
 const FIELDS = "/api/v1/bases/{baseId}/tables/{tableId}/fields";
 const FIELD = `${FIELDS}/{fieldId}`;
 const OPTIONS = `${FIELD}/options`;
 const OPTION = `${OPTIONS}/{optionId}`;
+/** Values by src/lib/fields/conversion-rules.ts, which the custom fields of tasks explain. */
+const CONVERSION_PAIRS = BASE_FIELD_TYPES.filter(
+  (from) => BASE_CONVERSIONS[from].length > 0,
+)
+  .map((from) => `${from} to ${BASE_CONVERSIONS[from].join(", ")}`)
+  .join("; ");
 const RULE =
   "Needs the permission to manage the base. An archived base answers 409 base_archived.";
 const fields = () =>
@@ -437,7 +577,7 @@ export const baseFieldEndpoints: Endpoint[] = [
     method: "POST",
     path: FIELDS,
     summary: "Create a field",
-    description: `${RULE} The field stands behind all others and keeps its type. Types created_at, updated_at, created_by and updated_by are filled by the entry, type lookup by what the entry is linked with whenever it is read, type formula by calculating it: they take neither required nor defaultValue, 400 computed_type, and neither do types link and file, 400 link_type. A field of type file holds files from any place of the workspace, it cannot be sorted, grouped or used in a formula. Of a table in link that the account may not see it learns the same as of one that does not exist: 400 unknown_target, and in lookup 400 unknown_target_field. A formula that is not right answers 400 invalid_formula with formulaErrors.`,
+    description: `${RULE} The field stands behind all others. Types created_at, updated_at, created_by and updated_by are filled by the entry, type lookup by what the entry is linked with whenever it is read, type formula by calculating it: they take neither required nor defaultValue, 400 computed_type, and neither do types link and file, 400 link_type. A field of type file holds files from any place of the workspace, it cannot be sorted, grouped or used in a formula. Of a table in link that the account may not see it learns the same as of one that does not exist: 400 unknown_target, and in lookup 400 unknown_target_field. A formula that is not right answers 400 invalid_formula with formulaErrors.`,
     params: baseFieldTableParamsSchema,
     body: baseFieldCreationSchema,
     responses: { 201: baseFieldSchema },
@@ -456,12 +596,32 @@ export const baseFieldEndpoints: Endpoint[] = [
     method: "PATCH",
     path: FIELD,
     summary: "Change a field",
-    description: `${RULE} Changes name, description, format, formula, required, default, order or how many entries a link takes, never the type, what a link leads to or what a lookup reads. The first field has type text, url, email, number, date or single_select, otherwise 400 invalid_first_field. Returns it with its version.`,
+    description: `${RULE} Changes name, description, format, formula, required, default, order or how many entries a link takes, never what a link leads to or what a lookup reads. The type changes only with /conversion below the field. The first field has type text, url, email, number, date or single_select, otherwise 400 invalid_first_field. Returns it with its version.`,
     params: baseFieldParamsSchema,
     body: baseFieldChangeSchema,
     responses: { 200: baseFieldSchema },
     versioned: true,
     batch: async () => (await field()).PATCH,
+  },
+  {
+    method: "GET",
+    path: `${FIELD}/conversion`,
+    summary: "Preview the conversion of a field to another type",
+    description: `Changes nothing. ${RULE} Tells what becomes of every value, also of entries in the trash, and which formulas, lookups and saved views would no longer fit. Possible: ${CONVERSION_PAIRS}. Everything else answers 409 not_convertible, the same type 409 same_type. The first field takes only the types that can name an entry, otherwise 400 invalid_first_field. Values follow the rules of custom fields, see GET /api/v1/workspaces/{workspaceId}/fields/{fieldId}/conversion. A field gets at most ${MAX_FIELD_OPTIONS} options, otherwise 409 too_many_options.`,
+    params: baseFieldParamsSchema,
+    query: baseConversionQuerySchema,
+    responses: { 200: baseConversionPreviewSchema },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: `${FIELD}/conversion`,
+    summary: "Convert a field to another type",
+    description: `${RULE} The field has the new type at once and is returned with it. Its values follow in the background, conversion of the field tells how far that is. Nobody has to wait: a value written meanwhile has the new type and stays, one of the former type is refused as for any other field. 409 conversion_outdated when the field, its options or what reads it changed since the preview, 409 conversion_unconfirmed when more values would be lost than emptied says, 409 conversion_running while the field is still converted. Each converted entry has a new version. Formulas and lookups that no longer fit become unavailable, saved views leave out what no longer fits.`,
+    params: baseFieldParamsSchema,
+    body: baseConversionSchema,
+    responses: { 200: baseFieldSchema },
+    errors: [409],
   },
   {
     method: "GET",
@@ -516,7 +676,7 @@ export const baseFieldEndpoints: Endpoint[] = [
     method: "PATCH",
     path: OPTION,
     summary: "Change an option",
-    description: `${RULE} Renames, recolors, moves or (de)activates it. Returns it with its version.`,
+    description: `${RULE} Renames, recolors, moves or (de)activates it. 409 no_options for one of an earlier type of the field. Returns it with its version.`,
     params: baseFieldOptionParamsSchema,
     body: baseFieldOptionChangeSchema,
     responses: { 200: baseFieldOptionSchema },

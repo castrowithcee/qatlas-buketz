@@ -4,6 +4,7 @@ import {
   ENTRY_COLUMNS,
   loadShape,
   toEntry,
+  withoutPending,
   type EntryRow,
 } from "@/lib/bases/entry";
 import type { ImportJob } from "../job";
@@ -237,7 +238,9 @@ async function selectCurrent(
     client,
     target.id,
     shape,
-    rows.map((row) => toEntry(row, shape)),
+    (await withoutPending(client, shape, rows)).map((row) =>
+      toEntry(row, shape),
+    ),
     links,
   );
   return new Map(entries.map((entry) => [entry.id, entry]));
