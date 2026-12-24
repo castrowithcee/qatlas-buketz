@@ -1,7 +1,10 @@
+import { buffer } from "node:stream/consumers";
 import type { PoolClient } from "pg";
+import { withoutMentions } from "@/lib/notifications/text-mentions";
 import {
   lockEditable,
   lockHead,
+  prepareBlocks,
   prepareContent,
   storeContent,
   type PreparedChange,
@@ -16,6 +19,8 @@ import {
   type Item,
   type Run,
 } from "./execute";
+import { fillTargets } from "./archive-targets";
+import { withContent } from "./contents";
 import { whileCurrent, type PageImportJob } from "./job";
 import type { LinkedDocument, LinkInput } from "./linked";
 import { readMarkdown } from "./read";
@@ -46,7 +51,9 @@ export async function prepareContents(
   items: Item[],
 ): Promise<Apply | null> {
   const read = await whileCurrent(job, async (client, place) => ({
-    collection: await selectCollection(client, job.importId),
+    collection:
+      place.format === "markdown" &&
+      (await selectCollection(client, job.importId)),
     ids: await resolveTargets(
       client,
       place,
@@ -55,7 +62,63 @@ export async function prepareContents(
   }));
   if (!read) return null;
   const { collection, ids } = read;
+  const ready = collection
+    ? await convertMarkdown(job, items, collection, ids)
+    : await convertArchive(job, items, ids);
+  return async (run) => {
+    const done: Done[] = [];
+    for (const item of items) {
+      done.push(...(await writeContent(run, item, ready.get(item.number)!)));
+    }
+    return done;
+  };
+}
 
+type Ids = ReadonlyMap<string, string>;
+const linksOf = (targets: Item["targets"], ids: Ids) =>
+  Object.fromEntries(targets.map(({ key }) => [key, ids.get(key) ?? null]));
+
+/** The contents that readPageArchive has checked and stored. */
+async function convertArchive(
+  { actor }: PageImportJob,
+  items: Item[],
+  ids: Ids,
+): Promise<Map<number, Ready>> {
+  const ready = new Map<number, Ready>();
+  for (const { number, content, pageId, revision, targets } of items) {
+    const json = content && (await stored(() => readText(content)));
+    if (typeof json !== "string") {
+      ready.set(number, json ?? failed("content_missing"));
+      continue;
+    }
+    const change =
+      pageId === null
+        ? "conflict"
+        : await prepared(() =>
+            prepareBlocks(actor, pageId, {
+              revision: revision!,
+              ...fillTargets(json, targets, ids),
+            }),
+          );
+    ready.set(
+      number,
+      typeof change === "string"
+        ? failed(change)
+        : { change, links: linksOf(targets, ids) },
+    );
+  }
+  return ready;
+}
+
+const readText = (content: NonNullable<Item["content"]>) =>
+  withContent(content, async (stream) => (await buffer(stream)).toString());
+
+async function convertMarkdown(
+  job: PageImportJob,
+  items: Item[],
+  collection: Pick<LinkInput, "pages" | "files">,
+  ids: Ids,
+): Promise<Map<number, Ready>> {
   const ready = new Map<number, Ready>();
   const documents: (LinkInput["documents"][number] & { number: number })[] = [];
   const linked = new Map<number, LinkedDocument>();
@@ -65,7 +128,12 @@ export async function prepareContents(
       linked.set(number, { ok: true, markdown: "", asCode: false });
       continue;
     }
-    const text = content && (await readStored(content));
+    const text =
+      content &&
+      (await stored(async () => {
+        const read = await readMarkdown(content);
+        return typeof read === "string" ? read : failed("content_error");
+      }));
     if (typeof text === "string") {
       documents.push({ number, origin: path, text });
     } else ready.set(number, text ?? failed("content_missing"));
@@ -81,25 +149,24 @@ export async function prepareContents(
       continue;
     }
     const { markdown, asCode } = document;
-    const links = Object.fromEntries(
-      targets.map(({ key }) => [key, asCode ? null : (ids.get(key) ?? null)]),
-    );
+    const links = linksOf(targets, asCode ? new Map() : ids);
     const change =
       pageId === null
         ? "conflict"
-        : await convert(job, pageId, revision!, markdown);
+        : await prepared(() =>
+            prepareContent(job.actor, pageId, {
+              revision: revision!,
+              markdown,
+              // Whoever chose to overwrite the page wants what the source says.
+              allowLoss: "all",
+            }),
+          );
     ready.set(
       number,
       typeof change === "string" ? failed(change) : { change, links },
     );
   }
-  return async (run) => {
-    const done: Done[] = [];
-    for (const item of items) {
-      done.push(...(await writeContent(run, item, ready.get(item.number)!)));
-    }
-    return done;
-  };
+  return ready;
 }
 
 /** The pages and files of the collection, as its links name them. */
@@ -131,13 +198,10 @@ async function selectCollection(
   };
 }
 
-/** The text, or why there is none. */
-async function readStored(
-  content: NonNullable<Item["content"]>,
-): Promise<string | Ready> {
+/** What read gives, or why the storage has nothing to read. */
+async function stored<T>(read: () => Promise<T>): Promise<T | Ready> {
   try {
-    const text = await readMarkdown(content);
-    return typeof text === "string" ? text : failed("content_error");
+    return await read();
   } catch (error) {
     if (error instanceof StorageNotFoundError) return failed("content_missing");
     throw error;
@@ -165,19 +229,11 @@ async function link(input: LinkInput): Promise<LinkedDocument[]> {
 }
 
 /** The change of the page to the content, or why there is none. */
-async function convert(
-  { actor }: PageImportJob,
-  pageId: string,
-  revision: number,
-  markdown: string,
+async function prepared(
+  prepare: () => ReturnType<typeof prepareContent>,
 ): Promise<PreparedChange | PageProblemCode> {
   try {
-    const result = await prepareContent(actor, pageId, {
-      revision,
-      markdown,
-      // Whoever chose to overwrite the page wants what the source says.
-      allowLoss: "all",
-    });
+    const result = await prepare();
     switch (result.status) {
       case "prepared":
         return result.prepared;
@@ -222,9 +278,11 @@ async function writeContent(
   if ((await lockHead(client, pageId)).revision !== revision) {
     return end([problem("conflict", CONTENT)]);
   }
-  const stored = await storeContent(actor, pageId, ready.change);
-  if (stored.status === "unknown_target") return [];
-  if (stored.status !== "stored") {
+  const written = await withoutMentions(client, () =>
+    storeContent(actor, pageId, ready.change),
+  );
+  if (written.status === "unknown_target") return [];
+  if (written.status !== "stored") {
     return end([problem("content_error", CONTENT)]);
   }
   await client.query("SELECT app.mute_page_content($1)", [pageId]);
@@ -236,9 +294,9 @@ async function writeContent(
       place.source,
       path,
       sha256,
-      stored.revision,
+      written.revision,
       JSON.stringify(ready.links),
     ],
   );
-  return [{ number, step: "done", revision: stored.revision }];
+  return [{ number, step: "done", revision: written.revision }];
 }

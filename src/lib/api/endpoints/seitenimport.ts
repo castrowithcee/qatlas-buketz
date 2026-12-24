@@ -6,6 +6,7 @@ import {
   PAGE_EXECUTION_RESULTS,
   PAGE_IMPORT_CHANGES,
   PAGE_IMPORT_ERRORS,
+  PAGE_IMPORT_FORMATS,
   PAGE_IMPORT_KINDS,
   PAGE_IMPORT_STATUSES,
   PAGE_PROBLEM_CODES,
@@ -36,7 +37,7 @@ const stateShape = {
   }),
   errorCode: z.enum(PAGE_IMPORT_ERRORS).nullable().meta({
     description:
-      "Why it failed, null otherwise. archive_password, archive_damaged, archive_too_large, archive_unreadable: the archive cannot be read. unsafe_path: a path is absolute, leads out of the collection or is too long. too_many_entries, no_markdown: what the collection holds. content_missing: a content is not in the storage any more. For all of these, upload again into a new import. parent_missing: the page to import under is not in the place any more, and no_page_type: the workspace has no active page type. Correct that and request the same step again. place_archived: the place was archived during the execution; bring it back and request the execution again. internal: request the same step again.",
+      "Why it failed, null otherwise. archive_password, archive_damaged, archive_too_large, archive_unreadable: the archive cannot be read. archive_newer: the archive of pages comes from a newer version of Buketz. archive_invalid: its manifest is damaged or contradicts itself. archive_entries: entries are missing, additional or there twice. unsafe_path: a path is absolute, leads out of the collection or is too long. too_many_entries, no_markdown: what the collection holds. content_missing: a content is not in the storage any more. For all of these, upload again into a new import. parent_missing: the page to import under is not in the place any more, and no_page_type: the workspace has no active page type. Correct that and request the same step again. place_archived: the place was archived during the execution; bring it back and request the execution again. internal: request the same step again.",
   }),
   pageCount: z.int().nullable().meta({
     description:
@@ -80,7 +81,14 @@ const outcomes = (description: string) =>
 
 export const pageImportSchema = z.object({
   ...stateShape,
-  source: z.string().meta({ description: "As sent. Untrusted content." }),
+  source: z.string().meta({
+    description:
+      "As sent, buketz-page once an archive of pages was read. Untrusted content.",
+  }),
+  format: z.enum(PAGE_IMPORT_FORMATS).meta({
+    description:
+      "What the import holds, told by its content once it was read, markdown until then. markdown: a collection of Markdown files. buketz-page: an archive of pages that Buketz has exported. Its pages and files are identified by their id in the instance of the archive, which their path is.",
+  }),
   uploaded: z
     .object({
       files: z.int(),
@@ -138,6 +146,10 @@ export const pageImportSchema = z.object({
         description:
           "Of openLinks, those to issues, which are no task that the account sees or several. They still lead to their address.",
       }),
+      hiddenLinks: z.int().meta({
+        description:
+          "Of openLinks, those in an archive of pages whose target was hidden from the account that exported it. They are only counted.",
+      }),
       notes: z.int().meta({
         description:
           "Places that a page will not hold as the Markdown says them.",
@@ -188,7 +200,7 @@ export const pageImportSchema = z.object({
         .object({ pages: z.int(), files: z.int(), trashed: z.int() })
         .meta({
           description:
-            "Pages and files of earlier imports from the same source that it does not hold any more, and further pages of them in the trash. Nothing happens to them.",
+            "Pages and files of earlier imports from the same source that it does not hold any more, and further pages of them in the trash. Nothing happens to them. Always 0 for an archive of pages, which may be a part of them.",
         }),
     })
     .nullable()
@@ -227,7 +239,7 @@ export const pageImportCreationSchema = z.strictObject({
       "Without control characters.",
     )
     .meta({
-      description: `Name of the collection, 1 to ${SOURCE_MAX_LENGTH} characters. The same at every import of it into this place, because pages and files are found again by it and their path.`,
+      description: `Name of the collection, 1 to ${SOURCE_MAX_LENGTH} characters. The same at every import of it into this place, because pages and files are found again by it and their path. An archive of pages brings its own, which takes the place of this one.`,
     }),
 });
 
@@ -356,22 +368,43 @@ const previewItemShape = {
   openLinks: z
     .array(
       z.object({
-        line: z.int().meta({ description: "In the file, from 1." }),
-        text: z.string().meta({
-          description: "As written, shortened. Untrusted content.",
+        line: z.int().meta({
+          description:
+            "In the file, from 1. In an archive of pages the number of the block at the top level of the page.",
         }),
-        kind: z.enum(["page", "file", "image", "issue"]),
+        text: z.string().meta({
+          description:
+            "As written, shortened. In an archive of pages the title of the target, empty when there is none. Untrusted content.",
+        }),
+        kind: z.enum([
+          "page",
+          "file",
+          "image",
+          "issue",
+          "task",
+          "project",
+          "teamspace",
+          "base",
+          "account",
+        ]),
         reason: z
-          .enum(["dead", "no_task", "ambiguous", "trashed", "invalid"])
+          .enum([
+            "dead",
+            "no_task",
+            "ambiguous",
+            "trashed",
+            "invalid",
+            "outside",
+          ])
           .meta({
             description:
-              "dead: the source holds no such page or file. no_task: no task of the workspace that the account sees came from the issue, and the link still leads to its address. ambiguous: there are several targets; for an issue a task of the place itself comes first. trashed: the target is in the trash. invalid: it cannot be taken over.",
+              "outside: the target lies outside of the archive of pages. dead: the source holds no such page or file. no_task: no task of the workspace that the account sees came from the issue, and the link still leads to its address. ambiguous: there are several targets; for an issue a task of the place itself comes first. trashed: the target is in the trash. invalid: it cannot be taken over.",
           }),
       }),
     )
     .meta({
       description:
-        "Links that stay as they are, at most the first hundred. One with several places in the page can stand here once.",
+        "Links that stay as they are, at most the first hundred. One with several places in the page can stand here once. In an archive of pages these are references, mentions and blocks that show an object, and a text with the title takes their place.",
     }),
   openLinkCount: z.int(),
   isUnfilled: z.boolean().meta({
@@ -383,9 +416,9 @@ const previewItemShape = {
       z.object({
         code: z.string().meta({
           description:
-            "Such as image_as_link, html_as_text, address_removed or unknown_directive. shown_as_code: the whole text stands as one code block.",
+            "Such as image_as_link, html_as_text, address_removed or unknown_directive. shown_as_code: the whole text stands as one code block. unknown_block: this version does not know a block of an archive of pages and keeps it as it is.",
         }),
-        line: z.int().meta({ description: "In the file, from 1." }),
+        line: z.int().meta({ description: "As in openLinks." }),
         value: z.string().optional().meta({
           description: "What it is about, shortened. Untrusted content.",
         }),
@@ -400,7 +433,7 @@ const previewItemShape = {
     .object({
       code: z.string().meta({
         description:
-          "Such as markdown_too_large, not_utf8, too_many_blocks, file_too_large or invalid_name.",
+          "Such as markdown_too_large, not_utf8, too_many_blocks, file_too_large or invalid_name. In an archive of pages also no_content, invalid_content or newer_format for a page, and for a file file_differs when it is not what the archive says, or file_pending, file_blocked, file_replaced or file_unavailable when the export left it out.",
       }),
       line: z.int().optional(),
       limit: z.int().optional(),
@@ -632,8 +665,8 @@ export const seitenimportEndpoints: Endpoint[] = [
   {
     method: "POST",
     path: `${IMPORT}/archive`,
-    summary: "Upload a collection as a ZIP",
-    description: `Folders become pages with subpages, README.md or index.md in one becomes its content, and a single folder around everything is left out. At most ${MAX_INPUT_BYTES / MB} MiB and the size limit of the instance for a file, else 413. When it is read, at most ${MAX_IMPORT_ITEMS} entries with ${MAX_IMPORT_BYTES / MB} MiB unpacked count; an entry beyond ${MAX_ENTRY_BYTES / MB} MiB is left out. Another archive takes the place of the one before. ${content} ${ownOnly}`,
+    summary: "Upload a collection or an archive of pages as a ZIP",
+    description: `An archive of pages that Buketz has exported is recognised by its content and takes no part in what follows about folders; it has to be as it was exported, and one of a newer version of Buketz ends the reading with archive_newer. In a collection of Markdown files, folders become pages with subpages, README.md or index.md in one becomes its content, and a single folder around everything is left out. At most ${MAX_INPUT_BYTES / MB} MiB and the size limit of the instance for a file, else 413. When it is read, at most ${MAX_IMPORT_ITEMS} entries with ${MAX_IMPORT_BYTES / MB} MiB unpacked count; an entry beyond ${MAX_ENTRY_BYTES / MB} MiB is left out. Another archive takes the place of the one before. ${content} ${ownOnly}`,
     params: pageImportParamsSchema,
     body: "binary",
     responses: { 201: uploadedSchema },
@@ -714,6 +747,7 @@ export const seitenimportEndpoints: Endpoint[] = [
     summary: "Execute the preview of an import of pages",
     description: [
       "Needs a complete preview, and its version. Pages and files are written in the background with the rights that whoever requests it here has at that time. First all new pages come, every one below its parent and in the order of the source, and all files, which go through the virus scan like any upload; then the contents, with links to pages, files and tasks in place of those of the source. A page or file that is there already stays as it is, also where the source differs, unless overwrite names it. Nothing in the trash is changed. What cannot be taken over is kept as a problem of its entry and does not stop the others. The status and execution of the import tell how far it is, its reconciliation what arrived. No webhook and no notification tells of it.",
+      "The blocks of an archive of pages arrive as they are. Only pages and files of the archive become targets again; a text takes the place of whatever points to anything else. A page at the top of the archive that is there already stays below its page.",
       "overwrite needs the permission to manage the place, 403 without it. Such a page gets exactly the changes that the preview shows, and what was there stays as a version. A file gets a new version. When anybody changed it since the preview, or the permission is gone by then, it stays as it is. A number that is not in the import, or whose outcome is not different, answers 400 and starts nothing.",
       "Request it again with the current version and without overwrite when it failed or makes no progress: it goes on where it stopped with what was chosen first, and does nothing twice. Naming overwrite then answers 409. An import takes no other mapping or preview from here on. A new one from the same source finds again what was written, also after an execution that was given up, and gives pages their content that are still empty.",
       ownOnly,

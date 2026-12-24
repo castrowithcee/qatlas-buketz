@@ -97,6 +97,8 @@ export async function PreviewSection({
   const { summary } = job;
   const sum = (outcome: PreviewOutcome) =>
     summary.pages[outcome] + summary.files[outcome];
+  const isArchive = job.format === "buketz-page";
+  const depths = shown === "alle" ? depthsOf(items, isArchive) : null;
 
   return (
     <section className="flex flex-col gap-3" aria-label="Vorschau">
@@ -130,7 +132,9 @@ export async function PreviewSection({
           ["In Buketz geändert", summary.changedInBuketz],
           ["Leere Seiten, die Inhalt bekommen", summary.unfilled],
           ["Links ohne Ziel", summary.openLinks],
-          ["Davon zu Aufgaben", summary.issueLinks],
+          isArchive
+            ? ["Davon beim Export verborgen", summary.hiddenLinks]
+            : ["Davon zu Aufgaben", summary.issueLinks],
           ["Hinweise der Umwandlung", summary.notes],
           ["Seiten und Dateien mit Fehler", summary.errors],
           ["Seiten mit unbekanntem Typ", summary.unmappedTypes],
@@ -156,12 +160,8 @@ export async function PreviewSection({
           number: item.number,
           title: item.title,
           different: item.outcome === "different",
-          // The pages lie where their path says.
-          depth:
-            item.kind === "page" && shown === "alle"
-              ? item.path.split("/").length - 1
-              : 0,
-          children: <Row item={item} names={names} />,
+          depth: depths?.get(item.number) ?? 0,
+          children: <Row item={item} names={names} isArchive={isArchive} />,
         }))}
       >
         {(after !== null || page.next !== null) && (
@@ -181,6 +181,25 @@ export async function PreviewSection({
       </ExecuteForm>
     </section>
   );
+}
+
+/** How far each page is indented, as far as the shown part tells. */
+function depthsOf(items: PagePreviewItem[], isArchive: boolean) {
+  const depths = new Map<number, number>();
+  for (const { number, kind, path, parent } of items) {
+    if (kind !== "page") continue;
+    // The path of an archive of pages is an id; parents come before their children.
+    const above = parent === null ? undefined : depths.get(parent);
+    depths.set(
+      number,
+      isArchive
+        ? above === undefined
+          ? 0
+          : above + 1
+        : path.split("/").length - 1,
+    );
+  }
+  return depths;
 }
 
 /** What the ids of types and parent pages in the differences are called. */
@@ -209,10 +228,13 @@ async function valueNames(
 function Row({
   item,
   names,
+  isArchive,
 }: {
   item: PagePreviewItem;
   names: Map<string, string>;
+  isArchive: boolean;
 }) {
+  const unit = isArchive ? "Baustein" : "Zeile";
   const what = item.kind === "page" ? "Seite" : "Datei";
   const valueText = (field: string, value: unknown, topLevel = TOP) =>
     field === "title"
@@ -232,7 +254,9 @@ function Row({
           item.type &&
           `, wird ${names.get(item.type) ?? "Seitentyp"}`}
       </p>
-      <p className="text-muted [overflow-wrap:anywhere]">{item.path}</p>
+      {!isArchive && (
+        <p className="text-muted [overflow-wrap:anywhere]">{item.path}</p>
+      )}
       {item.isUnfilled && (
         <p>Diese leere Seite bekommt ihren Inhalt, ohne Überschreiben.</p>
       )}
@@ -249,13 +273,14 @@ function Row({
           ))}
         </ul>
       )}
-      {item.error && <p>{contentErrorText(item.error)}</p>}
+      {item.error && <p>{contentErrorText(item.error, unit)}</p>}
       {item.blockedBy && <p>{BLOCKED_TEXTS[item.blockedBy]}</p>}
       <Findings
         notes={item.notes}
         noteCount={item.noteCount}
         links={item.openLinks}
         linkCount={item.openLinkCount}
+        unit={unit}
       />
     </div>
   );
