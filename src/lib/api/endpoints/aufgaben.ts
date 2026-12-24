@@ -661,6 +661,13 @@ const historyShape = {
   createdAt: z.string().meta({
     description: "ISO 8601 in UTC. Entries of one change share it.",
   }),
+  automation: z
+    .object({ id: z.uuid().nullable(), projectId: z.uuid().nullable() })
+    .nullable()
+    .meta({
+      description:
+        "Not null when a rule of a project made the change for the account in actor. Both ids are null unless the account may manage the project of the rule, and once the rule is deleted.",
+    }),
 };
 export const historyEntrySchema = z.object(historyShape);
 export const HISTORY_CORE_FIELDS = [
@@ -670,6 +677,7 @@ export const HISTORY_CORE_FIELDS = [
   "newValue",
   "actor",
   "createdAt",
+  "automation",
 ] as const;
 export const historyListQuerySchema = listQuery(
   Object.keys(historyShape),

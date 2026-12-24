@@ -52,7 +52,9 @@ function entryItem(
     at: entry.createdAt,
     // The entry only names who wrote last.
     actors:
-      version && version.actors.length > 1 ? version.actors : [entry.actor],
+      version && version.actors.length > 1
+        ? version.actors
+        : [{ ...entry.actor, byRule: entry.automation !== null }],
     text: historyText(entry, names),
     version: number,
     replaces: number === undefined ? undefined : versionId(number),
