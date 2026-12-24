@@ -294,6 +294,31 @@ test("goes back from the left edge, out of a task and out of the project", async
   );
 });
 
+test("leaves the left edge of the Gantt chart to its own scrolling", async ({
+  page,
+  member,
+}) => {
+  const title = `Aufgabe ${member.workspace.name}`;
+  member.addTask(title);
+  await member.signIn();
+  const arrow = page.locator("[data-edge-arrow]");
+  await page.goto(`${member.project.path}?darstellung=gantt`);
+  const chart = page.locator("[data-no-edge-back]");
+  await expect(chart).toBeVisible();
+  // Beside the chart the gesture works, so the page listens by now.
+  const heading = page.getByRole("heading", { level: 1 }).first();
+  await expect(async () => {
+    await pull(heading, { x: 60 }, { x: 30 });
+    await expect(arrow).toBeAttached({ timeout: 1_000 });
+  }).toPass();
+  await lift(heading);
+  await expect(arrow).toHaveCount(0);
+  await pull(chart, { x: 100 }, { x: 30 });
+  await expect(arrow).toHaveCount(0);
+  await lift(chart);
+  await expect(page).toHaveURL(/darstellung=gantt/);
+});
+
 test("restores from the trash with a swipe and takes it back", async ({
   page,
   member,
