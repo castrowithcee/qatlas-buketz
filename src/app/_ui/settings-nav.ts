@@ -6,6 +6,7 @@ import {
   ADMIN_SCAN_PATH,
   ADMIN_SETTINGS_PATH,
   API_TOKENS_PATH,
+  personalAreasPath,
   TOTP_SETUP_PATH,
   workspaceCatalogsPath,
   workspaceExportPath,
@@ -41,6 +42,8 @@ export function workspaceSettings({
   canManageRoles,
   canManageSettings,
   canManageCatalogs,
+  canRename,
+  canInspect,
 }: NavWorkspace): SettingsEntry[] {
   const entry = (title: string, href: string, icon: IconName) => ({
     title,
@@ -59,6 +62,10 @@ export function workspaceSettings({
       : []),
     ...(canManageRoles
       ? [entry("Rollen", workspaceRolesPath(id), "shield")]
+      : []),
+    // canRename: what makes an owner, who sets the rules.
+    ...(canRename || canInspect
+      ? [entry("Persönliche Bereiche", personalAreasPath(id), "lock")]
       : []),
     ...(canManageCatalogs
       ? [

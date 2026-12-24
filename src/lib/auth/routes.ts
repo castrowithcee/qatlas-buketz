@@ -185,6 +185,57 @@ export function sharedFileContentPath(pageId: string, fileId: string): string {
   return `${API_V1_PREFIX}shared-pages/${pageId}/files/${fileId}/content`;
 }
 
+/** The rules of a workspace for looking into personal areas, and what is running. */
+export function personalAreasPath(workspaceId: string): string {
+  return `/workspaces/${workspaceId}/persoenliche-bereiche`;
+}
+export function personalAreasLogPath(workspaceId: string): string {
+  return `${personalAreasPath(workspaceId)}/protokoll`;
+}
+/** What of it concerns the own area: the rules that count and who looked into it. */
+export function ownInspectionsPath(workspaceId: string): string {
+  return `${workspacePersonalPath(workspaceId)}/zugriffe`;
+}
+
+const INSPECTION_PAGES = /^\/workspaces\/[^/]+\/einsicht\//;
+/** Loading such an address opens an object and is noted, so nothing may do it ahead of time or by itself. */
+export const isInspectionPath = (path: string) => INSPECTION_PAGES.test(path);
+
+/** Whether an own inspection is still open. Opens and notes nothing. */
+export function inspectionStatePath(
+  workspaceId: string,
+  inspectionId: string,
+): string {
+  return `/api/inspections/${inspectionId}?workspace=${workspaceId}`;
+}
+
+/** What an opened inspection of a personal area shows (src/lib/inspection), or one object of it. */
+export function inspectionPath(
+  workspaceId: string,
+  inspectionId: string,
+  object?: { kind: keyof typeof INSPECTED_SEGMENTS; id: string },
+): string {
+  const base = `/workspaces/${workspaceId}/einsicht/${inspectionId}`;
+  return object
+    ? `${base}/${INSPECTED_SEGMENTS[object.kind]}/${object.id}`
+    : base;
+}
+const INSPECTED_SEGMENTS = {
+  project: "projekte",
+  page: "seiten",
+  task: "aufgaben",
+  board: "boards",
+  file: "dateien",
+} as const;
+
+/** A file of an inspected area. Each load is noted in the log of the inspection. Not for a token. */
+export function inspectedFileContentPath(
+  inspectionId: string,
+  fileId: string,
+): string {
+  return `/api/inspections/${inspectionId}/files/${fileId}/content`;
+}
+
 const PUBLIC_SHARE_PREFIX = "/s/";
 
 /** What everybody reads who has the link. The token in it is the secret; without a page its first one. */

@@ -5,6 +5,9 @@ import { requireSession } from "@/lib/auth/page";
 import { SIGN_IN_PATH, TOTP_SETUP_PATH } from "@/lib/auth/routes";
 import { listMembers } from "@/lib/workspaces/members";
 import { AppPage } from "@/app/_ui/app-page";
+import { InspectionBars } from "@/app/_ui/inspection/bars";
+import { loadInspections } from "@/app/_ui/inspection/data";
+import { currentActor } from "../../../own-workspaces";
 import { InviteButton, MemberTable } from "./member-forms";
 
 export const metadata: Metadata = { title: "Mitglieder – Buketz" };
@@ -37,12 +40,18 @@ export default async function MembersPage({
   if (result.status !== "ok") notFound();
 
   const { members, roles, invitations } = result;
+  const actor = await currentActor();
+  const inspections = actor && (await loadInspections(actor, id));
   return (
     <AppPage
       title="Mitglieder"
       action={<InviteButton workspaceId={id} roles={roles} />}
     >
+      {inspections && (
+        <InspectionBars workspaceId={id} bars={inspections.bars} />
+      )}
       <MemberTable
+        opening={inspections?.opening ?? null}
         accountId={session.user.id}
         workspaceId={id}
         readAt={readAt}
