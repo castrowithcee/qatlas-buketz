@@ -73,16 +73,14 @@ export function ConvertSection({
     ? conversionStateText(conversion)
     : done && `In ${BASE_FIELD_TYPE_LABELS[done]} umgewandelt.`;
 
-  async function ask(run: () => Promise<void>) {
+  /** `run` returns what to show, so that its buttons act as soon as they are there. */
+  async function ask(run: () => Promise<() => void>) {
     if (pending) return;
     setPending(true);
     setError(undefined);
-    try {
-      await run();
-    } catch {
-      setError(FAILED);
-    }
+    const answer = await run().catch(() => () => setError(FAILED));
     setPending(false);
+    answer();
   }
   const show = (next: ShownConversion | null) => {
     setPreview(next);
@@ -150,8 +148,10 @@ export function ConvertSection({
                       ...asked,
                       type: to as BaseFieldType,
                     });
-                    if (state.status === "ok") show(state.preview);
-                    else setError(state.message);
+                    return () =>
+                      state.status === "ok"
+                        ? show(state.preview)
+                        : setError(state.message);
                   });
                 }}
               >
@@ -194,14 +194,16 @@ export function ConvertSection({
                           state: preview.state,
                           emptied: lost,
                         });
-                        if (state.status === "started") {
-                          setDone(preview.type);
-                          setTo("");
-                          show(null);
-                        } else {
-                          setError(state.message);
-                          if (state.preview) show(state.preview);
-                        }
+                        return () => {
+                          if (state.status === "started") {
+                            setDone(preview.type);
+                            setTo("");
+                            show(null);
+                          } else {
+                            setError(state.message);
+                            if (state.preview) show(state.preview);
+                          }
+                        };
                       });
                     }}
                   >
