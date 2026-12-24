@@ -36,6 +36,10 @@ export const TRASH_KINDS: Partial<
     below: ["Unterseite", "Unterseiten"],
   },
   file: { places: ["project", "teamspace", "personal"] },
+  // A place only comes back as itself.
+  project: { places: [] },
+  teamspace: { places: [] },
+  base: { places: [] },
 };
 
 /** Every kind belongs to one tab. */
@@ -77,6 +81,10 @@ export const STATE = "zustand";
 export const ARCHIVED = "archiviert";
 export const DELETED = "papierkorb";
 
+/** Among the places: pages that the account sees in none of them. */
+export const SHARED = "geteilt";
+export const SHARED_NAME = "Mit mir geteilt";
+
 const PERIODS = [
   { id: "gestern", name: "Heute und gestern", from: 1 },
   { id: "woche", name: "Letzte 7 Tage", from: 7 },
@@ -110,6 +118,7 @@ export type SearchGroup = {
 export function searchGroups({
   workspaces,
   places,
+  shared,
   people,
 }: SearchChoices): SearchGroup[] {
   const workspaceOf = (id: string) =>
@@ -127,19 +136,22 @@ export function searchGroups({
       id: "ort",
       name: "Ort",
       icon: "projects",
-      options: PLACE_GROUPS.flatMap(({ kind, name: group }) =>
-        places
-          .filter((place) => place.kind === kind)
-          .map(({ id, name, workspaceId, archived }) => ({
-            id,
-            name,
-            group,
-            detail:
-              [workspaceOf(workspaceId), archived && "archiviert"]
-                .filter(Boolean)
-                .join(", ") || undefined,
-          })),
-      ),
+      options: [
+        ...(shared ? [{ id: SHARED, name: SHARED_NAME }] : []),
+        ...PLACE_GROUPS.flatMap(({ kind, name: group }) =>
+          places
+            .filter((place) => place.kind === kind)
+            .map(({ id, name, workspaceId, archived }) => ({
+              id,
+              name,
+              group,
+              detail:
+                [workspaceOf(workspaceId), archived && "archiviert"]
+                  .filter(Boolean)
+                  .join(", ") || undefined,
+            })),
+        ),
+      ],
     },
     { id: "person", name: "Person", icon: "account", options: people },
     {
@@ -229,7 +241,8 @@ export function searchFilter(
     deleted,
     archived: deleted ? undefined : filters[STATE]?.[0] === ARCHIVED,
     workspace: filters.workspace,
-    place: filters.ort,
+    place: filters.ort?.filter((id) => id !== SHARED),
+    shared: filters.ort?.includes(SHARED),
     person: filters.person,
     kind: SEARCH_TABS.find(({ id }) => id === tab)?.kinds.slice(),
     from: ago(period?.from),

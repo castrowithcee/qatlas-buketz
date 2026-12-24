@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, hydrated, test } from "./fixtures";
+import { expect, hydrated, reload, test } from "./fixtures";
 
 /** The trigger in the bar; a second one stands behind the chips of set filters. */
 const filterTrigger = (page: Page) =>
@@ -56,7 +56,7 @@ test("opens an old board address and keeps changes as a view", async ({
     .getByRole("link", { name: new RegExp(`^${name}`) });
   await expect(view).toHaveAttribute("aria-current", "page");
 
-  await page.reload();
+  await reload(page);
   await expect(view).toHaveAttribute("aria-current", "page");
   await expect(card).toBeVisible();
   const discard = page.getByRole("link", { name: "Verwerfen" });

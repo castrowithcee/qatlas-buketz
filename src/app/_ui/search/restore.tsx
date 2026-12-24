@@ -23,7 +23,7 @@ import { Sheet } from "../sheet";
 import { RowSwipe } from "../swipe-row";
 import { offerUndo } from "../undo";
 import { TRASH_KINDS } from "./address";
-import type { ShownHit } from "./hit";
+import { hitPath, type ShownHit } from "./hit";
 
 export type Restoration = {
   kind: SearchKind;
@@ -99,6 +99,8 @@ const restorationOf = (hit: ShownHit): Restoration => ({
   workspaceId: hit.workspace.id,
   version: hit.deletion!.version,
 });
+
+const isPlace = ({ kind }: ShownHit) => TRASH_KINDS[kind]?.places.length === 0;
 
 /** "An anderem Ort": the places are read when the menu opens. */
 function TargetMenu({
@@ -293,7 +295,12 @@ const deletionKey = ({ id, deletion }: ShownHit) =>
   `${id}:${deletion?.version ?? ""}:${deletion?.deletedAt ?? ""}`;
 
 type Done =
-  | { hit: ShownHit; place: { id: string; name: string }; href: string }
+  | {
+      hit: ShownHit;
+      /** Null for a place, which is nowhere but itself. */
+      place: { id: string; name: string } | null;
+      href: string;
+    }
   | { message: string };
 
 /**
@@ -365,17 +372,8 @@ export function useRestore(
     sending.current = false;
     setBusy(undefined);
     if (answer.status === "restored") {
-      const place = target ?? hit.place;
-      const { id: workspaceId } = hit.workspace;
-      let href = taskPath(workspaceId, place.id, hit.id);
-      if (hit.kind !== "task" && place.kind !== "base") {
-        const path = hit.kind === "file" ? filePath : pagePath;
-        href = path(workspaceId, { kind: place.kind, id: place.id }, hit.id);
-        if (hit.kind === "page") reloadPlace(place.id);
-      }
-      drop(hit);
-      setDone({ hit, place, href });
-      if (canUndo) {
+      const undoable = () => {
+        if (!canUndo) return;
         const { version } = answer;
         const { kind, id, title } = hit;
         offerUndo({
@@ -386,7 +384,28 @@ export function useRestore(
             return back;
           },
         });
+      };
+      const place = target ?? hit.place!;
+      if (isPlace(hit)) {
+        drop(hit);
+        setDone({
+          hit,
+          place: null,
+          href: hitPath({ ...hit, deletion: null })!,
+        });
+        undoable();
+        return null;
       }
+      const { id: workspaceId } = hit.workspace;
+      let href = taskPath(workspaceId, place.id, hit.id);
+      if (hit.kind !== "task" && place.kind !== "base") {
+        const path = hit.kind === "file" ? filePath : pagePath;
+        href = path(workspaceId, { kind: place.kind, id: place.id }, hit.id);
+        if (hit.kind === "page") reloadPlace(place.id);
+      }
+      drop(hit);
+      setDone({ hit, place, href });
+      undoable();
       return null;
     }
     if (answer.status === "preview") return answer;
@@ -419,12 +438,14 @@ export function useRestore(
           >
             Wiederherstellen
           </Button>
-          <TargetMenu
-            hit={hit}
-            look={look}
-            load={actions.targets}
-            onChoose={(target) => setChosen({ hit, target })}
-          />
+          {!isPlace(hit) && (
+            <TargetMenu
+              hit={hit}
+              look={look}
+              load={actions.targets}
+              onChoose={(target) => setChosen({ hit, target })}
+            />
+          )}
           {look === "row" && (
             <RowSwipe
               right={{
@@ -449,7 +470,8 @@ export function useRestore(
             <p className="text-negative wrap-anywhere">{done.message}</p>
           ) : (
             <p className="wrap-anywhere">
-              „{done.hit.title}“ in „{done.place.name}“ wiederhergestellt.{" "}
+              „{done.hit.title}“{done.place && ` in „${done.place.name}“`}{" "}
+              wiederhergestellt.{" "}
               {done.hit.deletion!.deletedWith &&
                 "Was darüber lag, ist noch im Papierkorb. "}
               <Link href={done.href} prefetch={false} className={LINK}>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ArchiveSetting } from "@/app/_ui/archive-setting";
+import { DeleteSetting } from "@/app/_ui/delete-place";
 import { SettingRow, TextSetting } from "@/app/_ui/setting";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
@@ -60,6 +61,12 @@ export default async function BaseSettingsPage({
       <section className="flex flex-col gap-2.5">
         <h2 className="text-[0.9375rem] font-semibold">Base auflösen</h2>
         <ArchiveSetting
+          place={place.place}
+          name={name}
+          version={version}
+          archived={archived}
+        />
+        <DeleteSetting
           place={place.place}
           name={name}
           version={version}

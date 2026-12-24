@@ -6,6 +6,7 @@ import { aufgabenEndpoints } from "./aufgaben";
 import { zeitplanEndpoints } from "./zeitplan";
 import { felderEndpoints } from "./felder";
 import { projektwissenEndpoints } from "./projektwissen";
+import { geteilteSeitenEndpoints } from "./geteilte-seiten";
 import { sucheEndpoints } from "./suche";
 import { agentenarbeitEndpoints } from "./agentenarbeit";
 import { syncEndpoints } from "./sync";
@@ -15,6 +16,7 @@ import { betriebEndpoints } from "./betrieb";
 import { dateienEndpoints } from "./dateien";
 import { dateiablageEndpoints } from "./dateiablage";
 import { dateipapierkorbEndpoints } from "./dateipapierkorb";
+import { ortspapierkorbEndpoints } from "./ortspapierkorb";
 import { ansichtenEndpoints } from "./ansichten";
 import { automatisierungEndpoints } from "./automatisierung";
 import { zusammenarbeitEndpoints } from "./zusammenarbeit";
@@ -31,6 +33,7 @@ export const endpoints = collectEndpoints([
   zeitplanEndpoints,
   felderEndpoints,
   projektwissenEndpoints,
+  geteilteSeitenEndpoints,
   sucheEndpoints,
   agentenarbeitEndpoints,
   syncEndpoints,
@@ -40,6 +43,7 @@ export const endpoints = collectEndpoints([
   dateienEndpoints,
   dateiablageEndpoints,
   dateipapierkorbEndpoints,
+  ortspapierkorbEndpoints,
   ansichtenEndpoints,
   automatisierungEndpoints,
   zusammenarbeitEndpoints,
