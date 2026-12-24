@@ -21,6 +21,7 @@ import {
   EXECUTION_SHOWN_SQL,
   listItems,
   selectKnownTasks,
+  selectUnreached,
   whileCurrent,
   type ImportJob,
   type ItemPage,
@@ -249,6 +250,11 @@ async function createTasks(
     from,
     items.map(({ id }) => id),
   );
+  const unreached = await selectUnreached(
+    client,
+    from,
+    items.map(({ id }) => id),
+  );
   const done: Done[] = [];
   for (const item of items) {
     const { number, id, outcome, changes, errors, hasComments } = item;
@@ -264,6 +270,8 @@ async function createTasks(
     } else if (existing) {
       const step = hasComments ? "comments" : "done";
       done.push({ number, step, executed: "unchanged" });
+    } else if (unreached.has(id)) {
+      reject([problem("forbidden")]);
     } else if (outcome === "invalid") {
       reject(errors.map((e) => problem(e.code, e.field, e.references)));
     } else if (outcome !== "new") {

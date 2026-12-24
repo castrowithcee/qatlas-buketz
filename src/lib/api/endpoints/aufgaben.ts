@@ -872,7 +872,7 @@ const newReadersField = z
   });
 const personalAndTeamField = z.boolean().meta({
   description:
-    "Whether both a project of the team and one in a personal area that the account sees have the task or one of those below, now or afterwards. As long as a project of the team has it, only who has access to one of those sees and edits it, in the personal project too.",
+    "Whether both a project of the team and one in a personal area that the account sees have the task or one of those below, now or afterwards. As long as a project of the team has it, only who has access to one of those sees and edits it, in the personal project too, and fields that only personal projects use are hidden.",
 });
 export const sharingPreviewSchema = z.object({
   change: z.enum(["add", "remove"]),
@@ -978,9 +978,9 @@ const SAVED_TOGETHER =
 const PLACEMENT = `${TASKS}/{taskId}`;
 const TASK_PROJECT = `${TASK}/projects/{projectId}`;
 const SHARING_RIGHTS =
-  "Adding needs the permission to edit in this project and in one the task is in, removing only in this one and at the task. A project whose sharing is managers needs the permission to manage it instead.";
+  "Adding needs the permission to edit in this project and in one the task is in, removing only in this one and at the task, from a project in a personal area only seeing the task. A project whose sharing is managers needs the permission to manage it instead.";
 const TEAM_DECIDES =
-  "As long as a project of the team has the task, only who has access to one of those sees and edits it, a project in a personal area gives no right to it.";
+  "As long as a project of the team has the task, only who has access to one of those sees and edits it, a project in a personal area gives no right to it. Fields that only projects in personal areas use do not count meanwhile: their values are kept, but neither shown nor changed.";
 const ALL_OR_NOTHING = `When the account may not do it with one of these tasks, nothing changes: the message names those it sees and the number of the others. At most ${SUBTREE_MAX_TASKS} tasks below at once, otherwise 409.`;
 const RESTORE_ELSEWHERE =
   "The tasks are in this project alone afterwards, also where they were in several. That needs the permission to edit in every project they leave and in this one, or to manage it where its sharing is managers. When it is missing for one, nothing changes: the message names the projects that the account sees and the number of the others. Field values stay, sections and files of the projects they leave do not come along, and an assignee who may not edit in this project is removed. 409 for an archived project.";

@@ -178,6 +178,9 @@ beforeAll(async () => {
       201,
     )
   ).id;
+  admin(
+    `INSERT INTO app.task_origin (workspace_id, project_id, source, origin_id, task_id) VALUES ('${ws.own}', '${project}', 'quelle', '1', '${taken.id}');`,
+  );
   await ok(
     call("member", "DELETE", `/tasks/${trashed.id}`, undefined, {
       "If-Match": String(versionOf(trashed.id)),
@@ -458,6 +461,102 @@ WITH x AS (DELETE FROM app.task_attachment WHERE task_id = '${id}' RETURNING 1) 
 );
 
 describe("what stays in the private project", () => {
+  it("an import names nothing of a task that is out of reach, nor imports it again", async () => {
+    const created = await ok(
+      call("member", "POST", `/projects/${project}/imports`, {
+        formatVersion: 1,
+        source: "quelle",
+        tasks: [
+          { id: "1", title: "Noch einmal" },
+          { id: "2", title: "Neu" },
+        ],
+      }),
+      201,
+    );
+    await ok(
+      call("member", "POST", `/imports/${created.id}/preview`, undefined, {
+        "If-Match": String(created.version),
+      }),
+    );
+    const settled = (state: string) =>
+      waitFor(
+        async () =>
+          sql(
+            `SELECT status FROM app.task_import WHERE id = '${created.id}'`,
+          ) !== state,
+        Boolean,
+        90_000,
+        200,
+      );
+    await settled("previewing");
+    const shown = async (part: string) => {
+      const response = await call(
+        "member",
+        "GET",
+        `/imports/${created.id}/${part}`,
+      );
+      const text = await response.text();
+      expect(response.status, text).toBe(200);
+      expect(text).not.toContain(taken.id);
+      expect(text).not.toContain("trashed");
+      return (JSON.parse(text) as { data: Doc[] }).data;
+    };
+    expect(
+      await shown("preview?fields=id,outcome,taskId,errors&limit=100"),
+    ).toEqual([
+      {
+        id: "1",
+        outcome: "invalid",
+        taskId: null,
+        errors: [{ code: "forbidden", field: null, references: [] }],
+      },
+      { id: "2", outcome: "new", taskId: null, errors: [] },
+    ]);
+    const { version } = await ok(
+      call("member", "GET", `/imports/${created.id}`),
+    );
+    await ok(
+      call("member", "POST", `/imports/${created.id}/execution`, undefined, {
+        "If-Match": String(version),
+      }),
+    );
+    await settled("executing");
+    const [refused, made] = await shown("execution?limit=100");
+    expect(refused).toMatchObject({
+      id: "1",
+      result: "rejected",
+      taskId: null,
+      problems: [{ code: "forbidden", field: null }],
+    });
+    expect(made).toMatchObject({ id: "2", result: "created" });
+    expect(await shown("reconciliation?limit=100")).toMatchObject([
+      { id: "1", outcome: "missing", taskId: null },
+      { id: "2", outcome: "complete" },
+    ]);
+    admin(`DELETE FROM app.task WHERE id = '${made!.taskId as string}';`);
+  }, 200_000);
+
+  it("a webhook sends no message any more that waited", async () => {
+    const hook = randomUUID();
+    admin(`INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, secret)
+  VALUES ('${hook}', '${ws.own}', '${project}', '${ids.member}', 'https://example.invalid/', '{task.updated}', 'x');
+INSERT INTO app.webhook_delivery (webhook_id, workspace_id, event, payload) VALUES ('${hook}', '${ws.own}', 'task.updated',
+  jsonb_build_object('data', jsonb_build_object('task', jsonb_build_object('id', '${taken.id}'))));
+SELECT app.schedule_webhook('${hook}');`);
+    const state = () =>
+      sql(
+        `SELECT status, attempts, payload IS NULL FROM app.webhook_delivery WHERE webhook_id = '${hook}'`,
+      );
+    await waitFor(
+      async () => state(),
+      (now) => !now.startsWith("pending|0"),
+      30_000,
+      200,
+    );
+    expect(state()).toBe("canceled|0|t");
+    admin(`DELETE FROM app.webhook WHERE id = '${hook}';`);
+  });
+
   it("a file keeps to its place without naming the task that it is attached to", async () => {
     const other = await ok(
       call("member", "POST", `/workspaces/${ws.own}/projects`, {

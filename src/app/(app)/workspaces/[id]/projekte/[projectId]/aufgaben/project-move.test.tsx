@@ -259,6 +259,7 @@ describe("a task dragged to a project", () => {
       "2 Unteraufgaben kommen mit.",
       "nur über „Alpha“",
       "Solange die Aufgabe in einem Teamprojekt liegt",
+      "Felder, die nur eigene Projekte verwenden, sind so lange ausgeblendet.",
       "wird ausgetragen",
     ]) {
       expect(text).toContain(part);

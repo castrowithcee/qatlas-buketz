@@ -16,7 +16,10 @@ import type { ViewSource } from "../aufgaben/view-options";
 /** What the cells of the table show of a task. */
 
 export type TableTask = ListTask &
-  Pick<Task, "type" | "planned" | "customFields">;
+  Pick<Task, "type" | "planned" | "customFields"> & {
+    /** Those that do not count for the task; read on the page of one project. */
+    hiddenFields?: string[];
+  };
 
 type Shown = { task: TableTask; source: ViewSource };
 

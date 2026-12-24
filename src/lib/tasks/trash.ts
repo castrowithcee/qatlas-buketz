@@ -12,6 +12,7 @@ import { selectTask, type Task } from "./index";
 import { describeNewReaders, type NewReader } from "./projects";
 import {
   recordDeletedTasks,
+  recordLostTasks,
   recordNeighbours,
   recordPurgedTask,
   recordTasks,
@@ -630,6 +631,7 @@ export async function restoreTask(
     const affected = await selectDependentTasks(client, ids);
     await resumeDescriptions(client, actor, all);
     // The projects that the tasks left were told of the deletion already.
+    if (moved) await recordLostTasks(client);
     await recordTasks(client, all);
     await recordNeighbours(client, all, {
       wereKnown: moved?.left.some(({ isPersonal }) => !isPersonal),

@@ -23,7 +23,8 @@ export const TeamDecides = () => (
   <p>
     Solange die Aufgabe in einem Teamprojekt liegt, sehen und bearbeiten sie nur
     Personen mit Zugang zu einem ihrer Teamprojekte, auch in deinem eigenen
-    Projekt.
+    Projekt. Felder, die nur eigene Projekte verwenden, sind so lange
+    ausgeblendet.
   </p>
 );
 

@@ -4,7 +4,7 @@ import type { Actor } from "@/lib/auth/actor";
 import { runAtEnd, withActingAccount } from "@/lib/db";
 import type { AdministrationDenied } from "@/lib/permissions";
 // Not from the index of the module, which imports the fields itself.
-import { recordPrivateChange, recordTasks } from "@/lib/tasks/record";
+import { recordTasks } from "@/lib/tasks/record";
 import {
   canConvert,
   CONVERSIONS,
@@ -472,8 +472,6 @@ export function convertField(
     const done = await client.query<{
       changed: {
         tasks: string[];
-        /** Of which only those learn who see them in a personal area. */
-        privateTasks: string[];
         projects: Changed[];
         projectFields: (Changed & { projectId: string })[];
       };
@@ -498,10 +496,8 @@ export function convertField(
     options.push(...switched.rows);
     const field = (await selectField(client, workspaceId, fieldId))!;
 
-    const { tasks, privateTasks, projects, projectFields } =
-      done.rows[0]!.changed;
+    const { tasks, projects, projectFields } = done.rows[0]!.changed;
     await recordTasks(client, tasks);
-    await recordPrivateChange(client, privateTasks);
     const own = { projectId: field.projectId };
     const changes = [
       { ...field, type: "field_definition" },

@@ -72,22 +72,57 @@ ALTER TABLE app.task_project ADD COLUMN grants boolean NOT NULL DEFAULT true;
 REVOKE UPDATE ON app.task_project FROM buketz_app;
 GRANT UPDATE (task_id, project_id, workspace_id, created_at, section_id, position, version)
   ON app.task_project TO buketz_app;
+CREATE INDEX task_project_shown_idx ON app.task_project (project_id) WHERE NOT grants;
 
+-- When the last project of the team lets a task go, those in personal areas that remain give rights again. So
+-- the ones that the acting account does not see end with it: nobody gets the task from somebody who does not
+-- know of them. Who saw it there is noted for app.record_lost_tasks.
 CREATE FUNCTION app.set_task_grants() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
   tasks CONSTANT uuid[] := ARRAY(SELECT DISTINCT c.task_id FROM changed c);
+  lost jsonb;
 BEGIN
   -- Two projects at the same time do not see each other otherwise. A new task has no row yet.
   PERFORM 1 FROM app.task t WHERE t.id = ANY (tasks) ORDER BY t.id FOR NO KEY UPDATE;
+  IF TG_OP = 'DELETE' THEN
+    WITH ended AS (
+      DELETE FROM app.task_project tp
+       WHERE tp.task_id = ANY (tasks) AND NOT tp.grants AND app.is_concealed(tp.project_id)
+         AND NOT EXISTS (SELECT 1 FROM app.task_project o JOIN app.place p ON p.id = o.project_id
+                          WHERE o.task_id = tp.task_id AND p.area_id IS NULL)
+      RETURNING tp.workspace_id, tp.project_id, tp.task_id
+    )
+    SELECT jsonb_agg(jsonb_build_object('ws', e.workspace_id, 'project', e.project_id, 'task', e.task_id,
+                                        'account', r.user_id))
+      INTO lost
+      FROM ended e
+     CROSS JOIN LATERAL (SELECT DISTINCT pp.user_id FROM app.place_people(e.project_id) pp) r
+     WHERE app.account_has_place_permission(r.user_id, e.project_id, 'project.view')
+       AND EXISTS (SELECT 1 FROM changed c
+                    WHERE c.task_id = e.task_id AND c.grants
+                      AND app.account_has_place_permission(r.user_id, c.project_id, 'project.view'));
+    IF lost IS NOT NULL THEN
+      PERFORM set_config('buketz.lost_tasks',
+        (COALESCE(NULLIF(current_setting('buketz.lost_tasks', true), ''), '[]')::jsonb || lost)::text, true);
+    END IF;
+  END IF;
   UPDATE app.task_project tp SET grants = NOT tp.grants
     FROM app.place pl
    WHERE tp.task_id = ANY (tasks) AND pl.id = tp.project_id
      AND tp.grants <> (pl.area_id IS NULL OR NOT EXISTS (
        SELECT 1 FROM app.task_project o JOIN app.place p ON p.id = o.project_id
         WHERE o.task_id = tp.task_id AND p.area_id IS NULL));
+  -- What is known of a task of personal areas alone, everybody there knows, see app.field_value.
+  UPDATE app.field_value v SET private_in = g.projects
+    FROM (SELECT tp.task_id, array_agg(tp.project_id ORDER BY tp.project_id) AS projects
+            FROM app.task_project tp JOIN app.place pl ON pl.id = tp.project_id
+           WHERE tp.task_id = ANY (tasks)
+           GROUP BY tp.task_id HAVING bool_and(pl.area_id IS NOT NULL)) g
+   WHERE v.task_id = g.task_id AND (v.private_in IS NULL OR v.private_in && g.projects)
+     AND v.private_in IS DISTINCT FROM g.projects;
   RETURN NULL;
 END;
 $$;
@@ -605,9 +640,22 @@ AS $$
              AND (f.only_for IS NULL OR f.only_for = app.acting_account())) k
 $$;
 
+-- The tasks that a visible project in a personal area only shows and that the actor reaches, as a set for the
+-- policy.
+CREATE FUNCTION app.shown_tasks() RETURNS SETOF uuid
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH places AS MATERIALIZED (SELECT v.id FROM app.places_with_permission('project.view') v (id))
+  SELECT DISTINCT tp.task_id
+    FROM app.task_project tp
+    JOIN app.task_project o ON o.task_id = tp.task_id AND o.grants
+   WHERE NOT tp.grants AND tp.project_id IN (SELECT p.id FROM places p)
+     AND o.project_id IN (SELECT p.id FROM places p)
+$$;
 ALTER POLICY task_project_select ON app.task_project
   USING (project_id IN (SELECT app.places_with_permission('project.view'))
-         AND (grants OR app.has_task_project_permission(task_id, 'project.view')));
+         AND (grants OR task_id IN (SELECT app.shown_tasks())));
 ALTER POLICY task_trash_select ON app.task
   USING ((SELECT COALESCE(current_setting('buketz.task_trash', true), '') = 'on')
          AND CASE WHEN deleted_at IS NULL THEN app.has_task_trash_permission(id)
@@ -1044,41 +1092,50 @@ $$;
 
 -- What a task shares with the team.
 
--- Values of fields that only projects in personal areas use. In a project of the team the value would
--- tell of the other one. It is shown to whoever sees the task in such a project, until a project of the
--- team uses the field as well.
-ALTER TABLE app.field_value ADD COLUMN private boolean NOT NULL DEFAULT false;
-CREATE INDEX field_value_private_idx ON app.field_value (definition_id) WHERE private;
+-- A field that only projects in personal areas use counts for a task as long as no project of the team has it.
+-- Meanwhile its value is hidden from everybody and stays. private_in names the projects whose people know the
+-- value: it shows while one of them gives rights to the task. NULL for one that the team knows.
+ALTER TABLE app.field_value ADD COLUMN private_in uuid[];
+CREATE INDEX field_value_private_idx ON app.field_value (definition_id) WHERE private_in IS NOT NULL;
 
--- The project in a personal area that uses the field for its tasks, when none of the team does that has
--- the task. Of several one in which the acting account edits. Null otherwise. Internal.
-CREATE FUNCTION app.private_field_project(t uuid, f uuid) RETURNS uuid
+CREATE FUNCTION app.is_hidden_value(v app.field_value) RETURNS boolean
   LANGUAGE sql STABLE AS $$
-  SELECT CASE WHEN bool_and(x.own)
-              THEN (array_agg(x.id ORDER BY app.has_place_permission(x.id, 'project.edit') DESC, x.id))[1] END
-    FROM (SELECT tp.project_id AS id, pl.area_id IS NOT NULL AS own
-            FROM app.task_project tp JOIN app.place pl ON pl.id = tp.project_id
-           WHERE tp.task_id = t
-             AND (EXISTS (SELECT 1 FROM app.project_field b
-                           WHERE b.project_id = tp.project_id AND b.definition_id = f AND b.target = 'task')
-               OR EXISTS (SELECT 1 FROM app.field_definition d
-                           WHERE d.id = f AND d.project_id = tp.project_id))) x
+  SELECT (v).private_in IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM app.task_project tp
+     WHERE tp.task_id = (v).task_id AND tp.grants AND tp.project_id = ANY ((v).private_in))
 $$;
-REVOKE EXECUTE ON FUNCTION app.private_field_project(uuid, uuid) FROM PUBLIC;
+
+-- The projects in personal areas that a new value of the field is for, NULL for one of the team. All that have
+-- a task of personal areas alone, those that use the field where the team has the task and does not.
+CREATE FUNCTION app.private_field_projects(t uuid, f uuid) RETURNS uuid[]
+  LANGUAGE sql STABLE AS $$
+  SELECT CASE WHEN bool_and(x.own) THEN array_agg(x.id ORDER BY x.id)
+              WHEN NOT bool_or(x.uses AND NOT x.own) THEN array_agg(x.id ORDER BY x.id) FILTER (WHERE x.uses) END
+    FROM (SELECT tp.project_id AS id, pl.area_id IS NOT NULL AS own,
+                 EXISTS (SELECT 1 FROM app.project_field b
+                          WHERE b.project_id = tp.project_id AND b.definition_id = f AND b.target = 'task') AS uses
+            FROM app.task_project tp JOIN app.place pl ON pl.id = tp.project_id
+           WHERE tp.task_id = t) x
+$$;
+REVOKE EXECUTE ON FUNCTION app.is_hidden_value(app.field_value), app.private_field_projects(uuid, uuid) FROM PUBLIC;
 
 CREATE FUNCTION app.mark_private_value() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-  NEW.private := app.private_field_project(NEW.task_id, NEW.definition_id) IS NOT NULL;
+  -- Whoever writes the value did not see that there is one.
+  DELETE FROM app.field_value v
+   WHERE v.task_id = NEW.task_id AND v.definition_id = NEW.definition_id AND app.is_hidden_value(v);
+  NEW.private_in := app.private_field_projects(NEW.task_id, NEW.definition_id);
   RETURN NEW;
 END;
 $$;
 CREATE TRIGGER field_value_private BEFORE INSERT ON app.field_value
-  FOR EACH ROW WHEN (NEW.task_id IS NOT NULL AND NOT NEW.private) EXECUTE FUNCTION app.mark_private_value();
+  FOR EACH ROW WHEN (NEW.task_id IS NOT NULL AND NEW.private_in IS NULL) EXECUTE FUNCTION app.mark_private_value();
 
--- A project of the team gets the task, or the field.
+-- A project of the team gets the task, or the field. What was left behind by a project that no longer has the
+-- task stays hidden.
 CREATE FUNCTION app.share_private_values() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -1088,15 +1145,19 @@ BEGIN
     RETURN NULL;
   END IF;
   IF TG_TABLE_NAME = 'task_project' THEN
-    UPDATE app.field_value v SET private = false
-     WHERE v.task_id = NEW.task_id AND v.private
+    UPDATE app.field_value v SET private_in = NULL
+     WHERE v.task_id = NEW.task_id AND v.private_in IS NOT NULL
        AND EXISTS (SELECT 1 FROM app.project_field b
-                    WHERE b.project_id = NEW.project_id AND b.definition_id = v.definition_id AND b.target = 'task');
-  ELSE
-    UPDATE app.field_value v SET private = false
-     WHERE v.definition_id = NEW.definition_id AND v.private
+                    WHERE b.project_id = NEW.project_id AND b.definition_id = v.definition_id AND b.target = 'task')
        AND EXISTS (SELECT 1 FROM app.task_project tp
-                    WHERE tp.task_id = v.task_id AND tp.project_id = NEW.project_id);
+                    WHERE tp.task_id = v.task_id AND tp.project_id = ANY (v.private_in));
+  ELSE
+    UPDATE app.field_value v SET private_in = NULL
+     WHERE v.definition_id = NEW.definition_id AND v.private_in IS NOT NULL
+       AND EXISTS (SELECT 1 FROM app.task_project tp
+                    WHERE tp.task_id = v.task_id AND tp.project_id = NEW.project_id)
+       AND EXISTS (SELECT 1 FROM app.task_project tp
+                    WHERE tp.task_id = v.task_id AND tp.project_id = ANY (v.private_in));
   END IF;
   RETURN NULL;
 END;
@@ -1106,24 +1167,14 @@ CREATE TRIGGER task_project_values AFTER INSERT ON app.task_project
 CREATE TRIGGER project_field_values AFTER INSERT ON app.project_field
   FOR EACH ROW WHEN (NEW.target = 'task') EXECUTE FUNCTION app.share_private_values();
 
--- Both tables of the subquery show no more than what the account sees.
 ALTER POLICY field_value_select ON app.field_value
   USING (CASE WHEN task_id IS NOT NULL
               THEN EXISTS (SELECT 1 FROM app.task t WHERE t.id = task_id AND t.deleted_at IS NULL)
-                   AND (NOT private OR EXISTS (
-                     SELECT 1 FROM app.task_project tp JOIN app.place pl ON pl.id = tp.project_id
-                      WHERE tp.task_id = field_value.task_id AND pl.area_id IS NOT NULL))
+                   AND (private_in IS NULL OR EXISTS (
+                     SELECT 1 FROM app.task_project tp
+                      WHERE tp.task_id = field_value.task_id AND tp.grants
+                        AND tp.project_id = ANY (field_value.private_in)))
               ELSE project_id IN (SELECT app.places_with_permission('project.view')) END);
-
--- Whether a change of the field at the task stays out of what the team notices of the task: its version
--- and its changes.
-CREATE FUNCTION app.is_unnoticed_field(t uuid, f uuid) RETURNS boolean
-  LANGUAGE sql STABLE SECURITY DEFINER
-  SET search_path = pg_catalog, pg_temp
-AS $$
-  SELECT app.has_task_permission(t, 'project.view') AND NOT app.is_private_task(t)
-     AND app.private_field_project(t, f) IS NOT NULL
-$$;
 
 -- Entries of the history that would tell the team of a project in a personal area belong to that project
 -- alone, whichever operation writes them: about the project itself, about a field that only it uses, and
@@ -1138,7 +1189,11 @@ DECLARE
   named uuid;
 BEGIN
   IF NEW.field LIKE 'customFields.%' THEN
-    NEW.project_id := app.private_field_project(NEW.task_id, substr(NEW.field, 14)::uuid);
+    NEW.project_id := (
+      SELECT x.id FROM unnest(app.private_field_projects(NEW.task_id, substr(NEW.field, 14)::uuid)) AS x (id)
+       ORDER BY EXISTS (SELECT 1 FROM app.project_field b
+                         WHERE b.project_id = x.id AND b.definition_id = substr(NEW.field, 14)::uuid) DESC,
+                app.has_place_permission(x.id, 'project.edit') DESC, x.id LIMIT 1);
   ELSIF NEW.field IN ('projects', 'section', 'position') THEN
     named := (CASE NEW.field WHEN 'projects' THEN value #>> '{}' ELSE value ->> 'project' END)::uuid;
     IF app.is_private_place(named) THEN
@@ -1160,13 +1215,13 @@ CREATE TRIGGER task_history_private BEFORE INSERT ON app.task_history
     OR NEW.field IN ('projects', 'section', 'position', 'blocks', 'subtasks')))
   EXECUTE FUNCTION app.mark_private_history();
 
--- Whoever edits the task in the team and only reads the other project may set the field, and whoever only
--- reads the task may order it in their own project.
+-- Whoever edits the task in one project and only reads the one that uses the field may set it, and whoever only
+-- reads the task may order it in their own project and take it out.
 ALTER POLICY task_history_insert ON app.task_history
   WITH CHECK (
     created_by IS NOT NULL
     AND (app.has_task_permission(task_id, 'project.edit')
-      OR ((field = 'blocks' OR field IN ('section', 'position') AND project_id IS NOT NULL)
+      OR ((field = 'blocks' OR field IN ('projects', 'section', 'position') AND project_id IS NOT NULL)
           AND app.has_task_permission(task_id, 'project.view')))
     AND (project_id IS NULL OR app.has_place_permission(
            project_id, CASE WHEN field LIKE 'customFields.%' THEN 'project.view' ELSE 'project.edit' END))
@@ -1414,6 +1469,16 @@ AS $$
     ELSE 0 END
 $$;
 
+-- As before, by the projects that give rights to the task: the others do not count for it.
+CREATE OR REPLACE FUNCTION app.task_requirements() RETURNS TABLE (task_id uuid, project_id uuid, field_id uuid)
+  LANGUAGE sql STABLE AS $$
+  SELECT tp.task_id, tp.project_id, b.definition_id
+    FROM app.task_project tp
+    JOIN app.project_field b ON b.project_id = tp.project_id AND b.target = 'task' AND b.required
+    JOIN app.field_definition d ON d.id = b.definition_id AND NOT d.archived
+   WHERE tp.grants
+$$;
+
 CREATE OR REPLACE FUNCTION app.required_task_fields(tasks uuid[])
   RETURNS TABLE (task_id uuid, field_id uuid, project_id uuid, missing boolean)
   LANGUAGE sql STABLE SECURITY DEFINER
@@ -1423,7 +1488,8 @@ AS $$
          CASE WHEN r.project_id IN (SELECT app.places_with_permission('project.view'))
               THEN r.project_id END,
          NOT EXISTS (SELECT 1 FROM app.field_value v
-                      WHERE v.task_id = r.task_id AND v.definition_id = r.field_id)
+                      WHERE v.task_id = r.task_id AND v.definition_id = r.field_id
+                         AND (v.private_in IS NULL OR r.project_id = ANY (v.private_in)))
     FROM app.task_requirements() r
    WHERE r.task_id = ANY (tasks) AND app.has_task_permission(r.task_id, 'project.view')
      AND r.project_id <> ALL (ARRAY(SELECT app.concealed_projects()))
@@ -1441,7 +1507,8 @@ AS $$
      AND EXISTS (SELECT 1 FROM app.task_requirements() r
                   WHERE r.task_id = t.id AND r.project_id <> ALL (ARRAY(SELECT app.concealed_projects()))
                     AND NOT EXISTS (SELECT 1 FROM app.field_value v
-                                     WHERE v.task_id = r.task_id AND v.definition_id = r.field_id))
+                                     WHERE v.task_id = r.task_id AND v.definition_id = r.field_id
+                         AND (v.private_in IS NULL OR r.project_id = ANY (v.private_in))))
 $$;
 
 CREATE OR REPLACE FUNCTION app.incomplete_workspace_tasks(ws uuid) RETURNS SETOF uuid
@@ -1456,7 +1523,8 @@ AS $$
                     AND (tp.project_id IN (SELECT app.places_with_permission('project.view'))) IS TRUE)
      AND NOT EXISTS (SELECT 1 FROM app.task x WHERE x.id = r.task_id AND x.deleted_at IS NOT NULL)
      AND NOT EXISTS (SELECT 1 FROM app.field_value v
-                      WHERE v.task_id = r.task_id AND v.definition_id = r.field_id)
+                      WHERE v.task_id = r.task_id AND v.definition_id = r.field_id
+                         AND (v.private_in IS NULL OR r.project_id = ANY (v.private_in)))
 $$;
 
 CREATE OR REPLACE VIEW app.visible_task AS
@@ -1504,9 +1572,9 @@ CREATE OR REPLACE VIEW app.visible_task_value AS
   SELECT v.task_id, v.definition_id, v.text_value, v.number_value, v.date_value, v.boolean_value,
          v.option_id, v.option_ids, v.account_id
     FROM app.field_value v
-   WHERE (NOT v.private OR EXISTS (
-           SELECT 1 FROM app.task_project tp JOIN app.place pl ON pl.id = tp.project_id
-            WHERE tp.task_id = v.task_id AND pl.area_id IS NOT NULL
+   WHERE (v.private_in IS NULL OR EXISTS (
+           SELECT 1 FROM app.task_project tp
+            WHERE tp.task_id = v.task_id AND tp.grants AND tp.project_id = ANY (v.private_in)
               AND (tp.project_id IN (SELECT app.places_with_permission('project.view'))) IS TRUE))
      AND EXISTS (SELECT 1 FROM app.task_project tp
                   WHERE tp.task_id = v.task_id AND tp.grants
@@ -1562,7 +1630,7 @@ CREATE FUNCTION app.task_readers_in(project uuid, t uuid) RETURNS SETOF uuid
      AND app.account_has_task_permission(p.user_id, t, 'project.view', NULL)
 $$;
 
--- Something about the tasks that shows in these projects alone, null for all of theirs in personal areas.
+-- Something about the tasks that shows in these projects alone.
 -- Where the project gives no right to the task, only who reaches it hears of that.
 CREATE FUNCTION app.append_task_changes_in(tasks uuid[], projects uuid[]) RETURNS void
   LANGUAGE plpgsql VOLATILE AS $$
@@ -1571,13 +1639,11 @@ BEGIN
     FROM (SELECT t.workspace_id, tp.project_id, t.id, t.version, a.account_id
             FROM app.task t
             JOIN app.task_project tp ON tp.task_id = t.id
-            JOIN app.place pl ON pl.id = tp.project_id
            CROSS JOIN LATERAL (
              SELECT NULL::uuid WHERE tp.grants
              UNION ALL
              SELECT r.id FROM app.task_readers_in(tp.project_id, t.id) AS r (id) WHERE NOT tp.grants) AS a (account_id)
-           WHERE t.id = ANY (tasks) AND t.deleted_at IS NULL
-             AND (tp.project_id = ANY (projects) OR projects IS NULL AND pl.area_id IS NOT NULL)
+           WHERE t.id = ANY (tasks) AND t.deleted_at IS NULL AND tp.project_id = ANY (projects)
            ORDER BY t.workspace_id, t.id, tp.project_id, a.account_id) o;
 END;
 $$;
@@ -1611,19 +1677,6 @@ BEGIN
   END IF;
   PERFORM app.append_task_changes_in(tasks, ARRAY(
     SELECT own.project_id FROM app.task_project own WHERE own.task_id = named_by));
-END;
-$$;
-
--- As app.record_task_changes, for what only those notice who see the tasks in a personal area.
-CREATE FUNCTION app.record_private_task_changes(tasks uuid[]) RETURNS void
-  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
-  SET search_path = pg_catalog, pg_temp
-AS $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM app.task x WHERE x.id = ANY (tasks) AND NOT app.is_workspace_member(x.workspace_id)) THEN
-    RAISE EXCEPTION 'no member of the workspace' USING ERRCODE = 'insufficient_privilege';
-  END IF;
-  PERFORM app.append_task_changes_in(tasks, NULL);
 END;
 $$;
 
@@ -1676,6 +1729,25 @@ BEGIN
 END;
 $$;
 
+-- For src/lib/tasks/record.ts: tells who lost tasks because app.set_task_grants ended the projects that showed
+-- them, in this transaction so far.
+CREATE FUNCTION app.record_lost_tasks() RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  lost CONSTANT text := NULLIF(current_setting('buketz.lost_tasks', true), '');
+BEGIN
+  IF lost IS NULL THEN
+    RETURN;
+  END IF;
+  PERFORM set_config('buketz.lost_tasks', '', true);
+  PERFORM app.append_change(o.ws, o.project, 'task', o.task, 'delete', NULL, o.account)
+     FROM (SELECT * FROM jsonb_to_recordset(lost::jsonb) AS l (ws uuid, project uuid, task uuid, account uuid)
+            ORDER BY l.ws, l.task, l.project, l.account) o;
+END;
+$$;
+
 -- Whether the project of the attachment only shows the task, and the actor does not reach it.
 CREATE FUNCTION app.is_unreached_attachment(attachment uuid) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER
@@ -1686,7 +1758,8 @@ AS $$
       JOIN app.task_project tp ON tp.task_id = a.task_id AND tp.project_id = a.project_id AND NOT tp.grants
      WHERE a.id = attachment AND NOT app.has_task_permission(a.task_id, 'project.view'))
 $$;
--- An entry about a task for one account may still not be for each of its tokens.
+-- An entry about a task for one account may still not be for each of its tokens. One that is gone tells no more
+-- than its id.
 ALTER POLICY change_select ON app.change
   USING (
     CASE
@@ -1697,7 +1770,7 @@ ALTER POLICY change_select ON app.change
       WHEN account_id <> (SELECT app.acting_account()) THEN false
       WHEN object_type = 'task' AND account_id IS NOT NULL THEN
         project_id IN (SELECT app.places_with_permission('project.view'))
-        AND EXISTS (SELECT 1 FROM app.task t WHERE t.id = object_id)
+        AND (kind = 'delete' OR EXISTS (SELECT 1 FROM app.task t WHERE t.id = object_id))
       WHEN object_type = 'task_attachment' AND kind = 'upsert' THEN
         project_id IN (SELECT app.places_with_permission('project.view'))
         AND NOT app.is_unreached_attachment(object_id)
@@ -2286,6 +2359,27 @@ BEGIN
 END;
 $$;
 
+-- Imports: the origin of a task that the project only shows is hidden from whoever does not reach it. Its row
+-- in the project tells, also of one in the trash.
+ALTER POLICY task_origin_select ON app.task_origin
+  USING (project_id IN (SELECT app.places_with_permission('project.view'))
+         AND (EXISTS (SELECT 1 FROM app.task t WHERE t.id = task_id AND t.deleted_at IS NULL)
+           OR project_id IN (SELECT app.places_with_permission('project.edit')) AND EXISTS (
+             SELECT 1 FROM app.task_project tp
+              WHERE tp.task_id = task_origin.task_id AND tp.project_id = task_origin.project_id)));
+-- Which of these ids of a source such tasks came from: the project cannot get another task from them.
+CREATE FUNCTION app.unreached_origins(project uuid, from_source text, ids text[]) RETURNS SETOF text
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT o.origin_id
+    FROM app.task_origin o
+    JOIN app.task_project tp ON tp.task_id = o.task_id AND tp.project_id = o.project_id AND NOT tp.grants
+   WHERE o.project_id = project AND o.source = from_source AND o.kind = 'task' AND o.origin_id = ANY (ids)
+     AND app.has_place_permission(project, 'project.edit')
+     AND NOT app.has_task_project_permission(o.task_id, 'project.view')
+$$;
+
 -- Converting a field also reaches the values that are concealed, and tells nothing of them: they do not
 -- count, do not change the state of the preview, and refuse nothing.
 
@@ -2293,12 +2387,7 @@ $$;
 CREATE FUNCTION app.is_concealed_value(v app.field_value) RETURNS boolean
   LANGUAGE sql STABLE AS $$
   SELECT CASE WHEN (v).task_id IS NULL THEN app.is_concealed((v).project_id)
-              ELSE app.is_concealed_task((v).task_id)
-                OR (v).private AND NOT EXISTS (
-                     SELECT 1 FROM app.task_project tp JOIN app.place pl ON pl.id = tp.project_id
-                      WHERE tp.task_id = (v).task_id AND pl.area_id IS NOT NULL
-                        AND app.has_place_permission(tp.project_id, 'project.view')
-                        AND (tp.grants OR app.has_task_project_permission(tp.task_id, 'project.view'))) END
+              ELSE app.is_concealed_task((v).task_id) OR app.is_hidden_value(v) END
 $$;
 REVOKE EXECUTE ON FUNCTION app.is_concealed_value(app.field_value) FROM PUBLIC;
 
@@ -2358,6 +2447,20 @@ AS $$
    WHERE d.id = f AND app.can_convert_field(f)
 $$;
 
+CREATE OR REPLACE FUNCTION app.trashed_field_keys(f uuid) RETURNS SETOF text
+  LANGUAGE plpgsql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  PERFORM app.demand_field_conversion(f);
+  RETURN QUERY
+  SELECT DISTINCT app.field_value_key(app.field_value_json(v))
+    FROM app.field_value v
+    JOIN app.task t ON t.id = v.task_id AND t.deleted_at IS NOT NULL
+   WHERE v.definition_id = f AND app.has_task_project_permission(t.id, 'project.edit') AND NOT app.is_hidden_value(v);
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION app.convert_field(f uuid, new_type text, conversions jsonb) RETURNS jsonb
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -2380,7 +2483,7 @@ BEGIN
     DELETE FROM app.field_value v WHERE v.definition_id = f;
     UPDATE app.field_definition d SET type = new_type WHERE d.id = f;
     INSERT INTO app.field_value (workspace_id, definition_id, type, task_id, project_id, text_value,
-                                 number_value, date_value, boolean_value, option_id, option_ids, private)
+                                 number_value, date_value, boolean_value, option_id, option_ids, private_in)
     SELECT v.workspace_id, f, new_type, v.task_id, v.project_id,
            CASE WHEN new_type = 'text' THEN m.value #>> '{}' END,
            CASE WHEN new_type = 'number' THEN (m.value #>> '{}')::double precision END,
@@ -2390,7 +2493,7 @@ BEGIN
            CASE WHEN new_type = 'multi_select'
                 THEN ARRAY(SELECT e.id::uuid FROM jsonb_array_elements_text(m.value) WITH ORDINALITY AS e (id, number)
                             ORDER BY e.number) END,
-           v.private
+           v.private_in
       FROM unnest(previous) v
       JOIN jsonb_to_recordset(conversions) AS m (key text, value jsonb)
         ON m.key = app.field_value_key(app.field_value_json(v))
@@ -2401,13 +2504,11 @@ BEGIN
       FROM unnest(previous) v
       JOIN jsonb_to_recordset(conversions) AS m (key text, value jsonb)
         ON m.key = app.field_value_key(app.field_value_json(v))
-     WHERE v.task_id IS NOT NULL
-       -- The task has left the only project that would show the entry.
-       AND NOT (v.private AND app.private_field_project(v.task_id, f) IS NULL)
+     WHERE v.task_id IS NOT NULL AND NOT app.is_hidden_value(v)
      ORDER BY v.task_id;
     -- Values are part of the object: the new time makes the trigger count the version of the task.
     UPDATE app.task t SET updated_at = clock_timestamp()
-     WHERE t.id IN (SELECT v.task_id FROM unnest(previous) v WHERE NOT v.private OR app.is_private_task(v.task_id));
+     WHERE t.id IN (SELECT v.task_id FROM unnest(previous) v WHERE NOT app.is_hidden_value(v));
     WITH counted AS (
       UPDATE app.project p SET version = p.version + 1
        WHERE p.id IN (SELECT v.project_id FROM unnest(previous) v)
@@ -2431,18 +2532,14 @@ BEGIN
   RETURN jsonb_build_object(
     'tasks', (SELECT COALESCE(jsonb_agg(v.task_id ORDER BY v.task_id), '[]')
                 FROM unnest(previous) v
-               WHERE v.task_id IS NOT NULL AND (NOT v.private OR app.is_private_task(v.task_id))),
-    -- The team shares them, but not the value.
-    'privateTasks', (SELECT COALESCE(jsonb_agg(v.task_id ORDER BY v.task_id), '[]')
-                       FROM unnest(previous) v WHERE v.private AND NOT app.is_private_task(v.task_id)),
+               WHERE v.task_id IS NOT NULL AND NOT app.is_hidden_value(v)),
     'projects', COALESCE(changed_projects, '[]'),
     'projectFields', COALESCE(changed_bindings, '[]'));
 END;
 $$;
 
 -- As before, and what the end of the account releases in the projects of its personal areas comes before the
--- sequence of a workspace is locked. That a value is gone which only projects in personal areas use, is
--- told there alone.
+-- sequence of a workspace is locked. That a hidden value is gone, nobody is told.
 CREATE OR REPLACE FUNCTION app.delete_account_outside_bases(target uuid) RETURNS jsonb
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -2456,7 +2553,6 @@ DECLARE
   tasks uuid[];
   projects uuid[];
   changed uuid[];
-  private_only uuid[];
   released uuid[];
   workspaces uuid[];
   token_names text[];
@@ -2549,17 +2645,14 @@ BEGIN
      WHERE t.id = ANY (tasks)
        AND (t.assignee_id = target
          OR EXISTS (SELECT 1 FROM app.field_value v WHERE v.task_id = t.id AND v.account_id = target
-                       AND (NOT v.private OR app.is_private_task(t.id)))));
-  private_only := ARRAY(
-    SELECT v.task_id FROM app.field_value v
-     WHERE v.account_id = target AND v.private AND v.task_id <> ALL (changed));
+                       AND NOT app.is_hidden_value(v))));
   INSERT INTO app.task_history (task_id, workspace_id, field, old_value)
   SELECT t.id, t.workspace_id, 'assignee', to_jsonb(target)
     FROM app.task t WHERE t.assignee_id = target ORDER BY t.id;
   INSERT INTO app.task_history (task_id, workspace_id, field, old_value)
   SELECT v.task_id, v.workspace_id, 'customFields.' || v.definition_id, to_jsonb(target)
     FROM app.field_value v WHERE v.account_id = target AND v.task_id IS NOT NULL
-     AND NOT (v.private AND app.private_field_project(v.task_id, v.definition_id) IS NULL)
+     AND NOT app.is_hidden_value(v)
    ORDER BY v.task_id, v.definition_id;
   DELETE FROM app.field_value WHERE account_id = target;
   -- The new time also counts the version of a task that only lost a value.
@@ -2572,7 +2665,7 @@ BEGIN
   -- Nothing waits for a lock from here on.
   workspaces := ARRAY(
     SELECT m.workspace_id FROM app.workspace_member m WHERE m.user_id = target
-    UNION SELECT t.workspace_id FROM app.task t WHERE t.id = ANY (changed || released || private_only)
+    UNION SELECT t.workspace_id FROM app.task t WHERE t.id = ANY (changed || released)
     UNION SELECT p.workspace_id FROM app.project p WHERE p.id = ANY (projects));
   PERFORM 1 FROM app.workspace w WHERE w.id = ANY (workspaces) ORDER BY w.id FOR KEY SHARE;
   INSERT INTO app.change_head AS h (workspace_id, last_seq)
@@ -2584,7 +2677,6 @@ BEGIN
              FROM app.task t JOIN app.task_project tp ON tp.task_id = t.id AND tp.grants
             WHERE t.deleted_at IS NULL AND t.id = ANY (changed || released)
             ORDER BY t.workspace_id, t.id, tp.project_id) e;
-  PERFORM app.append_task_changes_in(private_only, NULL);
   PERFORM app.append_change(e.workspace_id, e.id, 'project', e.id, 'upsert', e.version, NULL)
      FROM (SELECT p.workspace_id, p.id, p.version FROM app.project p
             WHERE p.id = ANY (projects) ORDER BY p.workspace_id, p.id) e;

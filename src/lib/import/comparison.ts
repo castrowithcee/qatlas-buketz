@@ -13,6 +13,7 @@ import {
 import type { ImportedTask } from "./format";
 import {
   selectKnownTasks,
+  selectUnreached,
   whileCurrent,
   type ImportJob,
   type Origin,
@@ -110,6 +111,11 @@ export async function startComparison(
     return {
       stored,
       known,
+      unreached: await selectUnreached(
+        client,
+        from,
+        stored.tasks.map(({ id }) => id),
+      ),
       links: checkLinks(stored.tasks, known, {
         parent: await selectLinks(client, taskIds, "parent"),
         blockedBy: await selectLinks(client, taskIds, "blockedBy"),
@@ -118,7 +124,7 @@ export async function startComparison(
   });
   const targets = start && (await loadTargets(actor, start.stored));
   if (!targets) return null;
-  const { stored, known, links } = start;
+  const { stored, known, unreached, links } = start;
   const context = mappingContext(
     resolveMapping(stored.tasks, stored.decisions, targets),
     targets,
@@ -169,7 +175,11 @@ export async function startComparison(
         task: compared ? task : null,
         ...mapped,
         changes: compared ? differences(mapped.values, task, originOf) : [],
-        errors: compared ? checked.errors : [],
+        errors: unreached.has(data.id)
+          ? [{ code: "forbidden" as const, field: null, references: [] }]
+          : compared
+            ? checked.errors
+            : [],
         newComments: (data.comments ?? []).flatMap(({ id }) =>
           imported.has(id) ? [] : id,
         ),

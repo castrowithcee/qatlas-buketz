@@ -72,19 +72,6 @@ export async function recordNamedTasks(
   });
 }
 
-/** Records a change of tasks for the members of their projects in personal areas alone. Call it last. */
-export async function recordPrivateChange(
-  client: Client,
-  taskIds: string[],
-): Promise<void> {
-  if (taskIds.length === 0) return;
-  await runAtEnd(client, async () => {
-    await client.query("SELECT app.record_private_task_changes($1::uuid[])", [
-      taskIds,
-    ]);
-  });
-}
-
 /**
  * After recordRemovedTasks for a project in a personal area: who still sees the tasks keeps them.
  * shared are those that a project of the team has. Only their readers saw them in the project, so
@@ -116,6 +103,16 @@ export async function recordTeamEntry(
   if (taskIds.length === 0) return;
   await runAtEnd(client, async () => {
     await client.query("SELECT app.record_team_entry($1::uuid[])", [taskIds]);
+  });
+}
+
+/**
+ * After tasks left their last project of the team: those who lose them because a project in a personal
+ * area ended with it learn it. The actor sees no such project. Call it last.
+ */
+export async function recordLostTasks(client: Client): Promise<void> {
+  await runAtEnd(client, async () => {
+    await client.query("SELECT app.record_lost_tasks()");
   });
 }
 

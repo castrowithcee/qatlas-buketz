@@ -36,7 +36,7 @@ import { filteredTasksSql, seesTimes, type TaskFilter } from "./filter";
 import { HIERARCHY_SQL, type TaskHierarchy } from "./hierarchy";
 import { historyOf, recordHistory } from "./history";
 import { PROJECT_SQL, type TaskProjects } from "./projects";
-import { recordNamedTasks, recordPrivateChange, recordTask } from "./record";
+import { recordNamedTasks, recordTask } from "./record";
 import {
   REQUIREMENT_SQL,
   describeMissing,
@@ -191,13 +191,23 @@ export type ListedTask = Task & {
   section: string | null;
   position: string;
   placementVersion: number;
+  /** Fields that the project uses and that do not count for the task: it only shows a task of the team. */
+  hiddenFields: string[];
 };
 export type ListField = keyof ListedTask;
+/** SQL for that of the task and project of the task_project tp. */
+export const HIDDEN_FIELDS_SQL = `CASE WHEN tp.grants THEN '[]'::json ELSE (
+  SELECT COALESCE(json_agg(b.definition_id ORDER BY b.definition_id), '[]'::json) FROM project_field b
+   WHERE b.project_id = tp.project_id AND b.target = 'task' AND NOT EXISTS (
+     SELECT 1 FROM task_project o JOIN project_field ob ON ob.project_id = o.project_id
+      WHERE o.task_id = tp.task_id AND o.grants
+        AND ob.definition_id = b.definition_id AND ob.target = 'task')) END`;
 const LIST_SQL: Record<ListField, string> = {
   ...FIELD_SQL,
   section: "tp.section_id",
   position: "tp.position::text",
   placementVersion: "tp.version",
+  hiddenFields: HIDDEN_FIELDS_SQL,
 };
 
 const columns = (fields: readonly ListField[], sql = LIST_SQL) =>
@@ -517,12 +527,8 @@ async function checkReferences(
   if (assignee) {
     const editor = UUID.test(assignee)
       ? await client.query(
-          // Next to a project of the team one in a personal area gives no right to the task.
-          `SELECT 1 FROM place p
-            WHERE p.id = ANY ($2::uuid[])
-              AND (p.area_id IS NULL OR NOT EXISTS (
-                SELECT 1 FROM place o WHERE o.id = ANY ($2::uuid[]) AND o.area_id IS NULL))
-              AND $1::uuid IN (SELECT app.accounts_with_permission(p.id, 'project.edit'))`,
+          `SELECT 1 FROM unnest($2::uuid[]) AS p (id)
+            WHERE $1::uuid IN (SELECT app.accounts_with_permission(p.id, 'project.edit'))`,
           [assignee, projectIds],
         )
       : null;
@@ -575,20 +581,21 @@ async function addLabels(
 }
 
 /**
- * Whether only projects in personal areas use the fields at the task, which is in one of the team as
- * well: then nobody there may notice the change, neither by the version nor by an entry.
+ * Those of the projects that count for a task in all of them, for its fields and for who can be assigned:
+ * next to one of the team none in a personal area does.
  */
-export async function areUnnoticedFields(
+async function selectCounting(
   client: PoolClient,
-  taskId: string,
-  changes: { field: { id: string } }[],
-): Promise<boolean> {
-  const { rows } = await client.query<{ unnoticed: boolean }>(
-    `SELECT COALESCE(bool_and(app.is_unnoticed_field($1, f)), true) AS unnoticed
-       FROM unnest($2::uuid[]) AS f`,
-    [taskId, changes.map(({ field }) => field.id)],
+  projectIds: string[],
+): Promise<string[]> {
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT p.id FROM place p
+      WHERE p.id = ANY ($1::uuid[])
+        AND (p.area_id IS NULL OR NOT EXISTS (
+          SELECT 1 FROM place o WHERE o.id = ANY ($1::uuid[]) AND o.area_id IS NULL))`,
+    [projectIds],
   );
-  return rows[0]!.unnoticed;
+  return rows.map(({ id }) => id);
 }
 
 const distinct = (ids: string[]) => [
@@ -609,8 +616,9 @@ export async function insertTask(
   const content = checkContent(input);
   if ("status" in content) return content;
   const { workspaceId, projectIds, parentId } = place;
+  const counting = await selectCounting(client, projectIds);
   const labels = distinct(input.labels ?? []);
-  const refused = await checkReferences(client, workspaceId, projectIds, {
+  const refused = await checkReferences(client, workspaceId, counting, {
     status: input.status,
     type: input.type,
     assignee: input.assignee,
@@ -619,7 +627,7 @@ export async function insertTask(
   if (refused) return refused;
   const fields = await checkFieldValues(client, {
     workspaceId,
-    projectIds,
+    projectIds: counting,
     target: "task",
     values: input.customFields,
     current: {},
@@ -631,7 +639,8 @@ export async function insertTask(
     const values = Object.fromEntries(
       fields.changes.map(({ field, value }) => [field.id, value]),
     );
-    const incomplete = await refuseDone(client, status, { projectIds }, values);
+    const of = { projectIds: counting };
+    const incomplete = await refuseDone(client, status, of, values);
     if (incomplete) return incomplete;
   } else {
     const first = await client.query<{ id: string }>(
@@ -813,7 +822,7 @@ export async function storeTaskChange(
 
     const before = (await selectTask(client, taskId)) as Task;
     const projects = await client.query<{ id: string }>(
-      "SELECT project_id AS id FROM task_project WHERE task_id = $1 ORDER BY project_id",
+      "SELECT project_id AS id FROM task_project WHERE task_id = $1 AND grants ORDER BY project_id",
       [taskId],
     );
     const projectIds = projects.rows.map(({ id }) => id);
@@ -918,16 +927,13 @@ export async function storeTaskChange(
     } else if (write) {
       await followSoon(client, actor, taskId);
     }
-    const isUnnoticed =
-      fields.changes.length > 0 &&
-      (await areUnnoticedFields(client, taskId, fields.changes));
     // Labels and field values are part of the task: a new time makes the triggers count the change.
     // So it does for the description, which otherwise only follows its log.
     if (
       isCounted ||
       added.length > 0 ||
       (removed && removed.length > 0) ||
-      (fields.changes.length > 0 && !isUnnoticed)
+      fields.changes.length > 0
     ) {
       set.push(["updated_at", new Date()]);
     }
@@ -958,7 +964,6 @@ export async function storeTaskChange(
       ),
     );
     if (task.version !== before.version) await recordTask(client, task);
-    else if (isUnnoticed) await recordPrivateChange(client, [taskId]);
     await recordLinkChanges(client, linked, taskId);
     return { status: "changed" as const, task };
   });

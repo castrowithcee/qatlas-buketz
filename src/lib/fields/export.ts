@@ -7,7 +7,7 @@ export type ExportedFieldValues = Record<
   FieldValue | { id: string; name: string }
 >;
 
-/** Like fieldValuesSql, for ExportedFieldValues, without those that only projects in personal areas use. */
+/** Like fieldValuesSql, for ExportedFieldValues. */
 export const exportedFieldValuesSql = (
   column: ValueOwner["column"],
   id: string,
@@ -21,4 +21,4 @@ export const exportedFieldValuesSql = (
              : `to_json(v.${name})`,
          )
          .join(", ")}) ORDER BY v.definition_id), '{}'::json)
-      FROM field_value v WHERE v.${column} = ${id} AND NOT v.private)`;
+      FROM field_value v WHERE v.${column} = ${id})`;

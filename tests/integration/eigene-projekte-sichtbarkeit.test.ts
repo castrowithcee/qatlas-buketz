@@ -230,7 +230,7 @@ INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, 
     `INSERT INTO app.page_file_usage (page_id, workspace_id, block_id, file_id) VALUES ('${page.id}', '${ws.own}', 'f', '${team.file}');`,
   );
 
-  // The task of the team comes into the private project, gets a place and a value there.
+  // The task of the team comes into the private project and gets a place there.
   const shared = await share(
     team.task,
     project,
@@ -246,11 +246,18 @@ INSERT INTO app.webhook (id, workspace_id, project_id, account_id, url, events, 
       section: section.id,
     }),
   );
-  await ok(
-    call("member", "PATCH", `/tasks/${team.task}`, {
-      version: shared.version,
-      customFields: { [field]: "12" },
-    }),
+  // Not even its owner sets it, as long as the team has the task.
+  expect(
+    await status(
+      call("member", "PATCH", `/tasks/${team.task}`, {
+        version: shared.version,
+        customFields: { [field]: "12" },
+      }),
+    ),
+  ).toBe(400);
+  // One from the time before is still there.
+  admin(
+    `INSERT INTO app.field_value (workspace_id, task_id, definition_id, type, text_value) VALUES ('${ws.own}', '${team.task}', '${field}', 'text', '12');`,
   );
   for (const { id, version } of [trashed, purged]) {
     await ok(
@@ -483,7 +490,9 @@ describe("the owner and the invited", () => {
     const all = await ok<Doc & { customFields: object; projects: Doc[] }>(
       call("member", "GET", `/tasks/${team.task}?fields=${TASK_FIELDS}`),
     );
-    expect(all.customFields).toEqual({ [field]: "12" });
+    // What only the private project knows of it is hidden from them too.
+    expect(all.customFields).toEqual({});
+    expect(all).toMatchObject({ incomplete: false, missingFields: [] });
     expect(all.projects.map(({ id }) => id)).toContain(project);
     // Who is invited into the private project alone does not even see that it is there.
     expect(await status(call("friend", "GET", `/tasks/${team.task}`))).toBe(
@@ -498,9 +507,8 @@ describe("the owner and the invited", () => {
       call("member", "GET", `/tasks/${team.task}/history?limit=100`),
     );
     const fields = data.map((entry) => entry.field);
-    expect(fields).toEqual(
-      expect.arrayContaining(["projects", "section", `customFields.${field}`]),
-    );
+    expect(fields).toEqual(expect.arrayContaining(["projects", "section"]));
+    expect(fields).not.toContain(`customFields.${field}`);
   });
 
   it("follow it in their changes", async () => {
