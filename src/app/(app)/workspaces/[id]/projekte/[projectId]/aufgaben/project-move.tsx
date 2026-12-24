@@ -14,6 +14,7 @@ import { Select } from "@/app/_ui/choice";
 import { DragArea, type Drop } from "@/app/_ui/drag";
 import { Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
+import { isItemOver } from "@/app/_ui/item-view";
 import { NewReaders, TeamDecides } from "@/app/_ui/new-readers";
 import { offerUndo } from "@/app/_ui/undo";
 import { taskPath } from "@/lib/auth/routes";
@@ -117,7 +118,7 @@ export function ProjectMoveProvider({
   function follow(left: boolean, to: string) {
     if (!left) return router.refresh();
     // The project of the address has no page for the open task any more.
-    if (document.querySelector("[data-side-panel]")) {
+    if (isItemOver()) {
       // Only the address of the view behind it knows its display.
       window.addEventListener("popstate", () => setTimeout(router.refresh), {
         once: true,

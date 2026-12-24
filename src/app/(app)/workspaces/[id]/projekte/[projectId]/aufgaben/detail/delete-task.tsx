@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/app/_ui/button";
 import { Notice } from "@/app/_ui/form";
+import { isItemOver } from "@/app/_ui/item-view";
 import { Sheet } from "@/app/_ui/sheet";
 import { projectPath } from "@/lib/auth/routes";
 import {
@@ -36,7 +37,6 @@ export function DeleteTask({
   const [preview, setPreview] = useState<Preview>();
   const [refusal, setRefusal] = useState<string>();
   const [busy, startTransition] = useTransition();
-  const content = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -49,10 +49,6 @@ export function DeleteTask({
   }, [workspaceId, projectId, taskId]);
 
   function remove() {
-    // A dialog around the one of this confirmation: the task lies over a view.
-    const overView = content.current
-      ?.closest("dialog")
-      ?.parentElement?.closest("dialog");
     startTransition(async () => {
       const answer = await deleteTaskAction(
         { workspaceId, projectId, taskId },
@@ -66,10 +62,9 @@ export function DeleteTask({
         version: answer.version,
         stale: true,
       });
-      // From the view itself, beside which the task is open.
-      const isBeside = document.querySelector("[data-side-panel]") !== null;
+      const hasView = isItemOver();
       if (onDeleted) onClose();
-      if (overView || isBeside) router.back();
+      if (hasView) router.back();
       else router.replace(projectPath(workspaceId, projectId));
     });
   }
@@ -93,7 +88,7 @@ export function DeleteTask({
         </>
       }
     >
-      <div ref={content} className="flex flex-col gap-2 text-sm">
+      <div className="flex flex-col gap-2 text-sm">
         <p className="wrap-anywhere">
           „{title}“ verschwindet aus allen ihren Projekten.
         </p>
