@@ -34,12 +34,15 @@ describe("settingsFrame", () => {
       canManageRoles: true,
       canManageSettings: true,
       canManageCatalogs: true,
+      canRename: true,
     });
     expect(titles("/workspaces/w/felder", [managed])).toEqual([
       "Allgemein",
+      "Öffentliche Freigaben",
       "Mitglieder",
       "Gruppen",
       "Rollen",
+      "Persönliche Bereiche",
       "Felder",
       "Status und Typen",
       "Etiketten",
@@ -70,6 +73,21 @@ describe("settingsFrame", () => {
       "Export",
     ]);
     expect(titles("/workspaces/w/rollen", [workspace()])).toBeNull();
+  });
+
+  it("lists the personal areas for owners and whoever may look into them", () => {
+    for (const [rights, before] of [
+      [{ canRename: true }, ["Öffentliche Freigaben"]],
+      [{ canInspect: true }, []],
+    ] as const) {
+      expect(
+        titles("/workspaces/w/persoenliche-bereiche/protokoll", [
+          workspace(rights),
+        ]),
+      ).toEqual([...before, "Persönliche Bereiche", "Export"]);
+    }
+    const none = [workspace({ canManageMembers: true })];
+    expect(titles("/workspaces/w/persoenliche-bereiche", none)).toBeNull();
   });
 
   it("leaves a member without such a right the export and the own account", () => {

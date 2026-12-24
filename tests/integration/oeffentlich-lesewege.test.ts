@@ -836,6 +836,7 @@ describe("without an account", () => {
       case "folderId":
       case "groupId":
       case "importId":
+      case "inspectionId":
       case "notificationId":
       case "personalId":
       case "roleId":

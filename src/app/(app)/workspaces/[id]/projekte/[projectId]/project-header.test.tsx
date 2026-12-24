@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProjectHeader } from "./project-header";
 
@@ -114,7 +114,16 @@ describe("the header of a project", () => {
         canManage={false}
         canAddPages={false}
         quickAdd={null}
-        personal={{ href: "/area", own: false, ownerName: "Anna" }}
+        personal={{
+          href: "/area",
+          own: false,
+          ownerName: "Anna",
+          rules: {
+            sentences: ["Nur Anna und wen Anna einlädt."],
+            notice: "Siehe Vereinbarung",
+            logHref: null,
+          },
+        }}
       />,
     );
     expect(
@@ -126,5 +135,10 @@ describe("the header of a project", () => {
       screen.getByRole("link", { name: "Zurück zum persönlichen Bereich" }),
     ).toBeTruthy();
     expect(screen.getByText("Persönlich")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Was gilt hier?" }));
+    const rules = screen.getByRole("dialog", { name: "Was gilt hier?" });
+    expect(rules.textContent).toContain("Nur Anna und wen Anna einlädt.");
+    expect(rules.textContent).toContain("Siehe Vereinbarung");
+    expect(rules.querySelector("a")).toBeNull();
   });
 });

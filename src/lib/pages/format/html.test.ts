@@ -229,6 +229,27 @@ describe("pageToHtml", () => {
     expect(root.querySelector("input,button,form")).toBeNull();
   });
 
+  it("loads a file only from an address that checks who asks", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const src = (address: string) => {
+      const options = { titles: () => "x", fileUrl: () => address };
+      const root = parse(pageToHtml(examplePage(), options));
+      return root.querySelector("figure img")?.getAttribute("src");
+    };
+    for (const address of [
+      `/api/v1/shared-pages/${id}/files/${id}/content`,
+      `/api/inspections/${id}/files/${id}/content`,
+    ]) {
+      expect(src(address)).toBe(address);
+    }
+    for (const address of [
+      `/api/inspections/files/${id}/content`,
+      `https://example.org/api/inspections/${id}/files/${id}/content`,
+    ]) {
+      expect(src(address), address).toBeFalsy();
+    }
+  });
+
   it("tells nothing about targets without a title", () => {
     const { html, root } = render(examplePage(), {
       href: (kind, id) => `/o/${kind}/${id}`,
