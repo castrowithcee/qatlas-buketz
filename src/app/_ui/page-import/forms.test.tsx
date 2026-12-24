@@ -104,6 +104,7 @@ describe("the mapping form", () => {
         defaultType={null}
         parent={null}
         keepOriginals={false}
+        isArchive={false}
       />,
     );
     const type = screen.getByLabelText("Typ „Idee“") as HTMLSelectElement;
@@ -113,5 +114,21 @@ describe("the mapping form", () => {
     expect(sent(mappingAction).get("target.0")).toBe("a");
     expect(screen.getByRole("alert").textContent).toContain("geändert");
     expect(type.value).toBe("a");
+  });
+
+  it("offers to keep no Markdown files for an archive of pages", () => {
+    render(
+      <MappingForm
+        {...job}
+        types={[]}
+        pageTypes={[]}
+        defaultType={null}
+        parent={null}
+        keepOriginals={false}
+        isArchive
+      />,
+    );
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByText("Oberseite wählen")).toBeTruthy();
   });
 });

@@ -1,4 +1,4 @@
-import type { PageProblem } from "@/lib/import/pages";
+import type { PageImport, PageProblem } from "@/lib/import/pages";
 import type {
   PageExecutionResult,
   PageImportChange,
@@ -18,6 +18,10 @@ export const STATUS_LABELS: Record<PageImportStatus, string> = {
   executed: "Importiert",
   failed: "Fehlgeschlagen",
 };
+
+/** An archive of pages has no name of a source, only its format. */
+export const sourceName = ({ format, source }: PageImport) =>
+  format === "buketz-page" ? "Seitenarchiv" : source;
 
 export const OUTCOME_LABELS: Record<PreviewOutcome, string> = {
   new: "Neu",
@@ -114,14 +118,19 @@ const NOTE_TEXTS: Record<string, string> = {
     "Diese Version von Buketz kennt einen Baustein nicht und behält ihn unverändert",
 };
 
-export const noteText = ({ code, line }: { code: string; line: number }) =>
-  `Zeile ${line}: ${NOTE_TEXTS[code] ?? "Ein Teil wird anders dargestellt"}.`;
+/** What the line of a finding counts: in an archive of pages the blocks. */
+export type Unit = "Zeile" | "Baustein";
 
-export function contentErrorText(error: {
-  code: string;
-  line?: number;
-  limit?: number;
-}): string {
+export const noteText = (
+  { code, line }: { code: string; line: number },
+  unit: Unit = "Zeile",
+) =>
+  `${unit} ${line}: ${NOTE_TEXTS[code] ?? "Ein Teil wird anders dargestellt"}.`;
+
+export function contentErrorText(
+  error: { code: string; line?: number; limit?: number },
+  unit: Unit = "Zeile",
+): string {
   const texts: Record<string, string> = {
     markdown_too_large: "Die Markdown-Datei ist zu groß.",
     not_utf8: "Die Datei ist nicht in UTF-8 gespeichert.",
@@ -143,7 +152,7 @@ export function contentErrorText(error: {
       "Die Datei fehlt im Archiv, weil sie sich beim Export nicht lesen ließ.",
   };
   const text = texts[error.code] ?? "Der Inhalt lässt sich nicht übernehmen.";
-  return error.line ? `${text} (Zeile ${error.line})` : text;
+  return error.line ? `${text} (${unit} ${error.line})` : text;
 }
 
 export const BLOCKED_TEXTS = {
@@ -173,13 +182,16 @@ const LINK_REASONS = {
   invalid: "Das Ziel kommt nicht mit.",
 } as const;
 
-export const linkText = (link: {
-  line: number;
-  text: string;
-  kind: keyof typeof LINK_KINDS;
-  reason: keyof typeof LINK_REASONS;
-}) =>
-  `Zeile ${link.line}, ${LINK_KINDS[link.kind]} „${link.text}“: ${LINK_REASONS[link.reason]}`;
+export const linkText = (
+  link: {
+    line: number;
+    text: string;
+    kind: keyof typeof LINK_KINDS;
+    reason: keyof typeof LINK_REASONS;
+  },
+  unit: Unit = "Zeile",
+) =>
+  `${unit} ${link.line}, ${LINK_KINDS[link.kind]}${link.text && ` „${link.text}“`}: ${LINK_REASONS[link.reason]}`;
 
 export const GONE =
   "Diesen Import gibt es nicht mehr, oder dir fehlt jetzt die Berechtigung. Lade die Seite neu.";
