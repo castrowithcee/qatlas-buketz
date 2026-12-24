@@ -58,7 +58,7 @@ test("operates the menu of a task by keyboard", async ({ page, member }) => {
 
   // What the server holds, not only what the page shows.
   await expect(async () => {
-    await page.reload();
+    await reload(page);
     await expect(shown).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 30_000 });
 });

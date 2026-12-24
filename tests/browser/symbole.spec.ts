@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
-import { expect, hydrated, openBeside, sql, test } from "./fixtures";
+import { expect, hydrated, openBeside, reload, sql, test } from "./fixtures";
 
 type Workspace = { id: string; name: string };
 type Project = { id: string; name: string; path: string };
@@ -115,7 +115,7 @@ test("finds an icon by a German word and shows it wherever the project is named"
   await again.getByRole("button", { name: "Ohne Farbe" }).click();
   await take(again);
   await expect(again).toBeHidden();
-  await page.reload();
+  await reload(page);
   await hasIcon(tile(page, project.name), "wine");
   const without = await open(page, project.name);
   await without.getByRole("tab", { name: "Farbe" }).click();
