@@ -1,8 +1,7 @@
 import type { PoolClient } from "pg";
 import { clientHasPlacePermission } from "@/lib/permissions";
 
-export const UUID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export { UUID } from "./entry";
 
 /** SQL of the number of entries of the base_table "bt". */
 export const ENTRY_COUNT_SQL = "app.base_entry_count(bt.id)";

@@ -1,5 +1,9 @@
 import type { PoolClient } from "pg";
-import type { BaseFieldType, FieldValue } from "@/lib/fields/value";
+import {
+  hasOptions,
+  type BaseFieldType,
+  type FieldValue,
+} from "@/lib/fields/value";
 import type { FieldValues } from "@/lib/fields/values";
 import {
   MAX_LOOKUP_VALUES,
@@ -8,6 +12,9 @@ import {
 } from "./rules";
 
 /** What an entry looks like to whoever reads it, from its row in the database. */
+
+export const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** What an entry is linked with in one field. */
 export type BaseEntryLinks = {
@@ -139,6 +146,29 @@ export async function loadShape(
     fields,
     optionNames: new Map(options.map(({ id, name }) => [id, name])),
   };
+}
+
+/** All options, inactive ones too, by the field that has them, of what these fields are compared as. */
+export async function loadOptionIds(
+  client: PoolClient,
+  fields: EntryField[],
+  fieldIds: string[],
+): Promise<Map<string, Set<string>>> {
+  const named = new Set(fieldIds.map((id) => id.toLowerCase()));
+  const withOptions = fields
+    .filter(({ id }) => named.has(id))
+    .map(comparedAs)
+    .filter((as) => as !== null)
+    .filter(({ type }) => hasOptions(type));
+  const { rows } =
+    withOptions.length > 0
+      ? await client.query<{ fieldId: string; ids: string[] }>(
+          `SELECT field_id AS "fieldId", json_agg(id) AS ids FROM base_field_option
+            WHERE field_id = ANY ($1::uuid[]) GROUP BY field_id`,
+          [withOptions.map(({ fieldId }) => fieldId)],
+        )
+      : { rows: [] };
+  return new Map(rows.map(({ fieldId, ids }) => [fieldId, new Set(ids)]));
 }
 
 /** The value of a computed field, undefined for every other type. */

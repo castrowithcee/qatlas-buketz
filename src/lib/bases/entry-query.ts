@@ -1,12 +1,13 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import { hasOptions, type BaseFieldType } from "@/lib/fields/value";
+import type { BaseFieldType } from "@/lib/fields/value";
 import {
   addLinked,
   comparedAs,
   ENTRY_COLUMNS,
   isMoment,
+  loadOptionIds,
   loadShape,
   toEntry,
   type BaseEntry,
@@ -15,12 +16,17 @@ import {
 } from "./entry";
 import {
   checkConditions,
+  checkFilter,
+  filterConditions,
+  groupConditions,
   invalidQuery,
-  isOrdered,
   namedInvalid,
   NOT_A_FIELD,
   type BaseCondition,
+  type BaseFilter,
+  type BaseGroupValue,
   type CheckedCondition,
+  type CheckedFilter,
   type InvalidQuery,
 } from "./entry-filter";
 import { seesTable } from "./fields";
@@ -28,6 +34,7 @@ import {
   MAX_GROUPS,
   MAX_SORT_FIELDS,
   MAX_SUMMARY_FIELDS,
+  MAX_WINDOW_ENTRIES,
   type BaseInterval,
 } from "./rules";
 
@@ -56,30 +63,19 @@ export type ListBaseEntriesResult =
   | { status: "not_found" }
   | InvalidQuery;
 
+type Filter = BaseCondition[] | BaseFilter;
+
 /** Checks the filter against the fields and all of their options. */
-async function loadConditions(
+async function loadFilter(
   client: PoolClient,
   fields: EntryField[],
-  conditions: BaseCondition[],
+  filter: Filter = [],
 ) {
-  const named = new Set(conditions.map(({ fieldId }) => fieldId.toLowerCase()));
-  const withOptions = fields
-    .filter(({ id }) => named.has(id))
-    .map(comparedAs)
-    .filter((as) => as !== null)
-    .filter(({ type }) => hasOptions(type));
-  const { rows } =
-    withOptions.length > 0
-      ? await client.query<{ fieldId: string; ids: string[] }>(
-          `SELECT field_id AS "fieldId", json_agg(id) AS ids FROM base_field_option
-            WHERE field_id = ANY ($1::uuid[]) GROUP BY field_id`,
-          [withOptions.map(({ fieldId }) => fieldId)],
-        )
-      : { rows: [] };
-  return checkConditions(
-    conditions,
+  const named = filterConditions(filter).map(({ fieldId }) => fieldId);
+  return checkFilter(
+    filter,
     fields,
-    new Map(rows.map(({ fieldId, ids }) => [fieldId, new Set(ids)])),
+    await loadOptionIds(client, fields, named),
   );
 }
 
@@ -93,12 +89,8 @@ function pickFields(
   for (const key of ids) {
     const field = fields.find(({ id }) => id === key.toLowerCase());
     if (!field) return namedInvalid(part, key, NOT_A_FIELD);
-    if (part !== "fields" && comparedAs(field)?.list) {
-      return namedInvalid(
-        part,
-        key,
-        "A list cannot be sorted, grouped or summarized.",
-      );
+    if ((part === "sort" || part === "groupBy") && comparedAs(field)?.list) {
+      return namedInvalid(part, key, "A list cannot be sorted or grouped.");
     }
     picked.add(field);
   }
@@ -130,21 +122,78 @@ const fitsOrder = (cursor: BaseEntryCursor, order: EntryField[]) =>
         : NUMERIC.test(key)),
   );
 
+type EntriesQuery = {
+  /** A list of conditions has to be met as a whole. */
+  filter?: Filter;
+  sort?: BaseSort[];
+  fieldIds?: string[];
+  limit: number;
+};
+
 /**
- * One page of the entries that match all conditions, in the order of the sort and without one in
+ * One page of the entries that match the filter, in the order of the sort and without one in
  * that of the table. Empty values come last in both directions. The name is always there, of the
  * values only those of the fields named, or all.
  */
-export function listBaseEntries(
+export const listBaseEntries = (
   actor: Actor,
   baseId: string,
   tableId: string,
-  query: {
-    filter?: BaseCondition[];
-    sort?: BaseSort[];
-    fieldIds?: string[];
-    limit: number;
+  query: EntriesQuery & { after: BaseEntryCursor | null },
+) => readEntries(actor, baseId, tableId, query);
+
+/**
+ * The same from any place on: up to MAX_WINDOW_ENTRIES entries behind the first `offset` ones, of
+ * all or of one group of summarizeBaseEntries. Entries that others add or remove meanwhile move the
+ * places, so whoever needs all entries follows the cursor of listBaseEntries instead.
+ */
+export async function readBaseEntries(
+  actor: Actor,
+  baseId: string,
+  tableId: string,
+  query: EntriesQuery & { offset: number; group?: BaseGroupValue },
+): Promise<
+  { status: "ok"; items: BaseEntry[] } | { status: "not_found" } | InvalidQuery
+> {
+  const { offset, limit } = query;
+  if (!Number.isInteger(offset) || offset < 0 || offset > 2 ** 31 - 1) {
+    throw new RangeError("The offset is not a place in a table");
+  }
+  if (limit > MAX_WINDOW_ENTRIES) {
+    throw new RangeError(`At most ${MAX_WINDOW_ENTRIES} entries`);
+  }
+  const page = await readEntries(actor, baseId, tableId, {
+    ...query,
+    after: null,
+  });
+  return page.status === "ok" ? { status: "ok", items: page.items } : page;
+}
+
+/** Refuses a group that summarizeBaseEntries would not form. */
+function checkGroup(
+  fields: EntryField[],
+  { fieldId, interval }: Pick<BaseGroupValue, "fieldId" | "interval">,
+): InvalidQuery | EntryField {
+  const group = pickFields(fields, [fieldId], "groupBy");
+  if ("status" in group) return group;
+  const type = comparedAs(group[0]!)?.type;
+  if (type === "long_text") {
+    return namedInvalid("groupBy", fieldId, "A long text forms no groups.");
+  }
+  if (interval && type && type !== "date" && !isMoment(type)) {
+    return invalidQuery("interval", "Only a date or a time has periods.");
+  }
+  return group[0]!;
+}
+
+function readEntries(
+  actor: Actor,
+  baseId: string,
+  tableId: string,
+  query: EntriesQuery & {
     after: BaseEntryCursor | null;
+    offset?: number;
+    group?: BaseGroupValue;
   },
 ): Promise<ListBaseEntriesResult> {
   return withActingAccount<ListBaseEntriesResult>(actor, async (client) => {
@@ -169,8 +218,22 @@ export function listBaseEntries(
     const shown =
       query.fieldIds && pickFields(fields, query.fieldIds, "fields");
     if (shown && "status" in shown) return shown;
-    const filter = await loadConditions(client, fields, query.filter ?? []);
+    const filter = await loadFilter(client, fields, query.filter);
     if (filter.status !== "ok") return filter;
+    let within: CheckedCondition[] | undefined;
+    if (query.group) {
+      const field = checkGroup(fields, query.group);
+      if ("status" in field) return field;
+      const checked = checkConditions(
+        groupConditions(field, query.group),
+        fields,
+        await loadOptionIds(client, fields, [field.id]),
+      );
+      if (checked.status !== "ok") {
+        return invalidQuery("groupBy", checked.message);
+      }
+      within = checked.conditions;
+    }
     if (query.after && !fitsOrder(query.after, order)) {
       return invalidQuery("cursor", "The cursor is not valid.");
     }
@@ -184,13 +247,15 @@ export function listBaseEntries(
       [
         tableId,
         JSON.stringify({
-          filter: filter.conditions,
+          filter: filter.filter,
+          within,
           sort: order.map(({ id }, n) => ({
             field: id,
             direction: sort[n]!.descending ? "desc" : "asc",
           })),
           limit: query.limit + 1,
           ...(query.after && { after: query.after }),
+          ...(query.offset && { offset: query.offset }),
           ...(wanted && { fields: [...wanted, fields[0]!.id] }),
         }),
       ],
@@ -216,13 +281,16 @@ export function listBaseEntries(
 
 /** What the values of a field come to, null without any. A time is ISO 8601 in UTC. */
 export type BaseFieldSummary = {
+  /** How many entries have a value, which 0 and false are. */
+  filled: number;
   /** Of a number alone, like the average. */
   sum?: number | null;
   average?: number | null;
-  min: number | string | null;
-  max: number | string | null;
+  /** Of a number, a date or a time alone, like the largest. */
+  min?: number | string | null;
+  max?: number | string | null;
   /**
-   * Of a lookup alone: how many linked targets the values of the entries lack, because the actor may
+   * Of a link or a lookup alone: how many linked targets the values of the entries lack, because the actor may
    * not see them.
    */
   hidden?: number;
@@ -276,7 +344,7 @@ function readSummary(
 }
 
 /**
- * How many entries match all conditions, in all and per value of a field, and what the values of
+ * How many entries match the filter, in all and per value of a field, and what the values of
  * some fields come to. An entry with several options or links counts in the group of each. Without the
  * values nobody has, and with at most MAX_GROUPS groups in the order of listBaseEntries.
  */
@@ -285,10 +353,14 @@ export function summarizeBaseEntries(
   baseId: string,
   tableId: string,
   query: {
-    filter?: BaseCondition[];
-    /** interval is for dates and times, a day without it. */
-    groupBy?: { fieldId: string; interval?: BaseInterval };
-    /** The fields to summarize. */
+    filter?: Filter;
+    /** interval is for dates and times, a day without it. The group without a value is always last. */
+    groupBy?: {
+      fieldId: string;
+      interval?: BaseInterval;
+      descending?: boolean;
+    };
+    /** The fields to summarize, of any type. */
     fieldIds?: string[];
   },
 ): Promise<SummarizeBaseEntriesResult> {
@@ -307,45 +379,23 @@ export function summarizeBaseEntries(
           `At most ${MAX_SUMMARY_FIELDS} fields.`,
         );
       }
-      const other = summarized.find(
-        (field) => !isOrdered(comparedAs(field)?.type ?? "number"),
-      );
-      if (other) {
-        return namedInvalid(
-          "summarize",
-          other.id,
-          "Only a number, a date or a time has a summary.",
-        );
-      }
       const { groupBy } = query;
-      if (groupBy) {
-        const group = pickFields(fields, [groupBy.fieldId], "groupBy");
-        if ("status" in group) return group;
-        const type = comparedAs(group[0]!)?.type;
-        if (type === "long_text") {
-          return namedInvalid(
-            "groupBy",
-            groupBy.fieldId,
-            "A long text forms no groups.",
-          );
-        }
-        if (groupBy.interval && type && type !== "date" && !isMoment(type)) {
-          return invalidQuery("interval", "Only a date or a time has periods.");
-        }
-      }
-      const filter = await loadConditions(client, fields, query.filter ?? []);
+      const group = groupBy && checkGroup(fields, groupBy);
+      if (group && "status" in group) return group;
+      const filter = await loadFilter(client, fields, query.filter);
       if (filter.status !== "ok") return filter;
       const request: {
-        filter: CheckedCondition[];
+        filter: CheckedFilter;
         fields: string[];
         group?: object;
       } = {
-        filter: filter.conditions,
+        filter: filter.filter,
         fields: summarized.map(({ id }) => id),
         ...(groupBy && {
           group: {
             field: groupBy.fieldId.toLowerCase(),
             interval: groupBy.interval,
+            direction: groupBy.descending ? "desc" : "asc",
             // One extra group tells whether there are more.
             limit: MAX_GROUPS + 1,
           },

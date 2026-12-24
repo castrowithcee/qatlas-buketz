@@ -7,6 +7,8 @@ export type StoredFile = {
   sha256: string;
 };
 
+export type ByteRange = { start: number; end: number };
+
 export type Storage = {
   /** Streams source to the key. Above maxBytes it throws and leaves nothing behind. */
   write(
@@ -14,8 +16,11 @@ export type Storage = {
     source: AsyncIterable<Uint8Array>,
     maxBytes: number,
   ): Promise<StoredFile>;
-  /** Throws StorageNotFoundError before returning the stream. */
-  read(key: string): Promise<Readable>;
+  /**
+   * Throws StorageNotFoundError before returning the stream. With a range only those bytes, both
+   * ends included, which must lie within the content.
+   */
+  read(key: string, range?: ByteRange): Promise<Readable>;
   /** null if there is no file under the key. */
   stat(key: string): Promise<{ size: number } | null>;
   /** Succeeds if there is nothing to delete. */

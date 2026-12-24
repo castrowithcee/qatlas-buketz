@@ -169,6 +169,20 @@ const SHAPES = {
       <path d="M12 8h.01" />
     </>
   ),
+  insertLeft: (
+    <>
+      <path d="M3 19V5" />
+      <path d="m13 6-6 6 6 6" />
+      <path d="M7 12h14" />
+    </>
+  ),
+  insertRight: (
+    <>
+      <path d="M17 12H3" />
+      <path d="m11 18 6-6-6-6" />
+      <path d="M21 5v14" />
+    </>
+  ),
   italic: (
     <>
       <line x1="19" x2="10" y1="4" y2="4" />
@@ -375,6 +389,7 @@ const SHAPES = {
       <path d="M10 18h4" />
     </>
   ),
+  minus: <path d="M5 12h14" />,
   plus: (
     <>
       <path d="M5 12h14" />

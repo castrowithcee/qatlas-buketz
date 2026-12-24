@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { FilePage } from "@/app/_ui/files/views";
+import { FilePage } from "@/app/_ui/files/file-page";
 import { requireSession } from "@/lib/auth/page";
 import { currentActor } from "../../../../own-workspaces";
 
