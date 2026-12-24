@@ -81,6 +81,25 @@ describe("page header, table, chip and empty state", () => {
     expect(html).toContain("Projekt 2");
   });
 
+  it("explains a column behind a sign, which is no part of its name", () => {
+    const html = renderToStaticMarkup(
+      <DataTable
+        label="Weine"
+        rows={[]}
+        head={{ title: "Wein", hint: "Wie er heißt" }}
+        name={() => ""}
+        columns={[
+          { key: "a", title: "Preis", hint: "Mit Steuer", render: () => "" },
+          { key: "b", title: "Ort", hint: "", render: () => "" },
+        ]}
+      />,
+    );
+    expect(html).toMatch(/<th[^>]*aria-label="Wein"[^>]*>Wein</);
+    expect(html).toContain('aria-label="Beschreibung von Preis"');
+    expect(html).toContain("Mit Steuer");
+    expect(html.match(/popover="auto"/g)).toHaveLength(2);
+  });
+
   it("says the progress in words, also without tasks", () => {
     const text = (done: number, total: number) =>
       renderToStaticMarkup(

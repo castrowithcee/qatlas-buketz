@@ -27,6 +27,12 @@ import {
   type Kind,
 } from "./sidebar-actions";
 
+const KIND_NAMES = {
+  project: "Projekt",
+  teamspace: "Teamspace",
+  base: "Base",
+} as const;
+
 /** What of a place its layout shows: the list of its pages, one of them, its settings, or its tasks. */
 function usePlaceView(kind: Kind): "pages" | "page" | "settings" | "tasks" {
   // Not from the address, which names a task that lies beside the page.
@@ -39,7 +45,7 @@ function usePlaceView(kind: Kind): "pages" | "page" | "settings" | "tasks" {
 }
 
 /**
- * Name of a project or teamspace with its menu and the main action, for its layout. The server
+ * Name of a place with its menu and the main action, for its layout. The server
  * decides what is allowed.
  */
 export function PlaceHeader({
@@ -59,7 +65,7 @@ export function PlaceHeader({
   back: { href: string; label: string };
   crumb?: { href: string; label: string };
   canAddPages: boolean;
-  /** The main action where the tasks are. */
+  /** The main action where the tasks are, or of what a base shows. */
   action?: ReactNode;
 }) {
   const router = useRouter();
@@ -108,7 +114,7 @@ export function PlaceHeader({
   }
 
   // A page has its own way back.
-  const isBelow = view === "settings" && kind === "teamspace";
+  const isBelow = view === "settings" && kind !== "project";
   const wayBack = isBelow
     ? { href: home, label: `Zurück zu ${place.name}` }
     : back;
@@ -148,7 +154,7 @@ export function PlaceHeader({
             <span className="flex size-[32px] shrink-0 pointer-coarse:size-[44px]">
               {script && (
                 <Menu
-                  label={`Aktionen für ${kind === "project" ? "Projekt" : "Teamspace"} ${place.name}`}
+                  label={`Aktionen für ${KIND_NAMES[kind]} ${place.name}`}
                   look="quiet"
                   items={placeItems(kind, workspaceId, place, canManage)}
                   onSelect={(id) => void select(id)}
@@ -159,8 +165,10 @@ export function PlaceHeader({
           </>
         }
         action={
-          view === "pages"
-            ? canAddPages && (
+          view === "tasks" || kind === "base"
+            ? action
+            : view === "pages" &&
+              canAddPages && (
                 <Link
                   href={newPagePath(workspaceId, { kind, id: place.id })}
                   title="Seite anlegen"
@@ -170,7 +178,6 @@ export function PlaceHeader({
                   <span className="max-md:sr-only">Seite</span>
                 </Link>
               )
-            : view === "tasks" && action
         }
       />
       {notice?.path === pathname && (

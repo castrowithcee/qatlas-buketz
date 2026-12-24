@@ -12,19 +12,20 @@ import { useColumnLevel } from "./column-menu";
 import { DescriptionTip } from "./description-tip";
 import { useDisplay, type Display } from "./display-context";
 import { clampColumn } from "./display-options";
+import { Hint } from "./hint";
 import { Icon } from "./icons";
 import { Menu } from "./menu";
 
 export type FrameColumn = {
   id: string;
   title: string;
+  /** What the column is about, behind a sign at its heading, or also in the menu of the heading. */
+  hint?: string;
   /**
    * In CSS pixels at the default text size, as long as none is chosen. Only a table whose columns
    * all have one lets them be changed.
    */
   width?: number;
-  /** What the column holds, shown at its title. */
-  description?: string;
 };
 
 type Widths = Record<string, number>;
@@ -93,7 +94,7 @@ export function TableFrame({
   }
 
   const heading = (column: FrameColumn, isName: boolean) => {
-    const { id, title } = column;
+    const { id, title, hint } = column;
     const { options } = display ?? {};
     // Without a width of its own the name takes what is left.
     const width =
@@ -130,7 +131,10 @@ export function TableFrame({
             <span className="md:hidden">{title}</span>
           </>
         ) : (
-          title
+          <>
+            {title}
+            {hint && <Hint title={title}>{hint}</Hint>}
+          </>
         )}
         {display && isFixed && (
           <Grip
@@ -199,7 +203,7 @@ export function TableFrame({
 /** The title as the button of a menu with what the column offers, if there is anything. */
 function Heading({
   display,
-  column: { id, title, description },
+  column: { id, title, hint },
   onUse,
 }: {
   display: Display;
@@ -234,10 +238,7 @@ function Heading({
     );
   }
   return (
-    <DescriptionTip
-      text={description}
-      className="group/heading flex max-md:hidden"
-    >
+    <DescriptionTip text={hint} className="group/heading flex max-md:hidden">
       <Menu
         label={level.label}
         look="quiet"
@@ -255,7 +256,7 @@ function Heading({
         description={level.description}
       >
         <span className="min-w-0 truncate">{title}</span>
-        {description && <Icon name="callout" className="size-3.5 shrink-0" />}
+        {hint && <Icon name="info" className="size-3.5 shrink-0" />}
         {signs}
         <Icon
           name="more"

@@ -1,12 +1,14 @@
 import type { Actor } from "@/lib/auth/actor";
 import { listGroupCandidates, listPlaceGroups } from "@/lib/groups";
-import type { PagePlace } from "@/lib/pages";
+import type { PlaceKind } from "@/lib/permissions";
 import { listPlaceMembers } from "@/lib/places";
 import { AccessList, AddAccess } from "./place-access-list";
 import { groupEntry, memberEntry, responsibleText } from "./place-access-text";
 import { SelectSetting } from "./setting";
 
-async function readAccess(actor: Actor, { kind, id }: PagePlace) {
+type Place = { kind: PlaceKind; id: string };
+
+async function readAccess(actor: Actor, { kind, id }: Place) {
   // Before reading, so that an answer from after it counts as newer.
   const readAt = Date.now();
   const [people, groups, candidates] = await Promise.all([
@@ -20,7 +22,7 @@ async function readAccess(actor: Actor, { kind, id }: PagePlace) {
 }
 
 /**
- * Who has access to a project or teamspace: the responsible group, then every group and person with
+ * Who has access to a place: the responsible group, then every group and person with
  * their role. Its managers change it there, everybody else sees it.
  */
 export async function PlaceAccess({
@@ -30,7 +32,7 @@ export async function PlaceAccess({
   responsible,
 }: {
   actor: Actor;
-  place: PagePlace;
+  place: Place;
   version: number;
   responsible: { id: string; name: string } | null;
 }) {

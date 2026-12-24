@@ -96,7 +96,7 @@ export function ProjectTable({
       columns={columns.map(({ id, name, description }) => ({
         key: id,
         title: name,
-        description,
+        hint: description,
         keep: id === "status",
         width: WIDTHS[id] ?? FIELD_WIDTHS[fieldOf(source.fields, id)!.type],
         render: (project) => (

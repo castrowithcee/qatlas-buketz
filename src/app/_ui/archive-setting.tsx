@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, startTransition, useState } from "react";
-import type { PagePlace } from "@/lib/pages";
+import type { PlaceKind } from "@/lib/permissions";
 import { Button } from "./button";
 import { HiddenInputs } from "./field-admin";
 import { Notice } from "./form";
@@ -9,17 +9,17 @@ import { placeInputs } from "./setting";
 import { ArchiveProjectConfirm, KINDS } from "./sidebar-actions";
 
 type State = { tone: "info" | "error"; message: string } | null;
-/** The actions of both kinds, which do not look at their previous state. */
+/** The actions of the kinds, which do not look at their previous state. */
 type Archive = (previous: State, form: FormData) => Promise<State>;
 
-/** Archives a project or teamspace. Only a teamspace comes back. */
+/** Archives a place. Only a project does not come back. */
 export function ArchiveSetting({
   place,
   name,
   version,
   archived,
 }: {
-  place: PagePlace;
+  place: { kind: PlaceKind; id: string };
   name: string;
   version: number;
   archived: boolean;
@@ -53,9 +53,13 @@ export function ArchiveSetting({
             ? archived
               ? "Das Projekt ist archiviert."
               : "Archiviert bleibt es lesbar. Zurückholen lässt es sich nicht."
-            : archived
-              ? "Der Teamspace steht im Archiv und lässt sich zurückholen."
-              : "Archiviert erscheint er nur noch im Archiv und lässt sich zurückholen."}
+            : place.kind === "base"
+              ? archived
+                ? "Die Base steht im Archiv und lässt sich zurückholen."
+                : "Archiviert erscheint sie nur noch im Archiv und lässt sich zurückholen."
+              : archived
+                ? "Der Teamspace steht im Archiv und lässt sich zurückholen."
+                : "Archiviert erscheint er nur noch im Archiv und lässt sich zurückholen."}
         </p>
         {!(isProject && archived) && (
           <Button type="submit" disabled={pending}>
