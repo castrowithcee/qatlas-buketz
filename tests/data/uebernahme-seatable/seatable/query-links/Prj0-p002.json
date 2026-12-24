@@ -1,0 +1,16 @@
+{
+  "project-rollout": [
+    {
+      "row_id": "task-plan",
+      "display_value": "task-plan"
+    },
+    {
+      "row_id": "task-build",
+      "display_value": "task-build"
+    },
+    {
+      "row_id": "task-ship",
+      "display_value": "task-ship"
+    }
+  ]
+}

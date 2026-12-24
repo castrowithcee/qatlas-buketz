@@ -1,0 +1,27 @@
+{
+  "rows": [
+    {
+      "_id": "company-cedar",
+      "_ctime": "2026-03-03T09:00:00.000+00:00",
+      "_mtime": "2026-04-03T10:30:00.000+00:00",
+      "_creator": "00000000000000000000000000000001@example.local",
+      "_last_modifier": "00000000000000000000000000000002@example.local",
+      "Name": "Cedar Works",
+      "Industry": "Other",
+      "Tags": null,
+      "Website": null,
+      "Mail": null,
+      "Notes": null,
+      "Revenue": null,
+      "Margin": null,
+      "Score": null,
+      "Founded": null,
+      "Logo": null,
+      "Location": null,
+      "Market": null,
+      "Contacts": null,
+      "Parent": null,
+      "Contact count": 0
+    }
+  ]
+}
