@@ -503,11 +503,14 @@ export function summarizeBaseEntries(
         query.reading ?? startReading(),
       ),
     };
-    const { rows } = await client.query<{ result: Summary }>(
+    const { rows } = await client.query<{ result: Summary | null }>(
       "SELECT app.base_entry_summary($1, $2::jsonb) AS result",
       [tableId, JSON.stringify(request)],
     );
-    const { count, summary, groups, hidden } = rows[0]!.result;
+    const { result } = rows[0]!;
+    // The table was deleted meanwhile.
+    if (!result) return { status: "not_found" };
+    const { count, summary, groups, hidden } = result;
     const shown = groups.slice(0, MAX_GROUPS).map((group) => ({
       ...group,
       summary: readSummary(group.summary, summarized),

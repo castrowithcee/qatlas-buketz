@@ -408,7 +408,9 @@ export async function changeBaseView(
         before.shared || share,
       ],
     );
-    let row = (await selectView(client, actor, baseId, tableId, viewId))!;
+    let row = await selectView(client, actor, baseId, tableId, viewId);
+    // The table was deleted meanwhile.
+    if (!row) return { status: "not_found" };
     if (unshare) {
       const { rows } = await client.query<{ version: number }>(
         "SELECT app.unshare_base_view($1) AS version",
