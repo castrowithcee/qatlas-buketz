@@ -260,6 +260,10 @@ UPDATE app.base_entry SET version = version + 1 WHERE id = '${entry}'`);
     );
     expect(await found("Tiefgeschoss")).toContain(entry);
     expect(
+      sql(`SELECT s.changed_at = e.updated_at FROM app.search_entry s JOIN app.base_entry e ON e.id = s.object_id
+            WHERE e.id = '${entry}'`),
+    ).toBe("t");
+    expect(
       await found("Hochregal", "manager", { place: [table.base] }),
     ).toEqual([]);
   });
