@@ -5,7 +5,7 @@ import { z } from "zod";
  * tasks (aufgaben/view-options.ts), here only their shape and size. Without database access.
  */
 
-export const PRESENTATIONS = ["list", "board", "table"] as const;
+export const PRESENTATIONS = ["list", "board", "table", "calendar"] as const;
 export type Presentation = (typeof PRESENTATIONS)[number];
 
 export const VIEW_NAME_MAX_LENGTH = 100;

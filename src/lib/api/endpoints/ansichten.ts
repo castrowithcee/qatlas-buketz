@@ -11,7 +11,10 @@ import { versionField, type Endpoint } from "../contract";
 import { listQuery } from "../query";
 import { projectParamsSchema, workspaceParamsSchema } from "./zugriff";
 
-const presentation = z.enum(PRESENTATIONS);
+const presentation = z.enum(PRESENTATIONS).meta({
+  description:
+    "What the view looks like. More values can be added: take one you do not know as list, and leave it out of a change that is not about it.",
+});
 const options = viewOptionsSchema.meta({
   description:
     'Display options of the tasks as in the address of the app: group, sort, descending, columns of the board, filters (parameter to values, "ich" means whoever opens the view), the columns of the table (fields) and the widths of its columns in pixels at the default text size (widths, column to number). Custom fields are named feld.<fieldId>. Left out parts are the default.',

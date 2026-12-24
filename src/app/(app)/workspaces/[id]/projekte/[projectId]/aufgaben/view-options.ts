@@ -47,7 +47,7 @@ import { PRIORITY_LABELS, type Choice } from "./values";
 
 /**
  * The display options of the tasks of a project: the one place where the address and the filter
- * meet. List, board and table use it alike.
+ * meet. Every presentation uses it alike.
  */
 
 /** What the project offers to filter, group and sort by; only what the actor sees. */
@@ -67,6 +67,8 @@ export type ViewSource = {
   /** The projects to filter and group by, on that page. */
   projects?: (Choice & { color?: Color | null })[];
   fields: DisplayField[];
+  /** Set in a calendar, where a deadline reads as it falls on the days of the account. */
+  timeZone?: string;
 };
 
 export type ViewOptions = DisplayOptions & {
