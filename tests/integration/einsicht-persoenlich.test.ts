@@ -45,7 +45,7 @@ import {
   tearDown,
   ws,
 } from "./persoenlicher-bereich-daten";
-import { psqlSession } from "./stack";
+import { baseUrl, psqlSession } from "./stack";
 
 // Looking into the personal area of a member. The operations run against the runtime role through
 // psql-db.ts. Time passes by moving what the database has stored.
@@ -138,6 +138,9 @@ const tend = async (done: () => boolean) => {
 };
 
 beforeAll(async () => {
+  // The mail links to the app. Nothing here needs the real secret.
+  vi.stubEnv("PUBLIC_URL", baseUrl);
+  vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   setUp();
   const people = `'${ids.owner}', '${ids.admin}', '${ids.member}', '${ids.outsider}', ${extra}`;
   admin(`INSERT INTO app.auth_user (id, name, email, email_verified) VALUES
@@ -170,6 +173,7 @@ UPDATE app.page SET deleted_at = now() WHERE id = '${trashed}';`,
 });
 
 afterAll(() => {
+  vi.unstubAllEnvs();
   tearDown();
   admin(`DELETE FROM app.auth_user WHERE id IN (${extra});`);
 });
