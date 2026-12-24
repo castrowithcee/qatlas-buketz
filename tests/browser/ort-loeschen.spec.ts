@@ -69,8 +69,9 @@ for (const width of [375, 1280]) {
       writing.getByRole("textbox", { name: "Kommentar", exact: true }),
     ).toHaveValue(DRAFT);
 
-    await page.goto("/papierkorb");
-    const row = page
+    // In a window of its own: this one may still be loading what is left.
+    const trash = await openBeside(page, "/papierkorb");
+    const row = trash
       .getByRole("list", { name: "Treffer" })
       .getByRole("listitem")
       .filter({ hasText: project.name });
@@ -84,7 +85,7 @@ for (const width of [375, 1280]) {
     await expect(row).toHaveCount(0);
     // The window without a text of its own shows the project again by itself.
     await expect(list.getByRole("link", { name: title })).toBeVisible();
-    await page.getByRole("link", { name: "Öffnen", exact: true }).click();
-    await expect(page.getByRole("link", { name: title })).toBeVisible();
+    await trash.getByRole("link", { name: "Öffnen", exact: true }).click();
+    await expect(trash.getByRole("link", { name: title })).toBeVisible();
   });
 }
