@@ -96,6 +96,8 @@ export * from "./formulas";
 export * from "./linking";
 export * from "./members";
 export * from "./options";
+export * from "./export";
+export * from "./handover";
 export * from "./own";
 export * from "./rules";
 export type { BaseEntryRef } from "./shared";

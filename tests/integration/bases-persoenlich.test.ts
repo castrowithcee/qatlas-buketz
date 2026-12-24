@@ -839,8 +839,10 @@ describe("whoever leaves", () => {
     for (const n of ["member", "friend", ...others] as const) {
       expect(await getBase(actor(n), base), n).toBeNull();
     }
-    // Who inspects the area finds no base there.
-    expect(sql(`SELECT count(*) FROM app.places_of_area('${area}')`)).toBe("1");
+    // Only an inspection of the area still leads there.
+    expect(
+      sql(`SELECT '${base}' IN (SELECT app.places_of_area('${area}'))`),
+    ).toBe("t");
     join("member");
     expect(await getBase(member, base)).toMatchObject({ name: MARK });
     expect(

@@ -61,7 +61,7 @@ import { selectAreasOf, selectOwnInspection } from "./objects";
  * Reading writes to the log, so nothing may load these ahead of time, such as a link that prefetches.
  */
 
-async function read<T>(
+export async function read<T>(
   actor: Actor,
   inspectionId: string,
   object: InspectedObject,
@@ -71,8 +71,8 @@ async function read<T>(
   return result.status === "open" ? result.value : null;
 }
 
-/** The area itself or a project in it. */
-export type InspectedPlace = { kind: "area" | "project"; id: string };
+/** The area itself, a project or a base in it. */
+export type InspectedPlace = { kind: "area" | "project" | "base"; id: string };
 
 export type InspectedContents = {
   /** In the order of their tree level. */
@@ -102,9 +102,11 @@ export type InspectedArea = InspectedContents & {
   member: { id: string; name: string } | null;
   /** The projects in the area, by name. */
   projects: { id: string; name: string }[];
+  /** Likewise. */
+  bases: { id: string; name: string }[];
 };
 
-/** What lies in the area itself, and its projects. Its files come from listInspectedFiles. */
+/** What lies in the area itself, and its projects and bases. Its files come from listInspectedFiles. */
 export async function getInspectedArea(
   actor: Actor,
   inspectionId: string,
@@ -121,7 +123,9 @@ export async function getInspectedArea(
     >(
       `SELECT pe.id, pe.workspace_id AS "workspaceId", ${personSql("pe.owner_id")} AS member,
               COALESCE((SELECT json_agg(json_build_object('id', p.id, 'name', p.name) ORDER BY lower(p.name), p.id)
-                          FROM project p JOIN place pl ON pl.id = p.id WHERE pl.area_id = pe.id), '[]') AS projects
+                          FROM project p JOIN place pl ON pl.id = p.id WHERE pl.area_id = pe.id), '[]') AS projects,
+              COALESCE((SELECT json_agg(json_build_object('id', b.id, 'name', b.name) ORDER BY lower(b.name), b.id)
+                          FROM base b JOIN place pl ON pl.id = b.id WHERE pl.area_id = pe.id), '[]') AS bases
          FROM personal pe WHERE pe.id = $1`,
       [areaId],
     );
@@ -130,7 +134,7 @@ export async function getInspectedArea(
   });
 }
 
-/** Folders and files of the area or of a project in it, one level at a time. */
+/** Folders and files of the area or of a project or base in it, one level at a time. */
 export function listInspectedFiles(
   actor: Actor,
   inspectionId: string,

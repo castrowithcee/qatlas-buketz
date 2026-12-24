@@ -27,9 +27,9 @@ export async function clientMayExportArea(
   return rows.length === 1;
 }
 
-/** The area itself or a project in it. Bases are not exported yet, they are only counted. */
+/** The area itself, a project or a base in it. */
 export type OwnPlace = {
-  kind: "personal" | "project";
+  kind: "personal" | "project" | "base";
   id: string;
   name: string;
   hasPages: boolean;
@@ -42,15 +42,15 @@ export type OwnAreaHead = {
   exportedBy: { id: string; name: string };
 };
 
-const OWN_PLACES = `SELECT pl.kind, pl.id, pl.workspace_id, COALESCE(pr.name, app.personal_name(pl.id)) AS name
-   FROM place pl LEFT JOIN project pr ON pr.id = pl.id
-  WHERE pl.kind <> 'base' AND ${inScopeSql("own", "pl.id")}`;
+const OWN_PLACES = `SELECT pl.kind, pl.id, pl.workspace_id, COALESCE(pr.name, b.name, app.personal_name(pl.id)) AS name
+   FROM place pl LEFT JOIN project pr ON pr.id = pl.id LEFT JOIN base b ON b.id = pl.id
+  WHERE ${inScopeSql("own", "pl.id")}`;
 
 /** The area first. Null when there is none that the actor may export. */
 export function getOwnAreaForExport(
   actor: Actor,
   workspaceId: string,
-): Promise<{ head: OwnAreaHead; places: OwnPlace[]; bases: number } | null> {
+): Promise<{ head: OwnAreaHead; places: OwnPlace[] } | null> {
   return withActingAccount(actor, async (client) => {
     if (!(await clientMayExportArea(client, workspaceId))) return null;
     const { rows } = await client.query<OwnAreaHead>(
@@ -66,15 +66,10 @@ export function getOwnAreaForExport(
               EXISTS (SELECT 1 FROM page p WHERE p.place_id = o.id AND p.deleted_at IS NULL) AS "hasPages"
          FROM (${OWN_PLACES}) o
         WHERE o.workspace_id = $1
-        ORDER BY o.kind, lower(o.name), o.id`,
+        ORDER BY o.kind = 'personal' DESC, o.kind DESC, lower(o.name), o.id`,
       [workspaceId],
     );
-    const left = await client.query<{ bases: number }>(
-      `SELECT count(*)::integer AS bases FROM place pl
-        WHERE pl.workspace_id = $1 AND pl.kind = 'base' AND ${inScopeSql("own", "pl.id")}`,
-      [workspaceId],
-    );
-    return { head: rows[0]!, places: places.rows, bases: left.rows[0]!.bases };
+    return { head: rows[0]!, places: places.rows };
   });
 }
 
@@ -98,8 +93,8 @@ export function locateOwnPlace(
 }
 
 /**
- * What readHeldPermissions gives, and the same for the own area and its projects: a page there names
- * objects of the team as well.
+ * What readHeldPermissions gives, and the same for the own area, its projects and bases: a page there
+ * names objects of the team as well.
  */
 export async function readHeldInOwnArea(
   actor: Actor,

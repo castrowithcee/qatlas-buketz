@@ -7,6 +7,7 @@ import {
 } from "@/lib/personal/export";
 import { listTaskReferencesForExport } from "@/lib/tasks";
 import { archiveEntries } from "./archive";
+import { readBaseDocument } from "./base";
 import {
   heldDelivery,
   type HeldContext,
@@ -30,11 +31,12 @@ import { zip, type ZipEntry } from "./zip";
 const REFERENCES_PAGE = 1000;
 
 /**
- * The personal area of the actor with its projects as a ZIP: the document of the export of a
+ * The personal area of the actor with its projects and bases as a ZIP: the document of the export of a
  * workspace about these places alone, with the contents of their files, the tasks of each project as
- * CSV and the pages of each place as an archive of their own, which the imports of Buketz read.
+ * CSV, each base in the open format for one and the pages of each place as an archive of their own, all
+ * of which the imports of Buketz read.
  *
- * Document and tasks are one state of the database. Each archive of pages is another one, because
+ * Document, tasks and bases are one state of the database. Each archive of pages is another one, because
  * the first is given up before the files, which can take hours. Rights are looked up as for the
  * export of a workspace. limit: held until the end.
  */
@@ -67,8 +69,8 @@ export function exportOwnArea(
             ...area.head.workspace,
             symbol: await exportedSymbol(actor, workspaceId),
           },
-          // Of what the export is about nothing is hidden, only the bases are left out.
-          notIncluded: { projects: 0, teamspaces: 0, bases: area.bases },
+          // Of what the export is about nothing is hidden.
+          notIncluded: { projects: 0, teamspaces: 0, bases: 0 },
           personalArea: {
             id: own.id,
             symbol: await exportedSymbol(actor, own.id),
@@ -91,7 +93,7 @@ async function* entries(
   actor: Actor,
   workspaceId: string,
   places: OwnPlace[],
-  head: object,
+  head: { asOf: Date },
   authenticated: () => Promise<boolean>,
   { demand, check, documentDone, signal }: HeldContext,
 ): AsyncGenerator<ZipEntry> {
@@ -118,6 +120,18 @@ async function* entries(
     };
   }
 
+  const jsonName = uniqueNames();
+  const bases: { id: string; name: string; path: string }[] = [];
+  for (const { kind, id, name } of places) {
+    if (kind !== "base") continue;
+    await enterPlaces([id]);
+    const base = await readBaseDocument(actor, id, head.asOf);
+    if (!base) throw new Error("A listed base cannot be read");
+    const path = `bases/${jsonName(safeBaseName(name, "Base"), ".json")}`;
+    bases.push({ id, name, path });
+    yield { name: path, content: blocks(jsonText(base)) };
+  }
+
   // Few bytes each.
   const files: { id: string; version: number }[] = [];
   const boards: ListedBoard[] = [];
@@ -125,6 +139,7 @@ async function* entries(
     format: WORKSPACE_EXPORT_FORMAT,
     formatVersion: WORKSPACE_EXPORT_FORMAT_VERSION,
     ...head,
+    bases,
     ...ownAreaLists({
       actor,
       workspaceId,
@@ -146,7 +161,7 @@ async function* entries(
 
   const zipName = uniqueNames();
   for (const { kind, id, name, hasPages } of places) {
-    if (!hasPages) continue;
+    if (kind === "base" || !hasPages) continue;
     const pages = await outsideSnapshot(() =>
       exportPageArchive(
         actor,

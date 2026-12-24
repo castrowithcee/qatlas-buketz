@@ -11,9 +11,10 @@ const INSPECTION_ACCESS_SETTING = "buketz.inspection_access";
 export type InspectedObject = { kind: InspectedKind; id: string };
 
 /**
- * Runs fn as the actor in a transaction that also reads the inspected area and the projects in it. This
- * is the only way in: it first writes to the log that the object is opened and commits that, and the
- * database gives the right for ten minutes and only to a read-only transaction that names this entry.
+ * Runs fn as the actor in a transaction that also reads the place in the inspected area that the
+ * object lies in. This is the only way in: it first writes to the log that the object is opened and
+ * commits that, and the database gives the right for ten minutes and only to a read-only transaction
+ * that names this entry.
  *
  * Operations for the area run unchanged inside fn, one after the other, and read as somebody who may
  * only view. fn must read nothing but the object: the entry tells of that alone, the right does not

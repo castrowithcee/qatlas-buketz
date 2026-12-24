@@ -489,12 +489,13 @@ const placesOf = (
     projectId: string | null;
     teamspaceId: string | null;
     personalId?: string | null;
+    baseId?: string | null;
   }[],
 ) => [
   ...new Set(
     items.map(
-      ({ projectId, teamspaceId, personalId }) =>
-        (projectId ?? teamspaceId ?? personalId)!,
+      ({ projectId, teamspaceId, personalId, baseId }) =>
+        (projectId ?? teamspaceId ?? personalId ?? baseId)!,
     ),
   ),
 ];

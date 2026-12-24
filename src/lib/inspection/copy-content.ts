@@ -31,7 +31,17 @@ export type CopyOmission =
   | "assignee"
   | "milestone"
   /** Of a task, to those above and below it and to those it waits for. */
-  | "relations";
+  | "relations"
+  /** Of a table, values that name somebody who has left the workspace. */
+  | "people"
+  /** Of a table, what is too long for a field or not of its type. */
+  | "values"
+  /** Which fields of a table have to be filled, and what they start with. */
+  | "defaults"
+  /** Links of entries, whose names are there as text. */
+  | "links_as_text"
+  /** Formulas and lookups, whose results are there as fixed values. */
+  | "results";
 
 export type CopyContext = {
   instance: URL;

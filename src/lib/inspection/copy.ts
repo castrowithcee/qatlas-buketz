@@ -30,7 +30,10 @@ import { keyOf } from "@/lib/pages/collab/targets";
 import { selectRevision } from "@/lib/pages/content-sql";
 import { selectTitles } from "@/lib/pages/content-titles";
 import type { Page } from "@/lib/pages/format/types";
-import type { TeamPlaceKind } from "@/lib/permissions";
+import {
+  clientHasPlacePermission,
+  type TeamPlaceKind,
+} from "@/lib/permissions";
 import { checkTarget, lockPlaces } from "@/lib/places/target";
 import type { ByteRange } from "@/lib/storage";
 import { createTask, getTask, listComments } from "@/lib/tasks";
@@ -91,7 +94,7 @@ export type CopyInspectedResult =
   | { status: RefusalStatus };
 
 /** Ends the copy, and the transaction with everything in it. */
-class Refused extends Error {
+export class Refused extends Error {
   constructor(readonly status: RefusalStatus) {
     super(status);
     this.name = "Refused";
@@ -113,13 +116,14 @@ type StoredFile = {
   content: ReceivedContent;
 };
 
-class Copying {
+/** One copy into a place of the team, for the operations here and in copy-table.ts. */
+export class Copying {
   private readonly keys: string[] = [];
 
   constructor(
     private readonly actor: Actor,
     private readonly inspectionId: string,
-    private readonly target: CopyTarget,
+    private readonly target: { kind: TeamPlaceKind; id: string },
   ) {}
 
   async run(
@@ -152,7 +156,19 @@ class Copying {
         `SELECT kind = 'personal' OR area_id IS NOT NULL AS "isPrivate" FROM place WHERE id = $1`,
         [target.id],
       );
-      if (rows[0]!.isPrivate) throw new Refused("place_forbidden");
+      if (
+        rows[0]!.isPrivate ||
+        // A base gets a table, which takes more than the right to edit.
+        (target.kind === "base" &&
+          !(await clientHasPlacePermission(
+            client,
+            "base",
+            target.id,
+            "project.manage",
+          )))
+      ) {
+        throw new Refused("place_forbidden");
+      }
       if (place.archived) throw new Refused("place_archived");
     });
   }
@@ -211,7 +227,9 @@ class Copying {
         this.actor,
         kind === "project"
           ? { projectId: placeId, name }
-          : { teamspaceId: placeId, name },
+          : kind === "base"
+            ? { baseId: placeId, name }
+            : { teamspaceId: placeId, name },
       );
       if (begun.status !== "begun") throw new Refused(refusalOf(begun.status));
       const { upload } = begun;
@@ -253,8 +271,12 @@ class Copying {
     return withSharedTransaction(actor, async (client) => {
       const found = await selectOwnInspection(client, inspectionId);
       if (!found) throw new Refused("not_open");
-      // From the outside in, as whoever moves pages with their files.
-      await client.query("SELECT app.lock_page_tree($1)", [found.workspaceId]);
+      // From the outside in, as whoever moves pages with their files. A base has none.
+      if (target.kind !== "base") {
+        await client.query("SELECT app.lock_page_tree($1)", [
+          found.workspaceId,
+        ]);
+      }
       await lockPlaces(client, [target.id]);
       const entries = new Set([
         entryId,
@@ -291,7 +313,7 @@ class Copying {
 }
 
 /** What an operation answers that did pass checkPlace before. */
-function refusalOf(status: string): RefusalStatus {
+export function refusalOf(status: string): RefusalStatus {
   switch (status) {
     case "not_found":
     case "place_not_found":

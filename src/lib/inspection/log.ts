@@ -1,4 +1,5 @@
 import type { Actor } from "@/lib/auth/actor";
+import { entryNameSql } from "@/lib/bases/trash";
 import { withActingAccount } from "@/lib/db";
 import { instant, personSql } from "@/lib/tasks/sql";
 import type { InspectedKind, InspectionRules } from "./rules";
@@ -88,7 +89,11 @@ const TITLE = `CASE e.object_kind
     WHEN 'page' THEN (SELECT x.title FROM page x WHERE x.id = e.object_id)
     WHEN 'task' THEN (SELECT x.title FROM task x WHERE x.id = e.object_id AND x.deleted_at IS NULL)
     WHEN 'board' THEN (SELECT x.name FROM board x WHERE x.id = e.object_id AND x.deleted_at IS NULL)
-    WHEN 'file' THEN (SELECT x.name FROM file x WHERE x.id = e.object_id) END`;
+    WHEN 'file' THEN (SELECT x.name FROM file x WHERE x.id = e.object_id)
+    WHEN 'base' THEN (SELECT x.name FROM base x WHERE x.id = e.object_id)
+    WHEN 'base_table' THEN (SELECT x.name FROM base_table x WHERE x.id = e.object_id)
+    WHEN 'base_entry' THEN (
+      SELECT COALESCE(${entryNameSql("x", "x.table_id")}, 'Ohne Namen') FROM base_entry x WHERE x.id = e.object_id) END`;
 
 /**
  * The log of a workspace, the newest first. mine: only what is about the area of the actor, once it was
@@ -138,7 +143,8 @@ export function listInspectionLog(
                 'id', CASE WHEN t.title IS NOT NULL THEN e.object_id END, 'title', t.title) END AS object,
               CASE WHEN e.target_id IS NOT NULL AND $6 THEN json_build_object('id', e.target_id, 'name', COALESCE(
                 (SELECT x.name FROM project x WHERE x.id = e.target_id),
-                (SELECT x.name FROM teamspace x WHERE x.id = e.target_id))) END AS target,
+                (SELECT x.name FROM teamspace x WHERE x.id = e.target_id),
+                (SELECT x.name FROM base x WHERE x.id = e.target_id))) END AS target,
               e.end_reason AS "endReason", e.rule, e.old_value AS "oldValue", e.new_value AS "newValue",
               ${instant("e.applies_at")} AS "appliesAt"
          FROM inspection_event e

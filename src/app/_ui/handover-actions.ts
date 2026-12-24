@@ -214,7 +214,7 @@ const PROJECT_REFUSALS: Record<
 
 const projectRefusal = (result: HandoverRefusal) =>
   result.status === "refused"
-    ? refused("Nichts wurde übergeben.", itemsOf(result.projects))
+    ? refused("Nichts wurde übergeben.", itemsOf(result.items))
     : refused(`${PROJECT_REFUSALS[result.status]} Nichts wurde übergeben.`);
 
 const choiceOf = ({ managerIds, groupId, roleId }: ProjectChoice) => ({

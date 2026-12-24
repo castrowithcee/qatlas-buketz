@@ -392,7 +392,7 @@ export const workspaceExportSchema = z.object({
       }),
       bases: hiddenCount.meta({
         description:
-          "All bases of the team, also those that the account sees: this format does not contain bases. In the export of a personal area the bases in it.",
+          "All bases of the team, also those that the account sees: this format does not contain bases.",
       }),
     })
     .meta({ description: "What is missing, only as numbers." }),

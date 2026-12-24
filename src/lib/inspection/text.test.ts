@@ -58,7 +58,7 @@ describe("the log", () => {
       const object = { kind, id: null, title: null };
       const text = log({ kind: "copied", object }, true);
       expect(text, kind).toMatch(
-        /^hat (die|ein|eine) .+ aus deinem persönlichen Bereich ins Team kopiert$/,
+        /^hat (die|ein|eine|einen) .+ aus deinem persönlichen Bereich ins Team kopiert$/,
       );
       expect(text, kind).not.toContain("null");
     }

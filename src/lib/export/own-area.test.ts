@@ -8,6 +8,7 @@ const ACTOR = { accountId: id(1) };
 const WORKSPACE = id(2);
 const AREA = id(3);
 const PROJECT = id(4);
+const BASE = id(6);
 const STATUS = { now: id(10), before: id(11), unused: id(12) };
 const FIELD = { used: id(20), own: id(21), foreign: id(22) };
 
@@ -46,9 +47,10 @@ const places = [
   place(AREA, "personal", "Persönlicher Bereich"),
   place(PROJECT, "project", "Haus/Bau"),
   place(id(5), "project", "haus-bau", false),
+  place(BASE, "base", "Lese/Stoff", false),
 ];
 vi.mock("@/lib/personal/export", () => ({
-  readHeldInOwnArea: async () => ({ "project.view": [AREA, PROJECT, id(5)] }),
+  readHeldInOwnArea: async () => ({ "project.view": places.map((p) => p.id) }),
   getOwnAreaForExport: async () => ({
     head: {
       asOf: new Date(0),
@@ -56,7 +58,6 @@ vi.mock("@/lib/personal/export", () => ({
       exportedBy: { id: id(1), name: "Ada" },
     },
     places,
-    bases: 2,
   }),
 }));
 vi.mock("@/lib/symbols/export", () => ({
@@ -171,6 +172,12 @@ vi.mock("./tasks", () => ({ exportTasks }));
 const exportPageArchive = vi.fn();
 vi.mock("./page-archive", () => ({ exportPageArchive }));
 
+const readBaseDocument = vi.fn(async (...args: unknown[]) => ({
+  base: args[1],
+  asOf: args[2],
+}));
+vi.mock("./base", () => ({ readBaseDocument }));
+
 const { exportOwnArea } = await import("./own-area");
 
 async function read(): Promise<Map<string, string>> {
@@ -216,12 +223,16 @@ beforeEach(() => {
   });
 });
 
-it("holds the tasks, the document, its files and the pages of every place that has some", async () => {
+it("holds the tasks, the bases, the document, its files and the pages of every place that has some", async () => {
   const found = await read();
   expect([...found]).toMatchObject([
     ["tasks/Haus-Bau.csv", "\ufeffä"],
     // Another name also where the system ignores case.
     ["tasks/haus-bau (2).csv", "\ufeffä"],
+    [
+      "bases/Lese-Stoff.json",
+      JSON.stringify({ base: BASE, asOf: new Date(0) }),
+    ],
     ["export.json", expect.any(String)],
     [`boards/${id(41)}/Beet-Plan.excalidraw`, '{"scope":"own"}'],
     ["missing.json", expect.stringContaining(id(40))],
@@ -247,7 +258,8 @@ it("is about the own area alone, and names what it needs of the workspace", asyn
   expect(document).toMatchObject({
     format: "buketz-workspace",
     personalArea: { id: AREA },
-    notIncluded: { projects: 0, teamspaces: 0, bases: 2 },
+    notIncluded: { projects: 0, teamspaces: 0, bases: 0 },
+    bases: [{ id: BASE, name: "Lese/Stoff", path: "bases/Lese-Stoff.json" }],
     teamspaces: [],
     taskReferences: [{ id: id(31), projects: [{ id: PROJECT }] }],
   });
@@ -268,6 +280,8 @@ it("leaves the tasks of the team out of the CSV", async () => {
 });
 
 it("ends instead of leaving out a place that is gone meanwhile", async () => {
+  readBaseDocument.mockResolvedValueOnce(null as never);
+  await expect(read()).rejects.toThrow("base cannot be read");
   exportPageArchive.mockResolvedValueOnce({ status: "not_found" });
   await expect(read()).rejects.toThrow("gone");
 });
