@@ -58,7 +58,8 @@ function htmlOf(...content: object[]): string {
   if (!result.ok) throw new Error(result.error.code);
   return new TextDecoder().decode(result.text);
 }
-const NOTE = "<p>Nicht öffentlich</p>";
+const withheld = (note: string) => `<span data-block="withheld">${note}</span>`;
+const NOTE = `<p>${withheld("Nicht öffentlich")}</p>`;
 const p = (...content: object[]) => node("paragraph", undefined, content);
 
 describe("a public page", () => {
@@ -90,7 +91,7 @@ describe("a public page", () => {
     ["sticker", { owner: HIDDEN }],
   ])("says no more of a hidden %s within text", (type, attrs) => {
     const html = htmlOf(p(text("Siehe "), node(type, attrs), text(".")));
-    expect(html).toBe("<p>Siehe Nicht öffentlich.</p>");
+    expect(html).toBe(`<p>Siehe ${withheld("Nicht öffentlich")}.</p>`);
   });
 
   it("keeps out what stands in cells, titles, code and columns", () => {
@@ -147,7 +148,7 @@ describe("a public page", () => {
   it("does not name a file that is not released", () => {
     const attrs = { file: WAITING, alt: SECRET, caption: SECRET };
     expect(htmlOf(node("image", attrs), node("file", attrs))).toBe(
-      "<p>Diese Datei ist gerade nicht verfügbar</p>".repeat(2),
+      `<p>${withheld("Diese Datei ist gerade nicht verfügbar")}</p>`.repeat(2),
     );
   });
 

@@ -81,6 +81,7 @@ const PLAN = `${mark("plan")}.txt`;
 const PLAN_TEXT = "0123456789";
 const OPEN = { teamspace: randomUUID(), name: mark("hilfe") };
 const NOTE = "Nicht öffentlich";
+const WITHHELD = `<span data-block="withheld">${NOTE}</span>`;
 
 const around: Record<string, string> = {
   workspace: ws.own,
@@ -409,7 +410,7 @@ describe("a public page", () => {
     );
     expect(leaksIn(html)).toEqual([]);
     expect(html).toContain(
-      `<div class="page-content"><p>${NOTE}</p><p>${NOTE}</p><p>${NOTE}</p><p>${NOTE}</p><p>${NOTE.repeat(3)}</p></div>`,
+      `<div class="page-content">${`<p>${WITHHELD}</p>`.repeat(4)}<p>${WITHHELD.repeat(3)}</p></div>`,
     );
   });
 

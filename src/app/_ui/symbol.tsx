@@ -83,7 +83,13 @@ export function LibraryIcon({
   );
 }
 
-function Picture({ src, className }: { src: string; className: string }) {
+export function Picture({
+  src,
+  className,
+}: {
+  src: string;
+  className: string;
+}) {
   return (
     // An image of this instance, already as small as it is needed.
     // eslint-disable-next-line @next/next/no-img-element

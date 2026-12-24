@@ -56,6 +56,12 @@ export type LinkCard = {
 
 type Node = Record<string, unknown>;
 
+/**
+ * A mark that only `publishPage` sets, on the note in the place of something hidden. The same for
+ * everything, so that it tells nothing about what was there.
+ */
+export const WITHHELD = "withheld";
+
 /** What stands on a card for a target without a place of its own. */
 const KIND_LABELS: Record<ReferenceKind, string> = {
   page: "Seite",
@@ -367,6 +373,9 @@ function withMarks(inner: ElementContent, value: unknown): ElementContent {
     }
   }
   let result = inner;
+  if (marks.has(WITHHELD)) {
+    result = el("span", { dataBlock: WITHHELD }, [result]);
+  }
   for (const [type, tag] of [
     ["code", "code"],
     ["strike", "s"],

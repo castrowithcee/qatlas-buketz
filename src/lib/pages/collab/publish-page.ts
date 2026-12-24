@@ -1,5 +1,6 @@
 /** A page for everybody on the internet, and nothing of what is not public with it. */
 
+import { WITHHELD } from "../format/html";
 import { childPlace, isObject, NODES } from "../format/schema";
 import type { Page } from "../format/types";
 import { closePage } from "./close-page";
@@ -18,6 +19,12 @@ export interface Publication {
 }
 
 type Node = Record<string, unknown>;
+
+const marked = (text: string): Node => ({
+  type: "text",
+  text,
+  marks: [{ type: WITHHELD }],
+});
 
 /** The kind and ID of what a node stands for, null for one that holds content of its own. */
 function targetOf({ type, attrs }: Node): string | null {
@@ -65,7 +72,7 @@ export function publishPage(
     content.filter(isObject).map((node) => {
       const note = noteOf(node);
       if (note !== null) {
-        const text = { type: "text", text: note };
+        const text = marked(note);
         return isInline ? text : { type: "paragraph", content: [text] };
       }
       return Array.isArray(node.content)
@@ -83,5 +90,5 @@ export function publishPage(
     ...page,
     content: publish(page.content ?? [], false),
   } as unknown as Page;
-  return closePage(published, visible, instance, NOT_PUBLIC);
+  return closePage(published, visible, instance, marked(NOT_PUBLIC));
 }
