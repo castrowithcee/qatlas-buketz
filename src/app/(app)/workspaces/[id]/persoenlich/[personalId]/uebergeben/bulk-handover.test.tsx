@@ -234,8 +234,7 @@ it("previews bases with what stays personal, and hands them over", async () => {
   expect(text).toContain("Zettel (Tabelle Bücher)");
   expect(text).toContain("führt 1 Verknüpfung dorthin");
   expect(text).toContain("Eine Base kommt nicht in deinen Bereich zurück.");
-  // Bases have no earlier versions to show.
-  expect(text).not.toContain("Frühere Versionen");
+  expect(text).toContain("Frühere Versionen der Dateien ziehen mit.");
 
   actions.handOverPlacesAction.mockResolvedValue({
     status: "done",

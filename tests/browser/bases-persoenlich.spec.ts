@@ -36,6 +36,8 @@ test("keeps an own base from the owner until invited, and hands it over", async 
   colleague,
 }) => {
   const workspace = member.workspace.id;
+  // Both, because the workspace keeps an owner when the account of the colleague is removed.
+  makeOwner(workspace, member.userId);
   makeOwner(workspace, colleague.userId);
   await member.signIn();
   await page.goto(`/workspaces/${workspace}/persoenlich`);
@@ -103,9 +105,10 @@ test("keeps an own base from the owner until invited, and hands it over", async 
   await expect(owner.getByText("Lesestoff")).toHaveCount(0);
   await expect(list).not.toContainText("Persönlich");
   await owner.goto(`${overview}/${own}`);
-  await expect(owner.getByRole("heading", { name: "Lesestoff" })).toHaveCount(
-    0,
-  );
+  await expect(
+    owner.getByRole("heading", { name: "Nicht gefunden" }),
+  ).toBeVisible();
+  await expect(owner.getByText("Lesestoff")).toHaveCount(0);
   await owner.goto(`${overview}/${shop.id}/tabellen/${table.id}`);
   const linked = owner.locator(`[data-cell="${order.id}:${link.id}"]`);
   await expect(linked).toContainText("Keine Berechtigung");
@@ -156,7 +159,4 @@ test("keeps an own base from the owner until invited, and hands it over", async 
   ).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Lesestoff" })).toBeVisible();
   await context.close();
-
-  // The workspace keeps an owner when the account of the colleague is removed.
-  makeOwner(workspace, member.userId);
 });

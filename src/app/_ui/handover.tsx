@@ -450,11 +450,14 @@ export function HandoverPreviewNote({ preview }: { preview: PlacesPreview }) {
         />
       )}
       <LosingReaders readers={losingReaders} />
+      <HistoryReaders
+        readers={preview.newHistoryReaders}
+        what={kind === "base" ? "Frühere Versionen der Dateien" : undefined}
+      />
       {"bases" in preview ? (
         <StaysPrivateNote {...preview} />
       ) : (
         <>
-          <HistoryReaders readers={preview.newHistoryReaders} />
           <EndingSharesNote {...preview.endingShares} />
           <TasksNote {...preview} />
         </>
