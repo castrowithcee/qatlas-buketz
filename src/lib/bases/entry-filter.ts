@@ -4,6 +4,7 @@ import {
   type BaseFieldType,
   type CheckedValue,
   type FieldValue,
+  holdsNoValue,
 } from "@/lib/fields/value";
 import {
   comparedAs,
@@ -201,6 +202,7 @@ export function checkConditions(
       namedInvalid("filter", fieldId, message);
     const field = fields.find(({ id }) => id === fieldId.toLowerCase());
     if (!field) return invalid(NOT_A_FIELD);
+    if (holdsNoValue(field.type)) return invalid("A button holds no value.");
     const as = comparedAs(field);
     const takesNull = comparison === "eq" || comparison === "ne";
     if (as && !comparisonsOf(as).includes(comparison)) {

@@ -373,6 +373,14 @@ class Checker {
         );
         return { start, end, ...hidden(from) };
       }
+      if (field.type === "button") {
+        this.error(
+          { start, end },
+          "invalid_argument",
+          `„${shorten(field.name)}“ ist ein Knopf und hat keinen Wert`,
+        );
+        return { start, end, ...hidden(from) };
+      }
       if (field.type === "file") {
         this.error(
           { start, end },

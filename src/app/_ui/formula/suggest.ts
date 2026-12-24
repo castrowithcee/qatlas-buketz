@@ -95,7 +95,10 @@ const fieldsOf = (
     ? []
     : schema
         .fields(tableId)
-        .filter(({ id, type }) => id !== ownId && type !== "file");
+        .filter(
+          ({ id, type }) =>
+            id !== ownId && type !== "file" && type !== "button",
+        );
 
 /** The fields of the entry, or of the one that `through` leads to, and those one link further. */
 function fieldChoices(

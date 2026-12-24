@@ -86,7 +86,8 @@ const state = () =>
     `SELECT string_agg(a::text, ';' ORDER BY id) FROM app.automation a WHERE workspace_id IN ('${ws.own}', '${ws.other}')`,
   );
 const act = (action: string, who: Name, values: unknown[]) =>
-  callWithValues(action, path, cookies[who], values);
+  // The rules of a base have actions of the same names.
+  callWithValues(`einstellungen/regeln/:${action}`, path, cookies[who], values);
 const created = {
   trigger: { type: "task.created" },
   action: { type: "notify", accountId: null },

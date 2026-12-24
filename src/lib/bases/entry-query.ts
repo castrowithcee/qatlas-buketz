@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
-import type { BaseFieldType } from "@/lib/fields/value";
+import { type BaseFieldType, holdsNoValue } from "@/lib/fields/value";
 import { addDescriptions } from "./entry-descriptions";
 import {
   addLinked,
@@ -130,6 +130,9 @@ function pickFields(
   for (const key of ids) {
     const field = fields.find(({ id }) => id === key.toLowerCase());
     if (!field) return namedInvalid(part, key, NOT_A_FIELD);
+    if (part !== "fields" && holdsNoValue(field.type)) {
+      return namedInvalid(part, key, "A button holds no value.");
+    }
     const as = comparedAs(field);
     if ((part === "sort" || part === "groupBy") && as?.list) {
       return namedInvalid(part, key, "A list cannot be sorted or grouped.");
