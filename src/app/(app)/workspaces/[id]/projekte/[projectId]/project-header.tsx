@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ComponentProps } from "react";
 import { archiveProjectAction, renameProjectAction } from "../actions";
 import { Chip } from "@/app/_ui/chip";
+import { COPY, copyLink } from "@/app/_ui/copy-link";
 import { Notice } from "@/app/_ui/form";
 import { Menu } from "@/app/_ui/menu";
 import { PageHeader } from "@/app/_ui/page-header";
@@ -11,8 +12,6 @@ import { Rename } from "@/app/_ui/rename";
 import {
   ARCHIVE,
   ArchiveProjectConfirm,
-  COPY,
-  copyLink,
   placeForm,
   RENAME,
   useScript,
