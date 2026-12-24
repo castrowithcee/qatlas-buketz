@@ -133,14 +133,14 @@ export function FieldList({
               <li
                 key={field.id}
                 data-drag-item={sortable ? field.id : undefined}
-                className="flex min-h-14 items-center gap-2 py-1"
+                className={`flex min-h-14 items-center gap-2 py-1 ${field.type === "formula" ? "flex-wrap" : ""}`}
               >
                 {sortable && <DragHandle />}
                 <Icon
                   name={BASE_FIELD_TYPE_ICONS[field.type]}
                   className="text-muted size-4 shrink-0"
                 />
-                <div className="flex min-w-0 flex-1 flex-col text-sm">
+                <div className="flex min-w-0 flex-[1_1_8rem] flex-col text-sm">
                   {renaming?.id === field.id ? (
                     <Rename
                       name={renaming.name}
