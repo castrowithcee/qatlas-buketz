@@ -154,7 +154,11 @@ export function listFieldsPage(
 
 export type WorkspaceFields = {
   workspaceName: string;
-  fields: (Field & { options: FieldOption[] })[];
+  fields: (Field & {
+    options: FieldOption[];
+    /** The projects that carry the field, of those the actor sees. */
+    usedIn: { id: string; name: string }[];
+  })[];
   /** Null when the actor may manage the fields. */
   denied: Exclude<AdministrationDenied, "not_found"> | null;
 };
@@ -185,7 +189,12 @@ export function getWorkspaceFields(
                         'id', o.id, 'name', o.name, 'color', o.color,
                         'active', o.active, 'version', o.version)
                       ORDER BY o.position, o.id), '[]'::json)
-                 FROM field_option o WHERE o.definition_id = f.id) AS options
+                 FROM field_option o WHERE o.definition_id = f.id) AS options,
+              (SELECT COALESCE(json_agg(json_build_object('id', p.id, 'name', p.name)
+                      ORDER BY lower(p.name), p.id), '[]'::json)
+                 FROM project p
+                WHERE EXISTS (SELECT 1 FROM project_field b
+                               WHERE b.definition_id = f.id AND b.project_id = p.id)) AS "usedIn"
          FROM field_definition f
         WHERE f.workspace_id = $1 AND f.project_id IS NULL
         ORDER BY f.archived, lower(f.name), f.id`,

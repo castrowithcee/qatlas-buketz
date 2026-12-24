@@ -14,7 +14,6 @@ import type { FieldTarget, FieldType, FieldValue } from "@/lib/fields";
 import {
   addFieldAction,
   changeBindingAction,
-  orderFieldAction,
   saveValueAction,
 } from "./actions";
 
@@ -195,62 +194,6 @@ export function BindingForm({
       >
         Speichern
       </ActionButton>
-    </form>
-  );
-}
-
-export function OrderForm({
-  projectId,
-  bindingId,
-  version,
-  name,
-  upAfter,
-  downAfter,
-}: {
-  projectId: string;
-  bindingId: string;
-  version: number;
-  name: string;
-  /** Where the buttons move the field: behind this one, null is the front, undefined nowhere. */
-  upAfter: string | null | undefined;
-  downAfter: string | undefined;
-}) {
-  const [state, action, pending] = useActionState<FieldFormState, FormData>(
-    orderFieldAction,
-    null,
-  );
-  const button = (
-    intent: string,
-    text: string,
-    label: string,
-    blocked: boolean,
-  ) => (
-    <ActionButton
-      name="intent"
-      value={intent}
-      blocked={pending || blocked}
-      aria-label={`${label}: ${name}`}
-      className="text-sm"
-    >
-      {text}
-    </ActionButton>
-  );
-  return (
-    <form action={action} className="flex flex-col gap-2">
-      <HiddenInputs
-        values={{
-          projectId,
-          bindingId,
-          version: String(version),
-          upAfter: upAfter ?? "",
-          downAfter: downAfter ?? "",
-        }}
-      />
-      <div className="flex gap-2">
-        {button("up", "↑", "Nach oben", upAfter === undefined)}
-        {button("down", "↓", "Nach unten", downAfter === undefined)}
-      </div>
-      {state && <Notice tone={state.tone}>{state.message}</Notice>}
     </form>
   );
 }

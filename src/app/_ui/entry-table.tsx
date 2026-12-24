@@ -46,6 +46,15 @@ export function EntryTable<Row extends TableEntry>({
   move,
   setActive,
   footer,
+  changeable = () => true,
+  filter,
+  below,
+  words = {
+    off: "Deaktivieren",
+    on: "Reaktivieren",
+    note: "deaktiviert",
+    hide: "Deaktivierte ausblenden",
+  },
 }: {
   label: string;
   nameTitle: string;
@@ -66,6 +75,14 @@ export function EntryTable<Row extends TableEntry>({
   setActive?: (row: Row, active: boolean) => Outcome;
   /** Below the rows, such as a `NewEntryRow`. */
   footer?: ReactNode;
+  /** The rows that `rename` and `setActive` are for. */
+  changeable?: (row: Row) => boolean;
+  /** Shows a part of the rows. Meanwhile nothing moves, the neighbours are not all there. */
+  filter?: (row: Row) => boolean;
+  /** Under the name. */
+  below?: (row: Row) => ReactNode;
+  /** What being inactive is called. */
+  words?: { off: string; on: string; note: string; hide: string };
 }) {
   const list = useId();
   const [hideInactive, setHideInactive] = useState(false);
@@ -80,9 +97,14 @@ export function EntryTable<Row extends TableEntry>({
   const refocus = useRef<string>(undefined);
 
   const inactive = rows.some((row) => row.active === false);
-  const visible = hideInactive
-    ? rows.filter((row) => row.active !== false)
-    : rows;
+  // A row that is being renamed stays, so that what was typed does not vanish with it.
+  const visible = rows.filter(
+    (row) =>
+      row.id === renaming?.id ||
+      ((!hideInactive || row.active !== false) && (filter?.(row) ?? true)),
+  );
+  const movable = filter ? undefined : move;
+  const indent = icon ? "pl-5" : "";
   function startRename(row: Row) {
     pinned.current = { version: row.version, current: undefined };
     setRenaming({ id: row.id, name: row.name });
@@ -104,7 +126,7 @@ export function EntryTable<Row extends TableEntry>({
   function itemsOf(row: Row): EntryAction[] {
     const at = visible.indexOf(row);
     const items: EntryAction[] = [];
-    if (rename) {
+    if (rename && changeable(row)) {
       items.push({
         id: "rename",
         label: "Umbenennen",
@@ -113,29 +135,29 @@ export function EntryTable<Row extends TableEntry>({
       });
     }
     items.push(...(actions?.(row) ?? []));
-    if (move && at > 0) {
+    if (movable && at > 0) {
       items.push({
         id: "up",
         label: "Nach oben",
         icon: "up",
         separated: true,
-        run: () => move(row, visible[at - 2]?.id ?? null),
+        run: () => movable(row, visible[at - 2]?.id ?? null),
       });
     }
-    if (move && at < visible.length - 1) {
+    if (movable && at < visible.length - 1) {
       items.push({
         id: "down",
         label: "Nach unten",
         icon: "down",
         separated: at === 0,
-        run: () => move(row, visible[at + 1]!.id),
+        run: () => movable(row, visible[at + 1]!.id),
       });
     }
-    if (setActive) {
+    if (setActive && changeable(row)) {
       const active = row.active !== false;
       items.push({
         id: "active",
-        label: active ? "Deaktivieren" : "Reaktivieren",
+        label: active ? words.off : words.on,
         separated: true,
         run: () => setActive(row, !active),
       });
@@ -145,11 +167,12 @@ export function EntryTable<Row extends TableEntry>({
 
   function renderName(row: Row, usual: ReactNode) {
     const others = rows.filter((other) => other.id !== row.id);
+    const renames = rename && changeable(row) ? rename : undefined;
     return (
       <div className="flex min-w-0 items-center">
-        {move && <DragHandle className="w-6" />}
+        {movable && <DragHandle className="w-6" />}
         <div className="min-w-0 flex-1">
-          {renaming?.id === row.id && rename ? (
+          {renaming?.id === row.id && renames ? (
             <div
               className="py-1"
               onKeyDownCapture={(event) => {
@@ -166,7 +189,7 @@ export function EntryTable<Row extends TableEntry>({
                 name={renaming.name}
                 maxLength={maxLength}
                 save={async (name) => {
-                  const refusal = await rename(
+                  const refusal = await renames(
                     row,
                     name,
                     pinned.current.version,
@@ -187,7 +210,7 @@ export function EntryTable<Row extends TableEntry>({
             </div>
           ) : (
             <span className={row.active === false ? "text-muted" : "text-fg"}>
-              {rename || open ? (
+              {renames || open ? (
                 <button
                   type="button"
                   ref={(button) => {
@@ -197,7 +220,7 @@ export function EntryTable<Row extends TableEntry>({
                       button.focus();
                     }
                   }}
-                  onClick={() => (rename ? startRename(row) : open!(row))}
+                  onClick={() => (renames ? startRename(row) : open!(row))}
                   className="w-full text-left"
                 >
                   {usual}
@@ -208,15 +231,16 @@ export function EntryTable<Row extends TableEntry>({
             </span>
           )}
           {row.active === false && (
-            <span className="text-muted block text-[0.8125rem]">
-              deaktiviert
+            <span className={`text-muted block text-[0.8125rem] ${indent}`}>
+              {words.note}
             </span>
           )}
+          {below?.(row)}
           {rename && (
             // Always there, so that a hint that appears is read out.
             <span
               role="status"
-              className="text-muted block text-[0.8125rem] font-normal"
+              className={`text-muted block text-[0.8125rem] font-normal ${indent}`}
             >
               {isTaken(
                 others.map((other) => other.name),
@@ -243,7 +267,7 @@ export function EntryTable<Row extends TableEntry>({
       columns={columns}
       groups={[{ key: "all", rows: visible, footer }]}
       renderName={renderName}
-      rowProps={move && ((row) => ({ "data-drag-item": row.id }))}
+      rowProps={movable && ((row) => ({ "data-drag-item": row.id }))}
       menu={
         hasMenu
           ? (row) => {
@@ -275,17 +299,17 @@ export function EntryTable<Row extends TableEntry>({
             checked={hideInactive}
             onChange={(event) => setHideInactive(event.target.checked)}
           >
-            Deaktivierte ausblenden
+            {words.hide}
           </Check>
         </div>
       )}
       {visible.length === 0 && !footer ? (
         <p className="text-muted text-sm">Keine.</p>
-      ) : move ? (
+      ) : movable ? (
         <DragArea
           onDrop={({ item, after }) => {
             const row = rows.find((one) => one.id === item);
-            if (row) void perform(row.id, () => move(row, after));
+            if (row) void perform(row.id, () => movable(row, after));
           }}
         >
           <div data-drag-list={list}>{table}</div>
@@ -353,7 +377,10 @@ export function NewEntryRow({
     <form
       onSubmit={send}
       onKeyDown={(event) => {
-        if (event.key === "Escape") close();
+        if (event.key !== "Escape") return;
+        // A sheet around the row stays open.
+        event.stopPropagation();
+        close();
       }}
       className="flex flex-col gap-2"
     >

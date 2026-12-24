@@ -722,3 +722,25 @@ describe("the texts of a task", () => {
     expect(server.save).not.toHaveBeenCalled();
   });
 });
+
+describe("the description of a field", () => {
+  const described: Control = {
+    name: "field.f",
+    label: "Aufwand",
+    kind: "number",
+    description: "In Stunden",
+    field: { id: "f", type: "number" },
+  };
+  it("shows beside its name by tapping and goes by tapping elsewhere", () => {
+    render(list(taskWith({ "field.f": ["2"] }), [described]));
+    expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Beschreibung: Aufwand" }),
+    );
+    expect(screen.getByRole("tooltip", { hidden: true }).textContent).toBe(
+      "In Stunden",
+    );
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+  });
+});
