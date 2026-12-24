@@ -30,6 +30,7 @@ import { DeletedPage } from "./deleted-page";
 import { OUTLINE_PINNED_COOKIE } from "./device-prefs";
 import { EditablePage } from "./editable-page";
 import { EmptyState } from "./empty-state";
+import { EntrySection } from "./entry-section";
 import { HistoryLink } from "./history/history-link";
 import { Icon } from "./icons";
 import { LastChange } from "./last-change";
@@ -381,6 +382,12 @@ export async function PlacePage({
             id={page.id}
             title="Verknüpfungen"
             addKinds={["task", "page"]}
+          />
+          <EntrySection
+            actor={actor}
+            workspaceId={workspaceId}
+            kind="page"
+            id={page.id}
           />
         </article>
         <OutlineMargin

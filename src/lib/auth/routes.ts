@@ -332,6 +332,10 @@ export function baseTablesPath(workspaceId: string, baseId: string): string {
   return `${basePath(workspaceId, baseId)}/tabellen`;
 }
 
+export function baseRelationsPath(workspaceId: string, baseId: string): string {
+  return `${basePath(workspaceId, baseId)}/beziehungen`;
+}
+
 export function baseRulesPath(workspaceId: string, baseId: string): string {
   return `${basePath(workspaceId, baseId)}/regeln`;
 }
