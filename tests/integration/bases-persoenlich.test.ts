@@ -275,7 +275,7 @@ beforeAll(async () => {
 afterAll(tearDown);
 
 describe("creating", () => {
-  it("needs no right to create bases and makes the area with it", async () => {
+  it("makes the area with it", async () => {
     expect(area).toBe(
       sql(
         `SELECT id FROM app.personal WHERE workspace_id = '${ws.own}' AND owner_id = '${ids.member}'`,
@@ -294,22 +294,6 @@ describe("creating", () => {
         `SELECT count(*) FROM app.place_member WHERE place_id = '${base}' AND user_id = '${ids.member}'`,
       ),
     ).toBe("0");
-    const without = randomUUID();
-    admin(`INSERT INTO app.role (id, workspace_id, level, key, name) VALUES ('${without}', '${ws.own}', 'workspace', 'nur_eigene', 'Nur eigene');
-INSERT INTO app.role_permission (role_id, permission) VALUES ('${without}', 'personal.use');
-UPDATE app.workspace_member SET role_id = '${without}' WHERE workspace_id = '${ws.own}' AND user_id = '${ids.friend}';`);
-    expect(
-      (await createBase(actor("friend"), ws.own, { name: "Team" })).status,
-    ).toBe("forbidden");
-    const made = await createOwnBase(actor("friend"), ws.own, {
-      name: "Meine",
-    });
-    if (made.status !== "created") throw new Error(made.status);
-    inWorkspace("friend", "member");
-    // Not even to who shares another one with them.
-    expect(await getBase(member, made.base.id)).toBeNull();
-    admin(`DELETE FROM app.base WHERE id = '${made.base.id}';
-DELETE FROM app.role WHERE id = '${without}';`);
   });
 
   it("is refused to a guest, and unknown to who is not in the workspace", async () => {
@@ -763,6 +747,27 @@ describe("a token", () => {
     expect(
       await createApiToken(as("owner"), input({ baseIds: [base] })),
     ).toEqual({ status: "invalid_scope" });
+  });
+});
+
+describe("without the right to create bases", () => {
+  it("a member still has own ones", async () => {
+    const without = randomUUID();
+    admin(`INSERT INTO app.role (id, workspace_id, level, key, name) VALUES ('${without}', '${ws.own}', 'workspace', 'nur_eigene', 'Nur eigene');
+INSERT INTO app.role_permission (role_id, permission) VALUES ('${without}', 'personal.use');
+UPDATE app.workspace_member SET role_id = '${without}' WHERE workspace_id = '${ws.own}' AND user_id = '${ids.friend}';`);
+    expect(
+      (await createBase(actor("friend"), ws.own, { name: "Team" })).status,
+    ).toBe("forbidden");
+    const made = await createOwnBase(actor("friend"), ws.own, {
+      name: "Meine",
+    });
+    if (made.status !== "created") throw new Error(made.status);
+    inWorkspace("friend", "member");
+    // Not even to who shares another one with them.
+    expect(await getBase(member, made.base.id)).toBeNull();
+    admin(`DELETE FROM app.base WHERE id = '${made.base.id}';
+DELETE FROM app.role WHERE id = '${without}';`);
   });
 });
 

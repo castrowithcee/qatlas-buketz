@@ -161,6 +161,7 @@ const trashedVersion = async (id: string) =>
 
 beforeAll(async () => {
   vi.stubEnv("PUBLIC_URL", new URL(baseUrl).origin);
+  vi.stubEnv("BETTER_AUTH_SECRET", "x".repeat(32));
   setUp();
   const { base } = got(
     await createBase(member, ws.own, { name: "Verkauf" }),
