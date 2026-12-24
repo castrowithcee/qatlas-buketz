@@ -82,6 +82,8 @@ export type InvalidQuery = {
     | "summarize";
   message: string;
 };
+/** The formulas that the query needs for all entries take longer than one call may. */
+export type TooSlowQuery = { status: "too_slow" };
 export const invalidQuery = (
   field: InvalidQuery["field"],
   message: string,
@@ -103,7 +105,7 @@ const TEXT_TYPES: readonly BaseFieldType[] = [
   "email",
 ];
 
-/** What a value of this type can be compared by. Null is a lookup of something hidden. */
+/** What a value of this type can be compared by. Null is a lookup or a formula of something hidden. */
 export function comparisonsOf(
   as: Pick<ComparedAs, "type" | "list"> | null,
 ): BaseComparison[] {
@@ -174,7 +176,7 @@ export function checkConditionValue(
 
 /**
  * Checks the conditions, all of which an entry has to meet. optionIds has inactive options too, by
- * the field that has them. Of a lookup of something hidden nothing tells what a value should be.
+ * the field that has them. Of a lookup or a formula of something hidden nothing tells what a value should be.
  */
 export function checkConditions(
   conditions: BaseCondition[],

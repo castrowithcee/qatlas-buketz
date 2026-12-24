@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { toSearchParams } from "@/app/_ui/display-options";
+import { EmptyState } from "@/app/_ui/empty-state";
 import { baseTablePath } from "@/lib/auth/routes";
 import { resolveBaseOptions } from "@/lib/bases";
 import { hasPlacePermission } from "@/lib/permissions";
@@ -57,7 +58,7 @@ export default async function BaseTablePage({
         path={path}
         act={entryViewAction.bind(null, place)}
         fields={fields}
-        people={first.people}
+        people={first === "too_slow" ? [] : first.people}
         managed={managed && { place, ...managed }}
         options={shownDisplay(
           {
@@ -95,13 +96,20 @@ export default async function BaseTablePage({
             {table.description}
           </p>
         )}
-        <EntryTable
-          place={{ accountId: actor.accountId, ...place }}
-          canEdit={mayEdit && !base.archived}
-          fields={fields}
-          first={first}
-          options={options}
-        />
+        {first === "too_slow" ? (
+          <EmptyState title="Die Berechnung dauert zu lange">
+            Filter, Sortierung oder Gruppen brauchen eine Formel für zu viele
+            Einträge. Verkleinere den Filter oder vereinfache die Formel.
+          </EmptyState>
+        ) : (
+          <EntryTable
+            place={{ accountId: actor.accountId, ...place }}
+            canEdit={mayEdit && !base.archived}
+            fields={fields}
+            first={first}
+            options={options}
+          />
+        )}
       </EntryViews>
     </>
   );

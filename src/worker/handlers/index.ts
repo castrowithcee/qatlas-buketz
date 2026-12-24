@@ -9,6 +9,7 @@ import { sucheHandlers } from "./suche";
 import { agentenarbeitHandlers } from "./agentenarbeit";
 import { syncHandlers } from "./sync";
 import { uebernahmeHandlers } from "./uebernahme";
+import { basesHandlers } from "./bases";
 import { betriebHandlers } from "./betrieb";
 import { dateienHandlers } from "./dateien";
 import { boardsHandlers } from "./boards";
@@ -32,4 +33,5 @@ export const handlers = collectHandlers([
   boardsHandlers,
   automatisierungHandlers,
   zusammenarbeitHandlers,
+  basesHandlers,
 ]);

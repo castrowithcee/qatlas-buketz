@@ -331,6 +331,13 @@ INSERT INTO app.base_field (id, workspace_id, base_id, table_id, name, type, pos
 INSERT INTO app.base_field_option (workspace_id, base_id, table_id, field_id, name, color, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${column}', 'O', 'red', 1);
 INSERT INTO app.base_entry (workspace_id, base_id, table_id, doc, position)
   SELECT workspace_id, base_id, table_id, jsonb_build_object(field_id, id), 1 FROM app.base_field_option WHERE field_id = '${column}';
+WITH added AS (
+  INSERT INTO app.base_field (workspace_id, base_id, table_id, name, type, position)
+    VALUES ('${data[0]!.id}', '${base}', '${table}', 'F', 'formula', 3) RETURNING id, workspace_id, base_id, table_id)
+INSERT INTO app.base_formula (field_id, workspace_id, base_id, table_id, source, result, stored, bases)
+  SELECT id, workspace_id, base_id, table_id, '{#${column}}', '{"kind": "text"}', true, ARRAY[base_id] FROM added;
+INSERT INTO app.base_formula_use (field_id, used_field_id)
+  SELECT field_id, '${column}' FROM app.base_formula WHERE table_id = '${table}';
 INSERT INTO app.base_view (workspace_id, base_id, table_id, created_by, name, presentation, options, position) VALUES ('${data[0]!.id}', '${base}', '${table}', '${ids.u}', 'V', 'table', '{}', 1);
 WITH kinds (kind, target) AS (VALUES ('task', '${task}'::uuid), ('project', '${projects[0]}'), ('page', '${parentPage}')),
 fields AS (

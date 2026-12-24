@@ -15,6 +15,7 @@ import {
   type CreateBaseResult,
   type CreateBaseTableResult,
   type CreateBaseViewResult,
+  type FormulaInUse,
   type RemoveBaseViewResult,
   type WriteBaseEntryResult,
 } from "@/lib/bases";
@@ -25,6 +26,7 @@ export function toAnswer({
   description,
   archived,
   responsibleGroup,
+  timeZone,
   version,
   roleName,
   tables,
@@ -35,6 +37,7 @@ export function toAnswer({
     description,
     archived,
     responsibleGroup,
+    timeZone,
     version,
     role: roleName,
     tables,
@@ -70,6 +73,12 @@ export function throwBaseRefusal(
       throw invalidName();
     case "invalid_description":
       throw invalidDescription();
+    case "invalid_time_zone":
+      throw errors.invalidRequest(
+        "Not the name of a known time zone.",
+        "timeZone",
+        "Send a name of the IANA time zone database, such as Europe/Berlin.",
+      );
     case "version_conflict":
       throw errors.versionConflict(result.currentVersion);
     case "unknown_group":
@@ -96,6 +105,22 @@ const invalidAfter = () =>
     field: "after",
     next: "Name another one of the same list, or null for the front.",
   });
+
+const MOST_NAMED = 10;
+/** Such as: "Total" in the table "Orders" of the base "Shop", 2 that the account may not see. */
+function dependentNames({ fields, hidden }: FormulaInUse): string {
+  const more = fields.length - MOST_NAMED;
+  return [
+    ...fields
+      .slice(0, MOST_NAMED)
+      .map(
+        ({ name, tableName, baseName }) =>
+          `"${name}" in the table "${tableName}" of the base "${baseName}"`,
+      ),
+    ...(more > 0 ? [`${more} more`] : []),
+    ...(hidden > 0 ? [`${hidden} that the account may not see`] : []),
+  ].join(", ");
+}
 
 type FieldRefusal =
   | Exclude<CreateBaseFieldResult, { status: "created" }>
@@ -126,14 +151,21 @@ export function throwBaseFieldRefusal(result: FieldRefusal): never {
     case "invalid_format":
       throw invalid(
         "invalid_format",
-        "Only a number has a format.",
+        "Only a number and a formula have a format, and a number always has one.",
         "format",
         "Leave format out, or use a field of type number.",
+      );
+    case "unfit_format":
+      throw invalid(
+        "unfit_format",
+        "The formula does not result in a number or a list of numbers, or depends on something that the account may not see.",
+        "format",
+        "Send format null, together with the formula if both change.",
       );
     case "computed_type":
       throw invalid(
         "computed_type",
-        "A computed field and a lookup are neither required nor have a default.",
+        "A computed field, a lookup and a formula are neither required nor have a default.",
         "type",
         "Leave required and defaultValue out.",
       );
@@ -173,8 +205,36 @@ export function throwBaseFieldRefusal(result: FieldRefusal): never {
         "unfit_aggregation",
         "The aggregation does not fit what the field links to or the type of the field it reads.",
         "lookup.aggregation",
-        "Use count for tasks, projects and pages, sum and average for a number, min and max for a number, a date or a time, and list for any field but a link or another lookup.",
+        "Use count for tasks, projects and pages, sum and average for a number, min and max for a number, a date or a time, and list for any field but a link or another lookup. Of a formula the type of its values counts.",
       );
+    case "unstored_formula":
+      throw invalid(
+        "unstored_formula",
+        "The formula depends on links or on the time and is calculated whenever it is read.",
+        "lookup.fieldId",
+        "Name a formula that reads nothing but fields of its own entry, or another field.",
+      );
+    case "no_formula":
+      throw errors.invalidRequest(
+        "A field of type formula needs formula, and only that type has it.",
+        "formula",
+      );
+    case "invalid_formula":
+      throw new ApiError({
+        status: 400,
+        code: "invalid_formula",
+        message: result.errors[0]!.message,
+        field: "formula",
+        next: "Correct what formulaErrors names and send it again.",
+        formulaErrors: result.errors,
+      });
+    case "formula_in_use":
+      throw new ApiError({
+        status: 409,
+        code: "formula_in_use",
+        message: `These fields read it and would no longer work: ${dependentNames(result)}.`,
+        next: "Change those fields first, then send the change again with a new Idempotency-Key.",
+      });
     case "unknown_target":
       throw invalid(
         "unknown_target",

@@ -6,7 +6,6 @@ import { buttonClass } from "@/app/_ui/button";
 import { Icon } from "@/app/_ui/icons";
 import { Menu } from "@/app/_ui/menu";
 import type { NavTable } from "@/app/_ui/nav-entries";
-import { useScript } from "@/app/_ui/use-script";
 import { IMPORT_ITEM, tableItems, useTableActions } from "@/app/_ui/table-menu";
 import {
   baseFieldsPath,
@@ -65,7 +64,6 @@ export function TableBar({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const script = useScript();
   const actions = useTableActions({
     workspaceId,
     pathname,
@@ -103,8 +101,10 @@ export function TableBar({
           phoneActions={isAbove ? { items, onSelect: select } : undefined}
         />
       )}
-      {items.length > 0 && script && (
-        <span className={isAbove ? "max-md:hidden" : "contents"}>
+      {items.length > 0 && (
+        <span
+          className={`noscript:hidden ${isAbove ? "max-md:hidden" : "contents"}`}
+        >
           <Menu
             label={`Aktionen für Tabelle ${table.name}`}
             look="quiet"
