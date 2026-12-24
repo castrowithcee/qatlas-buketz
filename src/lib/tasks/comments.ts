@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import type { Actor } from "@/lib/auth/actor";
 import { withActingAccount } from "@/lib/db";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
+import { requestMissingPreviews, textLinkAddresses } from "@/lib/link-previews";
 import { notifyMentions } from "@/lib/notifications";
 import { recordTaskPart } from "./record";
 import { COMMENT_MAX_LENGTH, isComment } from "./rules";
@@ -171,6 +172,12 @@ export async function addComment(
     const comment = (await selectComment(client, added.rows[0]!.id))!;
     await notifyMentions(client, comment.id, body);
     await recordComment(client, comment);
+    await requestMissingPreviews(
+      client,
+      actor,
+      workspaceId,
+      textLinkAddresses(body),
+    );
     return { status: "created" as const, comment };
   });
 }
@@ -195,6 +202,7 @@ export type ImportCommentsResult =
  */
 export async function importComments(
   client: PoolClient,
+  actor: Actor,
   taskId: string,
   comments: ImportedComment[],
 ): Promise<ImportCommentsResult> {
@@ -218,6 +226,12 @@ export async function importComments(
   for (const { id } of added) {
     await recordTaskPart(client, taskId, "task_comment", { id, version: 1 });
   }
+  await requestMissingPreviews(
+    client,
+    actor,
+    workspaceId,
+    added.flatMap(({ body }) => textLinkAddresses(body)),
+  );
   return { status: "created", ids: added.map(({ id }) => id) };
 }
 
@@ -294,6 +308,12 @@ export async function changeComment(
     if (changed.rowCount) {
       await notifyMentions(client, commentId, input.body, before);
       await recordComment(client, comment);
+      await requestMissingPreviews(
+        client,
+        actor,
+        access.workspaceId,
+        textLinkAddresses(input.body),
+      );
     }
     return { status: "changed" as const, comment };
   });

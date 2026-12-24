@@ -2,9 +2,14 @@ import type { Target } from "@/lib/pages/collab";
 import { keyOf } from "@/lib/pages/collab/targets";
 import type { TitleKind } from "@/lib/pages/format/write-inline";
 
-export type LoadTitles = (
-  targets: Target[],
-) => Promise<(Target & { title: string | null; status?: string })[]>;
+export type LoadTitles = (targets: Target[]) => Promise<
+  (Target & {
+    title: string | null;
+    status?: string;
+    place?: string;
+    href?: string;
+  })[]
+>;
 
 const WAIT_MS = 50;
 /** After these waits a failed request is made again. */
@@ -17,6 +22,8 @@ export class PageTitles {
   /** Undefined: not available. Null: deleted for good. */
   private readonly known = new Map<string, string | null | undefined>();
   private readonly statuses = new Map<string, string>();
+  private readonly places = new Map<string, string>();
+  private readonly hrefs = new Map<string, string>();
   private waiting = new Map<string, Target>();
   private round: Promise<void> | null = null;
 
@@ -27,6 +34,12 @@ export class PageTitles {
 
   readonly status = (id: string) =>
     this.statuses.get(keyOf({ kind: "task", id }));
+
+  readonly place = (kind: TitleKind, id: string) =>
+    this.places.get(keyOf({ kind, id }));
+
+  readonly href = (kind: TitleKind, id: string) =>
+    this.hrefs.get(keyOf({ kind, id }));
 
   /** Asks anew with the next `find`, such as for a file that may have been released meanwhile. */
   readonly forget = (kind: TitleKind, id: string) =>
@@ -66,6 +79,8 @@ export class PageTitles {
       for (const it of found) {
         this.known.set(keyOf(it), it.title);
         if (it.status) this.statuses.set(keyOf(it), it.status);
+        if (it.place) this.places.set(keyOf(it), it.place);
+        if (it.href) this.hrefs.set(keyOf(it), it.href);
       }
     }
   }

@@ -238,6 +238,13 @@ export function showMoved(
   reloadPlace(place.id);
 }
 
+/** The address of the page that this tab showed last. */
+let shownAt: string | null = null;
+export const wasPageAt = (pathname: string) => shownAt === pathname;
+export function noteShownPage(pathname: string) {
+  shownAt = pathname;
+}
+
 let changed = new Set<string | null>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let lastReload = 0;
