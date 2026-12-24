@@ -49,12 +49,46 @@ $$;
 -- Internal, like the helpers above.
 CREATE FUNCTION app.is_place_trashed(p uuid) RETURNS boolean
   LANGUAGE sql STABLE AS $$ SELECT EXISTS (SELECT 1 FROM app.trashed_place x WHERE x.place_id = p) $$;
--- Whether every project of the task is deleted, so that the task has gone with them.
+-- Concealed is as before, whether the project is deleted or not: whoever must not know of it does not learn that
+-- it goes, comes back or ends. For the others it counts like any deleted project then.
+CREATE OR REPLACE FUNCTION app.is_concealed(p uuid) RETURNS boolean
+  LANGUAGE sql STABLE AS $$
+  SELECT app.is_private_place(p) AND NOT app.has_place_permission_with_trash(p, 'project.view')
+$$;
+-- The deleted places that the acting account sees otherwise.
+CREATE FUNCTION app.deleted_places_in_view() RETURNS SETOF uuid
+  LANGUAGE sql STABLE SECURITY DEFINER COST 1 ROWS 10
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT a.place_id FROM app.account_places_with_trash(app.acting_account(), 'project.view') a
+   WHERE a.place_id IN (SELECT x.place_id FROM app.trashed_place x)
+     AND ((SELECT app.acting_token()) IS NULL
+       OR EXISTS (SELECT 1 FROM app.acting_token_covers(a.place_id, a.workspace_id)))
+$$;
+CREATE OR REPLACE FUNCTION app.concealed_projects() RETURNS SETOF uuid
+  LANGUAGE sql STABLE AS $$
+  SELECT pl.id FROM app.place pl
+   WHERE pl.area_id IS NOT NULL
+     AND pl.workspace_id IN (
+       SELECT wm.workspace_id FROM app.workspace_member wm WHERE wm.user_id = app.acting_account())
+     AND pl.id NOT IN (SELECT app.places_with_permission('project.view'))
+     AND pl.id NOT IN (SELECT app.deleted_places_in_view())
+$$;
+CREATE OR REPLACE FUNCTION app.is_concealed_task(t uuid) RETURNS boolean
+  LANGUAGE sql STABLE AS $$
+  SELECT app.is_private_task(t) AND NOT EXISTS (
+    SELECT 1 FROM app.task_project tp
+     WHERE tp.task_id = t AND app.has_place_permission_with_trash(tp.project_id, 'project.view'))
+$$;
+
+-- Whether every project that gives rights to the task is deleted, so that the task has gone with them, also
+-- from one in a personal area that shows it. One that is concealed would not be told of, so it does not count.
 CREATE FUNCTION app.is_task_away(t uuid) RETURNS boolean
   LANGUAGE sql STABLE AS $$
   SELECT NOT EXISTS (
-    SELECT 1 FROM app.task_project tp WHERE tp.task_id = t AND NOT EXISTS (
-      SELECT 1 FROM app.trashed_place x WHERE x.place_id = tp.project_id))
+    SELECT 1 FROM app.task_project tp
+     WHERE tp.task_id = t AND tp.grants AND NOT app.is_place_trashed(tp.project_id)
+       AND NOT app.is_concealed(tp.project_id))
 $$;
 REVOKE EXECUTE ON FUNCTION app.account_places(uuid, text), app.has_place_permission_with_trash(uuid, text),
   app.is_place_trashed(uuid), app.is_task_away(uuid) FROM PUBLIC;
@@ -132,6 +166,10 @@ DECLARE
   target app.place;
   -- Read after the mark was changed.
   trashed CONSTANT uuid[] := ARRAY(SELECT x.place_id FROM app.trashed_place x);
+  -- The tasks in the place that no other project gives rights to, or that have one.
+  gone uuid[];
+  stay uuid[];
+  touched uuid[];
   elsewhere record;
 BEGIN
   IF app.acting_token() IS NOT NULL OR NOT app.has_place_permission_with_trash(p, 'project.manage') THEN
@@ -149,32 +187,80 @@ BEGIN
             WHERE EXISTS (SELECT 1 FROM app.account_places_with_trash(c.id, 'project.view') v
                            WHERE v.place_id = p)
             ORDER BY c.id) a;
+
+  SELECT COALESCE(array_agg(i.id) FILTER (WHERE NOT i.stays), '{}'),
+         COALESCE(array_agg(i.id) FILTER (WHERE i.stays), '{}')
+    INTO gone, stay
+    FROM (SELECT t.id, EXISTS (
+                   SELECT 1 FROM app.task_project o
+                    WHERE o.task_id = t.id AND o.grants AND o.project_id <> p
+                      AND o.project_id <> ALL (trashed)) AS stays
+            FROM app.task_project tp JOIN app.task t ON t.id = tp.task_id AND t.deleted_at IS NULL
+           WHERE tp.project_id = p) i;
+  IF cardinality(gone) + cardinality(stay) = 0 THEN
+    RETURN;
+  END IF;
+  touched := ARRAY(
+    SELECT unnest(stay)
+    UNION
+    SELECT d.blocker_id FROM unnest(gone) i (id) JOIN app.task_dependency d ON d.task_id = i.id
+    UNION
+    SELECT d.task_id FROM unnest(gone) i (id) JOIN app.task_dependency d ON d.blocker_id = i.id
+    UNION
+    SELECT h.parent_id FROM unnest(gone) i (id) JOIN app.task_parent h ON h.task_id = i.id
+    UNION
+    SELECT h.task_id FROM unnest(gone) i (id) JOIN app.task_parent h ON h.parent_id = i.id);
+
+  -- Nobody but its own people may notice anything of a project in a personal area, so each of them is told
+  -- alone, where they see the task.
+  IF target.area_id IS NOT NULL THEN
+    PERFORM app.append_change(target.workspace_id, o.project_id, 'task', o.id, 'upsert', o.version, o.account)
+       FROM (SELECT r.id AS account, t.id, t.version, tp.project_id
+               FROM (SELECT DISTINCT pp.user_id AS id FROM app.place_people(p) pp) r
+              CROSS JOIN LATERAL app.account_places(r.id, 'project.view') v
+               JOIN app.task_project tp ON tp.project_id = v.place_id AND tp.project_id <> p
+                AND tp.task_id = ANY (touched)
+               JOIN app.task t ON t.id = tp.task_id AND t.deleted_at IS NULL
+              WHERE EXISTS (SELECT 1 FROM app.account_places_with_trash(r.id, 'project.view') w WHERE w.place_id = p)
+                AND (tp.grants OR app.account_has_task_permission(r.id, t.id, 'project.view', NULL))
+              ORDER BY r.id, t.id, tp.project_id) o;
+    RETURN;
+  END IF;
+
   FOR elsewhere IN
-    WITH inside AS MATERIALIZED (
-      SELECT t.id, EXISTS (SELECT 1 FROM app.task_project o
-                            WHERE o.task_id = t.id AND o.project_id <> p AND o.project_id <> ALL (trashed)) AS stays
-        FROM app.task_project tp JOIN app.task t ON t.id = tp.task_id AND t.deleted_at IS NULL
-       WHERE tp.project_id = p
-    ), touched AS (
-      SELECT i.id FROM inside i WHERE i.stays
-      UNION
-      SELECT d.blocker_id FROM inside i JOIN app.task_dependency d ON d.task_id = i.id WHERE NOT i.stays
-      UNION
-      SELECT d.task_id FROM inside i JOIN app.task_dependency d ON d.blocker_id = i.id WHERE NOT i.stays
-      UNION
-      SELECT h.parent_id FROM inside i JOIN app.task_parent h ON h.task_id = i.id WHERE NOT i.stays
-      UNION
-      SELECT h.task_id FROM inside i JOIN app.task_parent h ON h.parent_id = i.id WHERE NOT i.stays
-    )
     SELECT o.project_id, array_agg(t.id ORDER BY t.id) AS ids, array_agg(t.version ORDER BY t.id) AS versions
-      FROM touched c
+      FROM unnest(touched) c (id)
       JOIN app.task t ON t.id = c.id AND t.deleted_at IS NULL
-      JOIN app.task_project o ON o.task_id = t.id AND o.project_id <> p AND o.project_id <> ALL (trashed)
+      JOIN app.task_project o ON o.task_id = t.id AND o.grants AND o.project_id <> p AND o.project_id <> ALL (trashed)
      GROUP BY o.project_id ORDER BY o.project_id
   LOOP
     PERFORM app.append_changes(target.workspace_id, elsewhere.project_id, 'task', 'upsert',
                                elsewhere.ids, elsewhere.versions);
   END LOOP;
+  -- A project in a personal area only shows the task to whoever reaches it through the team.
+  PERFORM app.append_change(target.workspace_id, o.project_id, 'task', o.id,
+                            CASE WHEN o.sees THEN 'upsert' ELSE 'delete' END,
+                            CASE WHEN o.sees THEN o.version END, o.account)
+     FROM (SELECT tp.project_id, t.id, t.version, r.id AS account,
+                  EXISTS (SELECT 1 FROM app.task_project g
+                           WHERE g.task_id = t.id AND g.grants AND g.project_id = ANY (r.places)) AS sees
+             FROM app.task t
+             JOIN app.task_project tp ON tp.task_id = t.id AND NOT tp.grants AND tp.project_id <> ALL (trashed)
+             JOIN (SELECT a.id, a.project, a.places, EXISTS (
+                            SELECT 1 FROM app.account_places_with_trash(a.id, 'project.view') w
+                             WHERE w.place_id = p) AS knew
+                     FROM (SELECT DISTINCT pl.id AS project, pp.user_id AS id,
+                                  ARRAY(SELECT v.place_id
+                                          FROM app.account_places(pp.user_id, 'project.view') v) AS places
+                             FROM app.place pl CROSS JOIN LATERAL app.place_people(pl.id) pp
+                            WHERE pl.id IN (SELECT s.project_id FROM app.task_project s
+                                             WHERE s.task_id = ANY (touched || gone) AND NOT s.grants)) a) r
+               ON r.project = tp.project_id AND r.project = ANY (r.places)
+            WHERE t.id = ANY (touched || gone) AND t.deleted_at IS NULL
+              AND (r.knew AND EXISTS (SELECT 1 FROM app.task_project i WHERE i.task_id = t.id AND i.project_id = p)
+                OR EXISTS (SELECT 1 FROM app.task_project g
+                            WHERE g.task_id = t.id AND g.grants AND g.project_id = ANY (r.places)))
+            ORDER BY t.id, tp.project_id, r.id) o;
 END;
 $$;
 
@@ -184,7 +270,7 @@ CREATE OR REPLACE FUNCTION app.place_has_other_manager(p uuid, account uuid) RET
   LANGUAGE sql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT app.is_place_trashed(p) OR EXISTS (SELECT 1 FROM app.personal WHERE id = p) OR EXISTS (
+  SELECT app.is_place_trashed(p) OR app.is_private_place(p) OR EXISTS (
     SELECT 1 FROM app.place_people(p) pp JOIN app.auth_user u ON u.id = pp.user_id
      WHERE pp.user_id IS DISTINCT FROM account AND u.locked_at IS NULL
        AND app.role_has_permission(pp.role_id, 'project.manage')
@@ -212,7 +298,8 @@ CREATE OR REPLACE FUNCTION app.count_hidden_projects(t uuid) RETURNS integer
 AS $$
   SELECT CASE WHEN cardinality(p.ids) > 1 AND app.has_task_permission(t, 'project.view')
               THEN (SELECT count(*)::integer FROM unnest(p.ids) id
-                     WHERE NOT app.has_place_permission(id, 'project.view') AND NOT app.is_place_trashed(id)) ELSE 0 END
+                     WHERE NOT app.has_place_permission(id, 'project.view') AND NOT app.is_private_place(id)
+                       AND NOT app.is_place_trashed(id)) ELSE 0 END
     FROM (SELECT array_agg(tp.project_id) AS ids FROM app.task_project tp WHERE tp.task_id = t) p
 $$;
 
@@ -221,7 +308,8 @@ CREATE OR REPLACE FUNCTION app.has_other_project(t uuid, p uuid) RETURNS boolean
   SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT EXISTS (SELECT 1 FROM app.task_project
-                  WHERE task_id = t AND project_id <> p AND NOT app.is_place_trashed(project_id))
+                  WHERE task_id = t AND project_id <> p AND NOT app.is_concealed(project_id)
+                    AND NOT app.is_place_trashed(project_id))
 $$;
 
 CREATE OR REPLACE FUNCTION app.may_delete_task(t uuid) RETURNS boolean
@@ -230,8 +318,8 @@ CREATE OR REPLACE FUNCTION app.may_delete_task(t uuid) RETURNS boolean
 AS $$
   SELECT app.has_task_permission(t, 'project.edit') AND NOT EXISTS (
     SELECT 1 FROM app.task_project tp
-    WHERE tp.task_id = t AND NOT app.has_project_permission(tp.project_id, 'project.edit')
-       AND NOT app.is_place_trashed(tp.project_id)
+    WHERE tp.task_id = t AND tp.grants AND NOT app.has_project_permission(tp.project_id, 'project.edit')
+       AND NOT app.is_concealed(tp.project_id) AND NOT app.is_place_trashed(tp.project_id)
   )
 $$;
 
@@ -242,7 +330,7 @@ AS $$
   SELECT CASE WHEN app.has_place_permission(p.id, 'project.view') THEN p.id END, app.may_share_tasks_of(p.id)
     FROM (SELECT DISTINCT tp.project_id AS id FROM app.task_project tp
            WHERE tp.task_id = ANY (ids) AND app.has_task_trash_permission(tp.task_id)
-             AND NOT app.is_place_trashed(tp.project_id)) p
+             AND NOT app.is_concealed(tp.project_id) AND NOT app.is_place_trashed(tp.project_id)) p
 $$;
 
 CREATE OR REPLACE FUNCTION app.task_requirements() RETURNS TABLE (task_id uuid, project_id uuid, field_id uuid)
@@ -251,7 +339,7 @@ CREATE OR REPLACE FUNCTION app.task_requirements() RETURNS TABLE (task_id uuid, 
     FROM app.task_project tp
     JOIN app.project_field b ON b.project_id = tp.project_id AND b.target = 'task' AND b.required
     JOIN app.field_definition d ON d.id = b.definition_id AND NOT d.archived
-   WHERE tp.project_id <> ALL (ARRAY(SELECT x.place_id FROM app.trashed_place x))
+   WHERE tp.grants AND tp.project_id <> ALL (ARRAY(SELECT x.place_id FROM app.trashed_place x))
 $$;
 
 -- As before, but a task that is away counts as little as a deleted one.
@@ -262,8 +350,10 @@ CREATE OR REPLACE FUNCTION app.count_hidden_dependencies(t uuid, blockers boolea
 AS $$
   SELECT CASE WHEN cardinality(d.ids) > 0 AND app.has_task_permission(t, 'project.view')
               THEN (SELECT count(*)::integer FROM app.task o
-                     WHERE o.id = ANY (d.ids) AND o.deleted_at IS NULL AND NOT app.is_task_away(o.id)
-                       AND NOT app.has_task_permission(o.id, 'project.view')) ELSE 0 END
+                     WHERE o.id = ANY (d.ids)
+                       AND NOT app.has_task_permission(o.id, 'project.view')
+                       AND CASE WHEN app.is_concealed_task(o.id) THEN blockers
+                                ELSE o.deleted_at IS NULL AND NOT app.is_task_away(o.id) END) ELSE 0 END
     FROM (SELECT CASE WHEN blockers
                  THEN ARRAY(SELECT blocker_id FROM app.task_dependency WHERE task_id = t)
                  ELSE ARRAY(SELECT task_id FROM app.task_dependency WHERE blocker_id = t) END AS ids) d
@@ -275,7 +365,8 @@ CREATE OR REPLACE FUNCTION app.count_hidden_subtasks(t uuid) RETURNS integer
 AS $$
   SELECT CASE WHEN cardinality(c.ids) > 0 AND app.has_task_permission(t, 'project.view')
               THEN (SELECT count(*)::integer FROM unnest(c.ids) id
-                     WHERE NOT app.has_task_permission(id, 'project.view') AND NOT app.is_task_away(id)) ELSE 0 END
+                     WHERE NOT app.has_task_permission(id, 'project.view') AND NOT app.is_concealed_task(id)
+                       AND NOT app.is_task_away(id)) ELSE 0 END
     FROM (SELECT ARRAY(SELECT x.id FROM app.task_parent h
                          JOIN app.task x ON x.id = h.task_id AND x.deleted_at IS NULL
                         WHERE h.parent_id = t) AS ids) c
@@ -290,7 +381,7 @@ AS $$
             FROM app.task_parent h
             JOIN app.task c ON c.id = h.task_id AND c.deleted_at IS NULL
             JOIN app.task_status s ON s.id = c.status_id AND s.category = 'open'
-           WHERE h.parent_id = t AND NOT app.is_task_away(c.id)) o
+           WHERE h.parent_id = t AND NOT app.is_concealed_task(c.id) AND NOT app.is_task_away(c.id)) o
 $$;
 
 CREATE OR REPLACE FUNCTION app.is_task_blocked(t uuid) RETURNS boolean
@@ -301,7 +392,8 @@ AS $$
     SELECT 1 FROM app.task_dependency d
       JOIN app.task b ON b.id = d.blocker_id
       JOIN app.task_status s ON s.id = b.status_id
-     WHERE d.task_id = t AND s.category = 'open' AND b.deleted_at IS NULL AND NOT app.is_task_away(b.id)
+     WHERE d.task_id = t AND s.category = 'open'
+       AND (b.deleted_at IS NULL AND NOT app.is_task_away(b.id) OR app.is_concealed_task(b.id))
   ) THEN app.has_task_permission(t, 'project.view') ELSE false END
 $$;
 
@@ -311,7 +403,7 @@ CREATE OR REPLACE FUNCTION app.has_task_parent(t uuid) RETURNS boolean
 AS $$
   SELECT app.has_task_permission(t, 'project.view') AND EXISTS (
     SELECT 1 FROM app.task_parent h JOIN app.task p ON p.id = h.parent_id
-     WHERE h.task_id = t AND p.deleted_at IS NULL AND NOT app.is_task_away(p.id)
+     WHERE h.task_id = t AND (p.deleted_at IS NULL AND NOT app.is_task_away(p.id) OR app.is_concealed_task(p.id))
   )
 $$;
 
@@ -325,14 +417,58 @@ AS $$
     SELECT c.id
       FROM below
       JOIN app.task_parent h ON h.parent_id = below.id
-      JOIN app.task c ON c.id = h.task_id AND c.deleted_at IS NULL AND NOT app.is_task_away(c.id)
+      JOIN app.task c ON c.id = h.task_id AND c.deleted_at IS NULL AND NOT app.is_concealed_task(c.id)
+                                      AND NOT app.is_task_away(c.id)
   )
   SELECT CASE WHEN EXISTS (
            SELECT 1 FROM app.task_project tp
-            WHERE tp.task_id = below.id
+            WHERE tp.task_id = below.id AND tp.grants
               AND (tp.project_id IN (SELECT app.places_with_permission('project.view'))) IS TRUE
          ) THEN id END
     FROM below WHERE id <> root LIMIT most
+$$;
+
+-- What was deleted along with a task but lies in a deleted project stays in its trash.
+CREATE OR REPLACE FUNCTION app.tasks_deleted_with(root uuid) RETURNS SETOF uuid
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  WITH RECURSIVE below (id, deletion) AS (
+    SELECT id, deleted_with FROM app.task WHERE id = root AND app.has_task_trash_permission(id)
+    UNION ALL
+    SELECT c.id, c.deleted_with
+      FROM below
+      JOIN app.task_parent h ON h.parent_id = below.id
+      JOIN app.task c ON c.id = h.task_id AND c.deleted_with = below.deletion
+       AND NOT app.is_concealed_task(c.id) AND NOT app.is_task_away(c.id)
+  )
+  SELECT CASE WHEN app.has_task_trash_permission(id) THEN id END FROM below WHERE id <> root
+$$;
+
+CREATE OR REPLACE FUNCTION app.count_deleted_below(of_kind text, root uuid) RETURNS integer
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT CASE of_kind
+    WHEN 'task' THEN (
+      WITH RECURSIVE below (id, deletion) AS (
+        SELECT t.id, t.deleted_with FROM app.task t WHERE t.id = root
+        UNION ALL
+        SELECT c.id, c.deleted_with
+          FROM below
+          JOIN app.task_parent h ON h.parent_id = below.id
+          JOIN app.task c ON c.id = h.task_id AND c.deleted_with = below.deletion
+                         AND NOT app.is_concealed_task(c.id)
+                         AND NOT app.is_task_away(c.id))
+      SELECT count(*)::integer - 1 FROM below)
+    WHEN 'page' THEN (
+      WITH RECURSIVE below (id, deletion) AS (
+        SELECT p.id, p.deleted_with FROM app.page p WHERE p.id = root
+        UNION ALL
+        SELECT c.id, c.deleted_with
+          FROM below JOIN app.page c ON c.parent_id = below.id AND c.deleted_with = below.deletion)
+      SELECT count(*)::integer - 1 FROM below)
+    ELSE 0 END
 $$;
 
 CREATE OR REPLACE VIEW app.visible_task AS
@@ -343,15 +479,23 @@ CREATE OR REPLACE VIEW app.visible_task AS
          parent.task_id IS NOT NULL AS has_parent,
          label.task_id IS NOT NULL AS has_label
     FROM app.task t
-    -- As app.is_task_blocked, tasks that are hidden, deleted or away counted in the same way.
+    -- As app.is_task_blocked: tasks that are concealed, deleted or away counted in the same way.
     LEFT JOIN (SELECT DISTINCT d.task_id
                  FROM app.task_dependency d
                  JOIN app.task b ON b.id = d.blocker_id
                  JOIN app.task_status s ON s.id = b.status_id
-                WHERE s.category = 'open' AND b.deleted_at IS NULL
-                  AND EXISTS (SELECT 1 FROM app.task_project tp
-                               WHERE tp.task_id = b.id
-                                 AND tp.project_id <> ALL (ARRAY(SELECT x.place_id FROM app.trashed_place x)))
+                WHERE s.category = 'open'
+                  AND (b.deleted_at IS NULL AND EXISTS (
+                      SELECT 1 FROM app.task_project tp JOIN app.place pl ON pl.id = tp.project_id
+                       WHERE tp.task_id = b.id AND tp.grants
+                         AND tp.project_id <> ALL (ARRAY(SELECT z.place_id FROM app.trashed_place z))
+                         AND (pl.area_id IS NULL OR pl.id IN (SELECT app.places_with_permission('project.view'))))
+                    OR EXISTS (SELECT 1 FROM app.task_project tp WHERE tp.task_id = b.id)
+                       AND NOT EXISTS (SELECT 1 FROM app.task_project tp JOIN app.place pl ON pl.id = tp.project_id
+                                        WHERE tp.task_id = b.id
+                                          AND (pl.area_id IS NULL
+                                            OR pl.id IN (SELECT app.places_with_permission('project.view'))
+                                            OR pl.id IN (SELECT app.deleted_places_in_view()))))
               ) blocked ON blocked.task_id = t.id
     LEFT JOIN app.task_claim claim
            ON claim.task_id = t.id
@@ -360,15 +504,22 @@ CREATE OR REPLACE VIEW app.visible_task AS
     LEFT JOIN (SELECT DISTINCT h.task_id
                  FROM app.task_parent h
                  JOIN app.task p ON p.id = h.parent_id
-                WHERE p.deleted_at IS NULL
-                  AND EXISTS (SELECT 1 FROM app.task_project tp
-                               WHERE tp.task_id = p.id
-                                 AND tp.project_id <> ALL (ARRAY(SELECT x.place_id FROM app.trashed_place x)))
+                WHERE (p.deleted_at IS NULL AND EXISTS (
+                    SELECT 1 FROM app.task_project tp JOIN app.place pl ON pl.id = tp.project_id
+                     WHERE tp.task_id = p.id AND tp.grants
+                       AND tp.project_id <> ALL (ARRAY(SELECT z.place_id FROM app.trashed_place z))
+                       AND (pl.area_id IS NULL OR pl.id IN (SELECT app.places_with_permission('project.view'))))
+                  OR EXISTS (SELECT 1 FROM app.task_project tp WHERE tp.task_id = p.id)
+                     AND NOT EXISTS (SELECT 1 FROM app.task_project tp JOIN app.place pl ON pl.id = tp.project_id
+                                      WHERE tp.task_id = p.id
+                                        AND (pl.area_id IS NULL
+                                          OR pl.id IN (SELECT app.places_with_permission('project.view'))
+                                          OR pl.id IN (SELECT app.deleted_places_in_view()))))
               ) parent ON parent.task_id = t.id
     LEFT JOIN (SELECT DISTINCT l.task_id FROM app.task_label l) label ON label.task_id = t.id
    WHERE t.deleted_at IS NULL
      AND EXISTS (SELECT 1 FROM app.task_project tp
-                  WHERE tp.task_id = t.id
+                  WHERE tp.task_id = t.id AND tp.grants
                     AND (tp.project_id IN (SELECT app.places_with_permission('project.view'))) IS TRUE);
 
 -- As before, but what is in a deleted place is not even hidden.
@@ -377,17 +528,18 @@ CREATE OR REPLACE FUNCTION app.sees_link_end(kind text, object uuid) RETURNS boo
   SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT CASE kind
-    WHEN 'page' THEN (SELECT CASE WHEN p.deleted_at IS NULL THEN v.sees
-                                  WHEN NOT v.sees AND EXISTS (SELECT 1 FROM app.personal pe WHERE pe.id = p.place_id)
-                                    THEN false END
-                        FROM app.page p
-                       CROSS JOIN LATERAL (SELECT app.has_place_permission(p.place_id, 'project.view') AS sees) v
-                       WHERE p.id = object AND NOT app.is_place_trashed(p.place_id))
-    WHEN 'task' THEN (SELECT app.has_task_permission(t.id, 'project.view')
-                        FROM app.task t
-                       WHERE t.id = object AND t.deleted_at IS NULL AND NOT app.is_task_away(t.id))
-    WHEN 'project' THEN (SELECT app.has_place_permission(pr.id, 'project.view')
-                           FROM app.project pr WHERE pr.id = object AND NOT app.is_place_trashed(pr.id))
+    WHEN 'page' THEN (SELECT CASE WHEN p.deleted_at IS NULL AND NOT app.is_place_trashed(p.place_id)
+                                    THEN app.has_place_permission(p.place_id, 'project.view')
+                                  WHEN app.is_concealed(p.place_id) THEN false END
+                        FROM app.page p WHERE p.id = object)
+    WHEN 'task' THEN (SELECT CASE WHEN t.deleted_at IS NULL AND NOT app.is_task_away(t.id)
+                                    THEN app.has_task_permission(t.id, 'project.view')
+                                  WHEN app.is_concealed_task(t.id) THEN false END
+                        FROM app.task t WHERE t.id = object)
+    WHEN 'project' THEN (SELECT CASE WHEN NOT app.is_place_trashed(pr.id)
+                                       THEN app.has_place_permission(pr.id, 'project.view')
+                                     WHEN app.is_concealed(pr.id) THEN false END
+                           FROM app.project pr WHERE pr.id = object)
   END
 $$;
 
@@ -407,12 +559,13 @@ AS $$
     (SELECT count(DISTINCT u.page_id)
        FROM app.page_file_usage u JOIN app.page p ON p.id = u.page_id AND p.deleted_at IS NULL
       WHERE u.file_id IN (SELECT s.id FROM seen s)
-        AND p.place_id NOT IN (SELECT v.id FROM visible v) AND NOT app.is_place_trashed(p.place_id)
-        AND NOT EXISTS (SELECT 1 FROM app.personal pe WHERE pe.id = p.place_id))
+        AND p.place_id NOT IN (SELECT v.id FROM visible v)
+        AND NOT app.is_private_place(p.place_id) AND NOT app.is_place_trashed(p.place_id))
     + (SELECT count(DISTINCT a.task_id)
          FROM app.task_attachment a JOIN app.task t ON t.id = a.task_id AND t.deleted_at IS NULL
         WHERE a.file_id IN (SELECT s.id FROM seen s)
-          AND a.project_id NOT IN (SELECT v.id FROM visible v) AND NOT app.is_place_trashed(a.project_id))
+          AND a.project_id NOT IN (SELECT v.id FROM visible v)
+          AND NOT app.is_private_place(a.project_id) AND NOT app.is_place_trashed(a.project_id))
   )::integer
 $$;
 
@@ -437,22 +590,82 @@ CREATE OR REPLACE FUNCTION app.base_link_targets(ws uuid, kind text, ids uuid[])
 AS $$
   WITH places AS MATERIALIZED (SELECT v.id FROM app.places_with_permission('project.view') v(id))
   SELECT t.id, t.title, EXISTS (SELECT 1 FROM app.task_project tp
-                                 WHERE tp.task_id = t.id AND tp.project_id IN (SELECT v.id FROM places v))
-    FROM app.task t WHERE kind = 'task' AND t.id = ANY (ids) AND t.workspace_id = ws AND t.deleted_at IS NULL
-     AND EXISTS (SELECT 1 FROM app.task_project tp
-                  WHERE tp.task_id = t.id
-                    AND tp.project_id <> ALL (ARRAY(SELECT x.place_id FROM app.trashed_place x)))
+                                 WHERE tp.task_id = t.id AND tp.grants
+                                   AND tp.project_id IN (SELECT v.id FROM places v))
+    FROM app.task t WHERE kind = 'task' AND t.id = ANY (ids) AND t.workspace_id = ws
+     AND (t.deleted_at IS NULL AND NOT app.is_task_away(t.id) OR app.is_concealed_task(t.id))
   UNION ALL
   SELECT p.id, p.name, p.id IN (SELECT v.id FROM places v)
     FROM app.project p WHERE kind = 'project' AND p.id = ANY (ids) AND p.workspace_id = ws
-     AND NOT app.is_place_trashed(p.id)
+     AND (NOT app.is_place_trashed(p.id) OR app.is_concealed(p.id))
   UNION ALL
   SELECT p.id, p.title, p.place_id IN (SELECT v.id FROM places v)
     FROM app.page p WHERE kind = 'page' AND p.id = ANY (ids) AND p.workspace_id = ws
-     AND (p.deleted_at IS NULL
-       OR p.place_id NOT IN (SELECT v.id FROM places v)
-          AND EXISTS (SELECT 1 FROM app.personal pe WHERE pe.id = p.place_id))
-     AND p.place_id <> ALL (ARRAY(SELECT x.place_id FROM app.trashed_place x))
+     AND (p.deleted_at IS NULL AND p.place_id <> ALL (ARRAY(SELECT x.place_id FROM app.trashed_place x))
+       OR app.is_concealed(p.place_id))
+$$;
+
+-- As before, but what uses a file in the own deleted project keeps it, like in every deleted place.
+CREATE OR REPLACE FUNCTION app.files_of_pages(pages uuid[], from_place uuid, read_now jsonb)
+  RETURNS TABLE (file_id uuid, stays boolean)
+  LANGUAGE plpgsql STABLE
+  SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  shown CONSTANT uuid[] := ARRAY(SELECT app.files_shown(pages, from_place, read_now));
+  ws CONSTANT uuid := (SELECT p.workspace_id FROM app.place p WHERE p.id = from_place);
+  hidden CONSTANT uuid[] := ARRAY(
+    SELECT pl.id FROM app.place pl
+     WHERE pl.workspace_id = ws AND (pl.kind = 'personal' OR pl.area_id IS NOT NULL)
+       AND app.is_concealed(pl.id));
+  named uuid[];
+BEGIN
+  IF cardinality(shown) = 0 THEN
+    RETURN;
+  END IF;
+  named := ARRAY(
+    SELECT i.id
+      FROM app.page p
+      JOIN app.page_head h ON h.page_id = p.id
+      LEFT JOIN app.page_content c ON c.page_id = p.id
+     CROSS JOIN LATERAL (
+       SELECT encode(g.yjs_update, 'escape') AS body FROM app.page_change g
+        WHERE g.page_id = p.id AND g.revision > COALESCE(c.revision, -1)
+       UNION ALL
+       SELECT encode(s.state, 'escape') FROM app.page_state s
+        WHERE s.page_id = p.id AND s.revision > COALESCE(c.revision, -1)
+       UNION ALL
+       SELECT v.content FROM app.page_version v
+        WHERE v.page_id = p.id AND v.number = p.title_version AND h.state_revision IS NULL
+     ) x
+     CROSS JOIN LATERAL app.ids_in(x.body) AS i (id)
+     WHERE p.workspace_id = ws AND p.id <> ALL (pages) AND p.place_id <> ALL (hidden) AND i.id = ANY (shown)
+       AND (c.revision IS NULL OR c.revision < h.revision)
+    UNION
+    SELECT i.id
+      FROM (SELECT COALESCE(d.text, t.description) AS body
+              FROM app.task t LEFT JOIN app.task_description_head d ON d.task_id = t.id
+             WHERE t.workspace_id = ws AND (cardinality(hidden) = 0 OR NOT app.is_concealed_task(t.id))
+            UNION ALL
+            SELECT c.body FROM app.task_comment c
+             WHERE c.workspace_id = ws AND (cardinality(hidden) = 0 OR NOT app.is_concealed_task(c.task_id))) x
+     CROSS JOIN LATERAL app.ids_in(x.body) AS i (id)
+     WHERE x.body LIKE '%file=%' AND i.id = ANY (shown));
+  RETURN QUERY
+    SELECT s.id,
+           s.id = ANY (named)
+           OR EXISTS (SELECT 1 FROM app.task_attachment a WHERE a.file_id = s.id)
+           OR EXISTS (SELECT 1 FROM app.page_file_usage u JOIN app.page p ON p.id = u.page_id
+                       WHERE u.file_id = s.id AND u.page_id <> ALL (pages) AND p.place_id <> ALL (hidden))
+           OR EXISTS (SELECT 1 FROM app.page_import_origin o
+                        JOIN app.page_import m ON m.place_id = o.place_id AND m.source = o.source
+                        JOIN app.page_import_item t ON t.import_id = m.id AND t.step = 'content'
+                       WHERE o.file_id = s.id)
+           -- The usages of older pages are not complete until this is done.
+           OR EXISTS (SELECT 1 FROM app.job j
+                       WHERE j.type = 'files.usage_backfill' AND j.status IN ('queued', 'running'))
+      FROM unnest(shown) AS s (id);
+END;
 $$;
 
 -- As before, but an end in a deleted base has no link_id: nothing is found by it, so nothing is counted.
@@ -501,7 +714,7 @@ AS $$
          (count(*) FILTER (WHERE p.kind = 'teamspace'))::integer,
          (count(*) FILTER (WHERE p.kind = 'base'))::integer
     FROM app.place p
-   WHERE p.workspace_id = ws AND NOT app.is_place_trashed(p.id)
+   WHERE p.workspace_id = ws AND p.area_id IS NULL AND NOT app.is_place_trashed(p.id)
      AND (SELECT app.is_workspace_member(ws))
      AND (p.kind = 'base'
        OR p.id <> ALL (ARRAY(SELECT app.places_with_permission('project.view'))))

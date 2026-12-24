@@ -45,7 +45,7 @@ const deletionPreviewSchema = z.object({
   tasks: z.int().meta({ description: "0 but for a project." }),
   tasksElsewhere: z.int().meta({
     description:
-      "Of those the ones that are in another project the account sees as well. They stay there.",
+      "Of those the ones that stay in another project the account sees. One in a personal area does not keep a task of the team.",
   }),
   pages: z.int().meta({ description: "0 for a base." }),
   files: z.int().meta({ description: "0 for a base." }),
@@ -69,7 +69,7 @@ const placeTrash = (
     method: "DELETE",
     path,
     summary: `Move a ${kind} to the trash`,
-    description: `Needs the permission to manage it ${BY_A_PERSON} It is gone for everybody at once, with everything in it: for owners, agents and webhooks too.${kind === "project" ? " Tasks that are in another project as well stay there." : ""} Needs the version in If-Match. Until restorableUntil it can be restored, meanwhile only the trash of the workspace shows it.`,
+    description: `Needs the permission to manage it ${BY_A_PERSON} It is gone for everybody at once, with everything in it: for owners, agents and webhooks too.${kind === "project" ? " Tasks that are in another project as well stay there, but one in a personal area does not keep a task of the team." : ""} Needs the version in If-Match. Until restorableUntil it can be restored, meanwhile only the trash of the workspace shows it.`,
     params,
     responses: { 200: trashedPlaceSchema },
     versioned: true,

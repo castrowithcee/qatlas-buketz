@@ -100,7 +100,10 @@ async function refuseDeletion(
 /** What is in a place. What it holds none of by its kind is 0. */
 export type PlaceContents = {
   tasks: number;
-  /** Of those the ones that are in another project the actor sees as well, and stay there. */
+  /**
+   * Of those the ones that stay in another project the actor sees. One in a personal area does not keep
+   * a task of the team.
+   */
   tasksElsewhere: number;
   pages: number;
   files: number;
@@ -138,7 +141,7 @@ export function previewPlaceDeletion(
           SELECT count(*)::integer AS tasks,
                  (count(*) FILTER (WHERE EXISTS (
                    SELECT 1 FROM task_project o
-                    WHERE o.task_id = tp.task_id AND o.project_id <> tp.project_id)))::integer AS elsewhere
+                    WHERE o.task_id = tp.task_id AND o.grants AND o.project_id <> tp.project_id)))::integer AS elsewhere
             FROM task_project tp JOIN task t ON t.id = tp.task_id AND t.deleted_at IS NULL
            WHERE tp.project_id = pl.id) c
         WHERE pl.id = $1`,

@@ -7,6 +7,7 @@ import { entryTime } from "@/app/(app)/workspaces/[id]/projekte/[projectId]/aufg
 import { getSessionActor } from "@/lib/auth/access";
 import type { Actor } from "@/lib/auth/actor";
 import {
+  personalPath,
   workspaceBasesPath,
   workspaceProjectsPath,
   workspaceTeamspacesPath,
@@ -32,19 +33,37 @@ const deletionSchema = restorationSchema.extend({
   leaves: z.boolean(),
 });
 
-type PlaceOverview = { workspaceId: string; name: string; version: number };
+type PlaceOverview = {
+  workspaceId: string;
+  name: string;
+  version: number;
+  /** Of a project in a personal area. */
+  personalAreaId?: string | null;
+};
 
 const KINDS: Record<
   TeamPlaceKind,
   {
     read: (actor: Actor, id: string) => Promise<PlaceOverview | null>;
     /** Where the others of the kind are. */
-    overview: (workspaceId: string) => string;
+    overview: (place: PlaceOverview) => string;
   }
 > = {
-  project: { read: getProject, overview: workspaceProjectsPath },
-  teamspace: { read: getTeamspace, overview: workspaceTeamspacesPath },
-  base: { read: getBase, overview: workspaceBasesPath },
+  project: {
+    read: getProject,
+    overview: ({ workspaceId, personalAreaId }) =>
+      personalAreaId
+        ? personalPath(workspaceId, personalAreaId)
+        : workspaceProjectsPath(workspaceId),
+  },
+  teamspace: {
+    read: getTeamspace,
+    overview: ({ workspaceId }) => workspaceTeamspacesPath(workspaceId),
+  },
+  base: {
+    read: getBase,
+    overview: ({ workspaceId }) => workspaceBasesPath(workspaceId),
+  },
 };
 
 const NAMES = { project: "Projekt", teamspace: "Teamspace", base: "Base" };
@@ -136,7 +155,7 @@ export async function deletePlaceAction(
     status: "deleted",
     message: `${NAMES[kind]} „${place.name}“ gelöscht.`,
     version: result.place.version,
-    href: KINDS[kind].overview(place.workspaceId),
+    href: KINDS[kind].overview(place),
   };
 }
 

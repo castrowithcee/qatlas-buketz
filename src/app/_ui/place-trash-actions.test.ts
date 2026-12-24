@@ -60,6 +60,18 @@ it("deletes a place whose name was typed, and says where the others are", async 
   expect(refresh).toHaveBeenCalledOnce();
 });
 
+it("leads from an own project back to the personal area", async () => {
+  vi.mocked(getProject).mockResolvedValue({
+    workspaceId: "w",
+    name: "Dach neu",
+    version: 3,
+    personalAreaId: "area",
+  } as Project);
+  expect(await deletePlaceAction(deletion)).toMatchObject({
+    href: "/workspaces/w/persoenlich/area",
+  });
+});
+
 it("deletes nothing under a wrong name", async () => {
   for (const name of ["", "dach neu", "Dach"]) {
     expect(await deletePlaceAction({ ...deletion, name })).toMatchObject({

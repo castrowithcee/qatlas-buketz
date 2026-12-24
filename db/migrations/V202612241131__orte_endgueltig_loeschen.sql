@@ -13,7 +13,8 @@ CREATE POLICY trashed_place_expired_select ON app.trashed_place FOR SELECT
 
 -- Deletes up to so many of the objects in the place, or the place itself when none is left. Tells
 -- whether there is more to do. The foreign keys and triggers clean up as when each is deleted on its own,
--- also what the storage holds (app.file_removal). Nobody sees any of it, so nobody is told.
+-- also what the storage holds (app.file_removal). Nobody sees any of it, so nobody is told, but of a task that
+-- goes on elsewhere.
 CREATE FUNCTION app.purge_place(p uuid, most integer) RETURNS boolean
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp
@@ -21,6 +22,9 @@ AS $$
 DECLARE
   target app.trashed_place;
   batch uuid[];
+  shown uuid[];
+  assignee record;
+  released uuid[] := '{}';
 BEGIN
   IF app.acting_account() IS NOT NULL THEN
     RAISE EXCEPTION 'only the worker deletes for good' USING ERRCODE = 'insufficient_privilege';
@@ -47,7 +51,40 @@ BEGIN
     DELETE FROM app.task t
      WHERE t.id = ANY (batch) AND NOT EXISTS (
        SELECT 1 FROM app.task_project o WHERE o.task_id = t.id AND o.project_id <> p);
+    shown := ARRAY(SELECT DISTINCT tp.task_id FROM app.task_project tp
+                    WHERE tp.task_id = ANY (batch) AND NOT tp.grants);
+    -- As if whoever deleted the project took the tasks out of it: where it was the last one of the team, those in
+    -- personal areas that this person does not see end with it, see app.set_task_grants.
+    PERFORM set_config('buketz.acting_account', COALESCE(target.deleted_by::text, ''), true);
     DELETE FROM app.task_project tp WHERE tp.project_id = p AND tp.task_id = ANY (batch);
+    PERFORM set_config('buketz.acting_account', '', true);
+    DELETE FROM app.task t
+     WHERE t.id = ANY (batch) AND NOT EXISTS (SELECT 1 FROM app.task_project o WHERE o.task_id = t.id);
+
+    -- Nobody holds a task that they can edit nowhere any more.
+    FOR assignee IN
+      SELECT t.assignee_id AS id, array_agg(t.id ORDER BY t.id) AS tasks FROM app.task t
+       WHERE t.id = ANY (batch) AND t.assignee_id IS NOT NULL AND NOT EXISTS (
+         SELECT 1 FROM app.account_places_with_trash(t.assignee_id, 'project.edit') a
+           JOIN app.task_project tp ON tp.project_id = a.place_id WHERE tp.task_id = t.id AND tp.grants)
+       GROUP BY t.assignee_id ORDER BY t.assignee_id
+    LOOP
+      PERFORM app.release_tasks(assignee.id, assignee.tasks);
+      released := released || assignee.tasks;
+    END LOOP;
+    PERFORM set_config('buketz.released_tasks', '', true);
+    -- In a personal area alone now, so they are back there, and what they block or are part of notices it.
+    shown := ARRAY(SELECT DISTINCT tp.task_id FROM app.task_project tp
+                    WHERE tp.task_id = ANY (shown) AND tp.grants AND app.is_private_place(tp.project_id));
+    PERFORM app.append_task_change(t.id, 'task', t.id, 'upsert', t.version)
+       FROM (SELECT x.id, x.version FROM app.task x
+              WHERE x.deleted_at IS NULL AND x.id IN (
+                SELECT unnest(released || shown)
+                UNION SELECT blocker_id FROM app.task_dependency WHERE task_id = ANY (shown)
+                UNION SELECT task_id FROM app.task_dependency WHERE blocker_id = ANY (shown)
+                UNION SELECT parent_id FROM app.task_parent WHERE task_id = ANY (shown)
+                UNION SELECT task_id FROM app.task_parent WHERE parent_id = ANY (shown))
+              ORDER BY x.id) t;
     RETURN true;
   END IF;
 
@@ -107,16 +144,19 @@ CREATE OR REPLACE FUNCTION app.unconfirmed_trash_loss(
 AS $$
   SELECT lost.entries
     FROM (SELECT count(*)::integer AS entries
-            FROM (SELECT workspace_id, deleted_at FROM app.task WHERE deleted_at IS NOT NULL
+            FROM (SELECT t.workspace_id, t.deleted_at FROM app.task t
+                   WHERE t.deleted_at IS NOT NULL AND NOT app.is_private_task(t.id)
                   UNION ALL
                   SELECT p.workspace_id, p.deleted_at FROM app.page p
                    WHERE p.deleted_at IS NOT NULL
-                     AND NOT EXISTS (SELECT 1 FROM app.personal pe WHERE pe.id = p.place_id)
+                     AND NOT app.is_private_place(p.place_id)
                   UNION ALL
-                  SELECT workspace_id, deleted_at FROM app.file
-                   WHERE deleted_at IS NOT NULL AND personal_id IS NULL
+                  SELECT f.workspace_id, f.deleted_at FROM app.file f
+                   WHERE f.deleted_at IS NOT NULL
+                     AND NOT app.is_private_place(f.place_id)
                   UNION ALL
-                  SELECT workspace_id, deleted_at FROM app.trashed_place WHERE purge_started_at IS NULL) e
+                  SELECT x.workspace_id, x.deleted_at FROM app.trashed_place x
+                   WHERE x.purge_started_at IS NULL AND NOT app.is_private_place(x.place_id)) e
             JOIN app.workspace_setting s ON s.workspace_id = e.workspace_id
            WHERE (ws IS NULL OR e.workspace_id = ws)
              AND app.trash_end(e.deleted_at, app.effective_trash_days(
@@ -482,7 +522,8 @@ BEGIN
                  'archived', NOT h.place_ids && $3,
                  'places', to_jsonb(ARRAY(SELECT x FROM unnest(h.place_ids) x WHERE x = ANY ($6))),
                  'hiddenPlaces', (SELECT count(*) FROM unnest(h.place_ids) x
-                                   WHERE x <> ALL ($6) AND NOT app.is_place_trashed(x)),
+                                   WHERE x <> ALL ($6) AND NOT app.is_private_place(x)
+                                     AND NOT app.is_place_trashed(x)),
                  'below', app.count_deleted_below(h.kind, h.object_id),
                  'deletedWith', (SELECT w.object_id FROM app.search_trash_entry w
                                   WHERE w.kind = h.kind AND w.object_id = h.deleted_with
