@@ -29,6 +29,7 @@ import type {
   RenderResult,
 } from "./output";
 import type { PrepareInput, PrepareResult } from "./prepare";
+import type { HideTargetsInput } from "./hide-targets";
 import type { MergeInput, MergeResult } from "./merge";
 import type { CompareInput } from "./compare";
 import type { RelinkInput, RelinkResult } from "./relink";
@@ -97,6 +98,11 @@ export const openPage = (source: OpenInput): Promise<OpenResult> =>
 
 export const renderPage = (input: RenderInput): Promise<RenderResult> =>
   conversions.run("renderPage", input);
+
+/** What `openPage` gave, without the ids of the objects that the reader does not see. */
+export const hideTargets = (
+  input: HideTargetsInput,
+): Promise<Uint8Array<ArrayBuffer>> => conversions.run("hideTargets", input);
 
 /** The Yjs state of a page that still holds its Markdown, the same bytes every time. */
 export const convertMarkdown = (input: {
