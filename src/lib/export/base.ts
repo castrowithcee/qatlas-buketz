@@ -19,7 +19,7 @@ import {
   type ExportedBaseEntry,
 } from "@/lib/bases";
 import { startReading } from "@/lib/bases/formula-live";
-import { hasOptions } from "@/lib/fields/value";
+import { hasOptions, holdsNoValue } from "@/lib/fields/value";
 import { getFilesForArchive } from "@/lib/files";
 import type { FormulaType } from "@/lib/formulas/types";
 import {
@@ -100,11 +100,13 @@ export async function readSourceTable(
   inFile: ReadonlySet<string>,
   named: Named,
 ): Promise<SourceTableWithFields> {
-  const fields = await Array.fromAsync(
+  const listed = await Array.fromAsync(
     allPages((after: BaseFieldCursor | null) =>
       listBaseFields(actor, baseId, id, { limit: STRUCTURE_PAGE, after }),
     ),
   );
+  // A button is no data, and the rule that it runs stays behind.
+  const fields = listed.filter(({ type }) => !holdsNoValue(type));
   const targets = await getBaseTargetNames(
     actor,
     fields.flatMap(({ link, lookup }) =>

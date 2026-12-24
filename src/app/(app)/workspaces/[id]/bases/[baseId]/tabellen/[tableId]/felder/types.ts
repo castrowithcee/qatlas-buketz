@@ -17,6 +17,10 @@ export type ShownField = {
   targets?: readonly BaseFieldType[];
   /** For a link, a lookup and a hidden formula: what it leads to, in words. */
   detail: string | null;
+  /** Of a button. */
+  label?: string | null;
+  /** Of a button for who may change it: the rule it sets off, null without one. */
+  rule?: { sentence: string; active: boolean } | null;
   /** Of a formula, to be read. */
   written?: ReactNode;
   /** Of a formula with the ids of its fields, only for who may change it and sees all of it. */

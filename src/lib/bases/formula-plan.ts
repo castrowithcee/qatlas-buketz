@@ -14,7 +14,7 @@ import {
   type FormulaPlace,
   type FormulaType,
 } from "@/lib/formulas";
-import type { BaseFieldType } from "@/lib/fields/value";
+import { holdsNoValue, type BaseFieldType } from "@/lib/fields/value";
 import { isOrdered } from "./entry-filter";
 import type { BaseFieldLookup } from "./fields";
 import type { LookupAggregation } from "./rules";
@@ -66,7 +66,11 @@ export const FITS: Record<
   min: isOrdered,
   max: isOrdered,
   // No chain: what a lookup reads never depends on other links.
-  list: (type) => type !== "link" && type !== "lookup" && type !== "file",
+  list: (type) =>
+    type !== "link" &&
+    type !== "lookup" &&
+    type !== "file" &&
+    !holdsNoValue(type),
 };
 
 /** Whether a lookup can make this of the results of a formula. */

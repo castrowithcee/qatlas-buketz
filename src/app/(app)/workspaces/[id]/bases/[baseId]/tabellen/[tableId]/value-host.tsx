@@ -18,6 +18,7 @@ import { propertyButton, propertyName, propertyRow } from "@/app/_ui/property";
 import { SaveLook } from "@/app/_ui/save-state";
 import { discardUnsent, useSaved, useUnsent } from "@/app/_ui/use-save";
 import type { BaseEntry } from "@/lib/bases";
+import { ButtonCell } from "./button-cell";
 import { CellEditor, cellId, type OpenCell } from "./cell-editor";
 import {
   entryName,
@@ -223,6 +224,7 @@ export function ValueCell(shown: Shown) {
   const { canEdit, people } = useSource();
   const { entry, field, labelled, within } = shown;
   if (field.type === "file") return <FileCell {...shown} />;
+  if (field.type === "button") return <ButtonCell {...shown} />;
   if (canEdit && isEditable(field)) return <EditedValue {...shown} />;
   const value = (
     <EntryValue field={field} entry={entry} people={people} short={!labelled} />

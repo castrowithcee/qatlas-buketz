@@ -24,7 +24,7 @@ import {
   type ListBaseCommentsResult,
 } from "@/lib/bases";
 import { allPages } from "@/lib/export/json";
-import { hasOptions, MAX_ENTRY_FILES } from "@/lib/fields/value";
+import { hasOptions, holdsNoValue, MAX_ENTRY_FILES } from "@/lib/fields/value";
 import { read } from "./read";
 
 /**
@@ -88,12 +88,15 @@ type InspectedFields = {
   options: Record<string, BaseFieldOption[]>;
 };
 
-const allFields = (actor: Actor, baseId: string, tableId: string) =>
-  Array.fromAsync(
+/** Without buttons, which hold nothing to read. */
+async function allFields(actor: Actor, baseId: string, tableId: string) {
+  const fields = await Array.fromAsync(
     allPages((after: BaseFieldCursor | null) =>
       listBaseFields(actor, baseId, tableId, { limit: PAGE, after }),
     ),
   );
+  return fields.filter(({ type }) => !holdsNoValue(type));
+}
 
 async function readFields(
   actor: Actor,
