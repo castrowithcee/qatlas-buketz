@@ -106,10 +106,13 @@ async function read(who: Name) {
   ]) {
     const response = await call(who, "GET", path);
     const text = await response.text();
-    // A cursor of the changes is another one each time.
-    answers.push(
-      `${path} ${response.status} ${/\/changes(\?|$)/.test(path) ? text.replace(/"nextCursor":"[^"]*"/, "") : text}`,
-    );
+    // A cursor of the changes is another one each time, and the end in the trash counts from now.
+    const varying = /\/changes(\?|$)/.test(path)
+      ? /"nextCursor":"[^"]*"/
+      : path.endsWith("/deletion-preview")
+        ? /"restorableUntil":"[^"]*"/
+        : /$^/;
+    answers.push(`${path} ${response.status} ${text.replace(varying, "")}`);
   }
   return answers;
 }
@@ -277,7 +280,7 @@ describe("for everybody who is not invited", () => {
     };
     const same = async (n: Name, method: string, path: string, id: string) => {
       const ask = async (value: string) => {
-        const body = bodies[path];
+        const body = method === "GET" ? undefined : bodies[path];
         const response = await call(
           n,
           method,

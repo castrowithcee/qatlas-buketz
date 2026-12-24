@@ -107,6 +107,7 @@ export async function recordTasks(
   client: Client,
   taskIds: string[],
 ): Promise<void> {
+  if (taskIds.length === 0) return;
   await runAtEnd(client, async () => {
     await client.query("SELECT app.record_task_changes($1)", [taskIds]);
   });

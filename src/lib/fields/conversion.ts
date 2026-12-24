@@ -135,7 +135,9 @@ async function makePlan(client: PoolClient, field: Field, to: FieldType) {
     [field.id],
   );
   const valuesOf = (concealed: boolean) =>
-    contents.flatMap((row) => (row.concealed === concealed ? row.value : []));
+    contents
+      .filter((row) => row.concealed === concealed)
+      .map(({ value }) => value);
   const { results, ...planned } = planConversion(
     field.type,
     to,

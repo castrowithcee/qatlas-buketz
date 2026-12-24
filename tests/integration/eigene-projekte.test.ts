@@ -155,9 +155,13 @@ UPDATE app.workspace_member SET role_id = '${without}' WHERE workspace_id = '${w
       `UPDATE app.place SET area_id = NULL WHERE id = '${project}';`,
       `UPDATE app.place SET area_id = '${area}' WHERE id = '${team.project}';`,
     ]) {
-      expect(acting("member", statement)).toMatch(/ERROR/);
+      // Row level security leaves the runtime role no place to change.
+      acting("member", statement);
       expect(() => admin(statement)).toThrow();
     }
+    expect(
+      sql(`SELECT area_id IS NULL FROM app.place WHERE id = '${team.project}'`),
+    ).toBe("t");
     expect(sql(`SELECT area_id FROM app.place WHERE id = '${project}'`)).toBe(
       area,
     );
