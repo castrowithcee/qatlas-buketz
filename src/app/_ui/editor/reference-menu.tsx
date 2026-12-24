@@ -13,6 +13,7 @@ import {
 import type { TargetHit } from "@/lib/links/targets";
 import { KIND_NAMES, RESTRICTED_NOTE } from "../link-targets";
 import { placeBox } from "../place-box";
+import { Named } from "../symbol";
 import { insertReference, referenceQuery, type FindTargets } from "./reference";
 
 /** The pages, tasks and projects that fit to what was typed behind "[[". The focus stays in the text. */
@@ -172,7 +173,16 @@ export function ReferenceMenu({
                 onClick={() => choose(hit)}
                 className="aria-selected:bg-active min-h-target rounded-control aria-selected:outline-accent flex cursor-pointer flex-col justify-center px-3 py-1 text-sm wrap-anywhere -outline-offset-2 aria-selected:outline-2"
               >
-                {hit.title}
+                {hit.kind === "task" ? (
+                  hit.title
+                ) : (
+                  <Named
+                    kind={hit.kind}
+                    id={hit.id}
+                    symbol={hit.symbol}
+                    name={hit.title}
+                  />
+                )}
                 <span className="text-muted text-[0.8125rem]">
                   {KIND_NAMES[hit.kind]} in {hit.place}
                 </span>

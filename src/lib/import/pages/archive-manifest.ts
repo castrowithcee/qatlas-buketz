@@ -74,9 +74,9 @@ function isConsistent({ pages, files, outside }: PageArchiveManifest): boolean {
       isUnique(list.map(({ id }) => id)),
     ) &&
     pages.every(
-      ({ id, title, content, markdown, html }) =>
+      ({ id, title, content, markdown, html, symbol }) =>
         normalizePageTitle(title) !== null &&
-        isIn(`pages/${id}`, [content, markdown, html]),
+        isIn(`pages/${id}`, [content, markdown, html, symbol?.image ?? null]),
     ) &&
     files.every(
       ({ id, name, path, missing }) =>
@@ -99,10 +99,11 @@ export function checkEntries(
   );
   const expected = [
     PAGE_ARCHIVE_MANIFEST,
-    ...pages.flatMap(({ content, markdown, html }) => [
+    ...pages.flatMap(({ content, markdown, html, symbol }) => [
       content,
       markdown,
       html,
+      symbol?.image ?? null,
     ]),
     ...files.map(({ path }) => path),
   ].flatMap((path) => (path === null ? [] : (normalizePath(path) ?? path)));

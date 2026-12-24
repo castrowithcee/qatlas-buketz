@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ArchiveSetting } from "@/app/_ui/archive-setting";
 import { DeleteSetting } from "@/app/_ui/delete-place";
 import { SettingRow, TextSetting } from "@/app/_ui/setting";
+import { SymbolSetting } from "@/app/_ui/symbol-button";
 import { hasPlacePermission } from "@/lib/permissions";
 import {
   TEAMSPACE_DESCRIPTION_MAX_LENGTH,
@@ -65,6 +66,9 @@ export default async function TeamspaceSettingsPage({
           value={description}
           maxLength={TEAMSPACE_DESCRIPTION_MAX_LENGTH}
         />
+        <SettingRow label="Symbol">
+          <SymbolSetting kind="teamspace" id={teamspaceId} name={name} />
+        </SettingRow>
       </section>
       <section className="flex flex-col gap-2.5">
         <h2 className="text-[0.9375rem] font-semibold">Teamspace auflösen</h2>

@@ -8,6 +8,7 @@ import { getWorkspaceName } from "@/lib/workspaces/rename";
 import { getWorkspaceTrash } from "@/lib/workspaces/trash";
 import { MAX_TRASH_DAYS } from "@/lib/workspaces/trash-days";
 import { AppPage } from "@/app/_ui/app-page";
+import { SymbolSetting } from "@/app/_ui/symbol-button";
 import { daysLabel } from "@/app/_ui/trash-days";
 import { TrashDaysForm } from "@/app/_ui/trash-days-form";
 import { changeWorkspaceTrashAction, renameWorkspaceAction } from "./actions";
@@ -43,6 +44,12 @@ export default async function WorkspaceSettingsPage({
             name={identity.name}
             version={identity.version}
           />
+        </section>
+      )}
+      {identity.status === "ok" && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-base font-semibold">Symbol</h2>
+          <SymbolSetting kind="workspace" id={id} name={identity.name} />
         </section>
       )}
       <section className="flex flex-col gap-3">

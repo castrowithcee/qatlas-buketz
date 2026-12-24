@@ -26,9 +26,11 @@ import {
   placeForm,
   placeItems,
   RENAME,
-  useScript,
   type Kind,
 } from "./sidebar-actions";
+import { SymbolButton } from "./symbol-button";
+import { SYMBOL, useSymbolWindow } from "./symbol-window";
+import { useScript } from "./use-script";
 import { useWatch, withWatch } from "./watch";
 
 const KIND_NAMES = {
@@ -84,6 +86,7 @@ export function PlaceHeader({
   const router = useRouter();
   const pathname = usePathname();
   const script = useScript();
+  const openSymbol = useSymbolWindow();
   const view = usePlaceView(kind);
   /** As it was when renaming began, so that a change of others is noticed. */
   const [renaming, setRenaming] = useState<{
@@ -122,6 +125,8 @@ export function PlaceHeader({
     if (watch.select(id)) return;
     if (id === RENAME.id) {
       setRenaming({ name: place.name, version: place.version });
+    } else if (id === SYMBOL.id) {
+      openSymbol({ kind, id: place.id, name: place.name });
     } else if (id === ARCHIVE.id) {
       // There is no way back for a project.
       if (kind === "project") setConfirming(true);
@@ -143,6 +148,14 @@ export function PlaceHeader({
     <div className="flex flex-col gap-1">
       <PageHeader
         title={place.name}
+        icon={
+          <SymbolButton
+            kind={kind}
+            id={place.id}
+            name={place.name}
+            canChange={canManage}
+          />
+        }
         titleHref={isBelow || view === "page" ? home : undefined}
         hasOwnTitle={view === "page"}
         titleField={

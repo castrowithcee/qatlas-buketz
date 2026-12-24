@@ -1,5 +1,5 @@
 import { devices, type Page } from "@playwright/test";
-import { expect, hydrated, openBeside, test } from "./fixtures";
+import { choosePlace, expect, hydrated, openBeside, test } from "./fixtures";
 
 test.use({
   viewport: devices["iPhone 13"].viewport,
@@ -32,7 +32,7 @@ test("adds a page on a phone, moves it to another project and opens it there", a
     .getByRole("menuitem", { name: "An anderen Ort verschieben" })
     .tap();
   const sheet = page.getByRole("dialog", { name: `„${title}“ verschieben` });
-  await sheet.getByLabel("Neuer Ort").selectOption("Ziel (Projekt)");
+  await choosePlace(sheet, "Neuer Ort", "Ziel");
   await sheet.getByRole("button", { name: "Weiter" }).tap();
   await expect(sheet.getByText("1 Seite kommt nach „Ziel“.")).toBeVisible();
   await sheet.getByRole("button", { name: "Jetzt verschieben" }).tap();

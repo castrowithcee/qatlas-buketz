@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
+import { withSymbols } from "@/app/_ui/symbol-html";
 import { examplePage } from "./example-page";
 import { pageToEmbeddedHtml, pageToHtml, type HtmlOptions } from "./html";
 import { PAGE_HTML_HEADERS } from "./html-headers";
@@ -621,5 +622,56 @@ describe("a target that is deleted for good", () => {
     expect(root.querySelector('a[href^="/o/"]')).toBeNull();
     expect(root.textContent).toContain("Gelöscht");
     expect(root.textContent).not.toContain("Keine Berechtigung");
+  });
+});
+
+describe("the symbol of what a page points to", () => {
+  const id = "0f0e0d0c-0000-4000-8000-000000000001";
+  const chip = {
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [
+          {
+            type: "reference",
+            attrs: { kind: "project", target: id, label: "x" },
+          },
+        ],
+      },
+    ],
+  };
+  const show = (options: HtmlOptions) => pageToHtml(chip as never, options);
+
+  it("stands on a chip in place of the sign of its kind", () => {
+    const html = show({
+      titles: () => "Weinhandel",
+      symbols: () => ({ icon: "wine", color: "#4a7fe0", imageId: null }),
+    });
+    expect(html).toContain('data-symbol=""');
+    expect(html).toContain('<use href="#symbol-wine">');
+    expect(html).toContain('data-color="#4a7fe0"');
+    expect(html).not.toContain("style=");
+    expect(withSymbols(html)).toMatch(
+      /^<p><span[^>]*><svg data-part="symbol" [^>]*style="color: light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\)"[^>]*><use href="[^"]*#wine">/,
+    );
+    expect(
+      show({
+        titles: () => "Weinhandel",
+        symbols: () => ({ icon: "wine", color: null, imageId: id }),
+      }),
+    ).toContain(`src="/api/symbol-images/${id}"`);
+  });
+
+  it("is not told where the title is not, and nothing else gets in", () => {
+    const symbols = () => ({ icon: "wine", color: null, imageId: id });
+    for (const titles of [() => null, () => undefined, undefined])
+      expect(show({ titles, symbols })).not.toContain("symbol");
+    const html = show({
+      titles: () => "x",
+      symbols: () => ({ icon: '"><b>', color: null, imageId: null }),
+    });
+    expect(html).not.toContain("<b>");
+    expect(html).not.toContain("href=");
   });
 });

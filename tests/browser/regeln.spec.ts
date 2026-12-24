@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { expect, hydrated, reload, sql, test, type Member } from "./fixtures";
+import {
+  choosePlace,
+  expect,
+  hydrated,
+  reload,
+  sql,
+  test,
+  type Member,
+} from "./fixtures";
 
 function makeManager({ project, userId }: Member) {
   sql(
@@ -194,12 +202,13 @@ test("names the next step without a webhook, on a phone", async ({
   await page.goto(rulesPath(member));
   await openCreate(page);
   await choice(page, "Dann").selectOption({ label: "Webhook auslösen" });
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog", { name: "Regel anlegen" });
   await expect(dialog.getByRole("button", { name: "Anlegen" })).toHaveCount(0);
   await expect(dialog.getByRole("link", { name: "Webhooks" })).toBeVisible();
   await fits(page);
 
   await choice(page, "Dann").selectOption({ label: "Aufgabe anlegen" });
+  await choosePlace(dialog, "Projekt", member.project.name);
   await dialog
     .getByLabel("Name der Aufgabe")
     .fill("{Name} nachfassen und Rechnung prüfen");

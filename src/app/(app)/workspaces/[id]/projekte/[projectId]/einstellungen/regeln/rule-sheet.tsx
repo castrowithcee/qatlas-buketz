@@ -6,6 +6,7 @@ import { Check, Select } from "@/app/_ui/choice";
 import { FieldInput } from "@/app/_ui/field-input";
 import { Field, Notice } from "@/app/_ui/form";
 import { FormSheet } from "@/app/_ui/form-sheet";
+import { PlacePicker } from "@/app/_ui/place-picker";
 import {
   ACTION_TYPES,
   TRIGGER_TYPES,
@@ -240,12 +241,17 @@ export function RuleSheet({
       )}
       {draft.then === "create_task" && (
         <>
-          <Select
+          <PlacePicker
             label="Projekt"
-            empty={draft.projectId ? undefined : PICK}
-            options={choices.projects}
+            name="project"
+            empty="Projekt wählen"
+            places={choices.projects.map(({ id, name }) => ({
+              id,
+              name,
+              kind: "project",
+            }))}
             value={draft.projectId}
-            onChange={({ target }) => set({ projectId: target.value })}
+            onChange={(projectId) => set({ projectId })}
           />
           <div className="flex flex-col gap-1">
             <Field

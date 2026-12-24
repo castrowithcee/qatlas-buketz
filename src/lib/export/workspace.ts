@@ -8,7 +8,7 @@ import {
   WORKSPACE_EXPORT_FORMAT,
   WORKSPACE_EXPORT_FORMAT_VERSION,
 } from "./workspace-format";
-import { workspaceLists } from "./workspace-lists";
+import { exportedSymbol, workspaceLists } from "./workspace-lists";
 
 export type WorkspaceExport = HeldDelivery;
 
@@ -39,7 +39,12 @@ export async function exportWorkspace(
     actor,
     workspaceId,
     { authenticated, signal, archive: withFiles },
-    () => getWorkspaceExportHead(actor, workspaceId),
+    async () => {
+      const head = await getWorkspaceExportHead(actor, workspaceId);
+      if (!head) return null;
+      const symbol = await exportedSymbol(actor, workspaceId);
+      return { ...head, workspace: { ...head.workspace, symbol } };
+    },
     (head, { demand, check, documentDone, signal }) => {
       // Few bytes each: an archive may name many files.
       const files: { id: string; version: number }[] = [];

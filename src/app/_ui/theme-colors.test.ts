@@ -69,6 +69,8 @@ const TEXT = [
   ...["positive", "negative", "notice"].map(
     (tone) => [tone, `${tone}-soft`] as const,
   ),
+  ...pairs(["variable"], [...SURFACES, "variable-soft", "mark-yellow"]),
+  ...pairs(["notice"], ["mark-yellow"]),
   ["accent-fg", "accent"] as const,
   ["bg", "fg"] as const,
   ...pairs(["swipe-fg"], ["swipe", "swipe-positive", "swipe-negative"]),

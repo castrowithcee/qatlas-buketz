@@ -5,6 +5,7 @@ import type { Ref } from "react";
 import { Button } from "./button";
 import { Icon } from "./icons";
 import { currentSetting, type SettingsFrame } from "./settings-nav";
+import { SymbolTile } from "./symbol";
 import { TabNav } from "./tab-nav";
 
 const BACK = "Zurück zur App";
@@ -44,8 +45,16 @@ export function SettingsSidebar({
         />
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2 pt-3">
-        <p className="text-faint px-2 pb-1 text-xs wrap-anywhere">
-          {frame.title}
+        <p className="text-faint flex items-center gap-1.5 px-2 pb-1 text-xs wrap-anywhere">
+          {frame.workspaceId && (
+            <SymbolTile
+              kind="workspace"
+              id={frame.workspaceId}
+              name={frame.title}
+              size="mark"
+            />
+          )}
+          <span className="min-w-0">{frame.title}</span>
         </p>
         {frame.entries.map((entry) => (
           <Link

@@ -50,6 +50,14 @@ export class FormulaSchema {
     return this.byId.get(id);
   }
 
+  /** Those that can be seen, in the order they were given. */
+  fields(tableId: string): FormulaField[] {
+    return [...this.byId.values()].filter(
+      (field) =>
+        field.tableId === tableId && (field.state ?? "present") === "present",
+    );
+  }
+
   names(tableId: string): string[] {
     return [...(this.byName.get(tableId)?.values() ?? [])].flatMap((fields) =>
       fields.map(({ name }) => name),
