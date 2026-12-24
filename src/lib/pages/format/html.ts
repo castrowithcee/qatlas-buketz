@@ -14,7 +14,12 @@ import { isObject, MARKS, NODES } from "./schema";
 import { CALLOUT_LABELS, PALETTE, type ReferenceKind } from "./types";
 import { isAllowedUrl } from "./url";
 import { describeUnknown, textInside } from "./write";
-import { NO_TITLE, type TitleKind, type Titles } from "./write-inline";
+import {
+  DELETED_TITLE,
+  NO_TITLE,
+  type TitleKind,
+  type Titles,
+} from "./write-inline";
 
 export interface HtmlOptions {
   titles?: Titles;
@@ -22,6 +27,8 @@ export interface HtmlOptions {
   scans?: (fileId: string) => ScanStatus | undefined;
   /** Address of an object in the UI. Without one, its title stands without a link. Files need none. */
   href?: (kind: TitleKind, id: string) => string | undefined;
+  /** The status of a task the reader may see, behind its title. */
+  statuses?: (id: string) => string | undefined;
   /**
    * For a comparison: what happened to a node, in small letters. Added and removed text becomes `ins` and `del`,
    * everything else gets `data-change`. Headings have no `id` then, because both states may stand on one page.
@@ -70,7 +77,7 @@ const SCHEMA: Schema = {
     "*": [["dataChange", /^[a-z ]{1,50}$/]],
     ...Object.fromEntries(HEADINGS.map((tag) => [tag, ["id", ...styled]])),
     p: styled,
-    span: ["dataBlock", "dataKind", ...colors],
+    span: ["dataBlock", "dataKind", "dataStatus", ...colors],
     a: ["href", "title", ["rel", "noopener", "noreferrer"]],
     img: [["src", FILE_URL], "alt", ["loading", "lazy"]],
     ul: ["dataBlock"],
@@ -157,10 +164,14 @@ function pointer(
   const title = id === undefined ? undefined : options.titles?.(kind, id);
   // Without a title the reader learns nothing about the target, not even its ID.
   if (id === undefined || typeof title !== "string" || !title.trim()) {
-    return text(NO_TITLE);
+    return text(title === null ? DELETED_TITLE : NO_TITLE);
   }
   const href = kind === "file" ? fileUrl(id) : options.href?.(kind, id);
-  return isAllowedUrl(href) ? link(href, [text(title)]) : text(title);
+  const shown = isAllowedUrl(href) ? link(href, [text(title)]) : text(title);
+  const status = kind === "task" ? options.statuses?.(id) : undefined;
+  if (!status) return shown;
+  const state = el("span", { dataStatus: "" }, [text(status)]);
+  return el("span", {}, [shown, text(" "), state]);
 }
 
 const reference = (node: Node, options: HtmlOptions) => {
@@ -485,7 +496,8 @@ function pageTree(page: unknown, options: HtmlOptions): Root {
           const src = fileUrl(file!);
           children.push(el("img", { src, alt: alt ?? "", loading: "lazy" }));
         } else if (!isShown) {
-          children.push(el("p", {}, [text(`Bild: ${NO_TITLE}`)]));
+          const gone = title === null ? DELETED_TITLE : NO_TITLE;
+          children.push(el("p", {}, [text(`Bild: ${gone}`)]));
         }
         // An alternative text that no image carries is shown instead.
         const lost = readable(node, "alt");

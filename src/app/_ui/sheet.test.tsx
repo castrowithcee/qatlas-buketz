@@ -43,6 +43,8 @@ describe("Sheet", () => {
     expect(document.activeElement).toBe(dialog);
     const input = screen.getByRole("textbox", { name: "Name" });
     input.focus();
+    fireEvent.keyDown(input, { key: "Escape", isComposing: true });
+    expect(dialog.open).toBe(true);
     fireEvent.keyDown(input, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(trigger);

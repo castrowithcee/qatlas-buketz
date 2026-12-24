@@ -28,6 +28,7 @@ import {
   type PageTarget,
 } from "./page-session";
 import { People } from "./people";
+import type { FindTargets } from "./reference";
 import type { LoadTitles } from "./titles";
 
 export type LiveWords = AreaWords & {
@@ -91,6 +92,7 @@ export function LiveEditor({
   limit,
   files,
   loadTitles,
+  findTargets,
   isPaused = false,
   head,
   action,
@@ -106,6 +108,7 @@ export function LiveEditor({
   limit?: (onRefused: (code: Refusal) => void) => Extension;
   files?: FilesConfig;
   loadTitles: LoadTitles;
+  findTargets?: FindTargets;
   /** Nothing can be written for now. Afterwards it is tried again by itself. */
   isPaused?: boolean;
   /** In front of the state, in the bar that stays in view. */
@@ -247,6 +250,7 @@ export function LiveEditor({
           // Without a connection writing goes on, but not once it is known that it cannot be stored.
           isWritable={end === null && !isPaused}
           loadTitles={loadTitles}
+          findTargets={findTargets}
           agentMessage={words.agent}
           onChange={changed}
           onNotice={setNotice}

@@ -39,7 +39,12 @@ export interface RenderInput {
   /** `outline` gives only the headings. */
   as: "markdown" | "html" | "outline";
   /** The objects the reader may see, any other reads as not available. `href` is only used in HTML. */
-  titles: (Target & { title: string; href?: string })[];
+  titles: (Target & {
+    title: string | null;
+    href?: string;
+    /** Of a task, only shown in embedded HTML. */
+    status?: string;
+  })[];
   /** Files among them that are not known to be clean, for HTML. */
   scans?: FileState[];
   /** HTML for a page of the interface, with its headings. */
@@ -114,7 +119,10 @@ export function renderPage({
       scans: (id: string) => states.get(id),
     };
     if (embedded) {
-      const { html, headings } = pageToEmbeddedHtml(value, options);
+      const { html, headings } = pageToEmbeddedHtml(value, {
+        ...options,
+        statuses: (id) => find("task", id)?.status,
+      });
       return { ok: true, text: encode(html), headings };
     }
     const html = pageToHtml(value, options);

@@ -53,15 +53,15 @@ export function TreeRow({
       data-drag-row
       className="group hover:bg-hover has-[[aria-current]]:bg-active rounded-control flex items-center"
     >
-      {/* A finger finds no room for it in the sidebar and uses the menu there. */}
       {draggable && (
-        <DragHandle className="relative -mr-3 w-6 opacity-0 group-hover:opacity-100 pointer-coarse:mr-0 pointer-coarse:w-[44px] pointer-coarse:opacity-100 pointer-coarse:in-data-app-nav:hidden" />
+        <DragHandle className="relative -mr-3 w-6 opacity-0 group-hover:opacity-100" />
       )}
       {fold ? (
         <button
           type="button"
           aria-expanded={fold.open}
           aria-label={fold.label}
+          data-drag-unfold
           onClick={fold.onToggle}
           className="rounded-control text-muted hover:text-fg min-h-target flex min-w-[32px] shrink-0 items-center justify-center pointer-coarse:min-w-[44px]"
         >
@@ -146,7 +146,10 @@ function PageNode({
         draggable={canEdit}
         actions={
           canEdit && (
-            <span className="shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+            <span
+              data-drag-menu
+              className="shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+            >
               <PageMenu page={page} steps={steps} parent={parents.at(-1)} />
             </span>
           )
@@ -203,10 +206,14 @@ function PageLevel({
   );
 }
 
-/** Pages can be dragged to another position or into another page. The menu offers the same. */
+/** Pages can be dragged to another position, page or place. The menu offers the same. */
 function PageDragArea({ children }: { children: ReactNode }) {
-  const { move } = usePageCommands();
-  return <DragArea onDrop={move}>{children}</DragArea>;
+  const { move, describeMove } = usePageCommands();
+  return (
+    <DragArea onDrop={move} label={describeMove}>
+      {children}
+    </DragArea>
+  );
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LinkSection } from "@/app/_ui/link-section";
 import { PlacePages } from "@/app/_ui/place-pages";
 import { requireProject } from "../project";
 
@@ -10,17 +11,27 @@ export default async function ProjectDocumentationPage({
   params: Promise<{ id: string; projectId: string }>;
 }) {
   const { id, projectId } = await params;
-  const { actor } = await requireProject(id, projectId);
+  const { actor, project } = await requireProject(id, projectId);
   return (
-    <PlacePages
-      actor={actor}
-      workspaceId={id}
-      place={{ kind: "project", id: projectId }}
-      title="Dokumentation"
-      empty={{
-        title: "Noch keine Dokumentation",
-        hint: "Hier steht, was zum Projekt gehört: Anforderungen, Entscheidungen und Protokolle.",
-      }}
-    />
+    <>
+      <PlacePages
+        actor={actor}
+        workspaceId={id}
+        place={{ kind: "project", id: projectId, name: project.name }}
+        title="Dokumentation"
+        empty={{
+          title: "Noch keine Dokumentation",
+          hint: "Hier steht, was zum Projekt gehört: Anforderungen, Entscheidungen und Protokolle.",
+        }}
+      />
+      <LinkSection
+        actor={actor}
+        workspaceId={id}
+        kind="project"
+        id={projectId}
+        title="Seiten, die dieses Projekt nennen"
+        only="page"
+      />
+    </>
   );
 }

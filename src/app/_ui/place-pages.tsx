@@ -24,6 +24,7 @@ import { buttonClass } from "./button";
 import { EditablePage } from "./editable-page";
 import { EmptyState } from "./empty-state";
 import { Icon } from "./icons";
+import { LinkSection } from "./link-section";
 import { LastChange, PageBodyView } from "./page-content";
 import { PageCommands, PageMenu } from "./page-commands";
 import { NewPageForm } from "./page-form";
@@ -46,8 +47,7 @@ export async function PlacePages({
   place,
   title,
   empty,
-}: Omit<Where, "place"> & {
-  place: PagePlace;
+}: Where & {
   title: string;
   empty: { title: string; hint: string };
 }) {
@@ -82,7 +82,12 @@ export async function PlacePages({
 
   // Around both, so that a message outlives the last page that left.
   return (
-    <PageCommands workspaceId={workspaceId} place={place} canEdit={canCreate}>
+    <PageCommands
+      workspaceId={workspaceId}
+      place={place}
+      name={place.name}
+      canEdit={canCreate}
+    >
       {top.items.length === 0 ? (
         <EmptyState title={empty.title} action={add("Erste Seite anlegen")}>
           {empty.hint}
@@ -203,6 +208,14 @@ export async function PlacePage({
       >
         <PageBodyView body={body} />
       </EditablePage>
+      <LinkSection
+        actor={actor}
+        workspaceId={workspaceId}
+        kind="page"
+        id={page.id}
+        title="Verknüpfungen"
+        addKinds={["task", "page"]}
+      />
       <RevealPage
         place={place}
         ancestors={page.ancestors.map(({ id }) => id)}

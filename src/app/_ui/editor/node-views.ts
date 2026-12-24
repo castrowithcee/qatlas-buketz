@@ -53,7 +53,11 @@ const atomView =
       }
       const html = pageToHtml(
         { type: "doc", content: [json] },
-        { titles: titles.title, scans: states?.state },
+        {
+          titles: titles.title,
+          statuses: titles.status,
+          scans: states?.state,
+        },
       );
       shownState = watched === undefined ? undefined : states?.state(watched);
       const { content } = Object.assign(document.createElement("template"), {

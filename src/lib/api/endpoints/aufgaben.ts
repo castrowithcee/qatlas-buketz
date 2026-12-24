@@ -882,6 +882,61 @@ export const sharingPreviewSchema = z.union([
     subtasks: subtasksField,
   }),
 ]);
+const moveRevert = z.strictObject({
+  tasks: z.array(z.uuid()).meta({ description: "The only tasks that move." }),
+  stayed: z.array(z.uuid()).meta({
+    description: "Those of them that stay in the project they leave as well.",
+  }),
+});
+export const projectMoveSchema = z.strictObject({
+  version: versionField,
+  to: z.uuid().meta({ description: "The project the task moves into." }),
+  scope: scopeField,
+  customFields: customFieldsChangeSchema,
+  revert: moveRevert.optional().meta({
+    description:
+      "To move back: send undo of the answer of the move. Required fields are not checked then.",
+  }),
+});
+export const projectMovePreviewQuerySchema = z.strictObject({
+  to: z.uuid(),
+  scope: scopeField,
+});
+export const projectMovePreviewSchema = z.object({
+  newReaders: newReadersField,
+  losesAccess: z.boolean().meta({
+    description:
+      "Whether a member of the project it leaves would no longer see one of the tasks.",
+  }),
+  releasesAssignee: z.boolean().meta({
+    description:
+      "Whether an assignee may no longer edit one of the tasks. It then belongs to nobody.",
+  }),
+  subtasks: subtasksField,
+});
+const movedSchema = z.object({
+  released: z.array(z.object({ taskId: z.uuid(), assignee: z.uuid() })).meta({
+    description: "The assignments that ended with the move.",
+  }),
+  placement: z
+    .object({ section: z.uuid().nullable(), after: z.uuid().nullable() })
+    .meta({
+      description:
+        "Where the task stood in the project it left, as moving it within a project takes it.",
+    }),
+  undo: z
+    .object({
+      from: z.uuid(),
+      to: z.uuid(),
+      scope: z.enum(SUBTREE_SCOPES),
+      version: z.int(),
+      revert: moveRevert,
+    })
+    .meta({
+      description:
+        "Moves back what was moved: the same request on the project from, with the other values as its body.",
+    }),
+});
 export const placementSchema = z.object({
   task: z.uuid(),
   project: z.uuid(),
@@ -1190,6 +1245,32 @@ export const aufgabenEndpoints: Endpoint[] = [
     query: taskRemovalQuerySchema,
     responses: { 200: z.object(subtreeShape) },
     versioned: true,
+  },
+  {
+    method: "GET",
+    path: `${TASK_PROJECT}/move/preview`,
+    summary: "What moving a task to another project would do",
+    description: `{projectId} is the project the task leaves. Is refused like the move itself, except for required fields. ${SHARING_RIGHTS}`,
+    params: placementParamsSchema,
+    query: projectMovePreviewQuerySchema,
+    responses: { 200: projectMovePreviewSchema },
+    errors: [409],
+  },
+  {
+    method: "POST",
+    path: `${TASK_PROJECT}/move`,
+    summary: "Move a task to another project",
+    description: `The task leaves {projectId} and is in the project to afterwards, at its end; its other projects stay. Where it is in to already it only leaves. Needs the rights of adding to to and of removing from {projectId}. Takes the tasks below along that are in {projectId}, unless scope is task. ${ALL_OR_NOTHING} 409 required_fields_missing when to requires a field that is empty on a task that joins it; customFields fills those of the task itself in the same request. An assignee who may not edit the task then is removed.`,
+    params: placementParamsSchema,
+    body: projectMoveSchema,
+    responses: {
+      200: taskSchema.extend(subtreeShape).extend(movedSchema.shape),
+    },
+    versioned: true,
+    batch: async () =>
+      (
+        await import("@/app/api/v1/tasks/[taskId]/projects/[projectId]/move/route")
+      ).POST,
   },
   {
     method: "GET",

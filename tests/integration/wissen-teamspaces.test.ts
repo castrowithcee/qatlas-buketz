@@ -1,7 +1,11 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { accountActor } from "@/lib/auth/actor";
-import { getProject, listProjectMembers } from "@/lib/projects";
+import {
+  getProject,
+  getWorkspaceProjects,
+  listProjectMembers,
+} from "@/lib/projects";
 import {
   changeTeamspace,
   findTeamspaceCandidate,
@@ -1014,6 +1018,29 @@ describe("what the pages read", () => {
     });
     for (const n of ["outsider", "instance"] as const) {
       expect(await read(n), n).toBeNull();
+    }
+  });
+
+  it("tells for a project whether it takes content from the account", async () => {
+    const read = async (n: Name) =>
+      (await getWorkspaceProjects(accountActor(ids[n]), ws.own))?.projects.map(
+        ({ id, canEdit }) => [id, canEdit],
+      );
+    expect(await read("manager")).toContainEqual([project, true]);
+    expect(await read("reader")).toContainEqual([project, false]);
+    expect(await read("plain")).toEqual([]);
+    for (const n of ["outsider", "instance"] as const) {
+      expect(await read(n), n).toBeUndefined();
+    }
+    admin(
+      `UPDATE app.project SET archived_at = now() WHERE id = '${project}';`,
+    );
+    try {
+      expect(await read("manager")).toContainEqual([project, false]);
+    } finally {
+      admin(
+        `UPDATE app.project SET archived_at = NULL WHERE id = '${project}';`,
+      );
     }
   });
 

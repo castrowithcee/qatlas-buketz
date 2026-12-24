@@ -12,6 +12,7 @@ import { applyChange } from "./change";
 import { createPageEditor } from "./create-editor";
 import type { FilesConfig } from "./files/plugin";
 import { pageTools } from "./page-tools";
+import { references } from "./reference";
 import { textLimit } from "./text-limit";
 import { PageTitles, type LoadTitles } from "./titles";
 
@@ -92,6 +93,7 @@ export function openEditor(
     fileStates: files?.states,
     extensions: [
       ...pageTools({ schema, titles, files, onNotice }),
+      references,
       ...(maxLength === undefined ? [] : [textLimit(maxLength)(onRefused)]),
     ],
     onRefused,

@@ -678,7 +678,7 @@ describe("reading", () => {
     expect(markup).toContain("<h1");
     expect(markup).not.toContain("Geheime Seite");
     expect(await textOf(page.id, saved.number, "ben")).toContain(
-      "nicht verfügbar",
+      "Keine Berechtigung",
     );
     await refusal(
       await contentOf(page.id, saved.number, "pdf"),
@@ -830,7 +830,7 @@ describe("comparing", () => {
     expect(row!.after).toContain("Der <ins>neue</ins> Satz");
     expect(row!.after).toContain("Geheime Seite");
     const hidden = JSON.stringify(await shown("ben"));
-    expect(hidden).toContain("nicht verfügbar");
+    expect(hidden).toContain("Keine Berechtigung");
     expect(hidden).not.toContain("Geheime Seite");
     expect(hidden).not.toContain(secretPage);
   });
@@ -1003,7 +1003,7 @@ describe("restoring", () => {
     const other = await (
       await get(`${pageUrl(page.id)}/content`, "ben")
     ).text();
-    expect(other).toContain("nicht verfügbar");
+    expect(other).toContain("Keine Berechtigung");
     expect(other).not.toContain("Geheime Seite");
     // Writing a new one is still refused.
     await refusal(

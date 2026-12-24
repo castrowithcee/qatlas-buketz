@@ -19,6 +19,8 @@ import { pageTools } from "./page-tools";
 import type { Presence } from "./presence";
 import { remoteCursors } from "./remote-cursors";
 import { SlashMenu } from "./slash-menu";
+import { references, type FindTargets } from "./reference";
+import { ReferenceMenu } from "./reference-menu";
 import { PageTitles, type LoadTitles } from "./titles";
 import { TOUCH, TouchBar } from "./touch-bar";
 
@@ -56,6 +58,7 @@ export function EditorArea({
   files,
   isWritable,
   loadTitles,
+  findTargets,
   agentMessage,
   onChange,
   onNotice,
@@ -72,6 +75,8 @@ export function EditorArea({
   files?: FilesConfig;
   isWritable: boolean;
   loadTitles: LoadTitles;
+  /** With it a reference can be inserted. */
+  findTargets?: FindTargets;
   agentMessage?: string;
   /** Also once in the beginning. */
   onChange?: (editor: Editor) => void;
@@ -90,6 +95,7 @@ export function EditorArea({
   const [round, setRound] = useState(0);
 
   const load = useEffectEvent(loadTitles);
+  const canRefer = findTargets !== undefined;
   const notice = useEffectEvent(onNotice);
   const cannotShow = useEffectEvent(onCannotShow);
   const change = useEffectEvent((changed: Editor) => onChange?.(changed));
@@ -113,6 +119,7 @@ export function EditorArea({
           files,
           onNotice: (it) => notice(it),
         }),
+        ...(canRefer ? [references] : []),
         ...(limit ? [limit(refuse)] : []),
         ...(presence ? [remoteCursors(presence)] : []),
       ],
@@ -132,11 +139,11 @@ export function EditorArea({
       created.destroy();
       editor.current = null;
     };
-  }, [doc, presence, round, schema, words, limit, files]);
+  }, [doc, presence, round, schema, words, limit, files, canRefer]);
 
   useEffect(() => {
     editor.current?.setEditable(isWritable, false);
-  }, [isWritable, doc, presence, round, schema, words, limit, files]);
+  }, [isWritable, doc, presence, round, schema, words, limit, files, canRefer]);
 
   return (
     <div
@@ -165,6 +172,7 @@ export function EditorArea({
           <SlashMenu editor={ready} />
           <FilesSheet editor={ready} />
           <ImageSheet editor={ready} />
+          {findTargets && <ReferenceMenu editor={ready} find={findTargets} />}
           {isTouch ? (
             <TouchBar
               editor={ready}

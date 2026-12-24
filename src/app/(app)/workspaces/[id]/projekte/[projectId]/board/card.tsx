@@ -7,7 +7,14 @@ import { taskPath } from "@/lib/auth/routes";
 import { MoveMenu } from "../aufgaben/arrange";
 import type { ListTask } from "../aufgaben/list-data";
 import type { MoveChoice } from "../aufgaben/move-target";
-import { projectIdOf, projectOf, type TaskPlace } from "../aufgaben/place";
+import {
+  canLeave,
+  entryOf,
+  projectIdOf,
+  projectOf,
+  type TaskPlace,
+} from "../aufgaben/place";
+import { TaskMoveMenu } from "../aufgaben/project-move";
 import { ParentHint } from "../aufgaben/subtask-info";
 import {
   statusChoices,
@@ -24,20 +31,26 @@ export function TaskCard({
   task,
   source,
   columns,
+  project,
   moves,
 }: {
   place: TaskPlace;
   task: ListTask;
   source: ViewSource;
   columns: ViewOptions["columns"];
+  /** The one of the column, when the columns are projects. */
+  project?: string;
   /** Where the task can go while the columns are sections. */
   moves?: MoveChoice[];
 }) {
   const { workspaceId } = place;
   const { canEdit } = projectOf(place, task);
+  const entry = entryOf(task, project);
+  // By status and section a card changes its column, too.
+  const canDrag = canEdit && (!project || canLeave(place, task, project));
   return (
     <li
-      data-drag-item={canEdit && columns !== "projekt" ? task.id : undefined}
+      data-drag-item={canDrag ? entry : undefined}
       className="border-line bg-bg rounded-box flex flex-col border text-sm"
     >
       <Link
@@ -70,13 +83,15 @@ export function TaskCard({
           />
         </div>
       )}
-      {canEdit && columns === "projekt" && (
-        <TaskStatusMenu task={task} source={source} />
-      )}
-      {canEdit && columns !== "projekt" && (
+      {canEdit && (
         <div className="flex flex-wrap items-center justify-between">
-          <DragHandle />
-          {moves ? (
+          {canDrag && <DragHandle />}
+          {project ? (
+            <>
+              <TaskStatusMenu task={task} source={source} />
+              <TaskMoveMenu entry={entry} title={task.title} />
+            </>
+          ) : moves ? (
             <>
               <TaskStatusMenu task={task} source={source} />
               <MoveMenu taskId={task.id} title={task.title} choices={moves} />

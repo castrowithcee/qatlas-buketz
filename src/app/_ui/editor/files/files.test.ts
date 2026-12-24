@@ -218,7 +218,7 @@ describe("what an image says", () => {
     const text = () => editor.view.dom.textContent;
     await vi.advanceTimersByTimeAsync(200);
     // Hidden from this reader: neither the name nor the state is shown.
-    expect(text()).toContain("nicht verfügbar");
+    expect(text()).toContain("Keine Berechtigung");
     expect(text()).not.toContain("Viren");
 
     name = "plan.png";

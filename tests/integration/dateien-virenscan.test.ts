@@ -275,7 +275,7 @@ describe("until the scanner has answered", () => {
       expect(await html("uploader")).toContain("Wird auf Viren geprüft.");
       for (const who of others) {
         const seen = await html(who);
-        expect(seen).toContain("nicht verfügbar");
+        expect(seen).toContain("Keine Berechtigung");
         expect(seen).not.toMatch(/Anlage\.txt|Viren/);
       }
     } finally {

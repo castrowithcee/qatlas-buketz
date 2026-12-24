@@ -4,8 +4,10 @@ import {
   getComment,
   getCommentRights,
   listComments,
+  readTextTargetTitles,
   type Comment,
 } from "@/lib/tasks";
+import type { TargetTitle } from "@/lib/pages/content-titles";
 import { entryTime } from "./entry-time";
 
 export const COMMENT_PAGE = 20;
@@ -17,6 +19,8 @@ export type CommentItem = {
   body: string | null;
   /** The names of those the body mentions, by account id. */
   mentions: Record<string, string>;
+  /** What the body refers to, as far as the reader may see it. */
+  references?: TargetTitle[];
   time: string;
   createdAt: string;
   edited: boolean;
@@ -40,6 +44,7 @@ export function commentItem(
   rights: Rights,
   comment: Comment,
   mentions: Record<string, string>,
+  references: TargetTitle[] = [],
 ): CommentItem {
   const { id, author, body, createdAt, editedAt, deletedAt, version } = comment;
   // An imported comment is nobody's own, whoever imported it.
@@ -50,6 +55,7 @@ export function commentItem(
     author,
     body,
     mentions,
+    references,
     time: entryTime(createdAt),
     createdAt,
     edited: editedAt !== null,
@@ -90,15 +96,13 @@ export async function commentPage(
     if (page.status !== "ok") return null;
     comments.push(...page.items);
   }
-  const names = await getMentionNames(
-    actor,
-    taskId,
-    comments.map(({ body }) => body ?? ""),
-  );
+  const bodies = comments.map(({ body }) => body ?? "");
+  const names = await getMentionNames(actor, taskId, bodies);
+  const references = await readTextTargetTitles(actor, taskId, bodies);
   return {
     rights,
     items: comments.map((comment) =>
-      commentItem(actor, rights, comment, names),
+      commentItem(actor, rights, comment, names, references),
     ),
     next: page.next,
   };

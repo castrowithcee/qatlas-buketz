@@ -12,6 +12,7 @@ import { loadTitlesAction } from "./actions";
 import { loadFileStatesAction } from "./files/actions";
 import { FileStates } from "./files/states";
 import { LiveEditor, type LiveWords } from "./live-editor";
+import { findFrom } from "./reference-search";
 
 export type PageEditorProps = {
   accountId: string;
@@ -93,6 +94,7 @@ export function PageEditor(props: PageEditorProps) {
       files={files}
       words={WORDS}
       loadTitles={(targets) => loadTitlesAction(props.pageId, targets)}
+      findTargets={findFrom("page", props.pageId)}
       outline={<Outline headings={headings} />}
       onSettled={(editor) => {
         const now = headingsOf(editor);

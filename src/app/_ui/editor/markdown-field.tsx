@@ -8,6 +8,7 @@ import { controlClass } from "../choice";
 import { useLazyComponent } from "../use-lazy-component";
 import { keepFilesOut } from "./files/keep-out";
 import { MentionTextarea, type SearchPeople } from "./mention-field";
+import type { FindTargets } from "./reference";
 import type { LoadTitles } from "./titles";
 
 const loadEditor = () =>
@@ -34,6 +35,7 @@ export function MarkdownField({
   placeholder,
   mentions,
   loadTitles,
+  findTargets,
 }: {
   name: string;
   label: string;
@@ -56,6 +58,8 @@ export function MarkdownField({
   /** With it "@" offers people to mention. */
   mentions?: SearchPeople;
   loadTitles: LoadTitles;
+  /** With it the editor offers references, for a text of something that exists. */
+  findTargets?: FindTargets;
 }) {
   const id = useId();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -189,6 +193,7 @@ export function MarkdownField({
                 maxLength={maxLength}
                 isWritable={!disabled && !readOnly}
                 loadTitles={loadTitles}
+                findTargets={findTargets}
                 mentions={mentions}
                 compact={compact}
                 pinned={pinned}

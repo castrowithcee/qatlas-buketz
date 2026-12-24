@@ -1,0 +1,82 @@
+import type { Actor } from "@/lib/auth/actor";
+import { pagePath, projectPath, taskPath } from "@/lib/auth/routes";
+import { getLinkOverview, type LinkEntry } from "@/lib/links";
+import type { LinkKind } from "@/lib/links/address";
+import { LinkList, type LinkItem } from "./link-list";
+import { statusMark } from "./status";
+
+function hrefOf(workspaceId: string, entry: LinkEntry): string | null {
+  if (entry.kind === "project") return projectPath(workspaceId, entry.id);
+  if (entry.kind === "page") {
+    return entry.place && pagePath(workspaceId, entry.place, entry.id);
+  }
+  return entry.projectId && taskPath(workspaceId, entry.projectId, entry.id);
+}
+
+/** Where the text that names one of the two stands, as far as it is known. */
+function namedHref(own: LinkKind, entry: LinkEntry, href: string | null) {
+  const { named } = entry;
+  if (!named) return null;
+  const anchor = named.heading ? `#${named.heading}` : "";
+  if (named.in === "own") {
+    return own === "task" ? "#beschreibung" : anchor || null;
+  }
+  if (!href) return null;
+  return `${href}${entry.kind === "task" ? "#beschreibung" : anchor}`;
+}
+
+/**
+ * The links of a page, task or project. Nothing for who may only read where there is nothing to
+ * read.
+ */
+export async function LinkSection({
+  actor,
+  workspaceId,
+  kind,
+  id,
+  title,
+  only,
+  addKinds = [],
+}: {
+  actor: Actor;
+  workspaceId: string;
+  kind: LinkKind;
+  id: string;
+  title: string;
+  only?: LinkKind;
+  /** What can be linked by hand, offered to who may edit the object. */
+  addKinds?: ("page" | "task")[];
+}) {
+  const overview = await getLinkOverview(actor, kind, id, only);
+  if (!overview) return null;
+  const { entries, hidden, more, editable, statuses } = overview;
+  const add = editable ? addKinds : [];
+  if (entries.length === 0 && hidden === 0 && add.length === 0) return null;
+  const items: LinkItem[] = entries.map((entry) => {
+    const href = hrefOf(workspaceId, entry);
+    const { status } = entry;
+    return {
+      kind: entry.kind,
+      id: entry.id,
+      title: entry.title,
+      href,
+      manual: entry.manual,
+      named: entry.named && { href: namedHref(kind, entry, href) },
+      status: status && {
+        name: status.name,
+        category: status.category,
+        mark: statusMark(statuses, status.id, status.category),
+      },
+    };
+  });
+  return (
+    <LinkList
+      from={{ kind, id }}
+      title={title}
+      items={items}
+      hidden={hidden}
+      more={more}
+      addKinds={add}
+    />
+  );
+}
