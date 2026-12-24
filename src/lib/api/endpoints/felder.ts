@@ -19,6 +19,10 @@ export type ConversionNotice = (typeof CONVERSION_NOTICE_CODES)[number];
 const nameField = z
   .string()
   .meta({ description: "1 to 100 characters after trimming." });
+const descriptionField = z.string().meta({
+  description:
+    "Explains the field, shown at the title of its table column. Up to 2000 characters after trimming, empty without one.",
+});
 const typeField = z.enum(FIELD_TYPES);
 const colorField = z
   .enum(COLORS)
@@ -48,6 +52,7 @@ function listSchema(entry: z.ZodObject) {
 export const FIELD_FIELDS = [
   "id",
   "name",
+  "description",
   "type",
   "projectId",
   "archived",
@@ -56,6 +61,7 @@ export const FIELD_FIELDS = [
 export const FIELD_CORE_FIELDS = [
   "id",
   "name",
+  "description",
   "type",
   "projectId",
   "archived",
@@ -67,6 +73,7 @@ export const fieldSchema = z.object({
       "The only project that can use the field, null for a field of the workspace.",
   }),
   name: z.string(),
+  description: descriptionField,
   type: typeField,
   archived: z.boolean().meta({
     description:
@@ -78,6 +85,7 @@ export const fieldListQuerySchema = listQuery(FIELD_FIELDS, FIELD_CORE_FIELDS);
 export const fieldCursorSchema = z.object({ name: z.string(), id: z.uuid() });
 export const fieldCreationSchema = z.strictObject({
   name: nameField,
+  description: descriptionField.default(""),
   type: typeField,
   projectId: z.uuid().nullable().default(null).meta({
     description:
@@ -91,6 +99,9 @@ export const fieldChangeSchema = z
   .strictObject({
     version: versionField,
     name: nameField.optional(),
+    description: descriptionField.optional().meta({
+      description: "An empty text removes it. Up to 2000 characters.",
+    }),
     archived: z.boolean().optional(),
     type: typeField.optional().meta({
       description:
@@ -144,6 +155,7 @@ export const PROJECT_FIELD_FIELDS = [
   "id",
   "fieldId",
   "name",
+  "description",
   "type",
   "archived",
   "target",
@@ -155,6 +167,7 @@ export const PROJECT_FIELD_CORE_FIELDS = [
   "id",
   "fieldId",
   "name",
+  "description",
   "type",
   "target",
   "required",
@@ -163,6 +176,9 @@ export const projectFieldSchema = z.object({
   id: z.uuid().meta({ description: "Id of the binding, not of the field." }),
   fieldId: z.uuid(),
   name: z.string().meta({ description: "Name of the field." }),
+  description: z
+    .string()
+    .meta({ description: "Description of the field, empty without one." }),
   type: typeField,
   archived: z.boolean().meta({ description: "Whether the field is archived." }),
   target: z.enum(["task", "project"]).meta({
@@ -368,7 +384,7 @@ export const felderEndpoints: Endpoint[] = [
   {
     method: "PATCH",
     path: `${FIELDS}/{fieldId}`,
-    summary: "Rename or archive a custom field",
+    summary: "Rename, describe or archive a custom field",
     description: `${MANAGE} Fields cannot be deleted. Their type only changes with /conversion below the field. Returns the changed field with its new version.`,
     params: fieldParamsSchema,
     body: fieldChangeSchema,
@@ -430,7 +446,7 @@ export const felderEndpoints: Endpoint[] = [
     path: PROJECT_FIELDS,
     summary: "The custom fields used in a project",
     description:
-      "For every member of the project, in their order, paged with limit and cursor. Without fields archived, defaultValue and version are left out. name, type and archived are those of the field itself: when they change, the changes of the workspace name the field_definition, not the project_field.",
+      "For every member of the project, in their order, paged with limit and cursor. Without fields archived, defaultValue and version are left out. name, description, type and archived are those of the field itself: when they change, the changes of the workspace name the field_definition, not the project_field.",
     params: projectParamsSchema,
     query: projectFieldListQuerySchema,
     responses: { 200: listSchema(projectFieldSchema) },

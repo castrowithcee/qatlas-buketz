@@ -15,7 +15,14 @@ const field = (
   type: ViewSource["fields"][number]["type"],
   options: ViewSource["fields"][number]["options"] = [],
   archived = false,
-) => ({ fieldId, name: fieldId, type, options, archived });
+) => ({
+  fieldId,
+  name: fieldId,
+  description: "",
+  type,
+  options,
+  archived,
+});
 const source: ViewSource = {
   me: "me",
   statuses: [
