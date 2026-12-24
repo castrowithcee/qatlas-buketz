@@ -121,20 +121,17 @@ describe("the filter of a search", () => {
     expect(
       filter("art=orte&ort=p&person=a&workspace=w2&titel=1"),
     ).toMatchObject({
-      kind: [
-        "project",
-        "teamspace",
-        "base",
-        "personal",
-        "base_table",
-        "base_field",
-        "base_entry",
-      ],
+      kind: ["project", "teamspace", "base", "personal"],
       place: ["p"],
       person: ["a"],
       workspace: ["w2"],
       titleOnly: true,
     });
+    expect(filter("art=bases").kind).toEqual([
+      "base_table",
+      "base_field",
+      "base_entry",
+    ]);
   });
 });
 

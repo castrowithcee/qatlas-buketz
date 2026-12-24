@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/app/_ui/button";
 import { Sheet } from "@/app/_ui/sheet";
 import type { BaseEntry } from "@/lib/bases";
 import { entryName } from "./entry-text";
@@ -14,12 +15,18 @@ export function EntrySheet({
   entry: BaseEntry;
   onClose: () => void;
 }) {
-  const { fields, people } = useSource();
+  const { fields, people, remove } = useSource();
   return (
     <Sheet
       title={entryName(entry, fields, people)}
       onClose={onClose}
-      footer={null}
+      footer={
+        remove ? (
+          <Button look="danger" icon="trash" onClick={() => remove([entry])}>
+            Eintrag löschen
+          </Button>
+        ) : null
+      }
     >
       <ValueHost entryId={entry.id}>
         <ul aria-label="Felder" className="flex flex-col">

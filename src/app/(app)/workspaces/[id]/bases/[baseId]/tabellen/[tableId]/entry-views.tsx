@@ -45,6 +45,7 @@ export function EntryViews({
               insert: (column, side) =>
                 setTask({ kind: "insert", column, side }),
               edit: (column, part) => setTask({ kind: "edit", column, part }),
+              remove: (column) => setTask({ kind: "delete", column }),
             }
           : undefined
       }

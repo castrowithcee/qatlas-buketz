@@ -7,11 +7,12 @@ import {
   changeTableAction,
   type TableState,
 } from "@/app/(app)/workspaces/[id]/bases/actions";
-import { baseFieldsPath, baseTablePath } from "@/lib/auth/routes";
+import { baseFieldsPath, basePath, baseTablePath } from "@/lib/auth/routes";
 import {
   BASE_DESCRIPTION_MAX_LENGTH,
   BASE_NAME_MAX_LENGTH,
 } from "@/lib/bases/rules";
+import { DeleteBaseSheet } from "./delete-base";
 import { FormSheet } from "./form-sheet";
 import { Notice, TextArea } from "./form";
 import type { MenuItem } from "./menu";
@@ -31,7 +32,20 @@ export const IMPORT_ITEM: MenuItem = {
   icon: "upload",
 };
 
-export function tableItems(index: number, count: number): MenuItem[] {
+export const DELETE_TABLE: MenuItem = {
+  id: "delete",
+  label: "Löschen",
+  icon: "trash",
+  separated: true,
+  danger: true,
+};
+
+/** `more` stands before deleting, which comes last. */
+export function tableItems(
+  index: number,
+  count: number,
+  more: MenuItem[] = [],
+): MenuItem[] {
   return [
     { id: "rename", label: "Umbenennen", icon: "edit" },
     { id: "describe", label: "Beschreibung bearbeiten", icon: "text" },
@@ -43,6 +57,8 @@ export function tableItems(index: number, count: number): MenuItem[] {
       icon: "down",
       disabled: index === count - 1,
     },
+    ...more,
+    DELETE_TABLE,
   ];
 }
 
@@ -63,6 +79,7 @@ export function useTableActions({
   view?: "entries" | "fields";
 }) {
   const router = useRouter();
+  const [deleting, setDeleting] = useState<Target | null>(null);
   const busy = useRef(false);
   const [renaming, setRenaming] = useState<Renaming | null>(() =>
     onPage ? handedOver : null,
@@ -151,6 +168,7 @@ export function useTableActions({
     select(baseId: string, table: NavTable, id: string) {
       if (id === "rename") setRenaming({ baseId, table });
       else if (id === "describe") setDescribing({ baseId, table });
+      else if (id === DELETE_TABLE.id) setDeleting({ baseId, table });
       else void run({ baseId, table }, id);
     },
     move(baseId: string, table: NavTable, after: string | null) {
@@ -183,6 +201,26 @@ export function useTableActions({
           <div className="wrap-anywhere">
             <Notice tone={notice.tone}>{notice.text}</Notice>
           </div>
+        )}
+        {deleting && (
+          <DeleteBaseSheet
+            key={deleting.table.id}
+            target={{
+              kind: "table",
+              baseId: deleting.baseId,
+              tableId: deleting.table.id,
+              version: deleting.table.version,
+            }}
+            name={deleting.table.name}
+            leaves={pathname.includes(deleting.table.id)}
+            onClose={() => setDeleting(null)}
+            onDeleted={() => {
+              if (!pathname.includes(deleting.table.id)) return;
+              // The base leads to its first table, or says that it has none.
+              router.replace(basePath(workspaceId, deleting.baseId));
+              router.refresh();
+            }}
+          />
         )}
         {describing && (
           <FormSheet

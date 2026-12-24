@@ -41,6 +41,10 @@ export const TRASH_KINDS: Partial<
   project: { places: [] },
   teamspace: { places: [] },
   base: { places: [] },
+  // Within a base, back into the table they were in.
+  base_table: { places: [], below: ["Eintrag", "Einträge"] },
+  base_field: { places: [] },
+  base_entry: { places: [] },
 };
 
 /** Every kind belongs to one tab. */
@@ -56,15 +60,12 @@ export const SEARCH_TABS: {
   {
     id: "orte",
     name: "Projekte und Teamspaces",
-    kinds: [
-      "project",
-      "teamspace",
-      "base",
-      "personal",
-      "base_table",
-      "base_field",
-      "base_entry",
-    ],
+    kinds: ["project", "teamspace", "base", "personal"],
+  },
+  {
+    id: "bases",
+    name: "Bases",
+    kinds: ["base_table", "base_field", "base_entry"],
   },
 ];
 

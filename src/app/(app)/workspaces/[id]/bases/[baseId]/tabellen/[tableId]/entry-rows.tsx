@@ -90,7 +90,7 @@ function EntryMenu({
   line: number;
   onOpen: (entry: BaseEntry) => void;
 }) {
-  const { fields, people } = useSource();
+  const { fields, people, remove } = useSource();
   return (
     <RowSwipe>
       <Menu
@@ -107,8 +107,23 @@ function EntryMenu({
                 },
               ]
             : []),
+          ...(remove
+            ? [
+                {
+                  id: "delete",
+                  label: "Eintrag löschen",
+                  icon: "trash" as const,
+                  separated: true,
+                  danger: true,
+                },
+              ]
+            : []),
         ]}
-        onSelect={(id) => (id === "mark" ? onMark(line, false) : onOpen(entry))}
+        onSelect={(id) => {
+          if (id === "mark") onMark(line, false);
+          else if (id === "delete") remove!([entry]);
+          else onOpen(entry);
+        }}
       />
     </RowSwipe>
   );

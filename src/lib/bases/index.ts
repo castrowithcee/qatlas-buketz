@@ -58,6 +58,7 @@ export {
   createBaseField,
   getBaseField,
   listBaseFields,
+  listLackingBaseFields,
   type BaseField,
   type BaseFieldChange,
   type BaseFieldCursor,

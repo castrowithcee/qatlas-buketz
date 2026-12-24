@@ -231,6 +231,22 @@ export function getBaseField(
   });
 }
 
+/** The fields of a table that are not available, because something that they depend on is deleted. */
+export function listLackingBaseFields(
+  actor: Actor,
+  baseId: string,
+  tableId: string,
+): Promise<Set<string>> {
+  return withActingAccount(actor, async (client) => {
+    if (!(await seesTable(client, baseId, tableId))) return new Set<string>();
+    const { rows } = await client.query<{ id: string }>(
+      "SELECT id FROM base_field WHERE table_id = $1 AND lacks",
+      [tableId],
+    );
+    return new Set(rows.map(({ id }) => id));
+  });
+}
+
 export type BaseFieldCursor = { position: string; id: string };
 export type BaseFieldPage = {
   items: BaseField[];

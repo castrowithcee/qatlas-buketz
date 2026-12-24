@@ -14,6 +14,8 @@ export type EntrySource = {
   find: (entryId: string) => BaseEntry | undefined;
   /** Takes over an entry that this account has just changed. */
   put: (entry: BaseEntry) => void;
+  /** Asks to delete them. Missing for who may not. */
+  remove?: (entries: BaseEntry[]) => void;
 };
 
 export const SourceContext = createContext<EntrySource | null>(null);
