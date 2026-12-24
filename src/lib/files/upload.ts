@@ -155,6 +155,8 @@ type UploadPlace = Pick<
   Destination,
   "workspaceId" | "projectId" | "teamspaceId"
 > & {
+  /** Instead of the other two, only for the content of an import into it. */
+  baseId?: string;
   /** Of a new version, whose upload changes the place with the file. */
   fileId?: string;
 };
@@ -183,8 +185,9 @@ export async function registerKeys(
 ): Promise<void> {
   await client.query(
     `INSERT INTO file_upload
-       (storage_key, workspace_id, project_id, teamspace_id, created_by, created_by_token, file_id)
-     SELECT key, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::uuid
+       (storage_key, workspace_id, project_id, teamspace_id, created_by, created_by_token, file_id,
+        base_id)
+     SELECT key, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::uuid, $8::uuid
        FROM unnest($1::text[]) AS key`,
     [
       keys,
@@ -194,6 +197,7 @@ export async function registerKeys(
       actor.accountId,
       actor.tokenId ?? null,
       place.fileId ?? null,
+      place.baseId ?? null,
     ],
   );
 }

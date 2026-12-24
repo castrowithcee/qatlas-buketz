@@ -129,9 +129,13 @@ export function detectDelimiter(text: string): CsvDelimiter {
 
 /**
  * The header row, fit to be stored, and the data rows one by one. Ends with an error beyond the
- * tasks that one import takes.
+ * rows that one import takes.
  */
-export function openCsv(text: string, delimiter?: CsvDelimiter) {
+export function openCsv(
+  text: string,
+  delimiter?: CsvDelimiter,
+  maxRows = IMPORT_MAX_TASKS,
+) {
   const used = delimiter ?? detectDelimiter(text);
   const records = readCsv(text, used);
   const first = records.next();
@@ -155,9 +159,9 @@ export function openCsv(text: string, delimiter?: CsvDelimiter) {
   function* rows() {
     let count = 0;
     for (const record of records) {
-      if (++count > IMPORT_MAX_TASKS) {
+      if (++count > maxRows) {
         throw new CsvError(
-          `At most ${IMPORT_MAX_TASKS} rows. Split the file into several imports.`,
+          `At most ${maxRows} rows. Split the file into several imports.`,
         );
       }
       if (buketz) record.fields = record.fields.map(unprotectCell);

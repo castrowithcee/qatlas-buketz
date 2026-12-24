@@ -32,7 +32,7 @@ export type NumberFormat =
   { kind: "plain" | "percent" } | { kind: "currency"; currency: string };
 
 /** What can stand in front, because it reads as the name of an entry. */
-const FIRST_FIELD_TYPES: readonly BaseFieldType[] = [
+export const FIRST_FIELD_TYPES: readonly BaseFieldType[] = [
   "text",
   "url",
   "email",
@@ -503,7 +503,8 @@ export type NewBaseFieldLookup = {
     }
 );
 
-const FITS: Record<
+/** What each aggregation can be made of. */
+export const FITS: Record<
   Exclude<LookupAggregation, "count">,
   (type: BaseFieldType) => boolean
 > = {

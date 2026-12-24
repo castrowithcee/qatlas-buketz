@@ -554,10 +554,12 @@ export const listExecution = (
   listItems(actor, importId, input, {
     fields: Object.fromEntries(input.fields.map((f) => [f, ITEM_SQL[f]])),
     shown: EXECUTION_SHOWN_SQL,
-    filter: input.leftOut
-      ? {
-          by: "(t.executed IN ('rejected', 'trashed') OR t.problems <> '[]')::text",
-          value: "true",
-        }
-      : { by: "t.executed", value: input.result ?? null },
+    filters: [
+      input.leftOut
+        ? {
+            by: "(t.executed IN ('rejected', 'trashed') OR t.problems <> '[]')::text",
+            value: "true",
+          }
+        : { by: "t.executed", value: input.result },
+    ],
   });

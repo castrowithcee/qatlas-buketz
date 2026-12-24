@@ -178,7 +178,14 @@ function operation(endpoint: Endpoint): Json {
             required: !endpoint.optionalBody,
             content:
               body === "binary"
-                ? BINARY_CONTENT
+                ? {
+                    ...BINARY_CONTENT,
+                    ...(endpoint.jsonFile && {
+                      "application/json": {
+                        schema: jsonSchema(endpoint.jsonFile, "input"),
+                      },
+                    }),
+                  }
                 : {
                     "application/json": { schema: jsonSchema(body, "input") },
                     ...(endpoint.markdownBody ? MARKDOWN_CONTENT : {}),

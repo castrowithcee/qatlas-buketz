@@ -1,0 +1,263 @@
+import type { PoolClient } from "pg";
+import {
+  addLinked,
+  ENTRY_COLUMNS,
+  loadShape,
+  toEntry,
+  type EntryRow,
+} from "@/lib/bases/entry";
+import type { ImportJob } from "../job";
+import { loadBaseTargets } from "./assign";
+import {
+  compareEntry,
+  valueContext,
+  type ComparedEntry,
+  type CurrentEntry,
+  type LinkedEntry,
+} from "./compare";
+import {
+  keyOf,
+  linkEnds,
+  valuesOf,
+  type LinkEnd,
+  type SourceEntry,
+} from "./format";
+import { selectBaseMapping, whileCurrent, type ImportBase } from "./job";
+import { resolveBaseMapping, type BasePlan, type TablePlan } from "./mapping";
+
+/**
+ * How the uploaded entries compare with those in the base. Reads only what a part of them needs, so
+ * that a large base takes no more memory than a small one.
+ */
+
+/** Entries per transaction. */
+export const COMPARED = 200;
+
+export type ComparedBaseItem = ComparedEntry & {
+  number: number;
+  /** Id of its table in the source. */
+  table: string;
+  data: SourceEntry;
+  /** Null for one that is not in the base. */
+  version: number | null;
+};
+export type BaseComparison = {
+  plan: BasePlan;
+  /** Compares the entries after the given number, COMPARED at most and those of one table. */
+  next: (
+    client: PoolClient,
+    base: ImportBase,
+    after: number,
+  ) => Promise<ComparedBaseItem[]>;
+};
+
+/** Null when the import no longer waits for this job. */
+export async function startBaseComparison(
+  job: ImportJob,
+): Promise<BaseComparison | null> {
+  const start = await whileCurrent(job, async (client) => {
+    const stored = (await selectBaseMapping(client, job.importId))!;
+    return {
+      stored,
+      plan: resolveBaseMapping(
+        stored.structure,
+        stored.decisions,
+        await loadBaseTargets(client, job.actor, stored),
+      ),
+    };
+  });
+  if (!start) return null;
+  const { plan, stored } = start;
+  const { structure } = stored;
+  const ends = linkEnds(structure.tables);
+  const context = valueContext(plan, structure);
+
+  const next: BaseComparison["next"] = async (client, base, after) => {
+    const { rows } = await client.query<{
+      number: number;
+      table: string;
+      data: SourceEntry;
+    }>(
+      `SELECT number, origin_table AS "table", data FROM base_import_item
+        WHERE import_id = $1 AND number > $2 ORDER BY number LIMIT $3`,
+      [job.importId, after, COMPARED],
+    );
+    const items = rows.filter(({ table }) => table === rows[0]!.table);
+    if (items.length === 0) return [];
+    const table = plan.tables.get(items[0]!.table)!;
+    if (table.entry.action === "skip") {
+      return items.map((item) => ({ ...item, ...SKIPPED, values: new Map() }));
+    }
+    const known = await selectKnownEntries(
+      client,
+      base,
+      table,
+      items.map(({ data }) => data.id),
+    );
+    const current = await selectCurrent(client, table, [...known.values()]);
+    const links = await selectLinked(client, base, job.importId, {
+      plan,
+      table,
+      ends,
+      ids: items.map(({ data }) => data.id),
+    });
+    return items.map(({ number, data }) => {
+      const entry = current.get(known.get(data.id) ?? "") ?? null;
+      const named = new Map<string, LinkedEntry[]>();
+      for (const id of valuesOf(data).keys()) {
+        const linked = links.get(keyOf(id, data.id));
+        if (linked) named.set(id, linked);
+      }
+      return {
+        number,
+        table: table.source.id,
+        data,
+        version: entry?.version ?? null,
+        ...compareEntry(table, data, entry, named, context),
+      };
+    });
+  };
+  return { plan, next };
+}
+
+const SKIPPED = {
+  entryId: null,
+  outcome: "skipped" as const,
+  changes: [],
+  exceptions: [],
+  version: null,
+};
+
+/** The entries that earlier imports made of these ids, as long as they are in the table. */
+async function selectKnownEntries(
+  client: PoolClient,
+  { baseId, source }: ImportBase,
+  { source: { id: table }, target }: TablePlan,
+  ids: string[],
+): Promise<Map<string, string>> {
+  if (!target || ids.length === 0) return new Map();
+  const { rows } = await client.query<{ originId: string; entryId: string }>(
+    `SELECT o.origin_id AS "originId", o.entry_id AS "entryId"
+       FROM base_import_origin o JOIN base_entry e ON e.id = o.entry_id
+      WHERE o.base_id = $1 AND o.source = $2 AND o.kind = 'entry' AND o.origin_table = $3
+        AND o.origin_field = '' AND o.origin_id = ANY ($4::text[]) AND e.table_id = $5`,
+    [baseId, source, table, ids, target.id],
+  );
+  return new Map(rows.map(({ originId, entryId }) => [originId, entryId]));
+}
+
+async function selectCurrent(
+  client: PoolClient,
+  { target, fields }: TablePlan,
+  ids: string[],
+): Promise<Map<string, CurrentEntry>> {
+  if (!target || ids.length === 0) return new Map();
+  const { rows } = await client.query<EntryRow>(
+    `SELECT e.table_id AS "tableId", ${ENTRY_COLUMNS}
+       FROM base_entry e WHERE e.id = ANY ($1::uuid[])`,
+    [ids],
+  );
+  const shape = await loadShape(client, target.id);
+  // The values of lookups are nothing to compare.
+  const links = new Set(
+    [...fields.values()].flatMap(({ type, target: field }) =>
+      type === "link" && field ? field.id : [],
+    ),
+  );
+  const entries = await addLinked(
+    client,
+    target.id,
+    shape,
+    rows.map((row) => toEntry(row, shape)),
+    links,
+  );
+  return new Map(entries.map((entry) => [entry.id, entry]));
+}
+
+/**
+ * What the entries are linked with in each link field, by keyOf(field, entry) and in the order that
+ * the entry gives them. A link that only the other end names comes last.
+ */
+async function selectLinked(
+  client: PoolClient,
+  base: ImportBase,
+  importId: string,
+  {
+    plan,
+    table,
+    ends,
+    ids,
+  }: {
+    plan: BasePlan;
+    table: TablePlan;
+    ends: ReadonlyMap<string, LinkEnd>;
+    ids: string[];
+  },
+): Promise<Map<string, LinkedEntry[]>> {
+  const linked = new Map<string, LinkedEntry[]>();
+  for (const { source, entry, type, target } of table.fields.values()) {
+    const end = ends.get(keyOf(table.source.id, source.id));
+    if (!end || entry.action === "skip" || type !== "link") continue;
+    const [own, other, place] = end.outgoing
+      ? ["from_id", "to_id", "position"]
+      : ["to_id", "from_id", "target_position"];
+    const { rows } = await client.query<{ id: string; other: string }>(
+      `SELECT ${own} AS id, ${other} AS other FROM base_import_link
+        WHERE import_id = $1 AND field = $2 AND ${own} = ANY ($3::text[])
+        ORDER BY ${own}, ${place} NULLS LAST, ${other}`,
+      [importId, end.link, ids],
+    );
+    if (rows.length === 0) continue;
+    const others = [...new Set(rows.map((row) => row.other))];
+    const to = plan.tables.get(end.table)!;
+    const known = await selectKnownEntries(client, base, to, others);
+    const uploaded = await client.query<{ id: string }>(
+      `SELECT origin_id AS id FROM base_import_item
+        WHERE import_id = $1 AND origin_table = $2 AND origin_id = ANY ($3::text[])`,
+      [importId, end.table, others],
+    );
+    const coming = new Set(uploaded.rows.map(({ id }) => id));
+    // One of a base that is there already may differ from what the source says of it.
+    const otherField = target?.link?.otherSideId;
+    const otherMultiple = otherField
+      ? (to.target?.fields.find(({ id }) => id === otherField)?.link
+          ?.multiple ?? true)
+      : end.otherMultiple;
+    const taken = otherMultiple
+      ? new Set<string>()
+      : await selectTaken(client, importId, end, others);
+    for (const { id, other: originId } of rows) {
+      const entryId = known.get(originId) ?? null;
+      const key = keyOf(source.id, id);
+      const found = linked.get(key) ?? [];
+      found.push({
+        originId,
+        entryId,
+        state: taken.has(originId)
+          ? "taken"
+          : entryId || coming.has(originId)
+            ? "ok"
+            : "missing",
+      });
+      linked.set(key, found);
+    }
+  }
+  return linked;
+}
+
+/** Those that several entries of the source name, although each takes only one. */
+async function selectTaken(
+  client: PoolClient,
+  importId: string,
+  end: LinkEnd,
+  others: string[],
+): Promise<Set<string>> {
+  const column = end.outgoing ? "to_id" : "from_id";
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT ${column} AS id FROM base_import_link
+      WHERE import_id = $1 AND field = $2 AND ${column} = ANY ($3::text[])
+      GROUP BY ${column} HAVING count(*) > 1`,
+    [importId, end.link, others],
+  );
+  return new Set(rows.map(({ id }) => id));
+}
