@@ -3,9 +3,10 @@ import type { Actor } from "@/lib/auth/actor";
 import { query, runAtEnd, withActingAccount, withTransaction } from "@/lib/db";
 import { positionBehind } from "@/lib/db/position";
 import { lockVersion, type VersionConflict } from "@/lib/db/version";
-import { recordCopies } from "@/lib/files";
+import { recordCopies, recordMovedFiles } from "@/lib/files";
 import { enqueueAfterChange } from "@/lib/jobs";
 import { clientHasPlacePermission } from "@/lib/permissions";
+import { checkTarget, lockPlaces, selectNewReaders } from "@/lib/places/target";
 import { recordChange } from "@/lib/sync";
 import {
   entryActor,
@@ -20,11 +21,9 @@ import {
 import { checkEditable } from "./content-write";
 import { PAGE_CONTENT_JOB } from "./content-sql";
 import {
-  checkTarget,
   describeNewReaders,
   endOfLevel,
   lockPages,
-  selectNewReaders,
   type PageMovePreview,
   type PlaceMoveRefusal,
 } from "./move";
@@ -37,9 +36,7 @@ import {
 import {
   NO_FILES,
   UNREAD,
-  lockPlaces,
   movePageFiles,
-  recordMovedFiles,
   withPages,
   type CopyRefusal,
   type FileOptions,
@@ -542,7 +539,7 @@ function restore(
     }
     await followMissedContent(client, actor, ids);
     await recordPages(client, workspaceId, placeId, "upsert", rows);
-    await recordMovedFiles(client, files, restored.from, placeId);
+    await recordMovedFiles(client, files.moving, restored.from, placeId);
     await recordCopies(client, files.copied);
     return { status: "restored" as const, page, files };
   });
