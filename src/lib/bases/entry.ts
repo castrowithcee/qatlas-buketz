@@ -80,15 +80,14 @@ export type BaseEntry = {
   lookups?: Record<string, BaseEntryLookup>;
   /** By field id, why a formula has no value. Only when fields of type formula were read. */
   formulas?: Record<string, BaseEntryFormula>;
-  /** Plain text, empty when there is none. */
-  description: string;
+  /** Markdown, untrusted, empty when there is none. Of a single entry, and in a list that asks for it. */
+  description?: string;
+  /** Of the description next to it, 0 as long as there never was one. */
+  descriptionRevision?: number;
   version: number;
 };
 
-export type EntryRow = Pick<
-  BaseEntry,
-  "id" | "tableId" | "description" | "version"
-> & {
+export type EntryRow = Pick<BaseEntry, "id" | "tableId" | "version"> & {
   doc: FieldValues;
   createdAt: Date | string;
   updatedAt: Date | string;
@@ -97,7 +96,7 @@ export type EntryRow = Pick<
 };
 
 /** The columns of an EntryRow from the entry e, except tableId. */
-export const ENTRY_COLUMNS = `e.id, e.description, e.version, e.doc,
+export const ENTRY_COLUMNS = `e.id, e.version, e.doc,
             e.created_at AS "createdAt", e.updated_at AS "updatedAt",
             e.created_by AS "createdBy", e.updated_by AS "updatedBy"`;
 
@@ -274,7 +273,6 @@ export function toEntry(
           ? (optionNames.get(name) ?? null)
           : String(name),
     values,
-    description: row.description,
     version: row.version,
   };
 }

@@ -4,8 +4,10 @@ import { isAllowedUrl } from "@/lib/pages/format/url";
 /** What a reference in a page and a field of a base can link to. */
 export type NamedKind = "page" | "task" | "project";
 /** Teamspaces are only linked to from boards. */
-export type LinkKind = NamedKind | "board" | "teamspace";
-export type LinkTarget = { kind: LinkKind; id: string };
+export type TargetKind = NamedKind | "board" | "teamspace";
+/** What has links. An entry of a base has no address yet, so it is never the target. */
+export type LinkKind = TargetKind | "base_entry";
+export type LinkTarget = { kind: TargetKind; id: string };
 
 const ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const PROJECT = `/workspaces/${ID}/projekte/(${ID})`;

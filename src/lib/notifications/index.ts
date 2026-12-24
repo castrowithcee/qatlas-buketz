@@ -116,7 +116,7 @@ const KNOWS = `CASE
   WHEN n.task_id IS NOT NULL THEN n.comment_id IS NOT NULL OR n.event = 'comment' OR EXISTS (
     SELECT 1 FROM task_project tp WHERE tp.task_id = n.task_id AND tp.grants AND ${historyIn("tp.project_id")})
   WHEN n.base_entry_id IS NOT NULL THEN n.base_comment_id IS NOT NULL OR n.event = 'comment' OR EXISTS (
-    SELECT 1 FROM base_entry e WHERE e.id = n.base_entry_id AND ${historyIn("e.base_id")})
+    SELECT 1 FROM base_entry be WHERE be.id = n.base_entry_id AND ${historyIn("be.base_id")})
   WHEN n.page_id IS NOT NULL THEN EXISTS (
     SELECT 1 FROM page p WHERE p.id = n.page_id AND ${historyIn("p.place_id")})
   WHEN n.workspace_id IS NOT NULL THEN true

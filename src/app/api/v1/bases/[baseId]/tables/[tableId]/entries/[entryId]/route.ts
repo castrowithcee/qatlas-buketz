@@ -1,6 +1,8 @@
 import {
   baseEntryChangeSchema,
   baseEntryParamsSchema,
+  onlyDescribes,
+  toEntryChange,
 } from "@/lib/api/endpoints/base-entries";
 import { errors } from "@/lib/api/errors";
 import { parseBody, parseInput, requestedVersion } from "@/lib/api/input";
@@ -30,13 +32,13 @@ export const PATCH = apiRoute(
       params,
       "parameter",
     );
-    const { version, ...change } = await parseBody(
-      baseEntryChangeSchema,
-      request,
-    );
+    const body = await parseBody(baseEntryChangeSchema, request);
+    const { version, ...change } = toEntryChange(body);
+    const mayLackVersion =
+      onlyDescribes(body) && !request.headers.has("if-match");
     const result = await changeBaseEntry(auth.actor, baseId, tableId, entryId, {
       ...change,
-      version: requestedVersion(request, version),
+      version: mayLackVersion ? version : requestedVersion(request, version),
     });
     if (!("entry" in result)) throw baseEntryRefusal(result);
     return Response.json(result.entry);
