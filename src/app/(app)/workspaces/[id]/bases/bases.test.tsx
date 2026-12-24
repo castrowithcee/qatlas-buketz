@@ -10,11 +10,12 @@ import {
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { BaseHeader } from "./[baseId]/base-header";
 import { useOfferMainAction } from "./[baseId]/main-action";
-import { TableBar } from "./[baseId]/table-bar";
+import { TableBar, TableLink } from "./[baseId]/table-bar";
 import { TableSwitcher } from "./[baseId]/table-switcher";
 
+const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => router,
   usePathname: () => "/workspaces/w/bases/b",
   useSelectedLayoutSegments: () => [],
 }));
@@ -164,9 +165,45 @@ describe("the pages of a base", () => {
         hidden: true,
       }),
     ).toBeNull();
+    // On a wide screen beside the views, see EntryViews.
+    render(<TableLink workspaceId="w" baseId="b" tableId="a" to="fields" />);
     expect(screen.getByRole("link", { name: "Felder" })).toHaveProperty(
       "href",
       expect.stringContaining("/bases/b/tabellen/a/felder"),
     );
+  });
+
+  it("puts on a phone into the switcher what has no room beside it", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    render(bar(false));
+    expect(items("Tabelle wechseln")).toEqual(["Felder"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Felder" }));
+    expect(router.push).toHaveBeenLastCalledWith(
+      "/workspaces/w/bases/b/tabellen/a/felder",
+    );
+    cleanup();
+    render(bar(true));
+    expect(items("Tabelle wechseln")).toEqual([
+      "Tabelle anlegen",
+      "Felder",
+      "Umbenennen",
+      "Beschreibung bearbeiten",
+      "Duplizieren",
+      "Nach oben",
+      "Nach unten",
+    ]);
+    actions.changeTableAction.mockResolvedValue(null);
+    fireEvent.click(
+      within(screen.getByRole("menu", { name: "Tabelle wechseln" })).getByRole(
+        "menuitem",
+        { name: "Duplizieren" },
+      ),
+    );
+    await waitFor(() => expect(sent()).toMatchObject({ command: "duplicate" }));
+    vi.unstubAllGlobals();
   });
 });

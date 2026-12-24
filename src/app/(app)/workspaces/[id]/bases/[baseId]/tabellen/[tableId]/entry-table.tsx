@@ -1,166 +1,477 @@
 "use client";
 
-import Link from "next/link";
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { flushSync } from "react-dom";
-import { Button, buttonClass } from "@/app/_ui/button";
-import { DataTable } from "@/app/_ui/data-table";
+import { Button } from "@/app/_ui/button";
+import { NO_CONDITIONS } from "@/app/_ui/conditions";
+import { useDisplay } from "@/app/_ui/display-context";
 import { EmptyState } from "@/app/_ui/empty-state";
-import { Menu } from "@/app/_ui/menu";
+import { followChanges, type Change } from "@/app/_ui/follow-changes";
+import { readFieldValue } from "@/app/_ui/field-value";
+import { Notice } from "@/app/_ui/form";
+import { offerUndo } from "@/app/_ui/undo";
+import { baseTablePath } from "@/lib/auth/routes";
 import type { BaseEntry } from "@/lib/bases";
-import { useCellKeys } from "../../../../projekte/[projectId]/tabelle/use-cell-keys";
+import { MAX_WRITTEN_ENTRIES } from "@/lib/bases/rules";
+import type { BaseViewOptions } from "@/lib/bases/view-options";
 import { useOfferMainAction } from "../../main-action";
+import type { FirstEntries } from "./data";
+import { EntryLines, type EditedArea, type LinesHandle } from "./entry-lines";
 import { EntrySheet } from "./entry-sheet";
-import { entryName, entryPreview } from "./entry-text";
+import { entryName, valueTexts, type Texts } from "./entry-text";
+import { EntryWindows, type LoadEntries } from "./entry-windows";
+import { linesOf, pageOf, placesOn, type Section } from "./lines";
 import { NewEntry } from "./new-entry";
+import { planCells } from "./paste";
+import { presetsOf } from "./presets";
+import { ReportBox, type Report } from "./report";
+import { requestParams, type EntriesAnswer } from "./request";
 import { SourceContext, type EntrySource } from "./source";
-import { ENTRIES_PER_PAGE } from "./types";
-import { ValueCell, ValueHost } from "./value-host";
+import { readTsv } from "./tsv";
+import type { EntryField, TablePlace } from "./types";
+import { useChosen } from "./use-chosen";
+import { ValueHost } from "./value-host";
+import { dataQuery, summaryQuery, toDisplay } from "./view-options";
+import {
+  outcomeText,
+  undoOf,
+  writeJobs,
+  type Job,
+  type Problem,
+} from "./write-entries";
 
 // The same as `max-md`.
 const PHONE = "(width < 48rem)";
 
-/** The entries of a table, one column per field. A phone has a line for each that opens a sheet. */
+/** Asks the route of the table, with the parameters that its address has for this. */
+const loaderOf =
+  (path: string, data: string): LoadEntries =>
+  async (request, signal, query = data) => {
+    const params = new URLSearchParams(query);
+    for (const [name, value] of requestParams(request)) {
+      params.append(name, value);
+    }
+    const response = await fetch(`${path}/eintraege?${params}`, { signal });
+    // Signed out, the proxy leads to the sign-in page.
+    if (!response.ok || response.redirected) {
+      throw new Error(`Entries answered ${response.status}`);
+    }
+    return (await response.json()) as EntriesAnswer;
+  };
+
+/** A new entry that is being entered, with what it gets from the place where it is added. */
+type Adding = { presets: Texts; group?: string; elsewhere: boolean };
+
+/**
+ * The entries of a table as the open view shows them, below the bar that chooses it. A phone has a
+ * line for each that opens a sheet.
+ */
 export function EntryTable({
-  source,
-  more,
+  place,
+  canEdit,
+  fields,
+  first,
+  options,
 }: {
-  source: EntrySource;
-  /** The address with one more page, or that there are more than are shown at once. */
-  more: { href: string } | { limit: number } | null;
+  place: TablePlace;
+  canEdit: boolean;
+  fields: EntryField[];
+  /** What the server rendered. */
+  first: FirstEntries;
+  /** What `first` was loaded with. The bar can be ahead of it. */
+  options: BaseViewOptions;
 }) {
-  const { fields, entries, people, canEdit } = source;
-  const [first, ...others] = fields;
-  const [adding, setAdding] = useState(false);
-  /** As it was opened, for a new one that is not among the entries. */
-  const [opened, setOpened] = useState<BaseEntry | null>(null);
-  const region = useRef<HTMLDivElement>(null);
-  const keys = useCellKeys(region, { singleStop: true });
-  // At once, because phones open the keyboard only while the tap is handled.
-  const add = () => flushSync(() => setAdding(true));
-  useOfferMainAction(canEdit ? "Eintrag" : null, add);
-
-  // The row of a new entry comes with the refresh, which may be later than the answer.
-  const awaited = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    const id = awaited.current;
-    if (id === null || !entries.some((entry) => entry.id === id)) return;
-    awaited.current = null;
-    keys.focus(`${id}:${first!.id}`);
+  const display = useDisplay()!;
+  const loaded = toDisplay({ options });
+  const data = dataQuery(loaded);
+  // Another filter, order or grouping is another list, everything else keeps what is loaded.
+  const begin = () => ({
+    data,
+    first,
+    windows: new EntryWindows(
+      first,
+      loaderOf(
+        baseTablePath(place.workspaceId, place.baseId, place.tableId),
+        data,
+      ),
+    ),
   });
+  const [list, setList] = useState(begin);
+  /** The keys of the closed groups. */
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  if (list.data !== data) {
+    setList(begin());
+    setClosed(new Set());
+  }
+  const { windows } = list;
+  const shown = useSyncExternalStore(
+    windows.subscribe,
+    windows.read,
+    windows.read,
+  );
 
-  function created(entry: BaseEntry) {
-    setAdding(false);
-    const isBeyond =
-      more !== null ||
-      (entries.length > 0 && entries.length % ENTRIES_PER_PAGE === 0);
-    // Beyond the shown pages it would not be seen, and a phone has only the sheet for its values.
-    if (isBeyond || window.matchMedia(PHONE).matches) setOpened(entry);
-    else awaited.current = entry.id;
+  useEffect(() => () => windows.stop(), [windows]);
+  // The page was loaded anew, such as after a change of a field.
+  const known = useRef(first);
+  useEffect(() => {
+    if (known.current === first) return;
+    known.current = first;
+    if (list.first !== first) void windows.refresh();
+  }, [first, list, windows]);
+  const { summaries = {} } = display.options;
+  const summed =
+    Object.keys(summaries).length > 0
+      ? summaryQuery({ ...loaded, summaries })
+      : "";
+  useEffect(() => windows.setSummaries(summed), [windows, summed]);
+
+  const { workspaceId, baseId } = place;
+  useEffect(() => {
+    const following = followChanges({
+      workspaceId,
+      // What an entry shows can come from other tables of the base.
+      concerns: (change: Change) =>
+        change.type === "base_entry" && change.baseId === baseId,
+      refresh: () =>
+        void windows.refresh().finally(() => following.refreshed()),
+      // The page says it.
+      onConnection: () => {},
+    });
+    return following.stop;
+  }, [workspaceId, baseId, windows]);
+
+  const people = useMemo(
+    () => [
+      ...first.people,
+      ...[...shown.people.values()].filter(
+        ({ id }) => !first.people.some((one) => one.id === id),
+      ),
+    ],
+    [first.people, shown.people],
+  );
+  const source = useMemo<EntrySource>(
+    () => ({
+      place,
+      canEdit,
+      fields,
+      people,
+      find: windows.find,
+      put(entry) {
+        windows.put(entry);
+        void windows.refresh();
+      },
+    }),
+    [place, canEdit, fields, people, windows],
+  );
+
+  const toggle = (key: string) =>
+    setClosed((now) => {
+      const next = new Set(now);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+
+  const lines = useRef<LinesHandle>(null);
+  const [opened, setOpened] = useState<BaseEntry | null>(null);
+  useEffect(() => {
+    windows.open(opened);
+  }, [windows, opened]);
+  const open = opened && (windows.find(opened.id) ?? opened);
+
+  const [adding, setAdding] = useState<Adding | null>(null);
+  const isOwnOrder = options.sort.length === 0 && !options.group;
+  const presetsFor = (section?: Section) =>
+    presetsOf(options, fields, people, place.accountId, section?.group?.value);
+  // At once, because phones open the keyboard only while the tap is handled.
+  const add = () =>
+    flushSync(() =>
+      setAdding({ presets: presetsFor() ?? {}, elsewhere: !isOwnOrder }),
+    );
+  useOfferMainAction(canEdit ? "Eintrag" : null, add);
+  const addTo = (section: Section) => {
+    const presets = canEdit && section.group ? presetsFor(section) : null;
+    return presets
+      ? () => setAdding({ presets, group: section.key, elsewhere: true })
+      : undefined;
+  };
+
+  async function created(entry: BaseEntry) {
+    const key = adding?.group;
+    setAdding(null);
+    if (key !== undefined && closed.has(key)) toggle(key);
+    const section = shown.sections.find((one) => one.key === (key ?? ""));
+    // Without a sorting it comes last.
+    await windows.refresh(section ? [pageOf(section, section.count)] : []);
+    // The first entry of all brings the lines with it.
+    flushSync(() => setAdding(null));
+    const at = windows.locate(entry.id, key);
+    // A phone has only the sheet for its values, and so has one that is out of sight.
+    if (!at || window.matchMedia(PHONE).matches) setOpened(entry);
+    else lines.current?.goTo(entry.id, at.page.section.key, at.offset);
   }
 
-  const open = entries.find(({ id }) => id === opened?.id) ?? opened;
-  const newEntry = canEdit && adding && (
-    <NewEntry onCreated={created} onClose={() => setAdding(false)} />
+  const chosen = useChosen(windows);
+  const [report, setReport] = useState<Report | null>(null);
+  const [isWriting, setWriting] = useState(false);
+  const writing = useRef(false);
+  /** Changes many values, one after the other: each builds on how the entries are by then. */
+  async function change(
+    plan: () => Promise<{ jobs: Job[]; problems: Problem[]; notes: string[] }>,
+  ) {
+    if (writing.current) return;
+    writing.current = true;
+    setWriting(true);
+    setReport(null);
+    try {
+      const planned = await plan().catch(() => null);
+      if (!planned) {
+        setReport({
+          text: "Nichts wurde geändert, weil die Einträge nicht geladen wurden. Prüfe die Verbindung und versuche es erneut.",
+          isError: true,
+        });
+        return;
+      }
+      const { jobs, problems, notes } = planned;
+      const outcome = await writeJobs(place, fields, jobs);
+      chosen.update(outcome.changed);
+      const left = [...problems, ...outcome.problems];
+      const hasUndo = outcome.back.length > 0;
+      if (hasUndo) {
+        const { text, undo } = undoOf(place, fields, outcome);
+        offerUndo({
+          text,
+          async undo() {
+            const answer = await undo();
+            // It told of what is no longer so.
+            if (answer.ok) setReport(null);
+            return answer;
+          },
+        });
+      }
+      // Its offer says what was done, as long as there is nothing else to say.
+      if (!hasUndo || left.length + notes.length > 0) {
+        setReport({
+          text:
+            outcome.refused !== undefined
+              ? `Nichts wurde geändert. ${outcome.refused}`
+              : left.length > 0
+                ? `${outcomeText(outcome)} Nicht übernommen: ${left.length.toLocaleString("de-DE")}.`
+                : outcomeText(outcome),
+          isError: outcome.refused !== undefined,
+          problems: left,
+          notes,
+        });
+      }
+      await windows.refresh();
+    } finally {
+      writing.current = false;
+      setWriting(false);
+    }
+  }
+  const most = MAX_WRITTEN_ENTRIES.toLocaleString("de-DE");
+  function changeCells(
+    { lines, cells, top, bottom, left, right }: EditedArea,
+    text: string | null,
+  ) {
+    const pasted = text === null ? [[""]] : readTsv(text);
+    // A single value goes into every marked cell.
+    const isOne =
+      lines.count > 0 && pasted.length === 1 && pasted[0]!.length === 1;
+    const places = placesOn(
+      lines,
+      top,
+      isOne ? bottom : lines.count - 1,
+      isOne ? MAX_WRITTEN_ENTRIES + 1 : pasted.length,
+    );
+    const size = isOne ? places.length : pasted.length;
+    if (size > MAX_WRITTEN_ENTRIES) {
+      return setReport({
+        text: `Nichts wurde geändert. Es gehen höchstens ${most} Zeilen auf einmal${isOne ? "" : `, in der Zwischenablage sind ${size.toLocaleString("de-DE")}`}.`,
+        isError: true,
+      });
+    }
+    void change(async () => {
+      const entries = await windows.collect(places);
+      const columns = cells.slice(left, isOne ? right + 1 : undefined);
+      return planCells({
+        rows: isOne
+          ? entries.map(() => columns.map(() => pasted[0]![0]!))
+          : pasted,
+        entries,
+        cells: columns,
+        canAdd: isOwnOrder,
+        presets: presetsFor() ?? {},
+        fields,
+        people,
+      });
+    });
+  }
+  const changeChosen = (field: EntryField, texts: string[]) =>
+    change(async () => {
+      const entered = valueTexts(
+        field,
+        readFieldValue(field.type, texts),
+        people,
+      ).join(", ");
+      const jobs = [...chosen.entries.values()].map((held): Job => {
+        const loaded = windows.find(held.id);
+        const entry = loaded && loaded.version > held.version ? loaded : held;
+        return {
+          label: `„${entryName(entry, fields, people)}“`,
+          entry,
+          values: { [field.id]: texts },
+          entered: { [field.id]: entered },
+        };
+      });
+      return { jobs, problems: [], notes: [] };
+    });
+
+  const isList = display.options.presentation === "list";
+  const wanted = display.options.fields;
+  // The same array as long as it holds the same, so that the rows need not render again.
+  const columns = useMemo(
+    () =>
+      wanted === null
+        ? fields.slice(1)
+        : wanted.flatMap((id) => fields.find((field) => field.id === id) ?? []),
+    [wanted, fields],
   );
-  const nameOf = (entry: BaseEntry) => entryName(entry, fields, people);
+  const isFiltered = options.filter.conditions.length > 0;
+  const newEntry = adding && canEdit && (
+    <NewEntry
+      presets={adding.presets}
+      elsewhere={adding.elsewhere}
+      onCreated={(entry) => void created(entry)}
+      onClose={() => setAdding(null)}
+    />
+  );
+  // An empty table has no cell that could take the rows of a spreadsheet.
+  const onPaste = useEffectEvent((event: ClipboardEvent) => {
+    const text = event.clipboardData?.getData("text/plain");
+    const focused = document.activeElement;
+    const isTaken =
+      focused && focused !== document.body && !focused.matches("a, button");
+    if (event.defaultPrevented || !text || isTaken) return;
+    event.preventDefault();
+    const lines = linesOf(shown.sections);
+    const cells = isList ? fields : [fields[0]!, ...columns];
+    changeCells({ lines, cells, top: 0, bottom: 0, left: 0, right: 0 }, text);
+  });
+  const takesRows =
+    shown.stand.count === 0 && !isFiltered && canEdit && isOwnOrder && !adding;
+  useEffect(() => {
+    if (!takesRows) return;
+    const listen = (event: ClipboardEvent) => onPaste(event);
+    document.addEventListener("paste", listen);
+    return () => document.removeEventListener("paste", listen);
+  }, [takesRows]);
+  const nothingFits = (
+    <EmptyState
+      title="Kein Eintrag passt zum Filter"
+      action={
+        <Button
+          onClick={() =>
+            display.onChange({
+              ...display.options,
+              conditions: NO_CONDITIONS,
+            })
+          }
+        >
+          Filter entfernen
+        </Button>
+      }
+    >
+      Ändere den Filter oder entferne ihn, um alle Einträge zu sehen.
+    </EmptyState>
+  );
+  const inline = Boolean(newEntry) && !adding?.elsewhere;
+  const isEmpty = shown.stand.count === 0 && !inline;
   return (
     <SourceContext value={source}>
       <section
         data-wide
         aria-label="Einträge"
-        className="flex min-w-0 flex-col gap-2"
+        aria-busy={isWriting}
+        className="flex min-w-0 flex-col gap-2 aria-busy:cursor-progress"
       >
-        <ValueHost isQuiet={open !== null} focus={keys.focus}>
-          {/* Also around the empty state: the keys look for the region after every render. */}
-          <div ref={region} tabIndex={-1} {...keys.region}>
-            {entries.length === 0 && !newEntry ? (
-              <EmptyState
-                title="Noch keine Einträge"
-                action={
-                  canEdit && (
-                    <Button icon="plus" onClick={add}>
-                      Eintrag anlegen
-                    </Button>
-                  )
-                }
-              >
-                Ein Eintrag ist eine Zeile dieser Tabelle, etwa ein Gerät oder
-                ein Kunde.
-              </EmptyState>
-            ) : (
-              <DataTable
-                label="Einträge"
-                head={{ title: first!.name, hint: first!.description }}
-                columns={others.map((field) => ({
-                  key: field.id,
-                  title: field.name,
-                  hint: field.description,
-                  render: (entry: BaseEntry) => (
-                    <ValueCell entry={entry} field={field} />
-                  ),
-                }))}
-                name={nameOf}
-                subline={(entry) => entryPreview(entry, fields, people)}
-                renderName={(entry, usual) => (
-                  <>
-                    <button
-                      type="button"
-                      aria-haspopup="dialog"
-                      onClick={() => setOpened(entry)}
-                      className="min-h-target w-full text-left md:hidden"
-                    >
-                      {usual}
-                    </button>
-                    <div className="text-fg min-w-40 font-[550] max-md:hidden">
-                      <ValueCell entry={entry} field={first!} />
-                    </div>
-                  </>
-                )}
-                menu={(entry) => (
-                  <Menu
-                    label={`Aktionen für ${nameOf(entry)}`}
-                    look="quiet"
-                    items={[
-                      { id: "open", label: "Eintrag öffnen", icon: "eye" },
-                    ]}
-                    onSelect={() => setOpened(entry)}
-                  />
-                )}
-                groups={[
-                  {
-                    key: "all",
-                    rows: entries,
-                    footer: (more || canEdit) && (
-                      <div className="flex max-w-[min(36rem,100cqw)] flex-col items-start gap-2 md:sticky md:left-0 md:w-max md:pl-2">
-                        {more &&
-                          ("href" in more ? (
-                            <Link
-                              href={more.href}
-                              replace
-                              scroll={false}
-                              className={buttonClass()}
-                            >
-                              Weitere laden
-                            </Link>
-                          ) : (
-                            <p>
-                              {`Hier stehen die ersten ${more.limit.toLocaleString("de-DE")} Einträge.`}
-                            </p>
-                          ))}
-                        {newEntry ||
-                          (canEdit && (
-                            <Button look="quiet" icon="plus" onClick={add}>
-                              Eintrag
-                            </Button>
-                          ))}
-                      </div>
-                    ),
-                  },
-                ]}
-              />
-            )}
+        <p role="status" className="sr-only">
+          {isWriting && "Wird gespeichert …"}
+        </p>
+        {report && (
+          <ReportBox report={report} onClose={() => setReport(null)} />
+        )}
+        {shown.failed && (
+          <div role="status" className="flex flex-wrap items-center gap-2">
+            <Notice tone="error">
+              Nicht alle Einträge wurden geladen. Was du siehst, ist
+              möglicherweise nicht aktuell.
+            </Notice>
+            <Button onClick={() => void windows.refresh()}>
+              Erneut versuchen
+            </Button>
           </div>
+        )}
+        <ValueHost
+          isQuiet={open !== null}
+          focus={(id) => lines.current?.focus(id)}
+        >
+          {isEmpty && isFiltered && isList && nothingFits}
+          {isEmpty && !isFiltered && (
+            <EmptyState
+              title="Noch keine Einträge"
+              action={
+                canEdit && (
+                  <Button icon="plus" onClick={add}>
+                    Eintrag anlegen
+                  </Button>
+                )
+              }
+            >
+              Ein Eintrag ist eine Zeile dieser Tabelle, etwa ein Gerät oder ein
+              Kunde.
+              {takesRows &&
+                " Zeilen aus einer Tabellenkalkulation kannst du hier direkt einfügen."}
+            </EmptyState>
+          )}
+          {(!isEmpty || (isFiltered && !isList)) && (
+            <EntryLines
+              key={isList ? "list" : "table"}
+              ref={lines}
+              windows={windows}
+              shown={shown}
+              columns={columns}
+              isList={isList}
+              group={options.group}
+              summaryOptions={summaries}
+              closed={closed}
+              onToggle={toggle}
+              onOpen={setOpened}
+              onAdd={addTo}
+              chosen={chosen}
+              onChange={changeChosen}
+              onEdit={changeCells}
+              onNote={(text) => setReport({ text })}
+              footer={
+                isEmpty
+                  ? nothingFits
+                  : inline
+                    ? newEntry
+                    : canEdit && (
+                        <Button look="quiet" icon="plus" onClick={add}>
+                          Eintrag
+                        </Button>
+                      )
+              }
+            />
+          )}
+          {!inline && newEntry}
         </ValueHost>
         {open && (
           <EntrySheet

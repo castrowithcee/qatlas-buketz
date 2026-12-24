@@ -1,9 +1,6 @@
 import type { BaseFieldOption, NumberFormat } from "@/lib/bases";
+import type { EntryField as ComparedField } from "@/lib/bases/entry";
 import type { BaseFieldType, FieldValue } from "@/lib/fields/value";
-
-export const ENTRIES_PER_PAGE = 50;
-/** shortcut: 1,000 rows, the browser holds all of them; more once it draws only those in sight. */
-export const MAX_PAGES = 20;
 
 /** How a value reads. */
 export type ShownAs = {
@@ -21,7 +18,13 @@ export type EntryField = ShownAs & {
   defaultValue: FieldValue;
   /** Of a lookup alone: what it reads, null when the account may not see it. */
   reads: ShownAs | null;
+  /** What a lookup is compared, sorted and grouped as. */
+  lookup?: ComparedField["lookup"];
 };
+
+/** How what a field holds reads. Null for a lookup of something hidden. */
+export const shownAs = (field: EntryField): ShownAs | null =>
+  field.type === "lookup" ? field.reads : field;
 
 export type TablePlace = {
   accountId: string;

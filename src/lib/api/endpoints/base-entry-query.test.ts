@@ -58,6 +58,33 @@ describe("filter", () => {
     expect(unknown.message).toContain(`'${a}': Unknown comparison 'like'`);
   });
 
+  it("takes the form of a saved view, with one level of groups", () => {
+    const one = { fieldId: a, comparison: "eq", values: [1, null] };
+    const nested = {
+      match: "any",
+      conditions: [one, { match: "all", conditions: [one, one] }],
+    };
+    expect(filter(nested)).toEqual(nested);
+    for (const wrong of [
+      { ...nested, match: "none" },
+      { match: "any", conditions: [{ ...one, values: 1 }] },
+      { match: "any", conditions: [nested] },
+      { ...nested, [a]: 1 },
+      { match: "any", conditions: Array(51).fill(one) },
+      {
+        match: "any",
+        conditions: [one, { match: "all", conditions: Array(50).fill(one) }],
+      },
+    ]) {
+      expect(failure(() => filter(wrong)).field, JSON.stringify(wrong)).toMatch(
+        /^filter/,
+      );
+    }
+    expect(failure(() => filter({ ...nested, match: "none" })).field).toBe(
+      "filter.match",
+    );
+  });
+
   it("of 20 conditions stays below 8 KB", () => {
     const conditions = Object.fromEntries(
       Array.from({ length: 20 }, () => [
